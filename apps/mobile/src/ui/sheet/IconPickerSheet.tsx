@@ -11,6 +11,8 @@ import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 const TIMING = {duration: 220};
+/** 系统没给键盘动画时长时的兜底。 */
+const KEYBOARD_TIMING = 250;
 const SCRIM_OPACITY = 0.55;
 const COLUMNS = 5;
 const CELL_SIZE = 56;
@@ -18,8 +20,6 @@ const EMOJI_SIZE = 26;
 /** 网格最大高度占屏比，超出滚动（FlatList 懒渲染）。 */
 const GRID_MAX_HEIGHT_RATIO = 0.42;
 const CELL_WIDTH: DimensionValue = `${100 / COLUMNS}%`;
-/** 标题 + 搜索框 + 底部入口的合计高度（dp），键盘弹出时用它给网格限高。 */
-const SHEET_CHROME_HEIGHT = 190;
 
 /** 网格数据源的一行：char 即存储值，name 供搜索与朗读，group 供将来的分组标题。 */
 export type PickerEmoji = {readonly char: string; readonly name: string; readonly group: string};
@@ -56,18 +56,25 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
     // 网格上限取整行：截在半行上，首屏最后一行图标会被拦腰切掉。
     const gridMaxHeight = Math.floor((windowHeight * GRID_MAX_HEIGHT_RATIO) / CELL_SIZE) * CELL_SIZE;
     // Modal 自己是一个窗口，系统不会为了键盘缩放它；面板贴底，只能自己按键盘高度让位。
-    const [keyboardHeight, setKeyboardHeight] = useState(0);
+    // 让位要跟着键盘的动画走：直接改 margin 会在键盘弹出的瞬间跳一下。
+    const keyboardOffset = useSharedValue(0);
     useEffect(() => {
         // Android 只发 did 事件，iOS 只发 will 事件。
         const showEvent = Platform.OS === 'android' ? 'keyboardDidShow' : 'keyboardWillShow';
         const hideEvent = Platform.OS === 'android' ? 'keyboardDidHide' : 'keyboardWillHide';
-        const show: EmitterSubscription = Keyboard.addListener(showEvent, e => setKeyboardHeight(e.endCoordinates.height));
-        const hide: EmitterSubscription = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+        const show: EmitterSubscription = Keyboard.addListener(showEvent, e => {
+            keyboardOffset.value = withTiming(e.endCoordinates.height, {duration: e.duration || KEYBOARD_TIMING});
+        });
+        const hide: EmitterSubscription = Keyboard.addListener(hideEvent, e => {
+            keyboardOffset.value = withTiming(0, {duration: e.duration || KEYBOARD_TIMING});
+        });
         return () => {
             show.remove();
             hide.remove();
         };
-    }, []);
+    }, [keyboardOffset]);
+    // 键盘弹出后屏幕可用高度变小，面板的限高跟着让位量走，网格随之收缩。
+    const keyboardMotion = useAnimatedStyle(() => ({marginBottom: keyboardOffset.value, maxHeight: windowHeight - keyboardOffset.value}));
 
     useEffect(() => {
         if (visible) {
@@ -111,8 +118,8 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
             <Animated.View style={[styles.scrim, scrimMotion]}>
                 <Pressable style={styles.fill} onPress={onClose} accessibilityRole="button" accessibilityLabel={coreT({key: 'ui.common.close'})} />
             </Animated.View>
-            <Animated.View style={[styles.container, panelMotion, keyboardHeight > 0 && styles.containerKeyboard]}>
-                <View style={[styles.sheet, {backgroundColor: tokens.surfaceElevated, paddingBottom: Math.max(insets.bottom, 16), marginBottom: keyboardHeight}]}>
+            <Animated.View style={[styles.container, panelMotion]}>
+                <Animated.View style={[styles.sheet, keyboardMotion, {backgroundColor: tokens.surfaceElevated, paddingBottom: Math.max(insets.bottom, 16)}]}>
                     {title ? (
                         <Text variant="titleMedium" style={[styles.title, {color: tokens.text}]}>
                             {title}
@@ -134,7 +141,7 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
                         numColumns={COLUMNS}
                         keyExtractor={item => item.char}
                         getItemLayout={(_data, index) => ({length: CELL_SIZE, offset: CELL_SIZE * Math.floor(index / COLUMNS), index})}
-                        style={[styles.grid, {maxHeight: keyboardHeight > 0 ? Math.min(gridMaxHeight, windowHeight - keyboardHeight - SHEET_CHROME_HEIGHT) : gridMaxHeight}]}
+                        style={[styles.grid, {maxHeight: gridMaxHeight}]}
                         contentContainerStyle={styles.gridContent}
                         keyboardShouldPersistTaps="handled"
                         renderItem={({item}) => {
@@ -181,7 +188,7 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
                             </Text>
                         </TouchableRipple>
                     </View>
-                </View>
+                </Animated.View>
             </Animated.View>
         </Modal>
     );
@@ -232,10 +239,6 @@ const styles = StyleSheet.create({
     },
     emoji: {
         fontSize: EMOJI_SIZE,
-    },
-    // 键盘弹出后容器要盖到键盘上方，面板才不会被键盘挡住。
-    containerKeyboard: {
-        paddingBottom: 0,
     },
     footer: {
         flexDirection: 'row',
