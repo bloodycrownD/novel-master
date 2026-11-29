@@ -1,0 +1,1510 @@
+<!doctype html>
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Material 3 · react-native-paper 观感</title>
+<link rel="stylesheet" href="./phone.css">
+<script src="./screen-boot.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/material-symbols@0.49.0/rounded.css">
+<script type="module" src="https://esm.sh/@material/web@2.5.0/all.js"></script>
+<style>
+  /* Material 3 token（种子色 #006A6A 青绿，Material 官方文档示例主色，避开默认紫） */
+  html {
+    color-scheme: light;
+  }
+
+  :root {
+    --md-ref-typeface-plain: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+    --md-ref-typeface-brand: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+    --md-sys-color-primary: #006A6A;
+    --md-sys-color-on-primary: #FFFFFF;
+    --md-sys-color-primary-container: #9CF1F0;
+    --md-sys-color-on-primary-container: #002020;
+    --md-sys-color-secondary: #4A6363;
+    --md-sys-color-on-secondary: #FFFFFF;
+    --md-sys-color-secondary-container: #CCE8E7;
+    --md-sys-color-on-secondary-container: #051F1F;
+    --md-sys-color-tertiary: #48664D;
+    --md-sys-color-on-tertiary: #FFFFFF;
+    --md-sys-color-tertiary-container: #CAEFCB;
+    --md-sys-color-on-tertiary-container: #062110;
+    --md-sys-color-error: #BA1A1A;
+    --md-sys-color-on-error: #FFFFFF;
+    --md-sys-color-error-container: #FFDAD6;
+    --md-sys-color-on-error-container: #410002;
+    --md-sys-color-background: #F4FBFA;
+    --md-sys-color-on-background: #161D1D;
+    --md-sys-color-surface: #F4FBFA;
+    --md-sys-color-on-surface: #161D1D;
+    --md-sys-color-surface-variant: #DAE4E4;
+    --md-sys-color-on-surface-variant: #3F4848;
+    --md-sys-color-outline: #6F7979;
+    --md-sys-color-outline-variant: #BEC8C8;
+    --md-sys-color-shadow: #000000;
+    --md-sys-color-scrim: #000000;
+    --md-sys-color-inverse-surface: #2B3232;
+    --md-sys-color-inverse-on-surface: #ECF2F1;
+    --md-sys-color-inverse-primary: #4DDADB;
+    --md-sys-color-surface-container-lowest: #FFFFFF;
+    --md-sys-color-surface-container-low: #EEF6F5;
+    --md-sys-color-surface-container: #E8F0EF;
+    --md-sys-color-surface-container-high: #E2EBEA;
+    --md-sys-color-surface-container-highest: #DCE5E4;
+  }
+
+  html[data-scheme="dark"] {
+    color-scheme: dark;
+    --md-sys-color-primary: #4DDADB;
+    --md-sys-color-on-primary: #003737;
+    --md-sys-color-primary-container: #004F4F;
+    --md-sys-color-on-primary-container: #6FF2F2;
+    --md-sys-color-secondary: #B0CBCC;
+    --md-sys-color-on-secondary: #163737;
+    --md-sys-color-secondary-container: #324B4B;
+    --md-sys-color-on-secondary-container: #CCE8E7;
+    --md-sys-color-tertiary: #AED0AF;
+    --md-sys-color-on-tertiary: #17391D;
+    --md-sys-color-tertiary-container: #2F5132;
+    --md-sys-color-on-tertiary-container: #CAEFCB;
+    --md-sys-color-error: #FFB4AB;
+    --md-sys-color-on-error: #690005;
+    --md-sys-color-error-container: #93000A;
+    --md-sys-color-on-error-container: #FFDAD6;
+    --md-sys-color-background: #0E1515;
+    --md-sys-color-on-background: #DCE4E3;
+    --md-sys-color-surface: #0E1515;
+    --md-sys-color-on-surface: #DCE4E3;
+    --md-sys-color-surface-variant: #3F4848;
+    --md-sys-color-on-surface-variant: #BEC8C8;
+    --md-sys-color-outline: #899392;
+    --md-sys-color-outline-variant: #3F4848;
+    --md-sys-color-inverse-surface: #DCE4E3;
+    --md-sys-color-inverse-on-surface: #2B3232;
+    --md-sys-color-inverse-primary: #006A6A;
+    --md-sys-color-surface-container-lowest: #090F0F;
+    --md-sys-color-surface-container-low: #161D1C;
+    --md-sys-color-surface-container: #1A2121;
+    --md-sys-color-surface-container-high: #242B2B;
+    --md-sys-color-surface-container-highest: #2F3635;
+  }
+
+  * {
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background: var(--md-sys-color-surface-container-low);
+    color: var(--md-sys-color-on-surface);
+  }
+
+  body :not(:defined):not(html):not(body):not(script):not(link):not(style) {
+    visibility: hidden;
+  }
+
+  .material-symbols-rounded {
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  .icon-fill {
+    font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+
+  .statusbar,
+  .topbar-title,
+  .large-title {
+    color: var(--md-sys-color-on-surface);
+  }
+
+  .topbar-back,
+  .bar-action {
+    color: var(--md-sys-color-on-surface-variant);
+    background: transparent;
+    border: 0;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .bar-action:hover,
+  .topbar-back:hover {
+    background: var(--md-sys-color-surface-container-high);
+  }
+
+  /* —— 顶栏：small bar；会话详情屏是可收起的 large top app bar —— */
+  .topbar {
+    position: relative;
+    z-index: 10;
+  }
+
+  .topbar.scrolled {
+    background: var(--md-sys-color-surface-container);
+  }
+
+  .topbar .bar-title {
+    display: none;
+    font-size: 17px;
+    font-weight: 500;
+  }
+
+  .topbar.scrolled .bar-title {
+    display: block;
+  }
+
+  .large-head {
+    padding: 4px 16px 10px;
+  }
+
+  .large-title {
+    font-size: 28px;
+    font-weight: 400;
+    line-height: 36px;
+  }
+
+  .screen.scrolled .large-head {
+    display: none;
+  }
+
+  /* —— 会话详情：M3 分组设置 list（分组小字标题 + inset 分隔线 + leading icon） —— */
+  .m-group-header {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--md-sys-color-primary);
+    padding: 16px 16px 8px;
+  }
+
+  md-list-item.setting-item {
+    --md-list-item-top-space: 12px;
+    --md-list-item-bottom-space: 12px;
+    --md-list-item-leading-space: 16px;
+    --md-list-item-trailing-space: 16px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  md-list-item.setting-item .avatar {
+    background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+    color: var(--md-sys-color-primary);
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  md-list-item.setting-item .row-value {
+    font-size: 14px;
+    color: var(--md-sys-color-on-surface-variant);
+    max-width: 140px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  md-list-item.setting-item .row-chevron {
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: 20px;
+    margin-left: 6px;
+  }
+
+  md-divider.divider-inset {
+    margin-left: 72px;
+    margin-right: 16px;
+    --md-divider-color: var(--md-sys-color-outline-variant);
+  }
+
+  /* —— 服务商列表：列表条 + leading icon + 状态图标 + 行尾 ⋮ —— */
+  md-list-item.provider-item {
+    --md-list-item-top-space: 12px;
+    --md-list-item-bottom-space: 12px;
+    --md-list-item-leading-space: 16px;
+    --md-list-item-trailing-space: 16px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  md-list-item.provider-item .avatar {
+    background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+    color: var(--md-sys-color-primary);
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  md-list-item.provider-item .status-icon.on {
+    color: var(--md-sys-color-primary);
+  }
+
+  md-list-item.provider-item .status-icon.off {
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  md-list-item.provider-item .row-dots {
+    color: var(--md-sys-color-on-surface-variant);
+    display: flex;
+    margin-left: 8px;
+  }
+
+  md-list-item.session-item {
+    --md-list-item-top-space: 12px;
+    --md-list-item-bottom-space: 12px;
+    --md-list-item-leading-space: 16px;
+    --md-list-item-trailing-space: 16px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  md-list-item.session-item .avatar {
+    background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+    color: var(--md-sys-color-primary);
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  md-list-item.session-item .sub-ellipsis {
+    font-size: 14px;
+    color: var(--md-sys-color-on-surface-variant);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+    max-width: 200px;
+  }
+
+  .m-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    margin-left: 8px;
+  }
+
+  .m-badge.primary {
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+  }
+
+  .m-badge.muted {
+    background: var(--md-sys-color-surface-container-highest);
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  /* —— FAB（新建入口） —— */
+  md-fab.fab {
+    position: absolute;
+    right: 16px;
+    bottom: 24px;
+    --md-fab-icon-size: 24px;
+    --md-fab-container-height: 56px;
+  }
+
+  /* —— 空状态 —— */
+  .empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 32px;
+    text-align: center;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  .empty-state .material-symbols-rounded {
+    font-size: 48px;
+  }
+
+  .empty-state .empty-text {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  /* —— 全屏表单页（新建服务商） —— */
+  .form-body {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .form-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--md-sys-color-on-surface-variant);
+    margin-bottom: 4px;
+    padding-left: 2px;
+  }
+
+  .form-support {
+    font-size: 12px;
+    color: var(--md-sys-color-on-surface-variant);
+    margin-top: 4px;
+    padding-left: 2px;
+  }
+
+  md-filled-text-field,
+  md-outlined-text-field,
+  md-outlined-select,
+  md-filter-chip,
+  md-menu,
+  md-list-item,
+  md-filled-button {
+    width: 100%;
+    font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+  }
+
+  md-filter-chip,
+  md-menu,
+  md-list-item {
+    width: auto;
+  }
+
+  /* 溢出菜单（M3 menu：贴 ⋮ 右缘向左展开，token 按 m3.material.io components/menus） */
+  .m-menu {
+    display: none;
+    position: absolute;
+    right: 0;
+    top: 46px;
+    z-index: 40;
+    min-width: 124px;
+    padding: 8px 0;
+    border-radius: 4px;
+    background: var(--md-sys-color-surface-container-high);
+    box-shadow: 0 2px 6px 2px rgba(0, 0, 0, 0.15), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+    color: var(--md-sys-color-on-surface);
+  }
+
+  .m-menu.open {
+    display: block;
+  }
+
+  .m-menu-item {
+    height: 48px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 400;
+    cursor: pointer;
+  }
+
+  .m-menu-item:hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  }
+
+  /* 多行输入按 M3 filled text field 的外观手写（@material/web 的 textarea 带桌面缩放柄，且不继承字体） */
+  .m-textarea {
+    display: block;
+    width: 100%;
+    padding: 16px;
+    border: 0;
+    border-bottom: 1px solid var(--md-sys-color-on-surface-variant);
+    border-radius: 4px 4px 0 0;
+    background: var(--md-sys-color-surface-container-highest);
+    color: var(--md-sys-color-on-surface);
+    font: 16px/24px system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
+    resize: none;
+    outline: none;
+  }
+
+  .m-textarea:focus {
+    border-bottom: 2px solid var(--md-sys-color-primary);
+  }
+
+  .m-textarea::placeholder {
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  .chip-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .form-footer {
+    padding: 12px 16px;
+    background: var(--md-sys-color-surface-container-low);
+    border-top: 1px solid var(--md-sys-color-outline-variant);
+    flex-shrink: 0;
+  }
+
+  md-filled-button.save-btn {
+    width: 100%;
+    --md-filled-button-container-height: 44px;
+  }
+
+  /* —— contextual top app bar（多选状态） —— */
+  .topbar.contextual {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+
+  .topbar.contextual .topbar-back,
+  .topbar.contextual .bar-action {
+    color: var(--md-sys-color-on-secondary-container);
+  }
+
+  .topbar.contextual .topbar-back:hover,
+  .topbar.contextual .bar-action:hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-secondary-container) 10%, transparent);
+  }
+
+  .contextual-count {
+    font-size: 16px;
+    font-weight: 500;
+    margin-left: 4px;
+  }
+
+  .bar-spacer {
+    flex: 1;
+  }
+
+  md-list-item.session-item.selected {
+    background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+    border-radius: 16px;
+    margin: 0 8px;
+    width: calc(100% - 16px);
+  }
+
+  md-list-item.session-item.selectable:not(.selected) {
+    margin: 0 8px;
+    width: calc(100% - 16px);
+  }
+
+  .select-check.unchecked {
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  md-list-item.session-item .select-check {
+    color: var(--md-sys-color-primary);
+    display: flex;
+    width: 40px;
+    justify-content: center;
+  }
+
+  /* —— snackbar（M3 反馈惯例） —— */
+  .snackbar {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    z-index: 30;
+    background: var(--md-sys-color-inverse-surface);
+    color: var(--md-sys-color-inverse-on-surface);
+    font-size: 14px;
+    padding: 14px 16px;
+    border-radius: 4px;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.25);
+  }
+
+  /* —— M3 navigation bar（底部导航） —— */
+  .navbar {
+    flex-shrink: 0;
+    height: 76px;
+    background: var(--md-sys-color-surface-container);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 8px;
+  }
+
+  .nav-dest {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    cursor: pointer;
+  }
+
+  .nav-indicator {
+    width: 60px;
+    height: 32px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  .nav-dest.active .nav-indicator {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+
+  .nav-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  .nav-dest.active .nav-label {
+    color: var(--md-sys-color-on-surface);
+  }
+
+  .home-body-with-fab md-fab.fab {
+    bottom: 92px;
+  }
+
+  .home-body-with-fab .scroll {
+    padding-bottom: 180px;
+  }
+
+  .screen.with-snackbar md-fab.fab {
+    bottom: 92px;
+  }
+
+  /* —— 主页顶栏：返回位（列表态空）+ 居中标题 + 主题切换 + ☰ —— */
+  .home-topbar {
+    display: grid;
+    grid-template-columns: 84px 1fr auto;
+    align-items: center;
+    min-height: 54px;
+    padding: 0 6px;
+    flex-shrink: 0;
+  }
+
+  .home-topbar .home-title {
+    text-align: center;
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--md-sys-color-on-surface);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .home-topbar .bar-actions {
+    display: flex;
+  }
+
+  /* —— M3 segmented button（会话 | 项目工作区，规范 components/segmented-button） —— */
+  .m-seg {
+    display: flex;
+    margin: 8px 16px 4px;
+    height: 40px;
+    border: 1px solid var(--md-sys-color-outline);
+    border-radius: 20px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .m-seg-item {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--md-sys-color-on-surface);
+    border-left: 1px solid var(--md-sys-color-outline);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .m-seg-item:first-child {
+    border-left: 0;
+  }
+
+  .m-seg-item.selected {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+
+  .m-seg-item .seg-check {
+    display: none;
+    font-size: 18px;
+  }
+
+  .m-seg-item.selected .seg-check {
+    display: inline;
+  }
+
+  /* —— M3 modal navigation drawer（项目侧边栏） —— */
+  .drawer-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+  }
+
+  .drawer-scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.32);
+  }
+
+  .m-drawer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 88%;
+    background: var(--md-sys-color-surface-container-low);
+    border-radius: 0 16px 16px 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .m-drawer-header {
+    padding: 20px 12px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .m-drawer-title {
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--md-sys-color-on-surface);
+    padding-left: 8px;
+  }
+
+  .m-drawer-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .m-text-btn {
+    height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--md-sys-color-primary);
+    background: transparent;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .m-text-btn:hover {
+    background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
+  }
+
+  .m-drawer-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--md-sys-color-primary);
+    padding: 8px 28px 4px;
+    flex-shrink: 0;
+  }
+
+  .m-drawer-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    margin: 0 12px;
+    padding: 6px 12px 6px 8px;
+    border-radius: 28px;
+    cursor: pointer;
+  }
+
+  .m-drawer-item:hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+  }
+
+  .m-drawer-item.active {
+    background: var(--md-sys-color-secondary-container);
+  }
+
+  .m-drawer-item .d-icon {
+    width: 24px;
+    text-align: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+
+  .m-drawer-item .d-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .m-drawer-item .d-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--md-sys-color-on-surface);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .m-drawer-item .d-meta {
+    font-size: 12px;
+    color: var(--md-sys-color-on-surface-variant);
+    margin-top: 2px;
+  }
+
+  .m-drawer-item .d-badge {
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+  }
+
+  .m-drawer-item .d-dots,
+  .m-drawer-item .d-chevron {
+    color: var(--md-sys-color-on-surface-variant);
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  /* —— 顶栏切换器的浮层菜单：中心对齐标题按钮 —— */
+  .m-menu.anchor-left {
+    left: 50%;
+    right: auto;
+    top: 48px;
+    transform: translateX(-50%);
+    min-width: 236px;
+  }
+
+  .m-menu .mi-check {
+    width: 24px;
+    margin-right: 8px;
+    color: var(--md-sys-color-primary);
+    display: inline-flex;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .m-menu .mi-check.empty {
+    visibility: hidden;
+  }
+
+  .m-menu .mi-icon {
+    width: 24px;
+    margin-right: 8px;
+    color: var(--md-sys-color-on-surface-variant);
+    display: inline-flex;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .m-menu .mi-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .m-menu .mi-main .mi-sub {
+    font-size: 12px;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  .m-menu .mi-dots {
+    margin-left: auto;
+    color: var(--md-sys-color-on-surface-variant);
+    display: flex;
+    padding-left: 8px;
+  }
+
+  .m-menu-divider {
+    height: 1px;
+    background: var(--md-sys-color-outline-variant);
+    margin: 8px 0;
+  }
+
+  /* —— 项目标签（横向滚动 chips） —— */
+  .m-chips {
+    display: flex;
+    gap: 8px;
+    padding: 8px 16px;
+    overflow-x: auto;
+    flex-shrink: 0;
+    scrollbar-width: none;
+  }
+
+  .m-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .m-chips md-filter-chip,
+  .m-chips md-assist-chip {
+    flex-shrink: 0;
+  }
+
+  /* —— 分组折叠（会话按项目分组） —— */
+  .m-group-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 16px 6px;
+    cursor: pointer;
+  }
+
+  .m-group-row .g-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--md-sys-color-on-surface);
+  }
+
+  .m-group-row .g-count {
+    font-size: 12px;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  .m-group-row .g-spacer {
+    flex: 1;
+  }
+
+  .m-group-row .g-dots {
+    color: var(--md-sys-color-on-surface-variant);
+    display: flex;
+  }
+
+  .m-group-body {
+    padding-left: 16px;
+  }
+
+  .m-group-row .g-chev {
+    color: var(--md-sys-color-on-surface-variant);
+    display: flex;
+    transition: transform 150ms ease;
+  }
+</style>
+</head>
+<body>
+
+  <!-- ① 会话详情：M3 large top app bar（滚动收起）+ 分组设置 list -->
+  <section class="screen" data-screen="session">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar" data-collapsible="1">
+      <button class="topbar-back"><span class="material-symbols-rounded">arrow_back</span></button>
+      <span class="bar-title">会话详情</span>
+      <span class="bar-spacer"></span>
+      <div style="position:relative;">
+        <button class="bar-action" data-menu-anchor="menu-session-detail"><span class="material-symbols-rounded">more_vert</span></button>
+        <div class="m-menu open" id="menu-session-detail" role="menu">
+          <div class="m-menu-item" role="menuitem">重命名</div>
+          <div class="m-menu-item" role="menuitem">复制</div>
+          <div class="m-menu-item" role="menuitem">删除</div>
+        </div>
+      </div>
+    </div>
+    <div class="scroll">
+      <div class="large-head">
+        <div class="large-title">会话详情</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;padding:0 16px 8px;">
+        <span style="font-size:24px;font-weight:400;">（未命名）</span>
+        <span class="material-symbols-rounded" style="font-size:16px;color:var(--md-sys-color-on-surface-variant);">edit</span>
+      </div>
+      <div style="height:8px;"></div>
+      <div class="m-group-header">当前</div>
+      <md-list-item class="setting-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">smart_toy</span></span>
+        <span slot="headline">当前智能体</span>
+        <span slot="trailing-supporting-text" class="row-value">未配置 Agent</span>
+        <span slot="end" class="row-chevron">›</span>
+      </md-list-item>
+      <md-divider class="divider-inset"></md-divider>
+      <md-list-item class="setting-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">bolt</span></span>
+        <span slot="headline">当前大模型</span>
+        <span slot="trailing-supporting-text" class="row-value">智谱/gpt-4o</span>
+        <span slot="end" class="row-chevron">›</span>
+      </md-list-item>
+      <div class="m-group-header">会话操作</div>
+      <md-list-item class="setting-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">description</span></span>
+        <span slot="headline">查看提示词</span>
+        <span slot="trailing-supporting-text" class="row-value">预览提示词</span>
+        <span slot="end" class="row-chevron">›</span>
+      </md-list-item>
+      <md-divider class="divider-inset"></md-divider>
+      <md-list-item class="setting-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">compress</span></span>
+        <span slot="headline">压缩上下文</span>
+        <span slot="trailing-supporting-text" class="row-value">减少上下文占用</span>
+        <span slot="end" class="row-chevron">›</span>
+      </md-list-item>
+      <md-divider class="divider-inset"></md-divider>
+      <md-list-item class="setting-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">extension</span></span>
+        <span slot="headline">技能</span>
+        <span slot="trailing-supporting-text" class="row-value">查看与管理</span>
+        <span slot="end" class="row-chevron">›</span>
+      </md-list-item>
+    </div>
+  </section>
+
+  <!-- ② 服务商列表：small app bar + 溢出菜单 + pull-to-refresh 指示 + 行内图标 + FAB + snackbar -->
+  <section class="screen with-snackbar" data-screen="providers">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar">
+      <button class="topbar-back"><span class="material-symbols-rounded">arrow_back</span></button>
+      <span class="bar-title" style="display:block;">服务商配置</span>
+      <span class="bar-spacer"></span>
+      <div style="position:relative;">
+        <button class="bar-action"><span class="material-symbols-rounded">more_vert</span></button>
+      </div>
+    </div>
+    <div class="scroll">
+      <md-list-item class="provider-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">cloud</span></span>
+        <span slot="headline">智谱</span>
+        <span slot="supporting-text">3 个已保存模型</span>
+        <span slot="end" class="status-icon on"><span class="material-symbols-rounded icon-fill">check_circle</span></span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+      <md-divider class="divider-inset"></md-divider>
+      <md-list-item class="provider-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">cloud</span></span>
+        <span slot="headline">OpenAI</span>
+        <span slot="supporting-text">1 个已保存模型</span>
+        <span slot="end" class="status-icon on"><span class="material-symbols-rounded icon-fill">check_circle</span></span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+      <md-divider class="divider-inset"></md-divider>
+      <md-list-item class="provider-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">cloud</span></span>
+        <span slot="headline">Anthropic</span>
+        <span slot="supporting-text">0 个已保存模型</span>
+        <span slot="end" class="status-icon off"><span class="material-symbols-rounded icon-fill">cloud_off</span></span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+    </div>
+    <md-fab class="fab" variant="primary" aria-label="添加"><span slot="icon" class="material-symbols-rounded">add</span></md-fab>
+    <div class="snackbar">已保存</div>
+  </section>
+
+  <!-- ②b 服务商列表（空状态） -->
+  <section class="screen" data-screen="providers-empty">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar">
+      <button class="topbar-back"><span class="material-symbols-rounded">arrow_back</span></button>
+      <span class="bar-title" style="display:block;">服务商配置</span>
+    </div>
+    <div class="empty-state">
+      <span class="material-symbols-rounded">cloud_off</span>
+      <div class="empty-text">暂无服务商，点击「添加」创建。</div>
+    </div>
+    <md-fab class="fab" variant="primary" aria-label="添加"><span slot="icon" class="material-symbols-rounded">add</span></md-fab>
+  </section>
+
+  <!-- ③ 新建服务商：M3 全屏表单页（filter chips 单选 + filled text field） -->
+  <section class="screen" data-screen="form">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar">
+      <button class="topbar-back"><span class="material-symbols-rounded">arrow_back</span></button>
+      <span class="bar-title" style="display:block;">新建服务商</span>
+    </div>
+    <div class="scroll">
+      <div class="form-body">
+        <div>
+          <div class="form-label">服务商名称</div>
+          <md-filled-text-field value="智谱" placeholder="例如 智谱"></md-filled-text-field>
+        </div>
+        <div>
+          <div class="form-label">协议</div>
+          <div class="chip-row">
+            <md-filter-chip selected>openai</md-filter-chip>
+            <md-filter-chip>anthropic</md-filter-chip>
+            <md-filter-chip>gemini</md-filter-chip>
+          </div>
+        </div>
+        <div>
+          <div class="form-label">Base URL</div>
+          <md-filled-text-field placeholder="https://api.example.com/v1"></md-filled-text-field>
+        </div>
+        <div>
+          <div class="form-label">API Key</div>
+          <md-filled-text-field type="password" placeholder="API Key"></md-filled-text-field>
+          <div class="form-support">必填，写入 SKSP 安全存储</div>
+        </div>
+        <div>
+          <div class="form-label">Headers JSON</div>
+          <textarea class="m-textarea" rows="3" placeholder='{"X-Custom":"value"}'></textarea>
+          <div class="form-support">可选，JSON 对象</div>
+        </div>
+        <div>
+          <div class="form-label">自定义参数</div>
+          <textarea class="m-textarea" rows="3" placeholder='{"tool_stream": true}'></textarea>
+          <div class="form-support">JSON 对象，原样合并进请求体顶层（可覆盖标准字段）；清空保存即移除</div>
+        </div>
+      </div>
+    </div>
+    <div class="form-footer">
+      <md-filled-button class="save-btn">创建</md-filled-button>
+    </div>
+  </section>
+
+  <!-- ④ 会话多选菜单打开态：contextual top app bar + selection -->
+  <section class="screen" data-screen="menu">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar contextual">
+      <button class="topbar-back"><span class="material-symbols-rounded">close</span></button>
+      <span class="contextual-count">已选 1 项</span>
+      <span class="bar-spacer"></span>
+      <button class="bar-action"><span class="material-symbols-rounded">delete</span></button>
+      <button class="bar-action"><span class="material-symbols-rounded">more_vert</span></button>
+    </div>
+    <div class="scroll">
+      <md-list-item class="session-item selected" type="button">
+        <span class="select-check" slot="start"><span class="material-symbols-rounded icon-fill">check_circle</span></span>
+        <span slot="headline">（未命名）</span>
+        <span slot="supporting-text">刚刚 · 活跃中</span>
+        <span slot="end" class="m-badge primary">生成中</span>
+      </md-list-item>
+      <md-list-item class="session-item selectable" type="button">
+        <span class="select-check unchecked" slot="start"><span class="material-symbols-rounded">radio_button_unchecked</span></span>
+        <span slot="headline">（未命名）</span>
+        <span slot="supporting-text">5 分钟前</span>
+        <span slot="end" class="m-badge primary">当前</span>
+      </md-list-item>
+      <md-list-item class="session-item selectable" type="button">
+        <span class="select-check unchecked" slot="start"><span class="material-symbols-rounded">radio_button_unchecked</span></span>
+        <span slot="headline">（未命名）</span>
+        <span slot="supporting-text">2 小时前</span>
+        <span slot="end" class="m-badge muted">已中断</span>
+      </md-list-item>
+    </div>
+  </section>
+
+  <!-- ⑤ 主页：居中标题（当前项目名）+ 主题切换 + ☰；分段控件 会话|项目工作区；会话列表 + M3 navigation bar + extended FAB -->
+  <section class="screen home-body-with-fab" data-screen="home">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar home-topbar">
+      <span></span>
+      <span class="home-title">项目一</span>
+      <div class="bar-actions">
+        <button class="bar-action" aria-label="切换主题"><span class="material-symbols-rounded">light_mode</span></button>
+        <button class="bar-action" aria-label="项目侧边栏"><span class="material-symbols-rounded">menu</span></button>
+      </div>
+    </div>
+    <div class="m-seg">
+      <div class="m-seg-item selected"><span class="material-symbols-rounded seg-check">check</span>会话</div>
+      <div class="m-seg-item">项目工作区</div>
+    </div>
+    <div class="scroll">
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话1</span>
+        <span slot="supporting-text">刚刚 · 活跃中</span>
+        <span slot="end" class="m-badge primary">生成中</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话2</span>
+        <span slot="supporting-text">5 分钟前</span>
+        <span slot="end" class="m-badge primary">当前</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话3</span>
+        <span slot="supporting-text">2 小时前</span>
+        <span slot="end" class="m-badge muted">已中断</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+    </div>
+    <md-fab class="fab" variant="primary" label="新建会话"><span slot="icon" class="material-symbols-rounded">add</span></md-fab>
+    <nav class="navbar">
+      <div class="nav-dest active">
+        <span class="nav-indicator"><span class="material-symbols-rounded icon-fill">chat</span></span>
+        <span class="nav-label">对话</span>
+      </div>
+      <div class="nav-dest">
+        <span class="nav-indicator"><span class="material-symbols-rounded">person</span></span>
+        <span class="nav-label">我的</span>
+      </div>
+    </nav>
+  </section>
+
+  <!-- ⑥ 项目管理·侧边栏：M3 modal navigation drawer（分组标题 + active pill） -->
+  <section class="screen" data-screen="drawer">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar home-topbar">
+      <span></span>
+      <span class="home-title">项目一</span>
+      <div class="bar-actions">
+        <button class="bar-action" aria-label="切换主题"><span class="material-symbols-rounded">light_mode</span></button>
+        <button class="bar-action" aria-label="项目侧边栏"><span class="material-symbols-rounded">menu</span></button>
+      </div>
+    </div>
+    <div class="m-seg">
+      <div class="m-seg-item selected"><span class="material-symbols-rounded seg-check">check</span>会话</div>
+      <div class="m-seg-item">项目工作区</div>
+    </div>
+    <div class="scroll">
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话1</span>
+        <span slot="supporting-text">刚刚 · 活跃中</span>
+        <span slot="end" class="m-badge primary">生成中</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话2</span>
+        <span slot="supporting-text">5 分钟前</span>
+        <span slot="end" class="m-badge primary">当前</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+    </div>
+    <nav class="navbar">
+      <div class="nav-dest active">
+        <span class="nav-indicator"><span class="material-symbols-rounded icon-fill">chat</span></span>
+        <span class="nav-label">对话</span>
+      </div>
+      <div class="nav-dest">
+        <span class="nav-indicator"><span class="material-symbols-rounded">person</span></span>
+        <span class="nav-label">我的</span>
+      </div>
+    </nav>
+    <div class="drawer-layer">
+      <div class="drawer-scrim"></div>
+      <div class="m-drawer">
+        <div class="m-drawer-header">
+          <span class="m-drawer-title">项目</span>
+          <div class="m-drawer-actions">
+            <button class="m-text-btn">管理</button>
+            <button class="m-text-btn"><span class="material-symbols-rounded" style="font-size:18px;">add</span>新建</button>
+          </div>
+        </div>
+        <div class="m-drawer-label">项目</div>
+        <div class="scroll" style="padding:0 4px 12px;">
+          <div class="m-drawer-item active">
+            <span class="d-icon">📁</span>
+            <div class="d-main">
+              <div class="d-name">项目一</div>
+              <div class="d-meta">更新于 刚刚</div>
+            </div>
+            <span class="m-badge d-badge">当前</span>
+            <span class="d-dots"><span class="material-symbols-rounded">more_vert</span></span>
+            <span class="d-chevron">›</span>
+          </div>
+          <div class="m-drawer-item">
+            <span class="d-icon">📚</span>
+            <div class="d-main">
+              <div class="d-name">项目二</div>
+              <div class="d-meta">更新于 昨天</div>
+            </div>
+            <span class="d-dots"><span class="material-symbols-rounded">more_vert</span></span>
+            <span class="d-chevron">›</span>
+          </div>
+          <div class="m-drawer-item">
+            <span class="d-icon">✨</span>
+            <div class="d-main">
+              <div class="d-name">项目三</div>
+              <div class="d-meta">更新于 2 小时前</div>
+            </div>
+            <span class="d-dots"><span class="material-symbols-rounded">more_vert</span></span>
+            <span class="d-chevron">›</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ⑦ 项目管理·顶栏切换器：标题变 ▾，浮层勾选当前 + 管理项目/新建项目入口 -->
+  <section class="screen home-body-with-fab" data-screen="switcher">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar home-topbar">
+      <span></span>
+      <div style="text-align:center;position:relative;display:flex;justify-content:center;">
+        <button class="bar-action" style="width:auto;border-radius:20px;padding:0 10px;height:40px;gap:2px;font-size:17px;font-weight:500;color:var(--md-sys-color-on-surface);">项目一<span class="material-symbols-rounded" style="font-size:20px;">arrow_drop_down</span></button>
+        <div class="m-menu anchor-left open" style="position:absolute;">
+          <div class="m-menu-item">
+            <span class="mi-check"><span class="material-symbols-rounded icon-fill">check</span></span>
+            <span class="mi-main">项目一<div class="mi-sub">更新于 刚刚</div></span>
+            <span class="mi-dots"><span class="material-symbols-rounded" style="font-size:18px;">more_vert</span></span>
+          </div>
+          <div class="m-menu-item">
+            <span class="mi-check empty"><span class="material-symbols-rounded icon-fill">check</span></span>
+            <span class="mi-main">项目二<div class="mi-sub">更新于 昨天</div></span>
+            <span class="mi-dots"><span class="material-symbols-rounded" style="font-size:18px;">more_vert</span></span>
+          </div>
+          <div class="m-menu-item">
+            <span class="mi-check empty"><span class="material-symbols-rounded icon-fill">check</span></span>
+            <span class="mi-main">项目三<div class="mi-sub">更新于 2 小时前</div></span>
+            <span class="mi-dots"><span class="material-symbols-rounded" style="font-size:18px;">more_vert</span></span>
+          </div>
+          <div class="m-menu-divider"></div>
+          <div class="m-menu-item"><span class="mi-icon"><span class="material-symbols-rounded">tune</span></span>管理项目</div>
+          <div class="m-menu-item"><span class="mi-icon"><span class="material-symbols-rounded">add</span></span>新建项目</div>
+        </div>
+      </div>
+      <div class="bar-actions">
+        <button class="bar-action" aria-label="切换主题"><span class="material-symbols-rounded">light_mode</span></button>
+      </div>
+    </div>
+    <div class="m-seg">
+      <div class="m-seg-item selected"><span class="material-symbols-rounded seg-check">check</span>会话</div>
+      <div class="m-seg-item">项目工作区</div>
+    </div>
+    <div class="scroll">
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话1</span>
+        <span slot="supporting-text">刚刚 · 活跃中</span>
+        <span slot="end" class="m-badge primary">生成中</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话2</span>
+        <span slot="supporting-text">5 分钟前</span>
+        <span slot="end" class="m-badge primary">当前</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话3</span>
+        <span slot="supporting-text">2 小时前</span>
+        <span slot="end" class="m-badge muted">已中断</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+    </div>
+    <md-fab class="fab" variant="primary" label="新建会话"><span slot="icon" class="material-symbols-rounded">add</span></md-fab>
+    <nav class="navbar">
+      <div class="nav-dest active">
+        <span class="nav-indicator"><span class="material-symbols-rounded icon-fill">chat</span></span>
+        <span class="nav-label">对话</span>
+      </div>
+      <div class="nav-dest">
+        <span class="nav-indicator"><span class="material-symbols-rounded">person</span></span>
+        <span class="nav-label">我的</span>
+      </div>
+    </nav>
+  </section>
+
+  <!-- ⑧ 项目管理·项目标签：顶栏下横向滚动 chips + 末尾「＋」 -->
+  <section class="screen home-body-with-fab" data-screen="chips">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar home-topbar">
+      <span></span>
+      <span class="home-title">项目一</span>
+      <div class="bar-actions">
+        <button class="bar-action" aria-label="切换主题"><span class="material-symbols-rounded">light_mode</span></button>
+        <button class="bar-action" aria-label="项目侧边栏"><span class="material-symbols-rounded">menu</span></button>
+      </div>
+    </div>
+    <div class="m-chips">
+      <md-filter-chip selected>项目一</md-filter-chip>
+      <md-filter-chip>项目二</md-filter-chip>
+      <md-filter-chip>项目三</md-filter-chip>
+      <md-assist-chip aria-label="管理项目"><span slot="icon" class="material-symbols-rounded">add</span>管理</md-assist-chip>
+    </div>
+    <div class="m-seg">
+      <div class="m-seg-item selected"><span class="material-symbols-rounded seg-check">check</span>会话</div>
+      <div class="m-seg-item">项目工作区</div>
+    </div>
+    <div class="scroll">
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话1</span>
+        <span slot="supporting-text">刚刚 · 活跃中</span>
+        <span slot="end" class="m-badge primary">生成中</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+        <span slot="headline">新会话2</span>
+        <span slot="supporting-text">5 分钟前</span>
+        <span slot="end" class="m-badge primary">当前</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+      </md-list-item>
+    </div>
+    <md-fab class="fab" variant="primary" label="新建会话"><span slot="icon" class="material-symbols-rounded">add</span></md-fab>
+    <nav class="navbar">
+      <div class="nav-dest active">
+        <span class="nav-indicator"><span class="material-symbols-rounded icon-fill">chat</span></span>
+        <span class="nav-label">对话</span>
+      </div>
+      <div class="nav-dest">
+        <span class="nav-indicator"><span class="material-symbols-rounded">person</span></span>
+        <span class="nav-label">我的</span>
+      </div>
+    </nav>
+  </section>
+
+  <!-- ⑨ 项目管理·逐级下钻：主页第一层是项目列表（会话数 + 更新时间），FAB 新建项目 -->
+  <section class="screen home-body-with-fab" data-screen="drilldown">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar home-topbar">
+      <span></span>
+      <span class="home-title">项目</span>
+      <div class="bar-actions">
+        <button class="bar-action" aria-label="切换主题"><span class="material-symbols-rounded">light_mode</span></button>
+      </div>
+    </div>
+    <div class="scroll">
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start" style="font-size:18px;">📁</span>
+        <span slot="headline">项目一</span>
+        <span slot="supporting-text" class="sub-ellipsis">3 个会话 · 更新于 刚刚</span>
+        <span slot="end" class="m-badge primary">当前</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+        <span slot="end" class="row-chevron">›</span>
+      </md-list-item>
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start" style="font-size:18px;">📚</span>
+        <span slot="headline">项目二</span>
+        <span slot="supporting-text">1 个会话 · 更新于 昨天</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+        <span slot="end" class="row-chevron">›</span>
+      </md-list-item>
+      <md-list-item class="session-item" type="button">
+        <span class="avatar" slot="start" style="font-size:18px;">✨</span>
+        <span slot="headline">项目三</span>
+        <span slot="supporting-text">0 个会话 · 更新于 2 小时前</span>
+        <span slot="end" class="row-dots"><span class="material-symbols-rounded">more_vert</span></span>
+        <span slot="end" class="row-chevron">›</span>
+      </md-list-item>
+    </div>
+    <md-fab class="fab" variant="primary" label="新建项目"><span slot="icon" class="material-symbols-rounded">add</span></md-fab>
+    <nav class="navbar">
+      <div class="nav-dest active">
+        <span class="nav-indicator"><span class="material-symbols-rounded icon-fill">chat</span></span>
+        <span class="nav-label">对话</span>
+      </div>
+      <div class="nav-dest">
+        <span class="nav-indicator"><span class="material-symbols-rounded">person</span></span>
+        <span class="nav-label">我的</span>
+      </div>
+    </nav>
+  </section>
+
+  <!-- ⑩ 项目管理·分组折叠：会话按项目分组，当前项目默认展开 -->
+  <section class="screen home-body-with-fab" data-screen="grouped">
+    <div class="statusbar"><span>9:41</span><span>100%</span></div>
+    <div class="topbar home-topbar">
+      <span></span>
+      <span class="home-title">会话</span>
+      <div class="bar-actions">
+        <button class="bar-action" aria-label="切换主题"><span class="material-symbols-rounded">light_mode</span></button>
+      </div>
+    </div>
+    <div class="scroll">
+      <div class="m-group-row" data-group-toggle="group-p1">
+        <span style="font-size:16px;">📁</span>
+        <span class="g-name">项目一</span>
+        <span class="g-count">3 个会话</span>
+        <span class="g-spacer"></span>
+        <span class="g-dots"><span class="material-symbols-rounded" style="font-size:18px;">more_vert</span></span>
+        <span class="g-chev"><span class="material-symbols-rounded">keyboard_arrow_up</span></span>
+      </div>
+      <div class="m-group-body" id="group-p1">
+        <md-list-item class="session-item" type="button">
+          <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+          <span slot="headline">新会话1</span>
+          <span slot="supporting-text">刚刚 · 活跃中</span>
+          <span slot="end" class="m-badge primary">生成中</span>
+        </md-list-item>
+        <md-list-item class="session-item" type="button">
+          <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+          <span slot="headline">新会话2</span>
+          <span slot="supporting-text">5 分钟前</span>
+          <span slot="end" class="m-badge primary">当前</span>
+        </md-list-item>
+        <md-list-item class="session-item" type="button">
+          <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+          <span slot="headline">新会话3</span>
+          <span slot="supporting-text">2 小时前</span>
+          <span slot="end" class="m-badge muted">已中断</span>
+        </md-list-item>
+      </div>
+      <div class="m-group-row" data-group-toggle="group-p2">
+        <span style="font-size:16px;">📚</span>
+        <span class="g-name">项目二</span>
+        <span class="g-count">1 个会话</span>
+        <span class="g-spacer"></span>
+        <span class="g-dots"><span class="material-symbols-rounded" style="font-size:18px;">more_vert</span></span>
+        <span class="g-chev" style="transform:rotate(90deg);"><span class="material-symbols-rounded">keyboard_arrow_up</span></span>
+      </div>
+      <div class="m-group-body" hidden id="group-p2">
+        <md-list-item class="session-item" type="button">
+          <span class="avatar" slot="start"><span class="material-symbols-rounded icon-fill">chat_bubble</span></span>
+          <span slot="headline">新会话1</span>
+          <span slot="supporting-text">昨天</span>
+        </md-list-item>
+      </div>
+      <div class="m-group-row" data-group-toggle="group-p3">
+        <span style="font-size:16px;">✨</span>
+        <span class="g-name">项目三</span>
+        <span class="g-count">0 个会话</span>
+        <span class="g-spacer"></span>
+        <span class="g-dots"><span class="material-symbols-rounded" style="font-size:18px;">more_vert</span></span>
+        <span class="g-chev" style="transform:rotate(90deg);"><span class="material-symbols-rounded">keyboard_arrow_up</span></span>
+      </div>
+      <div class="m-group-body" hidden id="group-p3">
+        <div class="empty-state" style="padding:20px;">暂无会话</div>
+      </div>
+    </div>
+    <md-fab class="fab" variant="primary" label="新建会话"><span slot="icon" class="material-symbols-rounded">add</span></md-fab>
+    <nav class="navbar">
+      <div class="nav-dest active">
+        <span class="nav-indicator"><span class="material-symbols-rounded icon-fill">chat</span></span>
+        <span class="nav-label">对话</span>
+      </div>
+      <div class="nav-dest">
+        <span class="nav-indicator"><span class="material-symbols-rounded">person</span></span>
+        <span class="nav-label">我的</span>
+      </div>
+    </nav>
+  </section>
+
+</body>
+<script>
+  /* large top app bar：滚动后收起为 small bar */
+  document.querySelectorAll('.screen').forEach(function (screen) {
+    var sc = screen.querySelector('.scroll');
+    var bar = screen.querySelector('.topbar');
+    if (!sc || !bar || !bar.dataset.collapsible) {
+      return;
+    }
+    sc.addEventListener('scroll', function () {
+      var scrolled = sc.scrollTop > 28;
+      bar.classList.toggle('scrolled', scrolled);
+      screen.classList.toggle('scrolled', scrolled);
+    });
+  });
+  /* 溢出菜单 ⋮：点击开合（md-menu 静态默认张开） */
+  document.querySelectorAll('[data-menu-anchor]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var menu = document.getElementById(btn.dataset.menuAnchor);
+      if (menu) {
+        menu.classList.toggle('open');
+      }
+    });
+  });
+  /* 分组折叠：点分组头收起/展开（切换器/侧边栏不受影响） */
+  document.querySelectorAll('[data-group-toggle]').forEach(function (row) {
+    row.addEventListener('click', function () {
+      var body = document.getElementById(row.dataset.groupToggle);
+      if (!body) {
+        return;
+      }
+      body.hidden = !body.hidden;
+      var chev = row.querySelector('.g-chev');
+      if (chev) {
+        chev.style.transform = body.hidden ? 'rotate(90deg)' : '';
+      }
+    });
+  });
+</script>
+</html>

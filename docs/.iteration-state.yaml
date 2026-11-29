@@ -880,3 +880,20 @@ dev_loop_cca:
   spec_deviations: []
   纪律: 子代理零 git 写，主代理按 wave 分组提交（中文提交信息，UTF-8 文件 -F 方式防 cmd 编码坏）；同文件禁止并行 impl；子代理只跑定向测试/typecheck，全量在 verify 波次跑；本会话 shell=cmd（无 Unix 管道工具；; 非分隔符）；native 侧改动流程=node_modules 内改 Kotlin 源 → 真机/gradle 验证 → npx patch-package react-native-enriched-markdown 重生成补丁 → 提交 patches/
   blocking_steps: [phase-schema-ranges, phase-native-protect, phase-hydrate-link2token, phase-device-qa-p1]
+
+# === spec-check-loop 编排状态（mobile-refactor-sidebar，worktree D:\worktree\refactor-mobile，分支 refactor/mobile，2026-11-29 启动）===
+spec_check_sidebar:
+  skill: spec-check-loop
+  repo_path: D:\worktree\refactor-mobile
+  prd_path: docs/iterations/mobile-refactor-sidebar/prd.md
+  spec_path: docs/iterations/mobile-refactor-sidebar/spec.md
+  dag_version: 2
+  review_round: 3
+  review_plan: [review-global, review-module-core, review-module-theme, review-module-sidebar]
+  round3: >-
+    Go：全局 judge Go（N1–N6 全闭合，新 P2×5 均已改）；theme 模块 ready（F-1～F-7 全闭合，新 P2×3 均已改）；
+    core、sidebar 模块第 2 轮已 ready，其 P2 已在第 3 轮前全部落入 spec。三个模块与全局均无开放 P0/P1。
+  status: **execute-ready**（2026-11-29 主代理宣布，3 轮审查；待用户确认开工——确认前不改代码）
+  user_pending:
+    - "两项 spec 主动延伸待确认：图标孤儿扫尾、CLI 也触发 purgeDeleted（不同意即删）"
+    - "默认配色由蓝改绿（用户此前已同意）"

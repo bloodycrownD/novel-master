@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RN 组件库风格对比 · novel-master 移动端界面</title>
+<link rel="stylesheet" href="./screens.css">
+</head>
+<body>
+  <div class="page">
+    <div class="masthead">
+      <h1>RN 组件库风格对比</h1>
+      <span class="sub">同一组任务，各风格按自己的设计语言组织界面（文案取自真实 i18n 与源码）</span>
+    </div>
+
+    <div class="controls">
+      <div class="control-row">
+        <span class="row-label">风格</span>
+        <div class="tab-group" id="style-tabs"></div>
+        <span class="row-label" style="margin-left:12px;">明暗</span>
+        <div class="tab-group">
+          <button id="scheme-light">浅色</button>
+          <button id="scheme-dark">深色</button>
+        </div>
+        <span class="row-label" style="margin-left:12px;">缩放</span>
+        <div class="tab-group">
+          <select id="zoom" style="border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;color:#4b5563;padding:6px 8px;cursor:pointer;">
+            <option value="1">100%</option>
+            <option value="0.9">90%</option>
+            <option value="0.8" selected>80%</option>
+            <option value="0.7">70%</option>
+          </select>
+        </div>
+      </div>
+      <div class="control-row">
+        <span class="row-label">画面</span>
+        <div class="tab-group" id="screen-tabs"></div>
+      </div>
+    </div>
+
+    <div class="compare">
+      <div class="compare-title">交互差异对照</div>
+      <table>
+        <thead>
+          <tr>
+            <th>对照项</th>
+            <th>Material 3</th>
+            <th>HeroUI</th>
+            <th>shadcn / gluestack</th>
+          </tr>
+        </thead>
+        <tbody id="compare-body"></tbody>
+      </table>
+    </div>
+
+    <div class="compare">
+      <div class="compare-title">项目管理交互对照</div>
+      <table>
+        <thead>
+          <tr>
+            <th>方案</th>
+            <th>Material 3</th>
+            <th>HeroUI</th>
+            <th>shadcn / gluestack</th>
+          </tr>
+        </thead>
+        <tbody id="projects-body"></tbody>
+      </table>
+      <div class="compare-note">
+        代价（按形态）：侧边栏——主页保持满屏，入口在 ☰ 后，切项目两次点击；顶栏切换器——切项目一次点击，项目多时浮层内滚动；项目标签——当前项目常驻可见，常驻占一行高度，项目多时横向滚动；逐级下钻——多一层导航，切项目要返回再进，项目多时结构最清晰；分组折叠——多项目会话同屏可见，列表更长，单项目时分组头是多余层级。
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="stage">
+        <div class="phone-wrap" id="phone-wrap" style="zoom:0.8;">
+          <div class="phone-frame">
+            <div class="notch"></div>
+            <iframe id="frame" src="m3.html?screen=session&scheme=light" title="手机画面"></iframe>
+          </div>
+        </div>
+        <div class="stage-caption">
+          画框 390 × 844（iPhone 15 比例），内容为静态展示（M3 顶栏收起、溢出菜单随点击开合）。<br>
+          需要联网加载 CDN；直接双击打开或 <code>python -m http.server</code> 均可。
+        </div>
+      </div>
+
+      <aside class="facts">
+        <h2><span id="facts-title">Material 3</span><span class="origin-badge real" id="facts-badge">真实库样式</span></h2>
+        <div class="facts-lib" id="facts-lib"></div>
+        <dl>
+          <dt>原生依赖</dt>
+          <dd id="facts-deps"></dd>
+          <dt>接入代价</dt>
+          <dd id="facts-cost"></dd>
+          <dt>本页实现</dt>
+          <dd id="facts-origin"></dd>
+          <dt>规范依据</dt>
+          <dd id="facts-spec"></dd>
+        </dl>
+        <div class="facts-note" id="facts-note"></div>
+        <div class="facts-note">
+          界面素材来源：apps/mobile 的 SessionDetailScreen / ProvidersScreen / ProviderForm、header-config、components/form、BottomSheetMenu、ChatSessionListPanel（会话行与长按多选）；文案取自 packages/core/resources/i18n/ui/zh-CN 真实条目（含相对时间、生成中/当前/已中断徽标、相对刷新等）。会话标题用真实兜底文案「（未命名）」，服务商列表行的模型计数与连接状态为字段示例。
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="./screens.js"></script>
+</body>
+</html>
