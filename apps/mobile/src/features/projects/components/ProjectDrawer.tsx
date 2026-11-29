@@ -177,6 +177,8 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                     customLabel={coreT({key: 'ui.project.icon_custom'})}
                     onSelectEmoji={drawer.chooseEmojiIcon}
                     onSelectCustom={drawer.chooseCustomIcon}
+                    removeLabel={drawer.iconPickerHasChoice ? coreT({key: 'ui.project.icon_remove'}) : undefined}
+                    onRemove={drawer.iconPickerHasChoice ? drawer.removeIconFromPicker : undefined}
                     onClose={drawer.closeIconPicker}
                     testID="project-icon-picker"
                 />

@@ -77,7 +77,6 @@ export function ProjectRow({
                 <ProjectRowMenu
                     projectId={project.id}
                     visible={menuOpen}
-                    hasIcon={iconChoice != null}
                     copying={copying}
                     onOpen={onOpenMenu}
                     onDismiss={onMenuDismiss}

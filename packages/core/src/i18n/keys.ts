@@ -1700,7 +1700,6 @@ const UI_MESSAGE_KEYS = [
     "ui.project.copying",
     "ui.project.delete_busy",
     "ui.project.icon_set",
-    "ui.project.icon_change",
     "ui.project.icon_remove",
     "ui.project.icon_picker_title",
     "ui.project.icon_search",

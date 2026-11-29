@@ -13,7 +13,6 @@ export type ProjectMenuAction =
     | 'rename'
     | 'copy'
     | 'set-icon'
-    | 'remove-icon'
     | 'delete';
 
 export type ProjectDrawerParams = {
@@ -145,11 +144,6 @@ export function useProjectDrawer({
         } else if (action === 'set-icon') {
             // 两级弹窗的第一级：先开图标选择面板，落定哪条路径由面板回调决定。
             setIconPickerProjectId(projectId);
-        } else if (action === 'remove-icon') {
-            // 移除即改了：图片文件与 emoji 键一起清，成功后重读。
-            service.removeIcon(projectId)
-                .then(removed => (removed.ok ? loadIconChoices() : undefined))
-                .catch(() => undefined);
         } else if (action === 'delete') {
             setDeleteIds([projectId]);
         }
@@ -179,6 +173,18 @@ export function useProjectDrawer({
             .catch(() => undefined);
     };
 
+    // 在面板里移除自选图标：图片文件与 emoji 键一起清，回到自动 emoji。
+    const removeIconFromPicker = () => {
+        const projectId = iconPickerProjectId;
+        if (projectId == null) {
+            return;
+        }
+        setIconPickerProjectId(undefined);
+        service.removeIcon(projectId)
+            .then(removed => (removed.ok ? loadIconChoices() : undefined))
+            .catch(() => undefined);
+    };
+
     // 图标选择面板的选中态：该项目当前的图标是自选 emoji 时高亮它。
     const pickerChoice = iconPickerProjectId != null ? iconChoices[iconPickerProjectId] : undefined;
 
@@ -203,6 +209,8 @@ export function useProjectDrawer({
         // 图标选择面板的状态：打开中的项目 id 与该项目当前选中的 emoji 字符（不是自选 emoji 则不高亮）。
         iconPickerProjectId,
         iconPickerSelected: pickerChoice?.kind === 'emoji' ? pickerChoice.char : undefined,
+        iconPickerHasChoice: pickerChoice != null,
+        removeIconFromPicker,
         closeIconPicker: () => setIconPickerProjectId(undefined),
         chooseEmojiIcon,
         chooseCustomIcon,

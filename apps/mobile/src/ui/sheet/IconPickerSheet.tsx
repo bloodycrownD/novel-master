@@ -3,7 +3,7 @@
  * 底部「自定义」入口。emoji 数据与选中态都走 props，本组件不认识业务。
  */
 import React, {useEffect, useMemo, useState} from 'react';
-import {FlatList, Modal, Pressable, StyleSheet, Text as RNText, useWindowDimensions, View, type DimensionValue} from 'react-native';
+import {FlatList, Keyboard, Modal, Platform, Pressable, StyleSheet, Text as RNText, useWindowDimensions, View, type DimensionValue, type EmitterSubscription} from 'react-native';
 import Animated, {runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Text, TextInput, TouchableRipple} from 'react-native-paper';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -18,6 +18,8 @@ const EMOJI_SIZE = 26;
 /** 网格最大高度占屏比，超出滚动（FlatList 懒渲染）。 */
 const GRID_MAX_HEIGHT_RATIO = 0.42;
 const CELL_WIDTH: DimensionValue = `${100 / COLUMNS}%`;
+/** 标题 + 搜索框 + 底部入口的合计高度（dp），键盘弹出时用它给网格限高。 */
+const SHEET_CHROME_HEIGHT = 190;
 
 /** 网格数据源的一行：char 即存储值，name 供搜索与朗读，group 供将来的分组标题。 */
 export type PickerEmoji = {readonly char: string; readonly name: string; readonly group: string};
@@ -34,13 +36,16 @@ type Props = {
     customLabel: string;
     onSelectEmoji: (char: string) => void;
     onSelectCustom: () => void;
+    /** 传了才显示「移除」入口：当前有自选图标时才有东西可移。 */
+    removeLabel?: string;
+    onRemove?: () => void;
     onClose: () => void;
     testID?: string;
 };
 
 // nm-style: keep-public — spec 的 ui 通用件（图标选择面板）：设置图标两级弹窗的第一级，
 // 当前由 features/projects 消费；删除等于放弃该封装。
-export function IconPickerSheet({visible, title, items, selected, searchPlaceholder, customLabel, onSelectEmoji, onSelectCustom, onClose, testID}: Props) {
+export function IconPickerSheet({visible, title, items, selected, searchPlaceholder, customLabel, onSelectEmoji, onSelectCustom, removeLabel, onRemove, onClose, testID}: Props) {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     const window = useWindowDimensions();
@@ -50,6 +55,19 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
     const windowHeight = window.height;
     // 网格上限取整行：截在半行上，首屏最后一行图标会被拦腰切掉。
     const gridMaxHeight = Math.floor((windowHeight * GRID_MAX_HEIGHT_RATIO) / CELL_SIZE) * CELL_SIZE;
+    // Modal 自己是一个窗口，系统不会为了键盘缩放它；面板贴底，只能自己按键盘高度让位。
+    const [keyboardHeight, setKeyboardHeight] = useState(0);
+    useEffect(() => {
+        // Android 只发 did 事件，iOS 只发 will 事件。
+        const showEvent = Platform.OS === 'android' ? 'keyboardDidShow' : 'keyboardWillShow';
+        const hideEvent = Platform.OS === 'android' ? 'keyboardDidHide' : 'keyboardWillHide';
+        const show: EmitterSubscription = Keyboard.addListener(showEvent, e => setKeyboardHeight(e.endCoordinates.height));
+        const hide: EmitterSubscription = Keyboard.addListener(hideEvent, () => setKeyboardHeight(0));
+        return () => {
+            show.remove();
+            hide.remove();
+        };
+    }, []);
 
     useEffect(() => {
         if (visible) {
@@ -93,8 +111,8 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
             <Animated.View style={[styles.scrim, scrimMotion]}>
                 <Pressable style={styles.fill} onPress={onClose} accessibilityRole="button" accessibilityLabel={coreT({key: 'ui.common.close'})} />
             </Animated.View>
-            <Animated.View style={[styles.container, panelMotion]}>
-                <View style={[styles.sheet, {backgroundColor: tokens.surfaceElevated, paddingBottom: Math.max(insets.bottom, 16)}]}>
+            <Animated.View style={[styles.container, panelMotion, keyboardHeight > 0 && styles.containerKeyboard]}>
+                <View style={[styles.sheet, {backgroundColor: tokens.surfaceElevated, paddingBottom: Math.max(insets.bottom, 16), marginBottom: keyboardHeight}]}>
                     {title ? (
                         <Text variant="titleMedium" style={[styles.title, {color: tokens.text}]}>
                             {title}
@@ -116,7 +134,7 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
                         numColumns={COLUMNS}
                         keyExtractor={item => item.char}
                         getItemLayout={(_data, index) => ({length: CELL_SIZE, offset: CELL_SIZE * Math.floor(index / COLUMNS), index})}
-                        style={[styles.grid, {maxHeight: gridMaxHeight}]}
+                        style={[styles.grid, {maxHeight: keyboardHeight > 0 ? Math.min(gridMaxHeight, windowHeight - keyboardHeight - SHEET_CHROME_HEIGHT) : gridMaxHeight}]}
                         contentContainerStyle={styles.gridContent}
                         keyboardShouldPersistTaps="handled"
                         renderItem={({item}) => {
@@ -137,17 +155,32 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
                             );
                         }}
                     />
-                    <TouchableRipple
-                        style={[styles.custom, {borderTopColor: tokens.borderLight}]}
-                        accessibilityRole="button"
-                        accessibilityLabel={customLabel}
-                        onPress={onSelectCustom}
-                        testID={testID != null ? `${testID}-custom` : undefined}
-                    >
-                        <Text variant="bodyLarge" style={{color: tokens.primary}} numberOfLines={1}>
-                            {customLabel}
-                        </Text>
-                    </TouchableRipple>
+                    <View style={[styles.footer, {borderTopColor: tokens.borderLight}]}>
+                        {removeLabel != null && onRemove != null ? (
+                            <TouchableRipple
+                                style={styles.footerItem}
+                                accessibilityRole="button"
+                                accessibilityLabel={removeLabel}
+                                onPress={onRemove}
+                                testID={testID != null ? `${testID}-remove` : undefined}
+                            >
+                                <Text variant="bodyLarge" style={{color: tokens.textSecondary}} numberOfLines={1}>
+                                    {removeLabel}
+                                </Text>
+                            </TouchableRipple>
+                        ) : null}
+                        <TouchableRipple
+                            style={[styles.footerItem, styles.footerEnd]}
+                            accessibilityRole="button"
+                            accessibilityLabel={customLabel}
+                            onPress={onSelectCustom}
+                            testID={testID != null ? `${testID}-custom` : undefined}
+                        >
+                            <Text variant="bodyLarge" style={{color: tokens.primary}} numberOfLines={1}>
+                                {customLabel}
+                            </Text>
+                        </TouchableRipple>
+                    </View>
                 </View>
             </Animated.View>
         </Modal>
@@ -200,9 +233,20 @@ const styles = StyleSheet.create({
     emoji: {
         fontSize: EMOJI_SIZE,
     },
-    custom: {
+    // 键盘弹出后容器要盖到键盘上方，面板才不会被键盘挡住。
+    containerKeyboard: {
+        paddingBottom: 0,
+    },
+    footer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    footerItem: {
         paddingVertical: 16,
         paddingHorizontal: 24,
-        borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    footerEnd: {
+        marginLeft: 'auto',
     },
 });

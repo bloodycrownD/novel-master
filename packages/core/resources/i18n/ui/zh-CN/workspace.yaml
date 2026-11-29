@@ -83,7 +83,6 @@
     copying: 正在复制项目…
     delete_busy: 删除失败，会话正在生成中
     icon_set: 设置图标
-    icon_change: 更换图标
     icon_remove: 移除图标
     icon_picker_title: 选择图标
     icon_search: 搜索图标

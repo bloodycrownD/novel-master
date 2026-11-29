@@ -8,19 +8,16 @@ import type {ProjectMenuAction} from '../hooks/use-project-drawer';
 type Props = {
     projectId: string;
     visible: boolean;
-    /** 已有图标（emoji 或图片）时「设置图标」改叫「更换图标」，并多出「移除图标」。 */
-    hasIcon: boolean;
     copying: boolean;
     onOpen: () => void;
     onDismiss: () => void;
     onSelect: (action: ProjectMenuAction) => void;
 };
 
-/** 行尾 ⋮ 菜单：重命名、复制项目、设置/更换图标、移除图标、删除。复制进行中整份菜单不可点。 */
+/** 行尾 ⋮ 菜单：重命名、复制项目、设置图标、删除。复制进行中整份菜单不可点。 */
 export function ProjectRowMenu({
     projectId,
     visible,
-    hasIcon,
     copying,
     onOpen,
     onDismiss,
@@ -64,22 +61,9 @@ export function ProjectRowMenu({
                 dense
                 leadingIcon="image-outline"
                 onPress={() => onSelect('set-icon')}
-                title={coreT({
-                    key: hasIcon
-                        ? 'ui.project.icon_change'
-                        : 'ui.project.icon_set',
-                })}
+                title={coreT({key: 'ui.project.icon_set'})}
                 titleStyle={itemStyle}
             />
-            {hasIcon ? (
-                <Menu.Item
-                    dense
-                    leadingIcon="image-off-outline"
-                    onPress={() => onSelect('remove-icon')}
-                    title={coreT({key: 'ui.project.icon_remove'})}
-                    titleStyle={itemStyle}
-                />
-            ) : null}
             <Menu.Item
                 dense
                 leadingIcon="delete-outline"

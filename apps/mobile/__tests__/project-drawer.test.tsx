@@ -328,7 +328,7 @@ describe('ProjectDrawer T-S1', () => {
         renderer.root.findByProps({testID: 'project-row-p4'});
     });
 
-    it('行尾菜单有图标时多出「更换图标」「移除图标」，选移除调 service.removeIcon 后图标清空', async () => {
+    it('行尾菜单只有「设置图标」；面板里有自选图标时多出「移除图标」，点它调 service.removeIcon', async () => {
         const choices: Record<string, {kind: 'image'; uri: string}> = {
             p1: {kind: 'image', uri: '/documents/images/project-icon/p1.jpg?v=1'},
         };
@@ -341,24 +341,25 @@ describe('ProjectDrawer T-S1', () => {
             renderer.root
                 .findAll(node => typeof node.props.title === 'string')
                 .map(node => node.props.title);
-        expect(titles()).toEqual(
-            expect.arrayContaining(['更换图标', '移除图标']),
-        );
+        expect(titles()).toEqual(expect.arrayContaining(['设置图标']));
+        expect(titles()).not.toContain('更换图标');
+        expect(titles()).not.toContain('移除图标');
 
-        delete choices.p1;
         service.removeIcon = jest.fn<ProjectsService['removeIcon']>(
             async (_projectId: string) => Result.ok(undefined),
         );
         await act(async () => {
             renderer.root
-                .findAll(node => node.props.title === '移除图标')
+                .findAll(node => node.props.title === '设置图标')
                 .at(-1)!
                 .props.onPress();
         });
+        delete choices.p1;
+        await press(renderer, 'project-icon-picker-remove');
         expect(service.removeIcon).toHaveBeenCalledWith('p1');
-        await press(renderer, 'project-menu-p1');
-        expect(titles()).toEqual(expect.arrayContaining(['设置图标']));
-        expect(titles()).not.toContain('移除图标');
+        expect(
+            renderer.root.findAll(node => node.props.testID === 'project-icon-picker-remove'),
+        ).toHaveLength(0);
     });
 });
 
@@ -535,7 +536,7 @@ describe('ProjectDrawer T-S2 复制中', () => {
         await press(renderer, 'project-menu-p1');
         await act(async () => {
             renderer.root
-                .findAll(node => node.props.title === '更换图标')
+                .findAll(node => node.props.title === '设置图标')
                 .at(-1)!
                 .props.onPress();
         });
