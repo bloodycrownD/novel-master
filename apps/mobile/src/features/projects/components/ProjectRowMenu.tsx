@@ -8,7 +8,7 @@ import type {ProjectMenuAction} from '../hooks/use-project-drawer';
 type Props = {
     projectId: string;
     visible: boolean;
-    /** 已有图标（Material 或图片）时「设置图标」改叫「更换图标」，并多出「移除图标」。 */
+    /** 已有图标（emoji 或图片）时「设置图标」改叫「更换图标」，并多出「移除图标」。 */
     hasIcon: boolean;
     copying: boolean;
     onOpen: () => void;

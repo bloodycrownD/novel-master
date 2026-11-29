@@ -25,7 +25,7 @@ const mtimes = new Map<string, number>();
 let clock = 1_700_000_000_000;
 const documentDir = MOCK_DIRS.DocumentDir;
 const iconPath = `${documentDir}/images/project-icon/p1.jpg`;
-/** KKV：Material 图标键的真值表（get/set/listKeys 直读）。 */
+/** KKV：emoji 图标键的真值表（get/set/listKeys 直读）。 */
 const kkv = new Map<string, string>();
 const mockAppUi = {
     get: jest.fn(async (key: string) => (kkv.has(key) ? {ok: true as const, value: kkv.get(key)!} : {ok: false as const, error: {key: 'KKV_NOT_FOUND'}})),
@@ -67,9 +67,9 @@ const {
 const {
     ProjectIconRepository,
 } = require('@/lib/repository/project-icon.repository');
-const {APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX} = require('@/storage/app-ui-keys');
+const {APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX} = require('@/storage/app-ui-keys');
 
-const materialKey = APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX + 'p1';
+const emojiKey = APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX + 'p1';
 
 const picked = {
     path: '/cache/cropped-1.jpg',
@@ -118,31 +118,31 @@ describe('ProjectIconRepository', () => {
         expect((await ProjectIconRepository.list()).value).toEqual([]);
     });
 
-    it('二选一：写了 Material 键后 choiceOf 优先给 material；clearMaterial（空串）后回到 image', async () => {
+    it('二选一：写了 emoji 键后 choiceOf 优先给 emoji；clearEmoji（空串）后回到 image', async () => {
         await ProjectIconRepository.writeImage('p1', '/cache/src.jpg');
         expect(
-            (await ProjectIconRepository.writeMaterial(mockAppUi, 'p1', 'target')).ok,
+            (await ProjectIconRepository.writeEmoji(mockAppUi, 'p1', '🚀')).ok,
         ).toBe(true);
         expect(await ProjectIconRepository.choiceOf(mockAppUi, 'p1')).toEqual({
             ok: true,
-            value: {kind: 'material', name: 'target'},
+            value: {kind: 'emoji', char: '🚀'},
         });
 
-        expect((await ProjectIconRepository.clearMaterial(mockAppUi, 'p1')).ok).toBe(true);
+        expect((await ProjectIconRepository.clearEmoji(mockAppUi, 'p1')).ok).toBe(true);
         expect(await ProjectIconRepository.choiceOf(mockAppUi, 'p1')).toEqual({
             ok: true,
             value: {kind: 'image', uri: `file://${iconPath}?v=${mtimes.get(iconPath)}`},
         });
     });
 
-    it('Material 键存了字体里不存在的名字时按没有图标算，不渲染问号', async () => {
-        kkv.set(materialKey, 'playlist-edit-check');
+    it('emoji 键存了不在精选清单里的字符时按没有图标算（坏值静默回退）', async () => {
+        kkv.set(emojiKey, '🪀');
         expect((await ProjectIconRepository.choiceOf(mockAppUi, 'p1')).value).toBeNull();
     });
 
-    it('remove 连图片文件与 Material 键一起清', async () => {
+    it('remove 连图片文件与 emoji 键一起清', async () => {
         await ProjectIconRepository.writeImage('p1', '/cache/src.jpg');
-        await ProjectIconRepository.writeMaterial(mockAppUi, 'p1', 'target');
+        await ProjectIconRepository.writeEmoji(mockAppUi, 'p1', '🚀');
         await ProjectIconRepository.remove(mockAppUi, 'p1');
         expect(files.has(iconPath)).toBe(false);
         expect((await ProjectIconRepository.choiceOf(mockAppUi, 'p1')).value).toBeNull();
@@ -162,11 +162,11 @@ describe('ProjectIconRepository', () => {
         expect(written.ok).toBe(false);
     });
 
-    it('listMaterialProjectIds 只列带前缀的键且剥掉前缀', async () => {
-        kkv.set(materialKey, 'target');
-        kkv.set(APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX + 'p2', 'account');
+    it('listEmojiProjectIds 只列带前缀的键且剥掉前缀', async () => {
+        kkv.set(emojiKey, '🚀');
+        kkv.set(APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX + 'p2', '📁');
         kkv.set('theme', 'light');
-        expect(await ProjectIconRepository.listMaterialProjectIds(mockAppUi)).toEqual({
+        expect(await ProjectIconRepository.listEmojiProjectIds(mockAppUi)).toEqual({
             ok: true,
             value: ['p1', 'p2'],
         });
@@ -221,15 +221,15 @@ describe('ProjectIconRepository.removeTemp', () => {
 });
 
 describe('ProjectIconManager.setImage', () => {
-    it('设置后文件存在、路径以 .jpg 结尾，裁剪库的临时文件被清掉，Material 键被清', async () => {
-        kkv.set(materialKey, 'target');
+    it('设置后文件存在、路径以 .jpg 结尾，裁剪库的临时文件被清掉，emoji 键被清', async () => {
+        kkv.set(emojiKey, '🚀');
         mockPicker.openPicker.mockResolvedValue(picked);
         const out = await ProjectIconManager.setImage(mockAppUi, 'p1');
         expect(out.ok).toBe(true);
         expect(out.value).toEqual({status: 'saved', path: iconPath});
         expect(files.has(iconPath)).toBe(true);
         expect(unlink).toHaveBeenCalledWith('/cache/cropped-1.jpg');
-        expect(kkv.get(materialKey)).toBe('');
+        expect(kkv.get(emojiKey)).toBe('');
         expect(mockPicker.openPicker).toHaveBeenCalledWith({
             mediaType: 'photo',
             cropping: true,
@@ -276,27 +276,27 @@ describe('ProjectIconManager.setImage', () => {
     });
 });
 
-describe('ProjectIconManager.setMaterial / remove', () => {
-    it('setMaterial 写 Material 键并删掉已有图片文件（二选一）', async () => {
+describe('ProjectIconManager.setEmoji / remove', () => {
+    it('setEmoji 写 emoji 键并删掉已有图片文件（二选一）', async () => {
         await ProjectIconRepository.writeImage('p1', '/cache/src.jpg');
-        const out = await ProjectIconManager.setMaterial(mockAppUi, 'p1', 'target');
+        const out = await ProjectIconManager.setEmoji(mockAppUi, 'p1', '🚀');
         expect(out.ok).toBe(true);
-        expect(kkv.get(materialKey)).toBe('target');
+        expect(kkv.get(emojiKey)).toBe('🚀');
         expect(files.has(iconPath)).toBe(false);
     });
 
-    it('setMaterial 在 appUi 未就绪时返回错误且不动已有图标', async () => {
+    it('setEmoji 在 appUi 未就绪时返回错误且不动已有图标', async () => {
         files.add(iconPath);
-        const out = await ProjectIconManager.setMaterial(null, 'p1', 'target');
+        const out = await ProjectIconManager.setEmoji(null, 'p1', '🚀');
         expect(out.ok).toBe(false);
         expect(files.has(iconPath)).toBe(true);
     });
 
-    it('移除后文件与 Material 键都被清', async () => {
+    it('移除后文件与 emoji 键都被清', async () => {
         files.add(iconPath);
-        kkv.set(materialKey, 'target');
+        kkv.set(emojiKey, '🚀');
         expect((await ProjectIconManager.remove(mockAppUi, 'p1')).ok).toBe(true);
         expect(files.has(iconPath)).toBe(false);
-        expect(kkv.get(materialKey)).toBe('');
+        expect(kkv.get(emojiKey)).toBe('');
     });
 });

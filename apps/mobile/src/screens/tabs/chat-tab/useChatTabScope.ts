@@ -58,7 +58,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 type UseChatTabScopeParams = {
     runtime: MobileNovelMasterRuntime;
-    /** 外观偏好 KKV 口；项目 Material 图标名存这里（未就绪时图片图标仍可用）。 */
+    /** 外观偏好 KKV 口；项目自选 emoji 存这里（未就绪时图片图标仍可用）。 */
     appUi: AppUiPreferences | undefined;
     projectId: string | undefined;
     sessionId: string | undefined;

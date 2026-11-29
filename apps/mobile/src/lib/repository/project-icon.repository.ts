@@ -1,32 +1,32 @@
 import {Result, AppError} from '@novel-master/core/errors';
 import type {AppUiPreferences} from '@/storage/app-ui-prefs';
-import {APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX} from '@/storage/app-ui-keys';
+import {APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX} from '@/storage/app-ui-keys';
 import {AppImagePaths} from '@/lib/app-images/app-image-paths';
-import {MaterialIcons} from '@/lib/icons/material-icons';
+import {ProjectEmojiCatalog} from '@/lib/icons/project-emoji';
 // rn-file-io 是非界面层的文件 IO 基础设施：spec 只禁「重构过的功能引用老目录的界面层」，
 // lib/ 尚无对应物之前允许暂用老位置（nm-rn-style §6；placement-rules.test 同口径）。
 import {RnFileIo} from '@/services/rn-file-io';
 
-/** 项目图标 = 二选一：Material 图标名或图片引用；两者都没有时界面回退自动 emoji。 */
+/** 项目图标 = 二选一：精选 emoji 或图片引用；两者都没有时界面回退自动 emoji。 */
 export type ProjectIconChoice =
-    | {kind: 'material'; name: string}
+    | {kind: 'emoji'; char: string}
     | {kind: 'image'; uri: string};
 
 function imagePath(projectId: string): string {
     return AppImagePaths.projectIcon(RnFileIo.blobFs().dirs.DocumentDir, projectId);
 }
 
-/** 项目图标存储（图片文件 + Material 名 KKV）的唯一读写口；失败走 Result，目录不存在视为没有图标。 */
+/** 项目图标存储（图片文件 + emoji KKV）的唯一读写口；失败走 Result，目录不存在视为没有图标。 */
 export const ProjectIconRepository = {
-    // nm-style: keep-public — 读取规则住仓储：Material 键优先、名字须在字体里存在、
+    // nm-style: keep-public — 读取规则住仓储：emoji 键优先、字符须在精选清单内、
     // 图片引用带版本后缀（RN Image 按 uri 认缓存）；内联进 service 会让它直接持有 blobFs/stat/KKV。
-    /** 二选一读取：Material 键有效 → material；否则图片文件在 → image（带版本后缀）；都没有 → null。 */
+    /** 二选一读取：emoji 键有效 → emoji；否则图片文件在 → image（带版本后缀）；都没有 → null。 */
     async choiceOf(appUi: AppUiPreferences | null | undefined, projectId: string): Promise<Result<ProjectIconChoice | null, unknown>> {
         if (appUi != null) {
-            const material = await appUi.get(APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX + projectId);
-            const name = material.ok ? material.value : undefined;
-            if (name != null && name !== '' && MaterialIcons.exists(name)) {
-                return Result.ok({kind: 'material', name} as const);
+            const stored = await appUi.get(APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX + projectId);
+            const char = stored.ok ? stored.value : undefined;
+            if (char != null && char !== '' && ProjectEmojiCatalog.exists(char)) {
+                return Result.ok({kind: 'emoji', char} as const);
             }
         }
         return Result.attemptAsync(async () => {
@@ -61,23 +61,23 @@ export const ProjectIconRepository = {
 
     // nm-style: keep-public — KKV 写入归仓储（模块 nm-mobile-ui、键带项目 id、空串即清除），
     // 这些规则不进 manager；appUi 未就绪时返回错误而不是静默丢选择。
-    /** 记下项目的 Material 图标名。 */
-    async writeMaterial(appUi: AppUiPreferences, projectId: string, name: string): Promise<Result<void, AppError>> {
+    /** 记下项目的自选 emoji。 */
+    async writeEmoji(appUi: AppUiPreferences, projectId: string, char: string): Promise<Result<void, AppError>> {
         try {
-            await appUi.set(APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX + projectId, name);
+            await appUi.set(APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX + projectId, char);
             return Result.ok(undefined);
         } catch (error) {
             return Result.err(error instanceof AppError ? error : new AppError('INFRA_UNEXPECTED_ERROR', {detail: String(error)}));
         }
     },
 
-    /** 清掉项目的 Material 键；KKV 口没有 delete，写空串即未设置。 */
-    async clearMaterial(appUi: AppUiPreferences | null | undefined, projectId: string): Promise<Result<void, AppError>> {
+    /** 清掉项目的 emoji 键；KKV 口没有 delete，写空串即未设置。 */
+    async clearEmoji(appUi: AppUiPreferences | null | undefined, projectId: string): Promise<Result<void, AppError>> {
         if (appUi == null) {
             return Result.ok(undefined);
         }
         try {
-            await appUi.set(APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX + projectId, '');
+            await appUi.set(APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX + projectId, '');
             return Result.ok(undefined);
         } catch (error) {
             return Result.err(error instanceof AppError ? error : new AppError('INFRA_UNEXPECTED_ERROR', {detail: String(error)}));
@@ -86,14 +86,14 @@ export const ProjectIconRepository = {
 
     // nm-style: keep-public — KKV 读写归仓储（spec 硬规则）：内联进启动清理会让 manager
     // 直接持有 listKeys 与前缀约定。
-    /** 列出存了 Material 图标键的项目 id（键名剥前缀）。 */
-    async listMaterialProjectIds(appUi: AppUiPreferences): Promise<Result<string[], unknown>> {
-        return Result.attemptAsync(async () => (await appUi.listKeys()).filter(key => key.startsWith(APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX)).map(key => key.slice(APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX.length)));
+    /** 列出存了 emoji 图标键的项目 id（键名剥前缀）。 */
+    async listEmojiProjectIds(appUi: AppUiPreferences): Promise<Result<string[], unknown>> {
+        return Result.attemptAsync(async () => (await appUi.listKeys()).filter(key => key.startsWith(APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX)).map(key => key.slice(APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX.length)));
     },
 
-    /** 图标总清除：删图片文件 + 清 Material 键；没有图标时同样成功。 */
+    /** 图标总清除：删图片文件 + 清 emoji 键；没有图标时同样成功。 */
     async remove(appUi: AppUiPreferences | null | undefined, projectId: string): Promise<Result<void, unknown>> {
-        const cleared = await ProjectIconRepository.clearMaterial(appUi, projectId);
+        const cleared = await ProjectIconRepository.clearEmoji(appUi, projectId);
         if (!cleared.ok) return Result.err(cleared.error);
         return Result.attemptAsync(async () => {
             const fs = RnFileIo.blobFs();

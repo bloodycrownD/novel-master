@@ -8,24 +8,24 @@ export type ProjectIconSetResult =
     | {status: 'cancelled'};
 
 /**
- * 图标选择的两条路径与总移除：Material 与图片二选一，设一个就要清另一个。
+ * 图标选择的两条路径与总移除：emoji 与图片二选一，设一个就要清另一个。
  */
 export const ProjectIconManager = {
-    // nm-style: keep-public — spec 分层：service 只依赖 manager；Material 与图片互斥的
+    // nm-style: keep-public — spec 分层：service 只依赖 manager；emoji 与图片互斥的
     // 落库规则（清文件/清 KKV）住在这里，内联进 service 会让它直接编排仓储。
-    /** 选 Material 图标：清已有图片文件，再写 Material 键。 */
-    async setMaterial(appUi: AppUiPreferences | null | undefined, projectId: string, name: string): Promise<Result<void, unknown>> {
+    /** 选 emoji：清已有图片文件，再写 emoji 键。 */
+    async setEmoji(appUi: AppUiPreferences | null | undefined, projectId: string, char: string): Promise<Result<void, unknown>> {
         if (appUi == null) {
             // 先校验再动手：appUi 未就绪时不能把已有图标先删掉。
-            return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: 'appUi 未就绪，无法保存 Material 图标'}));
+            return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: 'appUi 未就绪，无法保存 emoji 图标'}));
         }
         const removed = await ProjectIconRepository.remove(appUi, projectId);
         if (!removed.ok) return Result.err(removed.error);
-        return ProjectIconRepository.writeMaterial(appUi, projectId, name);
+        return ProjectIconRepository.writeEmoji(appUi, projectId, char);
     },
 
-    // nm-style: keep-public — 同 setMaterial：图片路径的「落盘后清 Material 键」规则住 manager。
-    /** 选自定义图片：选图 → 裁剪 → 落盘 → 清掉裁剪库临时文件，再清掉 Material 键。 */
+    // nm-style: keep-public — 同 setEmoji：图片路径的「落盘后清 emoji 键」规则住 manager。
+    /** 选自定义图片：选图 → 裁剪 → 落盘 → 清掉裁剪库临时文件，再清掉 emoji 键。 */
     async setImage(appUi: AppUiPreferences | null | undefined, projectId: string): Promise<Result<ProjectIconSetResult, unknown>> {
         const picked = await Result.attemptAsync(() =>
             ImageCropPicker.openPicker({
@@ -48,12 +48,12 @@ export const ProjectIconManager = {
         const written = await ProjectIconRepository.writeImage(projectId, image.path);
         if (!written.ok) return Result.err(written.error);
         await ProjectIconRepository.removeTemp(image.path);
-        const cleared = await ProjectIconRepository.clearMaterial(appUi, projectId);
+        const cleared = await ProjectIconRepository.clearEmoji(appUi, projectId);
         if (!cleared.ok) return Result.err(cleared.error);
         return Result.ok({status: 'saved', path: written.value} as const);
     },
 
-    /** 移除图标：图片文件与 Material 键都清，回到自动 emoji。 */
+    /** 移除图标：图片文件与 emoji 键都清，回到自动 emoji。 */
     async remove(appUi: AppUiPreferences | null | undefined, projectId: string): Promise<Result<void, unknown>> {
         return ProjectIconRepository.remove(appUi, projectId);
     },

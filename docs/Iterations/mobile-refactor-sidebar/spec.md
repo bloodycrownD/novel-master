@@ -98,13 +98,13 @@ date: 2026-11-29
 1. 侧边栏作为浮层组件落在 `features/projects/components/`，仍由宿主 `ChatTabScreen` 渲染；开关状态继续走 `ChatTabNavContext` 的 `projectDrawerOpen`，返回键处理不变。
 2. 容器：RN `Modal`（透明）+ reanimated 驱动的滑入/滑出。`index.js` 根部挂 `GestureHandlerRootView`，**`Modal` 内部再包一层 `GestureHandlerRootView`**（Android 上 Modal 内的手势必须这样），面板上挂手势，向左滑超过阈值即关闭。`@gorhom/bottom-sheet` 本次不动。
 3. paper 5.15.5 **没有 BottomSheet 组件**。底部菜单用 `ui/sheet/` 自己封装：RN `Modal` 透明 + reanimated 从底部滑出，选项用 paper 的 `TouchableRipple`。其余用 paper 组件：头部 `IconButton`、行 `List.Item` + 自封装头像、行尾 `Menu`、批量态 `Checkbox`、确认框 `Portal` + `Dialog`、命名弹窗 `Dialog` + `TextInput`。这些组合封装成 `ui/` 下的通用件，侧边栏只用 `ui/` 的封装拼。
-4. **项目图标**：`ProjectIcon` 组件，有自定义图片时显示 `Image`（圆角方形，40dp），否则显示自动 emoji。
+4. **项目图标**：`ProjectIcon` 组件，有自选 emoji 时按字符显示（字号与自动 emoji 一致），有自定义图片时显示 `Image`（圆角方形，40dp，加载失败回退自动 emoji），都没有时显示按项目 id 选出的自动 emoji。
 5. **数据流**：`features/projects/service/projects.service.ts` 是页面唯一出口（`deleteMany`、`copy`、`create`、`rename` 等都定义在这里；`deleteMany` 包装 core 的 `delete(ids)`），页面通过 `hooks/use-project-drawer.ts` 调用。`useChatTabScope` 里与项目相关的四个回调（新建、重命名、删除、复制）改为调用该 service。分层的硬规则：**core 的业务服务（项目、会话）只能经 repository 调用**——`project.repository.ts` 以参数只收它封装的那几个 core 服务对象（`runtime.projects`、`runtime.sessions`），不持完整 runtime；manager 需要的运行时上下文（会话流管理的 `forgetSession`）与两个缓存模块（`SessionViewCache`、`ChatTranscriptScrollCache`，仍在 `src/services/`，属「运行时上下文可暂用旧位置」）由 service 以参数注入，manager 不自己取。
 6. **删除流程**（`lib/manager/project-lifecycle.manager.ts`）：
    1. 调 `projects.deleteMany(ids)`（service 方法，内部由 manager 经 repository 调 core 的 `delete(ids)` 执行标记）；请求返回前给这些项目加「删除中」锁，重复触发直接忽略。返回 `PROJECT_BUSY` 时提示「删除失败，会话正在生成中」，界面不变。
    2. 标记成功后立刻从界面状态里移除；当前项目指针靠现有的 `MobileScope.load` 对账自动落到第一个项目。
    3. 清内存：用 `sessions.listByProject` + 新导出的 `sessions.listByParentSession` 列出该项目全部会话（含子 agent 会话；此时仓储 `findById` 不过滤，列得出来），逐个 `forgetSession`，再 `SessionViewCache.clearByProject`、`ChatTranscriptScrollCache.clearByProject`。
-   4. 删除这些项目的图标文件。
+   4. 删除这些项目的图标文件并清掉 emoji 图标键。
    5. 触发后台清理（不等待）。
 7. **复制**：行尾菜单加「复制项目」；service 里按项目 id 维护「复制中」集合，复制中显示进度、禁止重复触发；复制不改变当前项目。
 8. **全选**：批量态头部接上「全选 / 全不选」，状态来自 `useBatchSelection`。
@@ -124,7 +124,9 @@ files/images/
 
 选图与裁剪用 `react-native-image-crop-picker`（0.52.0，支持 RN 新架构，Android 13+ 走系统相册选择器、不需要任何权限，自带裁剪界面与 FileProvider）：`mediaType: 'photo'`、`cropping: true`、`width: 240, height: 240`、`cropperCircleOverlay: false`、`compressImageQuality: 0.9`。**Android 上输出固定是 JPEG**，所以文件扩展名是 `.jpg`。它依赖 uCrop，需要 jitpack 仓库：本项目 `android/build.gradle` 只有 `buildscript.repositories`，要新增 `allprojects { repositories { maven { url 'https://www.jitpack.io' } } }`，加在 `buildscript` 里无效。
 
-**图标孤儿扫尾**：桌面端或命令行删除项目不会经过手机，手机上的图标文件会残留。手机启动时的后台清理步骤里加一步：列出 `files/images/project-icon/`，对照 `projects.list()`，删除不在列表里的文件。这一条是对 PRD「移动端删除流程接上图标删除」的延伸（PRD 字面只写了手机端删除），属于「不留孤儿数据」目标的必要补全。
+**emoji 图标**：精选清单住 `lib/icons/project-emoji.ts`（约 180 个、按类别分组，每项带英文名供搜索）；选择面板是 `ui/sheet/IconPickerSheet.tsx`（emoji 网格 + 搜索 + 「自定义图标…」两级弹窗的第一级）。所选 emoji 存 nm-mobile-ui KKV（键 `projectIconEmoji.<projectId>`，空串即未设置），读取时校验字符在精选清单内，不在按没有图标算；与图片二选一，设一个清另一个，删除项目与启动扫尾两者都清（编排住 `lib/manager/project-icon.manager.ts` 与 `startup-cleanup.manager.ts`）。
+
+**图标孤儿扫尾**：桌面端或命令行删除项目不会经过手机，手机上的图标文件会残留。手机启动时的后台清理步骤里加一步：列出 `files/images/project-icon/`，对照 `projects.list()`，删除不在列表里的文件，同时清掉这些项目残留的 emoji 图标键。这一条是对 PRD「移动端删除流程接上图标删除」的延伸（PRD 字面只写了手机端删除），属于「不留孤儿数据」目标的必要补全。
 
 PRD 未覆盖、本规格主动补的决策共两项，验收时按此口径：图标孤儿扫尾（上一段）；CLI 也触发后台清理（见变更点清单）。
 

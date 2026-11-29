@@ -87,7 +87,6 @@
     icon_remove: 移除图标
     icon_picker_title: 选择图标
     icon_search: 搜索图标
-    icon_material: Material 图标
     icon_custom: 自定义图标…
   # —— theme：主题色取色页（mobile ThemePickerScreen） ——
   theme:

@@ -26,7 +26,7 @@ export type ProjectsServiceDeps = {
     sessions: Pick<SessionService, 'listByProject' | 'listByParentSession'>;
     /** 会话流管理的遗忘口；由宿主注入，service 不自己取 runtime。 */
     forgetSession: ProjectEvictContext['forgetSession'];
-    /** 外观偏好 KKV 口（Material 图标名存这里）；未就绪时图片图标仍可用。 */
+    /** 外观偏好 KKV 口（自选 emoji 存这里）；未就绪时图片图标仍可用。 */
     appUi: AppUiPreferences | undefined;
 };
 
@@ -39,11 +39,11 @@ export interface ProjectsService {
     copyingProjectIds(): ReadonlySet<string>;
     /** 一次返回全部项目的图标描述；没有图标或读取失败的项目不出现。 */
     iconChoices(projectIds: readonly string[]): Promise<Record<string, ProjectIconChoice>>;
-    /** 选 Material 图标：清图片、写 KKV。 */
-    setIconMaterial(projectId: string, name: string): Promise<Result<void, unknown>>;
-    /** 选自定义图片：选图 → 裁剪 → 落盘、清 Material 键。 */
+    /** 选 emoji 图标：清图片、写 KKV。 */
+    setIconEmoji(projectId: string, char: string): Promise<Result<void, unknown>>;
+    /** 选自定义图片：选图 → 裁剪 → 落盘、清 emoji 键。 */
     setIconImage(projectId: string): Promise<Result<ProjectIconSetResult, unknown>>;
-    /** 移除图标：图片与 Material 键都清，回到自动 emoji。 */
+    /** 移除图标：图片与 emoji 键都清，回到自动 emoji。 */
     removeIcon(projectId: string): Promise<Result<void, unknown>>;
 }
 
@@ -101,10 +101,10 @@ export function createProjectsService(deps: ProjectsServiceDeps): ProjectsServic
         },
         // nm-style: keep-public — spec：service 是页面的唯一出口，图标操作只经 manager；
         // 内联会让 hooks 层直接依赖 ProjectIconManager。
-        setIconMaterial: (id, name) => ProjectIconManager.setMaterial(deps.appUi, id, name),
-        // nm-style: keep-public — 同 setIconMaterial：service 是页面的唯一出口。
+        setIconEmoji: (id, char) => ProjectIconManager.setEmoji(deps.appUi, id, char),
+        // nm-style: keep-public — 同 setIconEmoji：service 是页面的唯一出口。
         setIconImage: id => ProjectIconManager.setImage(deps.appUi, id),
-        // nm-style: keep-public — 同 setIconMaterial：service 是页面的唯一出口。
+        // nm-style: keep-public — 同 setIconEmoji：service 是页面的唯一出口。
         removeIcon: id => ProjectIconManager.remove(deps.appUi, id),
     };
 }

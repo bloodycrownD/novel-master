@@ -2,14 +2,12 @@ import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Image, Text} from 'react-native';
-import MaterialDesignIcons from '@react-native-vector-icons/material-design-icons';
 import {ProjectIcon} from '@/features/projects/components/ProjectIcon';
 import {Avatar} from '@/ui/avatar/Avatar';
 const lightTheme = {
     bgSecondary: '#EEEEEE',
     surfaceVariant: '#DDDDDD',
     text: '#111111',
-    primary: '#007AFF',
 };
 jest.mock('@/theme/tokens', () => ({lightTheme}));
 
@@ -60,14 +58,13 @@ describe('ProjectIcon', () => {
         );
     });
 
-    it('Material 图标显示字体图标，颜色取 token 的 primary，不显示图片', () => {
+    it('自选 emoji 按传入的字符显示，字号与自动 emoji 一致，不显示图片', () => {
         const tree = render({
             projectId: 'p1',
-            iconChoice: {kind: 'material', name: 'ab-testing'},
+            iconChoice: {kind: 'emoji', char: '🚀'},
         });
-        const icon = tree.root.findByType(Avatar).findByType(MaterialDesignIcons);
-        expect(icon.props.name).toBe('ab-testing');
-        expect(icon.props.color).toBe(lightTheme.primary);
+        expect(tree.root.findByType(Text).props.children).toBe('🚀');
+        expect(tree.root.findByType(Text).props.style[0]).toEqual({fontSize: 22});
         expect(tree.root.findAllByType(Image)).toHaveLength(0);
     });
 

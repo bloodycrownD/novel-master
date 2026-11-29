@@ -1,6 +1,6 @@
 /**
  * 启动时的后台清理：接着清上次没清完的已删项目，再扫掉不属于任何在用项目的图标文件
- * 与 Material 图标键（桌面端或命令行删除项目不经过手机，图标会残留）。
+ * 与 emoji 图标键（桌面端或命令行删除项目不经过手机，图标会残留）。
  * 任何一步失败只记录，不影响启动。
  */
 import {Result} from '@novel-master/core/errors';
@@ -47,22 +47,22 @@ export namespace StartupCleanupManager {
             }
         }
 
-        // appUi 未就绪时没有 Material 键可扫，跳过（文件扫尾已跑过）。
+        // appUi 未就绪时没有 emoji 键可扫，跳过（文件扫尾已跑过）。
         if (appUi == null) {
             return;
         }
-        const materialIds = await ProjectIconRepository.listMaterialProjectIds(appUi);
-        if (!materialIds.ok) {
-            log.warn('startup material key sweep skipped', {error: materialIds.error});
+        const emojiIds = await ProjectIconRepository.listEmojiProjectIds(appUi);
+        if (!emojiIds.ok) {
+            log.warn('startup emoji key sweep skipped', {error: emojiIds.error});
             return;
         }
-        for (const projectId of materialIds.value) {
+        for (const projectId of emojiIds.value) {
             if (aliveIds.has(projectId)) {
                 continue;
             }
-            const cleared = await ProjectIconRepository.clearMaterial(appUi, projectId);
+            const cleared = await ProjectIconRepository.clearEmoji(appUi, projectId);
             if (!cleared.ok) {
-                log.warn('startup material key clear failed', {projectId, error: cleared.error});
+                log.warn('startup emoji key clear failed', {projectId, error: cleared.error});
             }
         }
     }

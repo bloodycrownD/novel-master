@@ -13,7 +13,7 @@ import {ProjectRowMenu} from './ProjectRowMenu';
 type Props = {
     project: ChatProject;
     isCurrent: boolean;
-    /** 图标选择（Material 名或图片引用）；没有自定义图标时不传，行显示自动 emoji。 */
+    /** 图标选择（自选 emoji 或图片引用）；没有自定义图标时不传，行显示自动 emoji。 */
     iconChoice?: ProjectIconChoice | null;
     batchActive: boolean;
     selected: boolean;

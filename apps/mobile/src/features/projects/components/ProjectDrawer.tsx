@@ -10,7 +10,7 @@ import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {IconButton} from '@/ui/button/IconButton';
 import {IconPickerSheet} from '@/ui/sheet/IconPickerSheet';
-import {MaterialIcons} from '@/lib/icons/material-icons';
+import {ProjectEmojiCatalog} from '@/lib/icons/project-emoji';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {type ProjectDrawerParams, type ProjectMenuAction, useProjectDrawer} from '../hooks/use-project-drawer';
 import {ProjectRow} from './ProjectRow';
@@ -171,12 +171,11 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                 <IconPickerSheet
                     visible={drawer.iconPickerProjectId != null}
                     title={coreT({key: 'ui.project.icon_picker_title'})}
-                    names={MaterialIcons.names}
+                    items={ProjectEmojiCatalog.flat}
                     selected={drawer.iconPickerSelected}
                     searchPlaceholder={coreT({key: 'ui.project.icon_search'})}
-                    sectionLabel={coreT({key: 'ui.project.icon_material'})}
                     customLabel={coreT({key: 'ui.project.icon_custom'})}
-                    onSelectIcon={drawer.chooseMaterialIcon}
+                    onSelectEmoji={drawer.chooseEmojiIcon}
                     onSelectCustom={drawer.chooseCustomIcon}
                     onClose={drawer.closeIconPicker}
                     testID="project-icon-picker"

@@ -10,7 +10,7 @@ import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/components/chat/ChatTrans
 
 jest.mock('@/lib/manager/project-icon.manager', () => ({
     ProjectIconManager: {
-        setMaterial: jest.fn(async () => ({ok: true, value: undefined})),
+        setEmoji: jest.fn(async () => ({ok: true, value: undefined})),
         setImage: jest.fn(async () => ({ok: true, value: {status: 'saved', path: '/icons/p1.jpg'}})),
         remove: jest.fn(async () => ({ok: true, value: undefined})),
     },
@@ -307,7 +307,7 @@ describe('ProjectsService 图标（T-I1）', () => {
         };
         choiceOf.mockImplementation(async (_appUi, projectId) => {
             if (projectId === 'p1') {
-                return {ok: true, value: {kind: 'material', name: 'target'}};
+                return {ok: true, value: {kind: 'emoji', char: '🚀'}};
             }
             if (projectId === 'p2') {
                 return {ok: true, value: {kind: 'image', uri: 'file:///icons/p2.jpg?v=1'}};
@@ -316,20 +316,20 @@ describe('ProjectsService 图标（T-I1）', () => {
         });
         const service = createProjectsService(makeDeps());
         expect(await service.iconChoices(['p1', 'p2', 'p3'])).toEqual({
-            p1: {kind: 'material', name: 'target'},
+            p1: {kind: 'emoji', char: '🚀'},
             p2: {kind: 'image', uri: 'file:///icons/p2.jpg?v=1'},
         });
     });
 
-    it('选 Material / 选图片 / 移除各走各的 manager，且都带上 appUi', async () => {
+    it('选 emoji / 选图片 / 移除各走各的 manager，且都带上 appUi', async () => {
         const service = createProjectsService(makeDeps());
         const {ProjectIconManager} = require('@/lib/manager/project-icon.manager');
 
-        await service.setIconMaterial('p1', 'target');
-        expect(ProjectIconManager.setMaterial).toHaveBeenCalledWith(
+        await service.setIconEmoji('p1', '🚀');
+        expect(ProjectIconManager.setEmoji).toHaveBeenCalledWith(
             expect.anything(),
             'p1',
-            'target',
+            '🚀',
         );
         await service.setIconImage('p1');
         expect(ProjectIconManager.setImage).toHaveBeenCalledWith(

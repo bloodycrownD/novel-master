@@ -1,5 +1,5 @@
 /**
- * T-D2 启动清理：触发一次后台清理 + 图标文件与 Material 键两次扫尾；孤儿被清、在用项目的保留。
+ * T-D2 启动清理：触发一次后台清理 + 图标文件与 emoji 键两次扫尾；孤儿被清、在用项目的保留。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
@@ -7,8 +7,8 @@ jest.mock('@/lib/repository/project-icon.repository', () => ({
     ProjectIconRepository: {
         list: jest.fn(),
         remove: jest.fn(async () => ({ok: true, value: undefined})),
-        listMaterialProjectIds: jest.fn(async () => ({ok: true, value: []})),
-        clearMaterial: jest.fn(async () => ({ok: true, value: undefined})),
+        listEmojiProjectIds: jest.fn(async () => ({ok: true, value: []})),
+        clearEmoji: jest.fn(async () => ({ok: true, value: undefined})),
     },
 }));
 
@@ -61,22 +61,22 @@ describe('runStartupCleanup（T-D2）', () => {
         ).toEqual(['ghost', 'orphan']);
     });
 
-    it('孤儿项目的 Material 键也被清，在用项目的不动', async () => {
-        ProjectIconRepository.listMaterialProjectIds.mockImplementation(async () => ({
+    it('孤儿项目的 emoji 键也被清，在用项目的不动', async () => {
+        ProjectIconRepository.listEmojiProjectIds.mockImplementation(async () => ({
             ok: true,
             value: ['p1', 'ghost-m'],
         }));
         const repo = makeRepo();
         await StartupCleanupManager.run(repo, appUi);
-        expect(ProjectIconRepository.clearMaterial).toHaveBeenCalledTimes(1);
-        expect(ProjectIconRepository.clearMaterial).toHaveBeenCalledWith(appUi, 'ghost-m');
+        expect(ProjectIconRepository.clearEmoji).toHaveBeenCalledTimes(1);
+        expect(ProjectIconRepository.clearEmoji).toHaveBeenCalledWith(appUi, 'ghost-m');
     });
 
-    it('appUi 未就绪时文件扫尾照跑，Material 键扫尾跳过', async () => {
+    it('appUi 未就绪时文件扫尾照跑，emoji 键扫尾跳过', async () => {
         const repo = makeRepo();
         await StartupCleanupManager.run(repo, null);
         expect(ProjectIconRepository.remove).toHaveBeenCalledTimes(2);
-        expect(ProjectIconRepository.listMaterialProjectIds).not.toHaveBeenCalled();
+        expect(ProjectIconRepository.listEmojiProjectIds).not.toHaveBeenCalled();
     });
 
     it('后台清理失败不影响图标扫尾', async () => {
@@ -96,22 +96,22 @@ describe('runStartupCleanup（T-D2）', () => {
         });
         await StartupCleanupManager.run(repo, appUi);
         expect(ProjectIconRepository.remove).not.toHaveBeenCalled();
-        expect(ProjectIconRepository.clearMaterial).not.toHaveBeenCalled();
+        expect(ProjectIconRepository.clearEmoji).not.toHaveBeenCalled();
     });
 
-    it('图标目录读不到时跳过文件扫尾，Material 键扫尾照跑', async () => {
+    it('图标目录读不到时跳过文件扫尾，emoji 键扫尾照跑', async () => {
         const repo = makeRepo();
         ProjectIconRepository.list.mockImplementation(async () => ({
             ok: false,
             error: new Error('enoent'),
         }));
-        ProjectIconRepository.listMaterialProjectIds.mockImplementation(async () => ({
+        ProjectIconRepository.listEmojiProjectIds.mockImplementation(async () => ({
             ok: true,
             value: ['ghost-m'],
         }));
         await expect(StartupCleanupManager.run(repo, appUi)).resolves.toBeUndefined();
         expect(ProjectIconRepository.remove).not.toHaveBeenCalled();
-        expect(ProjectIconRepository.clearMaterial).toHaveBeenCalledWith(appUi, 'ghost-m');
+        expect(ProjectIconRepository.clearEmoji).toHaveBeenCalledWith(appUi, 'ghost-m');
     });
 
     it('后台清理抛错也不向调用方冒泡', async () => {

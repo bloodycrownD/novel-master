@@ -1,38 +1,38 @@
 /**
- * 图标选择底部面板：RN Modal + reanimated 从底部滑出，搜索框 + Material 图标网格 +
- * 底部「自定义」入口。图标名与选中态都走 props，本组件不认识业务。
+ * 图标选择底部面板：RN Modal + reanimated 从底部滑出，搜索框 + emoji 网格 +
+ * 底部「自定义」入口。emoji 数据与选中态都走 props，本组件不认识业务。
  */
 import React, {useEffect, useMemo, useState} from 'react';
-import {FlatList, Modal, Pressable, StyleSheet, useWindowDimensions, View, type DimensionValue} from 'react-native';
+import {FlatList, Modal, Pressable, StyleSheet, Text as RNText, useWindowDimensions, View, type DimensionValue} from 'react-native';
 import Animated, {runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Text, TextInput, TouchableRipple} from 'react-native-paper';
-import MaterialDesignIcons from '@react-native-vector-icons/material-design-icons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {coreT} from '@/i18n/core';
-import {MaterialIcons} from '@/lib/icons/material-icons';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 const TIMING = {duration: 220};
 const SCRIM_OPACITY = 0.55;
 const COLUMNS = 5;
 const CELL_SIZE = 56;
+const EMOJI_SIZE = 26;
 /** 网格最大高度占屏比，超出滚动（FlatList 懒渲染）。 */
 const GRID_MAX_HEIGHT_RATIO = 0.42;
 const CELL_WIDTH: DimensionValue = `${100 / COLUMNS}%`;
 
+/** 网格数据源的一行：char 即存储值，name 供搜索与朗读，group 供将来的分组标题。 */
+export type PickerEmoji = {readonly char: string; readonly name: string; readonly group: string};
+
 type Props = {
     visible: boolean;
     title?: string;
-    /** 网格数据源：全部可用图标名（已排序）。 */
-    names: readonly string[];
-    /** 当前选中的图标名（高亮）；没有选中不传。 */
+    /** 网格数据源：全部可选 emoji。 */
+    items: readonly PickerEmoji[];
+    /** 当前选中的 emoji 字符（高亮）；没有选中不传。 */
     selected?: string;
     searchPlaceholder?: string;
-    /** 网格小节标题（如「Material 图标」）。 */
-    sectionLabel?: string;
     /** 底部单独一行的入口文案（如「自定义图标…」）。 */
     customLabel: string;
-    onSelectIcon: (name: string) => void;
+    onSelectEmoji: (char: string) => void;
     onSelectCustom: () => void;
     onClose: () => void;
     testID?: string;
@@ -40,7 +40,7 @@ type Props = {
 
 // nm-style: keep-public — spec 的 ui 通用件（图标选择面板）：设置图标两级弹窗的第一级，
 // 当前由 features/projects 消费；删除等于放弃该封装。
-export function IconPickerSheet({visible, title, names, selected, searchPlaceholder, sectionLabel, customLabel, onSelectIcon, onSelectCustom, onClose, testID}: Props) {
+export function IconPickerSheet({visible, title, items, selected, searchPlaceholder, customLabel, onSelectEmoji, onSelectCustom, onClose, testID}: Props) {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     const window = useWindowDimensions();
@@ -66,14 +66,14 @@ export function IconPickerSheet({visible, title, names, selected, searchPlacehol
         });
     }, [visible, progress]);
 
-    // 搜索按名字包含过滤；names 已排序，结果保持稳定顺序。
+    // 搜索按英文名包含过滤，输入 emoji 字符本身也直接命中；items 顺序稳定，结果保持稳定顺序。
     const filtered = useMemo(() => {
         const key = query.trim().toLowerCase();
         if (key === '') {
-            return names;
+            return items;
         }
-        return names.filter(name => name.includes(key));
-    }, [names, query]);
+        return items.filter(item => item.name.includes(key) || item.char.includes(key));
+    }, [items, query]);
 
     const panelMotion = useAnimatedStyle(() => {
         'worklet';
@@ -111,31 +111,28 @@ export function IconPickerSheet({visible, title, names, selected, searchPlacehol
                         style={styles.search}
                         testID={testID != null ? `${testID}-search` : undefined}
                     />
-                    {sectionLabel ? (
-                        <Text variant="labelMedium" style={[styles.section, {color: tokens.textSecondary}]}>
-                            {sectionLabel}
-                        </Text>
-                    ) : null}
                     <FlatList
                         data={filtered}
                         numColumns={COLUMNS}
-                        keyExtractor={name => name}
+                        keyExtractor={item => item.char}
                         getItemLayout={(_data, index) => ({length: CELL_SIZE, offset: CELL_SIZE * Math.floor(index / COLUMNS), index})}
                         style={[styles.grid, {maxHeight: gridMaxHeight}]}
                         contentContainerStyle={styles.gridContent}
                         keyboardShouldPersistTaps="handled"
                         renderItem={({item}) => {
-                            const active = item === selected;
+                            const active = item.char === selected;
                             return (
                                 <Pressable
                                     style={[styles.cell, active && {backgroundColor: tokens.primaryContainer, borderRadius: tokens.menuCornerRadius}]}
                                     role="button"
-                                    accessibilityLabel={item}
+                                    accessibilityLabel={item.name}
                                     accessibilityState={{selected: active}}
-                                    onPress={() => onSelectIcon(item)}
-                                    testID={testID != null ? `${testID}-icon-${item}` : undefined}
+                                    onPress={() => onSelectEmoji(item.char)}
+                                    testID={testID != null ? `${testID}-icon-${item.char}` : undefined}
                                 >
-                                    <MaterialDesignIcons name={MaterialIcons.asIconName(item)} size={24} color={active ? tokens.onPrimaryContainer : tokens.text} />
+                                    <RNText style={[styles.emoji, {color: active ? tokens.onPrimaryContainer : tokens.text}]}>
+                                        {item.char}
+                                    </RNText>
                                 </Pressable>
                             );
                         }}
@@ -185,10 +182,6 @@ const styles = StyleSheet.create({
         marginTop: 12,
         marginHorizontal: 24,
     },
-    section: {
-        marginTop: 12,
-        marginHorizontal: 24,
-    },
     grid: {
         // 面板比屏幕高时只有网格让位，否则被挤出屏幕的是底部的「自定义」入口。
         flexShrink: 1,
@@ -203,6 +196,9 @@ const styles = StyleSheet.create({
         height: CELL_SIZE,
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    emoji: {
+        fontSize: EMOJI_SIZE,
     },
     custom: {
         paddingVertical: 16,

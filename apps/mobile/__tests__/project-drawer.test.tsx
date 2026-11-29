@@ -83,7 +83,7 @@ function makeService(
         copy: jest.fn<ProjectsService['copy']>(),
         copyingProjectIds: () => new Set(),
         iconChoices: jest.fn(async () => ({})),
-        setIconMaterial: jest.fn<ProjectsService['setIconMaterial']>(),
+        setIconEmoji: jest.fn<ProjectsService['setIconEmoji']>(),
         setIconImage: jest.fn<ProjectsService['setIconImage']>(),
         removeIcon: jest.fn<ProjectsService['removeIcon']>(),
         ...overrides,
@@ -444,13 +444,13 @@ describe('ProjectDrawer T-S2 复制中', () => {
         renderer.root.findByProps({testID: 'project-icon-picker-search'});
         renderer.root.findByProps({testID: 'project-icon-picker-custom'});
         expect(service.setIconImage).not.toHaveBeenCalled();
-        expect(service.setIconMaterial).not.toHaveBeenCalled();
+        expect(service.setIconEmoji).not.toHaveBeenCalled();
     });
 
-    it('面板里点 Material 图标：立即保存并关闭，成功后重读一次图标描述', async () => {
+    it('面板里点 emoji：立即保存并关闭，成功后重读一次图标描述', async () => {
         const service = makeService();
-        service.setIconMaterial = jest.fn<ProjectsService['setIconMaterial']>(
-            async (_projectId: string, _name: string) => Result.ok(undefined),
+        service.setIconEmoji = jest.fn<ProjectsService['setIconEmoji']>(
+            async (_projectId: string, _char: string) => Result.ok(undefined),
         );
         const {renderer} = await mount({service});
         const iconChoices = service.iconChoices as jest.Mock;
@@ -463,7 +463,7 @@ describe('ProjectDrawer T-S2 复制中', () => {
         });
         iconChoices.mockClear();
 
-        // FlatList 懒渲染：取第一屏里的任意一个格子，点它就应保存那个名字。
+        // FlatList 懒渲染：取第一屏里的任意一个格子，点它就应保存那个 emoji 字符。
         const cell = renderer.root
             .findAll(
                 node =>
@@ -472,11 +472,11 @@ describe('ProjectDrawer T-S2 复制中', () => {
                     typeof node.props.onPress === 'function',
             )
             .at(-1)!;
-        const pickedName = String(cell.props.testID).replace('project-icon-picker-icon-', '');
+        const pickedChar = String(cell.props.testID).replace('project-icon-picker-icon-', '');
         await act(async () => {
             cell.props.onPress();
         });
-        expect(service.setIconMaterial).toHaveBeenCalledWith('p1', pickedName);
+        expect(service.setIconEmoji).toHaveBeenCalledWith('p1', pickedChar);
         expect(iconChoices).toHaveBeenCalledTimes(1);
         // 面板随保存关闭（退场动画同步收尾）：Modal 不再在树上。
         expect(
@@ -524,10 +524,11 @@ describe('ProjectDrawer T-S2 复制中', () => {
         expect(iconChoices).toHaveBeenCalledTimes(1);
     });
 
-    it('面板里点某格时有 Material 图标选择的项目高亮该格', async () => {
+    it('面板里点某格时有 emoji 图标选择的项目高亮该格', async () => {
+        // 用清单第一项：FlatList 懒渲染，排在后面的 emoji 不在首屏树上。
         const service = makeService({
             iconChoices: jest.fn<ProjectsService['iconChoices']>(async () => ({
-                p1: {kind: 'material', name: 'ab-testing'},
+                p1: {kind: 'emoji', char: '📁'},
             })),
         });
         const {renderer} = await mount({service});
@@ -544,9 +545,9 @@ describe('ProjectDrawer T-S2 复制中', () => {
                 node.props.testID.startsWith('project-icon-picker-icon-') &&
                 node.props.accessibilityState?.selected === true,
         );
-        // testID 会透传到子节点：同一格在树上可能出现多层，按名字去重后应只有高亮的那一个。
+        // testID 会透传到子节点：同一格在树上可能出现多层，按字符去重后应只有高亮的那一个。
         expect([...new Set(active.map(node => node.props.testID))]).toEqual([
-            'project-icon-picker-icon-ab-testing',
+            'project-icon-picker-icon-📁',
         ]);
     });
 });
