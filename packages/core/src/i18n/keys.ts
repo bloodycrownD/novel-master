@@ -1702,6 +1702,10 @@ const UI_MESSAGE_KEYS = [
     "ui.project.icon_set",
     "ui.project.icon_change",
     "ui.project.icon_remove",
+    "ui.project.icon_picker_title",
+    "ui.project.icon_search",
+    "ui.project.icon_material",
+    "ui.project.icon_custom",
 
     // theme（主题色取色页（mobile ThemePickerScreen））
     "ui.theme.reset_default",

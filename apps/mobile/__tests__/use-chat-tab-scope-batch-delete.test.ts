@@ -77,6 +77,7 @@ function mountScope() {
     function Harness() {
         api = useChatTabScope({
             runtime: mockRuntime,
+            appUi: undefined,
             projectId: 'p1',
             sessionId: 's1',
             setCurrentProject: jest.fn(async () => undefined),

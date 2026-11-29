@@ -25,6 +25,7 @@ import {ChatLinkResolver} from '@novel-master/core/chat';
 import {Result, AppError} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
 import {createProjectsService} from '@/features/projects/service/projects.service';
+import type {AppUiPreferences} from '@/storage/app-ui-prefs';
 
 // nm-style: keep-local — 本文件的 React hooks（useEffect/useLayoutEffect/useCallback/
 // useMemo）、setTimeout 与两处带泛型的 useState 解构，在 prettier@80 下都会折行；
@@ -57,6 +58,8 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 type UseChatTabScopeParams = {
     runtime: MobileNovelMasterRuntime;
+    /** 外观偏好 KKV 口；项目 Material 图标名存这里（未就绪时图片图标仍可用）。 */
+    appUi: AppUiPreferences | undefined;
     projectId: string | undefined;
     sessionId: string | undefined;
     setCurrentProject: (projectId: string) => Promise<void>;
@@ -66,7 +69,8 @@ type UseChatTabScopeParams = {
     navigation: Nav;
 };
 
-export function useChatTabScope({runtime, projectId, sessionId, setCurrentProject, setCurrentSession, refreshScope, showToast, navigation}: UseChatTabScopeParams) {
+// nm-style: keep-public — React hook 不能内联进组件（rules of hooks）；唯一调用方是 ChatTabProvider。
+export function useChatTabScope({runtime, appUi, projectId, sessionId, setCurrentProject, setCurrentSession, refreshScope, showToast, navigation}: UseChatTabScopeParams) {
     const [projects, setProjects] = useState<ChatProject[]>([]);
     const [sessions, setSessions] = useState<ChatSession[]>([]);
     const [currentProject, setCurrentProjectMeta] = useState<ChatProject | undefined>();
@@ -502,8 +506,8 @@ export function useChatTabScope({runtime, projectId, sessionId, setCurrentProjec
     const backFromConversation = useCallback(() => setSubview('sessions'), []);
 
     const projectsService = useMemo(
-        () => createProjectsService({projects: runtime.projects, sessions: runtime.sessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id)}),
-        [runtime],
+        () => createProjectsService({projects: runtime.projects, sessions: runtime.sessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id), appUi}),
+        [runtime, appUi],
     );
 
     const handleCreateProject = useCallback(

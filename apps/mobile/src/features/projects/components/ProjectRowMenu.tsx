@@ -8,7 +8,7 @@ import type {ProjectMenuAction} from '../hooks/use-project-drawer';
 type Props = {
     projectId: string;
     visible: boolean;
-    /** 已有自定义图标时「设置图标」改叫「更换图标」，并多出「移除图标」。 */
+    /** 已有图标（Material 或图片）时「设置图标」改叫「更换图标」，并多出「移除图标」。 */
     hasIcon: boolean;
     copying: boolean;
     onOpen: () => void;
@@ -33,7 +33,8 @@ export function ProjectRowMenu({
         <Menu
             visible={visible}
             onDismiss={onDismiss}
-            contentStyle={{backgroundColor: tokens.surfaceElevated}}
+            // 圆角取 token：paper 默认用 theme.roundness（4，视觉上接近直角），contentStyle 里显式给。
+            contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
             testID={`project-menu-content-${projectId}`}
             anchor={
                 <IconButton

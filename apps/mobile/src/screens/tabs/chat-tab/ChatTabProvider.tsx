@@ -199,6 +199,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
 
     const scope = useChatTabScope({
         runtime,
+        appUi,
         projectId,
         sessionId,
         setCurrentProject,

@@ -36,10 +36,10 @@ jest.mock('../src/services/chat-prompt-tokens.service', () => ({
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
 }));
 
-jest.mock('@/features/projects/repository/project-icon.repository', () => ({
+jest.mock('@/lib/repository/project-icon.repository', () => ({
     ProjectIconRepository: {
         remove: jest.fn(async () => ({ok: true, value: undefined})),
-        uriOf: jest.fn(async () => ({ok: true, value: null})),
+        choiceOf: jest.fn(async () => ({ok: true, value: null})),
     },
 }));
 
@@ -155,6 +155,7 @@ async function mountScope(initialProjectId = 'p1') {
         );
         api = useChatTabScope({
             runtime: mockRuntime as unknown as MobileNovelMasterRuntime,
+            appUi: undefined,
             projectId,
             sessionId: 'p1s1',
             setCurrentProject: mockSetCurrentProject,

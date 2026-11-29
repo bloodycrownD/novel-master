@@ -27,6 +27,9 @@ export const APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE = 'vfsMarkdownPreviewEngine'
 export const APP_UI_KEY_LAST_RUN_VERSION = 'app.lastRunVersion';
 /** Integer string; bumped when app version changes to remount rich text. */
 export const APP_UI_KEY_RICH_RENDER_EPOCH = 'app.richRenderEpoch';
+/** 项目 Material 图标选择键的前缀：拼上项目 id（`projectIconMaterial.<projectId>`，值为图标名）。
+ *  与图片图标（files/images/project-icon/<projectId>.jpg）二选一，选图片时本键写空串。 */
+export const APP_UI_KEY_PROJECT_ICON_MATERIAL_PREFIX = 'projectIconMaterial.';
 
 /** Update-check preferences (Client UI layer — not nm-preferences). */
 export const APP_UI_KEY_UPDATES_AUTO_CHECK = 'updates.autoCheck';

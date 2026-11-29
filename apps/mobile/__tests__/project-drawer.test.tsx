@@ -5,11 +5,12 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React, {type ReactNode} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Modal} from 'react-native';
 import type {ChatProject} from '@novel-master/core/chat';
 import {Result} from '@novel-master/core/errors';
 import {ProjectDrawer} from '@/features/projects/components/ProjectDrawer';
 import type {ProjectsService} from '@/features/projects/service/projects.service';
-import type {ProjectIconSetResult} from '@/features/projects/manager/project-icon.manager';
+import type {ProjectIconSetResult} from '@/lib/manager/project-icon.manager';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
@@ -44,6 +45,16 @@ jest.mock('react-native-safe-area-context', () => ({
     SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
 }));
 
+// 图标选择面板与 Drawer 的退场动画要能在 act 内同步收尾，才能验「关了就不在树上」。
+jest.mock('react-native-reanimated', () => {
+    const actual = jest.requireActual('react-native-reanimated') as typeof import('react-native-reanimated');
+    actual.withTiming = (value, _config, finished) => {
+        finished?.(true);
+        return value;
+    };
+    return actual;
+});
+
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];
 
@@ -71,8 +82,9 @@ function makeService(
         deleteMany: jest.fn<ProjectsService['deleteMany']>(),
         copy: jest.fn<ProjectsService['copy']>(),
         copyingProjectIds: () => new Set(),
-        iconUris: jest.fn(async () => ({})),
-        setIcon: jest.fn<ProjectsService['setIcon']>(),
+        iconChoices: jest.fn(async () => ({})),
+        setIconMaterial: jest.fn<ProjectsService['setIconMaterial']>(),
+        setIconImage: jest.fn<ProjectsService['setIconImage']>(),
         removeIcon: jest.fn<ProjectsService['removeIcon']>(),
         ...overrides,
     };
@@ -316,12 +328,12 @@ describe('ProjectDrawer T-S1', () => {
         renderer.root.findByProps({testID: 'project-row-p4'});
     });
 
-    it('行尾菜单有图标时多出「更换图标」「移除图标」，选移除调 service.removeIcon 后图标路径清空', async () => {
-        const iconUris: Record<string, string> = {
-            p1: '/documents/images/project-icon/p1.jpg',
+    it('行尾菜单有图标时多出「更换图标」「移除图标」，选移除调 service.removeIcon 后图标清空', async () => {
+        const choices: Record<string, {kind: 'image'; uri: string}> = {
+            p1: {kind: 'image', uri: '/documents/images/project-icon/p1.jpg?v=1'},
         };
         const service = makeService({
-            iconUris: jest.fn(async () => ({...iconUris})),
+            iconChoices: jest.fn(async () => ({...choices})),
         });
         const {renderer} = await mount({service});
         await press(renderer, 'project-menu-p1');
@@ -333,7 +345,7 @@ describe('ProjectDrawer T-S1', () => {
             expect.arrayContaining(['更换图标', '移除图标']),
         );
 
-        delete iconUris.p1;
+        delete choices.p1;
         service.removeIcon = jest.fn<ProjectsService['removeIcon']>(
             async (_projectId: string) => Result.ok(undefined),
         );
@@ -418,11 +430,68 @@ describe('ProjectDrawer T-S2 复制中', () => {
         expect(onCopyProject).not.toHaveBeenCalled();
     });
 
-    it('设置图标：用户在裁剪界面取消时不重读图标路径，保存后重读一次', async () => {
+    it('设置图标是两级弹窗：菜单先开选择面板（搜索框 + 自定义入口），不直接调 service', async () => {
         const service = makeService();
         const {renderer} = await mount({service});
-        const iconUris = service.iconUris as jest.Mock;
-        iconUris.mockClear();
+        await press(renderer, 'project-menu-p1');
+        await act(async () => {
+            renderer.root
+                .findAll(node => node.props.title === '设置图标')
+                .at(-1)!
+                .props.onPress();
+        });
+        renderer.root.findByProps({testID: 'project-icon-picker'});
+        renderer.root.findByProps({testID: 'project-icon-picker-search'});
+        renderer.root.findByProps({testID: 'project-icon-picker-custom'});
+        expect(service.setIconImage).not.toHaveBeenCalled();
+        expect(service.setIconMaterial).not.toHaveBeenCalled();
+    });
+
+    it('面板里点 Material 图标：立即保存并关闭，成功后重读一次图标描述', async () => {
+        const service = makeService();
+        service.setIconMaterial = jest.fn<ProjectsService['setIconMaterial']>(
+            async (_projectId: string, _name: string) => Result.ok(undefined),
+        );
+        const {renderer} = await mount({service});
+        const iconChoices = service.iconChoices as jest.Mock;
+        await press(renderer, 'project-menu-p1');
+        await act(async () => {
+            renderer.root
+                .findAll(node => node.props.title === '设置图标')
+                .at(-1)!
+                .props.onPress();
+        });
+        iconChoices.mockClear();
+
+        // FlatList 懒渲染：取第一屏里的任意一个格子，点它就应保存那个名字。
+        const cell = renderer.root
+            .findAll(
+                node =>
+                    typeof node.props.testID === 'string' &&
+                    node.props.testID.startsWith('project-icon-picker-icon-') &&
+                    typeof node.props.onPress === 'function',
+            )
+            .at(-1)!;
+        const pickedName = String(cell.props.testID).replace('project-icon-picker-icon-', '');
+        await act(async () => {
+            cell.props.onPress();
+        });
+        expect(service.setIconMaterial).toHaveBeenCalledWith('p1', pickedName);
+        expect(iconChoices).toHaveBeenCalledTimes(1);
+        // 面板随保存关闭（退场动画同步收尾）：Modal 不再在树上。
+        expect(
+            renderer.root.findAll(
+                node => node.type === Modal && node.props.testID === 'project-icon-picker',
+            ),
+        ).toHaveLength(0);
+    });
+
+    it('点「自定义图标」走选图流程：保存后重读，用户取消不重读', async () => {
+        const service = makeService();
+        const {renderer} = await mount({service});
+        const iconChoices = service.iconChoices as jest.Mock;
+        // 挂载时的初次加载不算数，只看这两次流程有没有触发重读。
+        iconChoices.mockClear();
         const pick = async () => {
             await press(renderer, 'project-menu-p1');
             await act(async () => {
@@ -431,17 +500,20 @@ describe('ProjectDrawer T-S2 复制中', () => {
                     .at(-1)!
                     .props.onPress();
             });
+            await act(async () => {
+                renderer.root.findByProps({testID: 'project-icon-picker-custom'}).props.onPress();
+            });
         };
 
-        service.setIcon = jest.fn<ProjectsService['setIcon']>(
+        service.setIconImage = jest.fn<ProjectsService['setIconImage']>(
             async (_projectId: string) =>
                 Result.ok<ProjectIconSetResult>({status: 'cancelled'}),
         );
         await pick();
-        expect(service.setIcon).toHaveBeenCalledWith('p1');
-        expect(iconUris).not.toHaveBeenCalled();
+        expect(service.setIconImage).toHaveBeenCalledWith('p1');
+        expect(iconChoices).not.toHaveBeenCalled();
 
-        service.setIcon = jest.fn<ProjectsService['setIcon']>(
+        service.setIconImage = jest.fn<ProjectsService['setIconImage']>(
             async (_projectId: string) =>
                 Result.ok<ProjectIconSetResult>({
                     status: 'saved',
@@ -449,6 +521,32 @@ describe('ProjectDrawer T-S2 复制中', () => {
                 }),
         );
         await pick();
-        expect(iconUris).toHaveBeenCalledTimes(1);
+        expect(iconChoices).toHaveBeenCalledTimes(1);
+    });
+
+    it('面板里点某格时有 Material 图标选择的项目高亮该格', async () => {
+        const service = makeService({
+            iconChoices: jest.fn<ProjectsService['iconChoices']>(async () => ({
+                p1: {kind: 'material', name: 'ab-testing'},
+            })),
+        });
+        const {renderer} = await mount({service});
+        await press(renderer, 'project-menu-p1');
+        await act(async () => {
+            renderer.root
+                .findAll(node => node.props.title === '更换图标')
+                .at(-1)!
+                .props.onPress();
+        });
+        const active = renderer.root.findAll(
+            node =>
+                typeof node.props.testID === 'string' &&
+                node.props.testID.startsWith('project-icon-picker-icon-') &&
+                node.props.accessibilityState?.selected === true,
+        );
+        // testID 会透传到子节点：同一格在树上可能出现多层，按名字去重后应只有高亮的那一个。
+        expect([...new Set(active.map(node => node.props.testID))]).toEqual([
+            'project-icon-picker-icon-ab-testing',
+        ]);
     });
 });

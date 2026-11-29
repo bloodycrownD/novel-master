@@ -9,24 +9,27 @@ import {Drawer} from '@/ui/drawer/Drawer';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {IconButton} from '@/ui/button/IconButton';
+import {IconPickerSheet} from '@/ui/sheet/IconPickerSheet';
+import {MaterialIcons} from '@/lib/icons/material-icons';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {type ProjectDrawerParams, type ProjectMenuAction, useProjectDrawer} from '../hooks/use-project-drawer';
 import {ProjectRow} from './ProjectRow';
 
 /**
- * 项目侧边栏。Dialog 与 Menu 都走 Portal：侧边栏自身是 RN Modal（独立窗口），
- * 所以内部要再挂一层 Portal.Host，否则弹层会渲染到根宿主、被侧边栏盖住。
+ * 项目侧边栏。行尾 Menu 走 Portal：侧边栏自身是 RN Modal（独立窗口），
+ * 所以内部要再挂一层 Portal.Host，否则菜单会渲染到根宿主、被侧边栏盖住；
+ * 两个弹窗自带全屏窗口（DialogWindow），不依赖这层宿主。
  */
 export function ProjectDrawer(params: ProjectDrawerParams) {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     const {visible, projects, currentProjectId, onClose, onSelect} = params;
     const drawer = useProjectDrawer(params);
-    const {batch, menuProjectId, setMenuProjectId, iconUris, copyingIds} = drawer;
+    const {batch, menuProjectId, setMenuProjectId, iconChoices, copyingIds} = drawer;
     const listData = {
         drawer,
         currentProjectId,
-        iconUris,
+        iconChoices,
         copyingIds,
         batchActive: batch.active,
         menuProjectId,
@@ -81,7 +84,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                                 testID="project-drawer-new"
                             />
                             <IconButton
-                                icon="playlist-edit-check"
+                                icon="checkbox-marked-outline"
                                 onPress={drawer.enterBatch}
                                 accessibilityLabel={coreT({
                                     key: 'ui.common.manage',
@@ -96,7 +99,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                             <ProjectRow
                                 project={item}
                                 isCurrent={item.id === currentProjectId}
-                                iconUri={iconUris[item.id]}
+                                iconChoice={iconChoices[item.id]}
                                 batchActive={batch.active}
                                 selected={batch.isSelected(item.id)}
                                 copying={copyingIds.has(item.id)}
@@ -164,6 +167,19 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                     }
                     onCancel={drawer.cancelNamePrompt}
                     testID="project-name-dialog"
+                />
+                <IconPickerSheet
+                    visible={drawer.iconPickerProjectId != null}
+                    title={coreT({key: 'ui.project.icon_picker_title'})}
+                    names={MaterialIcons.names}
+                    selected={drawer.iconPickerSelected}
+                    searchPlaceholder={coreT({key: 'ui.project.icon_search'})}
+                    sectionLabel={coreT({key: 'ui.project.icon_material'})}
+                    customLabel={coreT({key: 'ui.project.icon_custom'})}
+                    onSelectIcon={drawer.chooseMaterialIcon}
+                    onSelectCustom={drawer.chooseCustomIcon}
+                    onClose={drawer.closeIconPicker}
+                    testID="project-icon-picker"
                 />
             </Portal.Host>
         </Drawer>

@@ -84,6 +84,10 @@
     icon_set: Set icon
     icon_change: Change icon
     icon_remove: Remove icon
+    icon_picker_title: Choose icon
+    icon_search: Search icons
+    icon_material: Material icons
+    icon_custom: Custom icon…
   # —— theme: seed color picker screen (mobile ThemePickerScreen) ——
   theme:
     reset_default: Reset to default

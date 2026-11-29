@@ -4,6 +4,7 @@
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Modal} from 'react-native';
 import {Button as PaperButton, Dialog, TextInput as PaperTextInput} from 'react-native-paper';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
@@ -44,7 +45,19 @@ describe('ConfirmDialog', () => {
         expect(renderer.root.findAllByType(Dialog)).toHaveLength(1);
         update(false);
         expect(renderer.root.findAllByType(Dialog)).toHaveLength(0);
+        expect(renderer.root.findAllByType(Modal)).toHaveLength(0);
         expect(renderer.root.findAllByType(PaperButton)).toHaveLength(0);
+    });
+
+    it('挂在独立全屏窗口（透明 RN Modal、含状态栏）里：侧边栏内打开也整屏居中；返回键走取消', () => {
+        const {renderer, onCancel} = setup();
+        const modal = renderer.root.findByType(Modal);
+        expect(modal.props.transparent).toBe(true);
+        expect(modal.props.statusBarTranslucent).toBe(true);
+        act(() => {
+            modal.props.onRequestClose();
+        });
+        expect(onCancel).toHaveBeenCalledTimes(1);
     });
 
     it('渲染标题与正文；确定、取消、点遮罩/返回键各走各的回调', () => {
@@ -116,6 +129,13 @@ describe('TextInputDialog', () => {
             findByText(renderer, '保存')?.props.onPress();
         });
         expect(onSubmit).toHaveBeenCalledWith('新名字');
+    });
+
+    it('与 ConfirmDialog 同款：挂在独立全屏窗口（透明 RN Modal）里', () => {
+        const {renderer} = setup();
+        const modal = renderer.root.findByType(Modal);
+        expect(modal.props.transparent).toBe(true);
+        expect(modal.props.statusBarTranslucent).toBe(true);
     });
 
     it('校验不过时显示错误、提交键置灰；改回合法即可提交', () => {

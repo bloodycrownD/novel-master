@@ -6,14 +6,15 @@ import {coreT} from '@/i18n/core';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {ProjectMenuAction} from '../hooks/use-project-drawer';
+import type {ProjectIconChoice} from '../types';
 import {ProjectIcon} from './ProjectIcon';
 import {ProjectRowMenu} from './ProjectRowMenu';
 
 type Props = {
     project: ChatProject;
     isCurrent: boolean;
-    /** 图标文件路径；没有自定义图标时不传。 */
-    iconUri?: string;
+    /** 图标选择（Material 名或图片引用）；没有自定义图标时不传，行显示自动 emoji。 */
+    iconChoice?: ProjectIconChoice | null;
     batchActive: boolean;
     selected: boolean;
     copying: boolean;
@@ -29,7 +30,7 @@ type Props = {
 export function ProjectRow({
     project,
     isCurrent,
-    iconUri,
+    iconChoice,
     batchActive,
     selected,
     copying,
@@ -52,7 +53,7 @@ export function ProjectRow({
                 testID={`project-check-${project.id}`}
             />
         ) : (
-            <ProjectIcon projectId={project.id} iconUri={iconUri} />
+            <ProjectIcon projectId={project.id} iconChoice={iconChoice} />
         );
     const right = () => (
         <View style={styles.right}>
@@ -76,7 +77,7 @@ export function ProjectRow({
                 <ProjectRowMenu
                     projectId={project.id}
                     visible={menuOpen}
-                    hasIcon={iconUri != null}
+                    hasIcon={iconChoice != null}
                     copying={copying}
                     onOpen={onOpenMenu}
                     onDismiss={onMenuDismiss}

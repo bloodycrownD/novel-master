@@ -4,11 +4,25 @@
  */
 import {ErrorCodes, Result, type AppError} from '@novel-master/core/errors';
 import {LogFactory} from '@novel-master/core/log';
+import type {AppUiPreferences} from '@/storage/app-ui-prefs';
 import type {ProjectRepository} from '../repository/project.repository';
 import {ProjectIconRepository} from '../repository/project-icon.repository';
-import type {ProjectDeleteVerdict, ProjectEvictContext} from '../types';
 
 const log = LogFactory.create('projects.lifecycle');
+
+/** 删除请求最终怎么收场：成功、忙碌被拒、其他失败。 */
+export type ProjectDeleteVerdict =
+    | {kind: 'deleted'}
+    | {kind: 'ignored'}
+    | {kind: 'busy'}
+    | {kind: 'failed'; error: AppError};
+
+/** 服务层向 manager 注入的运行时上下文：会话流管理的遗忘口与两个会话级缓存。 */
+export type ProjectEvictContext = {
+    forgetSession: (sessionId: string) => void;
+    clearViewCacheByProject: (projectId: string) => void;
+    clearScrollCacheByProject: (projectId: string) => void;
+};
 
 /** 删除中的项目 id；标记请求返回前重复触发直接忽略。 */
 const deletingIds = new Set<string>();
@@ -17,7 +31,7 @@ export namespace ProjectLifecycleManager {
     // nm-style: keep-public — spec：删除流程（标记 → 清内存 → 图标 → 后台清理）定在 manager，
     // 唯一调用方是 service.deleteMany；内联等于让 service 持有流程。
     /** 标记后立即返回；清内存与后台清理在后台自己跑。忙碌与失败原样带回，由调用方决定提示与界面状态。 */
-    export async function deleteFlow(repo: ProjectRepository, ctx: ProjectEvictContext, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
+    export async function deleteFlow(repo: ProjectRepository, ctx: ProjectEvictContext, appUi: AppUiPreferences | null | undefined, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
         if (ids.some(id => deletingIds.has(id))) {
             return {kind: 'ignored'};
         }
@@ -62,7 +76,7 @@ export namespace ProjectLifecycleManager {
                 }
                 ctx.clearViewCacheByProject(projectId);
                 ctx.clearScrollCacheByProject(projectId);
-                const removed = await ProjectIconRepository.remove(projectId);
+                const removed = await ProjectIconRepository.remove(appUi, projectId);
                 if (!removed.ok) {
                     log.warn('project evict: remove icon failed', {projectId, error: removed.error});
                 }

@@ -2,6 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import type {ChatProject} from '@novel-master/core/chat';
 import {useBatchSelection} from '@/lib/hooks/use-batch-selection';
 import type {ProjectsService} from '../service/projects.service';
+import type {ProjectIconChoice} from '../types';
 
 export type NamePromptState =
     | {mode: 'create'}
@@ -31,7 +32,7 @@ export type ProjectDrawerParams = {
 
 // nm-style: keep-public — React hook 不能收进对象、也不能内联进组件（rules of hooks）；
 // spec 把侧边栏的状态逻辑定在 features/projects/hooks/use-project-drawer.ts，唯一调用方是 ProjectDrawer。
-/** 侧边栏的全部界面状态：批量选择、行尾菜单、命名弹窗、删除确认、复制中、图标路径。 */
+/** 侧边栏的全部界面状态：批量选择、行尾菜单、命名弹窗、删除确认、复制中、图标选择面板、图标描述。 */
 export function useProjectDrawer({
     visible,
     projects,
@@ -58,7 +59,10 @@ export function useProjectDrawer({
     const [copyingIds, setCopyingIds] = useState<ReadonlySet<string>>(
         () => new Set(),
     );
-    const [iconUris, setIconUris] = useState<Record<string, string>>({});
+    const [iconChoices, setIconChoices] = useState<Record<string, ProjectIconChoice>>({});
+    const [iconPickerProjectId, setIconPickerProjectId] = useState<string | undefined>(
+        undefined,
+    );
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
@@ -69,18 +73,19 @@ export function useProjectDrawer({
         setNamePrompt(null);
         setMenuProjectId(undefined);
         setDeleteIds(null);
+        setIconPickerProjectId(undefined);
     }, [visible, exitBatch]);
 
-    const loadIconUris = useCallback(async () => {
-        const paths = await service.iconUris(projects.map(project => project.id));
-        setIconUris(paths);
+    const loadIconChoices = useCallback(async () => {
+        const choices = await service.iconChoices(projects.map(project => project.id));
+        setIconChoices(choices);
     }, [service, projects]);
 
     useEffect(() => {
         if (visible) {
-            loadIconUris().catch(() => undefined);
+            loadIconChoices().catch(() => undefined);
         }
-    }, [visible, loadIconUris]);
+    }, [visible, loadIconChoices]);
 
     const allSelected = projects.length > 0 && projects.every(project => isSelected(project.id));
     const selectAll = () =>
@@ -137,16 +142,45 @@ export function useProjectDrawer({
                         }),
                     );
             }
-        } else if (action === 'set-icon' || action === 'remove-icon') {
-            // 设置要用户在裁剪界面确认才算改了图标；移除成功即改了。
-            const changed = action === 'set-icon' ? service.setIcon(projectId).then(set => set.ok && set.value.status === 'saved') : service.removeIcon(projectId).then(removed => removed.ok);
-            changed
-                .then(ok => (ok ? loadIconUris() : undefined))
+        } else if (action === 'set-icon') {
+            // 两级弹窗的第一级：先开图标选择面板，落定哪条路径由面板回调决定。
+            setIconPickerProjectId(projectId);
+        } else if (action === 'remove-icon') {
+            // 移除即改了：图片文件与 Material 键一起清，成功后重读。
+            service.removeIcon(projectId)
+                .then(removed => (removed.ok ? loadIconChoices() : undefined))
                 .catch(() => undefined);
         } else if (action === 'delete') {
             setDeleteIds([projectId]);
         }
     };
+
+    // 选 Material 图标：立即保存并关闭面板，成功后重读图标描述。
+    const chooseMaterialIcon = (name: string) => {
+        const projectId = iconPickerProjectId;
+        if (projectId == null) {
+            return;
+        }
+        setIconPickerProjectId(undefined);
+        service.setIconMaterial(projectId, name)
+            .then(saved => (saved.ok ? loadIconChoices() : undefined))
+            .catch(() => undefined);
+    };
+
+    // 选自定义图片：关闭面板再走选图 → 裁剪 → 落盘；用户取消不重读。
+    const chooseCustomIcon = () => {
+        const projectId = iconPickerProjectId;
+        if (projectId == null) {
+            return;
+        }
+        setIconPickerProjectId(undefined);
+        service.setIconImage(projectId)
+            .then(saved => (saved.ok && saved.value.status === 'saved' ? loadIconChoices() : undefined))
+            .catch(() => undefined);
+    };
+
+    // 图标选择面板的选中态：该项目当前的图标是 Material 名时高亮它。
+    const pickerChoice = iconPickerProjectId != null ? iconChoices[iconPickerProjectId] : undefined;
 
     return {
         batch,
@@ -165,7 +199,13 @@ export function useProjectDrawer({
         askDelete: setDeleteIds,
         // service 的登记是锁的真源（别的入口发起的复制也要在界面上看得到），本地 state 负责让它触发重渲染。
         copyingIds: new Set([...copyingIds, ...service.copyingProjectIds()]),
-        iconUris,
+        iconChoices,
+        // 图标选择面板的状态：打开中的项目 id 与该项目当前选中的 Material 名（不是 Material 图标则不高亮）。
+        iconPickerProjectId,
+        iconPickerSelected: pickerChoice?.kind === 'material' ? pickerChoice.name : undefined,
+        closeIconPicker: () => setIconPickerProjectId(undefined),
+        chooseMaterialIcon,
+        chooseCustomIcon,
         submitting,
         submitName,
         confirmDelete,

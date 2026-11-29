@@ -1,7 +1,7 @@
 /**
  * 外观偏好的唯一读写口（模块 `nm-mobile-ui`）：明暗、跟随系统、种子色。
  *
- * @module storage/appearance-pref.repository
+ * @module repository/appearance-pref.repository
  */
 import {Result} from '@novel-master/core/errors';
 import type {ThemeMode} from '@/ui/theme/tokens';

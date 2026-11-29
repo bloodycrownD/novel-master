@@ -122,6 +122,7 @@ async function mountScopeHarness(
     }) => {
         api = useChatTabScope({
             runtime,
+            appUi: undefined,
             projectId,
             sessionId,
             setCurrentProject: jest.fn(async () => undefined),

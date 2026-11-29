@@ -1,6 +1,7 @@
 import React from 'react';
 import {IconButton as PaperIconButton} from 'react-native-paper';
 import type {IconSource} from 'react-native-paper/lib/typescript/components/Icon';
+import {MaterialIcons} from '@/lib/icons/material-icons';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 type Props = {
@@ -15,8 +16,12 @@ type Props = {
     testID?: string;
 };
 
+/** 字体里不存在的名字渲染出来是问号；兜底成「未知」图标，名字写错时界面不破相。 */
+const FALLBACK_ICON = 'help-circle-outline';
+
 export function IconButton({icon, onPress, accessibilityLabel, selected = false, tone = 'neutral', disabled = false, testID}: Props) {
     const {tokens} = useTheme();
+    const iconName = typeof icon === 'string' && !MaterialIcons.exists(icon) ? FALLBACK_ICON : icon;
 
     let iconColor: string;
     let containerColor: string | undefined;
@@ -32,6 +37,6 @@ export function IconButton({icon, onPress, accessibilityLabel, selected = false,
     }
 
     return (
-        <PaperIconButton icon={icon} onPress={disabled ? undefined : onPress} accessibilityLabel={accessibilityLabel} disabled={disabled} testID={testID} iconColor={iconColor} containerColor={containerColor} />
+        <PaperIconButton icon={iconName} onPress={disabled ? undefined : onPress} accessibilityLabel={accessibilityLabel} disabled={disabled} testID={testID} iconColor={iconColor} containerColor={containerColor} />
     );
 }

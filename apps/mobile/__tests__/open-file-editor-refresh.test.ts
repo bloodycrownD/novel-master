@@ -71,6 +71,7 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
         function Harness() {
             api = useChatTabScope({
                 runtime: mockRuntime,
+                appUi: undefined,
                 projectId: 'p1',
                 sessionId: 's1',
                 setCurrentProject: jest.fn(async () => undefined),
@@ -104,6 +105,7 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
         function Harness() {
             api = useChatTabScope({
                 runtime: mockRuntime,
+                appUi: undefined,
                 projectId: 'p1',
                 sessionId: 's1',
                 setCurrentProject: jest.fn(async () => undefined),

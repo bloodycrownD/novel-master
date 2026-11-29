@@ -4,19 +4,21 @@ import type {
     SessionService,
 } from '@novel-master/core/chat';
 import {Result, type AppError} from '@novel-master/core/errors';
+import type {AppUiPreferences} from '@/storage/app-ui-prefs';
 import {SessionViewCache} from '@/services/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/services/chat-transcript-scroll-cache';
 import {
     ProjectIconManager,
     type ProjectIconSetResult,
-} from '../manager/project-icon.manager';
-import {ProjectLifecycleManager} from '../manager/project-lifecycle.manager';
-import {ProjectIconRepository} from '../repository/project-icon.repository';
-import {createProjectRepository} from '../repository/project.repository';
+} from '@/lib/manager/project-icon.manager';
+import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
+import {ProjectIconRepository} from '@/lib/repository/project-icon.repository';
+import {createProjectRepository} from '@/lib/repository/project.repository';
 import type {
     ProjectCopyOutcome,
     ProjectDeleteVerdict,
     ProjectEvictContext,
+    ProjectIconChoice,
 } from '../types';
 
 export type ProjectsServiceDeps = {
@@ -24,6 +26,8 @@ export type ProjectsServiceDeps = {
     sessions: Pick<SessionService, 'listByProject' | 'listByParentSession'>;
     /** 会话流管理的遗忘口；由宿主注入，service 不自己取 runtime。 */
     forgetSession: ProjectEvictContext['forgetSession'];
+    /** 外观偏好 KKV 口（Material 图标名存这里）；未就绪时图片图标仍可用。 */
+    appUi: AppUiPreferences | undefined;
 };
 
 export interface ProjectsService {
@@ -33,9 +37,13 @@ export interface ProjectsService {
     deleteMany(ids: readonly string[]): Promise<ProjectDeleteVerdict>;
     copy(id: string): Promise<Result<ProjectCopyOutcome, AppError>>;
     copyingProjectIds(): ReadonlySet<string>;
-    /** 有自定义图标的项目 → 带版本后缀的图标引用；没有图标或读取失败的 project 不出现。 */
-    iconUris(projectIds: readonly string[]): Promise<Record<string, string>>;
-    setIcon(projectId: string): Promise<Result<ProjectIconSetResult, unknown>>;
+    /** 一次返回全部项目的图标描述；没有图标或读取失败的项目不出现。 */
+    iconChoices(projectIds: readonly string[]): Promise<Record<string, ProjectIconChoice>>;
+    /** 选 Material 图标：清图片、写 KKV。 */
+    setIconMaterial(projectId: string, name: string): Promise<Result<void, unknown>>;
+    /** 选自定义图片：选图 → 裁剪 → 落盘、清 Material 键。 */
+    setIconImage(projectId: string): Promise<Result<ProjectIconSetResult, unknown>>;
+    /** 移除图标：图片与 Material 键都清，回到自动 emoji。 */
     removeIcon(projectId: string): Promise<Result<void, unknown>>;
 }
 
@@ -62,7 +70,7 @@ export function createProjectsService(deps: ProjectsServiceDeps): ProjectsServic
         // nm-style: keep-public — repo 与 evictCtx 是本工厂的私有装配：内联进宿主回调等于
         // 让 hook 直接触发 manager 并自建清缓存上下文，绕过 service 分层。
         deleteMany: ids =>
-            ProjectLifecycleManager.deleteFlow(repo, evictCtx, ids),
+            ProjectLifecycleManager.deleteFlow(repo, evictCtx, deps.appUi, ids),
         async copy(id) {
             if (copyingIds.has(id)) {
                 return Result.ok('ignored');
@@ -79,19 +87,24 @@ export function createProjectsService(deps: ProjectsServiceDeps): ProjectsServic
             }
         },
         copyingProjectIds: () => copyingIds,
-        // nm-style: keep-public — 图标引用读取是仓储能力（uriOf 循环 + 读取失败吞并），
+        // nm-style: keep-public — 图标描述读取是仓储能力（choiceOf 循环 + 读取失败吞并），
         // service 是它唯一的出口；内联会让 hooks 层直接依赖 ProjectIconRepository。
-        async iconUris(projectIds) {
-            const uris: Record<string, string> = {};
+        async iconChoices(projectIds) {
+            const choices: Record<string, ProjectIconChoice> = {};
             for (const projectId of projectIds) {
-                const uri = await ProjectIconRepository.uriOf(projectId);
-                if (uri.ok && uri.value != null) {
-                    uris[projectId] = uri.value;
+                const choice = await ProjectIconRepository.choiceOf(deps.appUi, projectId);
+                if (choice.ok && choice.value != null) {
+                    choices[projectId] = choice.value;
                 }
             }
-            return uris;
+            return choices;
         },
-        setIcon: id => ProjectIconManager.set(id),
-        removeIcon: id => ProjectIconManager.remove(id),
+        // nm-style: keep-public — spec：service 是页面的唯一出口，图标操作只经 manager；
+        // 内联会让 hooks 层直接依赖 ProjectIconManager。
+        setIconMaterial: (id, name) => ProjectIconManager.setMaterial(deps.appUi, id, name),
+        // nm-style: keep-public — 同 setIconMaterial：service 是页面的唯一出口。
+        setIconImage: id => ProjectIconManager.setImage(deps.appUi, id),
+        // nm-style: keep-public — 同 setIconMaterial：service 是页面的唯一出口。
+        removeIcon: id => ProjectIconManager.remove(deps.appUi, id),
     };
 }

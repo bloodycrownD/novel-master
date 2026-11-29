@@ -1,12 +1,12 @@
 /**
  * 明暗仲裁的唯一一处：`followSystem ? 系统明暗 : 手选明暗`；偏好经
- * lib/storage/appearance-pref.repository 读写。持久化失败只 warn，不冒泡、不回滚界面。
+ * lib/repository/appearance-pref.repository 读写。持久化失败只 warn，不冒泡、不回滚界面。
  */
 import React, {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
 import {useColorScheme} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 import {useNovelMaster} from '@/runtime/novel-master-context';
-import {AppearancePrefRepository} from '@/lib/storage/appearance-pref.repository';
+import {AppearancePrefRepository} from '@/lib/repository/appearance-pref.repository';
 import {Scheme} from '@/ui/theme/scheme';
 import {ThemeContext, type PersistResult, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 import type {ThemeMode} from '@/ui/theme/tokens';

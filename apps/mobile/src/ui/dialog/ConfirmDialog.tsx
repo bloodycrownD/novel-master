@@ -1,11 +1,12 @@
 /**
- * 确认框（Portal + Dialog）。visible 为 false 时整个卸载，回调只在用户操作时触发。
+ * 确认框（DialogWindow + Dialog）。visible 为 false 时整个卸载，回调只在用户操作时触发。
  */
 import React from 'react';
-import {Dialog, Portal, Text} from 'react-native-paper';
+import {Dialog, Text} from 'react-native-paper';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {Button as AppButton} from '@/ui/button/Button';
+import {DialogWindow} from './DialogWindow';
 
 type Props = {
     visible: boolean;
@@ -28,7 +29,7 @@ export function ConfirmDialog({visible, title, message, confirmLabel = coreT({ke
     }
 
     return (
-        <Portal>
+        <DialogWindow visible={visible} onRequestClose={onCancel}>
             <Dialog visible dismissable dismissableBackButton onDismiss={onCancel} style={{backgroundColor: tokens.surfaceElevated}} testID={testID}>
                 <Dialog.Title style={{color: tokens.text}}>{title}</Dialog.Title>
                 <Dialog.Content>
@@ -47,6 +48,6 @@ export function ConfirmDialog({visible, title, message, confirmLabel = coreT({ke
                     </AppButton>
                 </Dialog.Actions>
             </Dialog>
-        </Portal>
+        </DialogWindow>
     );
 }

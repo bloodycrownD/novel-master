@@ -55,6 +55,8 @@ function tokens(s: DynamicScheme): ThemeTokens {
         tabBarActive: primary,
         tabBarInactive: onSurfaceVariant,
         ...status,
+        // 圆角是形状不是颜色，不随种子色变。
+        menuCornerRadius: 12,
     };
 }
 

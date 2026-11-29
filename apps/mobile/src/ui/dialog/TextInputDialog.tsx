@@ -1,11 +1,12 @@
 /**
- * 文本输入弹窗（Portal + Dialog）。visible 为 false 时整个卸载，输入值随之清空。
+ * 文本输入弹窗（DialogWindow + Dialog）。visible 为 false 时整个卸载，输入值随之清空。
  */
 import React, {useState} from 'react';
-import {Dialog, Portal, Text, TextInput} from 'react-native-paper';
+import {Dialog, Text, TextInput} from 'react-native-paper';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {Button as AppButton} from '@/ui/button/Button';
+import {DialogWindow} from './DialogWindow';
 
 type Props = {
     visible: boolean;
@@ -46,7 +47,7 @@ function TextInputDialogBody({title, label, placeholder, initialValue = '', conf
     };
 
     return (
-        <Portal>
+        <DialogWindow visible={true} onRequestClose={onCancel}>
             <Dialog visible dismissable dismissableBackButton onDismiss={onCancel} style={{backgroundColor: tokens.surfaceElevated}} testID={testID}>
                 <Dialog.Title style={{color: tokens.text}}>{title}</Dialog.Title>
                 <Dialog.Content>
@@ -66,6 +67,6 @@ function TextInputDialogBody({title, label, placeholder, initialValue = '', conf
                     </AppButton>
                 </Dialog.Actions>
             </Dialog>
-        </Portal>
+        </DialogWindow>
     );
 }

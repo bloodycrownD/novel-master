@@ -66,7 +66,9 @@ apps/mobile/src/
 │   ├── button/  list-row/  drawer/  sheet/  dialog/  batch/  avatar/ …   react-native-paper 的封装
 │   └── theme                   token（由种子色生成）、nm token → paper 主题、useTheme
 ├── lib/                        基础设施，不含界面：storage、runtime、db、vfs、utils
-│   ├── storage/                跨功能的本地偏好仓储（如外观偏好）
+│   ├── repository/             跨功能的仓储：封装 core 服务、本地文件、KKV（如外观偏好、项目图标存储；2026-11-29 定，[约定]）
+│   ├── manager/                repository 之上的复用流程（如图标选择、删除流程、启动清理）
+│   ├── storage/                跨功能的本地偏好读写（键定义与默认值）
 │   └── …                       跨功能的 hooks、路径规则等
 ├── features/                   一个功能一个目录，内部结构统一
 │   └── <feature>/
@@ -74,23 +76,21 @@ apps/mobile/src/
 │       ├── components/         业务组件
 │       ├── hooks/              页面与组件的逻辑
 │       ├── service/            页面的唯一出口：一个功能一组操作，返回 Result
-│       ├── manager/            service 之下、repository 之上的复用逻辑；service 之间不许互相依赖，共用的流程放这里
-│       ├── repository/         对外的唯一触点：封装 core 服务、本地文件、KKV（用户 2026-11-29 定，[约定]）
 │       └── types.ts
 └── …                           老目录，重构完一个功能才清掉对应部分
 ```
 
-依赖方向只有一条：`screens / hooks → service → manager → repository → core / 本地文件 / KKV`。服务层不直接互相依赖，跨功能的复用逻辑下沉到 `lib/`。
+依赖方向只有一条：`screens / hooks → service → lib/manager → lib/repository → core / 本地文件 / KKV`。manager 与 repository 放在 `lib/` 下按模块分文件（如 `project-icon.repository.ts`），不按功能再分目录；service 之间不相互依赖，跨功能的复用逻辑下沉到 `lib/`。
 
 放置规则：
 
-- core 的业务服务与本地数据（文件、KKV）只能经 `repository/` 访问，repository 之外的代码不直接调。repository 以参数只收它封装的那几个 core 服务对象，不持整个 runtime。会话流管理、缓存模块这类运行时上下文由 service 以参数注入 manager。
+- core 的业务服务与本地数据（文件、KKV）只能经 `lib/repository/` 访问，repository 之外的代码不直接调。repository 以参数只收它封装的那几个 core 服务对象，不持整个 runtime；运行时上下文（appUi、会话流遗忘口）这类由 service 以参数注入 manager。
 - 一个功能对外只暴露 `service/`；功能之间不许互相 import 内部文件，要共用就提升到 `ui/`（纯组件）或 `lib/`（基础设施）。`ui/` 不许 import `features/`、`services/`、`lib/` 里带业务的东西。
 - `shell/` 可以依赖 `lib/` 与 `features/`；`ui/theme` 的 `useTheme` 是全局基础设施，各层都能用。
 - **重构过的功能不许再 import 老目录**的界面层，需要共用先提出来，否则新旧缠在一起解不开。运行时上下文、缓存模块在 `lib/` 有对应物之前可暂用老位置。
 - 界面一律用 `ui/` 里的封装组件拼，不再手写 `View` + `Text` 拼通用控件；页面改到哪个就把那个页面的拼装换掉。paper 没有的控件（如底部菜单）在 `ui/` 里自己封装，不各页面各写一份。
 - 只被一个组件用到的子组件、辅助函数和它放同一目录 [社区]；`lib/utils` 只放真正跨处共享的代码 [社区]。样式跟组件文件走，不单独建样式文件 [社区]。
-- 只服务单个功能的后台逻辑（会话流、流式连接等）归到那个功能的 `service/` 或 `manager/` 下。
+- 只服务单个功能的后台逻辑（会话流、流式连接等）归到 `lib/manager/`（经 service 暴露给页面）。
 
 ## 7. Lint 现状与门禁顺序
 

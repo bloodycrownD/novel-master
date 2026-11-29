@@ -8,14 +8,18 @@ import {SessionViewCache} from '@/services/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/services/chat-transcript-scroll-cache';
 import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/components/chat/ChatTranscriptBridge';
 
-jest.mock('@/features/projects/manager/project-icon.manager', () => ({
-    ProjectIconManager: {set: jest.fn(), remove: jest.fn()},
+jest.mock('@/lib/manager/project-icon.manager', () => ({
+    ProjectIconManager: {
+        setMaterial: jest.fn(async () => ({ok: true, value: undefined})),
+        setImage: jest.fn(async () => ({ok: true, value: {status: 'saved', path: '/icons/p1.jpg'}})),
+        remove: jest.fn(async () => ({ok: true, value: undefined})),
+    },
 }));
 
-jest.mock('@/features/projects/repository/project-icon.repository', () => ({
+jest.mock('@/lib/repository/project-icon.repository', () => ({
     ProjectIconRepository: {
         remove: jest.fn(async () => ({ok: true, value: undefined})),
-        uriOf: jest.fn(async () => ({ok: true, value: null})),
+        choiceOf: jest.fn(async () => ({ok: true, value: null})),
     },
 }));
 
@@ -34,7 +38,7 @@ const {
 } = require('@/features/projects/service/projects.service');
 const {
     ProjectIconRepository,
-} = require('@/features/projects/repository/project-icon.repository');
+} = require('@/lib/repository/project-icon.repository');
 
 function makeDeps(): Deps {
     return {
@@ -65,6 +69,7 @@ function makeDeps(): Deps {
             })),
         },
         forgetSession: jest.fn(),
+        appUi: {get: jest.fn(), set: jest.fn(), listKeys: jest.fn(async () => [])},
     } as Deps;
 }
 
@@ -81,6 +86,7 @@ type Deps = {
     >;
     sessions: Record<'listByProject' | 'listByParentSession', jest.Mock>;
     forgetSession: jest.Mock;
+    appUi: {get: jest.Mock; set: jest.Mock; listKeys: jest.Mock};
 };
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -216,7 +222,7 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         ).toBeUndefined();
         expect(
             ProjectIconRepository.remove.mock.calls
-                .map((call: unknown[]) => call[0])
+                .map((call: unknown[]) => call[1])
                 .sort(),
         ).toEqual(['p1', 'p2']);
         expect(deps.projects.purgeDeleted).toHaveBeenCalledTimes(1);
@@ -290,5 +296,50 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         });
         expect(await service.deleteMany(['p1'])).toEqual({kind: 'deleted'});
         await flush();
+    });
+});
+
+describe('ProjectsService 图标（T-I1）', () => {
+    it('iconChoices 一次返回全部项目的描述：读取失败与没有图标的项目不出现', async () => {
+        // 复刻本文件 listChildren 的口径：显式重述 mockImplementation 的签名，绕开 jest.Mock 的 UnknownFunction 摩擦。
+        const choiceOf = ProjectIconRepository.choiceOf as unknown as {
+            mockImplementation: (fn: (appUi: unknown, projectId: string) => Promise<unknown>) => void;
+        };
+        choiceOf.mockImplementation(async (_appUi, projectId) => {
+            if (projectId === 'p1') {
+                return {ok: true, value: {kind: 'material', name: 'target'}};
+            }
+            if (projectId === 'p2') {
+                return {ok: true, value: {kind: 'image', uri: 'file:///icons/p2.jpg?v=1'}};
+            }
+            return {ok: false, error: new Error('enoent')};
+        });
+        const service = createProjectsService(makeDeps());
+        expect(await service.iconChoices(['p1', 'p2', 'p3'])).toEqual({
+            p1: {kind: 'material', name: 'target'},
+            p2: {kind: 'image', uri: 'file:///icons/p2.jpg?v=1'},
+        });
+    });
+
+    it('选 Material / 选图片 / 移除各走各的 manager，且都带上 appUi', async () => {
+        const service = createProjectsService(makeDeps());
+        const {ProjectIconManager} = require('@/lib/manager/project-icon.manager');
+
+        await service.setIconMaterial('p1', 'target');
+        expect(ProjectIconManager.setMaterial).toHaveBeenCalledWith(
+            expect.anything(),
+            'p1',
+            'target',
+        );
+        await service.setIconImage('p1');
+        expect(ProjectIconManager.setImage).toHaveBeenCalledWith(
+            expect.anything(),
+            'p1',
+        );
+        await service.removeIcon('p1');
+        expect(ProjectIconManager.remove).toHaveBeenCalledWith(
+            expect.anything(),
+            'p1',
+        );
     });
 });

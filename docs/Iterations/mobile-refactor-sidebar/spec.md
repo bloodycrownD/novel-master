@@ -14,7 +14,7 @@ date: 2026-11-29
 - 项目的删除从「同步级联删除」改为「立即标记 + 后台清理」，任意大小的项目都在标记事务内消失；有会话正在生成时拒绝删除。
 - 主题 token 由种子色动态生成，Material 组件与导航框架同源；WebView 宿主的底色本来就按 token 字段取（`apps/mobile/src/webview-host/host-theme-from-tokens.ts`），token 变了它自动跟着变，不需要改动。
 - 数据库开启 WAL，读写不再互相阻塞。
-- 新代码按「页面 → service → manager → repository → core / 本地数据」落地，不引用旧目录的界面层。
+- 新代码按「页面 → service → manager → repository → core / 本地数据」落地（manager 与 repository 在 `lib/` 下），不引用旧目录的界面层。
 
 ## 总体方案
 
@@ -84,7 +84,7 @@ date: 2026-11-29
 4. **Material 组件接通**：纯函数 `buildPaperTheme(tokens, mode)`。浅色以 `MD3LightTheme`、深色以 `MD3DarkTheme` 为基底（传入完整 theme 后 paper 不再自动跟随系统明暗，深色必须自己从深色基底构造）；`colors` 整对象给全（`MD3Colors` 共 32 个标量键，缺一个就是 `undefined`）：nm 有对应 token 的取 token，没有的（`secondary`、`secondaryContainer`、`tertiary`、`tertiaryContainer`、`error`、`errorContainer`、`onSecondary`、`onSecondaryContainer`、`onTertiary`、`onTertiaryContainer`、`onError`、`onErrorContainer`、`onBackground`、`inverseSurface`、`inverseOnSurface`、`inversePrimary`、`shadow`、`scrim`）取算法同名角色，`surfaceDisabled`、`onSurfaceDisabled`、`backdrop` 继承基底；`elevation` 六档按 paper 的 `getDynamicThemeElevations` 公式自己实现（paper 没有导出它）；`fonts`、`roundness`、`animation` 继承基底。`App.tsx` 的 Provider 顺序改为 `NovelMasterProvider > ThemeProvider > PaperThemeBridge > PaperProvider(theme) > …`，桥组件在 `ThemeProvider` 内构造并 `useMemo`。
 5. **导航主题同源**：`useTheme()` 额外暴露 `seedColor`；`RootNavigator` 用它构造浅、深两套 paper theme，再调两次 paper 的 `adaptNavigationTheme`（一次 `{reactNavigationLight, materialLight}`，一次 `{reactNavigationDark, materialDark}`）。
 6. **偏好**：`app-ui-keys.ts` 加 `themeFollowSystem`（默认 `'false'`）和 `themeSeedColor`（无默认，缺失即默认蓝色）。旧键 `theme` 语义不变，继续存手选的明暗。
-7. **明暗仲裁只有一处**：`shell/providers/ThemeProvider.tsx`。它通过 `lib/storage/appearance-pref.repository.ts` 读写偏好，计算：`followSystem ? 系统明暗 : 手选明暗`。对外暴露下面第 7 条末尾列的五个方法。context 的值面固定为：`mode`、`tokens`、`loaded`、`seedColor`、`followSystem`，以及方法 `previewSeedColor`（只改内存，供取色页拖动预览）、`persistSeedColor`（写入并落盘）、`clearSeedColor`、`setFollowSystem`、`toggleMode`。
+7. **明暗仲裁只有一处**：`shell/providers/ThemeProvider.tsx`。它通过 `lib/repository/appearance-pref.repository.ts` 读写偏好，计算：`followSystem ? 系统明暗 : 手选明暗`。对外暴露下面第 7 条末尾列的五个方法。context 的值面固定为：`mode`、`tokens`、`loaded`、`seedColor`、`followSystem`，以及方法 `previewSeedColor`（只改内存，供取色页拖动预览）、`persistSeedColor`（写入并落盘）、`clearSeedColor`、`setFollowSystem`、`toggleMode`。
 8. **顶栏明暗按钮在跟随系统打开时的行为**：按下 = 关闭跟随系统，并把手选明暗写成当前界面明暗的反面。这个分支收在 `ThemeProvider.toggleMode` 里，`AppHeader` 不用改。PRD 的「关闭时用顶栏按钮手选的明或暗」由此闭环。
 9. **聊天配置页**：加一行 `ProfileMenuItem`「主题色」（右侧显示当前色值）跳到取色页，加一个 `ProfileSwitchItem`「跟随系统明暗」，两者都调第 7 条的 context 方法，不直接读写偏好。
 10. **取色页**：新 stack 页面，用 `reanimated-color-picker`（纯 JS，peer 依赖已满足）。它的 `onChange`/`onComplete` 只接受 worklet，更新 React 状态要走 JS 回调：`onChangeJS` 节流（约 80 ms）调 `previewSeedColor` 预览；**`onCompleteJS`（每次手势结束）立即调 `persistSeedColor` 持久化**，不留「离开页面才存」的窗口；「恢复默认」清键并回到默认蓝色。
@@ -100,7 +100,7 @@ date: 2026-11-29
 3. paper 5.15.5 **没有 BottomSheet 组件**。底部菜单用 `ui/sheet/` 自己封装：RN `Modal` 透明 + reanimated 从底部滑出，选项用 paper 的 `TouchableRipple`。其余用 paper 组件：头部 `IconButton`、行 `List.Item` + 自封装头像、行尾 `Menu`、批量态 `Checkbox`、确认框 `Portal` + `Dialog`、命名弹窗 `Dialog` + `TextInput`。这些组合封装成 `ui/` 下的通用件，侧边栏只用 `ui/` 的封装拼。
 4. **项目图标**：`ProjectIcon` 组件，有自定义图片时显示 `Image`（圆角方形，40dp），否则显示自动 emoji。
 5. **数据流**：`features/projects/service/projects.service.ts` 是页面唯一出口（`deleteMany`、`copy`、`create`、`rename` 等都定义在这里；`deleteMany` 包装 core 的 `delete(ids)`），页面通过 `hooks/use-project-drawer.ts` 调用。`useChatTabScope` 里与项目相关的四个回调（新建、重命名、删除、复制）改为调用该 service。分层的硬规则：**core 的业务服务（项目、会话）只能经 repository 调用**——`project.repository.ts` 以参数只收它封装的那几个 core 服务对象（`runtime.projects`、`runtime.sessions`），不持完整 runtime；manager 需要的运行时上下文（会话流管理的 `forgetSession`）与两个缓存模块（`SessionViewCache`、`ChatTranscriptScrollCache`，仍在 `src/services/`，属「运行时上下文可暂用旧位置」）由 service 以参数注入，manager 不自己取。
-6. **删除流程**（`manager/project-lifecycle.manager.ts`）：
+6. **删除流程**（`lib/manager/project-lifecycle.manager.ts`）：
    1. 调 `projects.deleteMany(ids)`（service 方法，内部由 manager 经 repository 调 core 的 `delete(ids)` 执行标记）；请求返回前给这些项目加「删除中」锁，重复触发直接忽略。返回 `PROJECT_BUSY` 时提示「删除失败，会话正在生成中」，界面不变。
    2. 标记成功后立刻从界面状态里移除；当前项目指针靠现有的 `MobileScope.load` 对账自动落到第一个项目。
    3. 清内存：用 `sessions.listByProject` + 新导出的 `sessions.listByParentSession` 列出该项目全部会话（含子 agent 会话；此时仓储 `findById` 不过滤，列得出来），逐个 `forgetSession`，再 `SessionViewCache.clearByProject`、`ChatTranscriptScrollCache.clearByProject`。
@@ -154,7 +154,8 @@ apps/mobile/src/
 │   └── avatar/                           圆角方形图片头像
 ├── lib/
 │   ├── hooks/use-batch-selection.ts      从 hooks/ 迁入（原文件改为转出口）
-│   ├── storage/appearance-pref.repository.ts   外观偏好的唯一读写口
+│   ├── repository/                       跨功能的仓储：appearance-pref.repository.ts（外观偏好唯一读写口）、project.repository.ts、project-icon.repository.ts（封装 core 服务、本地文件、KKV）
+│   ├── manager/                          repository 之上的复用流程：project-lifecycle.manager.ts、project-icon.manager.ts、startup-cleanup.manager.ts
 │   └── app-images/
 │       └── app-image-paths.ts            图片目录规则（纯函数）
 ├── features/
@@ -162,8 +163,6 @@ apps/mobile/src/
 │   │   ├── components/                   ProjectDrawer、ProjectRow、ProjectIcon、ProjectRowMenu
 │   │   ├── hooks/use-project-drawer.ts
 │   │   ├── service/projects.service.ts
-│   │   ├── manager/project-lifecycle.manager.ts、project-icon.manager.ts、startup-cleanup.manager.ts
-│   │   ├── repository/project.repository.ts、project-icon.repository.ts
 │   │   └── types.ts
 │   └── appearance/
 │       ├── screens/ThemePickerScreen.tsx （直接用 useTheme 暴露的方法，无独立 service）
@@ -191,7 +190,7 @@ apps/desktop/src/main/services/db-backup.service.ts       checkpoint 实现、�
 
 放置规则（同步写进 `nm-rn-style` skill §6）：
 
-- 依赖只能向下：页面与 hooks → service → manager → repository → core / 本地文件 / KKV。
+- 依赖只能向下：页面与 hooks → service → lib/manager → lib/repository → core / 本地文件 / KKV。
 - service 之间不相互依赖；跨功能的复用逻辑下沉到 `lib/`。
 - repository 之外没有任何代码直接调用 core 的业务服务或读写本地文件、KKV；manager 及以上通过 repository 拿数据，运行时上下文与缓存模块经参数注入例外。
 - 功能之间不相互引用内部文件；共用的东西放 `ui/` 或 `lib/`。
@@ -246,7 +245,7 @@ apps/desktop/src/main/services/db-backup.service.ts       checkpoint 实现、�
 | `src/db/connection.ts` | checkpoint 实现 |
 | `src/navigation/types.ts`、`RootNavigator.tsx`、`header-config.ts` | 注册 `ThemePicker`；导航主题改用 `adaptNavigationTheme` |
 | `src/screens/stack/ChatConfigScreen.tsx` | 加「主题色」行与「跟随系统明暗」开关 |
-| `src/runtime/novel-master-context.tsx` | bootstrap 里 runtime 就绪后调一次 `features/projects/manager/startup-cleanup.manager.ts`（一行调用） |
+| `src/runtime/novel-master-context.tsx` | bootstrap 里 runtime 就绪后调一次 `lib/manager/startup-cleanup.manager.ts`（一行调用） |
 | `src/services/db-maintenance.service.ts` | VACUUM 前的防御性 checkpoint 与新语义并存，保留；相关注释按 WAL 口径更新 |
 | `src/components/chrome/AppHeader.tsx` | 不改（跟随系统时按钮的分支在 `ThemeProvider.toggleMode`） |
 | `src/screens/tabs/ChatTabScreen.tsx` | 渲染点改为 `features/projects` 的 `ProjectDrawer` |
@@ -260,7 +259,7 @@ apps/desktop/src/main/services/db-backup.service.ts       checkpoint 实现、�
 
 - Step 1 — phase-foundation-theme — blocking: yes — qa: auto：core i18n 加全部新文案键（双语，含 `PROJECT_BUSY` 错误文案），重新生成 catalog，重建 core dist。
 - Step 2 — phase-foundation-theme — blocking: yes — qa: auto：建 `ui/theme/`：迁入 `tokens.ts` 并给 `ThemeTokens` 增键，新增 `ThemeContext.tsx`、`scheme.ts`（实现上面的映射表）、`paper-theme.ts`；装 `@material/material-color-utilities`；旧 `theme/` 文件改为转出口。单测：主色色阶为 40（浅）/80（深），`onPrimary` 与 `primary` 对比度 ≥ 4.5；提示色四键不随种子色变；非法种子色回退默认；elevation 六档全部非空且无 paper 默认紫色；paper theme 的 32 个颜色键全部非空且无默认紫色。
-- Step 3 — phase-foundation-theme — blocking: yes — qa: auto：`lib/storage/appearance-pref.repository.ts`；`shell/providers/ThemeProvider.tsx` 迁入并扩展（读三键仲裁，暴露五个方法）。`App.tsx` 调整 Provider 顺序并加 `PaperThemeBridge`。单测：全新安装浅色；开关打开时跟随系统、关闭时保持手选；开关打开时点顶栏按钮 = 关闭跟随并写入反向明暗；持久化失败不冒泡。
+- Step 3 — phase-foundation-theme — blocking: yes — qa: auto：`lib/repository/appearance-pref.repository.ts`；`shell/providers/ThemeProvider.tsx` 迁入并扩展（读三键仲裁，暴露五个方法）。`App.tsx` 调整 Provider 顺序并加 `PaperThemeBridge`。单测：全新安装浅色；开关打开时跟随系统、关闭时保持手选；开关打开时点顶栏按钮 = 关闭跟随并写入反向明暗；持久化失败不冒泡。
 - Step 4 — phase-foundation-theme — blocking: yes — qa: auto：`RootNavigator` 两次 `adaptNavigationTheme` 生成导航主题。单测：导航主题的 primary/background 与 token 一致。
 - Step 5 — phase-foundation-ui — blocking: yes — qa: auto：建 `ui/` 通用件（button、drawer、sheet、dialog、batch、avatar），全部基于 paper 组件、颜色只取 token。`index.js` 挂 `GestureHandlerRootView`。每件一个渲染单测（先跑冒烟确认 paper 与 gesture-handler 在 Jest 下能渲染，不行就补 jestSetup）。
 - Step 6 — phase-foundation-ui — blocking: yes — qa: auto：建 `lib/hooks/use-batch-selection.ts`（旧文件转出口）、`lib/app-images/app-image-paths.ts`。单测：路径纯函数输出。
@@ -274,11 +273,11 @@ apps/desktop/src/main/services/db-backup.service.ts       checkpoint 实现、�
 - Step 11b — phase-core-wal — blocking: no — qa: manual_dev：两个独立连接在驱动层验证「写入期间读取不被阻塞」。
 - Step 12 — phase-theme-seed — blocking: yes — qa: auto：`ChatConfigScreen` 加「主题色」行与「跟随系统明暗」开关，调 context 方法。单测照 `chat-config-screen-switch.test.tsx` 扩展（该测试的 `useTheme` mock 只有 tokens 字段，需补 `followSystem`、`seedColor` 与新方法）。
 - Step 13 — phase-theme-seed — blocking: yes — qa: auto：装 `reanimated-color-picker`，建 `features/appearance/screens/ThemePickerScreen.tsx`，注册导航三件套；拖动时 `onChangeJS` 节流调 `previewSeedColor`，`onCompleteJS` 调 `persistSeedColor`，「恢复默认」清键。单测：选色后 context 的 token 变化且偏好已写入；重新挂载后读回保持；恢复默认后 token 回到默认值。
-- Step 14 — phase-sidebar — blocking: yes — qa: auto：建 `features/projects/`：`repository/project.repository.ts`（封装 `runtime.projects`、`runtime.sessions`）、`service/projects.service.ts`、`hooks/use-project-drawer.ts`、`components/`（Drawer、Row、Icon、RowMenu）。行只显示图标、名称、「当前」标识、行尾菜单；头部纯图标按钮；批量态含全选。`ChatTabScreen` 渲染点切换，`useChatTabScope` 四个回调改调 service。单测：渲染断言（无「更新于」、无会话数）；菜单含重命名/复制/删除；全选后已选数等于项目数；新建后列表多一项。
+- Step 14 — phase-sidebar — blocking: yes — qa: auto：建 `lib/repository/project.repository.ts`（封装 `runtime.projects`、`runtime.sessions`）、`features/projects/`：`service/projects.service.ts`、`hooks/use-project-drawer.ts`、`components/`（Drawer、Row、Icon、RowMenu）。行只显示图标、名称、「当前」标识、行尾菜单；头部纯图标按钮；批量态含全选。`ChatTabScreen` 渲染点切换，`useChatTabScope` 四个回调改调 service。单测：渲染断言（无「更新于」、无会话数）；菜单含重命名/复制/删除；全选后已选数等于项目数；新建后列表多一项。
 - Step 15 — phase-sidebar — blocking: yes — qa: auto：复制流程（行尾菜单 → service → core `copy`），复制中状态锁与进度提示。单测：复制中再次触发被忽略；复制后当前项目不变。
-- Step 16 — phase-project-icon — blocking: yes — qa: auto：装 `react-native-image-crop-picker`，`android/build.gradle` 加 `allprojects` jitpack；建 `repository/project-icon.repository.ts`（exists/write/remove/list）、`manager/project-icon.manager.ts`（选图 → 裁剪 → 落盘 → 删旧图）；`ProjectIcon` 有图显示图片、无图显示 emoji；行尾菜单加「设置图标」「移除图标」。单测（mock picker 与 blob-util）：设置后文件存在且路径以 `.jpg` 结尾；更换后旧图不残留；取消不产生文件；移除后文件被删。
-- Step 17 — phase-delete-flow — blocking: yes — qa: auto：建 `manager/project-lifecycle.manager.ts`：经 repository 调 core `delete(ids)` 做标记 → 成功则清内存缓存（全部会话含子会话）→ 删图标文件 → 触发后台清理；`PROJECT_BUSY` 时提示「删除失败，会话正在生成中」且界面状态不变。`useChatTabScope` 的删除回调改走 manager。单测：忙碌时界面状态不被移除且有提示；标记完成前重复触发被忽略；成功时标记完成后才清缓存；删除当前项目后当前项目落到列表第一个。
-- Step 18 — phase-cleanup-recovery — blocking: yes — qa: auto：建 `manager/startup-cleanup.manager.ts`（调 repository 触发 `purgeDeleted`、列图标目录对照项目列表删孤儿），`novel-master-context.tsx` 的 bootstrap 里 runtime 就绪后只留一行调用（不等待，异常只记录）。单测针对 manager（仓库现有套件都 mock 了 `novel-master-context`，没有走真实 bootstrap 的夹具，不去新建）：触发一次后台清理；孤儿图标被删、在用项目的图标保留。
+- Step 16 — phase-project-icon — blocking: yes — qa: auto：装 `react-native-image-crop-picker`，`android/build.gradle` 加 `allprojects` jitpack；建 `lib/repository/project-icon.repository.ts`（exists/write/remove/list）、`lib/manager/project-icon.manager.ts`（选图 → 裁剪 → 落盘 → 删旧图）；`ProjectIcon` 有图显示图片、无图显示 emoji；行尾菜单加「设置图标」「移除图标」。单测（mock picker 与 blob-util）：设置后文件存在且路径以 `.jpg` 结尾；更换后旧图不残留；取消不产生文件；移除后文件被删。
+- Step 17 — phase-delete-flow — blocking: yes — qa: auto：建 `lib/manager/project-lifecycle.manager.ts`：经 repository 调 core `delete(ids)` 做标记 → 成功则清内存缓存（全部会话含子会话）→ 删图标文件 → 触发后台清理；`PROJECT_BUSY` 时提示「删除失败，会话正在生成中」且界面状态不变。`useChatTabScope` 的删除回调改走 manager。单测：忙碌时界面状态不被移除且有提示；标记完成前重复触发被忽略；成功时标记完成后才清缓存；删除当前项目后当前项目落到列表第一个。
+- Step 18 — phase-cleanup-recovery — blocking: yes — qa: auto：建 `lib/manager/startup-cleanup.manager.ts`（调 repository 触发 `purgeDeleted`、列图标目录对照项目列表删孤儿），`novel-master-context.tsx` 的 bootstrap 里 runtime 就绪后只留一行调用（不等待，异常只记录）。单测针对 manager（仓库现有套件都 mock 了 `novel-master-context`，没有走真实 bootstrap 的夹具，不去新建）：触发一次后台清理；孤儿图标被删、在用项目的图标保留。
 - Step 19 — phase-verify — blocking: yes — qa: auto：mobile `npm run typecheck`、`npm run lint`（warning 数不增加）、`node tools/nm-style/bin/nm-style.mjs check --changed`；core `npm test`（Metro 未运行时）；mobile 相关 Jest 单文件跑绿；desktop 相关测试跑绿。
 - Step 20 — phase-verify — blocking: no — qa: manual_user：真机验证：默认蓝色配色观感；种子色算法在 Hermes 上出包正常；相册选择器与裁剪界面可用；取色页拖动流畅；侧边栏滑动关闭；大项目删除即时消失且杀进程重启后清干净；备份导出再导入数据完整。
 - Step 21 — phase-skill-doc — blocking: no — qa: auto：更新 `.agents/skills/nm-rn-style/SKILL.md` §6（目录树加 repository/manager，放置规则改为上面的六条，补数据规则），去掉草稿标记。

@@ -75,14 +75,14 @@ describe('Button', () => {
     });
 });
 
-type IconOverrides = Partial<Pick<React.ComponentProps<typeof IconButton>, 'selected' | 'tone' | 'disabled' | 'onPress'>>;
+type IconOverrides = Partial<Pick<React.ComponentProps<typeof IconButton>, 'icon' | 'selected' | 'tone' | 'disabled' | 'onPress'>>;
 
 describe('IconButton', () => {
     function renderIcon(props: IconOverrides = {}) {
         let renderer!: TestRenderer.ReactTestRenderer;
         const onPress = props.onPress ?? (() => {});
         act(() => {
-            renderer = TestRenderer.create(<UiHost><IconButton icon="close" accessibilityLabel="关闭" {...props} onPress={onPress} /></UiHost>);
+            renderer = TestRenderer.create(<UiHost><IconButton icon={props.icon ?? 'close'} accessibilityLabel="关闭" {...props} onPress={onPress} /></UiHost>);
         });
         return {renderer, icon: renderer.root.findByType(PaperIconButton)};
     }
@@ -117,5 +117,11 @@ describe('IconButton', () => {
             renderer.root.findByType(PaperIconButton).props.onPress();
         });
         expect(onPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('字体里不存在的图标名兜底成固定图标，不把问号交给底层', () => {
+        // playlist-edit-check 不在 @react-native-vector-icons/material-design-icons 的字体里。
+        expect(renderIcon({icon: 'playlist-edit-check'}).icon.props.icon).toBe('help-circle-outline');
+        expect(renderIcon({icon: 'checkbox-marked-outline'}).icon.props.icon).toBe('checkbox-marked-outline');
     });
 });
