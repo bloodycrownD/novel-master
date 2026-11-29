@@ -8,7 +8,7 @@ import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {AppHeader} from '@/components/chrome/AppHeader';
-import {ProjectDrawer} from '@/components/chrome/ProjectDrawer';
+import {ProjectDrawer} from '@/features/projects/components/ProjectDrawer';
 import {TextPromptModal} from '@/components/ui/TextPromptModal';
 import {useAndroidChatBackHandler} from '@/hooks/useAndroidChatBackHandler';
 import {useBatchSelection} from '@/hooks/useBatchSelection';
@@ -238,6 +238,7 @@ function ChatTabScreenContent({sessionBatch}: {sessionBatch: ReturnType<typeof u
                 visible={ctx.scope.projectDrawerOpen}
                 projects={ctx.scope.projects}
                 currentProjectId={ctx.projectId}
+                service={ctx.scope.projectsService}
                 onClose={() => ctx.scope.setProjectDrawerOpen(false)}
                 onSelect={async id => {
                     await setCurrentProject(id);
@@ -245,7 +246,8 @@ function ChatTabScreenContent({sessionBatch}: {sessionBatch: ReturnType<typeof u
                 }}
                 onCreateProject={ctx.scope.handleCreateProject}
                 onRenameProject={ctx.scope.handleRenameProject}
-                onDeleteSelected={ctx.scope.handleDeleteProjects}
+                onCopyProject={ctx.scope.handleCopyProject}
+                onDeleteProjects={ctx.scope.handleDeleteProjects}
             />
         </View>
     );

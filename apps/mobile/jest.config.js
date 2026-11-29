@@ -23,7 +23,7 @@ module.exports = {
   transformIgnorePatterns: [
     // @react-navigation 系列发布 ESM（module 字段）；RichDocumentWebView
     // 自注册 BackHandler 引入 useFocusEffect 后须纳入 babel transform
-    'node_modules/(?!((jest-)?react-native|@react-native(-community|-documents)?|@react-navigation|@noble/hashes|sanitize-html|htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities|react-native-blob-util|@op-engineering|fossil-delta|jose)/)',
+    'node_modules/(?!((jest-)?react-native|@react-native(-community|-documents)?|@react-navigation|@noble/hashes|@material|sanitize-html|htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities|react-native-blob-util|@op-engineering|fossil-delta|jose)/)',
   ],
   // __tests__/helpers 下是测试辅助函数（如 read-webview-dist），不是测试套件，
   // 别让 Jest 当测试跑而报 "must contain at least one test"。不带 <rootDir>/
@@ -40,15 +40,29 @@ module.exports = {
     'src/runtime/**',
   ],
 
+  setupFiles: ['react-native-gesture-handler/jestSetup'],
   moduleNameMapper: {
     '^react-native-reanimated$':
       '<rootDir>/test-utils/react-native-reanimated-mock.tsx',
+    // 手势库的真 GestureDetector 渲染时要走 reanimated 的 useEvent（上方桩没有），
+    // 换成 test-utils 里的替身：只提供 src 用到的三个导出，Pan 手势的回调可被测试手动触发。
+    '^react-native-gesture-handler$':
+      '<rootDir>/test-utils/gesture-handler-mock.tsx',
+    // paper 的图标库入口是 ESM，Jest 下 require 抛错会退化成「没装图标库」；
+    // 换成 test-utils 里渲染图标名的替身。
+    '^@react-native-vector-icons/material-design-icons$':
+      '<rootDir>/test-utils/vector-icons-mock.tsx',
     '^react-native-keyboard-controller$':
       '<rootDir>/test-utils/react-native-keyboard-controller-mock.tsx',
     '^react-native-webview$':
       '<rootDir>/test-utils/react-native-webview-mock.tsx',
     '^react-native-enriched-markdown$':
       '<rootDir>/test-utils/enriched-markdown-mock.tsx',
+    // react-native-image-crop-picker 的入口是 ESM，Jest 的 CJS 环境解析不了；
+    // ProjectsService 被聊天页 hook 引用，凡加载 useChatTabScope / ChatTabScreen
+    // 的套件都会经过它，故挂全局 stub。测试文件内的 jest.mock 仍会覆盖这里的映射。
+    '^react-native-image-crop-picker$':
+      '<rootDir>/test-utils/image-crop-picker-mock.ts',
     // clipboard 的 turbo module（RNCClipboard）在 Jest import 期即 getEnforcing
     // 抛错，与 notifee/op-sqlite 同款全局 stub：未局部 mock 的套件也能加载；
     // 测试文件内的 jest.mock 仍会覆盖这里的映射。

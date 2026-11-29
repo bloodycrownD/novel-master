@@ -15,7 +15,7 @@ import {Platform, Switch} from 'react-native';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',
@@ -26,8 +26,18 @@ jest.mock('@/theme/ThemeProvider', () => ({
             primary: '#007aff',
             danger: '#f00',
         },
+        seedColor: '#2E9E5B',
+        followSystem: false,
+        setFollowSystem: (...args: unknown[]) => mockSetFollowSystem(...args),
+        previewSeedColor: jest.fn(),
+        persistSeedColor: jest.fn(),
+        clearSeedColor: jest.fn(),
+        toggleMode: jest.fn(),
     }),
 }));
+
+const mockSetFollowSystem = jest.fn();
+const mockNavigate = jest.fn();
 
 jest.mock('@react-navigation/native', () => {
     const mockReact = require('react');
@@ -39,6 +49,7 @@ jest.mock('@react-navigation/native', () => {
         // ChatConfigScreen 经通知模块间接引入 navigation-container-ref 的
         // 模块级调用，mock 需提供该工厂防 suite 装载失败。
         createNavigationContainerRef: () => ({}),
+        useNavigation: () => ({navigate: mockNavigate}),
     };
 });
 
@@ -195,6 +206,11 @@ jest.mock('@/runtime/novel-master-context', () => ({
 
 import {ChatConfigScreen} from '@/screens/stack/ChatConfigScreen';
 import {APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/storage/app-ui-keys';
+import {coreT} from '@/i18n/core';
+
+// 新文案键在 catalog 生成前原样回显 key，两种形态下都按 translator 的实际输出取标签。
+const THEME_SEED_LABEL = coreT({key: "ui.chat_config.theme_seed"});
+const FOLLOW_SYSTEM_LABEL = coreT({key: "ui.chat_config.follow_system"});
 
 /** 递归收集渲染树里全部展示文本（避开 toJSON 的循环引用）。 */
 function treeText(
@@ -300,6 +316,8 @@ describe('ChatConfigScreen 开关持久化失败回滚', () => {
         mockSetConditions.mockReset().mockResolvedValue(undefined);
         mockReadBoolPref.mockReset().mockResolvedValue(false);
         mockWriteBoolPref.mockReset().mockResolvedValue({ok: true, value: undefined});
+        mockSetFollowSystem.mockReset().mockResolvedValue({ok: true, value: undefined});
+        mockNavigate.mockReset();
     });
 
     it('B-3: 父会话流式写入失败回滚并 toast', async () => {
@@ -596,5 +614,54 @@ describe('ChatConfigScreen 压缩配置即时保存', () => {
 
         expect(mockShowToast).toHaveBeenCalledWith('保存失败：盘炸了');
         expect(renderer.root.findByType(Switch).props.value).toBe(false);
+    });
+});
+
+// ── 主题地基 Step 12：「主题色」行与「跟随系统明暗」开关 ──────────────────
+
+describe('ChatConfigScreen 主题色与跟随系统明暗', () => {
+    beforeEach(() => {
+        mockShowToast.mockReset();
+        mockGetLlmStreamEnabled.mockReset().mockResolvedValue({ok: true, value: false});
+        mockSetLlmStreamEnabled.mockReset().mockResolvedValue(undefined);
+        mockGetSubagentStreamEnabled.mockReset().mockResolvedValue({ok: true, value: true});
+        mockSetSubagentStreamEnabled.mockReset().mockResolvedValue(undefined);
+        mockGetThinkingContextEnabled.mockReset().mockResolvedValue({ok: true, value: false});
+        mockSetThinkingContextEnabled.mockReset().mockResolvedValue(undefined);
+        mockGetConditions.mockReset().mockResolvedValue({ok: true, value: {schemaVersion: 4, enabled: false, tokenRatio: 0.8, hideStartDepth: 6}});
+        mockSetConditions.mockReset().mockResolvedValue(undefined);
+        mockReadBoolPref.mockReset().mockResolvedValue(false);
+        mockWriteBoolPref.mockReset().mockResolvedValue({ok: true, value: undefined});
+        mockSetFollowSystem.mockReset().mockResolvedValue({ok: true, value: undefined});
+        mockNavigate.mockReset();
+        setPlatform('ios');
+    });
+
+    it('T-T5 入口：「主题色」行显示当前种子色，点击跳到 ThemePicker', async () => {
+        const {renderer} = await renderScreen();
+        expect(json(renderer)).toContain(`${THEME_SEED_LABEL}:#2E9E5B`);
+
+        act(() => {
+            findMenu(renderer.root, THEME_SEED_LABEL).props.onPress();
+        });
+        expect(mockNavigate).toHaveBeenCalledWith('ThemePicker');
+    });
+
+    it('「跟随系统明暗」开关初始为关，打开时调 context 的 setFollowSystem(true)', async () => {
+        const {renderer} = await renderScreen();
+        expect(json(renderer)).toContain(`${FOLLOW_SYSTEM_LABEL}:关`);
+
+        await toggleSwitchAsync(renderer.root, FOLLOW_SYSTEM_LABEL);
+        expect(mockSetFollowSystem).toHaveBeenCalledWith(true);
+        expect(mockAppUi.set).not.toHaveBeenCalled();
+    });
+
+    it('「跟随系统明暗」写入失败回滚到关并 toast', async () => {
+        mockSetFollowSystem.mockResolvedValueOnce({ok: false, error: new Error('盘炸了')});
+        const {renderer} = await renderScreen();
+
+        await toggleSwitchAsync(renderer.root, FOLLOW_SYSTEM_LABEL);
+        expect(json(renderer)).toContain(`${FOLLOW_SYSTEM_LABEL}:关`);
+        expect(mockShowToast).toHaveBeenCalledWith('保存失败：盘炸了');
     });
 });

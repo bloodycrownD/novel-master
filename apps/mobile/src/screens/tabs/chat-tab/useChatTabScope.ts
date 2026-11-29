@@ -17,7 +17,6 @@ import type {RootStackParamList} from '@/navigation/types';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 // nm-style: keep-local — 三具名 + service 路径单行化超 80 列
 import {SessionViewCache} from '@/services/chat-session-view-cache';
-import {ChatTranscriptScrollCache} from '@/services/chat-transcript-scroll-cache';
 import {fileEditorOnSessionVfsSavedSlot} from '@/components/agent/file-editor-saved-callback';
 import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
 import {SessionDefaultTitle} from '@/utils/session-default-title';
@@ -25,6 +24,7 @@ import {ChatLinkNav} from './chat-link-nav';
 import {ChatLinkResolver} from '@novel-master/core/chat';
 import {Result, AppError} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
+import {createProjectsService} from '@/features/projects/service/projects.service';
 
 // nm-style: keep-local — 本文件的 React hooks（useEffect/useLayoutEffect/useCallback/
 // useMemo）、setTimeout 与两处带泛型的 useState 解构，在 prettier@80 下都会折行；
@@ -501,12 +501,17 @@ export function useChatTabScope({runtime, projectId, sessionId, setCurrentProjec
 
     const backFromConversation = useCallback(() => setSubview('sessions'), []);
 
+    const projectsService = useMemo(
+        () => createProjectsService({projects: runtime.projects, sessions: runtime.sessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id)}),
+        [runtime],
+    );
+
     const handleCreateProject = useCallback(
-        async (name: string) => {
-            const created = await runtime.projects.create(name);
+        async (name: string): Promise<boolean> => {
+            const created = await projectsService.create(name);
             if (!created.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error));
-                return;
+                return false;
             }
             await setCurrentProject(created.value.id);
             await refreshScope();
@@ -514,23 +519,42 @@ export function useChatTabScope({runtime, projectId, sessionId, setCurrentProjec
             if (!lr.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), lr.error));
             }
+            return true;
         },
-        [runtime, setCurrentProject, refreshScope, reloadLists, showToast],
+        [projectsService, setCurrentProject, refreshScope, reloadLists, showToast],
     );
 
     const handleRenameProject = useCallback(
-        async (targetProjectId: string, name: string) => {
-            const renamed = await runtime.projects.rename(targetProjectId, name);
+        async (targetProjectId: string, name: string): Promise<boolean> => {
+            const renamed = await projectsService.rename(targetProjectId, name);
             if (!renamed.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), renamed.error));
-                return;
+                return false;
             }
             const lr = await reloadLists();
             if (!lr.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), lr.error));
             }
+            return true;
         },
-        [runtime, reloadLists, showToast],
+        [projectsService, reloadLists, showToast],
+    );
+
+    // 复制不切换当前项目：副本只进列表，用户留在原项目。
+    const handleCopyProject = useCallback(
+        async (targetProjectId: string): Promise<boolean> => {
+            const copied = await projectsService.copy(targetProjectId);
+            if (!copied.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.copy_failed"}), copied.error));
+                return false;
+            }
+            const lr = await reloadLists();
+            if (!lr.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.copy_failed"}), lr.error));
+            }
+            return true;
+        },
+        [projectsService, reloadLists, showToast],
     );
 
     const handleCreateSession = useCallback(async () => {
@@ -674,46 +698,24 @@ export function useChatTabScope({runtime, projectId, sessionId, setCurrentProjec
         },
         [runtime, sessionId, projectId, refreshScope, reloadLists, showToast],
     );
-
-    // nm-style: keep-local — 回调承载级联删项目与会话缓存清理状态链，内联回 useCallback 会让调用参数跨行
-    const deleteProjectsImpl = async (ids: string[]) => {
-        // 部分成功语义：逐个删除，先删成功的保持已删、不回滚；中途失败即停止并提示剩余未删。
-        for (const id of ids) {
-            // 必须在 delete 之前取会话清单：项目删除是级联的，删完就再也读不到归属关系。
-            // TODO(AM-1 已知缺口)：`listByProject` 的 SQL 硬编码 `parent_session_id IS NULL`
-            //   ⇒ 只返回顶层会话，子 agent 会话不在结果里，而 manager 恰恰为子会话写过
-            //   settledProjections ⇒ 项目删除后子会话条目仍会残留。
-            //   兜底：manager 两张常驻表已挂 500 LRU（SESSION_STREAM_MAX_MESSAGE_VIEWS），
-            //   残留条目最多存活到被淘汰，不会永久泄漏。
-            //   补法（**不必等 core 大改，这个缺口今天就能收**）：`listByParentSession`
-            //   在 core 里已经存在——仓储 port（domain/chat/repositories/session.port.ts）
-            //   与实现（impl/sqlite-session.repository.ts）都有，BFS 队列展开的成例也现成
-            //   （service/chat/impl/project.service.ts 的 delete、service/vfs/impl/
-            //   physical-vfs.service.ts 两处）。真正缺的只是**服务层没导出**：
-            //   service/chat/session.port.ts 只有 `listByProject`。补一行转发 +
-            //   这里照 project.service 的 BFS 模板把子会话展开出来即可回收本缺口。
-            const doomedSessions = await runtime.sessions.listByProject(id);
-            if (!doomedSessions.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), doomedSessions.error));
-                break;
-            }
-            const deleted = await runtime.projects.delete(id);
-            if (!deleted.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
-                break;
-            }
-            for (const s of doomedSessions.value) {
-                runtime.sessionStreamUnitManager.forgetSession(s.id);
-            }
-            // 项目删除后按前缀清掉其会话级缓存，避免消息 tail / 滚动快照残留。
-            SessionViewCache.clearByProject(id);
-            ChatTranscriptScrollCache.clearByProject(id);
+    // 标记、清内存、图标文件与后台清理都在 ProjectsService 里；这里只负责失败提示与成功后的刷新。
+    const handleDeleteProjects = useCallback(async (ids: string[]): Promise<boolean> => {
+        const verdict = await projectsService.deleteMany(ids);
+        if (verdict.kind === 'busy') {
+            showToast(coreT({key: 'ui.project.delete_busy'}));
+            return false;
+        }
+        if (verdict.kind === 'failed') {
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.delete_failed'}), verdict.error));
+            return false;
+        }
+        if (verdict.kind === 'ignored') {
+            return false;
         }
         await refreshScope();
         await reloadLists();
-    };
-    const projectsDeps = [runtime, refreshScope, reloadLists, showToast];
-    const handleDeleteProjects = useCallback(deleteProjectsImpl, projectsDeps);
+        return true;
+    }, [projectsService, refreshScope, reloadLists, showToast]);
 
     const bumpWorktreeUiToken = useCallback(() => setVfsKey(k => k + 1), []);
 
@@ -883,6 +885,8 @@ export function useChatTabScope({runtime, projectId, sessionId, setCurrentProjec
         backFromConversation,
         handleCreateProject,
         handleRenameProject,
+        handleCopyProject,
+        projectsService,
         handleCreateSession,
         handleRenameSession,
         openSessionRenamePrompt,

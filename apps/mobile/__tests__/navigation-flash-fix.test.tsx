@@ -67,14 +67,12 @@ describe('导航转场白闪 fix-E 防线（flash/G-1）', () => {
             /styles\.navHost,\s*\{backgroundColor:\s*tokens\.background\}/,
         );
         expect(src).toMatch(/navHost:\s*\{\s*flex:\s*1\s*\}/);
-        // #23：NavigationContainer 挂 theme={navigationTheme}；构造按 mode 取
-        // Dark/Default 基础主题并覆写 colors.background。
+        // #23：NavigationContainer 挂 theme={navigationTheme}；导航主题由种子色经
+        // PaperTheme.buildNavigation 生成（与 paper 主题同源），深色必须取深色那一套——
+        // 缺省的 react-navigation DefaultTheme 是浅色，转场剥开的底不得是浅色。
+        // 颜色一致性由 __tests__/ui-theme-scheme.test.ts 对纯函数断言。
         expect(src).toContain('theme={navigationTheme}');
-        expect(src).toMatch(
-            /mode\s*===\s*'dark'\s*\?\s*DarkTheme\s*:\s*DefaultTheme/,
-        );
-        expect(src).toMatch(
-            /colors:\s*\{\.\.\.base\.colors,\s*background:\s*tokens\.background\}/,
-        );
+        expect(src).toMatch(/PaperTheme\.buildNavigation\(scheme\)/);
+        expect(src).toMatch(/mode\s*===\s*'dark'\s*\?\s*navigationThemes\.DarkTheme\s*:\s*navigationThemes\.LightTheme/);
     });
 });

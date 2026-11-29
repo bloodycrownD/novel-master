@@ -3,16 +3,21 @@
  */
 import {AppState} from 'react-native';
 import {NovelMasterBootstrap, TdbcOpen, type TdbcConnection} from '@novel-master/core';
+import {AppError, Result} from '@novel-master/core/errors';
 import {OpSqliteNativeRegister} from '@novel-master/tdbc-driver-op-sqlite/native';
 import {SkspAndroidRegister} from '@novel-master/sksp-android';
 import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
 import {MOBILE_TDBC_URL} from '../vfs/constants';
 import {MobileDatabaseFilePath} from './db-file-path';
 
-/** 单例连接槽（模块内 holder，对象管理）：共享连接与初始化中的 Promise。 */
+/** 单例连接槽（模块内 holder，对象管理）：共享连接、初始化中的 Promise 与导入换库闸门。 */
 const connectionSlot = {
     conn: undefined as TdbcConnection | undefined,
     initPromise: undefined as Promise<TdbcConnection> | undefined,
+    /** 导入换库期间的闸门（undefined = 放行）：置位时 getMobileConnection 等待，不重新 open。 */
+    reopenGate: undefined as Promise<void> | undefined,
+    /** 解除 reopenGate 的 resolve 柄（与 reopenGate 同生共死，收进槽内避免模块顶层 let）。 */
+    releaseGate: undefined as (() => void) | undefined,
 };
 
 export const MobileDb = {
@@ -53,6 +58,10 @@ export const MobileDb = {
         if (connectionSlot.conn) {
             return connectionSlot.conn;
         }
+        if (connectionSlot.reopenGate) {
+            await connectionSlot.reopenGate;
+            return MobileDb.getMobileConnection();
+        }
         if (!connectionSlot.initPromise) {
             connectionSlot.initPromise = (async () => {
                 MobileDb.registerMobileOpSqliteDriver();
@@ -87,6 +96,27 @@ export const MobileDb = {
         return connectionSlot.initPromise;
     },
 
+    // nm-style: keep-public — 闸门置位/解除必须成对使用（db-backup 导入的 pause → close → cp → resume），
+    // 内联会把 reopenGate/releaseGate 这对模块级状态搬进 service；导入测试锁这对 API 的时序。
+    /**
+     * 导入换库前置位：关连接到覆盖完成之间，任何取连接的调用都挂起而不是重新 open——
+     * 重新打开的连接会在主文件被覆盖后继续使用即将被删的 -wal/-shm。
+     */
+    pauseReopen: (): void => {
+        if (connectionSlot.reopenGate) return;
+        connectionSlot.reopenGate = new Promise<void>((resolve) => {
+            connectionSlot.releaseGate = resolve;
+        });
+    },
+
+    // nm-style: keep-public — 同 pauseReopen：置位/解除成对的闸门 API，内联会把模块级闸门状态搬进 service。
+    /** 解除 pauseReopen；挂起的取连接调用随后照常 open 新库。 */
+    resumeReopen: (): void => {
+        connectionSlot.reopenGate = undefined;
+        connectionSlot.releaseGate?.();
+        connectionSlot.releaseGate = undefined;
+    },
+
     /** Closes the shared connection and clears init state. */
     closeMobileConnection: async (): Promise<void> => {
         await connectionSlot.conn?.close();
@@ -95,8 +125,12 @@ export const MobileDb = {
         MobileDatabaseFilePath.clearCache();
     },
 
-    /** WAL checkpoint before file-level copy (export backup). */
-    checkpointMobileDatabase: async (connection: TdbcConnection): Promise<void> => {
-        await connection.execute('PRAGMA wal_checkpoint(FULL)');
+    /** WAL checkpoint before file-level copy (export backup)；`busy != 0` 表示有读事务挡住、WAL 没截断，拷贝会缺数据。 */
+    checkpointMobileDatabase: async (connection: TdbcConnection): Promise<Result<void, AppError>> => {
+        const rows = await connection.query<{busy: number}>('PRAGMA wal_checkpoint(TRUNCATE)');
+        if (rows[0]?.busy !== 0) {
+            return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: '数据库导出失败：有其他操作正在读取数据库，WAL 未截断，请稍后重试'}));
+        }
+        return Result.ok(undefined);
     },
 } as const;

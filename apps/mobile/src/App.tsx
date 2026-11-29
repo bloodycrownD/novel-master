@@ -1,18 +1,43 @@
 /**
- * Root shell: runtime bootstrap, theme, and navigation (Chat tab launch).
+ * Root shell: runtime bootstrap, theme (ThemeProvider → PaperThemeBridge → PaperProvider), and navigation.
+ * 启动中的加载屏与失败屏也在这里渲染（ThemeProvider 之下）：这样能经 useTheme 按用户种子色取色；
+ * NovelMasterProvider 在 ThemeProvider 外层，自己渲染时拿不到主题 context。
  */
 import React from 'react';
-import {StatusBar} from 'react-native';
+import {ActivityIndicator, Button, StatusBar, StyleSheet, Text, View} from 'react-native';
 import {KeyboardProvider} from 'react-native-keyboard-controller';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-import {NovelMasterProvider} from './runtime/novel-master-context';
-import {ThemeProvider, useTheme} from './theme/ThemeProvider';
+import {coreT} from '@/i18n/core';
+import {NovelMasterProvider, useNovelMaster} from './runtime/novel-master-context';
+import {ThemeProvider} from './shell/providers/ThemeProvider';
+import {PaperThemeBridge} from './shell/providers/PaperThemeBridge';
+import {useTheme} from './ui/theme/ThemeContext';
 import {ToastHost} from './components/chrome/ToastHost';
 import {UpdateCheckHost} from './components/update/UpdateCheckHost';
 import {RootNavigator} from './navigation/RootNavigator';
 
 function AppContent() {
-    const {mode} = useTheme();
+    const {status, error, retry} = useNovelMaster();
+    const {tokens, mode} = useTheme();
+
+    if (status === 'loading') {
+        return (
+            <View style={styles.centered}>
+                <ActivityIndicator size="large" />
+                <Text style={styles.loadingText}>{coreT({key: 'ui.runtime.loading'})}</Text>
+            </View>
+        );
+    }
+
+    if (status === 'error') {
+        return (
+            <View style={styles.centered}>
+                <Text style={styles.errorTitle}>{coreT({key: 'ui.runtime.boot_failed'})}</Text>
+                <Text style={[styles.errorMessage, {color: tokens.textSecondary}]}>{error}</Text>
+                <Button title={coreT({key: 'ui.common.retry'})} onPress={retry} />
+            </View>
+        );
+    }
 
     return (
         <>
@@ -27,13 +52,28 @@ function AppContent() {
     );
 }
 
+const styles = StyleSheet.create({
+    centered: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 24,
+        gap: 12,
+    },
+    loadingText: {marginTop: 8, fontSize: 16},
+    errorTitle: {fontSize: 18, fontWeight: '600'},
+    errorMessage: {fontSize: 14, textAlign: 'center'},
+});
+
 function App() {
     return (
         <SafeAreaProvider>
             <KeyboardProvider preload={false}>
                 <NovelMasterProvider>
                     <ThemeProvider>
-                        <AppContent />
+                        <PaperThemeBridge>
+                            <AppContent />
+                        </PaperThemeBridge>
                     </ThemeProvider>
                 </NovelMasterProvider>
             </KeyboardProvider>

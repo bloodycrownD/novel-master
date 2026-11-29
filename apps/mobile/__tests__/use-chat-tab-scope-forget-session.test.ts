@@ -1,5 +1,6 @@
 /**
- * T-AM1-1/2/3：删除链路必须补调 `sessionStreamUnitManager.forgetSession`。
+ * T-AM1-1/2：会话删除链路必须补调 `sessionStreamUnitManager.forgetSession`。
+ * T-AM1-3（项目删除）已随软删除流程迁到 use-chat-tab-scope-projects.test.ts。
  *
  * 病灶：`forgetSession` 的 JSDoc 明写「Step 6 会话删除链路调用」，
  * 但生产调用方为 0 ⇒ 用户删了会话，manager 里四张常驻表（idleMessageViews /
@@ -209,32 +210,5 @@ describe('AM-1 删除链路补调 forgetSession', () => {
         // s1 删成功 ⇒ 立刻 forget；s2 抛错停住，s2/s3 根本没删 ⇒ 不得清
         expect(forgottenIds()).toEqual(['s1']);
         expect(deletedSessionIds).toEqual(['s1']);
-    });
-
-    it('T-AM1-3 项目删除成功 → 该项目顶层会话被 forget；失败 → 零次；子 agent 会话不被 forget（已知缺口）', async () => {
-        const api = await mountScope();
-        await act(async () => {
-            await api.handleDeleteProjects(['p1']);
-        });
-        const ids = forgottenIds();
-        expect(ids).toContain('p1s1');
-        expect(ids).toContain('p1s2');
-        // 负向断言（这条断言的就是「漏清」这个已知缺口本身）：
-        // 读口 listByProject 硬编码 parent_session_id IS NULL，子 agent 会话不在返回值里，
-        // 于是项目删除后 manager 仍留着它的条目，靠 500 LRU 兜底而不是被回收。
-        // 将来 core 侧补上 BFS 读口后，这条会翻红并提醒把缺口回收掉。
-        expect(ids).not.toContain('p1s1c1');
-
-        // projects.delete 抛错 ⇒ 一个都不许清
-        mockRuntime.sessionStreamUnitManager.forgetSession.mockClear();
-        mockRuntime.projects.delete.mockImplementation(async () => {
-            return {ok: false as const, error: new Error('fs busy')};
-        });
-        await act(async () => {
-            await api.handleDeleteProjects(['p1']);
-        });
-        expect(
-            mockRuntime.sessionStreamUnitManager.forgetSession,
-        ).not.toHaveBeenCalled();
     });
 });

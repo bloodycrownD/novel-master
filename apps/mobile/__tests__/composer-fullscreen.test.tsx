@@ -274,7 +274,7 @@ jest.mock('@/components/chat/ChatMetaBar', () => ({ChatMetaBar: () => null}));
 jest.mock('@/components/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
-jest.mock('@/components/chrome/ProjectDrawer', () => ({
+jest.mock('@/features/projects/components/ProjectDrawer', () => ({
     ProjectDrawer: () => null,
 }));
 jest.mock('@/components/provider/ModelPickerModal', () => ({

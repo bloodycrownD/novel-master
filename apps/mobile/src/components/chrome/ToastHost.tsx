@@ -1,46 +1,21 @@
 /**
  * Lightweight toast overlay (PRD F2 rollback success feedback).
  */
-import React, {
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useRef,
-    useState,
-    type ReactNode,
-} from 'react';
+import React, {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {APP_HEADER_CONTENT_HEIGHT} from './AppHeader';
 import {useTheme} from '@/theme/ThemeProvider';
 import {AppToast} from '@/services/app-toast';
+import {ToastContext, type ToastOptions} from '@/lib/toast/toast-context';
 
-type ToastOptions = {
-    actionLabel?: string;
-    onAction?: () => void;
-};
+export {useToast} from '@/lib/toast/toast-context';
 
 type ToastState = {
     message: string;
     actionLabel?: string;
     onAction?: () => void;
 };
-
-type ToastContextValue = {
-    showToast: (message: string, options?: ToastOptions) => void;
-};
-
-const ToastContext = createContext<ToastContextValue | null>(null);
-
-export function useToast(): ToastContextValue {
-    const ctx = useContext(ToastContext);
-    if (ctx == null) {
-        // nm-throw: keep — UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界
-        throw new Error('useToast must be used within ToastHost');
-    }
-    return ctx;
-}
 
 const TOAST_MS = 2500;
 const ACTION_TOAST_MS = 8000;

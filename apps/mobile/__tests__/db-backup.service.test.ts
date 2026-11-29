@@ -3,6 +3,8 @@ import {AbortRegistryFactory} from '@novel-master/core/abort';
 import {maintenanceBusy} from '@/services/db-maintenance-busy';
 
 const mockCheckpoint = jest.fn();
+const mockPauseReopen = jest.fn();
+const mockResumeReopen = jest.fn();
 const mockClose = jest.fn();
 const mockGetConnection = jest.fn();
 const mockGetPath = jest.fn();
@@ -61,11 +63,13 @@ jest.mock('@/db/connection', () => {
     const legacy = {
     checkpointMobileDatabase: (...args: unknown[]) => mockCheckpoint(...args),
     closeMobileConnection: (...args: unknown[]) => mockClose(...args),
+    pauseReopen: (...args: unknown[]) => mockPauseReopen(...args),
+    resumeReopen: (...args: unknown[]) => mockResumeReopen(...args),
     getMobileConnection: (...args: unknown[]) => mockGetConnection(...args),
     registerMobileOpSqliteDriver: (...args: unknown[]) =>
         mockRegisterDriver(...args),
 };
-    return {...legacy, MobileDb: {checkpointMobileDatabase: legacy.checkpointMobileDatabase, closeMobileConnection: legacy.closeMobileConnection, getMobileConnection: legacy.getMobileConnection, registerMobileOpSqliteDriver: legacy.registerMobileOpSqliteDriver}};
+    return {...legacy, MobileDb: {checkpointMobileDatabase: legacy.checkpointMobileDatabase, pauseReopen: legacy.pauseReopen, resumeReopen: legacy.resumeReopen, closeMobileConnection: legacy.closeMobileConnection, getMobileConnection: legacy.getMobileConnection, registerMobileOpSqliteDriver: legacy.registerMobileOpSqliteDriver}};
 });
 
 jest.mock('@/db/db-file-path', () => ({
@@ -118,8 +122,10 @@ describe('db-backup.service', () => {
     const onRebootstrap = jest.fn();
 
     beforeEach(() => {
-        mockCheckpoint.mockReset().mockResolvedValue(undefined);
+        mockCheckpoint.mockReset().mockResolvedValue({ok: true, value: undefined});
         mockClose.mockReset().mockResolvedValue(undefined);
+        mockPauseReopen.mockReset();
+        mockResumeReopen.mockReset();
         mockGetConnection.mockReset().mockResolvedValue(liveConn);
         mockGetPath.mockReset().mockResolvedValue('/db/novel_master_vfs');
         mockCp.mockReset().mockResolvedValue(undefined);
@@ -253,6 +259,104 @@ describe('db-backup.service', () => {
             'export_db',
         );
         expect(mockSaveDocuments).not.toHaveBeenCalled();
+    });
+
+    it('WAL 导入：先关连接再拷回退副本，覆盖后删掉主库旁的 -wal/-shm', async () => {
+        const srcPath = '/cache/import-snapshot.nmbackup';
+        const calls: string[] = [];
+        mockClose.mockImplementation(async () => {
+            calls.push('close');
+        });
+        mockPauseReopen.mockImplementation(() => {
+            calls.push('pauseReopen');
+        });
+        mockResumeReopen.mockImplementation(() => {
+            calls.push('resumeReopen');
+        });
+        mockCp.mockImplementation(async (from: string, to: string) => {
+            calls.push(`cp:${from}->${to}`);
+        });
+        mockExists.mockImplementation(async (path: string) => path !== '/db/novel_master_vfs-shm');
+        mockUnlink.mockImplementation(async (path: string) => {
+            calls.push(`unlink:${path}`);
+        });
+
+        const imported = await DbBackupService.importFromPath(srcPath);
+
+        expect(imported.ok).toBe(true);
+        expect(calls).toEqual([
+            'pauseReopen',
+            'close',
+            'cp:/db/novel_master_vfs->/db/novel_master_vfs.nmbackup.bak',
+            'cp:/cache/import-snapshot.nmbackup->/db/novel_master_vfs',
+            'unlink:/db/novel_master_vfs-wal',
+            'resumeReopen',
+        ]);
+    });
+
+    it('WAL 导入：回退副本拷贝失败时也解除闸门（否则此后取连接永远挂起）', async () => {
+        mockCp.mockImplementation(async (from: string) => {
+            if (from === '/db/novel_master_vfs') throw new Error('disk full');
+        });
+
+        const imported = await DbBackupService.importFromPath('/cache/import-snapshot.nmbackup');
+
+        expect(imported.ok).toBe(false);
+        expect(mockPauseReopen).toHaveBeenCalledTimes(1);
+        expect(mockResumeReopen).toHaveBeenCalledTimes(1);
+    });
+
+    it('WAL 导入：关连接之后的失败走 DB_BACKUP_IMPORT_FAILED，picker 链路据此重建 runtime', async () => {
+        // 回退副本拷贝失败（关连接之后的第一处失败点）：连接已关、库文件保持旧库。
+        // 修前返回普通 Err 且不重建，runtime 会持有一条已关闭的连接直到重启。
+        mockCp.mockImplementation(async (from: string) => {
+            if (from === '/db/novel_master_vfs') throw new Error('disk full');
+        });
+
+        const imported = await DbBackupService.importFromPath('/cache/import-snapshot.nmbackup');
+        expect(imported.ok).toBe(false);
+        if (!imported.ok) {
+            expect(imported.error.key).toBe('DB_BACKUP_IMPORT_FAILED');
+            expect(DbBackupService.importInvalidatedRuntime(imported.error)).toBe(true);
+            expect(imported.error.message).toMatch(/已回滚/);
+        }
+
+        mockPick.mockResolvedValue([{uri: 'content://backup'}]);
+        mockKeepLocalCopy.mockResolvedValue([
+            {status: 'success', localUri: 'file:///cache/import.nmbackup'},
+        ]);
+        const picked = await DbBackupService.importViaPicker(runtime, onRebootstrap);
+        expect(picked.ok).toBe(false);
+        // 失败路径同样触发重建：不留已关闭的连接。
+        expect(onRebootstrap).toHaveBeenCalled();
+    });
+
+    it('校验期失败（未到关连接）不标记 runtime 作废，picker 链路不重建', async () => {
+        mockPick.mockResolvedValue([{uri: 'content://bad'}]);
+        mockKeepLocalCopy.mockResolvedValue([
+            {status: 'success', localUri: 'file:///cache/bad.nmbackup'},
+        ]);
+        mockStat.mockResolvedValue({size: 8});
+
+        const tooSmall = await DbBackupService.importViaPicker(runtime, onRebootstrap);
+        expect(tooSmall.ok).toBe(false);
+        if (!tooSmall.ok) {
+            expect(tooSmall.error.key).toBe('INFRA_VALIDATION_FAILED');
+            expect(DbBackupService.importInvalidatedRuntime(tooSmall.error)).toBe(false);
+        }
+        expect(mockClose).not.toHaveBeenCalled();
+        expect(onRebootstrap).not.toHaveBeenCalled();
+    });
+
+    it('WAL 导出：checkpoint 报 busy 时失败并带出错误，不拷贝库文件', async () => {
+        const error = new Error('wal not truncated');
+        mockCheckpoint.mockResolvedValue({ok: false, error});
+
+        await expect(DbBackupService.exportViaPicker(runtime)).rejects.toBe(error);
+
+        expect(mockCp).not.toHaveBeenCalled();
+        expect(mockScrubInDatabase).not.toHaveBeenCalled();
+        expect(maintenanceBusy.isBusy()).toBe(false);
     });
 
     it('importDatabaseBackupFromBytes chunks to temp then path-imports', async () => {

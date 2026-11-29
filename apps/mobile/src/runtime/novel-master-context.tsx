@@ -5,7 +5,6 @@
  */
 
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {ActivityIndicator, Button, StyleSheet, Text, useColorScheme, View} from 'react-native';
 import {MobileDb} from '../db/connection';
 import {AppUiPrefs, type AppUiPreferences} from '../storage/app-ui-prefs';
 import {AppVersionGuard} from '../storage/app-version-guard';
@@ -15,6 +14,8 @@ import {MobileScope, type MobileScopeSnapshot} from './mobile-scope';
 import type {MobileNovelMasterRuntime} from './types';
 import {RebootWaiter, type RebootWaiterSlot} from './reboot-waiter';
 import {SessionStreamUnitManager, type SessionStreamPrefBridge} from '@/services/session-stream-unit-manager.service';
+import {StartupCleanupManager} from '@/features/projects/manager/startup-cleanup.manager';
+import {createProjectRepository} from '@/features/projects/repository/project.repository';
 import {createSessionRunStateService} from '@novel-master/core/session-run-state';
 import {StreamTokenEstimator} from '@/services/stream-token-estimator';
 import {AppToast} from '@/services/app-toast';
@@ -22,8 +23,6 @@ import {AgentFinishedNotification} from '@/services/agent-finished-notification'
 import {McpOauthService} from '@/services/mcp-oauth.service';
 import {AppUiPrefIo} from '@/storage/app-ui-pref-io';
 import {APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/storage/app-ui-keys';
-import {Tokens} from '../theme/tokens';
-import {coreT} from '@/i18n/core';
 
 type RuntimeStatus = 'loading' | 'ready' | 'error';
 
@@ -139,8 +138,6 @@ export const NovelMasterContextHelpers = {
 } as const;
 
 export function NovelMasterProvider({children}: {children: ReactNode}) {
-    // 本组件在 ThemeProvider 之外渲染，直接按系统色取 token（错误屏要适配 dark）。
-    const colorScheme = useColorScheme();
     const [status, setStatus] = useState<RuntimeStatus>('loading');
     const [runtime, setRuntime] = useState<MobileNovelMasterRuntime | undefined>();
     const [appUi, setAppUi] = useState<AppUiPreferences | undefined>();
@@ -289,6 +286,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             setAppUi(ui);
             setRichRenderEpoch(epoch.value);
             setScope(loaded.value);
+            StartupCleanupManager.run(createProjectRepository(runtime.projects, runtime.sessions)).catch(() => undefined);
             setStatus('ready');
             RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime});
         })();
@@ -408,26 +406,8 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         [status, runtime, appUi, richRenderEpoch, error, retry, retryAndWait, scope, setCurrentProject, setCurrentSession, refreshScope],
     );
 
-    if (status === 'loading') {
-        return (
-            <View style={styles.centered}>
-                <ActivityIndicator size="large" />
-                <Text style={styles.loadingText}>{coreT({key: "ui.runtime.loading"})}</Text>
-            </View>
-        );
-    }
-
-    if (status === 'error') {
-        const errorMessageColor = Tokens.forMode(colorScheme === 'dark' ? 'dark' : 'light').textSecondary;
-        return (
-            <View style={styles.centered}>
-                <Text style={styles.errorTitle}>{coreT({key: "ui.runtime.boot_failed"})}</Text>
-                <Text style={[styles.errorMessage, {color: errorMessageColor}]}>{error}</Text>
-                <Button title={coreT({key: "ui.common.retry"})} onPress={retry} />
-            </View>
-        );
-    }
-
+    // 加载屏与失败屏由 shell 层（App.tsx 的 AppContent，在 ThemeProvider 之下）按 status 渲染，
+    // 那里能用 useTheme 按用户种子色取色；本组件因此始终挂载 context，children 不再被 fallback 顶掉。
     return <NovelMasterContext.Provider value={value}>{children}</NovelMasterContext.Provider>;
 }
 
@@ -439,16 +419,3 @@ export function useNovelMaster(): NovelMasterContextValue {
     }
     return ctx;
 }
-
-const styles = StyleSheet.create({
-    centered: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 24,
-        gap: 12,
-    },
-    loadingText: {marginTop: 8, fontSize: 16},
-    errorTitle: {fontSize: 18, fontWeight: '600'},
-    errorMessage: {fontSize: 14, textAlign: 'center'},
-});

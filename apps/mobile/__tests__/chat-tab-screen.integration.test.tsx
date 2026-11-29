@@ -317,7 +317,7 @@ jest.mock('../src/components/sheet/BottomSheetMenu', () => ({
         return null;
     },
 }));
-jest.mock('../src/components/chrome/ProjectDrawer', () => ({
+jest.mock('../src/features/projects/components/ProjectDrawer', () => ({
     ProjectDrawer: () => null,
 }));
 jest.mock('../src/components/provider/ModelPickerModal', () => ({

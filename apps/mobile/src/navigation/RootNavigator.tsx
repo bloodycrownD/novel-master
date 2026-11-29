@@ -2,7 +2,7 @@
  * Root navigation: bottom tabs (Chat, Profile) + native stack.
  */
 import React, {useMemo} from 'react';
-import {DarkTheme, DefaultTheme, NavigationContainer} from '@react-navigation/native';
+import {NavigationContainer} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {StyleSheet, View} from 'react-native';
@@ -13,7 +13,8 @@ import {HeaderProvider} from './HeaderContext';
 import {MainTabBarStyle} from './main-tab-bar-style';
 import {StackScreenLayout} from './StackScreenLayout';
 import type {MainTabParamList, RootStackParamList} from './types';
-import {useTheme} from '../theme/ThemeProvider';
+import {useTheme} from '../ui/theme/ThemeContext';
+import {PaperTheme} from '../ui/theme/paper-theme';
 import {coreT} from '../i18n/core';
 import {ChatTabScreen} from '../screens/tabs/ChatTabScreen';
 import {ProfileTabScreen} from '../screens/tabs/ProfileTabScreen';
@@ -35,6 +36,7 @@ import {McpServerDetailScreen} from '../screens/stack/McpServerDetailScreen';
 import {StorageConfigScreen} from '../screens/stack/StorageConfigScreen';
 import {CloudSyncProgressScreen} from '../screens/stack/CloudSyncProgressScreen';
 import {ChatConfigScreen} from '../screens/stack/ChatConfigScreen';
+import {ThemePickerScreen} from '../features/appearance/screens/ThemePickerScreen';
 import {GlobalTemplateScreen} from '../screens/stack/GlobalTemplateScreen';
 import {SmartSortRulesScreen} from '../screens/stack/SmartSortRulesScreen';
 import {SmartSortRuleEditorScreen} from '../screens/stack/SmartSortRuleEditorScreen';
@@ -120,6 +122,7 @@ const ModelSamplingStackScreen = withStackLayout('ModelSampling', ModelSamplingS
 const StorageConfigStackScreen = withStackLayout('StorageConfig', StorageConfigScreen);
 const CloudSyncProgressStackScreen = withStackLayout('CloudSyncProgress', CloudSyncProgressScreen);
 const ChatConfigStackScreen = withStackLayout('ChatConfig', ChatConfigScreen);
+const ThemePickerStackScreen = withStackLayout('ThemePicker', ThemePickerScreen);
 const CloudSyncConfigStackScreen = withStackLayout('CloudSyncConfig', CloudSyncConfigScreen);
 const CloudSyncStorageStackScreen = withStackLayout('CloudSyncStorage', CloudSyncStorageScreen);
 const SearchEnginesStackScreen = withStackLayout('SearchEngines', SearchEnginesScreen);
@@ -140,17 +143,10 @@ const TokenUsageStatsStackScreen = withStackLayout('TokenUsageStats', TokenUsage
 const AboutStackScreen = withStackLayout('About', AboutScreen);
 
 export function RootNavigator() {
-    const {tokens, mode} = useTheme();
-    /**
-   * 导航主题对齐（fix-E 次修）：NavigationContainer 的 theme 决定导航容器
-   * colors.background（缺省 DefaultTheme 是浅色 #fff 系），转场剥开的底不得
-   * 是浅色——按当前 mode 取 Dark/Default 基础主题、覆写 background 为
-   * tokens.background（与 A 层底色同口径，RULE #17）。
-   */
-    const navigationTheme = useMemo(() => {
-        const base = mode === 'dark' ? DarkTheme : DefaultTheme;
-        return {...base, colors: {...base.colors, background: tokens.background}};
-    }, [mode, tokens.background]);
+    const {tokens, mode, scheme} = useTheme();
+    // 导航主题与 paper 主题同源：由同一份 Material 配色生成，深色必须取深色基底那一套。
+    const navigationThemes = useMemo(() => PaperTheme.buildNavigation(scheme), [scheme]);
+    const navigationTheme = mode === 'dark' ? navigationThemes.DarkTheme : navigationThemes.LightTheme;
 
     return (
         /* 转场白闪（fix-E 主修）：native-stack 转场对新屏做 alpha 过渡，混合底层
@@ -185,6 +181,7 @@ export function RootNavigator() {
                         <Stack.Screen name="StorageConfig" component={StorageConfigStackScreen} />
                         <Stack.Screen name="CloudSyncProgress" component={CloudSyncProgressStackScreen} options={{gestureEnabled: false}} />
                         <Stack.Screen name="ChatConfig" component={ChatConfigStackScreen} />
+                        <Stack.Screen name="ThemePicker" component={ThemePickerStackScreen} />
                         <Stack.Screen name="CloudSyncConfig" component={CloudSyncConfigStackScreen} />
                         <Stack.Screen name="CloudSyncStorage" component={CloudSyncStorageStackScreen} />
                         <Stack.Screen name="SearchEngines" component={SearchEnginesStackScreen} />

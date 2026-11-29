@@ -19,3 +19,10 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// react-native-image-crop-picker 依赖的 uCrop 只发布在 jitpack；必须写在 allprojects，放 buildscript 里对子项目不生效。
+allprojects {
+    repositories {
+        maven { url 'https://www.jitpack.io' }
+    }
+}

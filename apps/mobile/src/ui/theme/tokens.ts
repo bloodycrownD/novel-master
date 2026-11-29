@@ -1,0 +1,54 @@
+/**
+ * 主题 token：键集合与默认配色。值由种子色生成（见 scheme.ts）。
+ */
+import {Scheme} from './scheme';
+
+export type ThemeMode = 'light' | 'dark';
+
+export interface ThemeTokens {
+    background: string;
+    bgSecondary: string;
+    surface: string;
+    surfaceElevated: string;
+    text: string;
+    textSecondary: string;
+    textTertiary: string;
+    border: string;
+    borderLight: string;
+    primary: string;
+    /** 主色上的文字 / 图标色。 */
+    onPrimary: string;
+    primaryContainer: string;
+    onPrimaryContainer: string;
+    surfaceVariant: string;
+    onSurfaceVariant: string;
+    outline: string;
+    outlineVariant: string;
+    /**
+     * 文本选中高亮（柔和 tint，非 primary 原色整块）。
+     * Composer 等输入框 `selectionColor` 使用。
+     */
+    selection: string;
+    headerBackground: string;
+    tabBarBackground: string;
+    tabBarActive: string;
+    tabBarInactive: string;
+    success: string;
+    warning: string;
+    warningMuted: string;
+    danger: string;
+}
+
+/** 默认种子色下的浅色 token（测试与无 Provider 的纯样式计算用）。 */
+export const lightTheme: ThemeTokens = Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, 'light');
+
+// nm-style: keep-public — token 模块的类别容器（forMode 的 keep 理由见成员上）；生产单点消失后
+// 仍是无 Provider 处取默认配色的接缝，测试经 Tokens.forMode 消费。
+export namespace Tokens {
+    // nm-style: keep-public — token 模块的类别 API（默认种子色配色，注释即契约「测试与无 Provider
+    // 的纯样式计算用」）；8 处测试锁定映射表，生产单点不应把映射逻辑搬进调用方。
+    /** 默认种子色下的配色；用户自定义种子色后的 token 由 ThemeProvider 给出。 */
+    export function forMode(mode: ThemeMode): ThemeTokens {
+        return Scheme.tokensFor(Scheme.DEFAULT_SEED_COLOR, mode);
+    }
+}

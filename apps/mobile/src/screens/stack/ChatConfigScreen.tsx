@@ -1,9 +1,10 @@
 /**
- * 聊天相关偏好：父会话流式、子会话流式、思考提示词、富文本消息，以及压缩配置。
+ * 聊天相关偏好：父会话流式、子会话流式、思考提示词、富文本消息，以及压缩配置；
+ * 外观入口：主题色（跳取色页）与跟随系统明暗。
  */
 import React, {useCallback, useState} from 'react';
 import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/compaction';
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import {Platform, StyleSheet, Switch} from 'react-native';
 import {ProfileSwitchItem} from '../../components/profile/ProfileSwitchItem';
 import {ProfileMenuItem} from '../../components/profile/ProfileMenuItem';
@@ -16,11 +17,13 @@ import {useNovelMaster} from '../../runtime/novel-master-context';
 import {AppUiPrefIo} from '../../storage/app-ui-pref-io';
 import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '../../storage/app-ui-keys';
 import {AgentFinishedNotification} from '../../services/agent-finished-notification';
-import {useTheme} from '../../theme/ThemeProvider';
+import {useTheme} from '../../ui/theme/ThemeContext';
 import {useToast} from '../../components/chrome/ToastHost';
 import {ToastMessage} from '../../errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {Result} from '@novel-master/core/errors';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import type {RootStackParamList} from '../../navigation/types';
 
 const DEFAULT_CONDITIONS: CompactionConditions = {
     schemaVersion: 4,
@@ -30,8 +33,9 @@ const DEFAULT_CONDITIONS: CompactionConditions = {
 };
 
 export function ChatConfigScreen() {
-    const {tokens} = useTheme();
+    const {tokens, seedColor, followSystem, setFollowSystem} = useTheme();
     const {showToast} = useToast();
+    const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const runtime = useRuntime();
     const {appUi} = useNovelMaster();
     const [llmStreamEnabled, setLlmStreamEnabled] = useState(true);
@@ -312,6 +316,26 @@ export function ChatConfigScreen() {
                     tokens={tokens}
                 />
             ) : null}
+
+            <ProfileMenuItem
+                icon="🎨"
+                label={coreT({key: "ui.chat_config.theme_seed"})}
+                value={seedColor}
+                onPress={() => navigation.navigate("ThemePicker")}
+                tokens={tokens}
+            />
+            <ProfileSwitchItem
+                icon="🌗"
+                label={coreT({key: "ui.chat_config.follow_system"})}
+                value={followSystem}
+                tokens={tokens}
+                onValueChange={enabled => {
+                    void persistSwitchWithRollback(
+                        () => setFollowSystem(enabled),
+                        () => setFollowSystem(!enabled),
+                    );
+                }}
+            />
 
             <FormSectionCard title={coreT({key: "ui.chat_config.compact_section"})} tokens={tokens} hint={coreT({key: "ui.chat_config.compact_hint"})}>
                 <FormField label={coreT({key: "ui.chat_config.hidden_start_depth"})} tokens={tokens} row>

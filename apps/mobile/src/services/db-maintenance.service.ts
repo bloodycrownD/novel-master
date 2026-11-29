@@ -48,9 +48,11 @@ export namespace DbMaintenanceService {
     }
 
     /**
-   * 执行数据清理（缓存 GC → checkpoint → VACUUM），返回前后文件体积。
-   * VACUUM 耗时随库体积增长（大库数十秒）；期间计数式置 busy——后台搬运
-   * 循环据此让路（与数据清理互斥）。
+     * 执行数据清理（缓存 GC → checkpoint → VACUUM），返回前后文件体积。
+     * VACUUM 耗时随库体积增长（大库数十秒）；期间计数式置 busy——后台搬运
+     * 循环据此让路（与数据清理互斥）。
+     * 库是 WAL 模式：VACUUM 前的防御性 checkpoint 保留，它先把 -wal 并回主文件再做
+     * VACUUM。体积只采样主文件，不含 -wal。
    */
     export async function run(runtime: MobileNovelMasterRuntime): Promise<Result<{beforeBytes: number; afterBytes: number}, AppError>> {
         if (agentActivity.isActive()) {

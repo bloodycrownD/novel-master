@@ -31,6 +31,7 @@
   },
   "dependencies": {
     "@gorhom/bottom-sheet": "^5.1.2",
+    "@material/material-color-utilities": "^0.4.0",
     "@noble/hashes": "^2.2.0",
     "@notifee/react-native": "9.1.8",
     "@novel-master/cloud-sync-driver-s3": "*",
@@ -42,6 +43,7 @@
     "@op-engineering/op-sqlite": "18.0.0",
     "@react-native-clipboard/clipboard": "^1.16.3",
     "@react-native-documents/picker": "^12.0.1",
+    "@react-native-vector-icons/material-design-icons": "^14.0.0",
     "@react-navigation/bottom-tabs": "^7.3.10",
     "@react-navigation/native": "^7.1.6",
     "@react-navigation/native-stack": "^7.3.10",
@@ -61,7 +63,9 @@
     "react-native-enriched-markdown": "1.1.1",
     "react-native-gesture-handler": "^2.24.0",
     "react-native-get-random-values": "^1.11.0",
+    "react-native-image-crop-picker": "^0.52.0",
     "react-native-keyboard-controller": "^1.22.2",
+    "react-native-paper": "^5.15.5",
     "react-native-reanimated": "4.5.3",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "^4.10.0",
@@ -70,6 +74,7 @@
     "react-native-webview": "^13.16.1",
     "react-native-worklets": "0.11.3",
     "readable-stream": "^4.7.0",
+    "reanimated-color-picker": "^5.3.0",
     "sanitize-html": "^2.14.0",
     "tlds": "^1.261.0",
     "web-streams-polyfill": "^4.0.0"

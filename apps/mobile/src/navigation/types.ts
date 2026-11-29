@@ -36,6 +36,8 @@ export type RootStackParamList = {
         forceOverwriteRemote?: boolean;
     };
     ChatConfig: undefined;
+    /** 主题种子色取色页。 */
+    ThemePicker: undefined;
     CloudSyncConfig: undefined;
     /** 云端存储设置：同步状态卡、云存储配置入口与拉取/推送操作。 */
     CloudSyncStorage: undefined;

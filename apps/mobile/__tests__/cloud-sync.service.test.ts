@@ -1,4 +1,4 @@
-import {AppError, Result} from '@novel-master/core';
+import {AppError, CloudSyncCoordinator, Result} from "@novel-master/core";
 import {RequestAbort} from '@novel-master/core/llm-protocol';
 import {ABORT_KEY, AbortError, AbortRegistryFactory} from '@novel-master/core/abort';
 import {CloudSyncService} from '@/services/cloud-sync.service';
@@ -82,11 +82,11 @@ jest.mock('@aws-sdk/client-s3', () => ({
 }));
 
 jest.mock('@/services/db-backup.service', () => ({
-    exportDatabaseBackupToPath: (...args: unknown[]) => mockExportToPath(...args),
-    importDatabaseBackupFromBytes: (...args: unknown[]) =>
-        mockImportFromBytes(...args),
-    importDatabaseBackupFromPath: (...args: unknown[]) =>
-        mockImportFromPath(...args),
+    DbBackupService: {
+        exportToPath: (...args: unknown[]) => mockExportToPath(...args),
+        importFromBytes: (...args: unknown[]) => mockImportFromBytes(...args),
+        importFromPath: (...args: unknown[]) => mockImportFromPath(...args),
+    },
 }));
 
 jest.mock('@/runtime/agent-activity', () => ({
@@ -510,5 +510,46 @@ describe('云同步任务级取消（T-S16）', () => {
             expect.objectContaining({lastPushResult: 'error'}),
         );
         expect(onProgress).not.toHaveBeenCalledWith(expect.objectContaining({event: 'push_cancelled'}));
+    });
+});
+
+/**
+ * push 的快照导出走 Outcome：checkpoint 未完成时导出以 failed 返回且不产出文件，
+ * 必须把错误抛给协调器，不能继续对导出文件 stat（否则报成 ENOENT）。
+ */
+describe('push 快照导出的 Outcome（T-WAL-sync）', () => {
+    async function capturedExportToPath(): Promise<(dest: string) => Promise<void>> {
+        mockCoordinatorPush.mockResolvedValue(Result.ok({rev: 2}));
+        const onProgress = jest.fn();
+        await CloudSyncService.push(runtime, {onProgress});
+        const ctor = CloudSyncCoordinator as unknown as {mock: {calls: unknown[][]}};
+        return (ctor.mock.calls[0]![0] as {dbSync: {exportSnapshotToPath: (dest: string) => Promise<void>}}).dbSync
+            .exportSnapshotToPath;
+    }
+
+    it('导出 failed 时抛出原错误，且不读导出文件大小', async () => {
+        const error = new AppError('CLOUD_SYNC_LOCK_HELD_BY_OTHER', {detail: 'checkpoint busy'});
+        mockExportToPath.mockResolvedValue({kind: 'failed', error});
+
+        const exportToPath = await capturedExportToPath();
+        await expect(exportToPath('/cache/export.nmbackup')).rejects.toBe(error);
+        expect(mockStat).not.toHaveBeenCalled();
+    });
+
+    it('导出 cancelled 时抛 AbortError，不被当成业务错误', async () => {
+        mockExportToPath.mockResolvedValue({kind: 'cancelled', reason: 'user-stop'});
+
+        const rejection = await capturedExportToPath().then((fn) => fn('/cache/export.nmbackup').then(() => null, (e: unknown) => e));
+        expect(RequestAbort.isAbortLikeError(rejection)).toBe(true);
+        expect(mockStat).not.toHaveBeenCalled();
+    });
+
+    it('导出 completed 时照常读导出文件大小', async () => {
+        mockExportToPath.mockResolvedValue({kind: 'completed', value: undefined});
+
+        await (await capturedExportToPath())('/cache/export.nmbackup');
+
+        expect(mockExportToPath).toHaveBeenCalledWith(runtime, '/cache/export.nmbackup');
+        expect(mockStat).toHaveBeenCalledWith('/cache/export.nmbackup');
     });
 });

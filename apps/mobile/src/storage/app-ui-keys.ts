@@ -8,6 +8,10 @@
 export const APP_UI_KKV_MODULE = 'nm-mobile-ui';
 
 export const APP_UI_KEY_THEME = 'theme';
+/** `true` | `false` — 明暗跟随系统（默认关，关时用顶栏按钮手选的明暗）。 */
+export const APP_UI_KEY_THEME_FOLLOW_SYSTEM = 'themeFollowSystem';
+/** `#RRGGBB` — 主题种子色；未设置或非法即默认绿色。 */
+export const APP_UI_KEY_THEME_SEED_COLOR = 'themeSeedColor';
 /** `true` | `false` — assistant chat bubbles use MD/HTML when true (default off). */
 export const APP_UI_KEY_CHAT_RICH_TEXT = 'chatRichText';
 /** `true` | `false` — 消息通知总开关（默认关）：开启后进入应用即常驻
@@ -36,6 +40,7 @@ export const APP_UI_KEY_UPDATES_SNOOZE_UNTIL = 'updates.snoozeUntil';
 /** Default string values when a key is missing. */
 export const APP_UI_DEFAULTS = {
     [APP_UI_KEY_THEME]: 'light',
+    [APP_UI_KEY_THEME_FOLLOW_SYSTEM]: 'false',
     [APP_UI_KEY_CHAT_RICH_TEXT]: 'false',
     // KKV 未写值（get 抛 NOT_FOUND）时的功能性回退，锁定消息通知默认关；
     // 与调用点 readBoolPref 的第三参 false 联动，

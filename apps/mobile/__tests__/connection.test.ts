@@ -145,3 +145,82 @@ describe('getMobileConnection bootstrap failure', () => {
         expect(retryConn.close).not.toHaveBeenCalled();
     });
 });
+
+describe('mobile 换库闸门', () => {
+    beforeEach(() => {
+        mockOpen.mockReset();
+        mockBootstrap.mockReset().mockResolvedValue(undefined);
+        mockExists.mockReset();
+    });
+
+    afterEach(async () => {
+        MobileDb.resumeReopen();
+        await MobileDb.closeMobileConnection();
+    });
+
+    it('闸门置位期间 getMobileConnection 挂起且不触发 TdbcOpen.open，解除后才开库', async () => {
+        MobileDb.pauseReopen();
+        mockOpen.mockResolvedValue({close: jest.fn()});
+
+        let opened = false;
+        const pending = MobileDb.getMobileConnection().then(conn => {
+            opened = true;
+            return conn;
+        });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(opened).toBe(false);
+        expect(mockOpen).not.toHaveBeenCalled();
+
+        MobileDb.resumeReopen();
+        await pending;
+        expect(mockOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it('已有连接时闸门不影响取连接；重复 pause 不覆盖第一道闸门', async () => {
+        const conn = {close: jest.fn()};
+        mockOpen.mockResolvedValue(conn);
+        await MobileDb.getMobileConnection();
+
+        MobileDb.pauseReopen();
+        MobileDb.pauseReopen();
+        expect(await MobileDb.getMobileConnection()).toBe(conn);
+
+        await MobileDb.closeMobileConnection();
+        const pending = MobileDb.getMobileConnection();
+        MobileDb.resumeReopen();
+        await pending;
+        expect(mockOpen).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('mobile checkpoint（WAL 导出前）', () => {
+    it('走 query 读 busy 列，busy=0 时返回 Ok', async () => {
+        const query = jest.fn().mockResolvedValue([{busy: 0, log: 12, checkpointed: 12}]);
+        const execute = jest.fn().mockResolvedValue({changes: 0});
+
+        const checkpointed = await MobileDb.checkpointMobileDatabase({query, execute} as never);
+
+        expect(checkpointed.ok).toBe(true);
+        expect(query).toHaveBeenCalledWith('PRAGMA wal_checkpoint(TRUNCATE)');
+        expect(execute).not.toHaveBeenCalled();
+    });
+
+    it('busy≠0 时返回 Err（有读事务挡住，WAL 没截断）', async () => {
+        const query = jest.fn().mockResolvedValue([{busy: 1, log: 5, checkpointed: 5}]);
+
+        const checkpointed = await MobileDb.checkpointMobileDatabase({query} as never);
+
+        expect(checkpointed.ok).toBe(false);
+        if (!checkpointed.ok) {
+            expect(checkpointed.error.message).not.toBe('');
+        }
+    });
+
+    it('没有返回行时按失败处理', async () => {
+        const query = jest.fn().mockResolvedValue([]);
+
+        const checkpointed = await MobileDb.checkpointMobileDatabase({query} as never);
+
+        expect(checkpointed.ok).toBe(false);
+    });
+});

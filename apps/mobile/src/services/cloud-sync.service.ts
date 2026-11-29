@@ -169,7 +169,11 @@ export namespace CloudSyncService {
                 exportSnapshotToPath: async dest => {
                     progress?.step('db_export_start', {});
                     const exportStart = Date.now();
-                    await DbBackupService.exportToPath(runtime, dest);
+                    const exported = await DbBackupService.exportToPath(runtime, dest);
+                    // nm-throw: keep — 平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，
+                    // 不抛会让协调器对不存在的文件 stat、报成 ENOENT。
+                    if (exported.kind === 'failed') throw exported.error;
+                    if (exported.kind !== 'completed') throw AbortError.create();
                     const bytes = await getFileSize(dest);
                     progress?.step('db_export_done', {
                         bytes,
@@ -362,7 +366,18 @@ export namespace CloudSyncService {
                     return Result.ok({rev: local.value.lastSyncedRev, alreadyUpToDate: true});
                 }
                 // 业务失败（快照缺失 / 校验和不符 / agent 在跑等）都发生在换库之前，
-                // 用 accountingRuntime（此刻仍等于传入 runtime）记账即可。
+                // 用 accountingRuntime（此刻仍等于传入 runtime）记账即可。但「关连接」
+                // 之后失败的导入（回退副本拷贝 / 覆盖 / 回滚失败）同样沿 Result 到达，
+                // 此时传入 runtime 的连接已作废——与下方 catch 的 REPLACE_INCOMPLETE
+                // 分支同口径，重建优先于报错，否则整个 App 带着已关连接跑到用户手动重启。
+                if (DbBackupService.importInvalidatedRuntime(pulled.error)) {
+                    try {
+                        accountingRuntime = await onRebootstrap();
+                    } catch {
+                        // 重建失败不掩盖原始错误：下面的记账仍会用（可能已关的）旧 runtime，
+                        // 但它挂了 .catch，不会二次抛出。
+                    }
+                }
                 await CloudSyncConfigStore.patchLocalStatus(accountingRuntime, {
                     lastPullAt: now,
                     lastPullResult: 'error',

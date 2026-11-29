@@ -40,7 +40,7 @@ const BUSINESS_BASELINE: Readonly<Record<string, number>> = {
     'src/services/vfs-operations.service.ts': 1,
     'src/storage/app-ui-pref-io.ts': 1,
     'src/storage/chat-composer-draft.ts': 1,
-    'src/theme/ThemeProvider.tsx': 1,
+    'src/shell/providers/ThemeProvider.tsx': 1,
 };
 
 /** 业务文件（白名单之外）裸 console 总预算（当前实际 30 处）。 */

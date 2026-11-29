@@ -44,6 +44,15 @@ type DbImportOutcome = {
 };
 
 export namespace DbBackupService {
+    /** 删掉主库旁残留的 `-wal`/`-shm`：它们属于被覆盖前的旧库，留着会让新库按旧日志恢复。 */
+    async function removeJournalSidecars(fs: ReturnType<typeof RnFileIo.blobFs>, dbPath: string): Promise<void> {
+        for (const suffix of ['-wal', '-shm']) {
+            if (await fs.exists(`${dbPath}${suffix}`)) {
+                await fs.unlink(`${dbPath}${suffix}`);
+            }
+        }
+    }
+
     function errorDetail(error: unknown): string {
         return error instanceof Error ? error.message : String(error);
     }
@@ -73,13 +82,19 @@ export namespace DbBackupService {
    * busy 互斥在此底层置位（计数/令牌配对）：「关连接 + 覆盖库文件」的
    * 最危险窗口与恢复三表全程覆盖，云同步直调路径同样被保护。
    *
-   * 错误处理口径（与 desktop 同款）：
-   * - 文件级校验（存在性 / 体积）为已知失败，沿 `Result.err` 上行（错误通道迁移五期）。
-   * - 备份步裸 await，失败即抛（全新安装 dbPath 不存在时跳过，此时无可回滚）。
-   * - 回滚只覆盖「覆盖动作本身失败」这一段；覆盖已成功后返回
-   *   `DB_BACKUP_REPLACE_INCOMPLETE`，**不回滚**。
-   * - 回滚失败**不得静默**：与原错误合并成一条可读信息，并保留 bak 副本
-   *   （mobile 从不删 bak，用户还能手工救回）。
+ * 错误处理口径（与 desktop 同款）：
+ * - 文件级校验（存在性 / 体积）为已知失败，沿 `Result.err` 上行（错误通道迁移五期）。
+ * - 先关连接再拷回退副本（WAL 下关闭才把 -wal 并回主文件）；备份步裸 await，失败即抛
+ *   （全新安装 dbPath 不存在时跳过，此时无可回滚），此后下一次取连接会重新打开。
+ * - 覆盖后删掉主库旁残留的 `-wal`/`-shm`（旧库的事务日志）。
+ * - 回滚只覆盖「覆盖动作本身失败」这一段；覆盖已成功后返回
+ *   `DB_BACKUP_REPLACE_INCOMPLETE`，**不回滚**。
+ * - 回滚失败**不得静默**：与原错误合并成一条可读信息，并保留 bak 副本
+ *   （mobile 从不删 bak，用户还能手工救回）。
+ * - **关连接之后的失败一律作废传入的 runtime**（连接已关，mobile 没有 desktop
+ *   单例的懒建自愈）：已换代走 `DB_BACKUP_REPLACE_INCOMPLETE`，未换代（已回滚
+ *   或回滚失败）走 `DB_BACKUP_IMPORT_FAILED`；调用方经
+ *   {@link DbBackupService.importInvalidatedRuntime} 判定后必须重建 runtime。
    */
     export async function importFromPath(srcPath: string): Promise<Result<DbImportOutcome, AppError>> {
         maintenanceBusy.acquire();
@@ -102,14 +117,16 @@ export namespace DbBackupService {
             const dbExists = await fs.exists(dbPath);
             let bakCreated = false;
             let databaseReplaced = false;
-            if (dbExists) {
-                await fs.cp(dbPath, bakPath);
-                bakCreated = true;
-            }
-
+            MobileDb.pauseReopen();
             try {
                 await MobileDb.closeMobileConnection();
+                if (dbExists) {
+                    // 关连接之后才拷：WAL 下只有关闭（或 checkpoint）才会把 -wal 并回主文件。
+                    await fs.cp(dbPath, bakPath);
+                    bakCreated = true;
+                }
                 await fs.cp(srcPath, dbPath);
+                await removeJournalSidecars(fs, dbPath);
                 databaseReplaced = true;
 
                 // 必须走 db/connection 的单点注册：驱动注册表是 last-wins，直接调
@@ -144,16 +161,27 @@ export namespace DbBackupService {
                 }
                 if (rollbackError != null) {
                     const rollbackFailureDetail = `数据库导入失败且回滚失败，回滚副本保留在 ${bakPath}：${errorDetail(rollbackError)}（原始错误：${errorDetail(error)}）`;
-                    return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: rollbackFailureDetail}, {cause: [error, rollbackError]}));
+                    return Result.err(new AppError('DB_BACKUP_IMPORT_FAILED', {detail: rollbackFailureDetail}, {cause: [error, rollbackError]}));
                 }
-                // 覆盖动作失败但回滚已成功（库已恢复旧态）：转 Result 是对现状的诚实标记
-                // （error-matrix-final §一.2）。
-                return Result.err(error instanceof AppError ? error : new AppError('INFRA_UNEXPECTED_ERROR', {detail: `数据库导入失败（已回滚到导入前状态）：${errorDetail(error)}`}, {cause: error}));
+                // 覆盖动作失败但回滚已成功（库已恢复旧态）：关连接之后失败的统一出口是
+                // DB_BACKUP_IMPORT_FAILED（原始错误进 cause），调用方据此重建 runtime。
+                return Result.err(new AppError('DB_BACKUP_IMPORT_FAILED', {detail: `数据库导入失败（已回滚到导入前状态）：${errorDetail(error)}`}, {cause: error}));
             }
         } finally {
+            MobileDb.resumeReopen();
             maintenanceBusy.release();
         }
         return Result.ok({databaseReplaced: true, providerTablesRestored: true});
+    }
+
+    /**
+   * 「关连接」危险期开始后的失败是否作废了传入的 runtime：连接在导入中段已被关闭，
+   * 库文件本身保持旧库（已回滚）或已换代（`DB_BACKUP_REPLACE_INCOMPLETE`），
+   * 但传入 runtime 持有的已关闭连接无法自愈（desktop 单例有懒建自愈，mobile 没有），
+   * 调用方判定为 true 时必须重建 runtime 再继续。
+   */
+    export function importInvalidatedRuntime(error: unknown): boolean {
+        return error instanceof AppError && (error.key === 'DB_BACKUP_REPLACE_INCOMPLETE' || error.key === 'DB_BACKUP_IMPORT_FAILED');
     }
 
     /**
@@ -219,6 +247,7 @@ export namespace DbBackupService {
                     mimeType: 'application/octet-stream',
                     copy: Platform.OS === 'ios',
                     write: destPath => exportToPath(runtime, destPath, () => abortScope.checkpoint()).then(outcome => {
+                        if (outcome.kind === 'failed') throw outcome.error; // nm-throw: keep — 平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）
                         if (outcome.kind !== 'completed') throw AbortError.create(); // nm-throw: keep — 平台强制——DocumentIo.write 契约无控制流通道，调用方 catch isAbortLikeError 收编
                     }),
                 };
@@ -264,7 +293,14 @@ export namespace DbBackupService {
                 }
 
                 const imported = await importFromPath(picked.fsPath);
-                if (!imported.ok) return Result.err(imported.error);
+                if (!imported.ok) {
+                    // 关连接之后的失败：传入 runtime 的连接已作废，库文件本身已回滚到旧库——
+                    // 与成功路径一样重建，否则 runtime 会持有一条已关闭的连接直到重启。
+                    if (importInvalidatedRuntime(imported.error)) {
+                        onRebootstrap();
+                    }
+                    return Result.err(imported.error);
+                }
                 onRebootstrap();
                 return Result.ok('reloaded');
             } finally {
