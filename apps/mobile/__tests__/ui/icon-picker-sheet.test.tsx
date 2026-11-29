@@ -1,5 +1,6 @@
 /**
- * ui/sheet/IconPickerSheet：挂载时机、搜索过滤（按名字与按 emoji 字符）、网格选择与高亮、自定义入口。
+ * ui/sheet/IconPickerSheet：挂载时机、搜索过滤（英文名 / 中文词 / emoji 字符，多关键词 AND）、
+ * 网格选择与高亮、自定义入口。
  */
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
@@ -24,9 +25,9 @@ jest.mock('react-native-reanimated', () => {
 });
 
 const items = [
-    {char: '📁', name: 'folder', group: '文件与办公'},
-    {char: '📋', name: 'clipboard', group: '文件与办公'},
-    {char: '🚀', name: 'rocket', group: '旅行与地点'},
+    {char: '📁', name: 'folder', zh: ['文件夹', '目录'], group: '文件与办公'},
+    {char: '📋', name: 'clipboard', zh: ['剪贴板', '粘贴板'], group: '文件与办公'},
+    {char: '🚀', name: 'rocket', zh: ['火箭', '发射', '启动'], group: '旅行与地点'},
 ];
 
 function renderSheet(props: Partial<React.ComponentProps<typeof IconPickerSheet>> = {}) {
@@ -113,6 +114,53 @@ describe('IconPickerSheet', () => {
         expect(cells(renderer).map(node => node.props.testID)).toEqual(['icon-picker-icon-🚀']);
     });
 
+    it('搜索命中中文词：按词包含匹配', () => {
+        const {renderer} = renderSheet();
+        act(() => {
+            renderer.root.findByType(RNTextInput).props.onChangeText('火箭');
+        });
+        expect(cells(renderer).map(node => node.props.testID)).toEqual(['icon-picker-icon-🚀']);
+
+        act(() => {
+            renderer.root.findByType(RNTextInput).props.onChangeText('剪');
+        });
+        expect(cells(renderer).map(node => node.props.testID)).toEqual(['icon-picker-icon-📋']);
+    });
+
+    it('多关键词按 AND 过滤、顺序无关，全不命中时网格清空', () => {
+        const {renderer} = renderSheet();
+        act(() => {
+            renderer.root.findByType(RNTextInput).props.onChangeText('火箭 发射');
+        });
+        expect(cells(renderer).map(node => node.props.testID)).toEqual(['icon-picker-icon-🚀']);
+
+        act(() => {
+            renderer.root.findByType(RNTextInput).props.onChangeText('发射 火箭');
+        });
+        expect(cells(renderer).map(node => node.props.testID)).toEqual(['icon-picker-icon-🚀']);
+
+        act(() => {
+            renderer.root.findByType(RNTextInput).props.onChangeText('火箭 剪贴板');
+        });
+        expect(cells(renderer)).toHaveLength(0);
+    });
+
+    it('中英混输也命中：英文关键词打英文名，中文关键词打中文词', () => {
+        const {renderer} = renderSheet();
+        act(() => {
+            renderer.root.findByType(RNTextInput).props.onChangeText('rocket 火箭');
+        });
+        expect(cells(renderer).map(node => node.props.testID)).toEqual(['icon-picker-icon-🚀']);
+    });
+
+    it('搜索不区分大小写', () => {
+        const {renderer} = renderSheet();
+        act(() => {
+            renderer.root.findByType(RNTextInput).props.onChangeText('CLIP');
+        });
+        expect(cells(renderer).map(node => node.props.testID)).toEqual(['icon-picker-icon-📋']);
+    });
+
     it('点格子回调对应的 emoji 字符；点自定义入口回调 onSelectCustom', () => {
         const {renderer, onSelectEmoji, onSelectCustom} = renderSheet();
         const target = cells(renderer).find(node => node.props.testID === 'icon-picker-icon-🚀');
@@ -134,10 +182,10 @@ describe('IconPickerSheet', () => {
         expect(active.map(node => node.props.testID)).toEqual(['icon-picker-icon-📋']);
     });
 
-    it('格子的无障碍朗读用英文名', () => {
+    it('格子的朗读名跟界面语言走：当前中文界面读 zh 第一个词', () => {
         const {renderer} = renderSheet();
         const target = cells(renderer).find(node => node.props.testID === 'icon-picker-icon-📁');
-        expect(target?.props.accessibilityLabel).toBe('folder');
+        expect(target?.props.accessibilityLabel).toBe('文件夹');
     });
 
     it('自定义入口是底部单独一行（可点），返回键走 onClose', () => {

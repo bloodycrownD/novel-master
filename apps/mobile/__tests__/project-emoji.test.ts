@@ -37,6 +37,16 @@ describe('ProjectEmojiCatalog', () => {
         }
     });
 
+    it('每个 emoji 都带非空且同一项内不重复的中文搜索词（zh）', () => {
+        for (const item of ProjectEmojiCatalog.flat) {
+            expect(item.zh.length).toBeGreaterThan(0);
+            expect(new Set(item.zh).size).toBe(item.zh.length);
+            for (const word of item.zh) {
+                expect(word.trim().length).toBeGreaterThan(0);
+            }
+        }
+    });
+
     it('扁平视图与分组数据一致：每项带着所在类别的名字', () => {
         const grouped = ProjectEmojiCatalog.groups.flatMap(group =>
             group.emojis.map(item => ({...item, group: group.label})),

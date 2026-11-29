@@ -7,7 +7,7 @@ import {FlatList, Keyboard, Modal, Platform, Pressable, StyleSheet, Text as RNTe
 import Animated, {runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Text, TextInput, TouchableRipple} from 'react-native-paper';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {coreT} from '@/i18n/core';
+import {CORE_LOCALE, coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 const TIMING = {duration: 220};
@@ -21,8 +21,12 @@ const EMOJI_SIZE = 26;
 const GRID_MAX_HEIGHT_RATIO = 0.42;
 const CELL_WIDTH: DimensionValue = `${100 / COLUMNS}%`;
 
-/** 网格数据源的一行：char 即存储值，name 供搜索与朗读，group 供将来的分组标题。 */
-export type PickerEmoji = {readonly char: string; readonly name: string; readonly group: string};
+// 朗读名跟界面语言走：中文界面读 zh 第一个词（主中文名），其它语言回退英文名；
+// mobile 的 core 文案语言固定在 i18n/core（G6 切换时改那里）。
+const ZH_READING = CORE_LOCALE.toLowerCase().startsWith('zh');
+
+/** 网格数据源的一行：char 即存储值，name 与 zh 供搜索，zh 第一个词是中文界面下的朗读名，group 供将来的分组标题。 */
+export type PickerEmoji = {readonly char: string; readonly name: string; readonly zh: readonly string[]; readonly group: string};
 
 type Props = {
     visible: boolean;
@@ -91,13 +95,17 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
         });
     }, [visible, progress]);
 
-    // 搜索按英文名包含过滤，输入 emoji 字符本身也直接命中；items 顺序稳定，结果保持稳定顺序。
+    // 搜索：输入按空白切成多个关键词，每个关键词在英文名、中文搜索词、emoji 字符上做
+    // 不区分大小写的包含匹配，全部命中才保留（AND）；items 顺序稳定，结果保持稳定顺序。
     const filtered = useMemo(() => {
-        const key = query.trim().toLowerCase();
-        if (key === '') {
+        const keys = query.trim().toLowerCase().split(/\s+/).filter(key => key !== '');
+        if (keys.length === 0) {
             return items;
         }
-        return items.filter(item => item.name.includes(key) || item.char.includes(key));
+        return items.filter(item => {
+            const haystacks = [item.name, ...item.zh, item.char];
+            return keys.every(key => haystacks.some(hay => hay.toLowerCase().includes(key)));
+        });
     }, [items, query]);
 
     const panelMotion = useAnimatedStyle(() => {
@@ -150,7 +158,7 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
                                 <Pressable
                                     style={[styles.cell, active && {backgroundColor: tokens.primaryContainer, borderRadius: tokens.menuCornerRadius}]}
                                     role="button"
-                                    accessibilityLabel={item.name}
+                                    accessibilityLabel={ZH_READING ? (item.zh[0] ?? item.name) : item.name}
                                     accessibilityState={{selected: active}}
                                     onPress={() => onSelectEmoji(item.char)}
                                     testID={testID != null ? `${testID}-icon-${item.char}` : undefined}
