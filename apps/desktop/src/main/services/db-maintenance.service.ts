@@ -31,8 +31,8 @@ export namespace DbMaintenanceService {
     }
 
     /**
-   * 执行数据清理：stat 前体积 → core 维护链路（缓存 GC → checkpoint →
-   * VACUUM）→ stat 后体积。
+     * 执行数据清理：checkpoint(TRUNCATE) → stat 前体积 → core 维护链路（缓存
+     * GC → checkpoint → VACUUM）→ checkpoint(TRUNCATE) → stat 后体积。
    *
    * better-sqlite3 的 VACUUM 是同步执行，期间 main 事件循环冻结——所以
    * busy 必须在进入本函数后立刻置位（renderer 侧也不得不前置 busy，不
@@ -62,8 +62,13 @@ export namespace DbMaintenanceService {
             if (!built.ok) return { kind: "failed", error: built.error };
             const runtime = built.value;
             const dbPath = DesktopDbPath.resolve();
+            // WAL 模式下数据先落在 -wal：维护前的数据（含启动建表）多半还在
+            // -wal 里，VACUUM 的产物也写进 -wal。前后都只量主库文件，所以两次
+            // stat 前都要把 -wal 全部并回并清空，否则前小后大。
+            await runtime.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)");
             const beforeInfo = await stat(dbPath);
             await DbMaintenance.create(runtime.conn).runDatabaseMaintenance();
+            await runtime.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)");
             const afterInfo = await stat(dbPath);
             return {
                 kind: "completed",

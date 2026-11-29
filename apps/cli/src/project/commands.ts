@@ -62,7 +62,7 @@ export async function runProject(rt: NovelMasterRuntime, subcommand: string, arg
       const resolvedScope = await rt.scope.resolveProjectId(flags);
       if (!resolvedScope.ok) return { kind: "failed", error: resolvedScope.error };
       const id = resolvedScope.value;
-      const deleted = await rt.projects.delete(id);
+      const deleted = await rt.projects.delete([id]);
       if (!deleted.ok) return { kind: "failed", error: deleted.error };
       // Clear current project if it was deleted
       const currentProject = await rt.state.getCurrentProjectId();

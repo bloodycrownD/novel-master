@@ -21,6 +21,8 @@ import {
 import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/feature-flags";
 import { type AppError, Result } from "@novel-master/core/errors";
 
+import { formatCliError } from "./cli-errors.js";
+
 import { createAgentRegistryService, createAgentStreamRegistry, createAgentAbortRegistry } from "@novel-master/core/agent";
 import { createCompactionConditionEvaluator, createCompactionConditionsStore, type CompactionConditionEvaluator, type CompactionConditionsStore } from "@novel-master/core/compaction";
 import { SimpleEventBus } from "@novel-master/core/events";
@@ -100,6 +102,21 @@ export function resolveDbPath(argv: readonly string[]): string {
     return fromFlag;
   }
   return DEFAULT_DB;
+}
+
+/** 关库前先等后台清理收尾：清理被 close 截断只会让下一次启动从头再排一遍队。 */
+function closeAfterSettles(conn: TdbcConnection, pending: Promise<unknown>): TdbcConnection {
+  return {
+    execute: (sql, parameters) => conn.execute(sql, parameters),
+    query: <T extends Record<string, unknown> = Record<string, unknown>>(sql: string, parameters?: readonly unknown[]) =>
+      conn.query<T>(sql, parameters),
+    batch: (sql, parametersList) => conn.batch(sql, parametersList),
+    transaction: (fn) => conn.transaction(fn),
+    close: async () => {
+      await pending.catch(() => undefined);
+      await conn.close();
+    },
+  };
 }
 
 /** Open connection with all domain services wired. */
@@ -184,6 +201,16 @@ export async function createNovelMasterRuntime(argv: readonly string[]): Promise
   const conn = await open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
   await bootstrapNovelMaster(conn);
 
+  const projects = createProjectService(conn);
+  // CLI 与桌面端共用同一个库文件：打开即清一轮已标记删除的项目，不等它跑完才响应命令。
+  const pendingPurge = projects.purgeDeleted();
+  pendingPurge.then(
+    (purged) => {
+      if (!purged.ok) console.error(formatCliError(purged.error));
+    },
+    () => undefined,
+  );
+
   const state = createPersistentState(conn);
   const smartSortRule = createSmartSortRuleService(conn);
   const preferences = createPersistentPreferences(conn);
@@ -225,7 +252,7 @@ export async function createNovelMasterRuntime(argv: readonly string[]): Promise
   const agentAbortRegistry = createAgentAbortRegistry();
 
   return Result.ok({
-    conn,
+    conn: closeAfterSettles(conn, pendingPurge),
     state,
     preferences,
     dbPath,
@@ -236,7 +263,7 @@ export async function createNovelMasterRuntime(argv: readonly string[]): Promise
     streamRegistry,
     agentAbortRegistry,
     tokenCounters,
-    projects: createProjectService(conn),
+    projects,
     sessions: createSessionService(conn, { state, agentRegistry }),
     messages,
     messageTranscriptEffects,

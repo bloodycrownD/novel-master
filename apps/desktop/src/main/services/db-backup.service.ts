@@ -87,10 +87,25 @@ export namespace DbBackupService {
         }
     }
 
+    /** 删掉主库旁残留的 `-wal`/`-shm`：它们属于被覆盖前的旧库，留着会让新库按旧日志恢复。 */
+    async function removeJournalSidecars(dbPath: string): Promise<void> {
+        for (const suffix of ["-wal", "-shm"]) {
+            try {
+                await fsOps.unlink(`${dbPath}${suffix}`);
+            } catch (error) {
+                const enoent = typeof error === "object" && error != null && "code" in error && error.code === "ENOENT";
+                // ENOENT = 本来就没有这个 sidecar，不算失败。
+                // nm-throw: keep — 平台契约——非 ENOENT 的删除失败必须中断导入链路（残留 -wal 会让新库按旧日志恢复），错误只有 throw 一条通道送进 replaceLiveDatabase 的回滚 catch。
+                if (!enoent) throw error;
+            }
+        }
+    }
+
     /**
-   * 「备份 → 关连接 → 覆盖 → 恢复三表」的危险动作链，两条导入路径共用。
+   * 「关连接 → 备份 → 覆盖 → 恢复三表」的危险动作链，两条导入路径共用。
    *
    * 错误处理口径（备份三处吞错治理）：
+   * - 关连接先于备份步：备份步失败时连接已关、runtime 句柄已丢，下一次取 runtime 会重新打开。
    * - 备份步裸 await，失败即抛，**绝不 .catch 吞掉**：吞掉之后覆盖照跑，
    *   「备份失败 → 覆盖成功 → 回滚失败」这条链路上没有任何一处会中断，
    *   最终库文件已是远端快照而本地改动无声消失。
@@ -125,14 +140,16 @@ export namespace DbBackupService {
             } catch {
                 dbExists = false;
             }
-            if (dbExists) {
-                await fsOps.copyFile(dbPath, bakPath);
-                bakCreated = true;
-            }
             // 关活动库只在丢掉 runtime 句柄之后（避免用到旧连接）。
             DesktopRuntimeSingleton.clearHandle();
             await DesktopDb.close();
+            if (dbExists) {
+                // 关连接之后才拷：WAL 下只有关闭（或 checkpoint）才会把 -wal 并回主文件。
+                await fsOps.copyFile(dbPath, bakPath);
+                bakCreated = true;
+            }
             await replace(dbPath);
+            await removeJournalSidecars(dbPath);
             databaseReplaced = true;
 
             // 短连接打开 live DB，仅用于导入后恢复本机服务商三表（不跑 bootstrap）。
@@ -277,8 +294,9 @@ export namespace DbBackupService {
         if (!picked.ok) return Result.err(picked.error);
         if (picked.value == null) return Result.ok("cancelled");
 
-        await exportToPath(runtime, picked.value);
-        return Result.ok("saved");
+        const exported = await exportToPath(runtime, picked.value);
+        if (exported.kind === "failed") return Result.err(exported.error);
+        return Result.ok(exported.kind === "completed" ? "saved" : "cancelled");
     }
 
     export async function importWithDialog(parentWindow?: BrowserWindow | null): Promise<Result<"imported" | "cancelled", AppError>> {

@@ -4,8 +4,11 @@
  */
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { AppError, Result } from "@novel-master/core/errors";
 import { deflateSync, inflateSync } from "node:zlib";
 import { NovelMasterBootstrap, TdbcOpen, ZlibAccelerator, type TdbcConnection } from "@novel-master/core";
+import { ChatServiceFactory, type ChatServicesSessionDeps } from "@novel-master/core/chat";
+import { LogFactory } from "@novel-master/core/log";
 import { BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { TokenizerNodeRegister } from "@novel-master/tokenizer-driver-node";
 import { DesktopSksp } from "./register-platform-drivers.js";
@@ -20,6 +23,14 @@ const connectionSlot = {
     pending: undefined as Promise<TdbcConnection> | undefined,
     /** 平台驱动是否已注册（进程内一次）。 */
     driversRegistered: false,
+};
+
+const log = LogFactory.create("desktop.connection");
+
+/** 启动清理只需要 projects；createBundle 强制带 session 依赖，projects 不读它们，占位永不被调用。 */
+const purgeOnlySessionDeps: ChatServicesSessionDeps = {
+    state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
+    agentRegistry: { listAgentIds: async () => [] },
 };
 
 // nm-style 注记：命名镜像 mobile db/connection.ts 的 MobileDb 先例。
@@ -51,6 +62,13 @@ export namespace DesktopDb {
                 const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
                 await NovelMasterBootstrap.bootstrap(c);
                 connectionSlot.current = c;
+                // 不等待：清理按会话拆小事务，不能拖慢首屏。
+                void ChatServiceFactory.createBundle(c, purgeOnlySessionDeps).projects.purgeDeleted().then(
+                    (purged) => {
+                        if (!purged.ok) log.error("启动时清理已删项目失败", { error: purged.error });
+                    },
+                    (error: unknown) => log.error("启动时清理已删项目异常", { error }),
+                );
                 return c;
             })();
         }
@@ -64,8 +82,12 @@ export namespace DesktopDb {
         connectionSlot.pending = undefined;
     }
 
-    /** WAL checkpoint before file-level copy (export backup). */
-    export async function checkpoint(connection: TdbcConnection): Promise<void> {
-        await connection.execute("PRAGMA wal_checkpoint(FULL)");
+    /** WAL checkpoint before file-level copy (export backup)；`busy != 0` 表示有读事务挡住、WAL 没截断，拷贝会缺数据。 */
+    export async function checkpoint(connection: TdbcConnection): Promise<Result<void, AppError>> {
+        const rows = await connection.query<{ busy: number }>("PRAGMA wal_checkpoint(TRUNCATE)");
+        if (rows[0]?.busy !== 0) {
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: "数据库导出失败：有其他操作正在读取数据库，WAL 未截断，请稍后重试" }));
+        }
+        return Result.ok(undefined);
     }
 }

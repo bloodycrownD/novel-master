@@ -66,7 +66,7 @@ export const Projects = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return rt.projects.delete(req.id);
+            return rt.projects.delete([req.id]);
         });
     },
 } as const;

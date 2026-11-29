@@ -63,8 +63,9 @@ describe("db-backup 导入吞错治理 (S-CS-07) + 换代信号 (S-CS-01)", () =
         await runtime.conn.execute(
             "INSERT INTO rollback_probe (v) VALUES ('local-only-row')"
         );
-        const before = await readFile(dbPath);
-        assert.ok(before.byteLength > 0);
+        // 连接开着时写入还在 -wal 里，文件字节不能代表活动库：用查询结果对比。
+        const beforeRows = await runtime.conn.query("SELECT v FROM rollback_probe ORDER BY rowid");
+        assert.ok(beforeRows.length > 0);
 
         // Windows 安全的确定性构造：在 bakPath 位置预建一个同名目录 ⇒
         // copyFile(dbPath → bakPath) 必以 EISDIR/EPERM 失败
@@ -82,11 +83,13 @@ describe("db-backup 导入吞错治理 (S-CS-07) + 换代信号 (S-CS-01)", () =
             );
         }
 
-        const after = await readFile(dbPath);
-        assert.equal(
-            Buffer.from(after).equals(Buffer.from(before)),
-            true,
-            "备份失败时活动库文件内容必须原样未变",
+        // 备份步失败时连接已关：下一次取 runtime 会重新打开同一个库，数据必须原样。
+        const reopened = await DesktopRuntimeSingleton.get();
+        if (!reopened.ok) throw reopened.error;
+        assert.deepEqual(
+            await reopened.value.conn.query("SELECT v FROM rollback_probe ORDER BY rowid"),
+            beforeRows,
+            "备份失败时活动库数据必须原样未变",
         );
     });
 

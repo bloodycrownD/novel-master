@@ -38,21 +38,21 @@ describe("db-backup 底层函数 busy 互斥（ic-20 desktop）", () => {
         if (!runtimeR.ok) throw runtimeR.error;
         const runtime = runtimeR.value;
         const conn = runtime.conn as unknown as {
-            execute: (sql: string, params?: unknown) => Promise<unknown>;
+            query: (sql: string, params?: unknown) => Promise<unknown>;
         };
-        const originalExecute = conn.execute.bind(conn);
+        const originalQuery = conn.query.bind(conn);
         let busyAtCheckpoint: boolean | undefined;
-        conn.execute = (sql: string, params?: unknown) => {
-            // checkpoint 是导出链路的第一步，执行瞬间必然已过底层 acquire。
+        conn.query = (sql: string, params?: unknown) => {
+            // checkpoint 是导出链路的第一步，执行瞬间必然已过底层 acquire（走 query：要读 busy 列）。
             if (typeof sql === "string" && sql.includes("wal_checkpoint")) {
                 busyAtCheckpoint = maintenanceBusy.isBusy();
             }
-            return originalExecute(sql, params);
+            return originalQuery(sql, params);
         };
         try {
             await DbBackupService.exportToPath(runtime, join(tempDir, "ic20-export.db"));
         } finally {
-            conn.execute = originalExecute;
+            conn.query = originalQuery;
         }
         assert.equal(busyAtCheckpoint, true, "导出（checkpoint）瞬间 busy 必须为 true");
         assert.equal(maintenanceBusy.isBusy(), false, "结束后必须复位");

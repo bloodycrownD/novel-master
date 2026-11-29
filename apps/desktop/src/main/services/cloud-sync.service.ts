@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CloudSyncCoordinator, CloudSyncPaths, CloudSyncStatusParser, type CloudSyncConfigInput, type ObjectStoragePort } from "@novel-master/core";
 import { AppError, AppErrorOps, ErrorGuards, Result, type Interrupt } from "@novel-master/core/errors";
+import { AbortError } from "@novel-master/core/abort";
 import { S3ObjectStorage } from "@novel-master/cloud-sync-driver-s3";
 import type { S3StorageConfig } from "@novel-master/cloud-sync-driver-s3";
 import { HeadBucketCommand, ListObjectsV2Command, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
@@ -321,7 +322,7 @@ class DesktopCloudSyncService {
         let exportTempPath: string | undefined;
         let importTempPath: string | undefined;
         try {
-            const built = await this.buildCoordinator();
+            const built = await this.buildCoordinator(storageOverrideSlot.current);
             if (!built.ok) {
                 // 未配置等已知失败：与旧 catch 失败分支同款记账后沿 Result 上行
                 // （错误通道迁移四期）。
@@ -420,7 +421,11 @@ class DesktopCloudSyncService {
             isAgentActive: () => agentActivity.isActive(),
             exportSnapshotToPath: async (destPath: string) => {
                 const { DbBackupService } = await import("./db-backup.service.js");
-                await DbBackupService.exportToPath(runtime, destPath);
+                const exported = await DbBackupService.exportToPath(runtime, destPath);
+                // nm-throw: keep — 平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，
+                // 不抛会让协调器对不存在的文件 stat、报成 ENOENT。
+                if (exported.kind === "failed") throw exported.error;
+                if (exported.kind !== "completed") throw AbortError.create(); // nm-throw: keep — 平台强制——DbSyncPort.exportSnapshotToPath 无返回通道，取消只能以 AbortError 抛给协调器收编
             },
             importSnapshot: async (bytes: Uint8Array) => {
                 const { DbBackupService } = await import("./db-backup.service.js");
