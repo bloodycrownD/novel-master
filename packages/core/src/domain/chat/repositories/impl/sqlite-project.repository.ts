@@ -58,4 +58,26 @@ export class SqliteProjectRepository extends BaseSqliteChatRepository<ChatProjec
         return result.changes > 0;
     }
 
+    // nm-style: keep-public — ProjectRepository 端口方法；project.service 单点调用。
+    async countAlive(ids: readonly string[]): Promise<number> {
+        const rows = await TdbcTemplate.query<{ cnt: number }>(this.conn, this.parser, ChatProjectSql.countAlive, { ids });
+        return Number(rows[0]?.cnt ?? 0);
+    }
+
+    async isDeleted(id: string): Promise<boolean> {
+        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatProjectSql.isDeleted, { id });
+        return rows.length > 0;
+    }
+
+    // nm-style: keep-public — ProjectRepository 端口方法；project.service 单点调用。
+    async markDeleted(ids: readonly string[], deletedAtMs: number): Promise<number> {
+        const result = await TdbcTemplate.execute(this.conn, this.parser, ChatProjectSql.markDeleted, { ids, deletedAtMs });
+        return result.changes;
+    }
+
+    // nm-style: keep-public — ProjectRepository 端口方法；project.service 单点调用。
+    async listDeleted(): Promise<ChatProject[]> {
+        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatProjectSql.listDeleted, {});
+        return rows.map(rowToProject);
+    }
 }

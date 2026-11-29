@@ -18,7 +18,7 @@ import {  describe, it  } from "node:test";
 import {  type TdbcConnection  } from "@novel-master/core";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  SqliteSessionRepository  } from "@/domain/chat/repositories/impl/sqlite-session.repository.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
+import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
@@ -172,7 +172,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         ));
         unwrap(await ctx.messages.append(child.id, "user", TextBlocks.of("子消息")));
 
-        unwrap(await ctx.projects.delete(project.id));
+        await deleteAndPurge(project.id);
 
         const repo = new SqliteSessionRepository(ctx.conn);
         assert.equal(await repo.findById(parent.id), null);

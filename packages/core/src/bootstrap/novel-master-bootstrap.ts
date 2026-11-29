@@ -155,8 +155,11 @@ const log = LogFactory.create("bootstrap");
  * 内容分离——删除会话/消息/回滚截尾都不删本表行，统计不再随内容消失）。
  * 老库（v19）靠本轮 bump 走慢路径由 DDL 建表建索引；全新库直接建表；
  * **无存量回填**（用户拍板：空表直接上，统计数字自本表上线起算）。
+ * v21：chat_project 新增 deleted_at_ms 列（项目软删除标记：NULL = 在用，
+ * 非 NULL = 已删待后台清理）。老库（v20）靠本轮 bump 走慢路径由 ALIGN 补列；
+ * 全新库直接建列；无存量回填。
  */
-export const SCHEMA_BOOT_VERSION = 20;
+export const SCHEMA_BOOT_VERSION = 21;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
@@ -336,6 +339,10 @@ export const NovelMasterBootstrap = {
     async bootstrap(conn: TdbcConnection): Promise<void> {
         decodedContentCache.clear();
         const parser = new SqlTemplateParser();
+        // 必须在事务外、快路径提前返回之前：事务内切 WAL 会报错；busy_timeout 是
+        // 连接级属性不持久，每次打开都要设（WAL 是库文件的持久属性，开过一次即保持）。
+        await conn.execute("PRAGMA busy_timeout = 5000");
+        await conn.execute("PRAGMA journal_mode = WAL");
         await conn.transaction(async (tx) => {
             const bootRows = await TdbcTemplate.query<{ user_version: number }>(tx, parser, BootstrapProbeSql.probeUserVersion, {});
             if (Number(bootRows[0]?.user_version ?? 0) >= SCHEMA_BOOT_VERSION) {

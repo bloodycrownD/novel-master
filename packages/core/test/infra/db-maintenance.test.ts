@@ -135,9 +135,14 @@ describe("数据库维护（infra/db-maintenance）", () => {
         assert.equal(stats.pageSize, Number(ps[0]?.page_size ?? -1));
         assert.equal(stats.reclaimableBytes, stats.freelistPages * stats.pageSize);
 
+        // 库是 WAL 模式：量主库文件前先把 -wal 内容全部落盘并清空，否则
+        // 维护前的数据还全在 -wal 里，主库体积没有比较意义。
+        await conn.query("PRAGMA wal_checkpoint(TRUNCATE)");
         const fileSizeBefore = statSync(dbPath).size;
+        const walSizeBefore = statSync(`${dbPath}-wal`).size;
 
         const result = await maintenance.runDatabaseMaintenance();
+        await conn.query("PRAGMA wal_checkpoint(TRUNCATE)");
 
         // VACUUM 后 freelist 归零（PRAGMA 直读复核），库文件体积严格下降
         //（已前置断言 freelist > 0，VACUUM 归还空闲页后必然缩小，`<` 是安全断言）。
@@ -147,6 +152,7 @@ describe("数据库维护（infra/db-maintenance）", () => {
         );
         assert.equal(Number(flAfter[0]?.freelist_count ?? -1), 0);
         const fileSizeAfter = statSync(dbPath).size;
+        assert.equal(walSizeBefore, 0, "维护前 -wal 已清空");
         assert.ok(
             fileSizeAfter < fileSizeBefore,
             `VACUUM 后文件体积应严格下降：before=${fileSizeBefore} after=${fileSizeAfter}`

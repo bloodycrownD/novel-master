@@ -62,6 +62,7 @@
     project_actions: Project actions
     resize_left_aria: Adjust preview and workspace width
     resize_right_aria: Adjust workspace and chat width
+    theme_picker: Theme color
   project:
     title: Projects
     new_title: New project
@@ -77,6 +78,15 @@
     rename_session: Rename session
     empty_sessions: No sessions
     select_sessions_hint: Select sessions to delete
+    copy: Copy project
+    copying: Copying project…
+    delete_busy: "Delete failed: a session is still generating"
+    icon_set: Set icon
+    icon_change: Change icon
+    icon_remove: Remove icon
+  # —— theme: seed color picker screen (mobile ThemePickerScreen) ——
+  theme:
+    reset_default: Reset to default
   update:
     available_title: New version available
     available_line: "New version {version}"

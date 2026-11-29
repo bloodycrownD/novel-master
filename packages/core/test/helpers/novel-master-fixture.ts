@@ -33,6 +33,13 @@ export function getNovelMasterTestContext(): NovelMasterTestContext {
     return sharedCtx;
 }
 
+/** 软删除后的两步：标记 + 清理，等价旧版「删除即清干净」的断言口径。 */
+export async function deleteAndPurge(projectId: string): Promise<void> {
+    const { projects } = getNovelMasterTestContext();
+    if (!(await projects.delete([projectId])).ok) throw new Error(`delete failed: ${projectId}`);
+    if (!(await projects.purgeDeleted()).ok) throw new Error(`purge failed: ${projectId}`);
+}
+
 /** Unique suffix for project/session names inside a shared DB. */
 export function testIsolationSuffix(): string {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

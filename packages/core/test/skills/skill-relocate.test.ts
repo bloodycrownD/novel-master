@@ -18,7 +18,7 @@ import {  describe, it  } from "node:test";
 import {  SkillsServiceFactory  } from "@novel-master/core/skills";
 import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import {  DeferredBlobGc  } from "@/domain/vfs/logic/deferred-blob-gc.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
@@ -171,7 +171,7 @@ describe("项目删除无孤儿（T-SR3）", () => {
             assert.ok(before.length > 0, `${scopeKey} 删除前应有 entry`);
         }
 
-        unwrap(await ctx.projects.delete(project.id));
+        await deleteAndPurge(project.id);
 
         for (const scopeKey of [
             `project:${project.id}`,

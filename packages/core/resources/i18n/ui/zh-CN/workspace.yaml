@@ -62,6 +62,7 @@
     project_actions: 项目操作
     resize_left_aria: 调整预览区与工作区宽度
     resize_right_aria: 调整工作区与聊天区宽度
+    theme_picker: 主题色
   # —— chat：会话屏：composer/消息操作/文件·技能引用（mobile chat-tab + desktop features/chat；ui.transcript.* 已覆盖转录层） ——
   project:
     title: 项目
@@ -78,6 +79,15 @@
     rename_session: 重命名会话
     empty_sessions: 暂无会话
     select_sessions_hint: 选择要删除的会话
+    copy: 复制项目
+    copying: 正在复制项目…
+    delete_busy: 删除失败，会话正在生成中
+    icon_set: 设置图标
+    icon_change: 更换图标
+    icon_remove: 移除图标
+  # —— theme：主题色取色页（mobile ThemePickerScreen） ——
+  theme:
+    reset_default: 恢复默认
   # —— update：更新检查（mobile UpdateCheckHost·UpdateCheckResultModal·AboutScreen + desktop Update*Modal·AboutView·SettingsViews） ——
   update:
     available_title: 发现新版本

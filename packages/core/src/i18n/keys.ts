@@ -90,6 +90,8 @@ export const UI_KEY_DOMAINS = [
     "vfs",
     // project：项目抽屉/项目列表
     "project",
+    // theme：主题色取色页
+    "theme",
     // update：更新检查
     "update",
     // about：关于页
@@ -140,6 +142,7 @@ const ERROR_MESSAGE_KEYS = [
     "error.chat.project_agent_definition_required",
     "error.chat.session_create_agent_missing",
     "error.chat.not_found",
+    "error.chat.project_busy",
     // cloud_sync：方向与原因入子段
     "error.cloud_sync.already_up_to_date",
     "error.cloud_sync.snapshot_missing",
@@ -171,6 +174,7 @@ const ERROR_MESSAGE_KEYS = [
     "error.db_backup.secret_row_algo_empty",
     "error.db_backup.secret_row_version_not_number",
     "error.db_backup.replace_incomplete",
+    "error.db_backup.import_failed",
     // infra：启动基线
     "error.infra.baseline_too_old",
     "error.infra.decode_invalid_schema",
@@ -636,6 +640,7 @@ const UI_MESSAGE_KEYS = [
     "ui.nav.project_actions",
     "ui.nav.resize_left_aria",
     "ui.nav.resize_right_aria",
+    "ui.nav.theme_picker",
 
     // chat（会话屏：composer/消息操作/文件·技能引用（mobile chat-tab + desktop features/chat；ui.transcript.* 已覆盖转录层））
     "ui.chat.placeholder",
@@ -1094,6 +1099,8 @@ const UI_MESSAGE_KEYS = [
     // chat_config：波 3c-c 补键（3c-b D 线契约对齐新 MISS：WorkspaceSettingsView 流式开关 desc）
     "ui.chat_config.stream_parent_desc",
     "ui.chat_config.stream_sub_desc",
+    "ui.chat_config.theme_seed",
+    "ui.chat_config.follow_system",
 
     // skills（技能管理/详情/面板/新建/选择（mobile Skills*·NewSkillModal·SkillInfoEditModal·SkillPicker + desktop Skills*·SkillTypeahead + skill-ui·SessionSkillPanel））
     "ui.skills.new_title",
@@ -1689,6 +1696,15 @@ const UI_MESSAGE_KEYS = [
     "ui.project.rename_session",
     "ui.project.empty_sessions",
     "ui.project.select_sessions_hint",
+    "ui.project.copy",
+    "ui.project.copying",
+    "ui.project.delete_busy",
+    "ui.project.icon_set",
+    "ui.project.icon_change",
+    "ui.project.icon_remove",
+
+    // theme（主题色取色页（mobile ThemePickerScreen））
+    "ui.theme.reset_default",
 
     // update（更新检查（mobile UpdateCheckHost·UpdateCheckResultModal·AboutScreen + desktop Update*Modal·AboutView·SettingsViews））
     "ui.update.available_title",

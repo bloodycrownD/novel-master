@@ -23,4 +23,16 @@ export interface ProjectRepository {
     updateAgentConfig(id: string, configJson: string | null, updatedAtMs: number): Promise<boolean>;
 
     delete(id: string): Promise<boolean>;
+
+    /** 这些 id 里仍在用（未标记删除）的行数。 */
+    countAlive(ids: readonly string[]): Promise<number>;
+
+    /** 该项目是否已标记删除；项目不存在时为 false。 */
+    isDeleted(id: string): Promise<boolean>;
+
+    /** 标记删除：置 `deleted_at_ms`，已在用的行不动；返回标记到的行数。 */
+    markDeleted(ids: readonly string[], deletedAtMs: number): Promise<number>;
+
+    /** 全部已标记删除、待清理的项目。 */
+    listDeleted(): Promise<ChatProject[]>;
 }

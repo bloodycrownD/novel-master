@@ -3,7 +3,7 @@ import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "@novel-master/core/agent";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 function customDefinition(name: string): AgentDefinition {
     return {
@@ -91,7 +91,7 @@ describe("ProjectService agent config", () => {
             definition: customDefinition("待删"),
         }));
 
-        unwrap(await ctx.projects.delete(project.id));
+        await deleteAndPurge(project.id);
 
         // 错误通道迁移二期：getAgentConfig 改走 Result 通道（Err 透传项目不存在）。
         await rejectsErr(

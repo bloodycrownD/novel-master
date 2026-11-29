@@ -9,6 +9,8 @@
  * @module infra/db-backup/export-database-backup
  */
 
+import {AppError} from "@/errors/app-error.js";
+import type {Result} from "@/errors/either.js";
 import type {Interrupt, Outcome} from "@/errors/outcome.js";
 import type {TdbcConnection} from "../tdbc/ports/connection.port.js";
 import {ProviderTableSnapshotIo} from "./provider-table-snapshot.js";
@@ -18,8 +20,8 @@ const EXPORT_ATTACH_ALIAS = "export_db";
 
 /** 导出链路的平台注入点。 */
 type ExportDatabaseBackupDeps = {
-    /** WAL checkpoint：desktop `checkpointDesktopDatabase` / mobile `checkpointMobileDatabase`。 */
-    checkpointDatabase: (conn: TdbcConnection) => Promise<void>;
+    /** WAL checkpoint（`busy != 0` 即失败，不进拷贝）：desktop `DesktopDb.checkpoint` / mobile `MobileDb.checkpointMobileDatabase`。 */
+    checkpointDatabase: (conn: TdbcConnection) => Promise<Result<void, AppError>>;
     /** 活动库路径解析：desktop `resolveDbPath`（同步）/ mobile `resolveMobileDatabaseFilePath`（异步）。 */
     resolveDbPath: () => string | Promise<string>;
     /** 库文件拷贝：desktop `node:fs/promises.copyFile` / mobile `blobFs().cp`。 */
@@ -39,7 +41,10 @@ export const DatabaseBackupExport = {
      * 由各端边界转 IPC_ABORTED。
      */
     async toPath(conn: TdbcConnection, destPath: string, deps: ExportDatabaseBackupDeps, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
-        await deps.checkpointDatabase(conn);
+        const checkpointed = await deps.checkpointDatabase(conn);
+        if (!checkpointed.ok) {
+            return { kind: "failed", error: checkpointed.error };
+        }
         const dbPath = await deps.resolveDbPath();
         const hit = checkpoint?.();
         if (hit != null) {

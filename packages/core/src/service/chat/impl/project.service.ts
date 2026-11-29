@@ -28,6 +28,28 @@ import { DeferredFileCacheGc } from "@/domain/session-kkv/logic/deferred-file-ca
 import { createSessionRunStateService } from "@/service/session-run-state/create-session-run-state-service.js";
 import { SqliteSkillDisabledRuleRepository } from "@/domain/skills/repositories/impl/sqlite-skill-disabled-rule.repository.js";
 import { ChatServiceFactory } from "../chat-service-factory.js";
+import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
+import { ErrorGuards } from "@/errors/guards.js";
+import { LogFactory } from "@/infra/log/logger.js";
+
+const log = LogFactory.create("project.service");
+
+/** purgeDeleted 的单飞守卫槽：同一进程内并发调用共用同一次清理。 */
+const purgeSlot = { inFlight: undefined as Promise<Result<number, AppError>> | undefined };
+
+/** 该项目的全部会话（含子 agent 会话）：listByProject 只返顶层主会话，子会话需要 BFS 展开。 */
+async function listAllSessions(conn: TdbcConnection, projectId: string): Promise<{ id: string }[]> {
+    const r = ChatServiceFactory.createRepoDeps(conn);
+    const all: { id: string }[] = [];
+    const queue = [...await r.sessions.listByProject(projectId)];
+    while (queue.length > 0) {
+        const session = queue.shift()!;
+        all.push(session);
+        queue.push(...(await r.sessions.listByParentSession(session.id)));
+    }
+    return all;
+}
+
 import type { ProjectService } from "../project.port.js";
 
 /** Dependencies for {@link DefaultProjectService}. */
@@ -51,7 +73,7 @@ export class DefaultProjectService implements ProjectService {
 
     async get(id: string): Promise<Result<ChatProject, AppError>> {
         const project = await this.deps.projects.findById(id);
-        if (project == null) {
+        if (project == null || await this.deps.projects.isDeleted(id)) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
         }
         return Result.ok(project);
@@ -88,62 +110,113 @@ export class DefaultProjectService implements ProjectService {
         return Result.ok({ ...existing.value, name: trimmed, updatedAtMs });
     }
 
-    async delete(id: string): Promise<Result<void, AppError>> {
-        await this.deps.conn.transaction(async (tx) => {
-            const r = {...ChatServiceFactory.createRepoDeps(tx), revisions: new SqliteVfsRevisionRepository(tx)};
-            const project = await r.projects.findById(id);
-            if (project == null) {
-                throw new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id });
-            }
-            const sessionList = await r.sessions.listByProject(id);
-            const sessionKkv = SessionKkvServiceFactory.create(tx);
-            // listByProject 现在只返 parent_session_id IS NULL 的顶层主会话，
-            // 子 agent 会话需要 BFS 展开，否则会留孤儿 messages/fs/kkv/vfs。
-            const allSessions: { id: string }[] = [];
-            const queue: { id: string }[] = [...sessionList];
-            while (queue.length > 0) {
-                const s = queue.shift()!;
-                allSessions.push(s);
-                const children = await r.sessions.listByParentSession(s.id);
-                queue.push(...children);
-            }
-            for (const session of allSessions) {
-                await r.messages.deleteBySession(session.id);
-                await SessionFsServiceFactory.deleteData(tx, id, session.id);
-                await sessionKkv.clearSession(session.id);
-                // entry_id 化后会话独立 scope：session:{pid}:{sid}，前缀为"/"
-                // 【勿换成 sweepRevisionsUnderScope】：该 scope 的 live ref 已由上面的
-                // deleteSessionFsData 释放（RevisionRefCount.decrementLiveUnderScope），此行时 entry 仍在，
-                // 再跑一次 decrement 会对同一批 live head 二次 −1，撞 vfs_revision 的
-                // CHECK (ref_count >= 0) 抛 SQLITE_CONSTRAINT_CHECK → 整个 delete 事务回滚。
-                await VfsTreeCopy.deletePrefix(r.vfs, `session:${id}:${session.id}`, "/");
-            }
-            // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理
-            // （BFS 展开的 allSessions 集合 = 该 project 全部会话）；
-            // 留着孤儿 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
-            await createSessionRunStateService(tx).deleteByProject(id);
-            await r.sessions.deleteByProject(id);
-            // 项目 scope 只剩 template（会话都有自己的 scope）；技能负清单行一并清理，
-            // 避免留下指向已删项目的孤儿禁用行。
-            await new SqliteSkillDisabledRuleRepository(tx).removeScope(`project:${id}`);
-            // 项目 scope：copy/模板推送会在此 scope 下种下 ref_count=1 的 live-head
-            // revision（LiveHeadRevisionSeeder.seedUnderPrefix），裸 deleteVfsPrefix 只删 entry、
-            // 既不释放 live ref 也不 GC revision ⇒ 每「种下一次再删项目」就永久泄漏一批
-            // revision 行 + 其 blob（两条 GC 路径都选不中，deleteGlobalOrphans 只清
-            // ref_count <= 0 的 JOIN 孤儿）。改走 sweep：decrement → GC → 删 entry。
-            await VfsTreeCopy.sweepRevisionsUnderScope({ repo: r.vfs, revisionRepo: r.revisions, scopeKey: `project:${id}`, pathPrefix: "/" });
-            // 技能已重定位到独立 meta 域：scope_key 精确匹配，不补这条会留下
-            // project:{pid}:meta 的孤儿 entry 行（同样要 sweep，见上一条注释）
-            await VfsTreeCopy.sweepRevisionsUnderScope({ repo: r.vfs, revisionRepo: r.revisions, scopeKey: `project:${id}:meta`, pathPrefix: "/" });
-            const deleted = await r.projects.delete(id);
-            if (!deleted) {
-                throw new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id });
-            }
-        });
-        await DeferredBlobGc.run(this.deps.conn);
-        // file_cache 引用行随上面的事务删除，缓存 blob 的回收同样在提交后调度
-        await DeferredFileCacheGc.run(this.deps.conn);
+    async delete(ids: readonly string[]): Promise<Result<void, AppError>> {
+        const unique = [...new Set(ids)];
+        if (unique.length === 0) return Result.ok(undefined);
+        // 事务回调内的域失败走「抛错回滚」；到本方法边界收进 Err（过驱动事务边界后 AppError 被包进 TdbcError.cause）。
+        try {
+            await this.deps.conn.transaction(async (tx) => {
+                const r = ChatServiceFactory.createRepoDeps(tx);
+                const alive = await r.projects.countAlive(unique);
+                if (alive !== unique.length) {
+                    throw new AppError("CHAT_NOT_FOUND", { detail: `project not found or already deleted: ${unique.join(",")}`, kind: "project", id: unique.join(",") });
+                }
+                const runStates = createSessionRunStateService(tx);
+                for (const id of unique) {
+                    if (await runStates.countActiveByProject(id) > 0) {
+                        throw new AppError("PROJECT_BUSY");
+                    }
+                }
+                await r.projects.markDeleted(unique, Date.now());
+                // 留着 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
+                for (const id of unique) await runStates.deleteByProject(id);
+            });
+        } catch (cause) {
+            const domain = ErrorGuards.unwrapTxDomainError(cause);
+            if (domain != null) return Result.err(domain);
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+        }
         return Result.ok(undefined);
+    }
+
+    purgeDeleted(): Promise<Result<number, AppError>> {
+        if (purgeSlot.inFlight != null) return purgeSlot.inFlight;
+        purgeSlot.inFlight = (async (): Promise<Result<number, AppError>> => {
+            const conn = this.deps.conn;
+            let purged = 0;
+            let firstError: AppError | undefined;
+            // 本轮处理过的不再重看：末尾复查被跳过的项目保留着标记，重看会死循环。
+            const handled = new Set<string>();
+            let batch = (await this.deps.projects.listDeleted()).filter((p) => !handled.has(p.id));
+            while (batch.length > 0) {
+                for (const project of batch) {
+                    const id = project.id;
+                    handled.add(id);
+                    try {
+                        // 每个会话一个小事务；中途被杀后重启从剩下的会话继续（已清的会话重复清是空操作）。
+                        const purgedSessions = new Set<string>();
+                        let pending = await listAllSessions(conn, id);
+                        while (pending.length > 0) {
+                            for (const session of pending) {
+                                await conn.transaction(async (tx) => {
+                                    const r = ChatServiceFactory.createRepoDeps(tx);
+                                    await r.messages.deleteBySession(session.id);
+                                    await SessionFsServiceFactory.deleteData(tx, id, session.id);
+                                    await SessionKkvServiceFactory.create(tx).clearSession(session.id);
+                                    // entry_id 化后会话独立 scope：session:{pid}:{sid}，前缀为"/"
+                                    // 【勿换成 sweepRevisionsUnderScope】：该 scope 的 live ref 已由上面的
+                                    // deleteSessionFsData 释放（RevisionRefCount.decrementLiveUnderScope），此行时 entry 仍在，
+                                    // 再跑一次 decrement 会对同一批 live head 二次 -1，撞 vfs_revision 的
+                                    // CHECK (ref_count >= 0) 抛 SQLITE_CONSTRAINT_CHECK → 整个事务回滚。
+                                    await VfsTreeCopy.deletePrefix(r.vfs, `session:${id}:${session.id}`, "/");
+                                    // workplace 的会话 scope 键是 session:{sid}，与 VFS 的 session:{pid}:{sid} 不是同一个键。
+                                    await new SqliteWorkplaceRepository(tx).deleteScope(`session:${session.id}`);
+                                });
+                                purgedSessions.add(session.id);
+                            }
+                            // 标记之后仍可能有会话建到该项目下，清完这一批再列一次。
+                            pending = (await listAllSessions(conn, id)).filter((s) => !purgedSessions.has(s.id));
+                        }
+
+                        const removed = await conn.transaction(async (tx) => {
+                            const r = {...ChatServiceFactory.createRepoDeps(tx), revisions: new SqliteVfsRevisionRepository(tx)};
+                            // 第二道防线：忙碌检查漏掉「标记之后才写运行状态行」的生成任务，这时保留标记等下一轮。
+                            if (await createSessionRunStateService(tx).countActiveByProject(id) > 0) return false;
+                            // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理
+                            await createSessionRunStateService(tx).deleteByProject(id);
+                            await r.sessions.deleteByProject(id);
+                            // 项目 scope 只剩 template（会话都有自己的 scope）；技能负清单行一并清理，
+                            // 避免留下指向已删项目的孤儿禁用行。
+                            await new SqliteSkillDisabledRuleRepository(tx).removeScope(`project:${id}`);
+                            // 项目 scope：copy/模板推送会在此 scope 下种下 ref_count=1 的 live-head
+                            // revision（LiveHeadRevisionSeeder.seedUnderPrefix），裸 deleteVfsPrefix 只删 entry、
+                            // 既不释放 live ref 也不 GC revision ⇒ 每「种下一次再删项目」就永久泄漏一批
+                            // revision 行 + 其 blob（两条 GC 路径都选不中，deleteGlobalOrphans 只清
+                            // ref_count <= 0 的 JOIN 孤儿）。改走 sweep：decrement → GC → 删 entry。
+                            await VfsTreeCopy.sweepRevisionsUnderScope({ repo: r.vfs, revisionRepo: r.revisions, scopeKey: `project:${id}`, pathPrefix: "/" });
+                            // 技能已重定位到独立 meta 域：scope_key 精确匹配，不补这条会留下
+                            // project:{pid}:meta 的孤儿 entry 行（同样要 sweep，见上一条注释）
+                            await VfsTreeCopy.sweepRevisionsUnderScope({ repo: r.vfs, revisionRepo: r.revisions, scopeKey: `project:${id}:meta`, pathPrefix: "/" });
+                            await new SqliteWorkplaceRepository(tx).deleteScope(`project:${id}`);
+                            return await r.projects.delete(id);
+                        });
+                        if (removed) purged += 1;
+                    } catch (error) {
+                        firstError ??= ErrorGuards.unwrapTxDomainError(error) ?? new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error });
+                        log.warn("已删项目清理失败（下次启动重试）", { error });
+                    }
+                }
+                // 清理进行中新标记的项目要在这一次里清掉，不等下次启动。
+                batch = (await this.deps.projects.listDeleted()).filter((p) => !handled.has(p.id));
+            }
+            // 无条件跑：上一轮若在项目行删除后、GC 前被杀，那批 blob 已没有别的入口回收。
+            await DeferredBlobGc.run(conn).catch((error: unknown) => log.warn("已删项目清理后的 blob GC 失败", { error }));
+            await DeferredFileCacheGc.run(conn).catch((error: unknown) => log.warn("已删项目清理后的文件缓存 GC 失败", { error }));
+            return firstError == null ? Result.ok(purged) : Result.err(firstError);
+        })().finally(() => {
+            purgeSlot.inFlight = undefined;
+        });
+        return purgeSlot.inFlight;
     }
 
     /**
@@ -204,9 +277,15 @@ export class DefaultProjectService implements ProjectService {
         const copyTransaction = this.deps.conn.transaction(async (tx) => {
             const r = {...ChatServiceFactory.createRepoDeps(tx), revisions: new SqliteVfsRevisionRepository(tx)};
             const now = Date.now();
-            const copy: ChatProject = {
-                id: Random.uuid(),
-                name: `${src.name} (copy)`,
+                // 副本名去重：依次尝试「原名 (copy)」「原名 (copy) 2」…，取第一个未被占用的。
+                const taken = new Set((await r.projects.list()).map((p) => p.name));
+                let name = `${src.name} (copy)`;
+                for (let n = 2; taken.has(name); n += 1) {
+                    name = `${src.name} (copy) ${n}`;
+                }
+                const copy: ChatProject = {
+                    id: Random.uuid(),
+                    name,
                 createdAtMs: now,
                 updatedAtMs: now,
             };

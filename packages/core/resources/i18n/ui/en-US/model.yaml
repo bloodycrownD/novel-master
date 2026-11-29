@@ -144,6 +144,8 @@
     # p27 wave 3c-c: 3c-b D-line contract-align new MISS (WorkspaceSettingsView stream toggle descs)
     stream_parent_desc: "Primary conversation output in real time; when off, the reply renders at once when complete."
     stream_sub_desc: "Subagent session output in real time; when off, the reply renders at once when complete."
+    theme_seed: Theme color
+    follow_system: Follow system appearance
   smart_sort:
     delete_title: Delete rules
     delete_confirm_named: "Delete \"{name}\"?"

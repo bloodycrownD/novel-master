@@ -142,6 +142,7 @@ export const ErrorCodes = {
     CHAT_MESSAGE_CORRUPT: {code: 106002, desc: "chat message row corrupt"},
     CHAT_NOT_FOUND: {code: 106003, desc: "chat entity not found", messageKey: "error.chat.not_found"},
     CHAT_CONFLICT: {code: 106004, desc: "chat conflict"},
+    PROJECT_BUSY: {code: 106005, desc: "project has a session still generating", messageKey: "error.chat.project_busy"},
 
     // 107 SKILL 001-999：技能名、域参数、路径与内置保护。
     SKILL_INVALID_NAME: {code: 107001, desc: "invalid skill name"},
@@ -268,6 +269,9 @@ export const ErrorCodes = {
     // 库已换代但收尾（服务商三表恢复）失败：不回滚、调用方须重建 runtime——
     // DatabaseReplacedError 异常哨兵退役（error-matrix-final R2）改走此码。
     DB_BACKUP_REPLACE_INCOMPLETE: {code: 125015, desc: "database replaced but provider tables restore failed", messageKey: "error.db_backup.replace_incomplete"},
+    // 导入已进入「关连接」危险期后失败（回退副本拷贝 / 覆盖 / 回滚）：库文件保持旧库
+    // （或已回滚），但调用方传入 runtime 的连接已被关闭作废，必须重建后才能继续使用。
+    DB_BACKUP_IMPORT_FAILED: {code: 125016, desc: "database import failed after closing the live connection", messageKey: "error.db_backup.import_failed"},
 } as const satisfies Record<string, ErrorCodeDef>;
 
 export type ErrorKey = keyof typeof ErrorCodes;

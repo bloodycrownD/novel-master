@@ -146,6 +146,8 @@
     # —— 波 3c-c 补键：3c-b D 线契约对齐新 MISS（WorkspaceSettingsView 流式开关 desc） ——
     stream_parent_desc: 主对话的实时输出；关闭后回复完成后一次性显示
     stream_sub_desc: 子智能体会话的实时输出；关闭后回复完成后一次性显示
+    theme_seed: 主题色
+    follow_system: 跟随系统明暗
   # —— skills：技能管理/详情/面板/新建/选择（mobile Skills*·NewSkillModal·SkillInfoEditModal·SkillPicker + desktop Skills*·SkillTypeahead + skill-ui·SessionSkillPanel） ——
   smart_sort:
     delete_title: 删除规则

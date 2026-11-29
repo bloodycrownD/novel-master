@@ -38,6 +38,12 @@
     ORDER BY session_id
   </select>
 
+  <select id="countActiveByProject">
+    SELECT COUNT(*) AS cnt
+    FROM session_run_state
+    WHERE project_id = #{projectId} AND status IN ('starting', 'running')
+  </select>
+
   <delete id="deleteBySession">
     DELETE
     FROM session_run_state

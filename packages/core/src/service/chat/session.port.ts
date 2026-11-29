@@ -22,6 +22,9 @@ export interface SessionService {
    */
     listByProject(projectId: string): Promise<Result<ChatSession[], AppError>>;
 
+    /** 某会话的直接子会话（子 agent 会话）；父会话不存在 → `CHAT_NOT_FOUND`。已标记删除的项目不过滤。 */
+    listByParentSession(parentSessionId: string): Promise<Result<ChatSession[], AppError>>;
+
     get(id: string): Promise<Result<ChatSession, AppError>>;
 
     /** Creates session and copies project template VFS into session domain. */

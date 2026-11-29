@@ -9,12 +9,12 @@
  * @module test/session-run-state/session-run-state.service.test
  */
 
-import {  unwrap  } from "../helpers/result-unwrap.js";
+import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  createSessionRunStateService  } from "../../src/service/session-run-state/create-session-run-state-service.js";
 import type { SessionRunState } from "../../src/domain/session-run-state/model/session-run-state.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
@@ -206,7 +206,7 @@ describe("SessionRunStateService", () => {
         assert.equal(unwrap(await svc.get(child.id)), null);
     });
 
-    it("项目删除级联：多会话项目的 run_state 行全清", async () => {
+    it("项目删除级联：多会话项目的 run_state 行全清（有进行中的行时拒绝删除）", async () => {
         const ctx = getNovelMasterTestContext();
         const svc = createSessionRunStateService(ctx.conn);
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -218,7 +218,12 @@ describe("SessionRunStateService", () => {
         await svc.upsert(makeRow(s2.id, project.id, { status: "starting" }));
         await svc.upsert(makeRow(sub.id, project.id, { status: "settled" }));
 
-        unwrap(await ctx.projects.delete(project.id));
+        assert.equal(unwrapErr(await ctx.projects.delete([project.id])).key, "PROJECT_BUSY");
+        assert.notEqual(await svc.get(sub.id), null);
+
+        await svc.upsert(makeRow(s1.id, project.id, { status: "settled" }));
+        await svc.upsert(makeRow(s2.id, project.id, { status: "settled" }));
+        await deleteAndPurge(project.id);
 
         assert.equal(unwrap(await svc.get(s1.id)), null);
         assert.equal(unwrap(await svc.get(s2.id)), null);

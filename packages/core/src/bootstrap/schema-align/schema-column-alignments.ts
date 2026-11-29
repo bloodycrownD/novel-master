@@ -104,6 +104,11 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         addColumnSql: "ALTER TABLE chat_project ADD COLUMN agent_config_json TEXT NULL",
     },
     {
+        table: "chat_project",
+        column: "deleted_at_ms",
+        addColumnSql: "ALTER TABLE chat_project ADD COLUMN deleted_at_ms INTEGER NULL",
+    },
+    {
         table: "vfs_entry",
         column: "entry_kind",
         addColumnSql: "ALTER TABLE vfs_entry ADD COLUMN entry_kind TEXT NOT NULL DEFAULT 'file'",

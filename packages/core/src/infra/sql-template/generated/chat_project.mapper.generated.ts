@@ -6,7 +6,19 @@
  */
 
 export const ChatProjectSql = {
-    list: `SELECT id, name, created_at_ms, updated_at_ms FROM chat_project ORDER BY created_at_ms
+    list: `SELECT id, name, created_at_ms, updated_at_ms FROM chat_project WHERE deleted_at_ms IS NULL ORDER BY created_at_ms
+`,
+    listDeleted: `SELECT id, name, created_at_ms, updated_at_ms FROM chat_project WHERE deleted_at_ms IS NOT NULL ORDER BY created_at_ms
+`,
+    countAlive: `SELECT COUNT(*) AS cnt
+    FROM chat_project
+    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+`,
+    isDeleted: `SELECT 1 AS deleted FROM chat_project WHERE id = #{id} AND deleted_at_ms IS NOT NULL
+`,
+    markDeleted: `UPDATE chat_project
+    SET deleted_at_ms = #{deletedAtMs}
+    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
 `,
     updateName: `UPDATE chat_project SET name = #{name}, updated_at_ms = #{updatedAtMs} WHERE id = #{id}
 `,
@@ -21,6 +33,7 @@ export const ChatProjectSql = {
 `,
     listAgentConfigs: `SELECT id, agent_config_json
     FROM chat_project
+    WHERE deleted_at_ms IS NULL
 `,
 } as const;
 
@@ -33,6 +46,10 @@ export const ChatProjectSqlFragments = {
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const ChatProjectSqlParams = {
     list: [],
+    listDeleted: [],
+    countAlive: ["id"],
+    isDeleted: ["id"],
+    markDeleted: ["deletedAtMs", "id"],
     updateName: ["name", "updatedAtMs", "id"],
     getAgentConfig: ["id"],
     updateAgentConfig: ["configJson", "updatedAtMs", "id"],

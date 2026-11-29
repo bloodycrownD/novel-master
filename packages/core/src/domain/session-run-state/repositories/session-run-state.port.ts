@@ -29,4 +29,7 @@ export interface SessionRunStateRepository {
 
     /** 删除该项目的全部行（项目删除级联），返回是否删到。 */
     deleteByProject(projectId: string): Promise<boolean>;
+
+    /** 该项目下处于 starting / running 的行数。 */
+    countActiveByProject(projectId: string): Promise<number>;
 }

@@ -29,7 +29,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SqliteVfsRevisionRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
 import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
@@ -92,7 +92,7 @@ describe("N-P1-01: 项目删除必须回收 project / project:meta 两个 scope 
             "前置条件：复制体 project scope 下应有 entry 行",
         );
 
-        unwrap(await ctx.projects.delete(copy.id));
+        await deleteAndPurge(copy.id);
 
         assert.equal(
             await entryRowCount(copyScope),
@@ -132,7 +132,7 @@ describe("N-P1-01: 项目删除必须回收 project / project:meta 两个 scope 
         assert.ok(hash != null);
         const blobBefore = await blobRefCount(hash);
 
-        unwrap(await ctx.projects.delete(copy.id));
+        await deleteAndPurge(copy.id);
 
         assert.equal(
             await revisionRowCount(entryId, version),
@@ -178,7 +178,7 @@ describe("N-P1-01: 项目删除必须回收 project / project:meta 两个 scope 
             "前置条件：meta scope 的 live-head revision 行存在",
         );
 
-        unwrap(await ctx.projects.delete(copy.id));
+        await deleteAndPurge(copy.id);
 
         assert.equal(
             await revisionRowCount(entryId, version),
@@ -217,7 +217,7 @@ describe("N-P1-01: 项目删除必须回收 project / project:meta 两个 scope 
         // ① delete 不抛错：若 `session:{pid}:{sid}` 那行被误改成 sweep，
         // 会话 scope 的 live ref 会被二次 −1，撞 vfs_revision 的
         // CHECK (ref_count >= 0) 抛 SQLITE_CONSTRAINT_CHECK ⇒ 整个事务回滚。
-        unwrap(await ctx.projects.delete(project.id));
+        await deleteAndPurge(project.id);
 
         // ② 会话 scope 的 revision 必须被**彻底回收**。
         // 注意：spec 里写的「删除前后 revisionRefCounts 深比对完全相等」在项目

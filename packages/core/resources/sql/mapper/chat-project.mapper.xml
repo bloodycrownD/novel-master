@@ -13,9 +13,30 @@
 
   <sql id="selectColumns">id, name, created_at_ms, updated_at_ms</sql>
 
+  <!-- list / listAgentConfigs 只出未删行（deleted_at_ms IS NULL = 在用）。 -->
   <select id="list">
-    SELECT <include ref="selectColumns"/> FROM chat_project ORDER BY created_at_ms
+    SELECT <include ref="selectColumns"/> FROM chat_project WHERE deleted_at_ms IS NULL ORDER BY created_at_ms
   </select>
+
+  <select id="listDeleted">
+    SELECT <include ref="selectColumns"/> FROM chat_project WHERE deleted_at_ms IS NOT NULL ORDER BY created_at_ms
+  </select>
+
+  <select id="countAlive">
+    SELECT COUNT(*) AS cnt
+    FROM chat_project
+    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+  </select>
+
+  <select id="isDeleted">
+    SELECT 1 AS deleted FROM chat_project WHERE id = #{id} AND deleted_at_ms IS NOT NULL
+  </select>
+
+  <update id="markDeleted">
+    UPDATE chat_project
+    SET deleted_at_ms = #{deletedAtMs}
+    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+  </update>
 
   <update id="updateName">
     UPDATE chat_project SET name = #{name}, updated_at_ms = #{updatedAtMs} WHERE id = #{id}
@@ -42,5 +63,6 @@
   <select id="listAgentConfigs">
     SELECT id, agent_config_json
     FROM chat_project
+    WHERE deleted_at_ms IS NULL
   </select>
 </mapper>

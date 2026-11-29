@@ -72,6 +72,13 @@ export class DefaultSessionService implements SessionService {
         return Result.ok(await this.deps.sessions.listByProject(projectId));
     }
 
+    async listByParentSession(parentSessionId: string): Promise<Result<ChatSession[], AppError>> {
+        if (await this.deps.sessions.findById(parentSessionId) == null) {
+            return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${parentSessionId}`, kind: "session", id: parentSessionId }));
+        }
+        return Result.ok(await this.deps.sessions.listByParentSession(parentSessionId));
+    }
+
     async get(id: string): Promise<Result<ChatSession, AppError>> {
         const session = await this.deps.sessions.findById(id);
         if (session == null) {

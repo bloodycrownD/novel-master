@@ -37,6 +37,7 @@ zh-CN:
     project_agent_definition_required: mode 为 custom 时 definition 必填
     session_create_agent_missing: 新建会话失败：workspace 未配置 Agent，且 registry 为空
     not_found: 会话数据不存在：{kind} {id}
+    project_busy: 删除失败，会话正在生成中
   # —— cloud_sync：方向入子段（agent_active / push_mutex_timeout），NEED_PULL_FIRST 两个原因分立 ——
   cloud_sync:
     already_up_to_date: 本地已是最新，无需拉取
@@ -75,6 +76,8 @@ zh-CN:
     secret_row_version_not_number: sksp_secrets 第 {row_index} 行 version 不是数字（ref={ref}）
     # —— db_sync：库已换代但收尾失败（DB_SYNC_REPLACE_INCOMPLETE，不回滚、须重建 runtime）——
     replace_incomplete: 数据库已导入，但本机服务商配置恢复失败：{reason}{recovery_hint}
+    # —— DB_BACKUP_IMPORT_FAILED：关连接之后的导入失败（库已回滚，runtime 连接已作废，须重建）——
+    import_failed: 数据库导入失败，已恢复到导入前的状态：{detail}
   # —— infra：启动基线与 IPC 取消边界（INFRA_BASELINE_TOO_OLD，bootstrap 域不在词表，按 code 归 infra；IPC_ABORTED / IPC_INVALID_ABORT_TARGET 是 123 段控制流码，按域归 infra）——
   infra:
     baseline_too_old: 检测到当前数据库低于本版本最低支持版本（{minimum_version}）。请先升级到{minimum_version}，再升级到本版本。
@@ -256,6 +259,7 @@ en-US:
     single_file_export_target_invalid: "Export target is not a single file: {logical_path}"
   chat:
     not_found: "{kind} not found: {id}"
+    project_busy: "Delete failed: a session is still generating"
   infra:
     decode_invalid_schema: "Config data does not match its schema: {detail}"
     encode_not_supported: "Encoding is not supported for this format: {detail}"
@@ -319,3 +323,5 @@ en-US:
     secret_row_version_not_number: sksp_secrets row {row_index} has a non-numeric version (ref={ref})
     # -- db_sync: database replaced but tail-end restore failed (DB_SYNC_REPLACE_INCOMPLETE; no rollback, runtime rebuild required) --
     replace_incomplete: "Database imported, but restoring local provider config failed: {reason}{recovery_hint}"
+    # -- DB_BACKUP_IMPORT_FAILED: import failed after closing the live connection (database rolled back; runtime connection invalidated, rebuild required) --
+    import_failed: "Database import failed and was restored to the pre-import state: {detail}"

@@ -13,7 +13,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SkillsServiceFactory  } from "@novel-master/core/skills";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
 
@@ -113,7 +113,7 @@ describe("项目复制携带技能与负清单（T-SK6 / D1）", () => {
         unwrap(await skills.writeSkillFile({ domain: "project", name: "doomed-skill", content: entry("doomed-skill", "随项目删除"), projectId: project.id }));
         unwrap(await skills.setDisabled(project.id, "doomed-skill", true));
 
-        unwrap(await ctx.projects.delete(project.id));
+        await deleteAndPurge(project.id);
 
         const rows = await ctx.conn.query<{ scope_key: string }>(
             "SELECT scope_key FROM skill_disabled_rule WHERE scope_key = ?",
