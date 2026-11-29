@@ -14,6 +14,11 @@ jest.mock('@/ui/theme/ThemeContext', () => {
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};
 });
 
+jest.mock('react-native-safe-area-context', () => ({
+    SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
+    useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+}));
+
 // 仓库的 reanimated 桩不回调 withTiming 的完成函数；这里让它同步完成，才能验「退场播完才卸载」。
 jest.mock('react-native-reanimated', () => {
     const actual = jest.requireActual('react-native-reanimated') as typeof import('react-native-reanimated');

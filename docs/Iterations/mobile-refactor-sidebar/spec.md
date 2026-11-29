@@ -57,7 +57,7 @@ date: 2026-11-29
 改法：
 
 1. **token 结构只增不改名**。`ThemeTokens` 从 19 键增到 26 键：`onPrimary`、`primaryContainer`、`onPrimaryContainer`、`surfaceVariant`、`onSurfaceVariant`、`outline`、`outlineVariant`。
-2. **token 值由种子色生成，默认种子色是绿色**（`#2E9E5B`，待真机看效果后可调）；用户自定义后换成用户的颜色。全新安装的界面因此从蓝色变成绿色，背景和表面带一点绿色调。
+2. **token 值由种子色生成，默认种子色是蓝色**（`#007AFF`，待真机看效果后可调）；用户自定义后换成用户的颜色。全新安装的界面因此从蓝色变成蓝色，背景和表面带一点蓝色调。
 3. **种子色 → token 的映射表**（`SchemeTonalSpot(hct, isDark, 0)` 的角色）：
 
 | token 键 | 来源 |
@@ -80,14 +80,14 @@ date: 2026-11-29
 | `tabBarInactive` | `onSurfaceVariant` |
 | `success` / `warning` / `warningMuted` / `danger` | 固定字面量，不随种子色变 |
 
-未被映射的角色（`secondary`、`tertiary`、`error` 系、`inverse*`、`scrim`、`shadow`）不进 `ThemeTokens`，但给 paper 主题用。paper 的 `surfaceDisabled`、`onSurfaceDisabled`、`backdrop` 三个键在算法里没有对应角色（paper 自己也是按固定公式算的），直接继承对应模式基底（`MD3LightTheme` / `MD3DarkTheme`）的同名默认值。种子色存 `#RRGGBB` 字符串；读出非法值时回退默认绿色。
+未被映射的角色（`secondary`、`tertiary`、`error` 系、`inverse*`、`scrim`、`shadow`）不进 `ThemeTokens`，但给 paper 主题用。paper 的 `surfaceDisabled`、`onSurfaceDisabled`、`backdrop` 三个键在算法里没有对应角色（paper 自己也是按固定公式算的），直接继承对应模式基底（`MD3LightTheme` / `MD3DarkTheme`）的同名默认值。种子色存 `#RRGGBB` 字符串；读出非法值时回退默认蓝色。
 4. **Material 组件接通**：纯函数 `buildPaperTheme(tokens, mode)`。浅色以 `MD3LightTheme`、深色以 `MD3DarkTheme` 为基底（传入完整 theme 后 paper 不再自动跟随系统明暗，深色必须自己从深色基底构造）；`colors` 整对象给全（`MD3Colors` 共 32 个标量键，缺一个就是 `undefined`）：nm 有对应 token 的取 token，没有的（`secondary`、`secondaryContainer`、`tertiary`、`tertiaryContainer`、`error`、`errorContainer`、`onSecondary`、`onSecondaryContainer`、`onTertiary`、`onTertiaryContainer`、`onError`、`onErrorContainer`、`onBackground`、`inverseSurface`、`inverseOnSurface`、`inversePrimary`、`shadow`、`scrim`）取算法同名角色，`surfaceDisabled`、`onSurfaceDisabled`、`backdrop` 继承基底；`elevation` 六档按 paper 的 `getDynamicThemeElevations` 公式自己实现（paper 没有导出它）；`fonts`、`roundness`、`animation` 继承基底。`App.tsx` 的 Provider 顺序改为 `NovelMasterProvider > ThemeProvider > PaperThemeBridge > PaperProvider(theme) > …`，桥组件在 `ThemeProvider` 内构造并 `useMemo`。
 5. **导航主题同源**：`useTheme()` 额外暴露 `seedColor`；`RootNavigator` 用它构造浅、深两套 paper theme，再调两次 paper 的 `adaptNavigationTheme`（一次 `{reactNavigationLight, materialLight}`，一次 `{reactNavigationDark, materialDark}`）。
-6. **偏好**：`app-ui-keys.ts` 加 `themeFollowSystem`（默认 `'false'`）和 `themeSeedColor`（无默认，缺失即默认绿色）。旧键 `theme` 语义不变，继续存手选的明暗。
+6. **偏好**：`app-ui-keys.ts` 加 `themeFollowSystem`（默认 `'false'`）和 `themeSeedColor`（无默认，缺失即默认蓝色）。旧键 `theme` 语义不变，继续存手选的明暗。
 7. **明暗仲裁只有一处**：`shell/providers/ThemeProvider.tsx`。它通过 `lib/storage/appearance-pref.repository.ts` 读写偏好，计算：`followSystem ? 系统明暗 : 手选明暗`。对外暴露下面第 7 条末尾列的五个方法。context 的值面固定为：`mode`、`tokens`、`loaded`、`seedColor`、`followSystem`，以及方法 `previewSeedColor`（只改内存，供取色页拖动预览）、`persistSeedColor`（写入并落盘）、`clearSeedColor`、`setFollowSystem`、`toggleMode`。
 8. **顶栏明暗按钮在跟随系统打开时的行为**：按下 = 关闭跟随系统，并把手选明暗写成当前界面明暗的反面。这个分支收在 `ThemeProvider.toggleMode` 里，`AppHeader` 不用改。PRD 的「关闭时用顶栏按钮手选的明或暗」由此闭环。
 9. **聊天配置页**：加一行 `ProfileMenuItem`「主题色」（右侧显示当前色值）跳到取色页，加一个 `ProfileSwitchItem`「跟随系统明暗」，两者都调第 7 条的 context 方法，不直接读写偏好。
-10. **取色页**：新 stack 页面，用 `reanimated-color-picker`（纯 JS，peer 依赖已满足）。它的 `onChange`/`onComplete` 只接受 worklet，更新 React 状态要走 JS 回调：`onChangeJS` 节流（约 80 ms）调 `previewSeedColor` 预览；**`onCompleteJS`（每次手势结束）立即调 `persistSeedColor` 持久化**，不留「离开页面才存」的窗口；「恢复默认」清键并回到默认绿色。
+10. **取色页**：新 stack 页面，用 `reanimated-color-picker`（纯 JS，peer 依赖已满足）。它的 `onChange`/`onComplete` 只接受 worklet，更新 React 状态要走 JS 回调：`onChangeJS` 节流（约 80 ms）调 `previewSeedColor` 预览；**`onCompleteJS`（每次手势结束）立即调 `persistSeedColor` 持久化**，不留「离开页面才存」的窗口；「恢复默认」清键并回到默认蓝色。
 
 ### 三、mobile：侧边栏
 
@@ -280,7 +280,7 @@ apps/desktop/src/main/services/db-backup.service.ts       checkpoint 实现、�
 - Step 17 — phase-delete-flow — blocking: yes — qa: auto：建 `manager/project-lifecycle.manager.ts`：经 repository 调 core `delete(ids)` 做标记 → 成功则清内存缓存（全部会话含子会话）→ 删图标文件 → 触发后台清理；`PROJECT_BUSY` 时提示「删除失败，会话正在生成中」且界面状态不变。`useChatTabScope` 的删除回调改走 manager。单测：忙碌时界面状态不被移除且有提示；标记完成前重复触发被忽略；成功时标记完成后才清缓存；删除当前项目后当前项目落到列表第一个。
 - Step 18 — phase-cleanup-recovery — blocking: yes — qa: auto：建 `manager/startup-cleanup.manager.ts`（调 repository 触发 `purgeDeleted`、列图标目录对照项目列表删孤儿），`novel-master-context.tsx` 的 bootstrap 里 runtime 就绪后只留一行调用（不等待，异常只记录）。单测针对 manager（仓库现有套件都 mock 了 `novel-master-context`，没有走真实 bootstrap 的夹具，不去新建）：触发一次后台清理；孤儿图标被删、在用项目的图标保留。
 - Step 19 — phase-verify — blocking: yes — qa: auto：mobile `npm run typecheck`、`npm run lint`（warning 数不增加）、`node tools/nm-style/bin/nm-style.mjs check --changed`；core `npm test`（Metro 未运行时）；mobile 相关 Jest 单文件跑绿；desktop 相关测试跑绿。
-- Step 20 — phase-verify — blocking: no — qa: manual_user：真机验证：默认绿色配色观感；种子色算法在 Hermes 上出包正常；相册选择器与裁剪界面可用；取色页拖动流畅；侧边栏滑动关闭；大项目删除即时消失且杀进程重启后清干净；备份导出再导入数据完整。
+- Step 20 — phase-verify — blocking: no — qa: manual_user：真机验证：默认蓝色配色观感；种子色算法在 Hermes 上出包正常；相册选择器与裁剪界面可用；取色页拖动流畅；侧边栏滑动关闭；大项目删除即时消失且杀进程重启后清干净；备份导出再导入数据完整。
 - Step 21 — phase-skill-doc — blocking: no — qa: auto：更新 `.agents/skills/nm-rn-style/SKILL.md` §6（目录树加 repository/manager，放置规则改为上面的六条，补数据规则），去掉草稿标记。
 
 ## 测试策略
@@ -292,7 +292,7 @@ apps/desktop/src/main/services/db-backup.service.ts       checkpoint 实现、�
 
 ### 测试用例
 
-- T-T1 — blocking: yes — 默认种子色（绿色）生成的 token 通过色阶与对比度检查（Step 2）
+- T-T1 — blocking: yes — 默认种子色（蓝色）生成的 token 通过色阶与对比度检查（Step 2）
 - T-T2 — blocking: yes — 种子色接近白色时主色仍为色阶 40/80，`onPrimary` 对比度 ≥ 4.5（Step 2）
 - T-T3 — blocking: yes — 提示色四键不随种子色变化（Step 2）
 - T-T4 — blocking: yes — paper theme 的 32 个颜色键与 elevation 六档全部来自 token/角色，无默认紫色残留；导航主题与 paper 主题一致（Step 2、4）
@@ -313,7 +313,7 @@ apps/desktop/src/main/services/db-backup.service.ts       checkpoint 实现、�
 
 - 表结构：只加一个可空列，老库启动时由 bootstrap 的列对齐补上；`SCHEMA_BOOT_VERSION` 升到 21。回滚到旧版本后，已标记未清理的项目会重新出现在列表里（旧版本不认识该列），数据不会丢。
 - `ProjectService.delete` 签名从 `delete(id)` 改为 `delete(ids)`：三端调用点同批修改，core 内没有其他调用方。
-- token 只增键不改名，81 个消费方零改动；默认配色由蓝色变为绿色，所有页面的默认观感随之变化。
+- token 只增键不改名，81 个消费方零改动；默认配色由蓝色变为蓝色，所有页面的默认观感随之变化。
 - 偏好新增两个键，旧 `theme` 键语义不变；旧版本读到新键会忽略。
 - 新增三个 npm 依赖与一个 maven 仓库；`@gorhom/bottom-sheet` 维持现状。
 - **WAL 是全局数据库配置，影响桌面端和所有功能**：开启后数据库目录会多出 `-wal`、`-shm` 两个文件。旧版本 nm 读 WAL 模式的库没有问题，旧版本导出备份前也会做 checkpoint（但它不检查是否完成）；真正的缺口在旧版本的导入——它不删残留的 `-wal`/`-shm`，回退副本也是在关连接前拷的。所以 WAL 与导入修法必须同一个提交，发版后不要再用旧版本导入备份。

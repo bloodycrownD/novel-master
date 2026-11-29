@@ -26,7 +26,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
             primary: '#007aff',
             danger: '#f00',
         },
-        seedColor: '#2E9E5B',
+        seedColor: '#007AFF',
         followSystem: false,
         setFollowSystem: (...args: unknown[]) => mockSetFollowSystem(...args),
         previewSeedColor: jest.fn(),
@@ -639,7 +639,7 @@ describe('ChatConfigScreen 主题色与跟随系统明暗', () => {
 
     it('T-T5 入口：「主题色」行显示当前种子色，点击跳到 ThemePicker', async () => {
         const {renderer} = await renderScreen();
-        expect(json(renderer)).toContain(`${THEME_SEED_LABEL}:#2E9E5B`);
+        expect(json(renderer)).toContain(`${THEME_SEED_LABEL}:#007AFF`);
 
         act(() => {
             findMenu(renderer.root, THEME_SEED_LABEL).props.onPress();

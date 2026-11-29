@@ -84,8 +84,9 @@ export function Drawer({open, onClose, side = 'left', panelStyle, testID, childr
         return null;
     }
 
+    // 不开 statusBarTranslucent：弹层窗口从状态栏下方开始，面板内容才不会压进状态栏（Modal 内量不到状态栏高度）。
     return (
-        <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose} testID={testID}>
+        <Modal visible transparent animationType="none" onRequestClose={onClose} testID={testID}>
             <GestureHandlerRootView style={[styles.root, dir === 1 && styles.end]}>
                 <Animated.View style={[styles.scrim, scrimMotion]}>
                     <Pressable style={styles.fill} onPress={onClose} accessibilityRole="button" accessibilityLabel={coreT({key: 'ui.common.close'})} />

@@ -11,7 +11,7 @@ import {Tokens} from '@/ui/theme/tokens';
 /** paper 默认主题的主色（palette.primary40）。 */
 const PAPER_DEFAULT_PRIMARY = '#6750a4';
 const PAPER_DARK_ELEVATIONS = ['rgb(37, 35, 42)', 'rgb(44, 40, 49)', 'rgb(49, 44, 56)', 'rgb(51, 46, 58)', 'rgb(52, 49, 63)'];
-const SEEDS = ['#2E9E5B', '#FDFBFF', '#FF0000', '#000000', '#00BFFF', '#FFD700', '#123456'];
+const SEEDS = ['#007AFF', '#FDFBFF', '#FF0000', '#000000', '#00BFFF', '#FFD700', '#123456'];
 
 function tone(hex: string): number {
     return Hct.fromInt(argbFromHex(hex)).tone;
@@ -32,16 +32,16 @@ describe('T-T1/T-T2 种子色 → token 色阶与对比度', () => {
         expect(contrast(dark.onPrimary, dark.primary)).toBeGreaterThanOrEqual(4.5);
     });
 
-    it('默认种子色是绿色，默认 token 即绿色配色且不是旧蓝色', () => {
-        expect(Scheme.DEFAULT_SEED_COLOR).toBe('#2E9E5B');
+    it('默认种子色是蓝色，默认 token 即由蓝色种子生成的配色', () => {
+        expect(Scheme.DEFAULT_SEED_COLOR).toBe('#007AFF');
         const tokens = Tokens.forMode('light');
-        expect(tokens.primary).toBe(Scheme.tokensFor('#2E9E5B', 'light').primary);
+        expect(tokens.primary).toBe(Scheme.tokensFor('#007AFF', 'light').primary);
         expect(tokens.primary).not.toBe('#007AFF');
         expect(tokens.primary.toLowerCase()).not.toBe(PAPER_DEFAULT_PRIMARY);
     });
 
     it('映射表：header/tabBar/bgSecondary 取 surface，文字取 onSurface/onSurfaceVariant/outline', () => {
-        const s = Scheme.material('#2E9E5B').light;
+        const s = Scheme.material('#007AFF').light;
         const t = Scheme.tokens(s);
         expect(t.headerBackground).toBe(t.surface);
         expect(t.tabBarBackground).toBe(t.surface);
@@ -58,7 +58,7 @@ describe('T-T1/T-T2 种子色 → token 色阶与对比度', () => {
     });
 
     it('surfaceElevated 是 surface 混入 8% primary（RGB 空间）', () => {
-        const s = Scheme.material('#2E9E5B').light;
+        const s = Scheme.material('#007AFF').light;
         const t = Scheme.tokens(s);
         const expected = [redFromArgb, greenFromArgb, blueFromArgb].map(channel => Math.round(channel(s.surface) * 0.92 + channel(s.primary) * 0.08));
         const actual = [1, 3, 5].map(start => parseInt(t.surfaceElevated.slice(start, start + 2), 16));
@@ -68,7 +68,7 @@ describe('T-T1/T-T2 种子色 → token 色阶与对比度', () => {
 
 describe('T-T3 提示色四键不随种子色变', () => {
     it.each(['light', 'dark'] as const)('%s 模式下任意种子色的提示色相同', mode => {
-        const base = Scheme.tokensFor('#2E9E5B', mode);
+        const base = Scheme.tokensFor('#007AFF', mode);
         for (const seed of SEEDS) {
             const t = Scheme.tokensFor(seed, mode);
             expect({success: t.success, warning: t.warning, warningMuted: t.warningMuted, danger: t.danger}).toEqual({success: base.success, warning: base.warning, warningMuted: base.warningMuted, danger: base.danger});
@@ -77,9 +77,9 @@ describe('T-T3 提示色四键不随种子色变', () => {
 });
 
 describe('非法种子色回退默认', () => {
-    it.each(['', 'zzz', '#FFF', '#GGGGGG', '#12345', 'red'])('非法值 %j 的 token 等于默认绿色配色', seed => {
+    it.each(['', 'zzz', '#FFF', '#GGGGGG', '#12345', 'red'])('非法值 %j 的 token 等于默认配色', seed => {
         expect(Scheme.normalizeSeedColor(seed)).toBeUndefined();
-        expect(Scheme.tokensFor(seed, 'light')).toEqual(Scheme.tokensFor('#2E9E5B', 'light'));
+        expect(Scheme.tokensFor(seed, 'light')).toEqual(Scheme.tokensFor('#007AFF', 'light'));
     });
 
     it('normalizeSeedColor 接受 #RRGGBB 并转大写；非法值不进 context', () => {
@@ -97,7 +97,7 @@ type MD3ColorKeys = typeof MD3LightTheme.colors;
     });
 
     it.each(['light', 'dark'] as const)('%s：32 个颜色键与 elevation 六档非空，无 paper 默认紫色', mode => {
-        const s = Scheme.material('#2E9E5B')[mode];
+        const s = Scheme.material('#007AFF')[mode];
         const theme = PaperTheme.build(Scheme.tokens(s), s);
         for (const key of SCALAR_KEYS) {
             expect(theme.colors[key]).toBeTruthy();
@@ -137,7 +137,7 @@ type MD3ColorKeys = typeof MD3LightTheme.colors;
     });
 
     it('elevation level2 = surface 混 8% primary', () => {
-        const s = Scheme.material('#2E9E5B').light;
+        const s = Scheme.material('#007AFF').light;
         const theme = PaperTheme.build(Scheme.tokens(s), s);
         const expected = [redFromArgb, greenFromArgb, blueFromArgb].map(channel => Math.round(channel(s.surface) * 0.92 + channel(s.primary) * 0.08));
         expect(theme.colors.elevation.level2).toBe(`rgb(${expected.join(', ')})`);
@@ -159,7 +159,7 @@ type MD3ColorKeys = typeof MD3LightTheme.colors;
         const first = Scheme.material('#FF0000');
         expect(Scheme.material('#ff0000')).toBe(first);
         expect(Scheme.material('#00FF00')).not.toBe(first);
-        expect(Scheme.material('not-a-color')).toBe(Scheme.material('#2E9E5B'));
+        expect(Scheme.material('not-a-color')).toBe(Scheme.material('#007AFF'));
         expect(Scheme.tokensFor('#FF0000', 'dark')).toEqual(Scheme.tokens(first.dark));
         expect(PaperTheme.buildNavigation(first)).toBe(PaperTheme.buildNavigation(Scheme.material('#FF0000')));
         expect(PaperTheme.buildNavigation(first).LightTheme.colors.primary).toBe(Scheme.tokens(first.light).primary);
@@ -167,7 +167,7 @@ type MD3ColorKeys = typeof MD3LightTheme.colors;
     });
 
     it('不同种子色给出不同的导航主题', () => {
-        const green = PaperTheme.buildNavigation(Scheme.material('#2E9E5B'));
+        const green = PaperTheme.buildNavigation(Scheme.material('#007AFF'));
         const red = PaperTheme.buildNavigation(Scheme.material('#FF0000'));
         expect(green.LightTheme.colors.primary).not.toBe(red.LightTheme.colors.primary);
         expect(green.DarkTheme.colors.primary).not.toBe(red.DarkTheme.colors.primary);
