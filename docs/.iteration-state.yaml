@@ -897,3 +897,18 @@ spec_check_sidebar:
   user_pending:
     - "两项 spec 主动延伸待确认：图标孤儿扫尾、CLI 也触发 purgeDeleted（不同意即删）"
     - "默认配色由蓝改绿（用户此前已同意）"
+dev_sidebar:
+  skill: code-dev-loop
+  repo_path: D:\worktree\refactor-mobile
+  branch: refactor/mobile
+  spec_path: docs/Iterations/mobile-refactor-sidebar/spec.md
+  commits: [3416d6bd9 文档与 skill, cad397614 core, 710c492f9 desktop+cli, a6645e2a5 mobile]
+  status: implemented-verified（2026-11-29；未 push）
+  verified: >-
+    core/desktop/mobile tsc --noEmit 0 错误；core 全量测试通过；mobile Jest 290 套件 2598 例全过（先 build:webview）；
+    desktop 构建 + 800 例全过；nm-style check --changed PASS；mobile eslint 51 errors / 485 warnings（基线 53/484）。
+  not_done:
+    - "spec Step 20 真机验证（滑动关闭、Modal 内层级、jitpack 可达、裁剪界面、取色器手势）"
+    - "spec Step 8b 标记耗时基准、Step 11b 双连接并发（手动项）"
+    - "cli 在分支 HEAD 上即编译不过（引用 core 已不导出的 bootstrapNovelMaster 等），cli 全量测试与新增 e2e 未跑通；非本次引入"
+    - "dup-signatures 新增 3 组判定不合并（跨端镜像函数、仅形态撞车）"
