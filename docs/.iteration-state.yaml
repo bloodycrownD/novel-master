@@ -932,3 +932,22 @@ spec_check_chat_sessions:
     - "用户 2026-12-01 决定：侧边栏四组件 + use-project-drawer 归 features/chat；去掉 index.ts 公开面（skill 不改）；文件浏览器逻辑下沉 lib、界面提纯进 ui/（本轮做）"
     - "round4 复核：弱 Go，4 P1（Step 13 宿主含已删面板→新 WorkspacePanel 承接、TemplatePull/Push 提纯、牵连测试补 4 个、key 重挂语义由带 key 内层组件承接）+ 7 P2 均已改进 spec"
   status: execute-ready（待走 code-dev-loop）
+
+dev_chat_sessions:
+  skill: code-dev-loop（动态工作流，子代理 bigmodel-api/GLM-5.3-Flash）
+  repo_path: D:\worktree\refactor-mobile
+  branch: refactor/mobile
+  spec_path: docs/Iterations/mobile-refactor-chat-sessions/spec.md
+  dag_version: 1
+  commits: [c313051e1 core + desktop + cli, dd8f4d373 mobile + dup 基线]
+  status: implemented-verified（2026-12-01；未 push；未打 tag，等真机验收）
+  verified: >-
+    主代理真实命令复核：core / mobile / desktop tsc --noEmit 0 错误；core 全量测试四组 985+901+858+1017 全过；
+    mobile Jest 302 套件 2724 例全过（先 build:webview）；desktop 800/800（工作流内三次复跑）；
+    nm-style check --changed PASS（dup 基线补保留理由后无新增）；mobile eslint 49 errors / 477 warnings（基线 51/485）。
+  not_done:
+    - "spec Step 15 真机验收、Step 16 真机库副本耗时复测（手动项）"
+    - "Step 0 未能单独成一个提交：工作流不提交，路径迁移与后续改动落在同一批文件里，最终按 core / mobile 两段提交"
+    - "cli 全量测试未跑（分支 HEAD 本就编译不过）"
+    - "useVfsFileManager.ts 有 4 条 exhaustive-deps error（随 VfsFileManager 搬过来的既有项，错误总数未升）"
+    - "过渡债务：features/chat 与 ui/vfs-file-manager 仍 import 老目录 components/（BottomSheetMenu、SegmentedControl、DirectoryRuleSheet、NativeChatComposer 等）"
