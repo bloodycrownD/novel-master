@@ -21,7 +21,7 @@ export interface MaterialScheme {
 
 /** 主色明度的收拢范围：浅色模式太深看不出颜色、太浅压不住字；深色模式要在深底上发得出来。 */
 const LIGHT_PRIMARY_TONE_RANGE = {min: 25, max: 80};
-const DARK_PRIMARY_TONE_RANGE = {min: 65, max: 90};
+const DARK_PRIMARY_TONE_RANGE = {min: 50, max: 90};
 /** 主色上的文字色：白字对比度够就用白字，不够用同色相的深字。 */
 const DARK_TEXT_TONE = 10;
 /** 白字压在主色上的最低对比度；达不到就改用深字。默认蓝 #007AFF 配白字正好在这条线上。 */
@@ -39,10 +39,13 @@ function relativeLuminance(argb: number): number {
     return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
 }
 
-/** 中性底色与文字：与主题色无关，只随明暗模式变。 */
+/**
+ * 中性底色、文字、边框：与主题色无关，只随明暗模式变。取值沿用主分支的 iOS 系统灰，
+ * 默认蓝种子色下应当和主分支一个样。
+ */
 const NEUTRAL = {
-    light: {background: '#FFFFFF', surface: '#FFFFFF', surfaceElevated: '#F4F4F4', surfaceVariant: '#F0F0F0', text: '#1A1A1A', textSecondary: '#5C5C5C', outline: '#8C8C8C', outlineVariant: '#E2E2E2'},
-    dark: {background: '#121212', surface: '#121212', surfaceElevated: '#1F1F1F', surfaceVariant: '#282828', text: '#ECECEC', textSecondary: '#B5B5B5', outline: '#8C8C8C', outlineVariant: '#3A3A3A'},
+    light: {background: '#F2F2F7', bgSecondary: '#E5E5EA', surface: '#FFFFFF', surfaceElevated: '#FFFFFF', text: '#000000', textSecondary: '#8E8E93', textTertiary: '#C7C7CC', border: '#C6C6C8', borderLight: '#E5E5EA'},
+    dark: {background: '#000000', bgSecondary: '#1C1C1E', surface: '#1C1C1E', surfaceElevated: '#2C2C2E', text: '#FFFFFF', textSecondary: '#98989D', textTertiary: '#48484A', border: '#38383A', borderLight: '#2C2C2E'},
 } as const;
 
 const MATERIAL_CACHE_LIMIT = 64;
@@ -70,25 +73,25 @@ function tokens(s: DynamicScheme): ThemeTokens {
     const primaryContainer = hexFromArgb(Hct.from(seed.hue, chroma, s.isDark ? 30 : 90).toInt());
     const onPrimaryContainer = hexFromArgb(Hct.from(seed.hue, chroma * 0.2, s.isDark ? 90 : 10).toInt());
     const onSurfaceVariant = neutral.textSecondary;
-    const outline = neutral.outline;
-    const outlineVariant = neutral.outlineVariant;
+    const outline = neutral.border;
+    const outlineVariant = neutral.borderLight;
     // 提示色是固定字面量，不随种子色变。
     const status = s.isDark ? {success: '#30D158', warning: '#FF9F0A', warningMuted: 'rgba(255, 159, 10, 0.18)', danger: '#FF453A'} : {success: '#34C759', warning: '#FF9500', warningMuted: 'rgba(255, 149, 0, 0.12)', danger: '#FF3B30'};
     return {
         background: neutral.background,
-        bgSecondary: surface,
+        bgSecondary: neutral.bgSecondary,
         surface,
         surfaceElevated: neutral.surfaceElevated,
         text: neutral.text,
         textSecondary: onSurfaceVariant,
-        textTertiary: outline,
+        textTertiary: neutral.textTertiary,
         border: outline,
         borderLight: withAlpha(outlineVariant, 0.6),
         primary,
         onPrimary,
         primaryContainer,
         onPrimaryContainer,
-        surfaceVariant: neutral.surfaceVariant,
+        surfaceVariant: neutral.bgSecondary,
         onSurfaceVariant,
         outline,
         outlineVariant,

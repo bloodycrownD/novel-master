@@ -38,7 +38,7 @@ describe('T-T1/T-T2 种子色 → token 色阶与对比度', () => {
         }
         expect(tone(light.primary)).toBeGreaterThanOrEqual(24.5);
         expect(tone(light.primary)).toBeLessThanOrEqual(80.5);
-        expect(tone(dark.primary)).toBeGreaterThanOrEqual(64.5);
+        expect(tone(dark.primary)).toBeGreaterThanOrEqual(49.5);
         expect(contrast(light.onPrimary, light.primary)).toBeGreaterThanOrEqual(4);
         expect(contrast(dark.onPrimary, dark.primary)).toBeGreaterThanOrEqual(4);
     });
@@ -59,26 +59,27 @@ describe('T-T1/T-T2 种子色 → token 色阶与对比度', () => {
         expect(tokens.primary.toLowerCase()).not.toBe(PAPER_DEFAULT_PRIMARY);
     });
 
-    it('映射表：header/tabBar/bgSecondary 取 surface，文字取 onSurface/onSurfaceVariant/outline', () => {
+    it('映射表：header/tabBar 取 surface，bgSecondary 是分组灰，文字取 onSurface/onSurfaceVariant/outline', () => {
         const s = Scheme.material('#007AFF').light;
         const t = Scheme.tokens(s);
         expect(t.headerBackground).toBe(t.surface);
         expect(t.tabBarBackground).toBe(t.surface);
-        expect(t.bgSecondary).toBe(t.surface);
+        // 分组底色比卡片深一档（主分支同款 iOS 灰）。
+        expect(t.bgSecondary).toBe('#E5E5EA');
         expect(t.tabBarActive).toBe(t.primary);
         expect(t.tabBarInactive).toBe(t.onSurfaceVariant);
         expect(t.textSecondary).toBe(t.onSurfaceVariant);
-        expect(t.textTertiary).toBe(t.outline);
+        expect(t.textTertiary).toBe('#C7C7CC');
         expect(t.border).toBe(t.outline);
         expect(t.selection).toMatch(/^#[0-9a-f]{6}54$/i);
         expect(t.selection.slice(1, 7)).toBe(t.primary.slice(1));
         expect(t.borderLight).toMatch(/^#[0-9a-f]{6}99$/i);
-        expect(t.surfaceElevated).not.toBe(t.surface);
+        expect(t.surfaceElevated).toBe('#FFFFFF');
     });
 
     it('背景、文字、边框是中性灰白：浅色模式纯白底，且不随种子色变', () => {
         expect(Scheme.tokensFor('#29FF00', 'light').surface).toBe('#FFFFFF');
-        expect(Scheme.tokensFor('#29FF00', 'light').background).toBe('#FFFFFF');
+        expect(Scheme.tokensFor('#29FF00', 'light').background).toBe('#F2F2F7');
         for (const seed of SEEDS) {
             expect(Scheme.tokensFor(seed, 'light').surfaceElevated).toBe(Scheme.tokensFor('#007AFF', 'light').surfaceElevated);
             expect(Scheme.tokensFor(seed, 'light').textSecondary).toBe(Scheme.tokensFor('#007AFF', 'light').textSecondary);
