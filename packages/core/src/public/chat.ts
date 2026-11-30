@@ -4,7 +4,7 @@ export type {
     ProjectAgentConfigPatch,
     ProjectAgentMode,
 } from "../domain/chat/model/project-agent-config.js";
-export type { ChatSession } from "../domain/chat/model/session.js";
+export type { ChatSession, ChatSessionCopyStatus } from "../domain/chat/model/session.js";
 export type {
     SessionAgentConfig,
     SessionAgentConfigPatch,

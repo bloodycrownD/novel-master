@@ -131,6 +131,10 @@ export class DefaultMessageService implements MessageService {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
+        // 异步复制的占位（含 failed 的半成品）不可写入：生成入口在 core 层被挡住。
+        if (session.copyStatus != null) {
+            return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }));
+        }
         const parsedContent = MessageContentParse.parseValue(content);
         if (!parsedContent.ok) {
             return Result.err(parsedContent.error);
@@ -138,6 +142,7 @@ export class DefaultMessageService implements MessageService {
         const normalizedContent = parsedContent.value;
         const attachments = options?.attachments == null || options.attachments.length === 0 ? undefined : messageAttachmentsSchema.parse(options.attachments);
         const seq = await this.deps.messages.nextSeq(sessionId);
+        const createdAtMs = Date.now();
         // New messages are visible by default
         const message: ChatMessageData = {
             id: Random.uuid(),
@@ -149,7 +154,7 @@ export class DefaultMessageService implements MessageService {
             modelName: options?.modelName ?? null,
             providerId: options?.providerId ?? null,
             raw: options?.raw ?? null,
-            createdAtMs: Date.now(),
+            createdAtMs,
             hidden: false,
             ...(attachments != null ? { attachments } : {}),
             ...(options?.usage != null ? { usage: options.usage } : {}),
@@ -158,19 +163,24 @@ export class DefaultMessageService implements MessageService {
         // chat_message 九列照写不停写（上下文占用 chip 与 session_run_state 依赖
         // 它，那是「会话内容属性」，随会话删），usage_record 另起一行作「账本」
         // （永续，删除链不碰），统计读口改打账本后数字不再随删除归零。
-        // 无 token 真值（prompt/completion 皆空）与无 usage 的消息不写账本——
-        // 与旧统计口径 USAGE_NOT_NULL_SQL 同源，普通消息走原直通插入零额外开销。
+        // 无 token 真值（prompt/completion 皆空）与无 usage 的消息不写账本。
+        // 两条分支都在事务内触碰会话 updated_at_ms（会话活动时间 = 列表相对时间
+        // 与回退规则的依据；只更新消息所属行，子会话的消息不冒泡到父会话）。
         const usageRecord = UsageRecord.buildFromMessage(message);
-        if (usageRecord == null) {
-            await this.deps.messages.insert(message);
-        } else {
-            await this.deps.conn.transaction(async (tx) => {
-                // 事务内必须用 tx 句柄建仓储：根连接在事务持有连接互斥锁期间不可用
-                //（tdbc 驱动 mutex 语义），与 delete() 的多表同事务写法一致。
-                await new SqliteMessageRepository(tx).insert(message);
+        await this.deps.conn.transaction(async (tx) => {
+            // 事务内必须用 tx 句柄建仓储：根连接在事务持有连接互斥锁期间不可用
+            //（tdbc 驱动 mutex 语义），与 delete() 的多表同事务写法一致。
+            const messages = new SqliteMessageRepository(tx);
+            const sessions = new SqliteSessionRepository(tx);
+            if (usageRecord == null) {
+                await messages.insert(message);
+                await sessions.touchUpdatedAt(sessionId, createdAtMs);
+            } else {
+                await messages.insert(message);
                 await new SqliteUsageRecordRepository(tx).insert(usageRecord);
-            });
-        }
+                await sessions.touchUpdatedAt(sessionId, createdAtMs);
+            }
+        });
         // 消息「增」不再失效 API 占用（统计优先口径，2026-09-29 真机复验拍板）：
         // 纯追加由读口的「基线 + anchorSeq 之后追加消息的增量估算」覆盖（metric
         // 同款），失效反而会让 run 起步的压缩评估与 chip 首帧跌回估算档（评估
@@ -250,12 +260,15 @@ export class DefaultMessageService implements MessageService {
         if (source == null) {
             return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
         }
+        // 复制中 / 复制失败的会话不能作为 fork 来源（含半批数据）。
+        if (source.copyStatus != null) {
+            return { kind: "failed", error: new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }) };
+        }
         const upTo = await this.deps.messages.findById(upToMessageId);
         if (upTo == null || upTo.sessionId !== sessionId) {
             return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${upToMessageId}`, kind: "message", id: upToMessageId, sessionId, messageId: upToMessageId }) };
         }
-        // 上界收窄读口：fork 的全部消费都落在「锚点及更早」方向（下方
-        // seedForkCopyParity 吃同一份 toCopy），锚点之后的
+        // 上界收窄读口：fork 的全部消费都落在「锚点及更早」方向，锚点之后的
         // 整条尾巴是纯浪费。旧形态是 listBySession 全量读 + 事务内 filter 丢弃。
         const allRead = await this.deps.messages.listBySessionUpToSeq(sessionId, upTo.seq, hooks);
         if (allRead.kind === "failed") return { kind: "failed", error: allRead.error };
@@ -268,12 +281,14 @@ export class DefaultMessageService implements MessageService {
             // 没有时直接拒绝，不为一个必然回滚的动作开事务。
             return { kind: "failed", error: new AppError("CHAT_INVALID_ARGUMENT", { detail: "No messages to fork up to the given id" }) };
         }
-        const projectSessions = await this.deps.sessions.listByProject(source.projectId);
+        // 标题编号走不过滤语句（含已删、含子会话）：已标记未 purge 的行在下面内存里
+        // 跳过，编号不受它们影响；含子会话则让子会话的 ckpt 标题也参与去重。
+        const projectSessions = await this.deps.sessions.listAllByProject(source.projectId);
         const forkBaseTitle = source.title?.trim() || "会话";
         const forkTitlePattern = new RegExp(`^${forkBaseTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_ckpt_(\\d+)$`);
         let maxForkIndex = 0;
         for (const session of projectSessions) {
-            if (session.title == null || session.title === "") {
+            if (session.deletedAtMs != null || session.title == null || session.title === "") {
                 continue;
             }
             const match = session.title.match(forkTitlePattern);
@@ -296,6 +311,10 @@ export class DefaultMessageService implements MessageService {
                 parentSessionId: null,
                 createdAtMs: now,
                 updatedAtMs: now,
+                deletedAtMs: null,
+                copyStatus: null,
+                copySourceSessionId: null,
+                copySourceSeq: null,
             };
             await r.sessions.insert(forked);
             // 刻意不复制 session_kkv（SPEC：fork/copy 不复制 kkv）
@@ -306,7 +325,7 @@ export class DefaultMessageService implements MessageService {
             if (sourceAgentConfigJson != null) {
                 await r.sessions.setSessionAgentConfig(forked.id, sourceAgentConfigJson, now);
             }
-            // 顺序钉死：VFS → MSG(ids) → helper(REV + RULE + CK)
+            // 顺序钉死：VFS → prepareTarget(REV + RULE) → seedMessages(MSG ids + CK)
             // entry_id 化后会话独立 scope：session:{pid}:{sid}，逻辑前缀为 "/"
             // 事务边界（平台协议例外）：VFS 复制与批量写入的中断/失败都必须抛错，
             // 才能让驱动整体回滚——直接 return Outcome 会 commit 半写 fork。
@@ -315,25 +334,15 @@ export class DefaultMessageService implements MessageService {
             if (vfsCopied.kind === "failed") throw vfsCopied.error;
             if (vfsCopied.kind !== "completed") throw AbortError.create();
 
-            const newMessages: { id: string }[] = [];
-            let seq = 1;
-            // 逐条 INSERT 改成先构造数组再一次 batchInsert，把 M 次 round-trip 收敛成 1 次。
-            const forkedMessages: ChatMessageData[] = [];
-            for (const msg of toCopy) {
-                const id = Random.uuid();
-                // Preserve hidden state when forking
-                forkedMessages.push({ ...msg, id, sessionId: forked.id, seq });
-                newMessages.push({ id });
-                seq++;
-            }
-            const inserted = await r.messages.batchInsert(forkedMessages, hooks);
-            // 事务边界（平台协议例外）：中断/失败都必须抛错才能让驱动整体回滚，
-            // 不能把 Outcome 直接 return——那样外层事务会 commit 半批 fork。
-            if (inserted.kind === "failed") throw inserted.error;
-            if (inserted.kind !== "completed") throw AbortError.create();
             // seed 失败靠抛错回滚（总纲 §五例外 2）：事务回调内 return r 不回滚会留下半写 fork，
             // 解包字收口在 unwrapOrRollback（门⑦），异常穿出 transaction 由调用链端点 catch 收口。
-            await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.seed(tx, { projectId: source.projectId, sourceSessionId: source.id, targetSessionId: forked.id, newMessages }));
+            await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.prepareTarget(tx, { projectId: source.projectId, sourceSessionId: source.id, targetSessionId: forked.id }));
+
+            let seq = 1;
+            // 逐条 INSERT 改成先构造数组再一次 batchInsert，把 M 次 round-trip 收敛成 1 次。
+            // Preserve hidden state when forking。
+            const forkedMessages: ChatMessageData[] = toCopy.map((msg) => ({ ...msg, id: Random.uuid(), sessionId: forked.id, seq: seq++ }));
+            await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.seedMessages(tx, { projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages, hooks }));
             return forked;
         });
         return { kind: "completed", value: await forkTransaction };

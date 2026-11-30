@@ -86,7 +86,9 @@ describe("SessionKkvService", () => {
             "full:/a.md",
             '{"body":"kept-until-delete","mtimeMs":1}',
         );
-        unwrap(await ctx.sessions.delete(session.id));
+        // delete 标记软删，session_kkv 的级联整表清发生在 purge 链
+        unwrap(await ctx.sessions.delete([session.id]));
+        unwrap(await ctx.sessions.purgeDeleted());
         assert.equal(
             unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")),
             null,

@@ -33,6 +33,10 @@ export namespace Sessions {
         parentSessionId: string | null;
         createdAtMs: number;
         updatedAtMs: number;
+        deletedAtMs: number | null;
+        copyStatus: "copying" | "failed" | null;
+        copySourceSessionId: string | null;
+        copySourceSeq: number | null;
     }): SessionDto {
         return {
             id: session.id,
@@ -41,6 +45,10 @@ export namespace Sessions {
             parentSessionId: session.parentSessionId,
             createdAtMs: session.createdAtMs,
             updatedAtMs: session.updatedAtMs,
+            deletedAtMs: session.deletedAtMs,
+            copyStatus: session.copyStatus,
+            copySourceSessionId: session.copySourceSessionId,
+            copySourceSeq: session.copySourceSeq,
         };
     }
 
@@ -80,7 +88,7 @@ export namespace Sessions {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return rt.sessions.delete(req.id);
+            return rt.sessions.delete(req.ids);
         });
     }
 

@@ -6,8 +6,6 @@
 
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
-import type { Outcome } from "@/errors/outcome.js";
-import type { LongTaskHooks } from "@/domain/abort/model/abort-scope.js";
 import type { ChatSession } from "@/domain/chat/model/session.js";
 import type {
     SessionAgentConfig,
@@ -52,15 +50,34 @@ export interface SessionService {
 
     rename(id: string, title: string): Promise<Result<ChatSession, AppError>>;
 
-    delete(id: string): Promise<Result<void, AppError>>;
+    /**
+   * 批量软删除：事务内守卫（存在性 + 整树无 starting/running）通过后整树标记
+   * `deleted_at_ms`，数据清理由 {@link purgeDeleted} 后台完成。整批成功或整批失败；
+   * 任一会话仍在生成 → `SESSION_BUSY`（params.id 带第一个忙碌的会话 id）。
+   */
+    delete(ids: readonly string[]): Promise<Result<void, AppError>>;
 
     /**
-   * Copies session VFS tree and all messages to a new session.
-   *
-   * `hooks` 透传给源会话全量读与 `batchInsert`：中断在事务边界转
-   * `throw createAbortError()` 整体回滚（不留半写 copy）。
+   * 后台清理全部已软删的会话：每会话一个小事务，清空消息 / checkpoint /
+   * session-fs / kkv / run_state / VFS 前缀 / workplace 会话 scope 后删行。
+   * 返回清理掉的会话数；任一会话清理失败保留标记等下一轮，整体返回首个错误。
    */
-    copy(id: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>>;
+    purgeDeleted(): Promise<Result<number, AppError>>;
+
+    /**
+   * 异步复制：校验来源（在用、非 copying/failed）后落一个 `copying` 占位会话
+   * （带来源 id 与 `MAX(seq)` 边界），**不复制任何数据**；实际复制由
+   * {@link resumeCopies} 后台分批完成。来源为占位（含 failed 半成品）→
+   * `SESSION_COPYING`。
+   */
+    copy(id: string): Promise<Result<ChatSession, AppError>>;
+
+    /**
+   * 续做全部 `copying` 状态的异步复制占位（单飞）：每个占位从头重做（先清残留，
+   * 再按 `copy_source_seq` 边界分批复制消息），来源已删 / 占位被连带硬删的任务
+   * 改为清理收尾。任一任务失败该占位标 `failed`，不自动重试；整体返回首个错误。
+   */
+    resumeCopies(): Promise<Result<void, AppError>>;
 
     /**
    * Overwrites session VFS + worktree from project template;

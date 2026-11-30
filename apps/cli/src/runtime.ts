@@ -202,11 +202,26 @@ export async function createNovelMasterRuntime(argv: readonly string[]): Promise
   await bootstrapNovelMaster(conn);
 
   const projects = createProjectService(conn);
-  // CLI 与桌面端共用同一个库文件：打开即清一轮已标记删除的项目，不等它跑完才响应命令。
+  const sessions = createSessionService(conn);
+  // CLI 与桌面端共用同一个库文件：打开即清一轮已标记删除的项目/会话并续做异步复制，不等它跑完才响应命令。
   const pendingPurge = projects.purgeDeleted();
   pendingPurge.then(
     (purged) => {
       if (!purged.ok) console.error(formatCliError(purged.error));
+    },
+    () => undefined,
+  );
+  const pendingSessionPurge = sessions.purgeDeleted();
+  pendingSessionPurge.then(
+    (purged) => {
+      if (!purged.ok) console.error(formatCliError(purged.error));
+    },
+    () => undefined,
+  );
+  const pendingCopies = sessions.resumeCopies();
+  pendingCopies.then(
+    (resumed) => {
+      if (!resumed.ok) console.error(formatCliError(resumed.error));
     },
     () => undefined,
   );

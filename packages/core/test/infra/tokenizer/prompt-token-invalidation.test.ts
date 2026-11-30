@@ -322,8 +322,9 @@ describe("prompt 占用失效挂点", () => {
     it("会话删除（clearSession 整表清）连带清掉 prompt_tokens 行", async () => {
         const { ctx, session } = await makeSession();
         await seedRow(ctx.sessionKkv, session.id);
-        // 走 service 层会话删除：session_kkv 整表清是该路径的既有语义
-        unwrap(await ctx.sessions.delete(session.id));
+        // 走 service 层会话删除：delete 只标记软删，session_kkv 整表清发生在 purge 链
+        unwrap(await ctx.sessions.delete([session.id]));
+        unwrap(await ctx.sessions.purgeDeleted());
         assert.equal(
             unwrap(await ctx.sessionKkv.get(
                 session.id,

@@ -62,12 +62,25 @@ export namespace DesktopDb {
                 const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
                 await NovelMasterBootstrap.bootstrap(c);
                 connectionSlot.current = c;
-                // 不等待：清理按会话拆小事务，不能拖慢首屏。
-                void ChatServiceFactory.createBundle(c, purgeOnlySessionDeps).projects.purgeDeleted().then(
+                // 不等待：清理按会话/项目拆小事务，不能拖慢首屏。
+                const startupBundle = ChatServiceFactory.createBundle(c, purgeOnlySessionDeps);
+                void startupBundle.projects.purgeDeleted().then(
                     (purged) => {
                         if (!purged.ok) log.error("启动时清理已删项目失败", { error: purged.error });
                     },
                     (error: unknown) => log.error("启动时清理已删项目异常", { error }),
+                );
+                void startupBundle.sessions.purgeDeleted().then(
+                    (purged) => {
+                        if (!purged.ok) log.error("启动时清理已删会话失败", { error: purged.error });
+                    },
+                    (error: unknown) => log.error("启动时清理已删会话异常", { error }),
+                );
+                void startupBundle.sessions.resumeCopies().then(
+                    (resumed) => {
+                        if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });
+                    },
+                    (error: unknown) => log.error("启动时续做异步复制异常", { error }),
                 );
                 return c;
             })();

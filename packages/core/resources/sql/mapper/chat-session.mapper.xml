@@ -11,21 +11,77 @@
 -->
 <mapper namespace="chat_session">
 
-  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms</sql>
+  <sql id="selectColumns">id, project_id, title, parent_session_id, created_at_ms, updated_at_ms, deleted_at_ms, copy_status, copy_source_session_id, copy_source_seq</sql>
 
+  <!-- listByProject / listByParentSession / listAgentConfigs 只出未删行（deleted_at_ms IS NULL = 在用）。 -->
   <select id="listByProject">
     SELECT <include ref="selectColumns"/>
     FROM chat_session
-    WHERE project_id = #{projectId} AND parent_session_id IS NULL
+    WHERE project_id = #{projectId} AND parent_session_id IS NULL AND deleted_at_ms IS NULL
     ORDER BY created_at_ms
   </select>
 
   <select id="listByParentSession">
     SELECT <include ref="selectColumns"/>
     FROM chat_session
+    WHERE parent_session_id = #{parentSessionId} AND deleted_at_ms IS NULL
+    ORDER BY created_at_ms
+  </select>
+
+  <!-- 不过滤已删行的两个列表：purge 枚举、删除守卫的子孙树展开、fork 标题编号用。 -->
+  <select id="listAllByProject">
+    SELECT <include ref="selectColumns"/>
+    FROM chat_session
+    WHERE project_id = #{projectId}
+    ORDER BY created_at_ms
+  </select>
+
+  <select id="listAllByParentSession">
+    SELECT <include ref="selectColumns"/>
+    FROM chat_session
     WHERE parent_session_id = #{parentSessionId}
     ORDER BY created_at_ms
   </select>
+
+  <select id="listDeleted">
+    SELECT <include ref="selectColumns"/>
+    FROM chat_session
+    WHERE deleted_at_ms IS NOT NULL
+    ORDER BY created_at_ms
+  </select>
+
+  <select id="countAlive">
+    SELECT COUNT(*) AS cnt
+    FROM chat_session
+    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+  </select>
+
+  <select id="isDeleted">
+    SELECT 1 AS deleted FROM chat_session WHERE id = #{id} AND deleted_at_ms IS NOT NULL
+  </select>
+
+  <update id="markDeleted">
+    UPDATE chat_session
+    SET deleted_at_ms = #{deletedAtMs}
+    WHERE deleted_at_ms IS NULL AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+  </update>
+
+  <!-- 异步复制态：NULL = 普通会话；'copying' / 'failed' 见 ChatSessionCopyStatus。 -->
+  <select id="listByCopyStatus">
+    SELECT <include ref="selectColumns"/>
+    FROM chat_session
+    WHERE copy_status = #{status}
+    ORDER BY created_at_ms
+  </select>
+
+  <update id="setCopyStatus">
+    UPDATE chat_session SET copy_status = #{status} WHERE id = #{id}
+  </update>
+
+  <!-- 复制完成清复制态：三列一起归 NULL，占位转为普通会话。 -->
+  <update id="clearCopyState">
+    UPDATE chat_session SET copy_status = NULL, copy_source_session_id = NULL, copy_source_seq = NULL WHERE id = #{id}
+  </update>
 
   <update id="updateTitle">
     UPDATE chat_session SET title = #{title}, updated_at_ms = #{updatedAtMs} WHERE id = #{id}
@@ -52,10 +108,15 @@
     UPDATE chat_session SET agent_config_json = #{agentConfigJson}, updated_at_ms = #{updatedAtMs} WHERE id = #{id}
   </update>
 
-  <!-- 6 个 ? 与 selectColumns 顺序一一对应；base repository 走原始 execute，占位符按位置绑定。 -->
+  <!-- 发消息触碰会话活动时间（append 的事务内调用；列表相对时间与回退规则的依据）。 -->
+  <update id="touchUpdatedAt">
+    UPDATE chat_session SET updated_at_ms = #{updatedAtMs} WHERE id = #{id}
+  </update>
+
+  <!-- 10 个 ? 与 selectColumns 顺序一一对应；base repository 走原始 execute，占位符按位置绑定。 -->
   <insert id="insert">
     INSERT INTO chat_session (<include ref="selectColumns"/>)
-    VALUES (?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   </insert>
 
 
@@ -63,5 +124,6 @@
   <select id="listAgentConfigs">
     SELECT id, agent_config_json
     FROM chat_session
+    WHERE deleted_at_ms IS NULL
   </select>
 </mapper>

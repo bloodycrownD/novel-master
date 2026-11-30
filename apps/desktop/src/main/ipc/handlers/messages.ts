@@ -225,6 +225,10 @@ export namespace Messages {
                 parentSessionId: session.parentSessionId,
                 createdAtMs: session.createdAtMs,
                 updatedAtMs: session.updatedAtMs,
+                deletedAtMs: session.deletedAtMs,
+                copyStatus: session.copyStatus,
+                copySourceSessionId: session.copySourceSessionId,
+                copySourceSeq: session.copySourceSeq,
             });
         });
     }

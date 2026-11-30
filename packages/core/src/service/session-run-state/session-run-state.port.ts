@@ -61,4 +61,7 @@ export interface SessionRunStateService {
 
     /** 该项目下处于 starting / running 的行数。 */
     countActiveByProject(projectId: string): Promise<number>;
+
+    /** 这批会话 id 里处于 starting / running 的行数（会话删除守卫的整树快路径）。 */
+    countActiveBySessionIds(sessionIds: readonly string[]): Promise<number>;
 }

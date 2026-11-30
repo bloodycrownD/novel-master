@@ -17,7 +17,11 @@ CREATE TABLE IF NOT EXISTS chat_session (
     agent_config_json TEXT NULL,
     parent_session_id TEXT NULL,
     created_at_ms INTEGER NOT NULL,
-    updated_at_ms INTEGER NOT NULL
+    updated_at_ms INTEGER NOT NULL,
+    deleted_at_ms INTEGER NULL,
+    copy_status TEXT NULL,
+    copy_source_session_id TEXT NULL,
+    copy_source_seq INTEGER NULL
   );
 
 CREATE INDEX IF NOT EXISTS idx_chat_session_project

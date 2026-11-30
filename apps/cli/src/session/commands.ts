@@ -100,7 +100,7 @@ export async function runSession(deps: SessionDeps, subcommand: string, args: re
       const resolvedSessionId = await deps.scope.resolveSessionId(flags);
       if (!resolvedSessionId.ok) return { kind: "failed", error: resolvedSessionId.error };
       const sessionId = resolvedSessionId.value;
-      const deleted = await deps.sessions.delete(sessionId);
+      const deleted = await deps.sessions.delete([sessionId]);
       if (!deleted.ok) return { kind: "failed", error: deleted.error };
       // Clear current session if it was deleted
       const currentSession = await deps.state.getCurrentSessionId();
@@ -116,6 +116,9 @@ export async function runSession(deps: SessionDeps, subcommand: string, args: re
       if (!resolvedSessionId.ok) return { kind: "failed", error: resolvedSessionId.error };
       const copy = await deps.sessions.copy(resolvedSessionId.value);
       if (!copy.ok) return { kind: "failed", error: copy.error };
+      // 命令进程会退出，不等后台复制完成就输出 = 永远停在复制中：同步等 resumeCopies 收尾。
+      const resumed = await deps.sessions.resumeCopies();
+      if (!resumed.ok) return { kind: "failed", error: resumed.error };
       console.log(copy.value.id);
       return OUTCOME_COMPLETED;
     }

@@ -16,9 +16,7 @@ import type { MessageRepository } from "@/domain/chat/repositories/message.port.
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
 import { ForkCopySeeder } from "@/domain/chat/logic/fork-copy-seeder.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
-import type { LongTaskHooks } from "@/domain/abort/model/abort-scope.js";
 import { AbortError } from "@/domain/abort/logic/create-abort-error.js";
-import type { Outcome } from "@/errors/outcome.js";
 import { VfsTreeCopy } from "@/domain/vfs/logic/vfs-tree-copy.js";
 import { SqliteVfsContentStore } from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
 import { TemplatePullServiceFactory } from "@/service/template/create-template-pull-service.js";
@@ -32,12 +30,39 @@ import { DeferredFileCacheGc } from "@/domain/session-kkv/logic/deferred-file-ca
 import { createSessionRunStateService } from "@/service/session-run-state/create-session-run-state-service.js";
 import { SessionWorkspaceInit } from "@/service/template/logic/initialize-session-workspace.js";
 import { AgentRunShared } from "@/service/agent/logic/agent-run-shared.js";
+import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
+import { LogFactory } from "@/infra/log/logger.js";
 import { ChatServiceFactory } from "../chat-service-factory.js";
 import type { SessionService } from "../session.port.js";
+
+const log = LogFactory.create("session.service");
+
+/** purgeDeleted 的单飞守卫槽：同一进程内并发调用共用同一次清理。 */
+const purgeSlot = { inFlight: undefined as Promise<Result<number, AppError>> | undefined };
+
+/** resumeCopies 的单飞守卫槽：同一进程内并发调用共用同一轮续做。 */
+const resumeSlot = { inFlight: undefined as Promise<Result<void, AppError>> | undefined };
+
+/** 异步复制每批事务的消息条数：小事务不给写锁长占库（spec §总体方案 A）。 */
+const COPY_BATCH_SIZE = 200;
 
 /** 永远写非 null wire JSON（agentId 必填，schema 校验已保证非空）。toWire 失败沿 `Result.err` 上递（五期门⑦）。 */
 function serializeSessionAgentConfigForStorage(config: SessionAgentConfig): Result<string, AppError> {
     return sessionAgentConfigSchema.toWire(config).map((wire) => JSON.stringify(wire));
+}
+
+/** 会话与其全部子孙的 id（不过滤已标记行）：软删标记与 run_state 清理都按这棵树执行。 */
+async function collectSubtreeIds(sessions: SessionRepository, roots: readonly string[]): Promise<string[]> {
+    const all: string[] = [];
+    const queue = [...roots];
+    while (queue.length > 0) {
+        const id = queue.shift()!;
+        all.push(id);
+        for (const child of await sessions.listAllByParentSession(id)) {
+            queue.push(child.id);
+        }
+    }
+    return all;
 }
 
 /** Dependencies for {@link DefaultSessionService}. */
@@ -81,7 +106,7 @@ export class DefaultSessionService implements SessionService {
 
     async get(id: string): Promise<Result<ChatSession, AppError>> {
         const session = await this.deps.sessions.findById(id);
-        if (session == null) {
+        if (session == null || await this.deps.sessions.isDeleted(id)) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${id}`, kind: "session", id }));
         }
         return Result.ok(session);
@@ -117,6 +142,10 @@ export class DefaultSessionService implements SessionService {
                 parentSessionId: null,
                 createdAtMs: now,
                 updatedAtMs: now,
+                deletedAtMs: null,
+                copyStatus: null,
+                copySourceSessionId: null,
+                copySourceSeq: null,
             };
             await r.sessions.insert(session);
             await SessionWorkspaceInit.initialize(tx, projectId, session.id, {
@@ -149,6 +178,10 @@ export class DefaultSessionService implements SessionService {
             parentSessionId,
             createdAtMs: now,
             updatedAtMs: now,
+            deletedAtMs: null,
+            copyStatus: null,
+            copySourceSessionId: null,
+            copySourceSeq: null,
         };
         await this.deps.sessions.insert(session);
         return Result.ok(session);
@@ -169,16 +202,50 @@ export class DefaultSessionService implements SessionService {
         return Result.ok({ ...existing.value, title: trimmed, updatedAtMs });
     }
 
-    async delete(id: string): Promise<Result<void, AppError>> {
-        const session = await this.get(id);
-        if (!session.ok) return Result.err(session.error);
-        // 事务回调内的域失败走「抛错回滚」（deleteSessionTree 根行删除落空抛 CHAT_NOT_FOUND，
-        // 改 return 会在「子树已删、根删失败」时提交半删事务）；到本方法边界把**域失败**
-        // 收进 Err——签名承诺 Result，调用方按 `!r.ok` 消费（RB4b 边界转码，
+    /**
+   * 批量软删除：事务内守卫（存在性 + 整树无生成中）通过后整树标记，
+   * 数据清理由 {@link purgeDeleted} 后台完成。
+   *
+   * 整批成功或整批失败：任一 id 不存在 / 已标记，或树内任一会话仍处于
+   * starting/running，整个事务回滚，一个会话都不标记。
+   */
+    async delete(ids: readonly string[]): Promise<Result<void, AppError>> {
+        const unique = [...new Set(ids)];
+        if (unique.length === 0) return Result.ok(undefined);
+        // 事务回调内的域失败走「抛错回滚」；到本方法边界把**域失败**收进 Err——
+        // 签名承诺 Result，调用方按 `!r.ok` 消费（RB4b 边界转码，
         // ErrorGuards.unwrapTxDomainError：过驱动事务边界后 AppError 被包进 TdbcError.cause）。
         try {
             await this.deps.conn.transaction(async (tx) => {
-                await this.deleteSessionTree(tx, session.value);
+                const r = ChatServiceFactory.createRepoDeps(tx);
+                const alive = await r.sessions.countAlive(unique);
+                if (alive !== unique.length) {
+                    throw new AppError("CHAT_NOT_FOUND", { detail: `session not found or already deleted: ${unique.join(",")}`, kind: "session", id: unique.join(",") });
+                }
+                // 整树展开（不过滤已删行）后一次计数判忙碌；命中再逐树定位第一个生成中（starting/running）的会话 id。
+                const treeIds = await collectSubtreeIds(r.sessions, unique);
+                const runStates = createSessionRunStateService(tx);
+                if (await runStates.countActiveBySessionIds(treeIds) > 0) {
+                    let busyId: string | undefined;
+                    for (const root of unique) {
+                        for (const id of await collectSubtreeIds(r.sessions, [root])) {
+                            const state = await runStates.get(id);
+                            if (state != null && (state.status === "starting" || state.status === "running")) {
+                                busyId = id;
+                                break;
+                            }
+                        }
+                        if (busyId != null) break;
+                    }
+                    if (busyId == null) {
+                        // nm-throw: keep — 事务内失败必须抛错驱动回滚：计数>0 却定位不到生成中的会话，是读与计数之间行被并发改写的不变量破坏；静默放行会误删生成中的会话
+                        throw new AppError("INFRA_UNEXPECTED_ERROR", { detail: "countActiveBySessionIds > 0 but no starting/running session found" });
+                    }
+                    throw new AppError("SESSION_BUSY", { detail: `session still generating: ${busyId}`, id: busyId });
+                }
+                await r.sessions.markDeleted(treeIds, Date.now());
+                // 留着 settled 行会在重启水合时生成幽灵 interrupted 单元（项目 delete 同款）。
+                for (const id of treeIds) await runStates.deleteBySession(id);
             });
         } catch (cause) {
             const domain = ErrorGuards.unwrapTxDomainError(cause);
@@ -186,50 +253,81 @@ export class DefaultSessionService implements SessionService {
             // 非域异常（DB 故障等基础设施失败）包 INFRA 收进 Err：本方法承诺 Result，不再 reject。
             return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
         }
-        await DeferredBlobGc.run(this.deps.conn);
-        // file_cache 引用行随上面的事务删除，缓存 blob 的回收同样在提交后调度
-        await DeferredFileCacheGc.run(this.deps.conn);
         return Result.ok(undefined);
     }
 
     /**
-   * 递归删除 session 及其全部子 session（messages/fs/kkv/run_state/vfs 全清）。
+   * 清单个会话的全部数据**与行**：{@link purgeSessionData} 之外再删 chat_session 行。
    *
-   * 必须在事务内调：先 `listByParentSession` 取直接子，递归调本函数删子，
-   * 再删自己。子 session delete 时 `VfsTreeCopy.deletePrefix(session:{pid}:{childId})`
-   * 是无害空操作（子 session 根本没建过 VFS scope），不需 special-case 跳过。
+   * 行可能已被项目 purge 连带硬删（软删标记期间项目被清理）：按 id 删除落空是
+   * 合法空操作，不视为失败——软删路径的「根行删不到」不再像旧硬删那样抛
+   * CHAT_NOT_FOUND，整树标记的存在性由 delete 事务的 countAlive 守卫承担。
    *
-   * @remarks **修法 3（`yieldFn` 透传）本波未做 ⇒ 这里的窄投影读仍是同步 parse。**
-   *          C1-5 修法 3 是可选项（`SessionServiceDeps` 增 `messageRowYieldFn` +
-   *          `createChatRepoDeps(tx, yieldFn)` 透传），落地后这条递归链上的逐行
-   *          `JSON.parse` 才会分片让出事件循环。当前形态下 `deleteSessionTree`
-   *          整段（含 N 层递归）都同步 parse 完才进下一步；会话消息量级大时，
-   *          这一段的锁持有期 = 全部子会话的 `JSON.parse` 之和。
-   *          ⚠️ 补这条之前先想清楚：让出事件循环等于把一次临界区切成若干段，
-   *          与「产出写集合的读必须留在事务内」（wave-c2 判据）并不冲突
-   *          （读仍**在**事务内），但会让等锁的写方有机会插队——所以它是
-   *          **可选**而非必做，spec 的验收 I6 也写明「仅当修法 3 做了才立」。
+   * 必须在事务内调。
    */
-    private async deleteSessionTree(tx: TdbcConnection, session: ChatSession): Promise<void> {
+    // nm-style: keep-public — purgeSessionData + 删行两步的复合收口，幂等与软删语义由 jsdoc 承载；调用点在 purgeDeleted 的每会话事务里
+    private async purgeSessionCompletely(tx: TdbcConnection, session: ChatSession): Promise<void> {
+        await this.purgeSessionData(tx, session);
+        await ChatServiceFactory.createRepoDeps(tx).sessions.delete(session.id);
+    }
+
+    /**
+   * 清单个会话的数据（**不含** chat_session 行）：messages / session-fs / kkv /
+   * run_state / VFS 前缀 / workplace 会话 scope。
+   *
+   * 行缺失时各项都是按 id 的空操作——异步复制重做（resumeCopies 步骤 2）靠它
+   * 幂等清占位残留。必须在事务内调。
+   */
+    private async purgeSessionData(tx: TdbcConnection, session: ChatSession): Promise<void> {
         const r = ChatServiceFactory.createRepoDeps(tx);
-        // 先递归删全部子 session（深度优先，避免删自己后子变孤儿）。
-        const children = await r.sessions.listByParentSession(session.id);
-        for (const child of children) {
-            await this.deleteSessionTree(tx, child);
-        }
         await r.messages.deleteBySession(session.id);
         await SessionFsServiceFactory.deleteData(tx, session.projectId, session.id);
         await SessionKkvServiceFactory.create(tx).clearSession(session.id);
-        // 同事务清 run_state 行：留着孤儿 starting/running 行会在重启水合时
-        // 生成幽灵 interrupted 单元（递归子会话在本函数逐层清理时一并覆盖）。
+        // 同事务清 run_state 行：留着孤儿 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
         await createSessionRunStateService(tx).deleteBySession(session.id);
         await VfsTreeCopy.deletePrefix(r.vfs, `session:${session.projectId}:${session.id}`, "/");
-        const deleted = await r.sessions.delete(session.id);
-        if (!deleted) {
-            // nm-throw: keep — 平台强制 P2：本方法只在 delete 的 conn.transaction 回调内（含递归）运行，
-            // throw 驱动整体回滚；改 return Result 会让事务回调「正常返回」commit 半删树。
-            throw new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${session.id}`, kind: "session", id: session.id });
-        }
+        // workplace 的会话 scope 键是 session:{sid}，与 VFS 的 session:{pid}:{sid} 不是同一个键。
+        await new SqliteWorkplaceRepository(tx).deleteScope(`session:${session.id}`);
+    }
+
+    /**
+   * 后台清理全部已软删的会话：单飞；`listDeleted` 即队列；每会话一个小事务
+   * （中途被杀后重启从剩下的会话继续，已清的会话重复清是空操作）；末尾调度
+   * 两个 GC，与项目 purge 同款。
+   */
+    purgeDeleted(): Promise<Result<number, AppError>> {
+        if (purgeSlot.inFlight != null) return purgeSlot.inFlight;
+        purgeSlot.inFlight = (async (): Promise<Result<number, AppError>> => {
+            const conn = this.deps.conn;
+            let purged = 0;
+            let firstError: AppError | undefined;
+            // 本轮处理过的不再重看：末尾复查被跳过的会话保留着标记，重看会死循环。
+            const handled = new Set<string>();
+            let batch = (await this.deps.sessions.listDeleted()).filter((s) => !handled.has(s.id));
+            while (batch.length > 0) {
+                for (const session of batch) {
+                    handled.add(session.id);
+                    try {
+                        await conn.transaction(async (tx) => {
+                            await this.purgeSessionCompletely(tx, session);
+                        });
+                        purged += 1;
+                    } catch (error) {
+                        firstError ??= ErrorGuards.unwrapTxDomainError(error) ?? new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error });
+                        log.warn("已删会话清理失败（下次启动重试）", { error });
+                    }
+                }
+                // 清理进行中新标记的会话要在这一次里清掉，不等下次启动。
+                batch = (await this.deps.sessions.listDeleted()).filter((s) => !handled.has(s.id));
+            }
+            // 无条件跑：标记与清理之间被杀的会话，其 blob 与缓存 blob 只剩这里能回收。
+            await DeferredBlobGc.run(conn).catch((error: unknown) => log.warn("已删会话清理后的 blob GC 失败", { error }));
+            await DeferredFileCacheGc.run(conn).catch((error: unknown) => log.warn("已删会话清理后的文件缓存 GC 失败", { error }));
+            return firstError == null ? Result.ok(purged) : Result.err(firstError);
+        })().finally(() => {
+            purgeSlot.inFlight = undefined;
+        });
+        return purgeSlot.inFlight;
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
@@ -309,32 +407,27 @@ export class DefaultSessionService implements SessionService {
     }
 
     /**
-   * 复制会话（VFS + 消息 + agent 配置）。
+   * 异步复制：校验来源后落一个 `copying` 占位会话（记来源 id 与 `MAX(seq)` 边界），
+   * **不复制任何数据**——界面即刻可显示占位，实际复制由 {@link resumeCopies}
+   * 后台分批完成，不再长时间占用数据库。
    *
    * @remarks **不**复制 `session_kkv_entry`；新会话侧 kkv 为空，首次拼装重建。
-   * agent_config_json 直接复制源会话原始 JSON（不再默认 follow）。
-   * composer_draft_json 维持现状不复制。
-   *
-   * 消息的**全量读**在事务之外（与 `fork` 同款形状）：旧形态在写事务里对源会话
-   * 做 21 列全量读 + N 次 `JSON.parse`，全程独占连接写锁。收益全部来自「不再在
-   * 写事务里做 N 次 parse」。
-   * ⚠️ 引入的 TOCTOU 窗口后果是「复制到一个稍旧快照」——copy 的语义本就是快照，
-   * 可接受；这里刻意不引入新锁（引入就退化成今天的全事务形态）。
+   * agent_config_json 直接复制源会话原始 JSON。composer_draft_json 维持现状不复制。
    */
-    async copy(id: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>> {
+    async copy(id: string): Promise<Result<ChatSession, AppError>> {
         const source = await this.get(id);
-        if (!source.ok) return { kind: "failed", error: source.error };
+        if (!source.ok) return Result.err(source.error);
         const src = source.value;
+        // 占位自身（或 failed 的半成品）不能作为复制来源。
+        if (src.copyStatus != null) {
+            return Result.err(new AppError("SESSION_COPYING", { detail: `session is being copied: ${id}` }));
+        }
+        // 复制边界 = 来源当前 MAX(seq)：之后来源的新消息不带走（nextSeq - 1，空会话为 0）。
         // 事务外读：repo 绑 `this.deps.conn`（不是 tx）——在事务回调里用外层 conn
         // 会撞驱动层 AsyncMutex 不可重入，那是死锁不是报错。
-        const messagesRead = await ChatServiceFactory.createRepoDeps(this.deps.conn).messages.listBySession(src.id, undefined, hooks);
-        if (messagesRead.kind === "failed") return { kind: "failed", error: messagesRead.error };
-        // 中断沿返回值上行（Outcome 通道）：cancelled/replaced 原样透传；事务回调内
-        // 的中断仍走 throw 回滚（平台强制），由 repository 出口转回 Outcome。
-        if (messagesRead.kind !== "completed") return messagesRead;
-        const messages = messagesRead.value;
+        const boundarySeq = (await this.deps.messages.nextSeq(src.id)) - 1;
         const now = Date.now();
-        const copy: ChatSession = {
+        const placeholder: ChatSession = {
             id: Random.uuid(),
             projectId: src.projectId,
             title: src.title == null ? null : `${src.title} (copy)`,
@@ -342,42 +435,156 @@ export class DefaultSessionService implements SessionService {
             parentSessionId: null,
             createdAtMs: now,
             updatedAtMs: now,
+            deletedAtMs: null,
+            copyStatus: "copying",
+            copySourceSessionId: src.id,
+            copySourceSeq: boundarySeq,
         };
-        const newMessages: { id: string }[] = [];
-        // 逐条 INSERT 改成先构造数组再一次 batchInsert，把 M 次 round-trip 收敛成 1 次。
-        const copyMessages = messages.map((msg) => {
-            const newId = Random.uuid();
-            newMessages.push({ id: newId });
-            return { ...msg, id: newId, sessionId: copy.id };
-        });
-
         const copyTransaction = this.deps.conn.transaction(async (tx) => {
             // 事务回调里出现的每一个 repo 都必须来自 tx。
             const r = ChatServiceFactory.createRepoDeps(tx);
-            await r.sessions.insert(copy);
-            // 刻意不复制 session_kkv（SPEC：fork/copy 不复制 kkv）
-            // 刻意不复制 composer_draft_json（维持现状）
-            // agent_config_json：继承源会话配置（v2 后 agentId 必填，源不会是 NULL）
+            await r.sessions.insert(placeholder);
+            // agent_config_json：继承源会话配置（v2 后 agentId 必填，源不会是 NULL）。
             const sourceAgentConfigJson = await r.sessions.getSessionAgentConfig(src.id);
             if (sourceAgentConfigJson != null) {
-                await r.sessions.setSessionAgentConfig(copy.id, sourceAgentConfigJson, now);
+                await r.sessions.setSessionAgentConfig(placeholder.id, sourceAgentConfigJson, now);
             }
-            // 顺序钉死：VFS → MSG(ids) → helper(REV + RULE + CK)
-            // entry_id 化后会话独立 scope：session:{pid}:{sid}，逻辑前缀为 "/"
-            // 事务边界（平台协议例外）：VFS 复制与批量写入的中断/失败都必须抛错，
-            // 才能让驱动整体回滚——直接 return Outcome 会 commit 半写 copy。
-            const copyOptions = { contentStore: new SqliteVfsContentStore(tx), hooks };
-            const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { scope: { scopeKey: `session:${src.projectId}:${src.id}` }, pathPrefix: "/" }, to: { scope: { scopeKey: `session:${src.projectId}:${copy.id}` }, pathPrefix: "/" }, ...copyOptions });
-            if (vfsCopied.kind === "failed") throw vfsCopied.error;
-            if (vfsCopied.kind !== "completed") throw AbortError.create();
-            const inserted = await r.messages.batchInsert(copyMessages, hooks);
-            if (inserted.kind === "failed") throw inserted.error;
-            if (inserted.kind !== "completed") throw AbortError.create();
-            // seed 失败靠抛错回滚（总纲 §五例外 2）：事务回调内 return r 不回滚会留下半写 copy，
-            // 解包字收口在 unwrapOrRollback（门⑦），异常穿出 transaction 由调用链端点 catch 收口。
-            await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.seed(tx, { projectId: src.projectId, sourceSessionId: src.id, targetSessionId: copy.id, newMessages }));
-            return copy;
+            return placeholder;
         });
-        return { kind: "completed", value: await copyTransaction };
+        return Result.ok(await copyTransaction);
+    }
+
+    /**
+   * 续做全部 `copying` 占位（单飞）。每个任务的步骤见 {@link runCopyTask}；
+   * 任一任务失败该占位标 `failed` 并继续下一个，整体返回首个错误（不自动重试
+   * `failed`）。整轮结束（含清理分支）调度两个 GC，与 purgeDeleted 对齐。
+   */
+    resumeCopies(): Promise<Result<void, AppError>> {
+        if (resumeSlot.inFlight != null) return resumeSlot.inFlight;
+        resumeSlot.inFlight = (async (): Promise<Result<void, AppError>> => {
+            const conn = this.deps.conn;
+            let firstError: AppError | undefined;
+            const tasks = await this.deps.sessions.listByCopyStatus("copying");
+            for (const placeholder of tasks) {
+                try {
+                    await this.runCopyTask(placeholder);
+                } catch (error) {
+                    firstError ??= ErrorGuards.unwrapTxDomainError(error) ?? new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error });
+                    log.warn("会话异步复制失败（占位标记为 failed，不自动重试）", { sessionId: placeholder.id, error });
+                    try {
+                        await conn.transaction(async (tx) => {
+                            await ChatServiceFactory.createRepoDeps(tx).sessions.setCopyStatus(placeholder.id, "failed");
+                        });
+                    } catch (markError) {
+                        log.warn("复制失败态标记也失败（重启后 resumeCopies 重做）", { sessionId: placeholder.id, error: markError });
+                    }
+                }
+            }
+            await DeferredBlobGc.run(conn).catch((error: unknown) => log.warn("异步复制收尾的 blob GC 失败", { error }));
+            await DeferredFileCacheGc.run(conn).catch((error: unknown) => log.warn("异步复制收尾的文件缓存 GC 失败", { error }));
+            return firstError == null ? Result.ok(undefined) : Result.err(firstError);
+        })().finally(() => {
+            resumeSlot.inFlight = undefined;
+        });
+        return resumeSlot.inFlight;
+    }
+
+    /**
+   * 单个复制任务的六步流程：
+   * 1. 来源不在用 / 占位行已不存在 → 清占位残留；行还在则标记删除，任务结束。
+   * 2. 从头重做：先清占位残留（幂等，重启续做不靠游标——清理一律按 id，行已不存在时是空操作）。
+   * 3. 事务 1（会话级一次性）：VFS 树复制 + live-head revision + workplace copyScope。
+   * 4. 事务 2..n：按边界内 seq 分批（每批 {@link COPY_BATCH_SIZE} 条）插入消息并按批播种
+   *    checkpoint；复查放在每批的事务内（来源在用、占位行存在且未标记删除），不满足则
+   *    回滚本批、走步骤 1 的清理后结束（不算失败）。
+   * 5. 末事务：清复制态（占位转普通会话）。
+   * 6. 任一步抛错：占位标 `failed`（由 {@link resumeCopies} 统一收口），继续下一个任务。
+   */
+    // nm-style: keep-local — 六步后台复制任务体，与 resumeCopies 的触发点分离是结构需要；内联会把触发流程淹没
+    private async runCopyTask(placeholder: ChatSession): Promise<void> {
+        const conn = this.deps.conn;
+        const sourceId = placeholder.copySourceSessionId;
+        const boundarySeq = placeholder.copySourceSeq ?? 0;
+        // 来源在用 = 行存在且未标记删除；占位就绪 = 行存在且仍在 copying（未被标记删除/硬删）。
+        // 事务回调内禁止用根 conn（tdbc mutex 不可重入），复查一律走 tx 内仓储——
+        // 复查谓词按传入仓储参数化，事务外绑根连接、事务内绑 tx。
+        const sourceAliveVia = async (sessions: SessionRepository): Promise<boolean> => {
+            if (sourceId == null) return false;
+            return await sessions.findById(sourceId) != null && !(await sessions.isDeleted(sourceId));
+        };
+        const placeholderCopyingVia = async (sessions: SessionRepository): Promise<boolean> => {
+            const found = await sessions.findById(placeholder.id);
+            return found != null && found.copyStatus === "copying" && found.deletedAtMs == null;
+        };
+        /** 步骤 1 / 复查失败的共同收尾：清残留；行还在则标记删除（不算复制失败）。 */
+        const cancelPlaceholder = async (): Promise<void> => {
+            await conn.transaction(async (tx) => {
+                await this.purgeSessionData(tx, placeholder);
+            });
+            if (await this.deps.sessions.findById(placeholder.id) != null) {
+                await conn.transaction(async (tx) => {
+                    await ChatServiceFactory.createRepoDeps(tx).sessions.markDeleted([placeholder.id], Date.now());
+                });
+            }
+        };
+
+        if (sourceId == null || !(await sourceAliveVia(this.deps.sessions)) || !(await placeholderCopyingVia(this.deps.sessions))) {
+            await cancelPlaceholder();
+            return;
+        }
+
+        try {
+            // 步骤 2：清占位残留（幂等）。
+            await conn.transaction(async (tx) => {
+                await this.purgeSessionData(tx, placeholder);
+            });
+
+            // 步骤 3：VFS 树复制 + revision + workplace scope，会话级一次性。
+            await conn.transaction(async (tx) => {
+                const r = ChatServiceFactory.createRepoDeps(tx);
+                // 事务边界（平台协议例外）：中断/失败必须抛错驱动整体回滚。
+                const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { scope: { scopeKey: `session:${placeholder.projectId}:${sourceId}` }, pathPrefix: "/" }, to: { scope: { scopeKey: `session:${placeholder.projectId}:${placeholder.id}` }, pathPrefix: "/" }, contentStore: new SqliteVfsContentStore(tx) });
+                if (vfsCopied.kind === "failed") throw vfsCopied.error;
+                if (vfsCopied.kind !== "completed") throw AbortError.create();
+                await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.prepareTarget(tx, { projectId: placeholder.projectId, sourceSessionId: sourceId, targetSessionId: placeholder.id }));
+            });
+
+            // 步骤 4：边界内消息全量读在事务外（与旧 copy 的「读在事务外」形状一致），
+            // 分批小事务写入；每批事务内用 tx 仓储复查，来源/占位中途被删则整体取消。
+            const sourceRead = await ChatServiceFactory.createRepoDeps(this.deps.conn).messages.listBySessionUpToSeq(sourceId, boundarySeq);
+            // nm-throw: keep — 异步复制任务返回 void，无 Result 通道可改；边界读失败必须抛错，由 resumeCopies 统一收口转占位 failed
+            if (sourceRead.kind === "failed") throw sourceRead.error;
+            if (sourceRead.kind !== "completed") throw AbortError.create();
+            for (let offset = 0; offset < sourceRead.value.length; offset += COPY_BATCH_SIZE) {
+                const batch = sourceRead.value.slice(offset, offset + COPY_BATCH_SIZE).map((msg) => ({ ...msg, id: Random.uuid(), sessionId: placeholder.id }));
+                await conn.transaction(async (tx) => {
+                    const r = ChatServiceFactory.createRepoDeps(tx);
+                    if (!(await sourceAliveVia(r.sessions)) || !(await placeholderCopyingVia(r.sessions))) {
+                        throw new CopyCancelledError();
+                    }
+                    await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.seedMessages(tx, { projectId: placeholder.projectId, targetSessionId: placeholder.id, messages: batch }));
+                });
+            }
+
+            // 步骤 5：复制完成，占位转普通会话。
+            await conn.transaction(async (tx) => {
+                await ChatServiceFactory.createRepoDeps(tx).sessions.clearCopyState(placeholder.id);
+            });
+        } catch (error) {
+            // 复查发现来源/占位中途被删：走步骤 1 的清理收尾，不算复制失败（不标 failed）。
+            if (error instanceof CopyCancelledError) {
+                await cancelPlaceholder();
+                return;
+            }
+            // nm-throw: keep — 非取消错误原样上抛交 resumeCopies 收口（占位标 failed），吞掉会丢失败原因
+            throw error;
+        }
+    }
+}
+
+/** 复制任务的取消哨兵：复查发现来源/占位中途被删时抛出；runCopyTask 外层转清理收尾，不算失败。 */
+class CopyCancelledError extends Error {
+    constructor() {
+        super("copy cancelled: source or placeholder removed mid-copy");
     }
 }

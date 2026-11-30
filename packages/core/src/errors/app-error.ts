@@ -110,6 +110,7 @@ export interface ErrorParamsMap {
     /** timeoutMs 仅在 transport 自己报出预算时携带（流式已无整调用预算，公共层不再触发超时）。 */
     PROVIDER_STREAM_TIMEOUT: { readonly phase: "first-chunk" | "idle"; readonly timeoutMs?: number };
     CHAT_NOT_FOUND: { readonly kind: string; readonly id: string; readonly messageId?: string; readonly projectId?: string; readonly sessionId?: string };
+    SESSION_BUSY: { readonly id: string };
     CHAT_INVALID_ARGUMENT: { readonly path?: string };
     CHAT_MESSAGE_CORRUPT: { readonly messageId?: string; readonly field?: string };
     SKILL_INVALID_NAME: { readonly skillName: string; readonly reason?: string | CoreMessageDescriptor };

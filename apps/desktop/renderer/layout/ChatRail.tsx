@@ -179,8 +179,11 @@ export function ChatRail({
 
     const deleteSelectedSessions = useCallback(async () => {
         const ids = [...sessionSelectedIds];
-        for (const id of ids) {
-            await ipcSessionsDelete({ id });
+        // 软删除：一次传 ids，标记事务整批成功或整批失败。
+        const removed = await ipcSessionsDelete({ ids });
+        if (!removed.ok) {
+            showToast(removed.error.message);
+            return;
         }
         exitSessionBatch();
         await loadDesktopScope();
@@ -257,7 +260,11 @@ export function ChatRail({
             return;
         }
         if (state.kind === 'delete-session') {
-            await ipcSessionsDelete({ id: state.sessionId });
+            const removed = await ipcSessionsDelete({ ids: [state.sessionId] });
+            if (!removed.ok) {
+                showToast(removed.error.message);
+                return;
+            }
             await loadDesktopScope();
             if (projectId) {
                 await loadSessions(projectId);

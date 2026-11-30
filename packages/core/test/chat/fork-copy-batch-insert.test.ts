@@ -1,11 +1,15 @@
 /**
  * T-FK2：fork/copy 消息写入批量化回归（→ Step 5 / 发现 9+12）。
  *
- * 改造前 `message.service.ts` 的 fork 和 `session.service.ts` 的 copy 对每条消息
- * 走一次 `r.messages.insert`，M 条消息 = M 次 INSERT。改成构造数组后一次
- * `batchInsert`（底层 `conn.batch`）后，应压成 1 条 INSERT。
+ * fork：`message.service.ts` 对每条消息走一次 `r.messages.insert` 曾是 M 条 INSERT，
+ * 改成构造数组后一次 `batchInsert`（底层 `conn.batch`）压成 1 条。
  *
- * 这里给 fork 40 条消息和 copy 40 条消息各一个用例，断言 `INSERT INTO chat_message`
+ * copy：Step 5 起 `sessions.copy` 只落 `copying` 占位行（不复制数据，spec
+ * §总体方案 A），消息复制移到后台链 `resumeCopies` 的分批事务——批量化由
+ * `ForkCopySeeder.seedMessages` 的 batchInsert 承担。占位阶段不发任何
+ * chat_message 写；resumeCopies 一个批事务恰好 1 条 INSERT。
+ *
+ * 这里给 fork 40 条消息和 copy 40 条消息各一个用例，断言各自 `INSERT INTO chat_message`
  * 只出现 1 次（且走 batch 路径），并顺手校验目标会话消息数正确——证明批量化没破坏正确性。
  *
  * @module test/chat/fork-copy-batch-insert
@@ -16,10 +20,23 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
-import {  TextBlocks  } from "@novel-master/core/chat";
+import {  ChatServiceFactory, TextBlocks, type SessionService  } from "@novel-master/core/chat";
+import type { TdbcConnection } from "@novel-master/core";
+import {  Result  } from "../../src/errors/either.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+
+/**
+ * resumeCopies 用工厂装配（同产物链）：事务边界与批量插入的降级判定对跨产物
+ * instanceof 敏感，src 直构的 service 只在测试里踩（chat.services.test.ts 同款 helper）。
+ */
+function distSessions(conn: TdbcConnection): SessionService {
+    return ChatServiceFactory.createBundle(conn, {
+        state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
+        agentRegistry: { listAgentIds: async () => [] },
+    }).sessions;
+}
 
 type CountingCtx = NovelMasterTestContext & {
     readonly counter: import("../helpers/sql-counting-connection.js").SqlCounter;
@@ -124,7 +141,7 @@ describe("T-FK2 fork/copy 消息批量化", () => {
         assertMessagesClone(sourceMsgs, forkedMsgs, "fork");
     });
 
-    it(`copy ${MSG_COUNT} 条消息：INSERT INTO chat_message 只发 1 条（batch）`, async () => {
+    it(`copy ${MSG_COUNT} 条消息：resumeCopies 的消息 INSERT 只发 1 条（batch）`, async () => {
         const c = getCtx();
         const project = unwrap(await c.projects.create(`P-fk2cp-${testIsolationSuffix()}`));
         const session = unwrap(await c.sessions.create(project.id));
@@ -137,9 +154,13 @@ describe("T-FK2 fork/copy 消息批量化", () => {
             ));
         }
 
-        c.counter.clear();
-
+        // 占位先行：copy 只落 copying 行，不写 chat_message（spec §总体方案 A）。
         const copied = unwrap(await c.sessions.copy(session.id));
+        assert.equal(copied.copyStatus, "copying", "前置：占位先行");
+
+        // 清掉占位阶段的 SQL，只统计 resumeCopies 这一段。40 条 < 200（一批），恰好一个批事务。
+        c.counter.clear();
+        unwrap(await distSessions(c.conn).resumeCopies());
 
         const chatInserts = c.counter
             .all()
@@ -153,7 +174,7 @@ describe("T-FK2 fork/copy 消息批量化", () => {
         assert.equal(
             chatInserts.length,
             1,
-            `copy 应只发 1 条 chat_message INSERT，实际 ${chatInserts.length}（改造前 ${MSG_COUNT}）`,
+            `resumeCopies 应只发 1 条 chat_message INSERT，实际 ${chatInserts.length}（改造前逐条 ${MSG_COUNT} 条）`,
         );
         assert.equal(
             chatInserts[0]!.via,
@@ -161,9 +182,9 @@ describe("T-FK2 fork/copy 消息批量化", () => {
             "chat_message INSERT 应走 batch 路径（batchInsert）",
         );
 
+        // 正确性：复制完成后目标会话消息数 = 源会话，且逐条 seq/role/content/hidden 一致。
         const copiedMsgs = outcomeValue(await c.messages.listBySession(copied.id));
         assert.equal(copiedMsgs.length, MSG_COUNT);
-        // 逐条校验 copy 也保留 seq/role/content/hidden。
         const sourceMsgs = outcomeValue(await c.messages.listBySession(session.id));
         assertMessagesClone(sourceMsgs, copiedMsgs, "copy");
     });

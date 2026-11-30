@@ -129,6 +129,11 @@
     message_content_required: 消息内容不能为空
     compact_partial_failed: 压缩部分失败
     select_or_create_project: 请先创建或选择项目
+    # —— 会话复制/忙态：徽标短标签与守卫提示（session_busy 带会话名；不可进入提示对复制中/失败通用） ——
+    session_copying: 复制中
+    session_copy_failed: 复制失败
+    session_busy: "删除失败，「{name}」正在生成中"
+    session_not_ready: 会话尚未就绪，暂时无法打开
   # —— session：会话详情/会话级切换（mobile SessionDetailScreen·ChatTabScreen + desktop SessionDetailDrawer·ConversationPanel + 两端 chat-agent-meta） ——
   common:
     cancel: 取消

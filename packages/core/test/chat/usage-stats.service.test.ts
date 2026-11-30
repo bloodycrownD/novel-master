@@ -1759,8 +1759,10 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(beforeSummary.totalTokens, 180);
         assert.equal(beforePage.total, 2);
 
-        // 物理硬删会话：chat_message 行全清；usage_record 无外键无级联，删除链不碰它。
-        unwrap(await ctx.sessions.delete(session.id));
+        // 物理硬删会话：delete 标记软删，purge 链清掉 chat_message 行；usage_record
+        // 无外键无级联，删除链不碰它。
+        unwrap(await ctx.sessions.delete([session.id]));
+        unwrap(await ctx.sessions.purgeDeleted());
         const remaining = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?`,
             [session.id]

@@ -21,6 +21,11 @@ function rowToSession(row: Row): ChatSession {
         parentSessionId: Coerce.nullableText(row.parent_session_id),
         createdAtMs: Number(row.created_at_ms),
         updatedAtMs: Number(row.updated_at_ms),
+        deletedAtMs: row.deleted_at_ms == null ? null : Number(row.deleted_at_ms),
+        // 列值只有 NULL / 'copying' / 'failed'（写侧由 TS 类型约束），读侧断言收窄。
+        copyStatus: Coerce.nullableText(row.copy_status) as ChatSession["copyStatus"],
+        copySourceSessionId: Coerce.nullableText(row.copy_source_session_id),
+        copySourceSeq: row.copy_source_seq == null ? null : Number(row.copy_source_seq),
     };
 }
 
@@ -32,7 +37,7 @@ export class SqliteSessionRepository extends BaseSqliteChatRepository<ChatSessio
             columns: ChatSessionSqlFragments.selectColumns,
             insertSql: ChatSessionSql.insert,
             entityFromRow: rowToSession,
-            insertParams: (session) => [session.id, session.projectId, session.title, session.parentSessionId, session.createdAtMs, session.updatedAtMs],
+            insertParams: (session) => [session.id, session.projectId, session.title, session.parentSessionId, session.createdAtMs, session.updatedAtMs, session.deletedAtMs, session.copyStatus, session.copySourceSessionId, session.copySourceSeq],
         });
     }
 
@@ -44,6 +49,55 @@ export class SqliteSessionRepository extends BaseSqliteChatRepository<ChatSessio
     async listByParentSession(parentSessionId: string): Promise<ChatSession[]> {
         const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listByParentSession, { parentSessionId });
         return rows.map(rowToSession);
+    }
+
+    async listAllByProject(projectId: string): Promise<ChatSession[]> {
+        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listAllByProject, { projectId });
+        return rows.map(rowToSession);
+    }
+
+    /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
+    async listAllByParentSession(parentSessionId: string): Promise<ChatSession[]> {
+        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listAllByParentSession, { parentSessionId });
+        return rows.map(rowToSession);
+    }
+
+    async countAlive(ids: readonly string[]): Promise<number> {
+        const rows = await TdbcTemplate.query<{ cnt: number }>(this.conn, this.parser, ChatSessionSql.countAlive, { ids });
+        return Number(rows[0]?.cnt ?? 0);
+    }
+
+    async isDeleted(id: string): Promise<boolean> {
+        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.isDeleted, { id });
+        return rows.length > 0;
+    }
+
+    async markDeleted(ids: readonly string[], deletedAtMs: number): Promise<number> {
+        const result = await TdbcTemplate.execute(this.conn, this.parser, ChatSessionSql.markDeleted, { ids, deletedAtMs });
+        return result.changes;
+    }
+
+    async listDeleted(): Promise<ChatSession[]> {
+        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listDeleted, {});
+        return rows.map(rowToSession);
+    }
+
+    /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
+    async listByCopyStatus(status: ChatSession["copyStatus"]): Promise<ChatSession[]> {
+        const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listByCopyStatus, { status });
+        return rows.map(rowToSession);
+    }
+
+    /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
+    async setCopyStatus(id: string, status: NonNullable<ChatSession["copyStatus"]>): Promise<boolean> {
+        const result = await TdbcTemplate.execute(this.conn, this.parser, ChatSessionSql.setCopyStatus, { id, status });
+        return result.changes > 0;
+    }
+
+    /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
+    async clearCopyState(id: string): Promise<boolean> {
+        const result = await TdbcTemplate.execute(this.conn, this.parser, ChatSessionSql.clearCopyState, { id });
+        return result.changes > 0;
     }
 
     /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
@@ -80,6 +134,11 @@ export class SqliteSessionRepository extends BaseSqliteChatRepository<ChatSessio
     async setSessionAgentConfig(id: string, agentConfigJson: string | null, updatedAtMs: number): Promise<boolean> {
         // 绑定切换是会话活动（区别于高频草稿写），同步更新 updated_at_ms。
         const result = await TdbcTemplate.execute(this.conn, this.parser, ChatSessionSql.setSessionAgentConfig, { id, agentConfigJson, updatedAtMs });
+        return result.changes > 0;
+    }
+
+    async touchUpdatedAt(id: string, updatedAtMs: number): Promise<boolean> {
+        const result = await TdbcTemplate.execute(this.conn, this.parser, ChatSessionSql.touchUpdatedAt, { id, updatedAtMs });
         return result.changes > 0;
     }
 }

@@ -158,8 +158,11 @@ const log = LogFactory.create("bootstrap");
  * v21：chat_project 新增 deleted_at_ms 列（项目软删除标记：NULL = 在用，
  * 非 NULL = 已删待后台清理）。老库（v20）靠本轮 bump 走慢路径由 ALIGN 补列；
  * 全新库直接建列；无存量回填。
+ * v22：chat_session 新增软删除与异步复制四列（deleted_at_ms / copy_status /
+ * copy_source_session_id / copy_source_seq，全 NULL 允许）。老库（v21）靠本轮
+ * bump 走慢路径由 ALIGN 补列；全新库直接建列；无存量回填。
  */
-export const SCHEMA_BOOT_VERSION = 21;
+export const SCHEMA_BOOT_VERSION = 22;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [

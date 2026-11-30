@@ -37,17 +37,9 @@ const log = LogFactory.create("project.service");
 /** purgeDeleted 的单飞守卫槽：同一进程内并发调用共用同一次清理。 */
 const purgeSlot = { inFlight: undefined as Promise<Result<number, AppError>> | undefined };
 
-/** 该项目的全部会话（含子 agent 会话）：listByProject 只返顶层主会话，子会话需要 BFS 展开。 */
+/** 该项目的全部会话（含子 agent 会话、含已软删行）：不过滤语句是 purge 连带清「已删未清会话」的前提。 */
 async function listAllSessions(conn: TdbcConnection, projectId: string): Promise<{ id: string }[]> {
-    const r = ChatServiceFactory.createRepoDeps(conn);
-    const all: { id: string }[] = [];
-    const queue = [...await r.sessions.listByProject(projectId)];
-    while (queue.length > 0) {
-        const session = queue.shift()!;
-        all.push(session);
-        queue.push(...(await r.sessions.listByParentSession(session.id)));
-    }
-    return all;
+    return await ChatServiceFactory.createRepoDeps(conn).sessions.listAllByProject(projectId);
 }
 
 import type { ProjectService } from "../project.port.js";

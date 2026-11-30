@@ -89,7 +89,7 @@ describe("file_cache 缓存 blob 延期 GC", () => {
         assert.equal(await DeferredFileCacheGc.run(conn), 0);
     });
 
-    it("T-G2 sessions.delete 真删链路调度 GC 且不影响仍引用同 blob 的其他会话", async () => {
+    it("T-G2 sessions.delete + purge 真删链路调度 GC 且不影响仍引用同 blob 的其他会话", async () => {
         const ctx = getNovelMasterTestContext();
         const conn = ctx.conn;
         const sk = SessionKkvServiceFactory.create(conn);
@@ -122,12 +122,14 @@ describe("file_cache 缓存 blob 延期 GC", () => {
         const sharedHash = await currentEntryHash(conn, s1.id, key);
         const soloHash = await currentEntryHash(conn, s3.id, key);
 
-        // 删独占 body 的 s3：删除事务提交后 GC 被调度，独占 blob 应已被回收
-        unwrap(await ctx.sessions.delete(s3.id));
+        // 删独占 body 的 s3：delete 标记软删，purge 链清引用后末尾调度 GC，独占 blob 应已被回收
+        unwrap(await ctx.sessions.delete([s3.id]));
+        unwrap(await ctx.sessions.purgeDeleted());
         assert.equal(await blobCountByHash(conn, soloHash!), 0);
 
         // 删共享 body 的 s1：s2 仍引用 shared blob，GC 不得误删，s2 命中不受影响
-        unwrap(await ctx.sessions.delete(s1.id));
+        unwrap(await ctx.sessions.delete([s1.id]));
+        unwrap(await ctx.sessions.purgeDeleted());
         assert.equal(await currentEntryHash(conn, s1.id, key), null);
         assert.equal(await blobCountByHash(conn, sharedHash!), 1);
         assert.equal(

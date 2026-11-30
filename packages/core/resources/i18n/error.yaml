@@ -38,6 +38,8 @@ zh-CN:
     session_create_agent_missing: 新建会话失败：workspace 未配置 Agent，且 registry 为空
     not_found: 会话数据不存在：{kind} {id}
     project_busy: 删除失败，会话正在生成中
+    session_busy: 会话正在生成中，请先停止生成再删除
+    session_copying: 会话正在复制中，请等待复制完成
   # —— cloud_sync：方向入子段（agent_active / push_mutex_timeout），NEED_PULL_FIRST 两个原因分立 ——
   cloud_sync:
     already_up_to_date: 本地已是最新，无需拉取
@@ -260,6 +262,8 @@ en-US:
   chat:
     not_found: "{kind} not found: {id}"
     project_busy: "Delete failed: a session is still generating"
+    session_busy: "A session is still generating; stop it before deleting"
+    session_copying: "A session is being copied; wait for the copy to finish"
   infra:
     decode_invalid_schema: "Config data does not match its schema: {detail}"
     encode_not_supported: "Encoding is not supported for this format: {detail}"

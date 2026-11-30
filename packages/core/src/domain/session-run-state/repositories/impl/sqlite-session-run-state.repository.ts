@@ -78,4 +78,12 @@ export class SqliteSessionRunStateRepository implements SessionRunStateRepositor
         const rows = await TdbcTemplate.query<{ cnt: number }>(this.conn, this.parser, SessionRunStateSql.countActiveByProject, { projectId });
         return Number(rows[0]?.cnt ?? 0);
     }
+
+    async countActiveBySessionIds(sessionIds: readonly string[]): Promise<number> {
+        if (sessionIds.length === 0) {
+            return 0;
+        }
+        const rows = await TdbcTemplate.query<{ cnt: number }>(this.conn, this.parser, SessionRunStateSql.countActiveBySessionIds, { sessionIds });
+        return Number(rows[0]?.cnt ?? 0);
+    }
 }

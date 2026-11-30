@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { NovelMasterBootstrap, TdbcOpen, type Row, type TdbcConnection } from "@novel-master/core";
+import { SCHEMA_BOOT_VERSION } from "../../src/bootstrap/novel-master-bootstrap.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 
 async function openFileConnection(dbPath: string): Promise<TdbcConnection> {
@@ -59,7 +60,7 @@ describe("WAL：bootstrap 开库", () => {
             try {
                 await second.execute("PRAGMA busy_timeout = 1");
                 assert.equal(await scalar<number>(second, "PRAGMA busy_timeout"), 1, "前置：这次连接的 busy_timeout 不是 5000");
-                assert.equal(await scalar<number>(second, "PRAGMA user_version"), 21, "前置：走快路径");
+                assert.equal(await scalar<number>(second, "PRAGMA user_version"), SCHEMA_BOOT_VERSION, "前置：走快路径");
 
                 await NovelMasterBootstrap.bootstrap(second);
 

@@ -108,6 +108,28 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "deleted_at_ms",
         addColumnSql: "ALTER TABLE chat_project ADD COLUMN deleted_at_ms INTEGER NULL",
     },
+    // chat_session 软删除 + 异步复制四列（写法对齐 chat_project.deleted_at_ms 先例；
+    // copy_status 取值由 TS 类型约束，不加 CHECK）。
+    {
+        table: "chat_session",
+        column: "deleted_at_ms",
+        addColumnSql: "ALTER TABLE chat_session ADD COLUMN deleted_at_ms INTEGER NULL",
+    },
+    {
+        table: "chat_session",
+        column: "copy_status",
+        addColumnSql: "ALTER TABLE chat_session ADD COLUMN copy_status TEXT NULL",
+    },
+    {
+        table: "chat_session",
+        column: "copy_source_session_id",
+        addColumnSql: "ALTER TABLE chat_session ADD COLUMN copy_source_session_id TEXT NULL",
+    },
+    {
+        table: "chat_session",
+        column: "copy_source_seq",
+        addColumnSql: "ALTER TABLE chat_session ADD COLUMN copy_source_seq INTEGER NULL",
+    },
     {
         table: "vfs_entry",
         column: "entry_kind",

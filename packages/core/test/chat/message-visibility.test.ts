@@ -8,13 +8,25 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  TextBlocks  } from "@novel-master/core/chat";
+import {  ChatServiceFactory, TextBlocks, type SessionService  } from "@novel-master/core/chat";
 import {  SqliteMessageRepository  } from "@/domain/chat/repositories/impl/sqlite-message.repository.js";
+import {  Result  } from "@/errors/either.js";
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 
 novelMasterTestFixture();
+
+/**
+ * resumeCopies 用工厂装配（同产物链）：事务边界与批量插入的降级判定对跨产物
+ * instanceof 敏感，src 直构的 service 只在测试里踩（chat.services.test.ts 同款 helper）。
+ */
+function distSessions(conn: TdbcConnection): SessionService {
+    return ChatServiceFactory.createBundle(conn, {
+        state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
+        agentRegistry: { listAgentIds: async () => [] },
+    }).sessions;
+}
 
 /**
  * 包一层记录 SQL 的连接。
@@ -291,7 +303,9 @@ describe("Message visibility", () => {
 
         unwrap(await ctx.messages.hide(m1.id));
 
+        // copy 只落占位（不复制数据），hidden 状态随后台链 resumeCopies 带过去。
         const copy = unwrap(await ctx.sessions.copy(session.id));
+        unwrap(await distSessions(ctx.conn).resumeCopies());
         const copyMsgs = outcomeValue(await ctx.messages.listBySession(copy.id));
 
         assert.equal(copyMsgs.length, 2);

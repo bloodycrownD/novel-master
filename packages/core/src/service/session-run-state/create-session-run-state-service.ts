@@ -30,5 +30,6 @@ export function createSessionRunStateService(conn: TdbcConnection): SessionRunSt
         deleteBySession: repo.deleteBySession.bind(repo),
         deleteByProject: repo.deleteByProject.bind(repo),
         countActiveByProject: repo.countActiveByProject.bind(repo),
+        countActiveBySessionIds: repo.countActiveBySessionIds.bind(repo),
     };
 }

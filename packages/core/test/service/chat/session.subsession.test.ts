@@ -110,7 +110,7 @@ describe("SessionSubsession T-S2：createSubSession 基本行为", () => {
 });
 
 describe("SessionSubsession T-S3：删父 session 级联删子", () => {
-    it("delete 父 session 同时删掉全部子 session 及其 messages", async () => {
+    it("delete 父 session 级联标记全部子 session，purge 后行与 messages 一并清", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, "父"));
@@ -129,10 +129,21 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         unwrap(await ctx.messages.append(child.id, "user", TextBlocks.of("子消息")));
         unwrap(await ctx.messages.append(grandchild.id, "assistant", TextBlocks.of("孙消息")));
 
-        unwrap(await ctx.sessions.delete(parent.id));
-
-        // 父 / 子 / 孙 行都没了。
+        // 软删：delete 整树标记（行保留、数据不动），purge 才真删。
+        unwrap(await ctx.sessions.delete([parent.id]));
         const repo = new SqliteSessionRepository(ctx.conn);
+        for (const session of [parent, child, grandchild]) {
+            const rows = await ctx.conn.query<{ deleted_at_ms: number | null }>(
+                `SELECT deleted_at_ms FROM chat_session WHERE id = ?`,
+                [session.id],
+            );
+            assert.equal(rows.length, 1);
+            assert.notEqual(rows[0]!.deleted_at_ms, null, "子孙行全部被标记");
+        }
+
+        unwrap(await ctx.sessions.purgeDeleted());
+
+        // purge 后父 / 子 / 孙行都没了。
         assert.equal(await repo.findById(parent.id), null);
         assert.equal(await repo.findById(child.id), null);
         assert.equal(await repo.findById(grandchild.id), null);
@@ -149,9 +160,15 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         const c1 = unwrap(await ctx.sessions.createSubSession(parent.id, project.id, "c1"));
         const c2 = unwrap(await ctx.sessions.createSubSession(parent.id, project.id, "c2"));
 
-        unwrap(await ctx.sessions.delete(c1.id));
+        // 软删：只标记 c1 自身，父与兄弟未标记。
+        unwrap(await ctx.sessions.delete([c1.id]));
 
         const repo = new SqliteSessionRepository(ctx.conn);
+        assert.notEqual((await repo.findById(c1.id))?.deletedAtMs ?? null, null, "c1 被标记");
+        assert.equal((await repo.findById(parent.id))?.deletedAtMs ?? null, null);
+        assert.equal((await repo.findById(c2.id))?.deletedAtMs ?? null, null);
+
+        unwrap(await ctx.sessions.purgeDeleted());
         assert.equal(await repo.findById(c1.id), null);
         assert.ok((await repo.findById(parent.id)) != null);
         assert.ok((await repo.findById(c2.id)) != null);

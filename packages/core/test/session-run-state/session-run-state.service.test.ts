@@ -195,12 +195,15 @@ describe("SessionRunStateService", () => {
         const parent = unwrap(await ctx.sessions.create(project.id));
         const child = unwrap(await ctx.sessions.createSubSession(parent.id, project.id));
 
-        await svc.upsert(makeRow(parent.id, project.id, { status: "running" }));
+        // 生成中（starting/running）的会话被删除守卫拦下（见 chat.services.test.ts T-S2）；
+        // 这里用 settled 行验证「整树（含子会话）的 run_state 行在 delete 事务里一并清」。
+        await svc.upsert(makeRow(parent.id, project.id, { status: "settled" }));
         await svc.upsert(
             makeRow(child.id, project.id, { status: "settled", textChars: 9 })
         );
 
-        unwrap(await ctx.sessions.delete(parent.id));
+        // run_state 行在 delete 的标记事务里就地清掉，不等 purge
+        unwrap(await ctx.sessions.delete([parent.id]));
 
         assert.equal(unwrap(await svc.get(parent.id)), null);
         assert.equal(unwrap(await svc.get(child.id)), null);
