@@ -37,6 +37,14 @@ export interface ThemeTokens {
     warning: string;
     warningMuted: string;
     danger: string;
+    /** error 容器色对：实底柔和强调（Badge soft 等），与 danger 主色不同源、固定值不随种子色变。 */
+    errorContainer: string;
+    onErrorContainer: string;
+    /** warning 容器色对：与 warning 主色同色相的浅底深字（M3 容器对做法），固定值不随种子色变。 */
+    warningContainer: string;
+    onWarningContainer: string;
+    /** 胶囊圆角（Badge / Tabs 选中态等全圆形状）。 */
+    radiusFull: number;
     /** 菜单容器圆角（M3 shape corner-medium：12dp）。 */
     menuCornerRadius: number;
 }

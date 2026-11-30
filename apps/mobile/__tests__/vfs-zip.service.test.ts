@@ -1,6 +1,6 @@
 import {Platform} from 'react-native';
 import {VfsZipPath} from '@novel-master/core/vfs';
-import {VfsZipService} from '@/services/vfs-zip.service'
+import {VfsZipService} from '@/lib/repository/vfs-io.repository'
 
 const mockExport = jest.fn();
 const mockImport = jest.fn();

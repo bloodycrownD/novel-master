@@ -17,7 +17,7 @@ import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
 import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';
 import {PromptTurnLeafCard} from '@/components/prompt/PromptTurnLeafCard';
 import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
-import {useMobileScope} from '@/hooks/useMobileScope';
+import {useMobileScope} from '@/lib/hooks/useMobileScope';
 import {useRuntime} from '@/hooks/useRuntime';
 import {PromptPreviewService} from '@/services/prompt-preview.service';
 import {useTheme} from '@/theme/ThemeProvider';

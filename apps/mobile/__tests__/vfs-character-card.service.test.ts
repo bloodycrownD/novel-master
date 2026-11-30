@@ -1,4 +1,4 @@
-import {VfsCharacterCardService} from '@/services/vfs-character-card.service'
+import {VfsCharacterCardService} from '@/lib/repository/vfs-io.repository'
 import {AppError} from '@novel-master/core/errors';
 
 const mockImportFromBytes = jest.fn();

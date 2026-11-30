@@ -1,5 +1,4 @@
-import {FillPolicyMobile} from '@/services/fill-policy-mobile'
-import {WorkplaceOperationsService} from '@/services/workplace-operations.service'
+import {DirRuleForm, FillPolicyMobile} from '@/ui/vfs-file-manager/dir-rule-form'
 
 describe('normalizeFillPolicyForMobile', () => {
     it('maps full to hidden', () => {
@@ -13,9 +12,9 @@ describe('normalizeFillPolicyForMobile', () => {
     });
 });
 
-describe('dirRuleToForm', () => {
+describe('DirRuleForm.toForm', () => {
     it('maps historical full fill to hidden in form', () => {
-        const form = WorkplaceOperationsService.dirRuleToForm({
+        const form = DirRuleForm.toForm({
             logicalPath: '/docs',
             sortField: 'name',
             sortOrder: 'asc',
@@ -28,15 +27,15 @@ describe('dirRuleToForm', () => {
     });
 });
 
-describe('defaultDirRuleForm', () => {
+describe('DirRuleForm.defaults', () => {
     it('uses Core default header fill', () => {
-        expect(WorkplaceOperationsService.defaultDirRuleForm('/docs').fillPolicy).toBe('header');
-        expect(WorkplaceOperationsService.defaultDirRuleForm('/docs').ruleEnabled).toBe(true);
+        expect(DirRuleForm.defaults('/docs').fillPolicy).toBe('header');
+        expect(DirRuleForm.defaults('/docs').ruleEnabled).toBe(true);
     });
 });
 
-describe('emptyDirRuleForm', () => {
+describe('DirRuleForm.empty', () => {
     it('无持久化规则时 ruleEnabled 为 false', () => {
-        expect(WorkplaceOperationsService.emptyDirRuleForm('/docs').ruleEnabled).toBe(false);
+        expect(DirRuleForm.empty('/docs').ruleEnabled).toBe(false);
     });
 });

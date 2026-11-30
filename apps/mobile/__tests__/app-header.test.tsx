@@ -1,7 +1,8 @@
 import React, {useEffect} from 'react';
+import {View} from 'react-native';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {AppHeader} from '@/components/chrome/AppHeader';
+import {AppHeader} from '@/shell/navigation/AppHeader';
 import {
     HeaderProvider,
     useHeaderContext,
@@ -104,17 +105,19 @@ function renderHeader({
     pageKey,
     ownerRouteKey,
     override,
+    subrow,
 }: {
     pageKey: 'chat' | 'SmartSortRuleEditor';
     ownerRouteKey?: string;
     override?: HeaderOverride;
+    subrow?: React.ReactNode;
 }) {
     let tree!: TestRenderer.ReactTestRenderer;
     act(() => {
         tree = TestRenderer.create(
             <HeaderProvider>
                 <OverrideSetter override={override} />
-                <AppHeader pageKey={pageKey} ownerRouteKey={ownerRouteKey} />
+                <AppHeader pageKey={pageKey} ownerRouteKey={ownerRouteKey} subrow={subrow} />
             </HeaderProvider>,
         );
     });
@@ -141,10 +144,17 @@ describe('AppHeader', () => {
         expect(headerTitle(tree.root)).toBe('会话');
     });
 
-    it('项目工作区分段仍显示固定标题', () => {
+    it('项目工作区分段同样显示项目名', () => {
+        mockNavState.projectName = '我的小说';
         mockNavState.sessionListPanel = 'projects';
         const tree = renderHeader({pageKey: 'chat'});
-        expect(headerTitle(tree.root)).toBe('项目工作区');
+        expect(headerTitle(tree.root)).toBe('我的小说');
+    });
+
+    it('项目工作区分段无项目时回退「会话」，不再显示固定标题', () => {
+        mockNavState.sessionListPanel = 'projects';
+        const tree = renderHeader({pageKey: 'chat'});
+        expect(headerTitle(tree.root)).toBe('会话');
     });
 
     it('对话态仍显示会话标题', () => {
@@ -152,6 +162,30 @@ describe('AppHeader', () => {
         mockNavState.sessionTitle = '第一章讨论';
         const tree = renderHeader({pageKey: 'chat'});
         expect(headerTitle(tree.root)).toBe('第一章讨论');
+    });
+
+    describe('T-U2 subrow 插槽', () => {
+        function titleInstance(renderer: TestRenderer.ReactTestRenderer): TestRenderer.ReactTestInstance {
+            return renderer.root.find(node => node.props.accessibilityRole === 'header');
+        }
+
+        it('传 subrow 时该节点渲染在标题行之后', () => {
+            const tree = renderHeader({pageKey: 'chat', subrow: <View testID="subrow-probe" />});
+            // 深度优先序：subrow 节点排在标题之后（渲染到标题行上方即变红）。
+            const nodes = tree.root.findAll(() => true);
+            const titleIdx = nodes.indexOf(titleInstance(tree));
+            const probeIdx = nodes.indexOf(tree.root.findByProps({testID: 'subrow-probe'}));
+            expect(titleIdx).toBeGreaterThan(-1);
+            expect(probeIdx).toBeGreaterThan(titleIdx);
+        });
+
+        it('不传 subrow 时顶栏容器只有标题行一个子节点', () => {
+            const tree = renderHeader({pageKey: 'chat'});
+            const title = titleInstance(tree);
+            const bar = title.parent!.parent!;
+            expect(bar.children).toHaveLength(1);
+            expect(bar.children[0].children).toContain(title);
+        });
     });
 
     describe('ownerRouteKey 归属过滤（core/mobile-G-1）', () => {

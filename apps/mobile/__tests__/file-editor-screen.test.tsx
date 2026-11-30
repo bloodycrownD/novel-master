@@ -83,11 +83,11 @@ jest.mock('@novel-master/core/feature-flags', () => ({
     userVfsUnifiedToolTurnFlag: {isEnabled: jest.fn(() => false)},
 }));
 
-jest.mock('@/services/vfs-operations.service', () => {
+jest.mock('@/features/files/service/files.service', () => {
     const legacy = {
     sessionSaveVfsFile: jest.fn(),
 };
-    return {...legacy, VfsOperationsService: {sessionSaveFile: legacy.sessionSaveVfsFile}};
+    return {...legacy, FilesService: {sessionSaveFile: legacy.sessionSaveVfsFile}};
 });
 
 jest.mock('@/components/vfs/FileMarkdownPreview', () => {
@@ -508,7 +508,7 @@ describe('FileEditorScreen', () => {
         const featureFlags = jest.requireMock(
             '@novel-master/core/feature-flags',
         ) as {userVfsUnifiedToolTurnFlag: {isEnabled: jest.Mock}};
-        const vfsOps = jest.requireMock('@/services/vfs-operations.service') as {
+        const vfsOps = jest.requireMock('@/features/files/service/files.service') as {
             sessionSaveVfsFile: jest.Mock;
         };
         featureFlags.userVfsUnifiedToolTurnFlag.isEnabled.mockReturnValue(true);

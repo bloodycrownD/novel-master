@@ -10,7 +10,7 @@
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {type ChatLinkProbeVfs, ChatLinkNav} from '@/screens/tabs/chat-tab/chat-link-nav'
+import {type ChatLinkProbeVfs, ChatLinkNav} from '@/lib/chat-link-nav'
 
 const rnSrc = (rel: string) =>
     readFileSync(join(__dirname, '../src', rel), 'utf8');
@@ -157,7 +157,7 @@ describe('resolveChatLinkIntent (T-L5 行为)', () => {
 
 describe('openChatLink 接线源码契约 (T-L5)', () => {
     it('useChatTabScope：external 外跳、file 打开、not-found 弹「路径不存在」提示', () => {
-        const src = rnSrc('screens/tabs/chat-tab/useChatTabScope.ts');
+        const src = rnSrc('features/chat/hooks/useChatTabScope.ts');
         expect(src).toContain('resolveChatLinkIntent');
         expect(src).toMatch(/Linking\.openURL\(intent\.url\)/);
         expect(src).toMatch(/openFileEditor\(intent\.path, intent\.scope\)/);
@@ -172,7 +172,7 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
     });
 
     it('ChatConversationPanel：接 onLinkClick（唯一一处接线）', () => {
-        const src = rnSrc('screens/tabs/chat-tab/ChatConversationPanel.tsx');
+        const src = rnSrc('features/chat/components/ChatConversationPanel.tsx');
         // Step 8：原断言写的是 `onLinkClick={scope.openChatLink}`，而面板里这行一直
         // 是 `ctx.scope.…`（子组件走 ctx 直取），字面量对不上——一条一直红着的陈旧
         // 断言。同时「legacy 纯文本路不接」这半句随 legacy 转录引擎退役作废：转录面

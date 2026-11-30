@@ -11,8 +11,15 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {useChatTabScope} from '@/screens/tabs/chat-tab/useChatTabScope';
+import {useChatTabScope} from '@/features/chat/hooks/useChatTabScope';
 import {fileEditorOnSessionVfsSavedSlot} from '@/components/agent/file-editor-saved-callback';
+
+// useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
+// hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
+// effect 承担。
+jest.mock('@react-navigation/native', () => ({
+    useFocusEffect: () => undefined,
+}));
 
 jest.mock('@/services/chat-agent-meta', () => {
     const legacy = {
@@ -42,15 +49,22 @@ const mockRuntime: any = {
         get: jest.fn(async () => ({id: 'p1', name: 'P1'})),
         delete: jest.fn(),
     },
+    // Result 形状（与 scope 消费契约对齐）：useSessionList.reload 读 listed.ok。
     sessions: {
-        listByProject: jest.fn(async () => []),
+        listByProject: jest.fn(async () => ({ok: true, value: []})),
         delete: jest.fn(),
     },
     state: {getCurrentModelId: jest.fn(async () => 'openai/gpt-4o-mini')},
     sessionVfs: jest.fn(() => ({})),
     workplace: jest.fn(() => ({})),
     projectVfs: jest.fn(() => ({})),
-    sessionStreamUnitManager: {forgetSession: jest.fn()},
+    sessionStreamUnitManager: {
+        activeSessionIds: jest.fn((): string[] => []),
+        interruptedSessionIds: jest.fn(() => new Set<string>()),
+        subscribe: jest.fn(() => () => undefined),
+        stop: jest.fn(() => true),
+        forgetSession: jest.fn(),
+    },
 };
 
 describe('openFileEditor 保存回调接线（N-P1-03）', () => {
@@ -71,6 +85,7 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
         function Harness() {
             api = useChatTabScope({
                 runtime: mockRuntime,
+                sessions: mockRuntime.sessions,
                 appUi: undefined,
                 projectId: 'p1',
                 sessionId: 's1',
@@ -105,6 +120,7 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
         function Harness() {
             api = useChatTabScope({
                 runtime: mockRuntime,
+                sessions: mockRuntime.sessions,
                 appUi: undefined,
                 projectId: 'p1',
                 sessionId: 's1',

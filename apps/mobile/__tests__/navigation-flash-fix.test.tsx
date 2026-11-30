@@ -30,7 +30,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
 
 // 真实 AppHeader 调 useHeaderContext，无 Provider 即 throw（先例：
 // composer-fullscreen.test.tsx:254）。
-jest.mock('@/components/chrome/AppHeader', () => ({AppHeader: () => null}));
+jest.mock('@/shell/navigation/AppHeader', () => ({AppHeader: () => null}));
 
 import {StackScreenLayout} from '@/navigation/StackScreenLayout';
 

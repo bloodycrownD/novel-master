@@ -1,4 +1,4 @@
-import {type MappedVfsRow, VfsRowMapper} from '@/components/vfs/vfs-row-mapper'
+import {type MappedVfsRow, VfsRowMapper} from '@/lib/vfs/vfs-row-mapper'
 import {type WorkplaceListRow} from '@novel-master/core/workplace';
 
 describe('vfs-row-mapper', () => {

@@ -26,8 +26,8 @@ const CHANGED_FILES = [
     'src/services/session-stream-unit.ts',
     'src/services/session-stream-unit-manager.service.ts',
     'src/services/session-stream-webview-adapter.ts',
-    'src/screens/tabs/chat-tab/ChatTabProvider.tsx',
-    'src/screens/tabs/chat-tab/ChatConversationPanel.tsx',
+    'src/features/chat/components/ChatTabProvider.tsx',
+    'src/features/chat/components/ChatConversationPanel.tsx',
     'src/screens/stack/SubagentSessionScreen.tsx',
 ];
 

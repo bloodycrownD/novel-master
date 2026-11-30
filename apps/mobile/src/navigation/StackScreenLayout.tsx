@@ -4,9 +4,9 @@
 import React, {type ReactNode} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
-import {AppHeader} from '@/components/chrome/AppHeader';
+import {AppHeader} from '@/shell/navigation/AppHeader';
 import {useTheme} from '@/theme/ThemeProvider';
-import type {HeaderPageKey} from './header-config';
+import type {HeaderPageKey} from '@/shell/navigation/header-config';
 
 type Props = {
     pageKey: HeaderPageKey;

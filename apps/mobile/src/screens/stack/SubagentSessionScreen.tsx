@@ -41,7 +41,7 @@ import {useRuntime} from '../../hooks/useRuntime';
 import {useNovelMaster} from '../../runtime/novel-master-context';
 import {AppUiPrefIo} from '@/storage/app-ui-pref-io';
 import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/storage/app-ui-keys';
-import {ChatLinkNav} from '@/screens/tabs/chat-tab/chat-link-nav';
+import {ChatLinkNav} from '@/lib/chat-link-nav';
 import {fileEditorOnSessionVfsSavedSlot} from '@/components/agent/file-editor-saved-callback';
 import {useTheme} from '../../theme/ThemeProvider';
 import type {RootStackParamList} from '../../navigation/types';

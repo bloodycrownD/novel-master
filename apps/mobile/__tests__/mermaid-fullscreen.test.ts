@@ -180,13 +180,13 @@ describe('mermaid 全屏查看器 RN 返回键契约 (T-MF4)', () => {
 
     it('chat 链路把 mermaid viewer 开关态接到 useAndroidChatBackHandler（照 menu 同款模式）', () => {
         // Provider：拦截态 + 下发信号 + 关闭回调（照 webMenuOpen/webMenuCloseSignal 先例）
-        const provider = rnSrc('screens/tabs/chat-tab/ChatTabProvider.tsx');
+        const provider = rnSrc('features/chat/components/ChatTabProvider.tsx');
         expect(provider).toContain('mermaidViewerOpen');
         expect(provider).toContain('mermaidViewerCloseSignal');
         expect(provider).toContain('closeMermaidViewer');
 
         // ConversationPanel：两 props 从 context 下传到 ChatTranscriptWebView
-        const panel = rnSrc('screens/tabs/chat-tab/ChatConversationPanel.tsx');
+        const panel = rnSrc('features/chat/components/ChatConversationPanel.tsx');
         expect(panel).toContain(
             'mermaidViewerCloseSignal={mermaidViewerCloseSignal}',
         );
@@ -196,12 +196,12 @@ describe('mermaid 全屏查看器 RN 返回键契约 (T-MF4)', () => {
 
         // NavigationProvider：closeMermaidViewer 转发（照 closeMessageMenu 先例）
         const navProvider = rnSrc(
-            'screens/tabs/chat-tab/ChatTabNavigationProvider.tsx',
+            'features/chat/components/ChatTabNavigationProvider.tsx',
         );
         expect(navProvider).toContain('closeMermaidViewer: ctx.closeMermaidViewer');
 
         // Screen：back state 拦截位 + 关闭动作接线
-        const screen = rnSrc('screens/tabs/ChatTabScreen.tsx');
+        const screen = rnSrc('features/chat/screens/ChatTabScreen.tsx');
         expect(screen).toContain('mermaidViewerOpen: ctx.mermaidViewerOpen');
         expect(screen).toContain(
             'closeMermaidViewer: nav.actions.closeMermaidViewer',

@@ -1,8 +1,9 @@
 /**
  * init-busy-yield Step 3 / T-C1：ChatTab 首屏查询并行化后的行为守护。
  *
- * - reloadLists：projects.get 与 sessions.listByProject 只依赖 pid、互不
- *   依赖，应并行发起（发起时间交叠）；projects.list 仍先行（pid 兜底）。
+ * - reloadLists：projects.get 与会话列表拉取（经 useSessionList → sessions
+ *   service → core listByProject）只依赖 pid、互不依赖，应并行发起（发起
+ *   时间交叠）；projects.list 仍先行（pid 兜底）。
  * - refreshChatMeta：getCurrentModelId 与 loadChatAgentMeta 互不依赖，
  *   应并行发起；赋值顺序与失败语义保持。
  * - 首屏三触发（scope dep effect / Provider conversation effect /
@@ -15,8 +16,15 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {useChatTabScope} from '../src/screens/tabs/chat-tab/useChatTabScope';
+import {useChatTabScope} from '../src/features/chat/hooks/useChatTabScope';
 import {ChatAgentMeta} from '../src/services/chat-agent-meta'
+
+// useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
+// hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
+// effect 承担。
+jest.mock('@react-navigation/native', () => ({
+    useFocusEffect: () => undefined,
+}));
 
 jest.mock('../src/services/chat-agent-meta', () => {
     const legacy = {
@@ -83,6 +91,12 @@ function buildRuntime() {
                 pendingSessionsList.push(deferred);
                 return deferred.promise;
             }),
+            delete: jest.fn(async () => ({ok: true, value: undefined})),
+            purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
+            resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
+            get: jest.fn(async (id: string) => ({ok: true, value: {id, projectId: 'p1'}})),
+            getComposerDraftJson: jest.fn(async () => ({ok: true, value: null})),
+            setComposerDraftJson: jest.fn(async () => ({ok: true, value: true})),
         },
         state: {
             getCurrentModelId: jest.fn(() => {
@@ -90,6 +104,13 @@ function buildRuntime() {
                 pendingModelId.push(deferred);
                 return deferred.promise;
             }),
+        },
+        sessionStreamUnitManager: {
+            activeSessionIds: jest.fn((): string[] => []),
+            interruptedSessionIds: jest.fn(() => new Set<string>()),
+            subscribe: jest.fn(() => () => undefined),
+            stop: jest.fn(() => true),
+            forgetSession: jest.fn(),
         },
         sessionVfs: jest.fn(() => ({})),
         workplace: jest.fn(() => ({})),
@@ -122,6 +143,7 @@ async function mountScopeHarness(
     }) => {
         api = useChatTabScope({
             runtime,
+            sessions: runtime.sessions,
             appUi: undefined,
             projectId,
             sessionId,
@@ -205,7 +227,7 @@ describe('useChatTabScope 查询并行化（T-C1）', () => {
             expect(api.sessions).toEqual([{id: 's1', title: 'S1', updatedAtMs: 1}]);
         });
 
-        it('失败语义保持：get 失败不阻断 sessions；listByProject 失败向外抛且不覆盖 sessions', async () => {
+        it('失败语义保持：get 失败不阻断 sessions；listByProject 失败 reloadLists 返回 err 且不覆盖 sessions', async () => {
             const {runtime, pendingProjectGet, pendingSessionsList} = buildRuntime();
             const scope = await mountScopeHarness(runtime, {
                 projectId: 'p1',
@@ -249,21 +271,20 @@ describe('useChatTabScope 查询并行化（T-C1）', () => {
                 {id: 's3', title: 'S3', updatedAtMs: 3},
             ]);
 
-            // listByProject 失败轮：reloadLists 向外抛、meta 已落、sessions 不覆盖。
-            let caught: unknown;
+            // listByProject 失败轮：reloadLists 以 Result.err 落回（Result 统一返回
+            // 风格，不再 throw）、meta 已落、sessions 不覆盖。
+            let reloaded!: {ok: boolean};
             await act(async () => {
-                const reloading = scope
-                    .api()
-                    .reloadLists()
-                    .catch(error => {
-                        caught = error;
-                    });
+                const reloading = scope.api().reloadLists().then(result => {
+                    reloaded = result;
+                });
                 await flushMicrotasks(3);
                 pendingProjectGet[2].resolve({ok: true, value: {id: 'p1', name: 'P1'}});
                 pendingSessionsList[2].resolve({ok: false as const, error: new Error('list failed')});
                 await reloading;
                 await flushMicrotasks();
             });
+            expect(reloaded.ok).toBe(false);
             // get 的结果已先行落位（原语义：meta 更新不因 sessions 失败回滚）。
             expect(scope.api().currentProject).toEqual({id: 'p1', name: 'P1'});
             expect(scope.api().sessions).toEqual([

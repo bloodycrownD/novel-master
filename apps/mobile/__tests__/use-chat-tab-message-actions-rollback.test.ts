@@ -13,7 +13,7 @@ import {
 } from '@novel-master/core/chat';
 import {Alert} from 'react-native';
 import {ChatComposerDraft} from '../src/storage/chat-composer-draft';
-import {useChatTabMessageActions} from '../src/screens/tabs/chat-tab/useChatTabMessageActions';
+import {useChatTabMessageActions} from '../src/features/chat/hooks/useChatTabMessageActions';
 
 const mockRollbackToMessage = jest.fn();
 const mockReloadMessages = jest.fn();

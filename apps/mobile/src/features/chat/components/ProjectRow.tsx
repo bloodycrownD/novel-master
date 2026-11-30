@@ -6,7 +6,7 @@ import {coreT} from '@/i18n/core';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {ProjectMenuAction} from '../hooks/use-project-drawer';
-import type {ProjectIconChoice} from '../types';
+import type {ProjectIconChoice} from '@/lib/repository/project-icon.repository';
 import {ProjectIcon} from './ProjectIcon';
 import {ProjectRowMenu} from './ProjectRowMenu';
 

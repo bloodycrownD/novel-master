@@ -45,7 +45,7 @@ describe('弹窗遮罩与键盘避让还原（4ba1c73 等价）', () => {
 
     it('VfsPromptModal 不传 keyboardVerticalOffset（旧实现为默认 0）', () => {
         expect(
-            read('src/components/vfs/vfs-file-manager/VfsPromptModal.tsx'),
+            read('src/ui/vfs-file-manager/VfsPromptModal.tsx'),
         ).not.toMatch(/keyboardVerticalOffset/);
     });
 });

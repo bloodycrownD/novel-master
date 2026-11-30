@@ -7,7 +7,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/chat';
 
-import {useChatTabMessageActions} from '@/screens/tabs/chat-tab/useChatTabMessageActions';
+import {useChatTabMessageActions} from '@/features/chat/hooks/useChatTabMessageActions';
 
 const mockSetMessageFloorAtMessage = jest.fn();
 const mockReloadMessages = jest.fn();

@@ -4,7 +4,7 @@
 import {ParentDir, type VfsListEntry} from '@novel-master/core/vfs';
 import {Path} from '@novel-master/core/common';
 import {WorkplaceLabels, type WorkplaceListRow} from '@novel-master/core/workplace';
-import {coreT} from '../../i18n/core';
+import {coreT} from '@/i18n/core';
 
 type VfsBadgeTone = 'in' | 'follow' | 'muted';
 

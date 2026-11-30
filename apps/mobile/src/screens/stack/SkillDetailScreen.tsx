@@ -7,15 +7,16 @@
  *   /meta/skills/{name}/{rel}）。
  * - 文件结构变化（新建/删除辅助文件）后刷新清单。
  */
-import React, {useCallback, useRef, useState} from 'react';
+import React, {forwardRef, useCallback, useImperativeHandle, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {SkillListItem} from '@novel-master/core/skills';
-import type {VfsScope} from '@novel-master/core/vfs';
-import {VfsFileManager, type VfsFileManagerHandle} from '@/components/vfs/VfsFileManager';
+import type {VfsScope, VfsService} from '@novel-master/core/vfs';
+import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
+import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/useVfsFileManager';
 import {useRuntime} from '@/hooks/useRuntime';
-import {useVfsBackNavigation} from '@/hooks/useVfsBackNavigation';
+import {useVfsBackNavigation} from '@/lib/hooks/useVfsBackNavigation';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/components/chrome/ToastHost';
@@ -24,6 +25,31 @@ import {coreT} from '@/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'SkillDetail'>;
+
+type SkillVfsBrowserProps = {
+    readonly scope: VfsScope;
+    readonly vfs: VfsService;
+    readonly rootPath: string;
+    readonly onOpenFile: (path: string) => void;
+    readonly onDirectoryChange: () => void;
+    readonly isProtectedPath: (path: string) => string | null;
+    readonly pathLabel: (path: string) => string;
+};
+
+/** 技能文件浏览器的内层组件：hook 状态挂这里（无 pull/push，技能域不传 workplace）。 */
+const SkillVfsBrowser = forwardRef<VfsFileManagerHandle, SkillVfsBrowserProps>(function SkillVfsBrowser(props, ref) {
+    const fm = useVfsFileManager({
+        scope: props.scope,
+        vfs: props.vfs,
+        rootPath: props.rootPath,
+        onOpenFile: props.onOpenFile,
+        onDirectoryChange: props.onDirectoryChange,
+        isProtectedPath: props.isProtectedPath,
+        pathLabel: props.pathLabel,
+    });
+    useImperativeHandle(ref, () => fm.handle, [fm.handle]);
+    return <VfsFileManager fm={fm} />;
+});
 
 export function SkillDetailScreen() {
     const {tokens} = useTheme();
@@ -73,7 +99,7 @@ export function SkillDetailScreen() {
     useFocusEffect(onScreenFocus);
 
     const skillRoot = `/meta/skills/${name}`;
-    // 技能域直接复用 VfsFileManager（workplace 不传，纳入/目录规则菜单自动隐藏）。
+    // 技能域直接复用文件浏览器（workplace 不传，纳入/目录规则菜单自动隐藏）。
     // 技能已重定位到独立 meta 域，这里取 meta 域 vfs/scope（逻辑路径 /meta/skills 不变）。
     // SKILL.md 是技能入口，拦截删除/重命名/移动，其余文件全功能开放（含新建目录）。
     const fileScope: VfsScope = domain === 'global' ? {kind: 'global-meta'} : {kind: 'project-meta', projectId: projectId!};
@@ -112,13 +138,13 @@ export function SkillDetailScreen() {
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
-            <VfsFileManager
+            <SkillVfsBrowser
                 ref={fileRef}
-                // 目录变化时同步侧滑手势开关：根目录开（侧滑退出），子目录关（防误退）。
-                onDirectoryChange={syncGestureEnabled}
                 scope={fileScope}
                 vfs={fileVfs}
                 rootPath={skillRoot}
+                // 目录变化时同步侧滑手势开关：根目录开（侧滑退出），子目录关（防误退）。
+                onDirectoryChange={syncGestureEnabled}
                 onOpenFile={openFile}
                 isProtectedPath={path => (path === `${skillRoot}/SKILL.md` ? coreT({key: "ui.skills.entry_protected_mobile"}) : null)}
                 pathLabel={path => (path === skillRoot ? '/' : path.slice(skillRoot.length))}

@@ -4,7 +4,7 @@
 import React, {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {APP_HEADER_CONTENT_HEIGHT} from './AppHeader';
+import {APP_HEADER_CONTENT_HEIGHT} from '@/shell/navigation/AppHeader';
 import {useTheme} from '@/theme/ThemeProvider';
 import {AppToast} from '@/services/app-toast';
 import {ToastContext, type ToastOptions} from '@/lib/toast/toast-context';

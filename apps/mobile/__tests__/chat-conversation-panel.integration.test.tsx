@@ -10,25 +10,31 @@ const mockReload = jest.fn(async () => undefined);
 // 用例按 toEqual 断言完整序列（mount→unmount→mount / 仅一次 mount）。
 const mockVfsLifecycle: string[] = [];
 
-jest.mock('../src/components/vfs/VfsFileManager', () => {
+// Step 13 起文件浏览器拆为「hook（内层组件里调）+ ui 纯组件」：mock 接缝随之
+// 改为 hook（handle.reload 供面板切入 workspace 时调用）与纯组件（mount/unmount
+// 生命周期流水，跨会话重挂回归锁的断言面）。
+jest.mock('../src/lib/hooks/useVfsFileManager', () => ({
+    useVfsFileManager: () => ({
+        handle: {
+            canGoUp: () => false,
+            goUp: () => undefined,
+            reload: mockReload,
+        },
+    }),
+}));
+
+jest.mock('../src/ui/vfs-file-manager/VfsFileManager', () => {
     const React = require('react');
     return {
-        VfsFileManager: React.forwardRef(
-            (_props: unknown, ref: React.Ref<{reload: () => Promise<void>}>) => {
-                React.useEffect(() => {
-                    mockVfsLifecycle.push('mount');
-                    return () => {
-                        mockVfsLifecycle.push('unmount');
-                    };
-                }, []);
-                React.useImperativeHandle(ref, () => ({
-                    canGoUp: () => false,
-                    goUp: () => undefined,
-                    reload: mockReload,
-                }));
-                return null;
-            },
-        ),
+        VfsFileManager: () => {
+            React.useEffect(() => {
+                mockVfsLifecycle.push('mount');
+                return () => {
+                    mockVfsLifecycle.push('unmount');
+                };
+            }, []);
+            return null;
+        },
     };
 });
 
@@ -152,8 +158,8 @@ jest.mock('../src/components/chrome/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-import {ChatConversationPanel} from '../src/screens/tabs/chat-tab/ChatConversationPanel';
-import type {VfsFileManagerHandle} from '../src/components/vfs/VfsFileManager';
+import {ChatConversationPanel} from '../src/features/chat/components/ChatConversationPanel';
+import type {VfsFileManagerHandle} from '../src/lib/hooks/useVfsFileManager';
 import {ChatComposerDraft} from '../src/storage/chat-composer-draft';
 import {ComposerDraftSchema} from '@novel-master/core/chat';
 import {AttachmentChip} from '@novel-master/core/chat';
@@ -322,11 +328,11 @@ function makeMockContext(
     };
 }
 
-jest.mock('../src/screens/tabs/chat-tab/ChatTabProvider', () => ({
+jest.mock('../src/features/chat/components/ChatTabProvider', () => ({
     useChatTabContext: jest.fn(),
 }));
 
-jest.mock('../src/screens/tabs/chat-tab/useChatTabController', () => ({
+jest.mock('../src/features/chat/hooks/useChatTabController', () => ({
     useChatTabController: () => ({
         onWebMenuOpenChange: jest.fn(),
         onWebMessageMenuAction: jest.fn(),
@@ -338,11 +344,11 @@ jest.mock('../src/screens/tabs/chat-tab/useChatTabController', () => ({
     }),
 }));
 
-jest.mock('../src/screens/tabs/chat-tab/ChatTabNavigationProvider', () => ({
+jest.mock('../src/features/chat/components/ChatTabNavigationProvider', () => ({
     useChatTabWorkspaceBackState: () => jest.fn(),
 }));
 
-import {useChatTabContext} from '../src/screens/tabs/chat-tab/ChatTabProvider';
+import {useChatTabContext} from '../src/features/chat/components/ChatTabProvider';
 
 const mockUseChatTabContext = useChatTabContext as jest.MockedFunction<
     typeof useChatTabContext
@@ -485,7 +491,7 @@ describe('ChatConversationPanel · 流式投影接线（T-SP28）', () => {
     // 扫描锁住两个屏幕不再 import/调用旧合成提交通道。
     it('T-SP28: 面板与子会话屏不再引用 useInterruptedPartialCommit', () => {
         for (const rel of [
-            '../src/screens/tabs/chat-tab/ChatConversationPanel.tsx',
+            '../src/features/chat/components/ChatConversationPanel.tsx',
             '../src/screens/stack/SubagentSessionScreen.tsx',
         ]) {
             const source = readFileSync(join(__dirname, rel), 'utf8');

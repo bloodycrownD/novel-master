@@ -2,12 +2,12 @@
  * Chat tab local UI scope: projects/sessions lists, subviews, drawers, VFS handles.
  */
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {Alert, DeviceEventEmitter, Linking} from 'react-native';
+import {Linking} from 'react-native';
 import {AppToast} from '@/services/app-toast';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
-import type {ChatSession} from '@novel-master/core/chat';
 import type {SkillToolRef} from '@novel-master/core/chat';
+import type {SessionService} from '@novel-master/core/chat';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {ToastMessage} from '@/errors/toast-message';
 import {ChatAgentMeta as ChatAgentMetaService} from '@/services/chat-agent-meta';
@@ -16,15 +16,17 @@ import * as promptTokens from '@/services/chat-prompt-tokens.service';
 import type {RootStackParamList} from '@/navigation/types';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 // nm-style: keep-local — 三具名 + service 路径单行化超 80 列
-import {SessionViewCache} from '@/services/chat-session-view-cache';
 import {fileEditorOnSessionVfsSavedSlot} from '@/components/agent/file-editor-saved-callback';
 import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
-import {SessionDefaultTitle} from '@/utils/session-default-title';
-import {ChatLinkNav} from './chat-link-nav';
+import {ChatLinkNav} from '@/lib/chat-link-nav';
 import {ChatLinkResolver} from '@novel-master/core/chat';
+import {SessionLifecycleManager} from '@/lib/manager/session-lifecycle.manager';
 import {Result, AppError} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
 import {createProjectsService} from '@/features/projects/service/projects.service';
+import {createSessionsService} from '../service/sessions.service';
+import {useSessionList} from './useSessionList';
+import {useSessionActions} from './useSessionActions';
 import type {AppUiPreferences} from '@/storage/app-ui-prefs';
 
 // nm-style: keep-local — 本文件的 React hooks（useEffect/useLayoutEffect/useCallback/
@@ -58,6 +60,8 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 type UseChatTabScopeParams = {
     runtime: MobileNovelMasterRuntime;
+    /** core 会话口（由 Provider 从 runtime 显式注入）：sessionsService 的装配源。 */
+    sessions: SessionService;
     /** 外观偏好 KKV 口；项目自选 emoji 存这里（未就绪时图片图标仍可用）。 */
     appUi: AppUiPreferences | undefined;
     projectId: string | undefined;
@@ -70,9 +74,8 @@ type UseChatTabScopeParams = {
 };
 
 // nm-style: keep-public — React hook 不能内联进组件（rules of hooks）；唯一调用方是 ChatTabProvider。
-export function useChatTabScope({runtime, appUi, projectId, sessionId, setCurrentProject, setCurrentSession, refreshScope, showToast, navigation}: UseChatTabScopeParams) {
+export function useChatTabScope({runtime, sessions: coreSessions, appUi, projectId, sessionId, setCurrentProject, setCurrentSession, refreshScope, showToast, navigation}: UseChatTabScopeParams) {
     const [projects, setProjects] = useState<ChatProject[]>([]);
-    const [sessions, setSessions] = useState<ChatSession[]>([]);
     const [currentProject, setCurrentProjectMeta] = useState<ChatProject | undefined>();
     const [panel, setPanel] = useState<SessionListPanel>('sessions');
     const [chatSubview, setSubview] = useState<ChatSubview>('sessions');
@@ -90,13 +93,42 @@ export function useChatTabScope({runtime, appUi, projectId, sessionId, setCurren
     const [projectDrawerOpen, setProjectDrawerOpen] = useState(false);
     const [sessionDrawerOpen, setSessionDrawerOpen] = useState(false);
     const [vfsRefreshKey, setVfsKey] = useState(0);
-    const [menuSessionId, setMenuSessionId] = useState<string | undefined>();
-    const [sessionRenamePrompt, setSessionRenamePrompt] = useState<{sessionId: string; initialTitle: string} | undefined>();
     // agentMeta 未加载窗口用 undefined 表达（au/B-1）：undefined = 锁定/占位，
     // 绝不用 source:'none' 占位冒充「已删待重选」——none 仅在 loadChatAgentMeta
     // 归一（agent 解析失败）成功落位后才出现。
     const [agentMeta, setAgentMeta] = useState<ChatAgentMeta>();
     const [hasWorkspaceModel, setHasWorkspaceModel] = useState(false);
+
+    // ===== 会话侧（spec Step 12 迁出直管段）：页面 → service → manager → repository =====
+    // core 会话口只在这里进 service 的装配；本文件此后不再直接调 runtime 会话方法。
+    const sessionsService = useMemo(
+        () =>
+            createSessionsService({
+                sessions: coreSessions,
+                activeSessionIds: () => runtime.sessionStreamUnitManager.activeSessionIds(),
+                interruptedSessionIds: () => runtime.sessionStreamUnitManager.interruptedSessionIds(),
+                subscribe: listener => runtime.sessionStreamUnitManager.subscribe(listener),
+                stop: key => runtime.sessionStreamUnitManager.stop(key),
+                evict: (targetSessionId, targetProjectId) =>
+                    SessionLifecycleManager.evict(targetSessionId, {
+                        projectId: targetProjectId,
+                        forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id),
+                        sessions: coreSessions,
+                    }),
+            }),
+        [coreSessions, runtime],
+    );
+    const sessionList = useSessionList({service: sessionsService, projectId});
+    const sessionActions = useSessionActions({
+        service: sessionsService,
+        projectId,
+        sessions: sessionList.sessions,
+        currentSessionId: sessionId,
+        reload: sessionList.reload,
+        refreshScope,
+        setChatSubview: setSubview,
+        showToast,
+    });
 
     // token 标签刷新防抖窗口（message-token-cache Step 4 / T-TC6）：300ms
     // trailing。transcript 变化、回滚、置位/压缩、meta 刷新链尾等多个触发源
@@ -455,59 +487,50 @@ export function useChatTabScope({runtime, appUi, projectId, sessionId, setCurren
     const metaRefreshDeps = [runtime, projectId, sessionId, refreshChatTokenLabel];
     const refreshChatMeta = useCallback(metaRefreshImpl, metaRefreshDeps);
 
-    // nm-style: keep-local — 回调承载项目/会话列表装载状态链，内联回 useCallback 会让调用参数跨行
-    const reloadListsImpl = async (): Promise<Result<void, AppError>> => {
-        const plist = await runtime.projects.list();
-        setProjects(plist);
-        const pid = projectId ?? plist[0]?.id;
-        if (pid) {
-            // projects.get 与 sessions.listByProject 都只依赖 pid、互不依赖，
-            // 并行发起（projects.list 必须先行：pid 取自 plist[0] 兜底）。
-            const nextSessionsPromise = runtime.sessions.listByProject(pid);
+    // nm-style: keep-local — 回调承载项目列表装载状态链（会话列表经 useSessionList），内联回 useCallback 会让调用参数跨行
+    const reloadSessionList = sessionList.reload;
+    const reloadLists = useCallback(
+        async (): Promise<Result<void, AppError>> => {
+            const plist = await runtime.projects.list();
+            setProjects(plist);
+            const pid = projectId ?? plist[0]?.id;
+            // projects.get 与会话列表拉取只依赖 pid、互不依赖，并行发起
+            //（projects.list 必须先行：pid 取自 plist[0] 兜底）；会话侧的
+            // 失败语义由 useSessionList 带回（Result.err，列表不覆盖）。
+            const nextSessionsPromise = reloadSessionList();
             // 先挂兜底 handler：get 慢于本查询失败时，等待窗口内不会出现
-            // unhandled rejection；真正的失败语义由下方 await 原样承接。
+            // unhandled rejection；真正的失败语义由下方 return 原样承接。
             nextSessionsPromise.catch(() => undefined);
-            let projectMeta: ChatProject | undefined;
-            const projectResult = await runtime.projects.get(pid);
-            if (projectResult.ok) {
-                projectMeta = projectResult.value;
+            if (pid) {
+                let projectMeta: ChatProject | undefined;
+                const projectResult = await runtime.projects.get(pid);
+                if (projectResult.ok) {
+                    projectMeta = projectResult.value;
+                }
+                setCurrentProjectMeta(projectMeta);
+            } else {
+                setCurrentProjectMeta(undefined);
             }
-            setCurrentProjectMeta(projectMeta);
-            const nextSessions = await nextSessionsPromise;
-            if (!nextSessions.ok) return Result.err(nextSessions.error);
-            setSessions(nextSessions.value);
-        } else {
-            setCurrentProjectMeta(undefined);
-            setSessions([]);
-        }
-        return Result.ok(undefined);
-    };
-    const reloadLists = useCallback(reloadListsImpl, [runtime, projectId]);
+            return nextSessionsPromise;
+        },
+        [runtime, projectId, reloadSessionList],
+    );
 
     useEffect(() => {
         reloadLists().catch(() => undefined);
-    }, [reloadLists]);
-
-    // 详情页改名成功后会广播 session-renamed；无条件 reloadLists（幂等，
-    // 跨项目改名时当前项目列表本就无需变化），聊天页标题/列表随 sessions 刷新。
-    useEffect(() => {
-        const sub = DeviceEventEmitter.addListener('session-renamed', () => {
-            reloadLists().catch(() => undefined);
-        });
-        return () => sub.remove();
     }, [reloadLists]);
 
     useEffect(() => {
         refreshChatMeta().catch(() => undefined);
     }, [refreshChatMeta]);
 
-    const currentSession = sessions.find(s => s.id === sessionId);
+    const currentSession = sessionList.sessions.find(s => s.id === sessionId);
 
     const backFromConversation = useCallback(() => setSubview('sessions'), []);
 
     const projectsService = useMemo(
-        () => createProjectsService({projects: runtime.projects, sessions: runtime.sessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id), appUi}),
-        [runtime, appUi],
+        () => createProjectsService({projects: runtime.projects, sessions: coreSessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id), appUi}),
+        [runtime, coreSessions, appUi],
     );
 
     const handleCreateProject = useCallback(
@@ -561,147 +584,6 @@ export function useChatTabScope({runtime, appUi, projectId, sessionId, setCurren
         [projectsService, reloadLists, showToast],
     );
 
-    const handleCreateSession = useCallback(async () => {
-        if (projectId == null) {
-            showToast(coreT({key: "ui.chat.select_or_create_project"}));
-            return;
-        }
-        const list = await runtime.sessions.listByProject(projectId);
-        if (!list.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), list.error));
-            return;
-        }
-        const title = SessionDefaultTitle.next(list.value.map(s => s.title));
-        const created = await runtime.sessions.create(projectId, title);
-        if (!created.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error));
-            return;
-        }
-        const lr = await reloadLists();
-        if (!lr.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), lr.error));
-        }
-    }, [runtime, projectId, reloadLists, showToast]);
-
-    const handleRenameSession = useCallback(
-        async (targetSessionId: string, title: string) => {
-            const renamed = await runtime.sessions.rename(targetSessionId, title);
-            if (!renamed.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), renamed.error));
-                return;
-            }
-            const lr = await reloadLists();
-            if (!lr.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), lr.error));
-            }
-        },
-        [runtime, reloadLists, showToast],
-    );
-
-    const openSessionRenamePrompt = useCallback(
-        (targetSessionId: string) => {
-            const session = sessions.find(s => s.id === targetSessionId);
-            setSessionRenamePrompt({
-                sessionId: targetSessionId,
-                initialTitle: session?.title ?? '',
-            });
-        },
-        [sessions],
-    );
-
-    const handleCopySession = useCallback(
-        async (sourceSessionId: string) => {
-            const copy = await runtime.sessions.copy(sourceSessionId);
-            // 中断沿返回值上行（Outcome 通道）：取消/替换静默（控制流不是失败）。
-            if (copy.kind === 'cancelled' || copy.kind === 'replaced') return;
-            if (copy.kind === 'failed') {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.copy_failed"}), copy.error));
-                return;
-            }
-            const lr = await reloadLists();
-            if (!lr.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.copy_failed"}), lr.error));
-                return;
-            }
-            showToast(coreT({key: "ui.chat.copy_session_done", params: {name: copy.value.title ?? copy.value.id}}));
-        },
-        [runtime, reloadLists, showToast],
-    );
-
-    // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
-    const handleDeleteSession = useCallback(
-        async (targetSessionId: string) => {
-            const deleted = await runtime.sessions.delete(targetSessionId);
-            if (!deleted.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
-                return;
-            }
-            // 会话已从库里消失：同步遗忘 manager 里该会话的四张常驻表与活跃 refcount
-            // （纯内存同步方法、不抛错，放 delete 成功之后不影响失败语义）。
-            runtime.sessionStreamUnitManager.forgetSession(targetSessionId);
-            if (projectId != null) {
-                const cacheKey = SessionViewCache.key(projectId, targetSessionId);
-                SessionViewCache.clear(cacheKey);
-            }
-            if (sessionId === targetSessionId) {
-                setSubview('sessions');
-            }
-            await refreshScope();
-            const lr = await reloadLists();
-            if (!lr.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error));
-                return;
-            }
-            showToast(coreT({key: "ui.chat.delete_session_done"}));
-        },
-        [runtime, projectId, sessionId, refreshScope, reloadLists, showToast],
-    );
-
-    const confirmDeleteSession = useCallback(
-        (targetSessionId: string) => {
-            const session = sessions.find(s => s.id === targetSessionId);
-            const label = session?.title?.trim() || coreT({key: "ui.nav.this_session"});
-            const msg = coreT({key: "ui.chat.delete_session_confirm", params: {name: label}});
-            Alert.alert(coreT({key: "ui.common.confirm_delete"}), msg, [
-                {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                {
-                    text: coreT({key: "ui.common.delete"}),
-                    style: 'destructive',
-                    onPress: () => handleDeleteSession(targetSessionId).catch(() => undefined),
-                },
-            ]);
-        },
-        [sessions, handleDeleteSession],
-    );
-
-    const deleteSelectedSessions = useCallback(
-        async (selectedIds: ReadonlySet<string>, exitSessionBatch: () => void) => {
-            const ids = [...selectedIds];
-            // 部分成功语义：逐个删除，先删成功的保持已删、不回滚；中途失败即停止并提示剩余未删。
-            for (const id of ids) {
-                const deleted = await runtime.sessions.delete(id);
-                if (!deleted.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
-                    break;
-                }
-                // 部分成功语义：每个 delete 成功就立刻 forget 一次，不能攒到最后统一做
-                // （中途失败时后面那些根本没删，遗忘它们等于误清活跃会话的状态）。
-                runtime.sessionStreamUnitManager.forgetSession(id);
-                if (projectId != null) {
-                    SessionViewCache.clear(SessionViewCache.key(projectId, id));
-                }
-            }
-            // 无论删除是否中途失败，都退出批选态，让用户可以重试剩余未删项。
-            const deletedCurrent = sessionId != null && ids.includes(sessionId);
-            exitSessionBatch();
-            if (deletedCurrent) {
-                setSubview('sessions');
-            }
-            await refreshScope();
-            await reloadLists();
-        },
-        [runtime, sessionId, projectId, refreshScope, reloadLists, showToast],
-    );
     // 标记、清内存、图标文件与后台清理都在 ProjectsService 里；这里只负责失败提示与成功后的刷新。
     const handleDeleteProjects = useCallback(async (ids: string[]): Promise<boolean> => {
         const verdict = await projectsService.deleteMany(ids);
@@ -866,7 +748,9 @@ export function useChatTabScope({runtime, appUi, projectId, sessionId, setCurren
         refreshChatMeta,
         refreshChatTokenLabel,
         projects,
-        sessions,
+        sessions: sessionList.sessions,
+        activeIds: sessionList.activeIds,
+        interruptedIds: sessionList.interruptedIds,
         currentProject,
         currentSession,
         sessionListPanel: panel,
@@ -881,24 +765,15 @@ export function useChatTabScope({runtime, appUi, projectId, sessionId, setCurren
         setSessionDrawerOpen,
         vfsRefreshKey,
         bumpWorktreeUiToken,
-        menuSessionId,
-        setMenuSessionId,
-        sessionRenamePrompt,
-        setSessionRenamePrompt,
         reloadLists,
         backFromConversation,
         handleCreateProject,
         handleRenameProject,
         handleCopyProject,
         projectsService,
-        handleCreateSession,
-        handleRenameSession,
-        openSessionRenamePrompt,
-        handleCopySession,
-        handleDeleteSession,
-        confirmDeleteSession,
-        deleteSelectedSessions,
         handleDeleteProjects,
+        sessionsService,
+        sessionActions,
         openFileEditor,
         openSessionFilePreview,
         openChatLink,

@@ -25,7 +25,7 @@ import {join} from 'path';
 import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {useChatTabScope} from '../src/screens/tabs/chat-tab/useChatTabScope';
+import {useChatTabScope} from '../src/features/chat/hooks/useChatTabScope';
 import {ChatAgentMeta} from '../src/services/chat-agent-meta';
 import {
     ChatPromptTokenLabel,
@@ -34,8 +34,15 @@ import {
 
 const HOOK_PATH = join(
     __dirname,
-    '../src/screens/tabs/chat-tab/useChatTabScope.ts',
+    '../src/features/chat/hooks/useChatTabScope.ts',
 );
+
+// useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
+// hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
+// effect 承担。
+jest.mock('@react-navigation/native', () => ({
+    useFocusEffect: () => undefined,
+}));
 
 jest.mock('../src/services/chat-agent-meta', () => {
     const legacy = {
@@ -109,7 +116,7 @@ async function mountScopeHarness(options?: {
             list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
             get: jest.fn(async () => ({id: 'p1', name: 'P1'})),
         },
-        sessions: {listByProject: jest.fn(async () => [])},
+        sessions: {listByProject: jest.fn(async () => ({ok: true, value: []}))},
         state: {
             getCurrentModelId:
                 options?.modelId != null
@@ -118,6 +125,13 @@ async function mountScopeHarness(options?: {
         },
         abortRegistry: {
             has: jest.fn(options?.abortHas ?? (() => false)),
+        },
+        sessionStreamUnitManager: {
+            activeSessionIds: jest.fn((): string[] => []),
+            interruptedSessionIds: jest.fn(() => new Set<string>()),
+            subscribe: jest.fn(() => () => undefined),
+            stop: jest.fn(() => true),
+            forgetSession: jest.fn(),
         },
         sessionVfs: jest.fn(() => ({})),
         workplace: jest.fn(() => ({})),
@@ -131,6 +145,7 @@ async function mountScopeHarness(options?: {
     const Harness = () => {
         api = useChatTabScope({
             runtime,
+            sessions: runtime.sessions,
             appUi: undefined,
             projectId: 'p1',
             sessionId: sessionHolder.sessionId,

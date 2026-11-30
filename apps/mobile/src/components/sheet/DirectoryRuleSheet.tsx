@@ -8,7 +8,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type SortField, type SortOrder} from '@novel-master/core/workplace';
 import {ModalShell} from '../ui/ModalShell';
 import {PickerListModal, type PickerListLoadResult} from '../ui/PickerListModal';
-import {FillPolicyMobile} from '../../services/fill-policy-mobile';
+import {FillPolicyMobile} from '../../ui/vfs-file-manager/dir-rule-form';
 import {useTheme} from '../../theme/ThemeProvider';
 import {coreT} from '../../i18n/core';
 

@@ -12,8 +12,8 @@ import {coreT} from '@/i18n/core';
 import {useTheme} from '@/theme/ThemeProvider';
 import {FormatError} from '@/errors/format-error';
 import {useRuntime} from '@/hooks/useRuntime';
-import {VfsRowMapper, parentLogicalPath} from '@/components/vfs/vfs-row-mapper';
-import {VfsMovePath} from '@/components/vfs/vfs-move-path';
+import {VfsRowMapper, parentLogicalPath} from '@/lib/vfs/vfs-row-mapper';
+import {VfsMovePath} from '@/lib/vfs/vfs-move-path';
 import {composerAtPath} from './composer-at-path';
 
 type AtRefPickerProps = {

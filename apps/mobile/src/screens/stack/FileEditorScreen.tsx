@@ -13,7 +13,7 @@ import {ToastMessage} from '../../errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {useTheme} from '../../theme/ThemeProvider';
 import {useToast} from '../../components/chrome/ToastHost';
-import {VfsOperationsService} from '../../services/vfs-operations.service';
+import {FilesService} from '../../features/files/service/files.service';
 import {fileEditorOnSessionVfsSavedSlot} from '../../components/agent/file-editor-saved-callback';
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {FileMarkdownPreview, MarkdownPreview} from '../../components/vfs/FileMarkdownPreview';
@@ -171,7 +171,7 @@ export function FileEditorScreen() {
         try {
             const vfs = resolveWritableVfs();
             if (scopeKind === 'session' && sessionId && userVfsUnifiedToolTurnFlag.isEnabled()) {
-                const saved = await VfsOperationsService.sessionSaveFile({runtime, sessionId, vfs, path, content, lastKnownContent: savedContent});
+                const saved = await FilesService.sessionSaveFile({runtime, sessionId, vfs, path, content, lastKnownContent: savedContent});
                 if (!saved.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
                     return;

@@ -2,7 +2,7 @@
  * Static titles and chrome flags per route (ported from prototype pageConfig).
  */
 import {coreT} from '@/i18n/core';
-import type {RootStackParamList} from './types';
+import type {RootStackParamList} from '@/navigation/types';
 
 export type HeaderPageKey = keyof RootStackParamList | 'chat' | 'profile';
 

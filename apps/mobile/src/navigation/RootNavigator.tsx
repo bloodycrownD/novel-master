@@ -16,7 +16,7 @@ import type {MainTabParamList, RootStackParamList} from './types';
 import {useTheme} from '../ui/theme/ThemeContext';
 import {PaperTheme} from '../ui/theme/paper-theme';
 import {coreT} from '../i18n/core';
-import {ChatTabScreen} from '../screens/tabs/ChatTabScreen';
+import {ChatTabScreen} from '../features/chat/screens/ChatTabScreen';
 import {ProfileTabScreen} from '../screens/tabs/ProfileTabScreen';
 import {AgentsSettingsScreen} from '../screens/stack/AgentsSettingsScreen';
 import {AgentEditorScreen} from '../screens/stack/AgentEditorScreen';

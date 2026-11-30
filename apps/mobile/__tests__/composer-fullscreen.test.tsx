@@ -180,6 +180,17 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
+// 会话列表面板与行组件走 ui/theme 的 useTheme（spec Step 12 的新面板）。
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: (
+            jest.requireActual('@/ui/theme/tokens') as {
+                lightTheme: Record<string, unknown>;
+            }
+        ).lightTheme,
+    }),
+}));
+
 jest.mock('@/hooks/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
@@ -188,7 +199,7 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 
-jest.mock('@/hooks/useMobileScope', () => ({
+jest.mock('@/lib/hooks/useMobileScope', () => ({
     useMobileScope: () => ({
         projectId: 'p1',
         sessionId: 's1',
@@ -201,6 +212,12 @@ jest.mock('@/hooks/useMobileScope', () => ({
 jest.mock('@/navigation/HeaderContext', () => ({
     useHeaderContext: () => ({setChat: jest.fn(), setStackOverride: jest.fn()}),
     useStackOverrideSetter: () => jest.fn(),
+}));
+
+// ChatTabProvider 直接取 lib/toast 的 useToast（spec Step 12），ToastHost 壳
+// 的 useToast 仍被对话面板消费：两个入口都给桩。
+jest.mock('@/lib/toast/toast-context', () => ({
+    useToast: () => ({showToast: jest.fn()}),
 }));
 
 jest.mock('@/components/chrome/ToastHost', () => ({
@@ -269,18 +286,21 @@ jest.mock('@/errors/format-error', () => {
     return {...legacy, FormatError: {format: legacy.formatError}};
 });
 
-jest.mock('@/components/chrome/AppHeader', () => ({AppHeader: () => null}));
+jest.mock('@/shell/navigation/AppHeader', () => ({AppHeader: () => null}));
 jest.mock('@/components/chat/ChatMetaBar', () => ({ChatMetaBar: () => null}));
 jest.mock('@/components/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
-jest.mock('@/features/projects/components/ProjectDrawer', () => ({
+jest.mock('@/features/chat/components/ProjectDrawer', () => ({
     ProjectDrawer: () => null,
 }));
 jest.mock('@/components/provider/ModelPickerModal', () => ({
     ModelPickerModal: () => null,
 }));
-jest.mock('@/components/vfs/VfsFileManager', () => ({
+jest.mock('@/lib/hooks/useVfsFileManager', () => ({
+    useVfsFileManager: () => ({handle: {canGoUp: () => false, goUp: () => undefined, reload: async () => undefined}, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, moreOpen: false, importSheetOpen: false, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onMoreOpen: () => undefined, onEntityMenuSelect: () => undefined, onMoreMenuSelect: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onMenuClose: () => undefined, onMoreClose: () => undefined, onImportSheetClose: () => undefined}}),
+}));
+jest.mock('@/ui/vfs-file-manager/VfsFileManager', () => ({
     VfsFileManager: () => null,
 }));
 jest.mock('@/components/batch/ManageHeader', () => ({
@@ -305,7 +325,7 @@ jest.mock('@/components/skills/SkillPicker', () => ({
 
 (global as any).__DEV__ = false;
 
-import {ChatTabScreen} from '@/screens/tabs/ChatTabScreen';
+import {ChatTabScreen} from '@/features/chat/screens/ChatTabScreen';
 import {ChatComposerDraft} from '@/storage/chat-composer-draft';
 import {promptEditorOnSavedSlot} from '@/components/agent/prompt-editor-callback';
 

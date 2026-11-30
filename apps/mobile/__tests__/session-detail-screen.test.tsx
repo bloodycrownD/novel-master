@@ -494,20 +494,21 @@ describe('T-SD1 SessionDetailScreen 改名广播', () => {
     });
 });
 
-// ── T-SD2 useChatTabScope session-renamed 订阅契约（源码正则断言） ────────
-// 源码契约测豁免（tests/G-3）：useChatTabScope 订阅/清理是 effect 接线契约，
-// 行为化需要拉起整个 chat tab（runtime+navigation+DeviceEventEmitter 全链），
+// ── T-SD2 useSessionList session-renamed 订阅契约（源码正则断言） ──────────
+// 源码契约测豁免（tests/G-3）：session-renamed 监听随 spec Step 11/12 从
+// useChatTabScope 迁入 useSessionList（列表状态的唯一持有者），订阅/清理是
+// effect 接线契约，行为化需要拉起整个 chat tab（runtime+navigation+DeviceEventEmitter 全链），
 // 代价过高；本文件其余部分已是 TestRenderer 行为断言，仅此 describe 保留源码断言。
-describe('T-SD2 useChatTabScope session-renamed 订阅契约', () => {
-    it('源码含 session-renamed 订阅、reloadLists 调用与 sub.remove() 清理', () => {
+describe('T-SD2 useSessionList session-renamed 订阅契约', () => {
+    it('源码含 session-renamed 订阅、reload() 重拉与 sub.remove() 清理', () => {
         const source = fs.readFileSync(
-            path.join(__dirname, '../src/screens/tabs/chat-tab/useChatTabScope.ts'),
+            path.join(__dirname, '../src/features/chat/hooks/useSessionList.ts'),
             'utf8',
         );
         expect(source).toMatch(
             /DeviceEventEmitter\.addListener\(\s*'session-renamed'/,
         );
-        expect(source).toMatch(/reloadLists\(\)\.catch/);
+        expect(source).toMatch(/'session-renamed',\s*\(\) => \{\s*reload\(\);\s*\}\)/);
         expect(source).toMatch(/return \(\) => sub\.remove\(\)/);
     });
 });

@@ -32,7 +32,7 @@ const mockFocus = {
 /** 本文件造出的渲染根（用例结束后统一卸载，见下方 afterEach 注释）。 */
 const mountedTrees: TestRenderer.ReactTestRenderer[] = [];
 
-jest.mock('@/hooks/useMobileScope', () => ({
+jest.mock('@/lib/hooks/useMobileScope', () => ({
     useMobileScope: jest.fn(() => ({projectId: 'pB', sessionId: 'sB'})),
 }));
 

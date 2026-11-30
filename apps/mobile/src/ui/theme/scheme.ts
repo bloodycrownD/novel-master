@@ -75,8 +75,8 @@ function tokens(s: DynamicScheme): ThemeTokens {
     const onSurfaceVariant = neutral.textSecondary;
     const outline = neutral.border;
     const outlineVariant = neutral.borderLight;
-    // 提示色是固定字面量，不随种子色变。
-    const status = s.isDark ? {success: '#30D158', warning: '#FF9F0A', warningMuted: 'rgba(255, 159, 10, 0.18)', danger: '#FF453A'} : {success: '#34C759', warning: '#FF9500', warningMuted: 'rgba(255, 149, 0, 0.12)', danger: '#FF3B30'};
+    // 提示色是固定字面量，不随种子色变。error 容器对取 M3 baseline；warning 容器对取与 warning 主色同色相的 tone 10/90 互换。
+    const status = s.isDark ? {success: '#30D158', warning: '#FF9F0A', warningMuted: 'rgba(255, 159, 10, 0.18)', danger: '#FF453A', errorContainer: '#8C1D18', onErrorContainer: '#F9DEDC', warningContainer: '#5B3A00', onWarningContainer: '#FFDDB0'} : {success: '#34C759', warning: '#FF9500', warningMuted: 'rgba(255, 149, 0, 0.12)', danger: '#FF3B30', errorContainer: '#F9DEDC', onErrorContainer: '#410E0B', warningContainer: '#FFDDB0', onWarningContainer: '#5B3A00'};
     return {
         background: neutral.background,
         bgSecondary: neutral.bgSecondary,
@@ -102,6 +102,7 @@ function tokens(s: DynamicScheme): ThemeTokens {
         tabBarInactive: onSurfaceVariant,
         ...status,
         // 圆角是形状不是颜色，不随种子色变。
+        radiusFull: 999,
         menuCornerRadius: 12,
     };
 }

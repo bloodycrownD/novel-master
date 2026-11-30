@@ -9,7 +9,7 @@
  * 故用 `list(parent)` 单层列举比对 basename——父目录不存在时 list 走
  * `Result.err`，一律按不存在处理。仅 `kind === 'file'` 命中（目录目标 no-op）。
  *
- * @module screens/tabs/chat-tab/chat-link-nav
+ * @module lib/chat-link-nav
  */
 
 import {ChatLinkResolver} from '@novel-master/core/chat';

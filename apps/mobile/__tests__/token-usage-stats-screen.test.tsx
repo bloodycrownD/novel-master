@@ -144,7 +144,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/components/chrome/AppHeader', () => {
+jest.mock('@/shell/navigation/AppHeader', () => {
     const mockReact = require('react');
     return {
         AppHeader: () => mockReact.createElement('View', {testID: 'app-header'}),

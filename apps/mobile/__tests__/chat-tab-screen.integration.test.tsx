@@ -1,7 +1,6 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
 import {SimpleEventBus} from '@novel-master/core/events';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {
@@ -34,13 +33,25 @@ const mockOlderMessage = {
 const mockLoadTail = jest.fn(async () => [mockTailMessage]);
 const mockLoadPage = jest.fn(async () => [mockOlderMessage]);
 /**
- * BottomSheetMenu 的 props 收集（面板上现在有两张：会话抽屉 + 会话行 ⋮）。
- * 用数组而非「最后一个」是因为渲染顺序会变——按内容认领（见 `sessionRowMenu()`）。
+ * BottomSheetMenu 的 props 收集（会话抽屉用；会话行菜单已换 SessionRowMenu）。
+ * 用数组而非「最后一个」是因为渲染顺序会变。
  */
 let mockBottomSheetPropsList: any[] = [];
 
-/** TextPromptModal 的 props 捕获（重命名会话弹窗的观察面）。 */
-let mockTextPromptProps: any = null;
+/** 会话行尾菜单（SessionRowMenu）的 props 捕获（按 sessionId 认领）。 */
+let mockSessionRowMenuPropsList: any[] = [];
+
+/** TextInputDialog 的 props 捕获（重命名会话弹窗的观察面）。 */
+let mockTextInputProps: any = null;
+
+/** ConfirmDialog 的 props 捕获（删除确认弹窗的观察面）。 */
+let mockConfirmProps: any = null;
+
+/** ChatSubrow 的 props 捕获（新建会话按钮的观察面）。 */
+let mockChatSubrowProps: any = null;
+
+/** toast 通道捕获（Provider 经 lib/toast/toast-context、对话面板经 ToastHost 壳）。 */
+let mockShowToast: any;
 
 /**
  * 对话面的消息面观察点（Step 8 迁居）。
@@ -103,10 +114,21 @@ const mockRuntime: any = {
             ok: true,
             value: [{id: 's1', title: 'S1', updatedAtMs: 1}],
         })),
-        create: jest.fn(),
-        rename: jest.fn(),
-        copy: jest.fn(),
-        delete: jest.fn(),
+        create: jest.fn(async () => ({
+            ok: true as const,
+            value: {id: 's-new', title: '新建会话', updatedAtMs: 8},
+        })),
+        rename: jest.fn(async () => ({
+            ok: true as const,
+            value: {id: 's1', title: 'S1', updatedAtMs: 1},
+        })),
+        copy: jest.fn(async () => ({
+            ok: true as const,
+            value: {id: 's1-copy', title: 'S1 copy', updatedAtMs: 9},
+        })),
+        delete: jest.fn(async () => ({ok: true as const, value: undefined})),
+        purgeDeleted: jest.fn(async () => ({ok: true as const, value: 0})),
+        resumeCopies: jest.fn(async () => ({ok: true as const, value: 0})),
         // composer controller 的草稿水化 / 落库窄口（webview 分支会真挂 controller）。
         get: jest.fn(async () => ({
             ok: true,
@@ -223,7 +245,7 @@ jest.mock('../src/hooks/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-jest.mock('../src/hooks/useMobileScope', () => ({
+jest.mock('../src/lib/hooks/useMobileScope', () => ({
     useMobileScope: () => ({
         projectId: 'p1',
         sessionId: 's1',
@@ -237,8 +259,14 @@ jest.mock('../src/navigation/HeaderContext', () => ({
     useHeaderContext: () => ({setChat: jest.fn()}),
 }));
 
+jest.mock('../src/lib/toast/toast-context', () => ({
+    useToast: () => ({showToast: (...args: any[]) => mockShowToast(...args)}),
+}));
+
+// ChatConversationPanel 仍经 ToastHost 壳取 useToast（过渡债务）：两个入口
+// 都接到同一个捕获点，断言面才唯一。
 jest.mock('../src/components/chrome/ToastHost', () => ({
-    useToast: () => ({showToast: jest.fn()}),
+    useToast: () => ({showToast: (...args: any[]) => mockShowToast(...args)}),
 }));
 
 jest.mock('../src/runtime/novel-master-context', () => ({
@@ -259,6 +287,18 @@ jest.mock('../src/theme/ThemeProvider', () => ({
             text: '#fff',
             textTertiary: '#777',
         },
+    }),
+}));
+
+// 新 ui 层组件（SessionListPanel / SessionRow / 弹窗族）走 ui/theme 的
+// useTheme：与 ThemeProvider mock 同源给真实 light tokens，断言不依赖色值。
+jest.mock('../src/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: (
+            jest.requireActual('../src/ui/theme/tokens') as {
+                lightTheme: Record<string, unknown>;
+            }
+        ).lightTheme,
     }),
 }));
 
@@ -305,8 +345,10 @@ jest.mock(
     {virtual: true},
 );
 
-jest.mock('../src/components/chrome/AppHeader', () => ({
-    AppHeader: () => null,
+// AppHeader 换替身但要把 subrow 插槽渲染出来：ChatSubrow（新建会话按钮）
+// 挂在 subrow prop 里，mock 成 null 会让整条 subrow 接线观察不到。
+jest.mock('../src/shell/navigation/AppHeader', () => ({
+    AppHeader: (props: any) => props.subrow ?? null,
 }));
 jest.mock('../src/components/chat/ChatMetaBar', () => ({
     ChatMetaBar: () => null,
@@ -317,30 +359,39 @@ jest.mock('../src/components/sheet/BottomSheetMenu', () => ({
         return null;
     },
 }));
-jest.mock('../src/features/projects/components/ProjectDrawer', () => ({
+jest.mock('../src/features/chat/components/ProjectDrawer', () => ({
     ProjectDrawer: () => null,
+}));
+jest.mock('../src/features/chat/components/ChatSubrow', () => ({
+    ChatSubrow: (props: any) => {
+        mockChatSubrowProps = props;
+        return null;
+    },
+}));
+jest.mock('../src/features/chat/components/SessionRowMenu', () => ({
+    SessionRowMenu: (props: any) => {
+        mockSessionRowMenuPropsList.push(props);
+        return null;
+    },
 }));
 jest.mock('../src/components/provider/ModelPickerModal', () => ({
     ModelPickerModal: () => null,
 }));
-jest.mock('../src/components/vfs/VfsFileManager', () => ({
+jest.mock('../src/lib/hooks/useVfsFileManager', () => ({
+    useVfsFileManager: () => ({handle: {canGoUp: () => false, goUp: () => undefined, reload: async () => undefined}, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, moreOpen: false, importSheetOpen: false, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onMoreOpen: () => undefined, onEntityMenuSelect: () => undefined, onMoreMenuSelect: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onMenuClose: () => undefined, onMoreClose: () => undefined, onImportSheetClose: () => undefined}}),
+}));
+jest.mock('../src/ui/vfs-file-manager/VfsFileManager', () => ({
     VfsFileManager: () => null,
 }));
-jest.mock('../src/components/batch/ManageHeader', () => ({
-    ManageHeader: () => null,
+jest.mock('../src/ui/dialog/TextInputDialog', () => ({
+    TextInputDialog: (props: any) => {
+        mockTextInputProps = props;
+        return null;
+    },
 }));
-jest.mock('../src/components/batch/BatchCheckbox', () => ({
-    BatchCheckbox: () => null,
-}));
-jest.mock('../src/components/ui/SegmentedControl', () => ({
-    SegmentedControl: () => null,
-}));
-jest.mock('../src/components/ui/Buttons', () => ({
-    PrimaryButton: () => null,
-}));
-jest.mock('../src/components/ui/TextPromptModal', () => ({
-    TextPromptModal: (props: any) => {
-        mockTextPromptProps = props;
+jest.mock('../src/ui/dialog/ConfirmDialog', () => ({
+    ConfirmDialog: (props: any) => {
+        mockConfirmProps = props;
         return null;
     },
 }));
@@ -352,20 +403,15 @@ jest.mock('../src/components/agent/AgentPickerModal', () => ({
     AgentPickerModal: () => null,
 }));
 
-import {ChatTabScreen} from '../src/screens/tabs/ChatTabScreen';
+import {ChatTabScreen} from '../src/features/chat/screens/ChatTabScreen';
 
 /**
- * 会话行 ⋮ 菜单（认领标准：items 里带「重命名」）。
- *
- * 面板上现在挂两张 BottomSheetMenu（会话抽屉 + 会话行菜单），所以不能再用
- * 「最后渲染的那张」——渲染顺序是实现细节，不是契约。
+ * 会话行 ⋮ 菜单（SessionRowMenu mock 的 props，按 sessionId 认领）。
  */
-function sessionRowMenu(): any {
-    const found = [...mockBottomSheetPropsList]
+function sessionRowMenu(sessionId = 's1'): any {
+    const found = [...mockSessionRowMenuPropsList]
         .reverse()
-        .find(props =>
-            (props.items ?? []).some((item: any) => item.label === '重命名'),
-        );
+        .find(props => props.sessionId === sessionId);
     if (found == null) {
         throw new Error('会话行 ⋮ 菜单未渲染');
     }
@@ -373,64 +419,33 @@ function sessionRowMenu(): any {
 }
 
 /**
- * 按可见文案找 RN `Pressable`（回滚 SPA 化后「进会话」回到 RN 会话行点按，
- * 不再有 web 侧 listAction 上行）。
- */
-function findPressableByText(
-    root: TestRenderer.ReactTestInstance,
-    text: string,
-): TestRenderer.ReactTestInstance {
-    const node = root
-        .findAll(n => typeof n.props?.onPress === 'function')
-        .find(n => {
-            const selfText =
-                typeof n.props?.children === 'string' &&
-                n.props.children.includes(text);
-            if (selfText) {
-                return true;
-            }
-            const descendants = n.findAll(
-                d =>
-                    typeof d.props?.children === 'string' &&
-                    d.props.children.includes(text),
-            );
-            return descendants.length > 0;
-        });
-    if (!node) {
-        throw new Error(`pressable not found: ${text}`);
-    }
-    return node;
-}
-
-/**
  * 当前屏上的会话列表面板（RN 会话列表本体）。
  *
- * 组件是 `React.memo(Inner)`，findByType 认不出 memo 包装，改按独有 props
- * 面认领（`onEnterSessionBatch` + `onOpenConversation` 只有会话列表有）。
+ * 按独有 props 面认领（`onEnterBatch` + `onOpenConversation` 只有会话列表有）。
  */
 function sessionListPanel(
     root: TestRenderer.ReactTestInstance,
 ): TestRenderer.ReactTestInstance {
     const found = root.findAll(
         n =>
-            typeof n.props?.onEnterSessionBatch === 'function' &&
+            typeof n.props?.onEnterBatch === 'function' &&
             typeof n.props?.onOpenConversation === 'function',
         {deep: true},
     );
     const picked = found[0];
     if (picked == null) {
-        throw new Error('ChatSessionListPanel 未渲染');
+        throw new Error('SessionListPanel 未渲染');
     }
     return picked;
 }
 
-/** 点 RN 会话行进会话（等价于老 web 侧的 listAction/open）。 */
+/** 点 RN 会话行进会话（SessionRow 的 testID 即行身份，onPress 在行根上）。 */
 async function enterConversation(
     tree: TestRenderer.ReactTestRenderer,
 ): Promise<void> {
-    const sessionCard = findPressableByText(tree.root, 'S1');
+    const row = tree.root.findByProps({testID: 'session-row-s1'});
     await act(async () => {
-        sessionCard.props.onPress();
+        row.props.onPress();
     });
 }
 
@@ -450,6 +465,11 @@ describe('ChatTabScreen integration', () => {
         mockBackHandlerState = null;
         mockBackHandlerActions = null;
         mockBottomSheetPropsList = [];
+        mockSessionRowMenuPropsList = [];
+        mockTextInputProps = null;
+        mockConfirmProps = null;
+        mockChatSubrowProps = null;
+        mockShowToast = jest.fn();
         mockLoadTail.mockClear();
         mockLoadPage.mockClear();
         mockRunAgentTurn.mockClear();
@@ -719,80 +739,114 @@ describe('ChatTabScreen integration', () => {
         });
     });
 
-    it('会话列表停止入口：run 活跃时菜单出现「停止生成」并调 manager.stop(agent key)', async () => {
+    it('会话列表停止入口：run 活跃时菜单判据置位并调 manager.stop(agent key)', async () => {
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
         });
 
-        // 无活跃 run：长按 ⋮ 打开的菜单不含停止项。
-        const menuDots = tree!.root.findAll(
-            n => typeof n.props?.onPress === 'function' && n.props?.hitSlop != null,
-        )[0];
+        // 无活跃 run：菜单开着但 running 判据未置位（「停止生成」项由
+        // SessionRowMenu 按 running 自渲染，这里观测判据与分发）。
         await act(async () => {
-            menuDots!.props.onPress({stopPropagation: () => undefined});
+            sessionListPanel(tree!.root).props.onOpenMenu('s1');
         });
-        expect(sessionRowMenu().visible).toBe(true);
-        expect(sessionRowMenu().items.map((i: any) => i.action)).toEqual([
-            'rename',
-            'copy',
-            'delete',
-        ]);
+        expect(sessionRowMenu('s1').visible).toBe(true);
+        expect(sessionRowMenu('s1').running).toBe(false);
 
-        // s1 run 活跃（受理即 starting）：菜单出现停止项，点击走 stop。
+        // s1 run 活跃（受理即 starting）：菜单 running 判据置位，选中即走 stop。
         mockHarnessManager!.startRun('s1', 'p1', 'hi');
         await act(async () => {
             await Promise.resolve();
         });
+        expect(sessionRowMenu('s1').running).toBe(true);
         const stopSpy = jest.spyOn(mockHarnessManager!, 'stop');
         await act(async () => {
-            sessionRowMenu().onSelect('stop-generating');
+            sessionRowMenu('s1').onSelect('stop');
         });
         expect(stopSpy).toHaveBeenCalledWith(ABORT_KEY.agent('s1'));
         stopSpy.mockRestore();
     });
 
-    it('会话列表面板 props 接线：create / rename / copy / delete 各走既有宿主动作', async () => {
+    it('面板与 subrow 接线：create / rename / copy / delete 各走既有宿主动作', async () => {
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
         });
         const panel = sessionListPanel(tree!.root);
 
-        // create：走 scope.handleCreateSession（内部先 listByProject 再 create）
+        // create：走 subrow 的新建按钮（service.create 内部先 listByProject 取名再 create）
         mockRuntime.sessions.create.mockClear();
+        mockRuntime.sessions.create.mockImplementation(async () => ({
+            ok: true as const,
+            value: {id: 's-new', title: '新建会话', updatedAtMs: 8},
+        }));
         await act(async () => {
-            panel.props.onCreateSession();
+            mockChatSubrowProps.onCreateSession();
         });
         expect(mockRuntime.sessions.create).toHaveBeenCalledWith(
             'p1',
             expect.any(String),
         );
 
-        // rename：走既有 prompt（TextPromptModal mock 捕获 props 当观察面）
-        expect(mockTextPromptProps?.visible).toBe(false);
+        // rename：走既有 prompt（TextInputDialog mock 捕获 props 当观察面）
+        expect(mockTextInputProps?.visible).toBe(false);
+        mockRuntime.sessions.rename.mockClear();
         await act(async () => {
-            panel.props.onOpenSessionRename('s1');
+            panel.props.onRenameRequest('s1');
         });
-        expect(mockTextPromptProps?.visible).toBe(true);
-        expect(mockTextPromptProps?.initialValue).toBe('S1');
+        expect(mockTextInputProps?.visible).toBe(true);
+        expect(mockTextInputProps?.initialValue).toBe('S1');
+        await act(async () => {
+            await mockTextInputProps.onSubmit('S1 改名');
+        });
+        expect(mockRuntime.sessions.rename).toHaveBeenCalledWith('s1', 'S1 改名');
 
-        // copy：走 scope.handleCopySession
+        // copy：走 service.copy（只落占位，随后后台 resumeCopies）
         mockRuntime.sessions.copy.mockClear();
         await act(async () => {
             panel.props.onCopySession('s1');
         });
         expect(mockRuntime.sessions.copy).toHaveBeenCalledWith('s1');
 
-        // delete：停在原生 Alert 二次确认这一步（不直删）
+        // delete：停在确认弹窗这一步（不直删）
         mockRuntime.sessions.delete.mockClear();
         await act(async () => {
-            panel.props.onConfirmDeleteSession('s1');
+            panel.props.onDeleteRequest('s1');
         });
+        expect(mockConfirmProps?.visible).toBe(true);
         expect(mockRuntime.sessions.delete).not.toHaveBeenCalled();
     });
 
-    it('批量头接线：长按进批量 → 批量删除停在原生确认框，确认后才逐个删', async () => {
+    it('T-M9：openConversation 对 copyStatus 非空的会话不切换子视图并提示', async () => {
+        mockRuntime.sessions.listByProject.mockImplementation(async () => ({
+            ok: true,
+            value: [
+                {id: 's1', title: 'S1', updatedAtMs: 1},
+                {id: 's2', title: 'S2', updatedAtMs: 2, copyStatus: 'copying'},
+            ],
+        }));
+        let tree: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            tree = mountScreen();
+        });
+        const panel = sessionListPanel(tree!.root);
+
+        // 占位行（复制中）进会话：提示 + 停在列表，不切子视图。
+        await act(async () => {
+            panel.props.onOpenConversation({id: 's2', title: 'S2', updatedAtMs: 2, copyStatus: 'copying'});
+        });
+        expect(mockShowToast).toHaveBeenCalledTimes(1);
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('尚未就绪'));
+        expect(mockBackHandlerState.chatSubview).toBe('sessions');
+
+        // 对照：正常会话照常进入。
+        await act(async () => {
+            panel.props.onOpenConversation({id: 's1', title: 'S1', updatedAtMs: 1});
+        });
+        expect(mockBackHandlerState.chatSubview).toBe('conversation');
+    });
+
+    it('批量头接线：进批量 → 批量删除停在确认弹窗，确认后整批标记并退出批选', async () => {
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
@@ -800,49 +854,50 @@ describe('ChatTabScreen integration', () => {
         const panel = sessionListPanel(tree!.root);
 
         // 非批量态：面板交出的批量计数为 0
-        expect(panel.props.sessionBatchActive).toBe(false);
-        expect(panel.props.sessionBatchSelectedCount).toBe(0);
+        expect(panel.props.batchActive).toBe(false);
+        expect(panel.props.selectedCount).toBe(0);
 
-        // 进批量 + 勾上 s1：批量真源在 ChatTabScreen（面板只渲染）
+        // 进批量 + 勾上 s1、s2：批量真源在 sessionActions（面板只渲染）。
+        // 列表只有 s1 一行（mock 数据），再勾一条 batch 头才有计数文案。
+        mockRuntime.sessions.listByProject.mockImplementation(async () => ({
+            ok: true,
+            value: [
+                {id: 's1', title: 'S1', updatedAtMs: 1},
+                {id: 's2', title: 'S2', updatedAtMs: 2},
+            ],
+        }));
         await act(async () => {
-            panel.props.onEnterSessionBatch();
-            panel.props.onToggleSessionSelect('s1');
+            panel.props.onEnterBatch();
+            panel.props.onToggleSelect('s1');
+        });
+        await act(async () => {
+            sessionListPanel(tree!.root).props.onToggleSelect('s2');
         });
         const batched = sessionListPanel(tree!.root);
-        expect(batched.props.sessionBatchActive).toBe(true);
-        expect(batched.props.sessionBatchSelectedCount).toBe(1);
-        expect(batched.props.isSessionSelected('s1')).toBe(true);
+        expect(batched.props.batchActive).toBe(true);
+        expect(batched.props.selectedCount).toBe(2);
+        expect(batched.props.isSelected('s1')).toBe(true);
 
-        // 批量头点「删除」→ 宿主只弹原生 Alert 二次确认，**不**直删
-        const alertSpy = jest.spyOn(Alert, 'alert');
+        // 批量头点「删除」→ 停在确认弹窗（ConfirmDialog），**不**直删
         mockRuntime.sessions.delete.mockClear();
         await act(async () => {
-            sessionListPanel(tree!.root).props.onConfirmBatchDelete();
+            sessionListPanel(tree!.root).props.onBatchDeleteRequest();
         });
-        expect(alertSpy).toHaveBeenCalledTimes(1);
-        const [title, message, buttons] = alertSpy.mock.calls[0] as [
-            string,
-            string,
-            Array<{text: string; onPress?: () => void}>,
-        ];
-        expect(title).toBe('确认删除');
-        expect(message).toBe('确定删除选中的 1 个会话？');
+        expect(mockConfirmProps?.visible).toBe(true);
+        expect(mockConfirmProps?.message).toBe('确定删除选中的 2 个会话？');
         expect(mockRuntime.sessions.delete).not.toHaveBeenCalled();
 
-        // 确认 → 走 scope.deleteSelectedSessions 的逐个删除（部分成功语义原样保留）
+        // 确认 → service.remove 整批标记（deleteFlow：一次传 ids）
         await act(async () => {
-            buttons!.find(b => b.text === '删除')?.onPress?.();
+            mockConfirmProps.onConfirm();
+            for (let i = 0; i < 6; i++) {
+                await Promise.resolve();
+            }
         });
-        expect(mockRuntime.sessions.delete).toHaveBeenCalledWith('s1');
-        alertSpy.mockRestore();
-
-        // 退出批量：选择清空
-        await act(async () => {
-            sessionListPanel(tree!.root).props.onExitSessionBatch();
-        });
-        const afterExit = sessionListPanel(tree!.root);
-        expect(afterExit.props.sessionBatchActive).toBe(false);
-        expect(afterExit.props.sessionBatchSelectedCount).toBe(0);
+        expect(mockRuntime.sessions.delete).toHaveBeenCalledWith(['s1', 's2']);
+        // 删除成功后批选自动退出（confirmDelete 内 batch.exit）。
+        expect(sessionListPanel(tree!.root).props.batchActive).toBe(false);
+        expect(sessionListPanel(tree!.root).props.selectedCount).toBe(0);
     });
 
     it('子视图切换：sessions 视图下 ChatConversationPanel 不渲染，进会话后才渲染', async () => {
@@ -850,7 +905,7 @@ describe('ChatTabScreen integration', () => {
         // 会话列表面板恒渲染（靠 visible 收起）。
         const {
             ChatConversationPanel,
-        } = require('../src/screens/tabs/chat-tab/ChatConversationPanel');
+        } = require('../src/features/chat/components/ChatConversationPanel');
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();

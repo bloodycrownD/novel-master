@@ -1,8 +1,9 @@
 /**
  * T-AM1-1/2：会话删除链路必须补调 `sessionStreamUnitManager.forgetSession`。
- * T-AM1-3（项目删除）已随软删除流程迁到 use-chat-tab-scope-projects.test.ts。
+ *（新链路：标记 → deleteFlow 后台逐个 evict → SessionLifecycleManager.evict
+ * 集中清内存；观测面仍是 forgetSession 的调用参数序列。）
  *
- * 病灶：`forgetSession` 的 JSDoc 明写「Step 6 会话删除链路调用」，
+ * 病灶（历史）：`forgetSession` 的 JSDoc 明写「会话删除链路调用」，
  * 但生产调用方为 0 ⇒ 用户删了会话，manager 里四张常驻表（idleMessageViews /
  * settledProjections / pendingChildParentByChild / units 活跃 refcount）全部残留，
  * 其中 idleMessageViews 存的是**消息全文深拷贝**——会话已从库里删掉、UI 上也看不到了，
@@ -18,23 +19,35 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {useChatTabScope} from '../src/screens/tabs/chat-tab/useChatTabScope';
+import {AppError} from '@novel-master/core/errors';
+import {useChatTabScope} from '../src/features/chat/hooks/useChatTabScope';
 
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];
 
+// useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
+// hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
+// effect 承担。
+jest.mock('@react-navigation/native', () => ({
+    useFocusEffect: () => undefined,
+}));
+
 jest.mock('../src/services/chat-agent-meta', () => {
     const legacy = {
-    loadChatAgentMeta: jest.fn(async () => ({
-        source: 'session',
-        agentId: 'a1',
-        agentName: 'Agent',
-        modelLabel: 'Model',
-        tokenLabel: '',
-        hasDedicatedModel: false,
-        modelSource: 'session',
-    })),
-};
+        // Result 形状（与 scope 消费契约对齐）：裸对象会被 !meta.ok 判成加载失败。
+        loadChatAgentMeta: jest.fn(async () => ({
+            ok: true,
+            value: {
+                source: 'session',
+                agentId: 'a1',
+                agentName: 'Agent',
+                modelLabel: 'Model',
+                tokenLabel: '',
+                hasDedicatedModel: false,
+                modelSource: 'session',
+            },
+        })),
+    };
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
@@ -45,43 +58,25 @@ jest.mock('../src/services/chat-prompt-tokens.service', () => ({
     PreciseUpgrade: {cancel: jest.fn(), cancelDelay: jest.fn()},
 }));
 
-const deletedSessionIds: string[] = [];
-const deletedProjectIds: string[] = [];
-
-/**
- * 「库里的」全部会话：两条顶层 + 一条子 agent 会话。
- *
- * ⚠️ mock 的 listByProject 刻意**复刻 core 的 SQL 过滤**（`parent_session_id IS NULL`，
- * 见 sqlite-session.repository 的 listByProject）：子 agent 会话不进返回值。
- * 这不是把缺口藏起来，而是让夹具与真实读口同构——生产侧漏清子会话的缺口是
- * 「读口本身不返回子会话」，正因如此 T-AM1-3 的负向断言才有牙。
- */
-const allProjectSessionRows = [
+const sessionRows = () => [
     {id: 'p1s1', title: 'S1', updatedAtMs: 1},
     {id: 'p1s2', title: 'S2', updatedAtMs: 2},
-    {id: 'p1s1c1', title: 'S1 子', updatedAtMs: 3, parentSessionId: 'p1s1'},
 ];
 
-/** 复刻 listByProject 的顶层过滤。 */
-const topLevelRows = () =>
-    allProjectSessionRows.filter(r => r.parentSessionId == null);
-
-// 错误通道迁移二期后 get/listByProject/delete 走 Result（hook 侧 `!ok` 即 throw）。
+// 错误通道迁移二期后 core 会话口走 Result；delete 是批量签名。
 const mockRuntime: any = {
     projects: {
         list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
         get: jest.fn(async () => ({ok: true, value: {id: 'p1', name: 'P1'}})),
-        delete: jest.fn(async (id: string) => {
-            deletedProjectIds.push(id);
-            return {ok: true, value: undefined};
-        }),
     },
     sessions: {
-        listByProject: jest.fn(async () => ({ok: true, value: topLevelRows()})),
-        delete: jest.fn(async (id: string) => {
-            deletedSessionIds.push(id);
-            return {ok: true, value: undefined};
-        }),
+        listByProject: jest.fn(async () => ({ok: true, value: sessionRows()})),
+        delete: jest.fn(async () => ({ok: true, value: undefined})),
+        purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
+        resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
+        get: jest.fn(async (id: string) => ({ok: true, value: {id, projectId: 'p1'}})),
+        getComposerDraftJson: jest.fn(async () => ({ok: true, value: null})),
+        setComposerDraftJson: jest.fn(async () => ({ok: true, value: true})),
     },
     state: {
         getCurrentModelId: jest.fn(async () => ({
@@ -89,36 +84,38 @@ const mockRuntime: any = {
             value: 'openai/gpt-4o-mini',
         })),
     },
+    sessionStreamUnitManager: {
+        activeSessionIds: jest.fn((): string[] => []),
+        interruptedSessionIds: jest.fn(() => new Set<string>()),
+        subscribe: jest.fn(() => () => undefined),
+        stop: jest.fn(() => true),
+        forgetSession: jest.fn(),
+    },
     sessionVfs: jest.fn(() => ({})),
     workplace: jest.fn(() => ({})),
     projectVfs: jest.fn(() => ({})),
-    sessionStreamUnitManager: {
-        forgetSession: jest.fn(),
-    },
 };
 
 const mockShowToast = jest.fn();
 const mockRefreshScope = jest.fn(async () => undefined);
-const mockExitSessionBatch = jest.fn();
 
 /**
  * 挂载并**在 act 内排空**挂载即发起的异步读。
  *
- * ⚠️ useChatTabScope 挂载即发起 refreshChatMeta / chat token label 两路异步读，
+ * ⚠️ useChatTabScope 挂载即发起 refreshChatMeta / 会话列表拉取两路异步读，
  * 它们的 setState 若落在 act 之外 ⇒ jest 收尾时刷
- * 「An update to Harness inside a test was not wrapped in act(...)」/
- * 「Cannot log after tests are done」。act 未生效时 React 的批处理与 effect 时序
- * 与真实渲染不同源，正是 spec §1 反复强调的偏差源，所以这里排空而不是忽略。
+ * 「An update to Harness inside a test was not wrapped in act(...)」。
  * ⚠️ 渲染器另存在 `mounted` 里，由 afterEach 统一于 act 内卸载（原来从不卸载）。
  */
-async function mountScope() {
+async function mountScope(): Promise<() => ReturnType<typeof useChatTabScope>> {
     let api: ReturnType<typeof useChatTabScope> | undefined;
     function Harness() {
         api = useChatTabScope({
             runtime: mockRuntime,
+            sessions: mockRuntime.sessions,
             appUi: undefined,
             projectId: 'p1',
-            sessionId: 's1',
+            sessionId: 'p1s1',
             setCurrentProject: jest.fn(async () => undefined),
             setCurrentSession: jest.fn(async () => undefined),
             refreshScope: mockRefreshScope,
@@ -130,86 +127,79 @@ async function mountScope() {
     await act(async () => {
         mounted.push(TestRenderer.create(React.createElement(Harness)));
     });
-    return api!;
+    // 读函数而非快照：confirmDelete 闭包里的 deleteIds 是 hook state，要读最新渲染。
+    return () => api!;
+}
+
+/** 等后台的清内存（deleteFlow 的 void async evict 链）跑完。 */
+async function waitFor(predicate: () => boolean): Promise<void> {
+    for (let i = 0; i < 200 && !predicate(); i++) {
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 0));
+        });
+    }
+    if (!predicate()) {
+        throw new Error('waitFor 超时');
+    }
 }
 
 beforeEach(() => {
-    mounted.length = 0;
+    jest.clearAllMocks();
+    mockRuntime.sessionStreamUnitManager.activeSessionIds.mockImplementation(() => []);
+    mockRuntime.sessions.delete.mockImplementation(async () => ({ok: true, value: undefined}));
 });
 
 afterEach(async () => {
     await act(async () => {
-        for (const r of mounted.splice(0)) {
-            r.unmount();
+        for (const renderer of mounted.splice(0)) {
+            renderer.unmount();
         }
     });
 });
 
 function forgottenIds(): string[] {
     return mockRuntime.sessionStreamUnitManager.forgetSession.mock.calls.map(
-        (c: unknown[]) => c[0] as string,
+        (call: unknown[]) => call[0] as string,
     );
 }
 
+/** 走完整确认链：requestDelete 置确认框 → confirmDelete 提交。 */
+async function requestAndConfirmDelete(api: ReturnType<typeof useChatTabScope>, ids: string[]) {
+    await act(async () => {
+        api().sessionActions.requestDelete(ids);
+    });
+    await act(async () => {
+        await api().sessionActions.confirmDelete();
+    });
+}
+
 describe('AM-1 删除链路补调 forgetSession', () => {
-    beforeEach(() => {
-        jest.clearAllMocks();
-        deletedSessionIds.length = 0;
-        deletedProjectIds.length = 0;
-        mockRuntime.sessions.delete.mockImplementation(async (id: string) => {
-            deletedSessionIds.push(id);
-            return {ok: true, value: undefined};
-        });
-        mockRuntime.projects.delete.mockImplementation(async (id: string) => {
-            deletedProjectIds.push(id);
-            return {ok: true, value: undefined};
-        });
-        mockRuntime.sessions.listByProject.mockImplementation(async () => ({
-            ok: true,
-            value: topLevelRows(),
-        }));
-    });
-
     it('T-AM1-1 单个删除成功 → forgetSession(id) 恰一次；删除失败 → 零次', async () => {
-        const api = await mountScope();
-        await act(async () => {
-            await api.handleDeleteSession('s9');
-        });
+        const getApi = await mountScope();
+        await requestAndConfirmDelete(getApi, ['s9']);
+        await waitFor(() => forgottenIds().length >= 1);
         expect(forgottenIds()).toEqual(['s9']);
-        expect(
-            mockRuntime.sessionStreamUnitManager.forgetSession,
-        ).toHaveBeenCalledTimes(1);
 
-        // 失败路径不得误清：delete 抛错 ⇒ forget 零次（否则会清掉还活着的会话状态）
+        // 失败路径不得误清：core 守卫拒绝（SESSION_BUSY）⇒ forget 零次
+        //（否则会清掉还活着的会话状态）。
         mockRuntime.sessionStreamUnitManager.forgetSession.mockClear();
-        mockRuntime.sessions.delete.mockImplementation(async () => {
-            return {ok: false as const, error: new Error('db locked')};
-        });
+        mockRuntime.sessions.delete.mockImplementation(async () => ({
+            ok: false as const,
+            error: new AppError('SESSION_BUSY', {id: 's10'}),
+        }));
+        await requestAndConfirmDelete(getApi, ['s10']);
         await act(async () => {
-            await api.handleDeleteSession('s10');
+            await new Promise(resolve => setTimeout(resolve, 0));
         });
-        expect(
-            mockRuntime.sessionStreamUnitManager.forgetSession,
-        ).not.toHaveBeenCalled();
+        expect(mockRuntime.sessionStreamUnitManager.forgetSession).not.toHaveBeenCalled();
     });
 
-    it('T-AM1-2 批量删除部分成功 → 只 forget 已删成功的，失败及其后的不清', async () => {
-        mockRuntime.sessions.delete.mockImplementation(async (id: string) => {
-            if (id === 's2') {
-                return {ok: false as const, error: new Error('db locked')};
-            }
-            deletedSessionIds.push(id);
-            return {ok: true, value: undefined};
-        });
-        const api = await mountScope();
-        await act(async () => {
-            await api.deleteSelectedSessions(
-                new Set(['s1', 's2', 's3']),
-                mockExitSessionBatch,
-            );
-        });
-        // s1 删成功 ⇒ 立刻 forget；s2 抛错停住，s2/s3 根本没删 ⇒ 不得清
-        expect(forgottenIds()).toEqual(['s1']);
-        expect(deletedSessionIds).toEqual(['s1']);
+    it('T-AM1-2 批量删除成功 → 标记整批后每个 id 各 forget 一次', async () => {
+        const getApi = await mountScope();
+        await requestAndConfirmDelete(getApi, ['p1s1', 'p1s2']);
+        await waitFor(() => forgottenIds().length >= 2);
+        // core delete 恰一次、整批 id 一次传入；evict 链对整批逐个遗忘。
+        expect(mockRuntime.sessions.delete.mock.calls).toEqual([[['p1s1', 'p1s2']]]);
+        expect(forgottenIds().sort()).toEqual(['p1s1', 'p1s2']);
     });
 });

@@ -1,0 +1,45 @@
+/**
+ * 「项目工作区」分支的宿主：项目范围的文件浏览器（无 pull / push）。
+ * key 变化即整体重挂内层浏览器、路径回到根（key 组成照抄原 ChatSessionListPanel
+ * 的 project-template-*）。
+ */
+import React from 'react';
+import {StyleSheet, View} from 'react-native';
+import type {VfsService} from '@novel-master/core/vfs';
+import type {WorkplaceService} from '@novel-master/core/workplace';
+import type {VfsFileManagerHandle} from '@/lib/hooks/useVfsFileManager';
+import {WorkspaceVfsBrowser} from './WorkspaceVfsBrowser';
+
+type Props = {
+    projectId: string;
+    /** 项目 VFS 数据源与工作区服务；由宿主（ChatTabProvider 装配面）注入，本组件不取 runtime。 */
+    vfs: VfsService;
+    workplace: WorkplaceService;
+    /** 工作区 UI 令牌；变化即重挂内层浏览器、路径回到根。 */
+    vfsRefreshKey: number;
+    onOpenFile: (path: string) => void;
+    /** Android 返回键逐级退目录的句柄落点（ChatTabProvider 的 workspaceVfsRef）。 */
+    handleRef: React.RefObject<VfsFileManagerHandle | null>;
+    /** 目录变化通知（宿主同步系统返回状态）；不可见时宿主自行置空。 */
+    onDirectoryChange?: () => void;
+};
+
+export function WorkspacePanel({projectId, vfs, workplace, vfsRefreshKey, onOpenFile, handleRef, onDirectoryChange}: Props) {
+    return (
+        <View style={styles.fill}>
+            <WorkspaceVfsBrowser
+                key={`project-template-${vfsRefreshKey}`}
+                projectId={projectId}
+                vfs={vfs}
+                workplace={workplace}
+                onOpenFile={onOpenFile}
+                handleRef={handleRef}
+                onDirectoryChange={onDirectoryChange}
+            />
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    fill: {flex: 1, minHeight: 0},
+});

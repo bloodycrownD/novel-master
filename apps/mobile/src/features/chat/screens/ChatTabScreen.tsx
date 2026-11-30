@@ -1,18 +1,18 @@
 /**
- * Chat tab: session list / template sub-tabs, conversation workspace.
+ * Chat tab: session list / project workspace tabs (subrow), conversation workspace.
  */
-import React, {useCallback, useLayoutEffect} from 'react';
-import {StyleSheet, View} from 'react-native';
+import React, {useCallback, useEffect, useLayoutEffect} from 'react';
+import {StyleSheet, Text, View} from 'react-native';
 import {useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {AppHeader} from '@/components/chrome/AppHeader';
-import {ProjectDrawer} from '@/features/projects/components/ProjectDrawer';
-import {TextPromptModal} from '@/components/ui/TextPromptModal';
+import type {ChatSession} from '@novel-master/core/chat';
+import {AppHeader} from '@/shell/navigation/AppHeader';
+import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
+import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {useAndroidChatBackHandler} from '@/hooks/useAndroidChatBackHandler';
-import {useBatchSelection} from '@/hooks/useBatchSelection';
-import {useMobileScope} from '@/hooks/useMobileScope';
+import {useMobileScope} from '@/lib/hooks/useMobileScope';
 import {useTheme} from '@/theme/ThemeProvider';
 import {MainTabBarStyle} from '@/navigation/main-tab-bar-style';
 import type {MainTabParamList, RootStackParamList} from '@/navigation/types';
@@ -20,18 +20,19 @@ import {promptEditorOnSavedSlot} from '@/components/agent/prompt-editor-callback
 import {TokenRanges} from '@/components/chat/native-composer/token-ranges';
 import {ComposerHighlight} from '@/components/chat/composer-highlight';
 import {ChatComposerDraft} from '@/storage/chat-composer-draft';
-import {ChatConversationPanel} from './chat-tab/ChatConversationPanel';
-import {ChatSessionListPanel} from './chat-tab/ChatSessionListPanel';
-import {ChatTabProvider, useChatTabContext} from './chat-tab/ChatTabProvider';
-import {ChatTabNavigationProvider} from './chat-tab/ChatTabNavigationProvider';
+import {ChatConversationPanel} from '../components/ChatConversationPanel';
+import {ChatSubrow} from '../components/ChatSubrow';
+import {ChatTabNavigationProvider, useChatTabWorkspaceBackState} from '../components/ChatTabNavigationProvider';
+import {ChatTabProvider, useChatTabContext} from '../components/ChatTabProvider';
+import {ProjectDrawer} from '../components/ProjectDrawer';
+import {SessionListPanel} from '../components/SessionListPanel';
+import {WorkspacePanel} from '../components/WorkspacePanel';
 import {useChatTabNavigation} from '@/navigation/ChatTabNavContext';
-import {useChatTabController} from './chat-tab/useChatTabController';
 import {coreT} from '@/i18n/core';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
 
 function ChatTabScreenInner() {
-    const sessionBatch = useBatchSelection();
     const ctx = useChatTabContext();
     const navigation = useNavigation<Nav>();
 
@@ -45,20 +46,31 @@ function ChatTabScreenInner() {
     }, [ctx.projectId, ctx.sessionId, navigation]);
 
     return (
-        <ChatTabNavigationProvider sessionBatchActive={sessionBatch.active} onExitSessionBatch={sessionBatch.exit} onOpenSessionDetail={onOpenSessionDetail}>
-            <ChatTabScreenContent sessionBatch={sessionBatch} />
+        <ChatTabNavigationProvider
+            sessionBatchActive={ctx.scope.sessionActions.batch.active}
+            onExitSessionBatch={ctx.scope.sessionActions.batch.exit}
+            onOpenSessionDetail={onOpenSessionDetail}
+        >
+            <ChatTabScreenContent />
         </ChatTabNavigationProvider>
     );
 }
 
-function ChatTabScreenContent({sessionBatch}: {sessionBatch: ReturnType<typeof useBatchSelection>}) {
+function ChatTabScreenContent() {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     const ctx = useChatTabContext();
-    const controller = useChatTabController();
     const nav = useChatTabNavigation();
     const {setCurrentProject, setCurrentSession} = useMobileScope();
     const navigation = useNavigation<Nav>();
+    const setWorkspaceBackState = useChatTabWorkspaceBackState();
+
+    const scope = ctx.scope;
+    const actions = scope.sessionActions;
+    const batch = actions.batch;
+    const listPanel = scope.sessionListPanel;
+    const listVisible = ctx.chatSubview === 'sessions';
+    const projectsTabVisible = listVisible && listPanel === 'projects';
 
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -70,15 +82,15 @@ function ChatTabScreenContent({sessionBatch}: {sessionBatch: ReturnType<typeof u
     const backState = {
         chatSubview: ctx.chatSubview,
         conversationPanel: ctx.conversationPanel,
-        sessionListPanel: ctx.scope.sessionListPanel,
+        sessionListPanel: listPanel,
         sessionDrawerOpen: ctx.sessionDrawerOpen,
         mermaidViewerOpen: ctx.mermaidViewerOpen,
         messageMenuOpen: ctx.webMenuOpen,
         messageEditOpen: ctx.messageEditPrompt != null,
         modelPickerOpen: ctx.modelPickerOpen,
         agentPickerOpen: ctx.agentPickerOpen,
-        sessionRenameOpen: ctx.scope.sessionRenamePrompt != null,
-        projectDrawerOpen: ctx.scope.projectDrawerOpen,
+        sessionRenameOpen: actions.renamePrompt != null,
+        projectDrawerOpen: scope.projectDrawerOpen,
         sessionBatchActive: nav.state.sessionBatchActive,
         workspaceCanGoUp: nav.state.workspaceCanGoUp,
         workspaceGoUp: nav.actions.workspaceGoUp,
@@ -100,27 +112,53 @@ function ChatTabScreenContent({sessionBatch}: {sessionBatch: ReturnType<typeof u
     useAndroidChatBackHandler(backState, backActions);
 
     const openConversation = useCallback(
-        async (sid: string) => {
-            if (ctx.projectId == null) {
+        (session: ChatSession) => {
+            const projectId = ctx.projectId;
+            if (projectId == null) {
                 return;
             }
-            await setCurrentSession(sid);
-            // 会话切换防闪：view cache 命中即同步采纳进 manager 的 idle 消息面
-            // （Step 7 收口：原 hook 的 hydrateFromSessionCache 等价迁移）。
-            ctx.runtime.sessionStreamUnitManager.hydrateSessionMessages(sid, ctx.projectId);
-            ctx.setChatSubview('conversation');
-            ctx.setConversationPanel('chat');
+            // 复制中 / 失败的占位不可进入：提示后停在列表（spec 禁入条）。
+            if (!actions.openConversation(session)) {
+                return;
+            }
+            void (async () => {
+                await setCurrentSession(session.id);
+                // 会话切换防闪：view cache 命中即同步采纳进 manager 的 idle 消息面
+                // （Step 7 收口：原 hook 的 hydrateFromSessionCache 等价迁移）。
+                ctx.runtime.sessionStreamUnitManager.hydrateSessionMessages(session.id, projectId);
+                ctx.setChatSubview('conversation');
+                ctx.setConversationPanel('chat');
+            })();
         },
-        [ctx, setCurrentSession],
+        [ctx, actions, setCurrentSession],
     );
 
-    const confirmBatchDelete = useCallback(() => {
-        controller.confirmBatchDeleteSessions(sessionBatch.selectedCount, () =>
-            // 删除错误已在 deleteSelectedSessions 内部处理并 toast，
-            // 这里只兜底避免意外的 Promise 拒绝变成未处理告警。
-            ctx.scope.deleteSelectedSessions(sessionBatch.selectedIds, sessionBatch.exit).catch(() => undefined),
-        );
-    }, [controller, sessionBatch, ctx.scope]);
+    // 项目工作区分支的 Android 返回键逐级退目录：projects 标签可见时把浏览器
+    // 句柄的 canGoUp/goUp 注册进 WorkspaceBackCtx；不可见（其它标签 / 进了会话）
+    // 时注销，避免与聊天工作区的注册相互覆盖。
+    const workspaceVfsRef = ctx.workspaceVfsRef;
+    const emitProjectsWorkspaceBackState = useCallback(() => {
+        if (setWorkspaceBackState == null) {
+            return;
+        }
+        if (!projectsTabVisible) {
+            setWorkspaceBackState(null);
+            return;
+        }
+        const handle = workspaceVfsRef.current;
+        if (handle == null) {
+            setWorkspaceBackState(null);
+            return;
+        }
+        setWorkspaceBackState({
+            canGoUp: handle.canGoUp(),
+            goUp: () => handle.goUp(),
+        });
+    }, [projectsTabVisible, setWorkspaceBackState, workspaceVfsRef]);
+
+    useEffect(() => {
+        emitProjectsWorkspaceBackState();
+    }, [emitProjectsWorkspaceBackState, ctx.vfsRefreshKey]);
 
     // ⛶ 全屏编辑（照 onOpenSessionDetail 先例：chat-tab 目录零导航依赖，惯例是
     // 父层注入回调）：跳的就是智能体配置那套全屏编辑页（PromptEditor 的 composer
@@ -184,70 +222,106 @@ function ChatTabScreenContent({sessionBatch}: {sessionBatch: ReturnType<typeof u
     );
 
     const sessionRenameModal = (
-        <TextPromptModal
-            visible={ctx.scope.sessionRenamePrompt != null}
+        <TextInputDialog
+            visible={actions.renamePrompt != null}
             title={coreT({key: "ui.project.rename_session"})}
             label={coreT({key: "ui.session.name_label"})}
             placeholder={coreT({key: "ui.session.name_placeholder"})}
-            initialValue={ctx.scope.sessionRenamePrompt?.initialTitle ?? ''}
+            initialValue={actions.renamePrompt?.initialTitle ?? ''}
             confirmLabel={coreT({key: "ui.common.save"})}
-            onClose={() => ctx.scope.setSessionRenamePrompt(undefined)}
-            onConfirm={async values => {
-                const prompt = ctx.scope.sessionRenamePrompt;
-                ctx.scope.setSessionRenamePrompt(undefined);
-                if (prompt) {
-                    await ctx.scope.handleRenameSession(prompt.sessionId, values[0]);
-                }
+            onCancel={actions.cancelRename}
+            onSubmit={value => {
+                void actions.submitRename(value);
             }}
         />
     );
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
-            <AppHeader pageKey="chat" />
-            {ctx.chatSubview === 'conversation' ? <ChatConversationPanel tokens={tokens} visible onOpenComposerFullscreen={onOpenComposerFullscreen} /> : null}
-            <ChatSessionListPanel
-                tokens={tokens}
-                visible={ctx.chatSubview === 'sessions'}
-                sessionListPanel={ctx.scope.sessionListPanel}
-                onSessionListPanelChange={ctx.scope.setSessionListPanel}
-                projectId={ctx.projectId}
-                sessionId={ctx.sessionId}
-                sessions={ctx.scope.sessions}
-                vfsRefreshKey={ctx.vfsRefreshKey}
-                projectVfs={ctx.scope.projectVfs}
-                projectWorktree={ctx.scope.projectWorktree}
-                sessionBatchActive={sessionBatch.active}
-                sessionBatchSelectedCount={sessionBatch.selectedCount}
-                onEnterSessionBatch={sessionBatch.enter}
-                onExitSessionBatch={sessionBatch.exit}
-                onConfirmBatchDelete={confirmBatchDelete}
-                onCreateSession={() => ctx.scope.handleCreateSession().catch(() => undefined)}
-                onOpenConversation={sid => openConversation(sid).catch(() => undefined)}
-                onToggleSessionSelect={sessionBatch.toggle}
-                isSessionSelected={sessionBatch.isSelected}
-                menuSessionId={ctx.scope.menuSessionId}
-                onMenuSessionIdChange={ctx.scope.setMenuSessionId}
-                onOpenSessionRename={ctx.scope.openSessionRenamePrompt}
-                onCopySession={sid => ctx.scope.handleCopySession(sid).catch(() => undefined)}
-                onConfirmDeleteSession={ctx.scope.confirmDeleteSession}
-                onOpenFileEditor={ctx.onOpenFileEditor}
+            <AppHeader
+                pageKey="chat"
+                subrow={
+                    listVisible ? (
+                        <ChatSubrow
+                            value={listPanel}
+                            onChange={scope.setSessionListPanel}
+                            batchActive={batch.active}
+                            hasProject={ctx.projectId != null}
+                            onCreateSession={() => {
+                                actions.createSession().catch(() => undefined);
+                            }}
+                        />
+                    ) : undefined
+                }
             />
+            {ctx.chatSubview === 'conversation' ? <ChatConversationPanel tokens={tokens} visible onOpenComposerFullscreen={onOpenComposerFullscreen} /> : null}
+            <SessionListPanel
+                visible={listVisible && listPanel === 'sessions'}
+                sessions={scope.sessions}
+                currentSessionId={ctx.sessionId}
+                activeIds={scope.activeIds}
+                interruptedIds={scope.interruptedIds}
+                batchActive={batch.active}
+                selectedCount={batch.selectedCount}
+                isSelected={batch.isSelected}
+                onToggleSelect={batch.toggle}
+                onEnterBatch={batch.enter}
+                onExitBatch={batch.exit}
+                onBatchDeleteRequest={() => actions.requestDelete([...batch.selectedIds])}
+                menuSessionId={actions.menuSessionId}
+                onOpenMenu={actions.setMenuSessionId}
+                onMenuDismiss={() => actions.setMenuSessionId(undefined)}
+                onOpenConversation={openConversation}
+                onRenameRequest={actions.openRenamePrompt}
+                onCopySession={targetSessionId => {
+                    actions.copySession(targetSessionId).catch(() => undefined);
+                }}
+                onDeleteRequest={targetSessionId => actions.requestDelete([targetSessionId])}
+                onStopSession={actions.stopSession}
+            />
+            <View style={[styles.fill, !projectsTabVisible && styles.hidden]} pointerEvents={projectsTabVisible ? 'auto' : 'none'}>
+                {scope.projectVfs != null && scope.projectWorktree != null && ctx.projectId != null ? (
+                    <WorkspacePanel
+                        projectId={ctx.projectId}
+                        vfs={scope.projectVfs}
+                        workplace={scope.projectWorktree}
+                        vfsRefreshKey={ctx.vfsRefreshKey}
+                        onOpenFile={path => ctx.onOpenFileEditor(path, 'project')}
+                        handleRef={workspaceVfsRef}
+                        onDirectoryChange={emitProjectsWorkspaceBackState}
+                    />
+                ) : (
+                    <View style={styles.placeholder}>
+                        <Text style={{color: tokens.textSecondary}}>{coreT({key: 'ui.chat.select_project_first'})}</Text>
+                    </View>
+                )}
+            </View>
             {sessionRenameModal}
+            <ConfirmDialog
+                visible={actions.deleteIds != null}
+                title={coreT({key: "ui.common.confirm_delete"})}
+                message={actions.deleteConfirmMessage}
+                danger
+                confirmLabel={coreT({key: "ui.common.delete"})}
+                onCancel={actions.cancelDelete}
+                onConfirm={() => {
+                    actions.confirmDelete().catch(() => undefined);
+                }}
+            />
             <ProjectDrawer
-                visible={ctx.scope.projectDrawerOpen}
-                projects={ctx.scope.projects}
+                visible={scope.projectDrawerOpen}
+                projects={scope.projects}
                 currentProjectId={ctx.projectId}
-                service={ctx.scope.projectsService}
-                onClose={() => ctx.scope.setProjectDrawerOpen(false)}
+                service={scope.projectsService}
+                onClose={() => scope.setProjectDrawerOpen(false)}
                 onSelect={async id => {
                     await setCurrentProject(id);
-                    await ctx.scope.reloadLists();
+                    await scope.reloadLists();
                 }}
-                onCreateProject={ctx.scope.handleCreateProject}
-                onRenameProject={ctx.scope.handleRenameProject}
-                onCopyProject={ctx.scope.handleCopyProject}
-                onDeleteProjects={ctx.scope.handleDeleteProjects}
+                onCreateProject={scope.handleCreateProject}
+                onRenameProject={scope.handleRenameProject}
+                onCopyProject={scope.handleCopyProject}
+                onDeleteProjects={scope.handleDeleteProjects}
             />
         </View>
     );
@@ -263,4 +337,7 @@ export function ChatTabScreen() {
 
 const styles = StyleSheet.create({
     root: {flex: 1},
+    fill: {flex: 1, minHeight: 0},
+    hidden: {display: 'none'},
+    placeholder: {flex: 1, justifyContent: 'center', alignItems: 'center'},
 });

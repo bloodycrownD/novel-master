@@ -7,7 +7,7 @@ import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {AgentPickerModal} from '@/components/agent/AgentPickerModal';
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
-import {AppHeader} from '@/components/chrome/AppHeader';
+import {AppHeader} from '@/shell/navigation/AppHeader';
 import {ListSectionTitle} from '@/components/ui/ListSectionTitle';
 import {ProfileMenuItem} from '@/components/profile/ProfileMenuItem';
 import {useDismissOverlaysOnBlur} from '@/hooks/useDismissOverlaysOnBlur';

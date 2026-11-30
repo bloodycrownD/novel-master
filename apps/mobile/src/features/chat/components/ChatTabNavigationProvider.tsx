@@ -62,7 +62,7 @@ export function ChatTabNavigationProvider({children, sessionBatchActive, onExitS
             closeMessageEdit: () => ctx.setMessageEditPrompt(undefined),
             closeModelPicker: () => ctx.setModelPickerOpen(false),
             closeAgentPicker: () => ctx.setAgentPickerOpen(false),
-            closeSessionRename: () => ctx.scope.setSessionRenamePrompt(undefined),
+            closeSessionRename: () => ctx.scope.sessionActions.cancelRename(),
             exitSessionBatch: onExitSessionBatch,
             workspaceGoUp: workspaceBackState?.goUp,
         }),

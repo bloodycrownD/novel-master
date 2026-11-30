@@ -1,27 +1,43 @@
 /**
- * fix-b2-b4：批量删除中途失败的部分成功语义。
- * - deleteSelectedSessions：全部成功 / 第二个 session delete reject。
- * 项目删除的用例已随软删除流程迁到 use-chat-tab-scope-projects.test.ts。
+ * T-M10：批量删除的状态机（useChatTabScope 经 sessionsService + sessionActions）。
+ * - 确认删除成功：core delete 恰一次（整批 id 一次传入）、选中项全部消失、
+ *   批选退出；删除的 id 含当前会话时 chatSubview 复位 'sessions'。
+ * - SESSION_BUSY：提示带会话名，列表不变、批选不退出（可重试）。
+ * - 删除成功但重拉失败：只发一条失败提示（不与成功文案连发、不说「删除失败」），
+ *   批选退出。
  * 只 mock runtime 与 meta/token 服务；被测 hook、toast-message、
  * session view cache 均用真实实现。
  */
-import {beforeEach, describe, expect, it, jest} from '@jest/globals';
+import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {useChatTabScope} from '../src/screens/tabs/chat-tab/useChatTabScope';
-import {SessionViewCache} from '../src/services/chat-session-view-cache';
-import {ChatTranscriptScrollCache} from '../src/services/chat-transcript-scroll-cache';
+import {AppError} from '@novel-master/core/errors';
+import {useChatTabScope} from '../src/features/chat/hooks/useChatTabScope';
+
+/** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
+const mounted: TestRenderer.ReactTestRenderer[] = [];
+
+// useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
+// hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
+// effect 承担。
+jest.mock('@react-navigation/native', () => ({
+    useFocusEffect: () => undefined,
+}));
 
 jest.mock('../src/services/chat-agent-meta', () => {
     const legacy = {
+        // Result 形状（与 scope 消费契约对齐）：裸对象会被 !meta.ok 判成加载失败。
         loadChatAgentMeta: jest.fn(async () => ({
-            source: 'session',
-            agentId: 'a1',
-            agentName: 'Agent',
-            modelLabel: 'Model',
-            tokenLabel: '',
-            hasDedicatedModel: false,
-            modelSource: 'session',
+            ok: true,
+            value: {
+                source: 'session',
+                agentId: 'a1',
+                agentName: 'Agent',
+                modelLabel: 'Model',
+                tokenLabel: '',
+                hasDedicatedModel: false,
+                modelSource: 'session',
+            },
         })),
     };
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
@@ -29,38 +45,43 @@ jest.mock('../src/services/chat-agent-meta', () => {
 
 jest.mock('../src/services/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
-    // cr2-E-2 新导出（手写 mock 需随导出面同步，缺它会炸 meta 加载链）。
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
 }));
 
-const deletedSessionIds: string[] = [];
+const deletedBatches: string[][] = [];
 
+const sessionRows = () => [
+    {id: 's1', title: 'S1', updatedAtMs: 1},
+    {id: 's2', title: 'S2', updatedAtMs: 2},
+    {id: 's3', title: 'S3', updatedAtMs: 3},
+];
+
+// 错误通道迁移二期后 core 会话口走 Result；delete 是批量签名（整批 id 一次传入）。
 const mockRuntime: any = {
     projects: {
         list: jest.fn(async () => [{id: 'p1', name: 'P1'}]),
         get: jest.fn(async () => ({ok: true, value: {id: 'p1', name: 'P1'}})),
     },
     sessions: {
-        listByProject: jest.fn(async () => ({
-            ok: true,
-            value: [
-                {id: 's1', title: 'S1', updatedAtMs: 1},
-                {id: 's2', title: 'S2', updatedAtMs: 2},
-                {id: 's3', title: 'S3', updatedAtMs: 3},
-            ],
-        })),
-        delete: jest.fn(async (id: string) => {
-            deletedSessionIds.push(id);
+        listByProject: jest.fn(async () => ({ok: true, value: sessionRows()})),
+        delete: jest.fn(async (ids: string[]) => {
+            deletedBatches.push(ids);
             return {ok: true, value: undefined};
         }),
+        purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
+        resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
+        get: jest.fn(async (id: string) => ({ok: true, value: {id, projectId: 'p1'}})),
+        getComposerDraftJson: jest.fn(async () => ({ok: true, value: null})),
+        setComposerDraftJson: jest.fn(async () => ({ok: true, value: true})),
     },
     state: {
-        getCurrentModelId: jest.fn(async () => 'openai/gpt-4o-mini'),
+        getCurrentModelId: jest.fn(async () => ({ok: true, value: 'openai/gpt-4o-mini'})),
     },
-    // 批量/单删路径每删一个会话就调 manager.forgetSession（部分成功语义：
-    // 中途失败时已删的照常遗忘）——缺这个成员会让首轮 delete 后就抛
-    // TypeError 进 catch，测试只看到「删了 1 个」的假象（v1.5.37 发版轮补）。
     sessionStreamUnitManager: {
+        activeSessionIds: jest.fn((): string[] => []),
+        interruptedSessionIds: jest.fn(() => new Set<string>()),
+        subscribe: jest.fn(() => () => undefined),
+        stop: jest.fn(() => true),
         forgetSession: jest.fn(),
     },
     sessionVfs: jest.fn(() => ({})),
@@ -70,13 +91,13 @@ const mockRuntime: any = {
 
 const mockShowToast = jest.fn();
 const mockRefreshScope = jest.fn(async () => undefined);
-const mockExitSessionBatch = jest.fn();
 
-function mountScope() {
+async function mountScope(): Promise<() => ReturnType<typeof useChatTabScope>> {
     let api: ReturnType<typeof useChatTabScope> | undefined;
     function Harness() {
         api = useChatTabScope({
             runtime: mockRuntime,
+            sessions: mockRuntime.sessions,
             appUi: undefined,
             projectId: 'p1',
             sessionId: 's1',
@@ -88,66 +109,139 @@ function mountScope() {
         });
         return null;
     }
-    act(() => {
-        TestRenderer.create(React.createElement(Harness));
+    await act(async () => {
+        mounted.push(TestRenderer.create(React.createElement(Harness)));
     });
-    return api!;
+    // 读函数而非快照：batch/deleteIds 是 hook state，断言要读最新渲染。
+    return () => api!;
 }
 
-describe('useChatTabScope 批量删除中途失败', () => {
-    beforeEach(() => {
-        jest.clearAllMocks();
-        deletedSessionIds.length = 0;
-        SessionViewCache.clearAll();
-        ChatTranscriptScrollCache.clearAll();
-        mockRuntime.sessions.delete.mockImplementation(async (id: string) => {
-            deletedSessionIds.push(id);
-            return {ok: true, value: undefined};
+/** 进批量态并勾选 ids，停在删除确认框（requestDelete 已置 deleteIds）。 */
+async function selectForBatchDelete(getApi: () => ReturnType<typeof useChatTabScope>, ids: string[]) {
+    // 勾选与「点删除」拆两拍：勾选的 setState 要先随 act 提交进渲染，
+    // 批量头读到的 selectedIds 才是勾选结果（同拍连读拿到的是旧渲染集合）。
+    await act(async () => {
+        getApi().sessionActions.batch.enter();
+        for (const id of ids) {
+            getApi().sessionActions.batch.toggle(id);
+        }
+    });
+    await act(async () => {
+        getApi().sessionActions.requestDelete([...getApi().sessionActions.batch.selectedIds]);
+    });
+}
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    deletedBatches.length = 0;
+    mockRuntime.sessions.listByProject.mockImplementation(async () => ({ok: true, value: sessionRows()}));
+    mockRuntime.sessions.delete.mockImplementation(async (ids: string[]) => {
+        deletedBatches.push(ids);
+        return {ok: true, value: undefined};
+    });
+});
+
+afterEach(async () => {
+    await act(async () => {
+        for (const renderer of mounted.splice(0)) {
+            renderer.unmount();
+        }
+    });
+});
+
+describe('useChatTabScope 批量删除（T-M10）', () => {
+    it('确认删除成功：core delete 恰一次整批 id、选中项全部消失、批选退出、刷新执行', async () => {
+        const getApi = await mountScope();
+        await selectForBatchDelete(getApi, ['s1', 's2']);
+        expect(getApi().sessionActions.batch.active).toBe(true);
+        expect(getApi().sessionActions.deleteIds).toEqual(['s1', 's2']);
+
+        // 确认后列表数据源变为「只剩 s3」（删除标记已生效的重拉结果）。
+        mockRuntime.sessions.listByProject.mockImplementation(async () => ({
+            ok: true,
+            value: sessionRows().filter(row => row.id === 's3'),
+        }));
+        await act(async () => {
+            await getApi().sessionActions.confirmDelete();
         });
+
+        expect(mockRuntime.sessions.delete).toHaveBeenCalledTimes(1);
+        expect(deletedBatches).toEqual([['s1', 's2']]);
+        // 选中项全部消失：删除成功后重拉，列表只剩未删的 s3。
+        expect(getApi().sessions.map(row => row.id)).toEqual(['s3']);
+        expect(getApi().sessionActions.batch.active).toBe(false);
+        expect(mockRefreshScope).toHaveBeenCalledTimes(1);
+        // 只有「删除完成」的成功提示，没有任何失败提示。
+        expect(mockShowToast).toHaveBeenCalledTimes(1);
     });
 
-    describe('deleteSelectedSessions', () => {
-        it('全部成功：逐个 delete、退出批选、刷新执行', async () => {
-            const s1Key = SessionViewCache.key('p1', 's1');
-            SessionViewCache.set(s1Key, {messages: [], hasMoreMessages: false});
-            const api = mountScope();
-            const listCallsBefore = mockRuntime.projects.list.mock.calls.length;
+    it('SESSION_BUSY：提示带会话名，列表不变、批选不退出', async () => {
+        const getApi = await mountScope();
+        mockRuntime.sessions.delete.mockImplementation(async () => ({
+            ok: false as const,
+            error: new AppError('SESSION_BUSY', {id: 's2'}),
+        }));
+        await selectForBatchDelete(getApi, ['s1', 's2']);
+        expect(getApi().sessionActions.batch.active).toBe(true);
 
-            await act(async () => {
-                await api.deleteSelectedSessions(new Set(['s1', 's2', 's3']), mockExitSessionBatch);
-            });
-
-            expect(mockRuntime.sessions.delete.mock.calls).toEqual([['s1'], ['s2'], ['s3']]);
-            expect(mockExitSessionBatch).toHaveBeenCalledTimes(1);
-            expect(mockRefreshScope).toHaveBeenCalledTimes(1);
-            expect(mockRuntime.projects.list.mock.calls.length).toBeGreaterThan(listCallsBefore);
-            // 已删会话的视图缓存被清掉，刷新后不会复用旧消息尾。
-            expect(SessionViewCache.get(s1Key)).toBeUndefined();
-            expect(mockShowToast).not.toHaveBeenCalled();
+        await act(async () => {
+            await getApi().sessionActions.confirmDelete();
         });
 
-        it('第二个 delete reject：toast 提示、批选仍退出、第一个已删不复活', async () => {
-            mockRuntime.sessions.delete.mockImplementation(async (id: string) => {
-                if (id === 's2') {
-                    return {ok: false as const, error: new Error('db locked')};
-                }
-                deletedSessionIds.push(id);
-                return {ok: true, value: undefined};
-            });
-            const api = mountScope();
+        expect(mockRuntime.sessions.delete).toHaveBeenCalledTimes(1);
+        // 守卫提示带被拒会话的名字（{name} 由 s2 的标题填）。
+        expect(mockShowToast).toHaveBeenCalledTimes(1);
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('S2'));
+        // 整批失败：列表一个都没少。
+        expect(getApi().sessions.map(row => row.id)).toEqual(['s1', 's2', 's3']);
+        // 批选不退出：用户可以直接重试剩余项。
+        expect(getApi().sessionActions.batch.active).toBe(true);
+    });
 
-            await act(async () => {
-                await api.deleteSelectedSessions(new Set(['s1', 's2', 's3']), mockExitSessionBatch);
-            });
-
-            // 中途停止：只尝试了 s1、s2，s3 未动；s1 的删除效果保留（无回滚路径）。
-            expect(mockRuntime.sessions.delete.mock.calls).toEqual([['s1'], ['s2']]);
-            expect(deletedSessionIds).toEqual(['s1']);
-            expect(mockShowToast).toHaveBeenCalledTimes(1);
-            // 真实 ToastMessage.toast('删除失败', error) 产出「删除失败：db locked」。
-            expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('删除失败'));
-            expect(mockExitSessionBatch).toHaveBeenCalledTimes(1);
-            expect(mockRefreshScope).toHaveBeenCalledTimes(1);
+    it('删除成功但重拉失败：只发一条失败提示（不说「删除失败」、不发成功文案），批选退出', async () => {
+        const getApi = await mountScope();
+        await selectForBatchDelete(getApi, ['s1', 's2']);
+        // 删除本体成功；删除后的重拉（listByProject）失败，列表停留删除前的旧数据。
+        mockRuntime.sessions.listByProject.mockImplementation(async () => ({
+            ok: false as const,
+            error: new AppError('CHAT_CONFLICT', {detail: 'list failed'}),
+        }));
+        await act(async () => {
+            await getApi().sessionActions.confirmDelete();
         });
+
+        expect(mockRuntime.sessions.delete).toHaveBeenCalledTimes(1);
+        // 单条 toast 且是失败提示：ToastHost 单条覆盖，失败与成功连发会互相顶掉；
+        // 删除已标记成功，「删除失败」文案与实情相反，两种都不允许出现。
+        expect(mockShowToast).toHaveBeenCalledTimes(1);
+        const message = String(mockShowToast.mock.calls[0]?.[0]);
+        expect(message).toContain('操作失败');
+        expect(message).not.toContain('删除失败');
+        expect(message).not.toContain('已删除会话');
+        // 删除本体已成功：批选退出，用户不困在批量态。
+        expect(getApi().sessionActions.batch.active).toBe(false);
+    });
+
+    it('删除的 id 含当前会话：成功后 chatSubview 复位 sessions；不含则保持 conversation', async () => {
+        const getApi = await mountScope();
+
+        await act(async () => {
+            getApi().setChatSubview('conversation');
+            getApi().sessionActions.requestDelete(['s1']);
+        });
+        await act(async () => {
+            await getApi().sessionActions.confirmDelete();
+        });
+        expect(getApi().chatSubview).toBe('sessions');
+
+        // 对照组：删的不是当前会话，视图不被动复位。
+        await act(async () => {
+            getApi().setChatSubview('conversation');
+            getApi().sessionActions.requestDelete(['s2']);
+        });
+        await act(async () => {
+            await getApi().sessionActions.confirmDelete();
+        });
+        expect(getApi().chatSubview).toBe('conversation');
     });
 });

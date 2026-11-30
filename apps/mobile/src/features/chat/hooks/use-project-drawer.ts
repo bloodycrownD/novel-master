@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useState} from 'react';
 import type {ChatProject} from '@novel-master/core/chat';
 import {useBatchSelection} from '@/lib/hooks/use-batch-selection';
-import type {ProjectsService} from '../service/projects.service';
-import type {ProjectIconChoice} from '../types';
+import type {ProjectsService} from '@/features/projects/service/projects.service';
+import type {ProjectIconChoice} from '@/lib/repository/project-icon.repository';
 
 export type NamePromptState =
     | {mode: 'create'}
@@ -30,7 +30,7 @@ export type ProjectDrawerParams = {
 };
 
 // nm-style: keep-public — React hook 不能收进对象、也不能内联进组件（rules of hooks）；
-// spec 把侧边栏的状态逻辑定在 features/projects/hooks/use-project-drawer.ts，唯一调用方是 ProjectDrawer。
+// spec 把侧边栏的状态逻辑定在 features/chat/hooks/use-project-drawer.ts，唯一调用方是 ProjectDrawer。
 /** 侧边栏的全部界面状态：批量选择、行尾菜单、命名弹窗、删除确认、复制中、图标选择面板、图标描述。 */
 export function useProjectDrawer({
     visible,

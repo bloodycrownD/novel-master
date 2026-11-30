@@ -27,6 +27,24 @@ jest.mock('../src/theme/ThemeProvider', () => ({
     }),
 }));
 
+// ui/badge 的 Badge 走 ui/theme/ThemeContext 取色（不经 ThemeProvider 壳），单独 mock。
+jest.mock('../src/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#000',
+            surface: '#111',
+            surfaceElevated: '#111',
+            border: '#222',
+            borderLight: '#222',
+            text: '#fff',
+            textSecondary: '#ccc',
+            textTertiary: '#777',
+            primary: '#08f',
+            danger: '#f00',
+        },
+    }),
+}));
+
 let capturedDismissOverlays: (() => void) | undefined;
 
 jest.mock('../src/hooks/useDismissOverlaysOnBlur', () => ({
@@ -47,37 +65,6 @@ jest.mock('../src/components/chrome/ToastHost', () => ({
 jest.mock('../src/errors/toast-message', () =>
     jest.requireActual('../src/errors/toast-message'),
 );
-
-jest.mock('../src/services/vfs-operations.service', () => {
-    const legacy = {
-    createVfsDirectory: jest.fn(),
-    createVfsFile: jest.fn(),
-    deleteScopedVfsEntry: jest.fn(),
-    renameVfsDirectory: jest.fn(),
-    renameVfsFile: jest.fn(),
-    sessionCreateVfsDirectory: jest.fn(),
-    sessionCreateVfsFile: jest.fn(),
-    sessionRenameVfsDirectory: jest.fn(),
-    sessionRenameVfsFile: jest.fn(),
-};
-    return {...legacy, VfsOperationsService: {deleteScopedEntry: legacy.deleteScopedVfsEntry, sessionCreateFile: legacy.sessionCreateVfsFile, sessionCreateDirectory: legacy.sessionCreateVfsDirectory, sessionRenameFile: legacy.sessionRenameVfsFile, sessionRenameFile: legacy.sessionRenameVfsDirectory}};
-});
-
-jest.mock('../src/services/workplace-operations.service', () => {
-    const actual = jest.requireActual(
-        '../src/services/workplace-operations.service',
-    ) as typeof import('../src/services/workplace-operations.service');
-    return {
-        ...actual,
-        WorkplaceOperationsService: {
-            ...actual.WorkplaceOperationsService,
-            batchSetDirRulesEnabled: jest.fn(),
-            cycleFileInclusion: jest.fn(),
-            migrateDirRename: jest.fn(),
-            toggleDirRuleEnabled: jest.fn(),
-        },
-    };
-});
 
 type CapturedSheet = {
     onSelect: (action: string) => void;
@@ -143,42 +130,31 @@ jest.mock('../src/components/sheet/DirectoryRuleSheet', () => ({
     },
 }));
 
-jest.mock('../src/components/prompt/TemplatePullButton', () => ({
-    TemplatePullButton: () => null,
-}));
-
-jest.mock('../src/services/vfs-zip.service', () => {
+// 三个 vfs IO service 已三合一为 vfs-io.repository（Step 0），mock 随之并成一个工厂：
+// 对同一模块的多次 jest.mock 只有最后一个生效，拆开写会让前面的服务键变成 undefined。
+jest.mock('../src/lib/repository/vfs-io.repository', () => {
     const legacy = {
     exportVfsZip: jest.fn(),
     importVfsZip: jest.fn(),
-};
-    return {...legacy, VfsZipService: {exportZip: legacy.exportVfsZip, importZip: legacy.importVfsZip}};
-});
-
-jest.mock('../src/services/vfs-character-card.service', () => {
-    const legacy = {
     importCharacterCard: jest.fn(),
-};
-    return {...legacy, VfsCharacterCardService: {import: legacy.importCharacterCard}};
-});
-
-// Step 5 起组件直接 import 单文件服务（导入走 picker / 系统 UI，测试里一律 mock）。
-jest.mock('../src/services/vfs-single-file.service', () => {
-    const legacy = {
     exportVfsSingleFile: jest.fn(),
     importVfsSingleFile: jest.fn(),
 };
-    return {...legacy, VfsSingleFileService: {exportFile: legacy.exportVfsSingleFile, importFile: legacy.importVfsSingleFile}};
+    return {
+        ...legacy,
+        VfsZipService: {exportZip: legacy.exportVfsZip, importZip: legacy.importVfsZip},
+        VfsCharacterCardService: {import: legacy.importCharacterCard},
+        // Step 5 起组件直接 import 单文件服务（导入走 picker / 系统 UI，测试里一律 mock）。
+        VfsSingleFileService: {exportFile: legacy.exportVfsSingleFile, importFile: legacy.importVfsSingleFile},
+    };
 });
 
-import {WorkplaceOperationsService} from '../src/services/workplace-operations.service'
-import {VfsCharacterCardService} from '../src/services/vfs-character-card.service'
-import {VfsZipService} from '../src/services/vfs-zip.service'
-import {VfsSingleFileService} from '../src/services/vfs-single-file.service'
+import {VfsCharacterCardService} from '../src/lib/repository/vfs-io.repository'
+import {VfsZipService} from '../src/lib/repository/vfs-io.repository'
+import {VfsSingleFileService} from '../src/lib/repository/vfs-io.repository'
+import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
+import {useVfsFileManager} from '../src/lib/hooks/useVfsFileManager';
 import {AppError} from '@novel-master/core/errors';
-
-const {VfsFileManager} =
-    require('../src/components/vfs/VfsFileManager') as typeof import('../src/components/vfs/VfsFileManager');
 
 const fixedListRows = [
     {
@@ -209,6 +185,8 @@ const list = jest.fn(async (): Promise<{ok: true; value: ListEntry[]}> => ({
 }));
 const getDirRule = jest.fn(async () => ({ok: true as const, value: null}));
 const setDirRule = jest.fn(async () => ({ok: true as const, value: undefined}));
+// 纳入状态切换走 workplace.setFileRule（Step 13 起 manager 直调规则仓储口）。
+const setFileRule = jest.fn(async () => ({ok: true as const, value: undefined}));
 
 const mockRuntime = {
     workplace: jest.fn(),
@@ -242,39 +220,22 @@ async function waitFor(
     throw new Error('waitFor: condition not met');
 }
 
-function renderSessionVfm(rootPath = '/') {
-    return (
-        <VfsFileManager
-            scope={{
-                kind: 'session',
-                projectId: 'p1',
-                sessionId: 's1',
-            }}
-            vfs={{list} as any}
-            workplace={{buildListRows, getDirRule, setDirRule} as any}
-            onOpenFile={jest.fn()}
-            rootPath={rootPath}
-        />
-    );
-}
+const SESSION_SCOPE = {kind: 'session', projectId: 'p1', sessionId: 's1'} as const;
+const OPEN_FILE = jest.fn();
+// fake workplace / vfs 必须是模块级稳定引用：reload 的依赖数组含 workplace，
+// 渲染期新建对象会让 reload effect 每轮重跑成死循环。
+const FAKE_WORKPLACE = {buildListRows, getDirRule, setDirRule, setFileRule};
+const FAKE_VFS = {list};
 
-/**
- * 无 workplace 的渲染（技能详情页形态）：行菜单不得出现导入/导出入口——
- * 防「导出」泄漏到技能域的回归断言面。
- */
-function renderSessionVfmWithoutWorkplace() {
-    return (
-        <VfsFileManager
-            scope={{
-                kind: 'session',
-                projectId: 'p1',
-                sessionId: 's1',
-            }}
-            vfs={{list} as any}
-            onOpenFile={jest.fn()}
-            rootPath="/"
-        />
-    );
+function Host({rootPath = '/', withWorkplace = true}: {rootPath?: string; withWorkplace?: boolean}) {
+    const fm = useVfsFileManager({
+        scope: SESSION_SCOPE,
+        vfs: FAKE_VFS as any,
+        workplace: withWorkplace ? FAKE_WORKPLACE as any : undefined,
+        onOpenFile: OPEN_FILE,
+        rootPath,
+    });
+    return <VfsFileManager fm={fm} />;
 }
 
 /** 复位被 mock 的服务：每次用例自己决定返回值。 */
@@ -297,6 +258,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         list.mockClear();
         getDirRule.mockClear();
         setDirRule.mockClear();
+        setFileRule.mockClear();
         mockShowToast.mockClear();
         capturedEntityMenuOnSelect = undefined;
         capturedMoreMenuOnSelect = undefined;
@@ -305,8 +267,6 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         capturedMoreMenu = undefined;
         capturedImportSheet = undefined;
         capturedDismissOverlays = undefined;
-        (WorkplaceOperationsService.cycleFileInclusion as jest.Mock).mockReset();
-        (WorkplaceOperationsService.cycleFileInclusion as jest.Mock).mockResolvedValue('show');
         buildListRows.mockResolvedValue({ok: true, value: fixedListRows});
         // 复位各用例可能改过的 list 返回值（默认只有 /note.md 文件行）。
         list.mockResolvedValue({
@@ -327,7 +287,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
 
     it('session reload uses buildListRows and never snapshot for list', async () => {
         await act(async () => {
-            tree = TestRenderer.create(renderSessionVfm());
+            tree = TestRenderer.create(<Host />);
             await flushPromises();
         });
 
@@ -336,21 +296,21 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
 
     it('path change triggers buildListRows reload without snapshot', async () => {
         await act(async () => {
-            tree = TestRenderer.create(renderSessionVfm());
+            tree = TestRenderer.create(<Host />);
             await flushPromises();
         });
         buildListRows.mockClear();
 
         await act(async () => {
-            tree!.update(renderSessionVfm('/subdir'));
+            tree!.update(<Host rootPath="/subdir" />);
             await flushPromises();
         });
         expect(buildListRows).toHaveBeenCalled();
     });
 
-    it('T-WEC6: setDirRule 经 VfsFileManager 成功且不依赖 capture', async () => {
+    it('T-WEC6: setDirRule 经文件浏览器成功且不依赖 capture', async () => {
         await act(async () => {
-            tree = TestRenderer.create(renderSessionVfm());
+            tree = TestRenderer.create(<Host />);
             await flushPromises();
         });
         buildListRows.mockClear();
@@ -385,9 +345,9 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         expect(buildListRows).toHaveBeenCalled();
     });
 
-    it('file toggle-include 仅 cycle 规则，无 BlockStore', async () => {
+    it('file toggle-include 仅 cycle 规则（setFileRule auto→show），无 BlockStore', async () => {
         await act(async () => {
-            tree = TestRenderer.create(renderSessionVfm());
+            tree = TestRenderer.create(<Host />);
             await flushPromises();
         });
 
@@ -403,7 +363,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
             await flushPromises();
         });
 
-        expect(WorkplaceOperationsService.cycleFileInclusion).toHaveBeenCalled();
+        expect(setFileRule).toHaveBeenCalledWith({logicalPath: '/note.md', inclusionMode: 'show'});
     });
 });
 
@@ -480,7 +440,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
                 {path: '/note.md', kind: 'file'} as ListEntry,
             ],
         });
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
 
         await openRowMenu('sub');
         expect(capturedEntityMenu!.items.map(i => i.action)).toEqual([
@@ -511,7 +471,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
     });
 
     it('T-MM2：file 行菜单含「导出」', async () => {
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
         await openRowMenu('note.md');
         expect(capturedEntityMenu!.items.map(i => i.action)).toEqual([
             'export',
@@ -522,7 +482,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
     });
 
     it('T-MM2：无 workplace（技能详情页）时 file 行菜单不含「导出」', async () => {
-        await renderAndSettle(renderSessionVfmWithoutWorkplace());
+        await renderAndSettle(<Host withWorkplace={false} />);
         await openRowMenu('note.md');
         expect(capturedEntityMenu!.items.map(i => i.action)).toEqual([
             'rename',
@@ -532,7 +492,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
     });
 
     it('T-MM5：file 行「导出」走单文件导出服务（logicalPath=行路径）', async () => {
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
         await openRowMenu('note.md');
 
         await act(async () => {
@@ -558,7 +518,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
                 {path: '/note.md', kind: 'file'} as ListEntry,
             ],
         });
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
         await openRowMenu('sub');
 
         await act(async () => {
@@ -574,7 +534,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
     });
 
     it('T-MM4：「导入」开第三张 sheet（单文件 / ZIP 包 / 角色卡）', async () => {
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
         await openMoreMenu();
         expect(capturedImportSheet).toBeUndefined();
 
@@ -593,7 +553,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
 
     it('T-MM4：sheet 选 zip / character-card 各走 runImport 对应链路与独立文案', async () => {
         const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
         await openMoreMenu();
         await act(async () => {
             capturedMoreMenu!.onSelect('import');
@@ -669,7 +629,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
             ],
         });
 
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
         await openRowMenu('sub');
         await act(async () => {
             capturedEntityMenu!.onSelect('import');
@@ -715,7 +675,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
             value: {status: 'cancelled'},
         });
 
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
         await openMoreMenu();
         await act(async () => {
             capturedMoreMenu!.onSelect('import');
@@ -740,7 +700,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
             }),
         });
 
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
         await openMoreMenu();
         await act(async () => {
             capturedMoreMenu!.onSelect('import');
@@ -759,7 +719,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
     });
 
     it('T-MM4：切走浮层（dismissAllOverlays）后导入 sheet 一并关闭', async () => {
-        await renderAndSettle(renderSessionVfm());
+        await renderAndSettle(<Host />);
         await openMoreMenu();
         await act(async () => {
             capturedMoreMenu!.onSelect('import');

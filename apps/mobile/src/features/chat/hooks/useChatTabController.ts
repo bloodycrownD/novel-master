@@ -13,11 +13,10 @@
  * `MessageActionMenu.tsx` 一并删除；RN 侧不再有任何消息菜单浮层。
  */
 import {useCallback, useRef} from 'react';
-import {Alert} from 'react-native';
 import {WorkplaceBlockService} from '@/services/workplace-block.service';
 import {SnapshotCompleteSignal} from '@/services/snapshot-complete-signal';
 import {coreT} from '@/i18n/core';
-import {useChatTabContext} from './ChatTabProvider';
+import {useChatTabContext} from '../components/ChatTabProvider';
 import {useChatTabMessageActions} from './useChatTabMessageActions';
 
 export function useChatTabController() {
@@ -114,23 +113,12 @@ export function useChatTabController() {
         [ctx, messageActions],
     );
 
-    const confirmBatchDeleteSessions = useCallback((count: number, onConfirm: () => void) => {
-        if (count === 0) {
-            return;
-        }
-        Alert.alert(coreT({key: "ui.common.confirm_delete"}), coreT({key: "ui.chat.delete_sessions_confirm", params: {count: String(count)}}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {text: coreT({key: "ui.common.delete"}), style: 'destructive', onPress: onConfirm},
-        ]);
-    }, []);
-
     return {
         ...messageActions,
         handleCapturePromptFileBlock,
         onNavigateRealPrompt,
         onWebMenuOpenChange,
         onWebMessageMenuAction,
-        confirmBatchDeleteSessions,
         closeMessageMenu: ctx.closeMessageMenu,
         notifySnapshotComplete,
     };

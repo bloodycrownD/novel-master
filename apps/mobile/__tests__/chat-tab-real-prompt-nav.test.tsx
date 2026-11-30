@@ -11,7 +11,7 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {useChatTabController} from '@/screens/tabs/chat-tab/useChatTabController';
+import {useChatTabController} from '@/features/chat/hooks/useChatTabController';
 
 const mockNavigate = jest.fn();
 
@@ -44,12 +44,12 @@ function makeCtx(overrides: Record<string, unknown> = {}): unknown {
 // 只允许引用 mock 前缀的变量（防未初始化捕获）。
 const mockCtxHolder: {current: unknown} = {current: makeCtx()};
 
-jest.mock('@/screens/tabs/chat-tab/ChatTabProvider', () => ({
+jest.mock('@/features/chat/components/ChatTabProvider', () => ({
     useChatTabContext: () => mockCtxHolder.current,
 }));
 
 // 消息动作那支与本断言无关，桩掉避免把 message-edit / workplace 依赖树拖进来。
-jest.mock('@/screens/tabs/chat-tab/useChatTabMessageActions', () => ({
+jest.mock('@/features/chat/hooks/useChatTabMessageActions', () => ({
     useChatTabMessageActions: () => ({
         handleMessageMenuAction: jest.fn(),
     }),

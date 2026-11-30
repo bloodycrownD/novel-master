@@ -58,7 +58,7 @@ jest.mock('react-native-blob-util', () => ({
     },
 }));
 
-import {VfsSingleFileService} from '@/services/vfs-single-file.service'
+import {VfsSingleFileService} from '@/lib/repository/vfs-io.repository'
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {AppErrorOps} from '@novel-master/core/errors';
 import {FormatError} from '@/errors/format-error'

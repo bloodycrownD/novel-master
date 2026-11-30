@@ -2,13 +2,14 @@
  * App chrome header: back, title, menu (☰), theme toggle.
  */
 import React, {useMemo} from 'react';
+import type {ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {BackIcon, MenuIcon, MoonIcon, SunIcon} from '../icons/TabIcons';
-import {PAGE_HEADER_CONFIG} from '../../navigation/header-config';
-import {useHeaderContext} from '../../navigation/HeaderContext';
+import {BackIcon, MenuIcon, MoonIcon, SunIcon} from '@/components/icons/TabIcons';
+import {PAGE_HEADER_CONFIG} from './header-config';
+import {useHeaderContext} from '@/navigation/HeaderContext';
 import {useChatTabNavigationOptional} from '@/navigation/ChatTabNavContext';
-import {useTheme} from '../../theme/ThemeProvider';
+import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';
 
 /** 顶栏内容区高度：48 minHeight + 10 paddingBottom */
@@ -20,9 +21,11 @@ type Props = {
     onMenu?: () => void;
     /** 归属屏 route key（StackScreenLayout 传入）：override 仅在归属屏应用。 */
     ownerRouteKey?: string;
+    /** 标题行下方的附属行（对话页的 Tabs + 新建按钮）；不参与 APP_HEADER_CONTENT_HEIGHT，toast 仍按标题行定位。 */
+    subrow?: ReactNode;
 };
 
-export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu}: Props) {
+export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Props) {
     const insets = useSafeAreaInsets();
     const {tokens, mode, toggleMode} = useTheme();
     const {stackOverride} = useHeaderContext();
@@ -50,9 +53,8 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu}: Props) {
             if (state.chatSubview === 'conversation') {
                 title = state.sessionTitle ?? coreT({key: "ui.nav.chat"});
                 showBack = true;
-            } else if (state.sessionListPanel === 'projects') {
-                title = coreT({key: "ui.nav.project_workspace_title"});
-            } else if (state.chatSubview === 'list' && state.sessionListPanel === 'sessions') {
+            } else {
+                // 会话列表与项目工作区两个分段标题都恒为项目名：分段切换已在 subrow 标签行呈现，顶栏不再同名重复。
                 title = state.projectName ?? base.title;
             }
             return {
@@ -108,6 +110,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu}: Props) {
                     <View style={styles.iconPlaceholder} />
                 )}
             </View>
+            {subrow}
         </View>
     );
 }

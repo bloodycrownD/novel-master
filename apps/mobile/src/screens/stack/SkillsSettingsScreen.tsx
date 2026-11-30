@@ -25,7 +25,7 @@ import {BottomSheetMenu, type SheetMenuItem} from '@/components/sheet/BottomShee
 import {NewSkillModal} from '@/components/skills/NewSkillModal';
 import {SkillInfoEditModal, type SkillInfoTarget} from '@/components/skills/SkillInfoEditModal';
 import {PrimaryButton, SecondaryButton} from '@/components/ui/Buttons';
-import {VfsZipService} from '@/services/vfs-zip.service';
+import {FilesService} from '@/features/files/service/files.service';
 import {SegmentedControl} from '@/components/ui/SegmentedControl';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/hooks/useBatchSelection';
@@ -202,7 +202,7 @@ export function SkillsSettingsScreen() {
         setZipBusy(true);
         try {
             const exportOptions = {directoryPath: `/meta/skills/${skill.name}`, fileName: `${skill.name}.zip`};
-            const exported = await VfsZipService.exportZip(runtime, zipScopeFor(skill), exportOptions);
+            const exported = await FilesService.exportZip(runtime, zipScopeFor(skill), exportOptions);
             if (!exported.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error));
                 return;

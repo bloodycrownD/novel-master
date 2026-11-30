@@ -16,7 +16,7 @@ import {describe, expect, it} from '@jest/globals';
 
 const PROVIDER_PATH = join(
     __dirname,
-    '../src/screens/tabs/chat-tab/ChatTabProvider.tsx',
+    '../src/features/chat/components/ChatTabProvider.tsx',
 );
 
 /** 守卫词表：以 Step 6/7 实际清空的运行态标识为准。 */
@@ -55,5 +55,26 @@ describe('中断现场解锁输入（静态守卫）', () => {
     it('composerSendState 推导含 interrupted 解锁分支', () => {
         expect(source).toContain("unitView?.status === 'interrupted'");
         expect(source).toContain('lastMessageIsPlainUserText: false');
+    });
+});
+
+// T-M8（spec Step 12）：会话管理迁出页面 hook 后的分层守卫——useChatTabScope
+// 不得再直调 runtime.sessions（会话访问只走 sessionsService → repository →
+// core，core 会话口由 Provider 以参数显式注入）；列表组件不得再取 runtime
+// （运行态来自 useSessionList 经 activity 订阅）。读源码字符串匹配，含注释。
+describe('T-M8: 会话管理分层静态守卫', () => {
+    const SCOPE_PATH = join(__dirname, '../src/features/chat/hooks/useChatTabScope.ts');
+    const PANEL_PATH = join(__dirname, '../src/features/chat/components/SessionListPanel.tsx');
+
+    it('useChatTabScope.ts 源码不含 runtime.sessions（会话口经参数注入 service）', () => {
+        const source = readFileSync(SCOPE_PATH, 'utf8');
+        expect(source.length).toBeGreaterThan(0);
+        expect(source).not.toMatch(/\bruntime\.sessions\b/);
+    });
+
+    it('SessionListPanel.tsx 源码不含 useRuntime（运行态经 props 进面板）', () => {
+        const source = readFileSync(PANEL_PATH, 'utf8');
+        expect(source.length).toBeGreaterThan(0);
+        expect(source).not.toMatch(/\buseRuntime\b/);
     });
 });

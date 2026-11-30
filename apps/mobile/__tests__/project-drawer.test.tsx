@@ -8,7 +8,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Modal} from 'react-native';
 import type {ChatProject} from '@novel-master/core/chat';
 import {Result} from '@novel-master/core/errors';
-import {ProjectDrawer} from '@/features/projects/components/ProjectDrawer';
+import {ProjectDrawer} from '@/features/chat/components/ProjectDrawer';
 import type {ProjectsService} from '@/features/projects/service/projects.service';
 import type {ProjectIconSetResult} from '@/lib/manager/project-icon.manager';
 import type {ThemeTokens} from '@/ui/theme/tokens';

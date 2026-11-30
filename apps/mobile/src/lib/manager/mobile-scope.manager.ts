@@ -1,15 +1,30 @@
 /**
  * Sync {@link PersistentState} project/session pointers with in-memory scope.
  *
- * @module runtime/mobile-scope
+ * @module lib/manager/mobile-scope.manager
  */
 
 import {Result, AppError} from '@novel-master/core/errors';
-import type {MobileNovelMasterRuntime} from './types';
+import type {ChatSession} from '@novel-master/core/chat';
+import type {MobileNovelMasterRuntime} from '@/runtime/types';
 
 export interface MobileScopeSnapshot {
     projectId: string | undefined;
     sessionId: string | undefined;
+}
+
+/** 回退落点：`updatedAtMs` 最大的在用会话；复制占位（`copyStatus` 非空）不作候选。 */
+function pickLatestSession(sessions: readonly ChatSession[]): ChatSession | undefined {
+    let latest: ChatSession | undefined;
+    for (const session of sessions) {
+        if (session.copyStatus != null) {
+            continue;
+        }
+        if (latest == null || session.updatedAtMs > latest.updatedAtMs) {
+            latest = session;
+        }
+    }
+    return latest;
 }
 
 export const MobileScope = {
@@ -51,12 +66,19 @@ export const MobileScope = {
             await runtime.state.resetCurrentSessionId();
         }
         if (sessionId == null && sessions.value.length > 0) {
-            const nextSessionId = sessions.value[0]!.id;
-            sessionId = nextSessionId;
-            await runtime.state.setCurrentSessionId(nextSessionId);
+            const latest = pickLatestSession(sessions.value);
+            if (latest != null) {
+                sessionId = latest.id;
+                await runtime.state.setCurrentSessionId(latest.id);
+            }
         }
 
         return Result.ok({projectId, sessionId});
+    },
+
+    /** 通知点按的目标校验：目标在在用列表内返回目标 id，不在返回 null（调用方走调和，不直接写指针）。 */
+    resolveTapTarget: (targetId: string, aliveIds: ReadonlySet<string>): string | null => {
+        return aliveIds.has(targetId) ? targetId : null;
     },
 
     /** Persists and returns updated project scope (clears session when project changes). */
@@ -64,7 +86,7 @@ export const MobileScope = {
         await runtime.state.setCurrentProjectId(projectId);
         const sessions = await runtime.sessions.listByProject(projectId);
         if (!sessions.ok) return Result.err(sessions.error);
-        const sessionId = sessions.value[0]?.id;
+        const sessionId = pickLatestSession(sessions.value)?.id;
         if (sessionId != null) {
             await runtime.state.setCurrentSessionId(sessionId);
         } else {

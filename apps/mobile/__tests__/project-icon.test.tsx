@@ -2,7 +2,7 @@ import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Image, Text} from 'react-native';
-import {ProjectIcon} from '@/features/projects/components/ProjectIcon';
+import {ProjectIcon} from '@/features/chat/components/ProjectIcon';
 import {Avatar} from '@/ui/avatar/Avatar';
 const lightTheme = {
     bgSecondary: '#EEEEEE',

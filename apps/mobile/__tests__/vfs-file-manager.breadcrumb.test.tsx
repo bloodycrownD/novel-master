@@ -34,42 +34,6 @@ jest.mock('@/components/chrome/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/errors/toast-message', () => {
-    const legacy = {
-    toastMessage: (_title: string, err: unknown) =>
-        err instanceof Error ? err.message : String(err),
-};
-    return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
-});
-
-jest.mock('@/services/vfs-operations.service', () => {
-    const legacy = {
-    createVfsDirectory: jest.fn(),
-    createVfsFile: jest.fn(),
-    deleteScopedVfsEntry: jest.fn(),
-    renameVfsDirectory: jest.fn(),
-    renameVfsFile: jest.fn(),
-    sessionCreateVfsDirectory: jest.fn(),
-    sessionCreateVfsFile: jest.fn(),
-    sessionRenameVfsDirectory: jest.fn(),
-    sessionRenameVfsFile: jest.fn(),
-};
-    return {...legacy, VfsOperationsService: {deleteScopedEntry: legacy.deleteScopedVfsEntry, sessionCreateFile: legacy.sessionCreateVfsFile, sessionCreateDirectory: legacy.sessionCreateVfsDirectory, sessionRenameFile: legacy.sessionRenameVfsFile, sessionRenameFile: legacy.sessionRenameVfsDirectory}};
-});
-
-jest.mock('@/services/workplace-operations.service', () => {
-    const legacy = {
-    cycleFileInclusion: jest.fn(),
-    defaultDirRuleForm: jest.fn(() => ({})),
-    dirRuleToForm: jest.fn(() => ({})),
-    emptyDirRuleForm: jest.fn(() => ({})),
-    migrateWorkplaceDirRename: jest.fn(),
-    toggleDirRuleEnabled: jest.fn(),
-    vfsScopeRootPath: jest.fn(() => '/'),
-};
-    return {...legacy, WorkplaceOperationsService: {cycleFileInclusion: legacy.cycleFileInclusion, defaultDirRuleForm: legacy.defaultDirRuleForm, dirRuleToForm: legacy.dirRuleToForm, emptyDirRuleForm: legacy.emptyDirRuleForm, migrateDirRename: legacy.migrateWorkplaceDirRename, toggleDirRuleEnabled: legacy.toggleDirRuleEnabled, scopeRootPath: legacy.vfsScopeRootPath}};
-});
-
 jest.mock('@/components/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
@@ -78,21 +42,9 @@ jest.mock('@/components/sheet/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
-jest.mock('@/components/prompt/TemplatePullButton', () => ({
-    TemplatePullButton: () => null,
-}));
-
 jest.mock('@/components/chat/FileReferencePicker', () => ({
     FileReferencePicker: () => null,
 }));
-
-jest.mock('@/services/vfs-zip.service', () => {
-    const legacy = {
-    exportVfsZip: jest.fn(),
-    importVfsZip: jest.fn(),
-};
-    return {...legacy, VfsZipService: {exportZip: legacy.exportVfsZip, importZip: legacy.importVfsZip}};
-});
 
 const mockRuntime = {
     workplace: jest.fn(),
@@ -106,8 +58,8 @@ jest.mock('@/hooks/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-const {VfsFileManager} =
-    require('@/components/vfs/VfsFileManager') as typeof import('@/components/vfs/VfsFileManager');
+import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
+import {useVfsFileManager} from '@/lib/hooks/useVfsFileManager';
 
 // 物理树 list 的 mock：每层目录返回一个子目录行，带 label 的行模拟
 // 项目/会话名（物理树 list 对 /projects/{pid}、/projects/{pid}/sessions/{sid}
@@ -138,16 +90,15 @@ function currentPathText(tree: TestRenderer.ReactTestRenderer): string {
     return node.props.children as string;
 }
 
-function renderPhysicalVfm() {
-    return (
-        <VfsFileManager
-            scope={{kind: 'global'}}
-            vfs={{list} as any}
-            onOpenFile={jest.fn()}
-            rootPath="/"
-            readOnly
-        />
-    );
+function Host() {
+    const fm = useVfsFileManager({
+        scope: {kind: 'global'},
+        vfs: {list} as any,
+        onOpenFile: jest.fn(),
+        rootPath: '/',
+        readOnly: true,
+    });
+    return <VfsFileManager fm={fm} />;
 }
 
 /**
@@ -174,7 +125,7 @@ describe('VfsFileManager 顶栏面包屑 label 替换（readOnly 物理树）', 
 
     it('进入带 label 的目录后，顶栏路径逐段替换为展示名', async () => {
         await act(async () => {
-            tree = TestRenderer.create(renderPhysicalVfm());
+            tree = TestRenderer.create(<Host />);
             await flushPromises();
         });
         expect(currentPathText(tree!)).toBe('/');

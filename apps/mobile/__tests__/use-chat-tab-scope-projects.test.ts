@@ -8,10 +8,17 @@ import React, {useState} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/errors';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
-import {useChatTabScope} from '../src/screens/tabs/chat-tab/useChatTabScope';
+import {useChatTabScope} from '../src/features/chat/hooks/useChatTabScope';
 import {SessionViewCache} from '../src/services/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '../src/services/chat-transcript-scroll-cache';
 import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../src/components/chat/ChatTranscriptBridge';
+
+// useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
+// hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
+// effect 承担。
+jest.mock('@react-navigation/native', () => ({
+    useFocusEffect: () => undefined,
+}));
 
 jest.mock('../src/services/chat-agent-meta', () => {
     const legacy = {
@@ -114,6 +121,12 @@ const mockRuntime = {
                     ? [{id: 'p1s1c1', title: 'S1 子', updatedAtMs: 3}]
                     : [],
         })),
+        delete: jest.fn(async () => ({ok: true, value: undefined})),
+        purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
+        resumeCopies: jest.fn(async () => ({ok: true, value: 0})),
+        get: jest.fn(async (id: string) => ({ok: true, value: {id, projectId: 'p1'}})),
+        getComposerDraftJson: jest.fn(async () => ({ok: true, value: null})),
+        setComposerDraftJson: jest.fn(async () => ({ok: true, value: true})),
     },
     state: {
         getCurrentModelId: jest.fn(async () => ({
@@ -122,6 +135,10 @@ const mockRuntime = {
         })),
     },
     sessionStreamUnitManager: {
+        activeSessionIds: jest.fn((): string[] => []),
+        interruptedSessionIds: jest.fn(() => new Set<string>()),
+        subscribe: jest.fn(() => () => undefined),
+        stop: jest.fn(() => true),
         forgetSession: jest.fn(),
     },
     sessionVfs: jest.fn(() => ({})),
@@ -155,6 +172,9 @@ async function mountScope(initialProjectId = 'p1') {
         );
         api = useChatTabScope({
             runtime: mockRuntime as unknown as MobileNovelMasterRuntime,
+            sessions: mockRuntime.sessions as unknown as Parameters<
+                typeof useChatTabScope
+            >[0]['sessions'],
             appUi: undefined,
             projectId,
             sessionId: 'p1s1',

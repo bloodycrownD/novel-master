@@ -5,7 +5,7 @@
 import {useCallback, useEffect, type RefObject} from 'react';
 import {BackHandler} from 'react-native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {VfsFileManagerHandle} from '@/components/vfs/VfsFileManager';
+import type {VfsFileManagerHandle} from '@/lib/hooks/useVfsFileManager';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 

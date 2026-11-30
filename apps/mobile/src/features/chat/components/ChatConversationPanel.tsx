@@ -28,9 +28,10 @@
  * 3. **会话行 ⋮ 菜单**随之回迁 `ChatSessionListPanel`（菜单本体始终留在 RN：
  *    BottomSheetMenu/Alert 不进 web）。
  */
-import React, {useCallback, useEffect, useMemo, useRef} from 'react';
+import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
 import {Platform, StyleSheet, Text, View} from 'react-native';
-import {type VfsScope} from '@novel-master/core/vfs';
+import {type VfsScope, type VfsService} from '@novel-master/core/vfs';
+import {type WorkplaceService} from '@novel-master/core/workplace';
 import {AttachmentChip} from '@novel-master/core/chat';
 import {AgentPickerModal} from '@/components/agent/AgentPickerModal';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
@@ -51,7 +52,8 @@ import {ChatStreamMetricsBarLive} from '@/components/chat/ChatStreamMetricsBarLi
 import {MessageEditModal} from '@/components/chat/MessageEditModal';
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
 import {BottomSheetMenu} from '@/components/sheet/BottomSheetMenu';
-import {VfsFileManager} from '@/components/vfs/VfsFileManager';
+import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
+import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/useVfsFileManager';
 import {SegmentedControl} from '@/components/ui/SegmentedControl';
 import {AndroidKeyboardClipBody} from '@/components/chrome/AndroidKeyboardClipBody';
 import {useToast} from '@/components/chrome/ToastHost';
@@ -61,7 +63,7 @@ import {coreT} from '@/i18n/core';
 import type {ThemeTokens} from '@/theme/tokens';
 import {useChatTabContext} from './ChatTabProvider';
 import {useChatTabWorkspaceBackState} from './ChatTabNavigationProvider';
-import {useChatTabController} from './useChatTabController';
+import {useChatTabController} from '../hooks/useChatTabController';
 
 type ChatConversationPanelProps = {
     tokens: ThemeTokens;
@@ -72,6 +74,42 @@ type ChatConversationPanelProps = {
    */
     onOpenComposerFullscreen?: (payload: ComposerFullscreenPayload) => void;
 };
+
+/** 会话工作区文件浏览器的内层组件：hook 状态属会话，key 必须含 sessionId——
+ * SPA 化后外层不再随会话重挂，key 丢掉 sessionId 会跨会话残留 currentPath，
+ * 切会话以新 VFS list 旧目录 → 误弹「文件不存在或已被删除」（10-02 修复曾因
+ * 未合入 main 丢失，v1.5.30~33 连续带病，勿再冲掉）。 */
+type SessionVfsBrowserProps = {
+    readonly scope: VfsScope;
+    readonly vfs: VfsService;
+    readonly workplace: WorkplaceService;
+    readonly sessionId: string;
+    readonly onOpenFile: (path: string) => void;
+    readonly onDirectoryChange: () => void;
+    readonly onPulled: () => void;
+    readonly onPushed: () => void;
+};
+
+const SessionVfsBrowser = forwardRef<VfsFileManagerHandle, SessionVfsBrowserProps>(function SessionVfsBrowser(props, ref) {
+    const fm = useVfsFileManager({
+        scope: props.scope,
+        vfs: props.vfs,
+        workplace: props.workplace,
+        rootPath: '/',
+        pullFromParent: {
+            scope: {kind: 'session', sessionId: props.sessionId},
+            onPulled: props.onPulled,
+        },
+        pushToParent: {
+            scope: {kind: 'session', sessionId: props.sessionId},
+            onPushed: props.onPushed,
+        },
+        onOpenFile: props.onOpenFile,
+        onDirectoryChange: props.onDirectoryChange,
+    });
+    useImperativeHandle(ref, () => fm.handle, [fm.handle]);
+    return <VfsFileManager fm={fm} />;
+});
 
 /**
  * 对话面：纯转录 `<ChatConversationWebView>` + 原生 `<NativeChatComposer>` +
@@ -425,27 +463,17 @@ export function ChatConversationPanel({
                 ]}
                 pointerEvents={workspaceActive ? 'auto' : 'none'}
             >
-                <VfsFileManager
+                <SessionVfsBrowser
                     ref={workspaceVfsRef}
-                    // key 必须含 sessionId：SPA 化后外层不再随会话重挂，而浏览位置等
-                    // 面板状态属会话——key 丢掉 sessionId 会跨会话残留 currentPath，
-                    // 切会话以新 VFS list 旧目录 → 误弹「文件不存在或已被删除」
-                    // （10-02 修复曾因未合入 main 丢失，v1.5.30~33 连续带病，勿再冲掉）。
                     key={`session-vfs-${sessionId}-${vfsRefreshKey}`}
                     scope={sessionVfsScope!}
                     vfs={sessionVfs}
                     workplace={sessionWorktree}
-                    rootPath="/"
-                    pullFromParent={{
-                        scope: {kind: 'session', sessionId},
-                        onPulled: bumpWorktreeUiToken,
-                    }}
-                    pushToParent={{
-                        scope: {kind: 'session', sessionId},
-                        onPushed: bumpWorktreeUiToken,
-                    }}
+                    sessionId={sessionId}
                     onOpenFile={path => onOpenFileEditor(path, 'session')}
                     onDirectoryChange={emitWorkspaceBackState}
+                    onPulled={bumpWorktreeUiToken}
+                    onPushed={bumpWorktreeUiToken}
                 />
             </View>
         );

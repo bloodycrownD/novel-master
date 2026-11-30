@@ -10,12 +10,13 @@ import {AppUiPrefs, type AppUiPreferences} from '../storage/app-ui-prefs';
 import {AppVersionGuard} from '../storage/app-version-guard';
 import {MobileRuntimeFactory} from './create-mobile-runtime';
 import mobilePackage from '../../package.json';
-import {MobileScope, type MobileScopeSnapshot} from './mobile-scope';
+import {MobileScope, type MobileScopeSnapshot} from '@/lib/manager/mobile-scope.manager';
 import type {MobileNovelMasterRuntime} from './types';
 import {RebootWaiter, type RebootWaiterSlot} from './reboot-waiter';
 import {SessionStreamUnitManager, type SessionStreamPrefBridge} from '@/services/session-stream-unit-manager.service';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {createProjectRepository} from '@/lib/repository/project.repository';
+import {createSessionRepository} from '@/lib/repository/session.repository';
 import {createSessionRunStateService} from '@novel-master/core/session-run-state';
 import {StreamTokenEstimator} from '@/services/stream-token-estimator';
 import {AppToast} from '@/services/app-toast';
@@ -286,7 +287,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             setAppUi(ui);
             setRichRenderEpoch(epoch.value);
             setScope(loaded.value);
-            StartupCleanupManager.run(createProjectRepository(runtime.projects, runtime.sessions), ui).catch(() => undefined);
+            StartupCleanupManager.run(createProjectRepository(runtime.projects, runtime.sessions), createSessionRepository(runtime.sessions), ui).catch(() => undefined);
             setStatus('ready');
             RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime});
         })();
@@ -296,6 +297,19 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             cancelled = true;
         };
     }, [bootToken]);
+
+    const refreshScope = useCallback(async () => {
+        if (!runtime) {
+            return;
+        }
+        const loaded = await MobileScope.load(runtime);
+        // 失败保持现有 scope（错误通道迁移四期：旧通道为无 catch 的 rejection，
+        // 同为静默不更新）。
+        if (!loaded.ok) {
+            return;
+        }
+        setScope(loaded.value);
+    }, [runtime]);
 
     // 桥注入（ready 后执行；retry 换新 runtime 时对新 Manager 重新注入）。
     // 桥未注入期间（bootstrap 早期与 retry 窗口）的降级：失败 toast 与完成通知
@@ -317,9 +331,22 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
                 if (!rt || projectId == null) {
                     return;
                 }
-                // 通知点按路径的 scope 同步：持久化 + 直接 setScope 更新 React state
+                // 通知点按路径的 scope 同步：先校验目标在当前项目在用列表内，不在
+                // （已删 / 已被调和掉）就走 refreshScope 调和、不直接写指针（调和失败
+                // 静默保持原 scope，用户落到对话页的原当前会话，可接受的退化）。
+                const alive = await rt.sessions.listByProject(projectId);
+                if (!alive.ok) {
+                    await refreshScope();
+                    return;
+                }
+                const target = MobileScope.resolveTapTarget(sessionId, new Set(alive.value.map(session => session.id)));
+                if (target == null) {
+                    await refreshScope();
+                    return;
+                }
+                // 目标有效：持久化 + 直接 setScope 更新 React state
                 // （不在 React 外裸调模块级 MobileScope.setMobileSession——它只写持久层不更新 React scope）。
-                const next = await MobileScope.setMobileSession(rt, projectId, sessionId);
+                const next = await MobileScope.setMobileSession(rt, projectId, target);
                 setScope(next);
             },
         });
@@ -327,7 +354,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         // （fire-and-forget；retry 重建 runtime 后本 effect 重跑，dispose 全停
         // → 重新拉起的秒级闪断 PRD 已接受）。
         void NovelMasterContextHelpers.ensureKeepAliveResidentBoot(appUiRef.current);
-    }, [runtime]);
+    }, [runtime, refreshScope]);
 
     // MCP OAuth deep link 监听（spec mcp-support Step 13）：runtime 就绪后挂全局
     // url 监听（含冷启动 getInitialURL 兜进程被回收后的浏览器回跳）；retry 换新
@@ -337,19 +364,6 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             return;
         }
         return McpOauthService.listen(runtime);
-    }, [runtime]);
-
-    const refreshScope = useCallback(async () => {
-        if (!runtime) {
-            return;
-        }
-        const loaded = await MobileScope.load(runtime);
-        // 失败保持现有 scope（错误通道迁移四期：旧通道为无 catch 的 rejection，
-        // 同为静默不更新）。
-        if (!loaded.ok) {
-            return;
-        }
-        setScope(loaded.value);
     }, [runtime]);
 
     // 实时 token 估算的编码提示预热（stream-metrics-native ②）：会话切换时

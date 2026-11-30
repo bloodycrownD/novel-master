@@ -1,6 +1,9 @@
 /**
  * T-PB3：readOnly 模式下无新建/删除/更多菜单入口；点文件进只读预览。
  * 同时守住红线：默认（不传 readOnly）行为与现状完全一致。
+ *
+ * Step 13 起界面提纯：测试渲染「宿主形态」（调 useVfsFileManager + 渲染
+ * ui/vfs-file-manager 纯组件），行为断言面不变。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
@@ -38,42 +41,6 @@ jest.mock('../src/components/chrome/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('../src/errors/toast-message', () => {
-    const legacy = {
-    toastMessage: (_title: string, err: unknown) =>
-        err instanceof Error ? err.message : String(err),
-};
-    return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
-});
-
-jest.mock('../src/services/vfs-operations.service', () => {
-    const legacy = {
-    createVfsDirectory: jest.fn(),
-    createVfsFile: jest.fn(),
-    deleteScopedVfsEntry: jest.fn(),
-    renameVfsDirectory: jest.fn(),
-    renameVfsFile: jest.fn(),
-    sessionCreateVfsDirectory: jest.fn(),
-    sessionCreateVfsFile: jest.fn(),
-    sessionRenameVfsDirectory: jest.fn(),
-    sessionRenameVfsFile: jest.fn(),
-};
-    return {...legacy, VfsOperationsService: {deleteScopedEntry: legacy.deleteScopedVfsEntry, sessionCreateFile: legacy.sessionCreateVfsFile, sessionCreateDirectory: legacy.sessionCreateVfsDirectory, sessionRenameFile: legacy.sessionRenameVfsFile, sessionRenameFile: legacy.sessionRenameVfsDirectory}};
-});
-
-jest.mock('../src/services/workplace-operations.service', () => {
-    const actual = jest.requireActual(
-        '../src/services/workplace-operations.service',
-    ) as typeof import('../src/services/workplace-operations.service');
-    return {
-        ...actual,
-        batchSetDirRulesEnabled: jest.fn(),
-        cycleFileInclusion: jest.fn(),
-        migrateWorkplaceDirRename: jest.fn(),
-        toggleDirRuleEnabled: jest.fn(),
-    };
-});
-
 const mockMenuOpenCount = {opened: 0};
 
 jest.mock('../src/components/sheet/BottomSheetMenu', () => ({
@@ -97,52 +64,6 @@ jest.mock('../src/components/sheet/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
-jest.mock('../src/components/prompt/TemplatePullButton', () => ({
-    TemplatePullButton: () => null,
-}));
-
-jest.mock('../src/services/vfs-zip.service', () => {
-    const legacy = {
-    exportVfsZip: jest.fn(),
-    importVfsZip: jest.fn(),
-};
-    return {...legacy, VfsZipService: {exportZip: legacy.exportVfsZip, importZip: legacy.importVfsZip}};
-});
-
-jest.mock('../src/services/vfs-character-card.service', () => {
-    const legacy = {
-    importCharacterCard: jest.fn(),
-};
-    return {...legacy, VfsCharacterCardService: {import: legacy.importCharacterCard}};
-});
-
-// Step 5 起组件直接 import 单文件导入导出服务（picker / 另存面板，测试里 mock）。
-jest.mock('../src/services/vfs-single-file.service', () => {
-    const legacy = {
-    exportVfsSingleFile: jest.fn(),
-    importVfsSingleFile: jest.fn(),
-};
-    return {...legacy, VfsSingleFileService: {exportFile: legacy.exportVfsSingleFile, importFile: legacy.importVfsSingleFile}};
-});
-
-jest.mock('../src/services/user-vfs-turn-execute.service', () => {
-    const legacy = {
-    refreshComposerStatusAfterUserVfsOps: jest.fn(),
-};
-    return {...legacy, UserVfsTurnExecuteService: {refreshComposerStatus: legacy.refreshComposerStatusAfterUserVfsOps}};
-});
-
-jest.mock('../src/services/workplace-rule-delta-draft.service', () => {
-    const legacy = {
-    refreshRuleSnapshotAfterRuleChange: jest.fn(),
-};
-    return {...legacy, WorkplaceRuleDeltaDraftService: {refreshRuleSnapshot: legacy.refreshRuleSnapshotAfterRuleChange}};
-});
-
-jest.mock('../src/hooks/useAndroidModalKeyboardAvoid', () => ({
-    useAndroidModalKeyboardAvoid: () => ({}),
-}));
-
 const mockRuntime = {
     workplace: jest.fn(),
     sessionKkv: {
@@ -155,8 +76,8 @@ jest.mock('../src/hooks/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-const {VfsFileManager} =
-    require('../src/components/vfs/VfsFileManager') as typeof import('../src/components/vfs/VfsFileManager');
+import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
+import {useVfsFileManager} from '../src/lib/hooks/useVfsFileManager';
 
 // 物理树根目录形态：虚拟目录 + 全局文件（list 为唯一数据源，workplace 不传）。
 const list = jest.fn(async () => ({
@@ -175,16 +96,15 @@ function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
 }
 
-function renderManager(readOnly: boolean) {
-    return (
-        <VfsFileManager
-            scope={{kind: 'global'}}
-            vfs={{list} as never}
-            rootPath="/"
-            readOnly={readOnly}
-            onOpenFile={onOpenFile}
-        />
-    );
+function Host({readOnly}: {readOnly: boolean}) {
+    const fm = useVfsFileManager({
+        scope: {kind: 'global'},
+        vfs: {list} as never,
+        rootPath: '/',
+        readOnly,
+        onOpenFile,
+    });
+    return <VfsFileManager fm={fm} />;
 }
 
 function findOptionalByTestId(
@@ -228,7 +148,7 @@ describe('T-PB3: VfsFileManager readOnly 模式（全局文件浏览器）', () 
 
     it('readOnly：无「更多」菜单与行菜单入口，长按不进批量', async () => {
         await act(async () => {
-            tree = TestRenderer.create(renderManager(true));
+            tree = TestRenderer.create(<Host readOnly />);
             await flushPromises();
         });
 
@@ -251,7 +171,7 @@ describe('T-PB3: VfsFileManager readOnly 模式（全局文件浏览器）', () 
 
     it('readOnly：点文件走 onOpenFile（进只读预览），点目录可逐级导航', async () => {
         await act(async () => {
-            tree = TestRenderer.create(renderManager(true));
+            tree = TestRenderer.create(<Host readOnly />);
             await flushPromises();
         });
 
@@ -272,7 +192,7 @@ describe('T-PB3: VfsFileManager readOnly 模式（全局文件浏览器）', () 
 
     it('红线：默认（不传 readOnly）「更多」与行菜单入口仍在', async () => {
         await act(async () => {
-            tree = TestRenderer.create(renderManager(false));
+            tree = TestRenderer.create(<Host readOnly={false} />);
             await flushPromises();
         });
 

@@ -43,7 +43,7 @@ import type {WorkplaceService} from '@novel-master/core/workplace';
  * `import type` 会被擦除，不会把宿主组件拖进 Provider 的运行时依赖。
  */
 import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
-import type {VfsFileManagerHandle} from '@/components/vfs/VfsFileManager';
+import type {VfsFileManagerHandle} from '@/lib/hooks/useVfsFileManager';
 import type {ChatTranscriptScrollSnapshot} from '@/components/chat/ChatTranscriptBridge';
 import type {TranscriptStreamingMessage} from '@/components/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/components/chat/transcript-stream-projection';
@@ -51,9 +51,9 @@ import type {ChatAgentMeta} from '@/services/chat-agent-meta';
 import type {SessionStreamUnitView} from '@/services/session-stream-unit';
 import {SessionStreamWebviewAdapter} from '@/services/session-stream-webview-adapter';
 import {ComposerSendState} from '@/components/chat/composer-send-state';
-import {useToast} from '@/components/chrome/ToastHost';
+import {useToast} from '@/lib/toast/toast-context';
 import {useRuntime} from '@/hooks/useRuntime';
-import {useMobileScope} from '@/hooks/useMobileScope';
+import {useMobileScope} from '@/lib/hooks/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/hooks/useDismissOverlaysOnBlur';
 import {useNovelMaster} from '@/runtime/novel-master-context';
 import {agentActivity} from '@/runtime/agent-activity';
@@ -61,13 +61,13 @@ import type {RootStackParamList} from '@/navigation/types';
 import {ChatTranscriptEngine} from '@/storage/chat-transcript-engine';
 import {AppUiPrefIo} from '@/storage/app-ui-pref-io';
 import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/storage/app-ui-keys';
-import {useChatTabMessages} from './useChatTabMessages';
+import {useChatTabMessages} from '../hooks/useChatTabMessages';
 import {
     useChatTabScope,
     type ChatSubview,
     type ConversationPanel,
-} from './useChatTabScope';
-import {useChatTabScrollCache} from './useChatTabStream';
+} from '../hooks/useChatTabScope';
+import {useChatTabScrollCache} from '../hooks/useChatTabStream';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -199,6 +199,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
 
     const scope = useChatTabScope({
         runtime,
+        sessions: runtime.sessions,
         appUi,
         projectId,
         sessionId,
@@ -379,12 +380,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     const [agentActive, setAgentActive] = useState(() => agentActivity.isActive());
     useEffect(() => agentActivity.subscribe(setAgentActive), []);
 
-    const {
-        setProjectDrawerOpen,
-        setSessionDrawerOpen,
-        setSessionRenamePrompt,
-        setMenuSessionId,
-    } = scope;
+    const {setProjectDrawerOpen, setSessionDrawerOpen, sessionActions} = scope;
 
     const closeMessageMenu = useCallback(() => {
         setWebMenuOpen(false);
@@ -404,16 +400,9 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         closeMessageMenu();
         closeMermaidViewer();
         setMessageEditPrompt(undefined);
-        setSessionRenamePrompt(undefined);
-        setMenuSessionId(undefined);
-    }, [
-        closeMessageMenu,
-        closeMermaidViewer,
-        setProjectDrawerOpen,
-        setSessionDrawerOpen,
-        setSessionRenamePrompt,
-        setMenuSessionId,
-    ]);
+        sessionActions.cancelRename();
+        sessionActions.setMenuSessionId(undefined);
+    }, [closeMessageMenu, closeMermaidViewer, setProjectDrawerOpen, setSessionDrawerOpen, sessionActions]);
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
 

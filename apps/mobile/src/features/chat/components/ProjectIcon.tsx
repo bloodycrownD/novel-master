@@ -3,7 +3,7 @@ import {StyleSheet, Text} from 'react-native';
 import {Avatar} from '@/ui/avatar/Avatar';
 import {EntityIcon} from '@/utils/entity-icon';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import type {ProjectIconChoice} from '../types';
+import type {ProjectIconChoice} from '@/lib/repository/project-icon.repository';
 
 const PROJECT_ICONS = ['📁', '📚', '✨', '🚀', '📝', '🎯'];
 
