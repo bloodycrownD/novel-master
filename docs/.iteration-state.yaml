@@ -327,7 +327,7 @@ cr_msg_plaintext:
   base_sha: 5e644277
   head_sha: 547ee6ab
   fix_spec_path: docs/Iterations/message-plaintext/cr-fix-spec.md
-  review_round: 3
+  review_round: 4
   dag_version: 3
   wave_plan: [[cr-w1-core-write, cr-w1-decompress, cr-w1-skill-ref, cr-w1-ends-doc, cr-w1-perf, cr-w1-safety], [review-full]]
   node_status:
@@ -431,7 +431,7 @@ cr_loop_tau:
   diff_scope: 61 files +7649/-2574（core domain/service/infra + 三端 apps + 测试 + CHANGELOG）
   mode: scope→full（用户令：多派智能体、大范围、准确性/安全性/合理性）
   dag_version: 3
-  review_round: 3
+  review_round: 4
   wave_plan: [[review-a-unref, review-b-migration, review-c-task, review-d-s0, review-e-tests, review-f-apps-doc], [review-full], [review-fixspec-r3]]
   node_status:
     review-a-unref: done (scope-ready:yes — P2x3：hydrate 注释口径/parse 注释漂移/行尾换行)
@@ -456,7 +456,7 @@ spec_check_crs:
   prd_path: 无独立 PRD
   note: 用户令——cr spec 不是开发 spec，需 loop 收敛 execute-ready（审查目标=33 条 must-fix 可按文档执行）
   dag_version: 3
-  review_round: 3
+  review_round: 4
   open_must_fix: []   # R2 结论 Go（12 项全修复核验）；附带新-1 P1（B-01 判据改「前值 < ABS(delta)」）+ 新-2..新-9 P2 已全部 doc-fix 订正入条目
   doc_fix_plan: []
   status: execute-ready 待用户确认（R1 No-Go→doc-fix 12 项→R2 Go；确认后交 code-dev-loop）
@@ -888,7 +888,7 @@ spec_check_sidebar:
   prd_path: docs/iterations/mobile-refactor-sidebar/prd.md
   spec_path: docs/iterations/mobile-refactor-sidebar/spec.md
   dag_version: 2
-  review_round: 3
+  review_round: 4
   review_plan: [review-global, review-module-core, review-module-theme, review-module-sidebar]
   round3: >-
     Go：全局 judge Go（N1–N6 全闭合，新 P2×5 均已改）；theme 模块 ready（F-1～F-7 全闭合，新 P2×3 均已改）；
@@ -912,3 +912,23 @@ dev_sidebar:
     - "spec Step 8b 标记耗时基准、Step 11b 双连接并发（手动项）"
     - "cli 在分支 HEAD 上即编译不过（引用 core 已不导出的 bootstrapNovelMaster 等），cli 全量测试与新增 e2e 未跑通；非本次引入"
     - "dup-signatures 新增 3 组判定不合并（跨端镜像函数、仅形态撞车）"
+
+spec_check_chat_sessions:
+  skill: spec-check-loop
+  repo_path: D:\worktree\refactor-mobile
+  prd_path: docs/iterations/mobile-refactor-chat-sessions/prd.md
+  spec_path: docs/iterations/mobile-refactor-chat-sessions/spec.md
+  dag_version: 3
+  review_round: 4
+  review_plan: [review-global, review-module-core, review-module-layering, review-module-ui]
+  closed:
+    - round1: 3 P0（面板 Step 0 去处、回退依据 updated_at_ms 不随发消息更新、Badge tone 装不下 VFS 三色）+ 全部 P1
+    - round2: 4 P1（append 普通分支开事务、面板删除时点 Step 12、error/warning 容器色 token、app-header 旧用例改写）
+    - round3: 1 P1（Tabs token 名）+ P2
+  open_must_fix: []
+  doc_fix_plan: []
+  status: 待用户确认 execute-ready
+  round4_changes:
+    - "用户 2026-12-01 决定：侧边栏四组件 + use-project-drawer 归 features/chat；去掉 index.ts 公开面（skill 不改）；文件浏览器逻辑下沉 lib、界面提纯进 ui/（本轮做）"
+    - "round4 复核：弱 Go，4 P1（Step 13 宿主含已删面板→新 WorkspacePanel 承接、TemplatePull/Push 提纯、牵连测试补 4 个、key 重挂语义由带 key 内层组件承接）+ 7 P2 均已改进 spec"
+  status: execute-ready（待走 code-dev-loop）
