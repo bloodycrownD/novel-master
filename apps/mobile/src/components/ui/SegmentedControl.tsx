@@ -56,7 +56,7 @@ export function SegmentedControl<T extends string>({
                         <Text
                             style={[
                                 styles.label,
-                                {color: active ? '#FFFFFF' : tokens.textSecondary},
+                                {color: active ? tokens.onPrimary : tokens.textSecondary},
                             ]}
                         >
                             {option.label}

@@ -3,15 +3,18 @@
  */
 import {DarkTheme, DefaultTheme, type Theme} from '@react-navigation/native';
 import {MD3DarkTheme, MD3LightTheme, adaptNavigationTheme, type MD3Theme} from 'react-native-paper';
-import {blueFromArgb, greenFromArgb, hexFromArgb, redFromArgb, type DynamicScheme} from '@material/material-color-utilities';
+import {argbFromHex, blueFromArgb, greenFromArgb, hexFromArgb, redFromArgb, type DynamicScheme} from '@material/material-color-utilities';
 import type {ThemeTokens} from './tokens';
 import {Scheme, type MaterialScheme} from './scheme';
 
 export namespace PaperTheme {
     export function build(tokens: ThemeTokens, s: DynamicScheme): MD3Theme {
-        // elevation 六档 = surface 掺 primary（与 paper 的 getDynamicThemeElevations 同公式，paper 没有导出它）。
+        // elevation 六档 = surface 掺一点黑/白（与 paper 的 getDynamicThemeElevations 同公式，paper 没有导出它）；
+        // 掺的是中性色而不是 primary，浮起的面板不该跟着主题色泛黄泛绿。
+        const surface = argbFromHex(tokens.surface);
+        const shade = s.isDark ? 0xffffffff : 0x000000;
         const level = (ratio: number): string => {
-            const mixed = Scheme.mixRgb(s.surface, s.primary, ratio);
+            const mixed = Scheme.mixRgb(surface, shade, ratio);
             return `rgb(${redFromArgb(mixed)}, ${greenFromArgb(mixed)}, ${blueFromArgb(mixed)})`;
         };
         const base = s.isDark ? MD3DarkTheme : MD3LightTheme;

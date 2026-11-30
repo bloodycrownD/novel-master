@@ -1,5 +1,9 @@
 /**
- * 种子色 → ThemeTokens（Material 3 tonal spot 配色）。
+ * 种子色 → ThemeTokens。
+ * 背景与文字是中性灰白，不掺主题色：掺了会让整页泛黄泛绿，显得脏。只有主色、主色容器、次级色这些强调色随种子色变。
+ * 强调色不直接取 Material 3 tonal spot 的主色：tonal spot 会把主色的饱和度砍到 36、
+ * 明度钉死在 40，荧光绿出来是深橄榄、正红出来是砖棕，和用户选的颜色差着两个颜色。
+ * 这里主色保留种子色的色相与饱和度，明度只在保证文字看得清的范围内收拢。
  */
 import {Hct, SchemeTonalSpot, argbFromHex, argbFromRgb, blueFromArgb, greenFromArgb, hexFromArgb, redFromArgb, type DynamicScheme} from '@material/material-color-utilities';
 import type {ThemeMode, ThemeTokens} from './tokens';
@@ -15,6 +19,32 @@ export interface MaterialScheme {
     dark: SchemeTonalSpot;
 }
 
+/** 主色明度的收拢范围：浅色模式太深看不出颜色、太浅压不住字；深色模式要在深底上发得出来。 */
+const LIGHT_PRIMARY_TONE_RANGE = {min: 25, max: 80};
+const DARK_PRIMARY_TONE_RANGE = {min: 65, max: 90};
+/** 主色上的文字色：白字对比度够就用白字，不够用同色相的深字。 */
+const DARK_TEXT_TONE = 10;
+/** 白字压在主色上的最低对比度；达不到就改用深字。默认蓝 #007AFF 配白字正好在这条线上。 */
+const MIN_WHITE_TEXT_CONTRAST = 4;
+const WHITE = 0xffffffff;
+/** 种子色饱和度的上限，再高屏幕也显示不出来，只会被裁剪出色域。 */
+const MAX_PRIMARY_CHROMA = 96;
+
+/** WCAG 相对亮度。 */
+function relativeLuminance(argb: number): number {
+    const channel = (shift: number): number => {
+        const c = ((argb >> shift) & 0xff) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
+}
+
+/** 中性底色与文字：与主题色无关，只随明暗模式变。 */
+const NEUTRAL = {
+    light: {background: '#FFFFFF', surface: '#FFFFFF', surfaceElevated: '#F4F4F4', surfaceVariant: '#F0F0F0', text: '#1A1A1A', textSecondary: '#5C5C5C', outline: '#8C8C8C', outlineVariant: '#E2E2E2'},
+    dark: {background: '#121212', surface: '#121212', surfaceElevated: '#1F1F1F', surfaceVariant: '#282828', text: '#ECECEC', textSecondary: '#B5B5B5', outline: '#8C8C8C', outlineVariant: '#3A3A3A'},
+} as const;
+
 const MATERIAL_CACHE_LIMIT = 64;
 const materialCache = new Map<string, MaterialScheme>();
 
@@ -24,28 +54,41 @@ function withAlpha(hex: string, alpha: number): string {
 }
 
 function tokens(s: DynamicScheme): ThemeTokens {
-    const surface = hexFromArgb(s.surface);
-    const primary = hexFromArgb(s.primary);
-    const onSurfaceVariant = hexFromArgb(s.onSurfaceVariant);
-    const outline = hexFromArgb(s.outline);
-    const outlineVariant = hexFromArgb(s.outlineVariant);
+    const neutral = s.isDark ? NEUTRAL.dark : NEUTRAL.light;
+    const surface = neutral.surface;
+    // 主色、主色上的文字色、主色容器及其文字色：色相与饱和度取种子色。
+    // 主色明度跟种子色走，只在保证可读的范围内收拢；主色上的字优先白字，对比度不够换同色相的深字。
+    const seed = s.sourceColorHct;
+    const chroma = Math.min(seed.chroma, MAX_PRIMARY_CHROMA);
+    const toneRange = s.isDark ? DARK_PRIMARY_TONE_RANGE : LIGHT_PRIMARY_TONE_RANGE;
+    const tone = Math.min(toneRange.max, Math.max(toneRange.min, seed.tone));
+    const primary = hexFromArgb(Hct.from(seed.hue, chroma, tone).toInt());
+    const lp = relativeLuminance(Hct.from(seed.hue, chroma, tone).toInt());
+    const lw = relativeLuminance(WHITE);
+    const whiteContrast = (Math.max(lp, lw) + 0.05) / (Math.min(lp, lw) + 0.05);
+    const onPrimary = hexFromArgb(whiteContrast >= MIN_WHITE_TEXT_CONTRAST ? WHITE : Hct.from(seed.hue, chroma * 0.2, DARK_TEXT_TONE).toInt());
+    const primaryContainer = hexFromArgb(Hct.from(seed.hue, chroma, s.isDark ? 30 : 90).toInt());
+    const onPrimaryContainer = hexFromArgb(Hct.from(seed.hue, chroma * 0.2, s.isDark ? 90 : 10).toInt());
+    const onSurfaceVariant = neutral.textSecondary;
+    const outline = neutral.outline;
+    const outlineVariant = neutral.outlineVariant;
     // 提示色是固定字面量，不随种子色变。
     const status = s.isDark ? {success: '#30D158', warning: '#FF9F0A', warningMuted: 'rgba(255, 159, 10, 0.18)', danger: '#FF453A'} : {success: '#34C759', warning: '#FF9500', warningMuted: 'rgba(255, 149, 0, 0.12)', danger: '#FF3B30'};
     return {
-        background: hexFromArgb(s.background),
+        background: neutral.background,
         bgSecondary: surface,
         surface,
-        surfaceElevated: hexFromArgb(Scheme.mixRgb(s.surface, s.primary, 0.08)),
-        text: hexFromArgb(s.onSurface),
+        surfaceElevated: neutral.surfaceElevated,
+        text: neutral.text,
         textSecondary: onSurfaceVariant,
         textTertiary: outline,
         border: outline,
         borderLight: withAlpha(outlineVariant, 0.6),
         primary,
-        onPrimary: hexFromArgb(s.onPrimary),
-        primaryContainer: hexFromArgb(s.primaryContainer),
-        onPrimaryContainer: hexFromArgb(s.onPrimaryContainer),
-        surfaceVariant: hexFromArgb(s.surfaceVariant),
+        onPrimary,
+        primaryContainer,
+        onPrimaryContainer,
+        surfaceVariant: neutral.surfaceVariant,
         onSurfaceVariant,
         outline,
         outlineVariant,
@@ -62,6 +105,7 @@ function tokens(s: DynamicScheme): ThemeTokens {
 
 export const Scheme = {
     DEFAULT_SEED_COLOR,
+
 
     /** 合法的 `#RRGGBB` 种子色转大写返回；其余返回 undefined。 */
     normalizeSeedColor: (raw: unknown): string | undefined => (typeof raw === 'string' && SEED_COLOR_PATTERN.test(raw) ? raw.toUpperCase() : undefined),

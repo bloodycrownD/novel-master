@@ -46,7 +46,7 @@ export function FormChipGroup<T extends string>({
                         ]}
                         onPress={() => onChange(option.value)}
                     >
-                        <Text style={{color: active ? '#FFFFFF' : tokens.text}}>
+                        <Text style={{color: active ? tokens.onPrimary : tokens.text}}>
                             {option.label}
                         </Text>
                     </Pressable>

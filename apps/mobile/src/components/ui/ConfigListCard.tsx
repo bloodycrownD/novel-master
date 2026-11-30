@@ -50,7 +50,7 @@ export function ConfigListCard({
             </View>
             {badge != null ? (
                 <View style={[styles.badge, {backgroundColor: tokens.primary}]}>
-                    <Text style={styles.badgeText}>{badge}</Text>
+                    <Text style={[styles.badgeText, {color: tokens.onPrimary}]}>{badge}</Text>
                 </View>
             ) : null}
             {trailingMeta != null ? (
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
         paddingVertical: 4,
         borderRadius: 12,
     },
-    badgeText: {color: '#FFFFFF', fontSize: 12, fontWeight: '600'},
+    badgeText: {fontSize: 12, fontWeight: '600'},
     trailingMeta: {justifyContent: 'center'},
     menuDots: {fontSize: 18, paddingHorizontal: 4},
     chevron: {fontSize: 22, fontWeight: '300'},

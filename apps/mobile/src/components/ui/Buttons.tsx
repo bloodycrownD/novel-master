@@ -47,7 +47,7 @@ export function PrimaryButton({
         >
             <Text
                 pointerEvents="none"
-                style={[styles.primaryText, fullWidth ? styles.fullWidthLabel : null]}
+                style={[styles.primaryText, {color: tokens.onPrimary}, fullWidth ? styles.fullWidthLabel : null]}
             >
                 {label}
             </Text>
@@ -111,7 +111,6 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     primaryText: {
-        color: '#FFFFFF',
         fontSize: 14,
         fontWeight: '600',
         textAlign: 'center',

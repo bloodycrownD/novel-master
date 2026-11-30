@@ -31,13 +31,6 @@ const WEEKDAY_LABELS = [
     coreT({key: "ui.stats.weekday_sun"}),
 ];
 
-/**
- * 压 primary 底的恒亮文字色：月历选中日数字与「确定」按钮文字都坐在
- * primary 色块上，明暗主题均取纯白。刻意不新增 token（仅此两处使用，
- * 其余取色仍走 useTheme tokens）。
- */
-const TEXT_ON_PRIMARY = '#FFFFFF';
-
 function monthLabel(year: number, month: number): string {
     return coreT({key: "ui.stats.month_label", params: {year: String(year), month: String(month + 1)}});
 }
@@ -208,7 +201,7 @@ export function MonthRangePickerSheet({
                                 style={[
                                     styles.dayText,
                                     {
-                                        color: state === 'edge' ? TEXT_ON_PRIMARY : tokens.text,
+                                        color: state === 'edge' ? tokens.onPrimary : tokens.text,
                                     },
                                 ]}
                             >
@@ -241,7 +234,7 @@ export function MonthRangePickerSheet({
                         (start == null || end == null) && {opacity: 0.4},
                     ]}
                 >
-                    <Text style={styles.confirmText}>{coreT({key: "ui.common.confirm"})}</Text>
+                    <Text style={[styles.confirmText, {color: tokens.onPrimary}]}>{coreT({key: "ui.common.confirm"})}</Text>
                 </Pressable>
             </View>
         </ModalShell>
@@ -314,7 +307,6 @@ const styles = StyleSheet.create({
     },
     confirmBtn: {},
     confirmText: {
-        color: TEXT_ON_PRIMARY,
         fontWeight: '600',
     },
 });

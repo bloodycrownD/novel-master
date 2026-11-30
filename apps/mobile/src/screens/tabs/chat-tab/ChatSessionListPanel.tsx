@@ -308,7 +308,7 @@ function ChatSessionListPanelInner({
                                                 {backgroundColor: tokens.primary},
                                             ]}
                                         >
-                                            <Text style={styles.currentBadgeText}>{coreT({key: "label.stream_metrics.running"})}</Text>
+                                            <Text style={[styles.currentBadgeText, {color: tokens.onPrimary}]}>{coreT({key: "label.stream_metrics.running"})}</Text>
                                         </View>
                                     ) : null}
                                     {isInterrupted ? (
@@ -328,7 +328,7 @@ function ChatSessionListPanelInner({
                                                 {backgroundColor: tokens.primary},
                                             ]}
                                         >
-                                            <Text style={styles.currentBadgeText}>{coreT({key: "ui.common.current"})}</Text>
+                                            <Text style={[styles.currentBadgeText, {color: tokens.onPrimary}]}>{coreT({key: "ui.common.current"})}</Text>
                                         </View>
                                     ) : null}
                                     {!sessionBatchActive ? (

@@ -23,20 +23,39 @@ function contrast(a: string, b: string): number {
 }
 
 describe('T-T1/T-T2 种子色 → token 色阶与对比度', () => {
-    it.each(SEEDS)('种子色 %s：浅色主色阶 40、深色 80，onPrimary 对比度 ≥ 4.5', seed => {
+    // 主色不走 Material 的固定色阶：色相、饱和度保留种子色，明度只在保证可读的范围内收拢。
+    it.each(SEEDS)('种子色 %s：主色色相与种子色一致、饱和度不被砍到 36，onPrimary 对比度 ≥ 4', seed => {
+        const seedHct = Hct.fromInt(argbFromHex(seed));
         const light = Scheme.tokensFor(seed, 'light');
         const dark = Scheme.tokensFor(seed, 'dark');
-        expect(Math.abs(tone(light.primary) - 40)).toBeLessThan(1);
-        expect(Math.abs(tone(dark.primary) - 80)).toBeLessThan(1);
-        expect(contrast(light.onPrimary, light.primary)).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(dark.onPrimary, dark.primary)).toBeGreaterThanOrEqual(4.5);
+        for (const primary of [light.primary, dark.primary]) {
+            const hct = Hct.fromInt(argbFromHex(primary));
+            // 无彩色种子（黑/白/灰）没有色相可言，不比。
+            if (seedHct.chroma >= 5) {
+                expect(Math.min(Math.abs(hct.hue - seedHct.hue), 360 - Math.abs(hct.hue - seedHct.hue))).toBeLessThan(3);
+            }
+            expect(hct.chroma).toBeGreaterThanOrEqual(Math.min(seedHct.chroma, 96) * 0.6);
+        }
+        expect(tone(light.primary)).toBeGreaterThanOrEqual(24.5);
+        expect(tone(light.primary)).toBeLessThanOrEqual(80.5);
+        expect(tone(dark.primary)).toBeGreaterThanOrEqual(64.5);
+        expect(contrast(light.onPrimary, light.primary)).toBeGreaterThanOrEqual(4);
+        expect(contrast(dark.onPrimary, dark.primary)).toBeGreaterThanOrEqual(4);
+    });
+
+    it('荧光绿、正红不会再变成深橄榄、砖棕：主色与种子色同一色相，浅色明度差距不超过收拢范围', () => {
+        const green = Scheme.tokensFor('#29FF00', 'light');
+        const red = Scheme.tokensFor('#FF0000', 'light');
+        expect(tone(green.primary)).toBeCloseTo(80, 0);
+        expect(green.onPrimary.toUpperCase()).not.toBe('#FFFFFF');
+        expect(Math.abs(Hct.fromInt(argbFromHex(red.primary)).hue - Hct.fromInt(argbFromHex('#FF0000')).hue)).toBeLessThan(3);
     });
 
     it('默认种子色是蓝色，默认 token 即由蓝色种子生成的配色', () => {
         expect(Scheme.DEFAULT_SEED_COLOR).toBe('#007AFF');
         const tokens = Tokens.forMode('light');
         expect(tokens.primary).toBe(Scheme.tokensFor('#007AFF', 'light').primary);
-        expect(tokens.primary).not.toBe('#007AFF');
+        expect(tokens.primary.toUpperCase()).toBe('#007AFF');
         expect(tokens.primary.toLowerCase()).not.toBe(PAPER_DEFAULT_PRIMARY);
     });
 
@@ -57,12 +76,14 @@ describe('T-T1/T-T2 种子色 → token 色阶与对比度', () => {
         expect(t.surfaceElevated).not.toBe(t.surface);
     });
 
-    it('surfaceElevated 是 surface 混入 8% primary（RGB 空间）', () => {
-        const s = Scheme.material('#007AFF').light;
-        const t = Scheme.tokens(s);
-        const expected = [redFromArgb, greenFromArgb, blueFromArgb].map(channel => Math.round(channel(s.surface) * 0.92 + channel(s.primary) * 0.08));
-        const actual = [1, 3, 5].map(start => parseInt(t.surfaceElevated.slice(start, start + 2), 16));
-        expect(actual).toEqual(expected);
+    it('背景、文字、边框是中性灰白：浅色模式纯白底，且不随种子色变', () => {
+        expect(Scheme.tokensFor('#29FF00', 'light').surface).toBe('#FFFFFF');
+        expect(Scheme.tokensFor('#29FF00', 'light').background).toBe('#FFFFFF');
+        for (const seed of SEEDS) {
+            expect(Scheme.tokensFor(seed, 'light').surfaceElevated).toBe(Scheme.tokensFor('#007AFF', 'light').surfaceElevated);
+            expect(Scheme.tokensFor(seed, 'light').textSecondary).toBe(Scheme.tokensFor('#007AFF', 'light').textSecondary);
+            expect(Scheme.tokensFor(seed, 'light').outlineVariant).toBe(Scheme.tokensFor('#007AFF', 'light').outlineVariant);
+        }
     });
 });
 
@@ -136,11 +157,20 @@ type MD3ColorKeys = typeof MD3LightTheme.colors;
         expect(dark.colors.backdrop).toBeTruthy();
     });
 
-    it('elevation level2 = surface 混 8% primary', () => {
-        const s = Scheme.material('#007AFF').light;
-        const theme = PaperTheme.build(Scheme.tokens(s), s);
-        const expected = [redFromArgb, greenFromArgb, blueFromArgb].map(channel => Math.round(channel(s.surface) * 0.92 + channel(s.primary) * 0.08));
-        expect(theme.colors.elevation.level2).toBe(`rgb(${expected.join(', ')})`);
+    it('elevation level2 = surface 掺 8% 黑（浅色）/白（深色），与种子色无关', () => {
+        const expectedOf = (seed: string, mode: 'light' | 'dark') => {
+            const s = Scheme.material(seed)[mode];
+            const t = Scheme.tokens(s);
+            const surface = argbFromHex(t.surface);
+            const shade = mode === 'dark' ? 0xffffffff : 0x000000;
+            const theme = PaperTheme.build(t, s);
+            const expected = [redFromArgb, greenFromArgb, blueFromArgb].map(channel => Math.round(channel(surface) * 0.92 + channel(shade) * 0.08));
+            return [theme.colors.elevation.level2, `rgb(${expected.join(', ')})`] as const;
+        };
+        for (const mode of ['light', 'dark'] as const) {
+            expect(expectedOf('#007AFF', mode)[0]).toBe(expectedOf('#007AFF', mode)[1]);
+            expect(expectedOf('#29FF00', mode)[0]).toBe(expectedOf('#007AFF', mode)[0]);
+        }
     });
 
     it.each(['light', 'dark'] as const)('%s 导航主题的 primary/background/text/border 与 token 一致', mode => {

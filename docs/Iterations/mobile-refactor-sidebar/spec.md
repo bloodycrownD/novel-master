@@ -333,3 +333,11 @@ apps/desktop/src/main/services/db-backup.service.ts       checkpoint 实现、�
 - **`@material/material-color-utilities` 整包进 bundle**：它只有一个入口，无法按子路径引入；打进包的实际体积以出包后为准，过大再 vendor。
 - **手势在 Jest 下无语义**：滑动阈值行为只靠真机验证。
 - 回滚：全部改动在 `refactor/mobile` 分支，按 phase 提交；core 的加列与签名变更集中在 Step 7–11 一个提交，WAL 与备份修法是单独一个提交，都可单独 revert；mobile 新结构都是新增文件，旧文件的改动只有渲染点、四个回调、Provider 顺序与聊天配置页两行，revert 后旧侧边栏恢复可用。
+
+## 附：真机验收后的配色修订（2026-11-30）
+
+用户真机验收后否决了 Step 2 的两处做法，`ui/theme/scheme.ts` 已按下列口径改写，T-T1/T-T2 断言同步更新：
+
+1. **主色不再取 Material 3 tonal spot 的固定色阶（原 40/80）**。实测：种子色 `#29FF00` 出来是 `#406835`，`#FF0000` 出来是 `#904B40`——饱和度被砍到 36、明度钉死，和用户选的颜色差着两个颜色。现在主色与主色容器保留种子色的色相与饱和度（饱和度上限 96），明度只在保证可读的范围内收拢（浅色 25–80，深色 65–90）；主色上的文字优先白字，对比度不足 4 时改用同色相深字（`onPrimary`）。
+2. **背景、文字、边框改为中性灰白，不随种子色变**；paper 的 elevation 六档改为 surface 掺黑/白。原来 surface、onSurfaceVariant、outline、elevation 都带主题色调，整页泛黄泛绿。
+3. 老页面里压在主色上的写死白字（`SegmentedControl`、`FormChipGroup`、`Buttons`、`ConfigListCard`、`MonthRangePickerSheet`、`ChatSessionListPanel` 的「当前/生成中」徽标）改为 `tokens.onPrimary`，否则浅主色下看不清。
