@@ -23,7 +23,7 @@ export type AndroidChatBackState = {
     projectDrawerOpen: boolean;
     sessionBatchActive: boolean;
     /** 工作区是否可返回上级目录（根目录时为 false）。 */
-    workspaceCanGoUp?: boolean;
+    workspaceCanGoUp?: () => boolean;
     /** 工作区返回上级目录。 */
     workspaceGoUp?: () => void;
 };
@@ -112,7 +112,7 @@ export function useAndroidChatBackHandler(state: AndroidChatBackState, actions: 
 
         if (chatSubview === 'conversation') {
             if (conversationPanel === 'workspace') {
-                if (workspaceCanGoUp && workspaceGoUp) {
+                if (workspaceCanGoUp?.() && workspaceGoUp) {
                     workspaceGoUp();
                     return true;
                 }
@@ -134,7 +134,7 @@ export function useAndroidChatBackHandler(state: AndroidChatBackState, actions: 
         }
         if (sessionListPanel === 'projects') {
             // 项目工作区同聊天工作区：先逐级退目录，根目录才切回会话列表
-            if (workspaceCanGoUp && workspaceGoUp) {
+            if (workspaceCanGoUp?.() && workspaceGoUp) {
                 workspaceGoUp();
                 return true;
             }

@@ -959,7 +959,24 @@ describe('ChatTabScreen integration', () => {
         await act(async () => {
             mockChatSubrowProps.onChange('projects');
         });
-        expect(mockBackHandlerState.workspaceCanGoUp).toBe(true);
+        expect(mockBackHandlerState.workspaceCanGoUp()).toBe(true);
+    });
+
+    it('项目工作区：注册后目录变化（进入子目录）不重发状态，返回键仍按当前目录判断', async () => {
+        // 注册时在根目录（canGoUp=false），随后进入子目录；状态若存快照，返回键会当成根目录
+        // 直接切回会话列表。存活函数应在按下返回键时才读句柄。
+        mockVfsHandle.canGoUp.mockReturnValue(false);
+        let tree: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            tree = mountScreen();
+        });
+        await act(async () => {
+            mockChatSubrowProps.onChange('projects');
+        });
+        expect(mockBackHandlerState.workspaceCanGoUp()).toBe(false);
+
+        mockVfsHandle.canGoUp.mockReturnValue(true);
+        expect(mockBackHandlerState.workspaceCanGoUp()).toBe(true);
     });
 
     it('settled 单元宽限销毁后消息面不回退（最终 assistant 回复仍在，消息数不减）', async () => {

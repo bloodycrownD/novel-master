@@ -19,7 +19,7 @@ const mockNavState = {
     sessionDrawerOpen: false,
     projectDrawerOpen: false,
     sessionBatchActive: false,
-    workspaceCanGoUp: false,
+    workspaceCanGoUp: () => false,
 };
 
 const mockChatNav: ChatTabNavigationContextValue = {

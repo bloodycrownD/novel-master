@@ -8,7 +8,8 @@ import {useChatTabContext} from './ChatTabProvider';
 import {ChatTabNavigationCtx} from '@/navigation/ChatTabNavContext';
 import type {ChatTabNavigationActions, ChatTabNavigationState} from '@/navigation/ChatTabNavContext';
 
-type WorkspaceBackState = {canGoUp: boolean; goUp: () => void};
+// 两项都是按调用时读句柄的活函数：目录变化不重发状态，返回键每次都拿到当前目录的判断。
+type WorkspaceBackState = {canGoUp: () => boolean; goUp: () => void};
 type WorkspaceBackContextValue = React.Dispatch<React.SetStateAction<WorkspaceBackState | null>> | null;
 const WorkspaceBackCtx = createContext<WorkspaceBackContextValue>(null);
 
@@ -33,7 +34,7 @@ export function ChatTabNavigationProvider({children, sessionBatchActive, onExitS
             sessionDrawerOpen: ctx.sessionDrawerOpen,
             projectDrawerOpen: ctx.scope.projectDrawerOpen,
             sessionBatchActive,
-            workspaceCanGoUp: workspaceBackState?.canGoUp ?? false,
+            workspaceCanGoUp: () => workspaceBackState?.canGoUp() ?? false,
         }),
         [ctx.chatSubview, ctx.scope.sessionListPanel, ctx.scope.currentProject, ctx.scope.currentSession, ctx.sessionDrawerOpen, ctx.scope.projectDrawerOpen, sessionBatchActive, workspaceBackState],
     );

@@ -13,7 +13,7 @@ export type ChatTabNavigationState = {
     readonly sessionDrawerOpen: boolean;
     readonly projectDrawerOpen: boolean;
     readonly sessionBatchActive: boolean;
-    readonly workspaceCanGoUp: boolean;
+    readonly workspaceCanGoUp: () => boolean;
 };
 
 export type ChatTabNavigationActions = {

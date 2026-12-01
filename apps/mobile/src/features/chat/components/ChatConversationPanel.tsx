@@ -368,14 +368,10 @@ export function ChatConversationPanel({
             setWorkspaceBackState(null);
             return;
         }
-        const handle = workspaceVfsRef?.current;
-        if (handle == null) {
-            setWorkspaceBackState(null);
-            return;
-        }
+        // 同项目工作区：存活函数，调用时再读当前目录的句柄。
         setWorkspaceBackState({
-            canGoUp: handle.canGoUp(),
-            goUp: () => handle.goUp(),
+            canGoUp: () => workspaceVfsRef?.current?.canGoUp() ?? false,
+            goUp: () => workspaceVfsRef?.current?.goUp(),
         });
     }, [conversationPanel, setWorkspaceBackState, workspaceVfsRef]);
 

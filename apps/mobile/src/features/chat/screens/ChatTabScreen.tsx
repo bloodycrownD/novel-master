@@ -134,9 +134,9 @@ function ChatTabScreenContent() {
         [ctx, actions, setCurrentSession],
     );
 
-    // 项目工作区分支的 Android 返回键逐级退目录：projects 标签可见时把浏览器
-    // 句柄的 canGoUp/goUp 注册进 WorkspaceBackCtx；不可见（其它标签 / 进了会话）
-    // 时注销，避免与聊天工作区的注册相互覆盖。句柄用独立的 projectVfsRef：
+    // 项目工作区的 Android 返回键逐级退目录：projects 标签可见时把浏览器句柄的
+    // canGoUp/goUp 注册进 WorkspaceBackCtx；不可见（其它标签 / 进了会话）时注销，
+    // 避免与聊天工作区的注册相互覆盖。句柄用独立的 projectVfsRef：
     // ctx.workspaceVfsRef 归会话浏览器（ChatConversationPanel），两浏览器共用一只
     // ref 时，进过会话再退回列表，会话面板卸载把 ref 置 null，而项目浏览器的
     // effect 依赖没变不会重写，项目工作区的返回键就永远拿不到句柄。
@@ -149,14 +149,11 @@ function ChatTabScreenContent() {
             setWorkspaceBackState(null);
             return;
         }
-        const handle = projectVfsRef.current;
-        if (handle == null) {
-            setWorkspaceBackState(null);
-            return;
-        }
+        // 只在可见性变化时注册，且不在这里读句柄：进入目录时句柄会换新，旧句柄的清理先把
+        // ref 置 null，按目录变化重发会读到 null 把状态注销掉。存活函数在按键时才读 ref。
         setWorkspaceBackState({
-            canGoUp: handle.canGoUp(),
-            goUp: () => handle.goUp(),
+            canGoUp: () => projectVfsRef.current?.canGoUp() ?? false,
+            goUp: () => projectVfsRef.current?.goUp(),
         });
     }, [projectsTabVisible, setWorkspaceBackState, projectVfsRef]);
 

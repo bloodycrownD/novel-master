@@ -115,7 +115,7 @@ describe('useAndroidChatBackHandler', () => {
             defaultState({
                 chatSubview: 'conversation',
                 conversationPanel: 'workspace',
-                workspaceCanGoUp: false,
+                workspaceCanGoUp: () => false,
             }),
             defaultActions({backFromConversation, showChatPanel}),
         );
@@ -134,7 +134,7 @@ describe('useAndroidChatBackHandler', () => {
             defaultState({
                 chatSubview: 'conversation',
                 conversationPanel: 'workspace',
-                workspaceCanGoUp: true,
+                workspaceCanGoUp: () => true,
                 workspaceGoUp,
             }),
             defaultActions({backFromConversation, showChatPanel}),
@@ -190,7 +190,7 @@ describe('useAndroidChatBackHandler', () => {
         const handler = mountAndGetHandler(
             defaultState({
                 sessionListPanel: 'projects',
-                workspaceCanGoUp: true,
+                workspaceCanGoUp: () => true,
                 workspaceGoUp,
             }),
             defaultActions({showSessionsPanel}),
