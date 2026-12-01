@@ -1,6 +1,6 @@
 /**
  * 批量态相关的一对动作组。
- * - BatchActions（标题行 / 标签行右侧）：非批量态 = 常规操作槽（如新建）+ 多选开关；批量态 = 删除 +
+ * - BatchActions（标题行 / 标签行右侧）：非批量态 = 常规操作槽（如新建）+ 多选开关（与全选开关同图标同位置）；批量态 = 删除 +
  *   全选开关（同一个按钮，没全选时按下全选，已全选时按下取消全选）。
  * - BatchExit（左侧）：只在批量态出现的 ❌，退出多选。批量态下标题 / 标签区让出空间给已选数。
  */
@@ -54,7 +54,8 @@ export function BatchActions({
             ) : (
                 <>
                     {children}
-                    <IconButton icon="checkbox-marked-outline" onPress={onEnterBatch} accessibilityLabel={manageLabel} testID={manageTestID} />
+                    {/* 与批量态的全选开关同一个图标、同一个位置：进入批量态时它原地变成全选，不跳。 */}
+                    <IconButton icon="checkbox-multiple-blank-outline" onPress={onEnterBatch} accessibilityLabel={manageLabel} testID={manageTestID} />
                 </>
             )}
         </View>
