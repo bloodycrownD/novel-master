@@ -39,6 +39,8 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix}:
             thumb.width.setValue(target.width);
             return;
         }
+        // 滑块动画动的是宽度而非 scaleX：scaleX 会压扁圆角；180ms 一次性胶囊切换，
+        // JS 驱动的宽度动画代价可接受。
         const timing = {duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: false};
         Animated.parallel([Animated.timing(thumb.x, {...timing, toValue: target.x}), Animated.timing(thumb.width, {...timing, toValue: target.width})]).start();
     }, [target, thumb]);

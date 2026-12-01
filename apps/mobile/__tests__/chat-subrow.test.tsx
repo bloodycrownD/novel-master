@@ -1,6 +1,6 @@
 /**
  * T-U1（Step 11 的 ChatSubrow 部分）：顶栏 subrow 的标签与新建按钮——
- * 批量态下新建按钮 disabled、无项目时 disabled、testID 按 spec 命名。
+ * 批量态下新建按钮不渲染、无项目时新建 disabled、testID 按 spec 命名。
  */
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';

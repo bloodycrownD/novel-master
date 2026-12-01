@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import {FlatList, Pressable, Text, View} from 'react-native';
-import {ParentDirIcon} from '@/components/icons/TabIcons';
+import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from '@/components/icons/TabIcons';
 import {BottomSheetMenu, type SheetMenuItem} from '@/components/sheet/BottomSheetMenu';
 import {DirectoryRuleSheet} from '@/components/sheet/DirectoryRuleSheet';
 import {BatchBar} from '@/ui/batch/BatchBar';
@@ -14,8 +14,7 @@ import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/theme/ThemeProvider';
 import {type VfsFileManagerController} from '@/lib/hooks/useVfsFileManager';
-import {TemplatePullButton} from './TemplatePullButton';
-import {TemplatePushButton} from './TemplatePushButton';
+import {TemplateSyncButton} from './TemplateSyncButton';
 import {VfsPromptModal} from './VfsPromptModal';
 import {VfsMoveDirPicker} from './VfsMoveDirPicker';
 import {vfsFileManagerStyles} from './styles';
@@ -78,6 +77,57 @@ export function VfsFileManager({fm}: Props) {
     /** 导入形式 sheet 的 items：readOnly 下必须为空（只读屏不留任何写入口）。 */
     const importFormSheetItems: SheetMenuItem[] = fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS;
 
+    const renderItem = ({item}: {item: (typeof fm.rows)[number]}) => {
+        const selected = fm.batch.isSelected(item.path);
+        return (
+            <View testID={`vfs-row-${item.name}`} style={[styles.row, {borderBottomColor: tokens.border}]}>
+                {fm.batch.active ? (
+                    <View style={styles.batchCheckCol}>
+                        <BatchCheckbox checked={selected} onToggle={() => fm.actions.onRowToggle(item.path)} accessibilityLabel={item.name} />
+                    </View>
+                ) : null}
+                <Pressable
+                    testID={`vfs-row-item-${item.name}`}
+                    style={styles.item}
+                    onPress={() => {
+                        if (fm.batch.active) {
+                            fm.actions.onRowToggle(item.path);
+                            return;
+                        }
+                        if (item.kind === 'dir') {
+                            fm.actions.onOpenDir(item.path);
+                        } else {
+                            fm.actions.onOpenFile(item.path);
+                        }
+                    }}
+                    onLongPress={
+                        fm.readOnly
+                            ? undefined
+                            : () => {
+                                    fm.actions.onRowLongPress(item.path);
+                                }
+                    }
+                >
+                    <Text style={styles.kind}>{item.kind === 'dir' ? '📁' : '📄'}</Text>
+                    <View style={styles.textBlock}>
+                        <Text style={{color: tokens.text}} numberOfLines={1}>
+                            {item.name}
+                        </Text>
+                        <Text style={[styles.subtitle, {color: tokens.textSecondary}]} numberOfLines={1}>
+                            {item.subtitle}
+                        </Text>
+                    </View>
+                    {item.badge ? <Badge tone={BADGE_TONES[item.badge.tone]} variant="soft">{item.badge.label}</Badge> : null}
+                </Pressable>
+                {fm.batch.active || fm.readOnly ? null : (
+                    <Pressable testID={`vfs-row-menu-${item.name}`} accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} onPress={() => fm.actions.onRowMenuOpen(item.path)} style={styles.menuBtn} hitSlop={8}>
+                        <Text style={[styles.menuGlyph, {color: tokens.textSecondary}]}>⋮</Text>
+                    </Pressable>
+                )}
+            </View>
+        );
+    };
+
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
             <View style={[styles.header, {borderBottomColor: tokens.border}]}>
@@ -90,8 +140,8 @@ export function VfsFileManager({fm}: Props) {
                     </Text>
                 </View>
                 <View style={styles.toolbarActions}>
-                    {fm.pull ? <TemplatePullButton iconOnly busy={fm.pull.busy} onPress={fm.pull.onPress} /> : null}
-                    {fm.push ? <TemplatePushButton iconOnly busy={fm.push.busy} onPress={fm.push.onPress} /> : null}
+                    {fm.pull ? <TemplateSyncButton icon={<SyncPullIcon color={tokens.primary} />} label={coreT({key: "ui.vfs.sync_menu_title"})} busy={fm.pull.busy} onPress={fm.pull.onPress} /> : null}
+                    {fm.push ? <TemplateSyncButton icon={<SyncPushIcon color={tokens.primary} />} label={coreT({key: "ui.vfs.push_project_title"})} busy={fm.push.busy} onPress={fm.push.onPress} /> : null}
                     {!fm.readOnly ? (
                         <Pressable testID="vfs-more-action" accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} onPress={fm.actions.onMoreOpen} style={styles.iconBtn}>
                             <Text style={[styles.moreGlyph, {color: tokens.text}]}>⋯</Text>
@@ -108,7 +158,7 @@ export function VfsFileManager({fm}: Props) {
                         onDelete={fm.actions.onBatchDelete}
                     />
                     <View style={styles.batchActionsRow}>
-                        <Pressable onPress={fm.actions.onBatchMoveOpen} disabled={fm.batch.selectedCount === 0}>
+                        <Pressable role="button" onPress={fm.actions.onBatchMoveOpen} disabled={fm.batch.selectedCount === 0}>
                             <Text style={[styles.batchActionLabel, {color: fm.batch.selectedCount === 0 ? tokens.textTertiary : tokens.primary}]}>
                                 {coreT({key: "ui.common.move"})}
                             </Text>
@@ -127,56 +177,7 @@ export function VfsFileManager({fm}: Props) {
                     data={fm.rows}
                     keyExtractor={item => item.path}
                     ListEmptyComponent={<Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.vfs.empty_dir"})}</Text>}
-                    renderItem={({item}) => {
-                        const selected = fm.batch.isSelected(item.path);
-                        return (
-                            <View testID={`vfs-row-${item.name}`} style={[styles.row, {borderBottomColor: tokens.border}]}>
-                                {fm.batch.active ? (
-                                    <View style={styles.batchCheckCol}>
-                                        <BatchCheckbox checked={selected} onToggle={() => fm.actions.onRowToggle(item.path)} accessibilityLabel={item.name} />
-                                    </View>
-                                ) : null}
-                                <Pressable
-                                    testID={`vfs-row-item-${item.name}`}
-                                    style={styles.item}
-                                    onPress={() => {
-                                        if (fm.batch.active) {
-                                            fm.actions.onRowToggle(item.path);
-                                            return;
-                                        }
-                                        if (item.kind === 'dir') {
-                                            fm.actions.onOpenDir(item.path);
-                                        } else {
-                                            fm.actions.onOpenFile(item.path);
-                                        }
-                                    }}
-                                    onLongPress={
-                                        fm.readOnly
-                                            ? undefined
-                                            : () => {
-                                                    fm.actions.onRowLongPress(item.path);
-                                                }
-                                    }
-                                >
-                                    <Text style={styles.kind}>{item.kind === 'dir' ? '📁' : '📄'}</Text>
-                                    <View style={styles.textBlock}>
-                                        <Text style={{color: tokens.text}} numberOfLines={1}>
-                                            {item.name}
-                                        </Text>
-                                        <Text style={[styles.subtitle, {color: tokens.textSecondary}]} numberOfLines={1}>
-                                            {item.subtitle}
-                                        </Text>
-                                    </View>
-                                    {item.badge ? <Badge tone={BADGE_TONES[item.badge.tone]} variant="soft">{item.badge.label}</Badge> : null}
-                                </Pressable>
-                                {fm.batch.active || fm.readOnly ? null : (
-                                    <Pressable testID={`vfs-row-menu-${item.name}`} onPress={() => fm.actions.onRowMenuOpen(item.path)} style={styles.menuBtn} hitSlop={8}>
-                                        <Text style={[styles.menuGlyph, {color: tokens.textSecondary}]}>⋮</Text>
-                                    </Pressable>
-                                )}
-                            </View>
-                        );
-                    }}
+                    renderItem={renderItem}
                 />
             )}
 

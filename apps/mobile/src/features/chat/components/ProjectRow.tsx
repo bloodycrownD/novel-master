@@ -51,7 +51,7 @@ export function ProjectRow({
     return (
         <Pressable
             testID={`project-row-${project.id}`}
-            accessibilityRole="button"
+            role="button"
             accessibilityLabel={project.name}
             onPress={batchActive ? onToggle : onPress}
             style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: 2, shadowColor: tokens.text}]}

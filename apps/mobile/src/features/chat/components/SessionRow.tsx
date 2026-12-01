@@ -61,7 +61,7 @@ export function SessionRow({
     return (
         <Pressable
             testID={`session-row-${session.id}`}
-            accessibilityRole="button"
+            role="button"
             accessibilityLabel={session.title ?? session.id}
             onPress={() => {
                 // 占位行（copyStatus 非空）不可进入：点击就地吞掉（批量态勾选不受限，删除占位是合法操作）。

@@ -1,7 +1,7 @@
 /**
  * Chat tab: session list / project workspace tabs (subrow), conversation workspace.
  */
-import React, {useCallback, useEffect, useLayoutEffect} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useRef} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
@@ -29,6 +29,7 @@ import {SessionListPanel} from '../components/SessionListPanel';
 import {WorkspacePanel} from '../components/WorkspacePanel';
 import {useChatTabNavigation} from '@/navigation/ChatTabNavContext';
 import {coreT} from '@/i18n/core';
+import {type VfsFileManagerHandle} from '@/lib/hooks/useVfsFileManager';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
 
@@ -135,8 +136,11 @@ function ChatTabScreenContent() {
 
     // 项目工作区分支的 Android 返回键逐级退目录：projects 标签可见时把浏览器
     // 句柄的 canGoUp/goUp 注册进 WorkspaceBackCtx；不可见（其它标签 / 进了会话）
-    // 时注销，避免与聊天工作区的注册相互覆盖。
-    const workspaceVfsRef = ctx.workspaceVfsRef;
+    // 时注销，避免与聊天工作区的注册相互覆盖。句柄用独立的 projectVfsRef：
+    // ctx.workspaceVfsRef 归会话浏览器（ChatConversationPanel），两浏览器共用一只
+    // ref 时，进过会话再退回列表，会话面板卸载把 ref 置 null，而项目浏览器的
+    // effect 依赖没变不会重写，项目工作区的返回键就永远拿不到句柄。
+    const projectVfsRef = useRef<VfsFileManagerHandle | null>(null);
     const emitProjectsWorkspaceBackState = useCallback(() => {
         if (setWorkspaceBackState == null) {
             return;
@@ -145,7 +149,7 @@ function ChatTabScreenContent() {
             setWorkspaceBackState(null);
             return;
         }
-        const handle = workspaceVfsRef.current;
+        const handle = projectVfsRef.current;
         if (handle == null) {
             setWorkspaceBackState(null);
             return;
@@ -154,7 +158,7 @@ function ChatTabScreenContent() {
             canGoUp: handle.canGoUp(),
             goUp: () => handle.goUp(),
         });
-    }, [projectsTabVisible, setWorkspaceBackState, workspaceVfsRef]);
+    }, [projectsTabVisible, setWorkspaceBackState, projectVfsRef]);
 
     useEffect(() => {
         emitProjectsWorkspaceBackState();
@@ -291,7 +295,7 @@ function ChatTabScreenContent() {
                         workplace={scope.projectWorktree}
                         vfsRefreshKey={ctx.vfsRefreshKey}
                         onOpenFile={path => ctx.onOpenFileEditor(path, 'project')}
-                        handleRef={workspaceVfsRef}
+                        handleRef={projectVfsRef}
                         onDirectoryChange={emitProjectsWorkspaceBackState}
                     />
                 ) : (

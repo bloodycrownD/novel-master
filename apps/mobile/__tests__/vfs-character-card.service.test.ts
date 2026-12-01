@@ -127,7 +127,7 @@ describe('vfs-character-card.service', () => {
         expect(mockImportFromBytes).not.toHaveBeenCalled();
     });
 
-    it('surfaces AppError from Core without retry', async () => {
+    it('importFromBytes 返回 err 时 import 透传 err、不 throw', async () => {
         mockPick.mockResolvedValue([
             {uri: 'content://downloads/card.json', name: 'card.json'},
         ]);
@@ -135,11 +135,13 @@ describe('vfs-character-card.service', () => {
         const cardErr = new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {
             detail: '无法识别为角色卡',
         });
-        mockImportFromBytes.mockRejectedValue(cardErr);
+        mockImportFromBytes.mockResolvedValue({ok: false as const, error: cardErr});
 
-        await expect(
-            VfsCharacterCardService.import(runtime, scope, {confirmed: true}),
-        ).rejects.toThrow('无法识别为角色卡');
+        const result = await VfsCharacterCardService.import(runtime, scope, {confirmed: true});
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+            expect(result.error).toBe(cardErr);
+        }
         expect(mockCreateCharacterCardImportService).toHaveBeenCalledTimes(1);
     });
 

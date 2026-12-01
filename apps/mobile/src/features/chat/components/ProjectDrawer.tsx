@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useCallback} from 'react';
 import {FlatList, StyleSheet, View} from 'react-native';
 import {Portal, Text} from 'react-native-paper';
 import type {ChatProject} from '@novel-master/core/chat';
@@ -26,14 +26,6 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
     const {visible, projects, currentProjectId, onClose, onSelect} = params;
     const drawer = useProjectDrawer(params);
     const {batch, menuProjectId, setMenuProjectId, iconChoices, copyingIds} = drawer;
-    const listData = {
-        drawer,
-        currentProjectId,
-        iconChoices,
-        copyingIds,
-        batchActive: batch.active,
-        menuProjectId,
-    };
     // 删除确认文案：单个项目带项目名，批量带数量；没有待删项不弹确认框。
     let confirmMessage: string | undefined;
     if (drawer.deleteIds != null && drawer.deleteIds.length > 0) {
@@ -43,6 +35,27 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
             confirmMessage = coreT({key: 'ui.project.delete_batch_confirm', params: {count: String(drawer.deleteIds.length)}});
         }
     }
+
+    const renderItem = useCallback(({item}: {item: ChatProject}) => (
+        <ProjectRow
+            project={item}
+            isCurrent={item.id === currentProjectId}
+            iconChoice={iconChoices[item.id]}
+            batchActive={batch.active}
+            selected={batch.isSelected(item.id)}
+            copying={copyingIds.has(item.id)}
+            menuOpen={menuProjectId === item.id}
+            onPress={() =>
+                Promise.resolve(onSelect(item.id)).catch(() => undefined)
+            }
+            onToggle={() => batch.toggle(item.id)}
+            onOpenMenu={() => setMenuProjectId(item.id)}
+            onMenuDismiss={() => setMenuProjectId(undefined)}
+            onMenuSelect={(action: ProjectMenuAction) =>
+                drawer.selectMenuAction(item.id, action)
+            }
+        />
+    ), [currentProjectId, iconChoices, copyingIds, batch, menuProjectId, setMenuProjectId, drawer, onSelect]);
 
     return (
         <Drawer open={visible} onClose={onClose} testID="project-drawer" panelStyle={{backgroundColor: tokens.background}}>
@@ -87,28 +100,8 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                     </View>
                     <FlatList
                         data={projects}
-                        renderItem={({item}: {item: ChatProject}) => (
-                            <ProjectRow
-                                project={item}
-                                isCurrent={item.id === currentProjectId}
-                                iconChoice={iconChoices[item.id]}
-                                batchActive={batch.active}
-                                selected={batch.isSelected(item.id)}
-                                copying={copyingIds.has(item.id)}
-                                menuOpen={menuProjectId === item.id}
-                                onPress={() =>
-                                    Promise.resolve(onSelect(item.id)).catch(() => undefined)
-                                }
-                                onToggle={() => batch.toggle(item.id)}
-                                onOpenMenu={() => setMenuProjectId(item.id)}
-                                onMenuDismiss={() => setMenuProjectId(undefined)}
-                                onMenuSelect={(action: ProjectMenuAction) =>
-                                    drawer.selectMenuAction(item.id, action)
-                                }
-                            />
-                        )}
+                        renderItem={renderItem}
                         keyExtractor={project => project.id}
-                        extraData={listData}
                         ListEmptyComponent={
                             <Text
                                 variant="bodyMedium"

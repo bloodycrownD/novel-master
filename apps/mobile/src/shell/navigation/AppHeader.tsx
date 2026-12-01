@@ -101,7 +101,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
                 <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
                     {resolved.title}
                 </Text>
-                <Pressable onPress={() => toggleMode()} style={styles.iconBtn}>
+                <Pressable onPress={() => toggleMode()} style={styles.iconBtn} accessibilityLabel={coreT({key: 'ui.nav.toggle_theme'})}>
                     {mode === 'dark' ? <SunIcon color={tokens.text} /> : <MoonIcon color={tokens.text} />}
                 </Pressable>
                 {resolved.showMenu ? (

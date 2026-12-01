@@ -135,8 +135,8 @@ describe('vfs-row-mapper', () => {
         expect(VfsRowMapper.isDirectChild('/', '/sub/a.md')).toBe(false);
     });
 
-    it('fallback vfs file path mapping', () => {
-        const mapped: MappedVfsRow = VfsRowMapper.mapVfsFilePath('/new.md');
+    it('maps plain vfs path file entry', () => {
+        const mapped: MappedVfsRow = VfsRowMapper.mapVfsListEntry({path: '/new.md', kind: 'file'});
         expect(mapped.name).toBe('new.md');
         expect(mapped.subtitle).toBe('跟随·全内容');
     });

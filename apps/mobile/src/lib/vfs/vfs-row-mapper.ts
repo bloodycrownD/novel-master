@@ -168,9 +168,4 @@ export namespace VfsRowMapper {
             return VfsRowMapper.mapWorktreeRow(meta);
         });
     }
-
-    /** @deprecated Use {@link mapVfsListEntry}. */
-    export function mapVfsFilePath(path: string): MappedVfsRow {
-        return VfsRowMapper.mapVfsListEntry({path, kind: 'file'});
-    }
 }

@@ -133,7 +133,7 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
     });
 
     it('format-error 走 AppError 统一分支', () => {
-        const src = readSrc('src/errors/format-error.ts');
+        const src = readSrc('src/lib/errors/format-error.ts');
         // 错误类已退役（AppErrorOps.is 判 key 收窄），不再有 instanceof 类分支。
         expect(src).toContain('AppErrorOps.is(error');
         expect(src).not.toContain('instanceof AppError');
@@ -152,11 +152,8 @@ describe('T-U3：ui/vfs-file-manager 纯组件静态断言', () => {
         }
     });
 
-    it('TemplatePullButton / TemplatePushButton 不含 useRuntime、不 import runtime', () => {
-        for (const part of [
-            'src/ui/vfs-file-manager/TemplatePullButton.tsx',
-            'src/ui/vfs-file-manager/TemplatePushButton.tsx',
-        ]) {
+    it('TemplateSyncButton 不含 useRuntime、不 import runtime', () => {
+        for (const part of ['src/ui/vfs-file-manager/TemplateSyncButton.tsx']) {
             const src = readSrc(part);
             expect(src).not.toContain('useRuntime');
             expect(src).not.toMatch(/from\s+'[^']*runtime/);

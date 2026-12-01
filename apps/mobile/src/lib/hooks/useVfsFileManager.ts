@@ -317,7 +317,14 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
 
     const canGoUp = currentPath !== root;
     const metaForMenu = menuPath ? worktreeRows.find(r => r.path === menuPath) : undefined;
-    const menuRow = menuPath ? rows.find(r => r.path === menuPath) ?? (metaForMenu ? VfsRowMapper.mapWorktreeRow(metaForMenu, VfsRowMapper.countFilesInDir(worktreeRows, menuPath)) : undefined) : undefined;
+    let menuRow: MappedVfsRow | undefined;
+    if (menuPath != null) {
+        // 行菜单优先用 VFS 列表里的行；没进列表（如物理树合成行）再按 worktree 元数据映射。
+        menuRow = rows.find(r => r.path === menuPath);
+        if (menuRow == null && metaForMenu != null) {
+            menuRow = VfsRowMapper.mapWorktreeRow(metaForMenu, VfsRowMapper.countFilesInDir(worktreeRows, menuPath));
+        }
+    }
 
     const runBatchMove = useCallback(async (targetDir: string) => {
         const paths = [...batch.selectedIds];
@@ -374,10 +381,11 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
                                     return;
                                 }
                             } else {
-                                await VfsCharacterCardService.import(runtime, scope, {
-                                    confirmed: true,
-                                    directoryPath: targetPath,
-                                });
+                                const imported = await VfsCharacterCardService.import(runtime, scope, {confirmed: true, directoryPath: targetPath});
+                                if (!imported.ok) {
+                                    showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), imported.error));
+                                    return;
+                                }
                             }
                             await reloadVfsListOnly();
                             showToast(successToast);
@@ -685,7 +693,10 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
 
     /** 目录规则 sheet 保存：写规则 → 记初值 → 刷新 + 规则快照。 */
     const saveDirRule = useCallback(async (input: SetDirRuleInput) => {
-        await VfsRepository.setDirRule(workplace!, input);
+        if (workplace == null) {
+            return;
+        }
+        await VfsRepository.setDirRule(workplace, input);
         setDirRuleInitial(input);
         await reloadAfterRuleChange();
     }, [workplace, reloadAfterRuleChange]);

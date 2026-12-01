@@ -377,8 +377,15 @@ jest.mock('../src/features/chat/components/SessionRowMenu', () => ({
 jest.mock('../src/components/provider/ModelPickerModal', () => ({
     ModelPickerModal: () => null,
 }));
+// useVfsFileManager mock 的稳定句柄：canGoUp 是 jest.fn，用例可改写返回值，
+// 断言「返回状态注册」读到了项目工作区的句柄。
+const mockVfsHandle = {
+    canGoUp: jest.fn(() => false),
+    goUp: () => undefined,
+    reload: async () => undefined,
+};
 jest.mock('../src/lib/hooks/useVfsFileManager', () => ({
-    useVfsFileManager: () => ({handle: {canGoUp: () => false, goUp: () => undefined, reload: async () => undefined}, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, moreOpen: false, importSheetOpen: false, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onMoreOpen: () => undefined, onEntityMenuSelect: () => undefined, onMoreMenuSelect: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onMenuClose: () => undefined, onMoreClose: () => undefined, onImportSheetClose: () => undefined}}),
+    useVfsFileManager: () => ({handle: mockVfsHandle, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, moreOpen: false, importSheetOpen: false, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onMoreOpen: () => undefined, onEntityMenuSelect: () => undefined, onMoreMenuSelect: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onMenuClose: () => undefined, onMoreClose: () => undefined, onImportSheetClose: () => undefined}}),
 }));
 jest.mock('../src/ui/vfs-file-manager/VfsFileManager', () => ({
     VfsFileManager: () => null,
@@ -471,6 +478,7 @@ describe('ChatTabScreen integration', () => {
         mockConfirmProps = null;
         mockChatSubrowProps = null;
         mockShowToast = jest.fn();
+        mockVfsHandle.canGoUp.mockReset().mockImplementation(() => false);
         mockLoadTail.mockClear();
         mockLoadPage.mockClear();
         mockRunAgentTurn.mockClear();
@@ -928,6 +936,30 @@ describe('ChatTabScreen integration', () => {
         });
         expect(tree!.root.findAllByType(ChatConversationPanel)).toHaveLength(0);
         expect(sessionListPanel(tree!.root).props.visible).toBe(true);
+    });
+
+    it('进过会话退回列表后，项目工作区的返回状态仍能注册（projectVfsRef 与会话 ref 分离）', async () => {
+        // 项目浏览器与会话浏览器各自持 ref：会话面板卸载置空的是 ctx.workspaceVfsRef，
+        // 项目工作区的句柄（projectVfsRef）不受牵连——两浏览器共用一只 ref 时，
+        // 这条链会因 ref 被卸载置空而拿不到句柄，返回状态注册不上。
+        mockVfsHandle.canGoUp.mockReturnValue(true);
+        let tree: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            tree = mountScreen();
+        });
+
+        // 进会话 → 退回列表：会话浏览器随面板卸载（旧实现会把共用的 ref 置 null）。
+        await enterConversation(tree!);
+        await act(async () => {
+            mockBackHandlerActions.backFromConversation();
+        });
+        expect(mockBackHandlerState.chatSubview).toBe('sessions');
+
+        // 切到项目工作区标签：返回状态按项目浏览器的句柄注册（canGoUp=true 即读到了句柄）。
+        await act(async () => {
+            mockChatSubrowProps.onChange('projects');
+        });
+        expect(mockBackHandlerState.workspaceCanGoUp).toBe(true);
     });
 
     it('settled 单元宽限销毁后消息面不回退（最终 assistant 回复仍在，消息数不减）', async () => {

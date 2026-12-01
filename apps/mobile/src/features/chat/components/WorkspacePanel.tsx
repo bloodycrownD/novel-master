@@ -18,7 +18,7 @@ type Props = {
     /** 工作区 UI 令牌；变化即重挂内层浏览器、路径回到根。 */
     vfsRefreshKey: number;
     onOpenFile: (path: string) => void;
-    /** Android 返回键逐级退目录的句柄落点（ChatTabProvider 的 workspaceVfsRef）。 */
+    /** Android 返回键逐级退目录的句柄落点：项目工作区的句柄 ref（宿主 ChatTabScreen 的 projectVfsRef）。 */
     handleRef: React.RefObject<VfsFileManagerHandle | null>;
     /** 目录变化通知（宿主同步系统返回状态）；不可见时宿主自行置空。 */
     onDirectoryChange?: () => void;

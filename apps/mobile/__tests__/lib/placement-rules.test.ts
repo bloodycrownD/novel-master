@@ -32,8 +32,6 @@ const STEP0_MIGRATED = new Set([
     'ui/vfs-file-manager/VfsFileManager.tsx',
     'ui/vfs-file-manager/VfsMoveDirPicker.tsx',
     'ui/vfs-file-manager/VfsPromptModal.tsx',
-    'ui/vfs-file-manager/TemplatePullButton.tsx',
-    'ui/vfs-file-manager/TemplatePushButton.tsx',
     'lib/hooks/useVfsFileManager.ts',
     'shell/navigation/AppHeader.tsx',
 ]);

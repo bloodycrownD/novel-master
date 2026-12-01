@@ -1,7 +1,7 @@
 /**
  * 顶栏 subrow 插槽的内容：非批量态 = 会话 | 项目工作区 胶囊标签 + 右侧「新建会话」图标 + 多选开关；
- * 批量态 = 标签收起（批量时不该切标签），换成 ❌ 退出 + 已选数，右侧是 删除 + 全选开关。
- * 无项目时新建禁用；批量选择时本行保留、新建禁用（批量栏在列表区域顶部，两者不重叠）。
+ * 批量态 = 标签收起（批量时不该切标签），换成 ❌ 退出 + 已选数；批量态收起新建按钮，右侧换成 删除 + 全选开关。
+ * 无项目时新建禁用，标签仍可切。
  * 进入会话后整个内容面切换，本行随宿主不再渲染。
  */
 import React from 'react';
@@ -16,7 +16,7 @@ type Props = {
     value: 'sessions' | 'projects';
     onChange: (value: 'sessions' | 'projects') => void;
     batchActive: boolean;
-    /** 无项目时标签切换与新建都不可用。 */
+    /** 无项目时新建禁用，标签仍可切。 */
     hasProject: boolean;
     onCreateSession: () => void;
     selectedCount: number;

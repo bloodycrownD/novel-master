@@ -41,20 +41,12 @@ jest.mock('@/components/chrome/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-// 轻量标记组件：testID 直接断言并排渲染与 readOnly 隐藏
-jest.mock('@/ui/vfs-file-manager/TemplatePullButton', () => {
+// 轻量标记组件：按朗读标签区分 pull / push，testID 直接断言并排渲染与 readOnly 隐藏
+jest.mock('@/ui/vfs-file-manager/TemplateSyncButton', () => {
     const {createElement} = require('react') as typeof React;
     return {
-        TemplatePullButton: () =>
-            createElement('View', {testID: 'toolbar-pull'}),
-    };
-});
-
-jest.mock('@/ui/vfs-file-manager/TemplatePushButton', () => {
-    const {createElement} = require('react') as typeof React;
-    return {
-        TemplatePushButton: () =>
-            createElement('View', {testID: 'toolbar-push'}),
+        TemplateSyncButton: (props: {label: string}) =>
+            createElement('View', {testID: props.label === '从上级同步' ? 'toolbar-pull' : 'toolbar-push'}),
     };
 });
 

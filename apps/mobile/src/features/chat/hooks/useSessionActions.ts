@@ -51,7 +51,7 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
         }
         const reloaded = await reload();
         if (!reloaded.ok) {
-            showToast(ToastMessage.toast(coreT({key: 'ui.common.create_failed'}), reloaded.error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error));
         }
     }, [service, projectId, reload, showToast]);
 
@@ -76,7 +76,7 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
             setRenamePrompt(undefined);
             const reloaded = await reload();
             if (!reloaded.ok) {
-                showToast(ToastMessage.toast(coreT({key: 'ui.common.rename_failed'}), reloaded.error));
+                showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error));
             }
         },
         [service, renamePrompt, reload, showToast],
@@ -98,7 +98,7 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
             }
             const reloaded = await reload();
             if (!reloaded.ok) {
-                showToast(ToastMessage.toast(coreT({key: 'ui.common.copy_failed'}), reloaded.error));
+                showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error));
                 return;
             }
             showToast(coreT({key: 'ui.chat.copy_session_done', params: {name: copied.value.title ?? copied.value.id}}));

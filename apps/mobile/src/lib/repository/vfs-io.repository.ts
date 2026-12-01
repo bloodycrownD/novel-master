@@ -275,7 +275,8 @@ type CharacterCardImportRequest = Pick<CharacterCardImportOptions, 'confirmed'> 
 };
 
 export const VfsCharacterCardService = {
-    async import(runtime: MobileNovelMasterRuntime, scope: VfsScope, options: CharacterCardImportRequest): Promise<void> {
+    /** 导入角色卡：picker 取消返回 ok（静默）；其余透传 core 的 Result，失败不 throw，由调用方判 `!ok`。 */
+    async import(runtime: MobileNovelMasterRuntime, scope: VfsScope, options: CharacterCardImportRequest): Promise<Result<void, AppError>> {
         const pickOptions: PickAndReadOptions = {
             mimeTypes: CharacterCardDocumentPick.importPickTypes(),
             fallbackLocalFileName: 'character-card.json',
@@ -299,12 +300,12 @@ export const VfsCharacterCardService = {
         };
         const bytes = await DocumentIo.pickAndReadBytes(pickOptions);
         if (bytes == null) {
-            return;
+            return Result.ok(undefined);
         }
 
         const directoryPath = options.directoryPath == null || options.directoryPath.trim() === '' ? '/' : options.directoryPath;
         const svc = VfsServiceFactory.createCharacterCardImport(runtime.conn);
-        await svc.importFromBytes(scope, bytes, {
+        return svc.importFromBytes(scope, bytes, {
             confirmed: options.confirmed,
             directoryPath,
         });

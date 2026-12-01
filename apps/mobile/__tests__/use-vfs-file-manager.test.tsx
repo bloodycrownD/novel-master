@@ -135,7 +135,7 @@ jest.mock('../src/lib/repository/vfs-io.repository', () => {
     };
 });
 
-import {VfsSingleFileService} from '../src/lib/repository/vfs-io.repository';
+import {VfsSingleFileService, VfsCharacterCardService} from '../src/lib/repository/vfs-io.repository';
 import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerHandle} from '../src/lib/hooks/useVfsFileManager';
 import {AppError} from '@novel-master/core/errors';
@@ -376,6 +376,37 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         await settle(tree!);
         expect(confirmMock).toHaveBeenCalled();
         expect(mockShowToast).toHaveBeenCalledWith('已导入单文件');
+    });
+
+    it('角色卡导入失败：服务返回 err 弹 import_failed，不 reload 不出成功 toast', async () => {
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        mockFn(VfsCharacterCardService.import).mockResolvedValue({
+            ok: false as const,
+            error: new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: '坏卡片'}),
+        });
+
+        await renderHost();
+        await act(async () => {
+            tree!.root.findByProps({testID: 'vfs-more-action'}).props.onPress();
+            await flushPromises();
+        });
+        expect(capturedMoreMenu).toBeDefined();
+        await act(async () => {
+            capturedMoreMenu!.onSelect('import');
+            await flushPromises();
+        });
+        expect(capturedImportSheet).toBeDefined();
+        await act(async () => {
+            capturedImportSheet!.onSelect('character-card');
+            await flushPromises();
+        });
+
+        // Alert 确认（角色卡导入确认文案）→ 服务 err → 弹「导入失败」并停在原状态。
+        pressAlertButton(alertSpy, '导入');
+        await settle(tree!);
+        expect(mockFn(VfsCharacterCardService.import)).toHaveBeenCalledTimes(1);
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('导入失败'));
+        expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('已导入角色卡'));
     });
 
     it('key 变化后 currentPath 回到根：子目录里重挂，list 从 / 重新开始', async () => {
