@@ -6,7 +6,6 @@ import React, {useCallback} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import type {ChatSession} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
-import {BatchBar} from '@/ui/batch/BatchBar';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {SessionBadge} from '../types';
 import {SessionRow} from './SessionRow';
@@ -23,8 +22,6 @@ type Props = {
     isSelected: (id: string) => boolean;
     onToggleSelect: (id: string) => void;
     onEnterBatch: () => void;
-    onExitBatch: () => void;
-    onBatchDeleteRequest: () => void;
     menuSessionId: string | undefined;
     onOpenMenu: (sessionId: string) => void;
     onMenuDismiss: () => void;
@@ -46,8 +43,6 @@ export function SessionListPanel({
     isSelected,
     onToggleSelect,
     onEnterBatch,
-    onExitBatch,
-    onBatchDeleteRequest,
     menuSessionId,
     onOpenMenu,
     onMenuDismiss,
@@ -137,14 +132,6 @@ export function SessionListPanel({
 
     return (
         <View style={[styles.fill, !visible && styles.hidden]} pointerEvents={visible ? 'auto' : 'none'}>
-            {batchActive ? (
-                <BatchBar
-                    selectedCount={selectedCount}
-                    onCancel={onExitBatch}
-                    onDelete={onBatchDeleteRequest}
-                    testID="session-batch-bar"
-                />
-            ) : null}
             <FlatList
                 style={styles.list}
                 contentContainerStyle={styles.listContent}

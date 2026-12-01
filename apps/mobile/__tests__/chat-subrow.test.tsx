@@ -24,7 +24,7 @@ afterEach(async () => {
     });
 });
 
-function renderSubrow(overrides: {batchActive?: boolean; hasProject?: boolean} = {}) {
+function renderSubrow(overrides: {batchActive?: boolean; hasProject?: boolean; selectedCount?: number} = {}) {
     const onChange = jest.fn();
     const onCreateSession = jest.fn();
     let renderer!: TestRenderer.ReactTestRenderer;
@@ -36,6 +36,12 @@ function renderSubrow(overrides: {batchActive?: boolean; hasProject?: boolean} =
                 batchActive={overrides.batchActive ?? false}
                 hasProject={overrides.hasProject ?? true}
                 onCreateSession={onCreateSession}
+                selectedCount={overrides.selectedCount ?? 0}
+                allSelected={false}
+                onEnterBatch={() => undefined}
+                onExitBatch={() => undefined}
+                onSelectAll={() => undefined}
+                onBatchDeleteRequest={() => undefined}
             />,
         );
     });
@@ -44,14 +50,25 @@ function renderSubrow(overrides: {batchActive?: boolean; hasProject?: boolean} =
 }
 
 describe('ChatSubrow（T-U1）', () => {
-    it('批量态下新建按钮 disabled', () => {
-        const {renderer} = renderSubrow({batchActive: true});
-        // 最外层是我们组件（原样收 props）；paper 层实例 disabled=true 且 onPress 被卸掉——
-        // 缺哪一条（比如只置灰不卸回调）本断言都会红。
-        const instances = renderer.root.findAllByProps({testID: 'chat-new-session'});
-        expect(instances.length).toBeGreaterThan(1);
-        expect(instances[0]!.props.disabled).toBe(true);
-        expect(instances.some(instance => instance.props.disabled === true && instance.props.onPress === undefined)).toBe(true);
+    it('批量态：标签收起、左侧 ❌ 退出、右侧删除（没选中时置灰且不挂回调）+ 全选开关', () => {
+        const {renderer} = renderSubrow({batchActive: true, selectedCount: 0});
+        expect(renderer.root.findAllByProps({testID: 'chat-new-session'})).toHaveLength(0);
+        // paper 层实例 disabled=true 且 onPress 被卸掉——缺哪一条本断言都会红。
+        const deletes = renderer.root.findAllByProps({testID: 'batch-delete'});
+        expect(deletes.length).toBeGreaterThan(1);
+        expect(deletes.some(instance => instance.props.disabled === true && instance.props.onPress === undefined)).toBe(true);
+        expect(renderer.root.findAllByProps({testID: 'batch-select-all'}).length).toBeGreaterThan(0);
+        expect(renderer.root.findAllByProps({testID: 'batch-exit'}).length).toBeGreaterThan(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-manage-sessions'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-tabs-sessions'})).toHaveLength(0);
+    });
+
+    it('非批量态：没有全选 / 删除 / ❌，多选开关在', () => {
+        const {renderer} = renderSubrow();
+        expect(renderer.root.findAllByProps({testID: 'batch-select-all'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'batch-delete'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'batch-exit'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-manage-sessions'}).length).toBeGreaterThan(0);
     });
 
     it('无项目时新建按钮 disabled', () => {

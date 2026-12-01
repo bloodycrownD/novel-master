@@ -4,7 +4,7 @@ import {Portal, Text} from 'react-native-paper';
 import type {ChatProject} from '@novel-master/core/chat';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {coreT} from '@/i18n/core';
-import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchActions, BatchExit} from '@/ui/batch/BatchActions';
 import {Drawer} from '@/ui/drawer/Drawer';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
@@ -56,44 +56,35 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                         },
                     ]}
                 >
-                    {batch.active ? (
-                        <BatchBar
+                    <View style={styles.header}>
+                        {batch.active ? <BatchExit onExit={batch.exit} testID="project-batch-exit" /> : null}
+                        <Text
+                            variant="titleLarge"
+                            style={[styles.title, {color: tokens.text}]}
+                            testID={batch.active ? 'project-batch-count' : undefined}
+                        >
+                            {batch.active
+                                ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}})
+                                : coreT({key: 'ui.project.title'})}
+                        </Text>
+                        <BatchActions
+                            batchActive={batch.active}
                             selectedCount={batch.selectedCount}
-                            onCancel={batch.exit}
-                            onSelectAll={drawer.selectAll}
                             allSelected={drawer.allSelected}
-                            onDelete={() =>
-                                drawer.askDelete([...batch.selectedIds])
-                            }
-                            testID="project-batch-bar"
-                        />
-                    ) : (
-                        <View style={styles.header}>
-                            <Text
-                                variant="titleLarge"
-                                style={[styles.title, {color: tokens.text}]}
-                            >
-                                {coreT({key: 'ui.project.title'})}
-                            </Text>
+                            manageLabel={coreT({key: 'ui.common.manage'})}
+                            onEnterBatch={drawer.enterBatch}
+                            onSelectAll={drawer.selectAll}
+                            onDelete={() => drawer.askDelete([...batch.selectedIds])}
+                            manageTestID="project-drawer-manage"
+                        >
                             <IconButton
-                                icon="plus"
-                                filled
+                                icon="plus-circle-outline"
                                 onPress={drawer.openCreate}
-                                accessibilityLabel={coreT({
-                                    key: 'ui.common.new',
-                                })}
+                                accessibilityLabel={coreT({key: 'ui.common.new'})}
                                 testID="project-drawer-new"
                             />
-                            <IconButton
-                                icon="checkbox-marked-outline"
-                                onPress={drawer.enterBatch}
-                                accessibilityLabel={coreT({
-                                    key: 'ui.common.manage',
-                                })}
-                                testID="project-drawer-manage"
-                            />
-                        </View>
-                    )}
+                        </BatchActions>
+                    </View>
                     <FlatList
                         data={projects}
                         renderItem={({item}: {item: ChatProject}) => (
@@ -194,7 +185,7 @@ const styles = StyleSheet.create({
     },
     header: {
         minHeight: 56,
-        paddingLeft: 24,
+        paddingLeft: 8,
         flexDirection: 'row',
         alignItems: 'center',
     },

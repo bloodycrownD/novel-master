@@ -71,7 +71,7 @@ export function SessionRow({
                 onPress();
             }}
             onLongPress={onLongPress}
-            style={[styles.card, {backgroundColor: selected ? tokens.primaryContainer : tokens.surface, shadowColor: tokens.text}]}
+            style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: selected ? 2 : 1, shadowColor: tokens.text}]}
         >
             {batchActive ? (
                 <BatchCheckbox checked={selected} onToggle={onPress} accessibilityLabel={selectLabel} testID={`session-check-${session.id}`} />

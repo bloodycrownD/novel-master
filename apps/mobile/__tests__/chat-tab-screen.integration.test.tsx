@@ -404,6 +404,7 @@ jest.mock('../src/components/agent/AgentPickerModal', () => ({
 }));
 
 import {ChatTabScreen} from '../src/features/chat/screens/ChatTabScreen';
+import {ChatSubrow} from '../src/features/chat/components/ChatSubrow';
 
 /**
  * 会话行 ⋮ 菜单（SessionRowMenu mock 的 props，按 sessionId 认领）。
@@ -867,7 +868,7 @@ describe('ChatTabScreen integration', () => {
             ],
         }));
         await act(async () => {
-            panel.props.onEnterBatch();
+            tree!.root.findByType(ChatSubrow).props.onEnterBatch();
             panel.props.onToggleSelect('s1');
         });
         await act(async () => {
@@ -875,13 +876,13 @@ describe('ChatTabScreen integration', () => {
         });
         const batched = sessionListPanel(tree!.root);
         expect(batched.props.batchActive).toBe(true);
-        expect(batched.props.selectedCount).toBe(2);
+        expect(tree!.root.findByType(ChatSubrow).props.selectedCount).toBe(2);
         expect(batched.props.isSelected('s1')).toBe(true);
 
         // 批量头点「删除」→ 停在确认弹窗（ConfirmDialog），**不**直删
         mockRuntime.sessions.delete.mockClear();
         await act(async () => {
-            sessionListPanel(tree!.root).props.onBatchDeleteRequest();
+            tree!.root.findByType(ChatSubrow).props.onBatchDeleteRequest();
         });
         expect(mockConfirmProps?.visible).toBe(true);
         expect(mockConfirmProps?.message).toBe('确定删除选中的 2 个会话？');
@@ -897,7 +898,7 @@ describe('ChatTabScreen integration', () => {
         expect(mockRuntime.sessions.delete).toHaveBeenCalledWith(['s1', 's2']);
         // 删除成功后批选自动退出（confirmDelete 内 batch.exit）。
         expect(sessionListPanel(tree!.root).props.batchActive).toBe(false);
-        expect(sessionListPanel(tree!.root).props.selectedCount).toBe(0);
+        expect(tree!.root.findByType(ChatSubrow).props.selectedCount).toBe(0);
     });
 
     it('子视图切换：sessions 视图下 ChatConversationPanel 不渲染，进会话后才渲染', async () => {

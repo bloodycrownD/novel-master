@@ -250,6 +250,12 @@ function ChatTabScreenContent() {
                             onCreateSession={() => {
                                 actions.createSession().catch(() => undefined);
                             }}
+                            selectedCount={batch.selectedCount}
+                            allSelected={scope.sessions.length > 0 && batch.selectedCount === scope.sessions.length}
+                            onEnterBatch={batch.enter}
+                            onExitBatch={batch.exit}
+                            onSelectAll={() => batch.selectRange(batch.selectedCount === scope.sessions.length ? [] : scope.sessions.map(session => session.id))}
+                            onBatchDeleteRequest={() => actions.requestDelete([...batch.selectedIds])}
                         />
                     ) : undefined
                 }
@@ -266,8 +272,6 @@ function ChatTabScreenContent() {
                 isSelected={batch.isSelected}
                 onToggleSelect={batch.toggle}
                 onEnterBatch={batch.enter}
-                onExitBatch={batch.exit}
-                onBatchDeleteRequest={() => actions.requestDelete([...batch.selectedIds])}
                 menuSessionId={actions.menuSessionId}
                 onOpenMenu={actions.setMenuSessionId}
                 onMenuDismiss={() => actions.setMenuSessionId(undefined)}
