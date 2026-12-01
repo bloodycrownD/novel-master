@@ -5,6 +5,18 @@ import {describe, expect, it, jest} from '@jest/globals';
 import {AttachmentChipLabel} from '@/components/chat/AttachmentDraftChips';
 import type {MessageAttachment} from '@novel-master/core/chat';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            surface: '#111',
+            border: '#222',
+            text: '#fff',
+            textSecondary: '#ccc',
+            warning: '#FF9500',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

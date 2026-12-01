@@ -6,13 +6,16 @@ import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {TouchableRipple} from 'react-native-paper';
-import {Modal, TextInput as RNTextInput} from 'react-native';
+import {FlatList, Modal, TextInput as RNTextInput} from 'react-native';
 import {IconPickerSheet} from '@/ui/sheet/IconPickerSheet';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
-    return {useTheme: () => ({tokens: Tokens.forMode('light')})};
+    // 工厂内算一次：token 引用稳定（模拟 ThemeProvider 的 useMemo 供给），renderItem 的
+    // useCallback 依赖 tokens 时引用才不漂移。
+    const mockTokens = Tokens.forMode('light');
+    return {useTheme: () => ({tokens: mockTokens})};
 });
 
 jest.mock('react-native-reanimated', () => {
@@ -204,5 +207,12 @@ describe('IconPickerSheet', () => {
         expect(active?.props.style).toEqual(
             expect.arrayContaining([expect.objectContaining({backgroundColor: UI_TOKENS.primaryContainer})]),
         );
+    });
+
+    it('renderItem 引用稳定：props 不变的重渲染不重建 renderItem', () => {
+        const {renderer, update} = renderSheet();
+        const before = renderer.root.findByType(FlatList).props.renderItem;
+        update(true);
+        expect(renderer.root.findByType(FlatList).props.renderItem).toBe(before);
     });
 });

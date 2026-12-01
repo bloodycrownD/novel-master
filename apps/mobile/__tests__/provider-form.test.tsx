@@ -1,5 +1,16 @@
 import {describe, expect, it} from '@jest/globals';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            textSecondary: '#666',
+            text: '#000',
+            primary: '#08f',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

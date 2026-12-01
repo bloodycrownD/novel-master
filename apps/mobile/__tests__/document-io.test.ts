@@ -38,7 +38,8 @@ jest.mock('react-native-blob-util', () => ({
     },
 }));
 
-import {DocumentIo} from '@/services/document-io'
+import {LogFactory} from '@novel-master/core/log';
+import {DocumentIo} from '@/lib/io/document-io'
 
 describe('document-io', () => {
     beforeEach(() => {
@@ -204,6 +205,27 @@ describe('document-io', () => {
 
             expect(mockReadFile).toHaveBeenCalledWith('/cache/a.zip', 'base64');
             expect(bytes).toEqual(new Uint8Array([0x68, 0x69]));
+        });
+
+        it('读字节后发 vfs.import 打点（Step 0 三段之一），打点被删该用例变红', async () => {
+            mockPick.mockResolvedValue([{uri: 'content://x', name: 'a.zip'}]);
+            mockKeepLocalCopy.mockResolvedValue([
+                {status: 'success', localUri: 'file:///cache/a.zip'},
+            ]);
+            mockReadFile.mockResolvedValue(globalThis.btoa('hi'));
+
+            const records: {scope: string; message: string; detail?: Record<string, unknown>}[] = [];
+            const detach = LogFactory.addSink({write: record => records.push(record)});
+            try {
+                await DocumentIo.pickAndReadBytes({mimeTypes: ['application/zip']});
+            } finally {
+                detach();
+            }
+
+            const events = records.filter(record => record.scope === 'vfs.import' && record.message === 'read bytes');
+            expect(events).toHaveLength(1);
+            expect(typeof events[0]!.detail!.ms).toBe('number');
+            expect(events[0]!.detail!.bytes).toBe(2);
         });
 
         it('本地文件不存在时走 buildMissingError 映射', async () => {

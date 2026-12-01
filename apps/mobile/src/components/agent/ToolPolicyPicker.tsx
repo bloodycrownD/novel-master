@@ -18,7 +18,7 @@ import {AgentToolCatalog} from '@/config-forms/agent';
 import {coreT} from '@/i18n/core';
 import {FormTextInput} from '../form/FormTextInput';
 import {useFormOverlay} from '../form/FormOverlayHost';
-import {ModalShell} from '../ui/ModalShell';
+import {ModalShell} from '../../ui/dialog/ModalShell';
 import type {ThemeTokens} from '../../theme/tokens';
 
 type Props = {

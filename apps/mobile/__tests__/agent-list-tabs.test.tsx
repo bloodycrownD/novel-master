@@ -72,6 +72,22 @@ const mockRuntime = {
     state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})},
 };
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            surfaceElevated: '#f5f5f5',
+            borderLight: '#eee',
+            primary: '#007aff',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            bgSecondary: '#eee',
+            warningMuted: '#fff3cd',
+            warning: '#856404',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -112,11 +128,11 @@ jest.mock('@/services/model-display-label', () => {
     return {...legacy, ModelDisplayLabel: {resolve: legacy.resolveModelDisplayLabel}};
 });
 
-jest.mock('@/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
-jest.mock('@/hooks/useBatchSelection', () => ({
+jest.mock('@/lib/hooks/use-batch-selection', () => ({
     useBatchSelection: () => mockBatchState,
 }));
 
@@ -159,7 +175,7 @@ jest.mock('@/components/ui/TextPromptModal', () => ({
     TextPromptModal: () => null,
 }));
 
-jest.mock('@/components/sheet/BottomSheetMenu', () => {
+jest.mock('@/ui/sheet/BottomSheetMenu', () => {
     const mockReact = require('react');
     return {
         BottomSheetMenu: ({visible}: {visible: boolean}) =>

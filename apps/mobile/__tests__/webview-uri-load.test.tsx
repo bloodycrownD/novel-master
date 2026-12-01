@@ -17,6 +17,19 @@ import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/webview-host/code-editor/uri';
 import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/webview-host/chat-transcript/uri';
 import {WebviewAssetUri} from '@/webview-host/webview-asset-uri'
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#000',
+            surface: '#111',
+            borderLight: '#222',
+            textSecondary: '#ccc',
+            primary: '#08f',
+            text: '#fff',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

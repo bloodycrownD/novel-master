@@ -40,6 +40,19 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
+jest.mock('../src/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            text: '#111',
+            textSecondary: '#666',
+            primary: '#007aff',
+            surface: '#f2f2f7',
+            borderLight: '#eee',
+        },
+    }),
+}))
+
 jest.mock('../src/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

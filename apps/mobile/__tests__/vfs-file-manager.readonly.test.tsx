@@ -16,6 +16,23 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
+jest.mock('../src/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#000',
+            surface: '#111',
+            surfaceElevated: '#111',
+            border: '#222',
+            borderLight: '#222',
+            text: '#fff',
+            textSecondary: '#ccc',
+            textTertiary: '#777',
+            primary: '#08f',
+            danger: '#f00',
+        },
+    }),
+}))
+
 jest.mock('../src/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -33,7 +50,7 @@ jest.mock('../src/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('../src/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('../src/lib/hooks/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
@@ -43,7 +60,7 @@ jest.mock('../src/components/chrome/ToastHost', () => ({
 
 const mockMenuOpenCount = {opened: 0};
 
-jest.mock('../src/components/sheet/BottomSheetMenu', () => ({
+jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: ({
         items,
     }: {
@@ -60,7 +77,7 @@ jest.mock('../src/components/sheet/BottomSheetMenu', () => ({
     },
 }));
 
-jest.mock('../src/components/sheet/DirectoryRuleSheet', () => ({
+jest.mock('../src/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
@@ -77,7 +94,7 @@ jest.mock('../src/hooks/useRuntime', () => ({
 }));
 
 import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
-import {useVfsFileManager} from '../src/lib/hooks/useVfsFileManager';
+import {useVfsFileManager} from '../src/lib/vfs-file-manager/useVfsFileManager';
 
 // 物理树根目录形态：虚拟目录 + 全局文件（list 为唯一数据源，workplace 不传）。
 const list = jest.fn(async () => ({

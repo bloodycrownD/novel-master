@@ -16,6 +16,20 @@ import {
 } from '@/components/agent/prompt-collapse';
 import {lightTheme} from '@/theme/tokens';
 
+jest.mock('@/ui/theme/ThemeContext', () => {
+    const {lightTheme: theme} =
+        require('@/theme/tokens') as typeof import('@/theme/tokens');
+    return {
+        useTheme: () => ({
+            mode: 'light' as const,
+            tokens: theme,
+            loaded: true,
+            setMode: async () => undefined,
+            toggleMode: async () => undefined,
+        }),
+    };
+})
+
 jest.mock('@/theme/ThemeProvider', () => {
     const {lightTheme: theme} =
         require('@/theme/tokens') as typeof import('@/theme/tokens');

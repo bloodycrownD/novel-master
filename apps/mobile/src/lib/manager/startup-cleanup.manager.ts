@@ -17,10 +17,9 @@ const log = LogFactory.create('projects.startup-cleanup');
 
 export namespace StartupCleanupManager {
     export async function run(repo: ProjectRepository, sessions: Pick<SessionRepository, 'purgeDeleted' | 'resumeCopies'>, appUi: AppUiPreferences | null | undefined): Promise<void> {
-        const purged = await Result.attemptAsync(() => repo.purgeDeleted());
-        const purgeResult = purged.ok ? purged.value : Result.err(purged.error);
-        if (!purgeResult.ok) {
-            log.warn('startup purge failed', {error: purgeResult.error});
+        const purged = await repo.purgeDeleted().catch((error: unknown) => Result.err(error));
+        if (!purged.ok) {
+            log.warn('startup purge failed', {error: purged.error});
         }
 
         const alive = await Result.attemptAsync(() => repo.list());
@@ -30,7 +29,6 @@ export namespace StartupCleanupManager {
             log.warn('startup icon sweep skipped', {error: iconSweep.error});
         }
 
-        // 业务失败沿 Result、意外抛错兜成 Result.err（原 attemptAsync 的双通道口径），只记录不阻断。
         const sessionPurged = await sessions.purgeDeleted().catch((error: unknown) => Result.err(error));
         if (!sessionPurged.ok) {
             log.warn('startup session purge failed', {error: sessionPurged.error});

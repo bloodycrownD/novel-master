@@ -1,7 +1,7 @@
 /**
  * Chat tab: session list / project workspace tabs (subrow), conversation workspace.
  */
-import React, {useCallback, useEffect, useLayoutEffect, useRef} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
@@ -29,7 +29,8 @@ import {SessionListPanel} from '../components/SessionListPanel';
 import {WorkspacePanel} from '../components/WorkspacePanel';
 import {useChatTabNavigation} from '@/navigation/ChatTabNavContext';
 import {coreT} from '@/i18n/core';
-import {type VfsFileManagerHandle} from '@/lib/hooks/useVfsFileManager';
+import {type VfsFileManagerHandle} from '@/lib/vfs-file-manager/useVfsFileManager';
+import {type VfsModelStateSnapshot} from '@/lib/vfs-file-manager/types';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
 
@@ -141,6 +142,9 @@ function ChatTabScreenContent() {
     // ref 时，进过会话再退回列表，会话面板卸载把 ref 置 null，而项目浏览器的
     // effect 依赖没变不会重写，项目工作区的返回键就永远拿不到句柄。
     const projectVfsRef = useRef<VfsFileManagerHandle | null>(null);
+    // 项目浏览器的 toolbar / batch 状态镜像：ref 不触发渲染，标签行读这份快照渲染
+    // 按钮与批量头部，动作仍经 ref 调句柄。
+    const [projectVfsState, setProjectVfsState] = useState<VfsModelStateSnapshot | null>(null);
     const emitProjectsWorkspaceBackState = useCallback(() => {
         if (setWorkspaceBackState == null) {
             return;
@@ -241,25 +245,53 @@ function ChatTabScreenContent() {
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
             <AppHeader
                 pageKey="chat"
-                subrow={
-                    listVisible ? (
-                        <ChatSubrow
-                            value={listPanel}
-                            onChange={scope.setSessionListPanel}
-                            batchActive={batch.active}
-                            hasProject={ctx.projectId != null}
-                            onCreateSession={() => {
-                                actions.createSession().catch(() => undefined);
-                            }}
-                            selectedCount={batch.selectedCount}
-                            allSelected={scope.sessions.length > 0 && batch.selectedCount === scope.sessions.length}
-                            onEnterBatch={batch.enter}
-                            onExitBatch={batch.exit}
-                            onSelectAll={() => batch.selectRange(batch.selectedCount === scope.sessions.length ? [] : scope.sessions.map(session => session.id))}
-                            onBatchDeleteRequest={() => actions.requestDelete([...batch.selectedIds])}
-                        />
-                    ) : undefined
-                }
+                    subrow={
+                        listVisible ? (
+                            <ChatSubrow
+                                value={listPanel}
+                                onChange={scope.setSessionListPanel}
+                                batchActive={batch.active || (projectVfsState?.batch.active ?? false)}
+                                hasProject={ctx.projectId != null}
+                                onCreateSession={() => {
+                                    actions.createSession().catch(() => undefined);
+                                }}
+                                selectedCount={batch.selectedCount}
+                                allSelected={scope.sessions.length > 0 && batch.selectedCount === scope.sessions.length}
+                                // 会话批量与文件批量互斥：进会话批量先经 ref 退出文件批量。
+                                onEnterBatch={() => {
+                                    projectVfsRef.current?.batch.exit();
+                                    batch.enter();
+                                }}
+                                onExitBatch={batch.exit}
+                                onSelectAll={() => batch.selectRange(batch.selectedCount === scope.sessions.length ? [] : scope.sessions.map(session => session.id))}
+                                onBatchDeleteRequest={() => actions.requestDelete([...batch.selectedIds])}
+                                fileToolbar={{
+                                    // 快照为 null = 浏览器未挂载（无项目）：ref 恒 null，
+                                    // 三个按钮都隐藏（与多选的 canSelect 门控同形态）。
+                                    hasBrowser: projectVfsState != null,
+                                    canSelect: projectVfsState?.toolbar.canSelect ?? false,
+                                    busy: projectVfsState?.toolbar.busy ?? false,
+                                    // 进文件批量先退出会话批量；动作经 ref 调句柄，快照只管展示。
+                                    onEnterBatch: () => {
+                                        actions.batch.exit();
+                                        projectVfsRef.current?.toolbar.enterBatch();
+                                    },
+                                    onNew: () => projectVfsRef.current?.toolbar.newMenu?.open(),
+                                    onMore: () => projectVfsRef.current?.toolbar.moreMenu?.open(),
+                                }}
+                                fileBatch={{
+                                    active: projectVfsState?.batch.active ?? false,
+                                    count: projectVfsState?.batch.count ?? 0,
+                                    canMove: projectVfsState?.batch.canMove ?? false,
+                                    allSelected: projectVfsState?.batch.allSelected ?? false,
+                                    onMove: () => projectVfsRef.current?.batch.move(),
+                                    onRemove: () => projectVfsRef.current?.batch.remove(),
+                                    onSelectAll: () => projectVfsRef.current?.batch.selectAll(),
+                                    onExit: () => projectVfsRef.current?.batch.exit(),
+                                }}
+                            />
+                        ) : undefined
+                    }
             />
             {ctx.chatSubview === 'conversation' ? <ChatConversationPanel tokens={tokens} visible onOpenComposerFullscreen={onOpenComposerFullscreen} /> : null}
             <SessionListPanel
@@ -294,6 +326,7 @@ function ChatTabScreenContent() {
                         onOpenFile={path => ctx.onOpenFileEditor(path, 'project')}
                         handleRef={projectVfsRef}
                         onDirectoryChange={emitProjectsWorkspaceBackState}
+                        onModelState={setProjectVfsState}
                     />
                 ) : (
                     <View style={styles.placeholder}>

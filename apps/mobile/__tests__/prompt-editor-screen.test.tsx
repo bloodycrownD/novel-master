@@ -190,6 +190,20 @@ jest.mock('@/components/chrome/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            text: '#111',
+            textSecondary: '#666',
+            surface: '#fff',
+            bgSecondary: '#f5f5f5',
+            borderLight: '#ddd',
+            primary: '#007aff',
+            danger: '#ff3b30',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

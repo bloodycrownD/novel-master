@@ -6,11 +6,24 @@
  * 导入侧：pick → keepLocalCopy 落 caches → localUriToFsPath → 读文件。
  * 各业务域的错误类型（VfsZipError / AppError 等）通过
  * build*Error 回调注入，避免这层反向依赖具体业务。
+ *
+ * 同文件还住着三类选文件的原件：DocumentPick（系统选择器封装，用户取消归一
+ * 为 null）与两个导入格式的 MIME 白名单（VfsSingleFileDocumentPick /
+ * CharacterCardDocumentPick，消费方 vfs-io.repository）。
  */
-import {isKnownType, keepLocalCopy, saveDocuments} from '@react-native-documents/picker';
+import {errorCodes, isErrorWithCode, isKnownType, keepLocalCopy, pick, saveDocuments, types, type DocumentPickerOptions, type DocumentPickerResponse} from '@react-native-documents/picker';
 import {Encoding} from '@novel-master/core/common';
-import {DocumentPick} from './document-pick';
+import {LogFactory} from '@novel-master/core/log';
+import {AppError, Result} from '@novel-master/core/errors';
+import {AppToast} from '@/lib/toast/app-toast';
+import {coreT} from '@/i18n/core';
 import {RnFileIo} from './rn-file-io';
+
+/** 读字节段耗时打点（spec Step 0 三段之一）：与 core 解析/分片共用同一 scope。 */
+const log = LogFactory.create('vfs.import');
+
+/** 角色卡文件名的后缀白名单（.png 图片卡 / .json 定义卡）。 */
+const CHARACTER_CARD_NAME_RE = /\.(png|json)$/i;
 
 /**
  * 所选项既无自带名、又无兜底名时的最终占位名。
@@ -19,6 +32,90 @@ import {RnFileIo} from './rn-file-io';
  * 空名会让落点退化成目录级路径，必须保证非空。
  */
 const DEFAULT_PICKED_FILE_NAME = 'import.bin';
+
+/** VFS 里常见的文本类扩展名（把系统已知的 MIME 也一并放进白名单）。 */
+const TEXTUAL_EXTENSIONS = ['txt', 'md', 'json', 'yaml', 'yml', 'csv', 'html', 'log'];
+
+/**
+ * 文档选择器通用封装。
+ *
+ * 用户取消在两端形态不同：iOS 上 pick() 直接 reject
+ * （OPERATION_CANCELED，message 为英文 "user canceled..."），
+ * Android 上 resolve 空数组。这里统一归一为返回 null，
+ * 并弹中文 toast「已取消」，避免英文报错漏到调用方的 catch 里。
+ */
+export namespace DocumentPick {
+    /** 判定文档选择/保存错误是否为用户主动取消（iOS reject 形态）。 */
+    export function isUserCancelled(error: unknown): boolean {
+        return isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED;
+    }
+
+    /** 单选文档；用户取消返回 null（并提示「已取消」），其余错误原样抛出。 */
+    export async function pickSingle(options: Pick<DocumentPickerOptions, 'type'>): Promise<DocumentPickerResponse | null> {
+        let file: DocumentPickerResponse | undefined;
+        try {
+            [file] = await pick({type: options.type, allowMultiSelection: false});
+        } catch (error) {
+            if (isUserCancelled(error)) {
+                AppToast.show(coreT({key: "ui.common.cancelled"}));
+                return null;
+            }
+            // nm-throw: keep — @react-native-documents/picker 官方 SDK 只以 reject 报错：catch 只归一用户取消为 null，非取消错误原样透传给上层 document-io 编排层的 throw 通道（该层 keep 约定：非取消错误由业务域 catch 映射）
+            throw error;
+        }
+        if (file == null) {
+            AppToast.show(coreT({key: "ui.common.cancelled"}));
+            return null;
+        }
+        return file;
+    }
+}
+
+/**
+ * VFS 单文件导入的选择器 MIME 白名单（形态照 YamlDocumentPick）。
+ *
+ * 口径说明：白名单只是「尽量把选择器过滤得准一点」，**不是安全边界**——
+ * Downloads / 各家文件管理器经常把任意文件打成 application/octet-stream，
+ * 白名单挡不住，最终把关在 core 的 UTF-8 校验（plan 阶段判非 UTF-8 进
+ * skippedBinary，由 UI 明示跳过），不做静默解码写库。
+ */
+export namespace VfsSingleFileDocumentPick {
+    /** MIME / UTType filters for single-file VFS import（文本类白名单 + octet-stream 兜底）。 */
+    export function pickTypes(): string[] {
+        const fromExtensions = TEXTUAL_EXTENSIONS.flatMap(DocumentIo.knownTypesForExtension);
+        return [
+            types.plainText,
+            types.json,
+            'text/markdown',
+            'text/html',
+            'text/csv',
+            'application/xml',
+            'text/xml',
+            ...fromExtensions,
+            // WHY: Downloads / file managers often tag any file as octet-stream, so the
+            // whitelist alone would block legitimate picks; the real gate is core's
+            // UTF-8 check (skippedBinary), not this list.
+            'application/octet-stream',
+        ];
+    }
+}
+
+export namespace CharacterCardDocumentPick {
+    /** MIME / UTType filters for character-card import (PNG + JSON). */
+    export function importPickTypes(): string[] {
+        const fromExtensions = ['png', 'json'].flatMap(DocumentIo.knownTypesForExtension);
+        return [
+            types.images,
+            types.json,
+            types.plainText,
+            'image/png',
+            'application/json',
+            ...fromExtensions,
+            // WHY: Downloads / file managers often tag cards as octet-stream.
+            'application/octet-stream',
+        ];
+    }
+}
 
 export interface ExportViaPickerOptions {
     readonly fileName: string;
@@ -79,6 +176,14 @@ export namespace DocumentIo {
         } catch {
             return [];
         }
+    }
+
+    /** 校验角色卡文件名（.png / .json）；失败沿 `Result.err` 返回，由导入链解包为 throw 中止。 */
+    export function assertCharacterCardFileName(name: string | null | undefined): Result<void, AppError> {
+        if (name == null || !CHARACTER_CARD_NAME_RE.test(name)) {
+            return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '请选择 .png 或 .json 文件'}));
+        }
+        return Result.ok(undefined);
     }
 
     /**
@@ -199,7 +304,10 @@ export namespace DocumentIo {
             // nm-throw: keep — 编排层契约：文件缺失以注入的 buildMissingError 抛给业务域 catch（本文件头约定的 throw 通道）
             throw buildMissingError?.(fsPath) ?? new Error(`文件不存在: ${fsPath}`);
         }
+        const started = Date.now();
         const base64 = await fs.readFile(fsPath, 'base64');
-        return Encoding.base64ToBytes(base64);
+        const bytes = Encoding.base64ToBytes(base64);
+        log.info('read bytes', {ms: Date.now() - started, bytes: bytes.length});
+        return bytes;
     }
 }

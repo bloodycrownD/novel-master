@@ -29,7 +29,7 @@ jest.mock('@novel-master/core/session-run-state', () => ({
 jest.mock('@/services/stream-token-estimator', () => ({
     StreamTokenEstimator: {primeModelHint: jest.fn(), createForSession: jest.fn()},
 }));
-jest.mock('@/services/app-toast', () => ({
+jest.mock('@/lib/toast/app-toast', () => ({
     AppToast: {show: jest.fn()},
 }));
 jest.mock('@/services/mcp-oauth.service', () => ({

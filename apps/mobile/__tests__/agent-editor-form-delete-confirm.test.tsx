@@ -43,6 +43,20 @@ jest.mock('@novel-master/core', () => ({
     },
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            surface: '#fff',
+            border: '#ddd',
+            primary: '#007aff',
+            danger: '#ff3b30',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

@@ -8,7 +8,7 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {FormSectionCard} from '../../components/form/FormSectionCard';
 import {VfsFileManager} from '../../ui/vfs-file-manager/VfsFileManager';
-import {useVfsFileManager, type VfsFileManagerHandle} from '../../lib/hooks/useVfsFileManager';
+import {useVfsFileManager, type VfsFileManagerHandle} from '../../lib/vfs-file-manager/useVfsFileManager';
 import {useRuntime} from '../../hooks/useRuntime';
 import {useVfsBackNavigation} from '../../lib/hooks/useVfsBackNavigation';
 import type {RootStackParamList} from '../../navigation/types';

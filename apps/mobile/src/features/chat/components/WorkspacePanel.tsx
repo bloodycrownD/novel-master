@@ -7,7 +7,8 @@ import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import type {VfsService} from '@novel-master/core/vfs';
 import type {WorkplaceService} from '@novel-master/core/workplace';
-import type {VfsFileManagerHandle} from '@/lib/hooks/useVfsFileManager';
+import type {VfsFileManagerHandle} from '@/lib/vfs-file-manager/useVfsFileManager';
+import type {VfsModelStateSnapshot} from '@/lib/vfs-file-manager/types';
 import {WorkspaceVfsBrowser} from './WorkspaceVfsBrowser';
 
 type Props = {
@@ -22,9 +23,11 @@ type Props = {
     handleRef: React.RefObject<VfsFileManagerHandle | null>;
     /** 目录变化通知（宿主同步系统返回状态）；不可见时宿主自行置空。 */
     onDirectoryChange?: () => void;
+    /** toolbar / batch 变化时的状态镜像通知；null = 浏览器卸载（透传给内层浏览器）。 */
+    onModelState?: (snapshot: VfsModelStateSnapshot | null) => void;
 };
 
-export function WorkspacePanel({projectId, vfs, workplace, vfsRefreshKey, onOpenFile, handleRef, onDirectoryChange}: Props) {
+export function WorkspacePanel({projectId, vfs, workplace, vfsRefreshKey, onOpenFile, handleRef, onDirectoryChange, onModelState}: Props) {
     return (
         <View style={styles.fill}>
             <WorkspaceVfsBrowser
@@ -35,6 +38,7 @@ export function WorkspacePanel({projectId, vfs, workplace, vfsRefreshKey, onOpen
                 onOpenFile={onOpenFile}
                 handleRef={handleRef}
                 onDirectoryChange={onDirectoryChange}
+                onModelState={onModelState}
             />
         </View>
     );

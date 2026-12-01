@@ -35,6 +35,15 @@ jest.mock('@/hooks/useRuntime', () => ({
     }),
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            textSecondary: '#666',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

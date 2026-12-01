@@ -11,6 +11,18 @@ jest.mock('@/runtime/novel-master-context', () => ({
     }),
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            text: '#000',
+            textSecondary: '#666',
+            surfaceElevated: '#f5f5f5',
+            borderLight: '#eee',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

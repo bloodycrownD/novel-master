@@ -3,6 +3,19 @@ import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {ThinkingBlockCard} from '@/components/chat/ThinkingBlockCard';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            bgSecondary: '#eee',
+            borderLight: '#ddd',
+            primary: '#06c',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

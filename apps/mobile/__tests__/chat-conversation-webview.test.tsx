@@ -38,6 +38,22 @@ import {
     TRANSCRIPT_READY_VERSION,
 } from '@/web/chat-transcript/transcript-capabilities';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#000',
+            surface: '#111',
+            borderLight: '#222',
+            border: '#333',
+            textSecondary: '#ccc',
+            primary: '#08f',
+            text: '#fff',
+            selection: '#08f55',
+            danger: '#f55',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

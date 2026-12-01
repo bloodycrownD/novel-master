@@ -14,7 +14,7 @@ import {useRuntime} from '../../hooks/useRuntime';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '../chrome/ToastHost';
 import {useTheme} from '../../theme/ThemeProvider';
-import {PickerListModal, type PickerListLoadResult} from '../ui/PickerListModal';
+import {PickerListModal, type PickerListLoadResult} from '../../ui/dialog/PickerListModal';
 import {ModelKey} from '../../utils/model-key';
 import {coreT} from '../../i18n/core';
 

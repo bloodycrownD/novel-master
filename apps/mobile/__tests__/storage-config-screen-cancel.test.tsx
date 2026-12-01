@@ -28,6 +28,25 @@ const mockGetDatabaseMaintenanceStats = jest.fn<() => Promise<unknown>>();
 const mockGetCloudSyncLocalStatus = jest.fn<() => Promise<unknown>>();
 const mockExportMobileLogs = jest.fn();
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            surface: '#f5f5f5',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ddd',
+            bgSecondary: '#eee',
+            primary: '#007aff',
+            danger: '#f00',
+            warning: '#a60',
+            warningMuted: '#fee',
+            success: '#0a0',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

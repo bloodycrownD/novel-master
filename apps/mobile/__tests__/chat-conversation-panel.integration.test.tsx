@@ -13,7 +13,7 @@ const mockVfsLifecycle: string[] = [];
 // Step 13 起文件浏览器拆为「hook（内层组件里调）+ ui 纯组件」：mock 接缝随之
 // 改为 hook（handle.reload 供面板切入 workspace 时调用）与纯组件（mount/unmount
 // 生命周期流水，跨会话重挂回归锁的断言面）。
-jest.mock('../src/lib/hooks/useVfsFileManager', () => ({
+jest.mock('../src/lib/vfs-file-manager/useVfsFileManager', () => ({
     useVfsFileManager: () => ({
         handle: {
             canGoUp: () => false,
@@ -132,11 +132,26 @@ jest.mock('../src/components/provider/ModelPickerModal', () => ({
 jest.mock('../src/components/agent/AgentPickerModal', () => ({
     AgentPickerModal: () => null,
 }));
-jest.mock('../src/components/sheet/BottomSheetMenu', () => ({
+jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 // BottomSheetMenu 的骨架（ModalShell）内部用 useTheme，mock 掉避免拉起 runtime 链。
 // tokens 带 9 键：原生 composer 的 theme props 断言面（hostThemeFromTokens 映射）。
+jest.mock('../src/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#000',
+            text: '#fff',
+            textSecondary: '#ccc',
+            primary: '#08f',
+            selection: '#08f55',
+            danger: '#f55',
+            surface: '#111',
+            borderLight: '#222',
+        },
+    }),
+}))
+
 jest.mock('../src/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -159,7 +174,7 @@ jest.mock('../src/components/chrome/ToastHost', () => ({
 }));
 
 import {ChatConversationPanel} from '../src/features/chat/components/ChatConversationPanel';
-import type {VfsFileManagerHandle} from '../src/lib/hooks/useVfsFileManager';
+import type {VfsFileManagerHandle} from '../src/lib/vfs-file-manager/useVfsFileManager';
 import {ChatComposerDraft} from '../src/storage/chat-composer-draft';
 import {ComposerDraftSchema} from '@novel-master/core/chat';
 import {AttachmentChip} from '@novel-master/core/chat';

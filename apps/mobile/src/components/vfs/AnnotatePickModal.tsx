@@ -6,7 +6,7 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import type {AnnotateDraft} from '@novel-master/core/chat';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';
-import {ModalShell} from '@/components/ui/ModalShell';
+import {ModalShell} from '@/ui/dialog/ModalShell';
 
 type Props = {
     readonly visible: boolean;

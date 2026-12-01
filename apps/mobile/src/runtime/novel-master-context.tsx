@@ -19,7 +19,7 @@ import {createProjectRepository} from '@/lib/repository/project.repository';
 import {createSessionRepository} from '@/lib/repository/session.repository';
 import {createSessionRunStateService} from '@novel-master/core/session-run-state';
 import {StreamTokenEstimator} from '@/services/stream-token-estimator';
-import {AppToast} from '@/services/app-toast';
+import {AppToast} from '@/lib/toast/app-toast';
 import {AgentFinishedNotification} from '@/services/agent-finished-notification';
 import {McpOauthService} from '@/services/mcp-oauth.service';
 import {AppUiPrefIo} from '@/storage/app-ui-pref-io';

@@ -6,10 +6,10 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useRuntime} from '../../hooks/useRuntime';
 import {FormatError} from '@/lib/errors/format-error';
-import {ModalShell} from '../ui/ModalShell';
+import {ModalShell} from '../../ui/dialog/ModalShell';
 import {FormTextInput} from '../form/FormTextInput';
 import {BatchCheckbox} from '../batch/BatchCheckbox';
-import {useBatchSelection} from '../../hooks/useBatchSelection';
+import {useBatchSelection} from '@/lib/hooks/use-batch-selection';
 import {useTheme} from '../../theme/ThemeProvider';
 import {coreT} from '../../i18n/core';
 

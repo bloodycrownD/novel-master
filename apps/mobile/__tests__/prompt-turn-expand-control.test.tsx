@@ -62,6 +62,24 @@ jest.mock('@/services/prompt-preview.service', () => {
     return {...legacy, PromptPreviewService: {buildRealTurns: legacy.buildRealPromptPreviewTurnsAdapter}};
 });
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            surface: '#fff',
+            surfaceElevated: '#fff',
+            bgSecondary: '#f4f4f5',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            borderLight: '#ddd',
+            primary: '#06c',
+            danger: '#c00',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

@@ -3,6 +3,21 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {MessageEditModal} from '@/components/chat/MessageEditModal';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            surface: '#fff',
+            background: '#f5f5f5',
+            border: '#ccc',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            primary: '#06c',
+            danger: '#FF3B30',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -22,7 +37,7 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 
-jest.mock('@/components/ui/AppModal', () => {
+jest.mock('@/ui/dialog/AppModal', () => {
     const mockReact = require('react');
     return {
         AppModal: ({

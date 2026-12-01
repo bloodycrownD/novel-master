@@ -1,67 +1,29 @@
 /**
- * Order direct children of a VFS directory to match worktree DFS list semantics.
+ * 无 workplace 宿主（全库模板页物理树、技能详情页 meta 域 VFS）的目录子项排序。
+ * 有 workplace 的逻辑 scope 由 core `WorkplaceService.listDir` 直接返回排序结果，
+ * 不再经本模块；这里只服务仍走 `vfs.list` 的分支。
  */
-import type {WorkplaceDirRule, WorkplaceListRow} from '@novel-master/core/workplace';
+import type {WorkplaceDirRule} from '@novel-master/core/workplace';
 import type {CompiledSmartSortRule} from '@novel-master/core/smart-sort-rule';
 import {WorkplaceEval} from '@novel-master/core/workplace';
-import {VfsRowMapper} from './vfs-row-mapper';
-
-type OrderedDirectChildPathsParams = {
-    readonly parentPath: string;
-    readonly rows: readonly WorkplaceListRow[];
-    /** All candidate child paths (e.g. worktree dirs + vfs.list); orphans sorted at end. */
-    readonly extraPaths: readonly string[];
-    readonly dirRule: WorkplaceDirRule | null;
-    readonly mtimeByPath?: ReadonlyMap<string, number>;
-    /** 预编译智能排序规则（runtime.smartSortRule.listCompiledRules()）；缺省时 smart 退化自然排序。 */
-    readonly smartRules?: readonly CompiledSmartSortRule[];
-    /** VFS-only paths not present in {@link rows}; dirs vs files for orphan sort. */
-    readonly kindByPath?: ReadonlyMap<string, 'dir' | 'file'>;
-};
 
 export namespace VfsDirectChildrenOrder {
     /**
-   * Returns direct child paths under `parentPath` in the same order as
-   * {@link WorkplaceService.buildListRows} DFS (dirs before files at each level).
-   * Paths only in `extraPaths` are appended after row-derived order, sorted with core
-   * `WorkplaceEval.sortDirPaths` / `WorkplaceEval.sortFilesForDir` so directory rule changes affect orphans too.
+   * Orphan 排序：目录按规则排在前、文件在后，各自交给 core
+   * `WorkplaceEval.sortDirPaths` / `sortFilesForDir`（smart 规则透传，缺省退化
+   * 自然排序），返回按序排列的原条目。
    */
-    // nm-style: keep-public — vfs-direct-children-order.test.ts 专文件直接 import 7 用例断言 DFS/orphan 排序契约，测试锁名
-    export function orderedDirectChildPaths(params: OrderedDirectChildPathsParams): string[] {
-        const {parentPath, rows, extraPaths, dirRule, mtimeByPath, smartRules, kindByPath} = params;
-
-        const ordered: string[] = [];
-        const seen = new Set<string>();
-
-        // DFS list order: first occurrence of each direct child while scanning rows.
-        for (const row of rows) {
-            if (!VfsRowMapper.isDirectChild(parentPath, row.path) || seen.has(row.path)) {
-                continue;
-            }
-            seen.add(row.path);
-            ordered.push(row.path);
+    // nm-style: keep-public — vfs-direct-children-order.test.ts 直接 import 断言 orphan 排序契约，测试锁名
+    export function sortOrphanEntries<T extends {path: string; kind: 'dir' | 'file'}>(entries: readonly T[], dirRule: WorkplaceDirRule | null, smartRules?: readonly CompiledSmartSortRule[]): T[] {
+        const dirs: T[] = [];
+        const files: T[] = [];
+        for (const entry of entries) {
+            (entry.kind === 'dir' ? dirs : files).push(entry);
         }
-
-        const orphans = extraPaths.filter(p => !seen.has(p));
-        if (orphans.length === 0) {
-            return ordered;
-        }
-
-        const orphanDirs: string[] = [];
-        const orphanFiles: string[] = [];
-        for (const path of orphans) {
-            const kind = rows.find(r => r.path === path)?.kind ?? kindByPath?.get(path) ?? 'file';
-            if (kind === 'dir') {
-                orphanDirs.push(path);
-            } else {
-                orphanFiles.push(path);
-            }
-        }
-
-        const sortedDirs = WorkplaceEval.sortDirPaths(orphanDirs, dirRule, {smartRules});
-        const orphanFileEntries = orphanFiles.map(logicalPath => ({logicalPath, mtimeMs: mtimeByPath?.get(logicalPath) ?? 0}));
-        const sortedFiles = WorkplaceEval.sortFilesForDir(orphanFileEntries, dirRule, {smartRules}).map(f => f.logicalPath);
-
-        return [...ordered, ...sortedDirs, ...sortedFiles];
+        const sortedDirs = WorkplaceEval.sortDirPaths(dirs.map(entry => entry.path), dirRule, {smartRules});
+        const sortedFiles = WorkplaceEval.sortFilesForDir(files.map(entry => ({logicalPath: entry.path, mtimeMs: 0})), dirRule, {smartRules}).map(file => file.logicalPath);
+        const byPath = new Map(entries.map(entry => [entry.path, entry]));
+        // 排序器产出的路径必然来自输入 entries，取回不会落空。
+        return [...sortedDirs, ...sortedFiles].map(path => byPath.get(path)!);
     }
 }

@@ -17,7 +17,7 @@ import {useTheme} from '../../theme/ThemeProvider';
 import {
     PickerListModal,
     type PickerListLoadResult,
-} from '../ui/PickerListModal';
+} from '../../ui/dialog/PickerListModal';
 import {AGENT_PICKER_EMPTY_MESSAGE, AgentPicker, type AgentPickerRow} from '../../services/agent-picker';
 
 type Props = {

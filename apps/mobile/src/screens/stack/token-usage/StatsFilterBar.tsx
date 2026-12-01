@@ -1,6 +1,6 @@
 import React from 'react';
 import {Pressable, ScrollView, Text} from 'react-native';
-import {AppModal} from '../../../components/ui/AppModal';
+import {AppModal} from '@/ui/dialog/AppModal';
 import {SegmentedControl} from '../../../components/ui/SegmentedControl';
 import {MonthRangePickerSheet} from '../../../components/ui/MonthRangePickerSheet';
 import type {ThemeTokens} from '../../../theme/tokens';

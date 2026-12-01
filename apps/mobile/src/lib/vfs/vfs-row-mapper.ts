@@ -1,9 +1,9 @@
 /**
- * Maps {@link WorkplaceListRow} + VFS entry metadata to list UI strings (prototype vfs-fm).
+ * Maps {@link WorkplaceDirEntry} / VFS list entries to list UI rows (prototype vfs-fm).
  */
 import {ParentDir, type VfsListEntry} from '@novel-master/core/vfs';
 import {Path} from '@novel-master/core/common';
-import {WorkplaceLabels, type WorkplaceListRow} from '@novel-master/core/workplace';
+import {WorkplaceLabels, type InclusionMode, type WorkplaceDirEntry} from '@novel-master/core/workplace';
 import {coreT} from '@/i18n/core';
 
 type VfsBadgeTone = 'in' | 'follow' | 'muted';
@@ -21,6 +21,8 @@ export interface MappedVfsRow {
     readonly badge: VfsRowBadge | null;
     /** Directory rule enabled (for toggle menu). */
     readonly ruleEnabled: boolean;
+    /** 纳入方式：workplace 域 file 行携带（toggle-include 的当前态）；非工作区域 undefined。 */
+    readonly inclusionMode?: InclusionMode;
 }
 
 /**
@@ -59,11 +61,6 @@ export namespace VfsRowMapper {
         return mappedSegments.join('/');
     }
 
-    /** Count file rows whose parent directory is `dirPath`. */
-    export function countFilesInDir(rows: readonly WorkplaceListRow[], dirPath: string): number {
-        return rows.filter(r => r.kind === 'file' && VfsRowMapper.isDirectChild(dirPath, r.path)).length;
-    }
-
     /** Directory rule on/off badge for list rows. */
     export function dirRuleBadge(ruleEnabled: boolean): VfsRowBadge {
         return ruleEnabled ? {label: coreT({key: "ui.common.on"}), tone: 'in'} : {label: coreT({key: "ui.common.off"}), tone: 'muted'};
@@ -78,14 +75,15 @@ export namespace VfsRowMapper {
         return {...row, ruleEnabled, badge: VfsRowMapper.dirRuleBadge(ruleEnabled)};
     }
 
-    /** Map a worktree row to vfs-fm subtitle + badge. */
-    export function mapWorktreeRow(row: WorkplaceListRow, childFileCount?: number): MappedVfsRow {
-        const name = Path.basename(row.path);
-        if (row.kind === 'dir') {
-            const ruleEnabled = row.ruleState === 'rule_on';
-            const subtitle = childFileCount != null && childFileCount > 0 ? coreT({key: "ui.vfs.row_files_count", params: {count: String(childFileCount)}}) : '';
+    /** Map a `listDir` entry to vfs-fm subtitle + badge（顺序即排序结果，行序由 reloadRows 保序）. */
+    export function mapDirEntry(entry: WorkplaceDirEntry): MappedVfsRow {
+        const name = Path.basename(entry.path);
+        if (entry.kind === 'dir') {
+            // 无规则行的目录按关闭展示（core resolveRuleState 对非根无规则行同为 rule_off）。
+            const ruleEnabled = entry.rule?.ruleEnabled ?? false;
+            const subtitle = entry.fileCount > 0 ? coreT({key: "ui.vfs.row_files_count", params: {count: String(entry.fileCount)}}) : '';
             return {
-                path: row.path,
+                path: entry.path,
                 name,
                 kind: 'dir',
                 subtitle,
@@ -94,10 +92,10 @@ export namespace VfsRowMapper {
             };
         }
 
-        const inclusionText = coreT(WorkplaceLabels.inclusionModeLabel(row.inclusionMode));
-        const displayText = coreT(WorkplaceLabels.displayStateLabel(row.displayState));
+        const inclusionText = coreT(WorkplaceLabels.inclusionModeLabel(entry.inclusionMode));
+        const displayText = coreT(WorkplaceLabels.displayStateLabel(entry.displayState));
         const subtitle = `${inclusionText}·${displayText}`;
-        const mode = row.inclusionMode;
+        const mode = entry.inclusionMode;
         let badge: VfsRowBadge;
         switch (mode) {
             case 'hide': {
@@ -114,12 +112,13 @@ export namespace VfsRowMapper {
         }
 
         return {
-            path: row.path,
+            path: entry.path,
             name,
             kind: 'file',
             subtitle,
             badge,
             ruleEnabled: false,
+            inclusionMode: entry.inclusionMode,
         };
     }
 
@@ -145,27 +144,5 @@ export namespace VfsRowMapper {
             badge: {label: coreT({key: "ui.vfs.row_badge_follow"}), tone: 'follow'},
             ruleEnabled: false,
         };
-    }
-
-    /**
-   * Re-map direct children of `parentPath` from fresh worktree metadata.
-   * Keeps list order stable; updates badges/subtitles after inclusion toggles.
-   */
-    // nm-style: keep-public — vfs-row-mapper.test.ts 直接 import 断言，测试锁名
-    export function remapDirectChildRows(rows: readonly MappedVfsRow[], parentPath: string, allRows: readonly WorkplaceListRow[]): MappedVfsRow[] {
-        const metaByPath = new Map(allRows.map(r => [r.path, r]));
-        return rows.map(row => {
-            if (!VfsRowMapper.isDirectChild(parentPath, row.path)) {
-                return row;
-            }
-            const meta = metaByPath.get(row.path);
-            if (!meta) {
-                return row;
-            }
-            if (meta.kind === 'dir') {
-                return VfsRowMapper.mapWorktreeRow(meta, VfsRowMapper.countFilesInDir(allRows, meta.path));
-            }
-            return VfsRowMapper.mapWorktreeRow(meta);
-        });
     }
 }

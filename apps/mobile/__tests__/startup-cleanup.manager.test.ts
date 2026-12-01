@@ -13,6 +13,11 @@ jest.mock('@/lib/repository/project-icon.repository', () => ({
     },
 }));
 
+const mockWarnings: unknown[][] = [];
+jest.mock('@novel-master/core/log', () => ({
+    LogFactory: {create: () => ({warn: (...args: unknown[]) => mockWarnings.push(args)})},
+}));
+
 const {
     StartupCleanupManager,
 } = require('@/lib/manager/startup-cleanup.manager');
@@ -49,6 +54,7 @@ const appUi = {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockWarnings.length = 0;
     ProjectIconRepository.list.mockImplementation(async () => ({
         ok: true,
         value: ['p1.jpg', 'ghost.jpg', 'orphan.jpg'],
@@ -87,6 +93,21 @@ describe('runStartupCleanup（T-D2 / T-M2）', () => {
         await StartupCleanupManager.run(repo, sessions, null);
         expect(ProjectIconRepository.remove).toHaveBeenCalledTimes(2);
         expect(ProjectIconRepository.listEmojiProjectIds).not.toHaveBeenCalled();
+        expect(sessions.purgeDeleted).toHaveBeenCalledTimes(1);
+        expect(sessions.resumeCopies).toHaveBeenCalledTimes(1);
+    });
+
+    it('项目 purge 的业务失败（内层 Result err）同样进警告分支，扫尾与后续清理照跑', async () => {
+        const repo = makeRepo();
+        repo.purgeDeleted.mockImplementation(async () => ({
+            ok: false,
+            error: new Error('db busy'),
+        }));
+        const sessions = makeSessionRepo();
+        await StartupCleanupManager.run(repo, sessions, appUi);
+
+        expect(mockWarnings).toContainEqual(['startup purge failed', {error: expect.any(Error)}]);
+        expect(ProjectIconRepository.remove).toHaveBeenCalledTimes(2);
         expect(sessions.purgeDeleted).toHaveBeenCalledTimes(1);
         expect(sessions.resumeCopies).toHaveBeenCalledTimes(1);
     });

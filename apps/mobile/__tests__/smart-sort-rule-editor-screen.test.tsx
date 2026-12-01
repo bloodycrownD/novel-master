@@ -25,6 +25,21 @@ const mockRuntime = {
 
 const mockRouteParams: {ruleId?: string} = {};
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            bgSecondary: '#f5f5f5',
+            border: '#ddd',
+            borderLight: '#eee',
+            primary: '#007aff',
+            danger: '#ff3b30',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -149,14 +164,14 @@ const pickerProps: {
     onPick: (item: {value: string; label: string}) => void;
 }[] = [];
 
-jest.mock('@/components/ui/PickerListModal', () => ({
+jest.mock('@/ui/dialog/PickerListModal', () => ({
     PickerListModal: (props: {onPick: (item: unknown) => void}) => {
         pickerProps[0] = props as {onPick: (item: never) => void};
         return null;
     },
 }));
 
-jest.mock('@/components/ui/ModalShell', () => ({
+jest.mock('@/ui/dialog/ModalShell', () => ({
     ModalShell: () => null,
 }));
 

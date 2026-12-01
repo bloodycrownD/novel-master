@@ -5,13 +5,12 @@
  * @module lib/manager/user-vfs-turn.manager
  */
 import {type UserVfsTurnOp} from '@novel-master/core/chat';
-import {UserVfsTurnOps, type VfsService} from '@novel-master/core/vfs';
+import {UserVfsSaveBaseline, UserVfsTurnOps, type VfsService} from '@novel-master/core/vfs';
 
 import {Result} from '@novel-master/core/errors';
 import {ChatComposerDraft} from '@/storage/chat-composer-draft';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {ProjectComposerStatusService} from '@/services/project-composer-status.service';
-import {VfsRepository} from '../repository/vfs.repository';
 
 /** {@link UserVfsTurnManager.executeSessionOp} 选项。 */
 export type ExecuteSessionUserVfsOpOptions = {
@@ -90,7 +89,7 @@ export namespace UserVfsTurnManager {
     // nm-style: keep-public — vfs-file.manager.test.ts / file-editor-screen.test.tsx 直接 import 与断言，测试锁名
     export async function sessionSaveFile(p: SessionSaveFileParams): Promise<Result<void, unknown>> {
         const {runtime, sessionId, vfs, path, content, lastKnownContent} = p;
-        const baselineResult = await VfsRepository.readSaveBaseline(vfs, path);
+        const baselineResult = await UserVfsSaveBaseline.read(vfs, path);
         if (!baselineResult.ok) return Result.err(baselineResult.error);
         const baseline = baselineResult.value;
         if (lastKnownContent != null && baseline != null && lastKnownContent !== baseline) {

@@ -2,10 +2,11 @@
  * T-MM1 / T-MM5 / T-MM2 入口：导入导出菜单收敛后的源码契约（菜单项同源常量 +
  * 第三张导入形式 sheet + 三分支文案独立）。
  *
- * Step 13 起按新归属分散：菜单常量与 sheet 装配在 ui/vfs-file-manager 纯组件，
- * 确认文案 builder 在 lib/manager/vfs-file.manager，Alert 编排在
- * lib/hooks/useVfsFileManager。周事维度由 vfs-file-manager.* 系列 TestRenderer
- * 测试覆盖，此处保留源码契约（tests/G-3 豁免）。
+ * Step 13 起按新归属分散：菜单常量与 sheet 装配在 ui/vfs-file-manager 纯组件；
+ * Step 7 拆壳后确认文案 builder 在 lib/manager/vfs-import-copy（VfsImportCopy），
+ * Alert 编排按关注点拆进 lib/vfs-file-manager 的子 hook（导入导出在
+ * useVfsTransfer）。周事维度由 vfs-file-manager.* 系列 TestRenderer 测试覆盖，
+ * 此处保留源码契约（tests/G-3 豁免）。
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -25,8 +26,10 @@ function flatSrc(...parts: string[]): string {
 }
 
 const UI_SRC = 'src/ui/vfs-file-manager/VfsFileManager.tsx';
-const HOOK_SRC = 'src/lib/hooks/useVfsFileManager.ts';
-const MANAGER_SRC = 'src/lib/manager/vfs-file.manager.ts';
+const HOOK_SRC = 'src/lib/vfs-file-manager/useVfsFileManager.ts';
+const TRANSFER_SRC = 'src/lib/vfs-file-manager/useVfsTransfer.ts';
+const ENTRY_SRC = 'src/lib/vfs-file-manager/useVfsEntryActions.ts';
+const IMPORT_COPY_SRC = 'src/lib/manager/vfs-import-copy.ts';
 
 describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5）', () => {
     it('T-MM1：「导入」「导出」为模块级同源常量，旧三项字面量全部退役', () => {
@@ -38,9 +41,10 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(src).toContain(
             `const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export'};`,
         );
-        // 两处菜单各引用同源常量（不再是两套字面量）。
-        expect(src.match(/EXPORT_MENU_ITEM,/g)?.length).toBe(3);
-        expect(src.match(/IMPORT_MENU_ITEM,/g)?.length).toBe(2);
+        // Step 11 起 more 菜单装配挪进 hook（useVfsFileManager），组件内只剩行菜单引用同源常量：
+        // dir 行导出 + file 行导出各一次；导入项以 spread 带 subMenu。
+        expect(src.match(/EXPORT_MENU_ITEM,/g)?.length).toBe(2);
+        expect(src.match(/IMPORT_MENU_ITEM,/g)?.length).toBe(1);
         // 旧三项（导出 ZIP / 导入 ZIP / 导入角色卡）与其 action 全部退役。
         expect(src).not.toContain("label: '导出 ZIP'");
         expect(src).not.toContain("label: '导入 ZIP'");
@@ -50,86 +54,90 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(src).not.toContain("action: 'import-character-card'");
     });
 
-    it('T-MM4：第三张 BottomSheetMenu 是导入形式三选（单文件 / ZIP 包 / 角色卡）', () => {
+    it('T-MM4：导入形式三选（单文件 / ZIP 包 / 角色卡）是导入项的一层 subMenu', () => {
         const src = readSrc(UI_SRC);
         expect(src).toContain('const IMPORT_FORM_SHEET_TITLE = coreT({key: "ui.common.import"});');
         expect(src).toContain('const IMPORT_FORM_SHEET_ITEMS: SheetMenuItem[] = [');
         expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_file"}), action: 'file'}`);
         expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_zip"}), action: 'zip'}`);
         expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_card"}), action: 'character-card'}`);
-        // 三张 sheet 同时在场（第三张 visible 绑导入形式选择）。
+        // 三张 sheet 同时在场：行菜单 + 标签行 newMenu / moreMenu（Step 11 形态）。
         expect(src.match(/<BottomSheetMenu/g)?.length).toBe(3);
-        expect(src).toContain('visible={!fm.readOnly && fm.importSheetOpen}');
-        expect(src).toContain('title={IMPORT_FORM_SHEET_TITLE}');
-        // readOnly 下三项 sheet items 必须为空（只读屏不留写入口）。
+        // 行菜单的「导入」项以 subMenu 承接三选；显隐按目标路径精确匹配（传输中带 disabled 置灰）。
         const flat = flatSrc(UI_SRC);
-        expect(flat).toContain(
-            'const importFormSheetItems: SheetMenuItem[] = fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS;',
-        );
-        // 新 state 进 dismissAllOverlays（hook），切 Tab 不残留。
-        expect(flatSrc(HOOK_SRC)).toContain('setImportSheetTarget(null); batch.exit();');
+        expect(flat).toContain('visible: fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget');
+        expect(flat).toContain('const rowImportItem: SheetMenuItem = { ...IMPORT_MENU_ITEM, disabled: transferBusy, subMenu: {');
+        // readOnly 下子菜单 items 必须为空（只读屏不留写入口）。
+        expect(flat).toContain('items: fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS');
+        // 新 state 进 dismissAllOverlays（壳组合子 hook 的关闭口 + batch.exit），切 Tab 不残留。
+        expect(flatSrc(HOOK_SRC)).toContain('closeOverlays(); closeImportSheet(); exitBatch();');
     });
 
-    it('T-MM5：导入三种形式的确认文案各自独立（zip / 角色卡 / 单文件）', () => {
-        const manager = readSrc(MANAGER_SRC);
+    it('T-MM5：导入三种形式的确认文案各自独立（zip / 角色卡 / 单文件），按格式在两段式首调后弹出', () => {
+        const importCopy = readSrc(IMPORT_COPY_SRC);
         // 三份文案语义各异（i18n 后锁三份 coreT 取模板的调用形态+键名+占位实参）：
         // ZIP 覆盖全部文件、角色卡只覆盖同名角色卡、单文件报数量。
-        expect(manager).toContain('function zipImportConfirmCopy(path: string)');
-        expect(manager).toContain('function characterCardImportConfirmCopy(path: string)');
-        expect(manager).toContain(
+        expect(importCopy).toContain('function zipImportConfirmCopy(path: string)');
+        expect(importCopy).toContain('function characterCardImportConfirmCopy(path: string)');
+        expect(importCopy).toContain(
             'function singleFileImportConfirmCopy(conflictCount: number)',
         );
-        expect(manager).toContain(`coreT({key: "ui.vfs.import_overwrite_confirm", params: {target: importTargetLabel(path)}})`);
-        expect(manager).toContain(`coreT({key: "ui.vfs.import_card_confirm", params: {target: importTargetLabel(path)}})`);
-        expect(manager).toContain(`coreT({key: "ui.vfs.conflict_confirm", params: {count: conflictCount}})`);
-        // 二进制跳过明示（D6，i18n 后锁 skipped 分支的 coreT 形态+键名）。
-        expect(manager).toContain(`coreT({key: "ui.vfs.single_import_skipped", params: {count: skippedBinary.length}})`);
+        expect(importCopy).toContain(`coreT({key: "ui.vfs.import_overwrite_confirm", params: {target: importTargetLabel(path)}})`);
+        expect(importCopy).toContain(`coreT({key: "ui.vfs.import_card_confirm", params: {target: importTargetLabel(path)}})`);
+        expect(importCopy).toContain(`coreT({key: "ui.vfs.conflict_confirm", params: {count: conflictCount}})`);
+        // 二进制跳过明示（D6，i18n 后锁 skipped 分支的 coreT 形态+键名；Step 12 起计数来自 core done.skipped）。
+        expect(importCopy).toContain(`coreT({key: "ui.vfs.single_import_skipped", params: {count: skipped}})`);
 
-        const hook = readSrc(HOOK_SRC);
-        const flatHook = flatSrc(HOOK_SRC);
-        // runImport 按 kind 选文案（不再与角色卡共用 zipImportConfirmCopy）。
-        expect(flatHook).toContain(
-            "kind === 'zip' ? VfsFileManagerManager.zipImportConfirmCopy(targetPath) : VfsFileManagerManager.characterCardImportConfirmCopy(targetPath);",
+        const transfer = readSrc(TRANSFER_SRC);
+        const flatTransfer = flatSrc(TRANSFER_SRC);
+        // 两段式（Step 12）：confirmImport 按 format 选文案（既有三份文案不变）。
+        expect(flatTransfer).toContain(
+            "if (format === 'zip') { return {title: coreT({key: \"ui.vfs.import_zip_title\"}), copy: VfsImportCopy.zipImportConfirmCopy(targetPath)}; }",
         );
-        expect(hook).toContain('Alert.alert(title, confirmCopy, [');
-        expect(hook).toContain(`coreT({key: "ui.vfs.zip_import_done"})`);
-        expect(hook).toContain(`coreT({key: "ui.vfs.card_import_done"})`);
-        // 单文件分支独立 Alert：needs-confirm 才问，确认回调走服务挂上来的 confirm。
-        expect(flatHook).toContain(
-            `coreT({key: "ui.vfs.import_single_title"}), VfsFileManagerManager.singleFileImportConfirmCopy(conflictCount),`,
+        expect(flatTransfer).toContain(
+            "if (format === 'character-card') { return {title: coreT({key: \"ui.vfs.import_card_title\"}), copy: VfsImportCopy.characterCardImportConfirmCopy(targetPath)}; }",
         );
-        expect(hook).toContain('const {conflictCount, confirm} = result;');
-        expect(hook).toContain('const applied = await confirm();');
-        expect(flatHook).toContain(
-            'VfsSingleFileService.importFile(runtime, scope, {targetDir: targetPath});',
+        expect(flatTransfer).toContain(
+            'return {title: coreT({key: "ui.vfs.import_single_title"}), copy: VfsImportCopy.singleFileImportConfirmCopy(conflicts.length)};',
+        );
+        expect(transfer).toContain('Alert.alert(title, copy, [');
+        expect(transfer).toContain(`coreT({key: "ui.vfs.zip_import_done"})`);
+        expect(transfer).toContain(`coreT({key: "ui.vfs.card_import_done"})`);
+        // 首调未确认探测冲突，确认后同一份字节二次调用（confirmed: true）。
+        expect(flatTransfer).toContain(
+            'const first = await VfsIoRepository.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: false});',
+        );
+        expect(flatTransfer).toContain(
+            'const applied = await VfsIoRepository.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: true});',
         );
     });
 
     it('T-MM2/T-MM5：导出收敛为单一 runExport(kind, targetPath)，守卫与 toast 骨架共用', () => {
-        const hook = readSrc(HOOK_SRC);
-        const flatHook = flatSrc(HOOK_SRC);
+        const transfer = readSrc(TRANSFER_SRC);
+        const flatTransfer = flatSrc(TRANSFER_SRC);
         // 旧的两份复制已退役，只剩单一 runExport(kind: 'zip' | 'file', targetPath)。
-        expect(hook).not.toContain('runExportZip');
-        expect(hook).not.toContain('runExportFile');
-        expect(hook).toContain(
+        expect(transfer).not.toContain('runExportZip');
+        expect(transfer).not.toContain('runExportFile');
+        expect(transfer).toContain(
             "const runExport = useCallback((kind: 'zip' | 'file', targetPath: string) => {",
         );
-        // 行菜单：按行类型选 kind（file 行单文件，其余 ZIP），路径恒为 menuPath。
-        expect(flatHook).toContain(
+        // 行菜单（entryActions）：按行类型选 kind（file 行单文件，其余 ZIP），路径恒为 menuPath。
+        expect(flatSrc(ENTRY_SRC)).toContain(
             "runExport(menuRow.kind === 'file' ? 'file' : 'zip', menuPath);",
         );
         // more 菜单只出现在目录列表，目标恒为当前目录 → ZIP。
-        expect(flatHook).toContain("runExport('zip', currentPath);");
-        // 守卫改名 exporting：两个分支共用同一把（收敛后计数为 1）。
-        expect(hook).not.toContain('exportingZip');
-        expect(flatHook.match(/if \(exporting\) \{ return; \}/g)?.length).toBe(1);
-        // 服务调用与成功文案：形参名钉死为 targetPath（收敛后不再叫 logicalPath）。
-        expect(flatHook).toContain(
-            'kind === \'zip\' ? VfsZipService.exportZip(runtime, scope, {directoryPath: targetPath}) : VfsSingleFileService.exportFile(runtime, scope, targetPath);',
+        expect(flatSrc(ENTRY_SRC)).toContain("runExport('zip', currentPath);");
+        // 守卫换成 begin（Step 12 起与导入 / 模板同步共用一把 in-flight）。
+        expect(transfer).not.toContain('exportingZip');
+        expect(transfer).not.toContain('const [exporting');
+        expect(flatTransfer.match(/if \(!begin\(\{kind: 'export'\}\)\) \{ return; \}/g)?.length).toBe(1);
+        // 服务调用与成功文案：经 VfsIoRepository.exportBytes（Step 12 收口）。
+        expect(flatTransfer).toContain(
+            'VfsIoRepository.exportBytes({io: runtime.vfsIo, runtime, scope, format: kind, path: targetPath})',
         );
-        expect(hook).not.toContain('VfsSingleFileService.exportFile(runtime, scope, logicalPath)');
-        expect(hook).toContain(`coreT({key: "ui.vfs.file_saved_location"})`);
-        expect(hook).toContain(`coreT({key: "ui.common.zip_saved"})`);
+        expect(transfer).not.toContain('VfsSingleFileService.exportFile(runtime, scope, logicalPath)');
+        expect(transfer).toContain(`coreT({key: "ui.vfs.file_saved_location"})`);
+        expect(transfer).toContain(`coreT({key: "ui.common.zip_saved"})`);
     });
 
     it('format-error 走 AppError 统一分支', () => {
@@ -142,8 +150,9 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
 });
 
 describe('T-U3：ui/vfs-file-manager 纯组件静态断言', () => {
-    it('VfsFileManager.tsx 与 styles.ts 不含颜色字面量、不含 useRuntime / Alert 调用', () => {
-        for (const part of [UI_SRC, 'src/ui/vfs-file-manager/styles.ts']) {
+    it('VfsFileManager.tsx 与 VfsRow.tsx 不含颜色字面量、不含 useRuntime / Alert 调用', () => {
+        // styles.ts 已并入 VfsFileManager.tsx（mobile-03 Step 9），行样式随 VfsRow 走。
+        for (const part of [UI_SRC, 'src/ui/vfs-file-manager/VfsRow.tsx']) {
             const src = readSrc(part);
             expect(src).not.toContain("'#");
             expect(src).not.toContain('"#');

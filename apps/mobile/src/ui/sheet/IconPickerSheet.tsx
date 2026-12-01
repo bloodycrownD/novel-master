@@ -2,7 +2,7 @@
  * 图标选择底部面板：RN Modal + reanimated 从底部滑出，搜索框 + emoji 网格 +
  * 底部「自定义」入口。emoji 数据与选中态都走 props，本组件不认识业务。
  */
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {FlatList, Keyboard, Modal, Platform, Pressable, StyleSheet, Text as RNText, useWindowDimensions, View, type DimensionValue, type EmitterSubscription} from 'react-native';
 import Animated, {runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Text, TextInput, TouchableRipple} from 'react-native-paper';
@@ -116,13 +116,8 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
         'worklet';
         return {opacity: progress.value * SCRIM_OPACITY};
     });
-
-    if (!mounted) {
-        return null;
-    }
-
-    // 网格单元：选中态高亮 + 朗读标签；提到 return 之外，FlatList 的 renderItem 不写内联箭头。
-    const renderItem = ({item}: {item: PickerEmoji}) => {
+    // 网格单元：选中态高亮 + 朗读标签；useCallback 稳住 FlatList 的 renderItem 引用，hook 必须在下方 early return 之前。
+    const renderItem = useCallback(({item}: {item: PickerEmoji}) => {
         const active = item.char === selected;
         return (
             <Pressable
@@ -138,7 +133,11 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
                 </RNText>
             </Pressable>
         );
-    };
+    }, [selected, onSelectEmoji, testID, tokens]);
+
+    if (!mounted) {
+        return null;
+    }
 
     return (
         <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose} testID={testID}>

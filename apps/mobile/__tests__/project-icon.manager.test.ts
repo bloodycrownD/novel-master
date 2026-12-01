@@ -59,7 +59,7 @@ const mockFs = {
     ),
     stat,
 };
-jest.mock('@/services/rn-file-io', () => ({RnFileIo: {blobFs: () => mockFs}}));
+jest.mock('@/lib/io/rn-file-io', () => ({RnFileIo: {blobFs: () => mockFs}}));
 
 const {
     ProjectIconManager,

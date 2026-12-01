@@ -27,6 +27,23 @@ jest.mock('@/hooks/useRuntime', () => ({
     }),
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            bgSecondary: '#eee',
+            surface: '#f8f8f8',
+            surfaceElevated: '#f0f0f0',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            primary: '#007aff',
+            danger: '#f00',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -45,7 +62,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
 }));
 
 // AppModal 走 RN 原生 Modal，jest 环境渲染不出内容，换透传 View。
-jest.mock('@/components/ui/AppModal', () => {
+jest.mock('@/ui/dialog/AppModal', () => {
     const mockReact = require('react');
     return {
         AppModal: ({

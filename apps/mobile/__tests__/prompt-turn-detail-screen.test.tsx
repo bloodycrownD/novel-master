@@ -48,6 +48,21 @@ jest.mock('@/components/vfs/FileMarkdownPreview', () => {
     };
 });
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            surface: '#fff',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            borderLight: '#ddd',
+            primary: '#06c',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

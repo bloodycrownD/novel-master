@@ -28,6 +28,20 @@ import {
     simulateTranscriptReady,
 } from '../test-utils/transcript-ready';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#000',
+            surface: '#111',
+            borderLight: '#222',
+            textSecondary: '#ccc',
+            primary: '#08f',
+            text: '#fff',
+            selection: '#08f55',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

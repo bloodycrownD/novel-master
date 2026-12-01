@@ -64,6 +64,19 @@ jest.mock('@react-navigation/native', () => ({
     }),
 }));
 
+jest.mock('../src/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#000',
+            text: '#111',
+            textSecondary: '#ccc',
+            textTertiary: '#999',
+            danger: '#f00',
+            border: '#222',
+        },
+    }),
+}))
+
 jest.mock('../src/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -80,7 +93,7 @@ jest.mock('../src/theme/ThemeProvider', () => ({
 // AppModal 走 RN 原生 Modal，jest 环境渲染不出内容，换透传 View
 // （metric-detail-sheet 起指标条挂 MetricDetailSheet，范式同
 // directory-rule-sheet.test）。
-jest.mock('../src/components/ui/AppModal', () => {
+jest.mock('../src/ui/dialog/AppModal', () => {
     const mockReact = require('react');
     return {
         AppModal: ({

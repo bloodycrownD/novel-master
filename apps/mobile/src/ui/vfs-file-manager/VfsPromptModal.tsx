@@ -8,9 +8,9 @@ import React, {useEffect, useState} from 'react';
 import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import {EntryNameValidator} from '@novel-master/core/vfs';
 import {coreT} from '@/i18n/core';
-import {ModalShell} from '@/components/ui/ModalShell';
+import {ModalShell} from '@/ui/dialog/ModalShell';
 import {useToast} from '@/components/chrome/ToastHost';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 export type VfsPromptState = {
     title: string;

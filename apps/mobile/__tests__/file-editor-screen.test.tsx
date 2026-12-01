@@ -49,6 +49,21 @@ jest.mock('@/hooks/useUnsavedGuard', () => ({
     useUnsavedGuard: jest.fn(),
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            surface: '#f8f8f8',
+            border: '#ddd',
+            borderLight: '#eee',
+            text: '#111',
+            textSecondary: '#666',
+            primary: '#06c',
+            danger: '#c00',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

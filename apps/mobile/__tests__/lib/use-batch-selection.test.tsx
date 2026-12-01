@@ -1,11 +1,10 @@
 /**
- * lib/hooks/useBatchSelection：进出批量态、单选切换、全选/全不选。
+ * lib/hooks/use-batch-selection：进出批量态、单选切换、全选/全不选。
  */
 import React from 'react';
 import {describe, expect, it} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useBatchSelection} from '@/lib/hooks/use-batch-selection';
-import {useBatchSelection as legacyUseBatchSelection} from '@/hooks/useBatchSelection';
 
 type Selection = ReturnType<typeof useBatchSelection>;
 
@@ -83,9 +82,5 @@ describe('useBatchSelection', () => {
         rerender();
         expect(get().active).toBe(false);
         expect(get().selectedIds.size).toBe(0);
-    });
-
-    it('老路径 hooks/useBatchSelection 是同一个实现的转出口', () => {
-        expect(legacyUseBatchSelection).toBe(useBatchSelection);
     });
 });

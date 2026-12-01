@@ -75,6 +75,27 @@ jest.mock('@/hooks/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            bgSecondary: '#eee',
+            surface: '#f8f8f8',
+            surfaceElevated: '#fff',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            borderLight: '#e0e0e0',
+            primary: '#007aff',
+            selection: '#007aff55',
+            success: '#34c759',
+            warning: '#f80',
+            danger: '#f00',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -109,7 +130,7 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-jest.mock('@/components/ui/AppModal', () => {
+jest.mock('@/ui/dialog/AppModal', () => {
     const mockReact = require('react');
     return {
         AppModal: ({

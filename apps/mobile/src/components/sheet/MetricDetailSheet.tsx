@@ -11,7 +11,7 @@ import React, {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import type {SessionUsageDetail} from '@novel-master/core/chat';
 import {TokenFormat} from '@novel-master/core/common';
-import {ModalShell} from '../ui/ModalShell';
+import {ModalShell} from '../../ui/dialog/ModalShell';
 import {coreT} from '@/i18n/core';
 import {UsageStats} from '@/screens/stack/token-usage/format';
 import {useRuntime} from '@/hooks/useRuntime';

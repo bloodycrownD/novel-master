@@ -11,7 +11,7 @@
 import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {BUILTIN_SKILL_NAMES, SkillName, type SkillDomain} from '@novel-master/core/skills';
-import {ModalShell} from '@/components/ui/ModalShell';
+import {ModalShell} from '@/ui/dialog/ModalShell';
 import {useRuntime} from '@/hooks/useRuntime';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';

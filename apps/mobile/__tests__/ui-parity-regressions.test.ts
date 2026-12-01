@@ -59,7 +59,7 @@ describe('SkillPicker 面板观感还原', () => {
     });
 
     it('PickerListModal 透传 sheetStyle 叠加与 cancelColor 默认', () => {
-        const src = read('src/components/ui/PickerListModal.tsx');
+        const src = read('src/ui/dialog/PickerListModal.tsx');
         expect(src).toMatch(/panelStyle=\{\[styles\.sheet, sheetStyle\]\}/);
         expect(src).toMatch(/cancelColor \?\? tokens\.textSecondary/);
     });

@@ -10,6 +10,20 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            surface: '#f8f8f8',
+            text: '#111',
+            textSecondary: '#666',
+            border: '#ccc',
+            primary: '#007aff',
+            danger: '#f00',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -24,7 +38,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/components/ui/AppModal', () => {
+jest.mock('@/ui/dialog/AppModal', () => {
     const mockReact = require('react');
     return {
         AppModal: ({

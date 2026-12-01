@@ -21,10 +21,28 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 
 import {TextPromptModal} from '@/components/ui/TextPromptModal';
-import {DirectoryRuleSheet} from '@/components/sheet/DirectoryRuleSheet';
+import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
 import {useAndroidModalKeyboardAvoid} from '@/hooks/useAndroidModalKeyboardAvoid';
 
 // ── 公共 mock：theme / AppModal ────────────────────────────────────────────
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            bgSecondary: '#eee',
+            surface: '#f8f8f8',
+            surfaceElevated: '#f0f0f0',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            borderLight: '#e0e0e0',
+            primary: '#007aff',
+            danger: '#f00',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -43,7 +61,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/components/ui/AppModal', () => {
+jest.mock('@/ui/dialog/AppModal', () => {
     const mockReact = require('react');
     return {
         AppModal: ({

@@ -10,7 +10,7 @@ import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
 import {AppHeader} from '@/shell/navigation/AppHeader';
 import {ListSectionTitle} from '@/components/ui/ListSectionTitle';
 import {ProfileMenuItem} from '@/components/profile/ProfileMenuItem';
-import {useDismissOverlaysOnBlur} from '@/hooks/useDismissOverlaysOnBlur';
+import {useDismissOverlaysOnBlur} from '@/lib/hooks/useDismissOverlaysOnBlur';
 import {useRuntime} from '@/hooks/useRuntime';
 import {ModelDisplayLabel} from '@/services/model-display-label';
 import {AgentDisplayLabel} from '@/services/agent-display-label';

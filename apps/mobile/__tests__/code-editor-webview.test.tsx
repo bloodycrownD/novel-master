@@ -34,6 +34,10 @@ jest.mock('react-native-webview', () => {
     return {__esModule: true, default: MockWebView};
 });
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({tokens: {background: '#fff'}}),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({tokens: {background: '#fff'}}),
 }));

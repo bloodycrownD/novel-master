@@ -18,9 +18,9 @@ const src = readFileSync(
 );
 
 describe('NewSkillModal ZIP 导入源码契约（CR D-1）', () => {
-    it('D-1：zipSvc.import 之前过保留名新建门，拒绝时不落盘', () => {
+    it('D-1：runtime.vfsIo.import 之前过保留名新建门，拒绝时不落盘', () => {
         const assertIdx = src.indexOf('assertSkillNameNotReservedForCreate(');
-        const importIdx = src.indexOf('zipSvc.import(');
+        const importIdx = src.indexOf('runtime.vfsIo.import(');
         expect(assertIdx).toBeGreaterThanOrEqual(0);
         expect(importIdx).toBeGreaterThanOrEqual(0);
         // 校验必须发生在 zip 落盘之前（同名 await 调用，抛错即中止后续落盘）

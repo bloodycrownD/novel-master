@@ -6,7 +6,6 @@ import type {AppError, Result} from '@novel-master/core/errors';
 export function createSessionRepository(sessions: SessionService) {
     return {
         listByProject: (projectId: string): Promise<Result<ChatSession[], AppError>> => sessions.listByProject(projectId),
-        get: (id: string): Promise<Result<ChatSession, AppError>> => sessions.get(id),
         create: (projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>> => sessions.create(projectId, title),
         rename: (id: string, title: string): Promise<Result<ChatSession, AppError>> => sessions.rename(id, title),
         /** 只落复制占位（`copy_status='copying'`），不搬数据；来源忙/复制中 → `SESSION_COPYING`。 */

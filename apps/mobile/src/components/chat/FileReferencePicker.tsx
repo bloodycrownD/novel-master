@@ -7,7 +7,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {WorkplaceListRow} from '@novel-master/core/workplace';
 import type {VfsScope} from '@novel-master/core/vfs';
-import {AppModal} from '@/components/ui/AppModal';
+import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/theme/ThemeProvider';
 import {FormatError} from '@/lib/errors/format-error';

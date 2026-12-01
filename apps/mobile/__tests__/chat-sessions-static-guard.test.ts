@@ -55,6 +55,27 @@ const DEAD_PATH_TOKENS = [
     'services/workplace-operations.service',
     'services/user-vfs-turn-execute.service',
     'services/workplace-rule-delta-draft.service',
+    // mobile-03 Step 6（phase-mobile-move）：迁入 ui/ 与 lib/ 的组件、IO 编排层、
+    // 控制器 hook 的老位置退役。useDismissOverlaysOnBlur / useBatchSelection 的
+    // 新家在 lib/hooks/ 下、含「hooks/」子串，token 带边界防误伤。
+    'components/sheet/BottomSheetMenu',
+    'components/sheet/DirectoryRuleSheet',
+    'components/ui/ModalShell',
+    'components/ui/PickerListModal',
+    'components/ui/AppModal',
+    'services/rn-file-io',
+    'services/document-io',
+    'services/app-toast',
+    '@/hooks/useDismissOverlaysOnBlur',
+    'src/hooks/useDismissOverlaysOnBlur',
+    '@/hooks/useBatchSelection',
+    'src/hooks/useBatchSelection',
+    'lib/hooks/useVfsFileManager',
+    // Step 6 迁移债补完：document-pick 三件套（选文件封装 + 两个 MIME 表）并入
+    // lib/io/document-io.ts，老 services 位置退役。
+    'services/document-pick',
+    'services/vfs-single-file-document-pick',
+    'services/character-card-document-pick',
 ] as const;
 
 /** Step 0 后必须不存在的老位置。 */
@@ -73,6 +94,22 @@ const GONE_PATHS = [
     'src/services/vfs-single-file.service.ts',
     'src/services/vfs-character-card.service.ts',
     'src/services/fill-policy-mobile.ts',
+    // mobile-03 Step 6（phase-mobile-move）：迁入 ui/、lib/ 的十件套老位置。
+    'src/components/sheet/BottomSheetMenu.tsx',
+    'src/components/sheet/DirectoryRuleSheet.tsx',
+    'src/components/ui/ModalShell.tsx',
+    'src/components/ui/PickerListModal.tsx',
+    'src/components/ui/AppModal.tsx',
+    'src/services/rn-file-io.ts',
+    'src/services/document-io.ts',
+    'src/services/app-toast.ts',
+    'src/hooks/useDismissOverlaysOnBlur.ts',
+    'src/hooks/useBatchSelection.ts',
+    'src/lib/hooks/useVfsFileManager.ts',
+    // Step 6 迁移债补完：document-pick 三件套并入 lib/io/document-io.ts。
+    'src/services/document-pick.ts',
+    'src/services/vfs-single-file-document-pick.ts',
+    'src/services/character-card-document-pick.ts',
 ] as const;
 
 /** Step 0 原样迁入的文件（相对 features/），豁免「不 import src/components/ 界面层」约束。 */
@@ -160,6 +197,49 @@ describe('T-U0: src/ui/ 纯组件层禁引业务层', () => {
         }
         expect(offenders).toEqual([]);
     });
+
+    // mobile-03 Step 6（phase-mobile-move）扩展：ui/ 是纯组件层，manager 与
+    // repository 是业务装配，依赖方向 ui ← lib，不许反向。
+    it("ui/ 下文件不 import lib/manager、lib/repository", () => {
+        const offenders: string[] = [];
+        for (const full of collectFiles(join(SRC, 'ui'))) {
+            const content = readFileSync(full, 'utf8');
+            if (/@\/lib\/(manager|repository)\//.test(content) || /from '(\.\.\/)+lib\/(manager|repository)\//.test(content)) {
+                offenders.push(toRepoRel(full));
+            }
+        }
+        expect(offenders).toEqual([]);
+    });
+
+    // 老 hooks/（src/hooks/）是未迁移目录，ui/ 不许新增依赖；ModalShell 的
+    // 键盘避让两条（useAndroidModalKeyboardAvoid / useAdaptiveKeyboardSheetStyle）
+    // 是登记过的过渡债务（mobile-03 spec Step 6），搬走后从豁免里删掉。
+    it("ui/ 下文件不 import 老 hooks/（ModalShell 键盘避让豁免除外）", () => {
+        const EXEMPT = new Set(['ui/dialog/ModalShell.tsx']);
+        const offenders: string[] = [];
+        for (const full of collectFiles(join(SRC, 'ui'))) {
+            const rel = toRepoRel(full).replace(/^src\//, '');
+            if (EXEMPT.has(rel)) continue;
+            const content = readFileSync(full, 'utf8');
+            if (/@\/hooks\//.test(content) || /from '(\.\.\/)+hooks\//.test(content)) {
+                offenders.push(toRepoRel(full));
+            }
+        }
+        expect(offenders).toEqual([]);
+    });
+
+    // mobile-03 Step 9（phase-mobile-card）：ui/ 的主题取用统一走 @/ui/theme/ThemeContext，
+    // 老 theme/（src/theme/）是未迁移目录，ui/ 不许再引（Step 9 起生效）。
+    it("ui/ 下文件不 import 老 theme/", () => {
+        const offenders: string[] = [];
+        for (const full of collectFiles(join(SRC, 'ui'))) {
+            const content = readFileSync(full, 'utf8');
+            if (/@\/theme\//.test(content) || /from '(\.\.\/)+theme\//.test(content)) {
+                offenders.push(toRepoRel(full));
+            }
+        }
+        expect(offenders).toEqual([]);
+    });
 });
 
 describe('T-U0 Step 13: ui/vfs-file-manager 纯组件层', () => {
@@ -201,6 +281,29 @@ describe('T-U0: features/ 新增文件不引 src/components/ 界面层', () => {
             }
         }
         expect(offenders).toEqual([]);
+    });
+});
+
+// T-M1（mobile-03 Step 6）：lib/ 是基础设施层，依赖方向只有
+// screens/hooks → service → lib，lib/ 反向引 features/ 即断。
+describe('T-M1: lib/ 基础设施层禁引功能层', () => {
+    it('lib/ 下文件不 import features/', () => {
+        const offenders: string[] = [];
+        for (const full of collectFiles(join(SRC, 'lib'))) {
+            const content = readFileSync(full, 'utf8');
+            if (/@\/features\//.test(content) || /from '(\.\.\/)+features\//.test(content)) {
+                offenders.push(toRepoRel(full));
+            }
+        }
+        expect(offenders).toEqual([]);
+    });
+
+    // 守卫有牙：lib/ 里一旦出现 @/features/ 引用（含注释字符串）就点名。
+    it('守卫有牙（扫描范围覆盖 lib/）', () => {
+        const scanned = collectFiles(join(SRC, 'lib')).map(toRepoRel);
+        expect(scanned.length).toBeGreaterThan(0);
+        expect(scanned.some(p => p.startsWith('src/lib/io/'))).toBe(true);
+        expect(scanned.some(p => p.startsWith('src/lib/vfs-file-manager/'))).toBe(true);
     });
 });
 

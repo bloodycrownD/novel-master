@@ -18,6 +18,22 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({navigate: mockNavigate}),
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            surface: '#fff',
+            surfaceElevated: '#fff',
+            bgSecondary: '#f4f4f5',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            borderLight: '#ddd',
+            primary: '#06c',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

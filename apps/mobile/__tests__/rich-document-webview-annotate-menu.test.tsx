@@ -41,6 +41,19 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => {},
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            text: '#111',
+            textSecondary: '#666',
+            primary: '#007aff',
+            surface: '#f2f2f7',
+            borderLight: '#eee',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

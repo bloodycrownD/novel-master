@@ -6,7 +6,7 @@
 import {type AppError, Result} from '@novel-master/core/errors';
 import type {VfsScope, VfsService} from '@novel-master/core/vfs';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
-import {VfsZipService} from '@/lib/repository/vfs-io.repository';
+import {VfsIoRepository} from '@/lib/repository/vfs-io.repository';
 import {UserVfsTurnManager} from '@/lib/manager/user-vfs-turn.manager';
 
 export namespace FilesService {
@@ -15,13 +15,18 @@ export namespace FilesService {
         return UserVfsTurnManager.sessionSaveFile(p);
     }
 
-    /** 选 zip + 拷入缓存 + 读字节（技能包导入预检用）；用户取消返回 null。 */
-    export function pickBytes(): Promise<Result<Uint8Array | null, AppError>> {
-        return VfsZipService.pickBytes();
+    /** 选 zip + 拷入缓存 + 读字节 + 归档检查（技能包导入预检用）；用户取消返回 null。 */
+    // nm-style: keep-public — features/files 的功能出口：NewSkillModal（components/skills）按依赖方向只经 service 互引，不直引 lib/repository
+    export async function pickBytes(): Promise<Result<Uint8Array | null, AppError>> {
+        const picked = await VfsIoRepository.pickImportBytes('zip');
+        if (!picked.ok) {
+            return Result.err(picked.error);
+        }
+        return Result.ok(picked.value == null ? null : picked.value.bytes);
     }
 
     /** 导出 VFS 子树为 ZIP（经系统「另存为」；用户取消返回 'cancelled'）。 */
     export function exportZip(runtime: MobileNovelMasterRuntime, scope: VfsScope, options: {directoryPath?: string; fileName?: string} = {}): Promise<Result<'saved' | 'cancelled', AppError>> {
-        return VfsZipService.exportZip(runtime, scope, options);
+        return VfsIoRepository.exportBytes({io: runtime.vfsIo, runtime, scope, format: 'zip', path: options.directoryPath ?? '/', ...(options.fileName != null ? {fileName: options.fileName} : {})});
     }
 }

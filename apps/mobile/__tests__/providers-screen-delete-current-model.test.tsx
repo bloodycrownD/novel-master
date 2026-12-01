@@ -18,6 +18,22 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            surface: '#f8f8f8',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            borderLight: '#e0e0e0',
+            primary: '#007aff',
+            danger: '#f00',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -56,7 +72,7 @@ jest.mock('@/components/provider/ApiKeyStatusTag', () => ({
 jest.mock('@/components/ui/Buttons', () => ({
     PrimaryButton: () => null,
 }));
-jest.mock('@/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));
 
@@ -82,7 +98,7 @@ jest.mock('@/components/ui/ConfigListCard', () => {
 });
 
 // 底部菜单展开时渲染一个「删除」按钮，驱动 onSelect('delete')。
-jest.mock('@/components/sheet/BottomSheetMenu', () => {
+jest.mock('@/ui/sheet/BottomSheetMenu', () => {
     const mockReact = require('react');
     const {Pressable, Text} = require('react-native');
     return {

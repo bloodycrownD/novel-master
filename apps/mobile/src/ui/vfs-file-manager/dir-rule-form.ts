@@ -4,12 +4,11 @@
  */
 import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type WorkplaceDirRule} from '@novel-master/core/workplace';
 
-/**
- * Mobile directory-rule fill policy: legacy `full` maps to `hidden` in UI.
- */
-export namespace FillPolicyMobile {
-    /** Maps deprecated `full` to `hidden`; coalesces unknown values to `hidden`. */
-    export function normalize(fillPolicy: FillPolicy | undefined): FillPolicy {
+/** 目录规则持久化行 ↔ 表单初值的映射；fill-policy-mobile.test.ts 直接 import 断言归一化口径（测试锁名）。 */
+export namespace DirRuleForm {
+    /** Mobile fill policy 归一化：legacy `full` 映射 `hidden`；未知值兜底 `hidden`。 */
+    // nm-style: keep-public — fill-policy-mobile.test.ts 直接 import 断言（fillPolicy 归一化口径），测试锁名
+    export function normalizeFillPolicy(fillPolicy: FillPolicy | undefined): FillPolicy {
         if (fillPolicy === 'full') {
             return 'hidden';
         }
@@ -18,10 +17,7 @@ export namespace FillPolicyMobile {
         }
         return 'hidden';
     }
-}
 
-/** 目录规则持久化行 ↔ 表单初值的映射；fill-policy-mobile.test.ts 直接 import 断言归一化口径（测试锁名）。 */
-export namespace DirRuleForm {
     /** Map persisted directory rule to sheet form input. */
     // nm-style: keep-public — fill-policy-mobile.test.ts 直接 import 断言（fillPolicy 归一化口径），测试锁名
     export function toForm(rule: WorkplaceDirRule): SetDirRuleInput {
@@ -31,7 +27,7 @@ export namespace DirRuleForm {
             sortOrder: rule.sortOrder,
             headCount: rule.headCount,
             tailCount: rule.tailCount,
-            fillPolicy: FillPolicyMobile.normalize(rule.fillPolicy),
+            fillPolicy: normalizeFillPolicy(rule.fillPolicy),
             ruleEnabled: rule.ruleEnabled,
         };
     }

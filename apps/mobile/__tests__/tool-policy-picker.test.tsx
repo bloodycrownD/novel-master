@@ -18,6 +18,20 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 // ToolPolicyPicker 的 sheet 骨架（ModalShell）内部用 useTheme 取面板背景色。
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            text: '#111',
+            textSecondary: '#666',
+            surface: '#fff',
+            bgSecondary: '#f4f4f5',
+            border: '#ddd',
+            borderLight: '#eee',
+            primary: '#007aff',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

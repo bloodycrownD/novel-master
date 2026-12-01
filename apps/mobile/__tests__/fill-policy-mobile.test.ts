@@ -1,19 +1,21 @@
-import {DirRuleForm, FillPolicyMobile} from '@/ui/vfs-file-manager/dir-rule-form'
+import {type WorkplaceDirRule} from '@novel-master/core/workplace';
+import {DirRuleForm} from '@/ui/vfs-file-manager/dir-rule-form'
 
-describe('normalizeFillPolicyForMobile', () => {
+describe('DirRuleForm.normalizeFillPolicy', () => {
     it('maps full to hidden', () => {
-        expect(FillPolicyMobile.normalize('full')).toBe('hidden');
+        expect(DirRuleForm.normalizeFillPolicy('full')).toBe('hidden');
     });
 
     it('passes through filename, header, hidden', () => {
-        expect(FillPolicyMobile.normalize('filename')).toBe('filename');
-        expect(FillPolicyMobile.normalize('header')).toBe('header');
-        expect(FillPolicyMobile.normalize('hidden')).toBe('hidden');
+        expect(DirRuleForm.normalizeFillPolicy('filename')).toBe('filename');
+        expect(DirRuleForm.normalizeFillPolicy('header')).toBe('header');
+        expect(DirRuleForm.normalizeFillPolicy('hidden')).toBe('hidden');
     });
 });
 
 describe('DirRuleForm.toForm', () => {
     it('maps historical full fill to hidden in form', () => {
+        // 历史遗留值 `full` 不在现行 FillPolicy 联合里：模拟旧持久化行的边界断言。
         const form = DirRuleForm.toForm({
             logicalPath: '/docs',
             sortField: 'name',
@@ -22,7 +24,7 @@ describe('DirRuleForm.toForm', () => {
             tailCount: 0,
             fillPolicy: 'full',
             ruleEnabled: true,
-        });
+        } as WorkplaceDirRule);
         expect(form.fillPolicy).toBe('hidden');
     });
 });

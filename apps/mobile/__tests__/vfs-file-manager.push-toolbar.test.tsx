@@ -13,6 +13,23 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#000',
+            surface: '#111',
+            surfaceElevated: '#111',
+            border: '#222',
+            borderLight: '#222',
+            text: '#fff',
+            textSecondary: '#ccc',
+            textTertiary: '#777',
+            primary: '#08f',
+            danger: '#f00',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -30,7 +47,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
@@ -50,11 +67,11 @@ jest.mock('@/ui/vfs-file-manager/TemplateSyncButton', () => {
     };
 });
 
-jest.mock('@/components/sheet/BottomSheetMenu', () => ({
+jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 
-jest.mock('@/components/sheet/DirectoryRuleSheet', () => ({
+jest.mock('@/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
@@ -72,7 +89,7 @@ jest.mock('@/hooks/useRuntime', () => ({
 }));
 
 import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
-import {useVfsFileManager} from '@/lib/hooks/useVfsFileManager';
+import {useVfsFileManager} from '@/lib/vfs-file-manager/useVfsFileManager';
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

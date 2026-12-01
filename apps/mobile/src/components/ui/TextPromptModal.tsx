@@ -8,7 +8,7 @@ import React, {useEffect, useState} from 'react';
 import {coreT} from '../../i18n/core';
 import {Pressable, StyleSheet, Text, TextInput, View, type TextInputProps} from 'react-native';
 import {useTheme} from '../../theme/ThemeProvider';
-import {ModalShell} from './ModalShell';
+import {ModalShell} from '../../ui/dialog/ModalShell';
 
 type PromptField = {
     label?: string;

@@ -179,6 +179,7 @@ export const MobileRuntimeFactory = {
             globalMetaVfs: () => VfsServiceFactory.createScoped(conn, {kind: 'global-meta'}),
             projectMetaVfs: projectId => VfsServiceFactory.createScoped(conn, {kind: 'project-meta', projectId}),
             physicalVfs: () => VfsServiceFactory.createPhysical(conn),
+            vfsIo: VfsServiceFactory.createIo(conn),
             workplace: (scope: VfsScope) => WorkplaceServiceFactory.create(conn, scope),
             skills: () => SkillsServiceFactory.create(conn),
             secretStore,

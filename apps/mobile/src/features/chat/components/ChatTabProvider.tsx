@@ -43,7 +43,7 @@ import type {WorkplaceService} from '@novel-master/core/workplace';
  * `import type` 会被擦除，不会把宿主组件拖进 Provider 的运行时依赖。
  */
 import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
-import type {VfsFileManagerHandle} from '@/lib/hooks/useVfsFileManager';
+import type {VfsFileManagerHandle} from '@/lib/vfs-file-manager/useVfsFileManager';
 import type {ChatTranscriptScrollSnapshot} from '@/components/chat/ChatTranscriptBridge';
 import type {TranscriptStreamingMessage} from '@/components/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/components/chat/transcript-stream-projection';
@@ -54,7 +54,7 @@ import {ComposerSendState} from '@/components/chat/composer-send-state';
 import {useToast} from '@/lib/toast/toast-context';
 import {useRuntime} from '@/hooks/useRuntime';
 import {useMobileScope} from '@/lib/hooks/useMobileScope';
-import {useDismissOverlaysOnBlur} from '@/hooks/useDismissOverlaysOnBlur';
+import {useDismissOverlaysOnBlur} from '@/lib/hooks/useDismissOverlaysOnBlur';
 import {useNovelMaster} from '@/runtime/novel-master-context';
 import {agentActivity} from '@/runtime/agent-activity';
 import type {RootStackParamList} from '@/navigation/types';

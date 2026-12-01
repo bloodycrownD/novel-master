@@ -7,8 +7,8 @@
  * 调用方直接从 `@novel-master/core/common` 取。
  */
 import {Result, AppError} from '@novel-master/core/errors';
-import {DocumentIo, type PickLocalFileOptions} from './document-io';
-import {RnFileIo} from './rn-file-io';
+import {DocumentIo, type PickLocalFileOptions} from '@/lib/io/document-io';
+import {RnFileIo} from '@/lib/io/rn-file-io';
 import {YamlDocumentPick} from './yaml-document-pick';
 
 export namespace YamlShared {

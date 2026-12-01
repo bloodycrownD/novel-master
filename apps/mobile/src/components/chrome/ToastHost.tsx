@@ -6,7 +6,7 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {APP_HEADER_CONTENT_HEIGHT} from '@/shell/navigation/AppHeader';
 import {useTheme} from '@/theme/ThemeProvider';
-import {AppToast} from '@/services/app-toast';
+import {AppToast} from '@/lib/toast/app-toast';
 import {ToastContext, type ToastOptions} from '@/lib/toast/toast-context';
 
 export {useToast} from '@/lib/toast/toast-context';

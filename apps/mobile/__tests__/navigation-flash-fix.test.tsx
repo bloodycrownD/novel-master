@@ -21,6 +21,13 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({key: 'test-route-key'}),
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {background: '#000'},
+        mode: 'dark',
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {background: '#000'},

@@ -20,7 +20,7 @@ import {
 import type {Result} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
 import {FormatError} from '@/lib/errors/format-error';
-import {useTheme} from '../../theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {ModalShell} from './ModalShell';
 
 export type PickerListLoadResult<T> = {
@@ -126,7 +126,7 @@ export function PickerListModal<T>({
             <View style={styles.center}>
                 <Text style={[styles.error, {color: tokens.danger}]}>{error}</Text>
                 <Pressable onPress={() => reload().catch(() => undefined)}>
-                    <Text style={{color: tokens.primary, fontWeight: '600'}}>{coreT({key: "ui.common.retry"})}</Text>
+                    <Text style={[styles.retryText, {color: tokens.primary}]}>{coreT({key: "ui.common.retry"})}</Text>
                 </Pressable>
             </View>
         );
@@ -209,6 +209,7 @@ const styles = StyleSheet.create({
     loader: {marginVertical: 24},
     center: {alignItems: 'center', gap: 12, padding: 24},
     error: {textAlign: 'center', lineHeight: 20},
+    retryText: {fontWeight: '600'},
     empty: {textAlign: 'center', padding: 24},
     list: {flexShrink: 1},
     row: {

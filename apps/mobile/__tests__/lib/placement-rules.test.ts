@@ -11,28 +11,21 @@ const REFACTORED_DIRS = ['features', 'ui', 'shell', 'lib'];
 // 相对路径只认连退三级以上：features/<f>/<层>/ 下退一级或两级是功能自己的 components/。
 const OLD_UI_IMPORT = /from\s+['"](?:@\/(?:components|screens)\/|(?:\.\.\/){3,}(?:components|screens)\/)/;
 // Step 0（phase-mobile-move）/ Step 13（phase-mobile-file-browser）迁入或新建的
-// 文件：对老 components/ 的既有 import 是登记过的过渡债务——BottomSheetMenu /
-// DirectoryRuleSheet / ModalShell / FileReferencePicker / TabIcons / ToastHost
-// 重构到哪个组件，就把那个组件换掉或提升 ui/，之后从这份豁免清单里删掉。
+// 文件：对老 components/ 的既有 import 是登记过的过渡债务——FileReferencePicker /
+// TabIcons / ToastHost 重构到哪个组件，就把那个组件换掉或提升 ui/，之后从这份
+// 豁免清单里删掉（BottomSheetMenu / DirectoryRuleSheet / ModalShell 已于
+// mobile-03 Step 6 迁入 ui/，对老 components/ 的豁免随之删除）。
 const STEP0_MIGRATED = new Set([
     'features/chat/screens/ChatTabScreen.tsx',
     'features/chat/components/ChatConversationPanel.tsx',
-    'features/chat/components/ChatTabNavigationProvider.tsx',
     'features/chat/components/ChatTabProvider.tsx',
-    'features/chat/components/ProjectDrawer.tsx',
-    'features/chat/components/ProjectRow.tsx',
-    'features/chat/components/ProjectRowMenu.tsx',
-    'features/chat/components/ProjectIcon.tsx',
-    'features/chat/hooks/useChatTabController.ts',
     'features/chat/hooks/useChatTabMessageActions.ts',
-    'features/chat/hooks/useChatTabMessages.ts',
     'features/chat/hooks/useChatTabScope.ts',
     'features/chat/hooks/useChatTabScrollCache.ts',
-    'features/chat/hooks/use-project-drawer.ts',
     'ui/vfs-file-manager/VfsFileManager.tsx',
     'ui/vfs-file-manager/VfsMoveDirPicker.tsx',
     'ui/vfs-file-manager/VfsPromptModal.tsx',
-    'lib/hooks/useVfsFileManager.ts',
+    'lib/vfs-file-manager/useVfsFileManager.ts',
     'shell/navigation/AppHeader.tsx',
 ]);
 

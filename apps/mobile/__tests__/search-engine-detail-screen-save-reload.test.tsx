@@ -27,6 +27,23 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SearchConfigPublic} from '@novel-master/core';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            surface: '#f8f8f8',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            borderLight: '#ddd',
+            primary: '#007aff',
+            danger: '#f00',
+            success: '#0a0',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -81,7 +98,7 @@ jest.mock('@/components/provider/ApiKeyStatusTag', () => {
 });
 
 // 弹窗骨架：visible 时才渲染 children（详情页删除确认默认关闭，无需真实 Modal）。
-jest.mock('@/components/ui/ModalShell', () => {
+jest.mock('@/ui/dialog/ModalShell', () => {
     const mockReact = require('react');
     const {Text} = require('react-native');
     return {

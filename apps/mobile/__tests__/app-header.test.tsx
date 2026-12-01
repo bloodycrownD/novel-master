@@ -52,6 +52,19 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            headerBackground: '#fff',
+            border: '#eee',
+            text: '#111',
+            primary: '#007',
+        },
+        mode: 'light',
+        toggleMode: jest.fn(),
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

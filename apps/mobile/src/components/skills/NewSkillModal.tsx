@@ -12,9 +12,9 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import type {ChatProject} from '@novel-master/core/chat';
 import {NewSkillDoc, SkillName, SkillZip, type SkillDomain, type SkillZipPreview} from '@novel-master/core/skills';
-import {VfsServiceFactory, type VfsScope} from '@novel-master/core/vfs';
-import {ModalShell} from '@/components/ui/ModalShell';
-import {BottomSheetMenu} from '@/components/sheet/BottomSheetMenu';
+import {type VfsScope} from '@novel-master/core/vfs';
+import {ModalShell} from '@/ui/dialog/ModalShell';
+import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {SkillFrontMatterValues} from './skill-ui';
 import {FilesService} from '@/features/files/service/files.service';
 import {useRuntime} from '@/hooks/useRuntime';
@@ -172,11 +172,11 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
                 // 表单值与 zip 元数据不一致时重写 SKILL.md front matter（保留正文）。
                 // 技能已重定位到独立 meta 域，导入 scope 取 meta 域。
                 const scope: VfsScope = domain === 'global' ? {kind: 'global-meta'} : {kind: 'project-meta', projectId: projectId!};
-                const zipSvc = VfsServiceFactory.createZipIo(runtime.conn);
-                await zipSvc.import(scope, imported.bytes, {
-                    confirmed: true,
-                    directoryPath: `/meta/skills/${name}`,
-                });
+                const zipImport = await runtime.vfsIo.import(scope, {format: 'zip', targetDir: `/meta/skills/${name}`, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
+                if (!zipImport.ok) {
+                    setError(zipImport.error.message);
+                    return;
+                }
                 if (imported.preview.name !== name || imported.preview.description !== description) {
                     const skillDoc = SkillFrontMatterValues.rewrite(imported.preview.skillMd!, {name, description});
                     await runtime.skills().writeSkillFile({ domain, name, path: 'SKILL.md', content: skillDoc, projectId: domain === 'project' ? projectId : undefined });

@@ -41,6 +41,7 @@ import type {MessageCheckpointService} from '@novel-master/core/message-checkpoi
 import type {SessionFsService} from '@novel-master/core/session-fs';
 import type {
     PhysicalVfsService,
+    VfsIoService,
     VfsScope,
     VfsService,
 } from '@novel-master/core/vfs';
@@ -81,6 +82,8 @@ export interface MobileNovelMasterRuntime {
     projectMetaVfs(projectId: string): VfsService;
     /** 只读物理树（全局文件浏览器）：跨域拼接只读视图，无任何写方法。 */
     physicalVfs(): PhysicalVfsService;
+    /** VFS 导入导出统一服务（zip / 角色卡 / 单文件按 format 分支 + 批量协议）。 */
+    readonly vfsIo: VfsIoService;
     workplace(scope: VfsScope): WorkplaceService;
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;

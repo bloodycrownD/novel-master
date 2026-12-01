@@ -21,6 +21,23 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Switch} from 'react-native';
 import type {SearchConfigPublic} from '@novel-master/core';
 
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            surface: '#f8f8f8',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            borderLight: '#ddd',
+            primary: '#007aff',
+            danger: '#f00',
+            success: '#0a0',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {
@@ -81,7 +98,7 @@ jest.mock('@/components/ui/ConfigListCard', () => {
 });
 
 // 行菜单：visible 时输出各项 label 与禁用态标记，onSelect 挂 props。
-jest.mock('@/components/sheet/BottomSheetMenu', () => {
+jest.mock('@/ui/sheet/BottomSheetMenu', () => {
     const mockReact = require('react');
     const {Text} = require('react-native');
     return {
@@ -96,7 +113,7 @@ jest.mock('@/components/sheet/BottomSheetMenu', () => {
     };
 });
 
-jest.mock('@/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));
 
@@ -114,7 +131,7 @@ jest.mock('@/navigation/HeaderContext', () => ({
 }));
 
 // 帮助 / 删除确认弹窗骨架：visible 时输出标记节点，供断言开关状态。
-jest.mock('@/components/ui/ModalShell', () => {
+jest.mock('@/ui/dialog/ModalShell', () => {
     const mockReact = require('react');
     const {Text} = require('react-native');
     return {

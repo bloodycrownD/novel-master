@@ -14,7 +14,7 @@ import {SkillUi} from '@/components/skills/skill-ui';
 import {
     PickerListModal,
     type PickerListLoadResult,
-} from '@/components/ui/PickerListModal';
+} from '@/ui/dialog/PickerListModal';
 import {useRuntime} from '@/hooks/useRuntime';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';

@@ -1,29 +1,30 @@
 /**
- * VFS 文件浏览器纯组件：顶栏 + 列表 + 菜单装配 + 徽标。只收控制器 hook
- * （lib/hooks/useVfsFileManager）给出的状态与动作，不持有业务状态、不碰
- * service / runtime。
+ * VFS 文件浏览器纯组件：顶栏 + 卡片列表（VfsRow）+ 菜单装配。只收控制器 hook
+ * （lib/vfs-file-manager/useVfsFileManager）给出的状态与动作，不持有业务状态、不碰
+ * service / runtime。actionsInHost 为 true 时（项目工作区标签）新建 / 更多按钮与
+ * 批量条由宿主标签行承接，导航条只剩返回与路径。
  */
 import React from 'react';
-import {FlatList, Pressable, Text, View} from 'react-native';
-import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from '@/components/icons/TabIcons';
-import {BottomSheetMenu, type SheetMenuItem} from '@/components/sheet/BottomSheetMenu';
-import {DirectoryRuleSheet} from '@/components/sheet/DirectoryRuleSheet';
+import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
 import {BatchBar} from '@/ui/batch/BatchBar';
-import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
-import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/theme/ThemeProvider';
-import {type VfsFileManagerController} from '@/lib/hooks/useVfsFileManager';
+import {useTheme} from '@/ui/theme/ThemeContext';
+import {type VfsFileManagerController} from '@/lib/vfs-file-manager/useVfsFileManager';
+import {type MenuItem} from '@/lib/vfs-file-manager/types';
+import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from './VfsIcons';
+import {VfsRow} from './VfsRow';
+import {VfsTransferBanner} from './VfsTransferBanner';
 import {TemplateSyncButton} from './TemplateSyncButton';
 import {VfsPromptModal} from './VfsPromptModal';
 import {VfsMoveDirPicker} from './VfsMoveDirPicker';
-import {vfsFileManagerStyles} from './styles';
 
 /** 导入/导出菜单同源常量：一份 items 两处引用（行菜单 / more 菜单），分派侧各自接线。 */
 const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import'};
 const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export'};
 
-/** 导入形式选择 sheet 的标题与三项（spec D5 mobile 形态）。 */
+/** 导入形式子菜单的标题与三项（spec D5 mobile 形态；行菜单 / more 菜单的导入项共用）。 */
 const IMPORT_FORM_SHEET_TITLE = coreT({key: "ui.common.import"});
 const IMPORT_FORM_SHEET_ITEMS: SheetMenuItem[] = [
     {label: coreT({key: "ui.vfs.import_kind_file"}), action: 'file'},
@@ -31,102 +32,96 @@ const IMPORT_FORM_SHEET_ITEMS: SheetMenuItem[] = [
     {label: coreT({key: "ui.vfs.import_kind_card"}), action: 'character-card'},
 ];
 
-/** 行徽标 tone → Badge tone（纳入/跟随/中性三态，soft 容器色对）。 */
-const BADGE_TONES: Record<'in' | 'follow' | 'muted', BadgeTone> = {in: 'primary', follow: 'warning', muted: 'neutral'};
+/** MenuModel 的 items 转成 sheet 的 items：key 即 action，subMenu 收一层（叶子不再嵌套）。 */
+function toSheetItems(items: readonly MenuItem[]): SheetMenuItem[] {
+    return items.map(item => ({
+        label: item.label,
+        action: item.key,
+        ...(item.disabled != null ? {disabled: item.disabled} : {}),
+        ...(item.subMenu != null
+            ? {
+                subMenu: {
+                    title: item.label,
+                    visible: item.subMenu.visible,
+                    items: toSheetItems(item.subMenu.items),
+                    open: item.subMenu.open,
+                    onSelect: item.subMenu.onSelect,
+                    onClose: item.subMenu.close,
+                },
+            }
+            : {}),
+    }));
+}
 
 type Props = {
     readonly fm: VfsFileManagerController;
+    /** 动作按钮由宿主标签行承接：不渲染新建 / 更多按钮与批量条（项目工作区标签）。 */
+    readonly actionsInHost?: boolean;
 };
 
-export function VfsFileManager({fm}: Props) {
+export function VfsFileManager({fm, actionsInHost = false}: Props) {
     const {tokens} = useTheme();
-    const styles = vfsFileManagerStyles;
 
     // 无 workplace（非工作区域，如技能目录）时隐藏纳入/目录规则/角色卡/ZIP 导入导出菜单
     // （技能包的导入导出在技能管理页提供）；readOnly 模式下整体置空（无任何入口可打开）。
     // dir 分支的「导入」「导出」与 more 菜单同源常量；file 分支新增「导出」（同样包在
     // workplace 门控内——技能详情页不传 workplace，不能在那里泄漏导出入口）。
+    // 传输进行中（fm.transfer 非空）导入 / 导出 / 状态变更置灰（spec F.1），改名删除不受影响。
+    const transferBusy = fm.transfer != null;
+    // 行菜单「导入」项的子菜单：显隐按目标路径精确匹配，不串到别的菜单上。
+    const rowImportTarget = fm.menuPath ?? '';
+    const rowImportItem: SheetMenuItem = {
+        ...IMPORT_MENU_ITEM,
+        disabled: transferBusy,
+        subMenu: {
+            title: IMPORT_FORM_SHEET_TITLE,
+            visible: fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget,
+            items: fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS,
+            open: () => fm.actions.onImportSheetOpen(rowImportTarget),
+            onSelect: fm.actions.onImportFormSelect,
+            onClose: fm.actions.onImportSheetClose,
+        },
+    };
     let entityMenuItems: SheetMenuItem[];
     if (fm.readOnly || !fm.menuRow) {
         entityMenuItems = [];
     } else if (fm.menuRow.kind === 'dir') {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [EXPORT_MENU_ITEM, IMPORT_MENU_ITEM, {label: coreT({key: "ui.vfs.menu_status_change"}), action: 'toggle-include'}] : []),
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, rowImportItem, {label: coreT({key: "ui.vfs.menu_status_change"}), action: 'toggle-include', disabled: transferBusy}] : []),
             {label: coreT({key: "ui.common.rename"}), action: 'rename'},
             {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
         ];
     } else {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [EXPORT_MENU_ITEM, {label: coreT({key: "ui.vfs.menu_status_change"}), action: 'toggle-include'}] : []),
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: coreT({key: "ui.vfs.menu_status_change"}), action: 'toggle-include', disabled: transferBusy}] : []),
             {label: coreT({key: "ui.common.rename"}), action: 'rename'},
             {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
         ];
     }
 
-    let moreMenuItems: SheetMenuItem[];
-    if (fm.readOnly) {
-        moreMenuItems = [];
-    } else {
-        moreMenuItems = [
-            {label: coreT({key: "ui.vfs.menu_create_directory"}), action: 'create-directory'},
-            {label: coreT({key: "ui.vfs.create_file"}), action: 'create-file'},
-            ...(fm.hasWorkplace ? [IMPORT_MENU_ITEM, EXPORT_MENU_ITEM, {label: coreT({key: "ui.vfs.menu_directory_rule"}), action: 'directory-rule'}] : []),
-        ];
-    }
-
-    /** 导入形式 sheet 的 items：readOnly 下必须为空（只读屏不留任何写入口）。 */
-    const importFormSheetItems: SheetMenuItem[] = fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS;
-
     const renderItem = ({item}: {item: (typeof fm.rows)[number]}) => {
-        const selected = fm.batch.isSelected(item.path);
+        let onPress: () => void;
+        if (fm.batch.active) {
+            onPress = () => fm.actions.onRowToggle(item.path);
+        } else if (item.kind === 'dir') {
+            onPress = () => fm.actions.onOpenDir(item.path);
+        } else {
+            onPress = () => fm.actions.onOpenFile(item.path);
+        }
         return (
-            <View testID={`vfs-row-${item.name}`} style={[styles.row, {borderBottomColor: tokens.border}]}>
-                {fm.batch.active ? (
-                    <View style={styles.batchCheckCol}>
-                        <BatchCheckbox checked={selected} onToggle={() => fm.actions.onRowToggle(item.path)} accessibilityLabel={item.name} />
-                    </View>
-                ) : null}
-                <Pressable
-                    testID={`vfs-row-item-${item.name}`}
-                    style={styles.item}
-                    onPress={() => {
-                        if (fm.batch.active) {
-                            fm.actions.onRowToggle(item.path);
-                            return;
-                        }
-                        if (item.kind === 'dir') {
-                            fm.actions.onOpenDir(item.path);
-                        } else {
-                            fm.actions.onOpenFile(item.path);
-                        }
-                    }}
-                    onLongPress={
-                        fm.readOnly
-                            ? undefined
-                            : () => {
-                                    fm.actions.onRowLongPress(item.path);
-                                }
-                    }
-                >
-                    <Text style={styles.kind}>{item.kind === 'dir' ? '📁' : '📄'}</Text>
-                    <View style={styles.textBlock}>
-                        <Text style={{color: tokens.text}} numberOfLines={1}>
-                            {item.name}
-                        </Text>
-                        <Text style={[styles.subtitle, {color: tokens.textSecondary}]} numberOfLines={1}>
-                            {item.subtitle}
-                        </Text>
-                    </View>
-                    {item.badge ? <Badge tone={BADGE_TONES[item.badge.tone]} variant="soft">{item.badge.label}</Badge> : null}
-                </Pressable>
-                {fm.batch.active || fm.readOnly ? null : (
-                    <Pressable testID={`vfs-row-menu-${item.name}`} accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} onPress={() => fm.actions.onRowMenuOpen(item.path)} style={styles.menuBtn} hitSlop={8}>
-                        <Text style={[styles.menuGlyph, {color: tokens.textSecondary}]}>⋮</Text>
-                    </Pressable>
-                )}
-            </View>
+            <VfsRow
+                row={item}
+                batchActive={fm.batch.active}
+                selected={fm.batch.isSelected(item.path)}
+                onPress={onPress}
+                onLongPress={fm.readOnly ? undefined : () => fm.actions.onRowLongPress(item.path)}
+                onMenu={fm.readOnly ? undefined : () => fm.actions.onRowMenuOpen(item.path)}
+            />
         );
     };
+
+    const newMenu = fm.toolbar.newMenu;
+    const moreMenu = fm.toolbar.moreMenu;
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
@@ -142,33 +137,26 @@ export function VfsFileManager({fm}: Props) {
                 <View style={styles.toolbarActions}>
                     {fm.pull ? <TemplateSyncButton icon={<SyncPullIcon color={tokens.primary} />} label={coreT({key: "ui.vfs.sync_menu_title"})} busy={fm.pull.busy} onPress={fm.pull.onPress} /> : null}
                     {fm.push ? <TemplateSyncButton icon={<SyncPushIcon color={tokens.primary} />} label={coreT({key: "ui.vfs.push_project_title"})} busy={fm.push.busy} onPress={fm.push.onPress} /> : null}
-                    {!fm.readOnly ? (
-                        <Pressable testID="vfs-more-action" accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} onPress={fm.actions.onMoreOpen} style={styles.iconBtn}>
+                    {moreMenu != null && !actionsInHost ? (
+                        <Pressable testID="vfs-more-action" accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} onPress={moreMenu.open} style={styles.iconBtn}>
                             <Text style={[styles.moreGlyph, {color: tokens.text}]}>⋯</Text>
                         </Pressable>
                     ) : null}
                 </View>
             </View>
 
-            {fm.batch.active ? (
-                <View>
-                    <BatchBar
-                        selectedCount={fm.batch.selectedCount}
-                        onCancel={fm.batch.exit}
-                        onDelete={fm.actions.onBatchDelete}
-                    />
-                    <View style={styles.batchActionsRow}>
-                        <Pressable role="button" onPress={fm.actions.onBatchMoveOpen} disabled={fm.batch.selectedCount === 0}>
-                            <Text style={[styles.batchActionLabel, {color: fm.batch.selectedCount === 0 ? tokens.textTertiary : tokens.primary}]}>
-                                {coreT({key: "ui.common.move"})}
-                            </Text>
-                        </Pressable>
-                        <Text style={[styles.batchHint, {color: tokens.textSecondary}]} numberOfLines={1}>
-                            {coreT({key: "ui.vfs.batch_hint"})}
-                        </Text>
-                    </View>
-                </View>
+            {fm.batch.active && !actionsInHost ? (
+                <BatchBar
+                    selectedCount={fm.batch.selectedCount}
+                    onCancel={fm.batch.exit}
+                    onMove={fm.actions.onBatchMoveOpen}
+                    onDelete={fm.actions.onBatchDelete}
+                    onSelectAll={fm.batch.selectAll}
+                    allSelected={fm.batch.allSelected}
+                />
             ) : null}
+
+            {fm.transfer != null ? <VfsTransferBanner task={fm.transfer} /> : null}
 
             {fm.loading ? (
                 <Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.loading"})}</Text>
@@ -176,20 +164,15 @@ export function VfsFileManager({fm}: Props) {
                 <FlatList
                     data={fm.rows}
                     keyExtractor={item => item.path}
+                    contentContainerStyle={styles.listContent}
                     ListEmptyComponent={<Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.vfs.empty_dir"})}</Text>}
                     renderItem={renderItem}
                 />
             )}
 
             <BottomSheetMenu visible={fm.menuPath != null} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
-            <BottomSheetMenu visible={fm.moreOpen} items={moreMenuItems} onSelect={fm.actions.onMoreMenuSelect} onClose={fm.actions.onMoreClose} />
-            <BottomSheetMenu
-                visible={!fm.readOnly && fm.importSheetOpen}
-                title={IMPORT_FORM_SHEET_TITLE}
-                items={importFormSheetItems}
-                onSelect={fm.actions.onImportFormSelect}
-                onClose={fm.actions.onImportSheetClose}
-            />
+            {newMenu != null ? <BottomSheetMenu visible={newMenu.visible} items={toSheetItems(newMenu.items)} onSelect={newMenu.onSelect} onClose={newMenu.close} /> : null}
+            {moreMenu != null ? <BottomSheetMenu visible={moreMenu.visible} items={toSheetItems(moreMenu.items)} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
             <DirectoryRuleSheet
                 visible={fm.dirRuleOpen}
                 logicalPath={fm.currentPath}
@@ -211,3 +194,33 @@ export function VfsFileManager({fm}: Props) {
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    root: {flex: 1},
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 8,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    navGroup: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8},
+    iconBtn: {
+        width: 40,
+        height: 40,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 10,
+    },
+    iconBtnDisabled: {opacity: 0.4},
+    path: {flex: 1, fontFamily: 'monospace', fontSize: 13},
+    toolbarActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2,
+    },
+    moreGlyph: {fontSize: 20, lineHeight: 22},
+    // 与会话列表同款卡片的左右留白与上下留白。
+    listContent: {paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16},
+    empty: {textAlign: 'center', marginTop: 32},
+});

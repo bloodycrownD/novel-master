@@ -20,7 +20,7 @@ import {Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle} f
 import Animated from 'react-native-reanimated';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import {AppModal} from './AppModal';
-import {useTheme} from '../../theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {useAndroidModalKeyboardAvoid} from '../../hooks/useAndroidModalKeyboardAvoid';
 import {useAdaptiveKeyboardSheetStyle} from '../../hooks/useAdaptiveKeyboardSheetStyle';
 

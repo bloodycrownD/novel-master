@@ -23,8 +23,8 @@ import {agentActivity} from '../runtime/agent-activity';
 import type {MobileNovelMasterRuntime} from '../runtime/types';
 import {MOBILE_TDBC_URL} from '../vfs/constants';
 import {maintenanceBusy} from './db-maintenance-busy';
-import {DocumentIo, type ExportViaPickerOptions} from './document-io';
-import {RnFileIo} from './rn-file-io';
+import {DocumentIo, type ExportViaPickerOptions} from '@/lib/io/document-io';
+import {RnFileIo} from '@/lib/io/rn-file-io';
 
 const BACKUP_EXT = '.nmbackup';
 /** 分块落盘，避免 100MB+ Uint8Array → 单次 base64 撑爆 Hermes 堆。 */

@@ -59,6 +59,10 @@ const mockTokens = {
     success: '#34c759',
     danger: '#ff3b30',
 };
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({tokens: mockTokens}),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({tokens: mockTokens}),
 }));

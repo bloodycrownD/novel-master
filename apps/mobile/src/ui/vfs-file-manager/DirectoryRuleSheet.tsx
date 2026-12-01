@@ -6,10 +6,10 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type SortField, type SortOrder} from '@novel-master/core/workplace';
-import {ModalShell} from '../ui/ModalShell';
-import {PickerListModal, type PickerListLoadResult} from '../ui/PickerListModal';
-import {FillPolicyMobile} from '../../ui/vfs-file-manager/dir-rule-form';
-import {useTheme} from '../../theme/ThemeProvider';
+import {ModalShell} from '@/ui/dialog/ModalShell';
+import {PickerListModal, type PickerListLoadResult} from '@/ui/dialog/PickerListModal';
+import {DirRuleForm} from './dir-rule-form';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '../../i18n/core';
 
 type Props = {
@@ -65,7 +65,7 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
         setSortOrder(initial?.sortOrder ?? DEFAULT_WORKPLACE_DIR_RULE.sortOrder);
         setHeadCount(String(initial?.headCount ?? DEFAULT_WORKPLACE_DIR_RULE.headCount));
         setTailCount(String(initial?.tailCount ?? DEFAULT_WORKPLACE_DIR_RULE.tailCount));
-        setFillPolicy(FillPolicyMobile.normalize(initial?.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy));
+        setFillPolicy(DirRuleForm.normalizeFillPolicy(initial?.fillPolicy ?? DEFAULT_WORKPLACE_DIR_RULE.fillPolicy));
         setRuleEnabled(rootRuleLocked ? true : initial?.ruleEnabled ?? false);
     }, [visible, initial, logicalPath, rootRuleLocked]);
 
@@ -78,7 +78,7 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
                 sortOrder,
                 headCount: clampCount(headCount),
                 tailCount: clampCount(tailCount),
-                fillPolicy: FillPolicyMobile.normalize(fillPolicy),
+                fillPolicy: DirRuleForm.normalizeFillPolicy(fillPolicy),
                 ruleEnabled: rootRuleLocked ? true : ruleEnabled,
             });
             onClose();
@@ -209,6 +209,9 @@ function OptionRow<T extends string>({
         <View style={styles.optionRow}>
             {options.map(opt => {
                 const active = opt.value === value;
+                // 激活底色由主题色派生（token + 透明度后缀），只能运行时算；未选中的
+                // 'transparent' 是字面量，进 StyleSheet（no-inline-styles）。
+                const chipBackground = active ? `${tokens.primary}22` : styles.chipIdle.backgroundColor;
                 return (
                     <Pressable
                         key={opt.value}
@@ -217,7 +220,7 @@ function OptionRow<T extends string>({
                             styles.chip,
                             {
                                 borderColor: active ? tokens.primary : tokens.border,
-                                backgroundColor: active ? `${tokens.primary}22` : 'transparent',
+                                backgroundColor: chipBackground,
                             },
                         ]}
                     >
@@ -255,6 +258,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 12,
         paddingVertical: 6,
     },
+    chipIdle: {backgroundColor: 'transparent'},
     pickerRow: {
         flexDirection: 'row',
         alignItems: 'center',

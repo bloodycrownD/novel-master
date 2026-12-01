@@ -5,7 +5,7 @@ import {AppImagePaths} from '@/lib/app-images/app-image-paths';
 import {ProjectEmojiCatalog} from '@/lib/icons/project-emoji';
 // rn-file-io 是非界面层的文件 IO 基础设施：spec 只禁「重构过的功能引用老目录的界面层」，
 // lib/ 尚无对应物之前允许暂用老位置（nm-rn-style §6；placement-rules.test 同口径）。
-import {RnFileIo} from '@/services/rn-file-io';
+import {RnFileIo} from '@/lib/io/rn-file-io';
 
 /** 项目图标 = 二选一：精选 emoji 或图片引用；两者都没有时界面回退自动 emoji。 */
 export type ProjectIconChoice =

@@ -2,59 +2,19 @@ import {VfsDirectChildrenOrder} from '@/lib/vfs/vfs-direct-children-order'
 import type {CompiledSmartSortRule} from '@novel-master/core/smart-sort-rule';
 import {
     type WorkplaceDirRule,
-    type WorkplaceListRow,
 } from '@novel-master/core/workplace';
 import {DEFAULT_WORKPLACE_DIR_RULE} from '@novel-master/core/workplace';
 
-describe('orderedDirectChildPaths', () => {
+describe('sortOrphanEntries', () => {
     const parent = '/p';
-    const rows: WorkplaceListRow[] = [
-        {
-            kind: 'dir',
-            path: '/p',
-            ruleState: 'rule_on',
-        },
-        {
-            kind: 'dir',
-            path: '/p/a',
-            ruleState: 'rule_off',
-        },
-        {
-            kind: 'file',
-            path: '/p/a/f',
-            inclusionMode: 'auto',
-            displayState: 'full',
-        },
-        {
-            kind: 'file',
-            path: '/p/b.md',
-            inclusionMode: 'auto',
-            displayState: 'full',
-        },
-    ];
 
-    it('extracts direct children in DFS row order (dirs before sibling files)', () => {
-        const order = VfsDirectChildrenOrder.orderedDirectChildPaths({
-            parentPath: parent,
-            rows,
-            extraPaths: ['/p/a', '/p/b.md'],
-            dirRule: null,
-        });
-        expect(order).toEqual(['/p/a', '/p/b.md']);
-    });
-
-    it('appends vfs-only orphans after row order, dirs before files', () => {
-        const order = VfsDirectChildrenOrder.orderedDirectChildPaths({
-            parentPath: parent,
-            rows,
-            extraPaths: ['/p/a', '/p/b.md', '/p/z-only.md', '/p/y-dir'],
-            dirRule: null,
-            kindByPath: new Map([
-                ['/p/z-only.md', 'file'],
-                ['/p/y-dir', 'dir'],
-            ]),
-        });
-        expect(order).toEqual(['/p/a', '/p/b.md', '/p/y-dir', '/p/z-only.md']);
+    it('orders dirs before files in natural order when no rule is set', () => {
+        const ordered = VfsDirectChildrenOrder.sortOrphanEntries([
+            {path: `${parent}/b.md`, kind: 'file'},
+            {path: `${parent}/a`, kind: 'dir'},
+            {path: `${parent}/c.md`, kind: 'file'},
+        ], null);
+        expect(ordered.map(e => e.path)).toEqual([`${parent}/a`, `${parent}/b.md`, `${parent}/c.md`]);
     });
 
     it('reverses orphan path order when sortOrder is desc', () => {
@@ -66,29 +26,16 @@ describe('orderedDirectChildPaths', () => {
             ...DEFAULT_WORKPLACE_DIR_RULE,
             sortOrder: 'desc',
         };
-        const extraPaths = ['/p/orphan-a', '/p/orphan-b'];
-        const kindByPath = new Map([
-            ['/p/orphan-a', 'file'] as const,
-            ['/p/orphan-b', 'file'] as const,
-        ]);
+        const entries = [
+            {path: `${parent}/orphan-a`, kind: 'file'} as const,
+            {path: `${parent}/orphan-b`, kind: 'file'} as const,
+        ];
 
-        const asc = VfsDirectChildrenOrder.orderedDirectChildPaths({
-            parentPath: parent,
-            rows: [],
-            extraPaths,
-            dirRule: ascRule,
-            kindByPath,
-        });
-        const desc = VfsDirectChildrenOrder.orderedDirectChildPaths({
-            parentPath: parent,
-            rows: [],
-            extraPaths,
-            dirRule: descRule,
-            kindByPath,
-        });
+        const asc = VfsDirectChildrenOrder.sortOrphanEntries(entries, ascRule);
+        const desc = VfsDirectChildrenOrder.sortOrphanEntries(entries, descRule);
 
-        expect(asc).toEqual(['/p/orphan-a', '/p/orphan-b']);
-        expect(desc).toEqual(['/p/orphan-b', '/p/orphan-a']);
+        expect(asc.map(e => e.path)).toEqual([`${parent}/orphan-a`, `${parent}/orphan-b`]);
+        expect(desc.map(e => e.path)).toEqual([`${parent}/orphan-b`, `${parent}/orphan-a`]);
     });
 
     const smartDirRule: WorkplaceDirRule = {
@@ -104,66 +51,56 @@ describe('orderedDirectChildPaths', () => {
     };
 
     it('passes smart rules through to file orphan sort (ordinals before misses)', () => {
-        const order = VfsDirectChildrenOrder.orderedDirectChildPaths({
-            parentPath: parent,
-            rows,
-            extraPaths: [
-                '/p/a',
-                '/p/b.md',
-                '/p/第三章.txt',
-                '/p/公告.txt',
-                '/p/第二章.txt',
+        const ordered = VfsDirectChildrenOrder.sortOrphanEntries(
+            [
+                {path: `${parent}/第三章.txt`, kind: 'file'},
+                {path: `${parent}/公告.txt`, kind: 'file'},
+                {path: `${parent}/第二章.txt`, kind: 'file'},
             ],
-            dirRule: smartDirRule,
-            kindByPath: new Map([
-                ['/p/第三章.txt', 'file'],
-                ['/p/公告.txt', 'file'],
-                ['/p/第二章.txt', 'file'],
-            ]),
-            smartRules: [zhChapterRule],
-        });
+            smartDirRule,
+            [zhChapterRule],
+        );
         // 命中序号按数值序在前（二=2 < 三=3）；未命中沉底。若未透传规则，
         // 自然排序（码位序 公516C < 第7B2C、三4E09 < 二4E8C）会得到
         // [公告, 第三章, 第二章]，与此断言区分。
-        expect(order).toEqual([
-            '/p/a',
-            '/p/b.md',
-            '/p/第二章.txt',
-            '/p/第三章.txt',
-            '/p/公告.txt',
+        expect(ordered.map(e => e.path)).toEqual([
+            `${parent}/第二章.txt`,
+            `${parent}/第三章.txt`,
+            `${parent}/公告.txt`,
         ]);
     });
 
     it('passes smart rules through to directory orphan sort', () => {
-        const order = VfsDirectChildrenOrder.orderedDirectChildPaths({
-            parentPath: parent,
-            rows: [],
-            extraPaths: ['/p/第三卷', '/p/第十卷', '/p/第二卷'],
-            dirRule: smartDirRule,
-            kindByPath: new Map([
-                ['/p/第三卷', 'dir'],
-                ['/p/第十卷', 'dir'],
-                ['/p/第二卷', 'dir'],
-            ]),
-            smartRules: [zhChapterRule],
-        });
-        expect(order).toEqual(['/p/第二卷', '/p/第三卷', '/p/第十卷']);
+        const ordered = VfsDirectChildrenOrder.sortOrphanEntries(
+            [
+                {path: `${parent}/第三卷`, kind: 'dir'},
+                {path: `${parent}/第十卷`, kind: 'dir'},
+                {path: `${parent}/第二卷`, kind: 'dir'},
+            ],
+            smartDirRule,
+            [zhChapterRule],
+        );
+        expect(ordered.map(e => e.path)).toEqual([`${parent}/第二卷`, `${parent}/第三卷`, `${parent}/第十卷`]);
     });
 
     it('degrades smart sort to natural order when no rules are provided', () => {
-        const order = VfsDirectChildrenOrder.orderedDirectChildPaths({
-            parentPath: parent,
-            rows: [],
-            extraPaths: ['/p/公告.txt', '/p/第三章.txt', '/p/第二章.txt'],
-            dirRule: smartDirRule,
-            kindByPath: new Map([
-                ['/p/公告.txt', 'file'],
-                ['/p/第三章.txt', 'file'],
-                ['/p/第二章.txt', 'file'],
-            ]),
-        });
+        const ordered = VfsDirectChildrenOrder.sortOrphanEntries(
+            [
+                {path: `${parent}/公告.txt`, kind: 'file'},
+                {path: `${parent}/第三章.txt`, kind: 'file'},
+                {path: `${parent}/第二章.txt`, kind: 'file'},
+            ],
+            smartDirRule,
+        );
         // 无规则：序号无法提取，退化自然排序（码位序 公516C < 第7B2C、
         // 三4E09 < 二4E8C），与 smart 透传用例的输出互斥，锁住退化分支。
-        expect(order).toEqual(['/p/公告.txt', '/p/第三章.txt', '/p/第二章.txt']);
+        expect(ordered.map(e => e.path)).toEqual([`${parent}/公告.txt`, `${parent}/第三章.txt`, `${parent}/第二章.txt`]);
+    });
+
+    it('keeps mapped rows intact and returns the same objects in sorted order', () => {
+        const dir = {path: `${parent}/x`, kind: 'dir' as const, extra: 1};
+        const file = {path: `${parent}/a`, kind: 'file' as const, extra: 2};
+        const ordered = VfsDirectChildrenOrder.sortOrphanEntries([file, dir], null);
+        expect(ordered).toEqual([dir, file]);
     });
 });

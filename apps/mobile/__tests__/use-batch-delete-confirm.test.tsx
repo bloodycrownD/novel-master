@@ -10,7 +10,7 @@ import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 
 const mockShowToast = jest.fn();
 
-jest.mock('@/services/app-toast', () => {
+jest.mock('@/lib/toast/app-toast', () => {
     const legacy = {
     showAppToast: (...args: unknown[]) => mockShowToast(...args),
 };

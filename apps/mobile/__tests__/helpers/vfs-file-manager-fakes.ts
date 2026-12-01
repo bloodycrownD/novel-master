@@ -24,6 +24,8 @@ export class FakeVfs {
     mkdirCalls: string[] = [];
     /** 注入 delete 失败的路径（模拟批量删除中某项失联）。 */
     failDelete = new Set<string>();
+    /** delete 调用记录（含 options：断言 ruleScope 是否随删除传进 core）。 */
+    deleteCalls: {path: string; options?: {recursive?: boolean; ruleScope?: unknown}}[] = [];
 
     async read(path: string) {
         const content = this.files.get(path);
@@ -80,7 +82,8 @@ export class FakeVfs {
         return {ok: true as const, value: {version: 1}};
     }
 
-    async delete(path: string) {
+    async delete(path: string, options?: {recursive?: boolean; ruleScope?: unknown}) {
+        this.deleteCalls.push({path, options});
         if (this.failDelete.has(path)) {
             return {ok: false as const, error: notFound(path)};
         }
@@ -134,7 +137,7 @@ export class FakeVfs {
     }
 }
 
-export function makeRuntime() {
+export function makeRuntime(options?: {deleteRulesFails?: boolean}) {
     const executedOps: {sessionId: string; op: UserVfsTurnOp}[] = [];
     const deleteRulesCalls: {scope: VfsScope; path: string}[] = [];
     const runtime = {
@@ -145,8 +148,12 @@ export function makeRuntime() {
             },
         },
         workplace: (scope: VfsScope) => ({
-            deleteRulesUnderLogicalPrefix: async (path: string) => {
+            deleteRules: async (path: string) => {
                 deleteRulesCalls.push({scope, path});
+                if (options?.deleteRulesFails) {
+                    return {ok: false as const, error: new AppError('WORKPLACE_INVALID_RULE_ROW', {detail: '规则清理失败'})};
+                }
+                return {ok: true as const, value: undefined};
             },
         }),
     } as unknown as MobileNovelMasterRuntime;

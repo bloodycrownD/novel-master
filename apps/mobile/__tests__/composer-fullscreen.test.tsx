@@ -288,7 +288,7 @@ jest.mock('@/lib/errors/format-error', () => {
 
 jest.mock('@/shell/navigation/AppHeader', () => ({AppHeader: () => null}));
 jest.mock('@/components/chat/ChatMetaBar', () => ({ChatMetaBar: () => null}));
-jest.mock('@/components/sheet/BottomSheetMenu', () => ({
+jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 jest.mock('@/features/chat/components/ProjectDrawer', () => ({
@@ -297,9 +297,40 @@ jest.mock('@/features/chat/components/ProjectDrawer', () => ({
 jest.mock('@/components/provider/ModelPickerModal', () => ({
     ModelPickerModal: () => null,
 }));
-jest.mock('@/lib/hooks/useVfsFileManager', () => ({
-    useVfsFileManager: () => ({handle: {canGoUp: () => false, goUp: () => undefined, reload: async () => undefined}, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, moreOpen: false, importSheetOpen: false, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onMoreOpen: () => undefined, onEntityMenuSelect: () => undefined, onMoreMenuSelect: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onMenuClose: () => undefined, onMoreClose: () => undefined, onImportSheetClose: () => undefined}}),
-}));
+// mock 与 types.ts 的 VfsFileManagerController 同形：WorkspaceVfsBrowser 挂载即在
+// effect 里直读 handle.toolbar / handle.batch（Step 11 扩的形状），缺字段会 TypeError。
+jest.mock('@/lib/vfs-file-manager/useVfsFileManager', () => {
+    const toolbar = {busy: false, canSelect: true, enterBatch: () => undefined, newMenu: null, moreMenu: null};
+    const batchModel = {active: false, count: 0, canMove: false, allSelected: false, move: () => undefined, remove: () => undefined, selectAll: () => undefined, exit: () => undefined};
+    return {
+        useVfsFileManager: () => ({
+            scope: {kind: 'project', projectId: 'p1'},
+            toolbar,
+            transfer: null,
+            batch: {active: false, selectedIds: new Set(), selectedCount: 0, allSelected: false, canSelect: true, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, selectAll: () => undefined, enterBatch: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined},
+            rows: [],
+            loading: false,
+            currentPath: '/',
+            rootPath: '/',
+            pathText: '/',
+            canGoUp: false,
+            readOnly: false,
+            hasWorkplace: false,
+            pathLabel: undefined,
+            menuPath: null,
+            menuRow: undefined,
+            importSheetTarget: null,
+            dirRuleOpen: false,
+            dirRuleInitial: undefined,
+            prompt: null,
+            movePickerBlockedPaths: [],
+            pull: null,
+            push: null,
+            handle: {canGoUp: () => false, goUp: () => undefined, reload: async () => undefined, toolbar, batch: batchModel},
+            actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onEntityMenuSelect: () => undefined, onImportSheetOpen: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onMenuClose: () => undefined, onImportSheetClose: () => undefined},
+        }),
+    };
+});
 jest.mock('@/ui/vfs-file-manager/VfsFileManager', () => ({
     VfsFileManager: () => null,
 }));

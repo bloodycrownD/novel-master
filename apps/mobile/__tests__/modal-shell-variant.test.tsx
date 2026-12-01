@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const src = readFileSync(
-    join(__dirname, '../src/components/ui/ModalShell.tsx'),
+    join(__dirname, '../src/ui/dialog/ModalShell.tsx'),
     'utf8',
 );
 

@@ -22,6 +22,20 @@ import {
 } from '../test-utils/react-native-webview-mock';
 
 // 宿主内部会调 useTheme（宏壳主题走 props.tokens 通道），mock 掉 provider 依赖。
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#000',
+            surface: '#111',
+            borderLight: '#222',
+            text: '#fff',
+            textSecondary: '#ccc',
+            primary: '#08f',
+            selection: '#08f55',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

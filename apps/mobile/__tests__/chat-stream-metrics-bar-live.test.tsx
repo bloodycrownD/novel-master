@@ -37,6 +37,12 @@ jest.mock('../src/hooks/useRuntime', () => ({
     }),
 }));
 
+jest.mock('../src/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {bgSecondary: '#111', textSecondary: '#ccc'},
+    }),
+}))
+
 jest.mock('../src/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {bgSecondary: '#111', textSecondary: '#ccc'},
@@ -45,7 +51,7 @@ jest.mock('../src/theme/ThemeProvider', () => ({
 
 // AppModal 走 RN 原生 Modal，jest 环境渲染不出内容，换透传 View
 // （metric-detail-sheet 的 sheet 用例需要，范式同 directory-rule-sheet.test）。
-jest.mock('../src/components/ui/AppModal', () => {
+jest.mock('../src/ui/dialog/AppModal', () => {
     const mockReact = require('react');
     return {
         AppModal: ({

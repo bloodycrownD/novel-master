@@ -19,6 +19,24 @@ jest.mock('react-native-safe-area-context', () => ({
 
 // ModalShell → useTheme 会拉起 novel-master-context（整套 runtime），
 // 测试只关文案展示，把主题链剪断。
+jest.mock('@/ui/theme/ThemeContext', () => ({
+    useTheme: () => ({
+        tokens: {
+            background: '#fff',
+            bgSecondary: '#eee',
+            surface: '#f8f8f8',
+            surfaceElevated: '#f0f0f0',
+            text: '#111',
+            textSecondary: '#666',
+            textTertiary: '#999',
+            border: '#ccc',
+            borderLight: '#e0e0e0',
+            primary: '#007aff',
+            danger: '#f00',
+        },
+    }),
+}))
+
 jest.mock('@/theme/ThemeProvider', () => ({
     useTheme: () => ({
         tokens: {

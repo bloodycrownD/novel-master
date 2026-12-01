@@ -1,5 +1,5 @@
 import {type MappedVfsRow, VfsRowMapper} from '@/lib/vfs/vfs-row-mapper'
-import {type WorkplaceListRow} from '@novel-master/core/workplace';
+import {type WorkplaceDirEntry} from '@novel-master/core/workplace';
 
 describe('vfs-row-mapper', () => {
     describe('pathWithLabels（面包屑逐段替换）', () => {
@@ -20,114 +20,78 @@ describe('vfs-row-mapper', () => {
             expect(VfsRowMapper.pathWithLabels('/', new Map())).toBe('/');
         });
     });
-    const dirRow: WorkplaceListRow = {
+    const dirEntry: WorkplaceDirEntry = {
         kind: 'dir',
         path: '/shared',
-        ruleState: 'rule_on',
+        mtimeMs: 0,
+        rule: {logicalPath: '/shared', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'},
+        fileCount: 3,
     };
 
-    const fileRowAuto: WorkplaceListRow = {
+    const fileEntryAuto: WorkplaceDirEntry = {
         kind: 'file',
         path: '/readme.md',
+        mtimeMs: 0,
         inclusionMode: 'auto',
         displayState: 'full',
     };
 
-    const fileRowShow: WorkplaceListRow = {
+    const fileEntryShow: WorkplaceDirEntry = {
         kind: 'file',
         path: '/visible.md',
+        mtimeMs: 0,
         inclusionMode: 'show',
         displayState: 'full',
     };
 
-    const fileRowHide: WorkplaceListRow = {
+    const fileEntryHide: WorkplaceDirEntry = {
         kind: 'file',
         path: '/hidden.md',
+        mtimeMs: 0,
         inclusionMode: 'hide',
         displayState: 'hidden',
     };
 
     it('maps directory badge and file count subtitle', () => {
-        const mapped = VfsRowMapper.mapWorktreeRow(dirRow, 3);
+        const mapped = VfsRowMapper.mapDirEntry(dirEntry);
         expect(mapped.subtitle).toBe('3个文件');
         expect(mapped.badge).toEqual({label: '开启', tone: 'in'});
         expect(mapped.ruleEnabled).toBe(true);
     });
 
-    it('remaps direct child file rows after inclusion change', () => {
-        const fileInShared: WorkplaceListRow = {
-            kind: 'file',
-            path: '/shared/readme.md',
-            inclusionMode: 'auto',
-            displayState: 'full',
-        };
-        const siblingAuto: WorkplaceListRow = {
-            kind: 'file',
-            path: '/shared/other.md',
-            inclusionMode: 'auto',
-            displayState: 'filename',
-        };
-        const visible: MappedVfsRow[] = [
-            VfsRowMapper.mapWorktreeRow(fileInShared),
-            VfsRowMapper.mapWorktreeRow(siblingAuto),
-            VfsRowMapper.mapWorktreeRow(fileRowAuto),
-        ];
-        const updatedMeta: WorkplaceListRow[] = [
-            {...fileInShared, inclusionMode: 'show', displayState: 'full'},
-            {...siblingAuto, displayState: 'full'},
-        ];
-        const remapped = VfsRowMapper.remapDirectChildRows(visible, '/shared', updatedMeta);
-        expect(remapped[0].badge).toEqual({label: '展示', tone: 'in'});
-        expect(remapped[0].subtitle).toBe('展示·全内容');
-        expect(remapped[1].subtitle).toBe('跟随·全内容');
-        expect(remapped[2]).toBe(visible[2]);
-    });
-
     it('patches directory rule badge without remapping the whole row', () => {
-        const mapped = VfsRowMapper.mapWorktreeRow(dirRow, 2);
+        const mapped = VfsRowMapper.mapDirEntry(dirEntry);
         const patched = VfsRowMapper.patchDirRuleRow(mapped, false);
-        expect(patched.subtitle).toBe('2个文件');
+        expect(patched.subtitle).toBe('3个文件');
         expect(patched.badge).toEqual({label: '关闭', tone: 'muted'});
         expect(patched.ruleEnabled).toBe(false);
     });
 
     it('maps directory rule off badge without count subtitle when zero files', () => {
-        const off: WorkplaceListRow = {...dirRow, ruleState: 'rule_off'};
-        const mapped = VfsRowMapper.mapWorktreeRow(off, 0);
+        const off: WorkplaceDirEntry = {...dirEntry, rule: undefined, fileCount: 0};
+        const mapped = VfsRowMapper.mapDirEntry(off);
         expect(mapped.subtitle).toBe('');
         expect(mapped.badge).toEqual({label: '关闭', tone: 'muted'});
         expect(mapped.ruleEnabled).toBe(false);
     });
 
     it('maps inherit file badge as follow tone without expanding display', () => {
-        const mapped = VfsRowMapper.mapWorktreeRow(fileRowAuto);
+        const mapped = VfsRowMapper.mapDirEntry(fileEntryAuto);
         expect(mapped.subtitle).toBe('跟随·全内容');
         expect(mapped.badge).toEqual({label: '跟随', tone: 'follow'});
+        expect(mapped.inclusionMode).toBe('auto');
     });
 
     it('maps show file badge as in tone', () => {
-        const mapped = VfsRowMapper.mapWorktreeRow(fileRowShow);
+        const mapped = VfsRowMapper.mapDirEntry(fileEntryShow);
         expect(mapped.badge).toEqual({label: '展示', tone: 'in'});
+        expect(mapped.inclusionMode).toBe('show');
     });
 
     it('maps hide file badge as muted tone', () => {
-        const mapped = VfsRowMapper.mapWorktreeRow(fileRowHide);
+        const mapped = VfsRowMapper.mapDirEntry(fileEntryHide);
         expect(mapped.badge).toEqual({label: '隐藏', tone: 'muted'});
-    });
-
-    it('counts direct child files only', () => {
-        const rows: WorkplaceListRow[] = [
-            dirRow,
-            fileRowAuto,
-            {
-                kind: 'file',
-                path: '/shared/nested.md',
-                inclusionMode: 'auto',
-                displayState: 'filename',
-            },
-        ];
-        expect(VfsRowMapper.countFilesInDir(rows, '/')).toBe(1);
-        expect(VfsRowMapper.countFilesInDir(rows, '/shared')).toBe(1);
+        expect(mapped.inclusionMode).toBe('hide');
     });
 
     it('detects direct children', () => {
@@ -139,6 +103,7 @@ describe('vfs-row-mapper', () => {
         const mapped: MappedVfsRow = VfsRowMapper.mapVfsListEntry({path: '/new.md', kind: 'file'});
         expect(mapped.name).toBe('new.md');
         expect(mapped.subtitle).toBe('跟随·全内容');
+        expect(mapped.inclusionMode).toBeUndefined();
     });
 
     it('maps vfs list directory entry', () => {

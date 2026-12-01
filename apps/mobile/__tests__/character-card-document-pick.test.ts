@@ -10,7 +10,7 @@ jest.mock('@react-native-documents/picker', () => ({
 }));
 
 import {isKnownType} from '@react-native-documents/picker';
-import {CharacterCardDocumentPick} from '@/services/character-card-document-pick'
+import {CharacterCardDocumentPick, DocumentIo} from '@/lib/io/document-io';
 
 describe('character-card-document-pick', () => {
     it('includes PNG/JSON MIME types and isKnownType results', () => {
@@ -22,18 +22,18 @@ describe('character-card-document-pick', () => {
     });
 
     it('assertCharacterCardFileName accepts .png and .json', () => {
-        expect(CharacterCardDocumentPick.assertFileName('card.png').ok).toBe(true);
-        expect(CharacterCardDocumentPick.assertFileName('card.JSON').ok).toBe(true);
+        expect(DocumentIo.assertCharacterCardFileName('card.png').ok).toBe(true);
+        expect(DocumentIo.assertCharacterCardFileName('card.JSON').ok).toBe(true);
     });
 
     it('assertCharacterCardFileName rejects other names', () => {
-        const zip = CharacterCardDocumentPick.assertFileName('card.zip');
+        const zip = DocumentIo.assertCharacterCardFileName('card.zip');
         expect(zip.ok).toBe(false);
         if (!zip.ok) {
             expect(zip.error.key).toBe('INFRA_VALIDATION_FAILED');
             expect(zip.error.message).toMatch(/\.png/);
         }
-        const txt = CharacterCardDocumentPick.assertFileName('notes.txt');
+        const txt = DocumentIo.assertCharacterCardFileName('notes.txt');
         expect(txt.ok).toBe(false);
         if (!txt.ok) {
             expect(txt.error.key).toBe('INFRA_VALIDATION_FAILED');

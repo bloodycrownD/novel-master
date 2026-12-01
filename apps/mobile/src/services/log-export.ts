@@ -6,8 +6,8 @@
  * 从最旧的文件开始丢弃，并在头部写明丢了几个。
  */
 import {Encoding, Number} from '@novel-master/core/common';
-import {DocumentIo} from './document-io';
-import {RnFileIo} from './rn-file-io';
+import {DocumentIo} from '@/lib/io/document-io';
+import {RnFileIo} from '@/lib/io/rn-file-io';
 
 /** 导出内容总字节上限；超出时从最旧的文件开始丢。 */
 const MAX_EXPORT_BYTES = 8 * 1024 * 1024;
