@@ -54,7 +54,7 @@ export function ProjectRow({
             role="button"
             accessibilityLabel={project.name}
             onPress={batchActive ? onToggle : onPress}
-            style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: 2, shadowColor: tokens.text}]}
+            style={[styles.card, selected ? {borderColor: tokens.primary} : null, {backgroundColor: tokens.surface, shadowColor: tokens.text}]}
         >
             <View style={[styles.tile, {backgroundColor: tokens.surfaceVariant}]}>
                 <ProjectIcon projectId={project.id} iconChoice={iconChoice} />
@@ -102,6 +102,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 12,
         borderRadius: 14,
+        borderWidth: 2,
+        borderColor: 'transparent',
         paddingHorizontal: 14,
         paddingVertical: 13,
         marginBottom: 10,

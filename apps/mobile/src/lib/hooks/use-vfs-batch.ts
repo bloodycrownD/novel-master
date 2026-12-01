@@ -1,8 +1,9 @@
 /**
- * VFS 文件浏览器的批量多选状态机：长按进入并勾选、点按切换、退出清空；
+ * VFS 文件浏览器的批量多选状态：通用多选机（useBatchSelection）+ 长按进入；
  * 批量移动的目标目录选择器开关也挂在这里（同属批量态）。
  */
 import {useCallback, useMemo, useState} from 'react';
+import {useBatchSelection} from './use-batch-selection';
 
 export type VfsBatchState = {
     readonly active: boolean;
@@ -20,48 +21,25 @@ export type VfsBatchState = {
 
 // nm-style: keep-public — VFS 批量多选状态机的 hook 边界，单点是消费 hook 的正常形态
 export function useVfsBatch(): VfsBatchState {
-    const [active, setActive] = useState(false);
-    const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+    const {active, selectedIds, isSelected, enter, exit: exitSelection, toggle, selectRange} = useBatchSelection();
     const [movePickerOpen, setMovePickerOpen] = useState(false);
 
+    // exitSelection 是 useBatchSelection 里的稳定引用：exit 不随勾选变化换身份，
+    // 宿主以 batch.exit 作 effect 依赖（返回逐级退出、blur 收起弹层）才不会误触发。
     const exit = useCallback(() => {
-        setActive(prev => (prev ? false : prev));
-        setSelectedIds(prev => (prev.size === 0 ? prev : new Set()));
+        exitSelection();
         setMovePickerOpen(false);
-    }, []);
-
-    const toggle = useCallback((path: string) => {
-        setSelectedIds(prev => {
-            const next = new Set(prev);
-            if (next.has(path)) {
-                next.delete(path);
-            } else {
-                next.add(path);
-            }
-            return next;
-        });
-    }, []);
+    }, [exitSelection]);
 
     const longPress = useCallback((path: string) => {
-        setActive(prevActive => {
-            if (!prevActive) {
-                setSelectedIds(new Set([path]));
-                return true;
-            }
-            setSelectedIds(prev => {
-                const next = new Set(prev);
-                if (next.has(path)) {
-                    next.delete(path);
-                } else {
-                    next.add(path);
-                }
-                return next;
-            });
-            return prevActive;
-        });
-    }, []);
-
-    const isSelected = useCallback((path: string) => selectedIds.has(path), [selectedIds]);
+        if (!active) {
+            // 长按进入批量态，并把按中的那一项勾上。
+            enter();
+            selectRange([path]);
+            return;
+        }
+        toggle(path);
+    }, [active, enter, selectRange, toggle]);
 
     return useMemo(
         () => ({

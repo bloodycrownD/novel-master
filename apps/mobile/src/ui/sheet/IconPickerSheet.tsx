@@ -121,6 +121,25 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
         return null;
     }
 
+    // 网格单元：选中态高亮 + 朗读标签；提到 return 之外，FlatList 的 renderItem 不写内联箭头。
+    const renderItem = ({item}: {item: PickerEmoji}) => {
+        const active = item.char === selected;
+        return (
+            <Pressable
+                style={[styles.cell, active && {backgroundColor: tokens.primaryContainer, borderRadius: tokens.menuCornerRadius}]}
+                role="button"
+                accessibilityLabel={ZH_READING ? (item.zh[0] ?? item.name) : item.name}
+                accessibilityState={{selected: active}}
+                onPress={() => onSelectEmoji(item.char)}
+                testID={testID != null ? `${testID}-icon-${item.char}` : undefined}
+            >
+                <RNText style={[styles.emoji, {color: active ? tokens.onPrimaryContainer : tokens.text}]}>
+                    {item.char}
+                </RNText>
+            </Pressable>
+        );
+    };
+
     return (
         <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose} testID={testID}>
             <Animated.View style={[styles.scrim, scrimMotion]}>
@@ -152,23 +171,7 @@ export function IconPickerSheet({visible, title, items, selected, searchPlacehol
                         style={[styles.grid, {maxHeight: gridMaxHeight}]}
                         contentContainerStyle={styles.gridContent}
                         keyboardShouldPersistTaps="handled"
-                        renderItem={({item}) => {
-                            const active = item.char === selected;
-                            return (
-                                <Pressable
-                                    style={[styles.cell, active && {backgroundColor: tokens.primaryContainer, borderRadius: tokens.menuCornerRadius}]}
-                                    role="button"
-                                    accessibilityLabel={ZH_READING ? (item.zh[0] ?? item.name) : item.name}
-                                    accessibilityState={{selected: active}}
-                                    onPress={() => onSelectEmoji(item.char)}
-                                    testID={testID != null ? `${testID}-icon-${item.char}` : undefined}
-                                >
-                                    <RNText style={[styles.emoji, {color: active ? tokens.onPrimaryContainer : tokens.text}]}>
-                                        {item.char}
-                                    </RNText>
-                                </Pressable>
-                            );
-                        }}
+                        renderItem={renderItem}
                     />
                     <View style={[styles.footer, {borderTopColor: tokens.borderLight}]}>
                         {removeLabel != null && onRemove != null ? (

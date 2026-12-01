@@ -175,7 +175,8 @@ export function useChatTabMessageActions({
                 }
                 const lr = await reloadLists();
                 if (!lr.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.fork_failed"}), lr.error));
+                    // fork 本身已成功，这里只是重拉列表失败：不报「分叉失败」。
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error));
                     return;
                 }
                 await setCurrentSession(forked.value.id);

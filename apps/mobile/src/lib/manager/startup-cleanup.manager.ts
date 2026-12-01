@@ -30,11 +30,12 @@ export namespace StartupCleanupManager {
             log.warn('startup icon sweep skipped', {error: iconSweep.error});
         }
 
-        const sessionPurged = await Result.attemptAsync(() => sessions.purgeDeleted());
+        // 业务失败沿 Result、意外抛错兜成 Result.err（原 attemptAsync 的双通道口径），只记录不阻断。
+        const sessionPurged = await sessions.purgeDeleted().catch((error: unknown) => Result.err(error));
         if (!sessionPurged.ok) {
             log.warn('startup session purge failed', {error: sessionPurged.error});
         }
-        const resumed = await Result.attemptAsync(() => sessions.resumeCopies());
+        const resumed = await sessions.resumeCopies().catch((error: unknown) => Result.err(error));
         if (!resumed.ok) {
             log.warn('startup resume copies failed', {error: resumed.error});
         }

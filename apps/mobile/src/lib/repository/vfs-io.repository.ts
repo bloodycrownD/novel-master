@@ -87,7 +87,7 @@ export namespace VfsZipService {
         const pickOptions: PickAndReadOptions = {
             mimeTypes: [types.zip],
             localFileName: 'import.zip',
-            // nm-style: keep-public — DocumentIo 回调槽位，构造即形态、无可内联的调用点
+            // DocumentIo 回调槽位：构造即形态、无可内联的调用点。
             buildCopyError: copyError => new AppError('VFS_ZIP_INVALID_ARCHIVE', {detail: copyError ?? 'failed to copy picked ZIP into app cache'}),
             buildMissingError: fsPath => new AppError('VFS_ZIP_INVALID_ARCHIVE', {detail: `ZIP file not found at ${fsPath}`}),
         };
@@ -203,7 +203,7 @@ export namespace VfsSingleFileService {
             localFileName: 'import.bin',
             maxBytes: VFS_SINGLE_FILE_MAX_INPUT_BYTES,
             buildTooLargeError: sizeBytes => new AppError('VFS_SINGLE_FILE_TOO_LARGE', {sizeBytes, maxBytes: VFS_SINGLE_FILE_MAX_INPUT_BYTES}),
-            // nm-style: keep-public — DocumentIo 回调槽位，构造即形态、无可内联的调用点
+            // DocumentIo 回调槽位：构造即形态、无可内联的调用点。
             buildCopyError: copyError => new AppError('VFS_SINGLE_FILE_READ_FAILED', {reason: copyError ?? ''}),
             buildMissingError: fsPath => new AppError('VFS_SINGLE_FILE_NOT_FOUND', {path: fsPath}),
         };
@@ -223,7 +223,7 @@ export namespace VfsSingleFileService {
                 status: 'needs-confirm',
                 conflictCount: plan.conflicts.length,
                 fileName: picked.fileName,
-                // nm-style: keep-public — needs-confirm 结果契约的回调字段（接口声明），非独立函数无内联面；测试经它触发落库
+                // needs-confirm 结果契约的回调字段（接口声明）：非独立函数无内联面，测试经它触发落库。
                 // confirm 契约必须是回调：picker 字节与确认写入是同一份（见接口注释）。
                 confirm: () => applySingleFileImport(batchIo, scope, targetDir, plan),
             });
@@ -280,7 +280,7 @@ export const VfsCharacterCardService = {
         const pickOptions: PickAndReadOptions = {
             mimeTypes: CharacterCardDocumentPick.importPickTypes(),
             fallbackLocalFileName: 'character-card.json',
-            // nm-style: keep-public — picker 回调槽位，构造即形态、无可内联的调用点
+            // picker 回调槽位：构造即形态、无可内联的调用点。
             // assertFileName 槽位只认 throw：校验失败从 Result 原样解包成 throw 中止导入。
             assertFileName: name => {
                 const check = CharacterCardDocumentPick.assertFileName(name);
@@ -294,7 +294,7 @@ export const VfsCharacterCardService = {
             maxBytes: CHARACTER_CARD_MAX_INPUT_BYTES,
             buildTooLargeError: sizeBytes =>
                 new AppError('VFS_CHARACTER_CARD_TOO_LARGE', {descriptor: {key: 'error.vfs.character_card_too_large.input' as const, params: {size_bytes: sizeBytes, limit_bytes: CHARACTER_CARD_MAX_INPUT_BYTES}}}),
-            // nm-style: keep-public — DocumentIo 回调槽位，构造即形态、无可内联的调用点
+            // DocumentIo 回调槽位：构造即形态、无可内联的调用点。
             buildCopyError: copyError => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: copyError ?? '无法读取所选角色卡文件'}),
             buildMissingError: fsPath => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: `角色卡文件不存在：${fsPath}`}),
         };

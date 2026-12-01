@@ -89,7 +89,7 @@ const STEP0_MIGRATED = new Set([
     'chat/hooks/useChatTabMessageActions.ts',
     'chat/hooks/useChatTabMessages.ts',
     'chat/hooks/useChatTabScope.ts',
-    'chat/hooks/useChatTabStream.ts',
+    'chat/hooks/useChatTabScrollCache.ts',
     'chat/hooks/use-project-drawer.ts',
 ]);
 

@@ -11,6 +11,7 @@ import type {ChatSession} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
 import {Badge} from '@/ui/badge/Badge';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
+import {Scheme} from '@/ui/theme/scheme';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {SessionBadge} from '../types';
 import {SessionRowMenu} from './SessionRowMenu';
@@ -54,8 +55,8 @@ export function SessionRow({
     onDelete,
 }: Props) {
     const {tokens} = useTheme();
-    // 图标块是主色的浅底（主色 + 约 18% 不透明度），不用 primaryContainer：种子色饱和时容器色过重。
-    const accentSoft = tokens.primary + '2E';
+    // 图标块是主色的浅底（withAlpha 约 18% 不透明度），不用 primaryContainer：种子色饱和时容器色过重。
+    const accentSoft = Scheme.withAlpha(tokens.primary, 0.18);
     const selectLabel = coreT({key: 'ui.common.select'}) + ' ' + (session.title ?? session.id);
 
     return (
@@ -71,7 +72,7 @@ export function SessionRow({
                 onPress();
             }}
             onLongPress={onLongPress}
-            style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: 2, shadowColor: tokens.text}]}
+            style={[styles.card, selected ? {borderColor: tokens.primary} : null, {backgroundColor: tokens.surface, shadowColor: tokens.text}]}
         >
             <View style={[styles.tile, {backgroundColor: accentSoft}]}>
                 <IconButton icon="chat-outline" iconColor={tokens.primary} size={20} style={styles.tileIcon} />
@@ -133,6 +134,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 12,
         borderRadius: 14,
+        borderWidth: 2,
+        borderColor: 'transparent',
         paddingHorizontal: 14,
         paddingVertical: 13,
         marginBottom: 10,

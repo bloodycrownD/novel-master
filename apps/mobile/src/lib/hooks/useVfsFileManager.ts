@@ -220,16 +220,22 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         }
     }, [currentPath, runtime, showToast, workplace]);
 
+    /** 刷新会话规则快照（session 域才有；失败静默，不阻断列表刷新）。 */
+    const refreshSnapshotQuiet = useCallback(async () => {
+        if (sessionId == null || workplace == null) {
+            return;
+        }
+        try {
+            await VfsRepository.refreshRuleSnapshot({sessionId, sessionKkv: runtime.sessionKkv, workplace});
+        } catch {
+            // ignore
+        }
+    }, [runtime, sessionId, workplace]);
+
     const reloadAfterRuleChange = useCallback(async () => {
         await reload();
-        if (sessionId != null && workplace != null) {
-            try {
-                await VfsFileManagerManager.refreshRuleSnapshot({sessionId, sessionKkv: runtime.sessionKkv, workplace});
-            } catch {
-                // 差集推送失败不阻断列表刷新
-            }
-        }
-    }, [reload, runtime, sessionId, workplace]);
+        await refreshSnapshotQuiet();
+    }, [reload, refreshSnapshotQuiet]);
 
     const reloadVfsListOnly = useCallback(async () => {
         await reload();
@@ -243,18 +249,6 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         setRows(prev => VfsRowMapper.remapDirectChildRows(prev, currentPath, allRows.value));
         return Result.ok(undefined);
     }, [currentPath]);
-
-    /** 刷新会话规则快照（session 域才有；失败静默，不阻断列表刷新）。 */
-    const refreshSnapshotQuiet = useCallback(async () => {
-        if (sessionId == null || workplace == null) {
-            return;
-        }
-        try {
-            await VfsFileManagerManager.refreshRuleSnapshot({sessionId, sessionKkv: runtime.sessionKkv, workplace});
-        } catch {
-            // ignore
-        }
-    }, [runtime, sessionId, workplace]);
 
     useEffect(() => {
         reload().catch(() => undefined);
@@ -345,7 +339,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             currentPath,
             isProtectedPath,
             notify: showToast,
-            // nm-style: keep-public — MoveBatchParams 回调槽位：目录改名波及当前目录时由 moveBatch 回调重映射 currentPath
+            // MoveBatchParams 回调槽位：目录改名波及当前目录时由 moveBatch 回调重映射 currentPath。
             onDirRemapped: (fromDir, toDir) => {
                 setCurrentPath(VfsFileManagerManager.remapPathUnderDir(currentPath, fromDir, toDir));
             },
@@ -511,7 +505,12 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
                     return;
                 }
                 if (menuRow.kind === 'file' && meta.kind === 'file') {
-                    await VfsFileManagerManager.cycleFileInclusion(workplace, menuPath, meta.inclusionMode);
+                    // 纳入状态切换：规则写失败先提示，不刷新可见行。
+                    const cycled = await VfsFileManagerManager.cycleFileInclusion(workplace, menuPath, meta.inclusionMode);
+                    if (!cycled.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), cycled.error));
+                        return;
+                    }
                     const refreshed = await refreshVisibleRowsFromWorktree();
                     if (!refreshed.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), refreshed.error));
@@ -577,7 +576,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
                         text: coreT({key: "ui.common.delete"}),
                         style: 'destructive',
                         onPress: () => {
-                            // nm-style: keep-public — Alert onPress 内定义即调的 async 体（Result 失败进 toast，异常走 catch 收尾）
+                            // Alert onPress 内定义即调的 async 体：Result 失败进 toast，异常走 catch 收尾。
                             const runDelete = async () => {
                                 const deleted = await VfsFileManagerManager.deleteEntry({runtime, scope, vfs: writableVfs, path: menuPath, recursive: true, useUserVfsTurn, sessionId});
                                 if (!deleted.ok) {
@@ -696,10 +695,14 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         if (workplace == null) {
             return;
         }
-        await VfsRepository.setDirRule(workplace, input);
+        const saved = await VfsRepository.setDirRule(workplace, input);
+        if (!saved.ok) {
+            showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), saved.error));
+            return;
+        }
         setDirRuleInitial(input);
         await reloadAfterRuleChange();
-    }, [workplace, reloadAfterRuleChange]);
+    }, [workplace, reloadAfterRuleChange, showToast]);
 
     /** 模板拉取：确认 → sessions.pullSessionTemplate → toast（回调由宿主注入）。 */
     const runPull = useCallback(async () => {
@@ -814,7 +817,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             onBatchMoveOpen: () => batch.setMovePickerOpen(true),
             onMovePickerClose: () => batch.setMovePickerOpen(false),
             onMovePickerConfirm: targetDir => {
-                runBatchMove(targetDir);
+                runBatchMove(targetDir).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
             },
             onDirRuleClose: () => setDirRuleOpen(false),
             onDirRuleSave: saveDirRule,

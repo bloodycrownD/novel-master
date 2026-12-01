@@ -40,7 +40,7 @@ export namespace SessionLifecycleManager {
             for (const sessionId of ids) {
                 evictSession(sessionId);
             }
-            const purged = await Result.attemptAsync(() => repo.purgeDeleted());
+            const purged = await repo.purgeDeleted();
             if (!purged.ok) {
                 log.warn('session purge failed', {error: purged.error});
             }
@@ -56,11 +56,14 @@ export namespace SessionLifecycleManager {
     export async function startCopy(repo: SessionRepository, id: string): Promise<Result<ChatSession, AppError>> {
         const copied = await repo.copy(id);
         if (copied.ok) {
-            Result.attemptAsync(() => repo.resumeCopies()).then(resumed => {
-                if (!resumed.ok) {
-                    log.warn('resume copies failed', {error: resumed.error});
-                }
-            });
+            // 业务失败沿 Result、意外抛错兜成 Result.err，只记录；复制占位流不被后台搬运阻断。
+            repo.resumeCopies()
+                .catch((error: unknown) => Result.err(error))
+                .then(resumed => {
+                    if (!resumed.ok) {
+                        log.warn('resume copies failed', {error: resumed.error});
+                    }
+                });
         }
         return copied;
     }

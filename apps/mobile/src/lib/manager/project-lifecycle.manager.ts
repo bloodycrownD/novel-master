@@ -24,10 +24,11 @@ export type ProjectEvictContext = {
     clearScrollCacheByProject: (projectId: string) => void;
 };
 
-/** 删除中的项目 id；标记请求返回前重复触发直接忽略。 */
-const deletingIds = new Set<string>();
-
+/** 删除流程：标记 → 清内存 → 删图标文件 → 后台清理。 */
 export namespace ProjectLifecycleManager {
+    /** 删除中的项目 id（进程级锁槽，收在 namespace 内）；标记请求返回前重复触发直接忽略。 */
+    const deletingIds = new Set<string>();
+
     // nm-style: keep-public — spec：删除流程（标记 → 清内存 → 图标 → 后台清理）定在 manager，
     // 唯一调用方是 service.deleteMany；内联等于让 service 持有流程。
     /** 标记后立即返回；清内存与后台清理在后台自己跑。忙碌与失败原样带回，由调用方决定提示与界面状态。 */
@@ -86,12 +87,15 @@ export namespace ProjectLifecycleManager {
                 log.warn('project evict failed', {error});
             })
             .then(() =>
-                // 后台清理（不等待）；异常只记录。清了几个项目无关紧要，core 侧结束时无条件跑 GC。
-                Result.attemptAsync(() => repo.purgeDeleted()).then(purged => {
-                    if (!purged.ok) {
-                        log.warn('project purge failed', {error: purged.error});
-                    }
-                }),
+                // 后台清理（不等待）：业务失败沿 Result、意外抛错兜成 Result.err，都只记录。
+                // 清了几个项目无关紧要，core 侧结束时无条件跑 GC。
+                repo.purgeDeleted()
+                    .catch((error: unknown) => Result.err(error))
+                    .then(purged => {
+                        if (!purged.ok) {
+                            log.warn('project purge failed', {error: purged.error});
+                        }
+                    }),
             );
         return {kind: 'deleted'};
     }

@@ -47,8 +47,8 @@ export interface ProjectsService {
     removeIcon(projectId: string): Promise<Result<void, unknown>>;
 }
 
-/** 正在复制中的项目 id；复制是同步事务，未完成前重复触发直接忽略。 */
-const copyingIds = new Set<string>();
+/** 正在复制中的项目 id（进程级单例槽，跨工厂实例共享）；复制是同步事务，未完成前重复触发直接忽略。 */
+const copyLocks = {copyingIds: new Set<string>()};
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；内联会把
 // repo / evictCtx 的装配搬进宿主 hook，破坏「页面 → service → manager → repository」分层。
@@ -72,10 +72,10 @@ export function createProjectsService(deps: ProjectsServiceDeps): ProjectsServic
         deleteMany: ids =>
             ProjectLifecycleManager.deleteFlow(repo, evictCtx, deps.appUi, ids),
         async copy(id) {
-            if (copyingIds.has(id)) {
+            if (copyLocks.copyingIds.has(id)) {
                 return Result.ok('ignored');
             }
-            copyingIds.add(id);
+            copyLocks.copyingIds.add(id);
             try {
                 const copied = await repo.copy(id);
                 if (!copied.ok) {
@@ -83,10 +83,10 @@ export function createProjectsService(deps: ProjectsServiceDeps): ProjectsServic
                 }
                 return Result.ok('copied');
             } finally {
-                copyingIds.delete(id);
+                copyLocks.copyingIds.delete(id);
             }
         },
-        copyingProjectIds: () => copyingIds,
+        copyingProjectIds: () => copyLocks.copyingIds,
         // nm-style: keep-public — 图标描述读取是仓储能力（choiceOf 循环 + 读取失败吞并），
         // service 是它唯一的出口；内联会让 hooks 层直接依赖 ProjectIconRepository。
         async iconChoices(projectIds) {

@@ -451,10 +451,10 @@ export function ChatConversationPanel({
     );
     const chatBody = surfaceReady ? chatSurface : null;
 
-    // 工作区只在「确有选中会话」时存在（`surfaceReady` 已保证两者皆非空，
-    // 这里显式带上 `sessionId != null` 一并收窄类型）；无会话但工作区开着给占位提示。
+    // 工作区只在「确有选中会话」时存在：sessionVfsScope 非空即已保证 projectId/sessionId
+    // 皆非空，守卫里显式判空收窄类型；无会话但工作区开着给占位提示。
     let workspaceNode: React.ReactNode = null;
-    if (sessionVfs && sessionWorktree && sessionId != null) {
+    if (sessionVfs && sessionWorktree && sessionVfsScope != null && sessionId != null) {
         workspaceNode = (
             <View
                 style={[
@@ -466,7 +466,7 @@ export function ChatConversationPanel({
                 <SessionVfsBrowser
                     ref={workspaceVfsRef}
                     key={`session-vfs-${sessionId}-${vfsRefreshKey}`}
-                    scope={sessionVfsScope!}
+                    scope={sessionVfsScope}
                     vfs={sessionVfs}
                     workplace={sessionWorktree}
                     sessionId={sessionId}

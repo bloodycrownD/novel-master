@@ -137,6 +137,9 @@ export const Scheme = {
 
     tokensFor: (seedColor: string, mode: ThemeMode): ThemeTokens => tokens(Scheme.material(seedColor)[mode]),
 
+    /** 十六进制色尾接 alpha 通道（RN 只认 `#RRGGBBAA`）；token 派生浅底色（如图标块 accent-soft）用。 */
+    withAlpha,
+
     /** RGB 空间混色：a 里掺入 bRatio 比例的 b（与 paper 的 elevation 同公式）。 */
     mixRgb: (a: number, b: number, bRatio: number): number => argbFromRgb(Math.round(redFromArgb(a) * (1 - bRatio) + redFromArgb(b) * bRatio), Math.round(greenFromArgb(a) * (1 - bRatio) + greenFromArgb(b) * bRatio), Math.round(blueFromArgb(a) * (1 - bRatio) + blueFromArgb(b) * bRatio)),
 } as const;

@@ -5,7 +5,7 @@
  * 但 v1 的唯一写入者 `MessageList` 已随 chat-webview-unify Step 8 退役删除，
  * 快照本体只剩 `chat-transcript-scroll-cache`（v2，前向 DOM 语义）一份。
  *
- * `useChatTabStream` 仍从这里取 key、`useChatTabScope` 仍从这里调用按项目
+ * `useChatTabScrollCache` 仍从这里取 key、`useChatTabScope` 仍从这里调用按项目
  * 清理——两处都直接复用 v2 的实现：本文件不再持有独立的 cache 实例，也不再
  * 重复定义 `scrollCacheKey`（签名审计十五期：两份逐字相同）。
  *

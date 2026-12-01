@@ -1,9 +1,9 @@
 {
   "note": "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-01T12:53:14.076Z",
+  "generatedAt": "2026-12-01T15:51:09.427Z",
   "namedGroups": 104,
-  "shapedGroups": 153,
+  "shapedGroups": 150,
   "named": {
     "list": [
       "apps/desktop/src/main/ipc/handlers/agent-registry.ts:55",
@@ -161,7 +161,7 @@
     "read": [
       "apps/desktop/src/main/ipc/handlers/skills.ts:92",
       "apps/desktop/src/main/ipc/handlers/vfs.ts:121",
-      "apps/mobile/src/errors/format-error.ts:20"
+      "apps/mobile/src/lib/errors/format-error.ts:20"
     ],
     "write": [
       "apps/desktop/src/main/ipc/handlers/skills.ts:109",
@@ -277,7 +277,7 @@
     ],
     "format": [
       "apps/mobile/src/components/chat/AttachmentDraftChips.tsx:28",
-      "apps/mobile/src/errors/format-error.ts:25"
+      "apps/mobile/src/lib/errors/format-error.ts:25"
     ],
     "sync": [
       "apps/mobile/src/components/chat/ChatStreamMetricsBarLive.tsx:79",
@@ -318,7 +318,7 @@
       "apps/mobile/src/lib/repository/vfs-io.repository.ts:86"
     ],
     "deleteFlow": [
-      "apps/mobile/src/lib/manager/project-lifecycle.manager.ts:34",
+      "apps/mobile/src/lib/manager/project-lifecycle.manager.ts:35",
       "apps/mobile/src/lib/manager/session-lifecycle.manager.ts:29"
     ],
     "deleteEntry": [
@@ -326,16 +326,12 @@
       "apps/mobile/src/lib/repository/vfs.repository.ts:40"
     ],
     "createFile": [
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:257",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:260",
       "apps/mobile/src/lib/repository/vfs.repository.ts:25"
     ],
     "createDirectory": [
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:266",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:269",
       "apps/mobile/src/lib/repository/vfs.repository.ts:30"
-    ],
-    "refreshRuleSnapshot": [
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:323",
-      "apps/mobile/src/lib/repository/vfs.repository.ts:83"
     ],
     "runWrite": [
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:189",
@@ -392,6 +388,10 @@
     "flush": [
       "apps/mobile/src/services/stream-apply-buffer.ts:40",
       "packages/core/src/domain/vfs/logic/user-vfs-save-mapping.ts:66"
+    ],
+    "renderItem": [
+      "apps/mobile/src/ui/sheet/IconPickerSheet.tsx:125",
+      "apps/mobile/src/ui/vfs-file-manager/VfsFileManager.tsx:80"
     ],
     "split": [
       "apps/mobile/src/web/chat-transcript/stream/block-split.ts:101",
@@ -635,15 +635,9 @@
       "apps/mobile/src/features/chat/components/ChatTabNavigationProvider.tsx:81",
       "apps/mobile/src/features/chat/components/ChatTabProvider.tsx:178",
       "apps/mobile/src/features/chat/components/ChatTabProvider.tsx:254",
-      "apps/mobile/src/features/chat/components/ProjectRow.tsx:47",
-      "apps/mobile/src/features/chat/components/ProjectRow.tsx:58",
-      "apps/mobile/src/features/chat/hooks/use-project-drawer.ts:106",
-      "apps/mobile/src/features/chat/hooks/use-project-drawer.ts:165",
-      "apps/mobile/src/features/chat/hooks/use-project-drawer.ts:177",
-      "apps/mobile/src/features/chat/hooks/use-project-drawer.ts:90",
       "apps/mobile/src/features/chat/hooks/useChatTabController.ts:22",
-      "apps/mobile/src/features/chat/hooks/useChatTabMessageActions.ts:219",
-      "apps/mobile/src/features/chat/hooks/useChatTabMessageActions.ts:375",
+      "apps/mobile/src/features/chat/hooks/useChatTabMessageActions.ts:220",
+      "apps/mobile/src/features/chat/hooks/useChatTabMessageActions.ts:376",
       "apps/mobile/src/features/chat/hooks/useChatTabMessageActions.ts:95",
       "apps/mobile/src/features/chat/hooks/useChatTabScope.ts:187",
       "apps/mobile/src/features/chat/hooks/useChatTabScope.ts:288",
@@ -653,15 +647,15 @@
       "apps/mobile/src/features/chat/hooks/useChatTabScope.ts:406",
       "apps/mobile/src/features/chat/hooks/useChatTabScope.ts:414",
       "apps/mobile/src/features/chat/hooks/useChatTabScope.ts:479",
-      "apps/mobile/src/features/chat/screens/ChatTabScreen.tsx:330",
-      "apps/mobile/src/features/chat/screens/ChatTabScreen.tsx:35",
-      "apps/mobile/src/features/chat/screens/ChatTabScreen.tsx:59",
+      "apps/mobile/src/features/chat/screens/ChatTabScreen.tsx:338",
+      "apps/mobile/src/features/chat/screens/ChatTabScreen.tsx:36",
+      "apps/mobile/src/features/chat/screens/ChatTabScreen.tsx:60",
       "apps/mobile/src/features/files/service/files.service.ts:19",
       "apps/mobile/src/hooks/useRuntime.ts:8",
       "apps/mobile/src/lib/hooks/use-batch-selection.ts:6",
-      "apps/mobile/src/lib/hooks/use-vfs-batch.ts:22",
+      "apps/mobile/src/lib/hooks/use-vfs-batch.ts:23",
       "apps/mobile/src/lib/hooks/useMobileScope.ts:7",
-      "apps/mobile/src/lib/hooks/useVfsFileManager.ts:573",
+      "apps/mobile/src/lib/hooks/useVfsFileManager.ts:580",
       "apps/mobile/src/lib/repository/vfs-io.repository.ts:86",
       "apps/mobile/src/lib/toast/toast-context.tsx:17",
       "apps/mobile/src/navigation/ChatTabNavContext.tsx:44",
@@ -1052,8 +1046,6 @@
       "apps/mobile/src/components/sheet/DirectoryRuleSheet.tsx:185",
       "apps/mobile/src/components/vfs/FileMarkdownPreview.tsx:32",
       "apps/mobile/src/debug/run-timing.ts:50",
-      "apps/mobile/src/features/chat/hooks/use-project-drawer.ts:153",
-      "apps/mobile/src/features/chat/hooks/use-project-drawer.ts:93",
       "apps/mobile/src/lib/app-images/app-image-paths.ts:21",
       "apps/mobile/src/lib/app-images/app-image-paths.ts:25",
       "apps/mobile/src/lib/icons/project-emoji.ts:274",
@@ -1062,7 +1054,6 @@
       "apps/mobile/src/lib/manager/vfs-file.manager.ts:108",
       "apps/mobile/src/lib/manager/vfs-file.manager.ts:95",
       "apps/mobile/src/lib/repository/project-icon.repository.ts:15",
-      "apps/mobile/src/lib/vfs/vfs-row-mapper.ts:173",
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:277",
       "apps/mobile/src/screens/stack/McpServersScreen.tsx:146",
       "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:175",
@@ -1407,9 +1398,9 @@
       "apps/desktop/src/main/ipc/ipc-result.ts:34",
       "apps/mobile/src/components/chat/ChatConversationBridge.ts:223",
       "apps/mobile/src/components/chat/ComposerInputWebView.tsx:97",
-      "apps/mobile/src/errors/format-error.ts:25",
-      "apps/mobile/src/features/chat/hooks/useChatTabMessageActions.ts:252",
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:340",
+      "apps/mobile/src/features/chat/hooks/useChatTabMessageActions.ts:253",
+      "apps/mobile/src/lib/errors/format-error.ts:25",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:320",
       "apps/mobile/src/runtime/novel-master-context.tsx:62",
       "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:114",
       "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx:115",
@@ -1488,6 +1479,7 @@
       "apps/mobile/src/components/charts/PieChart.tsx:54",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:108",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:84",
+      "apps/mobile/src/features/chat/components/SessionListPanel.tsx:84",
       "apps/mobile/src/lib/manager/vfs-file.manager.ts:114",
       "apps/mobile/src/screens/stack/FileEditorScreen.tsx:28",
       "apps/mobile/src/services/agent-finished-notification.ts:247",
@@ -1652,7 +1644,7 @@
     "(: string, : string, : string)": [
       "apps/mobile/src/lib/app-images/app-image-paths.ts:40",
       "apps/mobile/src/lib/app-images/app-image-paths.ts:50",
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:387",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:367",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:178",
       "packages/core/src/domain/kkv/repositories/impl/sqlite-kkv.repository.ts:36",
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:199",
@@ -1689,16 +1681,8 @@
       "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:266"
     ],
     "(: CreateEntryParams)": [
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:257",
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:266"
-    ],
-    "(: WorkplaceService, : string, : boolean)": [
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:293",
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:305"
-    ],
-    "(: WorkplaceService, : string, : string)": [
-      "apps/mobile/src/lib/manager/vfs-file.manager.ts:318",
-      "apps/mobile/src/lib/repository/vfs.repository.ts:73"
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:260",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:269"
     ],
     "(: VfsService, : string)": [
       "apps/mobile/src/lib/repository/vfs.repository.ts:30",
@@ -1772,7 +1756,7 @@
     "(: string, : number)": [
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:847",
       "apps/mobile/src/services/session-stream-unit.ts:867",
-      "apps/mobile/src/ui/theme/scheme.ts:54",
+      "apps/mobile/src/ui/theme/scheme.ts:55",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:259",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:356",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:361",
@@ -1826,10 +1810,6 @@
     "(: S3StorageConfig)": [
       "apps/mobile/src/shims/aws-rn-s3-client.ts:16",
       "apps/mobile/src/shims/aws-rn-s3-client.ts:31"
-    ],
-    "({busy, onPress, compact = false, iconOnly = false}: Props)": [
-      "apps/mobile/src/ui/vfs-file-manager/TemplatePullButton.tsx:24",
-      "apps/mobile/src/ui/vfs-file-manager/TemplatePushButton.tsx:24"
     ],
     "(: WorkplaceDirRule)": [
       "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:27",
@@ -2286,7 +2266,7 @@
       "deleteEntry": "mobile 分层的 manager 与 repository 两层各有一个同名方法：repository 包 core 服务调用，manager 做编排与状态刷新，是刻意的层间转发，判定保留。",
       "createFile": "mobile 分层的 manager 与 repository 两层各有一个同名方法：repository 包 core 服务调用，manager 做编排与状态刷新，是刻意的层间转发，判定保留。",
       "createDirectory": "mobile 分层的 manager 与 repository 两层各有一个同名方法：repository 包 core 服务调用，manager 做编排与状态刷新，是刻意的层间转发，判定保留。",
-      "refreshRuleSnapshot": "mobile 分层的 manager 与 repository 两层各有一个同名方法：repository 包 core 服务调用，manager 做编排与状态刷新，是刻意的层间转发，判定保留。"
+      "renderItem": "mobile-02：IconPickerSheet 与 VfsFileManager 各自的 FlatList 渲染回调（组件内 const，行类型 emoji 与 Vfs 行完全不同），UI 组件回调按规范不收敛，判定保留。"
     },
     "shaped": {
       "(: BooleanPrefName)": "C3 配置表产物：get/set/resetBooleanPref 三个方法同签名但操作不同维度（读 / 写 / 删），不是复制粘贴。",
@@ -2299,8 +2279,6 @@
       "(: TdbcConnection, : ChatSession)": "DefaultSessionService 有意拆成两层：purgeSessionCompletely（清数据 + 删行）调用 purgeSessionData（只清数据，供 resumeCopies 幂等复用），语义不同，判定保留。",
       "(: SessionRepository)": "SessionService 复制事务的两个复查谓词（来源仍在用 vs 占位仍在 copying），按传入仓储参数化是为了事务外绑根连接、事务内绑 tx，判定保留。",
       "(: CreateEntryParams)": "VfsFileManager 的 createFile / createDirectory 共用入口参数类型，一个建文件一个建目录，判定保留。",
-      "(: WorkplaceService, : string, : boolean)": "VfsFileManager 的 toggleDirRuleEnabled / setDirRuleEnabled：按传入 core 服务参数化是为了规则变更后刷新快照，判定保留。",
-      "(: WorkplaceService, : string, : string)": "manager.migrateDirRename 与 repository 的规则前缀改写是层间转发，判定保留。",
       "(: VfsService, : string)": "VfsRepository 的 createDirectory / deleteEntry 端口方法，纯 VFS 操作同名异义，判定保留。",
       "(: WorkplaceService, : string)": "VfsRepository 的目录规则读 / 改，判定保留。",
       "(: SessionService, : string)": "VfsRepository 的 pullSessionTemplate / pushSessionTemplate 对称，判定保留。",

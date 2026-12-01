@@ -67,7 +67,7 @@ import {
     type ChatSubview,
     type ConversationPanel,
 } from '../hooks/useChatTabScope';
-import {useChatTabScrollCache} from '../hooks/useChatTabStream';
+import {useChatTabScrollCache} from '../hooks/useChatTabScrollCache';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 

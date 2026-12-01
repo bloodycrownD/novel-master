@@ -251,9 +251,12 @@ describe('vfs-file.manager 规则守卫与迁移', () => {
         expect(setDirRuleCalls).toEqual([{logicalPath: '/docs', ruleEnabled: true}]);
     });
 
-    it('migrateDirRename 走规则前缀重命名（单条 UPDATE 口径）', async () => {
+    it('renameEntry 目录改名迁移规则前缀（单条 UPDATE 口径）', async () => {
         const {workplace, renameCalls} = makeWorkplace();
-        await VfsFileManager.migrateDirRename(workplace, '/old', '/new');
+        const {runtime} = makeRuntime();
+        // migrateDirRename 已内联进 renameEntry：规则迁移的口径改由 renameEntry 的 isDir 分支驱动。
+        const renamed = await VfsFileManager.renameEntry({runtime, vfs: asVfs(seededVfs()), workplace, useUserVfsTurn: false, oldPath: '/old', newPath: '/new', isDir: true});
+        expect(renamed.ok).toBe(true);
         expect(renameCalls).toEqual([{oldDir: '/old', newDir: '/new'}]);
     });
 });

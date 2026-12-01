@@ -27,7 +27,7 @@ const STEP0_MIGRATED = new Set([
     'features/chat/hooks/useChatTabMessageActions.ts',
     'features/chat/hooks/useChatTabMessages.ts',
     'features/chat/hooks/useChatTabScope.ts',
-    'features/chat/hooks/useChatTabStream.ts',
+    'features/chat/hooks/useChatTabScrollCache.ts',
     'features/chat/hooks/use-project-drawer.ts',
     'ui/vfs-file-manager/VfsFileManager.tsx',
     'ui/vfs-file-manager/VfsMoveDirPicker.tsx',

@@ -544,7 +544,8 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
             await refreshScope();
             const lr = await reloadLists();
             if (!lr.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), lr.error));
+                // 动作本身已成功，这里只是重拉列表失败：不报「创建失败」。
+                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error));
             }
             return true;
         },
@@ -560,7 +561,8 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
             }
             const lr = await reloadLists();
             if (!lr.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), lr.error));
+                // 动作本身已成功，这里只是重拉列表失败：不报「改名失败」。
+                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error));
             }
             return true;
         },
@@ -577,7 +579,8 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
             }
             const lr = await reloadLists();
             if (!lr.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.copy_failed"}), lr.error));
+                // 动作本身已成功，这里只是重拉列表失败：不报「复制失败」。
+                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error));
             }
             return true;
         },

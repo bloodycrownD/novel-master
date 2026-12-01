@@ -10,6 +10,7 @@ import type {ChatProject} from '@novel-master/core/chat';
 import {Result} from '@novel-master/core/errors';
 import {ProjectDrawer} from '@/features/chat/components/ProjectDrawer';
 import type {ProjectsService} from '@/features/projects/service/projects.service';
+import {ToastContext} from '@/lib/toast/toast-context';
 import type {ProjectIconSetResult} from '@/lib/manager/project-icon.manager';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 
@@ -92,6 +93,15 @@ function makeService(
 
 type Props = React.ComponentProps<typeof ProjectDrawer>;
 
+/** useProjectDrawer 经 useToast 取提示通道：测试树里垫一个 no-op Provider。 */
+function withToast(node: ReactNode): ReactNode {
+    return React.createElement(
+        ToastContext.Provider,
+        {value: {showToast: jest.fn()}},
+        node,
+    );
+}
+
 async function mount(overrides: Partial<Props> = {}) {
     const props: Props = {
         visible: true,
@@ -108,9 +118,7 @@ async function mount(overrides: Partial<Props> = {}) {
     };
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
-        renderer = TestRenderer.create(
-            React.createElement(ProjectDrawer, props),
-        );
+        renderer = TestRenderer.create(withToast(React.createElement(ProjectDrawer, props)));
     });
     mounted.push(renderer);
     return {renderer, props};
@@ -280,7 +288,7 @@ describe('ProjectDrawer T-S1', () => {
         const onCreateProject = jest.fn(async (_name: string) => true);
         function Harness() {
             const [list, setList] = React.useState(projects);
-            return (
+            return withToast(
                 <ProjectDrawer
                     visible={true}
                     projects={list}
@@ -299,7 +307,7 @@ describe('ProjectDrawer T-S1', () => {
                     onRenameProject={jest.fn(async () => true)}
                     onCopyProject={jest.fn(async () => true)}
                     onDeleteProjects={jest.fn(async () => true)}
-                />
+                />,
             );
         }
         let renderer!: TestRenderer.ReactTestRenderer;

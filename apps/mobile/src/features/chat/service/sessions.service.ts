@@ -46,8 +46,8 @@ export interface SessionsService {
     activity(): SessionsActivity;
 }
 
-/** 复制请求的在途标记：await 窗口内的重复点击直接拦下，不产生第二个占位。 */
-const pendingCopyIds = new Set<string>();
+/** 复制请求的在途锁（进程级单例槽，跨工厂实例共享）：await 窗口内的重复点击直接拦下，不产生第二个占位。 */
+const copyLocks = {pendingCopyIds: new Set<string>()};
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；内联会把
 // repo / lifecycle 的装配搬进宿主 hook，破坏「页面 → service → manager → repository」分层。
@@ -73,14 +73,14 @@ export function createSessionsService(deps: SessionsServiceDeps): SessionsServic
         remove: (ids, projectId) =>
             SessionLifecycleManager.deleteFlow(repo, sessionId => deps.evict(sessionId, projectId), ids, new Set(deps.activeSessionIds())),
         async copy(id) {
-            if (pendingCopyIds.has(id)) {
+            if (copyLocks.pendingCopyIds.has(id)) {
                 return Result.err(new AppError('SESSION_COPYING'));
             }
-            pendingCopyIds.add(id);
+            copyLocks.pendingCopyIds.add(id);
             try {
                 return await SessionLifecycleManager.startCopy(repo, id);
             } finally {
-                pendingCopyIds.delete(id);
+                copyLocks.pendingCopyIds.delete(id);
             }
         },
         stop: sessionId => {

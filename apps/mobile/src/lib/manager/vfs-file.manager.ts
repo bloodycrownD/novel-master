@@ -230,6 +230,7 @@ export namespace VfsFileManager {
             const deleted = await VfsRepository.deleteEntry(vfs, path, {recursive});
             if (!deleted.ok) return deleted;
         }
+        // 规则清理失败不阻断删除：VFS 删除已成功，残留规则由后续刷新收敛，不影响本操作的返回值。
         await VfsRepository.deleteRulesUnderLogicalPrefix(runtime.workplace(scope), path);
         return Result.ok(undefined);
     }
@@ -249,7 +250,9 @@ export namespace VfsFileManager {
             if (!renamed.ok) return renamed;
         }
         if (isDir && workplace != null) {
-            await migrateDirRename(workplace, oldPath, newPath);
+            // 目录改名迁移 worktree 规则：一条 UPDATE 批量重命名规则路径（rename 而非 copy），
+            // 不残留旧路径规则；对未配置规则的文件不产生新行（auto 即默认，展示等价）。
+            await VfsRepository.renameRulesUnderLogicalPrefix(workplace, oldPath, newPath);
         }
         return Result.ok(undefined);
     }
@@ -279,49 +282,26 @@ export namespace VfsFileManager {
         return Result.ok(undefined);
     }
 
-    /** Cycle file inclusion auto → show → hide. */
+    /** Cycle file inclusion auto → show → hide；规则写失败沿 Result 上行，由调用方提示。 */
     // nm-style: keep-public — vfs-file.manager 集成测试以行为断言（fake workplace），锁名
-    export async function cycleFileInclusion(workplace: WorkplaceService, logicalPath: string, currentMode: InclusionMode): Promise<InclusionMode> {
+    export async function cycleFileInclusion(workplace: WorkplaceService, logicalPath: string, currentMode: InclusionMode): Promise<Result<InclusionMode, AppError>> {
         const INCLUSION_CYCLE: InclusionMode[] = ['auto', 'show', 'hide'];
         const next = INCLUSION_CYCLE[(INCLUSION_CYCLE.indexOf(currentMode) + 1) % INCLUSION_CYCLE.length];
-        await VfsRepository.setFileRule(workplace, {logicalPath, inclusionMode: next});
-        return next;
+        const saved = await VfsRepository.setFileRule(workplace, {logicalPath, inclusionMode: next});
+        if (!saved.ok) return Result.err(saved.error);
+        return Result.ok(next);
     }
 
-    /** Set directory rule enabled; root cannot be disabled（守卫沿 Result.err 上行，五期）. */
-    // nm-style: keep-public — manager 层对外入口（根目录锁定守卫 + 规则落库），单点是消费入口的正常形态
-    export async function setDirRuleEnabled(workplace: WorkplaceService, logicalPath: string, enabled: boolean): Promise<Result<void, AppError>> {
-        if (!enabled && logicalPath === VfsRepository.scopeRootPath(workplace.scope)) {
-            return Result.err(new AppError('WORKPLACE_ROOT_RULE_LOCKED', {detail: '根目录规则不可关闭'}));
-        }
-        return VfsRepository.setDirRule(workplace, {
-            logicalPath,
-            ruleEnabled: enabled,
-        });
-    }
-
-    /** Toggle directory rule on/off; root directory cannot be disabled. */
+    /** Toggle directory rule on/off; root directory cannot be disabled（根目录锁定守卫沿 Result.err 上行）. */
     // nm-style: keep-public — manager 层对外入口，单点是消费 hook 的正常形态
     export async function toggleDirRuleEnabled(workplace: WorkplaceService, logicalPath: string, currentlyEnabled: boolean): Promise<Result<boolean, AppError>> {
         const nextEnabled = !currentlyEnabled;
-        const ruled = await setDirRuleEnabled(workplace, logicalPath, nextEnabled);
+        if (!nextEnabled && logicalPath === VfsRepository.scopeRootPath(workplace.scope)) {
+            return Result.err(new AppError('WORKPLACE_ROOT_RULE_LOCKED', {detail: '根目录规则不可关闭'}));
+        }
+        const ruled = await VfsRepository.setDirRule(workplace, {logicalPath, ruleEnabled: nextEnabled});
         if (!ruled.ok) return Result.err(ruled.error);
         return Result.ok(nextEnabled);
-    }
-
-    /**
-   * Copy workplace dir/file rules from oldDir prefix onto newDir after a VFS rename.
-   * 一条 SQL UPDATE 批量重命名规则路径（rename 而非 copy），不残留旧路径规则；
-   * 对未配置规则的文件不产生新行（auto 即默认，展示等价）。
-   */
-    // nm-style: keep-public — manager 层对外入口（目录改名后的规则迁移），单点是消费 hook 的正常形态
-    export async function migrateDirRename(workplace: WorkplaceService, oldDir: string, newDir: string): Promise<void> {
-        await VfsRepository.renameRulesUnderLogicalPrefix(workplace, oldDir, newDir);
-    }
-
-    /** 规则变更后刷新会话规则快照并清空 file_cache（workplace 差集 suggest 已废止）。 */
-    export async function refreshRuleSnapshot(p: {sessionId: string; sessionKkv: MobileNovelMasterRuntime['sessionKkv']; workplace: WorkplaceService}): Promise<Result<void, AppError>> {
-        return VfsRepository.refreshRuleSnapshot(p);
     }
 
     /**
