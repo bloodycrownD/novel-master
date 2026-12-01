@@ -37,7 +37,7 @@ import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/components/chrome/ToastHost';
-import {ToastMessage} from '@/errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/i18n/settings';
 import {LogFactory} from '@novel-master/core/log';
 import {McpOauthService} from '@/services/mcp-oauth.service';

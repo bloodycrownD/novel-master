@@ -14,7 +14,7 @@
  */
 import {describe, expect, it} from '@jest/globals';
 import {CloudSyncConfigStore} from '@/services/cloud-sync-config.store';
-import {ToastMessage} from '@/errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {readFileSync} from 'fs';
 import {join} from 'path';
 

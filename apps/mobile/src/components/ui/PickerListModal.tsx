@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 import type {Result} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
-import {FormatError} from '../../errors/format-error';
+import {FormatError} from '@/lib/errors/format-error';
 import {useTheme} from '../../theme/ThemeProvider';
 import {ModalShell} from './ModalShell';
 

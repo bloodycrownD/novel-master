@@ -29,7 +29,7 @@ import {useRuntime} from '../../hooks/useRuntime';
 import {AGENT_LOCK_TOAST_STATEMENT, AGENT_RESELECT_HINT, ChatAgentMeta, MODEL_LOCK_TOAST} from '../../services/chat-agent-meta';
 import {useTheme} from '../../theme/ThemeProvider';
 import {useToast} from '../../components/chrome/ToastHost';
-import {ToastMessage} from '../../errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {agentActivity} from '../../runtime/agent-activity';
 import {ProjectComposerStatusService} from '../../services/project-composer-status.service';

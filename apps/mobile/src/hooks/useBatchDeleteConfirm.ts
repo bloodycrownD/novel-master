@@ -12,7 +12,7 @@ import type {Result} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
 import {coreT} from '../i18n/core';
 import {AppToast} from '../services/app-toast';
-import {ToastMessage} from '../errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 
 interface BatchDeleteConfirmOptions<T> {
     title: string;

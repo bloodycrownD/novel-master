@@ -10,10 +10,10 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import {RollbackConfirmView} from '@novel-master/core/chat';
 import {type ChatMessageData, ChatMessage, AttachmentXmlCodec} from '@novel-master/core/chat';
 
-import {FormatError} from '@/errors/format-error';
+import {FormatError} from '@/lib/errors/format-error';
 import {chatTranslator} from '@/i18n/chat';
 import {coreT} from '@/i18n/core';
-import {ToastMessage} from '@/errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {MessageEdit} from '@/components/chat/message-edit';
 import {RollbackErrorGuards} from '@novel-master/core/message-checkpoint';
 import {chatAnnotateDraftStore} from '@novel-master/core/chat';

@@ -19,7 +19,7 @@ import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '../../
 import {AgentFinishedNotification} from '../../services/agent-finished-notification';
 import {useTheme} from '../../ui/theme/ThemeContext';
 import {useToast} from '../../components/chrome/ToastHost';
-import {ToastMessage} from '../../errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {Result} from '@novel-master/core/errors';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';

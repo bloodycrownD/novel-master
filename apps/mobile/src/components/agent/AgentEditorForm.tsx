@@ -25,7 +25,7 @@ import {promptEditorOnSavedSlot} from './prompt-editor-callback';
 import {useRuntime} from '../../hooks/useRuntime';
 import {useTheme} from '../../theme/ThemeProvider';
 import {useToast} from '../chrome/ToastHost';
-import {ToastMessage} from '../../errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {AgentYamlService} from '../../services/agent-yaml.service';
 import type {AgentDefinition} from '@novel-master/core/agent';
 import type {RootStackParamList} from '../../navigation/types';

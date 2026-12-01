@@ -7,7 +7,7 @@ import {useToast} from '@/components/chrome/ToastHost';
 import {ListSectionTitle} from '@/components/ui/ListSectionTitle';
 import {ProfileMenuItem} from '@/components/profile/ProfileMenuItem';
 import {ProfileSwitchItem} from '@/components/profile/ProfileSwitchItem';
-import {ToastMessage} from '@/errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {useNovelMaster} from '@/runtime/novel-master-context';
 import {UpdatePrefs} from '@/storage/update-prefs';

@@ -62,8 +62,8 @@ jest.mock('../src/components/chrome/ToastHost', () => ({
  * 退役后 err.message 是英文 desc），`err.message` 直拼的假实现会和生产的
  * formatError 渲染分叉。
  */
-jest.mock('../src/errors/toast-message', () =>
-    jest.requireActual('../src/errors/toast-message'),
+jest.mock('@/lib/errors/toast-message', () =>
+    jest.requireActual('@/lib/errors/toast-message'),
 );
 
 type CapturedSheet = {

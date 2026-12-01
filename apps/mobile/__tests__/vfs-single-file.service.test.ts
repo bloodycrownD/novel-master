@@ -61,7 +61,7 @@ jest.mock('react-native-blob-util', () => ({
 import {VfsSingleFileService} from '@/lib/repository/vfs-io.repository'
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {AppErrorOps} from '@novel-master/core/errors';
-import {FormatError} from '@/errors/format-error'
+import {FormatError} from '@/lib/errors/format-error'
 
 /** 选中文件在 blob 层的 base64 载荷（btoa 只吃 Latin-1，用 ASCII 内容）。 */
 const FILE_BYTES_BASE64 = globalThis.btoa('hi');

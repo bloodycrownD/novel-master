@@ -6,7 +6,7 @@
 import {useCallback, useState} from 'react';
 import type {ChatSession} from '@novel-master/core/chat';
 import {Result, type AppError} from '@novel-master/core/errors';
-import {ToastMessage} from '@/errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {useBatchSelection} from '@/lib/hooks/use-batch-selection';
 import {coreT} from '@/i18n/core';
 import type {SessionsService} from '../service/sessions.service';

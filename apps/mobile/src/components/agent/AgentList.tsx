@@ -26,7 +26,7 @@ import {ModelDisplayLabel} from '../../services/model-display-label';
 import type {RootStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
 import {useToast} from '../chrome/ToastHost';
-import {ToastMessage} from '../../errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {EntityIcon} from '../../utils/entity-icon';
 import {AgentEditorFormState} from './agent-editor/useAgentEditorFormState';
 import {coreT} from '@/i18n/core';

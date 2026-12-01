@@ -7,7 +7,7 @@ import React, {useCallback} from 'react';
 import {Alert, Linking} from 'react-native';
 import {useToast} from '../chrome/ToastHost';
 import {useAutoUpdateCheck} from '../../hooks/useAutoUpdateCheck';
-import {ToastMessage} from '../../errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {UpdateCheckResultModal} from './UpdateCheckResultModal';

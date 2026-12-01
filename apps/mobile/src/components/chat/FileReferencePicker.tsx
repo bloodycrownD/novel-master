@@ -10,7 +10,7 @@ import type {VfsScope} from '@novel-master/core/vfs';
 import {AppModal} from '@/components/ui/AppModal';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/theme/ThemeProvider';
-import {FormatError} from '@/errors/format-error';
+import {FormatError} from '@/lib/errors/format-error';
 import {useRuntime} from '@/hooks/useRuntime';
 import {VfsRowMapper, parentLogicalPath} from '@/lib/vfs/vfs-row-mapper';
 import {VfsMovePath} from '@/lib/vfs/vfs-move-path';

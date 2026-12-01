@@ -88,7 +88,7 @@ jest.mock('@/components/chrome/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/errors/toast-message', () => {
+jest.mock('@/lib/errors/toast-message', () => {
     const legacy = {
     toastMessage: (title: string, err?: unknown) => (err === undefined ? title : `${title}:${String(err)}`),
 };

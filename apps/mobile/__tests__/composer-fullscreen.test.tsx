@@ -279,7 +279,7 @@ jest.mock('@/services/project-composer-status.service', () => {
     return {...legacy, ProjectComposerStatusService: {forSession: legacy.projectComposerStatusForSession}};
 });
 
-jest.mock('@/errors/format-error', () => {
+jest.mock('@/lib/errors/format-error', () => {
     const legacy = {
     formatError: (err: unknown) => String(err),
 };

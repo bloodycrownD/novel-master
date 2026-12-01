@@ -13,8 +13,8 @@ import {type PhysicalVfsService, type VfsScope, type VfsService} from '@novel-ma
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {type SetDirRuleInput, type WorkplaceListRow, type WorkplaceService} from '@novel-master/core/workplace';
 import {Result} from '@novel-master/core/errors';
-import {ToastMessage} from '@/errors/toast-message';
-import {FormatError} from '@/errors/format-error';
+import {ToastMessage} from '@/lib/errors/toast-message';
+import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/i18n/core';
 import {useRuntime} from '@/hooks/useRuntime';
 import {useDismissOverlaysOnBlur} from '@/hooks/useDismissOverlaysOnBlur';

@@ -43,7 +43,7 @@ import {assert} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import type {AgentRunScope} from '@/services/agent-run.service';
 import {useRuntime} from '@/hooks/useRuntime';
-import {FormatError} from '@/errors/format-error';
+import {FormatError} from '@/lib/errors/format-error';
 import {ChatComposerDraft} from '@/storage/chat-composer-draft';
 import {ProjectComposerStatusService} from '@/services/project-composer-status.service';
 import {composerAtPath} from './composer-at-path';

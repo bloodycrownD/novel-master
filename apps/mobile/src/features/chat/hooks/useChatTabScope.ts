@@ -9,7 +9,7 @@ import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillToolRef} from '@novel-master/core/chat';
 import type {SessionService} from '@novel-master/core/chat';
 import {ABORT_KEY} from '@novel-master/core/abort';
-import {ToastMessage} from '@/errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {ChatAgentMeta as ChatAgentMetaService} from '@/services/chat-agent-meta';
 import type {ChatAgentMeta} from '@/services/chat-agent-meta';
 import * as promptTokens from '@/services/chat-prompt-tokens.service';

@@ -1,6 +1,6 @@
 import {TdbcError} from '@novel-master/core';
 import {AppError} from '@novel-master/core/errors';
-import {FormatError} from '@/errors/format-error'
+import {FormatError} from '@/lib/errors/format-error'
 
 describe('formatError (T4)', () => {
     it('formats VfsError message', () => {

@@ -5,7 +5,7 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useRuntime} from '../../hooks/useRuntime';
-import {FormatError} from '../../errors/format-error';
+import {FormatError} from '@/lib/errors/format-error';
 import {ModalShell} from '../ui/ModalShell';
 import {FormTextInput} from '../form/FormTextInput';
 import {BatchCheckbox} from '../batch/BatchCheckbox';

@@ -8,7 +8,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useNovelMaster} from '../runtime/novel-master-context';
 import {coreT} from '../i18n/core';
-import {ToastMessage} from '../errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {UpdateCheckFlow, type UpdateCheckResultKind, type UpdateCheckSideEffects} from '../services/update-check-flow';
 
 const AUTO_CHECK_DELAY_MS = 2000;

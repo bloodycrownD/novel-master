@@ -64,7 +64,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
 
 const mockShowToast = jest.fn();
 
-jest.mock('@/errors/toast-message', () => {
+jest.mock('@/lib/errors/toast-message', () => {
     const legacy = {
     toastMessage: (_title: string, err: unknown) => String(err),
 };

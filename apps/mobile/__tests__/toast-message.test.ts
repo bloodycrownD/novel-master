@@ -1,4 +1,4 @@
-import {ToastMessage} from '@/errors/toast-message'
+import {ToastMessage} from '@/lib/errors/toast-message'
 
 describe('toastMessage', () => {
     it('returns title only when detail is empty', () => {

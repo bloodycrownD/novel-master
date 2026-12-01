@@ -9,7 +9,7 @@ const mockBuildListRows = jest.fn(async () => ({
     value: [] as WorkplaceListRow[],
 }));
 
-jest.mock('@/errors/format-error', () => {
+jest.mock('@/lib/errors/format-error', () => {
     const legacy = {
     formatError: (err: unknown) => String(err),
 };

@@ -26,7 +26,7 @@ import type {RootStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
 import {listScreenStyles} from '../shared/list-screen-styles';
 import {useToast} from '../../components/chrome/ToastHost';
-import {ToastMessage} from '../../errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {ModelKey} from '../../utils/model-key';
 

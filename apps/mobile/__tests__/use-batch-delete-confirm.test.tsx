@@ -17,7 +17,7 @@ jest.mock('@/services/app-toast', () => {
     return {...legacy, AppToast: {show: legacy.showAppToast}};
 });
 
-jest.mock('@/errors/toast-message', () => {
+jest.mock('@/lib/errors/toast-message', () => {
     const legacy = {
     toastMessage: (title: string, _err: unknown) => title,
 };

@@ -9,7 +9,7 @@ import {UserVfsTurnOps, type PhysicalVfsService, type VfsScope, type VfsService}
 import {DEFAULT_WORKPLACE_DIR_RULE, type InclusionMode, type SetDirRuleInput, type WorkplaceDirRule, type WorkplaceService, type WorkplaceListRow} from '@novel-master/core/workplace';
 import {Path} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
-import {ToastMessage} from '@/errors/toast-message';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {VfsRowMapper, type MappedVfsRow} from '../vfs/vfs-row-mapper';
 import {VfsDirectChildrenOrder} from '../vfs/vfs-direct-children-order';
