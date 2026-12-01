@@ -186,12 +186,12 @@ const styles = StyleSheet.create({
     header: {
         minHeight: 56,
         paddingLeft: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
     },
     // 非批量态左侧没有 ❌，标题要和原来一样留出左边距。
     headerIndent: {
         paddingLeft: 24,
-        flexDirection: 'row',
-        alignItems: 'center',
     },
     title: {
         flex: 1,
