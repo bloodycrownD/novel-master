@@ -54,7 +54,7 @@ export function ProjectRow({
             accessibilityRole="button"
             accessibilityLabel={project.name}
             onPress={batchActive ? onToggle : onPress}
-            style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: selected ? 2 : 1, shadowColor: tokens.text}]}
+            style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: 2, shadowColor: tokens.text}]}
         >
             <View style={[styles.tile, {backgroundColor: tokens.surfaceVariant}]}>
                 <ProjectIcon projectId={project.id} iconChoice={iconChoice} />

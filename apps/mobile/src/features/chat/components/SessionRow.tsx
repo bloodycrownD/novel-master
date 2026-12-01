@@ -71,7 +71,7 @@ export function SessionRow({
                 onPress();
             }}
             onLongPress={onLongPress}
-            style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: selected ? 2 : 1, shadowColor: tokens.text}]}
+            style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: 2, shadowColor: tokens.text}]}
         >
             <View style={[styles.tile, {backgroundColor: accentSoft}]}>
                 <IconButton icon="chat-outline" iconColor={tokens.primary} size={20} style={styles.tileIcon} />
