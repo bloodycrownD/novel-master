@@ -368,14 +368,11 @@ describe('ProjectDrawer T-S2 复制中', () => {
         const {renderer} = await mount({
             service: makeService({copyingProjectIds: () => new Set(['p1'])}),
         });
-        expect(
-            renderer.root.findByProps({testID: 'project-row-p1'}).props
-                .description,
-        ).toBe('正在复制项目…');
-        expect(
-            renderer.root.findByProps({testID: 'project-row-p2'}).props
-                .description,
-        ).toBeUndefined();
+        // 行是一张 Pressable 卡片：「正在复制项目…」只出现在复制中的那一行。
+        const rowTexts = (id: string) =>
+            renderer.root.findByProps({testID: `project-row-${id}`}).findAll(node => node.type === 'Text').map(node => String(node.props.children));
+        expect(rowTexts('p1')).toContain('正在复制项目…');
+        expect(rowTexts('p2')).not.toContain('正在复制项目…');
         expect(
             renderer.root.findByProps({testID: 'project-menu-p1'}).props
                 .disabled,
@@ -398,10 +395,7 @@ describe('ProjectDrawer T-S2 复制中', () => {
                 .props.onPress();
         });
         expect(props.onCopyProject).toHaveBeenCalledWith('p1');
-        expect(
-            renderer.root.findByProps({testID: 'project-row-p1'}).props
-                .description,
-        ).toBe('正在复制项目…');
+        expect(renderer.root.findByProps({testID: 'project-row-p1'}).findAll(node => node.type === 'Text').map(node => String(node.props.children))).toContain('正在复制项目…');
         expect(
             renderer.root.findByProps({testID: 'project-menu-p1'}).props
                 .disabled,

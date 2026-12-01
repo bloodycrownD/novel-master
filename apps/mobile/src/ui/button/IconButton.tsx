@@ -12,6 +12,8 @@ type Props = {
     accessibilityLabel: string;
     selected?: boolean;
     tone?: 'neutral' | 'danger';
+    /** 新建类入口：主色浅底的圆 + 主文字色的图标。 */
+    filled?: boolean;
     disabled?: boolean;
     testID?: string;
 };
@@ -19,7 +21,7 @@ type Props = {
 /** 字体里不存在的名字渲染出来是问号；兜底成「未知」图标，名字写错时界面不破相。 */
 const FALLBACK_ICON = 'help-circle-outline';
 
-export function IconButton({icon, onPress, accessibilityLabel, selected = false, tone = 'neutral', disabled = false, testID}: Props) {
+export function IconButton({icon, onPress, accessibilityLabel, selected = false, tone = 'neutral', filled = false, disabled = false, testID}: Props) {
     const {tokens} = useTheme();
     const iconName = typeof icon === 'string' && !MaterialIcons.exists(icon) ? FALLBACK_ICON : icon;
 
@@ -30,6 +32,9 @@ export function IconButton({icon, onPress, accessibilityLabel, selected = false,
     } else if (selected) {
         iconColor = tokens.onPrimaryContainer;
         containerColor = tokens.primaryContainer;
+    } else if (filled) {
+        iconColor = tokens.text;
+        containerColor = tokens.primary + '2E';
     } else if (tone === 'danger') {
         iconColor = tokens.danger;
     } else {

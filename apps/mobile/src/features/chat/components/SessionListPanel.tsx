@@ -6,7 +6,6 @@ import React, {useCallback} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import type {ChatSession} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
-import {FormatRelativeTime} from '@/utils/format-relative-time';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {SessionBadge} from '../types';
@@ -85,7 +84,11 @@ export function SessionListPanel({
             }
             // 「当前」位置徽标与运行态正交，由 SessionRow 按 isCurrent 出。
             // 「 · 活跃中」meta 的唯一判据同样是 isRunning（见上）。
-            const meta = FormatRelativeTime.formatMs(item.updatedAtMs) + (isRunning ? coreT({key: 'ui.chat.active_suffix'}) : '');
+            // 副标题是完整的本地日期时间 yyyy-MM-dd HH:mm。
+            const d = new Date(item.updatedAtMs);
+            const pad2 = (n: number) => String(n).padStart(2, '0');
+            const stamp = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+            const meta = stamp + (isRunning ? coreT({key: 'ui.chat.active_suffix'}) : '');
             return (
                 <SessionRow
                     session={item}

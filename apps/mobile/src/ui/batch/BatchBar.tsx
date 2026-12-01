@@ -7,7 +7,6 @@ import {Text} from 'react-native-paper';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {IconButton} from '@/ui/button/IconButton';
-import {Button} from '@/ui/button/Button';
 
 type Props = {
     selectedCount: number;
@@ -30,9 +29,12 @@ export function BatchBar({selectedCount, onCancel, onSelectAll, allSelected = fa
                 {coreT({key: 'ui.common.selected_count', params: {count: String(selectedCount)}})}
             </Text>
             {onSelectAll ? (
-                <Button mode="text" tone="neutral" onPress={onSelectAll}>
-                    {allSelected ? coreT({key: 'ui.common.select_none'}) : coreT({key: 'ui.common.select_all'})}
-                </Button>
+                <IconButton
+                    icon={allSelected ? 'select-remove' : 'select-all'}
+                    onPress={onSelectAll}
+                    accessibilityLabel={allSelected ? coreT({key: 'ui.common.select_none'}) : coreT({key: 'ui.common.select_all'})}
+                    testID="batch-select-all"
+                />
             ) : null}
             {onDelete ? (
                 <IconButton icon="delete-outline" tone="danger" onPress={onDelete} disabled={selectedCount === 0} accessibilityLabel={coreT({key: 'ui.common.delete'})} />

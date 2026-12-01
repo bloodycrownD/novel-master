@@ -50,17 +50,19 @@ describe('BatchBar', () => {
 
     it('全选按钮随 allSelected 在「全选 / 全不选」间切换并触发 onSelectAll', () => {
         const {renderer, onSelectAll, update} = setup({selectedCount: 1, allSelected: false});
-        expect(treeText(renderer.root)).toContain('全选');
+        // 全选是一个图标按钮：图标与朗读标签随 allSelected 翻转，按下都走同一个 onSelectAll。
+        const findSelectAll = () => renderer.root.findAllByType(PaperIconButton).find(node => node.props.testID === 'batch-select-all')!;
+        expect(findSelectAll().props.icon).toBe('select-all');
+        expect(findSelectAll().props.accessibilityLabel).toBe('全选');
         act(() => {
-            renderer.root.findByType(PaperButton).props.onPress();
+            findSelectAll().props.onPress();
         });
         expect(onSelectAll).toHaveBeenCalledTimes(1);
 
         update({selectedCount: 3, allSelected: true});
-        const text = treeText(renderer.root);
-        expect(text).toContain('全不选');
-        expect(text).not.toContain('全选');
-        expect(text).toContain('已选 3 项');
+        expect(findSelectAll().props.icon).toBe('select-remove');
+        expect(findSelectAll().props.accessibilityLabel).toBe('全不选');
+        expect(treeText(renderer.root)).toContain('已选 3 项');
     });
 
     it('不传 onSelectAll / onDelete 就不渲染对应按钮', () => {
@@ -72,14 +74,13 @@ describe('BatchBar', () => {
                 </UiHost>,
             );
         });
-        expect(renderer.root.findAllByType(PaperButton)).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'batch-select-all'})).toHaveLength(0);
         expect(renderer.root.findAllByType(PaperIconButton)).toHaveLength(1);
-        expect(treeText(renderer.root)).not.toContain('全选');
     });
 
     it('没有选中项时删除置灰；有选中项时可点并触发 onDelete，字色取 danger', () => {
         const {renderer, onDelete, update} = setup({selectedCount: 0});
-        const findDelete = () => renderer.root.findAllByType(PaperIconButton)[1];
+        const findDelete = () => renderer.root.findAllByType(PaperIconButton).find(node => node.props.accessibilityLabel === '删除')!;
         expect(findDelete().props.disabled).toBe(true);
         // 禁用态连处理器都不挂，绕过 disabled 也点不动。
         expect(findDelete().props.onPress).toBeUndefined();

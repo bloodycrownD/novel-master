@@ -1,12 +1,16 @@
+/**
+ * 项目行：一条项目一张卡片（对照 SessionRow）——左侧图标块（批量态换成勾选框）、项目名、
+ * 「当前」徽标、行尾菜单。
+ */
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
-import {List, Text} from 'react-native-paper';
+import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {ChatProject} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {ProjectMenuAction} from '../hooks/use-project-drawer';
 import type {ProjectIconChoice} from '@/lib/repository/project-icon.repository';
+import {Badge} from '@/ui/badge/Badge';
 import {ProjectIcon} from './ProjectIcon';
 import {ProjectRowMenu} from './ProjectRowMenu';
 
@@ -44,34 +48,35 @@ export function ProjectRow({
     const {tokens} = useTheme();
     const selectLabel = coreT({key: 'ui.common.select'}) + ' ' + project.name;
 
-    const left = () =>
-        batchActive ? (
-            <BatchCheckbox
-                checked={selected}
-                onToggle={onToggle}
-                accessibilityLabel={selectLabel}
-                testID={`project-check-${project.id}`}
-            />
-        ) : (
-            <ProjectIcon projectId={project.id} iconChoice={iconChoice} />
-        );
-    const right = () => (
-        <View style={styles.right}>
-            {isCurrent && !batchActive ? (
-                <View
-                    style={[
-                        styles.badge,
-                        {backgroundColor: tokens.primaryContainer},
-                    ]}
-                    testID={`project-current-${project.id}`}
-                >
-                    <Text
-                        variant="labelMedium"
-                        style={{color: tokens.onPrimaryContainer}}
-                    >
-                        {coreT({key: 'ui.common.current'})}
+    return (
+        <Pressable
+            testID={`project-row-${project.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={project.name}
+            onPress={batchActive ? onToggle : onPress}
+            style={[styles.card, {backgroundColor: selected ? tokens.primaryContainer : tokens.surface, shadowColor: tokens.text}]}
+        >
+            <View style={[styles.tile, {backgroundColor: tokens.surfaceVariant}]}>
+                {batchActive ? (
+                    <BatchCheckbox checked={selected} onToggle={onToggle} accessibilityLabel={selectLabel} testID={`project-check-${project.id}`} />
+                ) : (
+                    <ProjectIcon projectId={project.id} iconChoice={iconChoice} />
+                )}
+            </View>
+            <View style={styles.main}>
+                <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1}>
+                    {project.name}
+                </Text>
+                {copying ? (
+                    <Text style={[styles.sub, {color: tokens.textSecondary}]} numberOfLines={1}>
+                        {coreT({key: 'ui.project.copying'})}
                     </Text>
-                </View>
+                ) : null}
+            </View>
+            {isCurrent && !batchActive ? (
+                <Badge tone="neutral" variant="soft" testID={`project-current-${project.id}`}>
+                    {coreT({key: 'ui.common.current'})}
+                </Badge>
             ) : null}
             {batchActive ? null : (
                 <ProjectRowMenu
@@ -83,41 +88,32 @@ export function ProjectRow({
                     onSelect={onMenuSelect}
                 />
             )}
-        </View>
-    );
-
-    return (
-        <List.Item
-            testID={`project-row-${project.id}`}
-            title={project.name}
-            titleStyle={{color: tokens.text}}
-            description={
-                copying ? coreT({key: 'ui.project.copying'}) : undefined
-            }
-            descriptionStyle={{color: tokens.textSecondary}}
-            descriptionNumberOfLines={1}
-            titleNumberOfLines={1}
-            style={
-                selected
-                    ? {backgroundColor: tokens.primaryContainer}
-                    : undefined
-            }
-            onPress={batchActive ? onToggle : onPress}
-            left={left}
-            right={right}
-        />
+        </Pressable>
     );
 }
 
 const styles = StyleSheet.create({
-    right: {
+    card: {
         flexDirection: 'row',
         alignItems: 'center',
+        gap: 12,
+        borderRadius: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 13,
+        marginBottom: 10,
+        ...Platform.select({
+            android: {elevation: 1},
+            ios: {shadowOffset: {width: 0, height: 1}, shadowOpacity: 0.08, shadowRadius: 3},
+        }),
     },
-    badge: {
-        paddingHorizontal: 8,
-        paddingVertical: 2,
+    tile: {
+        width: 40,
+        height: 40,
         borderRadius: 12,
-        marginRight: 4,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
+    main: {flex: 1, minWidth: 0, gap: 2},
+    title: {fontSize: 15, fontWeight: '600'},
+    sub: {fontSize: 13},
 });

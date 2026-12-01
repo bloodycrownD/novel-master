@@ -45,7 +45,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
     }
 
     return (
-        <Drawer open={visible} onClose={onClose} testID="project-drawer">
+        <Drawer open={visible} onClose={onClose} testID="project-drawer" panelStyle={{backgroundColor: tokens.background}}>
             <Portal.Host>
                 <View
                     style={[
@@ -77,6 +77,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                             </Text>
                             <IconButton
                                 icon="plus"
+                                filled
                                 onPress={drawer.openCreate}
                                 accessibilityLabel={coreT({
                                     key: 'ui.common.new',
@@ -201,6 +202,7 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     listContent: {
+        paddingHorizontal: 12,
         paddingTop: 4,
     },
     empty: {
