@@ -1,15 +1,16 @@
 {
   "note": "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-11-30T21:13:42.684Z",
-  "namedGroups": 96,
-  "shapedGroups": 146,
+  "generatedAt": "2026-12-01T12:53:14.076Z",
+  "namedGroups": 104,
+  "shapedGroups": 153,
   "named": {
     "list": [
       "apps/desktop/src/main/ipc/handlers/agent-registry.ts:55",
       "apps/desktop/src/main/ipc/handlers/messages.ts:75",
       "apps/desktop/src/main/ipc/handlers/skills.ts:38",
-      "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:40"
+      "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:40",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:21"
     ],
     "get": [
       "apps/desktop/src/main/ipc/handlers/agent-registry.ts:101",
@@ -154,7 +155,8 @@
     ],
     "rename": [
       "apps/desktop/src/main/ipc/handlers/sessions.ts:75",
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:249"
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:249",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:36"
     ],
     "read": [
       "apps/desktop/src/main/ipc/handlers/skills.ts:92",
@@ -172,6 +174,7 @@
     ],
     "exportZip": [
       "apps/desktop/src/main/ipc/handlers/vfs.ts:299",
+      "apps/mobile/src/features/files/service/files.service.ts:24",
       "apps/mobile/src/lib/repository/vfs-io.repository.ts:47"
     ],
     "importZip": [
@@ -252,6 +255,10 @@
       "apps/desktop/src/main/services/project-composer-status.service.ts:17",
       "apps/mobile/src/services/project-composer-status.service.ts:13"
     ],
+    "executeSessionOp": [
+      "apps/desktop/src/main/services/user-vfs-turn-execute.service.ts:26",
+      "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:51"
+    ],
     "handleSave": [
       "apps/mobile/src/components/agent/AgentEditorForm.tsx:166",
       "apps/mobile/src/components/provider/ProviderForm.tsx:170",
@@ -302,6 +309,34 @@
       "apps/mobile/src/components/vfs/CodeEditorWebView.tsx:39",
       "apps/mobile/src/components/vfs/RichDocumentWebView.tsx:61"
     ],
+    "sessionSaveFile": [
+      "apps/mobile/src/features/files/service/files.service.ts:14",
+      "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:91"
+    ],
+    "pickBytes": [
+      "apps/mobile/src/features/files/service/files.service.ts:19",
+      "apps/mobile/src/lib/repository/vfs-io.repository.ts:86"
+    ],
+    "deleteFlow": [
+      "apps/mobile/src/lib/manager/project-lifecycle.manager.ts:34",
+      "apps/mobile/src/lib/manager/session-lifecycle.manager.ts:29"
+    ],
+    "deleteEntry": [
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:223",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:40"
+    ],
+    "createFile": [
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:257",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:25"
+    ],
+    "createDirectory": [
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:266",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:30"
+    ],
+    "refreshRuleSnapshot": [
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:323",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:83"
+    ],
     "runWrite": [
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:189",
       "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:352"
@@ -334,6 +369,7 @@
     ],
     "normalize": [
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:58",
+      "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:12",
       "packages/tdbc-driver-op-sqlite/src/bindings.ts:21"
     ],
     "onAbort": [
@@ -620,9 +656,12 @@
       "apps/mobile/src/features/chat/screens/ChatTabScreen.tsx:330",
       "apps/mobile/src/features/chat/screens/ChatTabScreen.tsx:35",
       "apps/mobile/src/features/chat/screens/ChatTabScreen.tsx:59",
+      "apps/mobile/src/features/files/service/files.service.ts:19",
       "apps/mobile/src/hooks/useRuntime.ts:8",
       "apps/mobile/src/lib/hooks/use-batch-selection.ts:6",
+      "apps/mobile/src/lib/hooks/use-vfs-batch.ts:22",
       "apps/mobile/src/lib/hooks/useMobileScope.ts:7",
+      "apps/mobile/src/lib/hooks/useVfsFileManager.ts:573",
       "apps/mobile/src/lib/repository/vfs-io.repository.ts:86",
       "apps/mobile/src/lib/toast/toast-context.tsx:17",
       "apps/mobile/src/navigation/ChatTabNavContext.tsx:44",
@@ -1018,6 +1057,10 @@
       "apps/mobile/src/lib/app-images/app-image-paths.ts:21",
       "apps/mobile/src/lib/app-images/app-image-paths.ts:25",
       "apps/mobile/src/lib/icons/project-emoji.ts:274",
+      "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:64",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:102",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:108",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:95",
       "apps/mobile/src/lib/repository/project-icon.repository.ts:15",
       "apps/mobile/src/lib/vfs/vfs-row-mapper.ts:173",
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:277",
@@ -1054,6 +1097,8 @@
       "apps/mobile/src/services/session-stream-unit.ts:536",
       "apps/mobile/src/services/snapshot-file-hash.ts:20",
       "apps/mobile/src/services/stream-token-estimator.ts:85",
+      "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:40",
+      "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:53",
       "apps/mobile/src/web/chat-transcript/stream/block-split.ts:101",
       "apps/mobile/src/web/chat-transcript/stream/block-split.ts:42",
       "apps/mobile/src/web/chat-transcript/stream/block-split.ts:71",
@@ -1364,6 +1409,7 @@
       "apps/mobile/src/components/chat/ComposerInputWebView.tsx:97",
       "apps/mobile/src/errors/format-error.ts:25",
       "apps/mobile/src/features/chat/hooks/useChatTabMessageActions.ts:252",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:340",
       "apps/mobile/src/runtime/novel-master-context.tsx:62",
       "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:114",
       "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx:115",
@@ -1442,6 +1488,7 @@
       "apps/mobile/src/components/charts/PieChart.tsx:54",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:108",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:84",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:114",
       "apps/mobile/src/screens/stack/FileEditorScreen.tsx:28",
       "apps/mobile/src/services/agent-finished-notification.ts:247",
       "apps/mobile/src/services/scope-key-cache.ts:76",
@@ -1605,6 +1652,7 @@
     "(: string, : string, : string)": [
       "apps/mobile/src/lib/app-images/app-image-paths.ts:40",
       "apps/mobile/src/lib/app-images/app-image-paths.ts:50",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:387",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:178",
       "packages/core/src/domain/kkv/repositories/impl/sqlite-kkv.repository.ts:36",
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:199",
@@ -1622,6 +1670,47 @@
       "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:61",
       "packages/core/src/service/vfs/impl/vfs.service.ts:111",
       "packages/core/src/service/vfs/impl/vfs.service.ts:198"
+    ],
+    "(: MobileNovelMasterRuntime, : string, : string)": [
+      "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:77",
+      "apps/mobile/src/services/agent-picker.ts:77",
+      "apps/mobile/src/services/chat-agent-meta.ts:69"
+    ],
+    "(: readonly string[])": [
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:120",
+      "apps/mobile/src/web/shared/rich-content-styles.ts:8",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:62",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:65",
+      "packages/core/src/domain/session-run-state/repositories/impl/sqlite-session-run-state.repository.ts:82",
+      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:130",
+      "packages/core/src/service/chat/impl/project.service.ts:105",
+      "packages/core/src/service/chat/impl/session.service.ts:212",
+      "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:163",
+      "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:266"
+    ],
+    "(: CreateEntryParams)": [
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:257",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:266"
+    ],
+    "(: WorkplaceService, : string, : boolean)": [
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:293",
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:305"
+    ],
+    "(: WorkplaceService, : string, : string)": [
+      "apps/mobile/src/lib/manager/vfs-file.manager.ts:318",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:73"
+    ],
+    "(: VfsService, : string)": [
+      "apps/mobile/src/lib/repository/vfs.repository.ts:30",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:49"
+    ],
+    "(: WorkplaceService, : string)": [
+      "apps/mobile/src/lib/repository/vfs.repository.ts:57",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:69"
+    ],
+    "(: SessionService, : string)": [
+      "apps/mobile/src/lib/repository/vfs.repository.ts:91",
+      "apps/mobile/src/lib/repository/vfs.repository.ts:96"
     ],
     "(: string, : readonly string[])": [
       "apps/mobile/src/lib/vfs/vfs-move-path.ts:33",
@@ -1666,10 +1755,6 @@
       "apps/mobile/src/services/agent-yaml.service.ts:36",
       "apps/mobile/src/services/mcp-oauth.service.ts:31",
       "apps/mobile/src/services/model-display-label.ts:10"
-    ],
-    "(: MobileNovelMasterRuntime, : string, : string)": [
-      "apps/mobile/src/services/agent-picker.ts:77",
-      "apps/mobile/src/services/chat-agent-meta.ts:69"
     ],
     "(: ChatAgentMeta | undefined)": [
       "apps/mobile/src/services/chat-agent-meta.ts:154",
@@ -1746,6 +1831,10 @@
       "apps/mobile/src/ui/vfs-file-manager/TemplatePullButton.tsx:24",
       "apps/mobile/src/ui/vfs-file-manager/TemplatePushButton.tsx:24"
     ],
+    "(: WorkplaceDirRule)": [
+      "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:27",
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:52"
+    ],
     "(: number, : number, : number)": [
       "apps/mobile/src/web/chat-transcript/webview/runtime/render/row-windowing.ts:48",
       "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:192",
@@ -1782,17 +1871,6 @@
       "apps/mobile/src/web/shared/mermaid-fullscreen/MermaidViewerOverlay.tsx:258",
       "apps/mobile/src/web/shared/mermaid-fullscreen/MermaidViewerOverlay.tsx:284",
       "apps/mobile/src/web/shared/mermaid-fullscreen/MermaidViewerOverlay.tsx:316"
-    ],
-    "(: readonly string[])": [
-      "apps/mobile/src/web/shared/rich-content-styles.ts:8",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:62",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:65",
-      "packages/core/src/domain/session-run-state/repositories/impl/sqlite-session-run-state.repository.ts:82",
-      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:130",
-      "packages/core/src/service/chat/impl/project.service.ts:105",
-      "packages/core/src/service/chat/impl/session.service.ts:212",
-      "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:163",
-      "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:266"
     ],
     "(: string | undefined)": [
       "packages/cloud-sync-driver-s3/src/create-s3-object-storage.ts:23",
@@ -2203,7 +2281,12 @@
       "connectUnconnected": "mcp-connect-model：桌面端连接管理器的 connectUnconnected 是核心状态机入口，IPC 同名处理器是它的一层薄转发（两端契约一致），保留。",
       "runWrite": "mcp-connect-model：两个详情页各自的页面内闭包，操作集合不同（MCP 保存/换 ID/认证 vs 搜索引擎保存），不出页面，无共享语义。",
       "removeJournalSidecars": "desktop 与 mobile 的 db-backup 镜像：桌面走 Node fs（ENOENT 容错 + nm-throw 契约）、mobile 走 blobFs exists/unlink，IO 通道不同，合不了，判定保留。",
-      "BatchCheckbox": "重构过渡期新旧两代（components/batch 手写 Pressable 版仍有 6 处老页面在用；ui/batch 是 Paper 版），老页面迁完后随老文件删除自然消除，判定保留。"
+      "BatchCheckbox": "重构过渡期新旧两代（components/batch 手写 Pressable 版仍有 6 处老页面在用；ui/batch 是 Paper 版），老页面迁完后随老文件删除自然消除，判定保留。",
+      "deleteFlow": "project 与 session 两个生命周期 manager 的镜像：都是「活跃集合命中即返回忙碌，否则标记 + 后台清理」，作用域不同，判定保留。",
+      "deleteEntry": "mobile 分层的 manager 与 repository 两层各有一个同名方法：repository 包 core 服务调用，manager 做编排与状态刷新，是刻意的层间转发，判定保留。",
+      "createFile": "mobile 分层的 manager 与 repository 两层各有一个同名方法：repository 包 core 服务调用，manager 做编排与状态刷新，是刻意的层间转发，判定保留。",
+      "createDirectory": "mobile 分层的 manager 与 repository 两层各有一个同名方法：repository 包 core 服务调用，manager 做编排与状态刷新，是刻意的层间转发，判定保留。",
+      "refreshRuleSnapshot": "mobile 分层的 manager 与 repository 两层各有一个同名方法：repository 包 core 服务调用，manager 做编排与状态刷新，是刻意的层间转发，判定保留。"
     },
     "shaped": {
       "(: BooleanPrefName)": "C3 配置表产物：get/set/resetBooleanPref 三个方法同签名但操作不同维度（读 / 写 / 删），不是复制粘贴。",
@@ -2214,7 +2297,14 @@
       "(: JSONRPCMessage, options?: TransportSendOptions)": "mcp-support：http-mcp-transport 与 official-mcp-client 的 send 都在实现 MCP SDK 的 Transport 接口，签名由 SDK 规定。",
       "(: readonly string[], : number)": "sqlite-project / sqlite-session 两个仓储各自的 markDeleted 端口方法（表与 SQL 不同，天然成对）；search-tool 的 buildChainErrorMessage 只是形态撞车，判定保留。",
       "(: TdbcConnection, : ChatSession)": "DefaultSessionService 有意拆成两层：purgeSessionCompletely（清数据 + 删行）调用 purgeSessionData（只清数据，供 resumeCopies 幂等复用），语义不同，判定保留。",
-      "(: SessionRepository)": "SessionService 复制事务的两个复查谓词（来源仍在用 vs 占位仍在 copying），按传入仓储参数化是为了事务外绑根连接、事务内绑 tx，判定保留。"
+      "(: SessionRepository)": "SessionService 复制事务的两个复查谓词（来源仍在用 vs 占位仍在 copying），按传入仓储参数化是为了事务外绑根连接、事务内绑 tx，判定保留。",
+      "(: CreateEntryParams)": "VfsFileManager 的 createFile / createDirectory 共用入口参数类型，一个建文件一个建目录，判定保留。",
+      "(: WorkplaceService, : string, : boolean)": "VfsFileManager 的 toggleDirRuleEnabled / setDirRuleEnabled：按传入 core 服务参数化是为了规则变更后刷新快照，判定保留。",
+      "(: WorkplaceService, : string, : string)": "manager.migrateDirRename 与 repository 的规则前缀改写是层间转发，判定保留。",
+      "(: VfsService, : string)": "VfsRepository 的 createDirectory / deleteEntry 端口方法，纯 VFS 操作同名异义，判定保留。",
+      "(: WorkplaceService, : string)": "VfsRepository 的目录规则读 / 改，判定保留。",
+      "(: SessionService, : string)": "VfsRepository 的 pullSessionTemplate / pushSessionTemplate 对称，判定保留。",
+      "(: WorkplaceDirRule)": "mobile 的表单映射 dirRuleToForm 与 core 仓储的行映射各归各层，判定保留。"
     }
   }
 }

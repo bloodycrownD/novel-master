@@ -1,8 +1,8 @@
 /**
- * 徽标：paper Badge 的薄封装，色面只由 tone × variant 决定，颜色全部来自主题 token。
+ * 徽标（chip）：胶囊底的文字标签，色面只由 tone × variant 决定，颜色全部来自主题 token。
  */
 import React from 'react';
-import {Badge as PaperBadge} from 'react-native-paper';
+import {StyleSheet, Text} from 'react-native';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 
@@ -47,9 +47,16 @@ function colorsFor(tokens: ThemeTokens, tone: BadgeTone, variant: BadgeVariant):
 export function Badge({children, tone, variant, testID}: Props) {
     const {tokens} = useTheme();
     const colors = colorsFor(tokens, tone, variant);
-    return (
-        <PaperBadge testID={testID} style={colors}>
-            {children}
-        </PaperBadge>
-    );
+    return <Text testID={testID} style={[styles.chip, {borderRadius: tokens.radiusFull}, colors]}>{children}</Text>;
 }
+
+const styles = StyleSheet.create({
+    chip: {
+        alignSelf: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        fontSize: 12,
+        lineHeight: 16,
+        overflow: 'hidden',
+    },
+});

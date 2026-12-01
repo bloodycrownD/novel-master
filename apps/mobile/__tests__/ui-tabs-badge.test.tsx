@@ -119,32 +119,32 @@ describe('T-U1 Tabs 选中/未选中样式来自 token', () => {
         return hits[0];
     }
 
-    it('选中项：底色 surface、圆角 radiusFull、文字 text', () => {
+    it('选中项：文字 text 且加重；自身不画底', () => {
         const tree = renderTabs('sessions');
         const tab = findTab(tree, true);
-        const style = flattenStyle(tab);
-        expect(style.backgroundColor).toBe(SENTINEL.surface);
-        expect(style.borderRadius).toBe(SENTINEL.radiusFull);
-        const label = tab.findByType(Text);
-        expect(flattenStyle(label).color).toBe(SENTINEL.text);
-    });
-
-    it('未选中项：透明背景、文字 textSecondary', () => {
-        const tree = renderTabs('sessions');
-        const tab = findTab(tree, false);
         expect(flattenStyle(tab).backgroundColor).toBeFalsy();
         const label = tab.findByType(Text);
-        expect(flattenStyle(label).color).toBe(SENTINEL.textSecondary);
+        expect(flattenStyle(label).color).toBe(SENTINEL.text);
+        expect(String(flattenStyle(label).fontWeight)).toBe('600');
     });
 
-    it('整行底边颜色来自 border token；testID 按 prefix-value 生成', () => {
+    it('未选中项：文字 textSecondary 且不加重', () => {
+        const tree = renderTabs('sessions');
+        const tab = findTab(tree, false);
+        const label = tab.findByType(Text);
+        const style = flattenStyle(label);
+        expect(style.color).toBe(SENTINEL.textSecondary);
+        expect(style.fontWeight).toBeUndefined();
+    });
+
+    it('胶囊槽：底色 surfaceVariant、圆角 radiusFull、不画底边；testID 按 prefix-value 生成', () => {
         const tree = renderTabs('workspace');
-        const selectedTab = findTab(tree, true);
-        expect(selectedTab.props.testID).toBe('chat-tabs-workspace');
-        // 整行 View 是 tab 的父级：host 层（type 'View'）恰有一条 borderBottomColor 来自 token 的行。
-        const rowViews = tree.root.findAll(node => flattenStyle(node).borderBottomColor === SENTINEL.border && node.type === 'View');
+        expect(findTab(tree, true).props.testID).toBe('chat-tabs-workspace');
+        // 胶囊槽是 tab 的父级：host 层（type 'View'）恰有一条 backgroundColor 来自 surfaceVariant 的容器。
+        const rowViews = tree.root.findAll(node => flattenStyle(node).backgroundColor === SENTINEL.surfaceVariant && node.type === 'View');
         expect(rowViews).toHaveLength(1);
-        expect(flattenStyle(rowViews[0]).borderBottomWidth).toBe(1);
+        expect(flattenStyle(rowViews[0]).borderRadius).toBe(SENTINEL.radiusFull);
+        expect(flattenStyle(rowViews[0]).borderBottomWidth).toBeUndefined();
     });
 
     it('Tabs.tsx 源码不含颜色字面量', () => {

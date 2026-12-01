@@ -160,6 +160,6 @@ const styles = StyleSheet.create({
     fill: {flex: 1, minHeight: 0},
     hidden: {display: 'none'},
     list: {flex: 1},
-    listContent: {paddingBottom: 16},
+    listContent: {paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16},
     empty: {textAlign: 'center', marginTop: 32},
 });

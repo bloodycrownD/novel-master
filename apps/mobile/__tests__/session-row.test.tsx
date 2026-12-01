@@ -6,7 +6,6 @@ import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {ChatSession} from '@novel-master/core/chat';
-import {List} from 'react-native-paper';
 import {SessionRow} from '@/features/chat/components/SessionRow';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 
@@ -105,9 +104,9 @@ function renderRow(session: ChatSession, overrides: RenderOverrides = {}) {
     return {renderer, onPress, onLongPress, onMenu, onMenuDismiss, onMenuSelect};
 }
 
-/** paper List.Item 的 testID 在外层容器、onPress 在内层触摸件上；从 Item 元素直接取绑定的回调。 */
+/** 整张卡片就是一个 Pressable（testID 带 session-row- 前缀），onPress 直接挂在它上面。 */
 function pressRow(renderer: TestRenderer.ReactTestRenderer) {
-    renderer.root.findByType(List.Item).props.onPress();
+    renderer.root.find(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('session-row-') && node.props.onPress != null).props.onPress();
 }
 
 describe('SessionRow 占位行交互（T-M6）', () => {

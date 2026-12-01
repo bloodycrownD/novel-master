@@ -1,4 +1,5 @@
 import React, {type ReactNode} from 'react';
+import {StyleSheet} from 'react-native';
 import {Button as PaperButton} from 'react-native-paper';
 import type {IconSource} from 'react-native-paper/lib/typescript/components/Icon';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -15,9 +16,11 @@ type Props = {
     disabled?: boolean;
     testID?: string;
     accessibilityLabel?: string;
+    /** 紧凑高度（36），用于顶栏附属行这类高度受限的位置。 */
+    compact?: boolean;
 };
 
-export function Button({children, onPress, mode = 'contained', tone = 'primary', icon, loading, disabled, testID, accessibilityLabel}: Props) {
+export function Button({children, onPress, mode = 'contained', tone = 'primary', icon, loading, disabled, testID, accessibilityLabel, compact = false}: Props) {
     const {tokens} = useTheme();
 
     // 实心：底色是色调色、字用「色调色上的文字」；描边/纯文字：没有底色，字直接用色调色。
@@ -37,6 +40,8 @@ export function Button({children, onPress, mode = 'contained', tone = 'primary',
     return (
         <PaperButton
             mode={mode}
+            compact={compact}
+            contentStyle={compact ? styles.compact : undefined}
             icon={icon}
             loading={loading}
             disabled={disabled}
@@ -50,3 +55,7 @@ export function Button({children, onPress, mode = 'contained', tone = 'primary',
         </PaperButton>
     );
 }
+
+const styles = StyleSheet.create({
+    compact: {height: 36},
+});

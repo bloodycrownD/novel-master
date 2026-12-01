@@ -85,6 +85,8 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
                     paddingTop: insets.top,
                     backgroundColor: tokens.headerBackground,
                     borderBottomColor: tokens.border,
+                    // 带附属行（对话页的标签行）时顶栏不画基线，卡片列表直接接在下方。
+                    borderBottomWidth: subrow ? 0 : StyleSheet.hairlineWidth,
                 },
             ]}
         >
@@ -116,7 +118,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
 }
 
 const styles = StyleSheet.create({
-    bar: {borderBottomWidth: StyleSheet.hairlineWidth},
+    bar: {},
     row: {
         flexDirection: 'row',
         alignItems: 'center',
