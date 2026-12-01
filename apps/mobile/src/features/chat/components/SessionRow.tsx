@@ -109,6 +109,8 @@ export function SessionRow({
                             testID={`session-row-delete-${session.id}`}
                         />
                     ) : null}
+                    {/* paper 的 Menu 会给锚点按钮上下各垫 6；限高 40，行高才和多选态的勾选框一致。 */}
+                    <View style={styles.slot}>
                     <SessionRowMenu
                         sessionId={session.id}
                         visible={menuVisible}
@@ -118,6 +120,7 @@ export function SessionRow({
                         onDismiss={onMenuDismiss}
                         onSelect={onMenuSelect}
                     />
+                    </View>
                 </>
             )}
         </Pressable>
@@ -146,6 +149,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     tileIcon: {margin: 0},
+    slot: {height: 40, justifyContent: 'center'},
     main: {flex: 1, minWidth: 0, gap: 2},
     title: {fontSize: 15, fontWeight: '600'},
     sub: {fontSize: 13},

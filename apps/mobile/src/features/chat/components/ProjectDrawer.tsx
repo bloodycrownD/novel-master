@@ -56,7 +56,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                         },
                     ]}
                 >
-                    <View style={styles.header}>
+                    <View style={[styles.header, !batch.active && styles.headerIndent]}>
                         {batch.active ? <BatchExit onExit={batch.exit} testID="project-batch-exit" /> : null}
                         <Text
                             variant="titleLarge"
@@ -186,6 +186,10 @@ const styles = StyleSheet.create({
     header: {
         minHeight: 56,
         paddingLeft: 8,
+    },
+    // 非批量态左侧没有 ❌，标题要和原来一样留出左边距。
+    headerIndent: {
+        paddingLeft: 24,
         flexDirection: 'row',
         alignItems: 'center',
     },

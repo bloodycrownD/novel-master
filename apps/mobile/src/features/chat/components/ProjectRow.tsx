@@ -78,6 +78,9 @@ export function ProjectRow({
             {batchActive ? (
                 <BatchCheckbox checked={selected} onToggle={onToggle} accessibilityLabel={selectLabel} testID={`project-check-${project.id}`} />
             ) : (
+                <>
+                {/* paper 的 Menu 会给锚点按钮上下各垫 6；限高 40，行高才和多选态的勾选框一致。 */}
+                <View style={styles.slot}>
                 <ProjectRowMenu
                     projectId={project.id}
                     visible={menuOpen}
@@ -86,6 +89,8 @@ export function ProjectRow({
                     onDismiss={onMenuDismiss}
                     onSelect={onMenuSelect}
                 />
+                </View>
+                </>
             )}
         </Pressable>
     );
@@ -112,6 +117,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
+    slot: {height: 40, justifyContent: 'center'},
     main: {flex: 1, minWidth: 0, gap: 2},
     title: {fontSize: 15, fontWeight: '600'},
     sub: {fontSize: 13},
