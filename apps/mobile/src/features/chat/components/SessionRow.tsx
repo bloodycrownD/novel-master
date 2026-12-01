@@ -89,8 +89,8 @@ export function SessionRow({
                     {badge.label}
                 </Badge>
             ))}
-            {/* 「当前」是位置态徽标（不随运行态订阅变化），由行内按 isCurrent 判定，批量态隐藏。 */}
-            {isCurrent && !batchActive ? (
+            {/* 「当前」是位置态徽标（不随运行态订阅变化），由行内按 isCurrent 判定；批量态也保留，行的内容宽度不跳。 */}
+            {isCurrent ? (
                 <Badge tone="neutral" variant="soft" testID={`session-badge-current-${session.id}`}>
                     {coreT({key: 'ui.common.current'})}
                 </Badge>

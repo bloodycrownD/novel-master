@@ -69,7 +69,7 @@ export function ProjectRow({
                     </Text>
                 ) : null}
             </View>
-            {isCurrent && !batchActive ? (
+            {isCurrent ? (
                 <Badge tone="neutral" variant="soft" testID={`project-current-${project.id}`}>
                     {coreT({key: 'ui.common.current'})}
                 </Badge>
