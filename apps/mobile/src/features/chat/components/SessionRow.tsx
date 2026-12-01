@@ -73,13 +73,9 @@ export function SessionRow({
             onLongPress={onLongPress}
             style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: selected ? 2 : 1, shadowColor: tokens.text}]}
         >
-            {batchActive ? (
-                <BatchCheckbox checked={selected} onToggle={onPress} accessibilityLabel={selectLabel} testID={`session-check-${session.id}`} />
-            ) : (
-                <View style={[styles.tile, {backgroundColor: accentSoft}]}>
-                    <IconButton icon="chat-outline" iconColor={tokens.primary} size={20} style={styles.tileIcon} />
-                </View>
-            )}
+            <View style={[styles.tile, {backgroundColor: accentSoft}]}>
+                <IconButton icon="chat-outline" iconColor={tokens.primary} size={20} style={styles.tileIcon} />
+            </View>
             <View style={styles.main}>
                 <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1}>
                     {session.title ?? session.id}
@@ -99,7 +95,10 @@ export function SessionRow({
                     {coreT({key: 'ui.common.current'})}
                 </Badge>
             ) : null}
-            {batchActive ? null : (
+            {/* 批量态：行原样保留，只是行尾的菜单位换成勾选框，进出批量态布局不跳。 */}
+            {batchActive ? (
+                <BatchCheckbox checked={selected} onToggle={onPress} accessibilityLabel={selectLabel} testID={`session-check-${session.id}`} />
+            ) : (
                 <>
                     {session.copyStatus === 'failed' && onDelete ? (
                         <IconButton

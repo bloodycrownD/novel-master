@@ -57,11 +57,7 @@ export function ProjectRow({
             style={[styles.card, {backgroundColor: tokens.surface, borderColor: selected ? tokens.primary : 'transparent', borderWidth: selected ? 2 : 1, shadowColor: tokens.text}]}
         >
             <View style={[styles.tile, {backgroundColor: tokens.surfaceVariant}]}>
-                {batchActive ? (
-                    <BatchCheckbox checked={selected} onToggle={onToggle} accessibilityLabel={selectLabel} testID={`project-check-${project.id}`} />
-                ) : (
-                    <ProjectIcon projectId={project.id} iconChoice={iconChoice} />
-                )}
+                <ProjectIcon projectId={project.id} iconChoice={iconChoice} />
             </View>
             <View style={styles.main}>
                 <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1}>
@@ -78,7 +74,10 @@ export function ProjectRow({
                     {coreT({key: 'ui.common.current'})}
                 </Badge>
             ) : null}
-            {batchActive ? null : (
+            {/* 批量态：行原样保留，只是行尾的菜单位换成勾选框，进出批量态布局不跳。 */}
+            {batchActive ? (
+                <BatchCheckbox checked={selected} onToggle={onToggle} accessibilityLabel={selectLabel} testID={`project-check-${project.id}`} />
+            ) : (
                 <ProjectRowMenu
                     projectId={project.id}
                     visible={menuOpen}
