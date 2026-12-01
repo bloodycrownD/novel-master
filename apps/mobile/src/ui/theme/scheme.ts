@@ -41,11 +41,12 @@ function relativeLuminance(argb: number): number {
 
 /**
  * 中性底色、文字、边框：与主题色无关，只随明暗模式变。取值沿用主分支的 iOS 系统灰，
+ * 深色取值取 VS Code Dark+ 那一路带一点蓝灰的深灰（底 #1E1E1E、卡片 #252526、文字 #D4D4D4），不用纯黑纯白。
  * 默认蓝种子色下应当和主分支一个样。
  */
 const NEUTRAL = {
     light: {background: '#F2F2F7', bgSecondary: '#E5E5EA', surface: '#FFFFFF', surfaceElevated: '#FFFFFF', text: '#000000', textSecondary: '#8E8E93', textTertiary: '#C7C7CC', border: '#C6C6C8', borderLight: '#E5E5EA'},
-    dark: {background: '#000000', bgSecondary: '#1C1C1E', surface: '#1C1C1E', surfaceElevated: '#2C2C2E', text: '#FFFFFF', textSecondary: '#98989D', textTertiary: '#48484A', border: '#38383A', borderLight: '#2C2C2E'},
+    dark: {background: '#1E1E1E', bgSecondary: '#252526', surface: '#252526', surfaceElevated: '#2D2D30', text: '#D4D4D4', textSecondary: '#9DA0A8', textTertiary: '#6A6D73', border: '#3C3C3C', borderLight: '#2B2B2C'},
 } as const;
 
 const MATERIAL_CACHE_LIMIT = 64;
