@@ -231,13 +231,16 @@ export namespace Vfs {
             ) {
                 const exec = await UserVfsTurnExecuteService.executeSessionOp(rt, scope.sessionId, UserVfsTurnOps.buildDelete(req.path, recursive));
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
+                // userVfsTurn 写入通道不经 VfsService.delete 的事务，规则清理仍在
+                // 删除后执行；已知失败沿 Result 返回给渲染层，不再静默吞掉。
+                const cleaned = await ResolveVfsScope.getWorkplaceForScope(rt, scope).deleteRules(req.path);
+                if (!cleaned.ok) return IpcResults.err(FormatIpcError.format(cleaned.error));
             } else {
                 const vfs = ResolveVfsScope.getVfsForScope(rt, scope);
-                await VfsEntryOps.deleteEntry(vfs, req.path, { recursive });
+                // 规则清理并入删除事务（ruleScope 语义见 VfsService.delete），不再
+                // 删除后单独调规则服务。
+                await VfsEntryOps.deleteEntry(vfs, req.path, { recursive, ruleScope: scope });
             }
-
-            const wt = ResolveVfsScope.getWorkplaceForScope(rt, scope);
-            await wt.deleteRulesUnderLogicalPrefix(req.path);
 
             pushWorkspaceMutated(req);
             return { ok: true, data: undefined };
@@ -268,7 +271,8 @@ export namespace Vfs {
                 // 目录 rename 后迁移 workplace 规则（对齐 mobile 的 migrateWorkplaceDirRename
                 // 口径）；文件不迁移规则，与 mobile 一致。
                 if (kindRes.value === "directory") {
-                    await ResolveVfsScope.getWorkplaceForScope(rt, scope).renameRulesUnderLogicalPrefix(req.oldPath, req.newPath);
+                    const renamed = await ResolveVfsScope.getWorkplaceForScope(rt, scope).renameRules(req.oldPath, req.newPath);
+                    if (!renamed.ok) return IpcResults.err(FormatIpcError.format(renamed.error));
                 }
                 pushWorkspaceMutated(req);
                 return { ok: true, data: undefined };
@@ -277,17 +281,13 @@ export namespace Vfs {
             const vfs = ResolveVfsScope.getVfsForScope(rt, scope);
             const kindRes = await findEntryKindBeforeRename(vfs, req.oldPath);
             if (!kindRes.ok) return IpcResults.err(FormatIpcError.format(kindRes.error));
-            const kind = kindRes.value;
-            if (kind === "directory") {
-                const movedDir = await VfsMove.move(vfs, req.oldPath, req.newPath);
-                if (!movedDir.ok) return IpcResults.err(FormatIpcError.format(movedDir.error));
-                // 目录 rename 后迁移 workplace 规则（排布对齐 Vfs.remove 的规则
-                // 清理）：不迁移的话残留规则会把旧路径整链渲染成幽灵目录，对它再操作
-                // 报 NOT_FOUND。
-                await ResolveVfsScope.getWorkplaceForScope(rt, scope).renameRulesUnderLogicalPrefix(req.oldPath, req.newPath);
-            } else {
-                const movedFile = await VfsMove.move(vfs, req.oldPath, req.newPath);
-                if (!movedFile.ok) return IpcResults.err(FormatIpcError.format(movedFile.error));
+            const moved = await VfsMove.move(vfs, req.oldPath, req.newPath);
+            if (!moved.ok) return IpcResults.err(FormatIpcError.format(moved.error));
+            // 目录 rename 后迁移 workplace 规则：不迁移的话残留规则会把旧路径整链
+            // 渲染成幽灵目录，对它再操作报 NOT_FOUND。迁移失败以错误返回给渲染层。
+            if (kindRes.value === "directory") {
+                const renamed = await ResolveVfsScope.getWorkplaceForScope(rt, scope).renameRules(req.oldPath, req.newPath);
+                if (!renamed.ok) return IpcResults.err(FormatIpcError.format(renamed.error));
             }
             pushWorkspaceMutated(req);
             return { ok: true, data: undefined };
@@ -311,8 +311,8 @@ export namespace Vfs {
             if (!directoryPathResult.ok)
                 return IpcResults.err(FormatIpcError.format(directoryPathResult.error));
             const directoryPath = directoryPathResult.value;
-            const zipSvc = VfsServiceFactory.createZipIo(rt.conn);
-            const exported = await zipSvc.export(scope, { directoryPath });
+            const io = VfsServiceFactory.createIo(rt.conn);
+            const exported = await io.export(scope, { format: "zip", path: directoryPath });
             if (!exported.ok) return IpcResults.err(FormatIpcError.format(exported.error));
             const bytes = exported.value;
             const archiveCheck = VfsZipArchive.assert(bytes, "magic");
@@ -416,8 +416,10 @@ export namespace Vfs {
             const scopeRes = ResolveVfsScope.fromRequest(req);
             if (!scopeRes.ok) return scopeRes;
             const scope = scopeRes.data;
-            const result = await VfsCharacterCardService.importWithDialog(rt, scope, { confirmed: req.confirmed === true, directoryPath: req.directoryPath }, focusedWindow());
-            return { ok: true, data: result };
+            // 已知失败（解析/写库）沿 Result 返回给渲染层——不再失败也返回 imported。
+            const imported = await VfsCharacterCardService.importWithDialog(rt, scope, { confirmed: req.confirmed === true, directoryPath: req.directoryPath }, focusedWindow());
+            if (!imported.ok) return IpcResults.err(FormatIpcError.format(imported.error));
+            return { ok: true, data: imported.value };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }
@@ -459,8 +461,8 @@ export namespace Vfs {
             // 一条 → 保存框 → utf8 写盘）。⚠️ files.length === 1 是安全闸：planBatchExport 收到
             // 目录会递归整棵子树且不报错，多文件目录只取 files[0] 会静默降级成「导出目录里的
             // 某个文件」；不变量靠调用方保证只传文件行路径（目录行走 ZIP 分支）。
-            const batch = VfsServiceFactory.createBatchIo(rt.conn);
-            const planned = await batch.planBatchExport(scope, [req.logicalPath]);
+            const io = VfsServiceFactory.createIo(rt.conn);
+            const planned = await io.planBatchExport(scope, [req.logicalPath]);
             if (!planned.ok) return IpcResults.err(FormatIpcError.format(planned.error));
             const plan = planned.value;
             if (plan.files.length !== 1) {
@@ -544,8 +546,8 @@ export namespace Vfs {
         }
 
         const rawEntries = entries;
-        const batch = VfsServiceFactory.createBatchIo(rt.conn);
-        const planned = await batch.planBatchIngest(scope, targetDir, rawEntries);
+        const io = VfsServiceFactory.createIo(rt.conn);
+        const planned = await io.planBatchIngest(scope, targetDir, rawEntries);
         // 失败沿 Result 返回，由本 handler 就地转码。
         if (!planned.ok) return Result.err(planned.error);
         const plan = planned.value;
@@ -569,7 +571,7 @@ export namespace Vfs {
             userVfsUnifiedToolTurnFlag.isEnabled()
         ) {
             const vfs = rt.sessionVfs(scope.projectId, scope.sessionId);
-            // BatchIngestWriter 适配器（core port，`domain/vfs/ports/vfs-batch-io.port.ts`）：
+            // BatchIngestWriter 适配器（core port，`domain/vfs/ports/vfs-io.port.ts`）：
             // writer 端口已知失败沿 `Result.err` 回传，由 `applyBatchIngestWithWriter` 逐项聚合进
             // `Report.failed`（Result 契约之外的未知异常仍按 catch 落表，不整批 err）。
             const writer: BatchIngestWriter = {
@@ -587,11 +589,11 @@ export namespace Vfs {
                     return toWriterResult(await UserVfsTurnExecuteService.executeSessionOp(rt, scope.sessionId, op));
                 },
             };
-            const appliedWithWriter = await batch.applyBatchIngestWithWriter({ scope, targetDir, plan, options: applyOptions, writer });
+            const appliedWithWriter = await io.applyBatchIngestWithWriter({ scope, targetDir, plan, options: applyOptions, writer });
             if (!appliedWithWriter.ok) return Result.err(appliedWithWriter.error);
             report = appliedWithWriter.value;
         } else {
-            const applied = await batch.applyBatchIngest(scope, targetDir, plan, applyOptions);
+            const applied = await io.applyBatchIngest(scope, targetDir, plan, applyOptions);
             if (!applied.ok) return Result.err(applied.error);
             report = applied.value;
         }

@@ -125,8 +125,8 @@ export namespace VfsBatchService {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "没有可导出的路径" }));
         }
 
-        const batch = VfsServiceFactory.createBatchIo(runtime.conn);
-        const planned = await batch.planBatchExport(scope, logicalPaths);
+        const io = VfsServiceFactory.createIo(runtime.conn);
+        const planned = await io.planBatchExport(scope, logicalPaths);
         // 失败沿 Result 返回，由唯一调用方 handleVfsBatchExportStage 转码。
         if (!planned.ok) return Result.err(planned.error);
         const plan = planned.value;

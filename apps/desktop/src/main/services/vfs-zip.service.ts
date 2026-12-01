@@ -6,7 +6,7 @@
  *
  * @module services/vfs-zip
  */
-import { VfsServiceFactory, VfsZipArchive, VfsZipPath, type VfsScope } from "@novel-master/core/vfs";
+import { VfsServiceFactory, VfsZipArchive, type VfsScope } from "@novel-master/core/vfs";
 import { AppError } from "@novel-master/core/errors";
 import { Result } from "@novel-master/core/errors";
 import { dialog, type BrowserWindow } from "electron";
@@ -35,13 +35,16 @@ export namespace VfsZipService {
     export async function importBytes(runtime: DesktopNovelMasterRuntime, scope: VfsScope, options: ImportVfsZipBytesOptions): Promise<Result<void, AppError>> {
         const archiveCheck = VfsZipArchive.assert(options.bytes, "magic");
         if (!archiveCheck.ok) return archiveCheck;
-        const directoryPathResult = VfsZipPath.resolveDirectoryPath(options.directoryPath);
-        if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
-        const zipSvc = VfsServiceFactory.createZipIo(runtime.conn);
-        return zipSvc.import(scope, options.bytes, {
-            confirmed: options.confirmed,
-            directoryPath: directoryPathResult.value,
-        });
+        const io = VfsServiceFactory.createIo(runtime.conn);
+        const outcome = await io.import(scope, { format: "zip", targetDir: options.directoryPath ?? "/", bytes: options.bytes, fileName: "", overwriteConfirmed: options.confirmed });
+        if (!outcome.ok) return Result.err(outcome.error);
+        // desktop 的确认框在 Renderer 前置，正常调用恒带确认；统一协议里未确认
+        // 返回 needs-confirm（非错误），此处映射回改前的 NOT_CONFIRMED 错误面，
+        // 未带确认的调用行为保持不变。
+        if (outcome.value.kind !== "done") {
+            return Result.err(new AppError("VFS_ZIP_NOT_CONFIRMED", { detail: "import requires explicit confirmation (confirm dialog)" }));
+        }
+        return Result.ok(undefined);
     }
 }
 
