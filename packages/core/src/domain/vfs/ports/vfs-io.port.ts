@@ -1,13 +1,45 @@
 /**
- * VFS 批量导入/导出规划与落库合同。
+ * VFS 导入导出统一端口：按 format 分支的 import/export + 批量 ingest/export 协议。
  *
- * @module domain/vfs/ports/vfs-batch-io.port
+ * zip / 角色卡 / 批量三条链路的实现保留在 service/vfs/impl 的三个协作对象里；
+ * 本端口是对它们的唯一对外形状（旧 vfs-zip-io.port / vfs-batch-io.port /
+ * character-card-import.port 已删除，batch 数据类型原样迁入本文件）。
+ *
+ * @module domain/vfs/ports/vfs-io.port
  */
 
 import type { CoreMessageDescriptor } from "@/i18n/keys.js";
 import type { VfsScope } from "../logic/vfs-path-mapper.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
+
+/** 导入格式：ZIP 子树整替换 / 单文件 / 角色卡。 */
+export type VfsImportFormat = "zip" | "file" | "character-card";
+
+/** 统一导入请求；`overwriteConfirmed` 为 false 时 zip / 角色卡不解析字节直接回 needs-confirm。 */
+export type VfsImportRequest = {
+    readonly format: VfsImportFormat;
+    /** 目标目录（逻辑路径）；空串按根目录 `/` 处理。 */
+    readonly targetDir: string;
+    readonly bytes: Uint8Array;
+    /** 原件名：单文件格式即落库的相对路径。 */
+    readonly fileName: string;
+    readonly overwriteConfirmed: boolean;
+};
+
+/**
+ * 导入结果：完成（含计数）或需确认（冲突未覆盖）。
+ * zip / 角色卡首次调用恒回 `needs-confirm{unit:'subtree', conflicts: []}`（字节未解析）。
+ */
+export type VfsImportOutcome =
+    | { readonly kind: "done"; readonly written: number; readonly skipped: number }
+    | { readonly kind: "needs-confirm"; readonly conflicts: readonly string[]; readonly unit: "subtree" | "file" };
+
+/** 统一导出请求：zip 导出子树，file 导出单个文件。 */
+export type VfsExportRequest = {
+    readonly format: "zip" | "file";
+    readonly path: string;
+};
 
 /** 宿主传入的原始 ingest 条目（文件字节或显式空目录）。 */
 export type BatchIngestRawEntry =
@@ -105,7 +137,7 @@ export interface BatchApplyOptions {
     readonly overwriteConfirmed: boolean;
 }
 
-/** session 通道批量 apply 参数对象（>4 参收口，{@link VfsBatchIoService.applyBatchIngestWithWriter}）。 */
+/** session 通道批量 apply 参数对象（>4 参收口，{@link VfsIoService.applyBatchIngestWithWriter}）。 */
 export type BatchApplyWithWriterParams = {
     /**
    * ⚠️ 必传：只有它能判出 session 作用域，导入成功后要清空该 session 的
@@ -130,11 +162,25 @@ export interface BatchIngestWriter {
 }
 
 /**
- * 批量 ingest / export 规划与非 session 事务落库。
- * 错误通道迁移四期：路径解析 / scope 校验失败走返回值 `Result.err`；
- * 分片写入的事务内失败仍靠抛错回滚，经 Report.failed 汇总（不整批 err）。
+ * VFS 导入导出统一服务。
+ *
+ * import/export 按 format 分支；plan / apply / writer / batch export 四个批量成员
+ * 从 VfsBatchIoService 原样迁入（签名不变），桌面端批量导入、单文件另存、拖拽导出
+ * staging 三条链路继续使用。
+ *
+ * 确认协议：zip / 角色卡首次调用（`overwriteConfirmed: false`）**无条件**返回
+ * `needs-confirm{unit:'subtree'}`，不解析字节（损坏字节也一样先回待确认）；
+ * 单文件首次调用走 {@link VfsIoService.planBatchIngest}，有同名冲突回
+ * `needs-confirm{unit:'file'}`，无冲突直接写入。调用方确认后带同一份字节再调一次。
+ *
+ * 错误通道迁移四期/六期：路径解析 / 体积闸 / 解析失败走返回值 `Result.err`；
+ * 导入事务链仍按边界抛出（VFS_IMPORT_FAILED 等）。
  */
-export interface VfsBatchIoService {
+export interface VfsIoService {
+    import(scope: VfsScope, req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>>;
+
+    export(scope: VfsScope, req: VfsExportRequest): Promise<Result<Uint8Array, AppError>>;
+
     planBatchIngest(
         scope: VfsScope,
         targetDir: string,

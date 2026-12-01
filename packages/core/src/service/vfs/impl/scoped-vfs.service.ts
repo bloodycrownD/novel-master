@@ -113,7 +113,7 @@ export class ScopedVfsService implements VfsService {
         return Result.ok(matches.value.filter((m) => (pathGlob != null ? GlobMatch.match(pathGlob, m.path) : true)));
     }
 
-    async delete(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>> {
+    async delete(path: string, options?: { recursive?: boolean; ruleScope?: VfsScope }): Promise<Result<void, AppError>> {
         const resolved = LogicalPath.resolve(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const logical = resolved.value;

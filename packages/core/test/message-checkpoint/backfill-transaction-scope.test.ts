@@ -12,6 +12,7 @@
  * @module test/message-checkpoint/backfill-transaction-scope
  */
 
+import {  DefaultVfsZipIoService  } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
@@ -92,7 +93,7 @@ describe("CS-05b backfill 事务边界", () => {
         };
 
         probe.reset();
-        await VfsServiceFactory.createZipIo(conn).import(scope, VfsZipBuild.build(filesMap(450)), {
+        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(scope, VfsZipBuild.build(filesMap(450)), {
             confirmed: true,
         });
 
@@ -165,7 +166,8 @@ describe("CS-05b backfill 事务边界", () => {
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
-            const zipSvc = VfsServiceFactory.createZipIo(conn, {
+            const zipSvc = new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), {
+            sessionKkv: ctx.sessionKkv,
                 testHook: {
                     createWorkplaceRepo: (tx) => {
                         const real = new SqliteWorkplaceRepository(tx);
@@ -264,7 +266,7 @@ describe("CS-05b backfill 事务边界", () => {
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
             await assert.doesNotReject(() =>
-                VfsServiceFactory.createZipIo(conn).import(
+                new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
                     scope,
                     VfsZipBuild.build(expected),
                     { confirmed: true }

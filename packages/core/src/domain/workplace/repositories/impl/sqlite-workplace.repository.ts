@@ -176,18 +176,23 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
         return this.batchUpsertFileRules(mappedFiles);
     }
 
-    async deleteRulesUnderLogicalPrefix(scopeKey: string, logicalPrefix: string): Promise<Result<void, AppError>> {
+    /**
+   * 两条 DELETE 直接跑在构造时传入的连接上，不自开事务：外层调用方（如
+   * RevisionAwareVfsService.delete 的规则清理）用 tx 构造本 repo 实例即可落进
+   * 外层事务（zip 导入段的同款先例）。TDBC 事务不可嵌套，本方法绝不 conn.transaction。
+   */
+    async deleteRules(scopeKey: string, logicalPrefix: string): Promise<Result<void, AppError>> {
         const resolved = PathNormalizer.normalize(logicalPrefix);
         if (!resolved.ok) return Result.err(resolved.error);
         const base = resolved.value;
         const escaped = ScopePrefix.escapeLike(base);
         const childPattern = `${escaped}/%`;
-        await TdbcTemplate.execute(this.conn, this.parser, WorkplaceDirRuleSql.deleteRulesUnderLogicalPrefix, { scopeKey, path: base, childPattern });
-        await TdbcTemplate.execute(this.conn, this.parser, WorkplaceFileRuleSql.deleteRulesUnderLogicalPrefix, { scopeKey, path: base, childPattern });
+        await TdbcTemplate.execute(this.conn, this.parser, WorkplaceDirRuleSql.deleteRules, { scopeKey, path: base, childPattern });
+        await TdbcTemplate.execute(this.conn, this.parser, WorkplaceFileRuleSql.deleteRules, { scopeKey, path: base, childPattern });
         return Result.ok(undefined);
     }
 
-    async renameRulesUnderLogicalPrefix(scopeKey: string, oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>> {
+    async renameRules(scopeKey: string, oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>> {
         const oldResolved = PathNormalizer.normalize(oldPrefix);
         if (!oldResolved.ok) return Result.err(oldResolved.error);
         const newResolved = PathNormalizer.normalize(newPrefix);
@@ -197,16 +202,15 @@ export class SqliteWorkplaceRepository implements WorkplaceRepository {
         const escaped = ScopePrefix.escapeLike(oldBase);
         const childPattern = `${escaped}/%`;
         // 两条 UPDATE 放进同一事务，避免 dir_rule 成功而 file_rule 失败时留下半套状态。
-        // 注意：TDBC 事务不可嵌套——目前唯一调用方（createWorkplaceService 的默认连接）
-        // 在此处是非事务连接，安全；若未来有调用方把本方法放进外层事务，需改成“复用外层 tx”。
+        // 注意：TDBC 事务不可嵌套——调用方若已身处事务需复用外层 tx，不可经本方法。
         await this.conn.transaction(async (tx) => {
-            await TdbcTemplate.execute(tx, this.parser, WorkplaceDirRuleSql.renameRulesUnderLogicalPrefix, {
+            await TdbcTemplate.execute(tx, this.parser, WorkplaceDirRuleSql.renameRules, {
                 scopeKey,
                 oldBase,
                 newBase,
                 childPattern,
             });
-            await TdbcTemplate.execute(tx, this.parser, WorkplaceFileRuleSql.renameRulesUnderLogicalPrefix, {
+            await TdbcTemplate.execute(tx, this.parser, WorkplaceFileRuleSql.renameRules, {
                 scopeKey,
                 oldBase,
                 newBase,

@@ -12,6 +12,9 @@ export type {
     VfsService,
 } from "@/domain/vfs/ports/vfs-service.port.js";
 export type {
-    VfsZipIoService,
-    VfsZipImportOptions,
-} from "@/domain/vfs/ports/vfs-zip-io.port.js";
+    VfsIoService,
+    VfsImportFormat,
+    VfsImportRequest,
+    VfsImportOutcome,
+    VfsExportRequest,
+} from "@/domain/vfs/ports/vfs-io.port.js";

@@ -128,7 +128,7 @@ describe("worktree materializeLiveView", () => {
         assert.equal(fileRow.displayState, "full");
     });
 
-    it("deleteRulesUnderLogicalPrefix 移除幽灵目录行", async () => {
+    it("deleteRules 移除幽灵目录行", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -159,14 +159,14 @@ describe("worktree materializeLiveView", () => {
             "清理前残留规则行应存在",
         );
 
-        await wt.deleteRulesUnderLogicalPrefix("/55");
+        await wt.deleteRules("/55");
 
         assert.equal(unwrap(await repo.findFileRule(scopeKey, "/55/诗歌.txt")), null);
         rows = unwrap(await wt.buildListRows());
         assert.ok(!rows.some((r) => r.path === "/55" || r.path.startsWith("/55/")));
     });
 
-    it("renameRulesUnderLogicalPrefix 批量重命名目录及子路径规则", async () => {
+    it("renameRules 批量重命名目录及子路径规则", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -204,7 +204,7 @@ describe("worktree materializeLiveView", () => {
         });
 
         // rename /原 → /新名
-        await wt.renameRulesUnderLogicalPrefix("/原", "/新名");
+        await wt.renameRules("/原", "/新名");
 
         // 旧路径规则应不存在
         assert.equal(unwrap(await wt.getDirRule("/原")), undefined);
@@ -246,7 +246,7 @@ describe("worktree materializeLiveView", () => {
         assert.equal(otherRule.inclusionMode, "show");
     });
 
-    it("renameRulesUnderLogicalPrefix 任一侧失败时整批回滚", async () => {
+    it("renameRules 任一侧失败时整批回滚", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -299,7 +299,7 @@ describe("worktree materializeLiveView", () => {
 
         // file_rule 侧失败应让整个 rename 抛错，且 dir_rule 的 UPDATE 一并回滚
         await assert.rejects(
-            wt.renameRulesUnderLogicalPrefix("/原", "/新名"),
+            wt.renameRules("/原", "/新名"),
             /simulated file_rule update failure/,
         );
 

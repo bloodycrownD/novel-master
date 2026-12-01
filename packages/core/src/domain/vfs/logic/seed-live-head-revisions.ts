@@ -74,6 +74,59 @@ export const LiveHeadRevisionSeeder = {
     },
 
     /**
+   * 分片批量快路径（zip / 角色卡整子树替换后的新树）：片内路径全部无 entry 时，
+   * 把逐条路径每文件 6~7 条语句压成「每文件 1 次 blob put + 1 条批量 INSERT entry
+   * + 1 次前缀批量种 revision」。
+   *
+   * 失败形态刻意收敛在写库开始之前：判定（{@link VfsEntryRepository.findExistingPaths}
+   * 非空）→ `ok("fallback")`，调用方回退 {@link LiveHeadRevisionSeeder.insertFileSeeding}
+   * （它能处理已存在 entry 的续号）；批量执行中的失败回 `Result.err`——调用方在事务
+   * 回调内 unwrapOrRollback 抛出回滚**整片**，不做片内回退（半提交状态下逐条续号会
+   * 产出 version ≥ 2 的不一致结果）。
+   *
+   * revision 种子按 `targetDir` 前缀整扫（{@link LiveHeadRevisionSeeder.seedUnderPrefix}）：
+   * 前序片已提交的 head 会被 `findExistingEntryVersionKeys` 防重跳过，幂等只是多扫。
+   */
+    async insertFreshFilesBatch(p: { entryRepo: VfsEntryRepository; revisionRepo: VfsRevisionRepository; contentStore: VfsContentStore; scopeKey: string; targetDir: string; files: ReadonlyArray<{readonly logicalPath: string; readonly content: string}> }): Promise<Result<"fallback" | "seeded", AppError>> {
+        const existing = await p.entryRepo.findExistingPaths(p.scopeKey, p.files.map((f) => f.logicalPath));
+        if (!existing.ok) return Result.err(existing.error);
+        if (existing.value.size > 0) {
+            return Result.ok("fallback");
+        }
+        // 父目录链一次补齐（逐条路径靠 ParentDirs.ensure 逐个建）：目录行缺失会让
+        // 段 R 的 listDirectoryPathsUnderPrefix 扫不到目录、目录规则行不补，VFS 导航也看不到目录。
+        const dirs = new Set<string>();
+        for (const file of p.files) {
+            const parts = file.logicalPath.split("/").filter(Boolean);
+            for (let i = 1; i < parts.length; i++) {
+                dirs.add(`/${parts.slice(0, i).join("/")}`);
+            }
+        }
+        const dirList = [...dirs];
+        if (dirList.length > 0) {
+            const existingDirs = await p.entryRepo.findExistingPaths(p.scopeKey, dirList);
+            if (!existingDirs.ok) return Result.err(existingDirs.error);
+            const newDirs = dirList.filter((d) => !existingDirs.value.has(d));
+            if (newDirs.length > 0) {
+                const insertedDirs = await p.entryRepo.batchInsertDirectoryEntries(p.scopeKey, newDirs);
+                if (!insertedDirs.ok) return Result.err(insertedDirs.error);
+            }
+        }
+        // blob 先落：batchAppendWithRefCount 的触发器要 bump blob ref_count，行必须已存在；
+        // put 幂等（同 hash 复用行），同片重复内容不会重复落行。
+        const mtimeMs = Date.now();
+        const entries: Array<{path: string; contentHash: string; mtimeMs: number}> = [];
+        for (const file of p.files) {
+            entries.push({path: file.logicalPath, contentHash: await p.contentStore.put(file.content), mtimeMs});
+        }
+        const inserted = await p.entryRepo.batchInsertFileEntriesWithHash(p.scopeKey, entries);
+        if (!inserted.ok) return Result.err(inserted.error);
+        const seeded = await LiveHeadRevisionSeeder.seedUnderPrefix({entryRepo: p.entryRepo, revisionRepo: p.revisionRepo, scopeKey: p.scopeKey, pathPrefix: p.targetDir});
+        if (!seeded.ok) return Result.err(seeded.error);
+        return Result.ok("seeded");
+    },
+
+    /**
    * 插入文件并立即种 revision（对齐 RevisionAwareVfsService 新建路径）。
    * 若路径上仍有历史 revision（如 checkpoint 仍钉旧版），版本取 max+1。
    */

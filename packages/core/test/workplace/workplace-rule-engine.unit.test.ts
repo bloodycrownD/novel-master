@@ -50,6 +50,7 @@ describe("worktree rule engine (unit)", () => {
                 ["/batch/show-b.md", 300],
             ]),
             allDirs: new Set(["/", "/batch"]),
+            dirPathSet: new Set(["/", "/batch"]),
         };
 
         const view = unwrap(WorkplaceRuleEngine.evaluateView({ kind: "global" }, ctx));

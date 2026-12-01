@@ -29,8 +29,8 @@ import type {
     BatchIngestPlan,
     BatchIngestPlanEntry,
     BatchIngestRawEntry,
-    VfsBatchIoService,
-} from "@/domain/vfs/ports/vfs-batch-io.port.js";
+    VfsIoService,
+} from "@/domain/vfs/ports/vfs-io.port.js";
 
 /** @internal 单测钩子：事务写入中途失败以验证整批回滚 */
 export type VfsBatchImportTestHook = {
@@ -71,7 +71,8 @@ type DefaultVfsBatchIoServiceOptions = {
     readonly sessionKkv?: SessionKkvService;
 };
 
-export class DefaultVfsBatchIoService implements VfsBatchIoService {
+/** 内部协作对象：批量协议四成员签名随 {@link VfsIoService} 的迁入成员锁定。 */
+export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIngest" | "applyBatchIngest" | "applyBatchIngestWithWriter" | "planBatchExport"> {
     private readonly testHook?: VfsBatchImportTestHook;
     private readonly sessionKkv?: SessionKkvService;
 
@@ -220,11 +221,11 @@ export class DefaultVfsBatchIoService implements VfsBatchIoService {
             }
         }
 
-        // 段 B1..Bk：逐片提交。`written` 只在片**提交后**并入——回调内 push 会把
-        // 回滚片的内容也算进报告。
+        // 段 B1..Bk：逐片提交（预算只用于在 200 上限内提前切片）。`written` 只在
+        // 片**提交后**并入——回调内 push 会把回滚片的内容也算进报告。
         let shardIndex = 0;
         if (failedPath == null) {
-            for (const shard of VfsImportChunk.chunkArray(plan.writes, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK)) {
+            for (const shard of VfsImportChunk.chunkArray(plan.writes, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, (write) => VfsImportChunk.estimateWriteMs(write.content))) {
                 const shardWritten: string[] = [];
                 try {
                     await this.conn.transaction(async (tx) => {

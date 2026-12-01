@@ -1576,6 +1576,8 @@ const UI_MESSAGE_KEYS = [
     "ui.vfs.import_report_skipped",
     "ui.vfs.import_report_failed",
     "ui.vfs.export_preparing",
+    "ui.vfs.transfer_importing",
+    "ui.vfs.transfer_exporting",
     "ui.vfs.file_saved_location",
     "ui.vfs.exported_zip",
     "ui.vfs.exported_file",

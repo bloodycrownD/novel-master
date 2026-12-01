@@ -1,10 +1,11 @@
+import {  DefaultCharacterCardImportService  } from "../../src/service/vfs/impl/character-card-import.service.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  VfsServiceFactory  } from "@novel-master/core/vfs";
 
 import {  isSessionFsError  } from "../../src/errors/guards.js";
 import {  SqliteMessageCheckpointRepository  } from "../../src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
@@ -199,7 +200,7 @@ describe("MessageRollbackService (revision model)", () => {
         // 会给这条消息补 baseline checkpoint。
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("你好")));
 
-        const cardSvc = VfsServiceFactory.createCharacterCardImport(ctx.conn);
+        const cardSvc = new DefaultCharacterCardImportService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const tree = new Map<string, string>([
             ["角色描述.md", "card-desc"],
             ["世界书/设定.md", "world"],
@@ -254,7 +255,7 @@ describe("MessageRollbackService (revision model)", () => {
         }));
 
         // 消息 6 时导入角色卡——backfill 应只补 4、5、6，不碰 1、2。
-        const cardSvc = VfsServiceFactory.createCharacterCardImport(ctx.conn);
+        const cardSvc = new DefaultCharacterCardImportService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const tree = new Map<string, string>([
             ["新文件.md", "imported"],
         ]);

@@ -31,11 +31,11 @@ export const WorkplaceDirRuleSql = {
     FROM workplace_dir_rule
     WHERE scope_key = #{scopeKey} AND logical_path = #{logicalPath}
 `,
-    deleteRulesUnderLogicalPrefix: `DELETE
+    deleteRules: `DELETE
     FROM workplace_dir_rule
     WHERE scope_key = #{scopeKey} AND (logical_path = #{path} OR logical_path LIKE #{childPattern} ESCAPE '\\')
 `,
-    renameRulesUnderLogicalPrefix: `UPDATE workplace_dir_rule
+    renameRules: `UPDATE workplace_dir_rule
     SET logical_path = CASE WHEN logical_path = #{oldBase} THEN #{newBase} ELSE #{newBase} || substr(logical_path,
     length(#{oldBase}) + 1) END
     WHERE scope_key = #{scopeKey} AND (logical_path = #{oldBase} OR logical_path LIKE #{childPattern} ESCAPE '\\')
@@ -57,6 +57,6 @@ export const WorkplaceDirRuleSqlParams = {
     deleteScope: ["scopeKey"],
     listDirRules: ["scopeKey"],
     findDirRule: ["scopeKey", "logicalPath"],
-    deleteRulesUnderLogicalPrefix: ["scopeKey", "path", "childPattern"],
-    renameRulesUnderLogicalPrefix: ["oldBase", "newBase", "scopeKey", "childPattern"],
+    deleteRules: ["scopeKey", "path", "childPattern"],
+    renameRules: ["oldBase", "newBase", "scopeKey", "childPattern"],
 } as const;

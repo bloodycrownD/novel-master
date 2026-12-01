@@ -46,7 +46,7 @@ export interface WorkplaceRepository {
     copyScope(fromScopeKey: string, toScopeKey: string, mapLogicalPath: (logical: string) => Result<string, AppError>): Promise<Result<void, AppError>>;
 
     /** 删除某逻辑路径及其子路径下的目录/文件纳入规则。 */
-    deleteRulesUnderLogicalPrefix(scopeKey: string, logicalPrefix: string): Promise<Result<void, AppError>>;
+    deleteRules(scopeKey: string, logicalPrefix: string): Promise<Result<void, AppError>>;
 
     /**
    * 批量重命名某逻辑前缀下的目录/文件规则路径（rename 目录时用）。
@@ -54,7 +54,7 @@ export interface WorkplaceRepository {
    * 将 `oldPrefix` 自身及所有子路径的 `logical_path` 原子地替换为
    * `newPrefix` 对应路径。一条 UPDATE 搞定，替代逐条 get+set 循环。
    */
-    renameRulesUnderLogicalPrefix(scopeKey: string, oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>>;
+    renameRules(scopeKey: string, oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>>;
 }
 
 export type { InclusionMode, WorkplaceDirRule, WorkplaceFileRule };

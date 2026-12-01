@@ -17,6 +17,9 @@
     import_report_skipped: "跳过 {count}"
     import_report_failed: "失败 {count}"
     export_preparing: 导出准备中…
+    # —— mobile-03 Step 12：导入导出进行中横幅（VfsTransferBanner；模板拉取/推送复用） ——
+    transfer_importing: 正在导入…
+    transfer_exporting: 正在导出…
     file_saved_location: 文件已保存到所选位置
     exported_zip: 已导出 ZIP
     exported_file: 已导出文件

@@ -15,6 +15,7 @@ import type {
     VfsListEntry,
     VfsReadResult,
 } from "@/domain/vfs/ports/vfs-service.port.js";
+import type { VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import type { VfsContentSize } from "@/domain/vfs/model/vfs-content-size.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
@@ -53,7 +54,8 @@ export interface InternalVfsService {
 
     grep(scopeKey: string, pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>>;
 
-    delete(scopeKey: string, path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>>;
+    /** `ruleScope` 语义见 {@link VfsService.delete}：规则清理与删除同事务，key 取自 ruleScope。 */
+    delete(scopeKey: string, path: string, options?: { recursive?: boolean; ruleScope?: VfsScope }): Promise<Result<void, AppError>>;
 
     resetHeadToVersion(scopeKey: string, path: string, version: number): Promise<Result<void, AppError>>;
 

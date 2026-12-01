@@ -6,7 +6,7 @@
 
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
-import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirRule, WorkplaceListRow, WorkplaceScope } from "@/domain/workplace/model/workplace-types.js";
+import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow, WorkplaceScope } from "@/domain/workplace/model/workplace-types.js";
 import type { WorkplaceRuleView } from "@/domain/workplace/model/workplace-rule-view.js";
 import type { CompiledSmartSortRule } from "@/domain/workplace/logic/smart-sort.js";
 import type { SmartSortRule } from "@/domain/smart-sort-rule/model/smart-sort-rule.js";
@@ -62,14 +62,14 @@ export interface WorkplaceService {
     setFileRule(input: SetFileRuleInput): Promise<Result<void, AppError>>;
 
     /** 删除路径及其子路径下的 workplace 纳入/目录规则（VFS 删除后清理 Explorer 幽灵目录）。 */
-    deleteRulesUnderLogicalPrefix(logicalPrefix: string): Promise<Result<void, AppError>>;
+    deleteRules(logicalPrefix: string): Promise<Result<void, AppError>>;
 
     /**
    * 批量重命名路径及其子路径下的规则（rename 目录时用）。
    *
    * 一条 SQL UPDATE 替代逐条 get+set，70 文件目录从 ~1s 降到几 ms。
    */
-    renameRulesUnderLogicalPrefix(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>>;
+    renameRules(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>>;
 
     /**
    * 向后兼容：组合 {@link materializeLiveView} 与 {@link materializePersistBlock}。
@@ -92,6 +92,18 @@ export interface WorkplaceService {
 
     /** 工作区列表行（委托 {@link materializeLiveView}）。 */
     buildListRows(): Promise<Result<WorkplaceListRow[], AppError>>;
+
+    /**
+   * 某目录的直接子项（UI 列表一次调用拿齐：纳入状态、展示状态、目录规则、
+   * 文件数、mtime，顺序即排序结果）。
+   *
+   * 口径：目录行只出 VFS 真实目录行；文件只出 live 文件；幽灵规则路径不产行。
+   * 边界：`dir` 不是目录行且不是根 → `VFS_NOT_FOUND`；`dir` 指向文件 →
+   * `VFS_NOT_A_DIRECTORY`；根 `/` 永远合法。无目录行但前缀下有 live 文件的
+   * 隐含目录放行（对齐 `vfs.list`：无行无子项才算不存在）。无规则行的目录
+   * `rule` 为 undefined（消费侧按默认目录规则 DEFAULT_WORKPLACE_DIR_RULE 处理）。
+   */
+    listDir(dir: string): Promise<Result<WorkplaceDirEntry[], AppError>>;
 
     /**
    * 持久 workplace 块（委托 {@link materializePersistBlock}：直读 VFS 的 live materialize）。

@@ -7,6 +7,7 @@ export type {
     FillPolicy,
     WorkplaceRuleRow,
     WorkplaceListRow,
+    WorkplaceDirEntry,
     WorkplaceDirRule,
     SetDirRuleInput,
     SetFileRuleInput,

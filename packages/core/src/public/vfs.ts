@@ -1,26 +1,20 @@
 export type { VfsEntry, VfsEntryKind } from "../domain/vfs/model/vfs-entry.js";
 export type { VfsListEntry } from "../domain/vfs/model/vfs-list-entry.js";
 export { VfsServiceFactory } from "../service/vfs/vfs-service-factory.js";
-export type { CreateCharacterCardImportServiceOptions } from "../service/vfs/vfs-service-factory.js";
 export type { PhysicalVfsService } from "../service/vfs/physical-vfs.port.js";
 // 归属例外（check-public-ownership）：角色卡经 VFS 导入，上限常量留本门面。
 export { CHARACTER_CARD_MAX_INPUT_BYTES } from "../domain/character-card/logic/character-card-limits.js";
-export type {
-    CharacterCardImportService,
-    CharacterCardImportOptions,
-} from "../domain/vfs/ports/character-card-import.port.js";
 export { UserVfsTurnOps } from "../service/vfs/build-user-vfs-turn-op.js";
 export { VfsZipBuild } from "../domain/vfs/logic/vfs-zip-build.js";
 export { VfsZipParse } from "../domain/vfs/logic/vfs-zip-parse.js";
 export { VfsZipPath } from "../domain/vfs/logic/vfs-zip-path.js";
 export { VfsZipArchive } from "../domain/vfs/logic/vfs-zip-archive.js";
 export type {
-    VfsZipIoService,
-    VfsZipImportOptions,
-    ZipPathOptions,
-} from "../domain/vfs/ports/vfs-zip-io.port.js";
-export type {
-    VfsBatchIoService,
+    VfsIoService,
+    VfsImportFormat,
+    VfsImportRequest,
+    VfsImportOutcome,
+    VfsExportRequest,
     BatchIngestRawEntry,
     BatchIngestPlanEntry,
     BatchIngestPlan,
@@ -30,7 +24,7 @@ export type {
     BatchExportPlan,
     BatchExportSkip,
     BatchIngestWriter,
-} from "../domain/vfs/ports/vfs-batch-io.port.js";
+} from "../domain/vfs/ports/vfs-io.port.js";
 export { VfsBatchPath } from "../domain/vfs/logic/vfs-batch-path.js";
 export type {
     VfsService,

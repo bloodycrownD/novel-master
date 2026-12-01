@@ -12,6 +12,7 @@ import type { VfsEntryKind } from "../model/vfs-entry.js";
 import type { VfsListEntry } from "../model/vfs-list-entry.js";
 import type { VfsGrepOptions } from "../logic/vfs-grep.js";
 import type { VfsContentSize } from "../model/vfs-content-size.js";
+import type { VfsScope } from "../logic/vfs-path-mapper.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
 
@@ -68,7 +69,16 @@ export interface VfsService {
 
     grep(pattern: string, options?: VfsGrepOptions): Promise<Result<VfsGrepMatch[], AppError>>;
 
-    delete(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>>;
+    /**
+   * 删除路径（文件单删，目录按 `recursive` 整树删）。
+   *
+   * @param options.ruleScope 传入时，规则清理（workplace 纳入/目录规则按前缀删）
+   *   与本删除落在同一事务：一起提交或一起回滚。规则表 key 取自 ruleScope
+   *   （`WorkplaceScope.key`）而非本服务的 VFS scopeKey——session 域两套 key 不同
+   *   （VFS 是 `session:{pid}:{sid}`，规则表是 `session:{sessionId}`），调用方装配
+   *   时保证两者指向同一域；与自身 scope 不一致不校验（只会清不到规则）。
+   */
+    delete(path: string, options?: { recursive?: boolean; ruleScope?: VfsScope }): Promise<Result<void, AppError>>;
 
     /**
    * 失败补偿：将 live head 拨回指定 revision，不 append、不 bump。

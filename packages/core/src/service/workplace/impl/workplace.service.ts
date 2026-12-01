@@ -8,6 +8,7 @@ import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { LogicalPath } from "@/domain/vfs/logic/vfs-path-mapper.js";
+import { ParentDir } from "@/domain/vfs/logic/parent-dir.js";
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
 import { PathNormalizer } from "@/domain/vfs/repositories/impl/normalize-path.js";
 import type { WorkplaceRepository } from "@/domain/workplace/repositories/workplace.port.js";
@@ -17,7 +18,7 @@ import { WorkplaceMaterializeEngine } from "@/domain/workplace/logic/workplace-m
 import { WorkplaceFileTree } from "@/domain/workplace/logic/workplace-file-tree.js";
 import { WorkplaceRuleEngine } from "@/domain/workplace/logic/workplace-rule-engine.js";
 import { WorkplaceScope } from "@/domain/workplace/logic/workplace-scope.js";
-import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirRule, WorkplaceListRow, WorkplaceScope as WorkplaceScopeType } from "@/domain/workplace/model/workplace-types.js";
+import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow, WorkplaceScope as WorkplaceScopeType } from "@/domain/workplace/model/workplace-types.js";
 import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/domain/workplace/model/workplace-rule-view.js";
 import type { WorkplaceLiveView, WorkplaceMaterialized, WorkplacePersistBlock, WorkplaceService } from "../workplace.port.js";
 import type { SmartRuleRowsProvider, SmartRulesProvider } from "../workplace.port.js";
@@ -111,18 +112,18 @@ export class DefaultWorkplaceService implements WorkplaceService {
         return Result.ok(undefined);
     }
 
-    async deleteRulesUnderLogicalPrefix(logicalPrefix: string): Promise<Result<void, AppError>> {
+    async deleteRules(logicalPrefix: string): Promise<Result<void, AppError>> {
         const resolved = PathNormalizer.normalize(logicalPrefix);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
         const allowed = LogicalPath.validate(this.scope, normalized);
         if (!allowed.ok) return Result.err(allowed.error);
-        const deleted = await this.deps.workplace.deleteRulesUnderLogicalPrefix(WorkplaceScope.key(this.scope), normalized);
+        const deleted = await this.deps.workplace.deleteRules(WorkplaceScope.key(this.scope), normalized);
         if (!deleted.ok) return Result.err(deleted.error);
         return Result.ok(undefined);
     }
 
-    async renameRulesUnderLogicalPrefix(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>> {
+    async renameRules(oldPrefix: string, newPrefix: string): Promise<Result<void, AppError>> {
         const oldResolved = PathNormalizer.normalize(oldPrefix);
         if (!oldResolved.ok) return Result.err(oldResolved.error);
         const newResolved = PathNormalizer.normalize(newPrefix);
@@ -133,7 +134,7 @@ export class DefaultWorkplaceService implements WorkplaceService {
         if (!allowedOld.ok) return Result.err(allowedOld.error);
         const allowedNew = LogicalPath.validate(this.scope, newNormalized);
         if (!allowedNew.ok) return Result.err(allowedNew.error);
-        const renamed = await this.deps.workplace.renameRulesUnderLogicalPrefix(WorkplaceScope.key(this.scope), oldNormalized, newNormalized);
+        const renamed = await this.deps.workplace.renameRules(WorkplaceScope.key(this.scope), oldNormalized, newNormalized);
         if (!renamed.ok) return Result.err(renamed.error);
         return Result.ok(undefined);
     }
@@ -178,6 +179,51 @@ export class DefaultWorkplaceService implements WorkplaceService {
         const live = await this.materializeLiveView();
         if (!live.ok) return Result.err(live.error);
         return Result.ok([...live.value.listRows]);
+    }
+
+    // nm-style: keep-public — WorkplaceService 端口契约方法（workplace.port.ts:106），mobile VfsListManager.reloadRows 单点消费；端口方法不能内联进调用方，内联等于删端口声明
+    async listDir(dir: string): Promise<Result<WorkplaceDirEntry[], AppError>> {
+        const resolved = PathNormalizer.normalize(dir);
+        if (!resolved.ok) return Result.err(resolved.error);
+        const normalized = resolved.value;
+        const allowed = LogicalPath.validate(this.scope, normalized);
+        if (!allowed.ok) return Result.err(allowed.error);
+        const value = await this.evaluateCachedView();
+        if (!value.ok) return Result.err(value.error);
+        const { ctx, view } = value.value;
+        const childPrefix = `${normalized}/`;
+        const fileCountByDir = new Map<string, number>();
+        let hasLiveChild = false;
+        for (const file of ctx.fileSet) {
+            if (file.startsWith(childPrefix)) hasLiveChild = true;
+            const parent = ParentDir.orNull(file);
+            if (parent == null) continue;
+            fileCountByDir.set(parent, (fileCountByDir.get(parent) ?? 0) + 1);
+        }
+        // 边界口径：根永远合法；文件行 → VFS_NOT_A_DIRECTORY；非真实目录行且前缀下
+        // 无 live 文件 → VFS_NOT_FOUND。隐含目录（无目录行但有 live 文件）放行——对齐
+        // vfs.list 语义（无行无子项才算不存在），其文件照常返回；幽灵规则路径两侧都不沾，NOT_FOUND。
+        if (normalized !== WorkplaceScope.rootLogicalPath(this.scope) && !ctx.dirPathSet.has(normalized)) {
+            if (ctx.fileSet.has(normalized)) {
+                return Result.err(new AppError("VFS_NOT_A_DIRECTORY", { path: normalized }));
+            }
+            if (!hasLiveChild) {
+                return Result.err(new AppError("VFS_NOT_FOUND", { path: normalized }));
+            }
+        }
+        // DFS 的直接子项在 rows 里不连续，逐行过滤保序；目录行再按 dirPathSet 滤掉
+        // 隐含目录（allDirs 含规则侧隐含目录，rows 的 dir 行来自它）。
+        const entries: WorkplaceDirEntry[] = [];
+        for (const row of view.rows) {
+            if (ParentDir.orNull(row.path) !== normalized) continue;
+            if (row.kind === "dir") {
+                if (!ctx.dirPathSet.has(row.path)) continue;
+                entries.push({ kind: "dir", path: row.path, mtimeMs: ctx.dirMtimeByPath?.get(row.path) ?? 0, rule: ctx.dirRuleMap.get(row.path), fileCount: fileCountByDir.get(row.path) ?? 0 });
+            } else {
+                entries.push({ kind: "file", path: row.path, mtimeMs: ctx.mtimeByPath.get(row.path) ?? 0, inclusionMode: row.inclusionMode, displayState: row.displayState });
+            }
+        }
+        return Result.ok(entries);
     }
 
     /** nm-style: keep-public — WorkplaceService 端口契约方法（workplace.port.ts:102），apps/cli run-workplace 单点消费；内联等于删端口声明。 */
@@ -261,7 +307,8 @@ export class DefaultWorkplaceService implements WorkplaceService {
         // entry_id 化后 path 列直接存逻辑路径，整个 scope 列在 "/" 前缀下
         const fileMeta = await this.deps.vfs.listFileMetaUnderPrefix(vfsKey, "/");
         // 目录行查询提前到 buildWorkplaceDirSet 之前：既要喂给 allDirs，也要
-        // 作为「目录真实存在」的判据过滤幽灵规则路径（复用同一条 SQL，零新增查询）。
+        // 作为「目录真实存在」的判据过滤幽灵规则路径并进 ctx.dirPathSet
+        // （listDir 的边界判定用，复用同一条 SQL，零新增查询）。
         const dirPaths = await this.deps.vfs.listDirectoryPathsUnderPrefix(vfsKey, "/");
         const dirRules = await this.deps.workplace.listDirRules(scopeKey);
         const fileRules = await this.deps.workplace.listFileRules(scopeKey);
@@ -329,6 +376,7 @@ export class DefaultWorkplaceService implements WorkplaceService {
             fileSet,
             mtimeByPath,
             allDirs: allDirs.value,
+            dirPathSet,
             smartRules: smartRules?.value,
             dirMtimeByPath,
         });

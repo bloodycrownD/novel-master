@@ -10,6 +10,7 @@ import {DeferredBlobGc} from "@/domain/vfs/logic/deferred-blob-gc.js";
 import type {VfsEntryRepository} from "@/domain/vfs/repositories/vfs-entry.port.js";
 import {SqliteVfsEntryRepository} from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import {SqliteVfsRevisionRepository} from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
+import {SqliteVfsContentStore} from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
 import type {MdTree} from "@/domain/character-card/model/character-card.js";
 import {CharacterCardToMdTree} from "@/domain/character-card/logic/character-card-to-md-tree.js";
 import {
@@ -18,10 +19,6 @@ import {
     CHARACTER_CARD_MAX_SINGLE_FILE_BYTES,
     CHARACTER_CARD_MAX_TOTAL_CONTENT_BYTES,
 } from "@/domain/character-card/logic/character-card-limits.js";
-import type {
-    CharacterCardImportOptions,
-    CharacterCardImportService
-} from "@/domain/vfs/ports/character-card-import.port.js";
 import {AppError, AppErrorOps} from "@/errors/app-error.js";
 import {Result} from "@/errors/either.js";
 import {Encoding} from "@/common/encoding.js";
@@ -41,6 +38,7 @@ import type {SessionKkvService} from "@/service/session-kkv/session-kkv.port.js"
 import {SessionPromptCaches} from "@/service/session-kkv/logic/clear-session-prompt-caches.js";
 import {VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/domain/vfs/logic/vfs-import-chunk.js";
 import {ImportDirRules} from "@/service/vfs/logic/ensure-import-dir-rules.js";
+import {VfsImportMetrics} from "@/service/vfs/logic/vfs-import-metrics.js";
 import type {WorkplaceRepository} from "@/domain/workplace/repositories/workplace.port.js";
 import {SqliteWorkplaceRepository} from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
 import {ImportFailure} from "./import-failure.js";
@@ -54,6 +52,10 @@ export type CharacterCardImportTestHook = {
     readonly throwOnInsertLogical?: string;
     /** @internal 在 Phase B deleteVfsPrefix 之前调用 */
     readonly onBeforeDeletePrefix?: () => void;
+    /** @internal 快路径不可用注入：分片强制走逐条路径 */
+    readonly disableFastPath?: boolean;
+    /** @internal 快路径命中回调 */
+    readonly onFastPath?: () => void;
     /**
      * @internal 替换事务内 workplace repo（T-I5 故障注入：让补规则行语句真失败，
      * 验证语句级失败不毒化导入事务）。缺省时用 SqliteWorkplaceRepository(tx)。
@@ -76,7 +78,14 @@ type DefaultCharacterCardImportServiceOptions = {
     readonly sessionKkv?: SessionKkvService;
 };
 
-export class DefaultCharacterCardImportService implements CharacterCardImportService {
+/** 角色卡导入内部选项（旧 port 的 CharacterCardImportOptions 随 port 合并退役）。 */
+type CardImportOptions = {
+    readonly confirmed: boolean;
+    readonly directoryPath?: string;
+};
+
+/** 内部协作对象：不再直接对外（VfsIoService 统一入口），旧方法签名保持。 */
+export class DefaultCharacterCardImportService {
     private readonly testHook?: CharacterCardImportTestHook;
     private readonly backfillBaseline: boolean;
     private readonly sessionKkv?: SessionKkvService;
@@ -87,7 +96,7 @@ export class DefaultCharacterCardImportService implements CharacterCardImportSer
         this.sessionKkv = options.sessionKkv;
     }
 
-    async import(scope: VfsScope, tree: MdTree, options: CharacterCardImportOptions): Promise<Result<void, AppError>> {
+    async import(scope: VfsScope, tree: MdTree, options: CardImportOptions): Promise<Result<{written: number; skipped: number}, AppError>> {
         if (!options.confirmed) {
             return Result.err(new AppError("VFS_CHARACTER_CARD_NOT_CONFIRMED", {detail: "import requires explicit confirmation (CLI --yes or confirm dialog)"}));
         }
@@ -212,15 +221,41 @@ export class DefaultCharacterCardImportService implements CharacterCardImportSer
         // 5 处删除链的既有约定：事务提交后调一次。
         await DeferredBlobGc.run(this.conn);
 
-        // 段 B1..Bk：每片 ≤200 个文件的独立短事务；补偿挂在**片失败的内层**
-        // （测试钩子直抛分支位于 IMPORT_FAILED 包装之前，只挂外层 catch 会被绕过）。
+        // 段 B1..Bk：每片 ≤200 个文件的独立短事务（预算只用于在 200 上限内提前切片）；
+        // 补偿挂在**片失败的内层**（测试钩子直抛分支位于 IMPORT_FAILED 包装之前，
+        // 只挂外层 catch 会被绕过）。
         let committedShards = 0;
         let shardIndex = 0;
-        for (const shard of VfsImportChunk.chunkArray(fileEntries, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK)) {
+        for (const shard of VfsImportChunk.chunkArray(fileEntries, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, ([, content]) => VfsImportChunk.estimateWriteMs(content))) {
+            const shardStarted = Date.now();
+            // 快路径：替换后片内路径恒为全新 entry；注入片与显式关闭时走逐条
+            //（throwOnInsertLogical 挂在逐条循环里，含注入路径的片必须落到那里）。
+            const slowShard = this.testHook?.disableFastPath === true || shard.some(([logical]) => logical === this.testHook?.throwOnInsertLogical);
+            let shardViaFastPath = false;
             try {
                 await this.conn.transaction(async (tx) => {
                     const repoTx = new SqliteVfsEntryRepository(tx);
                     const revisionTx = new SqliteVfsRevisionRepository(tx);
+                    if (!slowShard) {
+                        const fast = await LiveHeadRevisionSeeder.insertFreshFilesBatch({
+                            entryRepo: repoTx,
+                            revisionRepo: revisionTx,
+                            contentStore: new SqliteVfsContentStore(tx),
+                            scopeKey: sk,
+                            targetDir: directoryPath,
+                            files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
+                        });
+                        if (fast.ok && fast.value === "seeded") {
+                            this.testHook?.onFastPath?.();
+                            shardViaFastPath = true;
+                            return;
+                        }
+                        if (!fast.ok) {
+                            // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：快路径写失败靠抛错回滚整片。
+                            TdbcTransaction.unwrapOrRollback(fast);
+                        }
+                        // fallback：片内出现已存在 entry → 落到下面的逐条路径
+                    }
                     for (const [logical, content] of shard) {
                         if (this.testHook?.throwOnInsertLogical === logical) {
                             // 测试钩子：故意抛裸 Error 模拟事务内失败，测试按 instanceof Error 断言回滚；这是注入点而非业务错误，不纳入 AppError 口径。
@@ -234,6 +269,7 @@ export class DefaultCharacterCardImportService implements CharacterCardImportSer
                 });
                 committedShards += 1;
                 shardIndex += 1;
+                VfsImportMetrics.shard({index: shardIndex, files: shard.length, ms: Date.now() - shardStarted, fastPath: shardViaFastPath});
             } catch (error) {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态。口径与 ZIP
                 // 侧统一用 `releaseAndDeleteVfsPrefix`（减 live ref + 删 entry + GC 无引用
@@ -297,14 +333,14 @@ export class DefaultCharacterCardImportService implements CharacterCardImportSer
         if (this.sessionKkv && scope.kind === "session") {
             await SessionPromptCaches.clear(scope.sessionId, this.sessionKkv);
         }
-        return Result.ok(undefined);
+        return Result.ok({written: files.size, skipped: 0});
     }
 
     /**
      * 便捷：bytes → 解析 → import；confirmed / 体积闸门、解析失败与导入链失败
      * 全走返回值通道，零写库。
      */
-    async importFromBytes(scope: VfsScope, bytes: Uint8Array, options: CharacterCardImportOptions): Promise<Result<void, AppError>> {
+    async importFromBytes(scope: VfsScope, bytes: Uint8Array, options: CardImportOptions): Promise<Result<{written: number; skipped: number}, AppError>> {
         // 解析在 confirmed 门闸之后、delete 之前；解析失败零写库
         if (!options.confirmed) {
             return Result.err(new AppError("VFS_CHARACTER_CARD_NOT_CONFIRMED", {detail: "import requires explicit confirmation (CLI --yes or confirm dialog)"}));
@@ -320,10 +356,10 @@ export class DefaultCharacterCardImportService implements CharacterCardImportSer
             };
             return Result.err(new AppError("VFS_CHARACTER_CARD_TOO_LARGE", oversizedInput));
         }
+        const parseStarted = Date.now();
         const parsed = CharacterCardToMdTree.parse(bytes);
         if (!parsed.ok) return Result.err(parsed.error);
-        const imported = await this.import(scope, parsed.value, options);
-        if (!imported.ok) return imported;
-        return Result.ok(undefined);
+        VfsImportMetrics.parse({format: "character-card", bytes: bytes.length, entries: parsed.value.size, ms: Date.now() - parseStarted});
+        return this.import(scope, parsed.value, options);
     }
 }

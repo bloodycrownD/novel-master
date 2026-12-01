@@ -67,6 +67,16 @@ export type WorkplaceRuleRow = WorkplaceDirRuleRow | WorkplaceFileRuleRow;
 /** 消费方 ① 列表行；与 {@link WorkplaceRuleRow} 结构一致。 */
 export type WorkplaceListRow = WorkplaceRuleRow;
 
+/**
+ * `listDir` 单行：某目录的直接子项。
+ *
+ * 目录只出真实目录行（VFS 目录行缺失的隐含目录不产行），文件只出 live 文件；
+ * 幽灵规则路径（有规则无条目）不产生任何行。
+ */
+export type WorkplaceDirEntry =
+    | { kind: "file"; path: string; mtimeMs: number; inclusionMode: InclusionMode; displayState: DisplayState }
+    | { kind: "dir"; path: string; mtimeMs: number; rule: WorkplaceDirRule | undefined; fileCount: number };
+
 /** Input for setting a directory rule via CLI/service. */
 export interface SetDirRuleInput {
     readonly logicalPath: string;

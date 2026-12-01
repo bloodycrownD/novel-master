@@ -106,6 +106,7 @@ describe("worktree materialize engine", () => {
                 ["/fn/d.md", 400],
             ]),
             allDirs: new Set(["/", "/show", "/hdr", "/hid", "/fn"]),
+            dirPathSet: new Set(["/", "/show", "/hdr", "/hid", "/fn"]),
         };
 
         const view = unwrap(WorkplaceRuleEngine.evaluateView(scope, ctx));

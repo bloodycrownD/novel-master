@@ -51,14 +51,14 @@
     WHERE scope_key = #{scopeKey} AND logical_path = #{logicalPath}
   </select>
 
-  <delete id="deleteRulesUnderLogicalPrefix">
+  <delete id="deleteRules">
     DELETE
     FROM workplace_dir_rule
     WHERE scope_key = #{scopeKey} AND (logical_path = #{path} OR logical_path LIKE #{childPattern} ESCAPE '\\')
   </delete>
 
   <!-- 一条 UPDATE：精确匹配自身（替换为 newBase）或子路径（拼接 newBase + 剩余部分）。 -->
-  <update id="renameRulesUnderLogicalPrefix">
+  <update id="renameRules">
     UPDATE workplace_dir_rule
     SET logical_path = CASE WHEN logical_path = #{oldBase} THEN #{newBase} ELSE #{newBase} || substr(logical_path,
     length(#{oldBase}) + 1) END

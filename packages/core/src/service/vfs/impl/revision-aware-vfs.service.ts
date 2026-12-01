@@ -11,11 +11,15 @@
 
 import { ParentDirs } from "@/domain/vfs/logic/ensure-parent-dirs.js";
 import { EntryNameValidator } from "@/domain/vfs/logic/validate-entry-name.js";
+import type { VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
 import type { VfsRevisionRepository } from "@/domain/vfs/repositories/vfs-revision.port.js";
 import { PathNormalizer } from "@/domain/vfs/repositories/impl/normalize-path.js";
+import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
+import type { WorkplaceRepository } from "@/domain/workplace/repositories/workplace.port.js";
+import { WorkplaceScope } from "@/domain/workplace/logic/workplace-scope.js";
 import { ReplaceResult } from "@/domain/vfs/logic/compute-replace-result.js";
 import { RevisionRefCount } from "@/domain/vfs/logic/revision-ref-count.js";
 import { VfsRenamePrimitive } from "@/domain/vfs/logic/vfs-rename-primitive.js";
@@ -34,13 +38,29 @@ import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsContentSize } from "../internal-vfs.port.js";
 import type { InternalVfsService, VfsReplaceParams } from "../internal-vfs.port.js";
 
+/** delete 链测试钩子（照 zip / 角色卡链的 createWorkplaceRepo 先例）。 */
+export type VfsDeleteTestHook = {
+    /**
+   * @internal 替换事务内 workplace repo（故障注入：让规则清理语句真失败，
+   * 验证删除整体回滚、vfs_entry 行不丢）。缺省时用 SqliteWorkplaceRepository(tx)。
+   */
+    readonly createWorkplaceRepo?: (conn: TdbcConnection) => WorkplaceRepository;
+};
+
+/** delete 的 options（>4 参收口：recursive + ruleScope；ruleScope 语义见 VfsService.delete）。 */
+export type VfsDeleteOptions = { recursive?: boolean; ruleScope?: VfsScope };
+
 /**
  * Decorates an inner {@link InternalVfsService} so file mutations append revision history.
  *
  * @remarks Directory mkdir/delete bypass revision storage (checkpoint captures files only).
  */
 export class RevisionAwareVfsService implements InternalVfsService {
-    constructor(private readonly conn: TdbcConnection, private readonly inner: InternalVfsService) {}
+    private readonly testHook?: VfsDeleteTestHook;
+
+    constructor(private readonly conn: TdbcConnection, private readonly inner: InternalVfsService, options: { readonly testHook?: VfsDeleteTestHook } = {}) {
+        this.testHook = options.testHook;
+    }
 
     list(scopeKey: string, dir: string, options?: { recursive?: boolean; maxDepth?: number }): Promise<Result<VfsListEntry[], AppError>> {
         return this.inner.list(scopeKey, dir, options);
@@ -87,7 +107,7 @@ export class RevisionAwareVfsService implements InternalVfsService {
         return this.inner.grep(scopeKey, pattern, options);
     }
 
-    async delete(scopeKey: string, path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>> {
+    async delete(scopeKey: string, path: string, options?: VfsDeleteOptions): Promise<Result<void, AppError>> {
         const resolved = PathNormalizer.normalize(path);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
@@ -105,6 +125,13 @@ export class RevisionAwareVfsService implements InternalVfsService {
                 const entryRepo = new SqliteVfsEntryRepository(tx);
                 const revisionRepo = new SqliteVfsRevisionRepository(tx);
                 const recursive = options?.recursive === true;
+                // 规则清理放回调**开头**（照 zip 链先例用 tx 构造 workplace repo）：
+                // 路径不存在 + recursive 的早退分支也清掉幽灵规则；key 取 ruleScope
+                // 而非 VFS scopeKey（session 域两套 key 不同），失败抛错整体回滚。
+                if (options?.ruleScope != null) {
+                    const workplaceRepo = this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(tx) : new SqliteWorkplaceRepository(tx);
+                    TdbcTransaction.unwrapOrRollback(await workplaceRepo.deleteRules(WorkplaceScope.key(options.ruleScope), normalized));
+                }
                 // 本回调内的 repo 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
                 const entry = TdbcTransaction.unwrapOrRollback(await entryRepo.findByPath(scopeKey, normalized));
                 if (entry == null) {

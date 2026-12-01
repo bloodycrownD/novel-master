@@ -19,6 +19,13 @@ export interface WorkplaceRuleContext {
     readonly fileSet: ReadonlySet<string>;
     readonly mtimeByPath: ReadonlyMap<string, number>;
     readonly allDirs: ReadonlySet<string>;
+    /**
+   * VFS 中真实存在的目录行路径集（normalize 后）。
+   *
+   * `allDirs` 含规则侧隐含目录不能替代：`listDir` 用它做「目录真实存在」判据
+   * （隐含目录不产行）。rule-engine / filetree 不消费本字段。
+   */
+    readonly dirPathSet: ReadonlySet<string>;
     /** 预编译智能排序规则（spec D4）；缺省时 smart 退化为自然排序。 */
     readonly smartRules?: readonly CompiledSmartSortRule[];
     /** 目录 path → mtime（spec D7）；缺省时目录 created/updated 退化为 name 字典序。 */

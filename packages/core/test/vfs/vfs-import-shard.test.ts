@@ -9,6 +9,7 @@
  * @module test/vfs/vfs-import-shard
  */
 
+import {  DefaultVfsZipIoService  } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import {  isVfsError  } from "../../src/errors/guards.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
@@ -71,7 +72,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const scope = { kind: "project" as const, projectId: project.id };
 
         probe.reset();
-        await VfsServiceFactory.createZipIo(conn).import(
+        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
             scope,
             VfsZipBuild.build(filesMap(450)),
             { confirmed: true }
@@ -91,26 +92,30 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         assert.equal(countSql(probe, last, "INSERT INTO vfs_entry"), 0);
     });
 
-    it("A2: 任一文件片内 LiveHeadRevisionSeeder.insertFileSeeding 调用次数 ≤ 200", async () => {
+    it("A2: 快路径下每片恰好一条批量 revision INSERT，450 个文件全部落 revision", async () => {
         const project = await ctx.projects.create(`P-a2-${Date.now()}`);
         const scope = { kind: "project" as const, projectId: project.id };
 
         probe.reset();
-        await VfsServiceFactory.createZipIo(conn).import(
+        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
             scope,
             VfsZipBuild.build(filesMap(450)),
             { confirmed: true }
         );
 
-        // 每个文件恰好一条 vfs_revision（LiveHeadRevisionSeeder.insertFileSeeding 的 append）⇒
-        // 「revision 行数 == 片内文件数」即「该片调用次数」，不必去 spy 模块函数。
+        // 批量快路径：逐条 append 改为每片一条 batchAppendWithRefCount 批量语句
+        // ⇒ 每片 `INSERT INTO vfs_revision` 恒为 1 条；「单片 ≤ 200 文件」的上界改由
+        // T-C11（5000 文件切成 ≥ 25 片）与 A6（事务数 = ceil(n/200)+2）把守。
         const perShard = [1, 2, 3].map((i) => countSql(probe, i, "INSERT INTO vfs_revision"));
-        assert.deepEqual(perShard, [200, 200, 50]);
-        for (const n of perShard) {
-            assert.ok(n <= CHUNK, `单片不得超过 ${CHUNK} 个文件`);
-        }
-        const total = perShard.reduce((a, b) => a + b, 0);
-        assert.equal(total, 450, "450 个文件必须全部落 revision，不许漏");
+        assert.deepEqual(perShard, [1, 1, 1]);
+        // 行数对账：450 个文件必须全部落 revision，不许漏。
+        const total = await ctx.conn.query<{ n: number }>(
+            `SELECT COUNT(*) AS n
+    FROM vfs_revision r JOIN vfs_entry e ON e.entry_id = r.entry_id
+    WHERE e.scope_key = ? AND e.entry_kind = 'file'`,
+            [`project:${project.id}`]
+        );
+        assert.equal(Number(total[0]!.n), 450);
     });
 
     it("A3: 分片数与落库集合/正文无关（450 文件逐条比对）", async () => {
@@ -118,7 +123,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const scopeKey = `project:${project.id}`;
         const expected = filesMap(450);
 
-        await VfsServiceFactory.createZipIo(conn).import(
+        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
             { kind: "project", projectId: project.id },
             VfsZipBuild.build(expected),
             { confirmed: true }
@@ -143,7 +148,8 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const failPath = "/f0200.md";
         await assert.rejects(
             () =>
-                VfsServiceFactory.createZipIo(conn, {
+                new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), {
+            sessionKkv: ctx.sessionKkv,
                     testHook: { throwOnInsertLogical: failPath },
                 }).import(scope, VfsZipBuild.build(files), { confirmed: true }),
             (e: unknown) =>
@@ -189,7 +195,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         files.set("a.md/b.md", "B");
 
         // 真实失败沿 Err 返回（不再 reject）：IMPORT_FAILED 且消息带分片进度。
-        const failed = await VfsServiceFactory.createZipIo(conn).import(
+        const failed = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
             scope,
             VfsZipBuild.build(files),
             { confirmed: true }
@@ -227,7 +233,8 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         try {
             await assert.rejects(
                 () =>
-                    VfsServiceFactory.createZipIo(conn, {
+                    new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), {
+            sessionKkv: ctx.sessionKkv,
                         testHook: { throwOnInsertLogical: "/f0200.md" },
                     }).import(scope, VfsZipBuild.build(filesMap(450)), { confirmed: true }),
                 (e: unknown) =>
@@ -250,7 +257,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const files = filesMap(5000);
 
         probe.reset();
-        await VfsServiceFactory.createZipIo(conn).import(
+        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
             scope,
             VfsZipBuild.build(files),
             { confirmed: true }
