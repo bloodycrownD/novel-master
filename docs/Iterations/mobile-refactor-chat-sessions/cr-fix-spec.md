@@ -4,7 +4,7 @@
 - repo / base_sha / head_sha：D:\worktree\refactor-mobile / `mobile-01-sidebar-theme`（tag） / `b0dcbeb91`
 - prd_path / spec_path：docs/iterations/mobile-refactor-chat-sessions/prd.md、spec.md
 - review_round / dag_version：1 / 1
-- 状态：第 1 轮 15 条已执行并提交（1f9f2fe71）；第 2 轮无 P0，按用户指令停止，剩余条目见「第 2 轮」段
+- 状态：第 1 轮 15 条已提交（1f9f2fe71）；第 2 轮遗留 18 条已提交（7a13d2f06）；第 3 轮复审 P0=0，CR 结束
 
 审查范围：tag `mobile-01-sidebar-theme` 到 HEAD 之间 `apps/mobile/src` 下改动过的 87 个文件（47 个 .tsx 按 nm-rn-style，40 个 .ts 按 nm-code-style）。四个只读评审节点：review-scope-a、review-scope-b、review-scope-c、review-global。
 
