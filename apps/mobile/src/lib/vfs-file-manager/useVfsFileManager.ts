@@ -164,6 +164,20 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         exit: batch.exit,
     }), [batch, entry.confirmBatchDelete]);
 
+    // 面包屑：根以下每段一级，label 走缓存（查不到回退段名）；只影响展示。
+    const crumbs = useMemo(
+        () =>
+            nav.currentPath
+                .split('/')
+                .slice(1)
+                .filter(Boolean)
+                .map((seg, i, all) => {
+                    const path = `/${all.slice(0, i + 1).join('/')}`;
+                    return {label: nav.labelByPath.get(path) ?? seg, path};
+                }),
+        [nav.currentPath, nav.labelByPath],
+    );
+
     const handle = useMemo<VfsFileManagerHandle>(
         () => ({
             canGoUp: () => nav.currentPath !== root,
@@ -181,6 +195,8 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         currentPath: nav.currentPath,
         rootPath: root,
         pathText: pathLabel ? pathLabel(nav.currentPath) : VfsRowMapper.pathWithLabels(nav.currentPath, nav.labelByPath),
+        crumbs,
+        goTo: nav.setCurrentPath,
         canGoUp: nav.canGoUp,
         readOnly: readOnly ?? false,
         hasWorkplace: workplace != null,

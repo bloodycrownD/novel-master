@@ -125,6 +125,8 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
+            {/* 路径与「更多」由宿主标题行承载（actionsInHost）时不画自己的导航栏。 */}
+            {actionsInHost ? null : (
             <View style={[styles.header, {borderBottomColor: tokens.border}]}>
                 <View style={styles.navGroup}>
                     <Pressable disabled={!fm.canGoUp} accessibilityLabel={coreT({key: "ui.vfs.parent_dir_aria"})} onPress={fm.actions.onGoUp} style={[styles.iconBtn, !fm.canGoUp && styles.iconBtnDisabled]}>
@@ -144,6 +146,7 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
                     ) : null}
                 </View>
             </View>
+            )}
 
             {fm.batch.active && !actionsInHost ? (
                 <BatchBar

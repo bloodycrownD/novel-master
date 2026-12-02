@@ -313,6 +313,8 @@ jest.mock('@/lib/vfs-file-manager/useVfsFileManager', () => {
             currentPath: '/',
             rootPath: '/',
             pathText: '/',
+            crumbs: [],
+            goTo: () => undefined,
             canGoUp: false,
             readOnly: false,
             hasWorkplace: false,

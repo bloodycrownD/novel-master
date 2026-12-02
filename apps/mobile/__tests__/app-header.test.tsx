@@ -1,5 +1,6 @@
 import React, {useEffect} from 'react';
-import {View} from 'react-native';
+import {Text, View} from 'react-native';
+import {coreT} from '@/i18n/core';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppHeader} from '@/shell/navigation/AppHeader';
@@ -182,9 +183,33 @@ describe('AppHeader', () => {
             return renderer.root.find(node => node.props.accessibilityRole === 'header');
         }
 
-        it('传 subrow 时该节点渲染在标题行之后', () => {
+        it('列表态传 subrow：subrow 被拆成两处渲染（slot=tabs 在第一行、slot=actions 在第二行），主题 / 侧边栏按钮夹在中间，顶栏不再自己画标题', () => {
+            function Probe(props: {slot?: string; title?: string}) {
+                return (
+                    <View>
+                        <Text testID={`subrow-probe-${props.slot}`}>{`${props.slot}:${props.title}`}</Text>
+                    </View>
+                );
+            }
+            mockNavState.projectName = '我的小说';
+            const tree = renderHeader({pageKey: 'chat', subrow: <Probe />});
+            const nodes = tree.root.findAll(() => true);
+            const tabsIdx = nodes.indexOf(tree.root.findByProps({testID: 'subrow-probe-tabs'}));
+            const actionsIdx = nodes.indexOf(tree.root.findByProps({testID: 'subrow-probe-actions'}));
+            const themeIdx = nodes.indexOf(tree.root.findByProps({accessibilityLabel: coreT({key: 'ui.nav.toggle_theme'})}));
+            const menuIdx = nodes.indexOf(tree.root.findByProps({accessibilityLabel: coreT({key: 'ui.nav.project_list_menu'})}));
+            expect(tabsIdx).toBeGreaterThan(-1);
+            expect(themeIdx).toBeGreaterThan(tabsIdx);
+            expect(menuIdx).toBeGreaterThan(themeIdx);
+            expect(actionsIdx).toBeGreaterThan(menuIdx);
+            // 两处都拿到解析后的标题（actions 行用它当标题位文案）。
+            expect(tree.root.findByProps({testID: 'subrow-probe-actions'}).props.children).toBe('actions:我的小说');
+        });
+
+        it('对话态（带返回键）传 subrow 时仍是单行标题 + 其后的 subrow', () => {
+            mockNavState.chatSubview = 'conversation';
+            mockNavState.sessionTitle = '第一章讨论';
             const tree = renderHeader({pageKey: 'chat', subrow: <View testID="subrow-probe" />});
-            // 深度优先序：subrow 节点排在标题之后（渲染到标题行上方即变红）。
             const nodes = tree.root.findAll(() => true);
             const titleIdx = nodes.indexOf(titleInstance(tree));
             const probeIdx = nodes.indexOf(tree.root.findByProps({testID: 'subrow-probe'}));

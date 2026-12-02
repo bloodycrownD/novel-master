@@ -1,18 +1,21 @@
 /**
- * 顶栏 subrow 插槽的内容。按标签分形态：
- * - 会话标签：非批量 = 胶囊标签 + 右侧「新建会话」图标 + 多选开关；批量 = ❌ + 已选数 + 删除 + 全选。
- * - 项目工作区标签：非批量 = 胶囊标签 + 右侧 多选 / 新建 / 更多（动作经宿主 ref 转发给文件浏览器句柄）；
- *   文件批量 = ❌ + 已选数 + 移动 + 删除 + 全选。无项目时浏览器未挂载，文件域按钮组整体不渲染。
- * 批量态（会话或文件）收起标签切换器：批量时不该切标签。
- * 无项目时新建会话禁用，标签仍可切。进入会话后整个内容面切换，本行随宿主不再渲染。
+ * 对话页头部两行的内容，按 slot 分两次渲染（AppHeader 各放一处）：
+ * - slot="tabs"（第一行）：胶囊标签切换器；右侧紧跟着 AppHeader 自己的主题 / 侧边栏按钮。批量态不渲染（批量时不该切标签）。
+ * - slot="actions"（第二行）：左侧标题位，右侧按钮组；会话标签 = 新建会话 + 多选，项目工作区 = 多选 / 新建 / 更多
+ *   （动作经宿主 ref 转发给文件浏览器句柄）；批量 = ❌ + 已选数 + 删除 / 移动 + 全选。
+ * 标题位：传了 crumbs（项目工作区且浏览器已挂载）时渲染面包屑「项目名 / 一级 / 当前级」，点某一级跳回该目录；
+ * 否则是纯标题。无项目时浏览器未挂载，文件域按钮组整体不渲染。
+ * 进入会话后整个内容面切换，本行随宿主不再渲染。
  */
 import React, {type ReactNode} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
+import {IconButton as PaperIconButton} from 'react-native-paper';
 import {BatchActions, BatchExit} from '@/ui/batch/BatchActions';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {Tabs} from '@/ui/tabs/Tabs';
+import {type VfsCrumb} from '@/lib/vfs-file-manager/types';
 
 /** 文件域标签行按钮组：浏览器未挂载（hasBrowser=false）三按钮整体不渲染（无项目时 ref 为 null，点了只会静默无反应）；canSelect=false 只隐藏多选；busy 置灰三按钮（传输互斥）；动作由宿主经 ref 调文件浏览器句柄。 */
 type FileToolbarProps = {
@@ -38,6 +41,13 @@ type FileBatchProps = {
 };
 
 type Props = {
+    /** 渲染哪一行：tabs = 标签行，actions = 标题行；不传 = 整行（标签在左、按钮在右）。 */
+    slot?: 'tabs' | 'actions' | 'whole';
+    /** 标题行的标题（无面包屑时显示）；split 形态下由 AppHeader 注入项目名。 */
+    title?: string;
+    /** 项目工作区的面包屑（根以下各级）；传了就以面包屑代替标题。 */
+    crumbs?: readonly VfsCrumb[];
+    onGoTo?: (path: string) => void;
     value: 'sessions' | 'projects';
     onChange: (value: 'sessions' | 'projects') => void;
     /** 合成布尔：会话批量 ‖ 文件批量；批量态下不渲染 Tabs。 */
@@ -64,7 +74,7 @@ function selectedCountText(count: number): string {
     return coreT({key: 'ui.common.selected_count', params: {count: String(count)}});
 }
 
-export function ChatSubrow({value, onChange, batchActive, hasProject, onCreateSession, selectedCount, allSelected, onEnterBatch, onExitBatch, onSelectAll, onBatchDeleteRequest, fileToolbar, fileBatch}: Props) {
+export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, onChange, batchActive, hasProject, onCreateSession, selectedCount, allSelected, onEnterBatch, onExitBatch, onSelectAll, onBatchDeleteRequest, fileToolbar, fileBatch}: Props) {
     const {tokens} = useTheme();
     const tab: SubrowTab = value === 'projects' ? 'workspace' : 'sessions';
     const fileBatchShown = fileBatch.active;
@@ -173,9 +183,55 @@ export function ChatSubrow({value, onChange, batchActive, hasProject, onCreateSe
         );
     }
 
+    // 标题位（非批量）：有面包屑渲染「📁 项目名 / 一级 / 当前级」（项目名与中间各级可点，当前级高亮），否则纯标题。
+    // 整条路径是一个 Text：嵌套段各自可点，超长时在中间省略。
+    let heading: ReactNode;
+    if (fileBatchShown || sessionBatchShown) {
+        heading = left;
+    } else {
+        const folderIcon = <PaperIconButton icon="folder-open-outline" size={18} iconColor={tokens.primary} onPress={() => onGoTo?.('/')} accessibilityLabel={coreT({key: 'ui.vfs.parent_dir_aria'})} style={styles.folderIcon} />;
+        const parts: ReactNode[] = [
+            <Text key="root" onPress={() => onGoTo?.('/')} style={{color: tokens.primary}} testID="chat-crumb-root">
+                {title}
+            </Text>,
+        ];
+        const trail = crumbs ?? [];
+        for (const [i, crumb] of trail.entries()) {
+            const last = i === trail.length - 1;
+            parts.push(
+                <Text key={`sep-${crumb.path}`} style={{color: tokens.textTertiary}}>
+                    {' / '}
+                </Text>,
+                <Text key={crumb.path} onPress={last ? undefined : () => onGoTo?.(crumb.path)} style={{color: last ? tokens.primary : tokens.text}} testID={`chat-crumb-${crumb.label}`}>
+                    {crumb.label}
+                </Text>,
+            );
+        }
+        heading =
+            trail.length > 0 ? (
+                <View style={styles.crumbs} accessibilityRole="header" accessibilityLabel={title}>
+                    {folderIcon}
+                    <Text style={[styles.crumb, {color: tokens.text}]} numberOfLines={1} ellipsizeMode="middle">
+                        {parts}
+                    </Text>
+                </View>
+            ) : (
+                <View style={styles.crumbs} accessibilityRole="header" accessibilityLabel={title}>
+                    {folderIcon}
+                    <Text style={[styles.crumb, {color: tokens.primary}]} numberOfLines={1}>
+                        {title}
+                    </Text>
+                </View>
+            );
+    }
+    if (slot === 'tabs') {
+        return fileBatchShown || sessionBatchShown ? null : <View style={styles.tabsRow}>{left}</View>;
+    }
+
     return (
-        <View style={styles.row}>
-            {left}
+        <View style={slot === 'actions' ? styles.titleRow : styles.row}>
+            {slot === 'whole' && !(fileBatchShown || sessionBatchShown) ? left : null}
+            {heading}
             {right}
         </View>
     );
@@ -190,6 +246,19 @@ const styles = StyleSheet.create({
         paddingTop: 2,
         paddingBottom: 8,
     },
+    tabsRow: {paddingHorizontal: 16},
+    titleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingBottom: 10,
+        minHeight: 48,
+    },
+    title: {flex: 1, fontSize: 15, fontWeight: '600'},
+    crumbs: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8},
+    crumb: {fontSize: 15, fontWeight: '600'},
+    folderIcon: {margin: 0, width: 24},
     tabs: {flex: 1},
     count: {flex: 1, marginLeft: 12, fontSize: 15, fontWeight: '600'},
     actions: {

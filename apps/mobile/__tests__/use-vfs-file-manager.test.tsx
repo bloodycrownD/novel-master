@@ -869,15 +869,15 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
         });
         tree = undefined;
 
-        // true（项目工作区标签）：更多按钮与批量条都不渲染，导航条只剩返回与路径。
+        // true（项目工作区标签）：更多按钮、批量条与自己的导航栏都不渲染，路径由宿主标题行的面包屑承载。
         await renderMenuHost({project: true});
         expect(tree!.root.findAllByProps({testID: 'vfs-more-action'})).toEqual([]);
+        expect(tree!.root.findAllByProps({testID: 'vfs-current-path'})).toEqual([]);
         await act(async () => {
             fmCapture!.actions.onRowLongPress('/note.md');
             await flushPromises();
         });
         expect(tree!.root.findAllByProps({accessibilityLabel: '全选'})).toEqual([]);
-        expect(tree!.root.findAllByProps({testID: 'vfs-current-path'}).length).toBeGreaterThan(0);
     });
 });
 

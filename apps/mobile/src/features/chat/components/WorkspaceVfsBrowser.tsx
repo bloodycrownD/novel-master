@@ -41,15 +41,16 @@ export function WorkspaceVfsBrowser({projectId, vfs, workplace, onOpenFile, hand
     // 快照按标签行消费的展示值判等后才推送：toolbar / batch 的引用链再有不稳定
     // 依赖时，值相同不重复触发宿主 setState（引用噪音在推送端吸收）。
     const {toolbar, batch} = handle;
+    const {crumbs, goTo} = fm;
     const pushedSigRef = useRef('');
     useEffect(() => {
-        const sig = [toolbar.busy, toolbar.canSelect, batch.active, batch.count, batch.canMove, batch.allSelected].join('|');
+        const sig = [toolbar.busy, toolbar.canSelect, batch.active, batch.count, batch.canMove, batch.allSelected, crumbs.map(crumb => crumb.path).join(',')].join('|');
         if (pushedSigRef.current === sig) {
             return;
         }
         pushedSigRef.current = sig;
-        onModelState?.({toolbar, batch});
-    }, [toolbar, batch, onModelState]);
+        onModelState?.({toolbar, batch, crumbs, goTo});
+    }, [toolbar, batch, crumbs, goTo, onModelState]);
 
     // 卸载时清掉宿主的快照镜像：浏览器不挂载后旧快照仍在，标签行会按旧快照渲染
     // 点了无反应的按钮。onModelState 经 ref 桥接，本 effect 只在卸载时跑清理。

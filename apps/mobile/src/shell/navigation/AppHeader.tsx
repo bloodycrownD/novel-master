@@ -21,7 +21,7 @@ type Props = {
     onMenu?: () => void;
     /** 归属屏 route key（StackScreenLayout 传入）：override 仅在归属屏应用。 */
     ownerRouteKey?: string;
-    /** 标题行下方的附属行（对话页的 Tabs + 新建按钮）；不参与 APP_HEADER_CONTENT_HEIGHT，toast 仍按标题行定位。 */
+    /** 标题行下方的附属行（对话页头部的标签 + 按钮；列表态拆成两行、与标题行对调）；不参与 APP_HEADER_CONTENT_HEIGHT，toast 仍按标题行定位。 */
     subrow?: ReactNode;
 };
 
@@ -77,42 +77,63 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
 
     const menuLabel = pageKey === 'chat' && chatNav != null && chatNav.state.chatSubview === 'conversation' ? coreT({key: "ui.nav.session_actions"}) : coreT({key: "ui.nav.project_list_menu"});
 
+    // 列表态（带 subrow 且无返回键）：头部两行对调——subrow 的标签行在上、右侧跟主题 / 侧边栏；
+    // 标题交给 subrow 的 actions 行（项目工作区时是面包屑路径），顶栏不再自己画标题。
+    const split = subrow != null && !resolved.showBack;
+    const sub = subrow as React.ReactElement<Record<string, unknown>>;
+    const themeBtn = (
+        <Pressable onPress={() => toggleMode()} style={styles.iconBtn} accessibilityLabel={coreT({key: 'ui.nav.toggle_theme'})}>
+            {mode === 'dark' ? <SunIcon color={tokens.text} /> : <MoonIcon color={tokens.text} />}
+        </Pressable>
+    );
+    const menuBtn = resolved.showMenu ? (
+        <Pressable onPress={resolved.onMenu} style={styles.iconBtn} accessibilityLabel={menuLabel}>
+            {resolved.menuIcon ?? <MenuIcon color={tokens.text} />}
+        </Pressable>
+    ) : (
+        <View style={styles.iconPlaceholder} />
+    );
+
     return (
         <View
             style={[
                 styles.bar,
                 {
                     paddingTop: insets.top,
-                    backgroundColor: tokens.headerBackground,
+                    // 列表态头部与页面同底色：只有列表里的卡片是白的。
+                    backgroundColor: split ? tokens.background : tokens.headerBackground,
                     borderBottomColor: tokens.border,
                     // 带附属行（对话页的标签行）时顶栏不画基线，卡片列表直接接在下方。
                     borderBottomWidth: subrow ? 0 : StyleSheet.hairlineWidth,
                 },
             ]}
         >
-            <View style={styles.row}>
-                {resolved.showBack ? (
-                    <Pressable onPress={resolved.onBack} style={styles.iconBtn} accessibilityLabel={coreT({key: "ui.common.back"})}>
-                        <BackIcon color={tokens.primary} />
-                    </Pressable>
-                ) : (
-                    <View style={styles.iconPlaceholder} />
-                )}
-                <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
-                    {resolved.title}
-                </Text>
-                <Pressable onPress={() => toggleMode()} style={styles.iconBtn} accessibilityLabel={coreT({key: 'ui.nav.toggle_theme'})}>
-                    {mode === 'dark' ? <SunIcon color={tokens.text} /> : <MoonIcon color={tokens.text} />}
-                </Pressable>
-                {resolved.showMenu ? (
-                    <Pressable onPress={resolved.onMenu} style={styles.iconBtn} accessibilityLabel={menuLabel}>
-                        {resolved.menuIcon ?? <MenuIcon color={tokens.text} />}
-                    </Pressable>
-                ) : (
-                    <View style={styles.iconPlaceholder} />
-                )}
-            </View>
-            {subrow}
+            {split ? (
+                <>
+                    <View style={styles.row}>
+                        <View style={styles.title}>{React.cloneElement(sub, {slot: 'tabs', title: resolved.title})}</View>
+                        {themeBtn}
+                        {menuBtn}
+                    </View>
+                    {React.cloneElement(sub, {slot: 'actions', title: resolved.title})}
+                </>
+            ) : (
+                <View style={styles.row}>
+                    {resolved.showBack ? (
+                        <Pressable onPress={resolved.onBack} style={styles.iconBtn} accessibilityLabel={coreT({key: "ui.common.back"})}>
+                            <BackIcon color={tokens.primary} />
+                        </Pressable>
+                    ) : (
+                        <View style={styles.iconPlaceholder} />
+                    )}
+                    <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
+                        {resolved.title}
+                    </Text>
+                    {themeBtn}
+                    {menuBtn}
+                </View>
+            )}
+            {split ? null : subrow}
         </View>
     );
 }

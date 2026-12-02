@@ -248,6 +248,8 @@ function ChatTabScreenContent() {
                     subrow={
                         listVisible ? (
                             <ChatSubrow
+                                crumbs={listPanel === 'projects' ? projectVfsState?.crumbs : undefined}
+                                onGoTo={projectVfsState?.goTo}
                                 value={listPanel}
                                 onChange={scope.setSessionListPanel}
                                 batchActive={batch.active || (projectVfsState?.batch.active ?? false)}

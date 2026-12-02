@@ -42,8 +42,18 @@ export type VfsBatchModel = {
     readonly exit: () => void;
 };
 
+/** 面包屑的一级：当前目录从根到深的每一段（label 已按缓存替换成展示名）。 */
+export type VfsCrumb = {readonly label: string; readonly path: string};
+
 /** WorkspaceVfsBrowser 经 onModelState 通知宿主的状态镜像：ref 不触发渲染，宿主以此驱动重渲染。 */
-export type VfsModelStateSnapshot = {readonly toolbar: VfsToolbarModel; readonly batch: VfsBatchModel};
+export type VfsModelStateSnapshot = {
+    readonly toolbar: VfsToolbarModel;
+    readonly batch: VfsBatchModel;
+    /** 当前目录的面包屑（根目录为空数组）；宿主标题行按它渲染路径。 */
+    readonly crumbs: readonly VfsCrumb[];
+    /** 跳到某一级目录（面包屑点击）。 */
+    readonly goTo: (path: string) => void;
+};
 
 /** 进行中的传输任务（导入 / 导出 / 模板同步共用）：null = 空闲，横幅与 toolbar.busy 同源。 */
 export type VfsTransferTask = {readonly kind: 'import' | 'export'};
@@ -108,6 +118,9 @@ export type VfsFileManagerController = {
     readonly currentPath: string;
     readonly rootPath: string;
     readonly pathText: string;
+    readonly crumbs: readonly VfsCrumb[];
+    /** 跳到某一级目录（面包屑点击）。 */
+    readonly goTo: (path: string) => void;
     readonly canGoUp: boolean;
     readonly readOnly: boolean;
     readonly hasWorkplace: boolean;
