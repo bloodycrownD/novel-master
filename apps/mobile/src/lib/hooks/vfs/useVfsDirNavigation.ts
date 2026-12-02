@@ -8,7 +8,7 @@ import {type PhysicalVfsService, type VfsScope, type VfsService} from '@novel-ma
 import {type WorkplaceService} from '@novel-master/core/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {VfsRepository} from '@/lib/repository/impl/vfs.repository';
+import {Repositories} from '@/lib/repository/repositories';
 import {VfsListManager} from '@/lib/manager/vfs-list.manager';
 import {parentLogicalPath, type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
@@ -104,7 +104,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
             return;
         }
         try {
-            await VfsRepository.refreshRuleSnapshot({sessionId, sessionKkv: runtime.sessionKkv, workplace});
+            await Repositories.get().vfs.refreshRuleSnapshot({sessionId, sessionKkv: runtime.sessionKkv, workplace});
         } catch {
             // ignore
         }

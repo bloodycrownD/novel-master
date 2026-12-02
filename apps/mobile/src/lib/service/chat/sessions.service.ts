@@ -7,7 +7,7 @@ import {ABORT_KEY} from '@novel-master/core/abort';
 import type {ChatSession, SessionService} from '@novel-master/core/chat';
 import {AppError, Result} from '@novel-master/core/errors';
 import {SessionLifecycleManager} from '@/lib/manager/session-lifecycle.manager';
-import {createSessionRepository} from '@/lib/repository/impl/session.repository';
+import {RepositoryFactory} from '@/lib/repository/repository-factory';
 import {SessionDefaultTitle} from '@/utils/session-default-title';
 
 /** activity() 的一次快照：活跃（生成中）与中断集合，外加变更订阅口。 */
@@ -54,7 +54,7 @@ const copyLocks = {pendingCopyIds: new Set<string>()};
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 /** 会话侧的唯一出口；deps 由装配方注入，service 不自己取 runtime。 */
 export function createSessionsService(deps: SessionsServiceDeps): SessionsService {
-    const repo = createSessionRepository(deps.sessions);
+    const repo = RepositoryFactory.session(deps.sessions);
     return {
         list: projectId => repo.listByProject(projectId),
         // nm-style: keep-public — 标题命名要读整个列表（SessionDefaultTitle 编号去重），

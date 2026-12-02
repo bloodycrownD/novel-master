@@ -6,7 +6,7 @@ import React, {useCallback, useEffect, useMemo, useState, type ReactNode} from '
 import {useColorScheme} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 import {useNovelMaster} from '@/runtime/novel-master-context';
-import {AppearancePrefRepository} from '@/lib/repository/impl/appearance-pref.repository';
+import {Repositories} from '@/lib/repository/repositories';
 import {Scheme} from '@/ui/theme/scheme';
 import {ThemeContext, type PersistResult, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 import type {ThemeMode} from '@/ui/theme/tokens';
@@ -27,7 +27,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
             return;
         }
         let cancelled = false;
-        AppearancePrefRepository.read(appUi).then(pref => {
+        Repositories.get().appearancePref.read(appUi).then(pref => {
             if (cancelled) {
                 return;
             }
@@ -67,18 +67,18 @@ export function ThemeProvider({children}: {children: ReactNode}) {
         }
         setSavedSeed(next);
         setPreviewSeed(undefined);
-        return persist(ui => AppearancePrefRepository.writeSeedColor(ui, next));
+        return persist(ui => Repositories.get().appearancePref.writeSeedColor(ui, next));
     }, [persist]);
 
     const clearSeedColor = useCallback(async (): Promise<PersistResult> => {
         setSavedSeed(undefined);
         setPreviewSeed(undefined);
-        return persist(ui => AppearancePrefRepository.clearSeedColor(ui));
+        return persist(ui => Repositories.get().appearancePref.clearSeedColor(ui));
     }, [persist]);
 
     const setFollowSystem = useCallback(async (next: boolean): Promise<PersistResult> => {
         setFollowSystemState(next);
-        return persist(ui => AppearancePrefRepository.writeFollowSystem(ui, next));
+        return persist(ui => Repositories.get().appearancePref.writeFollowSystem(ui, next));
     }, [persist]);
 
     const mode: ThemeMode = followSystem && (system === 'dark' || system === 'light') ? system : manualMode;
@@ -86,10 +86,10 @@ export function ThemeProvider({children}: {children: ReactNode}) {
     const toggleMode = useCallback(async () => {
         const next: ThemeMode = mode === 'light' ? 'dark' : 'light';
         setManualMode(next);
-        await persist(ui => AppearancePrefRepository.writeMode(ui, next));
+        await persist(ui => Repositories.get().appearancePref.writeMode(ui, next));
         if (followSystem) {
             setFollowSystemState(false);
-            await persist(ui => AppearancePrefRepository.writeFollowSystem(ui, false));
+            await persist(ui => Repositories.get().appearancePref.writeFollowSystem(ui, false));
         }
     }, [mode, followSystem, persist]);
 

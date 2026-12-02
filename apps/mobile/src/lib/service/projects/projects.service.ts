@@ -7,7 +7,7 @@ import {Result, type AppError} from '@novel-master/core/errors';
 import {SessionViewCache} from '@/services/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/services/chat-transcript-scroll-cache';
 import {ProjectLifecycleManager} from '@/lib/manager/project-lifecycle.manager';
-import {createProjectRepository} from '@/lib/repository/impl/project.repository';
+import {RepositoryFactory} from '@/lib/repository/repository-factory';
 import type {
     ProjectCopyOutcome,
     ProjectDeleteVerdict,
@@ -38,7 +38,7 @@ const copyLocks = {copyingIds: new Set<string>()};
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 /** 侧边栏的唯一出口：页面与 hooks 只调这里。 */
 export function createProjectsService(deps: ProjectsServiceDeps): ProjectsService {
-    const repo = createProjectRepository(deps.projects, deps.sessions);
+    const repo = RepositoryFactory.project(deps.projects, deps.sessions);
     const evictCtx: ProjectEvictContext = {
         forgetSession: deps.forgetSession,
         clearViewCacheByProject: projectId =>

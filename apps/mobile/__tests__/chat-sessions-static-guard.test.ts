@@ -324,9 +324,18 @@ describe('T-U1: lib/ 层方向守卫（screens→components→hooks→service→
         }
     });
 
-    it('lib/manager 对 lib/repository/impl 只 import type（迁移债：vfs-entry.manager 引 VfsRepository 值）', () => {
-        const valueImport = /import\s+(?!type\b)[^;]*?from\s+['"]@\/lib\/repository\/impl\//;
-        expect(layerOffenders(['manager'], valueImport).filter((file) => !file.endsWith('lib/manager/vfs-entry.manager.ts'))).toEqual([]);
+    // 使用仓储只经两处：RepositoryFactory（repository-factory.ts）与运行时注册表 Repositories（repositories.ts）。
+    // lib 的其它层与 shell 对 impl 只许 import type（依赖声明落在 port 上）。
+    it('lib 各层与 shell 不直接 import lib/repository/impl（仓储只经 RepositoryFactory / Repositories 取）', () => {
+        const offenders: string[] = [];
+        for (const dir of ['screens', 'components', 'hooks', 'service', 'manager', 'shell']) {
+            const base = dir === 'shell' ? join(SRC, 'shell') : join(SRC, 'lib', dir);
+            for (const full of collectFiles(base)) {
+                const content = readFileSync(full, 'utf8');
+                if (/import\s+(?!type\b)[^;]*?from\s+['"]@\/lib\/repository\/impl\//.test(content)) offenders.push(toRepoRel(full));
+            }
+        }
+        expect(offenders).toEqual([]);
     });
 
     it('lib/hooks 不 import lib/screens、lib/components（迁移债：useChatTabController 读 ChatTabProvider 的 context）', () => {

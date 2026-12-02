@@ -1,7 +1,7 @@
 {
   "note": "throw-audit 基线（p26 R3）。站点键 = 文件 + 站点原文空白归一（语句六形态取 throw 语句、T8 取调用原文、T7 转抛 helper 定义站点取合成文本 `never-throw helper: <名>`）；disposition：ALLOWED（白名单三类）/ BOUNDARY（合法边界转码，理由必填）/ KEEP（nm-throw: keep 存量）/ UNTRIAGED（定性不了的欠账——gate 不拦但报告显数）。gate 拦矩阵判 VIOLATION/VIOLATION-B/BOUNDARY 且未登记的站点；重建：nm-style throw-audit --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-02T15:02:19.117Z",
+  "generatedAt": "2026-12-02T15:41:43.110Z",
   "includeTests": false,
   "sites": {
     "apps/desktop/renderer/components/MermaidMarkdown.tsx#throw err;": {
@@ -250,47 +250,53 @@
       "disposition": "KEEP",
       "reason": "UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.ts#throw error;": {
+    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw error;": {
       "form": "T6",
-      "line": 209,
+      "line": 99,
       "disposition": "KEEP",
       "reason": "编排层契约：非取消错误原样上抛，由业务域 catch 映射（本文件头约定的 throw 通道）"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.ts#throw new Error(result.error);": {
+    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw new Error(result.error);": {
       "form": "T4",
-      "line": 201,
+      "line": 91,
       "disposition": "KEEP",
       "reason": "第三方 SDK（react-native-documents/picker）返回的错误，原样上抛由业务域映射"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.ts#throw options.buildCopyError?.(copyResult.copyError) ?? new Error(copyResult.copyError ?? '无法读取所选文件');": {
+    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw options.buildCopyError?.(copyResult.copyError) ?? new Error(copyResult.copyError ?? '无法读取所选文件');": {
       "form": "T6",
-      "line": 227,
+      "line": 117,
       "disposition": "KEEP",
       "reason": "编排层契约：失败以注入的 buildCopyError 抛给业务域 catch（本文件头约定的 throw 通道）"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.ts#throw options.buildTooLargeError(stat.size);": {
+    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw options.buildTooLargeError(size);": {
       "form": "T6",
-      "line": 296,
+      "line": 147,
       "disposition": "KEEP",
       "reason": "编排层契约：超限以注入的 buildTooLargeError 抛给业务域 catch（本文件头约定的 throw 通道）"
     },
-    "apps/mobile/src/lib/repository/impl/document-io.ts#throw buildMissingError?.(fsPath) ?? new Error(`文件不存在: ${fsPath}`);": {
+    "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw options.buildMissingError?.(picked.fsPath) ?? new Error(`文件不存在: ${picked.fsPath}`);": {
       "form": "T6",
-      "line": 305,
+      "line": 152,
       "disposition": "KEEP",
       "reason": "编排层契约：文件缺失以注入的 buildMissingError 抛给业务域 catch（本文件头约定的 throw 通道）"
     },
-    "apps/mobile/src/lib/repository/impl/rn-file-io.ts#throw new AppError('INFRA_UNSUPPORTED_PLATFORM', {detail: 'react-native-blob-util.fs unavailable'});": {
+    "apps/mobile/src/lib/repository/impl/rn-file-io.repository.ts#throw new AppError('INFRA_UNSUPPORTED_PLATFORM', {detail: 'react-native-blob-util.fs unavailable'});": {
       "form": "T3",
-      "line": 45,
+      "line": 48,
       "disposition": "KEEP",
       "reason": "平台边界：native 模块未注入（平台能力缺失，非不变量破坏），同步访问器无失败位；调用方 17 处 >10，不改签名"
     },
     "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts#throw check.error;": {
       "form": "T1",
-      "line": 87,
+      "line": 127,
       "disposition": "KEEP",
       "reason": "校验槽位契约只认 throw（zod preprocess 同款例外）：Result 失败位原样解包中止导入"
+    },
+    "apps/mobile/src/lib/repository/repositories.ts#throw new AssertionError(NOT_PROVIDED);": {
+      "form": "T5",
+      "line": 21,
+      "disposition": "KEEP",
+      "reason": "同 project：装配顺序错了才可达。"
     },
     "apps/mobile/src/navigation/ChatTabNavContext.tsx#throw new Error('useChatTabNavigation 须在 ChatTabNavigationProvider 内使用');": {
       "form": "T4",
@@ -312,7 +318,7 @@
     },
     "apps/mobile/src/runtime/novel-master-context.tsx#throw new Error('useNovelMaster must be used within NovelMasterProvider');": {
       "form": "T4",
-      "line": 432,
+      "line": 434,
       "disposition": "KEEP",
       "reason": "Provider 外调用 hook 属编程错误；渲染期同步返回值无 Result 通道（desktop/mobile 7 处 hook 守卫同族同判）"
     },
@@ -510,13 +516,13 @@
     },
     "apps/mobile/src/services/db-backup.service.ts#throw outcome.error;": {
       "form": "T1",
-      "line": 250,
+      "line": 251,
       "disposition": "KEEP",
       "reason": "平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）"
     },
     "apps/mobile/src/services/db-backup.service.ts#throw AbortError.create();": {
       "form": "T2",
-      "line": 251,
+      "line": 252,
       "disposition": "KEEP",
       "reason": "缺理由：nm-throw: keep 注释未带理由，须补"
     },
@@ -612,7 +618,7 @@
     },
     "apps/mobile/src/services/yaml-shared.ts#throw check.error;": {
       "form": "T1",
-      "line": 54,
+      "line": 55,
       "disposition": "KEEP",
       "reason": "校验槽位回调（总纲 §五7e，zod preprocess 同款例外）：DocumentIo assertFileName 槽位契约只认 throw；Result 边界在 YamlDocumentPick。"
     },

@@ -11,7 +11,7 @@ import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {VfsMovePath} from '@/lib/vfs/vfs-move-path';
-import {VfsRepository} from '@/lib/repository/impl/vfs.repository';
+import {Repositories} from '@/lib/repository/repositories';
 import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vfs-turn.manager';
 
 /** {@link VfsEntryManager.deleteEntry} 的参数。 */
@@ -92,7 +92,7 @@ export namespace VfsEntryManager {
             if (!cleared.ok) p.notify?.(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), cleared.error));
             return Result.ok(undefined);
         }
-        return VfsRepository.deleteEntry(vfs, path, {recursive, ruleScope: scope});
+        return Repositories.get().vfs.deleteEntry(vfs, path, {recursive, ruleScope: scope});
     }
 
     /**
@@ -124,7 +124,7 @@ export namespace VfsEntryManager {
         if (useUserVfsTurn && sessionId != null) {
             return UserVfsTurnManager.sessionCreateFile(runtime, sessionId, path);
         }
-        return VfsRepository.createFile(vfs, path);
+        return Repositories.get().vfs.createFile(vfs, path);
     }
 
     /** 新建目录：workplace 在场时随建默认规则（Core merge 语义，表单由调用方映射）。 */
@@ -134,7 +134,7 @@ export namespace VfsEntryManager {
             const created = await UserVfsTurnManager.sessionCreateDirectory(runtime, sessionId, path);
             if (!created.ok) return created;
         } else {
-            const created = await VfsRepository.createDirectory(vfs, path);
+            const created = await Repositories.get().vfs.createDirectory(vfs, path);
             if (!created.ok) return created;
         }
         if (workplace != null && dirRule != null) {

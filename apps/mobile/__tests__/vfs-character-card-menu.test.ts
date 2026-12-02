@@ -105,10 +105,10 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(transfer).toContain(`coreT({key: "ui.vfs.card_import_done"})`);
         // 首调未确认探测冲突，确认后同一份字节二次调用（confirmed: true）。
         expect(flatTransfer).toContain(
-            'const first = await VfsIoRepository.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: false});',
+            'const first = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: false});',
         );
         expect(flatTransfer).toContain(
-            'const applied = await VfsIoRepository.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: true});',
+            'const applied = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: true});',
         );
     });
 
@@ -133,7 +133,7 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(flatTransfer.match(/if \(!begin\(\{kind: 'export'\}\)\) \{ return; \}/g)?.length).toBe(1);
         // 服务调用与成功文案：经 VfsIoRepository.exportBytes（Step 12 收口）。
         expect(flatTransfer).toContain(
-            'VfsIoRepository.exportBytes({io: runtime.vfsIo, runtime, scope, format: kind, path: targetPath})',
+            'Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, runtime, scope, format: kind, path: targetPath})',
         );
         expect(transfer).not.toContain('VfsSingleFileService.exportFile(runtime, scope, logicalPath)');
         expect(transfer).toContain(`coreT({key: "ui.vfs.file_saved_location"})`);

@@ -1,8 +1,8 @@
 {
   "note": "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-02T15:18:34.711Z",
-  "namedGroups": 96,
+  "generatedAt": "2026-12-02T15:41:32.680Z",
+  "namedGroups": 97,
   "shapedGroups": 148,
   "named": {
     "list": [
@@ -114,6 +114,10 @@
     "append": [
       "apps/desktop/src/main/ipc/handlers/messages.ts:89",
       "apps/mobile/src/services/stream-wire-queue.ts:14"
+    ],
+    "show": [
+      "apps/desktop/src/main/ipc/handlers/messages.ts:138",
+      "apps/mobile/src/lib/app-toast.ts:18"
     ],
     "fork": [
       "apps/desktop/src/main/ipc/handlers/messages.ts:209",
@@ -307,7 +311,7 @@
       "apps/mobile/src/lib/service/files/files.service.ts:14"
     ],
     "importPickTypes": [
-      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:77",
+      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:79",
       "apps/mobile/src/services/yaml-document-pick.ts:11"
     ],
     "runWrite": [
@@ -612,8 +616,8 @@
       "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:479",
       "apps/mobile/src/lib/hooks/common/useMobileScope.ts:7",
       "apps/mobile/src/lib/hooks/vfs/use-batch-selection.ts:6",
-      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:56",
-      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:77",
+      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:57",
+      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:79",
       "apps/mobile/src/lib/screens/appearance/ThemePickerScreen.tsx:14",
       "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:371",
       "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:38",
@@ -625,7 +629,7 @@
       "apps/mobile/src/navigation/HeaderContext.tsx:63",
       "apps/mobile/src/navigation/RootNavigator.tsx:145",
       "apps/mobile/src/navigation/RootNavigator.tsx:61",
-      "apps/mobile/src/runtime/novel-master-context.tsx:428",
+      "apps/mobile/src/runtime/novel-master-context.tsx:430",
       "apps/mobile/src/screens/stack/AboutScreen.tsx:42",
       "apps/mobile/src/screens/stack/AgentEditorScreen.tsx:17",
       "apps/mobile/src/screens/stack/AgentsSettingsScreen.tsx:19",
@@ -1005,6 +1009,7 @@
       "apps/mobile/src/components/rich-content/sanitize-rich-html.ts:75",
       "apps/mobile/src/components/vfs/FileMarkdownPreview.tsx:32",
       "apps/mobile/src/debug/run-timing.ts:50",
+      "apps/mobile/src/lib/app-toast.ts:18",
       "apps/mobile/src/lib/icons/app-image-paths.ts:21",
       "apps/mobile/src/lib/icons/app-image-paths.ts:25",
       "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:63",
@@ -1562,7 +1567,7 @@
     ],
     "(: string | null | undefined)": [
       "apps/mobile/src/components/rich-content/highlight-code.ts:70",
-      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:94",
+      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:97",
       "apps/mobile/src/services/stream-token-estimator.ts:102",
       "apps/mobile/src/services/yaml-document-pick.ts:32",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:368",
