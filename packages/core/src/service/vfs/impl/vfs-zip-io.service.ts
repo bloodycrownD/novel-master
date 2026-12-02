@@ -40,6 +40,8 @@ const log = LogFactory.create("vfs.zip-io");
 /** @internal test hook for import transaction rollback verification */
 export type VfsZipImportTestHook = {
     readonly throwOnInsertLogical?: string;
+    /** @internal 固定每片文件数：传了就每片恒为该值、不看实测耗时（需要确定片数的用例用） */
+    readonly fixedShardSize?: number;
     /** @internal called immediately before deleteVfsPrefix in phase B */
     readonly onBeforeDeletePrefix?: () => void;
     /** @internal 快路径不可用注入：分片强制走逐条路径 */
@@ -215,13 +217,16 @@ export class DefaultVfsZipIoService {
         // template-pull）的既有约定：事务提交后调一次。
         await DeferredBlobGc.run(this.conn);
 
-        // 段 B1..Bk：每片 ≤200 个文件的独立短事务（预算只用于在 200 上限内提前切片）。
+        // 段 B1..Bk：每片 ≤200 个文件的独立短事务，片大小按上一片实测耗时自适应（预算 50ms）。
         // 补偿挂在**片失败的内层**——测试钩子直抛分支位于 IMPORT_FAILED 包装之前，
         // 只挂外层 catch 会被那条分支整个绕过，补偿永不执行。
         let committedShards = 0;
         let shardIndex = 0;
-        for (const shard of VfsImportChunk.chunkArray(fileEntries, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, ([, content]) => VfsImportChunk.estimateWriteMs(content))) {
-            const shardStarted = Date.now();
+        const shards = VfsImportChunk.chunkAdaptive(fileEntries, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, this.testHook?.fixedShardSize);
+        let shardStarted = Date.now();
+        for (let step = shards.next(); !step.done; step = shards.next(Date.now() - shardStarted)) {
+            const shard = step.value;
+            shardStarted = Date.now();
             // 快路径：替换后片内路径恒为全新 entry；注入片与显式关闭时走逐条
             //（throwOnInsertLogical 挂在逐条循环里，含注入路径的片必须落到那里）。
             const slowShard = this.testHook?.disableFastPath === true || shard.some(([logical]) => logical === this.testHook?.throwOnInsertLogical);

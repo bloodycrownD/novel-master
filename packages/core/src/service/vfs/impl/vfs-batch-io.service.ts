@@ -35,6 +35,8 @@ import type {
 /** @internal 单测钩子：事务写入中途失败以验证整批回滚 */
 export type VfsBatchImportTestHook = {
     readonly throwOnWriteLogical?: string;
+    /** @internal 固定每片文件数：传了就每片恒为该值、不看实测耗时（需要确定片数的用例用） */
+    readonly fixedShardSize?: number;
 };
 
 function emptyReport(skipped: string[] = [], failed: BatchApplyReport["failed"] = []): BatchApplyReport {
@@ -225,7 +227,11 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
         // 片**提交后**并入——回调内 push 会把回滚片的内容也算进报告。
         let shardIndex = 0;
         if (failedPath == null) {
-            for (const shard of VfsImportChunk.chunkArray(plan.writes, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, (write) => VfsImportChunk.estimateWriteMs(write.content))) {
+            const shards = VfsImportChunk.chunkAdaptive(plan.writes, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, this.testHook?.fixedShardSize);
+            let shardStarted = Date.now();
+            for (let step = shards.next(); !step.done; step = shards.next(Date.now() - shardStarted)) {
+                const shard = step.value;
+                shardStarted = Date.now();
                 const shardWritten: string[] = [];
                 try {
                     await this.conn.transaction(async (tx) => {

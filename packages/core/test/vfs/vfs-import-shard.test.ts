@@ -72,7 +72,8 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const scope = { kind: "project" as const, projectId: project.id };
 
         probe.reset();
-        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
+        // 钉住每片 200：耗时自适应的片边界会漂移，这里要恰好 3 片 + 5 条事务。
+        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
             scope,
             VfsZipBuild.build(filesMap(450)),
             { confirmed: true }
@@ -195,7 +196,8 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         files.set("a.md/b.md", "B");
 
         // 真实失败沿 Err 返回（不再 reject）：IMPORT_FAILED 且消息带分片进度。
-        const failed = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
+        // 钉住每片 200：第 1 片恰好装下 200 个正常文件，失败发生在第 2 片。
+        const failed = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
             scope,
             VfsZipBuild.build(files),
             { confirmed: true }
@@ -257,7 +259,8 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         const files = filesMap(5000);
 
         probe.reset();
-        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
+        // 钉住每片 200：5000 文件必须恰好 25 片。
+        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
             scope,
             VfsZipBuild.build(files),
             { confirmed: true }

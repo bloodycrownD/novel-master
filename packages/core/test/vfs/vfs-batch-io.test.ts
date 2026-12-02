@@ -8,6 +8,7 @@ import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/domain/session-kkv/model/session-kkv-domains.js";
 import {  DefaultVfsBatchIoService  } from "../../src/service/vfs/impl/vfs-batch-io.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/domain/vfs/logic/vfs-import-chunk.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
 import {  probeTransactions, type TransactionProbe  } from "../helpers/transaction-probe.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
@@ -18,6 +19,9 @@ novelMasterTestFixture();
 function enc(s: string): Uint8Array {
     return new TextEncoder().encode(s);
 }
+
+/** 分片大小上界（与实现共用常量，防止测试悄悄跟实现漂移）。 */
+const CHUNK = ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK;
 
 describe("VfsBatchIoService", () => {
     it("T-B1: ingest two files into /chap keeps siblings", async () => {
@@ -225,9 +229,10 @@ describe("VfsBatchIoService", () => {
         const total = 401;
         const failIndex = 200; // 第 2 片（0-based）的首个文件
         const failLogical = `/chap/f${String(failIndex).padStart(4, "0")}.md`;
+        // 自适应分片的片边界随实测耗时漂移 ⇒ 钉住每片 200，「前 200 个 = 第 1 片」才确定。
         const batch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
-            testHook: { throwOnWriteLogical: failLogical },
+            testHook: { throwOnWriteLogical: failLogical, fixedShardSize: CHUNK },
         });
         const scope = { kind: "project" as const, projectId: project.id };
         const entries = Array.from({ length: total }, (_, i) => ({
@@ -787,7 +792,7 @@ describe("VfsBatchIoService 导入后清 session 提示词缓存", () => {
         const failLogical = `/chap2/f${String(failIndex).padStart(4, "0")}.md`;
         const crossShardBatch = new DefaultVfsBatchIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
-            testHook: { throwOnWriteLogical: failLogical },
+            testHook: { throwOnWriteLogical: failLogical, fixedShardSize: CHUNK },
         });
         const entries = Array.from({ length: total }, (_, i) => ({
             kind: "file" as const,
@@ -856,7 +861,8 @@ describe("VfsBatchIoService 分片事务计数", () => {
             bytes: enc(`C${i}`),
         }));
 
-        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv });
+        // 「恰好 3 条事务」要求片边界确定 ⇒ 钉住每片 200。
+        const batch = new DefaultVfsBatchIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } });
         const plan = unwrap(await batch.planBatchIngest(scope, "/chap", entries));
         probe.reset();
         const report = unwrap(await batch.applyBatchIngest(scope, "/chap", plan, {

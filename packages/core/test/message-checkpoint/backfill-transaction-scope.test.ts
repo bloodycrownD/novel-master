@@ -13,6 +13,7 @@
  */
 
 import {  DefaultVfsZipIoService  } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
+import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/domain/vfs/logic/vfs-import-chunk.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
@@ -30,6 +31,9 @@ import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "..
 import {  probeTransactions, type TransactionProbe  } from "../helpers/transaction-probe.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";
+
+/** 分片大小上界（与实现共用常量，防止测试悄悄跟实现漂移）。 */
+const CHUNK = ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK;
 
 function filesMap(count: number, prefix = "f"): Map<string, string> {
     const map = new Map<string, string>();
@@ -93,7 +97,8 @@ describe("CS-05b backfill 事务边界", () => {
         };
 
         probe.reset();
-        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(scope, VfsZipBuild.build(filesMap(450)), {
+        // 钉住每片 200：耗时自适应的片边界会漂移，「文件片 ×3」才确定。
+        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(scope, VfsZipBuild.build(filesMap(450)), {
             confirmed: true,
         });
 

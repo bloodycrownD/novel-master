@@ -72,7 +72,8 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const scope = { kind: "project" as const, projectId: project.id };
         const {records, detach} = collectImportEvents();
         try {
-            const imported = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
+            // 钉住每片 200：耗时自适应的片边界会漂移，这里要恰好 3 片。
+            const imported = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
                 scope,
                 VfsZipBuild.build(filesMap(450)),
                 { confirmed: true }
@@ -106,7 +107,7 @@ describe("Step 0 导入打点（vfs.import）", () => {
         try {
             const imported = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), {
                 sessionKkv: ctx.sessionKkv,
-                testHook: { disableFastPath: true },
+                testHook: { disableFastPath: true, fixedShardSize: CHUNK },
             }).import(scope, VfsZipBuild.build(filesMap(450)), { confirmed: true });
             assert.ok(imported.ok);
 

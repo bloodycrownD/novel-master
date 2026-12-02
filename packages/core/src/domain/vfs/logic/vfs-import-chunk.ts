@@ -17,46 +17,44 @@
 export const ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK = 200;
 
 /**
- * 每片写库时间预算（毫秒）：预估片内写库耗时超过它就在 200 上限内**提前**切片。
- * 预算只用于提前切片——上限恒生效，预估只依赖输入字节分布（不含实测），
- * 片数对给定输入是确定的。
+ * 每片写库时间预算（毫秒）：片是事务内一次性写入的同步块，超过预算主线程就被占住。
+ * 真机实测单文件写库 37～100ms（电脑上不到 1ms），静态成本模型估不出来，
+ * 所以按**上一片的实测耗时**决定下一片大小，只在 200 上限内伸缩。
  */
 const IMPORT_SHARD_WRITE_BUDGET_MS = 50;
 
-/** 成本模型：单文件固定成本（entry + revision 两行 INSERT + 父链查询）。 */
-const ESTIMATED_MS_PER_FILE = 0.1;
-/** 成本模型：每 KiB 内容的增量成本（blob 哈希 + INSERT 随字节数增长）。 */
-const ESTIMATED_MS_PER_KIB = 0.1;
+/** 首片大小：没有任何实测时的保守起点。 */
+const IMPORT_SHARD_INITIAL_SIZE = 8;
 
 export const VfsImportChunk = {
     /**
-   * 把数组切成若干片（返回生成器，零额外数组）：每片至多 `size` 个；提供
-   * `estimateMs` 时按预算提前切片——加入下一项会超预算且当前片非空即切。
-   *
-   * 空数组产出 0 片——调用方据此跳过整个分片循环（只跑段 B0）。
-   */
-    *chunkArray<T>(items: ReadonlyArray<T>, size: number, estimateMs?: (item: T) => number): Generator<ReadonlyArray<T>> {
+     * 把数组切成若干片（返回生成器）：首片 `IMPORT_SHARD_INITIAL_SIZE` 个，之后每片
+     * 大小由调用方通过 `next(elapsedMs)` 回报的上一片实测耗时决定——明显低于预算就
+     * 翻倍（到 `size` 封顶），超过预算就减半（最少 1 个），其余保持。不用等比换算：
+     * 片耗时里含事务本身的固定开销，按比例缩会掉进「越小越超预算」的死循环。
+     * 片数取决于机器快慢；给定输入与耗时可复现。
+     *
+     * 调用形态：`const gen = chunkAdaptive(items, 200); let step = gen.next();`
+     * 之后每写完一片 `step = gen.next(elapsedMs)`，直到 `done`。
+     *
+     * 传 `fixedSize` 则不看耗时、每片恒为该值（测试需要确定片数/事务数时用）。
+     *
+     * 空数组直接 done——调用方据此跳过整个分片循环（只跑段 B0）。
+     */
+    *chunkAdaptive<T>(items: ReadonlyArray<T>, size: number, fixedSize?: number): Generator<ReadonlyArray<T>, void, number> {
         let start = 0;
-        let elapsed = 0;
-        for (let i = 0; i < items.length; i++) {
-            const cost = estimateMs == null ? 0 : estimateMs(items[i]!);
-            if (i > start && (i - start >= size || elapsed + cost > IMPORT_SHARD_WRITE_BUDGET_MS)) {
-                yield items.slice(start, i);
-                start = i;
-                elapsed = 0;
+        let current = fixedSize != null ? Math.max(1, fixedSize) : Math.max(1, Math.min(size, IMPORT_SHARD_INITIAL_SIZE));
+        while (start < items.length) {
+            const end = Math.min(items.length, start + current);
+            const elapsed = yield items.slice(start, end);
+            start = end;
+            if (fixedSize != null) continue;
+            const measured = typeof elapsed === "number" && elapsed > 0 ? elapsed : 0;
+            if (measured === 0 || measured * 2 <= IMPORT_SHARD_WRITE_BUDGET_MS) {
+                current = Math.min(size, current * 2);
+            } else if (measured > IMPORT_SHARD_WRITE_BUDGET_MS) {
+                current = Math.max(1, Math.floor(current / 2));
             }
-            elapsed += cost;
         }
-        if (start < items.length) {
-            yield items.slice(start);
-        }
-    },
-
-    /**
-   * 片内写一条文件的耗时预估（预算切片的成本模型）。方向刻意保守（高估）：
-   * 宁可把片切得更碎，也不让预估漏掉会长时间持锁的大文件。
-   */
-    estimateWriteMs(content: string): number {
-        return ESTIMATED_MS_PER_FILE + (Math.max(content.length, 1) / 1024) * ESTIMATED_MS_PER_KIB;
     },
 } as const;

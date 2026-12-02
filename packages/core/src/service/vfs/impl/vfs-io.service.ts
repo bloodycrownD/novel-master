@@ -39,6 +39,8 @@ export type VfsIoTestHook = {
     readonly throwOnInsertLogical?: string;
     /** 批量 apply 通道故障注入 */
     readonly throwOnWriteLogical?: string;
+    /** @internal 固定每片文件数：传了就每片恒为该值、不看实测耗时（需要确定片数的用例用） */
+    readonly fixedShardSize?: number;
     /** @internal called immediately before deleteVfsPrefix in phase B */
     readonly onBeforeDeletePrefix?: () => void;
     /** @internal 快路径不可用注入：分片强制走逐条路径 */
