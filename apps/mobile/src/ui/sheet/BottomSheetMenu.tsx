@@ -90,7 +90,11 @@ export function BottomSheetMenu({
                                 item.subMenu.open();
                                 return;
                             }
-                            activeOnClose();
+                            // 子列表里选项：子菜单与父菜单一起收起，父层不留在确认框 / toast 底下。
+                            if (opened != null) {
+                                opened.onClose();
+                            }
+                            onClose();
                             activeOnSelect(item.action);
                         }}
                     >
