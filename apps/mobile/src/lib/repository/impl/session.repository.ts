@@ -1,9 +1,10 @@
 import type {ChatSession, SessionService} from '@novel-master/core/chat';
 import type {AppError, Result} from '@novel-master/core/errors';
+import type {SessionPort} from '../port/session.port';
 
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 /** core 会话服务的唯一触点；只收它封装的会话服务对象，不持整个 runtime。 */
-export function createSessionRepository(sessions: SessionService) {
+export function createSessionRepository(sessions: SessionService): SessionPort {
     return {
         listByProject: (projectId: string): Promise<Result<ChatSession[], AppError>> => sessions.listByProject(projectId),
         create: (projectId: string, title?: string | null): Promise<Result<ChatSession, AppError>> => sessions.create(projectId, title),
@@ -18,4 +19,4 @@ export function createSessionRepository(sessions: SessionService) {
     };
 }
 
-export type SessionRepository = ReturnType<typeof createSessionRepository>;
+export type SessionRepository = SessionPort;

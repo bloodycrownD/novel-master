@@ -4,17 +4,13 @@
  * @module repository/appearance-pref.repository
  */
 import {Result} from '@novel-master/core/errors';
+import type {AppearancePrefPort, AppearancePref} from '../port/appearance-pref.port';
 import type {ThemeMode} from '@/ui/theme/tokens';
 import {Scheme} from '@/ui/theme/scheme';
 import {APP_UI_KEY_THEME, APP_UI_KEY_THEME_FOLLOW_SYSTEM, APP_UI_KEY_THEME_SEED_COLOR} from '@/storage/app-ui-keys';
 import type {AppUiPreferences} from '@/storage/app-ui-prefs';
 
-export interface AppearancePref {
-    mode: ThemeMode;
-    followSystem: boolean;
-    /** 未设置或非法时为 undefined，由调用方回退默认种子色。 */
-    seedColor: string | undefined;
-}
+export type {AppearancePref};
 
 async function readRaw(appUi: AppUiPreferences, key: string): Promise<string | undefined> {
     const raw = await appUi.get(key);
@@ -30,7 +26,7 @@ async function write(appUi: AppUiPreferences, key: string, value: string): Promi
     }
 }
 
-export const AppearancePrefRepository = {
+export const AppearancePrefRepository: AppearancePrefPort = {
     /** 读失败或非法值一律回退默认（浅色、不跟随、默认种子色），不 reject。 */
     read: async (appUi: AppUiPreferences | null | undefined): Promise<AppearancePref> => {
         if (appUi == null) {
@@ -52,4 +48,4 @@ export const AppearancePrefRepository = {
     // nm-style: keep-public — 同上：KKV 口没有 delete，「空串即未设置」的规则只住在这里。
     /** KKV 口没有 delete：空串即「未设置」，读取时按非法值回退默认。 */
     clearSeedColor: (appUi: AppUiPreferences): Promise<Result<void, Error>> => write(appUi, APP_UI_KEY_THEME_SEED_COLOR, ''),
-} as const;
+};

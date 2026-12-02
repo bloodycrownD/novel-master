@@ -11,7 +11,7 @@ import {Alert} from 'react-native';
 import type {Result} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
 import {coreT} from '../i18n/core';
-import {AppToast} from '@/ui/toast/app-toast';
+import {AppToast} from '@/lib/app-toast';
 import {ToastMessage} from '@/lib/errors/toast-message';
 
 interface BatchDeleteConfirmOptions<T> {

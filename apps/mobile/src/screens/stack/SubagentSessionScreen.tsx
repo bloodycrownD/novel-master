@@ -31,7 +31,7 @@ import {ABORT_KEY} from '@novel-master/core/abort';
 import type {SkillToolRef} from '@novel-master/core/chat';
 import {ChatStreamMetricsBarLive, SettledMetrics} from '../../components/chat/ChatStreamMetricsBarLive';
 import {ChatConversationWebView} from '../../components/chat/ChatConversationWebView';
-import {AppToast} from '@/ui/toast/app-toast';
+import {AppToast} from '@/lib/app-toast';
 import {ChatLinkResolver} from '@novel-master/core/chat';
 import type {ChatConversationWebViewHandle} from '../../components/chat/ChatConversationWebView';
 import {promptTurnDetailSlot} from '../../components/prompt/prompt-turn-callback';

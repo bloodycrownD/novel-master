@@ -8,20 +8,23 @@
 import ReactNativeBlobUtil from 'react-native-blob-util';
 
 import {AppError} from '@novel-master/core/errors';
+import type {FileIoPort} from '../port/file-io.port';
 
-export namespace RnFileIo {
+export const RnFileIo: FileIoPort = {
     /** blob-util on Android mishandles `file://` + encoded paths; use absolute fs path. */
-    export function localUriToFsPath(localUri: string): string {
+    // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
+    localUriToFsPath(localUri: string): string {
         const withoutScheme = localUri.startsWith('file://') ? localUri.slice('file://'.length) : localUri;
         return decodeURIComponent(withoutScheme);
-    }
+    },
 
-    export function toFileUri(path: string): string {
+    toFileUri(path: string): string {
         return path.startsWith('file://') ? path : `file://${path}`;
-    }
+    },
 
     /** 字节块转 ascii 字符串（`writeStream(..., 'ascii')` 需要 string）。 */
-    export function bytesToAsciiString(bytes: Uint8Array): string {
+    // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
+    bytesToAsciiString(bytes: Uint8Array): string {
         const charChunk = 0x8000;
         let out = '';
         for (let i = 0; i < bytes.length; i += charChunk) {
@@ -29,7 +32,7 @@ export namespace RnFileIo {
             out += String.fromCharCode(...slice);
         }
         return out;
-    }
+    },
 
     /**
    * 取 `react-native-blob-util` 的 fs 模块（services/A-1 收编）。
@@ -37,7 +40,7 @@ export namespace RnFileIo {
    * WHY: RN native modules 在测试环境或不同 bundler 下可能以 CJS
    * 或 ESM 包裹形态出现，这里同时兼容两种形状，省得每个调用方都写一遍。
    */
-    export function blobFs(): typeof ReactNativeBlobUtil.fs {
+    blobFs(): typeof ReactNativeBlobUtil.fs {
         const anyMod = ReactNativeBlobUtil as unknown as {fs?: typeof ReactNativeBlobUtil.fs; default?: {fs?: typeof ReactNativeBlobUtil.fs}};
         const fs = anyMod.fs ?? anyMod.default?.fs;
         if (fs == null) {

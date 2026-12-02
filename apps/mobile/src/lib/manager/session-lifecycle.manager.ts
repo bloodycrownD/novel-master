@@ -9,7 +9,7 @@ import {LogFactory} from '@novel-master/core/log';
 import {SessionViewCache} from '@/services/chat-session-view-cache';
 import {ChatComposerDraft} from '@/storage/chat-composer-draft';
 import {AgentFinishedNotification} from '@/services/agent-finished-notification';
-import type {SessionRepository} from '@/lib/repository/impl/session.repository';
+import type {SessionPort} from '@/lib/repository/port/session.port';
 
 const log = LogFactory.create('sessions.lifecycle');
 
@@ -26,7 +26,7 @@ export namespace SessionLifecycleManager {
    * 或 core delete 守卫拒绝，`SESSION_BUSY`）与失败原样带回，由调用方决定提示与界面状态。
    */
     // nm-style: keep-public — manager 层对外入口（删除流编排：忙碌守卫 + 标记 + 后台清理），单点是消费 hook 的正常形态
-    export async function deleteFlow(repo: SessionRepository, evictSession: (sessionId: string) => void, ids: readonly string[], activeIds: ReadonlySet<string>): Promise<Result<void, AppError>> {
+    export async function deleteFlow(repo: SessionPort, evictSession: (sessionId: string) => void, ids: readonly string[], activeIds: ReadonlySet<string>): Promise<Result<void, AppError>> {
         const busyId = ids.find(id => activeIds.has(id));
         if (busyId != null) {
             return Result.err(new AppError('SESSION_BUSY', {id: busyId}));
@@ -53,7 +53,7 @@ export namespace SessionLifecycleManager {
 
     /** 只落复制占位即返回；搬运由 resumeCopies 后台分批做，失败由占位的 failed 态呈现。 */
     // nm-style: keep-public — manager 层对外入口（复制占位落库），单点是消费 hook 的正常形态
-    export async function startCopy(repo: SessionRepository, id: string): Promise<Result<ChatSession, AppError>> {
+    export async function startCopy(repo: SessionPort, id: string): Promise<Result<ChatSession, AppError>> {
         const copied = await repo.copy(id);
         if (copied.ok) {
             // 业务失败沿 Result、意外抛错兜成 Result.err，只记录；复制占位流不被后台搬运阻断。

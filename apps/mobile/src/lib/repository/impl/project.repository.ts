@@ -5,6 +5,7 @@ import type {
     SessionService,
 } from '@novel-master/core/chat';
 import type {AppError, Result} from '@novel-master/core/errors';
+import type {ProjectPort} from '../port/project.port';
 
 type SessionReader = Pick<
     SessionService,
@@ -13,7 +14,7 @@ type SessionReader = Pick<
 
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
 /** core 项目 / 会话服务的唯一触点；只收它封装的两个服务对象，不持整个 runtime。 */
-export function createProjectRepository(projects: ProjectService, sessions: SessionReader) {
+export function createProjectRepository(projects: ProjectService, sessions: SessionReader): ProjectPort {
     return {
         list: (): Promise<ChatProject[]> => projects.list(),
         get: (id: string): Promise<Result<ChatProject, AppError>> => projects.get(id),
@@ -29,4 +30,4 @@ export function createProjectRepository(projects: ProjectService, sessions: Sess
     };
 }
 
-export type ProjectRepository = ReturnType<typeof createProjectRepository>;
+export type ProjectRepository = ProjectPort;

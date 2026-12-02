@@ -17,7 +17,7 @@
 import {Linking} from 'react-native';
 import {AppError, Result} from '@novel-master/core/errors';
 import {McpSecretRefs} from '@novel-master/core/mcp';
-import {AppToast} from '@/ui/toast/app-toast';
+import {AppToast} from '@/lib/app-toast';
 import {settingsTranslator} from '@/i18n/settings';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 

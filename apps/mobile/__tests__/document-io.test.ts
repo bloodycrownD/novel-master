@@ -41,6 +41,9 @@ jest.mock('react-native-blob-util', () => ({
 import {LogFactory} from '@novel-master/core/log';
 import {DocumentIo} from '@/lib/repository/impl/document-io.repository'
 
+// pickAndReadBytes 已删（生产零引用）：裸字节形态经 pickAndReadFileWithMeta 取，链路完全相同。
+const pickAndReadBytes = async (options: Parameters<typeof DocumentIo.pickAndReadFileWithMeta>[0]): Promise<Uint8Array | null> => (await DocumentIo.pickAndReadFileWithMeta(options))?.bytes ?? null;
+
 describe('document-io', () => {
     beforeEach(() => {
         mockPick.mockReset();
@@ -175,7 +178,7 @@ describe('document-io', () => {
             mockPick.mockResolvedValue([]);
 
             await expect(
-                DocumentIo.pickAndReadBytes({mimeTypes: ['application/zip']}),
+                pickAndReadBytes({mimeTypes: ['application/zip']}),
             ).resolves.toBeNull();
             expect(mockKeepLocalCopy).not.toHaveBeenCalled();
         });
@@ -201,7 +204,7 @@ describe('document-io', () => {
             ]);
 
             await expect(
-                DocumentIo.pickAndReadBytes({
+                pickAndReadBytes({
                     mimeTypes: ['application/zip'],
                     buildCopyError: msg => new Error(`zip copy failed: ${msg}`),
                 }),
@@ -215,7 +218,7 @@ describe('document-io', () => {
             ]);
             mockReadFile.mockResolvedValue(globalThis.btoa('hi'));
 
-            const bytes = await DocumentIo.pickAndReadBytes({mimeTypes: ['application/zip']});
+            const bytes = await pickAndReadBytes({mimeTypes: ['application/zip']});
 
             expect(mockReadFile).toHaveBeenCalledWith('/cache/a.zip', 'base64');
             expect(bytes).toEqual(new Uint8Array([0x68, 0x69]));
@@ -231,7 +234,7 @@ describe('document-io', () => {
             const records: {scope: string; message: string; detail?: Record<string, unknown>}[] = [];
             const detach = LogFactory.addSink({write: record => records.push(record)});
             try {
-                await DocumentIo.pickAndReadBytes({mimeTypes: ['application/zip']});
+                await pickAndReadBytes({mimeTypes: ['application/zip']});
             } finally {
                 detach();
             }
@@ -250,7 +253,7 @@ describe('document-io', () => {
             mockExists.mockResolvedValue(false);
 
             await expect(
-                DocumentIo.pickAndReadBytes({
+                pickAndReadBytes({
                     mimeTypes: ['application/zip'],
                     buildMissingError: fsPath => new Error(`missing: ${fsPath}`),
                 }),
@@ -265,7 +268,7 @@ describe('document-io', () => {
             mockStat.mockResolvedValue({path: '/cache/a.png', size: 50 * 1024 * 1024});
 
             await expect(
-                DocumentIo.pickAndReadBytes({
+                pickAndReadBytes({
                     mimeTypes: ['image/png'],
                     maxBytes: 48 * 1024 * 1024,
                     buildTooLargeError: size =>
@@ -285,7 +288,7 @@ describe('document-io', () => {
             mockStat.mockRejectedValue(new Error('stat failed'));
             mockReadFile.mockResolvedValue(globalThis.btoa('hi'));
 
-            const bytes = await DocumentIo.pickAndReadBytes({
+            const bytes = await pickAndReadBytes({
                 mimeTypes: ['image/png'],
                 maxBytes: 48 * 1024 * 1024,
                 buildTooLargeError: size => new Error(`too large: ${size}`),
@@ -302,7 +305,7 @@ describe('document-io', () => {
             ]);
             mockReadFile.mockResolvedValue(globalThis.btoa('hi'));
 
-            await DocumentIo.pickAndReadBytes({mimeTypes: ['application/zip']});
+            await pickAndReadBytes({mimeTypes: ['application/zip']});
 
             expect(mockStat).not.toHaveBeenCalled();
             expect(mockReadFile).toHaveBeenCalledWith('/cache/a.zip', 'base64');

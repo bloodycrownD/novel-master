@@ -23,7 +23,8 @@ import {agentActivity} from '../runtime/agent-activity';
 import type {MobileNovelMasterRuntime} from '../runtime/types';
 import {MOBILE_TDBC_URL} from '../vfs/constants';
 import {maintenanceBusy} from './db-maintenance-busy';
-import {DocumentIo, type ExportViaPickerOptions} from '@/lib/repository/impl/document-io.repository';
+import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
+import type {ExportViaPickerOptions} from '@/lib/repository/port/document-io.port';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 
 const BACKUP_EXT = '.nmbackup';

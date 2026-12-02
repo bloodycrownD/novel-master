@@ -5,13 +5,13 @@
 import type {ChatProject} from '@novel-master/core/chat';
 import {Result} from '@novel-master/core/errors';
 import {LogFactory} from '@novel-master/core/log';
-import type {ProjectRepository} from '@/lib/repository/impl/project.repository';
-import type {SessionRepository} from '@/lib/repository/impl/session.repository';
+import type {ProjectPort} from '@/lib/repository/port/project.port';
+import type {SessionPort} from '@/lib/repository/port/session.port';
 
 const log = LogFactory.create('projects.startup-cleanup');
 
 export namespace StartupCleanupManager {
-    export async function run(repo: ProjectRepository, sessions: Pick<SessionRepository, 'purgeDeleted' | 'resumeCopies'>, ): Promise<void> {
+    export async function run(repo: ProjectPort, sessions: Pick<SessionPort, 'purgeDeleted' | 'resumeCopies'>, ): Promise<void> {
         const purged = await repo.purgeDeleted().catch((error: unknown) => Result.err(error));
         if (!purged.ok) {
             log.warn('startup purge failed', {error: purged.error});

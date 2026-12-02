@@ -314,6 +314,21 @@ describe('T-U1: lib/ 层方向守卫（screens→components→hooks→service→
         expect(layerOffenders(['components'], importing('screens'))).toEqual([]);
     });
 
+    // T-U2：仓储分 port / impl。port 只有类型（零运行时导出、零值 import）；manager 对 impl
+    // 只许 import type（依赖声明落在 port 上）。无状态函数包（VfsRepository）直接引值是迁移债。
+    it('lib/repository/port 只有类型导出，且不产生任何值 import', () => {
+        for (const full of collectFiles(join(SRC, 'lib/repository/port'))) {
+            const content = readFileSync(full, 'utf8');
+            expect(content).not.toMatch(/export\s+(?:const|let|function|class|enum|async)\b/);
+            expect(content).not.toMatch(/^import\s+(?!type\b)/m);
+        }
+    });
+
+    it('lib/manager 对 lib/repository/impl 只 import type（迁移债：vfs-entry.manager 引 VfsRepository 值）', () => {
+        const valueImport = /import\s+(?!type\b)[^;]*?from\s+['"]@\/lib\/repository\/impl\//;
+        expect(layerOffenders(['manager'], valueImport).filter((file) => !file.endsWith('lib/manager/vfs-entry.manager.ts'))).toEqual([]);
+    });
+
     it('lib/hooks 不 import lib/screens、lib/components（迁移债：useChatTabController 读 ChatTabProvider 的 context）', () => {
         expect(layerOffenders(['hooks'], importing('(?:screens|components)')).filter((file) => !file.endsWith('lib/hooks/chat/useChatTabController.ts'))).toEqual([]);
     });

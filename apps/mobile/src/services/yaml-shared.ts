@@ -7,7 +7,8 @@
  * 调用方直接从 `@novel-master/core/common` 取。
  */
 import {Result, AppError} from '@novel-master/core/errors';
-import {DocumentIo, type PickLocalFileOptions} from '@/lib/repository/impl/document-io.repository';
+import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
+import type {PickLocalFileOptions} from '@/lib/repository/port/document-io.port';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 import {YamlDocumentPick} from './yaml-document-pick';
 
