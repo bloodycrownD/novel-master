@@ -77,6 +77,24 @@
     header_count_label: 头部数量 (0–1000)
     tail_count_label: 尾部数量 (0–1000)
     rest_fill_label: 其余文件填充
+    # —— 目录规则表单重排（三张分组卡 + 步进器 + 问号解释页）：短标签与解释页文案 ——
+    sort_short_smart: 智能
+    sort_short_name: 名称
+    sort_short_created: 创建
+    sort_short_updated: 修改
+    head_count_short: 头部数量
+    tail_count_short: 尾部数量
+    rest_fill_short: 其余文件
+    rule_help_aria: 查看目录规则说明
+    rule_help_title: 目录规则是什么
+    rule_help_sort_title: 先排序
+    rule_help_sort_body: "决定这个目录里的文件谁排在前面、谁排在后面。「智能排序」会认出文件名里的序号（比如「第12章」的 12、「卷二」的 2），按序号大小排，没有序号的文件跟在后面；也可以按文件名、创建时间或修改时间排。升序、降序对整个顺序生效。"
+    rule_help_head_tail_title: 两头给全文
+    rule_help_head_tail_body: "排好序后，最前面的「头部数量」个和最后面的「尾部数量」个文件会完整放进上下文。数量上限 1000；两头加起来超过目录里的文件数时，等于整个目录都给全文。"
+    rule_help_rest_title: 其余文件怎么表示
+    rule_help_rest_body: "两头之外的文件：只列文件名、只取 Markdown 文件开头的标题行（头信息；其他类型的文件不出现）、或者完全不放进上下文。头部和尾部都是 0 时，整个目录都按这一项处理。"
+    rule_help_example_title: 举个例子
+    rule_help_example_body: "48 个文件，智能排序、降序，头部 10、尾部 3、其余只列文件名：序号最大的 10 章和最小的 3 章给全文，中间 35 章只列名字。"
     rule_saved_done: 目录规则已保存
     rule_enabled_done: 目录规则已开启
     rule_disabled_done: 目录规则已关闭

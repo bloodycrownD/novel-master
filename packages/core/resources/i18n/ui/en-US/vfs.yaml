@@ -76,6 +76,24 @@
     header_count_label: Header count (0–1000)
     tail_count_label: Tail count (0–1000)
     rest_fill_label: Fill for remaining files
+    # —— Directory rule sheet redesign (three group cards + stepper + help page): short labels and help copy ——
+    sort_short_smart: Smart
+    sort_short_name: Name
+    sort_short_created: Created
+    sort_short_updated: Modified
+    head_count_short: Head
+    tail_count_short: Tail
+    rest_fill_short: Rest
+    rule_help_aria: About directory rules
+    rule_help_title: What is a directory rule
+    rule_help_sort_title: Sort first
+    rule_help_sort_body: "Decides which files come first in this directory. Smart sort reads the ordinals in file names (for example the 12 in 第12章 or the 2 in 卷二) and orders by them; files without an ordinal follow. You can also sort by file name, created time or updated time. Ascending / descending applies to the whole order."
+    rule_help_head_tail_title: Full text at both ends
+    rule_help_head_tail_body: "After sorting, the first head-count files and the last tail-count files are included in the agent context in full. The limit is 1000; when both ends together exceed the number of files, the whole directory gets full text."
+    rule_help_rest_title: How remaining files appear
+    rule_help_rest_body: "Files outside both ends: list the file name only, take the leading title line of Markdown files only (header info; other file types do not appear), or leave them out of the context entirely. When head and tail are both 0, the whole directory follows this setting."
+    rule_help_example_title: An example
+    rule_help_example_body: "48 files, smart sort, descending, head 10, tail 3, rest as file names only: the 10 highest-numbered chapters and the 3 lowest get full text, the 35 in between are listed by name."
     rule_saved_done: Directory rules saved
     rule_enabled_done: Directory rules enabled
     rule_disabled_done: Directory rules disabled
