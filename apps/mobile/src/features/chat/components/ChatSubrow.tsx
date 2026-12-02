@@ -9,7 +9,7 @@
  * 进入会话后整个内容面切换，本行随宿主不再渲染。
  */
 import React, {type ReactNode} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Dimensions, StyleSheet, Text, View} from 'react-native';
 import {IconButton as PaperIconButton} from 'react-native-paper';
 import {BatchActions, BatchExit} from '@/ui/batch/BatchActions';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -192,7 +192,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     } else {
         const folderIcon = <PaperIconButton icon="folder-open-outline" size={18} iconColor={tokens.primary} onPress={() => onGoTo?.('/')} accessibilityLabel={coreT({key: 'ui.vfs.parent_dir_aria'})} style={styles.folderIcon} />;
         const parts: ReactNode[] = [
-            <Text key="root" onPress={() => onGoTo?.('/')} style={{color: tokens.text}} testID="chat-crumb-root">
+            <Text key="root" onPress={() => onGoTo?.('/')} style={{color: tokens.textSecondary}} testID="chat-crumb-root">
                 {title}
             </Text>,
         ];
@@ -219,7 +219,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
             ) : (
                 <View style={styles.crumbs} accessibilityRole="header" accessibilityLabel={title}>
                     {folderIcon}
-                    <Text style={[styles.crumb, {color: tokens.primary}]} numberOfLines={1}>
+                    <Text style={[styles.crumb, {color: tokens.textSecondary}]} numberOfLines={1}>
                         {title}
                     </Text>
                 </View>
@@ -261,8 +261,10 @@ const styles = StyleSheet.create({
     title: {flex: 1, fontSize: 15, fontWeight: '600'},
     // 标题位吃掉按钮组以外的全部宽度：按钮组才贴右；路径在位内超长时中间省略。
     heading: {flex: 1, minWidth: 0},
-    crumbs: {flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8},
-    crumb: {fontSize: 15, fontWeight: '600', includeFontPadding: false},
+    // 面包屑最多占屏宽的 2/3：再长在中间省略；按钮组仍贴右。
+    // flexShrink：标题位比 2/3 屏还窄时跟着收，不会压到右侧按钮组。
+    crumbs: {flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8, flexShrink: 1, maxWidth: Math.round(Dimensions.get('window').width * (2 / 3))},
+    crumb: {flexShrink: 1, fontSize: 15, fontWeight: '600', includeFontPadding: false},
     folderIcon: {margin: 0, width: 24},
     tabs: {flex: 1},
     count: {flex: 1, marginLeft: 12, fontSize: 15, fontWeight: '600'},
