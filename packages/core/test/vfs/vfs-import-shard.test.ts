@@ -25,7 +25,6 @@ import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "..
 import {  probeTransactions, type TransactionProbe  } from "../helpers/transaction-probe.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";
-import {  tCore  } from "../helpers/core-i18n.js";
 
 /** 分片大小上界（与实现共用常量，防止测试悄悄跟实现漂移）。 */
 const CHUNK = ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK;
@@ -145,7 +144,7 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         await vfs.write("/before.md", "旧内容");
 
         const files = filesMap(450);
-        // 第 3 片（0-based 第 2 片）的首个文件。
+        // 注入路径不在首片（首片恒为前 8 个）即可，具体片序随实测耗时漂移。
         const failPath = "/f0200.md";
         await assert.rejects(
             () =>
@@ -294,16 +293,3 @@ describe("CS-05 导入分片提交（vfs-zip-io）", () => {
         assert.equal(Number(revisions[0]!.n), 5000);
     });
 });
-/** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
-function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
-    return textOf(error);
-}
-
-/** 含 cause 链（ToolError 包装 AppError 时 messageKey 在 cause 上）。 */
-function textOf(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>; cause?: unknown};
-    if (e.messageKey != null) return tCore({key: e.messageKey as never, params: e.messageParams as never});
-    if (e.cause != null && typeof e.cause === "object") return textOf(e.cause);
-    return e.message;
-}

@@ -39,7 +39,7 @@ import {SessionPromptCaches} from "@/service/session-kkv/logic/clear-session-pro
 import {VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/domain/vfs/logic/vfs-import-chunk.js";
 import {ImportDirRules} from "@/service/vfs/logic/ensure-import-dir-rules.js";
 import {VfsImportMetrics} from "@/service/vfs/logic/vfs-import-metrics.js";
-import type {WorkplaceRepository} from "@/domain/workplace/repositories/workplace.port.js";
+import type {VfsIoTestHook} from "./vfs-io.service.js";
 import {SqliteWorkplaceRepository} from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
 import {ImportFailure} from "./import-failure.js";
 import {LogFactory} from "@/infra/log/logger.js";
@@ -47,23 +47,8 @@ import {LogFactory} from "@/infra/log/logger.js";
 const log = LogFactory.create("vfs.character-card-import");
 const WINDOWS_DRIVE_PATH = /^[a-zA-Z]:[\\/]/;
 
-/** @internal 导入事务回滚单测钩子 */
-export type CharacterCardImportTestHook = {
-    readonly throwOnInsertLogical?: string;
-    /** @internal 固定每片文件数：传了就每片恒为该值、不看实测耗时（需要确定片数的用例用） */
-    readonly fixedShardSize?: number;
-    /** @internal 在 Phase B deleteVfsPrefix 之前调用 */
-    readonly onBeforeDeletePrefix?: () => void;
-    /** @internal 快路径不可用注入：分片强制走逐条路径 */
-    readonly disableFastPath?: boolean;
-    /** @internal 快路径命中回调 */
-    readonly onFastPath?: () => void;
-    /**
-     * @internal 替换事务内 workplace repo（T-I5 故障注入：让补规则行语句真失败，
-     * 验证语句级失败不毒化导入事务）。缺省时用 SqliteWorkplaceRepository(tx)。
-     */
-    readonly createWorkplaceRepo?: (conn: TdbcConnection) => WorkplaceRepository;
-};
+/** @internal 导入事务回滚单测钩子；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
+export type CharacterCardImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath" | "createWorkplaceRepo">;
 
 type DefaultCharacterCardImportServiceOptions = {
     /** @internal import rollback tests only */
@@ -223,14 +208,14 @@ export class DefaultCharacterCardImportService {
         // 5 处删除链的既有约定：事务提交后调一次。
         await DeferredBlobGc.run(this.conn);
 
-        // 段 B1..Bk：每片 ≤200 个文件的独立短事务（预算只用于在 200 上限内提前切片）；
+        // 段 B1..Bk：每片 ≤200 个文件的独立短事务，片大小按上一片实测耗时自适应（预算 50ms）；
         // 补偿挂在**片失败的内层**（测试钩子直抛分支位于 IMPORT_FAILED 包装之前，
         // 只挂外层 catch 会被绕过）。
         let committedShards = 0;
-        let shardIndex = 0;
         const shards = VfsImportChunk.chunkAdaptive(fileEntries, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, this.testHook?.fixedShardSize);
         let shardStarted = Date.now();
-        for (let step = shards.next(); !step.done; step = shards.next(Date.now() - shardStarted)) {
+        let lastShardMs = 0;
+        for (let step = shards.next(); !step.done; step = shards.next(lastShardMs)) {
             const shard = step.value;
             shardStarted = Date.now();
             // 快路径：替换后片内路径恒为全新 entry；注入片与显式关闭时走逐条
@@ -272,9 +257,10 @@ export class DefaultCharacterCardImportService {
                         await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, scopeKey: sk, logicalPath: logical, content });
                     }
                 });
+                // 片耗时在事务提交后立刻取：打点与下一片的自适应都只看写库，不含之后的让步。
                 committedShards += 1;
-                shardIndex += 1;
-                VfsImportMetrics.shard({index: shardIndex, files: shard.length, ms: Date.now() - shardStarted, fastPath: shardViaFastPath});
+                lastShardMs = Date.now() - shardStarted;
+                VfsImportMetrics.shard({index: committedShards, files: shard.length, ms: lastShardMs, fastPath: shardViaFastPath});
             } catch (error) {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态。口径与 ZIP
                 // 侧统一用 `releaseAndDeleteVfsPrefix`（减 live ref + 删 entry + GC 无引用
@@ -292,7 +278,7 @@ export class DefaultCharacterCardImportService {
                     throw error;
                 }
                 if (AppErrorOps.is(error)) return Result.err(error);
-                return Result.err(ImportFailure.create(error, committedShards, shardIndex + 1));
+                return Result.err(ImportFailure.create(error, committedShards, committedShards + 1));
             }
             // 让步只落在片与片之间，绝不落在事务回调内部。
             await Concurrency.yieldToEventLoop();

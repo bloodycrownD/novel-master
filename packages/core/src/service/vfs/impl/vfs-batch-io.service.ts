@@ -19,6 +19,7 @@ import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.por
 import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
 import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/domain/vfs/logic/vfs-import-chunk.js";
+import type { VfsIoTestHook } from "./vfs-io.service.js";
 import type {
     BatchApplyOptions,
     BatchApplyReport,
@@ -32,12 +33,8 @@ import type {
     VfsIoService,
 } from "@/domain/vfs/ports/vfs-io.port.js";
 
-/** @internal 单测钩子：事务写入中途失败以验证整批回滚 */
-export type VfsBatchImportTestHook = {
-    readonly throwOnWriteLogical?: string;
-    /** @internal 固定每片文件数：传了就每片恒为该值、不看实测耗时（需要确定片数的用例用） */
-    readonly fixedShardSize?: number;
-};
+/** @internal 单测钩子：事务写入中途失败以验证整批回滚；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
+export type VfsBatchImportTestHook = Pick<VfsIoTestHook, "throwOnWriteLogical" | "fixedShardSize">;
 
 function emptyReport(skipped: string[] = [], failed: BatchApplyReport["failed"] = []): BatchApplyReport {
     return { written: [], skipped, failed: [...failed] };
@@ -223,13 +220,13 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
             }
         }
 
-        // 段 B1..Bk：逐片提交（预算只用于在 200 上限内提前切片）。`written` 只在
+        // 段 B1..Bk：逐片提交，片大小按上一片实测耗时自适应（预算 50ms）。`written` 只在
         // 片**提交后**并入——回调内 push 会把回滚片的内容也算进报告。
-        let shardIndex = 0;
         if (failedPath == null) {
             const shards = VfsImportChunk.chunkAdaptive(plan.writes, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, this.testHook?.fixedShardSize);
             let shardStarted = Date.now();
-            for (let step = shards.next(); !step.done; step = shards.next(Date.now() - shardStarted)) {
+            let lastShardMs = 0;
+            for (let step = shards.next(); !step.done; step = shards.next(lastShardMs)) {
                 const shard = step.value;
                 shardStarted = Date.now();
                 const shardWritten: string[] = [];
@@ -257,8 +254,9 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
                         }
                     });
                     writtenLogical.push(...shardWritten);
+                    // 片耗时在事务提交后立刻取：下一片的自适应只看写库，不含之后的让步。
                     committedShards += 1;
-                    shardIndex += 1;
+                    lastShardMs = Date.now() - shardStarted;
                 } catch (error) {
                     const failedPathResult = VfsBatchPath.joinTargetLogicalPath(target, shard[0]!.relativePath);
                     failedPath = failedPathResult.ok ? failedPathResult.value : failedPathResult.error.message;
@@ -285,7 +283,7 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
                     {
                         path: failedPath,
                         // 组合站点（spec G2）：失败原因与分片进度拆 batch_ingest_partial 单 key
-                        message: { key: "error.vfs.batch_ingest_partial", params: { reason: failureMessage ?? "batch ingest failed", committed: committedShards, failed_shard: shardIndex + 1 } },
+                        message: { key: "error.vfs.batch_ingest_partial", params: { reason: failureMessage ?? "batch ingest failed", committed: committedShards, failed_shard: committedShards + 1 } },
                     },
                 ],
             });

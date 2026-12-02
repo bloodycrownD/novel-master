@@ -31,29 +31,14 @@ import { SessionPromptCaches } from "@/service/session-kkv/logic/clear-session-p
 import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/domain/vfs/logic/vfs-import-chunk.js";
 import { ImportDirRules } from "@/service/vfs/logic/ensure-import-dir-rules.js";
 import { VfsImportMetrics } from "@/service/vfs/logic/vfs-import-metrics.js";
-import type { WorkplaceRepository } from "@/domain/workplace/repositories/workplace.port.js";
+import type { VfsIoTestHook } from "./vfs-io.service.js";
 import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
 import { ImportFailure } from "./import-failure.js";
 import { LogFactory } from "@/infra/log/logger.js";
 
 const log = LogFactory.create("vfs.zip-io");
-/** @internal test hook for import transaction rollback verification */
-export type VfsZipImportTestHook = {
-    readonly throwOnInsertLogical?: string;
-    /** @internal 固定每片文件数：传了就每片恒为该值、不看实测耗时（需要确定片数的用例用） */
-    readonly fixedShardSize?: number;
-    /** @internal called immediately before deleteVfsPrefix in phase B */
-    readonly onBeforeDeletePrefix?: () => void;
-    /** @internal 快路径不可用注入：分片强制走逐条路径 */
-    readonly disableFastPath?: boolean;
-    /** @internal 快路径命中回调 */
-    readonly onFastPath?: () => void;
-    /**
-   * @internal 替换事务内 workplace repo（故障注入：让补规则行语句真失败，
-   * 验证语句级失败不毒化导入事务）。缺省时用 SqliteWorkplaceRepository(tx)。
-   */
-    readonly createWorkplaceRepo?: (conn: TdbcConnection) => WorkplaceRepository;
-};
+/** @internal test hook for import transaction rollback verification；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
+export type VfsZipImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | "fixedShardSize" | "onBeforeDeletePrefix" | "disableFastPath" | "onFastPath" | "createWorkplaceRepo">;
 
 /**
  * 事务回调内解包走 unwrapOrRollback（总纲 §五例外 2）：本函数只在 `import` 段 B0 的
@@ -221,10 +206,10 @@ export class DefaultVfsZipIoService {
         // 补偿挂在**片失败的内层**——测试钩子直抛分支位于 IMPORT_FAILED 包装之前，
         // 只挂外层 catch 会被那条分支整个绕过，补偿永不执行。
         let committedShards = 0;
-        let shardIndex = 0;
         const shards = VfsImportChunk.chunkAdaptive(fileEntries, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK, this.testHook?.fixedShardSize);
         let shardStarted = Date.now();
-        for (let step = shards.next(); !step.done; step = shards.next(Date.now() - shardStarted)) {
+        let lastShardMs = 0;
+        for (let step = shards.next(); !step.done; step = shards.next(lastShardMs)) {
             const shard = step.value;
             shardStarted = Date.now();
             // 快路径：替换后片内路径恒为全新 entry；注入片与显式关闭时走逐条
@@ -266,9 +251,10 @@ export class DefaultVfsZipIoService {
                         await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, scopeKey: sk, logicalPath: logical, content });
                     }
                 });
+                // 片耗时在事务提交后立刻取：打点与下一片的自适应都只看写库，不含之后的让步。
                 committedShards += 1;
-                shardIndex += 1;
-                VfsImportMetrics.shard({index: shardIndex, files: shard.length, ms: Date.now() - shardStarted, fastPath: shardViaFastPath});
+                lastShardMs = Date.now() - shardStarted;
+                VfsImportMetrics.shard({index: committedShards, files: shard.length, ms: lastShardMs, fastPath: shardViaFastPath});
             } catch (error) {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态。跑在**独立事务**里，
                 // 整体吞错只记 warn——补偿失败不掩盖主错误。口径写死用 `releaseAndDeleteVfsPrefix`
@@ -285,7 +271,7 @@ export class DefaultVfsZipIoService {
                     // nm-throw: keep — 测试故障注入点：调用方按 "test import failure" 原文案直供抛回（用例断言该 message），非业务错误。
                     throw error;
                 }
-                return Result.err(ImportFailure.create(error, committedShards, shardIndex + 1));
+                return Result.err(ImportFailure.create(error, committedShards, committedShards + 1));
             }
             // 让步只落在片与片之间，绝不落在事务回调内部。
             await Concurrency.yieldToEventLoop();

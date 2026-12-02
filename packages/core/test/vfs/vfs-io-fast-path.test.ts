@@ -60,7 +60,7 @@ describe("VfsIoService 导入分片（时间预算切片 + 批量快路径）", 
         const project = unwrap(await ctx.projects.create(`P-tc11b-${testIsolationSuffix()}`));
         const vfs = ctx.projectVfs(project.id);
         const scope: VfsScope = {kind: "project", projectId: project.id};
-        // f00200.md 是第 201 个文件 = 第 2 片首个（前 200 个已随第 1 片提交）
+        // 注入路径不在首片（首片恒为前 8 个）即可，片序随实测耗时漂移
         const io = VfsServiceFactory.createIo(ctx.conn, {testHook: {throwOnInsertLogical: "/f00200.md"}});
 
         // 注入路径按测试钩子契约**直抛原始 Error**（tdbc 包装层保留 message），走 assert.rejects 而不是 rejectsErr。
