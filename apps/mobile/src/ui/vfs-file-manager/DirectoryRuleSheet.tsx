@@ -213,7 +213,9 @@ function RuleRow({label, first = false, tokens, children}: {label: string; first
         <View style={styles.row}>
             {first ? null : <View style={[styles.rowLine, {backgroundColor: tokens.border}]} />}
             <Text style={[styles.rowLabel, {color: tokens.text}]}>{label}</Text>
-            {children}
+            {/* 控件包一层横向容器：Tabs 根节点 alignSelf flex-start，直接放进行里会按「交叉轴起点」钉到行顶，
+                与垂直居中的标签错位；包一层后它只在容器里横向靠起始边，容器自己随行居中。 */}
+            <View style={styles.rowControl}>{children}</View>
         </View>
     );
 }
@@ -249,6 +251,7 @@ const styles = StyleSheet.create({
     },
     rowLine: {position: 'absolute', top: 0, left: 18, right: 0, height: StyleSheet.hairlineWidth},
     rowLabel: {flex: 1, fontSize: 15, fontWeight: '500'},
+    rowControl: {flexDirection: 'row', alignItems: 'center'},
     helpCard: {padding: 14},
     helpTitle: {fontSize: 18, fontWeight: '600', paddingHorizontal: 16, marginTop: 8, marginBottom: 8},
     helpCardTop: {flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6},
