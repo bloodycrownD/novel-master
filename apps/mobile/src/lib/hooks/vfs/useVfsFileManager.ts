@@ -60,6 +60,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         rows: nav.rows,
         setRows: nav.setRows,
         reload: nav.reload,
+        reloadQuiet: nav.reloadQuiet,
         reloadVfsListOnly: nav.reloadVfsListOnly,
         reloadAfterRuleChange: nav.reloadAfterRuleChange,
         refreshSnapshotQuiet: nav.refreshSnapshotQuiet,

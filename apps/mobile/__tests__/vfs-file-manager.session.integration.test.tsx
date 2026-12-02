@@ -375,7 +375,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         await openRowMenu(tree!.root, 'note.md');
 
         await act(async () => {
-            rowMenuItem(tree!.root, 'note.md', coreT({key: 'ui.vfs.menu_status_change'})).props.onPress();
+            rowMenuItem(tree!.root, 'note.md', coreT({key: 'label.workplace.inclusion.show'})).props.onPress();
             await flushPromises();
         });
 
@@ -447,7 +447,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         await openRowMenu(tree!.root, 'note.md');
 
         await act(async () => {
-            rowMenuItem(tree!.root, 'note.md', coreT({key: 'ui.vfs.menu_status_change'})).props.onPress();
+            rowMenuItem(tree!.root, 'note.md', coreT({key: 'label.workplace.inclusion.show'})).props.onPress();
             await flushPromises();
         });
 
@@ -528,7 +528,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         expect(dirTitles).toEqual([
             coreT({key: 'ui.common.export'}),
             coreT({key: 'ui.common.import'}),
-            coreT({key: 'ui.vfs.menu_status_change'}),
+            coreT({key: 'ui.common.on'}),
             coreT({key: 'ui.common.rename'}),
             coreT({key: 'ui.common.delete'}),
         ]);
@@ -554,7 +554,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         await openRowMenu(tree!.root, 'note.md');
         expect(rowMenuTitles(tree!.root, 'note.md')).toEqual([
             coreT({key: 'ui.common.export'}),
-            coreT({key: 'ui.vfs.menu_status_change'}),
+            coreT({key: 'label.workplace.inclusion.show'}),
             coreT({key: 'ui.common.rename'}),
             coreT({key: 'ui.common.delete'}),
         ]);

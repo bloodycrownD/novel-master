@@ -11,6 +11,7 @@ import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {VfsMovePath} from '@/lib/vfs/vfs-move-path';
+import {VfsInclusionCycle} from '@/lib/vfs/vfs-inclusion-cycle';
 import {Repositories} from '@/lib/repository/repositories';
 import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vfs-turn.manager';
 
@@ -147,8 +148,7 @@ export namespace VfsEntryManager {
     /** Cycle file inclusion auto → show → hide；规则写失败沿 Result 上行，由调用方提示。 */
     // nm-style: keep-public — vfs-file.manager 集成测试以行为断言（fake workplace），锁名
     export async function cycleFileInclusion(workplace: WorkplaceService, logicalPath: string, currentMode: InclusionMode): Promise<Result<InclusionMode, AppError>> {
-        const INCLUSION_CYCLE: InclusionMode[] = ['auto', 'show', 'hide'];
-        const next = INCLUSION_CYCLE[(INCLUSION_CYCLE.indexOf(currentMode) + 1) % INCLUSION_CYCLE.length];
+        const next = VfsInclusionCycle.next(currentMode);
         const saved = await workplace.setFileRule({logicalPath, inclusionMode: next});
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(next);

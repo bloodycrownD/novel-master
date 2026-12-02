@@ -1,9 +1,9 @@
 {
   "note": "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-02T15:41:32.680Z",
+  "generatedAt": "2026-12-02T15:54:18.415Z",
   "namedGroups": 97,
-  "shapedGroups": 148,
+  "shapedGroups": 149,
   "named": {
     "list": [
       "apps/desktop/src/main/ipc/handlers/agent-registry.ts:55",
@@ -16,6 +16,7 @@
       "apps/desktop/src/main/runtime/connection.ts:39",
       "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts:26",
       "apps/desktop/src/main/services/cloud-sync.service.ts:501",
+      "apps/mobile/src/lib/repository/repositories.ts:34",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:34",
       "apps/mobile/src/services/cloud-sync-config.store.ts:99",
       "apps/mobile/src/services/search-config.store.ts:25",
@@ -133,6 +134,7 @@
       "apps/desktop/src/main/runtime/create-desktop-runtime.ts:41",
       "apps/desktop/src/main/services/cloud-sync-config.store.ts:147",
       "apps/desktop/src/main/storage/app-ui-prefs.ts:33",
+      "apps/mobile/src/lib/repository/repository-factory.ts:30",
       "apps/mobile/src/services/cloud-sync-progress-log.ts:80",
       "apps/mobile/src/services/run-finish-calibration-probe.ts:97",
       "apps/mobile/src/services/run-state-writethrough.ts:93",
@@ -618,6 +620,8 @@
       "apps/mobile/src/lib/hooks/vfs/use-batch-selection.ts:6",
       "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:57",
       "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:79",
+      "apps/mobile/src/lib/repository/repositories.ts:34",
+      "apps/mobile/src/lib/repository/repository-factory.ts:17",
       "apps/mobile/src/lib/screens/appearance/ThemePickerScreen.tsx:14",
       "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:371",
       "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:38",
@@ -1627,8 +1631,12 @@
       "apps/mobile/src/services/chat-agent-meta.ts:69"
     ],
     "(: CreateEntryParams)": [
-      "apps/mobile/src/lib/manager/vfs-entry.manager.ts:122",
-      "apps/mobile/src/lib/manager/vfs-entry.manager.ts:131"
+      "apps/mobile/src/lib/manager/vfs-entry.manager.ts:123",
+      "apps/mobile/src/lib/manager/vfs-entry.manager.ts:132"
+    ],
+    "(: SessionService)": [
+      "apps/mobile/src/lib/repository/impl/session.repository.ts:7",
+      "apps/mobile/src/lib/repository/repository-factory.ts:45"
     ],
     "(: string, : readonly string[])": [
       "apps/mobile/src/lib/vfs/vfs-move-path.ts:33",

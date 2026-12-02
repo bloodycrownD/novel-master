@@ -41,6 +41,7 @@ export namespace RepositoryFactory {
     }
 
     /** 只要会话仓储（service 工厂按需构造）。 */
+    // nm-style: keep-public — 工厂转手是有意为之：与 createSessionRepository 同形态是为了让调用方不 import impl，这是仓储工厂存在的目的
     export function session(sessions: SessionService): RepositorySet['session'] {
         return createSessionRepository(sessions);
     }

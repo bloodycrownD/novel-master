@@ -10,6 +10,8 @@ import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {coreT} from '@/i18n/core';
+import {WorkplaceLabels} from '@novel-master/core/workplace';
+import {VfsInclusionCycle} from '@/lib/vfs/vfs-inclusion-cycle';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type MenuItem} from '@/lib/hooks/vfs/types';
@@ -83,18 +85,20 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
             onClose: fm.actions.onImportSheetClose,
         },
     };
+    // 状态切换项的文案写「点下去会变成什么」：目录 开启 ⇄ 关闭；文件 跟随 → 展示 → 隐藏 → 跟随。
+    const toggleInclusionLabel = fm.menuRow?.kind === 'dir' ? coreT({key: fm.menuRow.ruleEnabled ? 'ui.common.off' : 'ui.common.on'}) : coreT(WorkplaceLabels.inclusionModeLabel(VfsInclusionCycle.next(fm.menuRow?.inclusionMode ?? 'auto')));
     let entityMenuItems: SheetMenuItem[];
     if (fm.readOnly || !fm.menuRow) {
         entityMenuItems = [];
     } else if (fm.menuRow.kind === 'dir') {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, rowImportItem, {label: coreT({key: "ui.vfs.menu_status_change"}), action: 'toggle-include', disabled: transferBusy}] : []),
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, rowImportItem, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy}] : []),
             {label: coreT({key: "ui.common.rename"}), action: 'rename'},
             {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
         ];
     } else {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: coreT({key: "ui.vfs.menu_status_change"}), action: 'toggle-include', disabled: transferBusy}] : []),
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy}] : []),
             {label: coreT({key: "ui.common.rename"}), action: 'rename'},
             {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
         ];

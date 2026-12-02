@@ -36,6 +36,8 @@ export type VfsDirNavigation = {
     readonly canGoUp: boolean;
     readonly goUp: () => void;
     readonly reload: () => Promise<void>;
+    /** 静默刷新：不置 loading，逐行对比只替换有变化的行（纳入切换后刷徽标用）。 */
+    readonly reloadQuiet: () => Promise<void>;
     readonly reloadVfsListOnly: () => Promise<void>;
     readonly reloadAfterRuleChange: () => Promise<void>;
     readonly refreshSnapshotQuiet: () => Promise<void>;
@@ -98,6 +100,33 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
         }
     }, [currentPath, showToast, workplace]);
 
+    /**
+     * 静默刷新：不置 loading、不整表替换——重新取一次列表后逐行对比，内容没变的行保留原对象，
+     * 只有真变了的行（例如纳入切换后的徽标 / 副标题）会触发重渲染，列表不闪、不跳。
+     */
+    const reloadQuiet = useCallback(async () => {
+        const seq = ++reloadSeqRef.current;
+        const loaded = await VfsListManager.reloadRows({vfs: vfsRef.current, workplace: workplaceRef.current, path: currentPath, labelByPath: labelByPathRef.current});
+        if (seq !== reloadSeqRef.current) {
+            return;
+        }
+        if (!loaded.ok) {
+            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), loaded.error));
+            return;
+        }
+        const nextByPath = new Map(loaded.value.map(row => [row.path, row]));
+        setRows(prev =>
+            prev.map(row => {
+                const next = nextByPath.get(row.path);
+                if (next == null) {
+                    return row;
+                }
+                const unchanged = row.subtitle === next.subtitle && row.ruleEnabled === next.ruleEnabled && row.inclusionMode === next.inclusionMode && row.badge?.label === next.badge?.label && row.badge?.tone === next.badge?.tone;
+                return unchanged ? row : next;
+            }),
+        );
+    }, [currentPath, showToast, workplace]);
+
     /** 刷新会话规则快照（session 域才有；失败静默，不阻断列表刷新）。 */
     const refreshSnapshotQuiet = useCallback(async () => {
         if (sessionId == null || workplace == null) {
@@ -132,6 +161,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
         canGoUp: currentPath !== root,
         goUp,
         reload,
+        reloadQuiet,
         reloadVfsListOnly,
         reloadAfterRuleChange,
         refreshSnapshotQuiet,

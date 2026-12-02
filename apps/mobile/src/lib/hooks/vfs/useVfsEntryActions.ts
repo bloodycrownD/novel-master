@@ -35,6 +35,7 @@ export type UseVfsEntryActionsParams = {
     readonly rows: readonly MappedVfsRow[];
     readonly setRows: (updater: (prev: MappedVfsRow[]) => MappedVfsRow[]) => void;
     readonly reload: () => Promise<void>;
+    readonly reloadQuiet: () => Promise<void>;
     readonly reloadVfsListOnly: () => Promise<void>;
     readonly reloadAfterRuleChange: () => Promise<void>;
     readonly refreshSnapshotQuiet: () => Promise<void>;
@@ -67,7 +68,7 @@ export type VfsEntryActions = {
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：菜单/弹窗/prompt 五个 useState 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions {
-    const {runtime, scope, vfs, workplace, sessionId, useUserVfsTurn, root, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadVfsListOnly, reloadAfterRuleChange, refreshSnapshotQuiet, batch, openImportSheet, runExport} = p;
+    const {runtime, scope, vfs, workplace, sessionId, useUserVfsTurn, root, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadQuiet, reloadVfsListOnly, reloadAfterRuleChange, refreshSnapshotQuiet, batch, openImportSheet, runExport} = p;
     const [menuPath, setMenuPath] = useState<string | null>(null);
     const [moreOpen, setMoreOpen] = useState(false);
     const [dirRuleOpen, setDirRuleOpen] = useState(false);
@@ -190,13 +191,13 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                     return;
                 }
                 if (menuRow.kind === 'file' && menuRow.inclusionMode != null) {
-                    // 纳入状态切换：规则写失败先提示，成功后直接重调一次 listDir 刷新。
+                    // 纳入状态切换：规则写失败先提示，成功后静默重取一次列表——只替换本行（徽标 / 副标题），不闪整表。
                     const cycled = await VfsEntryManager.cycleFileInclusion(workplace, menuPath, menuRow.inclusionMode);
                     if (!cycled.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), cycled.error));
                         return;
                     }
-                    await reload();
+                    await reloadQuiet();
                     await refreshSnapshotQuiet();
                     return;
                 }
@@ -279,7 +280,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
         }
-    }, [menuPath, menuRow, isProtectedPath, showToast, workplace, refreshSnapshotQuiet, currentPath, openPrompt, runtime, vfs, sessionId, useUserVfsTurn, root, reload, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows]);
+    }, [menuPath, menuRow, isProtectedPath, showToast, workplace, refreshSnapshotQuiet, currentPath, openPrompt, runtime, vfs, sessionId, useUserVfsTurn, root, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows]);
 
     const handleMoreAction = useCallback((action: string) => {
         if (action === 'create-file') {
