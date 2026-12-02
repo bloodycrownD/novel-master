@@ -1,5 +1,5 @@
 /**
- * 列表卡片基座：会话行与文件行共用——白底圆角卡片、左侧 40×40 accent-soft
+ * 列表卡片基座（会话行与文件行共用）——白底 + 1 浅描边的圆角卡片（不投影），左侧 40×40 accent-soft
  * 图标块、标题 + 副标题、徽标组、行尾槽（勾选框 / 行菜单）；选中态只换描边色。
  */
 import React from 'react';
@@ -38,7 +38,7 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, sele
             accessibilityLabel={accessibilityLabel}
             onPress={onPress}
             onLongPress={onLongPress}
-            style={[styles.card, selected ? styles.cardSelected : null, {borderColor: selected ? tokens.primary : tokens.border, backgroundColor: tokens.surface}]}
+            style={[styles.card, selected ? styles.cardSelected : null, {borderColor: selected ? tokens.primary : tokens.borderLight, backgroundColor: tokens.surface}]}
         >
             <View style={[styles.tile, {backgroundColor: accentSoft}]}>
                 <IconButton icon={icon} iconColor={tokens.primary} size={20} style={styles.tileIcon} />
@@ -66,12 +66,13 @@ const styles = StyleSheet.create({
         gap: 12,
         borderRadius: 16,
         borderWidth: 1,
-        paddingHorizontal: 15,
-        paddingVertical: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        minHeight: 70,
         marginBottom: 8,
     },
     // 选中态描边加粗到 2：内边距各减 1，行高不变。
-    cardSelected: {borderWidth: 2, paddingHorizontal: 14, paddingVertical: 13},
+    cardSelected: {borderWidth: 2, paddingHorizontal: 13, paddingVertical: 9},
     tile: {
         width: 40,
         height: 40,
@@ -83,6 +84,6 @@ const styles = StyleSheet.create({
     // paper 的 Menu 会给锚点按钮上下各垫 6；限高 40，行高才和多选态的勾选框一致。
     slot: {height: 40, justifyContent: 'center', gap: 12},
     main: {flex: 1, minWidth: 0, gap: 2},
-    title: {fontSize: 15, fontWeight: '500'},
+    title: {fontSize: 15, fontWeight: '400'},
     sub: {fontSize: 13},
 });
