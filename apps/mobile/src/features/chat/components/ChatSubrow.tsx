@@ -203,7 +203,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
                 <Text key={`sep-${crumb.path}`} style={{color: tokens.textTertiary}}>
                     {' / '}
                 </Text>,
-                <Text key={crumb.path} onPress={last ? undefined : () => onGoTo?.(crumb.path)} style={{color: tokens.text}} testID={`chat-crumb-${crumb.label}`}>
+                <Text key={crumb.path} onPress={last ? undefined : () => onGoTo?.(crumb.path)} style={{color: tokens.textSecondary}} testID={`chat-crumb-${crumb.label}`}>
                     {crumb.label}
                 </Text>,
             );
