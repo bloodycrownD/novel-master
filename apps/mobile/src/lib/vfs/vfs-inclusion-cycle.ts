@@ -7,7 +7,7 @@ import type {InclusionMode} from '@novel-master/core/workplace';
 const ORDER: readonly InclusionMode[] = ['auto', 'show', 'hide'];
 
 export namespace VfsInclusionCycle {
-    export function next(current: InclusionMode): InclusionMode {
+    export function cycledFrom(current: InclusionMode): InclusionMode {
         return ORDER[(ORDER.indexOf(current) + 1) % ORDER.length];
     }
 }

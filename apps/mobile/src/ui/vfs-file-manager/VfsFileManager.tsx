@@ -86,7 +86,7 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
         },
     };
     // 状态切换项的文案写「点下去会变成什么」：目录 开启 ⇄ 关闭；文件 跟随 → 展示 → 隐藏 → 跟随。
-    const toggleInclusionLabel = fm.menuRow?.kind === 'dir' ? coreT({key: fm.menuRow.ruleEnabled ? 'ui.common.off' : 'ui.common.on'}) : coreT(WorkplaceLabels.inclusionModeLabel(VfsInclusionCycle.next(fm.menuRow?.inclusionMode ?? 'auto')));
+    const toggleInclusionLabel = fm.menuRow?.kind === 'dir' ? coreT({key: fm.menuRow.ruleEnabled ? 'ui.common.off' : 'ui.common.on'}) : coreT(WorkplaceLabels.inclusionModeLabel(VfsInclusionCycle.cycledFrom(fm.menuRow?.inclusionMode ?? 'auto')));
     let entityMenuItems: SheetMenuItem[];
     if (fm.readOnly || !fm.menuRow) {
         entityMenuItems = [];

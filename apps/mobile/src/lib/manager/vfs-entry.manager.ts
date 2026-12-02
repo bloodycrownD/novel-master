@@ -148,7 +148,7 @@ export namespace VfsEntryManager {
     /** Cycle file inclusion auto → show → hide；规则写失败沿 Result 上行，由调用方提示。 */
     // nm-style: keep-public — vfs-file.manager 集成测试以行为断言（fake workplace），锁名
     export async function cycleFileInclusion(workplace: WorkplaceService, logicalPath: string, currentMode: InclusionMode): Promise<Result<InclusionMode, AppError>> {
-        const next = VfsInclusionCycle.next(currentMode);
+        const next = VfsInclusionCycle.cycledFrom(currentMode);
         const saved = await workplace.setFileRule({logicalPath, inclusionMode: next});
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(next);
