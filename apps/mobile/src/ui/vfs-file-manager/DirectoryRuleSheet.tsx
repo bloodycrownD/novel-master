@@ -178,18 +178,18 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
             >
                 <View style={[styles.grab, {backgroundColor: tokens.border}]} />
                 <Text style={[styles.helpTitle, {color: tokens.text}]}>{coreT({key: "ui.vfs.rule_help_title"})}</Text>
-                <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
-                    <View style={styles.cards}>
-                        {HELP_CARDS.map(card => (
-                            <View key={card.title} style={[styles.card, styles.helpCard, {backgroundColor: tokens.surface, borderColor: tokens.border}]}>
-                                <View style={styles.helpCardTop}>
-                                    <Icon source={card.icon} size={22} color={tokens.primary} />
-                                    <Text style={[styles.helpCardTitle, {color: tokens.text}]}>{card.title}</Text>
+                {/* 解释页不吃 360 的表单高度上限：面板整体最多占屏 92%，滚动区随内容撑开、超出才收，
+                    并保留滚动条提示下面还有内容。 */}
+                <ScrollView style={styles.helpScroll} contentContainerStyle={styles.cards}>
+                    {HELP_CARDS.map(card => (
+                                <View key={card.title} style={[styles.card, styles.helpCard, {backgroundColor: tokens.surface, borderColor: tokens.border}]}>
+                                    <View style={styles.helpCardTop}>
+                                        <Icon source={card.icon} size={22} color={tokens.primary} />
+                                        <Text style={[styles.helpCardTitle, {color: tokens.text}]}>{card.title}</Text>
+                                    </View>
+                                    <Text style={[styles.helpCardBody, {color: tokens.textSecondary}]}>{card.body}</Text>
                                 </View>
-                                <Text style={[styles.helpCardBody, {color: tokens.textSecondary}]}>{card.body}</Text>
-                            </View>
-                        ))}
-                    </View>
+                    ))}
                 </ScrollView>
                 <View style={styles.actions}>
                     <Pressable testID="dir-rule-help-ok" onPress={() => setHelpVisible(false)} style={[styles.saveBtn, {backgroundColor: tokens.primary}]}>
@@ -253,6 +253,7 @@ const styles = StyleSheet.create({
     rowLabel: {flex: 1, fontSize: 15, fontWeight: '500'},
     rowControl: {flexDirection: 'row', alignItems: 'center'},
     helpCard: {padding: 14},
+    helpScroll: {flexShrink: 1, paddingBottom: 4},
     helpTitle: {fontSize: 18, fontWeight: '600', paddingHorizontal: 16, marginTop: 8, marginBottom: 8},
     helpCardTop: {flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6},
     helpCardTitle: {fontSize: 15, fontWeight: '600', flex: 1},
