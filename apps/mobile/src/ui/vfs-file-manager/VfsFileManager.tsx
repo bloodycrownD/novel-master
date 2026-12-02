@@ -4,7 +4,7 @@
  * service / runtime。actionsInHost 为 true 时（项目工作区标签）新建 / 更多按钮与
  * 批量条由宿主标签行承接，导航条只剩返回与路径。
  */
-import React from 'react';
+import React, {useEffect, useRef} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
@@ -15,6 +15,7 @@ import {VfsInclusionCycle} from '@/lib/vfs/vfs-inclusion-cycle';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type MenuItem} from '@/lib/hooks/vfs/types';
+import {type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
 import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from './VfsIcons';
 import {VfsRow} from './VfsRow';
 import {VfsTransferBanner} from './VfsTransferBanner';
@@ -63,6 +64,11 @@ type Props = {
 };
 
 export function VfsFileManager({fm, actionsInHost = false}: Props) {
+    const listRef = useRef<FlatList<MappedVfsRow>>(null);
+    // 换目录后回到顶部：列表不再重挂，滚动位置不会自己归零。
+    useEffect(() => {
+        listRef.current?.scrollToOffset({offset: 0, animated: false});
+    }, [fm.currentPath]);
     const {tokens} = useTheme();
 
     // 无 workplace（非工作区域，如技能目录）时隐藏纳入/目录规则/角色卡/ZIP 导入导出菜单
@@ -169,17 +175,18 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
 
             {fm.transfer != null ? <VfsTransferBanner task={fm.transfer} /> : null}
 
-            {fm.loading ? (
-                <Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.loading"})}</Text>
-            ) : (
-                <FlatList
-                    data={fm.rows}
-                    keyExtractor={item => item.path}
-                    contentContainerStyle={styles.listContent}
-                    ListEmptyComponent={<Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.vfs.empty_dir"})}</Text>}
-                    renderItem={renderItem}
-                />
-            )}
+            {/* 进 / 退目录与刷新时列表不卸载：有内容就一直渲染，等新数据到了整表替换；
+                只有首次加载（还没有任何行可显示）才出「加载中」。按 loading 卸载重挂会整屏闪一下。 */}
+            <FlatList
+                ref={listRef}
+                data={fm.rows}
+                keyExtractor={item => item.path}
+                contentContainerStyle={styles.listContent}
+                ListEmptyComponent={
+                    <Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: fm.loading ? "ui.common.loading" : "ui.vfs.empty_dir"})}</Text>
+                }
+                renderItem={renderItem}
+            />
 
             {/* 行菜单本身是锚定在行尾 ⋯ 上的浮层菜单（VfsRow 渲染）；这张 sheet 只承接它的「导入形式」子列表。 */}
             <BottomSheetMenu visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
