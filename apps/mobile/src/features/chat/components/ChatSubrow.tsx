@@ -192,7 +192,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     } else {
         const folderIcon = <PaperIconButton icon="folder-open-outline" size={18} iconColor={tokens.primary} onPress={() => onGoTo?.('/')} accessibilityLabel={coreT({key: 'ui.vfs.parent_dir_aria'})} style={styles.folderIcon} />;
         const parts: ReactNode[] = [
-            <Text key="root" onPress={() => onGoTo?.('/')} style={{color: tokens.primary}} testID="chat-crumb-root">
+            <Text key="root" onPress={() => onGoTo?.('/')} style={{color: tokens.text}} testID="chat-crumb-root">
                 {title}
             </Text>,
         ];
@@ -232,7 +232,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     return (
         <View style={slot === 'actions' ? styles.titleRow : styles.row}>
             {slot === 'whole' && !(fileBatchShown || sessionBatchShown) ? left : null}
-            {heading}
+            <View style={styles.heading}>{heading}</View>
             {right}
         </View>
     );
@@ -254,12 +254,15 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 4,
         paddingHorizontal: 8,
-        minHeight: 58,
+        // 顶部补 14：文字在行框里天然偏上，补完才落在「标签行底 → 首张卡片顶」这段的正中。
+        paddingTop: 14,
+        minHeight: 64,
     },
     title: {flex: 1, fontSize: 15, fontWeight: '600'},
-    // 面包屑最多占屏宽的 55%：再长在中间省略，右侧按钮组不被挤。
-    crumbs: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8, maxWidth: '55%'},
-    crumb: {fontSize: 15, fontWeight: '600'},
+    // 标题位吃掉按钮组以外的全部宽度：按钮组才贴右；路径在位内超长时中间省略。
+    heading: {flex: 1, minWidth: 0},
+    crumbs: {flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8},
+    crumb: {fontSize: 15, fontWeight: '600', includeFontPadding: false},
     folderIcon: {margin: 0, width: 24},
     tabs: {flex: 1},
     count: {flex: 1, marginLeft: 12, fontSize: 15, fontWeight: '600'},

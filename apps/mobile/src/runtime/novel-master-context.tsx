@@ -287,7 +287,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             setAppUi(ui);
             setRichRenderEpoch(epoch.value);
             setScope(loaded.value);
-            StartupCleanupManager.run(createProjectRepository(runtime.projects, runtime.sessions), createSessionRepository(runtime.sessions), ui).catch(() => undefined);
+            StartupCleanupManager.run(createProjectRepository(runtime.projects, runtime.sessions), createSessionRepository(runtime.sessions)).catch(() => undefined);
             setStatus('ready');
             RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime});
         })();

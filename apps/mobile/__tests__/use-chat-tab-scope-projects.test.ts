@@ -43,13 +43,6 @@ jest.mock('../src/services/chat-prompt-tokens.service', () => ({
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
 }));
 
-jest.mock('@/lib/repository/project-icon.repository', () => ({
-    ProjectIconRepository: {
-        remove: jest.fn(async () => ({ok: true, value: undefined})),
-        choiceOf: jest.fn(async () => ({ok: true, value: null})),
-    },
-}));
-
 let projectRows: {
     id: string;
     name: string;

@@ -529,8 +529,8 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
     const backFromConversation = useCallback(() => setSubview('sessions'), []);
 
     const projectsService = useMemo(
-        () => createProjectsService({projects: runtime.projects, sessions: coreSessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id), appUi}),
-        [runtime, coreSessions, appUi],
+        () => createProjectsService({projects: runtime.projects, sessions: coreSessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id)}),
+        [runtime, coreSessions],
     );
 
     const handleCreateProject = useCallback(

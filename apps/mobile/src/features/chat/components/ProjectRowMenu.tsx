@@ -60,13 +60,6 @@ export function ProjectRowMenu({
             />
             <Menu.Item
                 dense
-                leadingIcon="image-outline"
-                onPress={() => onSelect('set-icon')}
-                title={coreT({key: 'ui.project.icon_set'})}
-                titleStyle={itemStyle}
-            />
-            <Menu.Item
-                dense
                 leadingIcon="delete-outline"
                 onPress={() => onSelect('delete')}
                 title={coreT({key: 'ui.common.delete'})}

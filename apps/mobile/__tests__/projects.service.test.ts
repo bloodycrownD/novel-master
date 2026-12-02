@@ -1,5 +1,5 @@
 /**
- * T-S2 复制防重入（service 层）；T-D1 删除流程：标记 → 清内存（含子会话）→ 删图标 → 后台清理。
+ * T-S2 复制防重入（service 层）；T-D1 删除流程：标记 → 清内存（含子会话）→ 后台清理。
  * core 服务用 mock；会话级缓存（SessionViewCache / ChatTranscriptScrollCache）用真实实现。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
@@ -7,21 +7,6 @@ import {AppError} from '@novel-master/core/errors';
 import {SessionViewCache} from '@/services/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '@/services/chat-transcript-scroll-cache';
 import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/components/chat/ChatTranscriptBridge';
-
-jest.mock('@/lib/manager/project-icon.manager', () => ({
-    ProjectIconManager: {
-        setEmoji: jest.fn(async () => ({ok: true, value: undefined})),
-        setImage: jest.fn(async () => ({ok: true, value: {status: 'saved', path: '/icons/p1.jpg'}})),
-        remove: jest.fn(async () => ({ok: true, value: undefined})),
-    },
-}));
-
-jest.mock('@/lib/repository/project-icon.repository', () => ({
-    ProjectIconRepository: {
-        remove: jest.fn(async () => ({ok: true, value: undefined})),
-        choiceOf: jest.fn(async () => ({ok: true, value: null})),
-    },
-}));
 
 const busyError = new AppError('PROJECT_BUSY');
 
@@ -36,9 +21,6 @@ function deferred<T>() {
 const {
     createProjectsService,
 } = require('@/features/projects/service/projects.service');
-const {
-    ProjectIconRepository,
-} = require('@/lib/repository/project-icon.repository');
 
 function makeDeps(): Deps {
     return {
@@ -69,7 +51,6 @@ function makeDeps(): Deps {
             })),
         },
         forgetSession: jest.fn(),
-        appUi: {get: jest.fn(), set: jest.fn(), listKeys: jest.fn(async () => [])},
     } as Deps;
 }
 
@@ -86,7 +67,6 @@ type Deps = {
     >;
     sessions: Record<'listByProject' | 'listByParentSession', jest.Mock>;
     forgetSession: jest.Mock;
-    appUi: {get: jest.Mock; set: jest.Mock; listKeys: jest.Mock};
 };
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -149,7 +129,7 @@ describe('ProjectsService copy（T-S2）', () => {
 });
 
 describe('ProjectsService deleteMany（T-D1）', () => {
-    it('成功：一次标记整批 → 遗忘全部会话（含子会话）→ 清缓存 → 删图标 → 触发一次后台清理', async () => {
+    it('成功：一次标记整批 → 遗忘全部会话（含子会话）→ 清缓存 → 触发一次后台清理', async () => {
         const deps = makeDeps();
         const pending = deferred<{ok: boolean; value: undefined}>();
         deps.projects.delete.mockImplementation(() => pending.promise);
@@ -192,13 +172,11 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         expect(deps.projects.delete).toHaveBeenCalledTimes(1);
         expect(deps.projects.delete.mock.calls[0][0]).toEqual(['p1', 'p2']);
         expect(deps.forgetSession).not.toHaveBeenCalled();
-        expect(ProjectIconRepository.remove).not.toHaveBeenCalled();
 
         pending.resolve({ok: true, value: undefined});
         expect(await flow).toEqual({kind: 'deleted'});
-        // 标记一完成 deleteMany 就返回：清内存还没跑完（一个会话都没遗忘、图标没删、purge 没触发）。
+        // 标记一完成 deleteMany 就返回：清内存还没跑完（一个会话都没遗忘、purge 没触发）。
         expect(deps.forgetSession).not.toHaveBeenCalled();
-        expect(ProjectIconRepository.remove).not.toHaveBeenCalled();
         expect(deps.projects.purgeDeleted).not.toHaveBeenCalled();
 
         gate.resolve();
@@ -220,15 +198,10 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         expect(
             SessionViewCache.get(SessionViewCache.key('p2', 'p2s1')),
         ).toBeUndefined();
-        expect(
-            ProjectIconRepository.remove.mock.calls
-                .map((call: unknown[]) => call[1])
-                .sort(),
-        ).toEqual(['p1', 'p2']);
         expect(deps.projects.purgeDeleted).toHaveBeenCalledTimes(1);
     });
 
-    it('忙碌：返回 busy，界面状态一个都不动（不遗忘、不清缓存、不删图标、不触发清理）', async () => {
+    it('忙碌：返回 busy，界面状态一个都不动（不遗忘、不清缓存、不触发清理）', async () => {
         const deps = makeDeps();
         deps.projects.delete.mockImplementation(async () => ({
             ok: false as const,
@@ -259,7 +232,6 @@ describe('ProjectsService deleteMany（T-D1）', () => {
                 ChatTranscriptScrollCache.key('p1', 'p1s1'),
             ),
         ).toBeDefined();
-        expect(ProjectIconRepository.remove).not.toHaveBeenCalled();
         expect(deps.projects.purgeDeleted).not.toHaveBeenCalled();
     });
 
@@ -296,50 +268,5 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         });
         expect(await service.deleteMany(['p1'])).toEqual({kind: 'deleted'});
         await flush();
-    });
-});
-
-describe('ProjectsService 图标（T-I1）', () => {
-    it('iconChoices 一次返回全部项目的描述：读取失败与没有图标的项目不出现', async () => {
-        // 复刻本文件 listChildren 的口径：显式重述 mockImplementation 的签名，绕开 jest.Mock 的 UnknownFunction 摩擦。
-        const choiceOf = ProjectIconRepository.choiceOf as unknown as {
-            mockImplementation: (fn: (appUi: unknown, projectId: string) => Promise<unknown>) => void;
-        };
-        choiceOf.mockImplementation(async (_appUi, projectId) => {
-            if (projectId === 'p1') {
-                return {ok: true, value: {kind: 'emoji', char: '🚀'}};
-            }
-            if (projectId === 'p2') {
-                return {ok: true, value: {kind: 'image', uri: 'file:///icons/p2.jpg?v=1'}};
-            }
-            return {ok: false, error: new Error('enoent')};
-        });
-        const service = createProjectsService(makeDeps());
-        expect(await service.iconChoices(['p1', 'p2', 'p3'])).toEqual({
-            p1: {kind: 'emoji', char: '🚀'},
-            p2: {kind: 'image', uri: 'file:///icons/p2.jpg?v=1'},
-        });
-    });
-
-    it('选 emoji / 选图片 / 移除各走各的 manager，且都带上 appUi', async () => {
-        const service = createProjectsService(makeDeps());
-        const {ProjectIconManager} = require('@/lib/manager/project-icon.manager');
-
-        await service.setIconEmoji('p1', '🚀');
-        expect(ProjectIconManager.setEmoji).toHaveBeenCalledWith(
-            expect.anything(),
-            'p1',
-            '🚀',
-        );
-        await service.setIconImage('p1');
-        expect(ProjectIconManager.setImage).toHaveBeenCalledWith(
-            expect.anything(),
-            'p1',
-        );
-        await service.removeIcon('p1');
-        expect(ProjectIconManager.remove).toHaveBeenCalledWith(
-            expect.anything(),
-            'p1',
-        );
     });
 });

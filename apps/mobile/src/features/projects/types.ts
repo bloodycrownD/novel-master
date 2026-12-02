@@ -2,5 +2,4 @@
 export type ProjectCopyOutcome = 'copied' | 'ignored';
 
 // lib 产出的结果类型在这里转出口，功能内部只认 features/projects/types 这一个入口。
-export type {ProjectIconChoice} from '@/lib/repository/project-icon.repository';
 export type {ProjectDeleteVerdict, ProjectEvictContext} from '@/lib/manager/project-lifecycle.manager';

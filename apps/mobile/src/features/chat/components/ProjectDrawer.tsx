@@ -9,8 +9,6 @@ import {Drawer} from '@/ui/drawer/Drawer';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {IconButton} from '@/ui/button/IconButton';
-import {IconPickerSheet} from '@/ui/sheet/IconPickerSheet';
-import {ProjectEmojiCatalog} from '@/lib/icons/project-emoji';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {type ProjectDrawerParams, type ProjectMenuAction, useProjectDrawer} from '../hooks/use-project-drawer';
 import {ProjectRow} from './ProjectRow';
@@ -25,7 +23,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
     const insets = useSafeAreaInsets();
     const {visible, projects, currentProjectId, onClose, onSelect} = params;
     const drawer = useProjectDrawer(params);
-    const {batch, menuProjectId, setMenuProjectId, iconChoices, copyingIds} = drawer;
+    const {batch, menuProjectId, setMenuProjectId, copyingIds} = drawer;
     // 删除确认文案：单个项目带项目名，批量带数量；没有待删项不弹确认框。
     let confirmMessage: string | undefined;
     if (drawer.deleteIds != null && drawer.deleteIds.length > 0) {
@@ -40,7 +38,6 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
         <ProjectRow
             project={item}
             isCurrent={item.id === currentProjectId}
-            iconChoice={iconChoices[item.id]}
             batchActive={batch.active}
             selected={batch.isSelected(item.id)}
             copying={copyingIds.has(item.id)}
@@ -55,7 +52,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                 drawer.selectMenuAction(item.id, action)
             }
         />
-    ), [currentProjectId, iconChoices, copyingIds, batch, menuProjectId, setMenuProjectId, drawer, onSelect]);
+    ), [currentProjectId, copyingIds, batch, menuProjectId, setMenuProjectId, drawer, onSelect]);
 
     return (
         <Drawer open={visible} onClose={onClose} testID="project-drawer" panelStyle={{backgroundColor: tokens.background}}>
@@ -153,20 +150,6 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                     }
                     onCancel={drawer.cancelNamePrompt}
                     testID="project-name-dialog"
-                />
-                <IconPickerSheet
-                    visible={drawer.iconPickerProjectId != null}
-                    title={coreT({key: 'ui.project.icon_picker_title'})}
-                    items={ProjectEmojiCatalog.flat}
-                    selected={drawer.iconPickerSelected}
-                    searchPlaceholder={coreT({key: 'ui.project.icon_search'})}
-                    customLabel={coreT({key: 'ui.project.icon_custom'})}
-                    onSelectEmoji={drawer.chooseEmojiIcon}
-                    onSelectCustom={drawer.chooseCustomIcon}
-                    removeLabel={drawer.iconPickerHasChoice ? coreT({key: 'ui.project.icon_remove'}) : undefined}
-                    onRemove={drawer.iconPickerHasChoice ? drawer.removeIconFromPicker : undefined}
-                    onClose={drawer.closeIconPicker}
-                    testID="project-icon-picker"
                 />
             </Portal.Host>
         </Drawer>

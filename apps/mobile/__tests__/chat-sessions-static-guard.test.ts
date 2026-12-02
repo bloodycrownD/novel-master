@@ -121,7 +121,6 @@ const STEP0_MIGRATED = new Set([
     'chat/components/ProjectDrawer.tsx',
     'chat/components/ProjectRow.tsx',
     'chat/components/ProjectRowMenu.tsx',
-    'chat/components/ProjectIcon.tsx',
     'chat/hooks/useChatTabController.ts',
     'chat/hooks/useChatTabMessageActions.ts',
     'chat/hooks/useChatTabMessages.ts',

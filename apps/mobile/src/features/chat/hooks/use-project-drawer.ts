@@ -5,7 +5,6 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {useToast} from '@/lib/toast/toast-context';
 import type {ProjectsService} from '@/features/projects/service/projects.service';
-import type {ProjectIconChoice} from '@/lib/repository/project-icon.repository';
 
 export type NamePromptState =
     | {mode: 'create'}
@@ -15,7 +14,6 @@ export type NamePromptState =
 export type ProjectMenuAction =
     | 'rename'
     | 'copy'
-    | 'set-icon'
     | 'delete';
 
 export type ProjectDrawerParams = {
@@ -62,10 +60,6 @@ export function useProjectDrawer({
     const [copyingIds, setCopyingIds] = useState<ReadonlySet<string>>(
         () => new Set(),
     );
-    const [iconChoices, setIconChoices] = useState<Record<string, ProjectIconChoice>>({});
-    const [iconPickerProjectId, setIconPickerProjectId] = useState<string | undefined>(
-        undefined,
-    );
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
@@ -76,19 +70,7 @@ export function useProjectDrawer({
         setNamePrompt(null);
         setMenuProjectId(undefined);
         setDeleteIds(null);
-        setIconPickerProjectId(undefined);
     }, [visible, exitBatch]);
-
-    const loadIconChoices = useCallback(async () => {
-        const choices = await service.iconChoices(projects.map(project => project.id));
-        setIconChoices(choices);
-    }, [service, projects]);
-
-    useEffect(() => {
-        if (visible) {
-            loadIconChoices().catch(() => undefined);
-        }
-    }, [visible, loadIconChoices]);
 
     const allSelected = projects.length > 0 && projects.every(project => isSelected(project.id));
     const selectAll = useCallback(
@@ -147,72 +129,11 @@ export function useProjectDrawer({
                         }),
                     );
             }
-        } else if (action === 'set-icon') {
-            // 两级弹窗的第一级：先开图标选择面板，落定哪条路径由面板回调决定。
-            setIconPickerProjectId(projectId);
         } else if (action === 'delete') {
             setDeleteIds([projectId]);
         }
     }, [projects, service, onCopyProject]);
 
-    // 选 emoji 图标：立即保存并关闭面板，成功后重读图标描述；失败弹提示。
-    const chooseEmojiIcon = useCallback((char: string) => {
-        const projectId = iconPickerProjectId;
-        if (projectId == null) {
-            return;
-        }
-        setIconPickerProjectId(undefined);
-        service.setIconEmoji(projectId, char)
-            .then(saved => {
-                if (!saved.ok) {
-                    showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), saved.error));
-                    return;
-                }
-                loadIconChoices();
-            })
-            .catch(err => showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), err)));
-    }, [iconPickerProjectId, service, loadIconChoices, showToast]);
-
-    // 选自定义图片：关闭面板再走选图 → 裁剪 → 落盘；用户取消不算失败，不重读也不提示。
-    const chooseCustomIcon = useCallback(() => {
-        const projectId = iconPickerProjectId;
-        if (projectId == null) {
-            return;
-        }
-        setIconPickerProjectId(undefined);
-        service.setIconImage(projectId)
-            .then(saved => {
-                if (!saved.ok) {
-                    showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), saved.error));
-                    return;
-                }
-                if (saved.value.status === 'saved') {
-                    loadIconChoices();
-                }
-            })
-            .catch(err => showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), err)));
-    }, [iconPickerProjectId, service, loadIconChoices, showToast]);
-
-    // 在面板里移除自选图标：图片文件与 emoji 键一起清，回到自动 emoji；失败弹提示。
-    const removeIconFromPicker = useCallback(() => {
-        const projectId = iconPickerProjectId;
-        if (projectId == null) {
-            return;
-        }
-        setIconPickerProjectId(undefined);
-        service.removeIcon(projectId)
-            .then(removed => {
-                if (!removed.ok) {
-                    showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), removed.error));
-                    return;
-                }
-                loadIconChoices();
-            })
-            .catch(err => showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), err)));
-    }, [iconPickerProjectId, service, loadIconChoices, showToast]);
-
-    // 图标选择面板的选中态：该项目当前的图标是自选 emoji 时高亮它。
-    const pickerChoice = iconPickerProjectId != null ? iconChoices[iconPickerProjectId] : undefined;
     // service 的登记是锁的真源（别的入口发起的复制也要在界面上看得到），本地 state 负责让它触发重渲染。
     const mergedCopyingIds = useMemo(
         () => new Set([...copyingIds, ...service.copyingProjectIds()]),
@@ -236,18 +157,9 @@ export function useProjectDrawer({
         deleteIds,
         askDelete: setDeleteIds,
         copyingIds: mergedCopyingIds,
-        iconChoices,
-        // 图标选择面板的状态：打开中的项目 id 与该项目当前选中的 emoji 字符（不是自选 emoji 则不高亮）。
-        iconPickerProjectId,
-        iconPickerSelected: pickerChoice?.kind === 'emoji' ? pickerChoice.char : undefined,
-        iconPickerHasChoice: pickerChoice != null,
-        removeIconFromPicker,
-        closeIconPicker: () => setIconPickerProjectId(undefined),
-        chooseEmojiIcon,
-        chooseCustomIcon,
         submitting,
         submitName,
         confirmDelete,
         selectMenuAction,
-    }), [batch, enterBatch, toggle, isSelected, selectedIds, allSelected, selectAll, menuProjectId, namePrompt, deleteIds, mergedCopyingIds, iconChoices, iconPickerProjectId, pickerChoice, removeIconFromPicker, chooseEmojiIcon, chooseCustomIcon, submitting, submitName, confirmDelete, selectMenuAction]);
+    }), [batch, enterBatch, toggle, isSelected, selectedIds, allSelected, selectAll, menuProjectId, namePrompt, deleteIds, mergedCopyingIds, submitting, submitName, confirmDelete, selectMenuAction]);
 }

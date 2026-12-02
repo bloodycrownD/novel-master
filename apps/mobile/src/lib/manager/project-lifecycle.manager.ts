@@ -4,9 +4,7 @@
  */
 import {ErrorCodes, Result, type AppError} from '@novel-master/core/errors';
 import {LogFactory} from '@novel-master/core/log';
-import type {AppUiPreferences} from '@/storage/app-ui-prefs';
 import type {ProjectRepository} from '../repository/project.repository';
-import {ProjectIconRepository} from '../repository/project-icon.repository';
 
 const log = LogFactory.create('projects.lifecycle');
 
@@ -32,7 +30,7 @@ export namespace ProjectLifecycleManager {
     // nm-style: keep-public — spec：删除流程（标记 → 清内存 → 图标 → 后台清理）定在 manager，
     // 唯一调用方是 service.deleteMany；内联等于让 service 持有流程。
     /** 标记后立即返回；清内存与后台清理在后台自己跑。忙碌与失败原样带回，由调用方决定提示与界面状态。 */
-    export async function deleteFlow(repo: ProjectRepository, ctx: ProjectEvictContext, appUi: AppUiPreferences | null | undefined, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
+    export async function deleteFlow(repo: ProjectRepository, ctx: ProjectEvictContext, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
         if (ids.some(id => deletingIds.has(id))) {
             return {kind: 'ignored'};
         }
@@ -77,10 +75,6 @@ export namespace ProjectLifecycleManager {
                 }
                 ctx.clearViewCacheByProject(projectId);
                 ctx.clearScrollCacheByProject(projectId);
-                const removed = await ProjectIconRepository.remove(appUi, projectId);
-                if (!removed.ok) {
-                    log.warn('project evict: remove icon failed', {projectId, error: removed.error});
-                }
             }
         })()
             .catch(error => {

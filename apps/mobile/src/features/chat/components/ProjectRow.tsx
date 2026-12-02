@@ -1,6 +1,5 @@
 /**
- * 项目行：一条项目一张卡片（ListCard 基座，与会话行 / 文件行同款）——左侧图标块（自动 emoji /
- * 自选 emoji / 图片，批量态换成勾选框）、项目名、「当前」徽标、行尾菜单。
+ * 项目行：一条项目一张卡片（ListCard 基座，与会话行 / 文件行同款）——左侧图标块（线框文件夹，批量态换成勾选框）、项目名、「当前」徽标、行尾菜单。
  */
 import React from 'react';
 import {View} from 'react-native';
@@ -10,15 +9,11 @@ import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {Badge} from '@/ui/badge/Badge';
 import {ListCard} from '@/ui/list-card/ListCard';
 import type {ProjectMenuAction} from '../hooks/use-project-drawer';
-import type {ProjectIconChoice} from '@/lib/repository/project-icon.repository';
-import {ProjectIcon} from './ProjectIcon';
 import {ProjectRowMenu} from './ProjectRowMenu';
 
 type Props = {
     project: ChatProject;
     isCurrent: boolean;
-    /** 图标选择（自选 emoji 或图片引用）；没有自定义图标时不传，行显示自动 emoji。 */
-    iconChoice?: ProjectIconChoice | null;
     batchActive: boolean;
     selected: boolean;
     copying: boolean;
@@ -30,7 +25,7 @@ type Props = {
     onMenuSelect: (action: ProjectMenuAction) => void;
 };
 
-export function ProjectRow({project, isCurrent, iconChoice, batchActive, selected, copying, menuOpen, onPress, onToggle, onOpenMenu, onMenuDismiss, onMenuSelect}: Props) {
+export function ProjectRow({project, isCurrent, batchActive, selected, copying, menuOpen, onPress, onToggle, onOpenMenu, onMenuDismiss, onMenuSelect}: Props) {
     const selectLabel = coreT({key: 'ui.common.select'}) + ' ' + project.name;
     return (
         <ListCard
@@ -38,7 +33,7 @@ export function ProjectRow({project, isCurrent, iconChoice, batchActive, selecte
             accessibilityLabel={project.name}
             onPress={batchActive ? onToggle : onPress}
             selected={selected}
-            icon={<ProjectIcon projectId={project.id} iconChoice={iconChoice} />}
+            icon="folder-outline"
             title={project.name}
             subtitle={copying ? coreT({key: 'ui.project.copying'}) : undefined}
             badges={
