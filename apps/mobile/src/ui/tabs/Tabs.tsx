@@ -18,11 +18,13 @@ type Props<T extends string> = {
     testIDPrefix?: string;
     /** 禁用：整体变淡、不可点、不响应切换（批量态下占位，不消失）。 */
     disabled?: boolean;
+    /** 紧凑档：字号 13、左右 padding 10，窄行里 4 项分段放得下；默认外观不变。 */
+    compact?: boolean;
 };
 
 type Thumb = {x: Animated.Value; width: Animated.Value};
 
-export function Tabs<T extends string>({options, value, onChange, testIDPrefix, disabled = false}: Props<T>) {
+export function Tabs<T extends string>({options, value, onChange, testIDPrefix, disabled = false, compact = false}: Props<T>) {
     const {tokens} = useTheme();
     const [layouts, setLayouts] = useState<Partial<Record<string, {x: number; width: number}>>>({});
     const thumb = useRef<Thumb>({x: new Animated.Value(0), width: new Animated.Value(0)}).current;
@@ -74,12 +76,12 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
                             const {x, width} = event.nativeEvent.layout;
                             setLayouts(prev => (prev[option.value]?.x === x && prev[option.value]?.width === width ? prev : {...prev, [option.value]: {x, width}}));
                         }}
-                        style={styles.tab}
+                        style={compact ? [styles.tab, styles.tabCompact] : styles.tab}
                         accessibilityRole="tab"
                         accessibilityState={{selected, disabled}}
                         testID={testIDPrefix != null ? `${testIDPrefix}-${option.value}` : undefined}
                     >
-                        <Text style={[styles.label, {color: selected ? tokens.alwaysWhite : tokens.textSecondary}]}>
+                        <Text style={[styles.label, compact ? styles.labelCompact : null, {color: selected ? tokens.alwaysWhite : tokens.textSecondary}]}>
                             {option.label}
                         </Text>
                     </Pressable>
@@ -108,5 +110,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         paddingHorizontal: 14,
     },
+    tabCompact: {paddingHorizontal: 10},
     label: {fontSize: 14},
+    labelCompact: {fontSize: 13},
 });

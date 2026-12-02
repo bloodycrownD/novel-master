@@ -1,14 +1,12 @@
 /**
- * DirectoryRuleSheet（mobile）C-2：styles.form 键盘收缩契约（行为断言）。
+ * DirectoryRuleSheet（mobile）C-2：styles.form 收缩契约（行为断言）。
  *
- * 面板 maxHeight 随键盘收缩时，超高内容要向内收缩（flexShrink: 1），
- * 否则底部按钮行（actions）会被裁出可视区——对齐 ToolPolicyPicker list 的写法。
- * tests/G-3：改 TestRenderer 渲染后断布局（渲染树里存在 flexShrink:1 的
- * 收缩容器），等价重构（挪样式、改写法）不再碎。mock 范式照
- * keyboard-avoid-android.test.tsx（AppModal 换透传 View）。
+ * 面板超高（小屏 / 大字号）时，内容要向内收缩（flexShrink: 1），
+ * 否则底部按钮行（actions）会被裁出可视区。tests/G-3：改 TestRenderer 渲染后
+ * 断布局（渲染树里存在 flexShrink:1 的收缩容器），等价重构（挪样式、改写法）不再碎。
  *
- * 另一用例：排序方式改 PickerListModal 单选（UI 紧凑化）——值行点开弹层、
- * 选中回写、弹层关闭的交互闭环。
+ * 另覆盖新表单交互（设计稿风格 5/5b）：排序方式与排序方向是分段按钮（Tabs）、
+ * 数量是步进器（Stepper）、问号弹解释页且「知道了」关闭、保存 input 含 clamp。
  */
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
@@ -19,42 +17,11 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 
-// DirectoryRuleSheet 与 ModalShell 都经 useTheme 取色板，给最小 tokens。
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            bgSecondary: '#eee',
-            surface: '#f8f8f8',
-            surfaceElevated: '#f0f0f0',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#e0e0e0',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
-}))
-
-jest.mock('@/theme/ThemeProvider', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            bgSecondary: '#eee',
-            surface: '#f8f8f8',
-            surfaceElevated: '#f0f0f0',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#e0e0e0',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
-}));
+// DirectoryRuleSheet / Tabs / Stepper 都经 useTheme 取色板，给真实浅色 token（防 token 键漂移）。
+jest.mock('@/ui/theme/ThemeContext', () => {
+    const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
+    return {useTheme: () => ({tokens: Tokens.forMode('light')})};
+});
 
 // AppModal 走 RN 原生 Modal，jest 环境渲染不出内容，换透传 View。
 jest.mock('@/ui/dialog/AppModal', () => {
@@ -84,8 +51,13 @@ function flattenStyle(style: unknown): Record<string, unknown> {
     return {};
 }
 
+/** testID 在组合节点与宿主节点上重复出现；只数宿主节点才是真实控件数。 */
+function hostNodesByTestID(renderer: TestRenderer.ReactTestRenderer, testID: string): TestRenderer.ReactTestInstance[] {
+    return renderer.root.findAll(node => node.props?.testID === testID && typeof node.type === 'string');
+}
+
 describe('DirectoryRuleSheet (mobile) — C-2 flexShrink 契约', () => {
-    it('渲染树存在 maxHeight + flexShrink:1 的收缩容器：键盘收缩时底部按钮行不被裁', () => {
+    it('渲染树存在 maxHeight + flexShrink:1 的收缩容器：超高内容向内收缩，底部按钮行不被裁', () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         act(() => {
             renderer = TestRenderer.create(
@@ -105,46 +77,95 @@ describe('DirectoryRuleSheet (mobile) — C-2 flexShrink 契约', () => {
     });
 });
 
-describe('DirectoryRuleSheet (mobile) — 排序方式 PickerListModal 单选', () => {
-    it('值行显示当前值，点开弹层选中「智能排序」后值行更新且弹层关闭', async () => {
+describe('DirectoryRuleSheet (mobile) — 排序方式分段按钮', () => {
+    it('点「智能」分段后保存，onSave 收到 sortField smart（不再弹 PickerListModal）', async () => {
+        const onSave = jest.fn(async () => undefined);
+        const onClose = jest.fn();
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
-                <DirectoryRuleSheet
-                    visible
-                    logicalPath="novel://project-x/"
-                    initial={{sortField: 'name'}}
-                    onClose={jest.fn()}
-                    onSave={jest.fn(async () => undefined)}
-                />,
+                <DirectoryRuleSheet visible logicalPath="novel://project-x/原著" initial={{sortField: 'name'}} onClose={onClose} onSave={onSave} />,
             );
         });
-        expect(
-            renderer.root.findByProps({testID: 'sort-field-value'}).props.children,
-        ).toBe('文件名称');
+        // 旧值行 / 弹层选项不存在（排序方式改为分段按钮）。
+        expect(renderer.root.findAll(node => node.props?.testID === 'sort-field-value-row').length).toBe(0);
+        expect(renderer.root.findAll(node => node.props?.testID === 'sort-field-option-smart').length).toBe(0);
 
         await act(async () => {
-            renderer.root
-                .findByProps({testID: 'sort-field-value-row'})
-                .props.onPress();
-        });
-        // PickerListModal 的 load 是异步，flush 后选项行才渲染。
-        await act(async () => {});
-        const optionSmart = renderer.root.findByProps({
-            testID: 'sort-field-option-smart',
+            renderer.root.findByProps({testID: 'dir-rule-sortField-smart'}).props.onPress();
         });
         await act(async () => {
-            optionSmart.props.onPress();
+            renderer.root.findByProps({testID: 'dir-rule-save'}).props.onPress();
         });
+        expect(onSave).toHaveBeenCalledWith({
+            logicalPath: 'novel://project-x/原著',
+            sortField: 'smart',
+            sortOrder: 'asc',
+            headCount: 0,
+            tailCount: 1000,
+            fillPolicy: 'header',
+            ruleEnabled: false,
+        });
+        expect(onClose).toHaveBeenCalled();
+    });
+});
 
-        expect(
-            renderer.root.findByProps({testID: 'sort-field-value'}).props.children,
-        ).toBe('智能排序');
-        // 选中即关：弹层卸载，选项行不再存在。
-        expect(
-            renderer.root.findAll(
-                node => node.props?.testID === 'sort-field-option-smart',
-            ).length,
-        ).toBe(0);
+describe('DirectoryRuleSheet (mobile) — 数量步进器', () => {
+    it('尾部数量点加号 +1；保存时头/尾数量仍经 clamp（2000→1000，负数→0）', async () => {
+        const onSave = jest.fn(async () => undefined);
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <DirectoryRuleSheet visible logicalPath="novel://project-x/" initial={{headCount: 2000, tailCount: -5}} onClose={jest.fn()} onSave={onSave} />,
+            );
+        });
+        await act(async () => {
+            renderer.root.findByProps({testID: 'dir-rule-tailCount-inc'}).props.onPressIn();
+            renderer.root.findByProps({testID: 'dir-rule-tailCount-inc'}).props.onPressOut();
+        });
+        await act(async () => {
+            renderer.root.findByProps({testID: 'dir-rule-save'}).props.onPress();
+        });
+        // Stepper 只在 0–1000 内步进：-5 点加号 → -4，保存 clamp 归 0；2000 保存 clamp 到 1000。
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({headCount: 1000, tailCount: 0}));
+    });
+
+    it('头部数量到上限 1000 后点加号不再变化', async () => {
+        const onSave = jest.fn(async () => undefined);
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <DirectoryRuleSheet visible logicalPath="novel://project-x/" initial={{headCount: 1000}} onClose={jest.fn()} onSave={onSave} />,
+            );
+        });
+        await act(async () => {
+            renderer.root.findByProps({testID: 'dir-rule-headCount-inc'}).props.onPressIn();
+            renderer.root.findByProps({testID: 'dir-rule-headCount-inc'}).props.onPressOut();
+        });
+        await act(async () => {
+            renderer.root.findByProps({testID: 'dir-rule-save'}).props.onPress();
+        });
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({headCount: 1000}));
+    });
+});
+
+describe('DirectoryRuleSheet (mobile) — 问号解释页', () => {
+    it('点「?」弹解释页，点「知道了」关闭', async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <DirectoryRuleSheet visible logicalPath="novel://project-x/" onClose={jest.fn()} onSave={jest.fn(async () => undefined)} />,
+            );
+        });
+        expect(hostNodesByTestID(renderer, 'dir-rule-help-ok').length).toBe(0);
+        await act(async () => {
+            renderer.root.findByProps({testID: 'dir-rule-help'}).props.onPress();
+        });
+        // 解释页开着：「知道了」按钮在（含标题文案）。
+        expect(hostNodesByTestID(renderer, 'dir-rule-help-ok').length).toBe(1);
+        await act(async () => {
+            renderer.root.findByProps({testID: 'dir-rule-help-ok'}).props.onPress();
+        });
+        expect(hostNodesByTestID(renderer, 'dir-rule-help-ok').length).toBe(0);
     });
 });
