@@ -23,3 +23,13 @@ abstract: mobile-03 VFS 文件管理器重构 PRD 落盘待确认；用户拍板
 ## assistant
 
 spec 写到 `docs/Iterations/mobile-refactor-vfs-manager/spec.md`，待用户确认。要点：core 加 `WorkplaceService.listDir`（复用缓存评估产物、零新增 SQL）；新 `VfsIoService` 按 format 分支、needs-confirm 前置到解析前、删三个旧 port 与工厂方法；规则方法改名 `deleteRules` / `renameRules`，`VfsService.delete` 加 `ruleScope` 同事务清规则（TDBC 事务不可嵌套，repo 的 `deleteRules` 要拆 tx 形态）；mobile 抽 `ui/list-card/ListCard`、文件浏览器 hook 拆 5 个子 hook 进 `features/files/hooks`、`VfsFileManager` namespace 拆成 `VfsListManager` / `VfsImportCopy`；导入导出先 logger 打点再做时间预算分片与批量快路径。
+
+## user
+
+进行真机 e2e 验证，涉及的功能点测试一遍，看看是否都符合预期。
+
+## assistant
+
+真机（荣耀 EBG-AN00，Metro debug）验过：A1 标签行三按钮、A2 会话标签两个入口、A4 确认框在选文件之后、A11 一次刷新只调一次 `listDir`（稳态约 80 ms）、A13 损坏 ZIP 导入失败提示且目录不动、A14 导出后系统另存为加完成提示、A15 删除目录。查出并修了两处：「更多」菜单里选导入后父菜单不收起（留在确认框与提示底下）；导入分片的时间预算用的是静态成本模型（每文件 0.1 ms），真机每文件 37～100 ms，预算永不触发，一片 200 文件是 7 秒同步事务——改成按上一片实测耗时自适应（首片 8，低于预算一半翻倍、超 50 ms 减半、200 封顶），改后真机单片 66～116 ms，代价是 240 文件总时长约 9 s 变 22 s。读字节段 1.5 MB 的 ZIP 319 ms，F.3 触发但未做。提交 `ce1b7fcc3`（core）与 `d4815a8ab`（mobile）。
+
+事故：在「商人与女奴」工作区根目录导入测试 ZIP，按「整目录替换」语义把 97 个条目删掉了；用前一天拷出的库副本经 core 导出成 ZIP 重新导入恢复，目录规则还在，文件修改时间变成导入时间、项目工作区的版本历史丢了。
