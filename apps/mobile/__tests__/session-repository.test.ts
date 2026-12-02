@@ -4,7 +4,7 @@
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import type {ChatSession} from '@novel-master/core/chat';
-import {createSessionRepository} from '@/lib/repository/session.repository';
+import {createSessionRepository} from '@/lib/repository/impl/session.repository';
 
 function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
     return {

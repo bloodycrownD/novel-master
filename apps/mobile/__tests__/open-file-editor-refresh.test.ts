@@ -11,7 +11,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {useChatTabScope} from '@/features/chat/hooks/useChatTabScope';
+import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {fileEditorOnSessionVfsSavedSlot} from '@/components/agent/file-editor-saved-callback';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的

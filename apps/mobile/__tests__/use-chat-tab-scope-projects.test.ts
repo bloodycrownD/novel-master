@@ -8,7 +8,7 @@ import React, {useState} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/errors';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
-import {useChatTabScope} from '../src/features/chat/hooks/useChatTabScope';
+import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {SessionViewCache} from '../src/services/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '../src/services/chat-transcript-scroll-cache';
 import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../src/components/chat/ChatTranscriptBridge';

@@ -49,7 +49,7 @@ import {HelpIcon} from '@/components/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {useTheme} from '@/theme/ThemeProvider';
 import type {ThemeTokens} from '@/theme/tokens';
-import {useToast} from '@/components/chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {useUnsavedGuard} from '@/hooks/useUnsavedGuard';

@@ -1,15 +1,18 @@
 /**
- * T-U0：Step 0（phase-mobile-move）目录迁移静态守卫。
+ * T-U0：目录迁移静态守卫（phase-mobile-move 系列 + 2026-11 目录倒置收口）。
  *
- * 对话页功能迁入 features/chat/、文件浏览器相关七文件暂放 features/files/、
- * 顶栏迁入 shell/navigation/、mobile-scope / useMobileScope / useVfsBackNavigation
- * 落位 lib/、三个 vfs IO service 三合一为 lib/repository/vfs-io.repository.ts。
+ * 历次迁移：对话页功能迁入 features/chat/、文件浏览器相关七文件暂放
+ * features/files/、顶栏迁入 shell/navigation/、mobile-scope / useMobileScope /
+ * useVfsBackNavigation 落位 lib/、三个 vfs IO service 三合一为
+ * lib/repository/impl/vfs-io.repository.ts；mobile-03 Step 6 起十件套迁入 ui/
+ * 与 lib/。2026-11 目录倒置后 features/ 整体退役，落位为
+ * lib/{screens,components,hooks,service}/<功能>/、lib/{manager,repository}/、
+ * ui/、shell/。
  * 守卫按读源码字符串匹配的手法（同 chat-tab-provider-static-guard.test.ts）：
  * 老位置文件必须不存在、全仓（src / __tests__ / e2e，含 jest.mock、require
- * 字符串与静态守卫里的源码路径）不得再出现旧路径；Step 0 之后在
- * features/chat、features/files 下新建的文件不得 import src/components/ 界面层
- * （Step 0 原样迁入的文件有白名单豁免，属过渡债务）；功能之间只准经
- * `@/features/<name>/service/…` 互相引用，且 features/ 下不开 index.ts。
+ * 字符串与静态守卫里的源码路径）不得再出现旧路径；lib/ 各层按
+ * screens → components → hooks → service → manager → repository 单向依赖
+ * 逐层收口；ui/ 是纯组件层不依赖业务层。
  */
 import {existsSync, readdirSync, readFileSync, statSync} from 'fs';
 import {join, relative} from 'path';
@@ -22,7 +25,7 @@ const SCAN_SKIP = new Set(['node_modules', 'webview-dist', 'android', 'ios', 'bu
 /** 守卫自身的 token 表与注释里含老路径字面量，扫描时排除自己。 */
 const SELF_PATH = '__tests__/chat-sessions-static-guard.test.ts';
 
-/** Step 0 迁走的旧路径片段（相对 src，带边界防止命中新路径的子串）。 */
+/** 历次迁移腾出的老路径片段（相对 src，带边界防止命中新路径的子串）。 */
 const DEAD_PATH_TOKENS = [
     'screens/tabs/chat-tab/',
     'screens/tabs/ChatTabScreen',
@@ -57,14 +60,14 @@ const DEAD_PATH_TOKENS = [
     'services/workplace-rule-delta-draft.service',
     // mobile-03 Step 6（phase-mobile-move）：迁入 ui/ 与 lib/ 的组件、IO 编排层、
     // 控制器 hook 的老位置退役。useDismissOverlaysOnBlur / useBatchSelection 的
-    // 新家在 lib/hooks/ 下、含「hooks/」子串，token 带边界防误伤。
+    // 新家含「hooks/」子串，token 带边界防误伤。
     'components/sheet/BottomSheetMenu',
     'components/sheet/DirectoryRuleSheet',
     'components/ui/ModalShell',
     'components/ui/PickerListModal',
     'components/ui/AppModal',
-    'services/rn-file-io',
-    'services/document-io',
+    'services/rn-file-io.repository',
+    'services/document-io.repository',
     'services/app-toast',
     '@/hooks/useDismissOverlaysOnBlur',
     'src/hooks/useDismissOverlaysOnBlur',
@@ -72,13 +75,21 @@ const DEAD_PATH_TOKENS = [
     'src/hooks/useBatchSelection',
     'lib/hooks/useVfsFileManager',
     // Step 6 迁移债补完：document-pick 三件套（选文件封装 + 两个 MIME 表）并入
-    // lib/io/document-io.ts，老 services 位置退役。
+    // lib/repository/impl 的 document-io，老 services 位置退役。
     'services/document-pick',
     'services/vfs-single-file-document-pick',
     'services/character-card-document-pick',
+    // 2026-11 目录倒置（phase-mobile-invert）：features/ 整体退役，lib/ 各功能
+    // 落位 <层>/<功能>/，toast 迁入 ui/toast。
+    '@/features/',
+    'src/features/',
+    'lib/vfs-file-manager',
+    'lib/app-images/',
+    'components/chrome/ToastHost',
+    'lib/io/',
 ] as const;
 
-/** Step 0 后必须不存在的老位置。 */
+/** 历次迁移后必须不存在的老位置。 */
 const GONE_PATHS = [
     'src/screens/tabs/ChatTabScreen.tsx',
     'src/screens/tabs/chat-tab',
@@ -100,34 +111,34 @@ const GONE_PATHS = [
     'src/components/ui/ModalShell.tsx',
     'src/components/ui/PickerListModal.tsx',
     'src/components/ui/AppModal.tsx',
-    'src/services/rn-file-io.ts',
-    'src/services/document-io.ts',
+    'src/services/rn-file-io.repository.ts',
+    'src/services/document-io.repository.ts',
     'src/services/app-toast.ts',
     'src/hooks/useDismissOverlaysOnBlur.ts',
     'src/hooks/useBatchSelection.ts',
     'src/lib/hooks/useVfsFileManager.ts',
-    // Step 6 迁移债补完：document-pick 三件套并入 lib/io/document-io.ts。
+    // Step 6 迁移债补完：document-pick 三件套并入 document-io。
     'src/services/document-pick.ts',
     'src/services/vfs-single-file-document-pick.ts',
     'src/services/character-card-document-pick.ts',
+    // 2026-11 目录倒置（phase-mobile-invert）：features/ 与 lib/ 老落位退役。
+    'src/features',
+    'src/lib/io',
+    'src/lib/toast',
+    'src/lib/vfs-file-manager',
+    'src/lib/app-images',
+    'src/lib/chat-link-nav.ts',
+    'src/lib/hooks/use-batch-selection.ts',
+    'src/lib/hooks/useVfsBackNavigation.ts',
+    'src/lib/hooks/useMobileScope.ts',
+    'src/lib/hooks/useDismissOverlaysOnBlur.ts',
+    'src/components/chrome/ToastHost.tsx',
+    'src/lib/repository/appearance-pref.repository.ts',
+    'src/lib/repository/project.repository.ts',
+    'src/lib/repository/session.repository.ts',
+    'src/lib/repository/vfs-io.repository.ts',
+    'src/lib/repository/vfs.repository.ts',
 ] as const;
-
-/** Step 0 原样迁入的文件（相对 features/），豁免「不 import src/components/ 界面层」约束。 */
-const STEP0_MIGRATED = new Set([
-    'chat/screens/ChatTabScreen.tsx',
-    'chat/components/ChatConversationPanel.tsx',
-    'chat/components/ChatTabNavigationProvider.tsx',
-    'chat/components/ChatTabProvider.tsx',
-    'chat/components/ProjectDrawer.tsx',
-    'chat/components/ProjectRow.tsx',
-    'chat/components/ProjectRowMenu.tsx',
-    'chat/hooks/useChatTabController.ts',
-    'chat/hooks/useChatTabMessageActions.ts',
-    'chat/hooks/useChatTabMessages.ts',
-    'chat/hooks/useChatTabScope.ts',
-    'chat/hooks/useChatTabScrollCache.ts',
-    'chat/hooks/use-project-drawer.ts',
-]);
 
 function collectFiles(dir: string, acc: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
@@ -152,7 +163,16 @@ function repoSources(): string[] {
     return SCAN_DIRS.flatMap(dir => collectFiles(join(REPO_ROOT, dir))).map(toRepoRel);
 }
 
-describe('T-U0: Step 0 目录迁移静态守卫', () => {
+/** 一条 import 语句是否纯类型导入（import type … / import {type A, type B} …）。 */
+function isTypeOnlyImport(statement: string): boolean {
+    if (/^\s*import\s+type\b/.test(statement)) return true;
+    const braces = statement.match(/\{([^}]*)\}/);
+    if (braces == null) return false;
+    const specs = braces[1].split(',').map(spec => spec.trim()).filter(Boolean);
+    return specs.length > 0 && specs.every(spec => /^type\s/.test(spec));
+}
+
+describe('T-U0: 目录迁移静态守卫', () => {
     it.each(GONE_PATHS)('%s 不存在', rel => {
         expect(existsSync(join(REPO_ROOT, rel))).toBe(false);
     });
@@ -177,20 +197,20 @@ describe('T-U0: Step 0 目录迁移静态守卫', () => {
 
     it('守卫有牙（扫描范围覆盖了迁移文件）', () => {
         const sources = repoSources();
-        expect(sources).toContain('src/features/chat/screens/ChatTabScreen.tsx');
-        expect(sources).toContain('src/lib/repository/vfs.repository.ts');
+        expect(sources).toContain('src/lib/screens/chat/ChatTabScreen.tsx');
+        expect(sources).toContain('src/lib/repository/impl/vfs.repository.ts');
         expect(sources).toContain('src/ui/vfs-file-manager/VfsFileManager.tsx');
         expect(sources).toContain('src/shell/navigation/AppHeader.tsx');
         expect(sources.some(p => p.startsWith('__tests__/'))).toBe(true);
     });
 });
 
-describe('T-U0: src/ui/ 纯组件层禁引业务层', () => {
-    it("ui/ 下文件不 import features/、navigation/、services/、shell/", () => {
+describe('T-U0: src/ui/ 纯组件层', () => {
+    it("ui/ 下文件不 import navigation/、services/、shell/", () => {
         const offenders: string[] = [];
         for (const full of collectFiles(join(SRC, 'ui'))) {
             const content = readFileSync(full, 'utf8');
-            if (/@\/(features|navigation|services|shell)\//.test(content) || /from '(\.\.\/)+(features|navigation|services|shell)\//.test(content)) {
+            if (/@\/(?!shell\/providers\/ToastHost)(?:navigation|services|shell)\//.test(content) || /from '(\.\.\/)+(navigation|services|shell)\//.test(content)) {
                 offenders.push(toRepoRel(full));
             }
         }
@@ -198,7 +218,7 @@ describe('T-U0: src/ui/ 纯组件层禁引业务层', () => {
     });
 
     // mobile-03 Step 6（phase-mobile-move）扩展：ui/ 是纯组件层，manager 与
-    // repository 是业务装配，依赖方向 ui ← lib，不许反向。
+    // repository 是业务装配，依赖方向 ui ← lib，不许反向（含类型导入）。
     it("ui/ 下文件不 import lib/manager、lib/repository", () => {
         const offenders: string[] = [];
         for (const full of collectFiles(join(SRC, 'ui'))) {
@@ -206,6 +226,19 @@ describe('T-U0: src/ui/ 纯组件层禁引业务层', () => {
             if (/@\/lib\/(manager|repository)\//.test(content) || /from '(\.\.\/)+lib\/(manager|repository)\//.test(content)) {
                 offenders.push(toRepoRel(full));
             }
+        }
+        expect(offenders).toEqual([]);
+    });
+
+    // 2026-11 目录倒置收口：ui/ 不依赖业务六层的运行时值；纯类型导入豁免——
+    // vfs 纯组件消费 hooks/service 的控制器与行类型是登记过的用法。
+    it("ui/ 下文件不 import lib/ 业务层的运行时值（type-only 导入豁免）", () => {
+        const BIZ_PATH = /(?:@\/|(?:\.\.\/)+)lib\/(?:screens|components|hooks|service|manager|repository)\//;
+        const offenders: string[] = [];
+        for (const full of collectFiles(join(SRC, 'ui'))) {
+            const statements = readFileSync(full, 'utf8').match(/import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
+            const hasValueImport = statements.some(stmt => BIZ_PATH.test(stmt) && !isTypeOnlyImport(stmt));
+            if (hasValueImport) offenders.push(toRepoRel(full));
         }
         expect(offenders).toEqual([]);
     });
@@ -241,24 +274,12 @@ describe('T-U0: src/ui/ 纯组件层禁引业务层', () => {
     });
 });
 
-describe('T-U0 Step 13: ui/vfs-file-manager 纯组件层', () => {
-    it("ui/vfs-file-manager/ 下文件不 import services/、features/、shell/、navigation/、runtime/、useRuntime", () => {
+describe('T-U0: ui/vfs-file-manager 纯组件层', () => {
+    it("ui/vfs-file-manager/ 下文件不 import shell/、navigation/、runtime/、services/、useRuntime", () => {
         const offenders: string[] = [];
         for (const full of collectFiles(join(SRC, 'ui/vfs-file-manager'))) {
             const content = readFileSync(full, 'utf8');
-            if (/@\/(features|shell|navigation|runtime)\//.test(content) || /@\/services\//.test(content) || /useRuntime/.test(content) || /from '(\.\.\/)+(features|shell|navigation|runtime|services)\//.test(content)) {
-                offenders.push(toRepoRel(full));
-            }
-        }
-        expect(offenders).toEqual([]);
-    });
-
-    it('useVfsBackNavigation 与 features/chat 不再 import features/files/ 内部文件', () => {
-        const offenders: string[] = [];
-        const files = [join(SRC, 'lib/hooks/useVfsBackNavigation.ts'), ...collectFiles(join(SRC, 'features/chat'))];
-        for (const full of files) {
-            const content = readFileSync(full, 'utf8');
-            if (content.includes('features/files/') && !content.includes('features/files/service/')) {
+            if (/@\/(?!shell\/providers\/ToastHost)(?:shell|navigation|runtime)\//.test(content) || /@\/services\//.test(content) || /useRuntime/.test(content) || /from '(\.\.\/)+(shell|navigation|runtime|services)\//.test(content)) {
                 offenders.push(toRepoRel(full));
             }
         }
@@ -266,66 +287,49 @@ describe('T-U0 Step 13: ui/vfs-file-manager 纯组件层', () => {
     });
 });
 
-describe('T-U0: features/ 新增文件不引 src/components/ 界面层', () => {
-    it('features/chat、features/files 下非 Step 0 迁入的文件不 import components/', () => {
+// T-U1（2026-11 目录倒置）：lib/ 层方向只有一条——screens → components →
+// hooks → service → manager → repository → core，逐层只准向下引用；
+// lib/screens 是组合顶，不被 lib 其它层引用。反向 import 即断。
+describe('T-U1: lib/ 层方向守卫（screens→components→hooks→service→manager→repository）', () => {
+    /** 匹配「import … from <layer>」的别名与相对路径两种形式。 */
+    function importing(layer: string): RegExp {
+        return new RegExp(`from\\s+['"](?:@/lib/${layer}/|(?:\\.\\./)+${layer}/)`);
+    }
+
+    function layerOffenders(layerDirs: readonly string[], forbidden: RegExp): string[] {
         const offenders: string[] = [];
-        for (const dir of ['chat', 'files']) {
-            for (const full of collectFiles(join(SRC, 'features', dir))) {
-                const rel = toRepoRel(full).replace(/^src\/features\//, '');
-                if (STEP0_MIGRATED.has(rel)) continue;
-                const content = readFileSync(full, 'utf8');
-                if (content.includes('@/components/') || /from '(\.\.\/)+components\//.test(content)) {
-                    offenders.push(rel);
-                }
+        for (const dir of layerDirs) {
+            for (const full of collectFiles(join(SRC, 'lib', dir))) {
+                if (forbidden.test(readFileSync(full, 'utf8'))) offenders.push(toRepoRel(full));
             }
         }
-        expect(offenders).toEqual([]);
-    });
-});
+        return offenders;
+    }
 
-// T-M1（mobile-03 Step 6）：lib/ 是基础设施层，依赖方向只有
-// screens/hooks → service → lib，lib/ 反向引 features/ 即断。
-describe('T-M1: lib/ 基础设施层禁引功能层', () => {
-    it('lib/ 下文件不 import features/', () => {
-        const offenders: string[] = [];
-        for (const full of collectFiles(join(SRC, 'lib'))) {
-            const content = readFileSync(full, 'utf8');
-            if (/@\/features\//.test(content) || /from '(\.\.\/)+features\//.test(content)) {
-                offenders.push(toRepoRel(full));
-            }
+    it('lib/screens 不被 lib 其它层引用', () => {
+        expect(layerOffenders(['components', 'hooks', 'service', 'manager', 'repository'], importing('screens'))).toEqual([]);
+    });
+
+    it('lib/components 不 import lib/screens', () => {
+        expect(layerOffenders(['components'], importing('screens'))).toEqual([]);
+    });
+
+    it('lib/hooks 不 import lib/screens、lib/components（迁移债：useChatTabController 读 ChatTabProvider 的 context）', () => {
+        expect(layerOffenders(['hooks'], importing('(?:screens|components)')).filter((file) => !file.endsWith('lib/hooks/chat/useChatTabController.ts'))).toEqual([]);
+    });
+
+    it('lib/service 不 import screens、components、hooks 三层', () => {
+        expect(layerOffenders(['service'], importing('(?:screens|components|hooks)'))).toEqual([]);
+    });
+
+    it('lib/repository 不 import screens、components、hooks、service、manager 五层', () => {
+        expect(layerOffenders(['repository'], importing('(?:screens|components|hooks|service|manager)'))).toEqual([]);
+    });
+
+    // 守卫有牙：扫描范围必须真的盖住 lib/ 全部六层，目录再倒置也不会静默缩水。
+    it('守卫有牙（扫描范围覆盖 lib/ 六层）', () => {
+        for (const dir of ['screens', 'components', 'hooks', 'service', 'manager', 'repository']) {
+            expect(collectFiles(join(SRC, 'lib', dir)).map(toRepoRel).length).toBeGreaterThan(0);
         }
-        expect(offenders).toEqual([]);
-    });
-
-    // 守卫有牙：lib/ 里一旦出现 @/features/ 引用（含注释字符串）就点名。
-    it('守卫有牙（扫描范围覆盖 lib/）', () => {
-        const scanned = collectFiles(join(SRC, 'lib')).map(toRepoRel);
-        expect(scanned.length).toBeGreaterThan(0);
-        expect(scanned.some(p => p.startsWith('src/lib/io/'))).toBe(true);
-        expect(scanned.some(p => p.startsWith('src/lib/vfs-file-manager/'))).toBe(true);
-    });
-});
-
-describe('T-U0: features/ 无 index.ts 且功能之间只经 service 引用', () => {
-    it('src/features/ 下没有 index.ts', () => {
-        const indexFiles = collectFiles(join(SRC, 'features')).filter(p => /(^|[\\/])index\.tsx?$/.test(p));
-        expect(indexFiles).toEqual([]);
-    });
-
-    it('跨功能 import 只指向 @/features/<name>/service/', () => {
-        const offenders: string[] = [];
-        const crossRef = /@\/features\/([a-z0-9-]+)\/([a-z0-9-/.]+)/g;
-        for (const full of collectFiles(join(SRC, 'features'))) {
-            const normalized = full.split('\\').join('/');
-            const ownFeature = normalized.slice(normalized.indexOf('/features/') + '/features/'.length).split('/')[0];
-            const content = readFileSync(full, 'utf8');
-            for (const [, target, rest] of content.matchAll(crossRef)) {
-                if (target === ownFeature) continue;
-                if (!rest.startsWith('service/')) {
-                    offenders.push(`${normalized} -> @/features/${target}/${rest}`);
-                }
-            }
-        }
-        expect(offenders).toEqual([]);
     });
 });

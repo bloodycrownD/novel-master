@@ -34,7 +34,7 @@ import {useRuntime} from '@/hooks/useRuntime';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
-import {useToast} from '@/components/chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {promptEditorOnSavedSlot} from '@/components/agent/prompt-editor-callback';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';

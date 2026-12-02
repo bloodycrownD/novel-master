@@ -25,7 +25,7 @@ import {join} from 'path';
 import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {useChatTabScope} from '../src/features/chat/hooks/useChatTabScope';
+import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {ChatAgentMeta} from '../src/services/chat-agent-meta';
 import {
     ChatPromptTokenLabel,
@@ -34,7 +34,7 @@ import {
 
 const HOOK_PATH = join(
     __dirname,
-    '../src/features/chat/hooks/useChatTabScope.ts',
+    '../src/lib/hooks/chat/useChatTabScope.ts',
 );
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的

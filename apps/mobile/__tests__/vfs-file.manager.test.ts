@@ -8,7 +8,7 @@ import {AppError} from '@novel-master/core/errors';
 import {VfsMove} from '@novel-master/core/vfs';
 import {type WorkplaceDirEntry, WorkplaceScope} from '@novel-master/core/workplace';
 import type {VfsScope} from '@novel-master/core/vfs';
-import {VfsRepository} from '@/lib/repository/vfs.repository';
+import {VfsRepository} from '@/lib/repository/impl/vfs.repository';
 import {VfsListManager} from '@/lib/manager/vfs-list.manager';
 import {VfsEntryManager} from '@/lib/manager/vfs-entry.manager';
 import {asVfs, FakeVfs, makeRuntime, seededVfs} from './helpers/vfs-file-manager-fakes';

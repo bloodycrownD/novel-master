@@ -1,5 +1,5 @@
 import {describe, expect, it} from '@jest/globals';
-import {AppImagePaths, APP_IMAGE_EXT, MODEL_INPUT_DIR, MODEL_OUTPUT_DIR, PROJECT_ICON_DIR} from '@/lib/app-images/app-image-paths';
+import {AppImagePaths, APP_IMAGE_EXT, MODEL_INPUT_DIR, MODEL_OUTPUT_DIR, PROJECT_ICON_DIR} from '@/lib/icons/app-image-paths';
 
 describe('app-image-paths', () => {
     const dir = '/data/app/files';

@@ -29,7 +29,7 @@ const mockFocus = {
     handler: undefined as (() => void | (() => void)) | undefined,
 };
 
-jest.mock('@/lib/hooks/useMobileScope', () => ({
+jest.mock('@/lib/hooks/common/useMobileScope', () => ({
     useMobileScope: () => ({projectId: 'p1', sessionId: 's1'}),
 }));
 

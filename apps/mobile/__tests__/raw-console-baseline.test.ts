@@ -30,7 +30,7 @@ const BUSINESS_BASELINE: Readonly<Record<string, number>> = {
     'src/runtime/setup-llm-fetch.ts': 1,
     'src/runtime/novel-master-context.tsx': 1,
     'src/screens/stack/ProviderCreateScreen.tsx': 1,
-    'src/features/chat/hooks/useChatTabMessageActions.ts': 1,
+    'src/lib/hooks/chat/useChatTabMessageActions.ts': 1,
     'src/services/agent-run.service.ts': 1,
     'src/services/chat-prompt-tokens.service.ts': 10,
     'src/services/chat-transcript-telemetry.ts': 1,

@@ -47,14 +47,14 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/lib/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
 // showToast 引用必须固定（模块级）：hook 的 reload useCallback
 // 依赖 showToast，内联 jest.fn() 每次渲染换引用会触发 effect 死循环。
 const mockShowToast = jest.fn();
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -89,7 +89,7 @@ jest.mock('@/hooks/useRuntime', () => ({
 }));
 
 import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
-import {useVfsFileManager} from '@/lib/vfs-file-manager/useVfsFileManager';
+import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

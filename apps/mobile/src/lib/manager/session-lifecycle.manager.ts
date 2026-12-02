@@ -9,7 +9,7 @@ import {LogFactory} from '@novel-master/core/log';
 import {SessionViewCache} from '@/services/chat-session-view-cache';
 import {ChatComposerDraft} from '@/storage/chat-composer-draft';
 import {AgentFinishedNotification} from '@/services/agent-finished-notification';
-import type {SessionRepository} from '../repository/session.repository';
+import type {SessionRepository} from '@/lib/repository/impl/session.repository';
 
 const log = LogFactory.create('sessions.lifecycle');
 

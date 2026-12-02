@@ -72,7 +72,7 @@ jest.mock('@/components/provider/ApiKeyStatusTag', () => ({
 jest.mock('@/components/ui/Buttons', () => ({
     PrimaryButton: () => null,
 }));
-jest.mock('@/lib/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));
 
@@ -116,7 +116,7 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => {
     };
 });
 
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: jest.fn()}),
 }));
 

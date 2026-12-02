@@ -4,7 +4,7 @@
  *
  * Step 13 起按新归属分散：菜单常量与 sheet 装配在 ui/vfs-file-manager 纯组件；
  * Step 7 拆壳后确认文案 builder 在 lib/manager/vfs-import-copy（VfsImportCopy），
- * Alert 编排按关注点拆进 lib/vfs-file-manager 的子 hook（导入导出在
+ * Alert 编排按关注点拆进 lib/hooks/vfs 的子 hook（导入导出在
  * useVfsTransfer）。周事维度由 vfs-file-manager.* 系列 TestRenderer 测试覆盖，
  * 此处保留源码契约（tests/G-3 豁免）。
  */
@@ -26,9 +26,9 @@ function flatSrc(...parts: string[]): string {
 }
 
 const UI_SRC = 'src/ui/vfs-file-manager/VfsFileManager.tsx';
-const HOOK_SRC = 'src/lib/vfs-file-manager/useVfsFileManager.ts';
-const TRANSFER_SRC = 'src/lib/vfs-file-manager/useVfsTransfer.ts';
-const ENTRY_SRC = 'src/lib/vfs-file-manager/useVfsEntryActions.ts';
+const HOOK_SRC = 'src/lib/hooks/vfs/useVfsFileManager.ts';
+const TRANSFER_SRC = 'src/lib/hooks/vfs/useVfsTransfer.ts';
+const ENTRY_SRC = 'src/lib/hooks/vfs/useVfsEntryActions.ts';
 const IMPORT_COPY_SRC = 'src/lib/manager/vfs-import-copy.ts';
 
 describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5）', () => {

@@ -43,11 +43,11 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/lib/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -76,7 +76,7 @@ jest.mock('@/hooks/useRuntime', () => ({
 }));
 
 import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
-import {useVfsFileManager} from '@/lib/vfs-file-manager/useVfsFileManager';
+import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 
 // 物理树 list 的 mock：每层目录返回一个子目录行，带 label 的行模拟
 // 项目/会话名（物理树 list 对 /projects/{pid}、/projects/{pid}/sessions/{sid}

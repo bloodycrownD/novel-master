@@ -20,7 +20,7 @@ function deferred<T>() {
 
 const {
     createProjectsService,
-} = require('@/features/projects/service/projects.service');
+} = require('@/lib/service/projects/projects.service');
 
 function makeDeps(): Deps {
     return {

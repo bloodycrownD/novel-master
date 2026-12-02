@@ -7,7 +7,7 @@ import React from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {type VfsTransferTask} from '@/lib/vfs-file-manager/types';
+import {type VfsTransferTask} from '@/lib/hooks/vfs/types';
 
 export function VfsTransferBanner({task}: {task: VfsTransferTask}) {
     const {tokens} = useTheme();

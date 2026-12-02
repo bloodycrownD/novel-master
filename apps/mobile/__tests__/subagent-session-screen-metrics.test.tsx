@@ -109,7 +109,7 @@ jest.mock('../src/ui/dialog/AppModal', () => {
     };
 });
 
-jest.mock('../src/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: jest.fn()}),
 }));
 

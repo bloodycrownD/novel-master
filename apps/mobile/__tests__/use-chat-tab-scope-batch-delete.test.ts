@@ -12,7 +12,7 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/errors';
-import {useChatTabScope} from '../src/features/chat/hooks/useChatTabScope';
+import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];

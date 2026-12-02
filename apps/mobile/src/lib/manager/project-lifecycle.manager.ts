@@ -4,7 +4,7 @@
  */
 import {ErrorCodes, Result, type AppError} from '@novel-master/core/errors';
 import {LogFactory} from '@novel-master/core/log';
-import type {ProjectRepository} from '../repository/project.repository';
+import type {ProjectRepository} from '@/lib/repository/impl/project.repository';
 
 const log = LogFactory.create('projects.lifecycle');
 

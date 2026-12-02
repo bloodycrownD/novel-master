@@ -24,7 +24,7 @@ import {StickyFormFooter} from '../form/StickyFormFooter';
 import {promptEditorOnSavedSlot} from './prompt-editor-callback';
 import {useRuntime} from '../../hooks/useRuntime';
 import {useTheme} from '../../theme/ThemeProvider';
-import {useToast} from '../chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {AgentYamlService} from '../../services/agent-yaml.service';
 import type {AgentDefinition} from '@novel-master/core/agent';

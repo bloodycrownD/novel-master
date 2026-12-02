@@ -12,7 +12,7 @@ import {NovelMasterProvider, useNovelMaster} from './runtime/novel-master-contex
 import {ThemeProvider} from './shell/providers/ThemeProvider';
 import {PaperThemeBridge} from './shell/providers/PaperThemeBridge';
 import {useTheme} from './ui/theme/ThemeContext';
-import {ToastHost} from './components/chrome/ToastHost';
+import {ToastHost} from '@/shell/providers/ToastHost';
 import {UpdateCheckHost} from './components/update/UpdateCheckHost';
 import {RootNavigator} from './navigation/RootNavigator';
 

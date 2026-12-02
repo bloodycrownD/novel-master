@@ -74,13 +74,13 @@ jest.mock('../src/components/icons/TabIcons', () => ({
 
 let capturedDismissOverlays: (() => void) | undefined;
 
-jest.mock('../src/lib/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (dismiss: () => void) => {
         capturedDismissOverlays = dismiss;
     },
 }));
 
-jest.mock('../src/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -177,7 +177,7 @@ jest.mock('../src/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
 
 // vfs-io.repository 已收成 VfsIoRepository{pickImportBytes, importBytes, exportBytes}
 // （Step 12），mock 随之收成三槽位：导入导出的系统 UI 与 core 调用全走它。
-jest.mock('../src/lib/repository/vfs-io.repository', () => {
+jest.mock('@/lib/repository/impl/vfs-io.repository', () => {
     const legacy = {
         pickImportBytes: jest.fn(),
         importBytes: jest.fn(),
@@ -186,9 +186,9 @@ jest.mock('../src/lib/repository/vfs-io.repository', () => {
     return {VfsIoRepository: legacy};
 });
 
-import {VfsIoRepository} from '../src/lib/repository/vfs-io.repository'
+import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository'
 import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
-import {useVfsFileManager} from '../src/lib/vfs-file-manager/useVfsFileManager';
+import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {coreT} from '@/i18n/core';
 import {AppError} from '@novel-master/core/errors';
 

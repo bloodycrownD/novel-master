@@ -14,12 +14,12 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {SkillListItem} from '@novel-master/core/skills';
 import type {VfsScope, VfsService} from '@novel-master/core/vfs';
 import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
-import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/vfs-file-manager/useVfsFileManager';
+import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {useRuntime} from '@/hooks/useRuntime';
-import {useVfsBackNavigation} from '@/lib/hooks/useVfsBackNavigation';
+import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
-import {useToast} from '@/components/chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 

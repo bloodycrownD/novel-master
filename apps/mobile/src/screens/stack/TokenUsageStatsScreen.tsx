@@ -31,7 +31,7 @@ import {ActivityIndicator, ScrollView, Text, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import type {UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestRow, UsageStatsSummary} from '@novel-master/core/chat';
 import {SegmentedControl} from '../../components/ui/SegmentedControl';
-import {useToast} from '../../components/chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {useRuntime} from '../../hooks/useRuntime';

@@ -13,15 +13,15 @@ import {ConfigListCard} from '../../components/ui/ConfigListCard';
 import {ApiKeyStatusTag} from '../../components/provider/ApiKeyStatusTag';
 import {PrimaryButton} from '../../components/ui/Buttons';
 import {useBatchDeleteConfirm} from '../../hooks/useBatchDeleteConfirm';
-import {useBatchSelection} from '@/lib/hooks/use-batch-selection';
-import {useDismissOverlaysOnBlur} from '@/lib/hooks/useDismissOverlaysOnBlur';
+import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
+import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '../../hooks/useFocusListReload';
 import {Result, AppError} from '@novel-master/core/errors';
 import {useRuntime} from '../../hooks/useRuntime';
 import type {RootStackParamList} from '../../navigation/types';
 import {listScreenStyles} from '../shared/list-screen-styles';
 import {useTheme} from '../../theme/ThemeProvider';
-import {useToast} from '../../components/chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 

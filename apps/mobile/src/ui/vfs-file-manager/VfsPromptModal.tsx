@@ -9,7 +9,7 @@ import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import {EntryNameValidator} from '@novel-master/core/vfs';
 import {coreT} from '@/i18n/core';
 import {ModalShell} from '@/ui/dialog/ModalShell';
-import {useToast} from '@/components/chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 export type VfsPromptState = {

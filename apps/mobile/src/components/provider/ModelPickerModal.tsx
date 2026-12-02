@@ -12,7 +12,7 @@ import {SavedModelDisplayName} from '@novel-master/core/provider';
 import {Result, AppError} from '@novel-master/core/errors';
 import {useRuntime} from '../../hooks/useRuntime';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {useToast} from '../chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {useTheme} from '../../theme/ThemeProvider';
 import {PickerListModal, type PickerListLoadResult} from '../../ui/dialog/PickerListModal';
 import {ModelKey} from '../../utils/model-key';

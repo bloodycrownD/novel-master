@@ -186,7 +186,7 @@ jest.mock('@/navigation/HeaderContext', () => ({
     useStackOverrideSetter: () => jest.fn(),
 }));
 
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 

@@ -18,7 +18,7 @@ import {AppUiPrefIo} from '../../storage/app-ui-pref-io';
 import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '../../storage/app-ui-keys';
 import {AgentFinishedNotification} from '../../services/agent-finished-notification';
 import {useTheme} from '../../ui/theme/ThemeContext';
-import {useToast} from '../../components/chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {Result} from '@novel-master/core/errors';

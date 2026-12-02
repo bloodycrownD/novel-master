@@ -2,7 +2,7 @@ import {types} from '@react-native-documents/picker';
 
 import {AppError, Result} from '@novel-master/core/errors';
 
-import {DocumentIo} from '@/lib/io/document-io';
+import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
 
 const YAML_NAME_RE = /\.ya?ml$/i;
 

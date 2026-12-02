@@ -10,7 +10,7 @@ jest.mock('@react-native-documents/picker', () => ({
 }));
 
 import {isKnownType} from '@react-native-documents/picker';
-import {CharacterCardDocumentPick, DocumentIo} from '@/lib/io/document-io';
+import {CharacterCardDocumentPick, DocumentIo} from '@/lib/repository/impl/document-io.repository';
 
 describe('character-card-document-pick', () => {
     it('includes PNG/JSON MIME types and isKnownType results', () => {

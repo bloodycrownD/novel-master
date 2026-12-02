@@ -5,7 +5,7 @@
  */
 import React, {useCallback} from 'react';
 import {Alert, Linking} from 'react-native';
-import {useToast} from '../chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {useAutoUpdateCheck} from '../../hooks/useAutoUpdateCheck';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';

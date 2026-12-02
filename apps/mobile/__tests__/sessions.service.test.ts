@@ -6,9 +6,9 @@
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import type {ChatSession} from '@novel-master/core/chat';
-import type {SessionsServiceDeps} from '../src/features/chat/service/sessions.service';
+import type {SessionsServiceDeps} from '@/lib/service/chat/sessions.service';
 
-const {createSessionsService} = require('../src/features/chat/service/sessions.service');
+const {createSessionsService} = require('@/lib/service/chat/sessions.service');
 
 function makeSession(overrides: Partial<ChatSession> = {}): ChatSession {
     return {

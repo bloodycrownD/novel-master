@@ -258,8 +258,8 @@ describe('agent-activity', () => {
             // 受理/事件/finally 三条路径改动（Step 7 起旧 hook 已删，清单换成
             // 现存的等价消费面）。
             const lifecycleSources = [
-                join(__dirname, '../src/features/chat/components/ChatTabProvider.tsx'),
-                join(__dirname, '../src/features/chat/hooks/useChatTabMessages.ts'),
+                join(__dirname, '../src/lib/components/chat/ChatTabProvider.tsx'),
+                join(__dirname, '../src/lib/hooks/chat/useChatTabMessages.ts'),
                 join(__dirname, '../src/services/session-stream-unit.ts'),
             ];
             for (const sourcePath of lifecycleSources) {

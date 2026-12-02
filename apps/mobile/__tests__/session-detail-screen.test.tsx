@@ -104,7 +104,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -517,7 +517,7 @@ describe('T-SD1 SessionDetailScreen 改名广播', () => {
 describe('T-SD2 useSessionList session-renamed 订阅契约', () => {
     it('源码含 session-renamed 订阅、reload() 重拉与 sub.remove() 清理', () => {
         const source = fs.readFileSync(
-            path.join(__dirname, '../src/features/chat/hooks/useSessionList.ts'),
+            path.join(__dirname, '../src/lib/hooks/chat/useSessionList.ts'),
             'utf8',
         );
         expect(source).toMatch(

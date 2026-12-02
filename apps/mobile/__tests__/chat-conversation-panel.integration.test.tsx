@@ -13,7 +13,7 @@ const mockVfsLifecycle: string[] = [];
 // Step 13 起文件浏览器拆为「hook（内层组件里调）+ ui 纯组件」：mock 接缝随之
 // 改为 hook（handle.reload 供面板切入 workspace 时调用）与纯组件（mount/unmount
 // 生命周期流水，跨会话重挂回归锁的断言面）。
-jest.mock('../src/lib/vfs-file-manager/useVfsFileManager', () => ({
+jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
     useVfsFileManager: () => ({
         handle: {
             canGoUp: () => false,
@@ -169,12 +169,12 @@ jest.mock('../src/theme/ThemeProvider', () => ({
 // toast 记录用模块级 mock：组件每次渲染取到的 showToast 是同一实例，
 // 断言（重选/锁定提示文案）才能拿到调用记录。
 const mockShowToast = jest.fn();
-jest.mock('../src/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-import {ChatConversationPanel} from '../src/features/chat/components/ChatConversationPanel';
-import type {VfsFileManagerHandle} from '../src/lib/vfs-file-manager/useVfsFileManager';
+import {ChatConversationPanel} from '@/lib/components/chat/ChatConversationPanel';
+import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {ChatComposerDraft} from '../src/storage/chat-composer-draft';
 import {ComposerDraftSchema} from '@novel-master/core/chat';
 import {AttachmentChip} from '@novel-master/core/chat';
@@ -343,11 +343,11 @@ function makeMockContext(
     };
 }
 
-jest.mock('../src/features/chat/components/ChatTabProvider', () => ({
+jest.mock('@/lib/components/chat/ChatTabProvider', () => ({
     useChatTabContext: jest.fn(),
 }));
 
-jest.mock('../src/features/chat/hooks/useChatTabController', () => ({
+jest.mock('@/lib/hooks/chat/useChatTabController', () => ({
     useChatTabController: () => ({
         onWebMenuOpenChange: jest.fn(),
         onWebMessageMenuAction: jest.fn(),
@@ -359,11 +359,11 @@ jest.mock('../src/features/chat/hooks/useChatTabController', () => ({
     }),
 }));
 
-jest.mock('../src/features/chat/components/ChatTabNavigationProvider', () => ({
+jest.mock('@/lib/components/chat/ChatTabNavigationProvider', () => ({
     useChatTabWorkspaceBackState: () => jest.fn(),
 }));
 
-import {useChatTabContext} from '../src/features/chat/components/ChatTabProvider';
+import {useChatTabContext} from '@/lib/components/chat/ChatTabProvider';
 
 const mockUseChatTabContext = useChatTabContext as jest.MockedFunction<
     typeof useChatTabContext
@@ -506,7 +506,7 @@ describe('ChatConversationPanel · 流式投影接线（T-SP28）', () => {
     // 扫描锁住两个屏幕不再 import/调用旧合成提交通道。
     it('T-SP28: 面板与子会话屏不再引用 useInterruptedPartialCommit', () => {
         for (const rel of [
-            '../src/features/chat/components/ChatConversationPanel.tsx',
+            '../src/lib/components/chat/ChatConversationPanel.tsx',
             '../src/screens/stack/SubagentSessionScreen.tsx',
         ]) {
             const source = readFileSync(join(__dirname, rel), 'utf8');

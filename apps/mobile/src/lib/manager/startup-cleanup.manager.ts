@@ -5,8 +5,8 @@
 import type {ChatProject} from '@novel-master/core/chat';
 import {Result} from '@novel-master/core/errors';
 import {LogFactory} from '@novel-master/core/log';
-import type {ProjectRepository} from '../repository/project.repository';
-import type {SessionRepository} from '../repository/session.repository';
+import type {ProjectRepository} from '@/lib/repository/impl/project.repository';
+import type {SessionRepository} from '@/lib/repository/impl/session.repository';
 
 const log = LogFactory.create('projects.startup-cleanup');
 

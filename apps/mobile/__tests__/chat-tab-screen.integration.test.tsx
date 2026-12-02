@@ -245,7 +245,7 @@ jest.mock('../src/hooks/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-jest.mock('../src/lib/hooks/useMobileScope', () => ({
+jest.mock('@/lib/hooks/common/useMobileScope', () => ({
     useMobileScope: () => ({
         projectId: 'p1',
         sessionId: 's1',
@@ -259,13 +259,13 @@ jest.mock('../src/navigation/HeaderContext', () => ({
     useHeaderContext: () => ({setChat: jest.fn()}),
 }));
 
-jest.mock('../src/lib/toast/toast-context', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: (...args: any[]) => mockShowToast(...args)}),
 }));
 
 // ChatConversationPanel 仍经 ToastHost 壳取 useToast（过渡债务）：两个入口
 // 都接到同一个捕获点，断言面才唯一。
-jest.mock('../src/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: (...args: any[]) => mockShowToast(...args)}),
 }));
 
@@ -373,16 +373,16 @@ jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
         return null;
     },
 }));
-jest.mock('../src/features/chat/components/ProjectDrawer', () => ({
+jest.mock('@/lib/components/projects/ProjectDrawer', () => ({
     ProjectDrawer: () => null,
 }));
-jest.mock('../src/features/chat/components/ChatSubrow', () => ({
+jest.mock('@/lib/components/chat/ChatSubrow', () => ({
     ChatSubrow: (props: any) => {
         mockChatSubrowProps = props;
         return null;
     },
 }));
-jest.mock('../src/features/chat/components/SessionRowMenu', () => ({
+jest.mock('@/lib/components/chat/SessionRowMenu', () => ({
     SessionRowMenu: (props: any) => {
         mockSessionRowMenuPropsList.push(props);
         return null;
@@ -407,7 +407,7 @@ const mockVfsHandle = {
         return mockVfsBatchModel;
     },
 };
-jest.mock('../src/lib/vfs-file-manager/useVfsFileManager', () => ({
+jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
     useVfsFileManager: () => ({handle: mockVfsHandle, toolbar: mockVfsToolbar, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', crumbs: [], goTo: () => undefined, canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, importSheetTarget: null, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onEntityMenuSelect: () => undefined, onImportSheetOpen: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onMenuClose: () => undefined, onImportSheetClose: () => undefined}}),
 }));
 jest.mock('../src/ui/vfs-file-manager/VfsFileManager', () => ({
@@ -433,8 +433,8 @@ jest.mock('../src/components/agent/AgentPickerModal', () => ({
     AgentPickerModal: () => null,
 }));
 
-import {ChatTabScreen} from '../src/features/chat/screens/ChatTabScreen';
-import {ChatSubrow} from '../src/features/chat/components/ChatSubrow';
+import {ChatTabScreen} from '@/lib/screens/chat/ChatTabScreen';
+import {ChatSubrow} from '@/lib/components/chat/ChatSubrow';
 
 /**
  * 会话行 ⋮ 菜单（SessionRowMenu mock 的 props，按 sessionId 认领）。
@@ -939,7 +939,7 @@ describe('ChatTabScreen integration', () => {
         // 会话列表面板恒渲染（靠 visible 收起）。
         const {
             ChatConversationPanel,
-        } = require('../src/features/chat/components/ChatConversationPanel');
+        } = require('@/lib/components/chat/ChatConversationPanel');
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();

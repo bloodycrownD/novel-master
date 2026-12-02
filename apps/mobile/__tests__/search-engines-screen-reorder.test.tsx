@@ -113,13 +113,13 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => {
     };
 });
 
-jest.mock('@/lib/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));
 
 const mockShowToast = jest.fn();
 
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 

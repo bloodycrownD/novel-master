@@ -1,6 +1,6 @@
 /**
  * VFS 文件浏览器纯组件：顶栏 + 卡片列表（VfsRow）+ 菜单装配。只收控制器 hook
- * （lib/vfs-file-manager/useVfsFileManager）给出的状态与动作，不持有业务状态、不碰
+ * （lib/hooks/vfs/useVfsFileManager）给出的状态与动作，不持有业务状态、不碰
  * service / runtime。actionsInHost 为 true 时（项目工作区标签）新建 / 更多按钮与
  * 批量条由宿主标签行承接，导航条只剩返回与路径。
  */
@@ -11,8 +11,8 @@ import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {type VfsFileManagerController} from '@/lib/vfs-file-manager/useVfsFileManager';
-import {type MenuItem} from '@/lib/vfs-file-manager/types';
+import {type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
+import {type MenuItem} from '@/lib/hooks/vfs/types';
 import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from './VfsIcons';
 import {VfsRow} from './VfsRow';
 import {VfsTransferBanner} from './VfsTransferBanner';

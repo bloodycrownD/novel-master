@@ -10,8 +10,8 @@ import {WorkplaceScope, type InclusionMode, type SetDirRuleInput, type Workplace
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {VfsMovePath} from '../vfs/vfs-move-path';
-import {VfsRepository} from '../repository/vfs.repository';
+import {VfsMovePath} from '@/lib/vfs/vfs-move-path';
+import {VfsRepository} from '@/lib/repository/impl/vfs.repository';
 import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vfs-turn.manager';
 
 /** {@link VfsEntryManager.deleteEntry} 的参数。 */

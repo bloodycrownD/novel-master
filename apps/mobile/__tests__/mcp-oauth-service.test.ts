@@ -12,7 +12,7 @@
  */
 import {AppError, Result} from '@novel-master/core/errors';
 import {Linking} from 'react-native';
-import {AppToast} from '@/lib/toast/app-toast';
+import {AppToast} from '@/ui/toast/app-toast';
 import {MCP_OAUTH_REDIRECT_URL, McpOauthService} from '@/services/mcp-oauth.service';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 

@@ -39,7 +39,7 @@ jest.mock('react-native-blob-util', () => ({
 }));
 
 import {LogFactory} from '@novel-master/core/log';
-import {DocumentIo} from '@/lib/io/document-io'
+import {DocumentIo} from '@/lib/repository/impl/document-io.repository'
 
 describe('document-io', () => {
     beforeEach(() => {

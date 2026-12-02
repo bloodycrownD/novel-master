@@ -6,7 +6,7 @@ import React, {useCallback, useEffect, useMemo, useState, type ReactNode} from '
 import {useColorScheme} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 import {useNovelMaster} from '@/runtime/novel-master-context';
-import {AppearancePrefRepository} from '@/lib/repository/appearance-pref.repository';
+import {AppearancePrefRepository} from '@/lib/repository/impl/appearance-pref.repository';
 import {Scheme} from '@/ui/theme/scheme';
 import {ThemeContext, type PersistResult, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 import type {ThemeMode} from '@/ui/theme/tokens';

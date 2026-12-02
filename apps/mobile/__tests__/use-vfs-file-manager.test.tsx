@@ -54,11 +54,11 @@ jest.mock('../src/components/icons/TabIcons', () => ({
     SyncPushIcon: () => null,
 }));
 
-jest.mock('../src/lib/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
-jest.mock('../src/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -162,15 +162,15 @@ jest.mock('../src/hooks/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-jest.mock('../src/lib/repository/vfs-io.repository', () => ({
+jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
     VfsIoRepository: {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()},
 }));
 
-import {VfsIoRepository} from '../src/lib/repository/vfs-io.repository';
+import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
 import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
-import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHandle} from '../src/lib/vfs-file-manager/useVfsFileManager';
-import {type VfsBatchState} from '../src/lib/vfs-file-manager/use-vfs-batch';
-import {type VfsToolbarModel} from '../src/lib/vfs-file-manager/types';
+import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
+import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
+import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 import {coreT} from '@/i18n/core';
 import {AppError, Result} from '@novel-master/core/errors';
 

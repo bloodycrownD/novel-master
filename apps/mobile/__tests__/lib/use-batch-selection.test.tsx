@@ -4,7 +4,7 @@
 import React from 'react';
 import {describe, expect, it} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {useBatchSelection} from '@/lib/hooks/use-batch-selection';
+import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 
 type Selection = ReturnType<typeof useBatchSelection>;
 

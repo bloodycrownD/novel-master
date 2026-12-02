@@ -32,7 +32,7 @@ import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '../../navigation/types';
 import {useStackOverrideSetter} from '../../navigation/HeaderContext';
 import {useUnsavedGuard} from '../../hooks/useUnsavedGuard';
-import {useToast} from '../../components/chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {CodeEditorWebView, type CodeEditorWebViewHandle} from '../../components/vfs/CodeEditorWebView';
 import {FileMarkdownPreview, type PreviewRenderKind} from '../../components/vfs/FileMarkdownPreview';
 import {EditorScreenShell} from '../../components/chrome/EditorScreenShell';

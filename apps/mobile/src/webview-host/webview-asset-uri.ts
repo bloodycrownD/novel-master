@@ -10,7 +10,7 @@
  */
 import {Platform} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
-import {RnFileIo} from '@/lib/io/rn-file-io';
+import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 
 export type WebViewAssetPackageId = 'rich-document' | 'code-editor' | 'composer-input' | 'chat-transcript';
 

@@ -9,7 +9,7 @@ import {RequestAbort} from '@novel-master/core/llm-protocol';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {CloudSyncProgressPanel} from '@/components/chrome/CloudSyncProgressPanel';
 import {SecondaryButton} from '@/components/ui/Buttons';
-import {useToast} from '@/components/chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';

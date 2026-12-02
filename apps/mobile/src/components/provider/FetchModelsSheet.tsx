@@ -9,7 +9,7 @@ import {FormatError} from '@/lib/errors/format-error';
 import {ModalShell} from '../../ui/dialog/ModalShell';
 import {FormTextInput} from '../form/FormTextInput';
 import {BatchCheckbox} from '../batch/BatchCheckbox';
-import {useBatchSelection} from '@/lib/hooks/use-batch-selection';
+import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useTheme} from '../../theme/ThemeProvider';
 import {coreT} from '../../i18n/core';
 

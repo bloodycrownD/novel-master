@@ -20,7 +20,7 @@ import {Result} from '@novel-master/core/errors';
 import {MobileDatabaseFilePath} from '../db/db-file-path';
 import {agentActivity} from '../runtime/agent-activity';
 import type {MobileNovelMasterRuntime} from '../runtime/types';
-import {RnFileIo} from '@/lib/io/rn-file-io';
+import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 import {maintenanceBusy} from './db-maintenance-busy';
 
 export namespace DbMaintenanceService {

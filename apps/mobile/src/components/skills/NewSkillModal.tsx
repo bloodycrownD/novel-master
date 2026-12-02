@@ -16,7 +16,7 @@ import {type VfsScope} from '@novel-master/core/vfs';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {SkillFrontMatterValues} from './skill-ui';
-import {FilesService} from '@/features/files/service/files.service';
+import {FilesService} from '@/lib/service/files/files.service';
 import {useRuntime} from '@/hooks/useRuntime';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';

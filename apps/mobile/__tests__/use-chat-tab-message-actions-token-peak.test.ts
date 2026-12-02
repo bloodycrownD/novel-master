@@ -16,7 +16,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/chat';
 import {Alert} from 'react-native';
 import {SnapshotCompleteSignal} from '../src/services/snapshot-complete-signal'
-import {useChatTabMessageActions} from '../src/features/chat/hooks/useChatTabMessageActions';
+import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
 const mockRollbackToMessage = jest.fn();
 const mockReloadMessages = jest.fn();

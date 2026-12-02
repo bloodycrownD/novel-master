@@ -199,7 +199,7 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 
-jest.mock('@/lib/hooks/useMobileScope', () => ({
+jest.mock('@/lib/hooks/common/useMobileScope', () => ({
     useMobileScope: () => ({
         projectId: 'p1',
         sessionId: 's1',
@@ -216,11 +216,11 @@ jest.mock('@/navigation/HeaderContext', () => ({
 
 // ChatTabProvider 直接取 lib/toast 的 useToast（spec Step 12），ToastHost 壳
 // 的 useToast 仍被对话面板消费：两个入口都给桩。
-jest.mock('@/lib/toast/toast-context', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: jest.fn()}),
 }));
 
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: jest.fn()}),
 }));
 
@@ -291,7 +291,7 @@ jest.mock('@/components/chat/ChatMetaBar', () => ({ChatMetaBar: () => null}));
 jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
-jest.mock('@/features/chat/components/ProjectDrawer', () => ({
+jest.mock('@/lib/components/projects/ProjectDrawer', () => ({
     ProjectDrawer: () => null,
 }));
 jest.mock('@/components/provider/ModelPickerModal', () => ({
@@ -299,7 +299,7 @@ jest.mock('@/components/provider/ModelPickerModal', () => ({
 }));
 // mock 与 types.ts 的 VfsFileManagerController 同形：WorkspaceVfsBrowser 挂载即在
 // effect 里直读 handle.toolbar / handle.batch（Step 11 扩的形状），缺字段会 TypeError。
-jest.mock('@/lib/vfs-file-manager/useVfsFileManager', () => {
+jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => {
     const toolbar = {busy: false, canSelect: true, enterBatch: () => undefined, moreMenu: null};
     const batchModel = {active: false, count: 0, canMove: false, allSelected: false, move: () => undefined, remove: () => undefined, selectAll: () => undefined, exit: () => undefined};
     return {
@@ -358,7 +358,7 @@ jest.mock('@/components/skills/SkillPicker', () => ({
 
 (global as any).__DEV__ = false;
 
-import {ChatTabScreen} from '@/features/chat/screens/ChatTabScreen';
+import {ChatTabScreen} from '@/lib/screens/chat/ChatTabScreen';
 import {ChatComposerDraft} from '@/storage/chat-composer-draft';
 import {promptEditorOnSavedSlot} from '@/components/agent/prompt-editor-callback';
 

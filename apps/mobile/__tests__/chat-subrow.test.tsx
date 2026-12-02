@@ -7,7 +7,7 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ChatSubrow} from '@/features/chat/components/ChatSubrow';
+import {ChatSubrow} from '@/lib/components/chat/ChatSubrow';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 
 jest.mock('react-native-safe-area-context', () => ({

@@ -40,13 +40,13 @@ jest.mock('../src/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: mockTokens}),
 }));
 
-jest.mock('../src/lib/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
 const mockShowToast = jest.fn();
 
-jest.mock('../src/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     // showToast 引用必须稳定：reload 的 useCallback 依赖它，换引用即无限重刷。
     useToast: () => ({showToast: mockShowToast}),
 }));
@@ -61,13 +61,13 @@ jest.mock('../src/hooks/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-jest.mock('../src/lib/repository/vfs-io.repository', () => ({
+jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
     VfsIoRepository: {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()},
 }));
 
-import {WorkspaceVfsBrowser} from '../src/features/chat/components/WorkspaceVfsBrowser';
-import type {VfsFileManagerHandle} from '../src/lib/vfs-file-manager/useVfsFileManager';
-import type {VfsModelStateSnapshot} from '../src/lib/vfs-file-manager/types';
+import {WorkspaceVfsBrowser} from '@/lib/components/chat/WorkspaceVfsBrowser';
+import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
+import type {VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
 
 const fakeVfs = {
     list: jest.fn(async (path: string) => ({ok: true as const, value: []})),

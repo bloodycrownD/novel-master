@@ -79,7 +79,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -98,7 +98,7 @@ jest.mock('@novel-master/core/feature-flags', () => ({
     userVfsUnifiedToolTurnFlag: {isEnabled: jest.fn(() => false)},
 }));
 
-jest.mock('@/features/files/service/files.service', () => {
+jest.mock('@/lib/service/files/files.service', () => {
     const legacy = {
     sessionSaveVfsFile: jest.fn(),
 };
@@ -523,7 +523,7 @@ describe('FileEditorScreen', () => {
         const featureFlags = jest.requireMock(
             '@novel-master/core/feature-flags',
         ) as {userVfsUnifiedToolTurnFlag: {isEnabled: jest.Mock}};
-        const vfsOps = jest.requireMock('@/features/files/service/files.service') as {
+        const vfsOps = jest.requireMock('@/lib/service/files/files.service') as {
             sessionSaveVfsFile: jest.Mock;
         };
         featureFlags.userVfsUnifiedToolTurnFlag.isEnabled.mockReturnValue(true);

@@ -113,7 +113,7 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -128,11 +128,11 @@ jest.mock('@/services/model-display-label', () => {
     return {...legacy, ModelDisplayLabel: {resolve: legacy.resolveModelDisplayLabel}};
 });
 
-jest.mock('@/lib/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
-jest.mock('@/lib/hooks/use-batch-selection', () => ({
+jest.mock('@/lib/hooks/vfs/use-batch-selection', () => ({
     useBatchSelection: () => mockBatchState,
 }));
 

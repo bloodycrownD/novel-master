@@ -133,7 +133,7 @@ jest.mock('@/components/form/ScreenFormLayout', () => {
     };
 });
 
-jest.mock('@/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 

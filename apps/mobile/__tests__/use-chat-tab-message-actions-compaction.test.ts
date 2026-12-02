@@ -23,7 +23,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 import {ABORT_KEY, AbortRegistryFactory} from '@novel-master/core/abort';
-import {useChatTabMessageActions} from '@/features/chat/hooks/useChatTabMessageActions';
+import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
 const mockRunCompaction = jest.fn();
 const mockGetHideStartDepth = jest.fn();

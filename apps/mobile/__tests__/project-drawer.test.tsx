@@ -6,9 +6,9 @@ import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React, {type ReactNode} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {ChatProject} from '@novel-master/core/chat';
-import {ProjectDrawer} from '@/features/chat/components/ProjectDrawer';
-import type {ProjectsService} from '@/features/projects/service/projects.service';
-import {ToastContext} from '@/lib/toast/toast-context';
+import {ProjectDrawer} from '@/lib/components/projects/ProjectDrawer';
+import type {ProjectsService} from '@/lib/service/projects/projects.service';
+import {ToastContext} from '@/ui/toast/toast-context';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

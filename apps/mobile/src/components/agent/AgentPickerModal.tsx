@@ -12,7 +12,7 @@ import {AppError} from '@novel-master/core/errors';
 import {useRuntime} from '../../hooks/useRuntime';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
-import {useToast} from '../chrome/ToastHost';
+import {useToast} from '@/shell/providers/ToastHost';
 import {useTheme} from '../../theme/ThemeProvider';
 import {
     PickerListModal,

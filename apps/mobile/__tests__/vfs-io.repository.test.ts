@@ -11,7 +11,7 @@
 import {AppError, AppErrorOps} from '@novel-master/core/errors';
 import {Encoding} from '@novel-master/core/common';
 import type {VfsIoService} from '@novel-master/core/vfs';
-import {VfsIoRepository} from '@/lib/repository/vfs-io.repository';
+import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {FormatError} from '@/lib/errors/format-error';
 

@@ -56,11 +56,11 @@ jest.mock('react-native-safe-area-context', () => ({
     SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
 }));
 
-jest.mock('../src/lib/hooks/useDismissOverlaysOnBlur', () => ({
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
-jest.mock('../src/components/chrome/ToastHost', () => ({
+jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -101,7 +101,7 @@ jest.mock('../src/hooks/useRuntime', () => ({
 }));
 
 import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
-import {useVfsFileManager} from '../src/lib/vfs-file-manager/useVfsFileManager';
+import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 
 // 物理树根目录形态：虚拟目录 + 全局文件（list 为唯一数据源，workplace 不传）。
 const list = jest.fn(async () => ({
