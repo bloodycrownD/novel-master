@@ -3,7 +3,8 @@
  * 复制中 / 失败的会话不能作为复制来源（core 会拒），「复制」项置灰。
  */
 import React from 'react';
-import {Menu, useTheme as usePaperTheme} from 'react-native-paper';
+import {StyleSheet} from 'react-native';
+import {IconButton as PaperIconButton, Menu} from 'react-native-paper';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -23,9 +24,6 @@ type Props = {
 export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen, onDismiss, onSelect}: Props) {
     const {tokens} = useTheme();
     const itemStyle = {color: tokens.text};
-    // 菜单项图标色 paper 只从主题的 onSurfaceVariant 取：给每项一份改过这个键的主题，图标就是主题色。
-    const paperTheme = usePaperTheme();
-    const itemTheme = {...paperTheme, onSurfaceVariant: tokens.primary};
 
     return (
         <Menu
@@ -47,8 +45,8 @@ export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen
             {running ? (
                 <Menu.Item
                     dense
-                    theme={itemTheme}
-                    leadingIcon="stop-circle"
+                    // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
+                    leadingIcon={() => <PaperIconButton icon="stop-circle" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
                     onPress={() => onSelect('stop')}
                     title={coreT({key: 'ui.chat.stop_generating'})}
                     titleStyle={itemStyle}
@@ -56,16 +54,15 @@ export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen
             ) : null}
             <Menu.Item
                 dense
-                theme={itemTheme}
-                leadingIcon="pencil-outline"
+                // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
+                leadingIcon={() => <PaperIconButton icon="pencil-outline" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
                 onPress={() => onSelect('rename')}
                 title={coreT({key: 'ui.common.rename'})}
                 titleStyle={itemStyle}
             />
             <Menu.Item
                 dense
-                theme={itemTheme}
-                leadingIcon="content-copy"
+                leadingIcon={() => <PaperIconButton icon="content-copy" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
                 disabled={copyBlocked}
                 onPress={() => onSelect('copy')}
                 title={coreT({key: 'ui.transcript.menu.copy'})}
@@ -73,8 +70,7 @@ export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen
             />
             <Menu.Item
                 dense
-                theme={itemTheme}
-                leadingIcon="delete-outline"
+                leadingIcon={() => <PaperIconButton icon="delete-outline" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
                 onPress={() => onSelect('delete')}
                 title={coreT({key: 'ui.common.delete'})}
                 titleStyle={{color: tokens.danger}}
@@ -82,3 +78,7 @@ export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen
         </Menu>
     );
 }
+
+const styles = StyleSheet.create({
+    menuIcon: {margin: 0, width: 28},
+});

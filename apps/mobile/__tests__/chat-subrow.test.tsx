@@ -10,6 +10,9 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {ChatSubrow} from '@/features/chat/components/ChatSubrow';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 
+jest.mock('react-native-safe-area-context', () => ({
+    useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+}));
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: (jest.requireActual('@/ui/theme/tokens') as {lightTheme: ThemeTokens}).lightTheme,
@@ -31,7 +34,7 @@ type SubrowOverrides = {
     hasProject?: boolean;
     selectedCount?: number;
     value?: 'sessions' | 'projects';
-    fileToolbar?: Partial<{hasBrowser: boolean; canSelect: boolean; onEnterBatch: () => void; onMore: () => void}>;
+    fileToolbar?: Partial<{hasBrowser: boolean; canSelect: boolean; onEnterBatch: () => void; moreMenu: unknown}>;
     fileBatch?: Partial<{active: boolean; count: number; canMove: boolean; allSelected: boolean; onMove: () => void; onRemove: () => void; onSelectAll: () => void; onExit: () => void}>;
 };
 
@@ -42,7 +45,7 @@ function renderSubrow(overrides: SubrowOverrides = {}) {
         hasBrowser: true,
         canSelect: true,
         onEnterBatch: jest.fn(),
-        onMore: jest.fn(),
+        moreMenu: {visible: false, items: [], open: jest.fn(), close: jest.fn(), onSelect: jest.fn()},
         ...overrides.fileToolbar,
     };
     const fileBatch = {
@@ -148,7 +151,7 @@ describe('T-M6：ChatSubrow 按标签渲染文件域按钮与文件批量头部'
         pressByTestId(renderer, 'chat-manage-files');
         pressByTestId(renderer, 'chat-more-actions');
         expect(fileToolbar.onEnterBatch).toHaveBeenCalledTimes(1);
-        expect(fileToolbar.onMore).toHaveBeenCalledTimes(1);
+        expect((fileToolbar.moreMenu as {open: jest.Mock}).open).toHaveBeenCalledTimes(1);
     });
 
     it('浏览器未挂载（快照 null，无项目）：文件域按钮组整体不渲染，Tabs 保留可切', () => {
@@ -159,7 +162,6 @@ describe('T-M6：ChatSubrow 按标签渲染文件域按钮与文件批量头部'
         expect(renderer.root.findAllByProps({testID: 'chat-more-actions'})).toHaveLength(0);
         // 标签切换器仍在：无项目也能切标签（ChatSubrow 注释的既有语义）。
         expect(renderer.root.findAllByProps({testID: 'chat-tabs-workspace'}).length).toBeGreaterThan(0);
-        expect(fileToolbar.onMore).not.toHaveBeenCalled();
     });
 
     it('会话标签：新建会话 / 多选，无文件域按钮', () => {

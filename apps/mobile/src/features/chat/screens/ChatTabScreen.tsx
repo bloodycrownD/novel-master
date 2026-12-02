@@ -280,7 +280,7 @@ function ChatTabScreenContent() {
                                         actions.batch.exit();
                                         projectVfsRef.current?.toolbar.enterBatch();
                                     },
-                                    onMore: () => projectVfsRef.current?.toolbar.moreMenu?.open(),
+                                    moreMenu: projectVfsState?.toolbar.moreMenu ?? null,
                                 }}
                                 fileBatch={{
                                     active: projectVfsState?.batch.active ?? false,

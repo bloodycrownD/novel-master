@@ -174,7 +174,8 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
             )}
 
             <BottomSheetMenu visible={fm.menuPath != null} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
-            {moreMenu != null ? <BottomSheetMenu visible={moreMenu.visible} items={toSheetItems(moreMenu.items)} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
+            {/* actionsInHost：父列表由宿主的浮层菜单渲染，这张 sheet 只在导入形式子列表打开时出现。 */}
+            {moreMenu != null ? <BottomSheetMenu visible={moreMenu.visible && (!actionsInHost || fm.importSheetTarget != null)} items={toSheetItems(moreMenu.items)} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
             <DirectoryRuleSheet
                 visible={fm.dirRuleOpen}
                 logicalPath={fm.currentPath}

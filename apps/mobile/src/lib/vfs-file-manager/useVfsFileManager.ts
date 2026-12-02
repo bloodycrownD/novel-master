@@ -109,7 +109,12 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
                 {key: 'character-card', label: coreT({key: 'ui.vfs.import_kind_card'})},
             ],
             open: () => openImportSheet(nav.currentPath),
-            close: closeImportSheet,
+            // 关子列表连「更多」一起关：标题行的「更多」是锚定浮层菜单（宿主渲染），
+            // 进子列表时它仍开着，子列表收起后不该再露出父菜单。
+            close: () => {
+                closeImportSheet();
+                setMoreOpen(false);
+            },
             onSelect: transfer.runImportForm,
         };
         // 「更多」= 新建目录 / 新建文件 + （有 workplace 时）导入 / 导出 / 目录规则；各宿主同一张单。
@@ -134,7 +139,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             onSelect: entry.handleMoreAction,
         };
         return {busy, canSelect: true, enterBatch: batch.enterBatch, moreMenu};
-    }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, batch.enterBatch, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath, scope.kind]);
+    }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, batch.enterBatch, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath]);
 
     const batchModel = useMemo<VfsBatchModel>(() => ({
         active: batch.active,

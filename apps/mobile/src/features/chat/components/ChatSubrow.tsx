@@ -10,7 +10,8 @@
  */
 import React, {type ReactNode} from 'react';
 import {Dimensions, StyleSheet, Text, View} from 'react-native';
-import {IconButton as PaperIconButton} from 'react-native-paper';
+import {IconButton as PaperIconButton, Menu} from 'react-native-paper';
+import {type MenuModel} from '@/lib/vfs-file-manager/types';
 import {BatchActions, BatchExit} from '@/ui/batch/BatchActions';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
@@ -25,8 +26,12 @@ type FileToolbarProps = {
     canSelect: boolean;
     busy: boolean;
     onEnterBatch: () => void;
-    onMore: () => void;
+    /** 「更多」菜单模型（hook 持有开关状态）；null = 浏览器只读或未挂载，不渲染 ⋯。 */
+    moreMenu: MenuModel | null;
 };
+
+/** 「更多」各项的图标（按动作键）；和行尾菜单同一套线框图标。 */
+const MORE_MENU_ICONS: Record<string, string> = {'create-directory': 'folder-plus-outline', 'create-file': 'file-plus-outline', import: 'download-outline', export: 'upload-outline', 'directory-rule': 'tune-variant'};
 
 /** 文件域批量头部模型（handle.batch 的镜像）：move / remove 在无勾选时置灰（canMove=false）。 */
 type FileBatchProps = {
@@ -76,6 +81,7 @@ function selectedCountText(count: number): string {
 
 export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, onChange, batchActive, hasProject, onCreateSession, selectedCount, allSelected, onEnterBatch, onExitBatch, onSelectAll, onBatchDeleteRequest, fileToolbar, fileBatch}: Props) {
     const {tokens} = useTheme();
+    const moreModel = fileToolbar.moreMenu;
     const tab: SubrowTab = value === 'projects' ? 'workspace' : 'sessions';
     const fileBatchShown = fileBatch.active;
     const sessionBatchShown = batchActive && !fileBatchShown;
@@ -144,7 +150,31 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
                 {fileToolbar.canSelect ? (
                     <IconButton icon="checkbox-multiple-blank-outline" tone="primary" onPress={fileToolbar.onEnterBatch} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.common.manage'})} testID="chat-manage-files" />
                 ) : null}
-                <IconButton icon="dots-vertical" tone="primary" onPress={fileToolbar.onMore} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.vfs.more_actions_aria'})} testID="chat-more-actions" />
+                {moreModel ? (
+                    // 锚定浮层菜单（与行尾菜单同款）；paper 的 Menu 会给锚点上下各垫 6，外层限高 40 行高才不跳。
+                    <View style={styles.moreSlot}>
+                        <Menu
+                            visible={moreModel.visible}
+                            onDismiss={moreModel.close}
+                            contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
+                            anchor={<IconButton icon="dots-vertical" tone="primary" onPress={moreModel.open} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.vfs.more_actions_aria'})} testID="chat-more-actions" />}
+                        >
+                            {moreModel.items.map(item => (
+                                <Menu.Item
+                                    key={item.key}
+                                    dense
+                                    // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
+                                    leadingIcon={() => <PaperIconButton icon={MORE_MENU_ICONS[item.key] ?? 'help-circle-outline'} iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
+                                    disabled={item.disabled}
+                                    // 带 subMenu 的项（导入形式）不关父菜单：子列表的 sheet 盖在上面，收起时连父菜单一起关（hook 的 close）。
+                                    onPress={() => (item.subMenu ? item.subMenu.open() : moreModel.onSelect(item.key))}
+                                    title={item.label}
+                                    titleStyle={{color: tokens.text}}
+                                />
+                            ))}
+                        </Menu>
+                    </View>
+                ) : null}
             </View>
         ) : null;
     } else {
@@ -272,4 +302,6 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
     },
+    moreSlot: {height: 40, justifyContent: 'center'},
+    menuIcon: {margin: 0, width: 28},
 });
