@@ -69,6 +69,7 @@ export function SessionRow({
             onLongPress={onLongPress}
             selected={selected}
             icon="chat-outline"
+            tintByName={session.title ?? session.id}
             title={session.title ?? session.id}
             subtitle={meta}
             badges={

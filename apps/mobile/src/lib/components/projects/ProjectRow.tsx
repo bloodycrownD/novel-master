@@ -32,6 +32,7 @@ export function ProjectRow({project, isCurrent, batchActive, selected, copying, 
             onPress={batchActive ? onToggle : onPress}
             selected={selected}
             icon="folder-outline"
+            tintByName={project.name}
             title={project.name}
             subtitle={copying ? coreT({key: 'ui.project.copying'}) : undefined}
             badges={
