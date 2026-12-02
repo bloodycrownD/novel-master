@@ -96,8 +96,13 @@ export function ModalShell({
     }
 
     // panel 挂 responder 吞掉落在面板空白处的触摸，避免穿透到遮罩误关闭。
+    // 只认「目标就是 panel 自己」的触摸：无条件认领会把手指落在面板内 ScrollView 上的慢速拖动
+    // 抢走（JS 认领是异步的，快速一甩时原生拦截先到，慢拖则滚不动）。
     const panel = (
-        <Animated.View style={[styles.panel, {backgroundColor: tokens.surfaceElevated}, avoidStyle, panelStyle]} onStartShouldSetResponder={() => true}>
+        <Animated.View
+            style={[styles.panel, {backgroundColor: tokens.surfaceElevated}, avoidStyle, panelStyle]}
+            onStartShouldSetResponder={event => event.target === event.currentTarget}
+        >
             {children}
         </Animated.View>
     );
