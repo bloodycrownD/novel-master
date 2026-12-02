@@ -8,7 +8,7 @@
 import {Hct, SchemeTonalSpot, argbFromHex, argbFromRgb, blueFromArgb, greenFromArgb, hexFromArgb, redFromArgb, type DynamicScheme} from '@material/material-color-utilities';
 import type {ThemeMode, ThemeTokens} from './tokens';
 
-export const DEFAULT_SEED_COLOR = '#007AFF';
+export const DEFAULT_SEED_COLOR = '#4DA6FF';
 
 const SEED_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 

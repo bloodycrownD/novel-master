@@ -1,5 +1,5 @@
 import React from 'react';
-import {Menu} from 'react-native-paper';
+import {Menu, useTheme as usePaperTheme} from 'react-native-paper';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -25,6 +25,9 @@ export function ProjectRowMenu({
 }: Props) {
     const {tokens} = useTheme();
     const itemStyle = {color: tokens.text};
+    // 菜单项图标色 paper 只从主题的 onSurfaceVariant 取：给每项一份改过这个键的主题，图标就是主题色。
+    const paperTheme = usePaperTheme();
+    const itemTheme = {...paperTheme, onSurfaceVariant: tokens.primary};
 
     return (
         <Menu
@@ -46,6 +49,7 @@ export function ProjectRowMenu({
         >
             <Menu.Item
                 dense
+                theme={itemTheme}
                 leadingIcon="pencil-outline"
                 onPress={() => onSelect('rename')}
                 title={coreT({key: 'ui.common.rename'})}
@@ -53,6 +57,7 @@ export function ProjectRowMenu({
             />
             <Menu.Item
                 dense
+                theme={itemTheme}
                 leadingIcon="content-copy"
                 onPress={() => onSelect('copy')}
                 title={coreT({key: 'ui.project.copy'})}
@@ -60,6 +65,7 @@ export function ProjectRowMenu({
             />
             <Menu.Item
                 dense
+                theme={itemTheme}
                 leadingIcon="delete-outline"
                 onPress={() => onSelect('delete')}
                 title={coreT({key: 'ui.common.delete'})}

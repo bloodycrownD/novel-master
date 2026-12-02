@@ -149,6 +149,8 @@ describe('UI_TOKENS', () => {
     it('测试用的 token 互相可区分（配色断言才有牙）', () => {
         const colors = [UI_TOKENS.primary, UI_TOKENS.danger, UI_TOKENS.surfaceVariant, UI_TOKENS.text, UI_TOKENS.textSecondary, UI_TOKENS.textTertiary, UI_TOKENS.primaryContainer];
         expect(new Set(colors).size).toBe(colors.length);
-        expect(new Set([UI_TOKENS.onPrimary, UI_TOKENS.onPrimaryContainer, UI_TOKENS.onSurfaceVariant]).size).toBe(3);
+        // 默认淡蓝种子明度偏高，主色上的字按对比度回退成深字，可能正好与 onPrimaryContainer 同值；只要求它们和中性色可区分。
+        expect(new Set([UI_TOKENS.onPrimary, UI_TOKENS.onSurfaceVariant]).size).toBe(2);
+        expect(new Set([UI_TOKENS.onPrimaryContainer, UI_TOKENS.onSurfaceVariant]).size).toBe(2);
     });
 });

@@ -51,11 +51,11 @@ describe('T-T1/T-T2 种子色 → token 色阶与对比度', () => {
         expect(Math.abs(Hct.fromInt(argbFromHex(red.primary)).hue - Hct.fromInt(argbFromHex('#FF0000')).hue)).toBeLessThan(3);
     });
 
-    it('默认种子色是蓝色，默认 token 即由蓝色种子生成的配色', () => {
-        expect(Scheme.DEFAULT_SEED_COLOR).toBe('#007AFF');
+    it('默认种子色是淡蓝色，默认 token 即由蓝色种子生成的配色', () => {
+        expect(Scheme.DEFAULT_SEED_COLOR).toBe('#4DA6FF');
         const tokens = Tokens.forMode('light');
-        expect(tokens.primary).toBe(Scheme.tokensFor('#007AFF', 'light').primary);
-        expect(tokens.primary.toUpperCase()).toBe('#007AFF');
+        expect(tokens.primary).toBe(Scheme.tokensFor('#4DA6FF', 'light').primary);
+        expect(tokens.primary.toUpperCase()).toBe('#4DA6FF');
         expect(tokens.primary.toLowerCase()).not.toBe(PAPER_DEFAULT_PRIMARY);
     });
 
@@ -101,7 +101,7 @@ describe('T-T3 提示色四键不随种子色变', () => {
 describe('非法种子色回退默认', () => {
     it.each(['', 'zzz', '#FFF', '#GGGGGG', '#12345', 'red'])('非法值 %j 的 token 等于默认配色', seed => {
         expect(Scheme.normalizeSeedColor(seed)).toBeUndefined();
-        expect(Scheme.tokensFor(seed, 'light')).toEqual(Scheme.tokensFor('#007AFF', 'light'));
+        expect(Scheme.tokensFor(seed, 'light')).toEqual(Scheme.tokensFor('#4DA6FF', 'light'));
     });
 
     it('normalizeSeedColor 接受 #RRGGBB 并转大写；非法值不进 context', () => {
@@ -190,7 +190,7 @@ type MD3ColorKeys = typeof MD3LightTheme.colors;
         const first = Scheme.material('#FF0000');
         expect(Scheme.material('#ff0000')).toBe(first);
         expect(Scheme.material('#00FF00')).not.toBe(first);
-        expect(Scheme.material('not-a-color')).toBe(Scheme.material('#007AFF'));
+        expect(Scheme.material('not-a-color')).toBe(Scheme.material('#4DA6FF'));
         expect(Scheme.tokensFor('#FF0000', 'dark')).toEqual(Scheme.tokens(first.dark));
         expect(PaperTheme.buildNavigation(first)).toBe(PaperTheme.buildNavigation(Scheme.material('#FF0000')));
         expect(PaperTheme.buildNavigation(first).LightTheme.colors.primary).toBe(Scheme.tokens(first.light).primary);

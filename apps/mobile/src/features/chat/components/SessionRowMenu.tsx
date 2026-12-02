@@ -3,7 +3,7 @@
  * 复制中 / 失败的会话不能作为复制来源（core 会拒），「复制」项置灰。
  */
 import React from 'react';
-import {Menu} from 'react-native-paper';
+import {Menu, useTheme as usePaperTheme} from 'react-native-paper';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -23,6 +23,9 @@ type Props = {
 export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen, onDismiss, onSelect}: Props) {
     const {tokens} = useTheme();
     const itemStyle = {color: tokens.text};
+    // 菜单项图标色 paper 只从主题的 onSurfaceVariant 取：给每项一份改过这个键的主题，图标就是主题色。
+    const paperTheme = usePaperTheme();
+    const itemTheme = {...paperTheme, onSurfaceVariant: tokens.primary};
 
     return (
         <Menu
@@ -44,6 +47,7 @@ export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen
             {running ? (
                 <Menu.Item
                     dense
+                    theme={itemTheme}
                     leadingIcon="stop-circle"
                     onPress={() => onSelect('stop')}
                     title={coreT({key: 'ui.chat.stop_generating'})}
@@ -52,6 +56,7 @@ export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen
             ) : null}
             <Menu.Item
                 dense
+                theme={itemTheme}
                 leadingIcon="pencil-outline"
                 onPress={() => onSelect('rename')}
                 title={coreT({key: 'ui.common.rename'})}
@@ -59,6 +64,7 @@ export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen
             />
             <Menu.Item
                 dense
+                theme={itemTheme}
                 leadingIcon="content-copy"
                 disabled={copyBlocked}
                 onPress={() => onSelect('copy')}
@@ -67,6 +73,7 @@ export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen
             />
             <Menu.Item
                 dense
+                theme={itemTheme}
                 leadingIcon="delete-outline"
                 onPress={() => onSelect('delete')}
                 title={coreT({key: 'ui.common.delete'})}
