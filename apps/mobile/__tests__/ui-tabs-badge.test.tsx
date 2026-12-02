@@ -23,6 +23,7 @@ const SENTINEL = {
     radiusFull: 999001,
     primary: 'sentinel/primary',
     onPrimary: 'sentinel/onPrimary',
+    alwaysWhite: 'sentinel/alwaysWhite',
     primaryContainer: 'sentinel/primaryContainer',
     onPrimaryContainer: 'sentinel/onPrimaryContainer',
     surfaceVariant: 'sentinel/surfaceVariant',
@@ -119,11 +120,11 @@ describe('T-U1 Tabs 选中/未选中样式来自 token', () => {
         return hits[0];
     }
 
-    it('选中项：文字 onPrimary（主题色实底滑块上）；自身不画底', () => {
+    it('选中项：文字 alwaysWhite（主题色实底滑块上恒为白字，不跟 onPrimary 的深字回退）；自身不画底', () => {
         const tree = renderTabs('sessions');
         const tab = findTab(tree, true);
         expect(flattenStyle(tab).backgroundColor).toBeFalsy();
-        expect(flattenStyle(tab.findByType(Text)).color).toBe(SENTINEL.onPrimary);
+        expect(flattenStyle(tab.findByType(Text)).color).toBe(SENTINEL.alwaysWhite);
     });
 
     it('未选中项：文字 textSecondary（淡灰）且不加重', () => {

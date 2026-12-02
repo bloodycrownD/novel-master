@@ -90,6 +90,7 @@ function tokens(s: DynamicScheme): ThemeTokens {
         borderLight: withAlpha(outlineVariant, 0.6),
         primary,
         onPrimary,
+        alwaysWhite: '#FFFFFF',
         primaryContainer,
         onPrimaryContainer,
         surfaceVariant: neutral.bgSecondary,

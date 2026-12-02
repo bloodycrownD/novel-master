@@ -16,8 +16,10 @@ export interface ThemeTokens {
     border: string;
     borderLight: string;
     primary: string;
-    /** 主色上的文字 / 图标色。 */
+    /** 主色上的文字 / 图标色（淡色种子下会回退成深字）。 */
     onPrimary: string;
+    /** 压在实底强调色上、要求恒为白字的场合（分段标签选中项等）；不随种子色与明暗模式变。 */
+    alwaysWhite: string;
     primaryContainer: string;
     onPrimaryContainer: string;
     surfaceVariant: string;
