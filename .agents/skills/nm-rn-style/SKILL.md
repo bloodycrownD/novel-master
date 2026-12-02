@@ -54,43 +54,44 @@ mobile 的 `services/`、`storage/`、`runtime/`、`db/`、`vfs/` 等 `.ts` 逻�
 
 ## 6. 目录与放置
 
-目标结构是**按功能分**（用户 2026-11-28 定，[约定]）。重构按功能逐个进行，做到哪个功能才建它的目录；没动到的代码留在老目录（`components/`、`screens/`、`hooks/`、`services/`、`theme/`、`navigation/`）照常跑，全部做完后老目录清掉。不一次性搬家。
+目标结构是**按层分、层在前功能在后**（用户 2026-12-02 定，[约定]；取代 2026-11-28 的「按功能分」）。只有 app 组装层不可复用，其余层都可能被多个页面复用；要守的边界是**非业务组件（`ui/`）与业务组件（`lib/components/`）不混**，而不是让功能之间互相看不见。重构做到哪一层才建它，没动到的代码留在老目录（`components/`、`screens/`、`hooks/`、`services/`、`theme/`、`navigation/`）照常跑，全部做完后老目录清掉。
 
 ```text
 apps/mobile/src/
 ├── index.js                    入口，只留一行渲染
-├── shell/                      应用外壳：把各部分装成一个能跑的 app
+├── shell/                      应用组装（唯一不可复用）
 │   ├── navigation/             根导航、tab 配置、页面标题配置
-│   └── providers/              根级包装：导航容器、PaperProvider、安全区、主题切换（主题 context 的仲裁就在这里）
-├── ui/                         纯组件层，全 app 共用；只收 props，不碰 service / store
-│   ├── button/  list-row/  drawer/  sheet/  dialog/  batch/  avatar/ …   react-native-paper 的封装
+│   └── providers/              根级包装：导航容器、PaperProvider、安全区、主题切换、ToastHost
+├── ui/                         非业务组件层：只收 props，不碰 service / store / lib 的业务层
+│   ├── button/  list-card/  drawer/  sheet/  dialog/  batch/  avatar/  toast/ …   react-native-paper 的封装
 │   └── theme                   token（由种子色生成）、nm token → paper 主题、useTheme
-├── lib/                        基础设施，不含界面：storage、runtime、db、vfs、utils
-│   ├── repository/             跨功能的仓储：封装 core 服务、本地文件、KKV（如外观偏好、项目图标存储；2026-11-29 定，[约定]）
-│   ├── manager/                repository 之上的复用流程（如图标选择、删除流程、启动清理）
-│   ├── storage/                跨功能的本地偏好读写（键定义与默认值）
-│   └── …                       跨功能的 hooks、路径规则等
-├── features/                   一个功能一个目录，内部结构统一
-│   └── <feature>/
-│       ├── screens/            页面，只做组装，不写逻辑
-│       ├── components/         业务组件
-│       ├── hooks/              页面与组件的逻辑
-│       ├── service/            页面的唯一出口：一个功能一组操作，返回 Result
-│       └── types.ts
-└── …                           老目录，重构完一个功能才清掉对应部分
+├── lib/                        业务层与基础设施，按 <层>/<功能>/ 分
+│   ├── screens/<feature>/      页面
+│   ├── components/<feature>/   业务组件，所有页面可复用
+│   ├── hooks/<feature>/        页面与组件的状态逻辑
+│   ├── service/<feature>/      对 core 的出口：一组操作，返回 Result；types.ts 放这里
+│   ├── manager/                跨功能的流程编排（非 React）
+│   ├── repository/
+│   │   ├── port/               仓储契约（纯类型，零运行时导出）
+│   │   ├── impl/               实现：封装 core 服务、本地文件、KKV、系统文件选择器
+│   │   ├── repository-factory.ts 唯一 import impl 的地方
+│   │   └── repositories.ts     运行时注册表：启动时 provide，各层 get
+│   └── errors/  icons/  vfs/   基础设施：错误、图标、纯函数、零 React 依赖的模块级桥（app-toast）
+└── …                           老目录，重构完一块才清一块
 ```
 
-依赖方向只有一条：`screens / hooks → service → lib/manager → lib/repository → core / 本地文件 / KKV`。manager 与 repository 放在 `lib/` 下按模块分文件（如 `project-icon.repository.ts`），不按功能再分目录；service 之间不相互依赖，跨功能的复用逻辑下沉到 `lib/`。
+依赖方向只有一条，逐层只准向下：`shell → lib/screens → lib/components → lib/hooks → lib/service → lib/manager → lib/repository/port → core / 本地文件 / KKV`。守卫在 `__tests__/chat-sessions-static-guard.test.ts`（T-U1 层方向、ui 纯度）与 `__tests__/lib/placement-rules.test.ts`。
 
 放置规则：
 
-- core 的业务服务与本地数据（文件、KKV）只能经 `lib/repository/` 访问，repository 之外的代码不直接调。repository 以参数只收它封装的那几个 core 服务对象，不持整个 runtime；运行时上下文（appUi、会话流遗忘口）这类由 service 以参数注入 manager。
-- 一个功能对外只暴露 `service/`；功能之间不许互相 import 内部文件，要共用就提升到 `ui/`（纯组件）或 `lib/`（基础设施）。`ui/` 不许 import `features/`、`services/`、`lib/` 里带业务的东西。
-- `shell/` 可以依赖 `lib/` 与 `features/`；`ui/theme` 的 `useTheme` 是全局基础设施，各层都能用。
-- **重构过的功能不许再 import 老目录**的界面层，需要共用先提出来，否则新旧缠在一起解不开。运行时上下文、缓存模块在 `lib/` 有对应物之前可暂用老位置。
+- **同层之间不同功能可以直接互相引用**，不需要先提升；功能名（`appearance`、`chat`、`projects`、`files`、`vfs`）在各层保持一致，它只是子目录名，不是边界。
+- **`ui/` 是非业务组件层**：谁都能用，自己不 import `lib/` 的业务层、`shell/`、老目录的界面层。业务组件不许放进 `ui/`，非业务组件不许放进 `lib/components/`。
+- **React 相关的东西不进 `lib/manager`、`lib/repository` 和基础设施目录**：组件、hook、context 只在 `lib/screens`、`lib/components`、`lib/hooks`、`ui`、`shell`。`app-toast` 这类零 React 依赖的模块级桥属于基础设施，可以留在 `lib/`。
+- **仓储分 port / impl，使用方只经工厂取**：`port/` 只放类型（契约 + `RepositorySet`）；`impl/` 里的实现只有 `RepositoryFactory` 可以 import。应用启动时 `Repositories.provide(RepositoryFactory.create(runtime))`，各层写 `Repositories.get().vfs.…`，依赖类型从 `port/` 取。repository 以参数只收它封装的那几个 core 服务对象，不持整个 runtime。
+- **重构过的层不许再 import 老目录的界面层**，需要共用先提出来，否则新旧缠在一起解不开。仍在还的债要在守卫测试里显式登记（`MIGRATION_DEBT_*`），清一项删一项，不许靠放宽断言过关。
 - 界面一律用 `ui/` 里的封装组件拼，不再手写 `View` + `Text` 拼通用控件；页面改到哪个就把那个页面的拼装换掉。paper 没有的控件（如底部菜单）在 `ui/` 里自己封装，不各页面各写一份。
-- 只被一个组件用到的子组件、辅助函数和它放同一目录 [社区]；`lib/utils` 只放真正跨处共享的代码 [社区]。样式跟组件文件走，不单独建样式文件 [社区]。
-- 只服务单个功能的后台逻辑（会话流、流式连接等）归到 `lib/manager/`（经 service 暴露给页面）。
+- 只被一个组件用到的子组件、辅助函数和它放同一目录 [社区]；`lib/vfs` 这类纯函数目录只放真正跨处共享的代码 [社区]。样式跟组件文件走，不单独建样式文件 [社区]。
+- 只服务单个功能的后台逻辑归那个功能的 `lib/service/<feature>/`；跨功能的复用流程下沉到 `lib/manager/`（经 service 暴露给页面）。
 
 ## 7. Lint 现状与门禁顺序
 
