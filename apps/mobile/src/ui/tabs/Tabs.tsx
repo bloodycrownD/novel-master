@@ -1,6 +1,6 @@
 /**
- * 页内分段标签（滑动开关式）：整条是 surfaceVariant 底的胶囊槽，选中项底下有一枚 surface 色的
- * 圆角滑块，切换时滑块平移并伸缩到目标标签的位置（约 180ms），选中项文字加重为主文字色。
+ * 页内分段标签（滑动开关式）：整条是 surfaceVariant 底的胶囊槽，选中项底下有一枚主题色实底的
+ * 圆角滑块（白字），切换时滑块平移并伸缩到目标标签的位置（约 180ms）；未选中项文字淡灰。
  */
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Easing, Pressable, StyleSheet, Text, View} from 'react-native';
@@ -53,10 +53,8 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix}:
                     style={[
                         styles.thumb,
                         {
-                            backgroundColor: tokens.surface,
+                            backgroundColor: tokens.primary,
                             borderRadius: tokens.radiusFull,
-                            shadowColor: tokens.text,
-                            borderColor: tokens.border,
                             transform: [{translateX: thumb.x}],
                             width: thumb.width,
                         },
@@ -78,7 +76,7 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix}:
                         accessibilityState={{selected}}
                         testID={testIDPrefix != null ? `${testIDPrefix}-${option.value}` : undefined}
                     >
-                        <Text style={[styles.label, {color: tokens.text}, selected && styles.labelSelected]}>
+                        <Text style={[styles.label, {color: selected ? tokens.onPrimary : tokens.textSecondary}]}>
                             {option.label}
                         </Text>
                     </Pressable>
@@ -100,11 +98,6 @@ const styles = StyleSheet.create({
         position: 'absolute',
         top: 4,
         bottom: 4,
-        borderWidth: 1,
-        elevation: 1,
-        shadowOffset: {width: 0, height: 1},
-        shadowOpacity: 0.12,
-        shadowRadius: 2,
     },
     tab: {
         height: 32,
@@ -112,5 +105,4 @@ const styles = StyleSheet.create({
         paddingHorizontal: 14,
     },
     label: {fontSize: 14},
-    labelSelected: {fontWeight: '600'},
 });

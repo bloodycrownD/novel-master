@@ -36,6 +36,7 @@ export function ProjectRowMenu({
             anchor={
                 <IconButton
                     icon="dots-vertical"
+                    tone="primary"
                     onPress={onOpen}
                     disabled={copying}
                     accessibilityLabel={coreT({key: 'ui.common.more'})}

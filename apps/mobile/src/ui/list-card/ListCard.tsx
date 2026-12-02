@@ -1,5 +1,5 @@
 /**
- * 列表卡片基座（会话行与文件行共用）——白底 + 1 浅描边的圆角卡片（不投影），左侧 40×40 accent-soft
+ * 列表卡片基座（会话行 / 文件行 / 项目行共用）——白底 + 1 浅描边的圆角卡片（不投影），左侧 40×40 accent-soft
  * 图标块、标题 + 副标题、徽标组、行尾槽（勾选框 / 行菜单）；选中态只换描边色。
  */
 import React from 'react';
@@ -15,8 +15,8 @@ type Props = {
     onPress: () => void;
     onLongPress?: () => void;
     selected?: boolean;
-    /** 图标块用的 paper 图标名（Material Community Icons）。 */
-    icon: string;
+    /** 图标块内容：paper 图标名（Material Community Icons，自动染主题色）或自定义节点（如 emoji）。 */
+    icon: string | React.ReactNode;
     title: string;
     /** 副标题（相对时间 / 文件数 / 纳入·展示状态）；空串不渲染，不留空行占高。 */
     subtitle?: string;
@@ -41,14 +41,14 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, sele
             style={[styles.card, selected ? styles.cardSelected : null, {borderColor: selected ? tokens.primary : tokens.borderLight, backgroundColor: tokens.surface}]}
         >
             <View style={[styles.tile, {backgroundColor: accentSoft}]}>
-                <IconButton icon={icon} iconColor={tokens.primary} size={20} style={styles.tileIcon} />
+                {typeof icon === 'string' ? <IconButton icon={icon} iconColor={tokens.primary} size={20} style={styles.tileIcon} /> : icon}
             </View>
             <View style={styles.main}>
                 <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1}>
                     {title}
                 </Text>
                 {subtitle ? (
-                    <Text style={[styles.sub, {color: tokens.text}]} numberOfLines={1}>
+                    <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
                         {subtitle}
                     </Text>
                 ) : null}

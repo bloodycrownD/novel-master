@@ -200,7 +200,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
         for (const [i, crumb] of trail.entries()) {
             const last = i === trail.length - 1;
             parts.push(
-                <Text key={`sep-${crumb.path}`} style={{color: tokens.text}}>
+                <Text key={`sep-${crumb.path}`} style={{color: tokens.textTertiary}}>
                     {' / '}
                 </Text>,
                 <Text key={crumb.path} onPress={last ? undefined : () => onGoTo?.(crumb.path)} style={{color: tokens.text}} testID={`chat-crumb-${crumb.label}`}>
