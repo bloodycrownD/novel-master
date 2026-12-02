@@ -93,7 +93,7 @@ function pressByTestId(renderer: TestRenderer.ReactTestRenderer, testID: string)
 }
 
 describe('ChatSubrow（T-U1）', () => {
-    it('批量态：标签收起、左侧 ❌ 退出、右侧删除（没选中时置灰且不挂回调）+ 全选开关', () => {
+    it('批量态：标签变淡禁用不消失、右侧 ❌ 退出、右侧删除（没选中时置灰且不挂回调）+ 全选开关', () => {
         const {renderer} = renderSubrow({batchActive: true, selectedCount: 0});
         expect(renderer.root.findAllByProps({testID: 'chat-new-session'})).toHaveLength(0);
         // paper 层实例 disabled=true 且 onPress 被卸掉——缺哪一条本断言都会红。
@@ -103,7 +103,9 @@ describe('ChatSubrow（T-U1）', () => {
         expect(renderer.root.findAllByProps({testID: 'batch-select-all'}).length).toBeGreaterThan(0);
         expect(renderer.root.findAllByProps({testID: 'batch-exit'}).length).toBeGreaterThan(0);
         expect(renderer.root.findAllByProps({testID: 'chat-manage-sessions'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-tabs-sessions'})).toHaveLength(0);
+        // 标签开关常驻但禁用：不能再切标签。
+        const tab = renderer.root.findAllByProps({testID: 'chat-tabs-sessions'}).find(instance => instance.props.accessibilityState != null)!;
+        expect(tab.props.accessibilityState.disabled).toBe(true);
     });
 
     it('非批量态：没有全选 / 删除 / ❌，多选开关在', () => {
@@ -173,7 +175,7 @@ describe('T-M6：ChatSubrow 按标签渲染文件域按钮与文件批量头部'
         expect(fileToolbar.onEnterBatch).not.toHaveBeenCalled();
     });
 
-    it('文件批量态：Tabs 隐藏，头部 ❌ / 已选数 / 移动 / 删除 / 全选绑定文件批量镜像', () => {
+    it('文件批量态：Tabs 禁用不消失，头部 ❌ / 已选数 / 移动 / 删除 / 全选绑定文件批量镜像', () => {
         const onMove = jest.fn();
         const onRemove = jest.fn();
         const onSelectAll = jest.fn();
@@ -183,9 +185,10 @@ describe('T-M6：ChatSubrow 按标签渲染文件域按钮与文件批量头部'
             batchActive: true,
             fileBatch: {active: true, count: 3, canMove: true, onMove, onRemove, onSelectAll, onExit},
         });
-        // 批量态收起标签切换器（会话与文件批量都不该切标签）。
-        expect(renderer.root.findAllByProps({testID: 'chat-tabs-sessions'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-tabs-workspace'})).toHaveLength(0);
+        // 批量态标签开关常驻但禁用（会话与文件批量都不该切标签）。
+        const tabState = (testID: string) => renderer.root.findAllByProps({testID}).find(instance => instance.props.accessibilityState != null)!.props.accessibilityState;
+        expect(tabState('chat-tabs-sessions').disabled).toBe(true);
+        expect(tabState('chat-tabs-workspace').disabled).toBe(true);
         // 头部计数来自文件批量快照而非会话批量。
         expect(renderer.root.findByProps({testID: 'chat-batch-count'}).props.children).toBe('已选 3 项');
         pressByTestId(renderer, 'chat-file-batch-exit');

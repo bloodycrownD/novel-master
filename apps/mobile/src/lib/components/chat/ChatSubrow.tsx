@@ -87,9 +87,26 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     const sessionBatchShown = batchActive && !fileBatchShown;
 
     let left: ReactNode;
+    let lead: ReactNode = null;
     let right: ReactNode;
+    // 标签开关常驻左侧：批量态不消失，只变淡禁用（否则那一行空落落的）；退出的 ❌ 与已选数挪到右侧。
+    const tabs = (
+        <View style={styles.tabs}>
+            <Tabs<SubrowTab>
+                options={[
+                    {value: 'sessions', label: coreT({key: 'ui.nav.chat'})},
+                    {value: 'workspace', label: coreT({key: 'ui.nav.project_workspace_title'})},
+                ]}
+                value={tab}
+                onChange={next => onChange(next === 'workspace' ? 'projects' : 'sessions')}
+                testIDPrefix="chat-tabs"
+                disabled={fileBatchShown || sessionBatchShown}
+            />
+        </View>
+    );
     if (fileBatchShown) {
-        left = (
+        left = tabs;
+        lead = (
             <>
                 <BatchExit onExit={fileBatch.onExit} testID="chat-file-batch-exit" />
                 <Text style={[styles.count, {color: tokens.text}]} testID="chat-batch-count">
@@ -111,7 +128,8 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
             </View>
         );
     } else if (sessionBatchShown) {
-        left = (
+        left = tabs;
+        lead = (
             <>
                 <BatchExit onExit={onExitBatch} />
                 <Text style={[styles.count, {color: tokens.text}]} testID="chat-batch-count">
@@ -132,19 +150,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
             />
         );
     } else if (value === 'projects') {
-        left = (
-            <View style={styles.tabs}>
-                <Tabs<SubrowTab>
-                    options={[
-                        {value: 'sessions', label: coreT({key: 'ui.nav.chat'})},
-                        {value: 'workspace', label: coreT({key: 'ui.nav.project_workspace_title'})},
-                    ]}
-                    value={tab}
-                    onChange={next => onChange(next === 'workspace' ? 'projects' : 'sessions')}
-                    testIDPrefix="chat-tabs"
-                />
-            </View>
-        );
+        left = tabs;
         right = fileToolbar.hasBrowser ? (
             <View style={styles.actions}>
                 {fileToolbar.canSelect ? (
@@ -186,19 +192,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
             </View>
         ) : null;
     } else {
-        left = (
-            <View style={styles.tabs}>
-                <Tabs<SubrowTab>
-                    options={[
-                        {value: 'sessions', label: coreT({key: 'ui.nav.chat'})},
-                        {value: 'workspace', label: coreT({key: 'ui.nav.project_workspace_title'})},
-                    ]}
-                    value={tab}
-                    onChange={next => onChange(next === 'workspace' ? 'projects' : 'sessions')}
-                    testIDPrefix="chat-tabs"
-                />
-            </View>
-        );
+        left = tabs;
         right = (
             <BatchActions
                 batchActive={false}
@@ -263,14 +257,16 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
                 </View>
             );
     }
+    // 批量态：标签开关照常占左上（已禁用变淡），标题让位给 ❌ + 已选数。
+    const batching = fileBatchShown || sessionBatchShown;
     if (slot === 'tabs') {
-        return fileBatchShown || sessionBatchShown ? null : <View style={styles.tabsRow}>{left}</View>;
+        return <View style={styles.tabsRow}>{left}</View>;
     }
 
     return (
         <View style={slot === 'actions' ? styles.titleRow : styles.row}>
-            {slot === 'whole' && !(fileBatchShown || sessionBatchShown) ? left : null}
-            <View style={styles.heading}>{heading}</View>
+            {slot === 'whole' ? left : null}
+            {batching ? lead : <View style={styles.heading}>{heading}</View>}
             {right}
         </View>
     );

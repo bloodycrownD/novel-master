@@ -16,11 +16,13 @@ type Props<T extends string> = {
     value: T;
     onChange: (value: T) => void;
     testIDPrefix?: string;
+    /** 禁用：整体变淡、不可点、不响应切换（批量态下占位，不消失）。 */
+    disabled?: boolean;
 };
 
 type Thumb = {x: Animated.Value; width: Animated.Value};
 
-export function Tabs<T extends string>({options, value, onChange, testIDPrefix}: Props<T>) {
+export function Tabs<T extends string>({options, value, onChange, testIDPrefix, disabled = false}: Props<T>) {
     const {tokens} = useTheme();
     const [layouts, setLayouts] = useState<Partial<Record<string, {x: number; width: number}>>>({});
     const thumb = useRef<Thumb>({x: new Animated.Value(0), width: new Animated.Value(0)}).current;
@@ -46,7 +48,7 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix}:
     }, [target, thumb]);
 
     return (
-        <View style={[styles.row, {backgroundColor: tokens.surfaceVariant, borderRadius: tokens.radiusFull}]}>
+        <View pointerEvents={disabled ? 'none' : 'auto'} style={[styles.row, disabled ? styles.rowDisabled : null, {backgroundColor: tokens.surfaceVariant, borderRadius: tokens.radiusFull}]}>
             {target ? (
                 <Animated.View
                     pointerEvents="none"
@@ -66,14 +68,15 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix}:
                 return (
                     <Pressable
                         key={option.value}
-                        onPress={() => onChange(option.value)}
+                            onPress={() => onChange(option.value)}
+                            disabled={disabled}
                         onLayout={event => {
                             const {x, width} = event.nativeEvent.layout;
                             setLayouts(prev => (prev[option.value]?.x === x && prev[option.value]?.width === width ? prev : {...prev, [option.value]: {x, width}}));
                         }}
                         style={styles.tab}
                         accessibilityRole="tab"
-                        accessibilityState={{selected}}
+                        accessibilityState={{selected, disabled}}
                         testID={testIDPrefix != null ? `${testIDPrefix}-${option.value}` : undefined}
                     >
                         <Text style={[styles.label, {color: selected ? tokens.alwaysWhite : tokens.textSecondary}]}>
@@ -87,6 +90,7 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix}:
 }
 
 const styles = StyleSheet.create({
+    rowDisabled: {opacity: 0.5},
     row: {
         alignSelf: 'flex-start',
         flexDirection: 'row',
