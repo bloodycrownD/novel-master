@@ -110,7 +110,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
         >
             {split ? (
                 <>
-                    <View style={styles.row}>
+                    <View style={[styles.row, styles.rowSplit]}>
                         <View style={styles.title}>{React.cloneElement(sub, {slot: 'tabs', title: resolved.title})}</View>
                         {themeBtn}
                         {menuBtn}
@@ -147,6 +147,8 @@ const styles = StyleSheet.create({
         paddingBottom: 10,
         minHeight: 48,
     },
+    // 列表态（标签行 + 标题行）：顶部留 20，标签行落在状态栏与标题行之间的正中，右侧图标跟着标签居中。
+    rowSplit: {paddingTop: 20},
     title: {flex: 1, fontSize: 18, fontWeight: '600', textAlign: 'center'},
     iconBtn: {
         width: 40,
