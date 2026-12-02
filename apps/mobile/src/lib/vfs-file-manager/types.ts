@@ -111,7 +111,6 @@ export type VfsFileManagerController = {
     readonly canGoUp: boolean;
     readonly readOnly: boolean;
     readonly hasWorkplace: boolean;
-    readonly pathLabel?: (path: string) => string;
     readonly scope: VfsScope;
     readonly batch: VfsBatchState;
     /** 标签行工具栏（多选入口 + 新建 / 更多菜单模型）；组件与句柄共享同一对象。 */
@@ -152,6 +151,3 @@ export type VfsFileManagerController = {
     };
     readonly handle: VfsFileManagerHandle;
 };
-
-/** 批量导入（ZIP / 角色卡）的形态：三种导入各自的文案独立，不共用（spec D9）。 */
-export type BulkImportKind = 'zip' | 'character-card';

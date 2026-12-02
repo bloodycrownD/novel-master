@@ -1,6 +1,6 @@
 /**
  * 文件浏览器的目录导航与列表状态子 hook：currentPath / rows / loading 与 reload
- * 数据流（含重载去重、面包屑名字缓存、会话规则快照刷新）。只在编排壳
+ * 数据流（含过期结果丢弃、面包屑名字缓存、会话规则快照刷新）。只在编排壳
  * useVfsFileManager 内调用。
  */
 import {useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction} from 'react';
@@ -43,7 +43,7 @@ export type VfsDirNavigation = {
     readonly labelByPath: Map<string, string>;
 };
 
-// nm-style: keep-public — spec D 节的子 hook 拆分：currentPath/rows/loading 与 labelByPath 缓存 ref、reload 去重 in-flight ref 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
+// nm-style: keep-public — spec D 节的子 hook 拆分：currentPath/rows/loading 与 labelByPath 缓存 ref、reload 序号 ref 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigation {
     const {scope, vfs, workplace, runtime, root, sessionId, showToast, onDirectoryChange} = p;
     const [currentPath, setCurrentPath] = useState(root);
@@ -51,7 +51,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
     const [loading, setLoading] = useState(true);
     const vfsRef = useRef(vfs);
     const workplaceRef = useRef(workplace);
-    const reloadInFlightRef = useRef(false);
+    const reloadSeqRef = useRef(0);
     // 面包屑名字缓存：无 workplace 宿主每次 list 的合成目录行携带 label（项目名/
     // 会话名），逐段累积，供顶栏路径展示替换 UUID；只影响展示，不参与导航。
     // 有 workplace 的逻辑 scope 走 listDir 不带 label，路径展示用路径末段。
@@ -74,22 +74,27 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
         }
     }, [currentPath]);
 
+    /**
+     * 每次刷新领一个序号，只有最新一次的结果才落到 rows / loading：切换目录时旧目录
+     * 的在途请求回来后会被丢弃，不会把旧内容写进新路径（也不靠在途去重吞掉新请求）。
+     */
     const reload = useCallback(async () => {
-        if (reloadInFlightRef.current) {
-            return;
-        }
-        reloadInFlightRef.current = true;
+        const seq = ++reloadSeqRef.current;
         setLoading(true);
         try {
             const loaded = await VfsListManager.reloadRows({vfs: vfsRef.current, workplace: workplaceRef.current, path: currentPath, labelByPath: labelByPathRef.current});
+            if (seq !== reloadSeqRef.current) {
+                return;
+            }
             if (!loaded.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), loaded.error));
                 return;
             }
             setRows(loaded.value);
         } finally {
-            reloadInFlightRef.current = false;
-            setLoading(false);
+            if (seq === reloadSeqRef.current) {
+                setLoading(false);
+            }
         }
     }, [currentPath, showToast, workplace]);
 

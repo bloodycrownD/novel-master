@@ -267,6 +267,19 @@ describe('VfsIoRepository', () => {
             expect(exported).toEqual({ok: true, value: 'cancelled'});
         });
 
+        it('zip 目录路径先归一再交给 core：空白→根、尾斜杠去掉', async () => {
+            await VfsIoRepository.exportBytes({io, runtime, scope, format: 'zip', path: '  '});
+            await VfsIoRepository.exportBytes({io, runtime, scope, format: 'zip', path: '/a/b/'});
+            expect(mockIoExport.mock.calls[0]![1]).toEqual({format: 'zip', path: '/'});
+            expect(mockIoExport.mock.calls[1]![1]).toEqual({format: 'zip', path: '/a/b'});
+        });
+
+        it('zip 目录路径非法（越过根）：回 VFS_INVALID_PATH，不触达 core', async () => {
+            const exported = await VfsIoRepository.exportBytes({io, runtime, scope, format: 'zip', path: '/..'});
+            expect(exported.ok).toBe(false);
+            expect(mockIoExport).not.toHaveBeenCalled();
+        });
+
         it('io.export err 透传、不写盘', async () => {
             mockIoExport.mockResolvedValue({ok: false as const, error: new AppError('VFS_NOT_FOUND', {path: '/missing'})});
             const exported = await VfsIoRepository.exportBytes({io, runtime, scope, format: 'zip', path: '/missing'});

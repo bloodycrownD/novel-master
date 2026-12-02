@@ -184,7 +184,6 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         canGoUp: nav.canGoUp,
         readOnly: readOnly ?? false,
         hasWorkplace: workplace != null,
-        pathLabel,
         scope,
         batch,
         toolbar,

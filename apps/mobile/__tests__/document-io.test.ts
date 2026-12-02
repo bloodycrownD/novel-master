@@ -106,6 +106,20 @@ describe('document-io', () => {
             expect(mockUnlink).toHaveBeenCalledWith('/cache/a.zip');
         });
 
+        it('写临时文件失败：原样上抛、不弹保存 UI，且不残留临时文件', async () => {
+            await expect(
+                DocumentIo.exportBytes({
+                    fileName: 'a.zip',
+                    mimeType: 'application/zip',
+                    write: async () => {
+                        throw new Error('cache dir full');
+                    },
+                }),
+            ).rejects.toThrow('cache dir full');
+            expect(mockSaveDocuments).not.toHaveBeenCalled();
+            expect(mockUnlink).toHaveBeenCalledWith('/cache/a.zip');
+        });
+
         it('copy 选项透传（备份在 Android 传 false）', async () => {
             await DocumentIo.exportBytes({
                 fileName: 'b.nmbackup',

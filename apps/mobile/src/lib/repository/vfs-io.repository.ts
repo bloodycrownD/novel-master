@@ -135,14 +135,17 @@ export namespace VfsIoRepository {
 
     /** 统一导出入口：core 取字节 → zip 另存（归档检查 + 名字回退）或单文件另存（MIME 推导）。 */
     export async function exportBytes(p: ExportBytesParams): Promise<Result<'saved' | 'cancelled', AppError>> {
-        const exported = await p.io.export(p.scope, {format: p.format, path: p.path} satisfies VfsExportRequest);
+        // zip 的目录路径在此归一：空白→根、去尾斜杠、非法路径拦下（单文件路径由 core 的批量导出校验）。
+        const dirPath: Result<string, AppError> = p.format === 'zip' ? VfsZipPath.resolveDirectoryPath(p.path) : Result.ok(p.path);
+        if (!dirPath.ok) return Result.err(dirPath.error);
+        const exported = await p.io.export(p.scope, {format: p.format, path: dirPath.value} satisfies VfsExportRequest);
         if (!exported.ok) return Result.err(exported.error);
         const bytes = exported.value;
         if (p.format === 'zip') {
             const archiveCheck = VfsZipArchive.assert(bytes, 'complete');
             if (!archiveCheck.ok) return Result.err(archiveCheck.error);
             // zip 名四级回退：覆盖名 > 子目录末段 > 项目名 > 备用名；项目名解析失败不阻断导出。
-            const base = VfsZipPath.baseNameFromPath(p.path);
+            const base = VfsZipPath.baseNameFromPath(dirPath.value);
             let zipName: string;
             if (p.fileName != null) {
                 zipName = p.fileName;

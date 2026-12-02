@@ -193,8 +193,8 @@ export namespace DocumentIo {
     export async function exportBytes(options: ExportViaPickerOptions): Promise<'saved' | 'cancelled'> {
         const fs = RnFileIo.blobFs();
         const tmpPath = `${fs.dirs.CacheDir}/${options.fileName}`;
-        await options.write(tmpPath);
         try {
+            await options.write(tmpPath);
             const [result] = (await saveDocuments({sourceUris: [RnFileIo.toFileUri(tmpPath)], mimeType: options.mimeType, fileName: options.fileName, copy: options.copy ?? true})) ?? [];
             if (result?.error) {
                 // nm-throw: keep — 第三方 SDK（react-native-documents/picker）返回的错误，原样上抛由业务域映射

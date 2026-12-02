@@ -124,7 +124,7 @@ toolbar: {busy: boolean; canSelect: boolean; enterBatch(): void; newMenu: MenuMo
 batch: {active: boolean; count: number; canMove: boolean /* = count > 0，与 remove 置灰同条件 */; allSelected: boolean; move(): void; remove(): void; selectAll(): void; exit(): void};
 ```
 
-- 「导入」二级菜单用 `subMenu` 表达，`BottomSheetMenu` 递归渲染一层；`MenuModel` 不带 icon（`BottomSheetMenu` 本就不渲染 icon）。
+- 「导入」二级菜单用 `subMenu` 表达，`BottomSheetMenu` 递归渲染一层（子列表里选项后父子菜单一起收起，子列表的取消只关子级）；`MenuModel` 不带 icon（`BottomSheetMenu` 本就不渲染 icon）。
 - 菜单的开关状态仍由 hook 持有（现 `moreOpen`），宿主按钮只调 `newMenu.open()` / `moreMenu.open()`，不自持 visible。只读场景（`readOnly`）：`newMenu / moreMenu` 为 null，`canSelect` 为 false（不显示多选、长按不进批量）。
 - 机制不变：仍由 `ChatTabScreen` 持有 `projectVfsRef`、`WorkspaceVfsBrowser` 写入 handleRef，返回键那套「只在标签可见性变化时注册、按键时才读 ref」的时序（d51334255）原样保留；只扩 handle 的类型（加 `toolbar / batch`）。另加一个轻量状态镜像：`WorkspaceVfsBrowser` 在 `toolbar` 与 `batch` 变化时经 `onModelState(snapshot)` 通知 `ChatTabScreen` 触发重渲染（ref 本身不触发渲染），`ChatSubrow` 只读快照，动作仍经 ref 调。`ChatSubrow.batchActive` 语义改为「会话批量 ‖ 文件批量」。
 
@@ -146,7 +146,7 @@ batch: {active: boolean; count: number; canMove: boolean /* = count > 0，与 re
 先量后改。Step 0 用 logger 打点（读字节 / 解析 / 每片写库三段耗时，`LogFactory.create('vfs.import')`），再按结果做：
 
 1. mobile 侧 `useVfsTransfer`：`transfer` 状态 + 一把 in-flight 守卫覆盖**全部**写入口——导入导出（标签行菜单、行菜单、会话工作区的导入导出）与模板拉取/推送；`VfsTransferBanner` 显示进行中，结束后 toast；`toolbar.busy` 置灰标签行按钮与行菜单里的导入 / 导出 / 规则项。进行中允许返回上级、切标签、退出页面，任务继续，完成 toast 由全局 ToastHost 兜底。
-2. core 侧无条件做：分片从「固定 200 文件」改为按时间预算切片（每片写库预算 ≤ 50ms、片间 `yieldToEventLoop`；**保留每片 ≤ 200 文件的硬上限**，预算只用于提前切片，片数对给定输入是确定的，测试靠 200 上限构造多片）；新导入（目标路径无历史 revision）走快路径——`batchInsertFileEntriesWithHash` + `batchAppendWithRefCount` 批量写，替代每文件 6～7 条语句；快路径失败回退逐条路径。
+2. core 侧无条件做：分片从「固定 200 文件」改为按时间预算切片（每片写库预算 ≤ 50ms、片间 `yieldToEventLoop`；**保留每片 ≤ 200 文件的硬上限**；片大小按**上一片实测写库耗时**自适应（`VfsImportChunk.chunkAdaptive`：首片 8 个，低于预算一半翻倍、超 50ms 减半、最少 1 个；片数随机器快慢而定，需要确定片数的测试用 `testHook.fixedShardSize` 钉死。原「静态成本模型、片数确定」的设计在真机上预算永不触发，见 measure.md）；新导入（目标路径无历史 revision）走快路径——`batchInsertFileEntriesWithHash` + `batchAppendWithRefCount` 批量写，替代每文件 6～7 条语句；快路径失败回退逐条路径。
 3. 视打点结果决定：读字节改 `react-native-blob-util` 的 `fs.readStream(path, 'ascii')` 拼字节、导出写临时文件改 `writeStream('ascii')`，去掉 base64 中间串。只有「读字节」段在真机上 > 100ms 才做。
 
 ## 变更点清单
@@ -187,16 +187,16 @@ desktop（apps/desktop/src/main）
 - Step 2 — phase-core-rules — blocking: yes — qa: auto：规则两方法全链改名（port / repo / service / xml / generated / 测试）；`VfsService.delete` 加 `ruleScope`，事务回调开头清规则。
 - Step 3 — phase-core-io — blocking: yes — qa: auto：新增 `VfsIoService` port（含迁入的批量成员）+ impl + `createIo`；zip / 角色卡未确认时无条件 needs-confirm 且不解析；删三个旧 port 与工厂方法；更新 `public/vfs.ts`（batch 类型的 re-export 源改指 `vfs-io.port.ts`，desktop 仍从 `@novel-master/core/vfs` 门面拿、不深引内部路径）；跑 allowlist 快照测试校验，预期无变化。
 - Step 4 — phase-core-desktop — blocking: yes — qa: auto：桌面端五条链路适配（见变更点清单）；重建 core dist，desktop tsc 与全量测试通过。
-- Step 5 — phase-import-yield — blocking: yes — qa: auto：分片改时间预算切片；新导入走批量快路径（失败回退逐条）；core 现有导入测试全绿（含分片失败补偿）。
+- Step 5 — phase-import-yield — blocking: yes — qa: auto：分片改按上一片实测耗时自适应（预算 50ms、上限 200）；新导入走批量快路径（失败回退逐条）；core 现有导入测试全绿（含分片失败补偿）。
 - Step 6 — phase-mobile-move — blocking: yes — qa: auto：纯路径迁移（不改逻辑）：D 节「←」文件搬到目标位置，`useVfsFileManager.ts` 及类型搬到 `lib/vfs-file-manager/`；全部生产消费点与测试的 import、`jest.mock` 路径同步；`placement-rules.test.ts` 的 STEP0_MIGRATED 豁免清单与 `chat-sessions-static-guard.test.ts` 的路径断言更新：不再引 `@/components/` 的迁入件删掉豁免；`VfsPromptModal.tsx` 与搬到 `lib/vfs-file-manager/useVfsFileManager.ts` 的壳 hook 仍引 `@/components/chrome/ToastHost`（本轮不迁），这两条豁免按新路径改名保留；同时扩展守卫断言面：`ui/` 不引 `lib/manager`、`lib/repository`、老 `theme/`（Step 9 起生效）；登记 `ModalShell` → 老 `hooks/` 豁免条目。单独一个提交。`vfs-io.repository.ts` 在本步只同步 import 与 MIME 表调用（改成 `lib/io` 的新接缝），**不改三门面的对外签名与行为**（那是 Step 12 的事）。
 - Step 7 — phase-mobile-hooks — blocking: yes — qa: auto：把 `useVfsFileManager` 拆成 5 个子 hook + 编排壳；`VfsFileManager` namespace 拆成 `VfsListManager` / `VfsEntryManager` / `VfsImportCopy`；`VfsRepository` 删 13 个转发、`createFile` / `createDirectory` 补 catch → `Result.err`；`renameRules` 与会话域删除的规则清理改为检查 Result、失败 toast；`FillPolicyMobile` 并进 `DirRuleForm`。测试锁名同步。
 - Step 8 — phase-mobile-list — blocking: yes — qa: auto：`reloadRows` 改一次 `listDir`；`vfs-direct-children-order` 只留 orphan 排序段（无 workplace 宿主用）、删 `countFilesInDir`、`remapDirectChildRows`、`fetchWorktreeRows`；纳入切换后直接重调 `listDir`；逻辑 scope 面包屑 label 改路径末段；`FileReferencePicker` 仍用全量 `buildListRows`。
 - Step 9 — phase-mobile-card — blocking: yes — qa: auto：抽 `ui/list-card/ListCard`；`SessionRow` 改用；新 `VfsRow`（图标块用 Material 图标 `folder` / `file-document-outline`，副标题与徽标沿用 `VfsRowMapper`）；`VfsFileManager` 行渲染换 `VfsRow`，`styles.ts` 并入；主题取用统一为 `@/ui/theme/ThemeContext`：`ui/vfs-file-manager/` 下原地的 `VfsFileManager.tsx`、`TemplateSyncButton.tsx`、`VfsPromptModal.tsx` 三个文件一并换掉老 `@/theme/ThemeProvider`。
 - Step 10 — phase-mobile-batch — blocking: yes — qa: auto：批量状态机与行内表现：勾选框移到 `VfsRow` 行尾 40×40 槽位、全选状态、删空自动退出、`canSelect`（只读不进批量）；`VfsFileManager` 内批量条补齐移动 / 全选（给会话工作区与技能页用）。
 - Step 11 — phase-mobile-toolbar — blocking: yes — qa: auto：hook 产出 `toolbar / batch / enterBatch`；`ChatSubrow` 按标签渲染按钮并承接文件批量头部，`batchActive` 改合成布尔；`WorkspacePanel` / `WorkspaceVfsBrowser` / `ChatTabScreen` 接线；`VfsFileManager` 加 `actionsInHost`，为 true 时不渲染新建 / 更多与批量条；`BottomSheetMenu` 支持一层 `subMenu`。
-- Step 12 — phase-mobile-transfer — blocking: yes — qa: auto：`useVfsTransfer` 的进行中状态、一把 in-flight 守卫覆盖全部写入口、`VfsTransferBanner`、toast；`vfs-io.repository.ts` 收成 `VfsIoRepository` 并切全部调用点（hook、`files.service.ts`、`NewSkillModal.tsx`）、挂 `runtime.vfsIo`；i18n 文案；`runImport` 改两段式编排（选文件 → `importBytes(confirmed:false)` → `needs-confirm` 时按格式弹既有确认文案 → 同一份字节 `importBytes(confirmed:true)`），确认框因此从「选文件之前」变为「选文件之后」；按 Step 0 的数据决定是否做 F.3，做则在本步内完成并记录前后耗时。
+- Step 12 — phase-mobile-transfer — blocking: yes — qa: auto：`useVfsTransfer` 的进行中状态、一把 in-flight 守卫覆盖全部写入口、`VfsTransferBanner`、toast；`vfs-io.repository.ts` 收成 `VfsIoRepository` 并切调用点（hook 与 `files.service.ts` 走 `VfsIoRepository`；`NewSkillModal.tsx` 换 `runtime.vfsIo`——字节已在手、首调即确认，不经 picker 链）、挂 `runtime.vfsIo`；i18n 文案；`runImport` 改两段式编排（选文件 → `importBytes(confirmed:false)` → `needs-confirm` 时按格式弹既有确认文案 → 同一份字节 `importBytes(confirmed:true)`），确认框因此从「选文件之前」变为「选文件之后」；按 Step 0 的数据决定是否做 F.3，做则在本步内完成并记录前后耗时。
 - Step 13 — phase-leftovers — blocking: yes — qa: auto：上轮 CR 遗留三项：`session.repository.get` 零消费 → 删导出；`startup-cleanup` 两处重复包裹的 Result → 改判内层；`IconPickerSheet` 的 `renderItem` 加 `useCallback`。
-- Step 14 — phase-style-gate — blocking: yes — qa: auto：`nm-style check --all` 循环到 PASS；`gate dup` / `gate bare` 过（新增重复组逐条写保留理由后重建基线）；未处理项报告写入 `cr-fix-spec` 同目录的 `style-report.md`。
+- Step 14 — phase-style-gate — blocking: yes — qa: auto：`nm-style check --all` 循环到 PASS；`gate dup` / `gate bare` 过（新增重复组逐条写保留理由后重建基线）；未处理项报告写入 `cr-fix-spec` 同目录的 `style-report.md`（本轮门禁全过、无未处理项，未产生报告）。
 - Step 15 — phase-gates — blocking: yes — qa: auto：core / desktop / mobile tsc 0 错误；core 四组测试、desktop 800、mobile 全量 Jest（先 `build:webview`，`--maxWorkers=2`）通过。
 - Step 16 — phase-device — blocking: no — qa: manual_user：真机验收 A1～A17；logger 确认每次刷新一次调用、导入 200+ 文件 ZIP 的分片耗时 ≤ 100ms；通过后打 tag `mobile-03-vfs-manager`。
 
@@ -218,7 +218,7 @@ core
 - T-C8 — blocking: yes — 单文件导入同名冲突返回 `needs-confirm{unit:'file', conflicts:[path]}`；`overwriteConfirmed` 后覆盖成功；无冲突时未确认也直接写入（Step 3）
 - T-C9 — blocking: yes — 三种格式各自的上限与错误码不变（解压后总量超 32MB 的 ZIP → `VFS_ZIP_PAYLOAD_TOO_LARGE`；角色卡原始输入超 48MB 且未确认时先返回 `VFS_CHARACTER_CARD_TOO_LARGE`）（Step 3）
 - T-C10 — blocking: yes — 导出 zip 与单文件的字节与改前一致（Step 3）
-- T-C11 — blocking: yes — 5000 文件导入按 200 上限切成 ≥ 25 片、片间有让步；`testHook.throwOnInsertLogical` 注入到第 ≥ 2 片时已写入的新树被补偿删除（Step 5）
+- T-C11 — blocking: yes — 5000 文件导入切成 ≥ 25 片（片数下限由 200 上限保证，`fixedShardSize` 钉片）、片间有让步；`testHook.throwOnInsertLogical` 注入到第 ≥ 2 片时已写入的新树被补偿删除（Step 5）
 - T-C12 — blocking: yes — 新导入路径走批量快路径后，revision 与 ref_count 与逐条路径结果一致；快路径失败时回退逐条并成功（Step 5）
 
 desktop

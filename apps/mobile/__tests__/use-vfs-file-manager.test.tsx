@@ -297,6 +297,43 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         expect(tree!.root.findByProps({testID: 'vfs-row-item-note.md'})).toBeDefined();
     });
 
+    it('切目录时旧目录的在途 reload 回来后不覆盖新目录的行（cr-fix-spec M8）', async () => {
+        const listImpl = fakeVfs.list.getMockImplementation()!;
+        let releaseSub: (value: {ok: true; value: typeof listByPath[string]}) => void = () => undefined;
+        function HandleHost() {
+            const fm = useVfsFileManager({scope: {kind: 'global'}, vfs: fakeVfs as never, rootPath: '/', onOpenFile: jest.fn()});
+            capturedHandle = fm.handle;
+            return <VfsFileManager fm={fm} />;
+        }
+        fakeVfs.list.mockImplementation(async (path: string) => (path === '/sub' ? new Promise(resolve => {
+            releaseSub = resolve;
+        }) : listImpl(path)));
+        try {
+            await act(async () => {
+                tree = TestRenderer.create(<HandleHost />);
+                await flushPromises();
+            });
+            // 进 sub（请求挂起）→ 回上级（根目录正常返回）→ sub 的旧请求才回来。
+            await act(async () => {
+                tree!.root.findByProps({testID: 'vfs-row-item-sub'}).props.onPress();
+                await flushPromises();
+            });
+            expect(capturedHandle!.canGoUp()).toBe(true);
+            await act(async () => {
+                capturedHandle!.goUp();
+                await flushPromises();
+            });
+            await act(async () => {
+                releaseSub({ok: true, value: listByPath['/sub']!});
+                await flushPromises();
+            });
+            expect(tree!.root.findByProps({testID: 'vfs-row-item-note.md'})).toBeDefined();
+            expect(tree!.root.findAllByProps({testID: 'vfs-row-item-inner.md'})).toHaveLength(0);
+        } finally {
+            fakeVfs.list.mockImplementation(listImpl);
+        }
+    });
+
     it('批量删除：长按进批量 → 确认 Alert → 逐项删除并刷新', async () => {
         const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
         await renderHost();
