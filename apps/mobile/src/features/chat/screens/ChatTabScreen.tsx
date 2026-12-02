@@ -34,6 +34,7 @@ import {type VfsModelStateSnapshot} from '@/lib/vfs-file-manager/types';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
 
+// nm-style: keep-public — 导航壳与内容面分两层：内容面 300 多行，单独成函数便于定位
 function ChatTabScreenInner() {
     const ctx = useChatTabContext();
     const navigation = useNavigation<Nav>();
@@ -58,6 +59,7 @@ function ChatTabScreenInner() {
     );
 }
 
+// nm-style: keep-public — 内容面单独成函数（同上），避免 370 行单函数
 function ChatTabScreenContent() {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
@@ -278,7 +280,6 @@ function ChatTabScreenContent() {
                                         actions.batch.exit();
                                         projectVfsRef.current?.toolbar.enterBatch();
                                     },
-                                    onNew: () => projectVfsRef.current?.toolbar.newMenu?.open(),
                                     onMore: () => projectVfsRef.current?.toolbar.moreMenu?.open(),
                                 }}
                                 fileBatch={{

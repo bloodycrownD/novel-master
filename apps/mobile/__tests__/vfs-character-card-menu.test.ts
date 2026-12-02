@@ -61,8 +61,8 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_file"}), action: 'file'}`);
         expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_zip"}), action: 'zip'}`);
         expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_card"}), action: 'character-card'}`);
-        // 三张 sheet 同时在场：行菜单 + 标签行 newMenu / moreMenu（Step 11 形态）。
-        expect(src.match(/<BottomSheetMenu/g)?.length).toBe(3);
+        // 两张 sheet 同时在场：行菜单 + 标签行 moreMenu（新建已并入更多，没有独立的 newMenu sheet）。
+        expect(src.match(/<BottomSheetMenu/g)?.length).toBe(2);
         // 行菜单的「导入」项以 subMenu 承接三选；显隐按目标路径精确匹配（传输中带 disabled 置灰）。
         const flat = flatSrc(UI_SRC);
         expect(flat).toContain('visible: fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget');

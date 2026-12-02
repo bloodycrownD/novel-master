@@ -394,7 +394,7 @@ jest.mock('../src/components/provider/ModelPickerModal', () => ({
 // useVfsFileManager mock 的稳定句柄：canGoUp 是 jest.fn，用例可改写返回值，
 // 断言「返回状态注册」读到了项目工作区的句柄。toolbar / batch 模型是模块级
 // 可换引用的对象（getter 读取）：用例换对象引用即可驱动 onModelState 快照流动。
-const mockVfsToolbar = {busy: false, canSelect: true, enterBatch: jest.fn(), newMenu: null, moreMenu: null};
+const mockVfsToolbar = {busy: false, canSelect: true, enterBatch: jest.fn(), moreMenu: null};
 let mockVfsBatchModel: {active: boolean; count: number; canMove: boolean; allSelected: boolean; move: jest.fn; remove: jest.fn; selectAll: jest.fn; exit: jest.fn} = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
 const mockVfsHandle = {
     canGoUp: jest.fn(() => false),

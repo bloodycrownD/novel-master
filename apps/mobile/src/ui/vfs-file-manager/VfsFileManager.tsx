@@ -32,6 +32,7 @@ const IMPORT_FORM_SHEET_ITEMS: SheetMenuItem[] = [
     {label: coreT({key: "ui.vfs.import_kind_card"}), action: 'character-card'},
 ];
 
+// nm-style: keep-public — 自递归（subMenu 一层嵌套），内联不了
 /** MenuModel 的 items 转成 sheet 的 items：key 即 action，subMenu 收一层（叶子不再嵌套）。 */
 function toSheetItems(items: readonly MenuItem[]): SheetMenuItem[] {
     return items.map(item => ({
@@ -120,7 +121,6 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
         );
     };
 
-    const newMenu = fm.toolbar.newMenu;
     const moreMenu = fm.toolbar.moreMenu;
 
     return (
@@ -174,7 +174,6 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
             )}
 
             <BottomSheetMenu visible={fm.menuPath != null} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
-            {newMenu != null ? <BottomSheetMenu visible={newMenu.visible} items={toSheetItems(newMenu.items)} onSelect={newMenu.onSelect} onClose={newMenu.close} /> : null}
             {moreMenu != null ? <BottomSheetMenu visible={moreMenu.visible} items={toSheetItems(moreMenu.items)} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
             <DirectoryRuleSheet
                 visible={fm.dirRuleOpen}

@@ -31,7 +31,7 @@ type SubrowOverrides = {
     hasProject?: boolean;
     selectedCount?: number;
     value?: 'sessions' | 'projects';
-    fileToolbar?: Partial<{hasBrowser: boolean; canSelect: boolean; onEnterBatch: () => void; onNew: () => void; onMore: () => void}>;
+    fileToolbar?: Partial<{hasBrowser: boolean; canSelect: boolean; onEnterBatch: () => void; onMore: () => void}>;
     fileBatch?: Partial<{active: boolean; count: number; canMove: boolean; allSelected: boolean; onMove: () => void; onRemove: () => void; onSelectAll: () => void; onExit: () => void}>;
 };
 
@@ -42,7 +42,6 @@ function renderSubrow(overrides: SubrowOverrides = {}) {
         hasBrowser: true,
         canSelect: true,
         onEnterBatch: jest.fn(),
-        onNew: jest.fn(),
         onMore: jest.fn(),
         ...overrides.fileToolbar,
     };
@@ -138,35 +137,34 @@ describe('ChatSubrow（T-U1）', () => {
 });
 
 describe('T-M6：ChatSubrow 按标签渲染文件域按钮与文件批量头部', () => {
-    it('项目工作区标签：多选 / 新建 / 更多三按钮，动作转发 fileToolbar；无新建会话', () => {
+    it('项目工作区标签：多选 / 更多两个主题色按钮（新建收进更多），动作转发 fileToolbar；无新建会话', () => {
         const {renderer, fileToolbar} = renderSubrow({value: 'projects'});
         expect(renderer.root.findAllByProps({testID: 'chat-new-session'})).toHaveLength(0);
         expect(renderer.root.findAllByProps({testID: 'chat-manage-sessions'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-new-entry'})).toHaveLength(0);
+        // paper 层实例带 iconColor：两枚都是主题色（tokens.primary 由测试 theme 给定）。
+        const iconColorOf = (testID: string) => renderer.root.findAll(node => node.props.testID === testID && typeof node.props.iconColor === 'string')[0]!.props.iconColor as string;
+        expect(iconColorOf('chat-manage-files')).toBe(iconColorOf('chat-more-actions'));
         pressByTestId(renderer, 'chat-manage-files');
-        pressByTestId(renderer, 'chat-new-entry');
         pressByTestId(renderer, 'chat-more-actions');
         expect(fileToolbar.onEnterBatch).toHaveBeenCalledTimes(1);
-        expect(fileToolbar.onNew).toHaveBeenCalledTimes(1);
         expect(fileToolbar.onMore).toHaveBeenCalledTimes(1);
     });
 
-    it('浏览器未挂载（快照 null，无项目）：文件域三按钮整体不渲染，Tabs 保留可切', () => {
+    it('浏览器未挂载（快照 null，无项目）：文件域按钮组整体不渲染，Tabs 保留可切', () => {
         // 无项目时 projectVfsRef 恒 null，按钮留着就是点了静默无反应的死按钮——
         // 与多选的 canSelect 门控同形态整体隐藏。
         const {renderer, fileToolbar} = renderSubrow({value: 'projects', fileToolbar: {hasBrowser: false, canSelect: false}});
         expect(renderer.root.findAllByProps({testID: 'chat-manage-files'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-new-entry'})).toHaveLength(0);
         expect(renderer.root.findAllByProps({testID: 'chat-more-actions'})).toHaveLength(0);
         // 标签切换器仍在：无项目也能切标签（ChatSubrow 注释的既有语义）。
         expect(renderer.root.findAllByProps({testID: 'chat-tabs-workspace'}).length).toBeGreaterThan(0);
-        expect(fileToolbar.onNew).not.toHaveBeenCalled();
         expect(fileToolbar.onMore).not.toHaveBeenCalled();
     });
 
     it('会话标签：新建会话 / 多选，无文件域按钮', () => {
         const {renderer, fileToolbar} = renderSubrow({value: 'sessions'});
         expect(renderer.root.findAllByProps({testID: 'chat-manage-files'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-new-entry'})).toHaveLength(0);
         expect(renderer.root.findAllByProps({testID: 'chat-more-actions'})).toHaveLength(0);
         expect(renderer.root.findAllByProps({testID: 'chat-new-session'}).length).toBeGreaterThan(0);
         pressByTestId(renderer, 'chat-manage-sessions');

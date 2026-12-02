@@ -300,7 +300,7 @@ jest.mock('@/components/provider/ModelPickerModal', () => ({
 // mock 与 types.ts 的 VfsFileManagerController 同形：WorkspaceVfsBrowser 挂载即在
 // effect 里直读 handle.toolbar / handle.batch（Step 11 扩的形状），缺字段会 TypeError。
 jest.mock('@/lib/vfs-file-manager/useVfsFileManager', () => {
-    const toolbar = {busy: false, canSelect: true, enterBatch: () => undefined, newMenu: null, moreMenu: null};
+    const toolbar = {busy: false, canSelect: true, enterBatch: () => undefined, moreMenu: null};
     const batchModel = {active: false, count: 0, canMove: false, allSelected: false, move: () => undefined, remove: () => undefined, selectAll: () => undefined, exit: () => undefined};
     return {
         useVfsFileManager: () => ({

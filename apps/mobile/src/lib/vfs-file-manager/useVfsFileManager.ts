@@ -72,7 +72,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
     // 子 hook 的返回对象每轮换身份，方法先解出再进依赖：exhaustive-deps 对
     // `obj.method()` 调用形态只认根对象，而根对象进 effect 依赖会随勾选等状态
     // 误触发（batch.exit 的稳定引用契约见 use-vfs-batch）；解构后依赖新鲜度不变。
-    const {closeOverlays, setMenuPath, setNewMenuOpen, setMoreOpen} = entry;
+    const {closeOverlays, setMenuPath, setMoreOpen} = entry;
     const {closeImportSheet, openImportSheet} = transfer;
     const {exit: exitBatch} = batch;
 
@@ -97,23 +97,10 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
 
     const toolbar = useMemo<VfsToolbarModel>(() => {
         if (readOnly ?? false) {
-            return {busy: false, canSelect: false, enterBatch: () => undefined, newMenu: null, moreMenu: null};
+            return {busy: false, canSelect: false, enterBatch: () => undefined, moreMenu: null};
         }
         // busy 与横幅同源：transfer 任务在跑即 busy（模板同步也走同一把守卫置位）。
         const busy = transfer.task != null;
-        const newMenu: MenuModel = {
-            visible: entry.newMenuOpen,
-            items: [
-                {key: 'create-directory', label: coreT({key: 'ui.vfs.menu_create_directory'})},
-                {key: 'create-file', label: coreT({key: 'ui.vfs.create_file'})},
-            ],
-            open: () => {
-                closeImportSheet();
-                setNewMenuOpen(true);
-            },
-            close: () => setNewMenuOpen(false),
-            onSelect: entry.handleMoreAction,
-        };
         const importSubMenu: MenuModel = {
             visible: transfer.importSheetTarget === nav.currentPath,
             items: [
@@ -125,10 +112,8 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             close: closeImportSheet,
             onSelect: transfer.runImportForm,
         };
-        // 项目工作区把新建上移到标签行的 newMenu，「更多」只剩导入 / 导出 / 目录规则；
-        // 其余宿主（会话工作区、技能页）没有标签行入口，「更多」照旧含新建两项。
+        // 「更多」= 新建目录 / 新建文件 + （有 workplace 时）导入 / 导出 / 目录规则；各宿主同一张单。
         // busy 时传输三项置灰（新建不受影响——不占传输互斥）。
-        const projectHost = scope.kind === 'project' && workplace != null;
         const transferItems: MenuModel['items'] = [
             {key: 'import', label: coreT({key: 'ui.common.import'}), disabled: busy, subMenu: importSubMenu},
             {key: 'export', label: coreT({key: 'ui.common.export'}), disabled: busy},
@@ -136,13 +121,11 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         ];
         const moreMenu: MenuModel = {
             visible: entry.moreOpen,
-            items: projectHost
-                ? transferItems
-                : [
-                    {key: 'create-directory', label: coreT({key: 'ui.vfs.menu_create_directory'})},
-                    {key: 'create-file', label: coreT({key: 'ui.vfs.create_file'})},
-                    ...(workplace != null ? transferItems : []),
-                ],
+            items: [
+                {key: 'create-directory', label: coreT({key: 'ui.vfs.menu_create_directory'})},
+                {key: 'create-file', label: coreT({key: 'ui.vfs.create_file'})},
+                ...(workplace != null ? transferItems : []),
+            ],
             open: () => {
                 closeImportSheet();
                 setMoreOpen(true);
@@ -150,8 +133,8 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             close: () => setMoreOpen(false),
             onSelect: entry.handleMoreAction,
         };
-        return {busy, canSelect: true, enterBatch: batch.enterBatch, newMenu, moreMenu};
-    }, [readOnly, transfer.task, entry.newMenuOpen, setNewMenuOpen, entry.handleMoreAction, entry.moreOpen, setMoreOpen, batch.enterBatch, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath, scope.kind]);
+        return {busy, canSelect: true, enterBatch: batch.enterBatch, moreMenu};
+    }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, batch.enterBatch, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath, scope.kind]);
 
     const batchModel = useMemo<VfsBatchModel>(() => ({
         active: batch.active,

@@ -444,8 +444,8 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             tree!.root.findByProps({testID: 'vfs-more-action'}).props.onPress();
             await flushPromises();
         });
-        // more sheet（三项）选「导入」→ 子菜单展开 → 选单文件。
-        const moreSheet = mockCapturedSheets.filter(s => s.items.length === 3).at(-1)!;
+        // more sheet（五项，新建两项在前）选「导入」→ 子菜单展开 → 选单文件。
+        const moreSheet = mockCapturedSheets.filter(s => s.items.length === 5).at(-1)!;
         await act(async () => {
             moreSheet.onSelect('import');
             await flushPromises();
@@ -480,7 +480,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             tree!.root.findByProps({testID: 'vfs-more-action'}).props.onPress();
             await flushPromises();
         });
-        const moreSheet = mockCapturedSheets.filter(s => s.items.length === 3).at(-1)!;
+        const moreSheet = mockCapturedSheets.filter(s => s.items.length === 5).at(-1)!;
         await act(async () => {
             moreSheet.onSelect('import');
             await flushPromises();
@@ -742,7 +742,7 @@ describe('T-M3：无 workplace 宿主（vfs.list + orphan 排序）', () => {
 });
 
 /**
- * T-M7（Step 11）：标签行菜单模型（newMenu / moreMenu，开关状态由 hook 持有）与
+ * T-M7（Step 11）：标签行菜单模型（moreMenu，开关状态由 hook 持有；新建两项收在其中）与
  * actionsInHost 渲染门控——true 时不渲染新建 / 更多按钮与批量条（A1 导航条只剩
  * 返回与路径），false 时照旧渲染（A16）。
  */
@@ -784,39 +784,31 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
         });
     }
 
-    it('「新建」菜单：open 后可见并弹两项（新建目录 / 新建文件），选择即进命名弹窗', async () => {
+    it('项目工作区「更多」五项（新建目录 / 新建文件在前），选择「新建目录」直接进命名弹窗', async () => {
         await renderMenuHost({project: true});
-        expect(fmCapture!.toolbar.newMenu).not.toBeNull();
-        expect(fmCapture!.toolbar.newMenu!.visible).toBe(false);
-        act(() => fmCapture!.toolbar.newMenu!.open());
-        expect(fmCapture!.toolbar.newMenu!.visible).toBe(true);
+        const moreMenu = fmCapture!.toolbar.moreMenu!;
+        expect(moreMenu.items.map(item => item.key)).toEqual(['create-directory', 'create-file', 'import', 'export', 'directory-rule']);
+        expect(moreMenu.visible).toBe(false);
+        act(() => moreMenu.open());
         await act(async () => {
             await flushPromises();
         });
-        // visible sheet 的 items 即两项；开关状态在 hook（close 后弹窗仍可继续）。
-        const sheet = mockCapturedSheets.filter(s => s.items.length === 2).at(-1)!;
-        expect(sheet.items.map(item => item.action)).toEqual(['create-directory', 'create-file']);
+        expect(fmCapture!.toolbar.moreMenu!.visible).toBe(true);
         await act(async () => {
-            fmCapture!.toolbar.newMenu!.onSelect('create-directory');
+            fmCapture!.toolbar.moreMenu!.onSelect('create-directory');
             await flushPromises();
         });
         expect(capturedPrompt).toBeDefined();
-        await act(async () => {
-            fmCapture!.toolbar.newMenu!.close();
-            await flushPromises();
-        });
-        expect(fmCapture!.toolbar.newMenu!.visible).toBe(false);
     });
 
-    it('项目工作区「更多」三项，导入带一层 subMenu；子菜单选择 ZIP 走既有确认链', async () => {
+    it('项目工作区「更多」的导入带一层 subMenu；子菜单选择 ZIP 走既有确认链', async () => {
         const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
         // 两段式（Step 12）：确认框在首调 needs-confirm 之后弹，先 mock pick + 首调。
         mockFn(VfsIoRepository.pickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: new Uint8Array([1]), fileName: 'x.zip'}});
         mockFn(VfsIoRepository.importBytes).mockResolvedValue({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: [] as string[], unit: 'subtree' as const}});
         await renderMenuHost({project: true});
         const moreMenu = fmCapture!.toolbar.moreMenu!;
-        expect(moreMenu.items.map(item => item.key)).toEqual(['import', 'export', 'directory-rule']);
-        const importItem = moreMenu.items[0]!;
+        const importItem = moreMenu.items.find(item => item.key === 'import')!;
         expect(importItem.subMenu).toBeDefined();
         expect(importItem.subMenu!.items.map(item => item.key)).toEqual(['file', 'zip', 'character-card']);
 
@@ -830,7 +822,7 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
         await act(async () => {
             await flushPromises();
         });
-        expect(fmCapture!.toolbar.moreMenu!.items[0]!.subMenu!.visible).toBe(true);
+        expect(fmCapture!.toolbar.moreMenu!.items.find(item => item.key === 'import')!.subMenu!.visible).toBe(true);
         const childSheet = mockCapturedSheets.filter(s => s.items.length === 3).at(-1)!;
         expect(childSheet.items.map(item => item.action)).toEqual(['file', 'zip', 'character-card']);
 
@@ -849,7 +841,6 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
 
     it('只读场景：两菜单为 null、canSelect=false、不渲染更多按钮', async () => {
         await renderMenuHost({readOnly: true});
-        expect(fmCapture!.toolbar.newMenu).toBeNull();
         expect(fmCapture!.toolbar.moreMenu).toBeNull();
         expect(fmCapture!.toolbar.canSelect).toBe(false);
         expect(tree!.root.findAllByProps({testID: 'vfs-more-action'})).toEqual([]);
@@ -950,7 +941,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
             tree!.root.findByProps({testID: 'vfs-more-action'}).props.onPress();
             await flushPromises();
         });
-        const moreSheet = mockCapturedSheets.filter(s => s.items.length === 3).at(-1)!;
+        const moreSheet = mockCapturedSheets.filter(s => s.items.length === 5).at(-1)!;
         await act(async () => {
             moreSheet.onSelect('import');
             await flushPromises();
@@ -1047,7 +1038,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
             tree!.root.findByProps({testID: 'vfs-more-action'}).props.onPress();
             await flushPromises();
         });
-        const moreSheet = mockCapturedSheets.filter(s => s.items.length === 3).at(-1)!;
+        const moreSheet = mockCapturedSheets.filter(s => s.items.length === 5).at(-1)!;
         await act(async () => {
             moreSheet.onSelect('export');
             await flushPromises();

@@ -48,7 +48,6 @@ export type VfsEntryActions = {
     readonly menuPath: string | null;
     readonly menuRow: MappedVfsRow | undefined;
     readonly moreOpen: boolean;
-    readonly newMenuOpen: boolean;
     readonly dirRuleOpen: boolean;
     readonly dirRuleInitial: Partial<SetDirRuleInput> | undefined;
     readonly prompt: VfsPromptState | null;
@@ -56,7 +55,6 @@ export type VfsEntryActions = {
     readonly closeOverlays: () => void;
     readonly setMenuPath: (path: string | null) => void;
     readonly setMoreOpen: (open: boolean) => void;
-    readonly setNewMenuOpen: (open: boolean) => void;
     readonly setDirRuleOpen: (open: boolean) => void;
     readonly setPrompt: (prompt: VfsPromptState | null) => void;
     readonly handleEntityAction: (action: string) => Promise<void>;
@@ -67,12 +65,11 @@ export type VfsEntryActions = {
     readonly runBatchMove: (targetDir: string) => Promise<void>;
 };
 
-// nm-style: keep-public — spec D 节的子 hook 拆分：菜单/弹窗/prompt 六个 useState 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
+// nm-style: keep-public — spec D 节的子 hook 拆分：菜单/弹窗/prompt 五个 useState 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions {
     const {runtime, scope, vfs, workplace, sessionId, useUserVfsTurn, root, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadVfsListOnly, reloadAfterRuleChange, refreshSnapshotQuiet, batch, openImportSheet, runExport} = p;
     const [menuPath, setMenuPath] = useState<string | null>(null);
     const [moreOpen, setMoreOpen] = useState(false);
-    const [newMenuOpen, setNewMenuOpen] = useState(false);
     const [dirRuleOpen, setDirRuleOpen] = useState(false);
     const [dirRuleInitial, setDirRuleInitial] = useState<Partial<SetDirRuleInput> | undefined>();
     const [prompt, setPrompt] = useState<VfsPromptState | null>(null);
@@ -80,7 +77,6 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
     const closeOverlays = useCallback(() => {
         setMenuPath(null);
         setMoreOpen(false);
-        setNewMenuOpen(false);
         setDirRuleOpen(false);
         setPrompt(null);
     }, []);
@@ -387,14 +383,12 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         menuPath,
         menuRow,
         moreOpen,
-        newMenuOpen,
         dirRuleOpen,
         dirRuleInitial,
         prompt,
         closeOverlays,
         setMenuPath,
         setMoreOpen,
-        setNewMenuOpen,
         setDirRuleOpen,
         setPrompt,
         handleEntityAction,

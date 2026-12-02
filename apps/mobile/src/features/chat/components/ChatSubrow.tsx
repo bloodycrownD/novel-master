@@ -1,8 +1,9 @@
 /**
  * 对话页头部两行的内容，按 slot 分两次渲染（AppHeader 各放一处）：
  * - slot="tabs"（第一行）：胶囊标签切换器；右侧紧跟着 AppHeader 自己的主题 / 侧边栏按钮。批量态不渲染（批量时不该切标签）。
- * - slot="actions"（第二行）：左侧标题位，右侧按钮组；会话标签 = 新建会话 + 多选，项目工作区 = 多选 / 新建 / 更多
- *   （动作经宿主 ref 转发给文件浏览器句柄）；批量 = ❌ + 已选数 + 删除 / 移动 + 全选。
+ * - slot="actions"（第二行）：左侧标题位，右侧按钮组（主题色）；会话标签 = 新建会话 + 多选，项目工作区 = 多选
+ *   + 更多（更多里含新建目录 / 新建文件
+ *  + 更多（更多里含新建目录 / 新建文件；动作经宿主 ref 转发给文件浏览器句柄）；批量 = ❌ + 已选数 + 删除 / 移动 + 全选。
  * 标题位：传了 crumbs（项目工作区且浏览器已挂载）时渲染面包屑「项目名 / 一级 / 当前级」，点某一级跳回该目录；
  * 否则是纯标题。无项目时浏览器未挂载，文件域按钮组整体不渲染。
  * 进入会话后整个内容面切换，本行随宿主不再渲染。
@@ -24,7 +25,6 @@ type FileToolbarProps = {
     canSelect: boolean;
     busy: boolean;
     onEnterBatch: () => void;
-    onNew: () => void;
     onMore: () => void;
 };
 
@@ -61,7 +61,7 @@ type Props = {
     onExitBatch: () => void;
     onSelectAll: () => void;
     onBatchDeleteRequest: () => void;
-    /** 项目工作区标签的文件域按钮组。 */
+    /** 项目工作区标签的文件域按钮组（两个按钮都是主题色）。 */
     fileToolbar: FileToolbarProps;
     /** 文件域批量头部（文件批量态替换会话批量头部）。 */
     fileBatch: FileBatchProps;
@@ -141,10 +141,9 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
         right = fileToolbar.hasBrowser ? (
             <View style={styles.actions}>
                 {fileToolbar.canSelect ? (
-                    <IconButton icon="checkbox-multiple-blank-outline" onPress={fileToolbar.onEnterBatch} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.common.manage'})} testID="chat-manage-files" />
+                    <IconButton icon="checkbox-multiple-blank-outline" tone="primary" onPress={fileToolbar.onEnterBatch} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.common.manage'})} testID="chat-manage-files" />
                 ) : null}
-                <IconButton icon="plus" onPress={fileToolbar.onNew} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.common.new'})} testID="chat-new-entry" />
-                <IconButton icon="dots-vertical" onPress={fileToolbar.onMore} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.vfs.more_actions_aria'})} testID="chat-more-actions" />
+                <IconButton icon="dots-vertical" tone="primary" onPress={fileToolbar.onMore} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.vfs.more_actions_aria'})} testID="chat-more-actions" />
             </View>
         ) : null;
     } else {
@@ -174,6 +173,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
             >
                 <IconButton
                     icon="chat-plus-outline"
+                    tone="primary"
                     onPress={onCreateSession}
                     disabled={!hasProject}
                     accessibilityLabel={coreT({key: 'ui.project.new_session'})}
@@ -247,16 +247,17 @@ const styles = StyleSheet.create({
         paddingBottom: 8,
     },
     tabsRow: {paddingHorizontal: 16},
+    // 内容区仍占 58（48 + 原 10 的底留白），但不再整体上抬：标题与按钮在两行之间垂直居中。
     titleRow: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
         paddingHorizontal: 8,
-        paddingBottom: 10,
-        minHeight: 48,
+        minHeight: 58,
     },
     title: {flex: 1, fontSize: 15, fontWeight: '600'},
-    crumbs: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8},
+    // 面包屑最多占屏宽的 55%：再长在中间省略，右侧按钮组不被挤。
+    crumbs: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8, maxWidth: '55%'},
     crumb: {fontSize: 15, fontWeight: '600'},
     folderIcon: {margin: 0, width: 24},
     tabs: {flex: 1},

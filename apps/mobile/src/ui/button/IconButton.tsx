@@ -11,7 +11,7 @@ type Props = {
     /** 纯图标按钮没有可见文字，朗读只能靠它。 */
     accessibilityLabel: string;
     selected?: boolean;
-    tone?: 'neutral' | 'danger';
+    tone?: 'neutral' | 'primary' | 'danger';
     disabled?: boolean;
     testID?: string;
 };
@@ -30,6 +30,8 @@ export function IconButton({icon, onPress, accessibilityLabel, selected = false,
     } else if (selected) {
         iconColor = tokens.onPrimaryContainer;
         containerColor = tokens.primaryContainer;
+    } else if (tone === 'primary') {
+        iconColor = tokens.primary;
     } else if (tone === 'danger') {
         iconColor = tokens.danger;
     } else {
