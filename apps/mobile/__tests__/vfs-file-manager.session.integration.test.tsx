@@ -106,16 +106,35 @@ function mockFn(fn: unknown) {
     return fn as jest.Mock<(...args: any[]) => any>;
 }
 
-let capturedEntityMenuOnSelect: ((action: string) => void) | undefined;
+// paper 的 Menu 靠原生量测与动画时序挂载内容且依赖 safe-area；换成「visible 即渲染
+// children」的替身（同 session-row.test.tsx），行菜单项以 Menu.Item 的 title 断言。
+jest.mock('react-native-safe-area-context', () => ({
+    useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+    SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
+}));
+jest.mock('react-native-paper', () => {
+    const actual = jest.requireActual('react-native-paper') as {Menu: {Item: unknown}} & Record<string, unknown>;
+    const {View} = require('react-native') as typeof import('react-native');
+    const Menu = (props: {visible: boolean; anchor?: React.ReactNode; children?: React.ReactNode; testID?: string}) => (
+        <View testID={props.testID}>
+            {props.anchor}
+            {props.visible ? props.children : null}
+        </View>
+    );
+    Menu.Item = actual.Menu.Item;
+    return {...actual, Menu};
+});
+
 let capturedMoreMenuOnSelect: ((action: string) => void) | undefined;
 let capturedDirRuleOnSave: ((input: unknown) => Promise<void>) | undefined;
-/** 行菜单 / more 菜单 / 导入形式 sheet 的 items 与 onSelect（按 action 特征分流）。 */
-let capturedEntityMenu: CapturedSheet | undefined;
+/** more 菜单 / 导入形式 sheet 的 items 与 onSelect（按 action 特征分流；行菜单是 Menu，不走 sheet 捕获）。 */
 let capturedMoreMenu: CapturedSheet | undefined;
 let capturedImportSheet: CapturedSheet | undefined;
 
 jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
     // 与真组件同构：某项 subMenu.visible 为 true 时整张切到子列表（导入形式选择）。
+    // 行菜单本身已是锚定 Menu（VfsRow 渲染），这里只剩 more 菜单与「导入形式」两张 sheet：
+    // more 菜单含 create-file、导入形式含 file/zip，action 特征互斥。
     BottomSheetMenu: ({
         visible,
         onSelect,
@@ -130,12 +149,6 @@ jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
         const activeItems = opened != null ? opened.items : items ?? [];
         const activeOnSelect = opened != null ? opened.onSelect : onSelect;
         const actions = activeItems.map(item => item.action);
-        // 三张 sheet 各自用互斥的 action 特征识别：行菜单含 rename/delete、
-        // more 菜单含 create-file、导入形式 sheet 含 file/zip。
-        if (visible && actions.some(a => a === 'rename' || a === 'delete')) {
-            capturedEntityMenu = {onSelect: activeOnSelect, items: activeItems};
-            capturedEntityMenuOnSelect = activeOnSelect;
-        }
         if (visible && actions.some(a => a === 'create-file')) {
             capturedMoreMenu = {onSelect: activeOnSelect, items: activeItems};
             capturedMoreMenuOnSelect = activeOnSelect;
@@ -176,7 +189,38 @@ jest.mock('../src/lib/repository/vfs-io.repository', () => {
 import {VfsIoRepository} from '../src/lib/repository/vfs-io.repository'
 import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
 import {useVfsFileManager} from '../src/lib/vfs-file-manager/useVfsFileManager';
+import {coreT} from '@/i18n/core';
 import {AppError} from '@novel-master/core/errors';
+
+/**
+ * 行菜单已是锚定在行尾 ⋯ 上的浮层 Menu（VfsRow 渲染）：点 ⋯ 打开，菜单项以
+ * Menu.Item（title=coreT 文案）渲染在锚点旁（paper Menu 替身容器）。findByProps
+ * 浅停止命中的是最外层复合节点，其 parent 即替身容器，菜单项在容器内按 title 找。
+ */
+async function openRowMenu(root: TestRenderer.ReactTestInstance, name: string): Promise<void> {
+    const btn = root.findByProps({testID: `vfs-row-menu-${name}`});
+    await act(async () => {
+        btn.props.onPress();
+        await flushPromises();
+    });
+}
+
+/** 本行浮层菜单的替身容器（Menu.Item 全在这棵子树里）。 */
+function rowMenuHost(root: TestRenderer.ReactTestInstance, name: string): TestRenderer.ReactTestInstance {
+    return root.findByProps({testID: `vfs-row-menu-${name}`}).parent!;
+}
+
+/** 本行浮层菜单里标题为 label 的 Menu.Item。 */
+function rowMenuItem(root: TestRenderer.ReactTestInstance, name: string, label: string): TestRenderer.ReactTestInstance {
+    const item = rowMenuHost(root, name).findAll(node => node.props.title === label).at(-1);
+    expect(item).toBeDefined();
+    return item!;
+}
+
+/** 本行浮层菜单的 Menu.Item 标题列表（保持菜单装配顺序）。 */
+function rowMenuTitles(root: TestRenderer.ReactTestInstance, name: string): string[] {
+    return rowMenuHost(root, name).findAll(node => typeof node.props.title === 'string').map(node => node.props.title);
+}
 
 // listDir 的默认返回：/note.md 文件行（含纳入元数据，toggle-include 用例依赖）。
 // 显式标注返回类型：菜单收敛用例需要 mock 出目录行。
@@ -287,10 +331,8 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         setDirRule.mockClear();
         setFileRule.mockClear();
         mockShowToast.mockClear();
-        capturedEntityMenuOnSelect = undefined;
         capturedMoreMenuOnSelect = undefined;
         capturedDirRuleOnSave = undefined;
-        capturedEntityMenu = undefined;
         capturedMoreMenu = undefined;
         capturedImportSheet = undefined;
         capturedDismissOverlays = undefined;
@@ -330,15 +372,10 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
         });
         expect(listDir).toHaveBeenCalledTimes(1);
 
-        const menuBtn = tree!.root.findByProps({testID: 'vfs-row-menu-note.md'});
-        await act(async () => {
-            menuBtn.props.onPress();
-            await flushPromises();
-        });
-        expect(capturedEntityMenuOnSelect).toBeDefined();
+        await openRowMenu(tree!.root, 'note.md');
 
         await act(async () => {
-            await capturedEntityMenuOnSelect!('toggle-include');
+            rowMenuItem(tree!.root, 'note.md', coreT({key: 'ui.vfs.menu_status_change'})).props.onPress();
             await flushPromises();
         });
 
@@ -407,15 +444,10 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
             await flushPromises();
         });
 
-        const menuBtn = tree!.root.findByProps({testID: 'vfs-row-menu-note.md'});
-        await act(async () => {
-            menuBtn.props.onPress();
-            await flushPromises();
-        });
-        expect(capturedEntityMenuOnSelect).toBeDefined();
+        await openRowMenu(tree!.root, 'note.md');
 
         await act(async () => {
-            await capturedEntityMenuOnSelect!('toggle-include');
+            rowMenuItem(tree!.root, 'note.md', coreT({key: 'ui.vfs.menu_status_change'})).props.onPress();
             await flushPromises();
         });
 
@@ -434,7 +466,6 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         listDir.mockClear();
         list.mockClear();
         mockShowToast.mockClear();
-        capturedEntityMenu = undefined;
         capturedMoreMenu = undefined;
         capturedImportSheet = undefined;
         capturedDismissOverlays = undefined;
@@ -459,14 +490,6 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
     async function renderAndSettle(element: React.ReactElement) {
         await act(async () => {
             tree = TestRenderer.create(element);
-            await flushPromises();
-        });
-    }
-
-    async function openRowMenu(name: string) {
-        const btn = tree!.root.findByProps({testID: `vfs-row-menu-${name}`});
-        await act(async () => {
-            btn.props.onPress();
             await flushPromises();
         });
     }
@@ -499,20 +522,19 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         });
         await renderAndSettle(<Host />);
 
-        await openRowMenu('sub');
-        expect(capturedEntityMenu!.items.map(i => i.action)).toEqual([
-            'export',
-            'import',
-            'toggle-include',
-            'rename',
-            'delete',
+        await openRowMenu(tree!.root, 'sub');
+        // 行菜单是锚定 Menu：菜单项以 Menu.Item（title=文案）断言，顺序 = 装配顺序。
+        const dirTitles = rowMenuTitles(tree!.root, 'sub');
+        expect(dirTitles).toEqual([
+            coreT({key: 'ui.common.export'}),
+            coreT({key: 'ui.common.import'}),
+            coreT({key: 'ui.vfs.menu_status_change'}),
+            coreT({key: 'ui.common.rename'}),
+            coreT({key: 'ui.common.delete'}),
         ]);
-        const dirLabels = capturedEntityMenu!.items.map(i => i.label);
-        expect(dirLabels).toContain('导出');
-        expect(dirLabels).toContain('导入');
-        expect(dirLabels).not.toContain('导出 ZIP');
-        expect(dirLabels).not.toContain('导入 ZIP');
-        expect(dirLabels).not.toContain('导入角色卡');
+        expect(dirTitles).not.toContain('导出 ZIP');
+        expect(dirTitles).not.toContain('导入 ZIP');
+        expect(dirTitles).not.toContain('导入角色卡');
 
         await openMoreMenu();
         expect(capturedMoreMenu!.items.map(i => i.action)).toEqual([
@@ -529,31 +551,30 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
 
     it('T-MM2：file 行菜单含「导出」', async () => {
         await renderAndSettle(<Host />);
-        await openRowMenu('note.md');
-        expect(capturedEntityMenu!.items.map(i => i.action)).toEqual([
-            'export',
-            'toggle-include',
-            'rename',
-            'delete',
+        await openRowMenu(tree!.root, 'note.md');
+        expect(rowMenuTitles(tree!.root, 'note.md')).toEqual([
+            coreT({key: 'ui.common.export'}),
+            coreT({key: 'ui.vfs.menu_status_change'}),
+            coreT({key: 'ui.common.rename'}),
+            coreT({key: 'ui.common.delete'}),
         ]);
     });
 
     it('T-MM2：无 workplace（技能详情页）时 file 行菜单不含「导出」', async () => {
         await renderAndSettle(<Host withWorkplace={false} />);
-        await openRowMenu('note.md');
-        expect(capturedEntityMenu!.items.map(i => i.action)).toEqual([
-            'rename',
-            'delete',
+        await openRowMenu(tree!.root, 'note.md');
+        expect(rowMenuTitles(tree!.root, 'note.md')).toEqual([
+            coreT({key: 'ui.common.rename'}),
+            coreT({key: 'ui.common.delete'}),
         ]);
-        expect(capturedEntityMenu!.items.map(i => i.label)).not.toContain('导出');
     });
 
     it('T-MM5：file 行「导出」走 exportBytes（format: file，path=行路径）', async () => {
         await renderAndSettle(<Host />);
-        await openRowMenu('note.md');
+        await openRowMenu(tree!.root, 'note.md');
 
         await act(async () => {
-            capturedEntityMenu!.onSelect('export');
+            rowMenuItem(tree!.root, 'note.md', coreT({key: 'ui.common.export'})).props.onPress();
             await flushPromises();
         });
 
@@ -576,10 +597,10 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
             ],
         });
         await renderAndSettle(<Host />);
-        await openRowMenu('sub');
+        await openRowMenu(tree!.root, 'sub');
 
         await act(async () => {
-            capturedEntityMenu!.onSelect('export');
+            rowMenuItem(tree!.root, 'sub', coreT({key: 'ui.common.export'})).props.onPress();
             await flushPromises();
         });
 
@@ -684,11 +705,13 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         });
 
         await renderAndSettle(<Host />);
-        await openRowMenu('sub');
+        await openRowMenu(tree!.root, 'sub');
+        // 点行菜单「导入」：带 subMenu 的项不关父菜单，subMenu.open() 打开「导入形式」sheet。
         await act(async () => {
-            capturedEntityMenu!.onSelect('import');
+            rowMenuItem(tree!.root, 'sub', coreT({key: 'ui.common.import'})).props.onPress();
             await flushPromises();
         });
+        expect(capturedImportSheet).toBeDefined();
 
         await act(async () => {
             capturedImportSheet!.onSelect('file');

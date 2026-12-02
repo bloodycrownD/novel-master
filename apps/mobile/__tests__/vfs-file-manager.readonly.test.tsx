@@ -50,6 +50,12 @@ jest.mock('../src/theme/ThemeProvider', () => ({
     }),
 }));
 
+// 行菜单已是锚定在行尾 ⋯ 上的 paper Menu（关闭态也要读安全区 insets，无 provider 的树）。
+jest.mock('react-native-safe-area-context', () => ({
+    useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+    SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
+}));
+
 jest.mock('../src/lib/hooks/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
@@ -68,8 +74,9 @@ jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
         onSelect: (action: string) => void;
         items: {action: string}[];
     }) => {
-        // 不看 visible：只按 items 内容计数——readOnly 下三张 sheet（行菜单 /
-        // more 菜单 / 导入形式选择）都必须 items 全空，任何一张漏网都会被记上。
+        // 不看 visible：只按 items 内容计数——行菜单已不是 sheet（readOnly 行不挂 onMenu，
+        // 由 vfs-row-menu-* testID 缺失守住）；这里守 more 菜单与「导入形式」sheet：
+        // readOnly 下 items 必须全空，任何一张漏网都会被记上。
         if (items.length > 0) {
             mockMenuOpenCount.opened += 1;
         }
@@ -182,7 +189,7 @@ describe('T-PB3: VfsFileManager readOnly 模式（全局文件浏览器）', () 
             testID: 'vfs-row-item-readme.md',
         });
         expect(fileItem.props.onLongPress).toBeUndefined();
-        // 三张 sheet 的 items 全空（T-MM3：新增的导入形式 sheet 也要守住）。
+        // more 菜单与「导入形式」sheet 的 items 全空（T-MM3：导入形式 sheet 也要守住）。
         expect(mockMenuOpenCount.opened).toBe(0);
     });
 

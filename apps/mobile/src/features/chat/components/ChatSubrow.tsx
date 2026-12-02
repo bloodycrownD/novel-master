@@ -167,7 +167,15 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
                                     leadingIcon={() => <PaperIconButton icon={MORE_MENU_ICONS[item.key] ?? 'help-circle-outline'} iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
                                     disabled={item.disabled}
                                     // 带 subMenu 的项（导入形式）不关父菜单：子列表的 sheet 盖在上面，收起时连父菜单一起关（hook 的 close）。
-                                    onPress={() => (item.subMenu ? item.subMenu.open() : moreModel.onSelect(item.key))}
+                                    onPress={() => {
+                                        if (item.subMenu) {
+                                            item.subMenu.open();
+                                            return;
+                                        }
+                                        // 普通项：先收菜单再派发动作（受控的 Menu 不会自己收，动作弹出的对话框关掉后菜单会露出来）。
+                                        moreModel.close();
+                                        moreModel.onSelect(item.key);
+                                    }}
                                     title={item.label}
                                     titleStyle={{color: tokens.text}}
                                 />

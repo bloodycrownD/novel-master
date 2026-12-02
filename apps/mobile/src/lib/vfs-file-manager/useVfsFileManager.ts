@@ -225,7 +225,11 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             onPromptCancel: () => entry.setPrompt(null),
             onPromptSubmit: entry.submitPrompt,
             onMenuClose: () => entry.setMenuPath(null),
-            onImportSheetClose: transfer.closeImportSheet,
+            // 行菜单的导入子列表收起时连行菜单一起关（行菜单是浮层，进子列表时仍开着）。
+            onImportSheetClose: () => {
+                transfer.closeImportSheet();
+                entry.setMenuPath(null);
+            },
         },
         handle,
     };

@@ -62,19 +62,38 @@ jest.mock('../src/components/chrome/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
+// paper 的 Menu 靠原生量测与动画时序挂载内容且依赖 safe-area；换成「visible 即渲染
+// children」的替身（同 session-row.test.tsx），行菜单项以 Menu.Item 的 title 断言。
+jest.mock('react-native-safe-area-context', () => ({
+    useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+    SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
+}));
+jest.mock('react-native-paper', () => {
+    const actual = jest.requireActual('react-native-paper') as {Menu: {Item: unknown}} & Record<string, unknown>;
+    const {View} = require('react-native') as typeof import('react-native');
+    const Menu = (props: {visible: boolean; anchor?: React.ReactNode; children?: React.ReactNode; testID?: string}) => (
+        <View testID={props.testID}>
+            {props.anchor}
+            {props.visible ? props.children : null}
+        </View>
+    );
+    Menu.Item = actual.Menu.Item;
+    return {...actual, Menu};
+});
+
 type CapturedSheet = {
     onSelect: (action: string) => void;
     items: {action: string; label?: string}[];
 };
 
-let capturedEntityMenu: CapturedSheet | undefined;
-let capturedMoreMenu: CapturedSheet | undefined;
 let capturedImportSheet: CapturedSheet | undefined;
 /** T-M7：全部 sheet 的 props 按渲染顺序捕获（visible / items / onSelect）。 */
 let mockCapturedSheets: CapturedSheet[] = [];
 
 jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
     // 与真组件同构：某项 subMenu.visible 为 true 时整张切到子列表（观察面 = 真实渲染结果）。
+    // 行菜单本身已是锚定 Menu（VfsRow 渲染），这里只剩 more 菜单与「导入形式」两张 sheet：
+    // more 菜单的断言走 toolbar.moreMenu 模型，sheet 侧只捕获「导入形式」（含 file/zip）。
     BottomSheetMenu: ({
         visible,
         onSelect,
@@ -88,14 +107,7 @@ jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
         const opened = (items ?? []).find(item => item.subMenu?.visible)?.subMenu;
         const activeItems = opened != null ? opened.items : items ?? [];
         const activeOnSelect = opened != null ? opened.onSelect : onSelect;
-        const actions = activeItems.map(item => item.action);
-        if (visible && actions.some(a => a === 'rename' || a === 'delete')) {
-            capturedEntityMenu = {onSelect: activeOnSelect, items: activeItems};
-        }
-        if (visible && actions.some(a => a === 'create-file')) {
-            capturedMoreMenu = {onSelect: activeOnSelect, items: activeItems};
-        }
-        if (visible && actions.some(a => a === 'file' || a === 'zip')) {
+        if (visible && activeItems.some(item => item.action === 'file' || item.action === 'zip')) {
             capturedImportSheet = {onSelect: activeOnSelect, items: activeItems};
         }
         if (visible) {
@@ -159,6 +171,7 @@ import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHandle} from '../src/lib/vfs-file-manager/useVfsFileManager';
 import {type VfsBatchState} from '../src/lib/vfs-file-manager/use-vfs-batch';
 import {type VfsToolbarModel} from '../src/lib/vfs-file-manager/types';
+import {coreT} from '@/i18n/core';
 import {AppError, Result} from '@novel-master/core/errors';
 
 /**
@@ -229,8 +242,6 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         fakeVfs.delete.mockClear();
         fakeVfs.renamePath.mockClear();
         fakeVfs.renamePrefix.mockClear();
-        capturedEntityMenu = undefined;
-        capturedMoreMenu = undefined;
         capturedImportSheet = undefined;
         mockCapturedSheets = [];
         capturedPrompt = undefined;
@@ -259,13 +270,21 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         });
     }
 
+    /** 点行尾 ⋯ 打开本行的浮层菜单（行菜单已是锚定 Menu，不再有 sheet 捕获）。 */
     async function openRowMenu(name: string): Promise<void> {
         const btn = tree!.root.findByProps({testID: `vfs-row-menu-${name}`});
         await act(async () => {
             btn.props.onPress();
             await flushPromises();
         });
-        expect(capturedEntityMenu).toBeDefined();
+    }
+
+    /** 本行浮层菜单里标题为 label 的 Menu.Item（findByProps 浅停止：锚点复合节点的 parent 即 Menu 替身容器）。 */
+    function rowMenuItem(name: string, label: string): TestRenderer.ReactTestInstance {
+        const menuHost = tree!.root.findByProps({testID: `vfs-row-menu-${name}`}).parent!;
+        const item = menuHost.findAll(node => node.props.title === label).at(-1);
+        expect(item).toBeDefined();
+        return item!;
     }
 
     /** 长按进入批量并勾选该行。 */
@@ -417,7 +436,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         await openRowMenu('note.md');
 
         await act(async () => {
-            await capturedEntityMenu!.onSelect('rename');
+            rowMenuItem('note.md', coreT({key: 'ui.common.rename'})).props.onPress();
             await flushPromises();
         });
         expect(capturedPrompt).toBeDefined();

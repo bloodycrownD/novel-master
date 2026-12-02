@@ -1,8 +1,6 @@
 /**
  * 项目行：一条项目一张卡片（ListCard 基座，与会话行 / 文件行同款）——左侧图标块（线框文件夹，批量态换成勾选框）、项目名、「当前」徽标、行尾菜单。
  */
-import React from 'react';
-import {View} from 'react-native';
 import type {ChatProject} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';

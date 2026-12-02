@@ -117,6 +117,10 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
                 onPress={onPress}
                 onLongPress={fm.readOnly ? undefined : () => fm.actions.onRowLongPress(item.path)}
                 onMenu={fm.readOnly ? undefined : () => fm.actions.onRowMenuOpen(item.path)}
+                menuOpen={fm.menuPath === item.path}
+                menuItems={fm.menuPath === item.path ? entityMenuItems : []}
+                onMenuSelect={fm.actions.onEntityMenuSelect}
+                onMenuClose={fm.actions.onMenuClose}
             />
         );
     };
@@ -173,7 +177,8 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
                 />
             )}
 
-            <BottomSheetMenu visible={fm.menuPath != null} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
+            {/* 行菜单本身是锚定在行尾 ⋯ 上的浮层菜单（VfsRow 渲染）；这张 sheet 只承接它的「导入形式」子列表。 */}
+            <BottomSheetMenu visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
             {/* actionsInHost：父列表由宿主的浮层菜单渲染，这张 sheet 只在导入形式子列表打开时出现。 */}
             {moreMenu != null ? <BottomSheetMenu visible={moreMenu.visible && (!actionsInHost || fm.importSheetTarget != null)} items={toSheetItems(moreMenu.items)} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
             <DirectoryRuleSheet
