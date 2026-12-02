@@ -125,12 +125,12 @@ describe('BatchCheckbox', () => {
         expect(box.accessibilityState).toEqual({checked: true, disabled: false});
     });
 
-    it('未选中：status=unchecked、未勾选色 textSecondary；点击触发 onToggle', () => {
+    it('未选中：status=unchecked、未勾选色 primary；点击触发 onToggle', () => {
         const onToggle = jest.fn();
         const root = renderCheckbox({checked: false, onToggle});
         const checkbox = root.findByType(PaperCheckbox);
         expect(checkbox.props.status).toBe('unchecked');
-        expect(checkbox.props.uncheckedColor).toBe(UI_TOKENS.textSecondary);
+        expect(checkbox.props.uncheckedColor).toBe(UI_TOKENS.primary);
         expect(labeledBox(root).props.accessibilityState.checked).toBe(false);
         act(() => {
             checkbox.props.onPress();

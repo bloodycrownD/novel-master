@@ -78,7 +78,7 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix}:
                         accessibilityState={{selected}}
                         testID={testIDPrefix != null ? `${testIDPrefix}-${option.value}` : undefined}
                     >
-                        <Text style={[styles.label, {color: selected ? tokens.text : tokens.textSecondary}, selected && styles.labelSelected]}>
+                        <Text style={[styles.label, {color: tokens.text}, selected && styles.labelSelected]}>
                             {option.label}
                         </Text>
                     </Pressable>

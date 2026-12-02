@@ -93,7 +93,7 @@ export function SessionRow({
                 ) : (
                     <>
                         {session.copyStatus === 'failed' && onDelete ? (
-                            <IconButton icon="delete-outline" iconColor={tokens.danger} onPress={onDelete} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID={`session-row-delete-${session.id}`} />
+                            <IconButton icon="delete-outline" iconColor={tokens.primary} onPress={onDelete} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID={`session-row-delete-${session.id}`} />
                         ) : null}
                         <SessionRowMenu
                             sessionId={session.id}

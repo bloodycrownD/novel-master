@@ -43,9 +43,10 @@ export function BatchActions({
         <View style={styles.row}>
             {batchActive ? (
                 <>
-                    <IconButton icon="delete-outline" tone="danger" onPress={onDelete} disabled={selectedCount === 0} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID={deleteTestID} />
+                    <IconButton icon="delete-outline" tone="primary" onPress={onDelete} disabled={selectedCount === 0} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID={deleteTestID} />
                     <IconButton
                         icon={allSelected ? 'checkbox-multiple-marked-outline' : 'checkbox-multiple-blank-outline'}
+                        tone="primary"
                         onPress={onSelectAll}
                         accessibilityLabel={allSelected ? coreT({key: 'ui.common.select_none'}) : coreT({key: 'ui.common.select_all'})}
                         testID={selectAllTestID}
@@ -55,7 +56,7 @@ export function BatchActions({
                 <>
                     {children}
                     {/* 与批量态的全选开关同一个图标、同一个位置：进入批量态时它原地变成全选，不跳。 */}
-                    <IconButton icon="checkbox-multiple-blank-outline" onPress={onEnterBatch} accessibilityLabel={manageLabel} testID={manageTestID} />
+                    <IconButton icon="checkbox-multiple-blank-outline" tone="primary" onPress={onEnterBatch} accessibilityLabel={manageLabel} testID={manageTestID} />
                 </>
             )}
         </View>
@@ -63,7 +64,7 @@ export function BatchActions({
 }
 
 export function BatchExit({onExit, testID = 'batch-exit'}: {onExit: () => void; testID?: string}) {
-    return <IconButton icon="close" onPress={onExit} accessibilityLabel={coreT({key: 'ui.common.cancel'})} testID={testID} />;
+    return <IconButton icon="close" tone="primary" onPress={onExit} accessibilityLabel={coreT({key: 'ui.common.cancel'})} testID={testID} />;
 }
 
 const styles = StyleSheet.create({

@@ -48,7 +48,7 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, sele
                     {title}
                 </Text>
                 {subtitle ? (
-                    <Text style={[styles.sub, {color: tokens.textSecondary}]} numberOfLines={1}>
+                    <Text style={[styles.sub, {color: tokens.text}]} numberOfLines={1}>
                         {subtitle}
                     </Text>
                 ) : null}

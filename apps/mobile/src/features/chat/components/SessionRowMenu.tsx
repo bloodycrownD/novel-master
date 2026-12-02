@@ -34,6 +34,7 @@ export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen
             anchor={
                 <IconButton
                     icon="dots-vertical"
+                    tone="primary"
                     onPress={onOpen}
                     accessibilityLabel={coreT({key: 'ui.common.more'})}
                     testID={`session-row-menu-${sessionId}`}

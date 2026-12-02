@@ -23,7 +23,7 @@ export function BatchCheckbox({checked, onToggle, accessibilityLabel, disabled =
                 disabled={disabled}
                 testID={testID}
                 color={tokens.primary}
-                uncheckedColor={tokens.textSecondary}
+                uncheckedColor={tokens.primary}
             />
         </View>
     );

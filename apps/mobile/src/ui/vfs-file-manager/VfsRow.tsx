@@ -32,7 +32,7 @@ export function VfsRow({row, batchActive, selected, onPress, onLongPress, onMenu
     if (batchActive) {
         trailing = <BatchCheckbox checked={selected} onToggle={onPress} accessibilityLabel={row.name} />;
     } else if (onMenu) {
-        trailing = <IconButton icon="dots-vertical" onPress={onMenu} accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} testID={`vfs-row-menu-${row.name}`} />;
+        trailing = <IconButton icon="dots-vertical" tone="primary" onPress={onMenu} accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} testID={`vfs-row-menu-${row.name}`} />;
     }
 
     return (

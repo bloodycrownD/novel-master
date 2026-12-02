@@ -93,10 +93,11 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
         );
         right = (
             <View style={styles.actions}>
-                <IconButton icon="folder-move-outline" onPress={fileBatch.onMove} disabled={!fileBatch.canMove} accessibilityLabel={coreT({key: 'ui.common.move'})} testID="chat-file-batch-move" />
-                <IconButton icon="delete-outline" tone="danger" onPress={fileBatch.onRemove} disabled={!fileBatch.canMove} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID="chat-file-batch-delete" />
+                <IconButton icon="folder-move-outline" tone="primary" onPress={fileBatch.onMove} disabled={!fileBatch.canMove} accessibilityLabel={coreT({key: 'ui.common.move'})} testID="chat-file-batch-move" />
+                <IconButton icon="delete-outline" tone="primary" onPress={fileBatch.onRemove} disabled={!fileBatch.canMove} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID="chat-file-batch-delete" />
                 <IconButton
                     icon={fileBatch.allSelected ? 'checkbox-multiple-marked-outline' : 'checkbox-multiple-blank-outline'}
+                    tone="primary"
                     onPress={fileBatch.onSelectAll}
                     accessibilityLabel={fileBatch.allSelected ? coreT({key: 'ui.common.select_none'}) : coreT({key: 'ui.common.select_all'})}
                     testID="chat-file-batch-select-all"
@@ -199,10 +200,10 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
         for (const [i, crumb] of trail.entries()) {
             const last = i === trail.length - 1;
             parts.push(
-                <Text key={`sep-${crumb.path}`} style={{color: tokens.textTertiary}}>
+                <Text key={`sep-${crumb.path}`} style={{color: tokens.text}}>
                     {' / '}
                 </Text>,
-                <Text key={crumb.path} onPress={last ? undefined : () => onGoTo?.(crumb.path)} style={{color: last ? tokens.primary : tokens.text}} testID={`chat-crumb-${crumb.label}`}>
+                <Text key={crumb.path} onPress={last ? undefined : () => onGoTo?.(crumb.path)} style={{color: tokens.text}} testID={`chat-crumb-${crumb.label}`}>
                     {crumb.label}
                 </Text>,
             );

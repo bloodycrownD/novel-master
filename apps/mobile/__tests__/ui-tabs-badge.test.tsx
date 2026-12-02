@@ -128,12 +128,12 @@ describe('T-U1 Tabs 选中/未选中样式来自 token', () => {
         expect(String(flattenStyle(label).fontWeight)).toBe('600');
     });
 
-    it('未选中项：文字 textSecondary 且不加重', () => {
+    it('未选中项：文字 text（黑）且不加重', () => {
         const tree = renderTabs('sessions');
         const tab = findTab(tree, false);
         const label = tab.findByType(Text);
         const style = flattenStyle(label);
-        expect(style.color).toBe(SENTINEL.textSecondary);
+        expect(style.color).toBe(SENTINEL.text);
         expect(style.fontWeight).toBeUndefined();
     });
 
