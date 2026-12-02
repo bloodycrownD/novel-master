@@ -300,7 +300,9 @@ const styles = StyleSheet.create({
     crumbs: {flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8, flexShrink: 1, maxWidth: Math.round(Dimensions.get('window').width * (2 / 3))},
     crumb: {flexShrink: 1, fontSize: 15, fontWeight: '600', includeFontPadding: false},
     folderIcon: {margin: 0, width: 24},
-    tabs: {flex: 1},
+    // 不写 flex: 1：它的 flexBasis 是 0，放进纵向容器（标签槽）时高度会塌成 0，胶囊就被钉到零高盒子的顶边、比右侧图标低半格；
+    // 只给 grow / shrink、basis 保持 auto，横向（整行）纵向（标签槽）两种父容器里都按内容定尺寸。
+    tabs: {flexGrow: 1, flexShrink: 1},
     count: {flex: 1, marginLeft: 12, fontSize: 15, fontWeight: '600'},
     actions: {
         flexDirection: 'row',
