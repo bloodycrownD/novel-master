@@ -330,6 +330,7 @@ function ChatTabScreenContent() {
                         handleRef={projectVfsRef}
                         onDirectoryChange={emitProjectsWorkspaceBackState}
                         onModelState={setProjectVfsState}
+                        active={projectsTabVisible}
                     />
                 ) : (
                     <View style={styles.placeholder}>

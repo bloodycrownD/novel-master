@@ -25,9 +25,11 @@ type Props = {
     onDirectoryChange?: () => void;
     /** toolbar / batch 变化时的状态镜像通知；null = 浏览器卸载（透传给内层浏览器）。 */
     onModelState?: (snapshot: VfsModelStateSnapshot | null) => void;
+    /** 当前是否显示在屏幕上（宿主按它隐藏）；隐藏期间不参与父级重渲染。 */
+    active: boolean;
 };
 
-export function WorkspacePanel({projectId, vfs, workplace, vfsRefreshKey, onOpenFile, handleRef, onDirectoryChange, onModelState}: Props) {
+export const WorkspacePanel = React.memo(function Panel({projectId, vfs, workplace, vfsRefreshKey, onOpenFile, handleRef, onDirectoryChange, onModelState}: Props) {
     return (
         <View style={styles.fill}>
             <WorkspaceVfsBrowser
@@ -42,7 +44,7 @@ export function WorkspacePanel({projectId, vfs, workplace, vfsRefreshKey, onOpen
             />
         </View>
     );
-}
+}, (_prev, next) => !next.active);
 
 const styles = StyleSheet.create({
     fill: {flex: 1, minHeight: 0},

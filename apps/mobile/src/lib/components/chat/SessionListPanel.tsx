@@ -32,7 +32,7 @@ type Props = {
     onStopSession: (sessionId: string) => void;
 };
 
-export function SessionListPanel({
+export const SessionListPanel = React.memo(function Panel({
     visible,
     sessions,
     currentSessionId,
@@ -144,7 +144,7 @@ export function SessionListPanel({
             />
         </View>
     );
-}
+}, (_prev, next) => !next.visible);
 
 const styles = StyleSheet.create({
     fill: {flex: 1, minHeight: 0},
