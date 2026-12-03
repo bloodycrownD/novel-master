@@ -9,12 +9,8 @@ import {ProfileMenuItem} from '@/components/profile/ProfileMenuItem';
 import {ProfileSwitchItem} from '@/components/profile/ProfileSwitchItem';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {useNovelMaster} from '@/runtime/novel-master-context';
-import {UpdatePrefs} from '@/storage/update-prefs';
-import {AppUiPrefIo} from '@/storage/app-ui-pref-io';
-import {APP_UI_KEY_UPDATES_AUTO_CHECK} from '@/storage/app-ui-keys';
-import {APP_LINKS, APP_VERSION} from '@/update-check/app-meta';
-import {CheckForUpdates} from '@/update-check/check-for-updates';
+import {APP_LINKS, APP_VERSION} from '@/lib/service/updates/app-meta';
+import {Services} from '@/lib/service/services';
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {useTheme} from '@/theme/ThemeProvider';
 
@@ -42,41 +38,38 @@ function showUpdateAlert(data: UpdateCheckData, onLater: () => void): void {
 export function AboutScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const {appUi} = useNovelMaster();
     const [autoCheck, setAutoCheck] = useState(true);
     const [lastStatus, setLastStatus] = useState<string | undefined>();
     const [lastRemote, setLastRemote] = useState<string | undefined>();
     const [checking, setChecking] = useState(false);
 
     const refresh = useCallback(async () => {
-        if (!appUi) return;
         // 读偏好失败按「无记录」呈现（错误通道迁移四期：reader 走 Result），
         // 与旧异常通道 `void refresh()` 丢弃 rejection 的可见结果一致。
-        const [auto, status, remote] = await Promise.all([AppUiPrefIo.readBoolPref(appUi, APP_UI_KEY_UPDATES_AUTO_CHECK, true), UpdatePrefs.readLastCheckStatus(appUi), UpdatePrefs.readLastCheckRemoteVersion(appUi)]);
-        setAutoCheck(auto);
-        setLastStatus(status.ok ? status.value : undefined);
-        setLastRemote(remote.ok ? remote.value : undefined);
-    }, [appUi]);
+        const {autoCheck: storedAutoCheck, lastStatus: status, lastRemote: remote} = await Services.get().updates.readAboutState();
+        setAutoCheck(storedAutoCheck);
+        setLastStatus(status);
+        setLastRemote(remote);
+    }, []);
 
     useEffect(() => {
         void refresh();
     }, [refresh]);
 
     const runManualCheck = useCallback(async () => {
-        if (!appUi) return;
         setChecking(true);
         try {
-            const checked = await CheckForUpdates.check();
+            const checked = await Services.get().updates.check();
             // 已知失败（版本比较非法）沿 Result.err 收口，口径对齐下方 catch
             // （错误通道迁移六期）；网络等未知异常仍走 reject。
             if (!checked.ok) {
-                await UpdatePrefs.persistFailedUpdateCheck(appUi);
+                await Services.get().updates.persistFailed();
                 setLastStatus('error');
                 showToast(ToastMessage.toast(coreT({key: "ui.common.check_failed"}), checked.error));
                 return;
             }
             const data = checked.value;
-            await UpdatePrefs.persistUpdateCheckResult(appUi, data);
+            await Services.get().updates.persistResult(data);
             setLastStatus(data.status === 'update-available' ? 'available' : 'up-to-date');
             setLastRemote(data.remoteVersion);
             if (data.status === 'up-to-date') {
@@ -84,16 +77,16 @@ export function AboutScreen() {
                 return;
             }
             showUpdateAlert(data, () => {
-                void UpdatePrefs.writeDismissedVersion(appUi, data.remoteVersion);
+                void Services.get().updates.dismiss(data.remoteVersion);
             });
         } catch (err) {
-            await UpdatePrefs.persistFailedUpdateCheck(appUi);
+            await Services.get().updates.persistFailed();
             setLastStatus('error');
             showToast(ToastMessage.toast(coreT({key: "ui.common.check_failed"}), err));
         } finally {
             setChecking(false);
         }
-    }, [appUi, showToast]);
+    }, [showToast]);
 
     const openLink = useCallback(
         (url: string) => {
@@ -135,9 +128,8 @@ export function AboutScreen() {
                 value={autoCheck}
                 tokens={tokens}
                 onValueChange={next => {
-                    if (!appUi) return;
                     setAutoCheck(next);
-                    void AppUiPrefIo.writeBoolPref(appUi, APP_UI_KEY_UPDATES_AUTO_CHECK, next).then(saved => {
+                    void Services.get().updates.setAutoCheck(next).then(saved => {
                         if (!saved.ok) showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
                     });
                 }}

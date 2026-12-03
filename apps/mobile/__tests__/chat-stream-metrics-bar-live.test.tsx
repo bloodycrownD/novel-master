@@ -27,14 +27,17 @@ const mockRunAgentTurn = jest.fn(
 );
 
 let mockManager: SessionStreamUnitManager | undefined;
-/** MetricDetailSheet 经 useRuntime().usageStats 自取（弹窗用例注入 stub）。 */
+/** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。 */
 const mockGetSessionUsageDetail = jest.fn();
 
 jest.mock('../src/hooks/useRuntime', () => ({
     useRuntime: () => ({
         sessionStreamUnitManager: mockManager,
-        usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
     }),
+}));
+
+jest.mock('../src/lib/service/services', () => ({
+    Services: {get: () => ({usageStats: {service: {getSessionUsageDetail: mockGetSessionUsageDetail}}})},
 }));
 
 jest.mock('../src/ui/theme/ThemeContext', () => ({

@@ -5,7 +5,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {APP_UI_KEY_THEME_SEED_COLOR} from '@/storage/app-ui-keys';
+import {APP_UI_KEY_THEME_SEED_COLOR} from '@/lib/repository/app-ui-keys';
 import {Scheme} from '@/ui/theme/scheme';
 import {useTheme, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 import {ThemeProvider} from '@/shell/providers/ThemeProvider';
@@ -22,8 +22,13 @@ const mockShowToast = jest.fn();
 let ctx: ThemeContextValue | undefined;
 
 jest.mock('@/runtime/novel-master-context', () => ({
-    useNovelMaster: () => ({appUi: mockAppUi}),
+    useNovelMaster: () => ({status: 'ready'}),
 }));
+
+import {createAppearanceService} from '@/lib/service/appearance/appearance.service';
+import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import {Services} from '@/lib/service/services';
+import type {ServiceSet} from '@/lib/service/service-set.port';
 
 jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
@@ -68,6 +73,7 @@ async function mount() {
 }
 
 beforeEach(() => {
+    Services.provide({appearance: createAppearanceService({store: mockAppUi as unknown as UiPrefStore})} as unknown as ServiceSet);
     jest.clearAllMocks();
     store.clear();
 });

@@ -11,7 +11,7 @@ import {AppImagePaths} from '@/lib/icons/app-image-paths';
 import type {FileIoPort} from '@/lib/repository/port/file-io.port';
 import type {ProjectPort} from '@/lib/repository/port/project.port';
 import type {SessionPort} from '@/lib/repository/port/session.port';
-import type {AppUiPreferences} from '@/storage/app-ui-prefs';
+import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 
 const log = LogFactory.create('projects.startup-cleanup');
 
@@ -19,7 +19,7 @@ const log = LogFactory.create('projects.startup-cleanup');
 const PROJECT_ICON_EMOJI_KEY_PREFIX = 'projectIconEmoji.';
 
 export namespace StartupCleanupManager {
-    export async function run(repo: ProjectPort, sessions: Pick<SessionPort, 'purgeDeleted' | 'resumeCopies'>, appUi: AppUiPreferences, fileIo: FileIoPort): Promise<void> {
+    export async function run(repo: ProjectPort, sessions: Pick<SessionPort, 'purgeDeleted' | 'resumeCopies'>, appUi: UiPrefStore, fileIo: FileIoPort): Promise<void> {
         const purged = await repo.purgeDeleted().catch((error: unknown) => Result.err(error));
         if (!purged.ok) {
             log.warn('startup purge failed', {error: purged.error});

@@ -9,7 +9,7 @@ import React from 'react';
 import {Modal, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';
-import type {UpdateCheckResultKind} from '@/services/update-check-flow';
+import type {UpdateCheckResultKind} from '@/lib/service/updates/updates.service';
 
 export type {UpdateCheckResultKind};
 

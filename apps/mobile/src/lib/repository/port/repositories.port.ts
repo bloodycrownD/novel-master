@@ -8,6 +8,7 @@ import type {DocumentIoPort} from './document-io.port';
 import type {FileIoPort} from './file-io.port';
 import type {ProjectPort} from './project.port';
 import type {SessionPort} from './session.port';
+import type {UiPrefPort} from './ui-pref.port';
 import type {VfsIoPort} from './vfs-io.port';
 import type {VfsPort} from './vfs.port';
 
@@ -19,10 +20,11 @@ export interface RepositorySet {
     readonly documentIo: DocumentIoPort;
     readonly fileIo: FileIoPort;
     readonly appearancePref: AppearancePrefPort;
+    readonly uiPref: UiPrefPort;
 }
 
-/** 不依赖 runtime 的五个仓储（无状态函数包）。 */
-export type StatelessRepositories = Pick<RepositorySet, 'vfs' | 'vfsIo' | 'documentIo' | 'fileIo' | 'appearancePref'>;
+/** 不依赖 runtime 的六个仓储（无状态函数包）。 */
+export type StatelessRepositories = Pick<RepositorySet, 'vfs' | 'vfsIo' | 'documentIo' | 'fileIo' | 'appearancePref' | 'uiPref'>;
 
 /** 构造带状态仓储（project / session）所需的 core 服务。 */
 export type RepositoryDeps = {

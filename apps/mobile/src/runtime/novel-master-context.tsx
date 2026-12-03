@@ -6,24 +6,22 @@
 
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {MobileDb} from '../db/connection';
-import {AppUiPrefs, type AppUiPreferences} from '../storage/app-ui-prefs';
-import {AppVersionGuard} from '../storage/app-version-guard';
+import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {MobileRuntimeFactory} from './create-mobile-runtime';
 import mobilePackage from '../../package.json';
 import {MobileScope, type MobileScopeSnapshot} from '@/lib/manager/mobile-scope.manager';
 import type {MobileNovelMasterRuntime} from './types';
 import {RebootWaiter, type RebootWaiterSlot} from './reboot-waiter';
-import {SessionStreamUnitManager, type SessionStreamPrefBridge} from '@/services/session-stream-unit-manager.service';
+import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {RepositoryFactory} from '@/lib/repository/repository-factory';
 import {Repositories} from '@/lib/repository/repositories';
+import {ServiceFactory} from '@/lib/service/service-factory';
+import {Services} from '@/lib/service/services';
 import {createSessionRunStateService} from '@novel-master/core/session-run-state';
 import {StreamTokenEstimator} from '@/services/stream-token-estimator';
 import {AppToast} from '@/lib/app-toast';
 import {AgentFinishedNotification} from '@/services/agent-finished-notification';
-import {McpOauthService} from '@/services/mcp-oauth.service';
-import {AppUiPrefIo} from '@/storage/app-ui-pref-io';
-import {APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/storage/app-ui-keys';
 
 type RuntimeStatus = 'loading' | 'ready' | 'error';
 
@@ -37,7 +35,7 @@ const REBOOT_WAIT_TIMEOUT_MS = 60_000;
 interface NovelMasterContextValue {
     status: RuntimeStatus;
     runtime: MobileNovelMasterRuntime | undefined;
-    appUi: AppUiPreferences | undefined;
+    appUi: UiPrefStore | undefined;
     /** Rich-text remount generation; bumps when app package version changes. */
     richRenderEpoch: number;
     error: string | undefined;
@@ -69,7 +67,7 @@ function formatBootstrapError(err: unknown): string {
 /** boot effect 的错误屏 setter 组（failBootstrap 的 render 作用域捕获进参）。 */
 type BootstrapFailUi = {
     setRuntime: React.Dispatch<React.SetStateAction<MobileNovelMasterRuntime | undefined>>;
-    setAppUi: React.Dispatch<React.SetStateAction<AppUiPreferences | undefined>>;
+    setAppUi: React.Dispatch<React.SetStateAction<UiPrefStore | undefined>>;
     setError: React.Dispatch<React.SetStateAction<string | undefined>>;
     setStatus: React.Dispatch<React.SetStateAction<RuntimeStatus>>;
 };
@@ -93,55 +91,10 @@ function failBootstrap(cancelled: boolean, ui: BootstrapFailUi, slot: RebootWait
     rejectRebootWaiter(slot, bootToken, err);
 }
 
-export const NovelMasterContextHelpers = {
-    /**
-   * 常驻保活启动挂点：按消息通知开关拉起常驻前台服务通知。
-   *
-   * 直读 storage 层 app-ui 偏好（不走 prefBridge，避免
-   * appUi 未就绪降级口径干扰），开则 AgentFinishedNotification.setResidentEnabled(true)。
-   * 签名显式接受 undefined：appUiRef.current 的声明类型就是
-   * `AppUiPreferences | undefined`，而 AppUiPrefIo.readBoolPref 参数
-   * 非空——守卫收在函数体内（typecheck 强制；时序上 effect 触发时 appUi
-   * 必已就绪，守卫非时序需要）。拉起失败只 console.error，不向上抛
-   * （fire-and-forget，与桥装配风格一致）。
-   */
-    ensureKeepAliveResidentBoot: async (appUi: AppUiPreferences | undefined): Promise<void> => {
-        if (appUi == null) {
-            return;
-        }
-        if (!(await AppUiPrefIo.readBoolPref(appUi, APP_UI_KEY_MESSAGE_NOTIFICATION, false))) {
-            return;
-        }
-        try {
-            await AgentFinishedNotification.setResidentEnabled(true);
-        } catch (err) {
-            console.error('keepalive: resident boot failed', err);
-        }
-    },
-
-    /**
-   * 消息通知偏好桥工厂：返回 manager 侧 isNotificationEnabled 的装配。
-   *
-   * appUi 未就绪（getAppUi() 返回 null）的降级口径取「关」——与开关默认关
-   * 对齐，防装配早期误判开；appUi 就绪后按存储真值。
-   */
-    createNotificationPrefBridge: (getAppUi: () => AppUiPreferences | undefined): SessionStreamPrefBridge => {
-        return {
-            isNotificationEnabled: () => {
-                const appUiNow = getAppUi();
-                if (appUiNow == null) {
-                    return Promise.resolve(false);
-                }
-                return AppUiPrefIo.readBoolPref(appUiNow, APP_UI_KEY_MESSAGE_NOTIFICATION, false);
-            },
-        };
-    },
-} as const;
-
 export function NovelMasterProvider({children}: {children: ReactNode}) {
     const [status, setStatus] = useState<RuntimeStatus>('loading');
     const [runtime, setRuntime] = useState<MobileNovelMasterRuntime | undefined>();
-    const [appUi, setAppUi] = useState<AppUiPreferences | undefined>();
+    const [appUi, setAppUi] = useState<UiPrefStore | undefined>();
     const [error, setError] = useState<string | undefined>();
     const [scope, setScope] = useState<MobileScopeSnapshot>({
         projectId: undefined,
@@ -153,12 +106,10 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
     // 「下一代」代号是多少（useState 的函数式更新拿不到新值），否则 waiter
     // 登记的代号会停在上一代，等于没有归属判定。
     const bootTokenRef = useRef(0);
-    // 当前 runtime / appUi / scope 的同步镜像——桥闭包（React 外）读最新值用。
+    // 当前 runtime / scope 的同步镜像——桥闭包（React 外）读最新值用。
     const runtimeRef = useRef<MobileNovelMasterRuntime | undefined>(undefined);
-    const appUiRef = useRef<AppUiPreferences | undefined>(undefined);
     const scopeRef = useRef<MobileScopeSnapshot>(scope);
     runtimeRef.current = runtime;
-    appUiRef.current = appUi;
     scopeRef.current = scope;
 
     const retry = useCallback(() => {
@@ -265,8 +216,8 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
                 failBootstrap(cancelled, failUi, rebootWaiterRef, bootToken, loaded.error);
                 return;
             }
-            const ui = AppUiPrefs.create(runtime.kkv);
-            const epoch = await AppVersionGuard.syncAppVersionForRichRender(ui, mobilePackage.version);
+            const ui = Repositories.get().uiPref.create(runtime.kkv);
+            const epoch = await Repositories.get().uiPref.syncAppVersionForRichRender(ui, mobilePackage.version);
             if (!epoch.ok) {
                 failBootstrap(cancelled, failUi, rebootWaiterRef, bootToken, epoch.error);
                 return;
@@ -289,6 +240,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             setScope(loaded.value);
             const repositories = RepositoryFactory.create(runtime);
             Repositories.provide(repositories);
+            Services.provide(ServiceFactory.create(runtime, ui));
             StartupCleanupManager.run(repositories.project, repositories.session, ui, repositories.fileIo).catch(() => undefined);
             setStatus('ready');
             RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime});
@@ -322,9 +274,8 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         }
         const manager = runtime.sessionStreamUnitManager;
         manager.setUiBridge({onError: message => AppToast.show(message)});
-        // 消息通知总开关：完成通知与常驻保活一体启停；appUi 未就绪的降级
-        // 口径取「关」（与开关默认关对齐），appUi 就绪后按存储真值。
-        manager.setPrefBridge(NovelMasterContextHelpers.createNotificationPrefBridge(() => appUiRef.current));
+        // 消息通知总开关：完成通知与常驻保活一体启停。
+        manager.setPrefBridge({isNotificationEnabled: Services.get().chatConfig.notifications.read});
         manager.setScopeBridge({
             getCurrentSessionId: () => scopeRef.current.sessionId ?? null,
             setCurrentSession: async sessionId => {
@@ -355,7 +306,16 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         // 常驻保活启动挂点：桥装配完成后按开关拉起常驻前台服务通知
         // （fire-and-forget；retry 重建 runtime 后本 effect 重跑，dispose 全停
         // → 重新拉起的秒级闪断 PRD 已接受）。
-        void NovelMasterContextHelpers.ensureKeepAliveResidentBoot(appUiRef.current);
+        void Services.get().chatConfig.notifications.read().then(async enabled => {
+            if (!enabled) {
+                return;
+            }
+            try {
+                await AgentFinishedNotification.setResidentEnabled(true);
+            } catch (err) {
+                console.error('keepalive: resident boot failed', err);
+            }
+        });
     }, [runtime, refreshScope]);
 
     // MCP OAuth deep link 监听（spec mcp-support Step 13）：runtime 就绪后挂全局
@@ -365,7 +325,8 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         if (runtime == null) {
             return;
         }
-        return McpOauthService.listen(runtime);
+        // 注册表在 boot effect 里先于 setStatus('ready') provide，本 effect 随 runtime 就绪的那次提交才跑。
+        return Services.get().mcp.listen();
     }, [runtime]);
 
     // 实时 token 估算的编码提示预热（stream-metrics-native ②）：会话切换时

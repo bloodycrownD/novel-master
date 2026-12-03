@@ -39,8 +39,8 @@ import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useRuntime} from '../../hooks/useRuntime';
 import {useNovelMaster} from '../../runtime/novel-master-context';
-import {AppUiPrefIo} from '@/storage/app-ui-pref-io';
-import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/storage/app-ui-keys';
+import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/lib/repository/app-ui-keys';
+import {Repositories} from '@/lib/repository/repositories';
 import {ChatLinkNav} from '@/lib/service/chat/chat-link-nav';
 import {fileEditorOnSessionVfsSavedSlot} from '@/components/agent/file-editor-saved-callback';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -138,7 +138,7 @@ export function SubagentSessionScreen() {
         if (appUi == null) {
             return;
         }
-        const prefRead = AppUiPrefIo.readBoolPref(appUi, APP_UI_KEY_CHAT_RICH_TEXT, false);
+        const prefRead = Repositories.get().uiPref.readBoolPref(appUi, APP_UI_KEY_CHAT_RICH_TEXT, false);
         prefRead.then(setRichTextEnabled).catch(() => undefined);
     }, [appUi]);
 

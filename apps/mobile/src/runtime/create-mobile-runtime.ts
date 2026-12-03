@@ -28,7 +28,7 @@ import {MobileDb} from '../db/connection';
 import {Result, AppError} from '@novel-master/core/errors';
 import {MobileSksp} from './mobile-sksp';
 import {LlmFetchSetup} from './setup-llm-fetch';
-import {McpRuntimeFactory} from '../services/mcp-config.store';
+import {McpRuntimeFactory} from './mcp-slice';
 import {McpRequestAdapter} from '../services/mcp-request-adapter';
 import {rollbackTimingLog} from '../debug/run-timing';
 import {YieldQuantum} from '../services/yield-quantum';

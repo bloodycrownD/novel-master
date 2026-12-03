@@ -1,14 +1,12 @@
 import React from 'react';
-import {UpdatePrefs} from '@/storage/update-prefs';
-import {AppUiPrefIo} from '@/storage/app-ui-pref-io';
+import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
 import {UpdateCheckHost} from '@/components/update/UpdateCheckHost';
 
-const isSnoozedActual = jest.requireActual<
-    typeof import('@/storage/update-prefs')
->('../src/storage/update-prefs').UpdatePrefs.isSnoozed;
+/** 未写值的 store：auto-check 回退默认开。 */
+const mockStore: UiPrefStore = {get: jest.fn(async () => ({ok: true, value: undefined})), set: jest.fn(), listKeys: jest.fn(async () => [])};
 
 const mockCheckForUpdates = jest.fn();
 const mockReadSnoozeUntil = jest.fn();
@@ -29,8 +27,6 @@ let modalProps: {
 jest.mock('@/runtime/novel-master-context', () => ({
     useNovelMaster: () => ({
         status: 'ready',
-        // auto-check 走 AppUiPrefIo.readBoolPref(appUi, key, true)：未写值回退默认开。
-        appUi: {get: jest.fn(async () => ({ok: true, value: undefined})), set: jest.fn()},
     }),
 }));
 
@@ -38,9 +34,10 @@ jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/storage/update-prefs', () => {
+jest.mock('@/lib/repository/impl/ui-pref.repository', () => {
     const legacy = {
-    isSnoozed: jest.requireActual('@/storage/update-prefs').UpdatePrefs.isSnoozed,
+    // auto-check 读未写值时回退默认开，继续往下检查。
+    readBoolPref: async (_store: unknown, _key: string, fallback: boolean) => fallback,
     readSnoozeUntil: (...args: unknown[]) => mockReadSnoozeUntil(...args),
     writeSnoozeUntil: (...args: unknown[]) => mockWriteSnoozeUntil(...args),
     persistUpdateCheckResult: (...args: unknown[]) =>
@@ -52,10 +49,15 @@ jest.mock('@/storage/update-prefs', () => {
     writeDismissedVersion: (...args: unknown[]) =>
         mockWriteDismissedVersion(...args),
 };
-    return {...legacy, UpdatePrefs: {isSnoozed: legacy.isSnoozed, readSnoozeUntil: legacy.readSnoozeUntil, writeSnoozeUntil: legacy.writeSnoozeUntil, persistFailedUpdateCheck: legacy.persistFailedUpdateCheck, persistUpdateCheckResult: legacy.persistUpdateCheckResult, readDismissedVersion: legacy.readDismissedVersion, writeDismissedVersion: legacy.writeDismissedVersion}};
+    return {UiPrefRepository: legacy};
 });
 
-jest.mock('@/update-check/check-for-updates', () => {
+// 更新检查经注册表取：服务是真实实现，仓储与网络检查是上面的 mock。
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({updates: jest.requireActual('@/lib/service/updates/updates.service').createUpdatesService({store: mockStore})})},
+}));
+
+jest.mock('@/lib/service/updates/check-for-updates', () => {
     const legacy = {
     checkForUpdates: (...args: unknown[]) => mockCheckForUpdates(...args),
 };
@@ -335,17 +337,5 @@ describe('useAutoUpdateCheck', () => {
 
         expect(Linking.openURL).toHaveBeenCalledWith('https://example.com');
         expect(mockShowToast).toHaveBeenCalledWith('无法打开链接：no browser');
-    });
-});
-
-describe('isSnoozed', () => {
-    it('returns true for future snoozeUntil', () => {
-        const future = new Date(Date.now() + 60_000).toISOString();
-        expect(isSnoozedActual(future)).toBe(true);
-    });
-
-    it('returns false for past snoozeUntil', () => {
-        const past = new Date(Date.now() - 60_000).toISOString();
-        expect(isSnoozedActual(past)).toBe(false);
     });
 });

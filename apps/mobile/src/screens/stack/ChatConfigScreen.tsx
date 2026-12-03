@@ -14,11 +14,7 @@ import {FormSectionCard} from '../../components/form/FormSectionCard';
 import {FormTextInput} from '../../components/form/FormTextInput';
 import {ScreenFormLayout} from '../../components/form/ScreenFormLayout';
 import {Tabs} from '@/ui/tabs/Tabs';
-import {useRuntime} from '../../hooks/useRuntime';
-import {useNovelMaster} from '../../runtime/novel-master-context';
-import {AppUiPrefIo} from '../../storage/app-ui-pref-io';
-import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '../../storage/app-ui-keys';
-import {AgentFinishedNotification} from '../../services/agent-finished-notification';
+import {Services} from '@/lib/service/services';
 import {useTheme} from '../../ui/theme/ThemeContext';
 import type {ThemeMode} from '../../ui/theme/tokens';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -45,8 +41,6 @@ export function ChatConfigScreen() {
     const {tokens, seedColor, manualMode, followSystem, setFollowSystem, setMode} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-    const runtime = useRuntime();
-    const {appUi} = useNovelMaster();
     const [llmStreamEnabled, setLlmStreamEnabled] = useState(true);
     const [subagentStreamEnabled, setSubagentStreamEnabled] = useState(true);
     const [thinkingContextEnabled, setThinkingContextEnabled] = useState(true);
@@ -60,45 +54,39 @@ export function ChatConfigScreen() {
     const [compactionHideStartDepth, setCompactionHideStartDepth] = useState(String(DEFAULT_HIDE_START_DEPTH));
 
     const refreshStreamPref = useCallback(async () => {
-        const pref = await runtime.preferences.getLlmStreamEnabled();
+        const pref = await Services.get().chatConfig.preferences.getLlmStreamEnabled();
         // 读取失败静默保持（错误通道迁移四期：旧 rejection 被焦点 .catch 吞掉，同款）。
         if (!pref.ok) {
             return;
         }
         setLlmStreamEnabled(pref.value);
-    }, [runtime]);
+    }, []);
 
     const refreshSubagentStreamPref = useCallback(async () => {
-        const pref = await runtime.preferences.getSubagentStreamEnabled();
+        const pref = await Services.get().chatConfig.preferences.getSubagentStreamEnabled();
         // 读取失败静默保持（错误通道迁移四期：旧 rejection 被焦点 .catch 吞掉，同款）。
         if (!pref.ok) {
             return;
         }
         setSubagentStreamEnabled(pref.value);
-    }, [runtime]);
+    }, []);
 
     const refreshThinkingContextPref = useCallback(async () => {
-        const pref = await runtime.preferences.getThinkingContextEnabled();
+        const pref = await Services.get().chatConfig.preferences.getThinkingContextEnabled();
         // 读取失败静默保持（错误通道迁移四期：旧 rejection 被焦点 .catch 吞掉，同款）。
         if (!pref.ok) {
             return;
         }
         setThinkingContextEnabled(pref.value);
-    }, [runtime]);
+    }, []);
 
     const refreshChatRichTextPref = useCallback(async () => {
-        if (appUi == null) {
-            return;
-        }
-        setChatRichTextEnabled(await AppUiPrefIo.readBoolPref(appUi, APP_UI_KEY_CHAT_RICH_TEXT, false));
-    }, [appUi]);
+        setChatRichTextEnabled(await Services.get().chatConfig.richText.read());
+    }, []);
 
     const refreshMessageNotificationPref = useCallback(async () => {
-        if (appUi == null) {
-            return;
-        }
-        setMessageNotificationEnabled(await AppUiPrefIo.readBoolPref(appUi, APP_UI_KEY_MESSAGE_NOTIFICATION, false));
-    }, [appUi]);
+        setMessageNotificationEnabled(await Services.get().chatConfig.notifications.read());
+    }, []);
 
     const refreshNotificationPermission = useCallback(async () => {
         // 权限行仅 Android 渲染，非 Android 不查询。
@@ -106,7 +94,7 @@ export function ChatConfigScreen() {
             return;
         }
         try {
-            setNotificationPermission(await AgentFinishedNotification.getPermissionStatus());
+            setNotificationPermission(await Services.get().notifications.getPermissionStatus());
         } catch {
             // 查询失败按未授权展示：权限行的点击出口始终可用（手动申请路径）。
             setNotificationPermission('denied');
@@ -114,7 +102,7 @@ export function ChatConfigScreen() {
     }, []);
 
     const refreshCompaction = useCallback(async () => {
-        const stored = await runtime.compactionConditions.getConditions();
+        const stored = await Services.get().chatConfig.compaction.getConditions();
         // 读取失败静默保持（错误通道迁移四期：旧 rejection 被焦点 .catch 吞掉，同款）。
         if (!stored.ok) {
             return;
@@ -123,7 +111,7 @@ export function ChatConfigScreen() {
         setCompactionEnabled(c.enabled);
         setCompactionTokenRatio(c.tokenRatio != null ? String(c.tokenRatio) : '');
         setCompactionHideStartDepth(c.hideStartDepth != null ? String(c.hideStartDepth) : String(DEFAULT_HIDE_START_DEPTH));
-    }, [runtime]);
+    }, []);
 
     const onScreenFocus = useCallback(() => {
         refreshStreamPref().catch(() => undefined);
@@ -143,7 +131,7 @@ export function ChatConfigScreen() {
         }
         setNotificationPermission('checking');
         // 权限弹窗关闭不触发 navigation focus，回执是状态更新的可靠源。
-        const permissionRequest = AgentFinishedNotification.requestPermissionManually();
+        const permissionRequest = Services.get().notifications.requestPermissionManually();
         permissionRequest.then(setNotificationPermission).catch(() => setNotificationPermission('denied'));
     }, [notificationPermission]);
 
@@ -160,7 +148,7 @@ export function ChatConfigScreen() {
     // 持久化 reject 时回滚到原值并 toast（未选「成功才翻转」——那会让开关
     // 在异步写入期间显得无响应）。回调里依次传写入动作与回滚动作。
     const persistSwitchWithRollback = useCallback(
-        // persist 要么 reject（runtime.preferences 的 setter），要么返回 Result（AppUiPrefIo.writeBoolPref）：两种失败都回滚并提示。
+        // persist 要么 reject（core 偏好的 setter），要么返回 Result（本地布尔偏好的写入）：两种失败都回滚并提示。
         async (persist: () => Promise<void | Result<void, unknown>>, rollback: () => void) => {
             let failure: unknown;
             try {
@@ -205,14 +193,14 @@ export function ChatConfigScreen() {
                 ...(hide != null ? {hideStartDepth: hide} : {}),
             };
             try {
-                await runtime.compactionConditions.setConditions(conditions);
+                await Services.get().chatConfig.compaction.setConditions(conditions);
                 return true;
             } catch (error) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error));
                 return false;
             }
         },
-        [compactionEnabled, compactionTokenRatio, compactionHideStartDepth, runtime, showToast],
+        [compactionEnabled, compactionTokenRatio, compactionHideStartDepth, showToast],
     );
 
     // 通知权限三态文案（authorized / denied / 其余 pending）
@@ -242,7 +230,7 @@ export function ChatConfigScreen() {
                 onValueChange={enabled => {
                     setLlmStreamEnabled(enabled);
                     void persistSwitchWithRollback(
-                        () => runtime.preferences.setLlmStreamEnabled(enabled),
+                        () => Services.get().chatConfig.preferences.setLlmStreamEnabled(enabled),
                         () => setLlmStreamEnabled(!enabled),
                     );
                 }}
@@ -256,7 +244,7 @@ export function ChatConfigScreen() {
                 onValueChange={enabled => {
                     setSubagentStreamEnabled(enabled);
                     void persistSwitchWithRollback(
-                        () => runtime.preferences.setSubagentStreamEnabled(enabled),
+                        () => Services.get().chatConfig.preferences.setSubagentStreamEnabled(enabled),
                         () => setSubagentStreamEnabled(!enabled),
                     );
                 }}
@@ -270,7 +258,7 @@ export function ChatConfigScreen() {
                 onValueChange={enabled => {
                     setThinkingContextEnabled(enabled);
                     void persistSwitchWithRollback(
-                        () => runtime.preferences.setThinkingContextEnabled(enabled),
+                        () => Services.get().chatConfig.preferences.setThinkingContextEnabled(enabled),
                         () => setThinkingContextEnabled(!enabled),
                     );
                 }}
@@ -283,12 +271,10 @@ export function ChatConfigScreen() {
                 tokens={tokens}
                 onValueChange={enabled => {
                     setChatRichTextEnabled(enabled);
-                    if (appUi) {
-                        void persistSwitchWithRollback(
-                            () => AppUiPrefIo.writeBoolPref(appUi, APP_UI_KEY_CHAT_RICH_TEXT, enabled),
-                            () => setChatRichTextEnabled(!enabled),
-                        );
-                    }
+                    void persistSwitchWithRollback(
+                        () => Services.get().chatConfig.richText.write(enabled),
+                        () => setChatRichTextEnabled(!enabled),
+                    );
                 }}
             />
 
@@ -300,28 +286,26 @@ export function ChatConfigScreen() {
                 tokens={tokens}
                 onValueChange={enabled => {
                     setMessageNotificationEnabled(enabled);
-                    if (appUi) {
-                        void persistSwitchWithRollback(
-                            async () => {
-                                const saved = await AppUiPrefIo.writeBoolPref(appUi, APP_UI_KEY_MESSAGE_NOTIFICATION, enabled);
-                                if (!saved.ok) {
-                                    return saved;
-                                }
-                                // 存储已持久化，通知模块的进程级副作用失败只 toast 不回滚
-                                //（不易回滚，下次启动按存储态收敛）。
-                                AgentFinishedNotification.setResidentEnabled(enabled).catch(cause => {
-                                    showToast(ToastMessage.toast(coreT({key: "ui.chat_config.keepalive_toggle_failed"}), cause));
+                    void persistSwitchWithRollback(
+                        async () => {
+                            const saved = await Services.get().chatConfig.notifications.write(enabled);
+                            if (!saved.ok) {
+                                return saved;
+                            }
+                            // 存储已持久化，通知模块的进程级副作用失败只 toast 不回滚
+                            //（不易回滚，下次启动按存储态收敛）。
+                            Services.get().notifications.setResidentEnabled(enabled).catch(cause => {
+                                showToast(ToastMessage.toast(coreT({key: "ui.chat_config.keepalive_toggle_failed"}), cause));
+                            });
+                            if (enabled) {
+                                // 关→开：权限申请前移到开关切换（拒绝过一次后不再自动弹）。
+                                Services.get().notifications.ensurePermission().catch(cause => {
+                                    showToast(ToastMessage.toast(coreT({key: "ui.chat_config.permission_request_failed"}), cause));
                                 });
-                                if (enabled) {
-                                    // 关→开：权限申请前移到开关切换（拒绝过一次后不再自动弹）。
-                                    AgentFinishedNotification.ensurePermission().catch(cause => {
-                                        showToast(ToastMessage.toast(coreT({key: "ui.chat_config.permission_request_failed"}), cause));
-                                    });
-                                }
-                            },
-                            () => setMessageNotificationEnabled(!enabled),
-                        );
-                    }
+                            }
+                        },
+                        () => setMessageNotificationEnabled(!enabled),
+                    );
                 }}
             />
 

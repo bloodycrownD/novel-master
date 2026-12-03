@@ -1,0 +1,40 @@
+/**
+ * 服务工厂：唯一 import 各域 `createXxxService` 的地方。使用方经这里拿服务，不认识具体域文件。
+ * 全部同步、无 IO——装配方在 `setStatus('ready')` 之前调用，这里不能有 await。
+ */
+import {AgentFinishedNotification} from '@/services/agent-finished-notification';
+import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import {createAgentsService} from './agents/agents.service';
+import {createAppearanceService} from './appearance/appearance.service';
+import {createChatConfigService} from './chat-config/chat-config.service';
+import {createCloudSyncService} from './cloud-sync/cloud-sync.service';
+import {createMcpService} from './mcp/mcp.service';
+import {createProvidersService} from './providers/providers.service';
+import type {ServiceSet} from './service-set.port';
+import {createSkillsService} from './skills/skills.service';
+import {createSmartSortRuleService} from './smart-sort-rule/smart-sort-rule.service';
+import {createStorageService} from './storage/storage.service';
+import {createUpdatesService} from './updates/updates.service';
+import {createUsageStatsService} from './usage-stats/usage-stats.service';
+
+export namespace ServiceFactory {
+    /** 全量服务：拿到 runtime 与本地偏好 store 的装配方（应用启动）用这个。 */
+    export function create(runtime: MobileNovelMasterRuntime, store: UiPrefStore): ServiceSet {
+        return {
+            appearance: createAppearanceService({store}),
+            chatConfig: createChatConfigService({preferences: runtime.preferences, compaction: runtime.compactionConditions, store}),
+            updates: createUpdatesService({store}),
+            storage: createStorageService({conn: runtime.conn, abortRegistry: runtime.abortRegistry, kkv: runtime.kkv, secretStore: runtime.secretStore}),
+            agents: createAgentsService({registry: runtime.agentRegistry, state: runtime.state, sessions: runtime.sessions, providers: runtime.providers, providerModels: runtime.providerModels}),
+            cloudSync: createCloudSyncService({conn: runtime.conn, abortRegistry: runtime.abortRegistry, kkv: runtime.kkv, secretStore: runtime.secretStore}),
+            usageStats: createUsageStatsService({usageStats: runtime.usageStats}),
+            smartSortRule: createSmartSortRuleService({rule: runtime.smartSortRule}),
+            providers: createProvidersService({providers: runtime.providers, providerModels: runtime.providerModels, state: runtime.state, savedModelRepo: runtime.savedModelRepo, sessions: runtime.sessions}),
+            search: runtime.searchConfig,
+            mcp: createMcpService({mcp: runtime.mcp, secretStore: runtime.secretStore}),
+            skills: createSkillsService({skills: runtime.skills, globalMetaVfs: runtime.globalMetaVfs, projectMetaVfs: runtime.projectMetaVfs, projects: runtime.projects, vfsIo: runtime.vfsIo}),
+            notifications: AgentFinishedNotification,
+        };
+    }
+}

@@ -6,7 +6,7 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useReducer} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {ThemeProvider} from '@/shell/providers/ThemeProvider';
-import {APP_UI_KEY_THEME, APP_UI_KEY_THEME_FOLLOW_SYSTEM, APP_UI_KEY_THEME_SEED_COLOR} from '@/storage/app-ui-keys';
+import {APP_UI_KEY_THEME, APP_UI_KEY_THEME_FOLLOW_SYSTEM, APP_UI_KEY_THEME_SEED_COLOR} from '@/lib/repository/app-ui-keys';
 import {Scheme} from '@/ui/theme/scheme';
 import {useTheme, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 
@@ -18,10 +18,16 @@ const mockAppUi = {
     }),
 };
 let ctx: ThemeContextValue | undefined;
+let mockRuntimeStatus = 'ready';
 
 jest.mock('@/runtime/novel-master-context', () => ({
-    useNovelMaster: () => ({appUi: mockAppUi}),
+    useNovelMaster: () => ({status: mockRuntimeStatus}),
 }));
+
+import {createAppearanceService} from '@/lib/service/appearance/appearance.service';
+import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import {Services} from '@/lib/service/services';
+import type {ServiceSet} from '@/lib/service/service-set.port';
 
 type SystemScheme = 'light' | 'dark' | null;
 // RN 的 Jest 预设把 useColorScheme 整个模块换成了恒返回 light 的 jest.fn；这里拿到那个 fn 改返回值，
@@ -68,12 +74,31 @@ async function mountLoaded() {
 }
 
 beforeEach(() => {
+    Services.provide({appearance: createAppearanceService({store: mockAppUi as unknown as UiPrefStore})} as unknown as ServiceSet);
     jest.clearAllMocks();
     store.clear();
     mockAppUi.set.mockImplementation(async (key: string, value: string) => {
         store.set(key, value);
     });
     setSystem('light');
+});
+
+describe('ThemeProvider 装配前的渲染', () => {
+    it('服务注册表尚未注入（加载 / 失败屏阶段）时渲染不抛错，明暗取手选值', async () => {
+        Services.provide(null);
+        mockRuntimeStatus = 'loading';
+        let renderer!: TestRenderer.ReactTestRenderer;
+        try {
+            await act(async () => {
+                renderer = TestRenderer.create(<Shell />);
+            });
+            expect(ctx!.mode).toBe('light');
+            expect(ctx!.loaded).toBe(false);
+        } finally {
+            mockRuntimeStatus = 'ready';
+        }
+        await act(async () => renderer.unmount());
+    });
 });
 
 describe('ThemeProvider 明暗仲裁', () => {

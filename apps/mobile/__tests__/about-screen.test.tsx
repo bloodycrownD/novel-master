@@ -2,13 +2,17 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AboutScreen} from '@/screens/stack/AboutScreen';
 
-jest.mock('@/runtime/novel-master-context', () => ({
-    useNovelMaster: () => ({
-        appUi: {
-            get: jest.fn().mockResolvedValue({ok: true, value: undefined}),
-            set: jest.fn().mockResolvedValue(undefined),
-        },
-    }),
+const mockUpdates = {
+    readAboutState: jest.fn(async () => ({autoCheck: true, lastStatus: undefined, lastRemote: undefined})),
+    setAutoCheck: jest.fn(async () => ({ok: true, value: undefined})),
+    check: jest.fn(),
+    persistFailed: jest.fn(async () => undefined),
+    persistResult: jest.fn(async () => undefined),
+    dismiss: jest.fn(async () => undefined),
+};
+
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({updates: mockUpdates})},
 }));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

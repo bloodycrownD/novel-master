@@ -87,6 +87,31 @@ const DEAD_PATH_TOKENS = [
     'lib/app-images/',
     'components/chrome/ToastHost',
     'lib/io/',
+    // mobile-refactor-settings-service §1：手机本地偏好并入 lib/repository，更新检查
+    // 编排并入 lib/service/updates，storage 的 app-ui / update-prefs 与 update-check/ 退役。
+    'services/update-check-flow',
+    'storage/app-ui',
+    'storage/update-prefs',
+    '@/update-check/',
+    'src/update-check/',
+    // mobile-refactor-settings-service §2：各设置域并入 lib/service/<域>、MCP 切片进 runtime/ 后退役的老位置。
+    'services/search-config.store',
+    'services/agent-create',
+    'services/agent-picker',
+    'services/agent-display-label',
+    'services/agent-yaml.service',
+    'services/model-display-label',
+    'services/yaml-shared',
+    'services/yaml-document-pick',
+    'services/mcp-oauth.service',
+    'services/mcp-config.store',
+    'services/cloud-sync-',
+    'services/map-cloud-sync-sdk-error',
+    'services/snapshot-file-hash',
+    'services/db-backup.service',
+    'services/db-maintenance.service',
+    'services/db-maintenance-busy',
+    'services/log-export',
 ] as const;
 
 /** 历次迁移后必须不存在的老位置。 */
@@ -138,6 +163,35 @@ const GONE_PATHS = [
     'src/lib/repository/session.repository.ts',
     'src/lib/repository/vfs-io.repository.ts',
     'src/lib/repository/vfs.repository.ts',
+    // mobile-refactor-settings-service §1：并入 ui-pref 仓储与 updates 服务后退役的老位置。
+    'src/services/update-check-flow.ts',
+    'src/storage/app-ui-keys.ts',
+    'src/storage/app-ui-prefs.ts',
+    'src/storage/app-ui-pref-io.ts',
+    'src/storage/update-prefs.ts',
+    'src/storage/app-version-guard.ts',
+    'src/update-check',
+    // mobile-refactor-settings-service §2：并入 lib/service/<域> 后退役的老位置。
+    'src/services/search-config.store.ts',
+    'src/services/agent-create.ts',
+    'src/services/agent-picker.ts',
+    'src/services/agent-display-label.ts',
+    'src/services/agent-yaml.service.ts',
+    'src/services/model-display-label.ts',
+    'src/services/yaml-shared.ts',
+    'src/services/yaml-document-pick.ts',
+    'src/services/mcp-oauth.service.ts',
+    'src/services/mcp-config.store.ts',
+    'src/services/cloud-sync.service.ts',
+    'src/services/cloud-sync-config.store.ts',
+    'src/services/cloud-sync-progress-ui.ts',
+    'src/services/cloud-sync-progress-log.ts',
+    'src/services/map-cloud-sync-sdk-error.ts',
+    'src/services/snapshot-file-hash.ts',
+    'src/services/db-backup.service.ts',
+    'src/services/db-maintenance.service.ts',
+    'src/services/db-maintenance-busy.ts',
+    'src/services/log-export.ts',
 ] as const;
 
 function collectFiles(dir: string, acc: string[] = []): string[] {
@@ -184,12 +238,7 @@ const IMPL_IMPORT_PATH = /(?:@\/lib\/repository\/impl\/|(?:\.\.\/)+repository\/i
 // repository/impl 的非 type import（文件 → 处数），详见 lib/repository/README.md「守卫」一节。
 const MIGRATION_DEBT_OLD_DIR_IMPL: Record<string, number> = {
     'src/db/db-file-path.ts': 1,
-    'src/services/db-backup.service.ts': 2,
-    'src/services/db-maintenance.service.ts': 1,
-    'src/services/log-export.ts': 2,
     'src/services/log-sink.mobile.ts': 1,
-    'src/services/yaml-document-pick.ts': 1,
-    'src/services/yaml-shared.ts': 2,
     'src/webview-host/webview-asset-uri.ts': 1,
 };
 
@@ -395,5 +444,51 @@ describe('T-U2: 老目录直引 repository/impl 的迁移债登记', () => {
             }
         }
         expect(actual).toEqual(MIGRATION_DEBT_OLD_DIR_IMPL);
+    });
+});
+
+// mobile-refactor-settings-service §3.2：设置页只经服务注册表 `Services.get().<域>` 出去，
+// 不直接碰 runtime，也不 import 老 hooks/useRuntime 与旧服务目录；允许的例外为零。
+describe('设置页不直接碰 runtime / 旧服务目录', () => {
+    const SETTINGS_SOURCES = [
+        'screens/tabs/ProfileTabScreen.tsx',
+        'screens/stack/AboutScreen.tsx', 'screens/stack/AgentsSettingsScreen.tsx', 'screens/stack/ChatConfigScreen.tsx',
+        'screens/stack/CloudSyncConfigScreen.tsx', 'screens/stack/CloudSyncProgressScreen.tsx', 'screens/stack/CloudSyncStorageScreen.tsx',
+        'screens/stack/McpServerDetailScreen.tsx', 'screens/stack/McpServersScreen.tsx', 'screens/stack/ModelSamplingScreen.tsx',
+        'screens/stack/ProviderCreateScreen.tsx', 'screens/stack/ProviderDetailScreen.tsx', 'screens/stack/ProvidersScreen.tsx',
+        'screens/stack/SearchEngineDetailScreen.tsx', 'screens/stack/SearchEnginesScreen.tsx', 'screens/stack/SkillDetailScreen.tsx',
+        'screens/stack/SkillPanelScreen.tsx', 'screens/stack/SkillsSettingsScreen.tsx', 'screens/stack/SmartSortRuleEditorScreen.tsx',
+        'screens/stack/SmartSortRulesScreen.tsx', 'screens/stack/StorageConfigScreen.tsx', 'screens/stack/TokenUsageStatsScreen.tsx',
+        'components/agent/AgentEditorForm.tsx', 'components/agent/AgentList.tsx',
+        'components/agent/AgentPickerModal.tsx', 'components/provider/FetchModelsSheet.tsx', 'components/provider/ModelPickerModal.tsx',
+        'components/sheet/MetricDetailSheet.tsx', 'components/skills/NewSkillModal.tsx', 'components/skills/SkillInfoEditModal.tsx',
+        'components/skills/SkillPicker.tsx',
+    ];
+    // 注册表在 lib/service 与装配处（runtime/）之外的全部消费方：新增消费方而没登记进清单时，下面的反向断言会红。
+    const REGISTRY_CONSUMERS = ['hooks/useAutoUpdateCheck.ts', 'shell/providers/ThemeProvider.tsx', ...SETTINGS_SOURCES];
+    // 成员访问 `runtime.x`、整对象解构 `const {a} = runtime`、改名 `const r = runtime;`、直接 import useRuntime 都算碰 runtime；
+    // 前面不是点号或标识符字符才算 runtime 对象：core 的 AgentDefinition.runtime 字段（`def.runtime?.x`）不误伤。
+    const RUNTIME_TOKEN = /(?<![.\w])runtime\.|\}\s*=\s*runtime\s*[,;)\n]|=\s*runtime\s*;|\buseRuntime\b/;
+    const OLD_SOURCE_IMPORT = /from\s+['"](?:@\/|\.\.\/)+(?:hooks\/useRuntime|services\/|storage\/|update-check\/)/;
+
+    it('注册表的消费方全部在守卫清单内', () => {
+        const consumers = collectFiles(SRC)
+            .filter(full => !/^src\/(lib\/service|runtime)\//.test(toRepoRel(full)))
+            .filter(full => /Services\.get\(/.test(readFileSync(full, 'utf8')))
+            .map(full => toRepoRel(full).replace(/^src\//, ''))
+            .sort();
+        expect(consumers).toEqual([...REGISTRY_CONSUMERS].sort());
+    });
+
+    it.each(SETTINGS_SOURCES)('%s 存在', rel => {
+        expect(existsSync(join(SRC, rel))).toBe(true);
+    });
+
+    it.each(REGISTRY_CONSUMERS)('%s 不出现 runtime. 成员访问', rel => {
+        expect(readFileSync(join(SRC, rel), 'utf8')).not.toMatch(RUNTIME_TOKEN);
+    });
+
+    it.each(REGISTRY_CONSUMERS)('%s 不 import useRuntime / 旧服务目录', rel => {
+        expect(readFileSync(join(SRC, rel), 'utf8')).not.toMatch(OLD_SOURCE_IMPORT);
     });
 });

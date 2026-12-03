@@ -27,7 +27,7 @@ import {createProjectsService} from '@/lib/service/projects/projects.service';
 import {createSessionsService} from '@/lib/service/chat/sessions.service';
 import {useSessionList} from '@/lib/hooks/chat/useSessionList';
 import {useSessionActions} from '@/lib/hooks/chat/useSessionActions';
-import type {AppUiPreferences} from '@/storage/app-ui-prefs';
+import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 
 // nm-style: keep-local — 本文件的 React hooks（useEffect/useLayoutEffect/useCallback/
 // useMemo）、setTimeout 与两处带泛型的 useState 解构，在 prettier@80 下都会折行；
@@ -63,7 +63,7 @@ type UseChatTabScopeParams = {
     /** core 会话口（由 Provider 从 runtime 显式注入）：sessionsService 的装配源。 */
     sessions: SessionService;
     /** 外观偏好 KKV 口；项目自选 emoji 存这里（未就绪时图片图标仍可用）。 */
-    appUi: AppUiPreferences | undefined;
+    appUi: UiPrefStore | undefined;
     projectId: string | undefined;
     sessionId: string | undefined;
     setCurrentProject: (projectId: string) => Promise<void>;

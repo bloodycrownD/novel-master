@@ -256,13 +256,12 @@ jest.mock('@/services/chat-prompt-tokens.service', () => ({
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
 }));
 
-jest.mock('@/storage/app-ui-pref-io', () => {
-    const legacy = {
-    ...jest.requireActual('@/storage/app-ui-pref-io'),
-    readBoolPref: jest.fn(async () => false),
-};
-    return {...legacy, AppUiPrefIo: {readBoolPref: legacy.readBoolPref}};
-});
+jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
+    UiPrefRepository: {
+        ...jest.requireActual('@/lib/repository/impl/ui-pref.repository'),
+        readBoolPref: jest.fn(async () => false),
+    },
+}));
 
 jest.mock('@/storage/chat-transcript-engine', () => {
     const legacy = {

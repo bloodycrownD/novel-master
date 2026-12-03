@@ -4,7 +4,7 @@
  */
 import type {Result} from '@novel-master/core/errors';
 import type {ThemeMode} from '@/ui/theme/tokens';
-import type {AppUiPreferences} from '@/storage/app-ui-prefs';
+import type {UiPrefStore} from './ui-pref.port';
 
 export interface AppearancePref {
     mode: ThemeMode;
@@ -15,10 +15,10 @@ export interface AppearancePref {
 
 export interface AppearancePrefPort {
     /** 读失败或非法值一律回退默认（浅色、不跟随、默认种子色），不 reject。 */
-    read: (appUi: AppUiPreferences | null | undefined) => Promise<AppearancePref>;
-    writeMode: (appUi: AppUiPreferences, mode: ThemeMode) => Promise<Result<void, Error>>;
-    writeFollowSystem: (appUi: AppUiPreferences, next: boolean) => Promise<Result<void, Error>>;
-    writeSeedColor: (appUi: AppUiPreferences, seedColor: string) => Promise<Result<void, Error>>;
+    read: (store: UiPrefStore | null | undefined) => Promise<AppearancePref>;
+    writeMode: (store: UiPrefStore, mode: ThemeMode) => Promise<Result<void, Error>>;
+    writeFollowSystem: (store: UiPrefStore, next: boolean) => Promise<Result<void, Error>>;
+    writeSeedColor: (store: UiPrefStore, seedColor: string) => Promise<Result<void, Error>>;
     /** KKV 口没有 delete：空串即「未设置」，读取时按非法值回退默认。 */
-    clearSeedColor: (appUi: AppUiPreferences) => Promise<Result<void, Error>>;
+    clearSeedColor: (store: UiPrefStore) => Promise<Result<void, Error>>;
 }

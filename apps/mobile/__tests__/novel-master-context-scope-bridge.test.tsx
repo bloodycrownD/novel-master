@@ -1,23 +1,31 @@
 /**
  * T-M4（Step 9）：scopeBridge.setCurrentSession 的接线——目标在当前项目在用列表内
  * 直接写指针；不在（通知点按了已删/已调和掉的会话）走 refreshScope 调和、不直接写指针。
+ * 另含 T-K8/T-K9：消息通知偏好桥与常驻保活启动挂点（都挂在 ready 后的桥装配 effect 里）。
  */
 import React from 'react';
-import {describe, expect, it, jest, beforeEach} from '@jest/globals';
+import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
+import notifee from '@notifee/react-native';
+import {Platform} from 'react-native';
+import {AgentFinishedNotification} from '@/services/agent-finished-notification';
+import type {SessionStreamPrefBridge} from '@/services/session-stream-unit-manager.service';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 
 jest.mock('@/services/session-stream-unit-manager.service', () => {
     const instances: unknown[] = [];
+    const prefBridges: SessionStreamPrefBridge[] = [];
     class MockSessionStreamUnitManager {
         setUiBridge = jest.fn();
-        setPrefBridge = jest.fn();
+        setPrefBridge = jest.fn((bridge: SessionStreamPrefBridge): void => {
+            prefBridges.push(bridge);
+        });
         setScopeBridge = jest.fn((bridge: unknown): void => {
             instances.push(bridge);
         });
         dispose = jest.fn();
     }
-    return {SessionStreamUnitManager: MockSessionStreamUnitManager, __instances: instances};
+    return {SessionStreamUnitManager: MockSessionStreamUnitManager, __instances: instances, __prefBridges: prefBridges};
 });
 
 jest.mock('@/lib/manager/startup-cleanup.manager', () => ({
@@ -32,24 +40,19 @@ jest.mock('@/services/stream-token-estimator', () => ({
 jest.mock('@/lib/app-toast', () => ({
     AppToast: {show: jest.fn()},
 }));
-jest.mock('@/services/mcp-oauth.service', () => ({
+jest.mock('@/lib/service/mcp/mcp-oauth.service', () => ({
     McpOauthService: {listen: jest.fn(() => () => undefined)},
 }));
-jest.mock('@/storage/app-ui-prefs', () => ({
-    AppUiPrefs: {
+jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
+    UiPrefRepository: {
         create: jest.fn(() => ({
             get: jest.fn(async () => ({ok: true as const, value: undefined})),
             set: jest.fn(async () => undefined),
-            delete: jest.fn(async () => ({ok: true as const, value: undefined})),
             listKeys: jest.fn(async () => []),
         })),
+        readBoolPref: jest.fn(async (_store: unknown, _key: string, fallback: boolean) => fallback),
+        syncAppVersionForRichRender: jest.fn(async () => ({ok: true as const, value: 1})),
     },
-}));
-jest.mock('@/storage/app-ui-pref-io', () => ({
-    AppUiPrefIo: {readBoolPref: jest.fn(async () => false)},
-}));
-jest.mock('../src/storage/app-version-guard', () => ({
-    AppVersionGuard: {syncAppVersionForRichRender: jest.fn(async () => ({ok: true as const, value: 1}))},
 }));
 jest.mock('../src/runtime/create-mobile-runtime', () => ({
     MobileRuntimeFactory: {create: jest.fn(async () => ({ok: true as const, value: mockRuntime}))},
@@ -125,7 +128,7 @@ async function waitFor(predicate: () => boolean): Promise<void> {
     }
 }
 
-async function renderReadyProvider(): Promise<{bridge: {setCurrentSession: (sessionId: string) => Promise<void>}}> {
+async function renderReadyProvider(): Promise<{bridge: {setCurrentSession: (sessionId: string) => Promise<void>}; prefBridge: SessionStreamPrefBridge}> {
     probeCtx = undefined;
     await act(async () => {
         TestRenderer.create(
@@ -136,13 +139,15 @@ async function renderReadyProvider(): Promise<{bridge: {setCurrentSession: (sess
     });
     await waitFor(() => probeCtx?.status === 'ready');
     const bridges = managerModule.__instances as {setCurrentSession: (sessionId: string) => Promise<void>}[];
-    return {bridge: bridges[bridges.length - 1]};
+    return {bridge: bridges[bridges.length - 1], prefBridge: managerModule.__prefBridges[managerModule.__prefBridges.length - 1]};
 }
 
 beforeEach(() => {
     jest.clearAllMocks();
     persistedSessionId = null;
     managerModule.__instances.length = 0;
+    managerModule.__prefBridges.length = 0;
+    AgentFinishedNotification.resetKeepAliveStateForTests();
     mockRuntime.sessions.listByProject = jest.fn(async (projectId: string) => ({
         ok: true as const,
         value: sessionRows.filter(row => row.projectId === projectId),
@@ -193,5 +198,46 @@ describe('scopeBridge.setCurrentSession 接线（T-M4）', () => {
 
         expect(state.setCurrentSessionId.mock.calls.length).toBe(writesBefore);
         expect(probeCtx?.scope.sessionId).toBe('s-new');
+    });
+});
+
+describe('通知偏好桥与常驻保活启动挂点（T-K8/T-K9）', () => {
+    const {UiPrefRepository} = require('@/lib/repository/impl/ui-pref.repository');
+    const originalOS = Platform.OS;
+
+    afterEach(() => {
+        AgentFinishedNotification.resetKeepAliveStateForTests();
+        (Platform as {OS: string}).OS = originalOS;
+    });
+
+    it('T-K9 prefBridge 按消息通知存储真值读：默认关，开则 true', async () => {
+        const {prefBridge} = await renderReadyProvider();
+        await expect(prefBridge.isNotificationEnabled()).resolves.toBe(false);
+        UiPrefRepository.readBoolPref.mockResolvedValue(true);
+        await expect(prefBridge.isNotificationEnabled()).resolves.toBe(true);
+    });
+
+    it('T-K8 开关开：桥装配后拉起常驻空闲通知', async () => {
+        // 常驻链路带 Android 平台门禁，须显式切到 Android。
+        (Platform as {OS: string}).OS = 'android';
+        UiPrefRepository.readBoolPref.mockResolvedValue(true);
+        await renderReadyProvider();
+        await waitFor(() => notifee.displayNotification.mock.calls.length > 0);
+        expect(notifee.displayNotification).toHaveBeenCalledWith(
+            expect.objectContaining({
+                id: 'nm-agent-keepalive',
+                android: expect.objectContaining({asForegroundService: true, ongoing: true}),
+            }),
+        );
+    });
+
+    it('T-K8 开关关：零拉起', async () => {
+        (Platform as {OS: string}).OS = 'android';
+        UiPrefRepository.readBoolPref.mockResolvedValue(false);
+        await renderReadyProvider();
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 0));
+        });
+        expect(notifee.displayNotification).not.toHaveBeenCalled();
     });
 });

@@ -339,13 +339,12 @@ jest.mock('../src/services/chat-prompt-tokens.service', () => ({
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
 }));
 
-jest.mock('../src/storage/app-ui-pref-io', () => {
-    const legacy = {
-    ...jest.requireActual('../src/storage/app-ui-pref-io'),
-    readBoolPref: jest.fn(async () => false),
-};
-    return {...legacy, AppUiPrefIo: {readBoolPref: legacy.readBoolPref}};
-});
+jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
+    UiPrefRepository: {
+        ...jest.requireActual('@/lib/repository/impl/ui-pref.repository'),
+        readBoolPref: jest.fn(async () => false),
+    },
+}));
 
 // `{virtual: true}`：`session-messages-loader` 已随「Wave D 死通道删净」退役删除
 // （6594b67c9），但本 mock 一直留着——不带 virtual 时 jest 解析不到模块，

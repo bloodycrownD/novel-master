@@ -59,8 +59,8 @@ import {useNovelMaster} from '@/runtime/novel-master-context';
 import {agentActivity} from '@/runtime/agent-activity';
 import type {RootStackParamList} from '@/navigation/types';
 import {ChatTranscriptEngine} from '@/storage/chat-transcript-engine';
-import {AppUiPrefIo} from '@/storage/app-ui-pref-io';
-import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/storage/app-ui-keys';
+import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/lib/repository/app-ui-keys';
+import {Repositories} from '@/lib/repository/repositories';
 import {useChatTabMessages} from '@/lib/hooks/chat/useChatTabMessages';
 import {
     useChatTabScope,
@@ -410,7 +410,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         if (appUi == null) {
             return;
         }
-        setChatRichTextEnabled(await AppUiPrefIo.readBoolPref(appUi, APP_UI_KEY_CHAT_RICH_TEXT, false));
+        setChatRichTextEnabled(await Repositories.get().uiPref.readBoolPref(appUi, APP_UI_KEY_CHAT_RICH_TEXT, false));
     }, [appUi]);
 
     /**

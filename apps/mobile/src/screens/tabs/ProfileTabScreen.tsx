@@ -12,9 +12,7 @@ import {AppHeader} from '@/shell/navigation/AppHeader';
 import {ListSectionTitle} from '@/components/ui/ListSectionTitle';
 import {ProfileMenuItem} from '@/components/profile/ProfileMenuItem';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
-import {useRuntime} from '@/hooks/useRuntime';
-import {ModelDisplayLabel} from '@/services/model-display-label';
-import {AgentDisplayLabel} from '@/services/agent-display-label';
+import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import {useTheme} from '@/theme/ThemeProvider';
@@ -57,7 +55,6 @@ const CONFIG_MENU: Array<{
 export function ProfileTabScreen() {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const [modelLabel, setModelLabel] = useState('—');
     const [agentLabel, setAgentLabel] = useState('—');
@@ -73,14 +70,14 @@ export function ProfileTabScreen() {
 
     const refreshAgentLabel = useCallback(async () => {
         try {
-            setAgentLabel(await AgentDisplayLabel.resolveCurrent(runtime));
+            setAgentLabel(await Services.get().agents.currentDisplayLabel());
         } catch {
             setAgentLabel('—');
         }
-    }, [runtime]);
+    }, []);
 
     const refreshModelLabel = useCallback(async () => {
-        const currentModel = await runtime.state.getCurrentModelId();
+        const currentModel = await Services.get().providers.state.getCurrentModelId();
         // 读取失败回退占位（错误通道迁移四期：与焦点 .catch 同款收场）。
         if (!currentModel.ok) {
             setModelLabel('—');
@@ -92,12 +89,12 @@ export function ProfileTabScreen() {
             return;
         }
         try {
-            const label = await ModelDisplayLabel.resolve(runtime, currentId);
+            const label = await Services.get().providers.modelLabel(currentId);
             setModelLabel(label.ok ? label.value : currentId);
         } catch {
             setModelLabel(currentId);
         }
-    }, [runtime]);
+    }, []);
 
     const onScreenFocus = useCallback(() => {
         refreshModelLabel().catch(() => setModelLabel('—'));

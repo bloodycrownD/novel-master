@@ -10,7 +10,6 @@
  * ProfileSwitchItem mock 成可点击节点，文本里带 label 与当前值便于断言回滚。
  */
 import React from 'react';
-import {AgentFinishedNotification} from '@/services/agent-finished-notification';
 import {Platform, Switch} from 'react-native';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -173,40 +172,36 @@ const mockWriteBoolPref = jest.fn();
 const mockAppUi = {get: jest.fn(), set: jest.fn()};
 
 // 富文本 / 消息通知两个布尔开关都经 app-ui-pref-io 的通用读写口。
-jest.mock('@/storage/app-ui-pref-io', () => {
-    const legacy = {
-    readBoolPref: (...args: unknown[]) => mockReadBoolPref(...args),
-    writeBoolPref: (...args: unknown[]) => mockWriteBoolPref(...args),
-};
-    return {...legacy, AppUiPrefIo: {readBoolPref: legacy.readBoolPref, writeBoolPref: legacy.writeBoolPref}};
-});
+jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
+    UiPrefRepository: {
+        readBoolPref: (...args: unknown[]) => mockReadBoolPref(...args),
+        writeBoolPref: (...args: unknown[]) => mockWriteBoolPref(...args),
+    },
+}));
 
-// 消息通知开关的通知模块副作用（平台门禁在服务内部，屏幕侧只断言调用接线）。
+// 聊天配置经注册表取：core 偏好 / 压缩条件用 mock，富文本 / 消息通知走真实服务 + 上面被 mock 的仓储。
+jest.mock('@/lib/service/services', () => ({
+    Services: {
+        // 取用 时才建服务：jest.mock 工厂在 import 阶段执行，早于上面几个 mock 常量的初始化。
+        get: () => ({
+            chatConfig: jest.requireActual('@/lib/service/chat-config/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
+            // 消息通知开关的权限 / 常驻服务副作用（平台门禁在模块内部，屏幕侧只断言调用接线）。
+            notifications: {setResidentEnabled: mockSetKeepAliveResidentEnabled, ensurePermission: mockEnsureAgentNotificationPermission, getPermissionStatus: mockGetAgentNotificationPermissionStatus, requestPermissionManually: mockRequestAgentNotificationPermissionManually},
+        }),
+    },
+}));
+
 const mockSetKeepAliveResidentEnabled = jest.fn();
 const mockEnsureAgentNotificationPermission = jest.fn();
 const mockGetAgentNotificationPermissionStatus = jest.fn();
 const mockRequestAgentNotificationPermissionManually = jest.fn();
-
-jest.mock('@/services/agent-finished-notification', () => {
-    const legacy = {
-    setKeepAliveResidentEnabled: (...args: unknown[]) =>
-        mockSetKeepAliveResidentEnabled(...args),
-    ensureAgentNotificationPermission: (...args: unknown[]) =>
-        mockEnsureAgentNotificationPermission(...args),
-    getAgentNotificationPermissionStatus: (...args: unknown[]) =>
-        mockGetAgentNotificationPermissionStatus(...args),
-    requestAgentNotificationPermissionManually: (...args: unknown[]) =>
-        mockRequestAgentNotificationPermissionManually(...args),
-};
-    return {...legacy, AgentFinishedNotification: {setResidentEnabled: legacy.setKeepAliveResidentEnabled, ensurePermission: legacy.ensureAgentNotificationPermission, getPermissionStatus: legacy.getAgentNotificationPermissionStatus, requestPermissionManually: legacy.requestAgentNotificationPermissionManually}};
-});
 
 jest.mock('@/runtime/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: mockAppUi, status: 'ready'}),
 }));
 
 import {ChatConfigScreen} from '@/screens/stack/ChatConfigScreen';
-import {APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/storage/app-ui-keys';
+import {APP_UI_KEY_MESSAGE_NOTIFICATION} from '@/lib/repository/app-ui-keys';
 import {coreT} from '@/i18n/core';
 
 // 新文案键在 catalog 生成前原样回显 key，两种形态下都按 translator 的实际输出取标签。
