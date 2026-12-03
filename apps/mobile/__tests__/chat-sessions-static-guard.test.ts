@@ -172,13 +172,34 @@ function isTypeOnlyImport(statement: string): boolean {
     return specs.length > 0 && specs.every(spec => /^type\s/.test(spec));
 }
 
+// 迁移债（清掉一项删一项）：ui/dialog/ModalShell.tsx 还引老 hooks/ 的键盘避让两条
+// （useAndroidModalKeyboardAvoid / useAdaptiveKeyboardSheetStyle），搬走后从这里删掉。
+const MIGRATION_DEBT_UI_KEYBOARD_AVOID_HOOKS = new Set(['ui/dialog/ModalShell.tsx']);
+// 迁移债：useChatTabController 读组件层 ChatTabProvider 的 context，收口后从这里删掉。
+const MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT = new Set(['src/lib/hooks/chat/useChatTabController.ts']);
+/** import 语句里出现 repository/impl 的路径（别名与相对路径两种形态）。 */
+const IMPL_IMPORT_PATH = /(?:@\/lib\/repository\/impl\/|(?:\.\.\/)+repository\/impl\/)/;
+
+// 迁移债登记（清掉一处删一行）：db/、services/、webview-host/ 老目录直引
+// repository/impl 的非 type import（文件 → 处数），详见 lib/repository/README.md「守卫」一节。
+const MIGRATION_DEBT_OLD_DIR_IMPL: Record<string, number> = {
+    'src/db/db-file-path.ts': 1,
+    'src/services/db-backup.service.ts': 2,
+    'src/services/db-maintenance.service.ts': 1,
+    'src/services/log-export.ts': 2,
+    'src/services/log-sink.mobile.ts': 1,
+    'src/services/yaml-document-pick.ts': 1,
+    'src/services/yaml-shared.ts': 2,
+    'src/webview-host/webview-asset-uri.ts': 1,
+};
+
 describe('T-U0: 目录迁移静态守卫', () => {
     it.each(GONE_PATHS)('%s 不存在', rel => {
         expect(existsSync(join(REPO_ROOT, rel))).toBe(false);
     });
 
-    it('src/shell/navigation/ 只有 AppHeader.tsx 与 header-config.ts', () => {
-        expect(readdirSync(join(SRC, 'shell/navigation')).sort()).toEqual(['AppHeader.tsx', 'header-config.ts']);
+    it('src/shell/navigation/ 只有 AppHeader.tsx、MainTabBar.tsx 与 header-config.ts', () => {
+        expect(readdirSync(join(SRC, 'shell/navigation')).sort()).toEqual(['AppHeader.tsx', 'MainTabBar.tsx', 'header-config.ts']);
     });
 
     it('全仓 import / mock / 源码路径字符串不含旧路径', () => {
@@ -243,15 +264,12 @@ describe('T-U0: src/ui/ 纯组件层', () => {
         expect(offenders).toEqual([]);
     });
 
-    // 老 hooks/（src/hooks/）是未迁移目录，ui/ 不许新增依赖；ModalShell 的
-    // 键盘避让两条（useAndroidModalKeyboardAvoid / useAdaptiveKeyboardSheetStyle）
-    // 是登记过的过渡债务（mobile-03 spec Step 6），搬走后从豁免里删掉。
-    it("ui/ 下文件不 import 老 hooks/（ModalShell 键盘避让豁免除外）", () => {
-        const EXEMPT = new Set(['ui/dialog/ModalShell.tsx']);
+    // 老 hooks/（src/hooks/）是未迁移目录，ui/ 不许新增依赖。
+    it('ui/ 下文件不 import 老 hooks/（迁移债见 MIGRATION_DEBT_UI_KEYBOARD_AVOID_HOOKS）', () => {
         const offenders: string[] = [];
         for (const full of collectFiles(join(SRC, 'ui'))) {
             const rel = toRepoRel(full).replace(/^src\//, '');
-            if (EXEMPT.has(rel)) continue;
+            if (MIGRATION_DEBT_UI_KEYBOARD_AVOID_HOOKS.has(rel)) continue;
             const content = readFileSync(full, 'utf8');
             if (/@\/hooks\//.test(content) || /from '(\.\.\/)+hooks\//.test(content)) {
                 offenders.push(toRepoRel(full));
@@ -327,23 +345,28 @@ describe('T-U1: lib/ 层方向守卫（screens→components→hooks→service→
     // 使用仓储只经两处：RepositoryFactory（repository-factory.ts）与运行时注册表 Repositories（repositories.ts）。
     // lib 的其它层与 shell 对 impl 只许 import type（依赖声明落在 port 上）。
     it('lib 各层与 shell 不直接 import lib/repository/impl（仓储只经 RepositoryFactory / Repositories 取）', () => {
+        // 抽 import 语句再判 type-only：多行 import 与相对路径形式（../../repository/impl/）同样不漏。
         const offenders: string[] = [];
         for (const dir of ['screens', 'components', 'hooks', 'service', 'manager', 'shell']) {
             const base = dir === 'shell' ? join(SRC, 'shell') : join(SRC, 'lib', dir);
             for (const full of collectFiles(base)) {
-                const content = readFileSync(full, 'utf8');
-                if (/import\s+(?!type\b)[^;]*?from\s+['"]@\/lib\/repository\/impl\//.test(content)) offenders.push(toRepoRel(full));
+                const statements = readFileSync(full, 'utf8').match(/import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
+                if (statements.some(stmt => IMPL_IMPORT_PATH.test(stmt) && !isTypeOnlyImport(stmt))) offenders.push(toRepoRel(full));
             }
         }
         expect(offenders).toEqual([]);
     });
 
-    it('lib/hooks 不 import lib/screens、lib/components（迁移债：useChatTabController 读 ChatTabProvider 的 context）', () => {
-        expect(layerOffenders(['hooks'], importing('(?:screens|components)')).filter((file) => !file.endsWith('lib/hooks/chat/useChatTabController.ts'))).toEqual([]);
+    it('lib/hooks 不 import lib/screens、lib/components（迁移债见 MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT）', () => {
+        expect(layerOffenders(['hooks'], importing('(?:screens|components)')).filter((file) => !MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT.has(file))).toEqual([]);
     });
 
     it('lib/service 不 import screens、components、hooks 三层', () => {
         expect(layerOffenders(['service'], importing('(?:screens|components|hooks)'))).toEqual([]);
+    });
+
+    it('lib/manager 不 import screens、components、hooks、service 四层', () => {
+        expect(layerOffenders(['manager'], importing('(?:screens|components|hooks|service)'))).toEqual([]);
     });
 
     it('lib/repository 不 import screens、components、hooks、service、manager 五层', () => {
@@ -355,5 +378,22 @@ describe('T-U1: lib/ 层方向守卫（screens→components→hooks→service→
         for (const dir of ['screens', 'components', 'hooks', 'service', 'manager', 'repository']) {
             expect(collectFiles(join(SRC, 'lib', dir)).map(toRepoRel).length).toBeGreaterThan(0);
         }
+    });
+});
+
+// T-U2 收尾（老目录侧）：db/、services/、webview-host/ 还有直引 repository/impl 的
+// 迁移债（详见 lib/repository/README.md「守卫」一节），随各自功能重构清掉；
+// 实际违规集合必须与登记完全相等——老目录多出直引、或清掉一处没同步删登记，都红。
+describe('T-U2: 老目录直引 repository/impl 的迁移债登记', () => {
+    it('db/ services/ webview-host/ 对 impl 的非 type import 与 MIGRATION_DEBT_OLD_DIR_IMPL 完全相等', () => {
+        const actual: Record<string, number> = {};
+        for (const dir of ['db', 'services', 'webview-host']) {
+            for (const full of collectFiles(join(SRC, dir))) {
+                const statements = readFileSync(full, 'utf8').match(/import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
+                const hits = statements.filter(stmt => IMPL_IMPORT_PATH.test(stmt) && !isTypeOnlyImport(stmt)).length;
+                if (hits > 0) actual[toRepoRel(full)] = hits;
+            }
+        }
+        expect(actual).toEqual(MIGRATION_DEBT_OLD_DIR_IMPL);
     });
 });
