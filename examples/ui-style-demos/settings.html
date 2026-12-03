@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配置页面风格稿：我的 / 设置列表 / 列表型配置 / 表单型配置</title>
+<style>
+    :root {
+        --primary: #3A87FD;
+        --on-primary: #FFFFFF;
+        --primary-container: #E4EFFF;
+        --bg: #F2F2F7;
+        --surface: #FFFFFF;
+        --surface-variant: #E9E9EE;
+        --text: #1C1E21;
+        --text-secondary: #7A7D84;
+        --text-tertiary: #A5A8B0;
+        --border: #E3E5EA;
+        --danger: #E5484D;
+        --shadow: 0 1px 3px rgba(28, 30, 33, 0.06), 0 4px 12px rgba(28, 30, 33, 0.05);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+        font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+        background: #E8E9EE;
+        color: var(--text);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 28px;
+        justify-content: center;
+        align-items: flex-start;
+        padding: 28px 20px 48px;
+    }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .stage > h2 { margin: 0; font-size: 14px; font-weight: 600; color: #5B5E66; }
+
+    .phone {
+        position: relative;
+        width: 360px;
+        height: 780px;
+        background: var(--bg);
+        border-radius: 28px;
+        overflow: hidden;
+        box-shadow: 0 0 0 8px #16181C, 0 18px 40px rgba(0, 0, 0, 0.28);
+        display: flex;
+        flex-direction: column;
+    }
+    .statusbar {
+        height: 34px;
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 18px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--bg);
+    }
+    .statusbar .icons { display: flex; gap: 5px; align-items: center; }
+    .statusbar .bar { width: 16px; height: 9px; border: 1.2px solid var(--text); border-radius: 3px; position: relative; }
+    .statusbar .bar::after { content: ""; position: absolute; inset: 1.5px; right: 4px; background: var(--text); border-radius: 1px; }
+
+    .appbar {
+        flex: none;
+        height: 56px;
+        display: grid;
+        grid-template-columns: 56px 1fr 56px;
+        align-items: center;
+        background: var(--bg);
+        padding-bottom: 8px;
+    }
+    .appbar .title { text-align: center; font-size: 18px; font-weight: 600; }
+    .appbar .back { width: 40px; height: 40px; margin-left: 8px; display: grid; place-items: center; color: var(--primary); font-size: 24px; cursor: pointer; border-radius: 20px; }
+    .appbar .back:hover { background: var(--surface-variant); }
+
+    .content {
+        flex: 1;
+        overflow: auto;
+        padding: 0 12px 96px;
+        scrollbar-width: none;
+    }
+    .content::-webkit-scrollbar { display: none; }
+
+    .group { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+    .group:first-child { margin-top: 2px; }
+    .group + .group { margin-top: 22px; }
+    .group-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        padding: 0 6px;
+        margin: -6px 0 -2px;
+    }
+
+    .card {
+        background: var(--surface);
+        border-radius: 18px;
+        box-shadow: var(--shadow);
+        overflow: hidden;
+    }
+    .row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-height: 62px;
+        padding: 10px 14px;
+        cursor: pointer;
+    }
+    .row + .row { border-top: 1px solid var(--bg); }
+    .row:hover { background: #FAFAFC; }
+    .row.static { cursor: default; }
+    .row.static:hover { background: transparent; }
+
+    .icon-chip {
+        flex: none;
+        width: 42px;
+        height: 42px;
+        border-radius: 14px;
+        display: grid;
+        place-items: center;
+        font-size: 22px;
+        background: var(--primary-container);
+    }
+    .icon-chip.soft { background: var(--surface-variant); }
+    .icon-chip.outline {
+        background: transparent;
+        border: 1.5px solid var(--border);
+        font-size: 20px;
+    }
+    .icon-chip svg { width: 20px; height: 20px; stroke: var(--primary); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .text-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .label { font-size: 15px; font-weight: 600; }
+    .sublabel { font-size: 12.5px; color: var(--text-secondary); line-height: 17px; }
+    .value { font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+    .chevron { color: var(--text-tertiary); font-size: 20px; line-height: 1; margin-left: -4px; }
+
+    .seg {
+        flex: none;
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--surface-variant);
+        gap: 2px;
+    }
+    .seg > button {
+        border: 0;
+        background: transparent;
+        color: var(--text-secondary);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+    }
+    .seg > button.on { background: var(--primary); color: var(--on-primary); }
+    .seg.locked { opacity: 0.45; pointer-events: none; }
+
+    .switch {
+        flex: none;
+        width: 46px;
+        height: 28px;
+        border-radius: 14px;
+        background: var(--border);
+        position: relative;
+        cursor: pointer;
+        transition: background 0.18s;
+        border: 0;
+        padding: 0;
+    }
+    .switch::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+        transition: transform 0.18s;
+    }
+    .switch[aria-checked="true"] { background: var(--primary); }
+    .switch[aria-checked="true"]::after { transform: translateX(18px); }
+
+    .field { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 14px; }
+    .field + .field { border-top: 1px solid var(--bg); }
+    .field .label { flex: 1; }
+    .input {
+        width: 132px;
+        height: 38px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        font: inherit;
+        font-size: 14px;
+        text-align: center;
+        color: var(--text);
+        padding: 0 10px;
+        outline: none;
+    }
+    .input:focus { border-color: var(--primary); }
+    .input.full { width: 100%; text-align: left; }
+    .input-wrap { flex: 1; display: flex; justify-content: flex-end; }
+    .textarea {
+        width: 100%;
+        min-height: 96px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        font: inherit;
+        font-size: 14px;
+        line-height: 20px;
+        color: var(--text);
+        padding: 10px 12px;
+        resize: vertical;
+        outline: none;
+    }
+    .hint { font-size: 12.5px; color: var(--text-secondary); line-height: 17px; padding: 0 6px 8px; }
+
+    .danger-row { color: var(--danger); }
+    .danger-row .icon-chip { background: #FDECEC; }
+
+    .stack-bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 84px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+    }
+    .stack-bar .pill {
+        pointer-events: auto;
+        width: calc(100% - 32px);
+        height: 56px;
+        border-radius: 28px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        box-shadow: 0 4px 16px rgba(28, 30, 33, 0.08);
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        padding: 5px;
+    }
+    .stack-bar .pill > div {
+        border-radius: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-secondary);
+    }
+    .stack-bar .pill > div.on { background: var(--primary); color: var(--on-primary); }
+    .stack-bar svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .fab {
+        position: absolute;
+        right: 18px;
+        bottom: 92px;
+        width: 52px;
+        height: 52px;
+        border-radius: 26px;
+        background: var(--primary);
+        color: var(--on-primary);
+        display: grid;
+        place-items: center;
+        font-size: 28px;
+        font-weight: 300;
+        box-shadow: 0 6px 18px rgba(58, 135, 253, 0.38);
+        cursor: pointer;
+    }
+
+    .sheet-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(28, 30, 33, 0.42);
+        display: none;
+        align-items: flex-end;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet {
+        width: 100%;
+        background: var(--surface);
+        border-radius: 24px 24px 0 0;
+        padding: 8px 12px 24px;
+        box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.14);
+    }
+    .sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 4px auto 14px; }
+    .sheet .row { min-height: 56px; }
+
+    .badge {
+        flex: none;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        background: var(--surface-variant);
+        border-radius: 999px;
+        padding: 3px 10px;
+    }
+    .badge.primary { background: var(--primary-container); color: var(--primary); }
+
+    .note {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 0;
+        overflow: hidden;
+        background: rgba(28, 30, 33, 0.9);
+        color: #fff;
+        font-size: 13px;
+        line-height: 19px;
+        padding: 0 16px;
+        transition: max-height 0.2s, padding 0.2s;
+    }
+    .note.show { max-height: 120px; padding: 10px 16px; }
+
+    body.dark {
+        --primary-container: #1E3A63;
+        --bg: #1B1C1F;
+        --surface: #26282C;
+        --surface-variant: #323438;
+        --text: #ECECF0;
+        --text-secondary: #A0A3AB;
+        --text-tertiary: #6E7178;
+        --border: #3A3C42;
+        --danger: #FF6B70;
+    }
+    body.dark .row:hover { background: #2C2E33; }
+    body.dark .danger-row .icon-chip { background: #43262A; }
+</style>
+</head>
+<body>
+<!-- ============ 1. 我的 ============ -->
+<section class="stage">
+    <h2>① 我的（入口页）</h2>
+    <div class="phone">
+        <div class="statusbar"><span>6:26</span><span class="icons">5G <i class="bar"></i></span></div>
+        <div class="appbar"><span></span><div class="title">我的</div><span></span></div>
+        <div class="content">
+            <div class="group">
+                <div class="card">
+                    <div class="row" data-go="2"><div class="icon-chip">🧠</div><div class="text-col"><span class="label">当前大模型</span></div><span class="value">智普 / glm-5.3</span><span class="chevron">›</span></div>
+                    <div class="row" data-go="2"><div class="icon-chip">🧑‍✈️</div><div class="text-col"><span class="label">当前智能体</span></div><span class="value">安奈</span><span class="chevron">›</span></div>
+                    <div class="row" data-go="2"><div class="icon-chip">📁</div><div class="text-col"><span class="label">文件浏览器</span></div><span class="chevron">›</span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">对话</div>
+                <div class="card">
+                    <div class="row" data-go="3"><div class="icon-chip soft">💬</div><div class="text-col"><span class="label">聊天配置</span><span class="sublabel">输出方式、外观、通知、上下文压缩</span></div><span class="chevron">›</span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">模型与工具</div>
+                <div class="card">
+                    <div class="row" data-go="4"><div class="icon-chip soft">🔌</div><div class="text-col"><span class="label">服务商配置</span></div><span class="value">2 家</span><span class="chevron">›</span></div>
+                    <div class="row"><div class="icon-chip soft">🧑‍🔧</div><div class="text-col"><span class="label">智能体配置</span></div><span class="value">4 个</span><span class="chevron">›</span></div>
+                    <div class="row"><div class="icon-chip soft">🛠️</div><div class="text-col"><span class="label">MCP 配置</span></div><span class="chevron">›</span></div>
+                    <div class="row"><div class="icon-chip soft">🔍</div><div class="text-col"><span class="label">搜索配置</span></div><span class="chevron">›</span></div>
+                    <div class="row"><div class="icon-chip soft">✨</div><div class="text-col"><span class="label">技能管理</span></div><span class="chevron">›</span></div>
+                    <div class="row"><div class="icon-chip soft">↕️</div><div class="text-col"><span class="label">智能排序</span></div><span class="chevron">›</span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">数据</div>
+                <div class="card">
+                    <div class="row"><div class="icon-chip soft">📊</div><div class="text-col"><span class="label">数据统计</span></div><span class="chevron">›</span></div>
+                    <div class="row"><div class="icon-chip soft">☁️</div><div class="text-col"><span class="label">云同步</span></div><span class="badge">未配置</span><span class="chevron">›</span></div>
+                    <div class="row"><div class="icon-chip soft">💾</div><div class="text-col"><span class="label">存储配置</span></div><span class="value">128 MB</span><span class="chevron">›</span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">应用</div>
+                <div class="card">
+                    <div class="row"><div class="icon-chip outline">
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+                    </div><div class="text-col"><span class="label">关于</span></div><span class="value">v1.5.53</span><span class="chevron">›</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="stack-bar"><div class="pill"><div>对话</div><div class="on">我的</div></div></div>
+        <div class="note" id="note-1"></div>
+    </div>
+</section>
+
+<!-- ============ 2. 选择弹层 ============ -->
+<section class="stage">
+    <h2>② 选择器（从「我的」点当前大模型 / 智能体）</h2>
+    <div class="phone">
+        <div class="statusbar"><span>6:26</span><span class="icons">5G <i class="bar"></i></span></div>
+        <div class="appbar"><span class="back">‹</span><div class="title">选择智能体</div><span></span></div>
+        <div class="content">
+            <div class="card" style="margin-top: 2px;">
+                <div class="row static" style="background: var(--surface-variant); border-radius: 12px; min-height: 44px; margin: 10px; padding: 0 12px; gap: 10px;">
+                    <span style="color: var(--text-tertiary); font-size: 16px;">⌕</span>
+                    <span style="color: var(--text-tertiary); font-size: 14px;">搜索智能体</span>
+                </div>
+            </div>
+            <div class="group">
+                <div class="card">
+                    <div class="row"><div class="icon-chip">🧑‍✈️</div><div class="text-col"><span class="label">安奈</span><span class="sublabel">默认 · 通用写作助手</span></div><span class="badge primary">当前</span></div>
+                    <div class="row"><div class="icon-chip soft">🕵️</div><div class="text-col"><span class="label">大纲侦探</span><span class="sublabel">检查情节漏洞</span></div></div>
+                    <div class="row"><div class="icon-chip soft">📝</div><div class="text-col"><span class="label">润色师</span><span class="sublabel">文风统一与精修</span></div></div>
+                    <div class="row"><div class="icon-chip soft">🗂️</div><div class="text-col"><span class="label">资料管理员</span><span class="sublabel">世界观与人物卡整理</span></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="fab">+</div>
+        <div class="note" id="note-2"></div>
+    </div>
+</section>
+
+<!-- ============ 3. 聊天配置（开关 + 分段 + 数字输入） ============ -->
+<section class="stage">
+    <h2>③ 聊天配置（重新分组）</h2>
+    <div class="phone">
+        <div class="statusbar"><span>6:26</span><span class="icons">5G <i class="bar"></i></span></div>
+        <div class="appbar"><span class="back">‹</span><div class="title">聊天配置</div><span></span></div>
+        <div class="content">
+            <div class="group">
+                <div class="group-title">输出</div>
+                <div class="card">
+                    <div class="row"><div class="icon-chip">⚡</div><div class="text-col"><span class="label">主对话实时输出</span><span class="sublabel">关闭后回复完成时一次性显示</span></div><button class="switch" aria-checked="true"></button></div>
+                    <div class="row"><div class="icon-chip soft">🧩</div><div class="text-col"><span class="label">子智能体实时输出</span><span class="sublabel">关闭后子任务完成时一次性显示</span></div><button class="switch" aria-checked="true"></button></div>
+                    <div class="row"><div class="icon-chip soft">💭</div><div class="text-col"><span class="label">思考提示词</span></div><button class="switch" aria-checked="true"></button></div>
+                    <div class="row"><div class="icon-chip soft">📄</div><div class="text-col"><span class="label">富文本消息</span></div><button class="switch" aria-checked="false"></button></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">外观</div>
+                <div class="card">
+                    <div class="row static"><div class="icon-chip">🌞</div><div class="text-col"><span class="label">明暗模式</span></div><div class="seg" id="mode-seg"><button class="on" data-mode="light">浅色</button><button data-mode="dark">深色</button></div></div>
+                    <div class="row"><div class="icon-chip soft">🌗</div><div class="text-col"><span class="label">跟随系统明暗</span></div><button class="switch" aria-checked="false" id="follow-switch"></button></div>
+                    <div class="row"><div class="icon-chip soft">🎨</div><div class="text-col"><span class="label">主题色</span></div><span class="value">#3A87FD</span><span class="chevron">›</span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">通知</div>
+                <div class="card">
+                    <div class="row"><div class="icon-chip">🔔</div><div class="text-col"><span class="label">消息通知</span><span class="sublabel">进入应用后转为状态栏提示</span></div><button class="switch" aria-checked="true"></button></div>
+                    <div class="row"><div class="icon-chip soft">🔕</div><div class="text-col"><span class="label">通知权限</span></div><span class="value">已授权</span><span class="chevron">›</span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">上下文压缩</div>
+                <div class="card">
+                    <div class="row"><div class="icon-chip">🗜️</div><div class="text-col"><span class="label">启用自动压缩</span></div><button class="switch" aria-checked="false" data-toggle-fields="compact-fields"></button></div>
+                </</div>
+                <div class="card" id="compact-fields">
+                    <div class="field"><span class="label">token 阈值</span><span class="input-wrap"><input class="input" value="0.8" inputmode="decimal"></span></div>
+                    <div class="field"><span class="label">隐藏起始深度</span><span class="input-wrap"><input class="input" value="6" inputmode="numeric"></span></div>
+                    <div class="hint">达到阈值时自动压缩；隐藏起始深度对自动和手动压缩都生效。</div>
+                </div>
+            </div>
+        </div>
+        <div class="note" id="note-3"></div>
+    </div>
+</section>
+
+<!-- ============ 4. 列表型配置（服务商） ============ -->
+<section class="stage">
+    <h2>④ 列表型配置（服务商）</h2>
+    <div class="phone">
+        <div class="statusbar"><span>6:26</span><span class="icons">5G <i class="bar"></i></span></div>
+        <div class="appbar"><span class="back">‹</span><div class="title">服务商配置</div><span></span></div>
+        <div class="content">
+            <div class="group">
+                <div class="card">
+                    <div class="row" data-go="5"><div class="icon-chip">◆</div><div class="text-col"><span class="label">智普</span><span class="sublabel">3 个模型 · glm-5.3 在用</span></div><span class="badge primary">当前</span><span class="chevron">›</span></div>
+                    <div class="row"><div class="icon-chip soft">✦</div><div class="text-col"><span class="label">DeepSeek</span><span class="sublabel">2 个模型</span></div><span class="chevron">›</span></div>
+                    <div class="row"><div class="icon-chip soft">✳️</div><div class="text-col"><span class="label">Moonshot</span><span class="sublabel">1 个模型</span></div><span class="chevron">›</span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">行尾菜单长这样</div>
+                <div class="card">
+                    <div class="row"><div class="icon-chip">◆</div><div class="text-col"><span class="label">智普</span></div><span class="badge primary">当前</span>
+                        <span class="chevron" style="font-weight: 700; letter-spacing: 1px; padding: 6px 2px;" data-open-sheet>⋯</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="fab">+</div>
+        <div class="sheet-backdrop" id="sheet">
+            <div class="sheet">
+                <div class="grab"></div>
+                <div class="row"><div class="icon-chip soft">✎</div><div class="text-col"><span class="label">编辑</span></div></div>
+                <div class="row"><div class="icon-chip soft">⧉</div><div class="text-col"><span class="label">复制</span></div></div>
+                <div class="row danger-row"><div class="icon-chip">🗑️</div><div class="text-col"><span class="label" style="color: var(--danger)">删除</span></div></div>
+            </div>
+        </div>
+        <div class="note" id="note-4"></div>
+    </div>
+</section>
+
+<!-- ============ 5. 表单型配置（服务商详情） ============ -->
+<section class="stage">
+    <h2>⑤ 表单型配置（服务商详情）</h2>
+    <div class="phone">
+        <div class="statusbar"><span>6:26</span><span class="icons">5G <i class="bar"></i></span></div>
+        <div class="appbar"><span class="back">‹</span><div class="title">智普</div><span></span></div>
+        <div class="content">
+            <div class="group">
+                <div class="group-title">基本信息</div>
+                <div class="card">
+                    <div class="field"><span class="label">名称</span><span class="input-wrap"><input class="input" value="智普"></span></div>
+                    <div class="field"><span class="label">接口协议</span><span class="input-wrap"><span class="value" style="font-weight: 600; color: var(--text);">OpenAI 兼容</span><span class="chevron">›</span></span></div>
+                    <div class="field"><span class="label">Base URL</span><span class="input-wrap"><input class="input" value="https://open.bigmodel.cn"></span></div>
+                    <div class="field"><span class="label">API Key</span><span class="input-wrap"><input class="input" type="password" value="••••••••••••"></span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">模型 · 3</div>
+                <div class="card">
+                    <div class="row"><div class="text-col"><span class="label">glm-5.3</span><span class="sublabel">上下文 128K · 输出 16K</span></div><span class="chevron">›</span></div>
+                    <div class="row"><div class="text-col"><span class="label">glm-5.3-flash</span><span class="sublabel">上下文 128K · 输出 16K</span></div><span class="chevron">›</span></div>
+                    <div class="row"><div class="text-col"><span class="label">glm-4.7</span><span class="sublabel">上下文 200K · 输出 32K</span></div><span class="chevron">›</span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">采样参数</div>
+                <div class="card">
+                    <div class="field"><span class="label">温度</span><span class="input-wrap"><input class="input" value="0.8" inputmode="decimal"></span></div>
+                    <div class="field"><span class="label">最大输出 token</span><span class="input-wrap"><input class="input" value="16384" inputmode="numeric"></span></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">说明</div>
+                <div class="card" style="padding: 10px 14px;"><textarea class="textarea">国内直连，速度稳定。</textarea></div>
+            </div>
+        </div>
+        <div class="stack-bar" style="height: 84px;">
+            <div style="width: calc(100% - 32px); display: grid; grid-template-columns: 1fr 2fr; gap: 10px;">
+                <button class="input" style="height: 50px; font-weight: 600; cursor: pointer;">删除</button>
+                <button class="input" style="height: 50px; font-weight: 600; cursor: pointer; background: var(--primary); border-color: var(--primary); color: var(--on-primary);">保存</button>
+            </div>
+        </div>
+        <div class="note" id="note-5"></div>
+    </div>
+</section>
+
+<script>
+    // 整页共用一个明暗状态，切任意一处的分段/开关，五台手机一起变。
+    let darkMode = false;
+    let followSystem = false;
+
+    function applyMode() {
+        document.body.classList.toggle('dark', darkMode);
+        document.querySelectorAll('#mode-seg button').forEach(b => b.classList.toggle('on', b.dataset.mode === (darkMode ? 'dark' : 'light')));
+        document.querySelector('#mode-seg').classList.toggle('locked', followSystem);
+        const sw = document.querySelector('#follow-switch');
+        sw.setAttribute('aria-checked', String(followSystem));
+    }
+
+    function flash(phone, text) {
+        const note = phone.querySelector('.note');
+        note.textContent = text;
+        note.classList.add('show');
+        clearTimeout(note._timer);
+        note._timer = setTimeout(() => note.classList.remove('show'), 1500);
+    }
+
+    document.querySelectorAll('.phone').forEach(phone => {
+        phone.addEventListener('click', e => {
+            const back = e.target.closest('.back');
+            if (back) { flash(phone, '返回上一页'); return; }
+
+            const go = e.target.closest('[data-go]');
+            if (go) { flash(phone, `跳到第 ${go.dataset.go} 台手机`); return; }
+
+            const segBtn = e.target.closest('#mode-seg button');
+            if (segBtn) { darkMode = segBtn.dataset.mode === 'dark'; applyMode(); return; }
+
+            const sw = e.target.closest('.switch');
+            if (sw) {
+                if (sw.id === 'follow-switch') { followSystem = !followSystem; applyMode(); return; }
+                const next = sw.getAttribute('aria-checked') !== 'true';
+                sw.setAttribute('aria-checked', String(next));
+                const target = sw.dataset.toggleFields;
+                if (target) { document.getElementById(target).style.opacity = next ? '1' : '0.45'; }
+                return;
+            }
+
+            if (e.target.closest('[data-open-sheet]')) { phone.querySelector('.sheet-backdrop').classList.add('open'); return; }
+            if (e.target.closest('.sheet-backdrop')) { phone.querySelector('.sheet-backdrop').classList.remove('open'); return; }
+
+            const row = e.target.closest('.row');
+            if (row && !row.classList.contains('static')) { flash(phone, `打开「${row.querySelector('.label').textContent}」`); }
+            const fab = e.target.closest('.fab');
+            if (fab) { flash(phone, '新建'); }
+        });
+    });
+</script>
+</body>
+</html>
