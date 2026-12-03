@@ -12,7 +12,6 @@ import {Result, type AppError} from '@novel-master/core/errors';
 import type {ProviderModelService, ProviderService} from '@novel-master/core/provider';
 import type {SessionService} from '@novel-master/core/chat';
 import {AgentEditorState, AllocateAgentDisplayName, type AgentMode} from '@/config-forms/agent';
-import {coreT} from '@/i18n/core';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 
 export interface AgentsServiceDeps {
@@ -34,8 +33,6 @@ type AgentPickerRows = {
     rows: AgentPickerRow[];
     currentId: string | undefined;
 };
-
-export const AGENT_PICKER_EMPTY_MESSAGE = coreT({key: "ui.session.agent_picker_empty"});
 
 // nm-style: keep-public — spec：service 是页面的唯一出口（接口+工厂形态）；ServiceFactory 是唯一调用方，内联会把域装配搬进工厂
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)

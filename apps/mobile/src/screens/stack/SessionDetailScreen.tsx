@@ -31,7 +31,7 @@ import {useTheme} from '../../theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
-import {agentActivity} from '../../runtime/agent-activity';
+import {agentActivity} from '../../lib/manager/agent-activity';
 import {ProjectComposerStatusService} from '../../services/project-composer-status.service';
 import type {RootStackParamList} from '../../navigation/types';
 

@@ -10,7 +10,7 @@ import {useNovelMaster} from '../runtime/novel-master-context';
 import {coreT} from '../i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {Services} from '@/lib/service/services';
-import type {UpdateCheckResultKind, UpdateCheckSideEffects} from '@/lib/service/updates/updates.service';
+import type {UpdateCheckResultKind, UpdateCheckSideEffects} from '@/lib/service/service-set.port';
 
 const AUTO_CHECK_DELAY_MS = 2000;
 

@@ -4,6 +4,7 @@
  */
 import React, {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
 import {useColorScheme} from 'react-native';
+import {Result} from '@novel-master/core/errors';
 import {useNovelMaster} from '@/runtime/novel-master-context';
 import {Services} from '@/lib/service/services';
 import {Scheme} from '@/ui/theme/scheme';
@@ -39,6 +40,15 @@ export function ThemeProvider({children}: {children: ReactNode}) {
         };
     }, [status]);
 
+    // 服务注册表随 runtime 装配（setStatus('ready') 前 provide）；加载 / 失败屏阶段
+    // 回调静默返回 ok、不写盘，界面状态照常乐观更新（迁移前 appUi 为 null 的语义）。
+    const persistWhenReady = useCallback(async (write: () => Promise<PersistResult>): Promise<PersistResult> => {
+        if (status !== 'ready') {
+            return Result.ok(undefined);
+        }
+        return write();
+    }, [status]);
+
     const previewSeedColor = useCallback((seedColor: string) => {
         const next = Scheme.normalizeSeedColor(seedColor);
         if (next !== undefined) {
@@ -52,19 +62,19 @@ export function ThemeProvider({children}: {children: ReactNode}) {
             setSavedSeed(next);
             setPreviewSeed(undefined);
         }
-        return Services.get().appearance.persistSeedColor(seedColor);
-    }, []);
+        return persistWhenReady(() => Services.get().appearance.persistSeedColor(seedColor));
+    }, [persistWhenReady]);
 
     const clearSeedColor = useCallback(async (): Promise<PersistResult> => {
         setSavedSeed(undefined);
         setPreviewSeed(undefined);
-        return Services.get().appearance.clearSeedColor();
-    }, []);
+        return persistWhenReady(() => Services.get().appearance.clearSeedColor());
+    }, [persistWhenReady]);
 
     const setFollowSystem = useCallback(async (next: boolean): Promise<PersistResult> => {
         setFollowSystemState(next);
-        return Services.get().appearance.setFollowSystem(next);
-    }, []);
+        return persistWhenReady(() => Services.get().appearance.setFollowSystem(next));
+    }, [persistWhenReady]);
 
     // 明暗仲裁不依赖服务注册表：本 provider 在 runtime 装配完成前（加载 / 失败屏）就会渲染。
     const mode: ThemeMode = followSystem && (system === 'dark' || system === 'light') ? system : manualMode;
@@ -74,8 +84,8 @@ export function ThemeProvider({children}: {children: ReactNode}) {
         if (followSystem) {
             setFollowSystemState(false);
         }
-        return Services.get().appearance.setMode(next, followSystem);
-    }, [followSystem]);
+        return persistWhenReady(() => Services.get().appearance.setMode(next, followSystem));
+    }, [followSystem, persistWhenReady]);
 
     const seedColor = previewSeed ?? savedSeed ?? Scheme.DEFAULT_SEED_COLOR;
     const scheme = useMemo(() => Scheme.material(seedColor), [seedColor]);

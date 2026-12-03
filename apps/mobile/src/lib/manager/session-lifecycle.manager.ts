@@ -8,7 +8,7 @@ import {AppError, Result} from '@novel-master/core/errors';
 import {LogFactory} from '@novel-master/core/log';
 import {SessionViewCache} from '@/services/chat-session-view-cache';
 import {ChatComposerDraft} from '@/storage/chat-composer-draft';
-import {AgentFinishedNotification} from '@/services/agent-finished-notification';
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {SessionPort} from '@/lib/repository/port/session.port';
 
 const log = LogFactory.create('sessions.lifecycle');

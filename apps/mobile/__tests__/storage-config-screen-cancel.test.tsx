@@ -28,7 +28,6 @@ const mockRetry = jest.fn();
 const mockExportDatabaseBackup = jest.fn();
 const mockImportDatabaseBackup = jest.fn();
 const mockRunDatabaseMaintenance = jest.fn();
-const mockGetDatabaseMaintenanceStats = jest.fn<() => Promise<unknown>>();
 const mockGetCloudSyncLocalStatus = jest.fn<() => Promise<unknown>>();
 const mockExportMobileLogs = jest.fn();
 
@@ -75,17 +74,20 @@ jest.mock('@/shell/providers/ToastHost', () => ({
 }));
 
 jest.mock('@/lib/service/storage/db-backup.service', () => ({
-    DbBackupService: {exportViaPicker: () => mockExportDatabaseBackup(), importViaPicker: () => mockImportDatabaseBackup()},
+    createDbBackupService: () => ({exportViaPicker: () => mockExportDatabaseBackup(), importViaPicker: () => mockImportDatabaseBackup()}),
 }));
 
-jest.mock('@/lib/service/storage/db-maintenance.service', () => ({
-    DbMaintenanceService: {getStats: () => mockGetDatabaseMaintenanceStats(), run: () => mockRunDatabaseMaintenance()},
+// 维护成员的实现就在存储服务里：桩打在它的下游（core 维护链、库文件体积采样、仓储）上。
+jest.mock('@novel-master/core', () => ({
+    DbMaintenance: {create: () => ({getStorageStats: async () => ({reclaimableBytes: 1024}), runDatabaseMaintenance: (...args: unknown[]) => mockRunDatabaseMaintenance(...args)})},
 }));
+jest.mock('@/db/db-file-path', () => ({MobileDatabaseFilePath: {resolve: async () => '/db/novel_master'}}));
+jest.mock('@/lib/repository/repositories', () => ({Repositories: {get: () => ({fileIo: {blobFs: () => ({stat: async () => ({size: '2048'})})}})}}));
 
 jest.mock('@/lib/service/storage/log-export', () => ({LogExport: {export: () => mockExportMobileLogs()}}));
 
 jest.mock('@/lib/service/cloud-sync/cloud-sync-config.store', () => ({
-    CloudSyncConfigStore: {getLocalStatus: () => mockGetCloudSyncLocalStatus()},
+    createCloudSyncConfigStore: () => ({getLocalStatus: () => mockGetCloudSyncLocalStatus()}),
 }));
 
 jest.mock('@/runtime/novel-master-context', () => ({
@@ -97,7 +99,7 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({navigate: mockNavigate}),
 }));
 
-jest.mock('@/runtime/agent-activity', () => ({
+jest.mock('@/lib/manager/agent-activity', () => ({
     agentActivity: {isActive: () => false, subscribe: () => () => undefined},
 }));
 
@@ -122,11 +124,10 @@ beforeEach(() => {
     jest.clearAllMocks();
     // afterEach 的 restoreAllMocks 会还原 spy，逐用例重新挂。
     spyAbort = jest.spyOn(abortRegistry, 'abort');
-    Services.provide({storage: createStorageService({conn: {}, abortRegistry, kkv: {}, secretStore: {}} as never)} as never);
-    mockGetDatabaseMaintenanceStats.mockResolvedValue({
-        ok: true,
-        value: {fileBytes: 2048, reclaimableBytes: 1024},
-    });
+    Services.provide({
+        storage: createStorageService({conn: {}, abortRegistry, kkv: {}, secretStore: {}} as never),
+        cloudSync: {config: {getLocalStatus: () => mockGetCloudSyncLocalStatus()}},
+    } as never);
     mockGetCloudSyncLocalStatus.mockResolvedValue({
         ok: true,
         value: {configured: false},
@@ -235,6 +236,12 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
 
         const renderer = renderScreen();
         pressMenuItem(renderer, '数据清理');
+        // run 先采样库体积（await stat）再进 core 维护链，要等微任务跑完。
+        await act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
         expect(mockRunDatabaseMaintenance).toHaveBeenCalledTimes(1);
         // backupBusy 为空：清理在途不出现任何取消入口。
         expect(renderer.root.findAllByProps({testID: 'menu-取消'})).toHaveLength(0);

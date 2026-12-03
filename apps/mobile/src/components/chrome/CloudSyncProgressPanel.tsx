@@ -4,7 +4,7 @@
 import React, {useEffect, useRef} from 'react';
 import {ActivityIndicator, Animated, Easing, StyleSheet, Text, View} from 'react-native';
 import type {ThemeTokens} from '@/theme/tokens';
-import type {CloudSyncProgressUiState} from '@/lib/service/cloud-sync/cloud-sync.service';
+import type {CloudSyncProgressUiState} from '@/lib/service/service-set.port';
 import {coreT} from '@/i18n/core';
 
 type Props = {

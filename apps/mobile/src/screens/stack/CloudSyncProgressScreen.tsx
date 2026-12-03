@@ -16,7 +16,7 @@ import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useNovelMaster} from '@/runtime/novel-master-context';
 import {Services} from '@/lib/service/services';
-import {CloudSyncProgressUi, type CloudSyncProgressUiState} from '@/lib/service/cloud-sync/cloud-sync.service';
+import type {CloudSyncProgressUiState} from '@/lib/service/service-set.port';
 import {AppErrorOps} from '@novel-master/core/errors';
 import {useTheme} from '@/theme/ThemeProvider';
 
@@ -35,7 +35,7 @@ export function CloudSyncProgressScreen() {
     const {op, forceOverwriteRemote = false} = route.params;
     const title = op === 'pull' ? coreT({key: "ui.cloud_sync.pull_title"}) : coreT({key: "ui.cloud_sync.push_title"});
 
-    const [progress, setProgress] = useState<CloudSyncProgressUiState>(() => CloudSyncProgressUi.initial(op));
+    const [progress, setProgress] = useState<CloudSyncProgressUiState>(() => Services.get().cloudSync.progressUi.initial(op));
     const [running, setRunning] = useState(true);
     const [cancelling, setCancelling] = useState(false);
     const runningRef = useRef(true);
@@ -103,7 +103,7 @@ export function CloudSyncProgressScreen() {
         runningRef.current = true;
         setRunning(true);
         setCancelling(false);
-        setProgress(CloudSyncProgressUi.initial(op));
+        setProgress(Services.get().cloudSync.progressUi.initial(op));
 
         const run = async (): Promise<void> => {
             // 已知失败沿 Result.err 回来（错误通道迁移四期），与剩余异常共用同一
@@ -119,7 +119,7 @@ export function CloudSyncProgressScreen() {
                     runningRef.current = false;
                     setRunning(false);
                     setCancelling(false);
-                    setProgress(CloudSyncProgressUi.mapEvent(op, `${op}_cancelled`) ?? CloudSyncProgressUi.initial(op));
+                    setProgress(Services.get().cloudSync.progressUi.mapEvent(op, `${op}_cancelled`) ?? Services.get().cloudSync.progressUi.initial(op));
                     return;
                 }
                 if (op === 'push' && AppErrorOps.is(error, 'CLOUD_SYNC_NEED_PULL_FIRST') && !forceOverwriteRemote) {

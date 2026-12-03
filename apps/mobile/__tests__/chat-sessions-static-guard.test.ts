@@ -171,6 +171,9 @@ const GONE_PATHS = [
     'src/storage/update-prefs.ts',
     'src/storage/app-version-guard.ts',
     'src/update-check',
+    // 收尾：agentActivity 与通知单例下沉到 lib/manager，不再住在 runtime/ 与旧 services/。
+    'src/runtime/agent-activity.ts',
+    'src/services/agent-finished-notification.ts',
     // mobile-refactor-settings-service §2：并入 lib/service/<域> 后退役的老位置。
     'src/services/search-config.store.ts',
     'src/services/agent-create.ts',
@@ -470,6 +473,10 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
     // 前面不是点号或标识符字符才算 runtime 对象：core 的 AgentDefinition.runtime 字段（`def.runtime?.x`）不误伤。
     const RUNTIME_TOKEN = /(?<![.\w])runtime\.|\}\s*=\s*runtime\s*[,;)\n]|=\s*runtime\s*;|\buseRuntime\b/;
     const OLD_SOURCE_IMPORT = /from\s+['"](?:@\/|\.\.\/)+(?:hooks\/useRuntime|services\/|storage\/|update-check\/)/;
+    // 注册表之外的类型入口只有 service-set.port：页面 / 组件不直接引单域服务文件（常量走服务成员，类型走 port）。
+    // files / chat / projects 是聊天树的老式服务（依赖当首参、未进注册表），随聊天页重构收口，这里先不拦。
+    const PORT_CONSUMERS = [...REGISTRY_CONSUMERS, 'components/update/UpdateCheckResultModal.tsx'];
+    const DOMAIN_SERVICE_IMPORT = /from\s+['"]@\/lib\/service\/(?!(?:services|service-set\.port|files\/|chat\/|projects\/))/;
 
     it('注册表的消费方全部在守卫清单内', () => {
         const consumers = collectFiles(SRC)
@@ -490,5 +497,9 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
 
     it.each(REGISTRY_CONSUMERS)('%s 不 import useRuntime / 旧服务目录', rel => {
         expect(readFileSync(join(SRC, rel), 'utf8')).not.toMatch(OLD_SOURCE_IMPORT);
+    });
+
+    it.each(PORT_CONSUMERS)('%s 不直接 import 单域服务文件', rel => {
+        expect(readFileSync(join(SRC, rel), 'utf8')).not.toMatch(DOMAIN_SERVICE_IMPORT);
     });
 });

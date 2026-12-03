@@ -8,7 +8,7 @@
  *   报 unsupported）/ 地址 / 超时时间（秒；保存时 ×1000 归一，下限 1000ms）；
  * - 认证：方式 FormSelectField（无 / API Key / OAuth）。bearer 的密钥只经 SKSP
  *   写入（ref `mcp/{id}/bearer`），不回显明文；OAuth 显示授权状态与「重新授权」
- *   （`Services.get().mcp.oauthStart` → 系统浏览器，回调由 deep link service 接住）；
+ *   （`Services.get().mcp.oauth.start` → 系统浏览器，回调由 deep link service 接住）；
  * - 工具：测试连接（显式连接：作废缓存与在途尝试后连接并等结果）+ server 状态行
  *   （不可用时直显 `failure.detail` 原文，可选中复制）+ 每个工具的启停开关（KKV
  *   `nm-mcp/disabledTools`，过滤发生在 connectionManager 缓存出口——开关
@@ -157,7 +157,7 @@ export function McpServerDetailScreen() {
                 return;
             }
             try {
-                const [bearerKey, authorized] = await Promise.all([Services.get().mcp.secretStore.has(McpSecretRefs.bearer(serverId)), Services.get().mcp.oauthAuthorized(serverId)]);
+                const [bearerKey, authorized] = await Promise.all([Services.get().mcp.secretStore.has(McpSecretRefs.bearer(serverId)), Services.get().mcp.oauth.authorized(serverId)]);
                 setHasBearerKey(bearerKey);
                 setOauthAuthorized(authorized);
             } catch {
@@ -427,7 +427,7 @@ export function McpServerDetailScreen() {
                                 if (serverId == null) {
                                     return;
                                 }
-                                const started = await Services.get().mcp.oauthStart(serverId);
+                                const started = await Services.get().mcp.oauth.start(serverId);
                                 if (!started.ok) {
                                     showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.oauth_start_failed.mobile'}), started.error));
                                     return;

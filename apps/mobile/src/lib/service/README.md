@@ -16,17 +16,17 @@ lib/service/
 |---|---|---|
 | `appearance` | 外观 | 闭包成员 |
 | `chatConfig` | 聊天配置 | core 成员直露（`preferences` / `compaction`）+ 绑定键的闭包（`richText` / `notifications`） |
-| `updates` | 更新检查 | 闭包成员 |
-| `storage` | 存储备份 / 清理 / 日志导出 | 闭包成员 |
+| `updates` | 更新检查 | 真实实现方法（snooze / 已忽略版本 / 结果持久化，键名与落盘形状属于本域）+ core 成员直露（`check` / `app`） |
+| `storage` | 存储备份 / 清理 / 日志导出 | 域工厂构造（`backup` / `maintenance`）+ core 成员直露（`logExport`）+ 闭包成员（`cloudSyncLocalStatus` / `cancelBackup`） |
 | `agents` | 智能体 | core 成员直露 + 闭包成员（`createBlank` / `picker` / `exportYaml` / `importYaml`） |
-| `cloudSync` | 云同步 | 闭包成员 |
+| `cloudSync` | 云同步 | 域工厂构造（`config`，换库后重绑记账）+ 成员直露（`progressUi` 与流程四方法 `getStatusView` / `testConnection` / `pull` / `push`）+ 闭包成员（`cancel`） |
 | `usageStats` | 数据统计 | core 成员直露（`service`） |
 | `smartSortRule` | 智能排序规则 | core 成员直露（`rule`）+ `importRules` / `exportRules` |
 | `providers` | 服务商与模型 | core 成员直露 + `modelLabel` |
 | `search` | 搜索引擎 | 成员就是 core 的 `SearchConfigStore`，没有域服务文件 |
-| `mcp` | MCP | 切片与 SKSP 直露 + OAuth 闭包成员 |
+| `mcp` | MCP | 切片与 SKSP 直露 + 域工厂构造（`oauth`）；`McpRuntimeSlice` 类型住在 `mcp/mcp-runtime.port.ts`，runtime 反过来引它 |
 | `skills` | 技能 | core 成员直露 + `exportZip` |
-| `notifications` | 消息通知 | 模块级单例 `AgentFinishedNotification` 原样露出（带不能按 runtime 重建的模块状态，所以不建域服务） |
+| `notifications` | 消息通知 | `lib/manager/agent-finished-notification.manager` 的模块级单例原样露出（带不能按 runtime 重建的模块状态，所以不建域服务） |
 
 三种形态的取舍：没有手机侧逻辑的域不写转发函数，把 core 服务对象作为成员直接露出；有手机侧逻辑（过滤、编排、绑定键 / 默认值）的写成闭包函数；带模块状态的单例直接露出那个 namespace 对象。
 
@@ -38,10 +38,10 @@ lib/service/
 - **没有装配方时 `Services.get()` 直接 `AssertionError`**：每个域服务都依赖 runtime，没有可回退的无状态成员，提前访问就是装配顺序错误。
 - **单测不走注册表**：直接 `createXxxService(mockDeps)`；页面测试 `jest.mock('@/lib/service/services')` 给一个带所需域的对象。`Services.get()` 的桩要返回固定引用（页面的 `useCallback` / `useFetch` 依赖里有服务对象，每次新建会无限重跑）。
 - **工厂的返回类型要能写出名字**：`ServiceSet` 被别的文件引用时，靠 `ReturnType<typeof createXxxService>` 推断的成员类型若指向 core 内部 impl 会报 TS2883，所以域服务声明显式接口、工厂写显式返回类型（`providers.service.ts`）。
-- 类型一律从 `service-set.port.ts` 与各域服务文件取：`ServiceSet`、`AppearanceService`、`ChatConfigService`、`UpdatesService`……
+- 页面与组件的类型只从 `service-set.port.ts` 取：它导出 `ServiceSet` 与页面会用到的成员类型 / 签名类型；域服务文件内部的类型不出域，页面不 import 单域服务文件，常量一律做成服务成员。
 - 服务是「对 core 的出口」，不是杂物袋：页面里不出现 `runtime` 这个变量；仓储经 `Repositories.get()` 取。
 - 域之间可以横向引用（`storage` 用 cloud-sync 的本地状态、`cloudSync` 用 storage 的备份导出），但页面不 import 别的域的服务文件，跨域的数据经各自成员取（如统计页的筛选项经 `providers`）。
 
 ## 守卫
 
-`__tests__/chat-sessions-static-guard.test.ts` 的「设置页不直接碰 runtime / 旧服务目录」读源码断言：清单里的设置页与业务组件不出现 `runtime.` 成员访问（core 字段 `def.runtime?.x` 不算）、不 import `hooks/useRuntime` 与旧 `services/` `storage/` `update-check/`，例外为零。新增设置页要加进清单 `SETTINGS_SOURCES`。
+`__tests__/chat-sessions-static-guard.test.ts` 的「设置页不直接碰 runtime / 旧服务目录」读源码断言：清单里的设置页与业务组件不出现 `runtime.` 成员访问（core 字段 `def.runtime?.x` 不算）、不 import `hooks/useRuntime` 与旧 `services/` `storage/` `update-check/`，也不直接 import 单域服务文件（只放行 `services.ts` 与 `service-set.port.ts`；聊天树的 `files` / `chat` / `projects` 老式服务暂不拦），例外为零。清单本身有反向断言：`lib/service` 与 `runtime/` 之外凡是调用 `Services.get(` 的文件必须登记，新增设置页漏登记会红。

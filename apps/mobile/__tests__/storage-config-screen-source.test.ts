@@ -49,7 +49,7 @@ describe('StorageConfigScreen 分区结构 — T-UIM1', () => {
         expect(source).toMatch(/label=\{coreT\(\{key: "ui\.storage\.cloud_entry"\}\)\}/);
         expect(source).toMatch(/cloudConfigured \? coreT\(\{key: "ui\.cloud_sync\.configured"\}\) : coreT\(\{key: "ui\.cloud_sync\.not_configured"\}\)/);
         // 配置状态经存储服务 cloudSyncLocalStatus 本地读取（kkv），不发 S3 网络请求
-        expect(source).toMatch(/storage\.cloudSyncLocalStatus\(\)/);
+        expect(source).toMatch(/cloudSync\.config\.getLocalStatus\(\)/);
         expect(source).toMatch(/navigation\.navigate\('CloudSyncStorage'\)/);
     });
 
@@ -68,7 +68,7 @@ describe('StorageConfigScreen 只经服务层出去 — T-UIM1', () => {
         expect(source).not.toMatch(/\bruntime\.|const runtime\b|useRuntime/);
         expect(source).not.toMatch(/services\//);
         expect(source).toMatch(/Services\.get\(\)\.storage\.backup\.(exportViaPicker\(\)|importViaPicker\(retry\))/);
-        expect(source).toMatch(/Services\.get\(\)\.storage\.exportLogs\(\)/);
+        expect(source).toMatch(/Services\.get\(\)\.storage\.logExport\.export\(\)/);
         expect(source).toMatch(/Services\.get\(\)\.storage\.cancelBackup\(\)/);
     });
 

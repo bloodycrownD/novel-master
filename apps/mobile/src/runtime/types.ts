@@ -50,7 +50,7 @@ import type {KkvService} from '@novel-master/core/kkv';
 import type {SessionKkvService} from '@novel-master/core/session-kkv';
 import type {SkillService} from '@novel-master/core/skills';
 import type {SearchConfigStore} from '@novel-master/core';
-import type {McpRuntimeSlice} from '@/runtime/mcp-slice';
+import type {McpRuntimeSlice} from '@/lib/service/mcp/mcp-runtime.port';
 import type {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
 
 /** Open connection with domain services (no CLI scope resolver or mock LLM). */

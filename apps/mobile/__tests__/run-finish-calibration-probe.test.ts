@@ -15,7 +15,7 @@ import {RUN_FINISH_CALIBRATION_INTERVAL_MS, RUN_FINISH_CALIBRATION_RECONFIRM_DEL
 import {
     SessionStreamUnitManager,
 } from '@/services/session-stream-unit-manager.service';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 
 function flushTimers(ms: number): Promise<void> {
     return new Promise<void>(resolve => {

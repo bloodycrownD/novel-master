@@ -20,7 +20,7 @@ import {Result, type Interrupt} from '@novel-master/core/errors';
 import {Repositories} from '@/lib/repository/repositories';
 import {MobileDb} from '@/db/connection';
 import {MobileDatabaseFilePath} from '@/db/db-file-path';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {MOBILE_TDBC_URL} from '@/vfs/constants';
 import {maintenanceBusy} from './db-maintenance-busy';
 import type {ExportViaPickerOptions} from '@/lib/repository/port/document-io.port';
@@ -43,25 +43,26 @@ type DbImportOutcome = {
 };
 
 /** 备份链路依赖的 core 服务：只收它真正用到的两个，不持整个 runtime。 */
-export interface DbBackupDeps {
+export interface DbBackupServiceDeps {
     readonly conn: TdbcConnection;
     readonly abortRegistry: AbortRegistry;
 }
 
-export namespace DbBackupService {
+// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
+export function createDbBackupService(deps: DbBackupServiceDeps) {
     function errorDetail(error: unknown): string {
         return error instanceof Error ? error.message : String(error);
     }
 
     /**
-   * 将数据库导出到指定路径（checkpoint → 拷贝 → 清除服务商表），无分享对话框。
-   * 调用方负责 Agent 守卫与目标路径管理；共享链路在 core（{@link DatabaseBackupExport.toPath}），
-   * 本壳只保留 mobile 的 busy 计数与平台注入点（异步路径解析 / blobFs.cp）。
-   *
-   * busy 互斥在此底层置位（计数/令牌配对）：云同步等直调路径不经上层包装
-   * 也能被覆盖，期间归一/压缩后台循环让路。
-   */
-    export async function exportToPath(deps: DbBackupDeps, destPath: string, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
+     * 将数据库导出到指定路径（checkpoint → 拷贝 → 清除服务商表），无分享对话框。
+     * 调用方负责 Agent 守卫与目标路径管理；共享链路在 core（{@link DatabaseBackupExport.toPath}），
+     * 本壳只保留 mobile 的 busy 计数与平台注入点（异步路径解析 / blobFs.cp）。
+     *
+     * busy 互斥在此底层置位（计数/令牌配对）：云同步等直调路径不经上层包装
+     * 也能被覆盖，期间归一/压缩后台循环让路。
+     */
+    async function exportToPath(destPath: string, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
         maintenanceBusy.acquire();
         try {
             // return await（非裸 return）：async try-finally 里裸 return promise 的 finally 先于 settle 执行，release 会提前放行 busy。
@@ -72,27 +73,27 @@ export namespace DbBackupService {
     }
 
     /**
-   * 从本地快照文件导入数据库（dump → close → cp 替换 → restore），无选择器与 rebootstrap。
-   * 调用方须在 `databaseReplaced === true` 时先重建 runtime，再记账、最后放互斥令牌。
-   *
-   * busy 互斥在此底层置位（计数/令牌配对）：「关连接 + 覆盖库文件」的
-   * 最危险窗口与恢复三表全程覆盖，云同步直调路径同样被保护。
-   *
- * 错误处理口径（与 desktop 同款）：
- * - 文件级校验（存在性 / 体积）为已知失败，沿 `Result.err` 上行（错误通道迁移五期）。
- * - 先关连接再拷回退副本（WAL 下关闭才把 -wal 并回主文件）；备份步裸 await，失败即抛
- *   （全新安装 dbPath 不存在时跳过，此时无可回滚），此后下一次取连接会重新打开。
- * - 覆盖后删掉主库旁残留的 `-wal`/`-shm`（旧库的事务日志）。
- * - 回滚只覆盖「覆盖动作本身失败」这一段；覆盖已成功后返回
- *   `DB_BACKUP_REPLACE_INCOMPLETE`，**不回滚**。
- * - 回滚失败**不得静默**：与原错误合并成一条可读信息，并保留 bak 副本
- *   （mobile 从不删 bak，用户还能手工救回）。
- * - **关连接之后的失败一律作废传入的 runtime**（连接已关，mobile 没有 desktop
- *   单例的懒建自愈）：已换代走 `DB_BACKUP_REPLACE_INCOMPLETE`，未换代（已回滚
- *   或回滚失败）走 `DB_BACKUP_IMPORT_FAILED`；调用方经
- *   {@link DbBackupService.importInvalidatedRuntime} 判定后必须重建 runtime。
-   */
-    export async function importFromPath(srcPath: string): Promise<Result<DbImportOutcome, AppError>> {
+     * 从本地快照文件导入数据库（dump → close → cp 替换 → restore），无选择器与 rebootstrap。
+     * 调用方须在 `databaseReplaced === true` 时先重建 runtime，再记账、最后放互斥令牌。
+     *
+     * busy 互斥在此底层置位（计数/令牌配对）：「关连接 + 覆盖库文件」的
+     * 最危险窗口与恢复三表全程覆盖，云同步直调路径同样被保护。
+     *
+     * 错误处理口径（与 desktop 同款）：
+     * - 文件级校验（存在性 / 体积）为已知失败，沿 `Result.err` 上行（错误通道迁移五期）。
+     * - 先关连接再拷回退副本（WAL 下关闭才把 -wal 并回主文件）；备份步裸 await，失败即抛
+     *   （全新安装 dbPath 不存在时跳过，此时无可回滚），此后下一次取连接会重新打开。
+     * - 覆盖后删掉主库旁残留的 `-wal`/`-shm`（旧库的事务日志）。
+     * - 回滚只覆盖「覆盖动作本身失败」这一段；覆盖已成功后返回
+     *   `DB_BACKUP_REPLACE_INCOMPLETE`，**不回滚**。
+     * - 回滚失败**不得静默**：与原错误合并成一条可读信息，并保留 bak 副本
+     *   （mobile 从不删 bak，用户还能手工救回）。
+     * - **关连接之后的失败一律作废传入的 runtime**（连接已关，mobile 没有 desktop
+     *   单例的懒建自愈）：已换代走 `DB_BACKUP_REPLACE_INCOMPLETE`，未换代（已回滚
+     *   或回滚失败）走 `DB_BACKUP_IMPORT_FAILED`；调用方经
+     *   {@link importInvalidatedRuntime} 判定后必须重建 runtime。
+     */
+    async function importFromPath(srcPath: string): Promise<Result<DbImportOutcome, AppError>> {
         maintenanceBusy.acquire();
         try {
             // 仅校验路径存在且体积足够；魔数交给替换后 open（失败则 bak 回滚）。
@@ -176,24 +177,23 @@ export namespace DbBackupService {
     }
 
     /**
-   * 「关连接」危险期开始后的失败是否作废了传入的 runtime：连接在导入中段已被关闭，
-   * 库文件本身保持旧库（已回滚）或已换代（`DB_BACKUP_REPLACE_INCOMPLETE`），
-   * 但传入 runtime 持有的已关闭连接无法自愈（desktop 单例有懒建自愈，mobile 没有），
-   * 调用方判定为 true 时必须重建 runtime 再继续。
-   */
-    export function importInvalidatedRuntime(error: unknown): boolean {
+     * 「关连接」危险期开始后的失败是否作废了传入的 runtime：连接在导入中段已被关闭，
+     * 库文件本身保持旧库（已回滚）或已换代（`DB_BACKUP_REPLACE_INCOMPLETE`），
+     * 但传入 runtime 持有的已关闭连接无法自愈（desktop 单例有懒建自愈，mobile 没有），
+     * 调用方判定为 true 时必须重建 runtime 再继续。
+     */
+    function importInvalidatedRuntime(error: unknown): boolean {
         return error instanceof AppError && (error.key === 'DB_BACKUP_REPLACE_INCOMPLETE' || error.key === 'DB_BACKUP_IMPORT_FAILED');
     }
 
     /**
-   * 从内存中的备份字节导入：先分块落盘再走路径级 cp（禁止整包 base64 writeFile）。
-   * 调用方须在 `databaseReplaced === true` 时先重建 runtime，再记账、最后放互斥令牌。
-   *
-   * busy 互斥由内部 `importFromPath` 的底层 acquire/release
-   * 覆盖（含落盘窗口），本函数无需再叠加。
-   */
-    // nm-style: keep-public — db-backup.service.test.ts / cloud-sync.service.test.ts 直接 import 断言（pull 链路集成），测试锁名
-    export async function importFromBytes(bytes: Uint8Array): Promise<Result<DbImportOutcome, AppError>> {
+     * 从内存中的备份字节导入：先分块落盘再走路径级 cp（禁止整包 base64 writeFile）。
+     * 调用方须在 `databaseReplaced === true` 时先重建 runtime，再记账、最后放互斥令牌。
+     *
+     * busy 互斥由内部 `importFromPath` 的底层 acquire/release
+     * 覆盖（含落盘窗口），本函数无需再叠加。
+     */
+    async function importFromBytes(bytes: Uint8Array): Promise<Result<DbImportOutcome, AppError>> {
         // 内存态校验（魔数 + 体积，与 desktop 同源）：失败沿 Result.err（与 FromPath 同口径）。
         const checked = SqliteBackupHeader.assert(bytes);
         if (!checked.ok) return Result.err(checked.error);
@@ -221,11 +221,10 @@ export namespace DbBackupService {
     }
 
     /**
-   * 导出全量应用数据库为可分享的 `.nmbackup` 文件（副本不含服务商表）。
-   * @returns `'saved'` 用户完成分享；`'cancelled'` 用户取消选择器。
-   */
-    // nm-style: keep-public — db-backup.service.test.ts 直接 import 断言；storage-config-cancel 测试经它驱动
-    export async function exportViaPicker(deps: DbBackupDeps): Promise<Result<'saved' | 'cancelled', AppError>> {
+     * 导出全量应用数据库为可分享的 `.nmbackup` 文件（副本不含服务商表）。
+     * @returns `'saved'` 用户完成分享；`'cancelled'` 用户取消选择器。
+     */
+    async function exportViaPicker(): Promise<Result<'saved' | 'cancelled', AppError>> {
         if (agentActivity.isActive()) {
             return Result.err(new AppError('AGENT_BUSY', {detail: 'Agent 运行中，请稍后再导出数据库'}));
         }
@@ -247,7 +246,7 @@ export namespace DbBackupService {
                     fileName: 'nmbackup.db',
                     mimeType: 'application/octet-stream',
                     copy: Platform.OS === 'ios',
-                    write: destPath => exportToPath(deps, destPath, () => abortScope.checkpoint()).then(outcome => {
+                    write: destPath => exportToPath(destPath, () => abortScope.checkpoint()).then(outcome => {
                         if (outcome.kind === 'failed') throw outcome.error; // nm-throw: keep — 平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）
                         if (outcome.kind !== 'completed') throw AbortError.create(); // nm-throw: keep — 平台强制——DocumentIo.write 契约无控制流通道，调用方 catch isAbortLikeError 收编
                     }),
@@ -264,11 +263,11 @@ export namespace DbBackupService {
     }
 
     /**
-   * 用所选备份文件替换应用数据库；本机服务商三表在替换后写回。
-   * 大文件仅 keepLocalCopy + 路径级 cp，不读入 JS 堆。
-   * 调用方须在成功后执行 `onRebootstrap`（例如 NovelMasterProvider.retry）。
-   */
-    export async function importViaPicker(deps: DbBackupDeps, onRebootstrap: () => void): Promise<Result<'reloaded' | 'cancelled', AppError>> {
+     * 用所选备份文件替换应用数据库；本机服务商三表在替换后写回。
+     * 大文件仅 keepLocalCopy + 路径级 cp，不读入 JS 堆。
+     * 调用方须在成功后执行 `onRebootstrap`（例如 NovelMasterProvider.retry）。
+     */
+    async function importViaPicker(onRebootstrap: () => void): Promise<Result<'reloaded' | 'cancelled', AppError>> {
         if (agentActivity.isActive()) {
             return Result.err(new AppError('AGENT_BUSY', {detail: 'Agent 运行中，请稍后再导入数据库'}));
         }
@@ -312,4 +311,6 @@ export namespace DbBackupService {
             abortScope.dispose();
         }
     }
+
+    return {exportToPath, importFromPath, importInvalidatedRuntime, importFromBytes, exportViaPicker, importViaPicker};
 }

@@ -124,7 +124,7 @@ jest.mock('@/services/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta, isLocked: legacy.isAgentLocked, isModelLocked: legacy.isModelLocked, isDeleted: legacy.isAgentDeleted}};
 });
 
-jest.mock('@/runtime/agent-activity', () => ({
+jest.mock('@/lib/manager/agent-activity', () => ({
     agentActivity: {isActive: () => false},
 }));
 

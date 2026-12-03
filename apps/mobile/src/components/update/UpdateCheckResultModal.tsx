@@ -9,9 +9,7 @@ import React from 'react';
 import {Modal, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';
-import type {UpdateCheckResultKind} from '@/lib/service/updates/updates.service';
-
-export type {UpdateCheckResultKind};
+import type {UpdateCheckResultKind} from '@/lib/service/service-set.port';
 
 const UPDATE_CHECK_RESULT_TITLE = coreT({key: "ui.update.check_title"});
 const UPDATE_CHECK_UP_TO_DATE_MESSAGE = coreT({key: "ui.update.up_to_date"});

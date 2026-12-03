@@ -1,5 +1,5 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
-import {AGENT_PICKER_EMPTY_MESSAGE, createAgentsService} from '@/lib/service/agents/agents.service'
+import {createAgentsService} from '@/lib/service/agents/agents.service'
 
 const mockSetCurrentAgentId = jest.fn(async () => undefined);
 const mockGetCurrentAgentId = jest.fn(
@@ -30,10 +30,6 @@ describe('AgentPickerModal (picker service)', () => {
         jest.clearAllMocks();
         mockGetCurrentAgentId.mockResolvedValue({ok: true as const, value: undefined});
         mockListAgentIds.mockResolvedValue([]);
-    });
-
-    it('T-P2: empty registry shows empty-state copy', () => {
-        expect(AGENT_PICKER_EMPTY_MESSAGE).toContain('智能体配置');
     });
 
     it('T-P2: loadAgentPickerRows returns no rows when registry empty', async () => {

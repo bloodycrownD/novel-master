@@ -56,7 +56,7 @@ import {useRuntime} from '@/hooks/useRuntime';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useNovelMaster} from '@/runtime/novel-master-context';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import type {RootStackParamList} from '@/navigation/types';
 import {ChatTranscriptEngine} from '@/storage/chat-transcript-engine';
 import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/lib/repository/app-ui-keys';

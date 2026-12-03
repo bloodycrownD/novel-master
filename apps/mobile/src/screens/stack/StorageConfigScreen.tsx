@@ -19,7 +19,7 @@ import {coreT} from '../../i18n/core';
 import {settingsTranslator} from '../../i18n/settings';
 import {useNovelMaster} from '../../runtime/novel-master-context';
 import {Services} from '@/lib/service/services';
-import {agentActivity} from '../../runtime/agent-activity';
+import {agentActivity} from '../../lib/manager/agent-activity';
 import type {RootStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
 
@@ -50,7 +50,7 @@ export function StorageConfigScreen() {
         // 仅取本地 configured 布尔值，走 kkv 本地读取，不触发 S3 网络往返；
         // 远端同步状态（rev/建议拉取等）由 CloudSyncStorageScreen 负责。
         // 读失败（错误通道迁移四期：Result）与旧 catch 同款按未配置呈现。
-        const status = await Services.get().storage.cloudSyncLocalStatus();
+        const status = await Services.get().cloudSync.config.getLocalStatus();
         setCloudConfigured(status.ok && status.value.configured);
     }, []);
 
@@ -185,7 +185,7 @@ export function StorageConfigScreen() {
                         return;
                     }
                     setDbBusy(true);
-                    Services.get().storage.exportLogs()
+                    Services.get().storage.logExport.export()
                         .then(result => {
                             if (result === 'saved') {
                                 showToast(coreT({key: "ui.storage.logs_exported"}));

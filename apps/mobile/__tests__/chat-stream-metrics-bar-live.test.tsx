@@ -19,7 +19,7 @@ import {
     EVENT_AGENT_STREAM_TEXT_DELTA,
     EVENT_AGENT_STREAM_USAGE,
 } from '@novel-master/core/events';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
 
 const mockRunAgentTurn = jest.fn(

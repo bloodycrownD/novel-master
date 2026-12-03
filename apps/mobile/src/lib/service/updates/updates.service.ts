@@ -1,14 +1,19 @@
 /**
  * 更新检查编排：偏好读取、snooze / 已忽略版本决策、结果持久化，外加「关于」页的
- * 更新偏好读写。纯逻辑零 React / 组件依赖，弹 toast、开详情 Alert 等表现由调用方注入。
+ * 更新偏好读写。更新偏好的键名与落盘形状是更新域业务，落在本服务（仓储只留通用
+ * 键值原语）；弹 toast、开详情 Alert 等表现由调用方注入。
  */
 import type {UpdateCheckData} from '@novel-master/core/common';
-import {Result} from '@novel-master/core/errors';
+import {type AppError, Result} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
-import {APP_UI_KEY_UPDATES_AUTO_CHECK} from '@/lib/repository/app-ui-keys';
+import {APP_UI_KEY_UPDATES_AUTO_CHECK, APP_UI_KEY_UPDATES_DISMISSED_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_AT, APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
 import {Repositories} from '@/lib/repository/repositories';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import {AppMeta} from './app-meta';
 import {CheckForUpdates} from './check-for-updates';
+
+/** 24h snooze window after user taps「今日不再提醒」. */
+const UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000;
 
 export type UpdateCheckResultKind = 'up-to-date' | 'error';
 
@@ -39,8 +44,21 @@ export function createUpdatesService(deps: UpdatesServiceDeps) {
     const {store} = deps;
     const uiPref = Repositories.get().uiPref;
 
-    /** 「今日不再提醒」：写入今日静音截止，弹窗关闭交给调用方。 */
-    const snoozeToday = (): Promise<void> => uiPref.writeSnoozeUntil(store);
+    /** 「今日不再提醒」：写入 24h 静音截止（ISO-8601），弹窗关闭交给调用方。 */
+    const snoozeToday = (): Promise<void> => store.set(APP_UI_KEY_UPDATES_SNOOZE_UNTIL, new Date(Date.now() + UPDATE_SNOOZE_MS).toISOString());
+
+    /** 已忽略版本写盘：用户点「稍后」后不再自动提醒该版本。 */
+    const dismiss = (version: string): Promise<void> => store.set(APP_UI_KEY_UPDATES_DISMISSED_VERSION, version);
+
+    /** 失败收口落盘（lastCheckAt 不动，「关于」页按 error 呈现）。 */
+    const persistFailed = (): Promise<void> => store.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'error');
+
+    /** 成功检查的元数据落盘（lastCheckAt 供「关于」页展示）。 */
+    const persistResult = async (data: UpdateCheckData): Promise<void> => {
+        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_AT, new Date().toISOString());
+        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, data.remoteVersion);
+        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, data.status === 'update-available' ? 'available' : 'up-to-date');
+    };
 
     /**
      * 失败收口（错误通道迁移四期）：读偏好失败（Result.err）与写持久化异常
@@ -49,7 +67,7 @@ export function createUpdatesService(deps: UpdatesServiceDeps) {
      */
     async function failUpdateCheck(fx: UpdateCheckSideEffects, snoozed: boolean): Promise<void> {
         // 持久化失败标记自身可能因同一存储故障 reject，显式吃掉，不再冒泡。
-        await uiPref.persistFailedUpdateCheck(store).catch(() => undefined);
+        await persistFailed().catch(() => undefined);
         if (!snoozed) {
             fx.showResultModal('error');
         }
@@ -70,9 +88,9 @@ export function createUpdatesService(deps: UpdatesServiceDeps) {
         }
         if (!autoCheck) return;
 
-        let snoozeResult: Awaited<ReturnType<typeof uiPref.readSnoozeUntil>>;
+        let snoozeResult: Result<string | undefined, AppError>;
         try {
-            snoozeResult = await uiPref.readSnoozeUntil(store);
+            snoozeResult = await store.get(APP_UI_KEY_UPDATES_SNOOZE_UNTIL);
         } catch {
             await failUpdateCheck(fx, snoozed);
             return;
@@ -94,7 +112,7 @@ export function createUpdatesService(deps: UpdatesServiceDeps) {
                 return;
             }
             const data = checked.value;
-            await uiPref.persistUpdateCheckResult(store, data);
+            await persistResult(data);
 
             if (data.status === 'up-to-date') {
                 if (!snoozed) {
@@ -105,7 +123,7 @@ export function createUpdatesService(deps: UpdatesServiceDeps) {
 
             if (data.status !== 'update-available') return;
 
-            const dismissed = await uiPref.readDismissedVersion(store);
+            const dismissed = await store.get(APP_UI_KEY_UPDATES_DISMISSED_VERSION);
             if (!dismissed.ok) {
                 await failUpdateCheck(fx, snoozed);
                 return;
@@ -116,7 +134,7 @@ export function createUpdatesService(deps: UpdatesServiceDeps) {
                 actionLabel: coreT({key: "ui.common.view"}),
                 onAction: () => {
                     fx.showUpdateDetail(data, () => {
-                        void uiPref.writeDismissedVersion(store, data.remoteVersion);
+                        void dismiss(data.remoteVersion);
                     });
                 },
             });
@@ -127,20 +145,21 @@ export function createUpdatesService(deps: UpdatesServiceDeps) {
 
     /** 「关于」页的三路并行读；读偏好失败按「无记录」呈现。 */
     async function readAboutState(): Promise<UpdatesAboutState> {
-        const [auto, status, remote] = await Promise.all([uiPref.readBoolPref(store, APP_UI_KEY_UPDATES_AUTO_CHECK, true), uiPref.readLastCheckStatus(store), uiPref.readLastCheckRemoteVersion(store)]);
+        const [auto, status, remote] = await Promise.all([uiPref.readBoolPref(store, APP_UI_KEY_UPDATES_AUTO_CHECK, true), store.get(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS), store.get(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION)]);
         return {autoCheck: auto, lastStatus: status.ok ? status.value : undefined, lastRemote: remote.ok ? remote.value : undefined};
     }
 
     return {
+        /** 本地应用元数据（版本号、GitHub 外链），「关于」页直露取用。 */
+        app: AppMeta,
+        /** 平台壳直露：拉取 / tag 解析 / 版本比较走 core UpdateCheck，本地版本默认取 app.version。 */
+        check: CheckForUpdates,
         run,
         snoozeToday,
         readAboutState,
-// nm-style: keep-public — 服务契约成员：页面经 Services.get().<域> 调用，键名 / 默认值 / 失败形态住在服务里不进页面，内联即破层
         setAutoCheck: (next: boolean): Promise<Result<void, Error>> => uiPref.writeBoolPref(store, APP_UI_KEY_UPDATES_AUTO_CHECK, next),
-        dismiss: (version: string): Promise<void> => uiPref.writeDismissedVersion(store, version),
-        persistFailed: (): Promise<void> => uiPref.persistFailedUpdateCheck(store),
-// nm-style: keep-public — 服务契约成员：页面经 Services.get().<域> 调用，键名 / 默认值 / 失败形态住在服务里不进页面，内联即破层
-        persistResult: (data: UpdateCheckData): Promise<void> => uiPref.persistUpdateCheckResult(store, data),
-        check: CheckForUpdates.check,
+        dismiss,
+        persistFailed,
+        persistResult,
     };
 }

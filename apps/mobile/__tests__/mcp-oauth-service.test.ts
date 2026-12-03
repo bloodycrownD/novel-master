@@ -1,5 +1,5 @@
 /**
- * McpOauthService 单测（spec mcp-support Step 13 / §八，CR-10）：
+ * createMcpOauthService 单测（spec mcp-support Step 13 / §八，CR-10）：
  *
  * - 回调 URL 窄解析：`+` 号按空格还原、百分号解码、编码异常的键值跳过且不炸监听
  * - pending 登记路由：start 登记 → 后发起者覆盖先发起者；无 pending 时回调被拒收
@@ -14,7 +14,7 @@ import {AppError, Result} from '@novel-master/core/errors';
 import {McpSecretRefs} from '@novel-master/core/mcp';
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
-import {MCP_OAUTH_REDIRECT_URL, McpOauthService, type McpOauthServiceDeps} from '@/lib/service/mcp/mcp-oauth.service';
+import {createMcpOauthService, type McpOauthServiceDeps} from '@/lib/service/mcp/mcp-oauth.service';
 import {createMcpService} from '@/lib/service/mcp/mcp.service';
 
 jest.mock('react-native', () => ({
@@ -32,6 +32,9 @@ jest.mock('@/i18n/settings', () => ({
 const openURLMock = Linking.openURL as unknown as jest.Mock;
 const getInitialURLMock = Linking.getInitialURL as unknown as jest.Mock;
 const addEventListenerMock = Linking.addEventListener as unknown as jest.Mock;
+
+/** 回调形态字面量钉住 AndroidManifest intent-filter 与 core DCR 的 redirect_uris 契约（服务内常量变了这里必须红）。 */
+const REDIRECT_URL = 'nm://oauth/callback';
 
 interface OauthHarness {
     deps: McpOauthServiceDeps;
@@ -58,9 +61,14 @@ function makeHarness(): OauthHarness {
     return {deps: {mcp, secretStore}, oauthStart, handleCallback, invalidate, connect, secretGet, toasts};
 }
 
+/** 发起授权（工厂每次构造无状态闭包，pending 登记在模块级共享）。 */
+function start(h: OauthHarness, serverId: string): Promise<Result<void, AppError>> {
+    return createMcpOauthService(h.deps).start(serverId);
+}
+
 /** 挂上 deep link 监听（分发回调用；getInitialURL 由 beforeEach 钉在 null）。 */
 function listen(h: OauthHarness): void {
-    McpOauthService.listen(h.deps);
+    createMcpOauthService(h.deps).listen();
 }
 
 /** 取最近一次注册的 url 监听回调（测试分派 deep link 用）。 */
@@ -100,11 +108,11 @@ describe('mcp-oauth-service（CR-10）', () => {
     it('回调窄解析：+ 号还原空格、百分号解码、编码异常的键值跳过；code / state 原样透传并失效连接缓存', async () => {
         const h = makeHarness();
         listen(h);
-        const started = await McpOauthService.start(h.deps, 'a');
+        const started = await start(h, 'a');
         expect(started.ok).toBe(true);
         expect(openURLMock).toHaveBeenCalledWith('https://auth.example.com/authorize');
 
-        await lastUrlHandler()({url: `${MCP_OAUTH_REDIRECT_URL}?code=abc+def&state=st%2Fate&bad=%zz`});
+        await lastUrlHandler()({url: `${REDIRECT_URL}?code=abc+def&state=st%2Fate&bad=%zz`});
 
         expect(h.handleCallback).toHaveBeenCalledTimes(1);
         expect(h.handleCallback).toHaveBeenCalledWith('a', {code: 'abc def', state: 'st/ate', error: undefined});
@@ -121,9 +129,9 @@ describe('mcp-oauth-service（CR-10）', () => {
                 releaseConnect = resolve;
             });
         });
-        await McpOauthService.start(h.deps, 'a');
+        await start(h, 'a');
 
-        await lastUrlHandler()({url: `${MCP_OAUTH_REDIRECT_URL}?code=ok`});
+        await lastUrlHandler()({url: `${REDIRECT_URL}?code=ok`});
 
         expect(h.invalidate).toHaveBeenCalledWith('a');
         expect(h.connect).toHaveBeenCalledWith('a');
@@ -142,10 +150,10 @@ describe('mcp-oauth-service（CR-10）', () => {
         const h = makeHarness();
         listen(h);
         h.oauthStart.mockImplementation(async (serverId: string) => Result.ok({authorizeUrl: `https://auth.example.com/authorize?client=${serverId}`}));
-        await McpOauthService.start(h.deps, 'a');
-        await McpOauthService.start(h.deps, 'b');
+        await start(h, 'a');
+        await start(h, 'b');
 
-        await lastUrlHandler()({url: `${MCP_OAUTH_REDIRECT_URL}?error=access_denied&state=x`});
+        await lastUrlHandler()({url: `${REDIRECT_URL}?error=access_denied&state=x`});
 
         expect(h.handleCallback).toHaveBeenCalledTimes(1);
         expect(h.handleCallback).toHaveBeenCalledWith('b', {code: undefined, state: 'x', error: 'access_denied'});
@@ -156,7 +164,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         const h = makeHarness();
         listen(h);
 
-        await lastUrlHandler()({url: `${MCP_OAUTH_REDIRECT_URL}?code=orphan`});
+        await lastUrlHandler()({url: `${REDIRECT_URL}?code=orphan`});
 
         expect(h.handleCallback).not.toHaveBeenCalled();
         expect(h.toasts).toContain('settings.mcp.toast.oauth_no_pending.mobile');
@@ -165,22 +173,22 @@ describe('mcp-oauth-service（CR-10）', () => {
     it('非回调 deep link 一律忽略', async () => {
         const h = makeHarness();
         listen(h);
-        await McpOauthService.start(h.deps, 'a');
+        await start(h, 'a');
 
         await lastUrlHandler()({url: 'nm://other/path?code=x'});
 
         expect(h.handleCallback).not.toHaveBeenCalled();
         // pending 保留：真正的回调仍能路由到 a
-        await lastUrlHandler()({url: `${MCP_OAUTH_REDIRECT_URL}?code=late`});
+        await lastUrlHandler()({url: `${REDIRECT_URL}?code=late`});
         expect(h.handleCallback).toHaveBeenCalledWith('a', {code: 'late', state: undefined, error: undefined});
     });
 
     it('冷启动 getInitialURL 分支：进程被回收后凭 pending 路由', async () => {
         const h = makeHarness();
-        await McpOauthService.start(h.deps, 'a');
-        getInitialURLMock.mockResolvedValue(`${MCP_OAUTH_REDIRECT_URL}?code=cold&state=s`);
+        await start(h, 'a');
+        getInitialURLMock.mockResolvedValue(`${REDIRECT_URL}?code=cold&state=s`);
 
-        McpOauthService.listen(h.deps);
+        listen(h);
         await flushInitialUrl();
 
         expect(h.handleCallback).toHaveBeenCalledWith('a', {code: 'cold', state: 's', error: undefined});
@@ -190,14 +198,14 @@ describe('mcp-oauth-service（CR-10）', () => {
     it('冷启动 getInitialURL 为 null 或失败：不透传、监听照常挂上且不冒异常', async () => {
         const h = makeHarness();
         getInitialURLMock.mockResolvedValue(null);
-        const unbind = McpOauthService.listen(h.deps);
+        const unbind = createMcpOauthService(h.deps).listen();
         await flushInitialUrl();
         expect(h.handleCallback).not.toHaveBeenCalled();
         unbind();
 
         const h2 = makeHarness();
         getInitialURLMock.mockRejectedValue(new Error('bridge 不可用'));
-        const unbind2 = McpOauthService.listen(h2.deps);
+        const unbind2 = createMcpOauthService(h2.deps).listen();
         await flushInitialUrl();
         expect(h2.handleCallback).not.toHaveBeenCalled();
         unbind2();
@@ -207,7 +215,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         const remove = jest.fn();
         addEventListenerMock.mockImplementation(() => ({remove}));
 
-        const unbind = McpOauthService.listen(makeHarness().deps);
+        const unbind = createMcpOauthService(makeHarness().deps).listen();
         unbind();
 
         expect(remove).toHaveBeenCalledTimes(1);
@@ -218,13 +226,13 @@ describe('mcp-oauth-service（CR-10）', () => {
         listen(h);
         h.oauthStart.mockResolvedValue(Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: 'DCR 被拒'})));
 
-        const started = await McpOauthService.start(h.deps, 'a');
+        const started = await start(h, 'a');
 
         expect(started.ok).toBe(false);
         if (started.ok) throw new Error('start 应失败');
         expect(started.error.message).toContain('DCR 被拒');
         expect(openURLMock).not.toHaveBeenCalled();
-        await lastUrlHandler()({url: `${MCP_OAUTH_REDIRECT_URL}?code=x`});
+        await lastUrlHandler()({url: `${REDIRECT_URL}?code=x`});
         expect(h.handleCallback).not.toHaveBeenCalled();
     });
 
@@ -233,12 +241,12 @@ describe('mcp-oauth-service（CR-10）', () => {
         listen(h);
         openURLMock.mockRejectedValue(new Error('无浏览器'));
 
-        const started = await McpOauthService.start(h.deps, 'a');
+        const started = await start(h, 'a');
 
         expect(started.ok).toBe(false);
         if (started.ok) throw new Error('start 应失败');
         expect(started.error.message).toContain('无法打开系统浏览器');
-        await lastUrlHandler()({url: `${MCP_OAUTH_REDIRECT_URL}?code=x`});
+        await lastUrlHandler()({url: `${REDIRECT_URL}?code=x`});
         expect(h.handleCallback).not.toHaveBeenCalled();
         expect(h.toasts).toContain('settings.mcp.toast.oauth_no_pending.mobile');
     });
@@ -247,9 +255,9 @@ describe('mcp-oauth-service（CR-10）', () => {
         const h = makeHarness();
         listen(h);
         h.handleCallback.mockResolvedValue(Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: 'state 不匹配'})));
-        await McpOauthService.start(h.deps, 'a');
+        await start(h, 'a');
 
-        await lastUrlHandler()({url: `${MCP_OAUTH_REDIRECT_URL}?code=x&state=bad`});
+        await lastUrlHandler()({url: `${REDIRECT_URL}?code=x&state=bad`});
 
         expect(h.invalidate).not.toHaveBeenCalled();
         const failureToast = h.toasts.find(message => message.includes('settings.mcp.toast.oauth_callback_failed.mobile'));
@@ -262,9 +270,9 @@ describe('mcp-oauth-service（CR-10）', () => {
         const service = createMcpService(h.deps);
         expect(service.mcp).toBe(h.deps.mcp);
         expect(service.secretStore).toBe(h.deps.secretStore);
-        expect(await service.oauthAuthorized('a')).toBe(false);
+        expect(await service.oauth.authorized('a')).toBe(false);
         h.secretGet.mockImplementation(async () => '{"tokens":{"access":"t"}}');
-        expect(await service.oauthAuthorized('a')).toBe(true);
+        expect(await service.oauth.authorized('a')).toBe(true);
         expect(h.secretGet).toHaveBeenCalledTimes(2);
         expect(h.secretGet).toHaveBeenNthCalledWith(1, McpSecretRefs.oauth('a'));
         expect(h.secretGet).toHaveBeenNthCalledWith(2, McpSecretRefs.oauth('a'));

@@ -1,20 +1,18 @@
 import React from 'react';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import {APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
 import {UpdateCheckHost} from '@/components/update/UpdateCheckHost';
 
-/** 未写值的 store：auto-check 回退默认开。 */
-const mockStore: UiPrefStore = {get: jest.fn(async () => ({ok: true, value: undefined})), set: jest.fn(), listKeys: jest.fn(async () => [])};
+/** 未写值的 store：auto-check 回退默认开。更新专用偏好直接落在服务里，mock 打在 store 上。 */
+type MockGetResult = {ok: true; value: string | undefined} | {ok: false; error: Error};
+const mockGet = jest.fn<Promise<MockGetResult>, [string]>(async () => ({ok: true, value: undefined}));
+const mockSet = jest.fn<Promise<void>, []>(async () => undefined);
+const mockStore = {get: mockGet, set: mockSet, listKeys: jest.fn(async () => [])} as unknown as UiPrefStore;
 
 const mockCheckForUpdates = jest.fn();
-const mockReadSnoozeUntil = jest.fn();
-const mockWriteSnoozeUntil = jest.fn();
-const mockPersistUpdateCheckResult = jest.fn();
-const mockPersistFailedUpdateCheck = jest.fn();
-const mockReadDismissedVersion = jest.fn();
-const mockWriteDismissedVersion = jest.fn();
 const mockShowToast = jest.fn();
 
 let modalProps: {
@@ -34,25 +32,7 @@ jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/lib/repository/impl/ui-pref.repository', () => {
-    const legacy = {
-    // auto-check 读未写值时回退默认开，继续往下检查。
-    readBoolPref: async (_store: unknown, _key: string, fallback: boolean) => fallback,
-    readSnoozeUntil: (...args: unknown[]) => mockReadSnoozeUntil(...args),
-    writeSnoozeUntil: (...args: unknown[]) => mockWriteSnoozeUntil(...args),
-    persistUpdateCheckResult: (...args: unknown[]) =>
-        mockPersistUpdateCheckResult(...args),
-    persistFailedUpdateCheck: (...args: unknown[]) =>
-        mockPersistFailedUpdateCheck(...args),
-    readDismissedVersion: (...args: unknown[]) =>
-        mockReadDismissedVersion(...args),
-    writeDismissedVersion: (...args: unknown[]) =>
-        mockWriteDismissedVersion(...args),
-};
-    return {UiPrefRepository: legacy};
-});
-
-// 更新检查经注册表取：服务是真实实现，仓储与网络检查是上面的 mock。
+// 更新检查经注册表取：服务是真实实现，偏好 store 与网络检查是上面的 mock。
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({updates: jest.requireActual('@/lib/service/updates/updates.service').createUpdatesService({store: mockStore})})},
 }));
@@ -93,17 +73,8 @@ describe('useAutoUpdateCheck', () => {
         jest.useFakeTimers();
         modalProps = null;
         mockCheckForUpdates.mockClear();
-        mockReadSnoozeUntil.mockClear();
-        mockWriteSnoozeUntil.mockClear();
-        mockPersistUpdateCheckResult.mockClear();
-        mockPersistFailedUpdateCheck.mockClear();
-        mockReadDismissedVersion.mockClear();
-        mockWriteDismissedVersion.mockClear();
-        mockReadSnoozeUntil.mockResolvedValue({ok: true, value: undefined});
-        mockReadDismissedVersion.mockResolvedValue({ok: true, value: undefined});
-        mockPersistUpdateCheckResult.mockResolvedValue(undefined);
-        mockPersistFailedUpdateCheck.mockResolvedValue(undefined);
-        mockWriteSnoozeUntil.mockResolvedValue(undefined);
+        mockGet.mockClear().mockResolvedValue({ok: true as const, value: undefined});
+        mockSet.mockClear().mockResolvedValue(undefined);
         // checkForUpdates 已知失败走 Result（错误通道迁移六期），mock 同步包一层。
         mockCheckForUpdates.mockResolvedValue(
             Result.ok({
@@ -131,7 +102,7 @@ describe('useAutoUpdateCheck', () => {
 
     it('does not show modal while snooze is active but still checks', async () => {
         const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-        mockReadSnoozeUntil.mockResolvedValue({ok: true, value: future});
+        mockGet.mockImplementation(async (key: string) => (key === APP_UI_KEY_UPDATES_SNOOZE_UNTIL ? {ok: true as const, value: future} : {ok: true as const, value: undefined}));
 
         act(() => {
             TestRenderer.create(<TestHost />);
@@ -139,7 +110,7 @@ describe('useAutoUpdateCheck', () => {
         await flushAutoCheck();
 
         expect(mockCheckForUpdates).toHaveBeenCalled();
-        expect(mockPersistUpdateCheckResult).toHaveBeenCalled();
+        expect(mockSet).toHaveBeenCalledWith(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'up-to-date');
         expect(modalProps?.visible).toBe(false);
     });
 
@@ -176,7 +147,7 @@ describe('useAutoUpdateCheck', () => {
             await modalProps?.onSnoozeToday?.();
         });
 
-        expect(mockWriteSnoozeUntil).toHaveBeenCalledTimes(1);
+        expect(mockSet).toHaveBeenCalledWith(APP_UI_KEY_UPDATES_SNOOZE_UNTIL, expect.any(String));
         expect(modalProps?.visible).toBe(false);
     });
 
@@ -188,7 +159,7 @@ describe('useAutoUpdateCheck', () => {
         });
         await flushAutoCheck();
 
-        expect(mockPersistFailedUpdateCheck).toHaveBeenCalledTimes(1);
+        expect(mockSet).toHaveBeenCalledWith(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'error');
         expect(modalProps?.visible).toBe(true);
         expect(modalProps?.kind).toBe('error');
     });
@@ -217,7 +188,7 @@ describe('useAutoUpdateCheck', () => {
 
     it('update-available still shows toast while snooze is active', async () => {
         const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-        mockReadSnoozeUntil.mockResolvedValue({ok: true, value: future});
+        mockGet.mockImplementation(async (key: string) => (key === APP_UI_KEY_UPDATES_SNOOZE_UNTIL ? {ok: true as const, value: future} : {ok: true as const, value: undefined}));
         mockCheckForUpdates.mockResolvedValue(
             Result.ok({
                 status: 'update-available',
@@ -233,7 +204,7 @@ describe('useAutoUpdateCheck', () => {
         await flushAutoCheck();
 
         expect(mockCheckForUpdates).toHaveBeenCalled();
-        expect(mockPersistUpdateCheckResult).toHaveBeenCalled();
+        expect(mockSet).toHaveBeenCalledWith(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'available');
         expect(modalProps?.visible).toBe(false);
         expect(mockShowToast).toHaveBeenCalledWith(
             '发现新版本 9.9.9',
@@ -244,34 +215,39 @@ describe('useAutoUpdateCheck', () => {
     it('B-5: 偏好读失败（Result.err）被兑住，走失败持久化与错误弹窗', async () => {
         // 错误通道迁移四期：auto-check 未写值回退默认开（readBoolPref，继续检查）；
         // 读 snooze 失败（Result.err）未知静音状态，按「读偏好失败」终端收口（fail 路径）。
-        mockReadSnoozeUntil.mockResolvedValue({ok: false, error: new Error('pref boom')});
+        mockGet.mockImplementation(async (key: string) => (key === APP_UI_KEY_UPDATES_SNOOZE_UNTIL ? {ok: false as const, error: new Error('pref boom')} : {ok: true as const, value: undefined}));
 
         act(() => {
             TestRenderer.create(<TestHost />);
         });
         await flushAutoCheck();
 
-        expect(mockPersistFailedUpdateCheck).toHaveBeenCalledTimes(1);
+        expect(mockSet).toHaveBeenCalledWith(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'error');
         expect(modalProps?.visible).toBe(true);
         expect(modalProps?.kind).toBe('error');
     });
 
     it('B-5: readSnoozeUntil reject 同样被兑住', async () => {
-        mockReadSnoozeUntil.mockRejectedValue(new Error('snooze boom'));
+        mockGet.mockImplementation(async (key: string) => {
+            if (key === APP_UI_KEY_UPDATES_SNOOZE_UNTIL) {
+                throw new Error('snooze boom');
+            }
+            return {ok: true as const, value: undefined};
+        });
 
         act(() => {
             TestRenderer.create(<TestHost />);
         });
         await flushAutoCheck();
 
-        expect(mockPersistFailedUpdateCheck).toHaveBeenCalledTimes(1);
+        expect(mockSet).toHaveBeenCalledWith(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'error');
         expect(modalProps?.visible).toBe(true);
         expect(modalProps?.kind).toBe('error');
     });
 
     it('B-5: persistFailedUpdateCheck 自身 reject 不冒泡（显式 catch）', async () => {
         mockCheckForUpdates.mockRejectedValue(new Error('network'));
-        mockPersistFailedUpdateCheck.mockRejectedValue(new Error('disk'));
+        mockSet.mockRejectedValue(new Error('disk'));
 
         act(() => {
             TestRenderer.create(<TestHost />);
@@ -289,7 +265,7 @@ describe('useAutoUpdateCheck', () => {
         await flushAutoCheck();
         expect(modalProps?.visible).toBe(true);
 
-        mockWriteSnoozeUntil.mockRejectedValueOnce(new Error('write fail'));
+        mockSet.mockRejectedValueOnce(new Error('write fail'));
         await act(async () => {
             await modalProps?.onSnoozeToday?.();
         });

@@ -6,8 +6,8 @@
  * 集成用例见 cloud-sync-config.service.integration.test.ts。
  */
 import {AppError, Result} from '@novel-master/core/errors';
-import type {KkvService} from '@novel-master/core';
-import {CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_SECRET_REF, DEFAULT_CLOUD_SYNC_PATH_PREFIX, type CloudSyncConfigDeps, type CloudSyncConfigInput, CloudSyncConfigStore} from '@/lib/service/cloud-sync/cloud-sync-config.store';
+import type {CloudSyncConfigInput, KkvService} from '@novel-master/core';
+import {CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_SECRET_REF, DEFAULT_CLOUD_SYNC_PATH_PREFIX, createCloudSyncConfigStore, type CloudSyncConfigDeps} from '@/lib/service/cloud-sync/cloud-sync-config.store';
 
 class InMemoryKkv implements KkvService {
     private map = new Map<string, string>();
@@ -101,14 +101,14 @@ function validInput(): CloudSyncConfigInput {
 
 
 /** 错误通道迁移四期：读口已知失败沿 Result 上行；测试只走成功路径——err 直接炸出。 */
-async function getConfigOrThrow(rt: MobileNovelMasterRuntime) {
-    const r = await CloudSyncConfigStore.get(rt);
+async function getConfigOrThrow(rt: CloudSyncConfigDeps) {
+    const r = await createCloudSyncConfigStore(rt).get();
     if (!r.ok) throw r.error;
     return r.value;
 }
 
-async function getLocalStatusOrThrow(rt: MobileNovelMasterRuntime) {
-    const r = await CloudSyncConfigStore.getLocalStatus(rt);
+async function getLocalStatusOrThrow(rt: CloudSyncConfigDeps) {
+    const r = await createCloudSyncConfigStore(rt).getLocalStatus();
     if (!r.ok) throw r.error;
     return r.value;
 }
@@ -144,7 +144,7 @@ describe('cloud-sync-config.store 默认配置装载', () => {
 describe('cloud-sync-config.store KKV 持久化往返', () => {
     it('setCloudSyncConfig 写入后读回：trim、前缀归一化、SK 只进 secretStore', async () => {
         const {runtime, kkv, secretStore} = makeRuntime();
-        const setResult = await CloudSyncConfigStore.set(runtime, validInput());
+        const setResult = await createCloudSyncConfigStore(runtime).set(validInput());
         if (!setResult.ok) throw setResult.error;
         // setConfig 返回通道与 desktop 对齐（void）；写后状态经 getCloudSyncConfig 读回。
         const config = await getConfigOrThrow(runtime);
@@ -179,7 +179,7 @@ describe('cloud-sync-config.store KKV 持久化往返', () => {
         const {runtime, kkv} = makeRuntime();
         kkv.inject(CLOUD_SYNC_KKV_MODULE, 'deviceId', 'dev-fixed');
 
-        const setResult = await CloudSyncConfigStore.set(runtime, {
+        const setResult = await createCloudSyncConfigStore(runtime).set({
             ...validInput(),
             pathPrefix: '   ',
         });
@@ -191,7 +191,7 @@ describe('cloud-sync-config.store KKV 持久化往返', () => {
 
     it('patchCloudSyncLocalStatus 写入后 getCloudSyncLocalStatus 读回', async () => {
         const {runtime} = makeRuntime();
-        await CloudSyncConfigStore.patchLocalStatus(runtime.kkv, {
+        await createCloudSyncConfigStore(runtime).patchLocalStatus({
             lastSyncedRev: 7,
             lastPullAt: '2026-08-30T01:00:00Z',
             lastPullResult: 'success',
@@ -205,7 +205,7 @@ describe('cloud-sync-config.store KKV 持久化往返', () => {
 
     it('配置完整时 configured 为 true', async () => {
         const {runtime} = makeRuntime();
-        await CloudSyncConfigStore.set(runtime, validInput());
+        await createCloudSyncConfigStore(runtime).set(validInput());
         const status = await getLocalStatusOrThrow(runtime);
         expect(status.configured).toBe(true);
         expect(status.deviceId).not.toBe('');
@@ -258,7 +258,7 @@ describe('cloud-sync-config.store 容错', () => {
             kkv: failing,
             secretStore: new InMemorySecretStore(),
         } as unknown as CloudSyncConfigDeps;
-        await expect(CloudSyncConfigStore.get(broken)).rejects.toMatchObject({
+        await expect(createCloudSyncConfigStore(broken).get()).rejects.toMatchObject({
             name: 'Error',
             message: 'disk on fire',
         });
@@ -274,7 +274,7 @@ describe('cloud-sync-config.store 容错', () => {
         ]) {
             // 九期把四处非空校验从 throw new Error 改成 Result.err（INFRA_VALIDATION_FAILED），
             // 断言随之从 rejects.toThrow 改为判 Result.err 的 detail。
-            const r = await CloudSyncConfigStore.set(runtime, {...validInput(), ...patch});
+            const r = await createCloudSyncConfigStore(runtime).set({...validInput(), ...patch});
             expect(r.ok).toBe(false);
             if (!r.ok) expect((r.error.details as {detail?: string}).detail).toMatch(/请填写/);
         }
@@ -284,7 +284,7 @@ describe('cloud-sync-config.store 容错', () => {
 
     it('deviceLabel 空白时不写 label key', async () => {
         const {runtime, kkv} = makeRuntime();
-        await CloudSyncConfigStore.set(runtime, {...validInput(), deviceLabel: '   '});
+        await createCloudSyncConfigStore(runtime).set({...validInput(), deviceLabel: '   '});
         expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceLabel')).toBeUndefined();
     });
 });
@@ -292,7 +292,7 @@ describe('cloud-sync-config.store 容错', () => {
 describe('cloud-sync-config.store buildS3StorageConfig / readCloudSyncSecretKey', () => {
     it('未配置完整时抛错', async () => {
         const {runtime} = makeRuntime();
-        const denied = await CloudSyncConfigStore.buildS3StorageConfig(runtime);
+        const denied = await createCloudSyncConfigStore(runtime).buildS3StorageConfig();
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
             expect(denied.error.message).toBe('请先完成云存储配置');
@@ -301,8 +301,8 @@ describe('cloud-sync-config.store buildS3StorageConfig / readCloudSyncSecretKey'
 
     it('已存配置组装 S3StorageConfig，SK 从 SKSP 读取', async () => {
         const {runtime} = makeRuntime();
-        await CloudSyncConfigStore.set(runtime, validInput());
-        const s3Result = await CloudSyncConfigStore.buildS3StorageConfig(runtime);
+        await createCloudSyncConfigStore(runtime).set(validInput());
+        const s3Result = await createCloudSyncConfigStore(runtime).buildS3StorageConfig();
         if (!s3Result.ok) throw s3Result.error;
         const s3 = s3Result.value;
         expect(s3).toEqual({
@@ -317,8 +317,8 @@ describe('cloud-sync-config.store buildS3StorageConfig / readCloudSyncSecretKey'
 
     it('overrides 优先于已存配置（可临时换 SK 测试连接）', async () => {
         const {runtime} = makeRuntime();
-        await CloudSyncConfigStore.set(runtime, validInput());
-        const s3Result = await CloudSyncConfigStore.buildS3StorageConfig(runtime, {
+        await createCloudSyncConfigStore(runtime).set(validInput());
+        const s3Result = await createCloudSyncConfigStore(runtime).buildS3StorageConfig({
             endpoint: 'https://other.example.com',
             secretAccessKey: 'SK-tmp',
             forcePathStyle: false,
@@ -333,12 +333,12 @@ describe('cloud-sync-config.store buildS3StorageConfig / readCloudSyncSecretKey'
 
     it('readCloudSyncSecretKey 未设置时返回 null', async () => {
         const {runtime} = makeRuntime();
-        expect(await CloudSyncConfigStore.readSecretKey(runtime.secretStore)).toBeNull();
+        expect(await createCloudSyncConfigStore(runtime).readSecretKey()).toBeNull();
     });
 
     it('首次保存配置时生成的 deviceId 是 UUID v4 形状', async () => {
         const {runtime, kkv} = makeRuntime();
-        const saved = await CloudSyncConfigStore.set(runtime, validInput());
+        const saved = await createCloudSyncConfigStore(runtime).set(validInput());
         if (!saved.ok) throw saved.error;
         expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceId')).toMatch(
             /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,

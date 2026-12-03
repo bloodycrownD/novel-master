@@ -29,12 +29,12 @@ import {
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
     SimpleEventBus,
 } from '@novel-master/core/events';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {HeuristicTokenCounter} from '@novel-master/core/tokenizer';
 import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/services/session-stream-unit';
 import {IncrementalTokenCounter} from '@novel-master/core/tokenizer';
-import {AgentFinishedNotification} from '@/services/agent-finished-notification'
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
 /** 与单元实现同值的 ingress 合并窗口（32ms）。 */
 const SESSION_STREAM_INGRESS_COALESCE_MS = 32;

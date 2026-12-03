@@ -16,7 +16,7 @@ import {
     EVENT_AGENT_STREAM_TEXT_DELTA,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
 } from '@novel-master/core/events';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
 import type {SessionStreamWebviewHandle} from '@/services/session-stream-unit';
 

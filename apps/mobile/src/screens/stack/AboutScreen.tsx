@@ -9,7 +9,6 @@ import {ProfileMenuItem} from '@/components/profile/ProfileMenuItem';
 import {ProfileSwitchItem} from '@/components/profile/ProfileSwitchItem';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {APP_LINKS, APP_VERSION} from '@/lib/service/updates/app-meta';
 import {Services} from '@/lib/service/services';
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {useTheme} from '@/theme/ThemeProvider';
@@ -38,6 +37,7 @@ function showUpdateAlert(data: UpdateCheckData, onLater: () => void): void {
 export function AboutScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
+    const app = Services.get().updates.app;
     const [autoCheck, setAutoCheck] = useState(true);
     const [lastStatus, setLastStatus] = useState<string | undefined>();
     const [lastRemote, setLastRemote] = useState<string | undefined>();
@@ -59,7 +59,7 @@ export function AboutScreen() {
     const runManualCheck = useCallback(async () => {
         setChecking(true);
         try {
-            const checked = await Services.get().updates.check();
+            const checked = await Services.get().updates.check.check();
             // 已知失败（版本比较非法）沿 Result.err 收口，口径对齐下方 catch
             // （错误通道迁移六期）；网络等未知异常仍走 reject。
             if (!checked.ok) {
@@ -118,7 +118,7 @@ export function AboutScreen() {
                     </Text>
                 </View>
                 <Text style={[styles.title, {color: tokens.text}]}>Novel Master</Text>
-                <Text style={[styles.version, {color: tokens.textSecondary}]}>{coreT({key: "ui.about.version", params: {version: APP_VERSION}})}</Text>
+                <Text style={[styles.version, {color: tokens.textSecondary}]}>{coreT({key: "ui.about.version", params: {version: app.version}})}</Text>
             </View>
 
             <ListSectionTitle title={coreT({key: "ui.update.section"})} tokens={tokens} />
@@ -145,9 +145,9 @@ export function AboutScreen() {
             />
 
             <ListSectionTitle title={coreT({key: "ui.about.links_section"})} tokens={tokens} />
-            <ProfileMenuItem icon="🔗" label={coreT({key: "ui.about.github_repo"})} tokens={tokens} onPress={() => openLink(APP_LINKS.repo)} />
-            <ProfileMenuItem icon="📦" label={coreT({key: "ui.about.releases"})} tokens={tokens} onPress={() => openLink(APP_LINKS.releases)} />
-            <ProfileMenuItem icon="📄" label={coreT({key: "ui.about.license"})} tokens={tokens} onPress={() => openLink(APP_LINKS.license)} />
+            <ProfileMenuItem icon="🔗" label={coreT({key: "ui.about.github_repo"})} tokens={tokens} onPress={() => openLink(app.links.repo)} />
+            <ProfileMenuItem icon="📦" label={coreT({key: "ui.about.releases"})} tokens={tokens} onPress={() => openLink(app.links.releases)} />
+            <ProfileMenuItem icon="📄" label={coreT({key: "ui.about.license"})} tokens={tokens} onPress={() => openLink(app.links.license)} />
         </ScrollView>
     );
 }

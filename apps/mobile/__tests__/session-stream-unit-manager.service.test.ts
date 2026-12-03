@@ -23,12 +23,12 @@ import {
 } from '@novel-master/core/events';
 import type {MessageAttachment} from '@novel-master/core/chat';
 import {ABORT_KEY} from '@novel-master/core/abort';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnit} from '@/services/session-stream-unit';
 import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
 import {Platform} from 'react-native';
 import notifee, {onForegroundEventUnsubscribe} from '@notifee/react-native';
-import {AgentFinishedNotification} from '@/services/agent-finished-notification'
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
 /** 与实现同值的默认宽限销毁时长（单元模块私有的 30s 默认值）。 */
 const DEFAULT_SETTLED_GRACE_PERIOD_MS = 30_000;

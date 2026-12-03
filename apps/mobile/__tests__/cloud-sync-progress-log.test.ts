@@ -22,17 +22,14 @@ describe('cloud-sync-progress-log', () => {
         );
     });
 
-    it('withCloudSyncStorageProgress 记录 put 字节数', async () => {
+    it('wrapStorage 记录 put 字节数', async () => {
         const progress = CloudSyncProgressLog.create('push');
-        const storage = CloudSyncProgressLog.withStorageProgress(
-            {
-                head: async () => ({exists: false}),
-                get: async () => ({body: new Uint8Array(), etag: 'e'}),
-                // put/putFile/getToPath 已知失败走 Result.err（错误通道迁移六期）。
-                put: async () => Result.ok({etag: '"abc123"'}),
-            },
-            progress,
-        );
+        const storage = progress.wrapStorage({
+            head: async () => ({exists: false}),
+            get: async () => ({body: new Uint8Array(), etag: 'e'}),
+            // put/putFile/getToPath 已知失败走 Result.err（错误通道迁移六期）。
+            put: async () => Result.ok({etag: '"abc123"'}),
+        });
 
         await storage.put('sync/status.json', new Uint8Array([1, 2, 3]));
 

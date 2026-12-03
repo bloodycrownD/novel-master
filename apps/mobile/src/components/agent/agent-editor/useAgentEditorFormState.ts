@@ -17,7 +17,7 @@ import * as storedConfig from '@novel-master/core/stored-config-validity';
 import {SavedModelDisplayName} from '@novel-master/core/provider';
 import {type AppError, Result} from '@novel-master/core/errors';
 
-import type {AgentsService} from '@/lib/service/agents/agents.service';
+import type {AgentsService} from '@/lib/service/service-set.port';
 import {coreT} from '@/i18n/core';
 
 /** savedList Ok 分支返回数组的元素类型（扁平化后「专属模型」下拉的数据源）。 */

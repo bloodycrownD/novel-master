@@ -10,7 +10,7 @@
  * 前台/后台口径：app 在前台（AppState active，任意页面）一律不发完成通知，
  * 前台界面自有完成反馈；仅后台时发。
  *
- * @module services/agent-finished-notification
+ * @module lib/manager/agent-finished-notification.manager
  */
 import notifee, {AndroidImportance, AuthorizationStatus, EventType} from '@notifee/react-native';
 import {AppState, Platform} from 'react-native';

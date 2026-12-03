@@ -5,6 +5,7 @@
  *
  * 照 fetch-models-sheet.test.tsx 的 TestRenderer 直测风格。
  */
+import {coreT} from '@/i18n/core';
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -53,7 +54,8 @@ jest.mock('@/ui/dialog/AppModal', () => {
     };
 });
 
-const EMPTY_MESSAGE = '暂无可用智能体，请先在智能体配置中添加。';
+// 空态文案是组件自己的展示文案（经 coreT 取），与报错态互斥。
+const EMPTY_MESSAGE = coreT({key: "ui.session.agent_picker_empty"});
 
 const mockLoad = jest.fn();
 const mockSelect = jest.fn();
@@ -66,10 +68,6 @@ const mockPicker = {
     selectSession: jest.fn(),
     isRowSelected: (agentId: string, _index: number, currentId: string | undefined) => agentId === currentId,
 };
-
-jest.mock('@/lib/service/agents/agents.service', () => ({
-    AGENT_PICKER_EMPTY_MESSAGE: EMPTY_MESSAGE,
-}));
 
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agents: {picker: mockPicker}})},

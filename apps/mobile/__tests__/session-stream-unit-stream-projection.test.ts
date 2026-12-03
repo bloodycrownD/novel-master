@@ -20,12 +20,12 @@ import {
     EVENT_AGENT_STREAM_TOOL_USE,
     SimpleEventBus,
 } from '@novel-master/core/events';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {LogFactory} from '@novel-master/core/log';
 import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
 import {SessionStreamUnit} from '@/services/session-stream-unit';
 import type {SessionStreamWebviewHandle} from '@/services/session-stream-unit';
-import {AgentFinishedNotification} from '@/services/agent-finished-notification'
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 import type {ChatMessageData} from '@novel-master/core/chat';
 
 const CLOCK_START_MS = 2_000_000;

@@ -22,7 +22,7 @@
  *   scopeBridge（通知点按切会话）；桥未注入期间降级，refcount 与单元维护
  *   不依赖桥，始终生效；
  * - 完成通知（AppState 后台口径、失败 5 分钟合并）与保活前台服务起停：
- *   复用 services/agent-finished-notification 的既有封装，不重写；
+ *   复用 lib/manager/agent-finished-notification.manager 的既有封装，不重写；
  * - dispose 契约：退订事件总线、按「活跃单元」逐个递减模块级 refcount
  *   （settled 单元收尾时已减过，不双减；decrement 对 0 幂等）、停前台服务。
  *
@@ -106,10 +106,10 @@ import {SESSION_KKV_DOMAIN_STREAM_METRICS as METRICS_DOMAIN, STREAM_METRICS_FINA
 import type {SessionKkvService} from '@novel-master/core/session-kkv';
 import type {SessionRunState, SessionRunStateSettleInput, SessionRunStatus} from '@novel-master/core/session-run-state';
 import {ABORT_KEY} from '@novel-master/core/abort';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentRunService} from '@/services/agent-run.service';
 import {bootTimingLog, timingLog} from '@/debug/run-timing';
-import {AgentFinishedNotification} from '@/services/agent-finished-notification';
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from '@/services/session-stream-unit';
 import type {SessionStreamRunSettledStatus, SessionStreamUnitMetrics, SessionStreamUnitView, SessionStreamWebviewHandle} from '@/services/session-stream-unit';

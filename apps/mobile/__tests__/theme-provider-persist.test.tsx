@@ -99,6 +99,29 @@ describe('ThemeProvider 装配前的渲染', () => {
         }
         await act(async () => renderer.unmount());
     });
+
+    it('未 provide 服务时持久化回调静默返回 ok、不写盘（界面状态照常乐观更新）', async () => {
+        Services.provide(null);
+        mockRuntimeStatus = 'loading';
+        let renderer!: TestRenderer.ReactTestRenderer;
+        try {
+            await act(async () => {
+                renderer = TestRenderer.create(<Shell />);
+            });
+            await act(async () => {
+                expect((await ctx!.persistSeedColor('#FF0000')).ok).toBe(true);
+            });
+            expect(ctx!.seedColor).toBe('#FF0000');
+            await act(async () => {
+                expect((await ctx!.clearSeedColor()).ok).toBe(true);
+                expect((await ctx!.setFollowSystem(true)).ok).toBe(true);
+            });
+            expect(mockAppUi.set).not.toHaveBeenCalled();
+        } finally {
+            mockRuntimeStatus = 'ready';
+        }
+        await act(async () => renderer.unmount());
+    });
 });
 
 describe('ThemeProvider 明暗仲裁', () => {

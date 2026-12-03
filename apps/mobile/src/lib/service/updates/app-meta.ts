@@ -9,12 +9,14 @@ const GITHUB_REPO = {
     name: 'novel-master',
 } as const;
 
-export const APP_VERSION = mobilePackage.version;
-
 const repoUrl = `https://github.com/${GITHUB_REPO.owner}/${GITHUB_REPO.name}`;
 
-export const APP_LINKS = {
-    repo: repoUrl,
-    releases: `${repoUrl}/releases`,
-    license: `${repoUrl}/blob/main/LICENSE`,
+/** 本地应用元数据：updates 服务的成员直露，页面经 Services.get().updates.app 取。 */
+export const AppMeta = {
+    version: mobilePackage.version,
+    links: {
+        repo: repoUrl,
+        releases: `${repoUrl}/releases`,
+        license: `${repoUrl}/blob/main/LICENSE`,
+    },
 } as const;

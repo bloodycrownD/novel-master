@@ -21,7 +21,7 @@ import {Services} from '@/lib/service/services';
 import {createSessionRunStateService} from '@novel-master/core/session-run-state';
 import {StreamTokenEstimator} from '@/services/stream-token-estimator';
 import {AppToast} from '@/lib/app-toast';
-import {AgentFinishedNotification} from '@/services/agent-finished-notification';
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 
 type RuntimeStatus = 'loading' | 'ready' | 'error';
 
@@ -326,7 +326,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             return;
         }
         // 注册表在 boot effect 里先于 setStatus('ready') provide，本 effect 随 runtime 就绪的那次提交才跑。
-        return Services.get().mcp.listen();
+        return Services.get().mcp.oauth.listen();
     }, [runtime]);
 
     // 实时 token 估算的编码提示预热（stream-metrics-native ②）：会话切换时

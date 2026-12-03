@@ -19,11 +19,11 @@ import {AppError, Result} from '@novel-master/core/errors';
 import {McpSecretRefs} from '@novel-master/core/mcp';
 import {AppToast} from '@/lib/app-toast';
 import {settingsTranslator} from '@/i18n/settings';
-import type {McpRuntimeSlice} from '@/runtime/mcp-slice';
 import type {SecretStore} from '@novel-master/core/sksp';
+import type {McpRuntimeSlice} from './mcp-runtime.port';
 
 /** 移动端固定 redirectUrl（spec §八；AndroidManifest intent-filter 与 core DCR 的 redirect_uris 同值）。 */
-export const MCP_OAUTH_REDIRECT_URL = 'nm://oauth/callback';
+const MCP_OAUTH_REDIRECT_URL = 'nm://oauth/callback';
 
 /** 待回调的 serverId（进程内单例；undefined = 无进行中的授权）。 */
 const pendingAuthorization = {serverId: undefined as string | undefined};
@@ -33,104 +33,108 @@ export interface McpOauthServiceDeps {
     readonly secretStore: SecretStore;
 }
 
-/** 处理一条回调 URL：解析 → 透传 handleCallback → toast + 失效连接缓存。 */
-const handleCallbackUrl = async (deps: McpOauthServiceDeps, url: string): Promise<void> => {
-    // 精确 scheme + host + path（AndroidManifest 注册面同口径），其它 deep link 一律忽略。
-    if (url !== MCP_OAUTH_REDIRECT_URL && !url.startsWith(`${MCP_OAUTH_REDIRECT_URL}?`)) {
-        return;
-    }
-    const serverId = pendingAuthorization.serverId;
-    pendingAuthorization.serverId = undefined;
-    if (serverId == null) {
-        AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_no_pending.mobile'}));
-        return;
-    }
-    // 回调查询串最窄解析：手写拆键值（+ 号按空格还原），编码异常的键值跳过——解析永不炸监听。
-    const queryStart = url.indexOf('?');
-    const table: Record<string, string> = {};
-    for (const pair of (queryStart < 0 ? '' : url.slice(queryStart + 1)).split('&')) {
-        if (pair === '') {
-            continue;
+// nm-style: keep-public — 域私有 OAuth 编排的唯一出口（域服务构造成员消费，单生产调用点不是内联候选：内联会把整条 deep link 链路并进域装配文件）
+// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
+export function createMcpOauthService(deps: McpOauthServiceDeps) {
+    /** 处理一条回调 URL：解析 → 透传 handleCallback → toast + 失效连接缓存。 */
+    const handleCallbackUrl = async (url: string): Promise<void> => {
+        // 精确 scheme + host + path（AndroidManifest 注册面同口径），其它 deep link 一律忽略。
+        if (url !== MCP_OAUTH_REDIRECT_URL && !url.startsWith(`${MCP_OAUTH_REDIRECT_URL}?`)) {
+            return;
         }
-        const eq = pair.indexOf('=');
-        const key = (eq < 0 ? pair : pair.slice(0, eq)).replace(/\+/g, ' ');
-        const value = (eq < 0 ? '' : pair.slice(eq + 1)).replace(/\+/g, ' ');
-        try {
-            table[decodeURIComponent(key)] = decodeURIComponent(value);
-        } catch {
-            // 编码异常的键值跳过（回调形态不受控）
+        const serverId = pendingAuthorization.serverId;
+        pendingAuthorization.serverId = undefined;
+        if (serverId == null) {
+            AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_no_pending.mobile'}));
+            return;
         }
-    }
-    const result = await deps.mcp.oauth.handleCallback(serverId, {code: table.code, state: table.state, error: table.error});
-    if (!result.ok) {
-        AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_failed.mobile', params: {reason: result.error.message}}));
-        return;
-    }
-    // 授权成功后旧连接可能还挂着过期令牌：显式动作作废缓存并立即重连（不等连接
-    // 结果，连接失败经配置页状态呈现），与桌面端同口径。
-    deps.mcp.connectionManager.invalidate(serverId);
-    void deps.mcp.connectionManager.connect(serverId).catch(() => undefined);
-    AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}));
-};
+        // 回调查询串最窄解析：手写拆键值（+ 号按空格还原），编码异常的键值跳过——解析永不炸监听。
+        const queryStart = url.indexOf('?');
+        const table: Record<string, string> = {};
+        for (const pair of (queryStart < 0 ? '' : url.slice(queryStart + 1)).split('&')) {
+            if (pair === '') {
+                continue;
+            }
+            const eq = pair.indexOf('=');
+            const key = (eq < 0 ? pair : pair.slice(0, eq)).replace(/\+/g, ' ');
+            const value = (eq < 0 ? '' : pair.slice(eq + 1)).replace(/\+/g, ' ');
+            try {
+                table[decodeURIComponent(key)] = decodeURIComponent(value);
+            } catch {
+                // 编码异常的键值跳过（回调形态不受控）
+            }
+        }
+        const result = await deps.mcp.oauth.handleCallback(serverId, {code: table.code, state: table.state, error: table.error});
+        if (!result.ok) {
+            AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_failed.mobile', params: {reason: result.error.message}}));
+            return;
+        }
+        // 授权成功后旧连接可能还挂着过期令牌：显式动作作废缓存并立即重连（不等连接
+        // 结果，连接失败经配置页状态呈现），与桌面端同口径。
+        deps.mcp.connectionManager.invalidate(serverId);
+        void deps.mcp.connectionManager.connect(serverId).catch(() => undefined);
+        AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}));
+    };
 
-export const McpOauthService = {
-    /**
-   * 发起授权：core start → 系统浏览器；openURL 失败（无浏览器 / scheme 被拦）
-   * 回收 pending 登记并以 Result.err 上行，UI 边界收口 toast。
-   */
-    start: async (deps: McpOauthServiceDeps, serverId: string): Promise<Result<void, AppError>> => {
-        const started = await deps.mcp.oauth.start(serverId, MCP_OAUTH_REDIRECT_URL);
-        if (!started.ok) {
-            return Result.err(started.error);
-        }
-        pendingAuthorization.serverId = serverId;
-        try {
-            await Linking.openURL(started.value.authorizeUrl);
-        } catch (cause) {
-            pendingAuthorization.serverId = undefined;
-            return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: `无法打开系统浏览器: ${cause instanceof Error ? cause.message : String(cause)}`}));
-        }
-        return Result.ok(undefined);
-    },
+    return {
+        /**
+     * 发起授权：core start → 系统浏览器；openURL 失败（无浏览器 / scheme 被拦）
+     * 回收 pending 登记并以 Result.err 上行，UI 边界收口 toast。
+     */
+        start: async (serverId: string): Promise<Result<void, AppError>> => {
+            const started = await deps.mcp.oauth.start(serverId, MCP_OAUTH_REDIRECT_URL);
+            if (!started.ok) {
+                return Result.err(started.error);
+            }
+            pendingAuthorization.serverId = serverId;
+            try {
+                await Linking.openURL(started.value.authorizeUrl);
+            } catch (cause) {
+                pendingAuthorization.serverId = undefined;
+                return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: `无法打开系统浏览器: ${cause instanceof Error ? cause.message : String(cause)}`}));
+            }
+            return Result.ok(undefined);
+        },
 
-    /**
-   * 挂全局 deep link 监听（runtime 就绪后调用一次；返回解绑函数）。冷启动
-   * getInitialURL 兜进程被回收后的回跳；运行中回调走 addEventListener。
-   */
-    listen: (deps: McpOauthServiceDeps): (() => void) => {
-        void Linking.getInitialURL()
-            .then(url => {
-                if (url != null) {
-                    return handleCallbackUrl(deps, url);
-                }
-                return undefined;
-            })
-            .catch(() => undefined);
-        const subscription = Linking.addEventListener('url', event => {
-            void handleCallbackUrl(deps, event.url);
-        });
-        return () => subscription.remove();
-    },
+        /**
+     * 挂全局 deep link 监听（runtime 就绪后调用一次；返回解绑函数）。冷启动
+     * getInitialURL 兜进程被回收后的回跳；运行中回调走 addEventListener。
+     */
+        listen: (): (() => void) => {
+            void Linking.getInitialURL()
+                .then(url => {
+                    if (url != null) {
+                        return handleCallbackUrl(url);
+                    }
+                    return undefined;
+                })
+                .catch(() => undefined);
+            const subscription = Linking.addEventListener('url', event => {
+                void handleCallbackUrl(event.url);
+            });
+            return () => subscription.remove();
+        },
 
-    // nm-style: keep-public — 详情页授权状态标签的唯一读数（service 接口方法，单调用点是消费不是内联候选）。
-    /**
-   * OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 里存在 `tokens` 键即视为
-   * 已授权（core McpOAuthProvider 的持久化契约字段，跨实例读回行为 T-M22 锁定）。
-   */
-    authorized: async (deps: McpOauthServiceDeps, serverId: string): Promise<boolean> => {
-        const raw = await deps.secretStore.get(McpSecretRefs.oauth(serverId));
-        if (raw == null) {
-            return false;
-        }
-        try {
-            const parsed: unknown = JSON.parse(raw);
-            if (parsed == null || typeof parsed !== 'object') {
+        /**
+     * OAuth 授权状态：SKSP `mcp/{id}/oauth` 单键 JSON 里存在 `tokens` 键即视为
+     * 已授权（core McpOAuthProvider 的持久化契约字段，跨实例读回行为 T-M22 锁定）。
+     */
+        // nm-style: keep-public — 判定要解 SKSP 单键 JSON 的持久化形状，唯一调用方是详情页；内联等于让页面自己解存储格式
+        authorized: async (serverId: string): Promise<boolean> => {
+            const raw = await deps.secretStore.get(McpSecretRefs.oauth(serverId));
+            if (raw == null) {
                 return false;
             }
-            const record = parsed as Record<string, unknown>;
-            return record.tokens != null;
-        } catch {
-            return false;
-        }
-    },
-};
+            try {
+                const parsed: unknown = JSON.parse(raw);
+                if (parsed == null || typeof parsed !== 'object') {
+                    return false;
+                }
+                const record = parsed as Record<string, unknown>;
+                return record.tokens != null;
+            } catch {
+                return false;
+            }
+        },
+    };
+}

@@ -4,7 +4,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {Services} from '@/lib/service/services';
-import {DEFAULT_CLOUD_SYNC_PATH_PREFIX, type CloudSyncConfigInput} from '@/lib/service/cloud-sync/cloud-sync.service';
+import type {CloudSyncConfigInput} from '@/lib/service/service-set.port';
 import {FormField} from '@/components/form/FormField';
 import {FormSectionCard} from '@/components/form/FormSectionCard';
 import {FormSwitchRow} from '@/components/form/FormSwitchRow';
@@ -28,17 +28,6 @@ type FormState = {
     deviceLabel: string;
 };
 
-const EMPTY_FORM: FormState = {
-    endpoint: '',
-    bucket: '',
-    region: '',
-    pathPrefix: DEFAULT_CLOUD_SYNC_PATH_PREFIX,
-    accessKeyId: '',
-    secretAccessKey: '',
-    forcePathStyle: false,
-    deviceLabel: '',
-};
-
 export function CloudSyncConfigScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
@@ -46,18 +35,29 @@ export function CloudSyncConfigScreen() {
     const [saving, setSaving] = useState(false);
     const [testing, setTesting] = useState(false);
     const [secretKeySet, setSecretKeySet] = useState(false);
-    const [form, setForm] = useState<FormState>(EMPTY_FORM);
+    // 默认路径前缀是云同步域的常量：惰性初始化，组件模块加载时不碰注册表。
+    const [form, setForm] = useState<FormState>(() => ({
+        endpoint: '',
+        bucket: '',
+        region: '',
+        pathPrefix: Services.get().cloudSync.config.defaultPathPrefix,
+        accessKeyId: '',
+        secretAccessKey: '',
+        forcePathStyle: false,
+        deviceLabel: '',
+    }));
 
     const load = useCallback(async () => {
         setLoading(true);
-        const config = await Services.get().cloudSync.getConfig();
+        const config = await Services.get().cloudSync.config.get();
         if (config.ok) {
             setSecretKeySet(config.value.secretKeySet);
             setForm({
                 endpoint: config.value.endpoint,
                 bucket: config.value.bucket,
                 region: config.value.region,
-                pathPrefix: config.value.pathPrefix || DEFAULT_CLOUD_SYNC_PATH_PREFIX,
+                // store 装载时已把缺失前缀归一成默认值（set 写入也保证非空）。
+                pathPrefix: config.value.pathPrefix,
                 accessKeyId: config.value.accessKeyId,
                 secretAccessKey: '',
                 forcePathStyle: config.value.forcePathStyle,
@@ -115,14 +115,14 @@ export function CloudSyncConfigScreen() {
         try {
             const input = toInput();
             if (!input.secretAccessKey?.trim() && secretKeySet) {
-                const existing = await Services.get().cloudSync.readSecretKey();
+                const existing = await Services.get().cloudSync.config.readSecretKey();
                 if (!existing) {
                     showToast(coreT({key: "ui.cloud_sync.secret_required"}));
                     return;
                 }
                 input.secretAccessKey = existing;
             }
-            const saved = await Services.get().cloudSync.setConfig(input);
+            const saved = await Services.get().cloudSync.config.set(input);
             if (!saved.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
                 return;

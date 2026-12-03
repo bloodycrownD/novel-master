@@ -17,7 +17,7 @@ import {
     PickerListModal,
     type PickerListLoadResult,
 } from '../../ui/dialog/PickerListModal';
-import {AGENT_PICKER_EMPTY_MESSAGE, type AgentPickerRow} from '@/lib/service/agents/agents.service';
+import type {AgentPickerRow} from '@/lib/service/service-set.port';
 import {Services} from '@/lib/service/services';
 
 type Props = {
@@ -87,7 +87,8 @@ export function AgentPickerModal({
                 </>
             )}
             onPick={item => select(item.agentId)}
-            emptyText={AGENT_PICKER_EMPTY_MESSAGE}
+            // 空态文案是组件自己的展示文案，不随 runtime 变，不经服务成员取（会话树的宿主不保证已装配服务）。
+            emptyText={coreT({key: "ui.session.agent_picker_empty"})}
             onClose={onClose}
         />
     );

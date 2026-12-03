@@ -3,9 +3,10 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {AboutScreen} from '@/screens/stack/AboutScreen';
 
 const mockUpdates = {
+    app: {version: '0.0.0-test', links: {repo: 'https://repo', releases: 'https://releases', license: 'https://license'}},
     readAboutState: jest.fn(async () => ({autoCheck: true, lastStatus: undefined, lastRemote: undefined})),
     setAutoCheck: jest.fn(async () => ({ok: true, value: undefined})),
-    check: jest.fn(),
+    check: {check: jest.fn()},
     persistFailed: jest.fn(async () => undefined),
     persistResult: jest.fn(async () => undefined),
     dismiss: jest.fn(async () => undefined),

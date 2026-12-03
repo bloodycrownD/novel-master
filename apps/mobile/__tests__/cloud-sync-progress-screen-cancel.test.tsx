@@ -16,6 +16,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AbortError} from '@novel-master/core/abort';
 import {SecondaryButton} from '@/components/ui/Buttons';
+import {CloudSyncProgressUi} from '@/lib/service/cloud-sync/cloud-sync-progress-ui';
 import {CloudSyncProgressScreen} from '@/screens/stack/CloudSyncProgressScreen';
 
 const mockShowToast = jest.fn();
@@ -103,6 +104,7 @@ jest.mock('@/components/chrome/CloudSyncProgressPanel', () => {
 // 与真实注册表同款：域服务对象必须是稳定引用，否则 effect 依赖每次渲染都变，
 // setState 会把渲染打循环。
 const mockCloudSync = {
+    progressUi: CloudSyncProgressUi,
     cancel: (..._args: unknown[]) => mockAbort(..._args),
     pull: (..._args: unknown[]) =>
         new Promise<never>((_resolve, reject) => {

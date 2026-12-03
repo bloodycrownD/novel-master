@@ -31,7 +31,7 @@ import type {
     SessionRunStateSettleInput,
     SessionRunStatus,
 } from '@novel-master/core/session-run-state';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentStreamMetrics} from '@/hooks/useAgentStreamMetrics'
 import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
 

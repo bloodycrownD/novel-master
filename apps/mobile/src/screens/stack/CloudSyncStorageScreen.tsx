@@ -10,7 +10,7 @@ import {ProfileMenuItem} from '../../components/profile/ProfileMenuItem';
 import {ProfileStatusCard} from '../../components/profile/ProfileStatusCard';
 import {coreT} from '../../i18n/core';
 import {Services} from '@/lib/service/services';
-import {agentActivity} from '../../runtime/agent-activity';
+import {agentActivity} from '../../lib/manager/agent-activity';
 import type {RootStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
 

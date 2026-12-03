@@ -26,7 +26,7 @@ import {
     EVENT_AGENT_STREAM_TEXT_DELTA,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
 } from '@novel-master/core/events';
-import {agentActivity} from '@/runtime/agent-activity';
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
 import type {ChatMessageData} from '@novel-master/core/chat';
 import type {SessionStreamUnitView} from '../src/services/session-stream-unit';

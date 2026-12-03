@@ -32,7 +32,7 @@ export function createAppearanceService(deps: AppearanceServiceDeps) {
         /** 读失败或非法值一律回退默认（浅色、不跟随、默认种子色），不 reject。 */
         read: (): Promise<AppearancePref> => Repositories.get().appearancePref.read(store),
 
-// nm-style: keep-public — 服务契约成员：页面经 Services.get().<域> 调用，键名 / 默认值 / 失败形态住在服务里不进页面，内联即破层
+        /** 非法种子色回 ok 不写盘；归一化与失败 warn 策略在这里，页面拿干净 Result。 */
         persistSeedColor: async (seedColor: string): Promise<Result<void, Error>> => {
             const next = Scheme.normalizeSeedColor(seedColor);
             if (next === undefined) {
@@ -43,11 +43,9 @@ export function createAppearanceService(deps: AppearanceServiceDeps) {
 
         clearSeedColor: (): Promise<Result<void, Error>> => persist(pref => pref.clearSeedColor(store)),
 
-// nm-style: keep-public — 服务契约成员：页面经 Services.get().<域> 调用，键名 / 默认值 / 失败形态住在服务里不进页面，内联即破层
         setFollowSystem: (next: boolean): Promise<Result<void, Error>> => persist(pref => pref.writeFollowSystem(store, next)),
 
         /** 手选明暗落盘；调用方仍处于「跟随系统」时顺带把跟随关掉（先写 mode 再写 followSystem）。 */
-// nm-style: keep-public — 服务契约成员：页面经 Services.get().<域> 调用，键名 / 默认值 / 失败形态住在服务里不进页面，内联即破层
         setMode: async (next: ThemeMode, followSystem: boolean): Promise<Result<void, Error>> => {
             const saved = await persist(pref => pref.writeMode(store, next));
             if (followSystem) {

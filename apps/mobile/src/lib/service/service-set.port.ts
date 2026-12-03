@@ -3,7 +3,7 @@
  * `Services.get()` 取用，不 import 任何单个域服务。
  */
 import type {SearchConfigStore} from '@novel-master/core';
-import type {AgentFinishedNotification} from '@/services/agent-finished-notification';
+import type {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {AgentsService} from './agents/agents.service';
 import type {AppearanceService} from './appearance/appearance.service';
 import type {ChatConfigService} from './chat-config/chat-config.service';
@@ -13,7 +13,9 @@ import type {ProvidersService} from './providers/providers.service';
 import type {SkillsService} from './skills/skills.service';
 import type {SmartSortRuleDomainService} from './smart-sort-rule/smart-sort-rule.service';
 import type {StorageService} from './storage/storage.service';
-import type {UpdatesService} from './updates/updates.service';
+import type {UpdatesService, UpdateCheckResultKind, UpdateCheckSideEffects} from './updates/updates.service';
+import type {AgentPickerRow} from './agents/agents.service';
+import type {CloudSyncProgressUiState} from './cloud-sync/cloud-sync-progress-ui';
 import type {UsageStatsDomainService} from './usage-stats/usage-stats.service';
 
 export interface ServiceSet {
@@ -33,3 +35,7 @@ export interface ServiceSet {
     /** 模块级单例（带不能按 runtime 重建的模块状态），成员直接是那个 namespace 对象。 */
     readonly notifications: typeof AgentFinishedNotification;
 }
+
+// 页面 / 组件用的类型只从这里取：它们是注册表成员的类型或其成员签名的一部分，不另开域文件入口。
+export type {AgentPickerRow, AgentsService, UpdateCheckResultKind, UpdateCheckSideEffects, CloudSyncProgressUiState};
+export type {CloudSyncConfigInput} from '@novel-master/core';

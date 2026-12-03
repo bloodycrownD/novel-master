@@ -36,9 +36,6 @@ const KEY_LAST_PUSH_AT = 'lastPushAt';
 const KEY_LAST_PULL_RESULT = 'lastPullResult';
 const KEY_LAST_PUSH_RESULT = 'lastPushResult';
 
-/** 保存配置的输入类型统一由 core 提供（与 desktop `CloudSyncConfigInput` 单一类型）；此处转发保留既有 import 面。 */
-export type {CloudSyncConfigInput} from '@novel-master/core';
-
 /** 对外展示的配置（不含 SK 明文） */
 type CloudSyncConfigPublic = {
     endpoint: string;
@@ -77,9 +74,13 @@ type CloudSyncLocalStatusPatch = {
     lastPushResult?: string;
 };
 
-export namespace CloudSyncConfigStore {
+// nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
+export function createCloudSyncConfigStore(deps: CloudSyncConfigDeps) {
+    /** 读取 SK 明文（组装 S3 配置与「保留已存密钥」复用）。 */
+    const readSecretKey = async (): Promise<string | null> => deps.secretStore.get(CLOUD_SYNC_SECRET_REF);
+
     /** 读取对外配置；未配置时 endpoint 等为空串。失败沿 `Result.err` 接力。 */
-    export async function get(deps: CloudSyncConfigDeps): Promise<Result<CloudSyncConfigPublic, AppError>> {
+    const get = async (): Promise<Result<CloudSyncConfigPublic, AppError>> => {
         const {kkv, secretStore} = deps;
         const configKeys = [KEY_ENDPOINT, KEY_BUCKET, KEY_REGION, KEY_PATH_PREFIX, KEY_ACCESS_KEY_ID, KEY_FORCE_PATH_STYLE, KEY_DEVICE_ID, KEY_DEVICE_LABEL];
         const [endpoint, bucket, region, pathPrefix, accessKeyId, forcePathStyle, deviceId, deviceLabel] = await Promise.all(configKeys.map(key => Kkv.getOptional(kkv, CLOUD_SYNC_KKV_MODULE, key)));
@@ -105,11 +106,11 @@ export namespace CloudSyncConfigStore {
             deviceLabel: deviceLabel.value?.trim() || undefined,
             secretKeySet,
         });
-    }
+    };
 
     /** 读取本机同步状态字段。失败沿 `Result.err` 接力。 */
-    export async function getLocalStatus(deps: CloudSyncConfigDeps): Promise<Result<CloudSyncLocalStatus, AppError>> {
-        const config = await get(deps);
+    const getLocalStatus = async (): Promise<Result<CloudSyncLocalStatus, AppError>> => {
+        const config = await get();
         if (!config.ok) return Result.err(config.error);
         const {kkv} = deps;
         const statusKeys = [KEY_LAST_SYNCED_REV, KEY_LAST_PULL_AT, KEY_LAST_PUSH_AT, KEY_LAST_PULL_RESULT, KEY_LAST_PUSH_RESULT];
@@ -134,10 +135,10 @@ export namespace CloudSyncConfigStore {
             lastPullResult: lastPullResult.value ?? undefined,
             lastPushResult: lastPushResult.value ?? undefined,
         });
-    }
+    };
 
     /** 保存配置：校验非空、生成 deviceId（若缺）、SK 写 SKSP。校验失败与已知失败统一沿 `Result.err` 上行；成功返回 void（与 desktop `setConfig` 返回通道一致）。 */
-    export async function set(deps: CloudSyncConfigDeps, input: CloudSyncConfigInput): Promise<Result<void, AppError>> {
+    const set = async (input: CloudSyncConfigInput): Promise<Result<void, AppError>> => {
         if (!input.endpoint.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '请填写 Endpoint'}));
         if (!input.bucket.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '请填写 Bucket'}));
         if (!input.accessKeyId.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '请填写 Access Key'}));
@@ -188,38 +189,34 @@ export namespace CloudSyncConfigStore {
         }
 
         return Result.ok(undefined);
-    }
+    };
 
-    export async function patchLocalStatus(kkv: KkvService, patch: CloudSyncLocalStatusPatch): Promise<void> {
+    /** 更新本机 Pull/Push 结果与时间戳；绑定创建时的 kkv。pull 换代后记账用「新 runtime 的 kkv 重绑出来」的那份（见 createCloudSyncFlow）。 */
+    const patchLocalStatus = async (patch: CloudSyncLocalStatusPatch): Promise<void> => {
         const tasks: Promise<void>[] = [];
         if (patch.lastSyncedRev != null) {
-            tasks.push(kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_SYNCED_REV, String(patch.lastSyncedRev)));
+            tasks.push(deps.kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_SYNCED_REV, String(patch.lastSyncedRev)));
         }
         if (patch.lastPullAt != null) {
-            tasks.push(kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_PULL_AT, patch.lastPullAt));
+            tasks.push(deps.kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_PULL_AT, patch.lastPullAt));
         }
         if (patch.lastPushAt != null) {
-            tasks.push(kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_PUSH_AT, patch.lastPushAt));
+            tasks.push(deps.kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_PUSH_AT, patch.lastPushAt));
         }
         if (patch.lastPullResult != null) {
-            tasks.push(kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_PULL_RESULT, patch.lastPullResult));
+            tasks.push(deps.kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_PULL_RESULT, patch.lastPullResult));
         }
         if (patch.lastPushResult != null) {
-            tasks.push(kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_PUSH_RESULT, patch.lastPushResult));
+            tasks.push(deps.kkv.set(CLOUD_SYNC_KKV_MODULE, KEY_LAST_PUSH_RESULT, patch.lastPushResult));
         }
         await Promise.all(tasks);
-    }
-
-    /** 读取 SK 明文（仅 service 内部组装 S3 配置时使用）。 */
-    export async function readSecretKey(secretStore: SecretStore): Promise<string | null> {
-        return secretStore.get(CLOUD_SYNC_SECRET_REF);
-    }
+    };
 
     /** 由已存配置组装 S3 驱动配置；未配置完整收 `CLOUD_SYNC_NOT_CONFIGURED`（desktop 镜像同款），读失败沿 `Result.err` 上行。 */
-    export async function buildS3StorageConfig(deps: CloudSyncConfigDeps, overrides?: Partial<CloudSyncConfigInput>): Promise<Result<S3StorageConfig, AppError>> {
-        const config = await get(deps);
+    const buildS3StorageConfig = async (overrides?: Partial<CloudSyncConfigInput>): Promise<Result<S3StorageConfig, AppError>> => {
+        const config = await get();
         if (!config.ok) return Result.err(config.error);
-        const secretKey = overrides?.secretAccessKey?.trim() || (await readSecretKey(deps.secretStore));
+        const secretKey = overrides?.secretAccessKey?.trim() || (await readSecretKey());
         if (!config.value.endpoint.trim() || !config.value.bucket.trim() || !config.value.accessKeyId.trim() || !secretKey) {
             return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED', {detail: '请先完成云存储配置'}));
         }
@@ -232,5 +229,7 @@ export namespace CloudSyncConfigStore {
             secretAccessKey: secretKey,
             forcePathStyle: overrides?.forcePathStyle ?? config.value.forcePathStyle,
         });
-    }
+    };
+
+    return {get, getLocalStatus, set, patchLocalStatus, readSecretKey, buildS3StorageConfig, defaultPathPrefix: DEFAULT_CLOUD_SYNC_PATH_PREFIX};
 }

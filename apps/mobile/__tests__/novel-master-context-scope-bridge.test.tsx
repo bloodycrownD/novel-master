@@ -7,7 +7,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import notifee from '@notifee/react-native';
 import {Platform} from 'react-native';
-import {AgentFinishedNotification} from '@/services/agent-finished-notification';
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {SessionStreamPrefBridge} from '@/services/session-stream-unit-manager.service';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
@@ -41,7 +41,7 @@ jest.mock('@/lib/app-toast', () => ({
     AppToast: {show: jest.fn()},
 }));
 jest.mock('@/lib/service/mcp/mcp-oauth.service', () => ({
-    McpOauthService: {listen: jest.fn(() => () => undefined)},
+    createMcpOauthService: jest.fn(() => ({listen: jest.fn(() => () => undefined)})),
 }));
 jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
     UiPrefRepository: {

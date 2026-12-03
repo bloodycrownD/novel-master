@@ -1,16 +1,13 @@
 /**
- * 手机本地偏好的唯一读写口（模块 `nm-mobile-ui`）：UI 偏好读写、更新偏好、版本纪元。
+ * 手机本地偏好的唯一读写口（模块 `nm-mobile-ui`）：通用键值原语、布尔读写、版本纪元。
+ * 业务域专用偏好（如更新检查的 snooze / 已忽略版本）的键名与落盘形状在各域服务里。
  *
  * @module repository/ui-pref.repository
  */
-import type {UpdateCheckData} from '@novel-master/core/common';
 import {AppErrorOps, AppError, Result} from '@novel-master/core/errors';
 import type {KkvService} from '@novel-master/core/kkv';
 import type {UiPrefPort, UiPrefStore} from '../port/ui-pref.port';
-import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH, APP_UI_KEY_UPDATES_DISMISSED_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_AT, APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '../app-ui-keys';
-
-/** 24h snooze window after user taps「今日不再提醒」. */
-const UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000;
+import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH} from '../app-ui-keys';
 
 export const UiPrefRepository: UiPrefPort = {
     /**
@@ -105,48 +102,5 @@ export const UiPrefRepository: UiPrefPort = {
         }
 
         return Result.ok(epoch);
-    },
-
-// nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
-    readDismissedVersion: async (store: UiPrefStore): Promise<Result<string | undefined, AppError>> => {
-        return store.get(APP_UI_KEY_UPDATES_DISMISSED_VERSION);
-    },
-
-    writeDismissedVersion: async (store: UiPrefStore, version: string): Promise<void> => {
-        await store.set(APP_UI_KEY_UPDATES_DISMISSED_VERSION, version);
-    },
-
-// nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
-    readLastCheckStatus: async (store: UiPrefStore): Promise<Result<string | undefined, AppError>> => {
-        return store.get(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS);
-    },
-
-// nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
-    readLastCheckRemoteVersion: async (store: UiPrefStore): Promise<Result<string | undefined, AppError>> => {
-        return store.get(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION);
-    },
-
-// nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
-    readSnoozeUntil: async (store: UiPrefStore): Promise<Result<string | undefined, AppError>> => {
-        return store.get(APP_UI_KEY_UPDATES_SNOOZE_UNTIL);
-    },
-
-// nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
-    writeSnoozeUntil: async (store: UiPrefStore): Promise<void> => {
-        const until = new Date(Date.now() + UPDATE_SNOOZE_MS).toISOString();
-        await store.set(APP_UI_KEY_UPDATES_SNOOZE_UNTIL, until);
-    },
-
-    /** Persists successful check metadata (updates lastCheckAt for About page). */
-    persistUpdateCheckResult: async (store: UiPrefStore, data: UpdateCheckData): Promise<void> => {
-        const now = new Date().toISOString();
-        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_AT, now);
-        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, data.remoteVersion);
-        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, data.status === 'update-available' ? 'available' : 'up-to-date');
-    },
-
-    /** Persists failed check status (lastCheckAt unchanged). */
-    persistFailedUpdateCheck: async (store: UiPrefStore): Promise<void> => {
-        await store.set(APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, 'error');
     },
 } as const;

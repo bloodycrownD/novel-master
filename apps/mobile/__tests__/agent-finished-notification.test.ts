@@ -10,7 +10,7 @@ import notifee, {
     createChannel,
     EventType,
 } from '@notifee/react-native';
-import {AgentFinishedNotification} from '@/services/agent-finished-notification'
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
 function setAppState(state: string): void {
     Object.defineProperty(AppState, 'currentState', {

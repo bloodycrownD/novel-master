@@ -2,7 +2,7 @@
  * 服务工厂：唯一 import 各域 `createXxxService` 的地方。使用方经这里拿服务，不认识具体域文件。
  * 全部同步、无 IO——装配方在 `setStatus('ready')` 之前调用，这里不能有 await。
  */
-import {AgentFinishedNotification} from '@/services/agent-finished-notification';
+import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {createAgentsService} from './agents/agents.service';

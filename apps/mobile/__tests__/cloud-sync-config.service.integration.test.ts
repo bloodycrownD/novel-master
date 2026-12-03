@@ -5,11 +5,10 @@
  * 验证 service 真实消费 store 从 KKV + SKSP 装载的状态。
  */
 import {AppError, Result} from '@novel-master/core/errors';
-import {CloudSyncConfigStore} from '@/lib/service/cloud-sync/cloud-sync-config.store';
+import {CLOUD_SYNC_SECRET_REF, createCloudSyncConfigStore} from '@/lib/service/cloud-sync/cloud-sync-config.store';
 import {createCloudSyncService} from '@/lib/service/cloud-sync/cloud-sync.service';
-import {CLOUD_SYNC_SECRET_REF} from '@/lib/service/cloud-sync/cloud-sync-config.store';
 import {AbortRegistryFactory} from '@novel-master/core/abort';
-import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/cloud-sync.service';
+import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/cloud-sync-coordinator';
 
 // 外部 IO 边界：S3 请求立即拒绝，保证「不触网」且不遗留挂起句柄
 // （store 与 service 本体均不 mock）。
@@ -100,7 +99,7 @@ describe('cloud-sync.service × cloud-sync-config.store 集成', () => {
 
     it('service 真实消费 store 写入的配置：SK 缺失即视为未配置', async () => {
         const {deps, secretStore} = makeDeps();
-        await CloudSyncConfigStore.set(deps, {
+        await createCloudSyncConfigStore(deps).set({
             endpoint: 'https://s3.example.com',
             bucket: 'my-bucket',
             region: '',
