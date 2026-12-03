@@ -149,6 +149,14 @@
     project_session_id_missing: 缺少 projectId 或 sessionId
     skill_ref_missing: 缺少 skillRef
     project_skill_id_missing: 项目域技能缺少 projectId
+    select_character_card: 请选择 .png 或 .json 文件
+    character_card_read_failed: 无法读取所选角色卡文件
+    character_card_missing: "角色卡文件不存在：{fs_path}"
+    document_read_failed: 无法读取所选文件
+    document_missing: "文件不存在: {fs_path}"
+    select_yaml: 请选择 .yaml 或 .yml 文件
+    yaml_read_failed: 无法读取 YAML 文件
+    root_rule_locked: 根目录规则不可关闭
   # —— project：项目抽屉/项目列表（mobile ProjectDrawer + desktop ChatRail 项目段） ——
   cloud_sync:
     save_config: 保存配置

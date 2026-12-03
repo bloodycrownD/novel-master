@@ -63,6 +63,9 @@
     resize_left_aria: Adjust preview and workspace width
     resize_right_aria: Adjust workspace and chat width
     theme_picker: Theme color
+    profile_agents: Agents
+    profile_chat: Chat preferences
+    profile_appearance: Appearance
   project:
     title: Projects
     new_title: New project

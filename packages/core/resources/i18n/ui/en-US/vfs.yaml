@@ -148,6 +148,14 @@
     project_session_id_missing: Missing projectId or sessionId
     skill_ref_missing: Missing skillRef
     project_skill_id_missing: A project-domain skill is missing projectId
+    select_character_card: Please choose a .png or .json file
+    character_card_read_failed: Could not read the selected character card file
+    character_card_missing: "Character card file not found: {fs_path}"
+    document_read_failed: Could not read the selected file
+    document_missing: "File not found: {fs_path}"
+    select_yaml: Please choose a .yaml or .yml file
+    yaml_read_failed: Could not read the YAML file
+    root_rule_locked: The root directory rule cannot be turned off
   cloud_sync:
     save_config: Save settings
     s3_section: S3-compatible storage

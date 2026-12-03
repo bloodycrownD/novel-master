@@ -109,6 +109,7 @@
     # —— 波 3c-a 补键：波 3-2 MISS 收尾（M2/D2 保存与恢复默认两 toast） ——
     saved_done: 已保存模型设置
     reset_done: 已恢复默认采样参数
+    custom_enabled: 自定义采样参数
   # —— chat_config：聊天/工作区配置（mobile ChatConfigScreen + desktop WorkspaceSettingsView） ——
   chat_config:
     stream_parent: 父会话流式

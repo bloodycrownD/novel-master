@@ -661,6 +661,9 @@ const UI_MESSAGE_KEYS = [
     "ui.nav.resize_left_aria",
     "ui.nav.resize_right_aria",
     "ui.nav.theme_picker",
+    "ui.nav.profile_agents",
+    "ui.nav.profile_chat",
+    "ui.nav.profile_appearance",
 
     // chat（会话屏：composer/消息操作/文件·技能引用（mobile chat-tab + desktop features/chat；ui.transcript.* 已覆盖转录层））
     "ui.chat.placeholder",
@@ -1084,6 +1087,7 @@ const UI_MESSAGE_KEYS = [
     // sampling：波 3c-a 补键（波 3-2 MISS 收尾：M2/D2 保存与恢复默认两 toast）
     "ui.sampling.saved_done",
     "ui.sampling.reset_done",
+    "ui.sampling.custom_enabled",
 
     // chat_config（聊天/工作区配置（mobile ChatConfigScreen + desktop WorkspaceSettingsView））
     "ui.chat_config.stream_parent",
@@ -1736,6 +1740,14 @@ const UI_MESSAGE_KEYS = [
     "ui.vfs.project_session_id_missing",
     "ui.vfs.skill_ref_missing",
     "ui.vfs.project_skill_id_missing",
+    "ui.vfs.select_character_card",
+    "ui.vfs.character_card_read_failed",
+    "ui.vfs.character_card_missing",
+    "ui.vfs.document_read_failed",
+    "ui.vfs.document_missing",
+    "ui.vfs.select_yaml",
+    "ui.vfs.yaml_read_failed",
+    "ui.vfs.root_rule_locked",
 
     // project（项目抽屉/项目列表（mobile ProjectDrawer + desktop ChatRail 项目段））
     "ui.project.title",

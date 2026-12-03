@@ -108,6 +108,7 @@
     # p27 wave 3c-a: wave 3-2 MISS backfill (M2/D2 save + reset-defaults toasts)
     saved_done: Model settings saved
     reset_done: Sampling parameters restored to defaults
+    custom_enabled: Custom sampling parameters
   chat_config:
     stream_parent: Parent streaming
     stream_parent_on: Main conversation replies stream as generated (recommended)

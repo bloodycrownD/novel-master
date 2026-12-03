@@ -63,6 +63,9 @@
     resize_left_aria: 调整预览区与工作区宽度
     resize_right_aria: 调整工作区与聊天区宽度
     theme_picker: 主题色
+    profile_agents: 智能体
+    profile_chat: 对话偏好
+    profile_appearance: 界面
   # —— chat：会话屏：composer/消息操作/文件·技能引用（mobile chat-tab + desktop features/chat；ui.transcript.* 已覆盖转录层） ——
   project:
     title: 项目
