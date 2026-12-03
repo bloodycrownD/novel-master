@@ -3,7 +3,8 @@
  * 圆角滑块（白字），切换时滑块平移并伸缩到目标标签的位置（约 180ms）；未选中项文字淡灰。
  */
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Easing, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
+import Reanimated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 type TabOption<T extends string> = {
@@ -22,12 +23,13 @@ type Props<T extends string> = {
     compact?: boolean;
 };
 
-type Thumb = {x: Animated.Value; width: Animated.Value};
-
 export function Tabs<T extends string>({options, value, onChange, testIDPrefix, disabled = false, compact = false}: Props<T>) {
     const {tokens} = useTheme();
     const [layouts, setLayouts] = useState<Partial<Record<string, {x: number; width: number}>>>({});
-    const thumb = useRef<Thumb>({x: new Animated.Value(0), width: new Animated.Value(0)}).current;
+    // 滑块的位移和宽度走 Reanimated（UI 线程）：切换 tab 的同一时刻 JS 线程在整页重渲染，
+    // 用 JS 驱动的动画会被堵住半截再跳过去。
+    const thumbX = useSharedValue(0);
+    const thumbWidth = useSharedValue(0);
     // 第一次量到落点时直接就位，不从 0 宽度「长」出来；之后的落点变化才做滑动动画。
     const placed = useRef(false);
     // 滑块落点：目标标签已量到才有，没量到为 null（不渲染滑块）。
@@ -39,29 +41,29 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
         }
         if (!placed.current) {
             placed.current = true;
-            thumb.x.setValue(target.x);
-            thumb.width.setValue(target.width);
+            thumbX.value = target.x;
+            thumbWidth.value = target.width;
             return;
         }
-        // 滑块动画动的是宽度而非 scaleX：scaleX 会压扁圆角；180ms 一次性胶囊切换，
-        // JS 驱动的宽度动画代价可接受。
-        const timing = {duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: false};
-        Animated.parallel([Animated.timing(thumb.x, {...timing, toValue: target.x}), Animated.timing(thumb.width, {...timing, toValue: target.width})]).start();
-    }, [target, thumb]);
+        // 动宽度而非 scaleX：scaleX 会压扁圆角。
+        const timing = {duration: 180, easing: Easing.out(Easing.cubic)};
+        thumbX.value = withTiming(target.x, timing);
+        thumbWidth.value = withTiming(target.width, timing);
+    }, [target, thumbX, thumbWidth]);
+    const thumbStyle = useAnimatedStyle(() => ({transform: [{translateX: thumbX.value}], width: thumbWidth.value}));
 
     return (
         <View pointerEvents={disabled ? 'none' : 'auto'} style={[styles.row, disabled ? styles.rowDisabled : null, {backgroundColor: tokens.surfaceVariant, borderRadius: tokens.radiusFull}]}>
             {target ? (
-                <Animated.View
+                <Reanimated.View
                     pointerEvents="none"
                     style={[
                         styles.thumb,
                         {
                             backgroundColor: tokens.primary,
                             borderRadius: tokens.radiusFull,
-                            transform: [{translateX: thumb.x}],
-                            width: thumb.width,
                         },
+                        thumbStyle,
                     ]}
                 />
             ) : null}
