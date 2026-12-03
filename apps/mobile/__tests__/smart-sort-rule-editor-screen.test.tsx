@@ -1,14 +1,18 @@
 /**
  * 智能排序规则编辑屏行为测试（dtcli/B-1 mobile 侧 + mobile/G-2 渲染链路）：
  * 1. 测试结果区语义「结果只属于上次点击『测试』时的输入快照」——改正则
- *    （applyPatternInput）或换捕获数字档位（PickerListModal onPick）后，
+ *    （正则行输入框提交）或换捕获数字档位（选择器 onPick）后，
  *    旧结果清空、结果区回 idle 占位文案（与 changeTestText 同范式）。
  * 2. 高亮渲染走 core 单源 SmartSortHighlight.splitSegments：匹配段以 primary
  *    色嵌套 Text 渲染（切分算法本身由 core 单测覆盖，此处只锁渲染链路）。
+ * 3. 草稿页保存：编辑态点底部「保存」把正则行的解析结果交给 updateRule。
+ *
+ * 页面用 ui/preference-row 的行拼成，行组件不 mock；输入框弹窗与选择弹层只记 props。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import type {SmartSortRule} from '@novel-master/core/smart-sort-rule';
 
 const mockListRules = jest.fn();
 const mockCreateRule = jest.fn();
@@ -23,48 +27,28 @@ const mockRuleService = {
 
 const mockRouteParams: {ruleId?: string} = {};
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            bgSecondary: '#f5f5f5',
-            border: '#ddd',
-            borderLight: '#eee',
-            primary: '#007aff',
-            danger: '#ff3b30',
-        },
-    }),
-}))
+const TOKENS = {text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 
-jest.mock('@/theme/ThemeProvider', () => ({
-    useTheme: () => ({
-        tokens: {
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            bgSecondary: '#f5f5f5',
-            border: '#ddd',
-            borderLight: '#eee',
-            primary: '#007aff',
-            danger: '#ff3b30',
-        },
-    }),
-}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}))
+jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
 
 jest.mock('@/lib/errors/toast-message', () => {
     const legacy = {
     toastMessage: (_title: string, err: unknown) => String(err),
-};
+    };
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
 jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
+// 行组件（ui/）的提示通道：与页面共用同一个 mock。
+jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
+
+// SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({smartSortRule: {rule: mockRuleService}})},
@@ -81,6 +65,7 @@ const mockNavigation = {
 jest.mock('@react-navigation/native', () => ({
     useNavigation: () => mockNavigation,
     useRoute: () => ({params: mockRouteParams}),
+    useIsFocused: () => true,
     // 头部 override 的聚焦副作用与表单行为无关，测试内不触发。
     useFocusEffect: () => undefined,
 }));
@@ -94,66 +79,11 @@ jest.mock('@/ui/icons/TabIcons', () => ({
     HelpIcon: () => null,
 }));
 
-jest.mock('@/components/form/FormOverlayHost', () => ({
-    useFormOverlay: () => ({openOverlay: jest.fn()}),
-}));
-
-jest.mock('@/components/form/FormField', () => {
+// 文本输入弹窗只留提交入口：测试按 testID 找到后直接调 onSubmit。
+jest.mock('@/ui/dialog/TextInputDialog', () => {
     const mockReact = require('react');
     return {
-        FormField: ({children}: {children?: React.ReactNode}) =>
-            mockReact.createElement('View', null, children),
-    };
-});
-
-jest.mock('@/components/form/FormSwitchRow', () => ({
-    FormSwitchRow: () => null,
-}));
-
-jest.mock('@/components/form/FormSectionCard', () => {
-    const mockReact = require('react');
-    return {
-        FormSectionCard: ({children}: {children?: React.ReactNode}) =>
-            mockReact.createElement('View', null, children),
-    };
-});
-
-// FormTextInput 直透为 host TextInput：按 placeholder 定位、驱动 onChangeText。
-jest.mock('@/components/form/FormTextInput', () => {
-    const mockReact = require('react');
-    return {
-        FormTextInput: (props: Record<string, unknown>) =>
-            mockReact.createElement('TextInput', props),
-    };
-});
-
-jest.mock('@/components/form/ScreenFormLayout', () => {
-    const mockReact = require('react');
-    return {
-        ScreenFormLayout: ({
-            children,
-            footer,
-        }: {
-            children?: React.ReactNode;
-            footer?: React.ReactNode;
-        }) => mockReact.createElement('View', null, children, footer),
-    };
-});
-
-jest.mock('@/components/form/StickyFormFooter', () => {
-    const mockReact = require('react');
-    return {
-        StickyFormFooter: ({onPress}: {onPress: () => void}) =>
-            mockReact.createElement('View', {onPress, testID: 'form-save'}),
-    };
-});
-
-jest.mock('@/components/ui/Buttons', () => {
-    const mockReact = require('react');
-    return {
-        PrimaryButton: () => null,
-        SecondaryButton: ({onPress}: {onPress: () => void}) =>
-            mockReact.createElement('View', {onPress, testID: 'match-test-run'}),
+        TextInputDialog: (props: {testID?: string; onSubmit: (value: string) => void}) => mockReact.createElement('View', {testID: props.testID, onSubmit: props.onSubmit}),
     };
 });
 
@@ -175,9 +105,10 @@ jest.mock('@/ui/dialog/ModalShell', () => ({
 
 import {SmartSortRuleEditorScreen} from '@/screens/stack/SmartSortRuleEditorScreen';
 
-const PATTERN_PLACEHOLDER = '如 /第([0-9〇零一二两三四五六七八九十百千]+)章/i';
 const TEST_TEXT_PLACEHOLDER = '输入测试文本';
 const IDLE_HINT = '点击「测试」查看匹配结果';
+
+const SAVED_RULE: SmartSortRule = {ruleId: 'rule-1', name: '旧名', pattern: '旧', flags: '', captureKind: 'smart', description: null, enabled: true, sortOrder: 0, createdAtMs: 0, updatedAtMs: 0};
 
 function textContents(root: TestRenderer.ReactTestInstance): string[] {
     return root
@@ -194,13 +125,30 @@ function hasText(root: TestRenderer.ReactTestInstance, substring: string) {
     return textContents(root).some(text => text.includes(substring));
 }
 
-function inputByPlaceholder(
-    root: TestRenderer.ReactTestInstance,
-    placeholder: string,
-) {
-    const input = root.findByProps({placeholder});
-    expect(typeof input.props.onChangeText).toBe('function');
-    return input;
+/** 最外层带该 testID 且挂了 onPress / onSubmit 回调的节点。 */
+function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(n => n.props && n.props.testID === testID && (typeof n.props.onPress === 'function' || typeof n.props.onSubmit === 'function'));
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+
+async function flush() {
+    await act(async () => {
+        for (let i = 0; i < 6; i++) {
+            await Promise.resolve();
+        }
+    });
+}
+
+/** 点开某一行，在它的输入弹窗里填值并点「确定」。 */
+async function submitRowInput(root: TestRenderer.ReactTestInstance, rowTestID: string, value: string) {
+    await act(async () => {
+        tappable(root, rowTestID).props.onPress();
+    });
+    await act(async () => {
+        tappable(root, `${rowTestID}-dialog`).props.onSubmit(value);
+    });
+    await flush();
 }
 
 async function renderEditor() {
@@ -217,18 +165,14 @@ async function renderEditor() {
 /** 填正则 + 测试文本并点「测试」，返回结果已出的树。 */
 async function renderWithMatchResult() {
     const tree = await renderEditor();
+    await submitRowInput(tree.root, 'smart-sort-rule-regex', '第(\\d+)章');
+    const testInput = tree.root.findByProps({placeholder: TEST_TEXT_PLACEHOLDER});
+    expect(typeof testInput.props.onChangeText).toBe('function');
     await act(async () => {
-        inputByPlaceholder(tree.root, PATTERN_PLACEHOLDER).props.onChangeText(
-            '第(\\d+)章',
-        );
+        testInput.props.onChangeText('第1章 起点 第2章');
     });
     await act(async () => {
-        inputByPlaceholder(tree.root, TEST_TEXT_PLACEHOLDER).props.onChangeText(
-            '第1章 起点 第2章',
-        );
-    });
-    await act(async () => {
-        tree.root.findByProps({testID: 'match-test-run'}).props.onPress();
+        tappable(tree.root, 'smart-sort-rule-test-run').props.onPress();
     });
     expect(hasText(tree.root, '共 2 处匹配')).toBe(true);
     return tree!;
@@ -245,11 +189,7 @@ describe('SmartSortRuleEditorScreen 测试结果区（dtcli/B-1 mobile 侧）', 
     it('改正则后旧结果清空，结果区回 idle 占位文案', async () => {
         const tree = await renderWithMatchResult();
 
-        await act(async () => {
-            inputByPlaceholder(tree.root, PATTERN_PLACEHOLDER).props.onChangeText(
-                '第(\\d+)卷',
-            );
-        });
+        await submitRowInput(tree.root, 'smart-sort-rule-regex', '第(\\d+)卷');
         expect(hasText(tree.root, IDLE_HINT)).toBe(true);
         expect(hasText(tree.root, '共 2 处匹配')).toBe(false);
     });
@@ -300,12 +240,45 @@ describe('SmartSortRuleEditorScreen 加载失败 dirty 链路（mobile/B-1）', 
         // 加载失败停 DEFAULT_DRAFT，baseline 已对齐：不产生伪 dirty。
         expect(hasText(tree.root, '未保存的更改')).toBe(false);
 
-        // 失败后用户真改了字段，dirty 正常出现（基线对齐不能吞掉真实编辑）。
-        await act(async () => {
-            inputByPlaceholder(tree.root, '如 中文序号章节').props.onChangeText(
-                '新规则',
-            );
-        });
+        // 失败后用户真改了字段（名称行输入框提交），dirty 正常出现（基线对齐不能吞掉真实编辑）。
+        await submitRowInput(tree.root, 'smart-sort-rule-name', '新规则');
         expect(hasText(tree.root, '未保存的更改')).toBe(true);
+    });
+});
+
+describe('SmartSortRuleEditorScreen 草稿保存', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        pickerProps.length = 0;
+        mockRouteParams.ruleId = 'rule-1';
+        mockListRules.mockResolvedValue([]);
+        mockUpdateRule.mockResolvedValue(undefined);
+        mockCreateRule.mockResolvedValue(undefined);
+    });
+
+    it('正则输入框拒绝编译不过的正则，草稿不变', async () => {
+        const tree = await renderEditor();
+        await act(async () => {
+            tappable(tree.root, 'smart-sort-rule-regex').props.onPress();
+        });
+        const dialog = tappable(tree.root, 'smart-sort-rule-regex-dialog');
+        expect(dialog.props.validate('第(章')).toContain('正则');
+        expect(dialog.props.validate('/第(\\d+)章/i')).toBeUndefined();
+    });
+
+    it('编辑态点保存：正则按解析结果提交给 updateRule', async () => {
+        mockListRules.mockResolvedValue([SAVED_RULE]);
+        const tree = await renderEditor();
+        await submitRowInput(tree.root, 'smart-sort-rule-name', '章节');
+        await submitRowInput(tree.root, 'smart-sort-rule-regex', '/第(\\d+)章/i');
+        await act(async () => {
+            tappable(tree.root, 'smart-sort-rule-save-primary').props.onPress();
+        });
+        await flush();
+
+        expect(mockUpdateRule).toHaveBeenCalledTimes(1);
+        expect(mockUpdateRule).toHaveBeenCalledWith('rule-1', expect.objectContaining({name: '章节', pattern: '第(\\d+)章', flags: 'i', captureKind: 'smart', enabled: true}));
+        expect(mockCreateRule).not.toHaveBeenCalled();
+        expect(mockGoBack).toHaveBeenCalledTimes(1);
     });
 });

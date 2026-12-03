@@ -3,15 +3,17 @@
  * 勾选 + 批量添加，支持过滤后全选。
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, FlatList, StyleSheet, Text, View} from 'react-native';
 import {Services} from '@/lib/service/services';
 import {FormatError} from '@/lib/errors/format-error';
 import {ModalShell} from '../../ui/dialog/ModalShell';
 import {FormTextInput} from '../form/FormTextInput';
-import {BatchCheckbox} from '../batch/BatchCheckbox';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useTheme} from '../../theme/ThemeProvider';
-import {coreT} from '../../i18n/core';
+import {Button} from '@/ui/button/Button';
+import {ListRow} from '@/ui/list-card/ListRow';
+import {ListStateView} from '@/ui/list-card/ListStateView';
+import {coreT} from '@/i18n/core';
 
 type SuggestionRow = {
     vendorModelId: string;
@@ -28,6 +30,7 @@ type Props = {
 export function FetchModelsSheet({visible, providerId, onClose, onSaved}: Props) {
     const {tokens} = useTheme();
     const batch = useBatchSelection();
+    const {exit: exitBatch} = batch;
     const [rows, setRows] = useState<SuggestionRow[]>([]);
     const [loading, setLoading] = useState(false);
     // load 失败（拉取异常）会替换列表为错误+重试；保存失败只挂在底部一条文案，
@@ -87,11 +90,11 @@ export function FetchModelsSheet({visible, providerId, onClose, onSaved}: Props)
             setAddedIds(new Set());
             setQuery('');
             setSaveError(undefined);
-            // batch.exit 为稳定引用（useCallback([])），不会引起 effect 重跑
-            batch.exit();
+            // exit 为稳定引用（useCallback([])），不会引起 effect 重跑；batch 对象随勾选变化，不能进依赖
+            exitBatch();
             load().catch(() => undefined);
         }
-    }, [visible, load, batch.exit]);
+    }, [visible, load, exitBatch]);
 
     // 逐个保存勾选的模型；任一失败即停止并展示错误，
     // 已成功的行标「已添加」，勾选清到只剩未保存的行（方便失败后重试）。
@@ -138,78 +141,59 @@ export function FetchModelsSheet({visible, providerId, onClose, onSaved}: Props)
     // 加载中转圈；失败态给出错误与重试入口；否则渲染过滤列表主体
     let stateNode: React.ReactNode;
     if (loading) {
-        stateNode = <ActivityIndicator style={styles.loader} />;
+        stateNode = <ListStateView kind="loading" />;
     } else if (error) {
-        stateNode = (
-            <View style={styles.center}>
-                <Text style={[styles.error, {color: tokens.danger}]}>{error}</Text>
-                <Pressable onPress={() => load().catch(() => undefined)}>
-                    <Text style={{color: tokens.primary, fontWeight: '600'}}>{coreT({key: "ui.common.retry"})}</Text>
-                </Pressable>
-            </View>
-        );
+        stateNode = <ListStateView kind="error" message={error} actionLabel={coreT({key: "ui.common.retry"})} onAction={() => void load()} />;
     } else {
         stateNode = (
             <>
-                    <View style={styles.searchWrap}>
-                        <FormTextInput tokens={tokens} value={query} onChangeText={setQuery} placeholder={coreT({key: "ui.provider.filter_models_placeholder"})} />
+                <View style={styles.searchWrap}>
+                    <FormTextInput tokens={tokens} value={query} onChangeText={setQuery} placeholder={coreT({key: "ui.provider.filter_models_placeholder"})} />
+                </View>
+                {allSelectableCount > 0 ? (
+                    <View style={styles.selectBar}>
+                        {selectableRows.length > 0 ? (
+                            <Button mode="text" compact onPress={toggleSelectAll} disabled={saving} accessibilityLabel={allSelected ? coreT({key: "ui.common.select_none"}) : coreT({key: "ui.common.select_all"})}>
+                                {allSelected ? coreT({key: "ui.common.select_none"}) : coreT({key: "ui.common.select_all"})}
+                            </Button>
+                        ) : null}
+                        <Text style={{color: tokens.textSecondary, fontSize: 13}}>{coreT({key: "ui.common.selected_count", params: {count: batch.selectedCount}})}</Text>
                     </View>
-                    {allSelectableCount > 0 ? (
-                        <View style={styles.selectBar}>
-                            {selectableRows.length > 0 ? (
-                                <Pressable onPress={toggleSelectAll} disabled={saving} hitSlop={8}>
-                                    <Text style={{color: tokens.primary, fontWeight: '600'}}>{allSelected ? coreT({key: "ui.common.select_none"}) : coreT({key: "ui.common.select_all"})}</Text>
-                                </Pressable>
-                            ) : null}
-                            <Text style={{color: tokens.textSecondary, fontSize: 13}}>{coreT({key: "ui.common.selected_count", params: {count: batch.selectedCount}})}</Text>
-                        </View>
-                    ) : null}
-                    {/* key 技巧：过滤词变化时重建 FlatList，滚动位置归零 */}
-                    <FlatList
-                        data={filteredRows}
-                        key={query}
-                        keyExtractor={item => item.vendorModelId}
-                        style={styles.list}
-                        ListEmptyComponent={
-                            rows.length === 0 ? (
-                                <Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.provider.no_models_fetched"})}</Text>
-                            ) : (
-                                <Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.provider.no_matching_models"})}</Text>
-                            )
+                ) : null}
+                {/* key 技巧：过滤词变化时重建 FlatList，滚动位置归零 */}
+                <FlatList
+                    data={filteredRows}
+                    key={query}
+                    keyExtractor={item => item.vendorModelId}
+                    style={styles.list}
+                    ListEmptyComponent={<ListStateView kind="empty" message={rows.length === 0 ? coreT({key: "ui.provider.no_models_fetched"}) : coreT({key: "ui.provider.no_matching_models"})} />}
+                    renderItem={({item}) => {
+                        const saved = addedSet.has(item.vendorModelId);
+                        const label = item.displayName?.trim() || item.vendorModelId;
+                        // 保存进行中的行转圈；已保存行显示「已添加」；其余不渲染
+                        let rowStatusNode: React.ReactNode = null;
+                        if (saving && batch.isSelected(item.vendorModelId) && !saved) {
+                            rowStatusNode = <ActivityIndicator size="small" />;
+                        } else if (saved) {
+                            rowStatusNode = <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.added"})}</Text>;
                         }
-                        renderItem={({item}) => {
-                            const saved = addedSet.has(item.vendorModelId);
-                            const selected = batch.isSelected(item.vendorModelId);
-                            const label = item.displayName?.trim() || item.vendorModelId;
-                            // 保存进行中的行转圈；已保存行显示「已添加」；其余不渲染
-                            let rowStatusNode: React.ReactNode = null;
-                            if (saving && selected && !saved) {
-                                rowStatusNode = <ActivityIndicator size="small" />;
-                            } else if (saved) {
-                                rowStatusNode = <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.added"})}</Text>;
-                            }
-                            return (
-                                <Pressable
-                                    style={[styles.row, {borderBottomColor: tokens.border}, selected && {backgroundColor: tokens.bgSecondary}, saved && {opacity: 0.55}]}
-                                    disabled={saved || saving}
-                                    onPress={() => batch.toggle(item.vendorModelId)}
-                                >
-                                    {saved ? (
-                                        // 与 BatchCheckbox 等宽占位，保持文本左对齐
-                                        <View style={styles.checkSpacer} />
-                                    ) : (
-                                        <BatchCheckbox checked={selected} onToggle={() => batch.toggle(item.vendorModelId)} />
-                                    )}
-                                    <View style={styles.rowText}>
-                                        <Text style={{color: tokens.text, fontWeight: '500'}}>{label}</Text>
-                                        {item.displayName?.trim() && item.displayName.trim() !== item.vendorModelId ? <Text style={{color: tokens.textSecondary, fontSize: 13}}>{item.vendorModelId}</Text> : null}
-                                    </View>
-                                    {rowStatusNode}
-                                </Pressable>
-                            );
-                        }}
-                    />
-                </>
+                        return (
+                            <ListRow
+                                testID={`fetch-model-row-${item.vendorModelId}`}
+                                accessibilityLabel={label}
+                                batchMode
+                                selected={batch.isSelected(item.vendorModelId)}
+                                onToggleSelect={() => batch.toggle(item.vendorModelId)}
+                                onPress={() => batch.toggle(item.vendorModelId)}
+                                disabled={saved || saving}
+                                title={label}
+                                help={item.displayName?.trim() && item.displayName.trim() !== item.vendorModelId ? item.vendorModelId : undefined}
+                                trailing={rowStatusNode ?? <View />}
+                            />
+                        );
+                    }}
+                />
+            </>
         );
     }
 
@@ -220,16 +204,16 @@ export function FetchModelsSheet({visible, providerId, onClose, onSaved}: Props)
             {stateNode}
             {saveError ? <Text style={[styles.saveError, {color: tokens.danger}]}>{saveError}</Text> : null}
             <View style={styles.actionRow}>
-                <Pressable onPress={onClose} disabled={saving} style={styles.doneBtn}>
-                    <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.done"})}</Text>
-                </Pressable>
-                <Pressable
-                    onPress={() => saveSelected().catch(() => undefined)}
-                    disabled={batch.selectedCount === 0 || saving}
-                    style={({pressed}) => [styles.confirmBtn, {backgroundColor: tokens.primary}, (batch.selectedCount === 0 || saving) && {opacity: 0.45}, pressed && {opacity: 0.85}]}
-                >
-                    <Text style={styles.confirmText}>{saving ? coreT({key: "ui.common.adding"}) : confirmLabel}</Text>
-                </Pressable>
+                <View style={styles.doneBtn}>
+                    <Button mode="text" tone="neutral" onPress={onClose} disabled={saving} accessibilityLabel={coreT({key: "ui.common.done"})}>
+                        {coreT({key: "ui.common.done"})}
+                    </Button>
+                </View>
+                <View style={styles.confirmBtn}>
+                    <Button mode="contained" onPress={() => saveSelected().catch(() => undefined)} loading={saving && batch.selectedCount > 0} disabled={batch.selectedCount === 0} accessibilityLabel={confirmLabel}>
+                        {saving ? coreT({key: "ui.common.adding"}) : confirmLabel}
+                    </Button>
+                </View>
             </View>
         </>
     );
@@ -241,11 +225,14 @@ export function FetchModelsSheet({visible, providerId, onClose, onSaved}: Props)
     );
 }
 
+/** 底部弹层圆角：与 BottomSheetMenu 同值；圆角 token 待补。 */
+const SHEET_TOP_RADIUS = 12;
+
 const styles = StyleSheet.create({
     sheet: {
         // maxHeight（含键盘收缩）由 useAdaptiveKeyboardSheetStyle 管
-        borderTopLeftRadius: 12,
-        borderTopRightRadius: 12,
+        borderTopLeftRadius: SHEET_TOP_RADIUS,
+        borderTopRightRadius: SHEET_TOP_RADIUS,
         paddingTop: 16,
         paddingBottom: 24,
     },
@@ -261,11 +248,7 @@ const styles = StyleSheet.create({
         marginBottom: 8,
         paddingHorizontal: 20,
     },
-    loader: {marginVertical: 32},
-    center: {alignItems: 'center', gap: 12, padding: 24},
-    error: {textAlign: 'center', lineHeight: 20},
     list: {maxHeight: 420, flexShrink: 1},
-    empty: {textAlign: 'center', padding: 24},
     searchWrap: {paddingHorizontal: 16, paddingBottom: 8},
     selectBar: {
         flexDirection: 'row',
@@ -274,17 +257,6 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingBottom: 4,
     },
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        gap: 12,
-    },
-    rowText: {flex: 1, gap: 2},
-    checkSpacer: {width: 18, height: 18, marginRight: 8},
     actionRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -297,12 +269,6 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         paddingTop: 8,
     },
-    doneBtn: {flex: 1, alignItems: 'center', paddingVertical: 10},
-    confirmBtn: {
-        flex: 1,
-        alignItems: 'center',
-        paddingVertical: 10,
-        borderRadius: 8,
-    },
-    confirmText: {color: '#fff', fontWeight: '600'},
+    doneBtn: {flex: 1},
+    confirmBtn: {flex: 1},
 });

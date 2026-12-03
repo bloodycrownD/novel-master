@@ -1,44 +1,30 @@
 /**
- * 服务商 API Key 连接状态色块标签。
+ * 服务商 API Key 连接状态徽标。
  */
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {API_KEY_STATUS_LABELS} from '@/config-forms/ui-labels';
-import type {ThemeTokens} from '@/theme/tokens';
+import {Scheme} from '@/ui/theme/scheme';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 type Props = {
     status: 'set' | 'not set';
-    tokens: ThemeTokens;
 };
 
-export function ApiKeyStatusTag({status, tokens}: Props) {
+export function ApiKeyStatusTag({status}: Props) {
+    const {tokens} = useTheme();
     const connected = status === 'set';
+
     return (
-        <View
-            style={[
-                styles.tag,
-                {
-                    backgroundColor: connected
-                        ? `${tokens.success}1A`
-                        : `${tokens.textSecondary}1A`,
-                },
-            ]}
-        >
-            <Text
-                style={[
-                    styles.tagText,
-                    // 未连接态文字用主文字色：灰底胶囊已提供弱化感，文字保持高对比可读
-                    {color: connected ? tokens.success : tokens.text},
-                ]}
-            >
-                {connected ? API_KEY_STATUS_LABELS.set : API_KEY_STATUS_LABELS.notSet}
-            </Text>
+        <View testID="provider-api-key-status" style={[styles.tag, {backgroundColor: Scheme.withAlpha(connected ? tokens.success : tokens.textSecondary, 0.1)}]}>
+            <Text style={[styles.tagText, {color: connected ? tokens.success : tokens.text}]}>{connected ? API_KEY_STATUS_LABELS.set : API_KEY_STATUS_LABELS.notSet}</Text>
         </View>
     );
 }
 
 const styles = StyleSheet.create({
     tag: {
+        flexShrink: 0,
         alignSelf: 'center',
         paddingHorizontal: 8,
         paddingVertical: 3,

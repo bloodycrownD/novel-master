@@ -3,10 +3,10 @@
  * 数据源为跨域拼接的 physicalVfs（根 `/`），不提供任何写操作。
  */
 import React, {forwardRef, useCallback, useImperativeHandle, useRef} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {FormSectionCard} from '../../components/form/FormSectionCard';
+import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {VfsFileManager} from '../../ui/vfs-file-manager/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {useRuntime} from '../../hooks/useRuntime';
@@ -58,10 +58,9 @@ export function GlobalTemplateScreen() {
     return (
         <View style={{flex: 1, backgroundColor: tokens.background}}>
             <View style={styles.bannerWrap}>
-                <FormSectionCard
-                    tokens={tokens}
-                    hint={coreT({key: "ui.vfs.global_template_hint"})}
-                />
+                <SettingsCard testID="global-template-hint">
+                    <Text style={[styles.hint, {color: tokens.textSecondary}]}>{coreT({key: "ui.vfs.global_template_hint"})}</Text>
+                </SettingsCard>
             </View>
             <GlobalVfsBrowser
                 ref={fileRef}
@@ -79,4 +78,5 @@ const styles = StyleSheet.create({
         marginTop: 8,
         marginBottom: 4,
     },
+    hint: {fontSize: 13, lineHeight: 18},
 });

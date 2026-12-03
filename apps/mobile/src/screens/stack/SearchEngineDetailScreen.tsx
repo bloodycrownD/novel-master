@@ -7,7 +7,8 @@
  * - 自定义实例：凭据 + baseUrl + 模板表单 + 删除；
  * - create 模式（无 route 参数）：凭据 + 全量模板表单。
  *
- * 模板表单照 FormField/FormTextInput 骨架（v2 透传口径：响应侧零映射配置，
+ * 模板表单照「连接 / 认证 / 参数说明」三组偏好行拼成（草稿模式：值写回页面草稿，
+ * 校验与落库都在保存时做；v2 透传口径：响应侧零映射配置，
  * 字段止于 paramHint；请求头不出现在表单里，保存时按「认证方式 + 请求头名称」
  * 重建认证头、出厂非认证头原样保留），保存前统一走 core 的
  * `SearchEngine.validateTemplate`。保存/清除/恢复默认的回读
@@ -15,26 +16,28 @@
  * （预置 ∪ DDG ∪ 自定义实例）。凭证安全口径同列表页：只显配置状态标签，
  * 不回显 key 明文。
  */
-import {useCallback, useEffect, useState} from 'react';
-import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
+import {useCallback, useEffect, useMemo, useState} from 'react';
+import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import type {ReactNode} from 'react';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SearchEngine, type SearchConfigPublic, type SearchEngineTemplate} from '@novel-master/core';
 import type {SettingsMessageKey} from '@novel-master/core/settings';
-import {FormChipGroup, type ChipOption} from '@/components/form/FormChipGroup';
-import {FormField} from '@/components/form/FormField';
-import {FormSectionCard} from '@/components/form/FormSectionCard';
-import {FormSelectField} from '@/components/form/FormSelectField';
-import {FormTextInput} from '@/components/form/FormTextInput';
-import {ScreenFormLayout} from '@/components/form/ScreenFormLayout';
-import {StickyFormFooter} from '@/components/form/StickyFormFooter';
-import {SecondaryButton} from '@/components/ui/Buttons';
-import {ModalShell} from '@/ui/dialog/ModalShell';
+import {SettingsCard} from '@/ui/preference-row/SettingsCard';
+import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
+import {DraftFields} from '@/ui/preference-row/preference-value';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
+import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
+import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
+import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
+import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/shell/providers/ToastHost';
-import {promptEditorOnSavedSlot} from '@/components/agent/prompt-editor-callback';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
@@ -61,6 +64,8 @@ interface TemplateDraft {
 /** 认证方式：Bearer / 自定义请求头 / 无认证。 */
 type AuthStyle = 'bearer' | 'header' | 'none';
 
+type AuthStyleOption = {value: AuthStyle; label: string};
+
 // FIX-25：create 模式预填基线与 desktop EMPTY_FORM 对齐（POST + JSON 内容头），
 // 首次保存只需补显示名与请求 URL。
 const PREFILL_HEADERS: Record<string, string> = {
@@ -78,7 +83,7 @@ const EMPTY_DRAFT: TemplateDraft = {
     paramHint: '',
 };
 
-const METHOD_OPTIONS: ReadonlyArray<ChipOption<'GET' | 'POST'>> = [
+const METHOD_OPTIONS: ReadonlyArray<{value: 'GET' | 'POST'; label: string}> = [
     {value: 'GET', label: 'GET'},
     {value: 'POST', label: 'POST'},
 ];
@@ -104,8 +109,6 @@ export function SearchEngineDetailScreen() {
     const [loading, setLoading] = useState(true);
     /** 在途写操作（保存/清除/恢复默认/删除互斥；null = 空闲）。 */
     const [writeOp, setWriteOp] = useState<WriteOp | null>(null);
-    /** 删除确认弹窗开关。 */
-    const [confirmDelete, setConfirmDelete] = useState(false);
     const [draft, setDraft] = useState<TemplateDraft>(EMPTY_DRAFT);
     /** key 草稿（留空 = 不改已存密钥；回读后清空）。 */
     const [apiKeyDraft, setApiKeyDraft] = useState('');
@@ -131,15 +134,15 @@ export function SearchEngineDetailScreen() {
     }, [setStackOverride, title]);
     useFocusEffect(syncHeader);
 
-    // 参数说明全屏编辑（照智能体配置的 PromptEditor 机制：保存才回填，取消不动）。
-    // 必须与其他 hook 同层（在 loading 早退之前），否则 hook 数量变化会报错。
-    const openParamHintEditor = useCallback(() => {
-        promptEditorOnSavedSlot.set((text: string) => setDraft(current => ({...current, paramHint: text})));
-        navigation.push('PromptEditor', {
-            title: settingsTranslator({key: 'settings.search.params.title.mobile'}),
-            initialText: draft.paramHint,
-        });
-    }, [draft.paramHint, navigation]);
+    // 认证方式三档的译文在渲染期求值（ui-copy/i18n-1）；引用稳住，选择弹层不会反复重拉。
+    const authStyleOptions = useMemo<AuthStyleOption[]>(
+        () => [
+            {value: 'bearer', label: 'Authorization: Bearer'},
+            {value: 'header', label: settingsTranslator({key: 'settings.search.auth.style.custom_header.mobile'})},
+            {value: 'none', label: settingsTranslator({key: 'settings.search.auth.style.none.mobile'})},
+        ],
+        [],
+    );
 
     /**
    * FIX-24：首屏加载置 loading（全屏骨架），写操作回读走 `silent`（不闪屏、
@@ -381,272 +384,106 @@ export function SearchEngineDetailScreen() {
     }
 
     // DDG 无详情页（列表页点击已拦，ui-copy/C-1 删不可达只读分支），直达表单。
-    const keyField = (
-        <FormField
-            label="API Key"
-            tokens={tokens}
-            hint={entry?.hasKey === true ? settingsTranslator({key: 'settings.search.auth.key_saved_hint.mobile'}) : settingsTranslator({key: 'settings.search.auth.key_store_hint.mobile'})}
-        >
-            <FormTextInput
-                tokens={tokens}
-                value={apiKeyDraft}
-                onChangeText={setApiKeyDraft}
-                placeholder={entry?.hasKey === true ? settingsTranslator({key: 'settings.search.auth.key_placeholder.mobile'}) : ''}
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-            />
-        </FormField>
-    );
-    const baseUrlField = (
-        <FormField label={settingsTranslator({key: 'settings.search.auth.base_url_label.mobile'})} tokens={tokens} hint={settingsTranslator({key: 'settings.search.auth.base_url_hint.mobile'})}>
-            <FormTextInput tokens={tokens} value={baseUrlDraft} onChangeText={setBaseUrlDraft} placeholder="https://search.example.com" autoCapitalize="none" autoCorrect={false} />
-        </FormField>
-    );
     // 内置元数据只读；SearXNG 实例地址例外可编辑。
     const nameLocked = !isCreate && !isCustom;
     const urlLocked = nameLocked && engineId !== 'searxng';
-    const patchDraft = (patch: Partial<TemplateDraft>) => setDraft(current => ({...current, ...patch}));
-    // 模板表单（照智能体配置分区：连接 / 认证 / 参数说明；内置引擎名称与方法只读）。
+    const patchDraft = (next: Partial<TemplateDraft>) => setDraft(current => ({...current, ...next}));
+    const hasSavedKey = !isCreate && entry?.hasKey === true;
+    const t = (key: SettingsMessageKey, params?: Record<string, string>) => settingsTranslator({key, params});
+    // 模板表单（连接 / 认证 / 参数说明；内置引擎名称与方法只读）。
     const templateCard = (
         <>
-            <FormSectionCard title={settingsTranslator({key: 'settings.search.detail.connection_section.mobile'})} tokens={tokens}>
-                <FormField
-                    label={settingsTranslator({key: 'settings.search.detail.name_label.mobile'})}
-                    tokens={tokens}
-                    hint={nameLocked ? settingsTranslator({key: 'settings.search.detail.name_locked_hint.mobile'}) : settingsTranslator({key: 'settings.search.detail.name_hint.mobile'})}
-                >
-                    <FormTextInput
-                        tokens={tokens}
-                        value={draft.name}
-                        onChangeText={text => patchDraft({name: text})}
-                        placeholder={settingsTranslator({key: 'settings.search.detail.name_placeholder.mobile'})}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        disabled={nameLocked}
-                    />
-                </FormField>
-                <FormField label={settingsTranslator({key: 'settings.search.detail.method_label.mobile'})} tokens={tokens}>
-                    <FormChipGroup tokens={tokens} options={METHOD_OPTIONS} value={draft.method} onChange={method => patchDraft({method})} disabled={nameLocked} />
-                </FormField>
-                <FormField
-                    label={settingsTranslator({key: 'settings.search.detail.url_label.mobile'})}
-                    tokens={tokens}
-                    hint={urlLocked ? settingsTranslator({key: 'settings.search.detail.url_locked_hint.mobile'}) : settingsTranslator({key: 'settings.search.detail.url_hint.mobile'})}
-                >
-                    <FormTextInput
-                        tokens={tokens}
-                        value={draft.url}
-                        onChangeText={text => patchDraft({url: text})}
-                        placeholder="https://api.example.com/search"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        multiline
-                        submitBehavior="blurAndSubmit"
-                        disabled={urlLocked}
-                        style={styles.urlInput}
-                    />
-                </FormField>
-                {draftNeedsBaseUrl ? baseUrlField : undefined}
-            </FormSectionCard>
-            <FormSectionCard title={settingsTranslator({key: 'settings.search.auth.section_title.mobile'})} tokens={tokens}>
-                <FormField label={settingsTranslator({key: 'settings.search.auth.style_label.mobile'})} tokens={tokens} hint={settingsTranslator({key: 'settings.search.auth.style_hint.mobile'})}>
-                    <FormSelectField
-                        tokens={tokens}
-                        value={draft.authStyle}
-                        onChange={value => patchDraft({authStyle: value as AuthStyle})}
-                        // 认证三态（照智能体配置 FormSelectField 形态）；译文调用期求值（ui-copy/i18n-1）。
-                        options={[
-                            {value: 'bearer', label: 'Authorization: Bearer'},
-                            {value: 'header', label: settingsTranslator({key: 'settings.search.auth.style.custom_header.mobile'})},
-                            {value: 'none', label: settingsTranslator({key: 'settings.search.auth.style.none.mobile'})},
-                        ]}
-                        sheetTitle={settingsTranslator({key: 'settings.search.auth.style_picker.mobile'})}
-                        placeholder={settingsTranslator({key: 'settings.search.auth.style_picker.mobile'})}
-                        disabled={nameLocked}
-                    />
-                </FormField>
-                {draft.authStyle === 'header' ? (
-                    <FormField
-                        label={settingsTranslator({key: 'settings.search.auth.header_name_label.mobile'})}
-                        tokens={tokens}
-                        hint={settingsTranslator({key: 'settings.search.auth.header_name_hint.mobile'})}
-                    >
-                        <FormTextInput
-                            tokens={tokens}
-                            value={draft.authHeaderName}
-                            onChangeText={text => patchDraft({authHeaderName: text})}
-                            placeholder="X-API-Key"
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                            disabled={nameLocked}
-                        />
-                    </FormField>
+            <PreferenceGroup testID="search-engine-connection" title={t('settings.search.detail.connection_section.mobile')}>
+                <PreferenceTextRow testID="search-engine-name" accessibilityLabel={t('settings.search.detail.name_label.mobile')} title={t('settings.search.detail.name_label.mobile')} help={t(nameLocked ? 'settings.search.detail.name_locked_hint.mobile' : 'settings.search.detail.name_hint.mobile')} placeholder={t('settings.search.detail.name_placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'name')} />
+                <PreferenceSegmentRow testID="search-engine-method" accessibilityLabel={t('settings.search.detail.method_label.mobile')} title={t('settings.search.detail.method_label.mobile')} options={METHOD_OPTIONS} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'method')} />
+                <PreferenceLongTextRow testID="search-engine-url" accessibilityLabel={t('settings.search.detail.url_label.mobile')} title={t('settings.search.detail.url_label.mobile')} help={t(urlLocked ? 'settings.search.detail.url_locked_hint.mobile' : 'settings.search.detail.url_hint.mobile')} placeholder="https://api.example.com/search" autoCapitalize="none" autoCorrect={false} disabled={urlLocked} preference={DraftFields.of(draft, patchDraft, 'url')} />
+                {draftNeedsBaseUrl ? <PreferenceTextRow testID="search-engine-base-url" accessibilityLabel={t('settings.search.auth.base_url_label.mobile')} title={t('settings.search.auth.base_url_label.mobile')} help={t('settings.search.auth.base_url_hint.mobile')} placeholder="https://search.example.com" autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: baseUrlDraft, onChange: setBaseUrlDraft}} /> : null}
+            </PreferenceGroup>
+            <PreferenceGroup testID="search-engine-auth" title={t('settings.search.auth.section_title.mobile')}>
+                <PreferencePickerRow testID="search-engine-auth-style" accessibilityLabel={t('settings.search.auth.style_label.mobile')} title={t('settings.search.auth.style_label.mobile')} help={t('settings.search.auth.style_hint.mobile')} items={authStyleOptions} sheetTitle={t('settings.search.auth.style_picker.mobile')} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'authStyle')} />
+                {draft.authStyle === 'header' ? <PreferenceTextRow testID="search-engine-auth-header-name" accessibilityLabel={t('settings.search.auth.header_name_label.mobile')} title={t('settings.search.auth.header_name_label.mobile')} help={t('settings.search.auth.header_name_hint.mobile')} placeholder="X-API-Key" autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'authHeaderName')} /> : null}
+                {isCreate || isCustom || draftNeedsKey ? (
+                    <PreferenceTextRow testID="search-engine-api-key" accessibilityLabel="API Key" title="API Key" help={t(hasSavedKey ? 'settings.search.auth.key_saved_hint.mobile' : 'settings.search.auth.key_store_hint.mobile')} placeholder={hasSavedKey ? t('settings.search.auth.key_placeholder.mobile') : undefined} secure autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: apiKeyDraft, onChange: setApiKeyDraft}} />
                 ) : null}
-                {isCreate || isCustom || draftNeedsKey ? keyField : null}
-                {isCreate || entry?.hasKey !== true ? null : (
-                    <SecondaryButton
-                        tokens={tokens}
-                        fullWidth
-                        label={writeOp === 'clear' ? settingsTranslator({key: 'settings.search.auth.clearing'}) : settingsTranslator({key: 'settings.search.auth.clear_key.mobile'})}
+                {hasSavedKey ? (
+                    <PreferenceDangerRow
+                        testID="search-engine-clear-key"
+                        accessibilityLabel={t(writeOp === 'clear' ? 'settings.search.auth.clearing' : 'settings.search.auth.clear_key.mobile')}
+                        icon="key-off"
+                        title={t(writeOp === 'clear' ? 'settings.search.auth.clearing' : 'settings.search.auth.clear_key.mobile')}
+                        disabled={writeOp != null}
                         onPress={() => {
                             void runWrite('clear', async id => {
                                 await Services.get().search.clearEngineKey(id);
-                                showToast(settingsTranslator({key: 'settings.search.toast.key_cleared.mobile', params: {name: title}}));
+                                showToast(t('settings.search.toast.key_cleared.mobile', {name: title}));
                                 await load({silent: true});
                             });
                         }}
-                        disabled={writeOp != null}
                     />
-                )}
-            </FormSectionCard>
-            <FormSectionCard title={settingsTranslator({key: 'settings.search.params.title.mobile'})} tokens={tokens}>
-                {/* 照智能体配置的 ExpandablePromptInput：label 行左侧文本、右侧 ⛶ 全屏编辑入口，
-            输入框独占整行（不再被按钮挤出一列）。 */}
-                <View style={styles.paramHintBlock}>
-                    <View style={styles.paramHintHeader}>
-                        <Text style={[styles.fieldLabel, {color: tokens.textSecondary}]}>
-                            {nameLocked ? settingsTranslator({key: 'settings.search.params.title_locked.mobile'}) : settingsTranslator({key: 'settings.search.params.title.mobile'})}
-                        </Text>
-                        {nameLocked ? null : (
-                            <Pressable onPress={openParamHintEditor} hitSlop={8} style={styles.expandBtn}>
-                                <Text style={{color: tokens.textSecondary, fontSize: 20}}>⛶</Text>
-                            </Pressable>
-                        )}
-                    </View>
-                    <Text style={[styles.fieldHint, {color: tokens.textTertiary}]}>
-                        {nameLocked ? settingsTranslator({key: 'settings.search.params.locked_hint.mobile'}) : settingsTranslator({key: 'settings.search.params.hint.mobile'})}
-                    </Text>
-                    <FormTextInput
-                        tokens={tokens}
-                        value={draft.paramHint}
-                        onChangeText={text => patchDraft({paramHint: text})}
-                        placeholder={settingsTranslator({key: 'settings.search.params.placeholder.mobile'})}
-                        multiline
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        disabled={nameLocked}
-                    />
-                </View>
-            </FormSectionCard>
+                ) : null}
+            </PreferenceGroup>
+            <SettingsCard testID="search-engine-params" title={t('settings.search.params.title.mobile')}>
+                <Text style={[styles.fieldHint, {color: tokens.textTertiary}]}>{t(nameLocked ? 'settings.search.params.locked_hint.mobile' : 'settings.search.params.hint.mobile')}</Text>
+                <PreferenceLongTextRow testID="search-engine-param-hint" accessibilityLabel={t('settings.search.params.title.mobile')} title={t('settings.search.params.title.mobile')} placeholder={t('settings.search.params.placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'paramHint')} />
+            </SettingsCard>
         </>
     );
-    return (
-        <ScreenFormLayout
-            tokens={tokens}
-            footer={
-                <StickyFormFooter
-                    tokens={tokens}
-                    label={isCreate ? settingsTranslator({key: 'settings.search.detail.create_action.mobile'}) : settingsTranslator({key: 'settings.search.detail.save_action.mobile'})}
-                    onPress={() => {
-                        handleSave().catch(() => undefined);
-                    }}
-                    loading={writeOp === 'save'}
-                    disabled={writeOp != null}
-                />
-            }
-        >
-            {isCreate || isCustom ? (
-                templateCard
-            ) : (
-                <>
-                    {config?.presetOverrides[engineId] === true ? (
-                        <FormSectionCard
-                            tokens={tokens}
-                            title={settingsTranslator({key: 'settings.search.detail.override_section.mobile'})}
-                            hint={settingsTranslator({key: 'settings.search.detail.override_hint.mobile'})}
-                        >
-                            <SecondaryButton
-                                tokens={tokens}
-                                fullWidth
-                                label={settingsTranslator({key: 'settings.search.detail.reset_action.mobile'})}
-                                onPress={() => {
-                                    void runWrite('reset', async id => {
-                                        await Services.get().search.resetPresetOverride(id);
-                                        showToast(settingsTranslator({key: 'settings.search.toast.reset_done.mobile'}));
-                                        await load({silent: true});
-                                    });
-                                }}
-                                disabled={writeOp != null}
-                            />
-                        </FormSectionCard>
-                    ) : null}
-                    {templateCard}
-                </>
-            )}
-            {isCustom ? (
-                <FormSectionCard tokens={tokens} title={settingsTranslator({key: 'settings.search.detail.delete_section'})} hint={settingsTranslator({key: 'settings.search.detail.delete_hint.mobile'})}>
-                    <SecondaryButton
-                        tokens={tokens}
-                        fullWidth
-                        label={writeOp === 'delete' ? settingsTranslator({key: 'settings.search.list.deleting.mobile'}) : settingsTranslator({key: 'settings.search.detail.delete_action.mobile'})}
-                        onPress={() => setConfirmDelete(true)}
+    // 预置引擎有覆盖时，恢复默认模板一组排在模板表单前面。
+    let bodyNode: ReactNode = templateCard;
+    if (!isCreate && !isCustom && config?.presetOverrides[engineId] === true) {
+        bodyNode = (
+            <>
+                <PreferenceGroup testID="search-engine-override" title={t('settings.search.detail.override_section.mobile')} hint={t('settings.search.detail.override_hint.mobile')}>
+                    <PreferenceRow
+                        testID="search-engine-reset"
+                        accessibilityLabel={t('settings.search.detail.reset_action.mobile')}
+                        icon="restore"
+                        title={t('settings.search.detail.reset_action.mobile')}
                         disabled={writeOp != null}
+                        onPress={() => {
+                            void runWrite('reset', async id => {
+                                await Services.get().search.resetPresetOverride(id);
+                                showToast(t('settings.search.toast.reset_done.mobile'));
+                                await load({silent: true});
+                            });
+                        }}
                     />
-                </FormSectionCard>
+                </PreferenceGroup>
+                {templateCard}
+            </>
+        );
+    }
+    return (
+        <SettingsPage
+            testID="search-engine-detail"
+            footer={<SettingsFooter testID="search-engine-detail-footer" label={t(isCreate ? 'settings.search.detail.create_action.mobile' : 'settings.search.detail.save_action.mobile')} loading={writeOp === 'save'} disabled={writeOp != null} onPress={() => { handleSave().catch(() => undefined); }} />}
+        >
+            {bodyNode}
+            {isCustom ? (
+                <PreferenceGroup testID="search-engine-delete-group" title={t('settings.search.detail.delete_section')} hint={t('settings.search.detail.delete_hint.mobile')}>
+                    {/* 删除即清模板 / 密钥 / 排序项：点行先弹确认框。 */}
+                    <PreferenceDangerRow
+                        testID="search-engine-delete"
+                        accessibilityLabel={t('settings.search.detail.delete_action.mobile')}
+                        icon="trash"
+                        title={t(writeOp === 'delete' ? 'settings.search.list.deleting.mobile' : 'settings.search.detail.delete_action.mobile')}
+                        disabled={writeOp != null}
+                        confirm={{title: t('settings.search.detail.delete_title'), message: t('settings.search.detail.delete_notice.mobile', {name: title})}}
+                        onPress={() => {
+                            void runWrite('delete', async id => {
+                                await Services.get().search.deleteCustomEngine(id);
+                                showToast(t('settings.search.toast.custom_engine_deleted.mobile'));
+                                navigation.goBack();
+                            });
+                        }}
+                    />
+                </PreferenceGroup>
             ) : null}
-            {/* 删除确认：删除即清模板 / 密钥 / 排序项，二次确认。 */}
-            <ModalShell visible={confirmDelete} onClose={() => setConfirmDelete(false)} variant="center" animationType="fade" panelStyle={styles.confirmPanel}>
-                <Text style={[styles.confirmTitle, {color: tokens.text}]}>{settingsTranslator({key: 'settings.search.detail.delete_title'})}</Text>
-                <Text style={[styles.confirmBody, {color: tokens.textSecondary}]}>{settingsTranslator({key: 'settings.search.detail.delete_notice.mobile', params: {name: title}})}</Text>
-                <View style={styles.confirmActions}>
-                    <View style={styles.confirmAction}>
-                        <SecondaryButton
-                            tokens={tokens}
-                            fullWidth
-                            label={settingsTranslator({key: 'settings.search.list.cancel.mobile'})}
-                            onPress={() => setConfirmDelete(false)}
-                            disabled={writeOp === 'delete'}
-                        />
-                    </View>
-                    <View style={styles.confirmAction}>
-                        <SecondaryButton
-                            tokens={tokens}
-                            fullWidth
-                            label={writeOp === 'delete' ? settingsTranslator({key: 'settings.search.list.deleting.mobile'}) : settingsTranslator({key: 'settings.search.list.menu.delete'})}
-                            onPress={() => {
-                                void runWrite('delete', async id => {
-                                    await Services.get().search.deleteCustomEngine(id);
-                                    showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}));
-                                    setConfirmDelete(false);
-                                    navigation.goBack();
-                                });
-                            }}
-                            disabled={writeOp === 'delete'}
-                        />
-                    </View>
-                </View>
-            </ModalShell>
-        </ScreenFormLayout>
+        </SettingsPage>
     );
 }
 
 const styles = StyleSheet.create({
     centered: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-    // textarea：起始与单行输入框同高（44），内容折行时随行数自动长高。
-    urlInput: {minHeight: 44},
-    // 参数说明：label 行（右侧 ⛶ 全屏编辑）+ hint + 整行输入框，与智能体配置同构。
-    paramHintBlock: {gap: 6},
-    paramHintHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-    },
-    fieldLabel: {fontSize: 13, fontWeight: '500'},
     fieldHint: {fontSize: 12, lineHeight: 16},
-    expandBtn: {
-        width: 28,
-        height: 28,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    confirmPanel: {
-        borderRadius: 16,
-        width: '100%',
-        padding: 20,
-    },
-    confirmTitle: {fontSize: 17, fontWeight: '600', marginBottom: 10},
-    confirmBody: {fontSize: 14, lineHeight: 21, marginBottom: 14},
-    confirmActions: {flexDirection: 'row', gap: 12},
-    confirmAction: {flex: 1},
 });

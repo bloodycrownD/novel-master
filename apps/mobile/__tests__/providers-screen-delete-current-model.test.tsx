@@ -18,37 +18,11 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f8f8f8',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#e0e0e0',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
-}))
-
-jest.mock('@/theme/ThemeProvider', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f8f8f8',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#e0e0e0',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
-}));
+jest.mock('@/ui/theme/ThemeContext', () => {
+    const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
+    return {useTheme: () => ({tokens: Tokens.forMode('light')})};
+});
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 jest.mock('@react-navigation/native', () => {
     const mockReact = require('react');
@@ -60,44 +34,11 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/components/batch/BatchCheckbox', () => ({
-    BatchCheckbox: () => null,
-}));
-jest.mock('@/components/batch/ManageHeader', () => ({
-    ManageHeader: () => null,
-}));
-jest.mock('@/components/provider/ApiKeyStatusTag', () => ({
-    ApiKeyStatusTag: () => null,
-}));
-jest.mock('@/components/ui/Buttons', () => ({
-    PrimaryButton: () => null,
-}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));
 
-// ConfigListCard 暴露菜单按钮，驱动真实的 ConfigListCard.onMenuPress 链路。
-jest.mock('@/components/ui/ConfigListCard', () => {
-    const mockReact = require('react');
-    const {Pressable, Text} = require('react-native');
-    return {
-        ConfigListCard: (props: {title?: string; onMenuPress?: () => void}) =>
-            mockReact.createElement(
-                Pressable,
-                {testID: 'card'},
-                mockReact.createElement(Text, null, props.title),
-                props.onMenuPress
-                    ? mockReact.createElement(
-                            Pressable,
-                            {testID: 'card-menu', onPress: props.onMenuPress},
-                            mockReact.createElement(Text, null, 'menu'),
-                        )
-                    : null,
-            ),
-    };
-});
-
-// 底部菜单展开时渲染一个「删除」按钮，驱动 onSelect('delete')。
+// 底部菜单展开时渲染一个「删除」按钮，驱动 onSelect('delete')；行尾「更多」按钮是真实的 IconButton（testID `provider-menu-<id>`）。
 jest.mock('@/ui/sheet/BottomSheetMenu', () => {
     const mockReact = require('react');
     const {Pressable, Text} = require('react-native');
@@ -188,6 +129,7 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {ProvidersScreen} from '@/screens/stack/ProvidersScreen';
+import {UiHost} from './helpers/ui-test-utils';
 
 /** 冲干净 deleteProviderOne 里那一串 await（Alert 回调是自调用 async，不会被 act 等到）。 */
 async function flushAsync() {
@@ -199,6 +141,18 @@ async function press(renderer: TestRenderer.ReactTestRenderer, testID: string) {
         renderer.root.findByProps({testID}).props.onPress();
         await flushAsync();
     });
+}
+
+/** 渲染列表，走「行尾更多 → 菜单删除 → Alert」到确认按钮。 */
+async function openDeleteConfirm() {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+        renderer = TestRenderer.create(<UiHost><ProvidersScreen /></UiHost>);
+    });
+    // 行 → 底部菜单「删除」 → Alert 确认「删除」
+    await press(renderer, 'provider-menu-P1');
+    await press(renderer, 'menu-delete');
+    return renderer;
 }
 
 describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () => {
@@ -214,14 +168,7 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
     });
 
     it('CR-F04: currentModelId 指向被删服务商的模型时，删除后必须清空', async () => {
-        let renderer: TestRenderer.ReactTestRenderer;
-        await act(async () => {
-            renderer = TestRenderer.create(<ProvidersScreen />);
-        });
-
-        // 行 → 底部菜单「删除」 → Alert 确认「删除」
-        await press(renderer!, 'card-menu');
-        await press(renderer!, 'menu-delete');
+        await openDeleteConfirm();
 
         expect(alertSpy).toHaveBeenCalledTimes(1);
         const buttons = alertSpy.mock.calls[0]![2]!;
@@ -257,12 +204,8 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
             providerId: 'P-OTHER',
         })) as never;
 
-        let renderer: TestRenderer.ReactTestRenderer;
-        await act(async () => {
-            renderer = TestRenderer.create(<ProvidersScreen />);
-        });
-        await press(renderer!, 'card-menu');
-        await press(renderer!, 'menu-delete');
+        await openDeleteConfirm();
+        await openDeleteConfirm();
         const confirm = alertSpy.mock.calls[0]![2]!.find(b => b.text === '删除');
         await act(async () => {
             confirm!.onPress!();

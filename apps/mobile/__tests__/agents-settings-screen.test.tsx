@@ -1,0 +1,243 @@
+/**
+ * 智能体设置页（AgentsSettingsScreen → AgentList）迁到 SettingsPage + Tabs + ListRow + BatchBar 后的页面级行为：
+ * ① 主 / 子页签各自只显示对应行，子页签首行是内置 general 且不可勾选；
+ * ② 「新建」把当前页签对应的 mode 传给 createBlank；
+ * ③ 批量态：顶部按钮消失、BatchBar 出现，选两行删除调两次 registry.delete；
+ * ④ 失效行菜单只有删除且徽标是 warning 档；
+ * ⑤ AgentEditor 只读形态（内置 general）没有保存栏且所有行禁用。
+ * 照 mcp-server-detail-screen.test.tsx 的 TestRenderer 直测风格，行组件不 mock。
+ */
+import React from 'react';
+import {describe, expect, it, jest, beforeEach} from '@jest/globals';
+import TestRenderer, {act} from 'react-test-renderer';
+import {Alert} from 'react-native';
+import {Badge} from '@/ui/badge/Badge';
+import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
+import {AGENT_LIST_LABELS} from '@novel-master/core/stored-config-validity';
+import {coreT} from '@/i18n/core';
+import {UiHost} from './helpers/ui-test-utils';
+
+const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
+jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
+
+const mockListAgentIds = jest.fn();
+const mockGetRawWire = jest.fn();
+const mockDelete = jest.fn();
+const mockCreateBlank = jest.fn();
+const mockNavigate = jest.fn();
+const mockShowToast = jest.fn();
+let capturedMenuItems: ReadonlyArray<{label: string; action: string}> | undefined;
+
+jest.mock('@novel-master/core', () => ({BuiltinTools: {register: jest.fn()}, ToolRegistry: class { list() { return ['read']; } }}));
+// core 主入口被替身盖住后，真实的 toast 文案格式化拿不到错误类；换成「标题：原因」的简版。
+jest.mock('@/lib/errors/toast-message', () => ({ToastMessage: {toast: (title: string, error: unknown) => `${title}：${String(error)}`}}));
+jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
+jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('@react-navigation/native', () => {
+    const mockReact = require('react');
+    return {
+        useNavigation: () => ({navigate: mockNavigate, goBack: jest.fn(), push: jest.fn()}),
+        useIsFocused: () => true,
+        useFocusEffect: (cb: () => void | (() => void)) => mockReact.useEffect(cb, []),
+    };
+});
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
+jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: () => null}));
+jest.mock('@/ui/dialog/AppModal', () => {
+    const mockReact = require('react');
+    return {AppModal: ({children, visible}: {children?: React.ReactNode; visible?: boolean}) => (visible ? mockReact.createElement('View', null, children) : null)};
+});
+
+// 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）。
+const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, createBlank: (...args: unknown[]) => mockCreateBlank(...args)};
+const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}), modelLabel: jest.fn().mockResolvedValue({ok: true, value: 'gpt-4'})};
+const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
+jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents, providers: mockProviders, providerModels: mockProviderModels})}}));
+
+// 行菜单只留「当前条目」一个观测点（选择回调的链路在 agent-list-delete-confirm 里测）。
+jest.mock('@/ui/sheet/BottomSheetMenu', () => {
+    const mockReact = require('react');
+    return {
+        BottomSheetMenu: ({visible, items}: {visible: boolean; items: ReadonlyArray<{label: string; action: string}>}) => {
+            if (!visible) return null;
+            capturedMenuItems = items;
+            return mockReact.createElement('View', {testID: 'bottom-sheet-menu'});
+        },
+    };
+});
+
+import {AgentsSettingsScreen} from '@/screens/stack/AgentsSettingsScreen';
+import {AgentEditorForm} from '@/components/agent/AgentEditorForm';
+
+const wireById: Record<string, unknown> = {
+    'agent-primary': {schemaVersion: 1, name: '主用体', mode: 'primary', prompts: {system: 'hi', persist: {}, dynamic: {}}},
+    'agent-sub': {schemaVersion: 1, name: '子委派', mode: 'subagent', prompts: {system: 'hi', persist: {}, dynamic: {}}},
+    // assess 判 invalid 的形态（无 name / 无合法 prompts 布局）。
+    'agent-bad': {schemaVersion: 1, name: '   ', prompts: {blocks: {}}},
+};
+
+const has = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(node => node.props?.testID === testID).length > 0;
+/** 带 testID 且挂了按压回调的最外层节点（行、勾选框、页签、图标按钮）。 */
+function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(node => node.props?.testID === testID && typeof node.props.onPress === 'function');
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+async function press(root: TestRenderer.ReactTestInstance, testID: string) {
+    await act(async () => {
+        tappable(root, testID).props.onPress();
+    });
+}
+
+async function renderScreen() {
+    mockListAgentIds.mockResolvedValue(Object.keys(wireById));
+    mockGetRawWire.mockImplementation((id: string) => Promise.resolve(wireById[id] ?? null));
+    mockCreateBlank.mockResolvedValue({ok: true, value: 'agent-new'});
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+        renderer = TestRenderer.create(
+            <UiHost>
+                <AgentsSettingsScreen />
+            </UiHost>,
+        );
+        for (let i = 0; i < 40; i++) {
+            await Promise.resolve();
+        }
+    });
+    return renderer;
+}
+
+describe('AgentsSettingsScreen', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        capturedMenuItems = undefined;
+        jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    });
+
+    it('① 主 / 子页签各自只显示对应行；子页签首行是内置 general，批量态下不可勾选', async () => {
+        const {root} = await renderScreen();
+
+        expect(has(root, 'agents-settings')).toBe(true);
+        expect(has(root, 'agent-row-agent-primary')).toBe(true);
+        expect(has(root, 'agent-row-agent-sub')).toBe(false);
+        expect(has(root, 'agent-row-general')).toBe(false);
+
+        await press(root, 'agents-tab-subagent');
+        expect(has(root, 'agent-row-agent-sub')).toBe(true);
+        expect(has(root, 'agent-row-agent-primary')).toBe(false);
+        const rows = root.findAll(node => typeof node.type === 'string' && typeof node.props.testID === 'string' && node.props.testID.startsWith('agent-row-'));
+        expect(rows[0].props.testID).toBe('agent-row-general');
+        expect(root.findAll(node => node.props?.testID === 'agent-row-general').at(-1)!.findAll(node => node.type === 'Text').map(node => node.children.join('')).join('')).toContain(DEFAULT_SUBAGENT_DEFINITION.name);
+
+        // 批量态：general 行没有勾选框，普通子智能体行有。
+        await press(root, 'agents-manage');
+        expect(has(root, 'agent-row-general-check')).toBe(false);
+        expect(has(root, 'agent-row-agent-sub-check')).toBe(true);
+    });
+
+    it('② 「新建」把当前页签对应的 mode 传给 createBlank，成功后进编辑器', async () => {
+        const {root} = await renderScreen();
+
+        await press(root, 'agents-new');
+        expect(mockCreateBlank).toHaveBeenCalledTimes(1);
+        expect(mockCreateBlank).toHaveBeenCalledWith('primary');
+        expect(mockNavigate).toHaveBeenCalledWith('AgentEditor', {agentId: 'agent-new'});
+
+        await press(root, 'agents-tab-subagent');
+        await press(root, 'agents-new');
+        expect(mockCreateBlank).toHaveBeenLastCalledWith('subagent');
+    });
+
+    it('② 新建失败只 toast「创建失败」，不跳转', async () => {
+        const {root} = await renderScreen();
+        mockCreateBlank.mockResolvedValue({ok: false, error: new Error('写不进去')});
+
+        await press(root, 'agents-new');
+        expect(mockShowToast).toHaveBeenCalledTimes(1);
+        expect(String(mockShowToast.mock.calls[0][0])).toContain(coreT({key: 'ui.common.create_failed'}));
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('③ 批量态：顶部按钮消失、BatchBar 出现；选两行删除调两次 registry.delete 后退出批量', async () => {
+        const {root} = await renderScreen();
+        mockDelete.mockResolvedValue(undefined);
+
+        await press(root, 'agents-manage');
+        expect(has(root, 'agents-new')).toBe(false);
+        expect(has(root, 'agents-manage')).toBe(false);
+        expect(has(root, 'agents-batch-bar')).toBe(true);
+
+        await press(root, 'agent-row-agent-primary-check');
+        await press(root, 'agent-row-agent-bad-check');
+        expect(root.findAll(node => node.props?.testID === 'agent-row-agent-primary-check' && node.props.role === 'checkbox')[0].props.accessibilityState.checked).toBe(true);
+        // 没选的行保持未勾选。
+        expect(root.findAll(node => node.props?.testID === 'agent-row-agent-bad-check' && node.props.role === 'checkbox')[0].props.accessibilityState.checked).toBe(true);
+
+        const batchBar = root.findAll(node => node.props?.testID === 'agents-batch-bar')[0];
+        const deleteButton = batchBar.findAll(node => node.props?.accessibilityLabel === coreT({key: 'ui.common.delete'}) && typeof node.props.onPress === 'function')[0];
+        await act(async () => {
+            deleteButton.props.onPress();
+        });
+        expect(Alert.alert).toHaveBeenCalledTimes(1);
+        const buttons = (Alert.alert as unknown as jest.Mock).mock.calls[0][2] as Array<{style?: string; onPress?: () => void}>;
+        await act(async () => {
+            buttons.find(button => button.style === 'destructive')!.onPress!();
+            for (let i = 0; i < 40; i++) {
+                await Promise.resolve();
+            }
+        });
+
+        expect(mockDelete).toHaveBeenCalledTimes(2);
+        expect(mockDelete).toHaveBeenCalledWith('agent-primary');
+        expect(mockDelete).toHaveBeenCalledWith('agent-bad');
+        expect(has(root, 'agents-batch-bar')).toBe(false);
+        expect(has(root, 'agents-new')).toBe(true);
+    });
+
+    it('④ 失效行：徽标是 warning 档的「配置失效」，行菜单只有删除', async () => {
+        const {root} = await renderScreen();
+
+        const badRow = root.findAll(node => node.props?.testID === 'agent-row-agent-bad').at(-1)!;
+        const badges = badRow.findAll(node => node.type === Badge);
+        expect(badges).toHaveLength(1);
+        expect(badges[0].props.tone).toBe('warning');
+        expect(badges[0].props.children).toBe(coreT(AGENT_LIST_LABELS.configInvalid));
+
+        await press(root, 'agent-menu-agent-bad');
+        expect(capturedMenuItems?.map(item => item.action)).toEqual(['delete']);
+        expect(capturedMenuItems?.[0].danger).toBe(true);
+    });
+
+    it('⑤ AgentEditor 只读形态（内置 general）：没有保存栏，表单里的行与控件全部禁用', async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <UiHost>
+                    <AgentEditorForm agentId="general" readOnly initialDefinition={DEFAULT_SUBAGENT_DEFINITION} />
+                </UiHost>,
+            );
+            await new Promise(resolve => setTimeout(resolve, 0));
+        });
+        const root = renderer.root;
+
+        expect(root.findAll(node => node.props?.testID === 'agent-editor-save-primary')).toHaveLength(0);
+        expect(has(root, 'agent-editor-name')).toBe(true);
+        expect(has(root, 'agent-editor-scope')).toBe(true);
+        expect(has(root, 'agent-editor-tools-mode')).toBe(true);
+        expect(has(root, 'agent-editor-system-enabled')).toBe(true);
+
+        const controls = root.findAll(node => typeof node.props?.testID === 'string' && node.props.testID.startsWith('agent-editor-') && typeof node.props.disabled === 'boolean');
+        expect(controls.length).toBeGreaterThan(10);
+        for (const control of controls) {
+            expect(control.props.disabled).toBe(true);
+        }
+        // 禁用的行：宿主节点不挂按压回调（点了不会弹输入框 / 选择器）。
+        for (const control of controls.filter(node => typeof node.type === 'string')) {
+            expect(control.props.onPress).toBeUndefined();
+        }
+        // sentinel 不走 registry 拉取（出厂定义直填）。
+        expect(mockGetRawWire).not.toHaveBeenCalled();
+    });
+});

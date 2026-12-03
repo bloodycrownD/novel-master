@@ -1,102 +1,90 @@
 /**
- * Protocol-specific model sampling fields (openai / anthropic / gemini).
+ * 按协议列出采样参数的开关行与步进行（openai / anthropic / gemini），不带分组卡片。
+ * 步进器上显示的是「与协议默认值合并后」的值；开关关闭时步进器禁用。拨一次就把拨到的值作为显式值写进该协议的参数对象并落盘；
+ * 打开开关时（该协议还没有已保存参数）把协议默认值整体写成显式值，关闭开关则关掉自定义采样。
  */
-import React, {useMemo} from 'react';
-import {StyleSheet, View} from 'react-native';
+import React from 'react';
 import {type LlmProtocolKind} from '@novel-master/core/llm-protocol';
-import {ProtocolSamplingDefaults, type ModelSamplingParams} from '@novel-master/core/provider';
-import {FormField} from '@/components/form/FormField';
-import {FormTextInput} from '@/components/form/FormTextInput';
-import type {ThemeTokens} from '@/theme/tokens';
+import {ANTHROPIC_SAMPLING_DEFAULTS, GEMINI_SAMPLING_DEFAULTS, OPENAI_SAMPLING_DEFAULTS, ProtocolSamplingDefaults, type ModelSamplingParams} from '@novel-master/core/provider';
+import type {Result} from '@novel-master/core/errors';
+import {PreferenceStepperRow} from '@/ui/preference-row/PreferenceStepperRow';
+import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {coreT} from '@/i18n/core';
 
+const TEMPERATURE = {min: 0, max: 2, step: 0.1, decimals: 1};
+const TOP_P = {min: 0, max: 1, step: 0.05, decimals: 2};
+const MAX_OUTPUT = {min: 1024, max: 65536, step: 1024};
+/** Top K：core 只校验正整数（model-sampling-params.schema.ts），没有上限，界面取 4096。 */
+const TOP_K = {min: 1, max: 4096};
+
 type Props = {
-    tokens: ThemeTokens;
     protocol: LlmProtocolKind;
+    /** 自定义采样是否已打开；关闭时步进器只展示协议默认值。 */
+    enabled: boolean;
+    /** 已保存的显式参数；没开采样时为 undefined，步进器显示协议默认值。 */
     params: ModelSamplingParams | undefined;
-    onChange: (params: ModelSamplingParams | undefined) => void;
+    /** 落盘出口：收到「由上一份参数算出下一份」的函数，返回 undefined 表示关掉自定义采样。 */
+    onCommit: (apply: (prev: ModelSamplingParams | undefined) => ModelSamplingParams | undefined) => Promise<Result<void, Error>>;
 };
 
-function numStr(value: number | undefined): string {
-    return value != null ? String(value) : '';
-}
+export function SamplingForm({protocol, enabled, params, onCommit}: Props) {
+    const effective = ProtocolSamplingDefaults.mergeSamplingWithDefaults(protocol, params);
+    const defaults = ProtocolSamplingDefaults.mergeSamplingWithDefaults(protocol, undefined);
+    const customLabel = coreT({key: "ui.sampling.custom_enabled"});
+    const temperatureLabel = coreT({key: "ui.sampling.temperature_label"});
+    const maxOutputLabel = coreT({key: "ui.sampling.max_output_label"});
+    const toggle = <PreferenceSwitchRow testID="model-sampling-custom-enabled" accessibilityLabel={customLabel} title={customLabel} preference={{mode: 'commit', value: enabled, onCommit: next => onCommit(next ? (prev => (prev?.protocol === protocol ? prev : defaults)) : () => undefined)}} />;
+    const stepper = (testID: string, label: string, range: typeof TEMPERATURE | typeof MAX_OUTPUT | typeof TOP_K, value: number | undefined, write: (next: number) => Record<string, number>) => (
+        <PreferenceStepperRow
+            testID={testID}
+            accessibilityLabel={label}
+            title={label}
+            {...range}
+            disabled={!enabled}
+            preference={{
+                mode: 'commit',
+                value: value ?? range.min,
+                // 以该协议已保存的参数（prev 的本协议分支）为底并上拨动的字段，返回值只带这一个协议；protocol 是变量，判别联合只能经 unknown 转一次。
+                onCommit: next =>
+                    onCommit(prev => {
+                        const saved = prev?.protocol === protocol ? ((prev as unknown as Record<string, number>)[protocol] ?? {}) : {};
+                        return {protocol, [protocol]: {...saved, ...write(next)}} as unknown as ModelSamplingParams;
+                    }),
+            }}
+        />
+    );
 
-function parseNumber(raw: string): number | undefined {
-    const t = raw.trim();
-    if (!t) {
-        return undefined;
+    if (protocol === 'openai') {
+        const openai = effective.protocol === 'openai' ? effective.openai : OPENAI_SAMPLING_DEFAULTS;
+        return (
+            <>
+                {toggle}
+                {stepper('model-sampling-temperature', temperatureLabel, TEMPERATURE, openai.temperature, next => ({temperature: next}))}
+                {stepper('model-sampling-top-p', 'Top P', TOP_P, openai.top_p, next => ({top_p: next}))}
+                {stepper('model-sampling-max-output', maxOutputLabel, MAX_OUTPUT, openai.max_tokens, next => ({max_tokens: next}))}
+            </>
+        );
     }
-    const n = Number(t);
-    return Number.isFinite(n) ? n : undefined;
-}
-
-function NumberField({tokens, label, value, onChangeText}: {tokens: ThemeTokens; label: string; value: string; onChangeText: (v: string) => void}) {
+    if (protocol === 'anthropic') {
+        const anthropic = effective.protocol === 'anthropic' ? effective.anthropic : ANTHROPIC_SAMPLING_DEFAULTS;
+        return (
+            <>
+                {toggle}
+                {stepper('model-sampling-temperature', temperatureLabel, TEMPERATURE, anthropic.temperature, next => ({temperature: next}))}
+                {stepper('model-sampling-top-p', 'Top P', TOP_P, anthropic.top_p, next => ({top_p: next}))}
+                {stepper('model-sampling-top-k', 'Top K', TOP_K, anthropic.top_k, next => ({top_k: next}))}
+                {stepper('model-sampling-max-output', maxOutputLabel, MAX_OUTPUT, anthropic.max_tokens, next => ({max_tokens: next}))}
+            </>
+        );
+    }
+    const gemini = effective.protocol === 'gemini' ? effective.gemini : GEMINI_SAMPLING_DEFAULTS;
     return (
-        <FormField label={label} tokens={tokens}>
-            <FormTextInput tokens={tokens} value={value} onChangeText={onChangeText} keyboardType="decimal-pad" />
-        </FormField>
+        <>
+            {toggle}
+            {stepper('model-sampling-temperature', temperatureLabel, TEMPERATURE, gemini.temperature, next => ({temperature: next}))}
+            {stepper('model-sampling-top-p', 'Top P', TOP_P, gemini.topP, next => ({topP: next}))}
+            {stepper('model-sampling-top-k', 'Top K', TOP_K, gemini.topK, next => ({topK: next}))}
+            {stepper('model-sampling-max-output', maxOutputLabel, MAX_OUTPUT, gemini.maxOutputTokens, next => ({maxOutputTokens: next}))}
+        </>
     );
 }
-
-function patchOpenAi(prev: ModelSamplingParams | undefined, patch: Record<string, number | undefined>): ModelSamplingParams {
-    const base = prev?.protocol === 'openai' ? {...prev.openai} : {};
-    return {
-        protocol: 'openai',
-        openai: {...base, ...patch},
-    };
-}
-
-function patchAnthropic(prev: ModelSamplingParams | undefined, patch: Record<string, number | undefined>): ModelSamplingParams {
-    const base = prev?.protocol === 'anthropic' ? {...prev.anthropic} : {};
-    return {
-        protocol: 'anthropic',
-        anthropic: {...base, ...patch},
-    };
-}
-
-function patchGemini(prev: ModelSamplingParams | undefined, patch: Record<string, number | undefined>): ModelSamplingParams {
-    const base = prev?.protocol === 'gemini' ? {...prev.gemini} : {};
-    return {
-        protocol: 'gemini',
-        gemini: {...base, ...patch},
-    };
-}
-
-export function SamplingForm({tokens, protocol, params, onChange}: Props) {
-    const effective = useMemo(() => ProtocolSamplingDefaults.mergeSamplingWithDefaults(protocol, params), [protocol, params]);
-    const openai = effective.protocol === 'openai' ? effective.openai : {};
-    const anthropic = effective.protocol === 'anthropic' ? effective.anthropic : {};
-    const gemini = effective.protocol === 'gemini' ? effective.gemini : {};
-
-    return (
-        <View style={styles.root}>
-            {protocol === 'openai' ? (
-                <>
-                    <NumberField tokens={tokens} label={coreT({key: "ui.sampling.temperature_label"})} value={numStr(openai.temperature)} onChangeText={v => onChange(patchOpenAi(params, {temperature: parseNumber(v)}))} />
-                    <NumberField tokens={tokens} label="Top P" value={numStr(openai.top_p)} onChangeText={v => onChange(patchOpenAi(params, {top_p: parseNumber(v)}))} />
-                    <NumberField tokens={tokens} label={coreT({key: "ui.sampling.max_output_label"})} value={numStr(openai.max_tokens)} onChangeText={v => onChange(patchOpenAi(params, {max_tokens: parseNumber(v)}))} />
-                </>
-            ) : null}
-            {protocol === 'anthropic' ? (
-                <>
-                    <NumberField tokens={tokens} label={coreT({key: "ui.sampling.temperature_label"})} value={numStr(anthropic.temperature)} onChangeText={v => onChange(patchAnthropic(params, {temperature: parseNumber(v)}))} />
-                    <NumberField tokens={tokens} label="Top P" value={numStr(anthropic.top_p)} onChangeText={v => onChange(patchAnthropic(params, {top_p: parseNumber(v)}))} />
-                    <NumberField tokens={tokens} label="Top K" value={numStr(anthropic.top_k)} onChangeText={v => onChange(patchAnthropic(params, {top_k: parseNumber(v)}))} />
-                    <NumberField tokens={tokens} label={coreT({key: "ui.sampling.max_output_label"})} value={numStr(anthropic.max_tokens)} onChangeText={v => onChange(patchAnthropic(params, {max_tokens: parseNumber(v)}))} />
-                </>
-            ) : null}
-            {protocol === 'gemini' ? (
-                <>
-                    <NumberField tokens={tokens} label={coreT({key: "ui.sampling.temperature_label"})} value={numStr(gemini.temperature)} onChangeText={v => onChange(patchGemini(params, {temperature: parseNumber(v)}))} />
-                    <NumberField tokens={tokens} label="Top P" value={numStr(gemini.topP)} onChangeText={v => onChange(patchGemini(params, {topP: parseNumber(v)}))} />
-                    <NumberField tokens={tokens} label="Top K" value={numStr(gemini.topK)} onChangeText={v => onChange(patchGemini(params, {topK: parseNumber(v)}))} />
-                    <NumberField tokens={tokens} label={coreT({key: "ui.sampling.max_output_label"})} value={numStr(gemini.maxOutputTokens)} onChangeText={v => onChange(patchGemini(params, {maxOutputTokens: parseNumber(v)}))} />
-                </>
-            ) : null}
-        </View>
-    );
-}
-
-const styles = StyleSheet.create({
-    root: {gap: 10},
-});

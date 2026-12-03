@@ -15,6 +15,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/shell/providers/ToastHost';
 import {useTheme} from '../../theme/ThemeProvider';
 import {PickerListModal, type PickerListLoadResult} from '../../ui/dialog/PickerListModal';
+import {IconTile} from '@/ui/icon-tile/IconTile';
 import {ModelKey} from '../../utils/model-key';
 import {coreT} from '../../i18n/core';
 
@@ -134,6 +135,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             keyExtractor={item => item.savedModelId}
             renderRow={(item, selected) => (
                 <>
+                    <IconTile bare line="cpu" tintByName={item.label} />
                     <View style={styles.rowText}>
                         <Text style={{color: tokens.text}}>{item.label}</Text>
                         {item.subtitle ? <Text style={[styles.subtitle, {color: tokens.textSecondary}]}>{item.subtitle}</Text> : null}

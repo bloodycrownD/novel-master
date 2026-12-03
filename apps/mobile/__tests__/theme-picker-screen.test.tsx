@@ -34,6 +34,9 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
+// SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+
 jest.mock('reanimated-color-picker', () => {
     const mockReact = require('react');
     const {View} = require('react-native');
@@ -136,10 +139,16 @@ describe('ThemePickerScreen T-T6', () => {
         expect(mounted.ctx().seedColor).toBe('#FF0000');
         mockAppUi.set.mockClear();
 
-        const reset = mounted.root.findAll(node => node.props.role === 'button' && typeof node.props.onPress === 'function');
-        expect(reset).toHaveLength(1);
+        // 「恢复默认」是 SettingsPage 里唯一的可点行；按 testID 取，别再靠「恰好只有一个按钮」。
+        const reset = mounted.root.findAll(node => node.props.testID === 'theme-picker-reset' && typeof node.props.onPress === 'function');
+        expect(reset.length).toBeGreaterThanOrEqual(1);
+        // 「恢复默认」仍是 SettingsPage 里唯一的可点元素。
+        expect(mounted.root.findAll(node => node.props.role === 'button' && typeof node.props.onPress === 'function')).toHaveLength(1);
+        // 第一个是行组件实例（props 里有 title / icon），其后是宿主节点。
+        expect(reset[0].props.title).toBe('恢复默认');
+        expect(reset[0].props.icon).toBe('restore');
         await act(async () => {
-            await reset![0].props.onPress();
+            await reset[0].props.onPress();
         });
         expect(mockAppUi.set).toHaveBeenCalledWith(APP_UI_KEY_THEME_SEED_COLOR, '');
         expect(mounted.ctx().seedColor).toBe(Scheme.DEFAULT_SEED_COLOR);

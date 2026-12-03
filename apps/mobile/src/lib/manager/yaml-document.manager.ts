@@ -9,6 +9,7 @@
 import {types} from '@react-native-documents/picker';
 import {Result, AppError} from '@novel-master/core/errors';
 import {Repositories} from '@/lib/repository/repositories';
+import {coreT} from '@/i18n/core';
 import type {PickLocalFileOptions} from '@/lib/repository/port/document-io.port';
 
 const YAML_NAME_RE = /\.ya?ml$/i;
@@ -55,10 +56,10 @@ export namespace YamlDocumentManager {
                     return;
                 }
                 // nm-throw: keep — 校验槽位契约只认 throw（zod preprocess 同款例外）：失败位原样解包中止导入
-                throw new AppError('INFRA_VALIDATION_FAILED', {detail: '请选择 .yaml 或 .yml 文件'});
+                throw new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.vfs.select_yaml'})});
             },
             // nm-style: keep-public — 同 assertFileName：document-io 端口槽位成员，消费方是端口实现
-            buildCopyError: copyError => new Error(copyError ?? '无法读取 YAML 文件'),
+            buildCopyError: copyError => new Error(copyError ?? coreT({key: 'ui.vfs.yaml_read_failed'})),
         };
         const yaml = await Repositories.get().documentIo.pickAndReadText(pickOptions);
         if (yaml == null) {

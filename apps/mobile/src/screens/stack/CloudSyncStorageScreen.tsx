@@ -3,21 +3,22 @@
  * 由 StorageConfigScreen 原「云同步」区整体迁移而来，状态与交互逻辑随迁。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Alert, ScrollView, StyleSheet} from 'react-native';
+import {Alert} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {ProfileMenuItem} from '../../components/profile/ProfileMenuItem';
-import {ProfileStatusCard} from '../../components/profile/ProfileStatusCard';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PreferenceMetricCard} from '@/ui/preference-row/PreferenceMetricCard';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
+import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {coreT} from '../../i18n/core';
 import {Services} from '@/lib/service/services';
 import {agentActivity} from '../../lib/manager/agent-activity';
 import type {RootStackParamList} from '../../navigation/types';
-import {useTheme} from '../../theme/ThemeProvider';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function CloudSyncStorageScreen() {
-    const {tokens} = useTheme();
     const navigation = useNavigation<Nav>();
     const [cloudRemoteRev, setCloudRemoteRev] = useState<number | null>(null);
     const [cloudLastSyncedRev, setCloudLastSyncedRev] = useState<number | null>(null);
@@ -174,24 +175,20 @@ export function CloudSyncStorageScreen() {
     const syncStatus = syncStatusContent();
 
     return (
-        <ScrollView style={[styles.scroll, {backgroundColor: tokens.background}]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-            <ProfileStatusCard
+        <SettingsPage testID="cloud-sync-storage">
+            <PreferenceMetricCard
                 title={coreT({key: "ui.cloud_sync.sync_status"})}
                 hint={coreT({key: "ui.cloud_sync.status_desc"})}
                 message={syncStatus.message}
                 metrics={syncStatus.metrics}
                 notice={syncStatusNotice()}
                 noticeTone={agentActive || cloudSuggestPull ? 'warning' : 'muted'}
-                tokens={tokens}
             />
-            <ProfileMenuItem icon="☁️" label={coreT({key: "ui.nav.cloud_storage"})} value={cloudConfigured ? coreT({key: "ui.cloud_sync.configured"}) : coreT({key: "ui.cloud_sync.not_configured"})} tokens={tokens} onPress={() => navigation.navigate('CloudSyncConfig')} />
-            <ProfileMenuItem icon="⬇️" label={coreT({key: "ui.cloud_sync.pull_title"})} value={syncControlValue(cloudLastPullAt, cloudLastPullResult)} tokens={tokens} onPress={runPull} />
-            <ProfileMenuItem icon="⬆️" label={coreT({key: "ui.cloud_sync.push_title"})} value={syncControlValue(cloudLastPushAt, cloudLastPushResult)} tokens={tokens} onPress={runPush} />
-        </ScrollView>
+            <PreferenceGroup>
+                <PreferenceLinkRow testID="cloud-sync-config-entry" accessibilityLabel={coreT({key: "ui.nav.cloud_storage"})} icon="cloud" title={coreT({key: "ui.nav.cloud_storage"})} value={cloudConfigured ? coreT({key: "ui.cloud_sync.configured"}) : coreT({key: "ui.cloud_sync.not_configured"})} onPress={() => navigation.navigate('CloudSyncConfig')} />
+                <PreferenceRow testID="cloud-sync-pull" accessibilityLabel={coreT({key: "ui.cloud_sync.pull_title"})} icon="download" title={coreT({key: "ui.cloud_sync.pull_title"})} value={syncControlValue(cloudLastPullAt, cloudLastPullResult)} onPress={runPull} />
+                <PreferenceRow testID="cloud-sync-push" accessibilityLabel={coreT({key: "ui.cloud_sync.push_title"})} icon="upload" title={coreT({key: "ui.cloud_sync.push_title"})} value={syncControlValue(cloudLastPushAt, cloudLastPushResult)} onPress={runPush} />
+            </PreferenceGroup>
+        </SettingsPage>
     );
 }
-
-const styles = StyleSheet.create({
-    scroll: {flex: 1},
-    scrollContent: {paddingBottom: 24},
-});

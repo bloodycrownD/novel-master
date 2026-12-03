@@ -1,35 +1,38 @@
 /**
- * Provider list → detail navigation.
+ * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；批量态用顶部 BatchBar。
  */
 import React, {useCallback, useState} from 'react';
-import {ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View} from 'react-native';
+import {Alert, RefreshControl} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ProviderListItem} from '@novel-master/core/provider';
-import {BatchCheckbox} from '../../components/batch/BatchCheckbox';
-import {ManageHeader} from '../../components/batch/ManageHeader';
-import {BottomSheetMenu} from '../../ui/sheet/BottomSheetMenu';
-import {ConfigListCard} from '../../components/ui/ConfigListCard';
-import {ApiKeyStatusTag} from '../../components/provider/ApiKeyStatusTag';
-import {PrimaryButton} from '../../components/ui/Buttons';
-import {useBatchDeleteConfirm} from '../../hooks/useBatchDeleteConfirm';
-import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
-import {useFocusListReload} from '../../hooks/useFocusListReload';
 import {Result, AppError} from '@novel-master/core/errors';
 import {Services} from '@/lib/service/services';
-import type {RootStackParamList} from '../../navigation/types';
-import {listScreenStyles} from '../shared/list-screen-styles';
-import {useTheme} from '../../theme/ThemeProvider';
+import {ApiKeyStatusTag} from '@/components/provider/ApiKeyStatusTag';
+import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
+import {useFocusListReload} from '@/hooks/useFocusListReload';
+import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
+import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
+import type {RootStackParamList} from '@/navigation/types';
+import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '../../i18n/core';
+import {coreT} from '@/i18n/core';
+import {IconButton} from '@/ui/button/IconButton';
+import {BatchBar} from '@/ui/batch/BatchBar';
+import {ListRow} from '@/ui/list-card/ListRow';
+import {ListStateView} from '@/ui/list-card/ListStateView';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 interface ProviderRow extends ProviderListItem {
     savedCount: number;
 }
+
+const EMPTY_ROWS: ProviderRow[] = [];
 
 export function ProvidersScreen() {
     const {tokens} = useTheme();
@@ -50,23 +53,17 @@ export function ProvidersScreen() {
             const listed = await Services.get().providers.providers.list();
             // nm-throw: keep — fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（配重试）
             if (!listed.ok) throw listed.error;
-            const providers = listed.value;
             const enriched: ProviderRow[] = [];
-            for (const provider of providers) {
+            for (const provider of listed.value) {
                 const saved = await Services.get().providers.providerModels.savedList(provider.id);
                 // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
                 if (!saved.ok) throw saved.error;
-                enriched.push({
-                    ...provider,
-                    savedCount: saved.value.length,
-                });
+                enriched.push({...provider, savedCount: saved.value.length});
             }
             return enriched;
         }, []),
         fallbackValue: EMPTY_ROWS,
     });
-
-    const metaLine = (row: ProviderRow) => coreT({key: "ui.provider.models_saved_meta", params: {count: row.savedCount}});
 
     // 删除单个服务商：级联清掉「当前服务商/模型」的指向，避免悬空引用。
     // ⚠️ currentModelId 的归属判定必须在 providers.delete 之前完成——delete 会级联抹掉
@@ -101,17 +98,6 @@ export function ProvidersScreen() {
         [],
     );
 
-    const deleteProviders = async (providerIds: string[]) => {
-        for (const providerId of providerIds) {
-            const deleted = await deleteProviderOne(providerId);
-            if (!deleted.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
-                return;
-            }
-        }
-        await reload();
-    };
-
     const confirmBatchDelete = useBatchDeleteConfirm<string>({
         title: coreT({key: "ui.provider.delete_title"}),
         message: ids => coreT({key: "ui.provider.delete_batch_confirm", params: {count: ids.length}}),
@@ -130,72 +116,72 @@ export function ProvidersScreen() {
                 style: 'destructive',
                 onPress: () => {
                     (async () => {
-                        await deleteProviders([providerId]);
+                        const deleted = await deleteProviderOne(providerId);
+                        if (!deleted.ok) {
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
+                            return;
+                        }
+                        await reload();
                     })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
                 },
             },
         ]);
     };
 
-    // 首载转圈 / 失败给重试 / 就绪渲染列表
-    let bodyNode: React.ReactNode;
+    // 首载转圈 / 失败给重试 / 空态 / 就绪渲染列表
+    let body: React.ReactNode;
     if (loading && rows.length === 0) {
-        bodyNode = <ActivityIndicator style={listScreenStyles.loader} />;
+        body = <ListStateView kind="loading" testID="providers-state" />;
     } else if (error) {
-        bodyNode = (
-            <View style={styles.center}>
-                <Text style={[styles.error, {color: tokens.danger}]}>{error}</Text>
-                <Pressable onPress={() => void reload()}>
-                    <Text style={{color: tokens.primary, fontWeight: '600'}}>{coreT({key: "ui.common.retry"})}</Text>
-                </Pressable>
-            </View>
-        );
+        body = <ListStateView kind="error" message={error} actionLabel={coreT({key: "ui.common.retry"})} onAction={() => void reload()} testID="providers-state" />;
+    } else if (rows.length === 0) {
+        body = <ListStateView kind="empty" message={coreT({key: "ui.provider.empty_hint"})} testID="providers-state" />;
     } else {
-        bodyNode = (
-            <FlatList
-                data={rows}
-                    keyExtractor={item => item.id}
-                    contentContainerStyle={listScreenStyles.listContent}
-                    refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
-                    ListEmptyComponent={<Text style={[listScreenStyles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.provider.empty_hint"})}</Text>}
-                    renderItem={({item}) => (
-                        <ConfigListCard
-                            tokens={tokens}
-                            selected={batch.isSelected(item.id)}
-                            onPress={() => {
-                                if (batch.active) {
-                                    batch.toggle(item.id);
-                                } else {
-                                    navigation.navigate('ProviderDetail', {providerId: item.id});
-                                }
-                            }}
-                            leading={batch.active ? <BatchCheckbox checked={batch.isSelected(item.id)} onToggle={() => batch.toggle(item.id)} /> : <Text style={styles.icon}>🟢</Text>}
-                            title={item.displayName}
-                            subtitle={metaLine(item)}
-                            trailingMeta={<ApiKeyStatusTag status={item.apiKeyStatus} tokens={tokens} />}
-                            onMenuPress={batch.active ? undefined : () => setMenuProviderId(item.id)}
-                        />
-                    )}
-                />
+        body = (
+            <PreferenceGroup testID="providers-group">
+                {rows.map(item => (
+                    <ListRow
+                        key={item.id}
+                        testID={`provider-row-${item.id}`}
+                        accessibilityLabel={item.displayName}
+                        line="plug"
+                        tintByName={item.displayName}
+                        title={item.displayName}
+                        help={coreT({key: "ui.provider.models_saved_meta", params: {count: item.savedCount}})}
+                        batchMode={batch.active}
+                        selected={batch.isSelected(item.id)}
+                        onToggleSelect={() => batch.toggle(item.id)}
+                        onPress={() => (batch.active ? batch.toggle(item.id) : navigation.navigate('ProviderDetail', {providerId: item.id}))}
+                        trailing={
+                            <>
+                                <ApiKeyStatusTag status={item.apiKeyStatus} />
+                                {batch.active ? null : <IconButton line="dots" onPress={() => setMenuProviderId(item.id)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-menu-${item.id}`} />}
+                            </>
+                        }
+                    />
+                ))}
+            </PreferenceGroup>
         );
     }
 
     return (
-        <View style={[listScreenStyles.root, {backgroundColor: tokens.background}]}>
-            <ManageHeader
-                title={coreT({key: "ui.provider.title"})}
-                batchMode={batch.active}
-                selectedCount={batch.selectedCount}
-                onEnterBatch={batch.enter}
-                onCancelBatch={batch.exit}
-                onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))}
-                hint={coreT({key: "ui.provider.delete_select_hint_mobile"})}
-                normalActions={<PrimaryButton label={coreT({key: "ui.common.add"})} tokens={tokens} onPress={() => navigation.navigate('ProviderCreate')} />}
-            />
-            {bodyNode}
+        <SettingsPage
+            testID="providers"
+            topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} hint={coreT({key: "ui.provider.delete_select_hint_mobile"})} testID="providers-batch-bar" /> : undefined}
+            headerAction={
+                batch.active ? undefined : (
+                    <>
+                        <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="providers-manage" />
+                        <IconButton line="plus" tone="primary" onPress={() => navigation.navigate('ProviderCreate')} accessibilityLabel={coreT({key: "ui.nav.provider_create"})} testID="providers-add" />
+                    </>
+                )
+            }
+            refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
+        >
+            {body}
             <BottomSheetMenu
                 visible={menuProviderId != null}
-                items={[{label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true}]}
+                items={[{label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'}]}
                 onClose={() => setMenuProviderId(undefined)}
                 onSelect={action => {
                     const id = menuProviderId;
@@ -208,14 +194,6 @@ export function ProvidersScreen() {
                     }
                 }}
             />
-        </View>
+        </SettingsPage>
     );
 }
-
-const EMPTY_ROWS: ProviderRow[] = [];
-
-const styles = StyleSheet.create({
-    center: {alignItems: 'center', gap: 12, padding: 24},
-    error: {textAlign: 'center', lineHeight: 20},
-    icon: {fontSize: 22},
-});

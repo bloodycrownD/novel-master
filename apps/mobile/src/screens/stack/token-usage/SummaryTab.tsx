@@ -3,7 +3,7 @@ import {Text, View} from 'react-native';
 import type {UsageStatsModelRow, UsageStatsSummary} from '@novel-master/core/chat';
 import {TokenFormat} from '@novel-master/core/common';
 import {PieChart} from '../../../components/charts/PieChart';
-import {ListSectionTitle} from '../../../components/ui/ListSectionTitle';
+import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import type {ThemeTokens} from '../../../theme/tokens';
 import {coreT} from '@/i18n/core';
 import {SUMMARY_EMPTY_TEXT, UsageStats} from './format';
@@ -26,7 +26,7 @@ function SummaryTile({
     testID?: string;
 }) {
     return (
-        <View testID={testID} style={[styles.tile, layout === 'third' && styles.tileThird, {backgroundColor: tokens.surface}]}>
+        <View testID={testID} style={[styles.tile, layout === 'third' && styles.tileThird, {backgroundColor: tokens.bgSecondary}]}>
             <Text style={[styles.tileLabel, {color: tokens.textSecondary}]}>{label}</Text>
             <Text style={[styles.tileValue, {color: tone === 'success' ? tokens.success : tokens.text}]} numberOfLines={1}>
                 {value}
@@ -85,31 +85,32 @@ export function SummaryTab({
 
     return (
         <>
-            <ListSectionTitle title={coreT({key: "ui.stats.overview_title", params: {range: rangeLabel}})} tokens={tokens} />
-            <View style={styles.summaryGrid}>
-                <SummaryTile testID="summary-metric-total" label={coreT({key: "ui.stats.total_tokens"})} value={TokenFormat.count(summary?.totalTokens ?? 0)} tokens={tokens} />
-                <SummaryTile testID="summary-metric-calls" label={coreT({key: "ui.stats.calls_label"})} value={String(summary?.calls ?? 0)} tokens={tokens} />
-                {/* 平均速率/首字延迟上移为第二行两卡（用户拍板 2026-09-28 重排）；
-            无有效行为 null → 空态横杠而非 0 */}
-                <SummaryTile testID="summary-metric-avgTokensPerSecond" label={coreT({key: "ui.stats.avg_rate"})} value={UsageStats.formatTokensPerSecond(summary?.avgTokensPerSecond ?? null, SUMMARY_EMPTY_TEXT)} tokens={tokens} />
-                <SummaryTile testID="summary-metric-avgFirstTokenMs" label={coreT({key: "ui.stats.avg_first_token"})} value={UsageStats.formatFirstTokenMs(summary?.avgFirstTokenMs ?? null, SUMMARY_EMPTY_TEXT)} tokens={tokens} />
-            </View>
-            {/* 输入/输出/命中率下移为第三行三卡一行（31% 列）；marginTop 补与
-          上半卡行的垂直间距 */}
-            <View style={[styles.summaryGrid, styles.tileThirdRow]}>
-                <SummaryTile testID="summary-metric-input" label={coreT({key: "ui.stats.input_label"})} value={TokenFormat.count(summary?.promptTokens ?? 0)} layout="third" tokens={tokens} />
-                <SummaryTile testID="summary-metric-output" label={coreT({key: "ui.stats.output_label"})} value={TokenFormat.count(summary?.completionTokens ?? 0)} layout="third" tokens={tokens} />
-                <SummaryTile
-                    testID="summary-metric-hitRate"
-                    label={coreT({key: "ui.stats.hit_rate"})}
-                    value={UsageStats.formatHitRate(UsageStats.hitRate(summary?.cacheReadTokens ?? 0, summary?.billedInputTokens ?? 0))}
-                    tone="success"
-                    layout="third"
-                    tokens={tokens}
-                />
-            </View>
-            <ListSectionTitle title={coreT({key: "ui.stats.pie_section"})} tokens={tokens} />
-            <PieChart testID="provider-model-pie" data={pieData} totalTokens={summary?.totalTokens ?? 0} tokens={tokens} />
+            <SettingsCard title={coreT({key: "ui.stats.overview_title", params: {range: rangeLabel}})}>
+                <View style={styles.summaryGrid}>
+                    <SummaryTile testID="summary-metric-total" label={coreT({key: "ui.stats.total_tokens"})} value={TokenFormat.count(summary?.totalTokens ?? 0)} tokens={tokens} />
+                    <SummaryTile testID="summary-metric-calls" label={coreT({key: "ui.stats.calls_label"})} value={String(summary?.calls ?? 0)} tokens={tokens} />
+                    {/* 平均速率/首字延迟上移为第二行两卡（用户拍板 2026-09-28 重排）；
+                无有效行为 null → 空态横杠而非 0 */}
+                    <SummaryTile testID="summary-metric-avgTokensPerSecond" label={coreT({key: "ui.stats.avg_rate"})} value={UsageStats.formatTokensPerSecond(summary?.avgTokensPerSecond ?? null, SUMMARY_EMPTY_TEXT)} tokens={tokens} />
+                    <SummaryTile testID="summary-metric-avgFirstTokenMs" label={coreT({key: "ui.stats.avg_first_token"})} value={UsageStats.formatFirstTokenMs(summary?.avgFirstTokenMs ?? null, SUMMARY_EMPTY_TEXT)} tokens={tokens} />
+                </View>
+                {/* 输入/输出/命中率下移为第三行三卡一行（31% 列） */}
+                <View style={[styles.summaryGrid, styles.tileThirdRow]}>
+                    <SummaryTile testID="summary-metric-input" label={coreT({key: "ui.stats.input_label"})} value={TokenFormat.count(summary?.promptTokens ?? 0)} layout="third" tokens={tokens} />
+                    <SummaryTile testID="summary-metric-output" label={coreT({key: "ui.stats.output_label"})} value={TokenFormat.count(summary?.completionTokens ?? 0)} layout="third" tokens={tokens} />
+                    <SummaryTile
+                        testID="summary-metric-hitRate"
+                        label={coreT({key: "ui.stats.hit_rate"})}
+                        value={UsageStats.formatHitRate(UsageStats.hitRate(summary?.cacheReadTokens ?? 0, summary?.billedInputTokens ?? 0))}
+                        tone="success"
+                        layout="third"
+                        tokens={tokens}
+                    />
+                </View>
+            </SettingsCard>
+            <SettingsCard title={coreT({key: "ui.stats.pie_section"})}>
+                <PieChart testID="provider-model-pie" data={pieData} totalTokens={summary?.totalTokens ?? 0} tokens={tokens} />
+            </SettingsCard>
         </>
     );
 }

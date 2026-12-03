@@ -159,7 +159,7 @@ export namespace VfsEntryManager {
     export async function toggleDirRuleEnabled(workplace: WorkplaceService, logicalPath: string, currentlyEnabled: boolean): Promise<Result<boolean, AppError>> {
         const nextEnabled = !currentlyEnabled;
         if (!nextEnabled && logicalPath === WorkplaceScope.rootLogicalPath(workplace.scope)) {
-            return Result.err(new AppError('WORKPLACE_ROOT_RULE_LOCKED', {detail: '根目录规则不可关闭'}));
+            return Result.err(new AppError('WORKPLACE_ROOT_RULE_LOCKED', {detail: coreT({key: 'ui.vfs.root_rule_locked'})}));
         }
         const ruled = await workplace.setDirRule({logicalPath, ruleEnabled: nextEnabled});
         if (!ruled.ok) return Result.err(ruled.error);

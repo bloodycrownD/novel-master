@@ -4,7 +4,7 @@
  * 内置 general 子智能体在子 tab 以只读合成行展示（不可勾选、不可增删）。
  */
 import React, {useCallback, useMemo, useState} from 'react';
-import {ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View} from 'react-native';
+import {Alert, RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
@@ -12,21 +12,23 @@ import type {AgentDefinition} from '@novel-master/core/agent';
 import {Result, AppError} from '@novel-master/core/errors';
 import {AgentModeTab, type AgentSettingsTab} from '@/config-forms/agent';
 import * as storedConfig from '@novel-master/core/stored-config-validity';
-import {BatchCheckbox} from '../batch/BatchCheckbox';
-import {ManageHeader} from '../batch/ManageHeader';
-import {BottomSheetMenu, type SheetMenuItem} from '../../ui/sheet/BottomSheetMenu';
-import {SegmentedControl} from '../ui/SegmentedControl';
-import {ElevatedCard} from '../ui/ElevatedCard';
-import {PrimaryButton} from '../ui/Buttons';
+import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {Tabs} from '@/ui/tabs/Tabs';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {ListRow} from '@/ui/list-card/ListRow';
+import {ListStateView} from '@/ui/list-card/ListStateView';
+import {IconButton} from '@/ui/button/IconButton';
+import {BatchBar} from '@/ui/batch/BatchBar';
+import type {BadgeTone} from '@/ui/badge/Badge';
 import {TextPromptModal} from '../ui/TextPromptModal';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '../../navigation/types';
-import {useTheme} from '../../theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {EntityIcon} from '../../utils/entity-icon';
 import {AgentEditorFormState} from './agent-editor/useAgentEditorFormState';
 import {coreT} from '@/i18n/core';
 
@@ -42,8 +44,6 @@ interface AgentRow {
     meta: string;
 }
 
-const AGENT_ICONS = ['🤖', '⚡', '📝', '🎯', '✨', '🚀'];
-
 /**
  * 子 tab 头部合成的内置 general 行：运行时虚拟注入（registry 中无实体），
  * 点击进入只读详情（AgentEditor 的 general sentinel 分支）。
@@ -57,6 +57,11 @@ const GENERAL_ROW: AgentRow = {
     // 完整 description 留给编辑器详情页（initialDefinition）展示。
     meta: coreT({key: "ui.agent.general_note"}),
 };
+
+const TAB_OPTIONS: ReadonlyArray<{value: AgentSettingsTab; label: string}> = [
+    {value: 'primary', label: coreT({key: "ui.agent.primary_tab"})},
+    {value: 'subagent', label: coreT({key: "ui.agent.subagent_tab"})},
+];
 
 const TAB_HINTS: Record<AgentSettingsTab, string> = {
     primary: coreT({key: "ui.agent.list_primary_hint"}),
@@ -187,7 +192,7 @@ export function AgentList({onCreate}: Props) {
     }, [rows, tab]);
 
     // nm-style: keep-local — 批量删除确认收口「勾选集快照 → 逐个删 → 退批选 → 刷新」，
-    // 22 行生命周期内联进 ManageHeader 的 prop 会把共享的批选状态拆散。
+    // 22 行生命周期内联进 BatchBar 的 prop 会把共享的批选状态拆散。
     const confirmBatchDelete = () => {
         const ids = Array.from(batch.selectedIds);
         if (ids.length === 0) {
@@ -219,144 +224,95 @@ export function AgentList({onCreate}: Props) {
     if (!menuAgentId) {
         menuItems = [];
     } else if (rows.find(r => r.id === menuAgentId)?.configInvalid) {
-        menuItems = [{label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true}];
+        menuItems = [{label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'}];
     } else {
         menuItems = [
-            {label: coreT({key: "ui.common.rename"}), action: 'rename'},
-            {label: coreT({key: "ui.transcript.menu.copy"}), action: 'duplicate'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
+            {label: coreT({key: "ui.common.rename"}), action: 'rename', line: 'edit'},
+            {label: coreT({key: "ui.transcript.menu.copy"}), action: 'duplicate', line: 'copy'},
+            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'},
         ];
     }
 
+    // 列表区三选一：首载转圈 / 空态 / 行分组；前两种共用 agents-state。
+    let listState: React.ReactNode = null;
+    if (loading && rows.length === 0) {
+        listState = <ListStateView kind="loading" testID="agents-state" />;
+    } else if (visibleRows.length === 0) {
+        listState = <ListStateView kind="empty" message={EMPTY_TEXTS[tab]} testID="agents-state" />;
+    }
+    let headerAction: React.ReactNode;
+    if (batch.active) {
+        headerAction = undefined;
+    } else {
+        headerAction = (
+            <>
+                {onCreate ? <IconButton line="plus" tone="primary" accessibilityLabel={coreT({key: "ui.common.new"})} onPress={() => onCreate(tab)} testID="agents-new" /> : null}
+                <IconButton line="checklist-blank" accessibilityLabel={coreT({key: "ui.common.manage"})} onPress={batch.enter} testID="agents-manage" />
+            </>
+        );
+    }
+
     return (
-        <View style={styles.root}>
-            <ManageHeader
-                title="Agent"
-                batchMode={batch.active}
-                selectedCount={batch.selectedCount}
-                onEnterBatch={batch.enter}
-                onCancelBatch={batch.exit}
-                onDelete={confirmBatchDelete}
-                hint={coreT({key: "ui.agent.delete_select_title"})}
-                normalActions={onCreate ? <PrimaryButton label={coreT({key: "ui.common.new"})} tokens={tokens} onPress={() => onCreate(tab)} /> : null}
-            />
-            {/* 切 tab 退出批量模式（照技能管理页先例，两侧勾选集不互通） */}
-            <SegmentedControl
-                options={[
-                    {
-                        value: 'primary',
-                        label: coreT({key: "ui.agent.primary_tab"}),
-                        testID: 'agents-tab-primary',
-                    },
-                    {
-                        value: 'subagent',
-                        label: coreT({key: "ui.agent.subagent_tab"}),
-                        testID: 'agents-tab-subagent',
-                    },
-                ]}
-                value={tab}
-                onChange={next => {
-                    setTab(next);
-                    batch.exit();
-                }}
-                tokens={tokens}
-            />
-            <Text style={[styles.tabHint, {color: tokens.textSecondary}]}>{TAB_HINTS[tab]}</Text>
-            {loading && rows.length === 0 ? (
-                <ActivityIndicator style={styles.loader} />
-            ) : (
-                <FlatList
-                    data={visibleRows}
-                    keyExtractor={item => item.id}
-                    contentContainerStyle={styles.listContent}
-                    refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
-                    ListEmptyComponent={<Text style={[styles.empty, {color: tokens.textSecondary}]}>{EMPTY_TEXTS[tab]}</Text>}
-                    renderItem={({item, index}) => {
-                        // mode 归一后为 all（显式/缺省）挂「全部」徽标；invalid 行读不到 def 也按 all
-                        let modeBadge: React.ReactNode;
-                        if (item.builtin) {
-                            modeBadge = (
-                                <View style={[styles.tagBadge, {backgroundColor: `${tokens.primary}1A`}]}>
-                                    <Text style={[styles.tagBadgeText, {color: tokens.primary}]}>{coreT({key: "ui.common.builtin"})}</Text>
-                                </View>
-                            );
+        <>
+        <SettingsPage
+            testID="agents-settings"
+            headerAction={headerAction}
+            topBar={batch.active ? <BatchBar testID="agents-batch-bar" selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={confirmBatchDelete} hint={coreT({key: "ui.agent.delete_select_title"})} /> : undefined}
+            refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+        >
+            <View>
+                {/* 切 tab 退出批量模式（照技能管理页先例，两侧勾选集不互通） */}
+                <Tabs options={TAB_OPTIONS} value={tab} variant="card" testIDPrefix="agents-tab" onChange={next => { setTab(next); batch.exit(); }} />
+                <Text style={[styles.tabHint, {color: tokens.textSecondary}]}>{TAB_HINTS[tab]}</Text>
+            </View>
+            {listState}
+            {listState == null ? (
+                <PreferenceGroup>
+                    {visibleRows.map(item => {
+                        // 失效徽标优先（只有一个徽标位）；内置行挂「内置」；mode 归一后为 all（显式/缺省）挂「全部」。
+                        let badge: string | undefined;
+                        let badgeTone: BadgeTone = 'neutral';
+                        if (item.configInvalid) {
+                            badge = coreT(storedConfig.AGENT_LIST_LABELS.configInvalid);
+                            badgeTone = 'warning';
+                        } else if (item.builtin) {
+                            badge = coreT({key: "ui.common.builtin"});
+                            badgeTone = 'primary';
                         } else if ((item.def?.mode ?? 'all') === 'all') {
-                            modeBadge = (
-                                <View style={[styles.tagBadge, {backgroundColor: `${tokens.textTertiary}1A`}]}>
-                                    <Text style={[styles.tagBadgeText, {color: tokens.textTertiary}]}>{coreT({key: "ui.common.all"})}</Text>
-                                </View>
-                            );
-                        } else {
-                            modeBadge = null;
+                            badge = coreT({key: "ui.common.all"});
                         }
+                        const batchMode = batch.active && !item.builtin;
                         return (
-                        <ElevatedCard
-                            tokens={tokens}
-                            selected={!item.builtin && batch.isSelected(item.id)}
-                            onPress={() => {
-                                // 内置 general 行不可进入批量勾选：批量态下点击不响应。
-                                if (item.builtin) {
-                                    if (!batch.active) {
+                            <ListRow
+                                key={item.id}
+                                testID={`agent-row-${item.id}`}
+                                accessibilityLabel={item.name}
+                                line="user"
+                                tintByName={item.name}
+                                title={item.name}
+                                help={item.meta}
+                                badge={badge}
+                                badgeTone={badgeTone}
+                                batchMode={batchMode}
+                                selected={batchMode && batch.isSelected(item.id)}
+                                onToggleSelect={() => batch.toggle(item.id)}
+                                onPress={() => {
+                                    // 内置 general 行不可进入批量勾选：批量态下点击不响应。
+                                    if (batchMode) {
+                                        batch.toggle(item.id);
+                                    } else if (!batch.active) {
                                         navigation.navigate('AgentEditor', {agentId: item.id});
                                     }
-                                    return;
-                                }
-                                if (batch.active) {
-                                    batch.toggle(item.id);
-                                } else {
-                                    navigation.navigate('AgentEditor', {agentId: item.id});
-                                }
-                            }}
-                        >
-                            {batch.active && !item.builtin ? (
-                                <BatchCheckbox checked={batch.isSelected(item.id)} onToggle={() => batch.toggle(item.id)} />
-                            ) : (
-                                <View style={[styles.avatar, {backgroundColor: tokens.bgSecondary}]}>
-                                    <Text style={styles.avatarIcon}>{item.builtin ? '🤖' : EntityIcon.pick(item.id, AGENT_ICONS)}</Text>
-                                </View>
-                            )}
-                            <View style={styles.info}>
-                                <View style={styles.nameRow}>
-                                    <Text style={[styles.name, {color: tokens.text}]} numberOfLines={1}>
-                                        {item.name}
-                                    </Text>
-                                    {modeBadge}
-                                </View>
-                                {item.configInvalid ? (
-                                    <View style={styles.metaRow}>
-                                        <View style={[styles.invalidBadge, {backgroundColor: tokens.warningMuted}]}>
-                                            <Text style={[styles.invalidBadgeText, {color: tokens.warning}]}>{coreT(storedConfig.AGENT_LIST_LABELS.configInvalid)}</Text>
-                                        </View>
-                                        <Text style={[styles.meta, {color: tokens.textSecondary, flex: 1}]} numberOfLines={1}>
-                                            {item.meta}
-                                        </Text>
-                                    </View>
-                                ) : (
-                                    <Text style={[styles.meta, {color: tokens.textSecondary}]} numberOfLines={2}>
-                                        {item.meta}
-                                    </Text>
-                                )}
-                            </View>
-                            {!batch.active && !item.builtin ? (
-                                <>
-                                    <Pressable
-                                        hitSlop={8}
-                                        onPress={e => {
-                                            e.stopPropagation?.();
-                                            setMenuAgentId(item.id);
-                                        }}
-                                    >
-                                        <Text style={[styles.menuDots, {color: tokens.textSecondary}]}>⋮</Text>
-                                    </Pressable>
-                                    <Text style={[styles.chevron, {color: tokens.textTertiary}]}>›</Text>
-                                </>
-                            ) : null}
-                        </ElevatedCard>
+                                }}
+                                disabled={batch.active && !batchMode}
+                                trailing={!batch.active && !item.builtin ? <IconButton line="dots" accessibilityLabel={coreT({key: "ui.common.more"})} onPress={() => setMenuAgentId(item.id)} testID={`agent-menu-${item.id}`} /> : undefined}
+                            />
                         );
-                    }}
-                />
-            )}
-            <BottomSheetMenu
+                    })}
+                </PreferenceGroup>
+            ) : null}
+        </SettingsPage>
+        <BottomSheetMenu
                 visible={menuAgentId != null}
                 items={menuItems}
                 onClose={() => setMenuAgentId(undefined)}
@@ -433,48 +389,16 @@ export function AgentList({onCreate}: Props) {
                     }
                 }}
             />
-        </View>
+        </>
     );
 }
 
 const styles = StyleSheet.create({
-    root: {flex: 1},
-    listContent: {paddingBottom: 24},
-    loader: {marginTop: 32},
-    empty: {textAlign: 'center', padding: 32},
     tabHint: {
         paddingHorizontal: 12,
-        paddingVertical: 6,
+        paddingTop: 6,
+        paddingBottom: 2,
         fontSize: 12,
         lineHeight: 16,
     },
-    avatar: {
-        width: 44,
-        height: 44,
-        borderRadius: 12,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    avatarIcon: {fontSize: 22},
-    info: {flex: 1, minWidth: 0, gap: 4},
-    nameRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
-    name: {fontSize: 16, fontWeight: '600'},
-    // 徽标胶囊形状对齐 SearchEnginesScreen 的 BuiltinTag；
-    // 「内置」用 primary 色、「全部」用 muted 三级文本色。
-    tagBadge: {
-        borderRadius: 999,
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-    },
-    tagBadgeText: {fontSize: 12, fontWeight: '600'},
-    metaRow: {flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0},
-    invalidBadge: {
-        borderRadius: 6,
-        paddingHorizontal: 6,
-        paddingVertical: 2,
-    },
-    invalidBadgeText: {fontSize: 11, fontWeight: '600'},
-    meta: {fontSize: 13, lineHeight: 18},
-    menuDots: {fontSize: 18, paddingHorizontal: 4},
-    chevron: {fontSize: 22, fontWeight: '300'},
 });

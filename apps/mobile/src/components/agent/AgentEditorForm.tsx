@@ -4,9 +4,10 @@
  * comp-rest/C-3 拆分：表单状态收拢在 useAgentEditorFormState（单 form state
  * 对象），各表单 section 子组件在 ./agent-editor/ 下，样式在
  * agent-editor-form.styles.ts。本文件只保留 Alert/导航/toast 编排与组装。
+ * 多字段互相依赖，整页是草稿：各行 draft，底部「保存」一起落库。
  */
 import React, {useCallback, useEffect} from 'react';
-import {Alert, Text, View} from 'react-native';
+import {Alert, Text} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
@@ -16,18 +17,19 @@ import {AgentEditorState, PROMPT_REGION_LABELS} from '@/config-forms/agent';
 import {DefaultAgentDefinition, STORED_CONFIG_LABELS, StoredConfigLabels} from '@novel-master/core/stored-config-validity';
 import {BuiltinTools, ToolRegistry} from '@novel-master/core';
 
-import {FormField} from '../form/FormField';
-import {FormSectionCard} from '../form/FormSectionCard';
-import {FormTextInput} from '../form/FormTextInput';
-import {ScreenFormLayout} from '../form/ScreenFormLayout';
-import {StickyFormFooter} from '../form/StickyFormFooter';
 import {promptEditorOnSavedSlot} from './prompt-editor-callback';
 import {Services} from '@/lib/service/services';
-import {useTheme} from '../../theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {AgentDefinition} from '@novel-master/core/agent';
 import type {RootStackParamList} from '../../navigation/types';
+import {ListStateView} from '@/ui/list-card/ListStateView';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
+import {SettingsCard} from '@/ui/preference-row/SettingsCard';
+import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 import {AgentEditorBasicSection} from './agent-editor/AgentEditorBasicSection';
 import {AgentEditorInvalidCard} from './agent-editor/AgentEditorInvalidCard';
@@ -57,8 +59,8 @@ type Props = {
 export function AgentEditorForm(props: Props) {
     // nm-style: keep-local — 五键解构单行化超 80 列；拆两行会牺牲可读性
     const {onDirtyChange, onSaved, agentId, readOnly = false, initialDefinition} = props;
-    const {tokens} = useTheme();
     const {showToast} = useToast();
+    const {tokens} = useTheme();
     const navigation = useNavigation<StackNav>();
 
     const {
@@ -162,7 +164,7 @@ export function AgentEditorForm(props: Props) {
     }, [agentId, loadAgent, onSaved, setRecovering, showToast]);
 
     // nm-style: keep-local — 保存编排（构建 → 模型校验 → upsert → 基线/回调收尾）逾 20 行，
-    // 内联进 StickyFormFooter 的 onPress 会把保存生命周期塞进 prop。
+    // 内联进 SettingsFooter 的 onPress 会把保存生命周期塞进 prop。
     const handleSave = async () => {
         const built = AgentEditorState.buildAgentDefinitionFromForm(form);
         if (!built.ok) {
@@ -244,9 +246,9 @@ export function AgentEditorForm(props: Props) {
 
     if (loading) {
         return (
-            <View style={styles.loadingWrap}>
-                <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.loading"})}</Text>
-            </View>
+            <SettingsPage testID="agent-editor">
+                <ListStateView kind="loading" message={coreT({key: "ui.common.loading"})} />
+            </SettingsPage>
         );
     }
 
@@ -258,86 +260,33 @@ export function AgentEditorForm(props: Props) {
         }
         const detail = invalidConfig?.message ?? '';
         return (
-            <AgentEditorInvalidCard
-                tokens={tokens}
-                title={title}
-                reason={reason}
-                detail={detail}
-                recovering={recovering}
-                onBack={() => navigation.goBack()}
-                onOverwriteDefault={invalidConfig != null ? handleOverwriteDefault : undefined}
-                onDelete={handleDeleteBrokenAgent}
-            />
+            <SettingsPage testID="agent-editor">
+                <AgentEditorInvalidCard title={title} reason={reason} detail={detail} recovering={recovering} onBack={() => navigation.goBack()} onOverwriteDefault={invalidConfig != null ? handleOverwriteDefault : undefined} onDelete={handleDeleteBrokenAgent} />
+            </SettingsPage>
         );
     }
 
     return (
-        <>
-            {/* 只读横幅（内置 general）与未保存标记同一位置，样式同构（unsavedWrap）。 */}
-            {readOnly ? (
-                <View style={styles.unsavedWrap}>
-                    <FormSectionCard tokens={tokens}>
-                        <Text style={[styles.unsaved, {color: tokens.textSecondary}]}>{coreT({key: "ui.agent.builtin_note_mobile"})}</Text>
-                    </FormSectionCard>
-                </View>
-            ) : null}
+        <SettingsPage testID="agent-editor" footer={readOnly ? undefined : <SettingsFooter label={coreT({key: "ui.common.save"})} loading={saving} onPress={() => handleSave().catch(() => undefined)} testID="agent-editor-save" />}>
+            {/* 只读横幅（内置 general）与未保存标记同一位置，样式同构。 */}
             {/* 未保存标记随 snapshot 同帧派生，避免跨组件 effect 通知在真机转场下刷新不及时 */}
-            {isDirty ? (
-                <View style={styles.unsavedWrap}>
-                    <FormSectionCard tokens={tokens}>
-                        <Text style={[styles.unsaved, {color: tokens.danger}]}>{coreT({key: "ui.common.unsaved_changes"})}</Text>
-                    </FormSectionCard>
-                </View>
+            {readOnly ? (
+                <SettingsCard testID="agent-editor-readonly">
+                    <Text style={[styles.banner, {color: tokens.textSecondary}]}>{coreT({key: "ui.agent.builtin_note_mobile"})}</Text>
+                </SettingsCard>
             ) : null}
-            <ScreenFormLayout tokens={tokens} footer={readOnly ? undefined : <StickyFormFooter tokens={tokens} label={coreT({key: "ui.common.save"})} loading={saving} onPress={() => handleSave().catch(() => undefined)} />}>
-                <AgentEditorBasicSection
-                    tokens={tokens}
-                    name={form.name}
-                    onNameChange={value => patch({name: value})}
-                    mode={form.mode}
-                    onModeChange={value => patch({mode: value})}
-                    description={form.description}
-                    onDescriptionChange={value => patch({description: value})}
-                    onImportYaml={() => handleImportYaml()}
-                    onExportYaml={() => {
-                        handleExportYaml().catch(() => undefined);
-                    }}
-                    readOnly={readOnly}
-                />
-
-                <AgentEditorModelSection tokens={tokens} value={form.modelEnabled ? form.savedModelId : ''} onChange={handleModelSelect} options={modelSelectOptions} readOnly={readOnly} />
-
-                <FormSectionCard title={coreT({key: "ui.agent.runtime_section"})} tokens={tokens}>
-                    <FormField label={PROMPT_REGION_LABELS.maxStepsLabel} tokens={tokens} hint={PROMPT_REGION_LABELS.maxStepsHint}>
-                        <FormTextInput tokens={tokens} value={form.maxSteps} onChangeText={value => patch({maxSteps: value})} keyboardType="number-pad" disabled={readOnly} />
-                    </FormField>
-                </FormSectionCard>
-
-                <AgentEditorToolsSection
-                    tokens={tokens}
-                    toolsMode={form.toolsMode}
-                    onToolsModeChange={value => patch({toolsMode: value})}
-                    toolsSelected={form.toolsSelected}
-                    onToolsSelectedChange={value => patch({toolsSelected: value})}
-                    readOnly={readOnly}
-                />
-
-                <PromptLayoutSection
-                    tokens={tokens}
-                    form={form}
-                    patch={patch}
-                    setPersist={setPersist}
-                    setDynamic={setDynamic}
-                    onMovePersist={movePersist}
-                    onDeletePersist={deletePersist}
-                    onAddPersistTextBlock={addPersistTextBlock}
-                    onMoveDynamic={moveDynamic}
-                    onDeleteDynamic={deleteDynamic}
-                    onAddDynamicBlock={addDynamicBlock}
-                    openPromptEditor={openPromptEditor}
-                    readOnly={readOnly}
-                />
-            </ScreenFormLayout>
-        </>
+            {isDirty ? (
+                <SettingsCard testID="agent-editor-dirty">
+                    <Text style={[styles.banner, {color: tokens.danger}]}>{coreT({key: "ui.common.unsaved_changes"})}</Text>
+                </SettingsCard>
+            ) : null}
+            <AgentEditorBasicSection name={form.name} onNameChange={value => patch({name: value})} mode={form.mode} onModeChange={value => patch({mode: value})} description={form.description} onDescriptionChange={value => patch({description: value})} onImportYaml={() => handleImportYaml()} onExportYaml={() => { handleExportYaml().catch(() => undefined); }} readOnly={readOnly} />
+            <AgentEditorModelSection value={form.modelEnabled ? form.savedModelId : ''} onChange={handleModelSelect} options={modelSelectOptions} readOnly={readOnly} />
+            <PreferenceGroup title={coreT({key: "ui.agent.runtime_section"})}>
+                <PreferenceTextRow testID="agent-editor-max-steps" accessibilityLabel={PROMPT_REGION_LABELS.maxStepsLabel} icon="zap" title={PROMPT_REGION_LABELS.maxStepsLabel} help={PROMPT_REGION_LABELS.maxStepsHint} keyboardType="number-pad" preference={{mode: 'draft', value: form.maxSteps, onChange: value => patch({maxSteps: value})}} disabled={readOnly} />
+            </PreferenceGroup>
+            <AgentEditorToolsSection toolsMode={form.toolsMode} onToolsModeChange={value => patch({toolsMode: value})} toolsSelected={form.toolsSelected} onToolsSelectedChange={value => patch({toolsSelected: value})} readOnly={readOnly} />
+            <PromptLayoutSection form={form} patch={patch} setPersist={setPersist} setDynamic={setDynamic} onMovePersist={movePersist} onDeletePersist={deletePersist} onAddPersistTextBlock={addPersistTextBlock} onMoveDynamic={moveDynamic} onDeleteDynamic={deleteDynamic} onAddDynamicBlock={addDynamicBlock} openPromptEditor={openPromptEditor} readOnly={readOnly} />
+        </SettingsPage>
     );
 }

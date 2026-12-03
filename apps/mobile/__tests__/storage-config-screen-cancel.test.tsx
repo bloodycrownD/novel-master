@@ -1,12 +1,12 @@
 /**
  * StorageConfigScreen 长任务取消入口（signal-abort-scope Step 14）。
  *
- * 断言：备份导出/导入在途出现「取消」入口、点击派发
- * `abortRegistry.abort(ABORT_KEY.backup('local'))`、取消终态静默复位且不弹
- * 错误 toast；数据清理（VACUUM 不可中断）全程不提供取消入口。
+ * 断言：备份导出/导入在途出现「取消」行、点击调 `storage.cancelBackup()`
+ * 并派发 `abortRegistry.abort(ABORT_KEY.backup('local'))`、取消终态静默复位且
+ * 不弹错误 toast；数据清理（VACUUM 不可中断）全程不提供取消入口。
  *
- * 照 chat-config-screen-switch.test.tsx 的 TestRenderer 直测风格：ProfileMenuItem
- * mock 成带 testID 的可点击节点；注册表里装真实存储服务（取消走真实 AbortRegistry），
+ * 照 chat-config-screen-switch.test.tsx 的 TestRenderer 直测风格：行组件不
+ * mock，按 testID 找行节点；注册表里装真实存储服务（取消走真实 AbortRegistry），
  * 备份 / 维护 / 日志的底层 namespace 换可控 promise 模拟 AbortError。
  */
 import React from 'react';
@@ -18,12 +18,28 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {ABORT_KEY, AbortError, AbortRegistryFactory} from '@novel-master/core/abort';
 import {createStorageService} from '@/lib/service/storage/storage.service';
 import {Services} from '@/lib/service/services';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {StorageConfigScreen} from '@/screens/stack/StorageConfigScreen';
+
+const TOKENS = {
+    background: '#fff',
+    surface: '#f5f5f5',
+    text: '#111',
+    textSecondary: '#666',
+    textTertiary: '#999',
+    border: '#ddd',
+    borderLight: '#eee',
+    bgSecondary: '#eee',
+    primary: '#007aff',
+    danger: '#f00',
+    warning: '#a60',
+    warningMuted: '#fee',
+    success: '#0a0',
+};
 
 const mockShowToast = jest.fn();
 const abortRegistry = AbortRegistryFactory.create();
 let spyAbort = jest.spyOn(abortRegistry, 'abort');
-const mockNavigate = jest.fn();
 const mockRetry = jest.fn();
 const mockExportDatabaseBackup = jest.fn();
 const mockImportDatabaseBackup = jest.fn();
@@ -31,43 +47,8 @@ const mockRunDatabaseMaintenance = jest.fn();
 const mockGetCloudSyncLocalStatus = jest.fn<() => Promise<unknown>>();
 const mockExportMobileLogs = jest.fn();
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f5f5f5',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ddd',
-            bgSecondary: '#eee',
-            primary: '#007aff',
-            danger: '#f00',
-            warning: '#a60',
-            warningMuted: '#fee',
-            success: '#0a0',
-        },
-    }),
-}))
-
-jest.mock('@/theme/ThemeProvider', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f5f5f5',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ddd',
-            bgSecondary: '#eee',
-            primary: '#007aff',
-            danger: '#f00',
-            warning: '#a60',
-            warningMuted: '#fee',
-            success: '#0a0',
-        },
-    }),
-}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
@@ -96,29 +77,15 @@ jest.mock('@/runtime/novel-master-context', () => ({
 
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
-    useNavigation: () => ({navigate: mockNavigate}),
+    useNavigation: () => ({navigate: jest.fn()}),
 }));
 
 jest.mock('@/lib/manager/agent-activity', () => ({
     agentActivity: {isActive: () => false, subscribe: () => () => undefined},
 }));
 
-jest.mock('@/components/profile/ProfileStatusCard', () => ({
-    ProfileStatusCard: () => null,
-}));
-
-jest.mock('@/components/profile/ProfileMenuItem', () => {
-    const mockReact = require('react');
-    const {Pressable} = require('react-native');
-    return {
-        ProfileMenuItem: (props: {label: string; value?: string; onPress: () => void}) =>
-            mockReact.createElement(Pressable, {
-                testID: `menu-${props.label}`,
-                value: props.value,
-                onPress: props.onPress,
-            }),
-    };
-});
+// SettingsPage 读安全区给底部留白；测试没有 SafeAreaProvider，给零边距。
+jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -147,9 +114,16 @@ function renderScreen(): TestRenderer.ReactTestRenderer {
     return renderer;
 }
 
-function pressMenuItem(renderer: TestRenderer.ReactTestRenderer, label: string): void {
+/** 最外层带该 testID 的节点（行组件实例，props 里有 value / title）。 */
+function rowOf(renderer: TestRenderer.ReactTestRenderer, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = renderer.root.findAll(node => node.props && node.props.testID === testID);
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+
+function press(renderer: TestRenderer.ReactTestRenderer, testID: string): void {
     act(() => {
-        renderer.root.findByProps({testID: `menu-${label}`}).props.onPress();
+        rowOf(renderer, testID).props.onPress();
     });
 }
 
@@ -161,7 +135,7 @@ function confirmAlert(buttonText: string): void {
 }
 
 describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
-    it('导出数据库在途显示取消入口，点击调 backup("local") abort，取消后静默复位', async () => {
+    it('导出数据库在途显示取消行，点击调 storage.cancelBackup() 与 backup("local") abort，取消后静默复位', async () => {
         let rejectExport!: (error: unknown) => void;
         mockExportDatabaseBackup.mockImplementation(
             () =>
@@ -169,16 +143,19 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
                     rejectExport = reject;
                 }),
         );
+        const spyCancelBackup = jest.spyOn(Services.get().storage, 'cancelBackup');
 
         const renderer = renderScreen();
-        pressMenuItem(renderer, '导出数据库');
+        // 备份未在途：没有取消行。
+        expect(renderer.root.findAll(node => node.props.testID === 'storage-cancel-backup')).toHaveLength(0);
+        press(renderer, 'storage-export-db');
         expect(mockExportDatabaseBackup).toHaveBeenCalledTimes(1);
 
-        const cancel = renderer.root.findByProps({testID: 'menu-取消'});
-        expect(cancel.props.value).toBe('导出数据库');
-        act(() => {
-            cancel.props.onPress();
-        });
+        // 取消行随导出在途出现，导出行同时显示「处理中」。
+        expect(rowOf(renderer, 'storage-cancel-backup').props.title).toBe('取消');
+        expect(rowOf(renderer, 'storage-export-db').props.value).toBe('处理中…');
+        press(renderer, 'storage-cancel-backup');
+        expect(spyCancelBackup).toHaveBeenCalledTimes(1);
         expect(spyAbort).toHaveBeenCalledTimes(1);
         expect(spyAbort).toHaveBeenCalledWith(ABORT_KEY.backup('local'));
 
@@ -188,8 +165,8 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
             await Promise.resolve();
         });
 
-        expect(renderer.root.findAllByProps({testID: 'menu-取消'})).toHaveLength(0);
-        expect(renderer.root.findByProps({testID: 'menu-导出数据库'}).props.value).toBe('分享备份文件');
+        expect(renderer.root.findAll(node => node.props.testID === 'storage-cancel-backup')).toHaveLength(0);
+        expect(rowOf(renderer, 'storage-export-db').props.value).toBe('分享备份文件');
         expect(mockShowToast).not.toHaveBeenCalled();
     });
 
@@ -204,14 +181,11 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
         confirmAlert('继续选择文件');
 
         const renderer = renderScreen();
-        pressMenuItem(renderer, '导入数据库');
+        press(renderer, 'storage-import-db');
         expect(mockImportDatabaseBackup).toHaveBeenCalledTimes(1);
 
-        const cancel = renderer.root.findByProps({testID: 'menu-取消'});
-        expect(cancel.props.value).toBe('导入数据库');
-        act(() => {
-            cancel.props.onPress();
-        });
+        expect(rowOf(renderer, 'storage-cancel-backup').props.title).toBe('取消');
+        press(renderer, 'storage-cancel-backup');
         expect(spyAbort).toHaveBeenCalledWith(ABORT_KEY.backup('local'));
 
         await act(async () => {
@@ -220,7 +194,7 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
             await Promise.resolve();
         });
 
-        expect(renderer.root.findAllByProps({testID: 'menu-取消'})).toHaveLength(0);
+        expect(renderer.root.findAll(node => node.props.testID === 'storage-cancel-backup')).toHaveLength(0);
         expect(mockShowToast).not.toHaveBeenCalled();
     });
 
@@ -235,7 +209,7 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
         confirmAlert('开始清理');
 
         const renderer = renderScreen();
-        pressMenuItem(renderer, '数据清理');
+        press(renderer, 'storage-cleanup');
         // run 先采样库体积（await stat）再进 core 维护链，要等微任务跑完。
         await act(async () => {
             await Promise.resolve();
@@ -244,7 +218,7 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
         });
         expect(mockRunDatabaseMaintenance).toHaveBeenCalledTimes(1);
         // backupBusy 为空：清理在途不出现任何取消入口。
-        expect(renderer.root.findAllByProps({testID: 'menu-取消'})).toHaveLength(0);
+        expect(renderer.root.findAll(node => node.props.testID === 'storage-cancel-backup')).toHaveLength(0);
 
         await act(async () => {
             resolveCleanup({ok: true, value: {beforeBytes: 2048, afterBytes: 1024}});
@@ -252,11 +226,20 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
             await Promise.resolve();
         });
         expect(spyAbort).not.toHaveBeenCalled();
-        expect(renderer.root.findAllByProps({testID: 'menu-取消'})).toHaveLength(0);
+        expect(renderer.root.findAll(node => node.props.testID === 'storage-cancel-backup')).toHaveLength(0);
     });
 
-    it('取消入口文案走 settings.long_task.cancel descriptor（双端共享同一 key）', () => {
+    it('取消行文案走 settings.long_task.cancel descriptor（双端共享同一 key）', () => {
         const source = readFileSync(join(__dirname, '../src/screens/stack/StorageConfigScreen.tsx'), 'utf8');
         expect(source).toMatch(/settingsTranslator\(\{key: 'settings\.long_task\.cancel'\}\)/);
+    });
+
+    it('页面根是 SettingsPage（testID storage-config），存储空间卡与四个动作行在场', () => {
+        const renderer = renderScreen();
+        expect(renderer.root.findAllByType(SettingsPage).map(node => node.props.testID)).toEqual(['storage-config']);
+        for (const testID of ['storage-cleanup', 'storage-export-db', 'storage-export-logs', 'storage-import-db']) {
+            expect(renderer.root.findAll(node => node.props.testID === testID).length).toBeGreaterThanOrEqual(1);
+        }
+        expect(renderer.root.findAll(node => node.props.title === '存储空间').length).toBeGreaterThanOrEqual(1);
     });
 });

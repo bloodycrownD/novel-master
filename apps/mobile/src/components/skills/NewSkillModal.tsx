@@ -9,10 +9,11 @@
  * 域写仅含 SKILL.md 的新目录。
  */
 import React, {useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import type {ChatProject} from '@novel-master/core/chat';
 import {NewSkillDoc, SkillName, SkillZip, type SkillDomain, type SkillZipPreview} from '@novel-master/core/skills';
 import {type VfsScope} from '@novel-master/core/vfs';
+import {Button} from '@/ui/button/Button';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {SkillFrontMatterValues} from './skill-ui';
@@ -204,14 +205,14 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
                     <Text style={{color: tokens.textSecondary, flex: 1}} numberOfLines={1}>
                         {coreT({key: "ui.skills.zip_imported_info", params: {count: imported.preview.fileCount}})}
                     </Text>
-                    <Pressable testID="new-skill-import-clear" onPress={() => setImported(null)} hitSlop={8}>
-                        <Text style={{color: tokens.primary}}>{coreT({key: "ui.common.remove"})}</Text>
-                    </Pressable>
+                    <Button mode="text" compact onPress={() => setImported(null)} testID="new-skill-import-clear">
+                        {coreT({key: "ui.common.remove"})}
+                    </Button>
                 </View>
             ) : (
-                <Pressable testID="new-skill-import-btn" style={[styles.importBtn, {borderColor: tokens.border}]} disabled={importing} onPress={() => handleImport().catch(() => undefined)}>
-                    {importing ? <ActivityIndicator size="small" color={tokens.primary} /> : <Text style={{color: tokens.primary}}>{coreT({key: "ui.skills.importing_zip"})}</Text>}
-                </Pressable>
+                <Button mode="outlined" loading={importing} onPress={() => handleImport().catch(() => undefined)} testID="new-skill-import-btn">
+                    {coreT({key: "ui.skills.importing_zip"})}
+                </Button>
             )}
             <ScrollView style={styles.form} contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 <Text style={[styles.label, {color: tokens.textSecondary}]} testID="new-skill-name-label">
@@ -266,17 +267,12 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
                 {error ? <Text style={[styles.error, {color: tokens.danger}]}>{error}</Text> : null}
             </ScrollView>
             <View style={styles.foot}>
-                <Pressable onPress={onClose} style={styles.footBtn}>
-                    <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.cancel"})}</Text>
-                </Pressable>
-                <Pressable
-                    testID="new-skill-submit"
-                    style={[styles.footBtn, {backgroundColor: canSubmit ? tokens.primary : tokens.border}]}
-                    disabled={!canSubmit}
-                    onPress={() => handleCreate().catch(() => undefined)}
-                >
-                    {creating ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{color: '#fff', fontWeight: '600'}}>{coreT({key: "ui.common.create"})}</Text>}
-                </Pressable>
+                <Button mode="text" tone="neutral" onPress={onClose}>
+                    {coreT({key: "ui.common.cancel"})}
+                </Button>
+                <Button mode="contained" testID="new-skill-submit" loading={creating} disabled={!canSubmit} onPress={() => handleCreate().catch(() => undefined)}>
+                    {coreT({key: "ui.common.create"})}
+                </Button>
             </View>
         </>
     );
@@ -310,13 +306,6 @@ const styles = StyleSheet.create({
     form: {flexGrow: 0, flexShrink: 1},
     formContent: {gap: 8},
     title: {fontSize: 18, fontWeight: '600'},
-    importBtn: {
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 10,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        alignItems: 'center',
-    },
     importRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -349,14 +338,8 @@ const styles = StyleSheet.create({
     foot: {
         flexDirection: 'row',
         justifyContent: 'flex-end',
-        gap: 12,
-        marginTop: 8,
-    },
-    footBtn: {
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderRadius: 8,
-        minWidth: 88,
         alignItems: 'center',
+        gap: 4,
+        marginTop: 8,
     },
 });

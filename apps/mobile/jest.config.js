@@ -54,6 +54,9 @@ module.exports = {
       '<rootDir>/test-utils/vector-icons-mock.tsx',
     '^react-native-keyboard-controller$':
       '<rootDir>/test-utils/react-native-keyboard-controller-mock.tsx',
+    // react-native-svg 渲染要走原生视图管理器，Jest 下抛错；换成转发 props 的 View。
+    // 测试文件内的局部 jest.mock('react-native-svg', …) 仍会覆盖这里的映射。
+    '^react-native-svg$': '<rootDir>/test-utils/react-native-svg-mock.tsx',
     '^react-native-webview$':
       '<rootDir>/test-utils/react-native-webview-mock.tsx',
     '^react-native-enriched-markdown$':

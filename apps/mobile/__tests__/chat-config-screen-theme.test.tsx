@@ -1,5 +1,5 @@
 /**
- * ChatConfigScreen 明暗模式行（顶栏主题切换按钮迁入）：
+ * 「我的」入口页界面卡的明暗模式行（从 ChatConfigScreen 挪来）：
  * 行按手选值（manualMode）回显选中段，点「深色」调 context 的 setMode('dark')；
  * 跟随系统开启时整条分段禁用（明暗由系统决定，手选不生效）；落盘失败 toast。
  *
@@ -12,6 +12,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockSetMode = jest.fn();
+const mockSetFollowSystem = jest.fn();
 const mockShowToast = jest.fn();
 // jest.mock 工厂引用的出作用域变量必须以 mock 开头；用例里直接改值切场景。
 let mockManualMode: 'light' | 'dark' = 'light';
@@ -35,7 +36,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
         seedColor: '#007AFF',
         manualMode: mockManualMode,
         followSystem: mockFollowSystem,
-        setFollowSystem: jest.fn(),
+        setFollowSystem: (...args: unknown[]) => mockSetFollowSystem(...args),
         setMode: (...args: unknown[]) => mockSetMode(...args),
         previewSeedColor: jest.fn(),
         persistSeedColor: jest.fn(),
@@ -113,6 +114,8 @@ jest.mock('@/lib/service/services', () => ({
     Services: {
         // 取用 时才建服务：jest.mock 工厂在 import 阶段执行，早于上面几个 mock 常量的初始化。
         get: () => ({
+            providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabel: mockModelLabel},
+            agents: {currentDisplayLabel: mockCurrentDisplayLabel},
             chatConfig: jest.requireActual('@/lib/service/chat-config/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
             notifications: {setResidentEnabled: jest.fn().mockResolvedValue(undefined), ensurePermission: jest.fn().mockResolvedValue(true), getPermissionStatus: jest.fn().mockResolvedValue('authorized'), requestPermissionManually: jest.fn().mockResolvedValue('authorized')},
         }),
@@ -123,7 +126,19 @@ jest.mock('@/runtime/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: mockAppUi, status: 'ready'}),
 }));
 
-import {ChatConfigScreen} from '@/screens/stack/ChatConfigScreen';
+import {ProfileTabScreen} from '@/screens/tabs/ProfileTabScreen';
+
+// 入口页的顶栏与两个弹层不需要渲染。
+jest.mock('@/shell/navigation/AppHeader', () => ({AppHeader: () => null}));
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
+jest.mock('@/components/provider/ModelPickerModal', () => ({ModelPickerModal: () => null}));
+jest.mock('@/components/agent/AgentPickerModal', () => ({AgentPickerModal: () => null}));
+
+// 入口页在焦点上读当前模型 / 智能体名称。
+const mockGetCurrentModelId = jest.fn();
+const mockModelLabel = jest.fn();
+const mockCurrentDisplayLabel = jest.fn();
+
 import {UiHost} from './helpers/ui-test-utils';
 
 /** 递归收集渲染树里全部展示文本。 */
@@ -143,19 +158,28 @@ function treeText(node: TestRenderer.ReactTestInstance | string | number): strin
 
 /** 取分段控件里指定档位的 tab 节点（分段行的 testID 前缀是 `${行 testID}-segment`，testID 按 prefix-value 生成，同 ui-tabs-badge 的口径取最外层）。 */
 function findTab(root: TestRenderer.ReactTestInstance, value: string): TestRenderer.ReactTestInstance {
-    const hits = root.findAll(node => node.props.testID === `chat-config-themeMode-segment-${value}` && node.props.accessibilityRole === 'tab');
+    const hits = root.findAll(node => node.props.testID === `profile-theme-mode-segment-${value}` && node.props.accessibilityRole === 'tab');
     expect(hits.length).toBeGreaterThan(0);
     return hits[0];
 }
 
+/** 取带 testID 的可点宿主节点（开关 / 行）。 */
+function findPressable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const hits = root.findAll(node => node.props.testID === testID && typeof node.props.onPress === 'function');
+    expect(hits.length).toBeGreaterThan(0);
+    return hits[0];
+}
+
+const screen = () => (
+    <UiHost>
+        <ProfileTabScreen />
+    </UiHost>
+);
+
 async function renderScreen() {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
-        renderer = TestRenderer.create(
-            <UiHost>
-                <ChatConfigScreen />
-            </UiHost>,
-        );
+        renderer = TestRenderer.create(screen());
     });
     return renderer;
 }
@@ -183,9 +207,25 @@ beforeEach(() => {
     mockReadBoolPref.mockReset().mockResolvedValue(false);
     mockWriteBoolPref.mockReset().mockResolvedValue({ok: true, value: undefined});
     mockSetMode.mockReset().mockResolvedValue({ok: true, value: undefined});
+    mockSetFollowSystem.mockReset().mockResolvedValue({ok: true, value: undefined});
+    mockGetCurrentModelId.mockReset().mockResolvedValue({ok: true, value: undefined});
+    mockModelLabel.mockReset().mockResolvedValue({ok: true, value: ''});
+    mockCurrentDisplayLabel.mockReset().mockResolvedValue('—');
 });
 
-describe('ChatConfigScreen 明暗模式行', () => {
+describe('ProfileTabScreen 明暗模式行', () => {
+    it('界面卡有明暗模式 / 跟随系统 / 主题色三行；跟随系统开关提交到 setFollowSystem，主题色行带当前色值', async () => {
+        const renderer = await renderScreen();
+        for (const testID of ['profile-theme-mode', 'profile-follow-system', 'profile-theme-seed']) {
+            expect(renderer.root.findAll(node => node.props.testID === testID).length).toBeGreaterThan(0);
+        }
+        expect(treeText(findPressable(renderer.root, 'profile-theme-seed'))).toContain('#007AFF');
+        act(() => {
+            findPressable(renderer.root, 'profile-follow-system-switch').props.onPress();
+        });
+        expect(mockSetFollowSystem).toHaveBeenCalledWith(true);
+        await flushAsync();
+    });
     it('行渲染「明暗模式」标签与浅色/深色两段，初始手选 light 时「浅色」选中', async () => {
         const renderer = await renderScreen();
         const text = treeText(renderer.root);
@@ -203,6 +243,14 @@ describe('ChatConfigScreen 明暗模式行', () => {
         });
         expect(mockSetMode).toHaveBeenCalledTimes(1);
         expect(mockSetMode).toHaveBeenCalledWith('dark');
+        await flushAsync();
+        expect(mockShowToast).not.toHaveBeenCalled();
+
+        // 落盘成功后 context 会给出新的手选值（mock 的 context 不会自己变，这里手动同步）。
+        mockManualMode = 'dark';
+        await act(async () => {
+            renderer.update(screen());
+        });
 
         act(() => {
             findTab(renderer.root, 'light').props.onPress();
@@ -219,13 +267,14 @@ describe('ChatConfigScreen 明暗模式行', () => {
         expect(findTab(renderer.root, 'dark').props.accessibilityState).toEqual({selected: false, disabled: true});
     });
 
-    it('setMode 落盘失败：toast「保存失败」，不回滚本地状态（回显值由 context 管理）', async () => {
+    it('setMode 落盘失败：toast「设置失败」，回显值由 context 管理，分段回到 context 给的值', async () => {
         mockSetMode.mockResolvedValueOnce({ok: false, error: new Error('盘炸了')});
         const renderer = await renderScreen();
         act(() => {
             findTab(renderer.root, 'dark').props.onPress();
         });
         await flushAsync();
-        expect(mockShowToast).toHaveBeenCalledWith('保存失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了');
+        expect(findTab(renderer.root, 'light').props.accessibilityState).toEqual({selected: true, disabled: false});
     });
 });

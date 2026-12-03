@@ -1,19 +1,17 @@
 /**
- * Shared provider create/edit form (§14 M6).
+ * 服务商新建 / 编辑共用的行集合（受控组件）：只渲染分组片段，不带页面容器与底部按钮。
+ * 新建页传 onChange（草稿模式，整份表单在点「新建」时一起提交）；详情页传 commit（每行确定即提交自己的字段）。
  */
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import React from 'react';
 import {type LlmProtocolKind} from '@novel-master/core/llm-protocol';
-import {FormChipGroup} from '@/components/form/FormChipGroup';
-import {FormField} from '@/components/form/FormField';
-import {FormSectionCard} from '@/components/form/FormSectionCard';
-import {FormTextInput} from '@/components/form/FormTextInput';
+import type {Result} from '@novel-master/core/errors';
 import {ApiKeyStatusTag} from './ApiKeyStatusTag';
-import {ScreenFormLayout} from '@/components/form/ScreenFormLayout';
-import {StickyFormFooter} from '@/components/form/StickyFormFooter';
-import {useTheme} from '@/theme/ThemeProvider';
-import {useToast} from '@/shell/providers/ToastHost';
-import {ToastMessage} from '@/lib/errors/toast-message';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
+import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
+import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
+import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
+import type {Preference} from '@/ui/preference-row/preference-value';
 import {coreT} from '@/i18n/core';
 
 const PROTOCOLS: LlmProtocolKind[] = ['openai', 'anthropic', 'gemini'];
@@ -27,6 +25,8 @@ export type ProviderFormValues = {
     bodyParamsJson: string;
 };
 
+export type ProviderFormField = keyof ProviderFormValues;
+
 export const EMPTY_PROVIDER_FORM: ProviderFormValues = {
     displayName: '',
     protocol: 'openai',
@@ -38,30 +38,35 @@ export const EMPTY_PROVIDER_FORM: ProviderFormValues = {
 
 type Props = {
     mode: 'create' | 'edit';
-    initial?: Partial<ProviderFormValues>;
+    values: ProviderFormValues;
+    /** 草稿模式：某一行改了就把该项写回页面草稿。 */
+    onChange?: (patch: Partial<ProviderFormValues>) => void;
+    /** 立即生效模式：某一行确定后只提交自己的字段，由页面落盘。 */
+    commit?: (patch: Partial<ProviderFormValues>) => Promise<Result<void, Error>>;
+    /** 行内校验：返回错误文案即拒绝提交。 */
+    validate?: (field: ProviderFormField, value: string) => string | undefined;
     isBuiltin?: boolean;
     apiKeyStatus?: 'set' | 'not set';
-    saving?: boolean;
-    onSubmit: (values: ProviderFormValues) => Promise<void>;
+    disabled?: boolean;
 };
 
 // 偏离登记：文件名 ProviderForm 与组件同名，tsx helper namespace 不得撞组件名，
 // 按内容主体（provider 表单值 ↔ wire 转换）起名 ProviderFormMapper。
 export namespace ProviderFormMapper {
-    function parseHeadersJson(raw: string): Record<string, string> | undefined {
+    export function parseHeadersJson(raw: string): Record<string, string> | undefined {
         const trimmed = raw.trim();
         if (!trimmed) {
             return undefined;
         }
         const parsed = JSON.parse(trimmed) as unknown;
         if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            // nm-throw: keep — 表单校验槽位：已知业务失败，但消费通道是调用方 UI catch（onSubmit→toast），且消费方含跨分片 ProviderCreateScreen，改 Result 需跨片连带
+            // nm-throw: keep — 表单校验槽位：已知业务失败，但消费通道是调用方 UI catch（onSubmit→toast / 行内 validate），改 Result 需跨分片连带
             throw new Error(coreT({key: "ui.provider.headers_not_object"}));
         }
         const out: Record<string, string> = {};
         for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
             if (typeof value !== 'string') {
-                // nm-throw: keep — 表单校验槽位：同上，交调用方 UI catch 收口
+                // nm-throw: keep — 表单校验槽位：同上，交调用方收口
                 throw new Error(coreT({key: "ui.provider.header_value_not_string", params: {name: key}}));
             }
             out[key] = value;
@@ -70,9 +75,9 @@ export namespace ProviderFormMapper {
     }
 
     /**
-   * 自定义参数：必须是 JSON 对象，值任意 JSON（boolean/number/嵌套对象均可）。
-   * 空文本返回显式空对象（保存即可清空，区别于 headers 的「空文本不修改」）。
-   */
+     * 自定义参数：必须是 JSON 对象，值任意 JSON（boolean/number/嵌套对象均可）。
+     * 空文本返回显式空对象（保存即可清空，区别于 headers 的「空文本不修改」）。
+     */
     export function parseBodyParamsJson(raw: string): Record<string, unknown> {
         const trimmed = raw.trim();
         if (!trimmed) {
@@ -80,7 +85,7 @@ export namespace ProviderFormMapper {
         }
         const parsed = JSON.parse(trimmed) as unknown;
         if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            // nm-throw: keep — 表单校验槽位：已知业务失败，消费通道是调用方 UI catch（onSubmit→toast），保持 throw 通道与 JSON.parse 一致
+            // nm-throw: keep — 表单校验槽位：已知业务失败，消费通道是调用方 UI catch（onSubmit→toast / 行内 validate），保持 throw 通道与 JSON.parse 一致
             throw new Error(coreT({key: "ui.provider.body_params_not_object"}));
         }
         return parsed as Record<string, unknown>;
@@ -91,7 +96,7 @@ export namespace ProviderFormMapper {
         const baseUrl = values.baseUrl.trim();
         const apiKey = values.apiKey.trim();
         if (!displayName || !baseUrl) {
-            // nm-throw: keep — 表单校验槽位：消费方 ProviderCreateScreen.tsx（跨分片）以 UI catch 收口，改 Result 需跨片连带，不改签名
+            // nm-throw: keep — 表单校验槽位：消费方 ProviderCreateScreen.tsx（跨分片）以 UI catch 收口，改 Result 需跨分片连带，不改签名
             throw new Error(coreT({key: "ui.provider.name_baseurl_required"}));
         }
         if (!apiKey) {
@@ -103,156 +108,43 @@ export namespace ProviderFormMapper {
             baseUrl,
             displayName,
             apiKey,
-            headers: parseHeadersJson(values.headersJson),
+            headers: ProviderFormMapper.parseHeadersJson(values.headersJson),
             bodyParams: ProviderFormMapper.parseBodyParamsJson(values.bodyParamsJson),
         };
     }
-
-    export function toEditPatch(values: ProviderFormValues) {
-        const patch: {
-            protocol?: LlmProtocolKind;
-            baseUrl?: string;
-            displayName?: string;
-            apiKey?: string;
-            headers?: Record<string, string>;
-            bodyParams?: Record<string, unknown>;
-        } = {};
-        const displayName = values.displayName.trim();
-        if (displayName) {
-            patch.displayName = displayName;
-        }
-        const baseUrl = values.baseUrl.trim();
-        if (baseUrl) {
-            patch.baseUrl = baseUrl;
-        }
-        const apiKey = values.apiKey.trim();
-        if (apiKey) {
-            patch.apiKey = apiKey;
-        }
-        const headers = parseHeadersJson(values.headersJson);
-        if (headers) {
-            patch.headers = headers;
-        }
-        // 自定义参数始终显式提交：空文本 → {}（清空），非空 → 解析对象；
-        // 非法输入由 parseBodyParamsJson 抛中文错误阻断保存。
-        patch.bodyParams = ProviderFormMapper.parseBodyParamsJson(values.bodyParamsJson);
-        if (Object.keys(patch).length === 0) {
-            // nm-throw: keep — 表单校验槽位：消费方 ProviderDetailScreen 的 onSubmit 以 UI catch 收口成 toast，保持 throw 通道
-            throw new Error(coreT({key: "ui.provider.change_required"}));
-        }
-        return patch;
-    }
 }
 
-export function ProviderForm({mode, initial, isBuiltin = false, apiKeyStatus, saving = false, onSubmit}: Props) {
-    const {tokens} = useTheme();
-    const {showToast} = useToast();
-    const [values, setValues] = useState<ProviderFormValues>({
-        ...EMPTY_PROVIDER_FORM,
-        ...initial,
-    });
+/** 把单个字段的新值包成只含这一项的 patch（计算键在 TS 里推不出具名键，运行时形状就是这一项）。 */
+function singleField<K extends ProviderFormField>(field: K, value: ProviderFormValues[K]): Partial<ProviderFormValues> {
+    return {[field]: value} as Partial<ProviderFormValues>;
+}
 
-    useEffect(() => {
-        setValues({...EMPTY_PROVIDER_FORM, ...initial});
-    }, [initial]);
+function fieldPreference<K extends ProviderFormField>(values: ProviderFormValues, field: K, onChange: Props['onChange'], commit: Props['commit']): Preference<ProviderFormValues[K]> {
+    if (commit != null) {
+        return {mode: 'commit', value: values[field], onCommit: next => commit(singleField(field, next))};
+    }
+    return {mode: 'draft', value: values[field], onChange: next => onChange?.(singleField(field, next))};
+}
 
-    const patch = useCallback((next: Partial<ProviderFormValues>) => {
-        setValues(prev => ({...prev, ...next}));
-    }, []);
-
-    const canSave = useMemo(() => {
-        if (mode === 'create') {
-            return values.displayName.trim().length > 0 && values.baseUrl.trim().length > 0 && values.apiKey.trim().length > 0;
-        }
-        return values.displayName.trim().length > 0;
-    }, [mode, values.apiKey, values.baseUrl, values.displayName]);
-
-    const handleSave = async () => {
-        try {
-            await onSubmit(values);
-        } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error));
-        }
-    };
-
-    const protocolOptions = PROTOCOLS.map(p => ({
-        value: p,
-        label: p,
-        disabled: mode === 'edit' && isBuiltin,
-    }));
+export function ProviderForm({mode, values, onChange, commit, validate, isBuiltin = false, apiKeyStatus, disabled = false}: Props) {
+    // Base URL、API Key、Headers JSON 是服务商后台的通用叫法，沿用英文标签。
+    const validateField = (field: ProviderFormField) => (value: string) => validate?.(field, value);
 
     return (
-        <ScreenFormLayout
-            tokens={tokens}
-            footer={
-                saving ? (
-                    <View style={styles.savingFooter}>
-                        <ActivityIndicator color={tokens.primary} />
-                    </View>
-                ) : (
-                    <StickyFormFooter tokens={tokens} label={mode === 'create' ? coreT({key: "ui.common.create"}) : coreT({key: "ui.common.save"})} disabled={!canSave} onPress={() => handleSave().catch(() => undefined)} />
-                )
-            }
-        >
-            <FormSectionCard title={coreT({key: "ui.provider.connect_section"})} tokens={tokens}>
-                <FormField label={coreT({key: "ui.provider.name_label"})} tokens={tokens}>
-                    <FormTextInput tokens={tokens} value={values.displayName} onChangeText={text => patch({displayName: text})} autoCapitalize="none" autoCorrect={false} placeholder={coreT({key: "ui.provider.name_placeholder"})} />
-                </FormField>
-                <FormField label={coreT({key: "ui.provider.protocol_label"})} tokens={tokens}>
-                    <FormChipGroup tokens={tokens} value={values.protocol} onChange={p => patch({protocol: p})} options={protocolOptions} />
-                </FormField>
-                <FormField label="Base URL" tokens={tokens}>
-                    <FormTextInput tokens={tokens} value={values.baseUrl} onChangeText={text => patch({baseUrl: text})} autoCapitalize="none" autoCorrect={false} placeholder="https://api.example.com/v1" />
-                </FormField>
-            </FormSectionCard>
-
-            <FormSectionCard title={coreT({key: "ui.provider.auth_section"})} tokens={tokens}>
-                {mode === 'edit' && apiKeyStatus != null ? (
-                    <View style={styles.statusRow}>
-                        <Text style={[styles.statusLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.provider.status_label"})}</Text>
-                        <ApiKeyStatusTag status={apiKeyStatus} tokens={tokens} />
-                    </View>
-                ) : null}
-                <FormField label="API Key" tokens={tokens} hint={mode === 'edit' ? coreT({key: "ui.provider.api_key_keep_hint"}) : coreT({key: "ui.provider.api_key_required_hint"})}>
-                    <FormTextInput tokens={tokens} value={values.apiKey} onChangeText={text => patch({apiKey: text})} autoCapitalize="none" autoCorrect={false} secureTextEntry />
-                </FormField>
-            </FormSectionCard>
-
-            <FormSectionCard title={coreT({key: "ui.nav.settings_advanced"})} tokens={tokens}>
-                <FormField label="Headers JSON" tokens={tokens} hint={coreT({key: "ui.provider.custom_params_optional"})}>
-                    <FormTextInput
-                        tokens={tokens}
-                        value={values.headersJson}
-                        onChangeText={text => patch({headersJson: text})}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        multiline
-                        placeholder='{"X-Custom":"value"}'
-                    />
-                </FormField>
-                <FormField label={coreT({key: "ui.provider.custom_params_label"})} tokens={tokens} hint={coreT({key: "ui.provider.custom_params_hint"})}>
-                    <FormTextInput
-                        tokens={tokens}
-                        value={values.bodyParamsJson}
-                        onChangeText={text => patch({bodyParamsJson: text})}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        multiline
-                        placeholder='{"tool_stream": true}'
-                    />
-                </FormField>
-            </FormSectionCard>
-        </ScreenFormLayout>
+        <>
+            <PreferenceGroup title={coreT({key: "ui.provider.connect_section"})} hint={mode === 'edit' && isBuiltin ? coreT({key: "ui.provider.builtin_protocol_hint"}) : undefined}>
+                <PreferenceTextRow testID="provider-form-name" accessibilityLabel={coreT({key: "ui.provider.name_label"})} title={coreT({key: "ui.provider.name_label"})} placeholder={coreT({key: "ui.provider.name_placeholder"})} autoCapitalize="none" autoCorrect={false} preference={fieldPreference(values, 'displayName', onChange, commit)} validate={validateField('displayName')} disabled={disabled} />
+                <PreferenceSegmentRow testID="provider-form-protocol" accessibilityLabel={coreT({key: "ui.provider.protocol_label"})} title={coreT({key: "ui.provider.protocol_label"})} options={PROTOCOLS.map(protocol => ({value: protocol, label: protocol}))} preference={fieldPreference(values, 'protocol', onChange, commit)} disabled={disabled || (mode === 'edit' && isBuiltin)} />
+                <PreferenceTextRow testID="provider-form-base-url" accessibilityLabel="Base URL" title="Base URL" placeholder="https://api.example.com/v1" autoCapitalize="none" autoCorrect={false} preference={fieldPreference(values, 'baseUrl', onChange, commit)} validate={validateField('baseUrl')} disabled={disabled} />
+            </PreferenceGroup>
+            <PreferenceGroup title={coreT({key: "ui.provider.auth_section"})}>
+                {mode === 'edit' && apiKeyStatus != null ? <PreferenceRow testID="provider-form-status" accessibilityLabel={coreT({key: "ui.provider.status_label"})} title={coreT({key: "ui.provider.status_label"})} control={<ApiKeyStatusTag status={apiKeyStatus} />} /> : null}
+                <PreferenceTextRow testID="provider-form-api-key" accessibilityLabel="API Key" title="API Key" help={mode === 'edit' ? coreT({key: "ui.provider.api_key_keep_hint"}) : coreT({key: "ui.provider.api_key_required_hint"})} secure autoCapitalize="none" autoCorrect={false} preference={fieldPreference(values, 'apiKey', onChange, commit)} validate={validateField('apiKey')} disabled={disabled} />
+            </PreferenceGroup>
+            <PreferenceGroup title={coreT({key: "ui.nav.settings_advanced"})}>
+                <PreferenceLongTextRow testID="provider-form-headers" accessibilityLabel="Headers JSON" title="Headers JSON" help={coreT({key: "ui.provider.custom_params_optional"})} placeholder='{"X-Custom":"value"}' autoCapitalize="none" autoCorrect={false} preference={fieldPreference(values, 'headersJson', onChange, commit)} validate={validateField('headersJson')} disabled={disabled} />
+                <PreferenceLongTextRow testID="provider-form-body-params" accessibilityLabel={coreT({key: "ui.provider.custom_params_label"})} title={coreT({key: "ui.provider.custom_params_label"})} help={coreT({key: "ui.provider.custom_params_hint"})} placeholder='{"tool_stream": true}' autoCapitalize="none" autoCorrect={false} preference={fieldPreference(values, 'bodyParamsJson', onChange, commit)} validate={validateField('bodyParamsJson')} disabled={disabled} />
+            </PreferenceGroup>
+        </>
     );
 }
-
-const styles = StyleSheet.create({
-    savingFooter: {padding: 16, alignItems: 'center'},
-    statusRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        marginBottom: 4,
-    },
-    statusLabel: {fontSize: 13},
-});

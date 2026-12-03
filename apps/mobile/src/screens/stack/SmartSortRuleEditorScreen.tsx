@@ -1,11 +1,10 @@
 /**
  * Create/edit smart sort rule (spec smart-filename-sort Step 13,
- * fix-preview-redesign 重构)。
+ * fix-preview-redesign-redesign 重构)。
  * 正则输入支持 /pattern/flags 字面量风格（core PatternInput.parse 单源）：
- * 输入框绑定原始文本 patternInput，解析结果同步进 draft.pattern/flags，
- * 测试/保存均消费解析值；正则不进全屏编辑（fix ②：正则没那么长），
- * 改为自适应高度的多行输入（textarea 式，内容增高、封顶后内部滚动）。
- * 描述字段同为自适应多行（fix-desc-and-highlight：单行看不全）。
+ * 正则行点开是单行输入框，输入文本进 draft.patternInput，解析结果同步进
+ * draft.pattern/flags，测试/保存均消费解析值；输入框的校验与保存、测试同一口径
+ * （core SmartSortRuleCompiler.validateDraft）。描述走全屏编辑页。
  * 测试预览为正则匹配测试（fix ②：替代旧排序测试）：输入一段文本，
  * 点「测试」按钮手动触发（非实时联动），下方 monospace 区高亮渲染
  * 原文（匹配段 primary 变色，按 matches.index 切分——core 单源
@@ -14,13 +13,11 @@
  * + 底部匹配计数；测试文本/正则/捕获档位任一变化即清空结果
  * （结果只属于上次点击「测试」时的输入快照，dtcli/B-1）。
  * 规则字段 example 已更名 description（fix ④：语义泛化为描述）。
- * 捕获数字三档下拉（D13）：智能数字/固定最大/固定最小，PickerListModal
- * 值行模式（照 DirectoryRuleSheet）；固定档命中即哨兵元组、忽略捕获组。
+ * 捕获数字三档（D13）：智能数字/固定最大/固定最小；固定档命中即哨兵元组、忽略捕获组。
  */
-import {Result, AppError} from '@novel-master/core/errors';
 import {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
-import {ActivityIndicator, Pressable, StyleSheet, Text, View, type NativeSyntheticEvent, type TextInputContentSizeChangeEventData, type TextInputProps} from 'react-native';
+import {ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -33,22 +30,21 @@ import {
     type MatchSmartSortPatternResult,
     type SmartSortCaptureKind,
 } from '@novel-master/core/smart-sort-rule';
-import {FormField} from '@/components/form/FormField';
-import {FormSectionCard} from '@/components/form/FormSectionCard';
-import {FormSwitchRow} from '@/components/form/FormSwitchRow';
-import {FormTextInput} from '@/components/form/FormTextInput';
-import {HelpSection} from '@/components/common/HelpSection';
-import {ScreenFormLayout} from '@/components/form/ScreenFormLayout';
-import {StickyFormFooter} from '@/components/form/StickyFormFooter';
-import {SecondaryButton} from '@/components/ui/Buttons';
-import {PickerListModal} from '@/ui/dialog/PickerListModal';
-import type {PickerListLoadResult} from '@/ui/dialog/PickerListModal';
-import {Services} from '@/lib/service/services';
-import {useStackOverrideSetter} from '@/navigation/HeaderContext';
+import {Button} from '@/ui/button/Button';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
+import {ListStateView} from '@/ui/list-card/ListStateView';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
+import {PreferencePickerRow, type PreferencePickerItem} from '@/ui/preference-row/PreferencePickerRow';
+import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
+import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
+import {SettingsCard} from '@/ui/preference-row/SettingsCard';
+import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {Services} from '@/lib/service/services';
+import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import {useTheme} from '@/theme/ThemeProvider';
-import type {ThemeTokens} from '@/theme/tokens';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -81,72 +77,25 @@ const DEFAULT_DRAFT: DraftFields = {
     enabled: true,
 };
 
-/** 捕获数字三档选项（D13）：值行下拉用，顺序与任务定稿一致。 */
-const CAPTURE_KIND_OPTIONS: ReadonlyArray<{
-    value: SmartSortCaptureKind;
-    label: string;
-}> = [
+/** 捕获数字三档选项（D13），顺序与任务定稿一致。 */
+const CAPTURE_KIND_OPTIONS: ReadonlyArray<PreferencePickerItem<SmartSortCaptureKind>> = [
     {value: 'smart', label: coreT({key: "ui.smart_sort.capture_kind_smart"})},
     {value: 'fixed_max', label: coreT({key: "ui.smart_sort.capture_kind_fixed_max"})},
     {value: 'fixed_min', label: coreT({key: "ui.smart_sort.capture_kind_fixed_min"})},
 ];
 
-/** 档位显示名（回显/选项高亮共用）。 */
-function captureKindLabel(kind: SmartSortCaptureKind): string {
-    return CAPTURE_KIND_OPTIONS.find(o => o.value === kind)?.label ?? coreT({key: "ui.smart_sort.capture_kind_smart"});
-}
-
-/** 正则输入自适应高度：单行起步，约 7 行封顶（超出内部滚动）。 */
-const PATTERN_INPUT_MIN_HEIGHT = 46;
-const PATTERN_INPUT_MAX_HEIGHT = 170;
-
-/** 描述字段自适应高度：与正则同款起步，封顶略低（fix-desc-and-highlight）。 */
-const DESCRIPTION_INPUT_MIN_HEIGHT = 46;
-const DESCRIPTION_INPUT_MAX_HEIGHT = 120;
+/** 使用说明四段：规则优先级 / 智能数字 / 固定档 / 正则格式（照搜索配置同款）。 */
+const HELP_SECTIONS: ReadonlyArray<{title: string; body: string}> = [
+    {title: coreT({key: "ui.smart_sort.help_priority_title"}), body: coreT({key: "ui.smart_sort.help_priority_body"})},
+    {title: coreT({key: "ui.smart_sort.help_smart_title"}), body: coreT({key: "ui.smart_sort.help_smart_body"})},
+    {title: coreT({key: "ui.smart_sort.help_fixed_title"}), body: coreT({key: "ui.smart_sort.help_fixed_body"})},
+    {title: coreT({key: "ui.smart_sort.help_regex_title"}), body: coreT({key: "ui.smart_sort.help_regex_body"})},
+];
 
 /** 测试结果形态：idle（未测/输入已变化）→ 手动点击后才进入 ok/error。 */
 type TestOutcome = {kind: 'idle'} | {kind: 'ok'; result: MatchSmartSortPatternResult} | {kind: 'error'; message: string};
 
 const IDLE_OUTCOME: TestOutcome = {kind: 'idle'};
-
-/** 自适应多行输入（正则/描述共用，fix-desc-and-highlight 抽出）：
- *  单行起步，内容增高即撑高，封顶后固定高度内部滚动。 */
-function AutoGrowMultilineInput({
-    tokens,
-    value,
-    onChangeText,
-    placeholder,
-    minHeight,
-    maxHeight,
-    ...rest
-}: TextInputProps & {
-    tokens: ThemeTokens;
-    minHeight: number;
-    maxHeight: number;
-}) {
-    const [height, setHeight] = useState<number | null>(null);
-    const handleContentSizeChange = useCallback(
-        (e: NativeSyntheticEvent<TextInputContentSizeChangeEventData>) => {
-            const contentHeight = e.nativeEvent.contentSize.height;
-            setHeight(Math.min(Math.max(contentHeight + 24, minHeight), maxHeight));
-        },
-        [minHeight, maxHeight],
-    );
-    return (
-        <FormTextInput
-            tokens={tokens}
-            multiline
-            value={value}
-            onChangeText={onChangeText}
-            onContentSizeChange={handleContentSizeChange}
-            placeholder={placeholder}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={[styles.autoGrowInput, {minHeight}, height != null ? {height} : null]}
-            {...rest}
-        />
-    );
-}
 
 export function SmartSortRuleEditorScreen() {
     const {tokens} = useTheme();
@@ -177,7 +126,6 @@ export function SmartSortRuleEditorScreen() {
     const [draft, setDraft] = useState<DraftFields>(DEFAULT_DRAFT);
     const [testText, setTestText] = useState('');
     const [testOutcome, setTestOutcome] = useState<TestOutcome>(IDLE_OUTCOME);
-    const [captureKindPickerVisible, setCaptureKindPickerVisible] = useState(false);
     const [loading, setLoading] = useState(Boolean(ruleId));
     const [saving, setSaving] = useState(false);
     // baseline 初始即对齐 DEFAULT_DRAFT 快照：加载中与加载失败（catch 只 toast，
@@ -192,14 +140,6 @@ export function SmartSortRuleEditorScreen() {
     const patchDraft = (patch: Partial<DraftFields>) => {
         setDraft(prev => ({...prev, ...patch}));
     };
-
-    // 输入框文本同步解析为 pattern/flags（非法字面量自动当裸 pattern）；
-    // 正则变了旧结果就不再属于当前输入，照 changeTestText 范式一并清空
-    // （dtcli/B-1：结果只属于上次点击「测试」时的输入快照）。
-    const applyPatternInput = useCallback((text: string) => {
-        setDraft(prev => ({...prev, patternInput: text, ...PatternInput.parse(text)}));
-        setTestOutcome(IDLE_OUTCOME);
-    }, []);
 
     const load = useCallback(async () => {
         if (!ruleId) {
@@ -317,22 +257,12 @@ export function SmartSortRuleEditorScreen() {
         }
     };
 
-    // PickerListModal 骨架要求 load 异步；静态选项每次打开以当前档位高亮。
-    const loadCaptureKinds = useCallback(
-        async (): Promise<
-            Result<
-                PickerListLoadResult<{
-                    value: SmartSortCaptureKind;
-                    label: string;
-                }>,
-                AppError
-            >
-        > => Result.ok({rows: [...CAPTURE_KIND_OPTIONS], selectedId: draft.captureKind}),
-        [draft.captureKind],
-    );
-
     if (loading) {
-        return <ActivityIndicator style={styles.loader} />;
+        return (
+            <SettingsPage testID="smart-sort-rule-editor">
+                <ListStateView kind="loading" testID="smart-sort-rule-editor-state" />
+            </SettingsPage>
+        );
     }
 
     // 捕获档提示文案：smart / fixed_min（前 N 字）/ 其余（后 N 字）
@@ -360,150 +290,105 @@ export function SmartSortRuleEditorScreen() {
     } else if (testOutcome.result.ok) {
         resultNode = (
             <>
-                                {/* 高亮渲染（fix-desc-and-highlight）：core 单源切分
+                {/* 高亮渲染（fix-desc-and-highlight）：core 单源切分
                     （SmartSortHighlight.splitSegments）按匹配偏移把原文切
                     成普通段/匹配段，嵌套 Text 继承 monospace 样式；多行
                     文本在 Text 内自然换行。 */}
-                                <Text style={[styles.resultText, {color: tokens.text}]}>
-                                    {SmartSortHighlight.splitSegments(testText, testOutcome.result.matches).map((seg, i) =>
-                                        seg.matched ? (
-                                            <Text key={i} style={{color: tokens.primary}}>
-                                                {seg.text}
-                                            </Text>
-                                        ) : (
-                                            <Text key={i}>{seg.text}</Text>
-                                        ),
-                                    )}
-                                </Text>
-                                {/* 每处匹配的提取元组小字（D13）：匹配文本 → tuple 展示，
+                <Text style={[styles.resultText, {color: tokens.text}]}>
+                    {SmartSortHighlight.splitSegments(testText, testOutcome.result.matches).map((seg, i) =>
+                        seg.matched ? (
+                            <Text key={i} style={{color: tokens.primary}}>
+                                {seg.text}
+                            </Text>
+                        ) : (
+                            <Text key={i}>{seg.text}</Text>
+                        ),
+                    )}
+                </Text>
+                {/* 每处匹配的提取元组小字（D13）：匹配文本 → tuple 展示，
                     null 显「无序号」；固定档恒显哨兵文案。 */}
-                                {testOutcome.result.matches.length > 0 ? (
-                                    <View style={styles.tupleList}>
-                                        {testOutcome.result.matches.map((m, i) => (
-                                            <Text key={`${m.index}-${i}`} style={[styles.tupleRow, {color: tokens.textSecondary}]}>
-                                                {`${m.text || coreT({key: "ui.smart_sort.no_match_text"})} → ${m.tuple ?? coreT({key: "ui.smart_sort.no_tuple"})}`}
-                                            </Text>
-                                        ))}
-                                    </View>
-                                ) : null}
-                                <Text style={[styles.resultCount, {color: tokens.textSecondary}]}>{testOutcome.result.matches.length > 0 ? coreT({key: "ui.smart_sort.match_count", params: {count: testOutcome.result.matches.length}}) : coreT({key: "ui.smart_sort.no_matches"})}</Text>
-                            </>
+                {testOutcome.result.matches.length > 0 ? (
+                    <View style={styles.tupleList}>
+                        {testOutcome.result.matches.map((m, i) => (
+                            <Text key={`${m.index}-${i}`} style={[styles.tupleRow, {color: tokens.textSecondary}]}>
+                                {`${m.text || coreT({key: "ui.smart_sort.no_match_text"})} → ${m.tuple ?? coreT({key: "ui.smart_sort.no_tuple"})}`}
+                            </Text>
+                        ))}
+                    </View>
+                ) : null}
+                <Text style={[styles.resultCount, {color: tokens.textSecondary}]}>{testOutcome.result.matches.length > 0 ? coreT({key: "ui.smart_sort.match_count", params: {count: testOutcome.result.matches.length}}) : coreT({key: "ui.smart_sort.no_matches"})}</Text>
+            </>
         );
     } else {
         resultNode = <Text style={[styles.resultText, {color: tokens.danger}]}>{coreT({key: "ui.smart_sort.regex_invalid", params: {detail: testOutcome.result.error}})}</Text>;
     }
 
     return (
-        <ScreenFormLayout
-            tokens={tokens}
-            footer={
-                <View>
-                    {dirty ? <Text style={[styles.unsaved, {color: tokens.danger}]}>{coreT({key: "ui.common.unsaved_changes"})}</Text> : null}
-                    <StickyFormFooter tokens={tokens} label={coreT({key: "ui.common.save"})} loading={saving} onPress={() => handleSave().catch(() => undefined)} />
-                </View>
-            }
-        >
-            <FormSectionCard tokens={tokens}>
-                <FormSwitchRow tokens={tokens} label={coreT({key: "ui.smart_sort.enable_label"})} value={draft.enabled} onValueChange={v => patchDraft({enabled: v})} />
-                <FormField label={coreT({key: "ui.common.name"})} tokens={tokens}>
-                    <FormTextInput tokens={tokens} value={draft.name} onChangeText={v => patchDraft({name: v})} placeholder={coreT({key: "ui.smart_sort.name_example"})} />
-                </FormField>
-                <FormField label={coreT({key: "ui.smart_sort.regex_label"})} tokens={tokens} hint={coreT({key: "ui.smart_sort.regex_hint"})}>
-                    <AutoGrowMultilineInput
-                        tokens={tokens}
-                        value={draft.patternInput}
-                        onChangeText={applyPatternInput}
+        <>
+            <SettingsPage
+                testID="smart-sort-rule-editor"
+                footer={<SettingsFooter testID="smart-sort-rule-save" label={coreT({key: "ui.common.save"})} loading={saving} onPress={() => handleSave().catch(() => undefined)} />}
+            >
+                {dirty ? <Text style={[styles.unsaved, {color: tokens.danger}]}>{coreT({key: "ui.common.unsaved_changes"})}</Text> : null}
+                <PreferenceGroup>
+                    <PreferenceSwitchRow testID="smart-sort-rule-enabled" accessibilityLabel={coreT({key: "ui.smart_sort.enable_label"})} title={coreT({key: "ui.smart_sort.enable_label"})} preference={{mode: 'draft', value: draft.enabled, onChange: enabled => patchDraft({enabled})}} />
+                    <PreferenceTextRow testID="smart-sort-rule-name" accessibilityLabel={coreT({key: "ui.common.name"})} title={coreT({key: "ui.common.name"})} placeholder={coreT({key: "ui.smart_sort.name_example"})} preference={{mode: 'draft', value: draft.name, onChange: name => patchDraft({name})}} />
+                    <PreferenceTextRow
+                        testID="smart-sort-rule-regex"
+                        accessibilityLabel={coreT({key: "ui.smart_sort.regex_label"})}
+                        title={coreT({key: "ui.smart_sort.regex_label"})}
+                        help={coreT({key: "ui.smart_sort.regex_hint"})}
                         placeholder={coreT({key: "ui.smart_sort.regex_example"})}
-                        minHeight={PATTERN_INPUT_MIN_HEIGHT}
-                        maxHeight={PATTERN_INPUT_MAX_HEIGHT}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        validate={text => {
+                            if (!text.trim()) {
+                                return coreT({key: "ui.smart_sort.regex_required"});
+                            }
+                            // 与保存、测试同一口径（可编译、flags 合法、smart 档要有捕获组）；名称另有必填校验，这里给占位名。
+                            const parsed = PatternInput.parse(text.trim());
+                            const check = SmartSortRuleCompiler.validateDraft({name: 'rule', pattern: parsed.pattern, flags: parsed.flags, captureKind: draft.captureKind});
+                            return check.ok ? undefined : coreT({key: "ui.smart_sort.regex_invalid", params: {detail: check.error.message}});
+                        }}
+                        preference={{mode: 'draft', value: draft.patternInput, onChange: text => {
+                            // 输入框文本同步解析为 pattern/flags（非法字面量自动当裸 pattern）；
+                            // 正则变了旧结果就不再属于当前输入，一并清空（dtcli/B-1）。
+                            patchDraft({patternInput: text, ...PatternInput.parse(text)});
+                            setTestOutcome(IDLE_OUTCOME);
+                        }}}
                     />
-                </FormField>
-                <FormField
-                    label={coreT({key: "ui.smart_sort.capture_label"})}
-                    tokens={tokens}
-                    hint={captureHint}
-                >
-                    <Pressable
-                        testID="capture-kind-value-row"
-                        accessibilityLabel={coreT({key: "ui.smart_sort.capture_picker_title"})}
-                        onPress={() => setCaptureKindPickerVisible(true)}
-                        style={[styles.pickerRow, {borderColor: tokens.border, backgroundColor: tokens.bgSecondary}]}
-                    >
-                        <Text testID="capture-kind-value" style={{color: tokens.text}} numberOfLines={1}>
-                            {captureKindLabel(draft.captureKind)}
-                        </Text>
-                        <Text style={[styles.chevron, {color: tokens.textTertiary}]}>›</Text>
-                    </Pressable>
-                </FormField>
-                <FormField label={coreT({key: "ui.common.description"})} tokens={tokens}>
-                    <AutoGrowMultilineInput
-                        tokens={tokens}
-                        value={draft.description}
-                        onChangeText={v => patchDraft({description: v})}
-                        placeholder={coreT({key: "ui.smart_sort.desc_hint"})}
-                        minHeight={DESCRIPTION_INPUT_MIN_HEIGHT}
-                        maxHeight={DESCRIPTION_INPUT_MAX_HEIGHT}
-                    />
-                </FormField>
-            </FormSectionCard>
-
-            <FormSectionCard title={coreT({key: "ui.common.test"})} tokens={tokens} hint={coreT({key: "ui.smart_sort.test_hint_mobile"})}>
-                <FormField label={coreT({key: "ui.smart_sort.test_text_label"})} tokens={tokens}>
-                    <FormTextInput tokens={tokens} multiline value={testText} onChangeText={changeTestText} placeholder={coreT({key: "ui.smart_sort.test_text_placeholder"})} />
-                </FormField>
-                <SecondaryButton label={coreT({key: "ui.common.test"})} tokens={tokens} onPress={runMatchTest} fullWidth />
-                <FormField label={coreT({key: "ui.common.result"})} tokens={tokens}>
-                    <View
-                        style={[
-                            styles.resultBox,
-                            {
-                                backgroundColor: tokens.bgSecondary,
-                                borderColor: tokens.borderLight,
-                            },
-                        ]}
-                    >
-                        {resultNode}
-                    </View>
-                </FormField>
-            </FormSectionCard>
-
-            {/* 捕获数字单选：独立底部弹层（RN Modal 叠层），选中即关（D13）。 */}
-            <PickerListModal
-                visible={captureKindPickerVisible}
-                title={coreT({key: "ui.smart_sort.capture_label"})}
-                load={loadCaptureKinds}
-                keyExtractor={item => item.value}
-                renderRow={(item, selected) => (
-                    <>
-                        <Text style={{color: tokens.text}}>{item.label}</Text>
-                        {selected ? <Text style={{color: tokens.primary}}>{coreT({key: "ui.common.current"})}</Text> : null}
-                    </>
-                )}
-                getRowProps={item => ({
-                    testID: `capture-kind-option-${item.value}`,
-                    accessibilityLabel: coreT({key: "ui.smart_sort.capture_aria", params: {label: item.label}}),
-                })}
-                onPick={item => {
-                    // 档位影响 tuple 提取，旧结果同样失效（dtcli/B-1，照 changeTestText 范式）。
-                    patchDraft({captureKind: item.value});
-                    setTestOutcome(IDLE_OUTCOME);
-                    setCaptureKindPickerVisible(false);
-                }}
-                emptyText={coreT({key: "ui.smart_sort.capture_empty"})}
-                onClose={() => setCaptureKindPickerVisible(false)}
-            />
-            {/* 使用说明弹窗：规则优先级 / 智能数字 / 固定档 / 正则格式四段，照搜索配置同款。 */}
+                    <PreferencePickerRow testID="smart-sort-rule-capture" accessibilityLabel={coreT({key: "ui.smart_sort.capture_label"})} title={coreT({key: "ui.smart_sort.capture_label"})} help={captureHint} items={CAPTURE_KIND_OPTIONS} sheetTitle={coreT({key: "ui.smart_sort.capture_picker_title"})} preference={{mode: 'draft', value: draft.captureKind, onChange: captureKind => {
+                        // 档位影响 tuple 提取，旧结果同样失效（dtcli/B-1，照 changeTestText 范式）。
+                        patchDraft({captureKind});
+                        setTestOutcome(IDLE_OUTCOME);
+                    }}} />
+                    <PreferenceLongTextRow testID="smart-sort-rule-description" accessibilityLabel={coreT({key: "ui.common.description"})} title={coreT({key: "ui.common.description"})} placeholder={coreT({key: "ui.smart_sort.desc_hint"})} preference={{mode: 'draft', value: draft.description, onChange: description => patchDraft({description})}} />
+                </PreferenceGroup>
+                <SettingsCard title={coreT({key: "ui.common.test"})} hint={coreT({key: "ui.smart_sort.test_hint_mobile"})}>
+                    <Text style={[styles.fieldLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.smart_sort.test_text_label"})}</Text>
+                    <TextInput testID="smart-sort-rule-test-text" style={[styles.testInput, {color: tokens.text, borderColor: tokens.border, backgroundColor: tokens.background}]} multiline value={testText} onChangeText={changeTestText} placeholder={coreT({key: "ui.smart_sort.test_text_placeholder"})} placeholderTextColor={tokens.textTertiary} textAlignVertical="top" />
+                    <Button mode="outlined" tone="primary" onPress={runMatchTest} testID="smart-sort-rule-test-run">
+                        {coreT({key: "ui.common.test"})}
+                    </Button>
+                    <Text style={[styles.fieldLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.result"})}</Text>
+                    <View style={[styles.resultBox, {backgroundColor: tokens.bgSecondary, borderColor: tokens.borderLight}]}>{resultNode}</View>
+                </SettingsCard>
+            </SettingsPage>
+            {/* 使用说明弹窗：规则优先级 / 智能数字 / 固定档 / 正则格式四段，各一张卡片，照搜索配置同款。 */}
             <ModalShell visible={helpVisible} onClose={() => setHelpVisible(false)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
                 <Text style={[styles.helpTitle, {color: tokens.text}]}>{coreT({key: "ui.smart_sort.help_title"})}</Text>
-                <HelpSection tokens={tokens} title={coreT({key: "ui.smart_sort.help_priority_title"})} body={coreT({key: "ui.smart_sort.help_priority_body"})} />
-                <HelpSection tokens={tokens} title={coreT({key: "ui.smart_sort.help_smart_title"})} body={coreT({key: "ui.smart_sort.help_smart_body"})} />
-                <HelpSection tokens={tokens} title={coreT({key: "ui.smart_sort.help_fixed_title"})} body={coreT({key: "ui.smart_sort.help_fixed_body"})} />
-                <HelpSection tokens={tokens} title={coreT({key: "ui.smart_sort.help_regex_title"})} body={coreT({key: "ui.smart_sort.help_regex_body"})} />
-                <Pressable onPress={() => setHelpVisible(false)} style={[styles.helpCloseRow, {borderTopColor: tokens.border}]}>
-                    <Text style={{color: tokens.primary, fontSize: 15}}>{coreT({key: "ui.common.close"})}</Text>
-                </Pressable>
+                <ScrollView style={styles.helpScroll}>
+                    {HELP_SECTIONS.map(section => (
+                        <SettingsCard key={section.title} title={section.title}>
+                            <Text style={[styles.helpBody, {color: tokens.textSecondary}]}>{section.body}</Text>
+                        </SettingsCard>
+                    ))}
+                </ScrollView>
+                <Button mode="text" onPress={() => setHelpVisible(false)} testID="smart-sort-rule-help-close">
+                    {coreT({key: "ui.common.close"})}
+                </Button>
             </ModalShell>
-        </ScreenFormLayout>
+        </>
     );
 }
 
@@ -530,34 +415,27 @@ const styles = StyleSheet.create({
         paddingBottom: 8,
     },
     helpTitle: {fontSize: 17, fontWeight: '600', marginBottom: 14},
-    helpCloseRow: {
-        borderTopWidth: StyleSheet.hairlineWidth,
-        marginTop: 2,
-        paddingVertical: 10,
-        alignItems: 'center',
-    },
-    loader: {marginTop: 32},
+    helpScroll: {maxHeight: 420},
+    helpBody: {fontSize: 13, lineHeight: 19},
     unsaved: {
         fontSize: 13,
         textAlign: 'center',
         marginBottom: 4,
         paddingHorizontal: 16,
     },
-    autoGrowInput: {
-        textAlignVertical: 'top',
+    fieldLabel: {
+        fontSize: 13,
+        marginBottom: 4,
     },
-    pickerRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
+    testInput: {
         borderWidth: StyleSheet.hairlineWidth,
         borderRadius: 10,
-        paddingHorizontal: 14,
-        paddingVertical: 12,
-    },
-    chevron: {
-        fontSize: 18,
-        marginLeft: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        minHeight: 72,
+        maxHeight: 140,
+        fontSize: 15,
+        marginBottom: 10,
     },
     tupleList: {
         marginTop: 8,

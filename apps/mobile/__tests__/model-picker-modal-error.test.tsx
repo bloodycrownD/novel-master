@@ -218,6 +218,12 @@ describe('ModelPickerModal 错误处理', () => {
         expect(json(renderer)).not.toContain('服务商读取失败');
     });
 
+    it('模型行用单线图标块（cpu），没有 emoji', async () => {
+        const {renderer} = await renderPicker();
+        expect(renderer.root.findAll(node => node.props.testID === 'line-icon-cpu').length).toBeGreaterThan(0);
+        expect(json(renderer)).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+    });
+
     it('B-2: 选中写入失败 toast「设置失败」且不回调不关闭', async () => {
         mockSetCurrentModelId.mockResolvedValueOnce(Result.err(new Error('写入炸了')));
         const {renderer, onClose, onSelected} = await renderPicker();

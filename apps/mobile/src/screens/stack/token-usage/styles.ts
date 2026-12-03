@@ -3,13 +3,15 @@ import {StyleSheet} from 'react-native';
 /**
  * 数据统计页共享样式（screens/C-4 拆分自主文件）。
  * 页签子组件与主屏共用一份 StyleSheet，避免多份拷贝漂移。
+ * 卡片外壳、标题与内边距由 SettingsCard 提供，这里只管卡片内部与页面级条块。
  */
 export const styles = StyleSheet.create({
-    scroll: {
-        flex: 1,
+    tabRow: {
+        marginTop: 14,
     },
-    scrollContent: {
-        paddingBottom: 32,
+    rangeRow: {
+        paddingVertical: 10,
+        paddingHorizontal: 10,
     },
     loader: {
         marginVertical: 8,
@@ -19,8 +21,6 @@ export const styles = StyleSheet.create({
         borderRadius: 8,
         paddingHorizontal: 12,
         paddingVertical: 10,
-        marginHorizontal: 16,
-        marginVertical: 8,
     },
     empty: {
         padding: 20,
@@ -31,16 +31,6 @@ export const styles = StyleSheet.create({
         fontSize: 13,
         lineHeight: 20,
         textAlign: 'center',
-    },
-    modelFilterRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        borderRadius: 10,
-        borderWidth: StyleSheet.hairlineWidth,
-        paddingHorizontal: 14,
-        paddingVertical: 12,
-        marginHorizontal: 12,
-        marginVertical: 8,
     },
     summaryGrid: {
         flexDirection: 'row',
@@ -60,20 +50,10 @@ export const styles = StyleSheet.create({
     },
     tileThirdRow: {
         marginTop: 10,
-        // 与下方「分服务商×模型汇总」小标题的上方间距对称（4+4=8，
-        // 与标题下方 marginBottom 8 一致，修上下不对称观感）。
-        marginBottom: 4,
-    },
-    chartCard: {
-        borderRadius: 12,
-        paddingHorizontal: 10,
-        paddingVertical: 12,
     },
     reqRow: {
-        borderRadius: 12,
-        paddingHorizontal: 14,
         paddingVertical: 10,
-        marginBottom: 8,
+        borderBottomWidth: StyleSheet.hairlineWidth,
         gap: 4,
     },
     reqRowHead: {
@@ -122,16 +102,10 @@ export const styles = StyleSheet.create({
         fontWeight: '700',
         fontVariant: ['tabular-nums'],
     },
-    /* 饼图（components/charts/PieChart）：扇区居中，详情行/图例在其下方 */
+    /* 饼图（components/charts/PieChart）：卡片外壳由外层 SettingsCard 提供，
+       这里只管扇区居中，详情行/图例在其下方 */
     pieWrap: {
         alignItems: 'center',
-        // 顶部间距由上方小标题的 marginBottom 8 提供（不叠加，保持上下对称）；
-        // 底部 8 与下一区块隔开。
-        marginTop: 0,
-        marginBottom: 8,
-        borderRadius: 12,
-        paddingHorizontal: 10,
-        paddingVertical: 12,
     },
     pieMainRow: {
         flexDirection: 'row',
@@ -179,16 +153,9 @@ export const styles = StyleSheet.create({
         textAlign: 'right',
         fontSize: 13,
     },
-    dayDetail: {
-        marginTop: 16,
-        gap: 8,
-    },
-    dayDetailTitle: {
-        fontSize: 15,
-        fontWeight: '600',
-    },
     dayDetailSummary: {
         fontSize: 12,
+        marginBottom: 8,
     },
     /* 长按详情固定行：图下方常驻展示，不用浮层（规避手势冲突） */
     inspectRow: {

@@ -1,0 +1,174 @@
+/**
+ * ProviderDetailScreen 行为：页签切换；配置页签每行确定即只提交自己的字段（名称 / Headers），
+ * 非法 JSON 被行内校验拦下；内置服务商的协议分段禁用；模型页签的拉取 / 新建入口打开对应弹层。
+ */
+import React from 'react';
+import {describe, expect, it, jest, beforeEach} from '@jest/globals';
+import TestRenderer, {act} from 'react-test-renderer';
+import {Button as PaperButton, TextInput as PaperTextInput} from 'react-native-paper';
+import {Result} from '@novel-master/core/errors';
+
+jest.mock('@/ui/theme/ThemeContext', () => {
+    const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
+    return {useTheme: () => ({tokens: Tokens.forMode('light')})};
+});
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+
+const mockNavigate = jest.fn();
+jest.mock('@react-navigation/native', () => ({
+    useFocusEffect: (cb: () => void | (() => void)) => {
+        require('react').useEffect(cb, []);
+    },
+    useNavigation: () => ({navigate: mockNavigate, goBack: jest.fn()}),
+    useRoute: () => ({params: {providerId: 'p1'}}),
+}));
+
+const mockSetStackOverride = jest.fn();
+jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
+
+const provider = {id: 'p1', displayName: '网关', protocol: 'openai', baseUrl: 'https://api.example.com/v1', headers: {}, bodyParams: {}, isBuiltin: false};
+const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'gpt-4o', settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
+const mockGet = jest.fn();
+const mockList = jest.fn();
+const mockSavedList = jest.fn();
+const mockEdit = jest.fn();
+const mockRuntime = {providers: {get: mockGet, list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList, deleteSaved: jest.fn()}};
+
+jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: mockRuntime})}}));
+jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
+jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
+const mockShowToast = jest.fn();
+
+// 拉取模型弹层与「添加模型」弹窗只在可见时渲染一个带 testID 的占位。
+jest.mock('@/components/provider/FetchModelsSheet', () => ({FetchModelsSheet: ({visible}: {visible: boolean}) => (visible ? require('react').createElement('View', {testID: 'fetch-sheet'}) : null)}));
+jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: ({visible}: {visible: boolean}) => (visible ? require('react').createElement('View', {testID: 'add-prompt'}) : null)}));
+jest.mock('@/ui/sheet/BottomSheetMenu', () => ({BottomSheetMenu: () => null}));
+
+import {ProviderDetailScreen} from '@/screens/stack/ProviderDetailScreen';
+import {treeText, UiHost} from './helpers/ui-test-utils';
+
+function host(renderer: TestRenderer.ReactTestRenderer, testID: string) {
+    return renderer.root.findAll(node => typeof node.type === 'string' && node.props.testID === testID)[0];
+}
+
+/** 分段开关的某一项（Pressable 复合实例，disabled 在它身上）。 */
+function tab(renderer: TestRenderer.ReactTestRenderer, testID: string) {
+    return renderer.root.findAll(node => node.props.testID === testID && 'onPress' in node.props)[0];
+}
+
+async function press(renderer: TestRenderer.ReactTestRenderer, testID: string) {
+    await act(async () => {
+        renderer.root.findAll(node => node.props.testID === testID && typeof node.props.onPress === 'function')[0].props.onPress();
+    });
+}
+
+/** 点某一行弹出输入框，输入文本后点「确定」。 */
+async function editRow(renderer: TestRenderer.ReactTestRenderer, rowTestID: string, text: string) {
+    await press(renderer, rowTestID);
+    await act(async () => {
+        renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText(text);
+    });
+    await act(async () => {
+        renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.onPress?.();
+    });
+}
+
+/** 长文本行：点行进全屏编辑页，改文本后点底部「完成」。 */
+async function editLongRow(renderer: TestRenderer.ReactTestRenderer, rowTestID: string, text: string) {
+    await press(renderer, rowTestID);
+    await act(async () => {
+        renderer.root.findByProps({testID: `${rowTestID}-editor-input`}).props.onChangeText(text);
+    });
+    await act(async () => {
+        renderer.root.findByProps({testID: `${rowTestID}-editor-done`}).props.onPress();
+    });
+}
+
+async function renderScreen() {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+        renderer = TestRenderer.create(<UiHost><ProviderDetailScreen /></UiHost>);
+    });
+    return renderer;
+}
+
+describe('ProviderDetailScreen', () => {
+    beforeEach(() => {
+        mockNavigate.mockClear();
+        mockShowToast.mockClear();
+        mockSetStackOverride.mockClear();
+        mockGet.mockReset().mockResolvedValue(Result.ok(provider));
+        mockList.mockReset().mockResolvedValue(Result.ok([{...provider, apiKeyStatus: 'set'}]));
+        mockSavedList.mockReset().mockResolvedValue(Result.ok([savedModel]));
+        mockEdit.mockReset().mockImplementation(async (_id: string, patch: object) => Result.ok({...provider, ...patch}));
+    });
+
+    it('① 默认在配置页签；切到模型页签后表单消失、模型行出现', async () => {
+        const renderer = await renderScreen();
+        expect(host(renderer, 'provider-form-name')).toBeDefined();
+        expect(host(renderer, 'provider-model-row-m1')).toBeUndefined();
+        expect(host(renderer, 'provider-detail-tab-config')).toBeDefined();
+
+        await press(renderer, 'provider-detail-tab-models');
+        expect(host(renderer, 'provider-form-name')).toBeUndefined();
+        expect(treeText(host(renderer, 'provider-model-row-m1'))).toContain('gpt-4o');
+
+        await press(renderer, 'provider-detail-tab-config');
+        expect(host(renderer, 'provider-form-name')).toBeDefined();
+    });
+
+    it('② 点「名称」行确定后 providers.edit 只收到 {displayName}，栈顶标题跟着改', async () => {
+        const renderer = await renderScreen();
+        await editRow(renderer, 'provider-form-name', '新名称');
+        expect(mockEdit).toHaveBeenCalledTimes(1);
+        expect(mockEdit).toHaveBeenCalledWith('p1', {displayName: '新名称'});
+        expect(mockSetStackOverride).toHaveBeenCalledWith({title: '新名称'});
+    });
+
+    it('③ Headers 非法 JSON 时提示错误且不调 edit；合法时只提交 {headers}', async () => {
+        const renderer = await renderScreen();
+        await editLongRow(renderer, 'provider-form-headers', '{"a":');
+        expect(mockEdit).not.toHaveBeenCalled();
+        // 非法 JSON 的文案取 JSON.parse 抛出的原文
+        expect(String(mockShowToast.mock.calls[0]?.[0])).toContain('JSON');
+
+        await editLongRow(renderer, 'provider-form-headers', '{"a":"b"}');
+        expect(mockEdit).toHaveBeenCalledTimes(1);
+        expect(mockEdit).toHaveBeenCalledWith('p1', {headers: {a: 'b'}});
+    });
+
+    it('③b 名称留空时「确定」不可点，不调 edit', async () => {
+        const renderer = await renderScreen();
+        await press(renderer, 'provider-form-name');
+        await act(async () => {
+            renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText('   ');
+        });
+        expect(renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.disabled).toBe(true);
+        expect(mockEdit).not.toHaveBeenCalled();
+    });
+
+    it('④ 内置服务商的协议分段禁用', async () => {
+        mockGet.mockResolvedValue(Result.ok({...provider, isBuiltin: true}));
+        const renderer = await renderScreen();
+        expect(tab(renderer, 'provider-form-protocol-segment-openai').props.disabled).toBe(true);
+    });
+
+    it('④b 非内置服务商的协议分段可点，点 anthropic 只提交 {protocol}', async () => {
+        const renderer = await renderScreen();
+        expect(tab(renderer, 'provider-form-protocol-segment-anthropic').props.disabled).toBe(false);
+        await press(renderer, 'provider-form-protocol-segment-anthropic');
+        expect(mockEdit).toHaveBeenCalledWith('p1', {protocol: 'anthropic'});
+    });
+
+    it('⑤ 模型页签点拉取 / 新建打开对应弹层，模型页签才有这两个入口', async () => {
+        const renderer = await renderScreen();
+        expect(host(renderer, 'provider-models-add')).toBeUndefined();
+
+        await press(renderer, 'provider-detail-tab-models');
+        await press(renderer, 'provider-models-fetch');
+        expect(host(renderer, 'fetch-sheet')).toBeDefined();
+        await press(renderer, 'provider-models-add');
+        expect(host(renderer, 'add-prompt')).toBeDefined();
+    });
+});

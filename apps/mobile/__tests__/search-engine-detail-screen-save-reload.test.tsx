@@ -10,59 +10,35 @@
  * - create 保存发 createCustomEngine（key / baseUrl 按草稿拆分传参，FIX-25 预填
  *   基线 + 差异提交语义）；
  * - 有覆盖预置的「恢复默认模板」与已配 key 的「清除密钥」写路径（含失败 toast
- *   前缀，ui-copy/G-1）。
+ *   前缀，ui-copy/G-1）；
+ * - 自定义实例的删除行先弹确认，确认后发 deleteCustomEngine 并返回。
  *
  * ui/P2-8 / P2-10 回归锁（CR 第 2 轮）：预置零改动保存不发任何写调用且 toast
  * 「无改动」、baseUrl 同值不发 setEngineBaseUrl。
  * （v3 口径：mobile 测试搜索按钮已退役——testEngine 不在本套件覆盖面；create
  * 模式 curl 导入亦已随本迭代删除，本套件不再覆盖该路径。）
  *
- * 照 search-engines-screen-reorder.test.tsx 的 TestRenderer 直测风格：输入框 /
- * 保存按钮 / 状态标签 mock 成带标记的可交互节点，树文本与调用参数断言；
- * store mock 扩到 core `SearchConfigStore` 全方法。
+ * 页面迁到 ui/preference-row 后行组件不 mock：输入类行是草稿模式，断言走行的
+ * preference.value / preference.onChange（点行弹输入框、确定即写草稿，弹窗内的
+ * 输入由行组件自己的套件覆盖），保存走 SettingsFooter 的按钮 testID。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SearchConfigPublic} from '@novel-master/core';
+import {coreT} from '@/i18n/core';
+import {settingsTranslator} from '@/i18n/settings';
+import {UiHost} from './helpers/ui-test-utils';
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f8f8f8',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#ddd',
-            primary: '#007aff',
-            danger: '#f00',
-            success: '#0a0',
-        },
-    }),
-}))
-
-jest.mock('@/theme/ThemeProvider', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f8f8f8',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#ddd',
-            primary: '#007aff',
-            danger: '#f00',
-            success: '#0a0',
-        },
-    }),
-}));
+const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockShowToast = jest.fn();
 const mockGoBack = jest.fn();
 const mockSetStackOverride = jest.fn();
+jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
+jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 路由参数可变：默认 bocha（需 key 的预置引擎），create 用例置 undefined。
 let mockRouteParams: {engineId?: string} | undefined = {engineId: 'bocha'};
@@ -74,122 +50,15 @@ jest.mock('@react-navigation/native', () => {
         useFocusEffect: (cb: () => void | (() => void)) => {
             mockReact.useEffect(cb, [cb]);
         },
+        useIsFocused: () => true,
         useRoute: () => ({params: mockRouteParams}),
-        useNavigation: () => ({goBack: mockGoBack}),
+        useNavigation: () => ({goBack: mockGoBack, push: jest.fn()}),
     };
 });
 
 jest.mock('@/navigation/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,
 }));
-
-jest.mock('@/shell/providers/ToastHost', () => ({
-    useToast: () => ({showToast: mockShowToast}),
-}));
-
-// 状态标签：输出状态文本，断言回读后 set / not set 翻转。
-jest.mock('@/components/provider/ApiKeyStatusTag', () => {
-    const mockReact = require('react');
-    const {Text} = require('react-native');
-    return {
-        ApiKeyStatusTag: (props: {status: 'set' | 'not set'}) => mockReact.createElement(Text, {tag: props.status}, `tag:${props.status}`),
-    };
-});
-
-// 弹窗骨架：visible 时才渲染 children（详情页删除确认默认关闭，无需真实 Modal）。
-jest.mock('@/ui/dialog/ModalShell', () => {
-    const mockReact = require('react');
-    const {Text} = require('react-native');
-    return {
-        ModalShell: (props: {visible: boolean; children?: React.ReactNode}) => (props.visible ? mockReact.createElement(Text, null, props.children ?? null) : null),
-    };
-});
-
-// 表单骨架透传（卡片同时透传 rightAction，保住状态标签在树里）。
-jest.mock('@/components/form/FormSectionCard', () => {
-    const mockReact = require('react');
-    const {View} = require('react-native');
-    return {
-        FormSectionCard: (props: {children?: React.ReactNode; rightAction?: React.ReactNode}) => mockReact.createElement(View, null, props.rightAction, props.children),
-    };
-});
-
-jest.mock('@/components/form/FormField', () => {
-    const mockReact = require('react');
-    const {View} = require('react-native');
-    return {
-        FormField: (props: {children?: React.ReactNode}) => mockReact.createElement(View, null, props.children),
-    };
-});
-
-jest.mock('@/components/form/ScreenFormLayout', () => {
-    const mockReact = require('react');
-    const {View} = require('react-native');
-    return {
-        // children 与 footer（保存按钮所在）都透传进树。
-        ScreenFormLayout: (props: {children?: React.ReactNode; footer?: React.ReactNode}) => mockReact.createElement(View, null, props.children, props.footer),
-    };
-});
-
-// 保存按钮：可点节点触发 handleSave。
-jest.mock('@/components/form/StickyFormFooter', () => {
-    const mockReact = require('react');
-    const {Pressable, Text} = require('react-native');
-    return {
-        StickyFormFooter: (props: {onPress: () => void; label: string}) => mockReact.createElement(Pressable, {onPress: props.onPress}, mockReact.createElement(Text, null, props.label)),
-    };
-});
-
-// 次按钮（添加请求头 / 清除密钥 / 恢复默认等）：可点节点，testLabel 标记定位。
-jest.mock('@/components/ui/Buttons', () => {
-    const mockReact = require('react');
-    const {Pressable, Text} = require('react-native');
-    return {
-        PrimaryButton: () => null,
-        SecondaryButton: (props: {onPress?: () => void; label: string}) =>
-            mockReact.createElement(Pressable, {onPress: props.onPress, testLabel: props.label}, mockReact.createElement(Text, null, props.label)),
-    };
-});
-
-// 输入框：onChangeText / value / placeholder / secureTextEntry / disabled 挂
-// props 供测试定位、直接触发与只读断言（key 输入 secureTextEntry 可辨，
-// 其余按 placeholder 精确匹配）。
-jest.mock('@/components/form/FormTextInput', () => {
-    const mockReact = require('react');
-    const {Text} = require('react-native');
-    return {
-        FormTextInput: (props: {value?: string; onChangeText: (text: string) => void; secureTextEntry?: boolean; placeholder?: string; disabled?: boolean}) =>
-            mockReact.createElement(
-                Text,
-                {
-                    onChangeText: props.onChangeText,
-                    value: props.value,
-                    secureTextEntry: props.secureTextEntry,
-                    placeholder: props.placeholder,
-                    disabled: props.disabled,
-                },
-                '',
-            ),
-    };
-});
-
-// 下拉（认证方式）：onChange/value/disabled 挂 props 供测试触发与只读断言。
-jest.mock('@/components/form/FormSelectField', () => {
-    const mockReact = require('react');
-    const {Text} = require('react-native');
-    return {
-        FormSelectField: (props: {value: string; onChange: (value: string) => void; disabled?: boolean}) =>
-            mockReact.createElement(
-                Text,
-                {
-                    onChange: props.onChange,
-                    value: props.value,
-                    disabled: props.disabled,
-                },
-                '',
-            ),
-    };
-});
 
 // searchConfig store（core `SearchConfigStore` 形状）：readConfig 的 bocha
 // hasKey 随 saveEngineKey 调用次数动态变化，模拟「key 已落库生效」状态；
@@ -202,18 +71,19 @@ const mockSetEngineBaseUrl = jest.fn();
 const mockUpdateCustomEngine = jest.fn();
 const mockUpdatePresetOverride = jest.fn();
 const mockResetPresetOverride = jest.fn();
+const mockDeleteCustomEngine = jest.fn();
 
 const mockSearchStore = {
-        readConfig: (...args: unknown[]) => mockReadConfig(...args),
-        saveEngineKey: (...args: unknown[]) => mockSaveEngineKey(...args),
-        clearEngineKey: (...args: unknown[]) => mockClearEngineKey(...args),
-        setEnabled: jest.fn(),
-        setEngineOrder: jest.fn(),
-        setEngineBaseUrl: (...args: unknown[]) => mockSetEngineBaseUrl(...args),
-        createCustomEngine: (...args: unknown[]) => mockCreateCustomEngine(...args),
-        updateCustomEngine: (...args: unknown[]) => mockUpdateCustomEngine(...args),
-        deleteCustomEngine: jest.fn(),
-        updatePresetOverride: (...args: unknown[]) => mockUpdatePresetOverride(...args),
+    readConfig: (...args: unknown[]) => mockReadConfig(...args),
+    saveEngineKey: (...args: unknown[]) => mockSaveEngineKey(...args),
+    clearEngineKey: (...args: unknown[]) => mockClearEngineKey(...args),
+    setEnabled: jest.fn(),
+    setEngineOrder: jest.fn(),
+    setEngineBaseUrl: (...args: unknown[]) => mockSetEngineBaseUrl(...args),
+    createCustomEngine: (...args: unknown[]) => mockCreateCustomEngine(...args),
+    updateCustomEngine: (...args: unknown[]) => mockUpdateCustomEngine(...args),
+    deleteCustomEngine: (...args: unknown[]) => mockDeleteCustomEngine(...args),
+    updatePresetOverride: (...args: unknown[]) => mockUpdatePresetOverride(...args),
     resetPresetOverride: (...args: unknown[]) => mockResetPresetOverride(...args),
 };
 
@@ -222,13 +92,6 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {SearchEngineDetailScreen} from '@/screens/stack/SearchEngineDetailScreen';
-// 被替换后的 mock 组件引用：用 findAllByType 精确定位（RN 宿主组件会把
-// 自定义 props 复制到内部嵌套节点，按 props findAll 会重复匹配）。
-import {FormTextInput} from '@/components/form/FormTextInput';
-import {FormChipGroup} from '@/components/form/FormChipGroup';
-import {FormSelectField} from '@/components/form/FormSelectField';
-import {StickyFormFooter} from '@/components/form/StickyFormFooter';
-import {SecondaryButton} from '@/components/ui/Buttons';
 
 /** 动态读模型 fixture：bocha 的 hasKey 跟随 saveEngineKey 调用次数；patch 可覆写 presetOverrides 等顶层字段。 */
 function makeConfig(patch: Partial<SearchConfigPublic> = {}): SearchConfigPublic {
@@ -252,6 +115,14 @@ function makeConfig(patch: Partial<SearchConfigPublic> = {}): SearchConfigPublic
     };
 }
 
+/** 自定义实例 fixture（create 模式保存后的形态）。 */
+function makeCustomConfig(): SearchConfigPublic {
+    return makeConfig({
+        engines: [{id: 'custom:abc12345', name: '我的搜索', enabled: true, needsKey: true, hasKey: true, needsBaseUrl: false, isCustom: true, paramHint: '自定义参数'}],
+        customEngines: [{id: 'custom:abc12345', name: '我的搜索', createdAt: '2026-11-01T00:00:00.000Z', template: {name: '我的搜索', method: 'POST', url: 'https://api.example.com/search', headers: {Authorization: 'Bearer {{apiKey}}'}, defaultBody: '{"query":"{{query}}"}', paramHint: '自定义参数'}}],
+    });
+}
+
 /** 递归收集渲染树里全部展示文本（避开 toJSON 的循环引用）。 */
 function treeText(node: TestRenderer.ReactTestInstance | string | number): string {
     if (node == null) {
@@ -267,54 +138,52 @@ function treeText(node: TestRenderer.ReactTestInstance | string | number): strin
     return out;
 }
 
-/** 取 key 输入框（secureTextEntry 标记；create/预置表单各只有密钥框一个）。 */
-function keyInput(root: TestRenderer.ReactTestInstance) {
-    const nodes = root.findAllByType(FormTextInput).filter(n => n.props.secureTextEntry);
-    expect(nodes.length).toBe(1);
+/** 最外层带该 testID 的节点（行组件实例，props 里有 preference / title / help / disabled / icon）。 */
+function rowOf(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(n => n.props && n.props.testID === testID);
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
     return nodes[0];
 }
 
-/** 按 placeholder 精确匹配定位输入框（FormTextInput mock 把 placeholder 挂 props）。 */
-function inputByPlaceholder(root: TestRenderer.ReactTestInstance, placeholder: string) {
-    const nodes = root.findAllByType(FormTextInput).filter(n => n.props.placeholder === placeholder);
-    expect(nodes.length).toBe(1);
+/** 带该 testID 且挂了按压回调的最外层节点（可点行 / 底部按钮）。 */
+function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function');
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
     return nodes[0];
 }
 
-/** 按 value 内容片段定位输入框（参数说明等预填字段无 placeholder 稳定值）。 */
-function inputContaining(root: TestRenderer.ReactTestInstance, fragment: string) {
-    const nodes = root.findAllByType(FormTextInput).filter(n => String(n.props.value ?? '').includes(fragment));
-    expect(nodes.length).toBe(1);
+/** 草稿行的输入等价物：点行弹输入框、确定即把文本写回草稿。 */
+async function typeIntoRow(root: TestRenderer.ReactTestInstance, testID: string, text: string): Promise<void> {
+    await act(async () => {
+        rowOf(root, testID).props.preference.onChange(text);
+    });
+}
+
+/** 参数说明卡片（长文本行：点行进全屏编辑页，只读态由行不可点表达）。 */
+function paramHintCard(root: TestRenderer.ReactTestInstance): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(n => n.props && n.props.testID === 'search-engine-params');
+    expect(nodes.length).toBeGreaterThan(0);
     return nodes[0];
 }
 
-function saveFooter(root: TestRenderer.ReactTestInstance) {
-    return root.findByType(StickyFormFooter);
-}
+/** 参数说明行可点（进全屏编辑页）的节点数；只读时为 0。 */
+const paramHintEditable = (root: TestRenderer.ReactTestInstance): number => root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint' && typeof n.props.onPress === 'function').length;
+
 
 async function renderScreen() {
-    let renderer: TestRenderer.ReactTestRenderer | undefined;
+    let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
-        renderer = TestRenderer.create(<SearchEngineDetailScreen />);
+        renderer = TestRenderer.create(
+            <UiHost>
+                <SearchEngineDetailScreen />
+            </UiHost>,
+        );
         // 首轮 load（readConfig → setConfig/setDraft）的 promise 链落定。
         for (let i = 0; i < 10; i++) {
             await Promise.resolve();
         }
     });
-    return {renderer: renderer!};
-}
-
-/** 输入 draft（单独 act flush 重渲染，保证 handleSave 闭包捕获新 draft）。 */
-async function typeKey(root: TestRenderer.ReactTestInstance, text: string) {
-    await act(async () => {
-        keyInput(root).props.onChangeText(text);
-    });
-}
-
-async function typeInto(node: TestRenderer.ReactTestInstance, text: string): Promise<void> {
-    await act(async () => {
-        node.props.onChangeText(text);
-    });
+    return {renderer};
 }
 
 /** flush 整条 async 链（写操作 → toast/回读/导航的多级 await）。 */
@@ -327,9 +196,14 @@ async function flush() {
 /** 点保存并 flush 整条 async 链（含 catch 内回读的 load）。 */
 async function tapSave(root: TestRenderer.ReactTestInstance) {
     await act(async () => {
-        saveFooter(root).props.onPress();
-        // saveEngineKey →（catch）load 内 readConfig 的 promise 链逐级
-        // await，多轮 microtask 全部落定。
+        tappable(root, 'search-engine-detail-footer-primary').props.onPress();
+        await flush();
+    });
+}
+
+async function press(root: TestRenderer.ReactTestInstance, testID: string) {
+    await act(async () => {
+        tappable(root, testID).props.onPress();
         await flush();
     });
 }
@@ -347,6 +221,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         mockUpdateCustomEngine.mockReset().mockResolvedValue(undefined);
         mockUpdatePresetOverride.mockReset().mockResolvedValue(undefined);
         mockResetPresetOverride.mockReset().mockResolvedValue(undefined);
+        mockDeleteCustomEngine.mockReset().mockResolvedValue(undefined);
         mockReadConfig.mockReset().mockImplementation(async () => ({
             ok: true,
             value: makeConfig(),
@@ -358,11 +233,18 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         expect(mockSetStackOverride).toHaveBeenCalledWith({title: '博查搜索'});
     });
 
-    it('参数说明（内置引擎）：只读展示，不渲染全屏编辑入口', async () => {
+    it('参数说明（内置引擎）：只读展示，行上显示摘要、不可点进编辑页，页面里没有内嵌输入框', async () => {
         const {renderer} = await renderScreen();
-        const hintInput = inputContaining(renderer.root, '博查（POST）');
-        expect(hintInput.props.disabled).toBe(true);
-        expect(treeText(renderer.root)).not.toContain('⛶');
+        expect(treeText(paramHintCard(renderer.root))).toContain('博查（POST）');
+        expect(paramHintEditable(renderer.root)).toBe(0);
+        expect(renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint-input').length).toBe(0);
+    });
+
+    it('参数说明（自定义实例）：行可点进全屏编辑页', async () => {
+        mockRouteParams = {engineId: 'custom:abc12345'};
+        mockReadConfig.mockImplementation(async () => ({ok: true, value: makeCustomConfig()}));
+        const {renderer} = await renderScreen();
+        expect(paramHintEditable(renderer.root)).toBeGreaterThanOrEqual(1);
     });
 
     it('保存失败后回读，toast 失败且 readConfig 被再次调用', async () => {
@@ -370,7 +252,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         const {renderer} = await renderScreen();
         const readsBefore = mockReadConfig.mock.calls.length;
 
-        await typeKey(renderer.root, 'sk-bocha-1');
+        await typeIntoRow(renderer.root, 'search-engine-api-key', 'sk-bocha-1');
         await tapSave(renderer.root);
 
         expect(mockSaveEngineKey).toHaveBeenCalledWith('bocha', 'sk-bocha-1');
@@ -380,7 +262,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
 
     it('保存成功：toast 成功（成功路径回归）', async () => {
         const {renderer} = await renderScreen();
-        await typeKey(renderer.root, 'sk-bocha-1');
+        await typeIntoRow(renderer.root, 'search-engine-api-key', 'sk-bocha-1');
         await tapSave(renderer.root);
 
         expect(mockShowToast).toHaveBeenCalledTimes(1);
@@ -466,13 +348,6 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         expect(mockReadConfig.mock.calls.length).toBe(readsBefore);
     });
 
-    /** 按按钮文案定位 SecondaryButton mock（实例 props 即屏幕传入的 label，见顶部 mock 说明）。 */
-    function buttonByLabel(root: TestRenderer.ReactTestInstance, label: string) {
-        const nodes = root.findAllByType(SecondaryButton).filter(node => node.props.label === label);
-        expect(nodes.length).toBe(1);
-        return nodes[0]!;
-    }
-
     describe('预置写路径：恢复默认模板 / 清除密钥（ui-copy/G-1）', () => {
         it('有覆盖预置点恢复默认：发 resetPresetOverride、toast 完成并静默回读', async () => {
             mockReadConfig.mockImplementation(async () => ({
@@ -495,11 +370,9 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             }));
             const {renderer} = await renderScreen();
             const readsBefore = mockReadConfig.mock.calls.length;
+            expect(rowOf(renderer.root, 'search-engine-reset').props.title).toBe('恢复默认模板');
 
-            await act(async () => {
-                buttonByLabel(renderer.root, '恢复默认模板').props.onPress();
-                await flush();
-            });
+            await press(renderer.root, 'search-engine-reset');
 
             expect(mockResetPresetOverride).toHaveBeenCalledTimes(1);
             expect(mockResetPresetOverride).toHaveBeenCalledWith('bocha');
@@ -517,10 +390,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             const {renderer} = await renderScreen();
             const readsBefore = mockReadConfig.mock.calls.length;
 
-            await act(async () => {
-                buttonByLabel(renderer.root, '恢复默认模板').props.onPress();
-                await flush();
-            });
+            await press(renderer.root, 'search-engine-reset');
 
             expect(mockShowToast).toHaveBeenCalledWith('恢复默认失败：盘炸了');
             // 失败路径无回读（runWrite catch 只 toast）。
@@ -547,11 +417,11 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             }));
             const {renderer} = await renderScreen();
             const readsBefore = mockReadConfig.mock.calls.length;
+            const clearRow = rowOf(renderer.root, 'search-engine-clear-key');
+            expect(clearRow.props.title).toBe('清除已存密钥');
+            expect(clearRow.props.icon).toBe('key-off');
 
-            await act(async () => {
-                buttonByLabel(renderer.root, '清除已存密钥').props.onPress();
-                await flush();
-            });
+            await press(renderer.root, 'search-engine-clear-key');
 
             expect(mockClearEngineKey).toHaveBeenCalledTimes(1);
             expect(mockClearEngineKey).toHaveBeenCalledWith('bocha');
@@ -581,10 +451,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             const {renderer} = await renderScreen();
             const readsBefore = mockReadConfig.mock.calls.length;
 
-            await act(async () => {
-                buttonByLabel(renderer.root, '清除已存密钥').props.onPress();
-                await flush();
-            });
+            await press(renderer.root, 'search-engine-clear-key');
 
             expect(mockShowToast).toHaveBeenCalledWith('清除失败：盘炸了');
             expect(mockReadConfig.mock.calls.length).toBe(readsBefore);
@@ -600,9 +467,11 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             const {renderer} = await renderScreen();
 
             // FIX-25：预填基线（POST + headers/defaultBody 出厂示例），只补显示名/URL/key。
-            await typeInto(inputByPlaceholder(renderer.root, '如 我的搜索'), '我的搜索');
-            await typeInto(inputByPlaceholder(renderer.root, 'https://api.example.com/search'), 'https://api.example.com/search');
-            await typeKey(renderer.root, 'sk-create-1');
+            expect(rowOf(renderer.root, 'search-engine-name').props.placeholder).toBe('如 我的搜索');
+            expect(rowOf(renderer.root, 'search-engine-url').props.placeholder).toBe('https://api.example.com/search');
+            await typeIntoRow(renderer.root, 'search-engine-name', '我的搜索');
+            await typeIntoRow(renderer.root, 'search-engine-url', 'https://api.example.com/search');
+            await typeIntoRow(renderer.root, 'search-engine-api-key', 'sk-create-1');
             await tapSave(renderer.root);
 
             expect(mockCreateCustomEngine).toHaveBeenCalledTimes(1);
@@ -632,9 +501,11 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
 
         it('create 保存 baseUrl 拆分：模板引用 {{baseUrl}} 时实例地址单独传参', async () => {
             const {renderer} = await renderScreen();
-            await typeInto(inputByPlaceholder(renderer.root, '如 我的搜索'), '我的搜索');
-            await typeInto(inputByPlaceholder(renderer.root, 'https://api.example.com/search'), '{{baseUrl}}/search?q={{query}}');
-            await typeInto(inputByPlaceholder(renderer.root, 'https://search.example.com'), 'https://search.example.com');
+            await typeIntoRow(renderer.root, 'search-engine-name', '我的搜索');
+            await typeIntoRow(renderer.root, 'search-engine-url', '{{baseUrl}}/search?q={{query}}');
+            // 模板引用 {{baseUrl}} 后才出现实例地址行。
+            expect(rowOf(renderer.root, 'search-engine-base-url').props.placeholder).toBe('https://search.example.com');
+            await typeIntoRow(renderer.root, 'search-engine-base-url', 'https://search.example.com');
             await tapSave(renderer.root);
 
             expect(mockCreateCustomEngine).toHaveBeenCalledTimes(1);
@@ -648,15 +519,15 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             expect('apiKey' in payload).toBe(false);
         });
 
-        it('认证方式下拉：切到自定义请求头并填头名，保存的 headers 带该头且无 Bearer', async () => {
+        it('认证方式选择：切到自定义请求头并填头名，保存的 headers 带该头且无 Bearer', async () => {
             const {renderer} = await renderScreen();
-            await typeInto(inputByPlaceholder(renderer.root, '如 我的搜索'), '我的搜索');
-            await typeInto(inputByPlaceholder(renderer.root, 'https://api.example.com/search'), 'https://api.example.com/search');
-            await act(async () => {
-                renderer.root.findByType(FormSelectField).props.onChange('header');
-                await flush();
-            });
-            await typeInto(inputByPlaceholder(renderer.root, 'X-API-Key'), 'X-API-Key');
+            const styleRow = rowOf(renderer.root, 'search-engine-auth-style');
+            expect(styleRow.props.items.map((item: {value: string; label: string}) => item.label)).toEqual(['Authorization: Bearer', settingsTranslator({key: 'settings.search.auth.style.custom_header.mobile'}), settingsTranslator({key: 'settings.search.auth.style.none.mobile'})]);
+            await typeIntoRow(renderer.root, 'search-engine-name', '我的搜索');
+            await typeIntoRow(renderer.root, 'search-engine-url', 'https://api.example.com/search');
+            await typeIntoRow(renderer.root, 'search-engine-auth-style', 'header');
+            expect(rowOf(renderer.root, 'search-engine-auth-header-name').props.placeholder).toBe('X-API-Key');
+            await typeIntoRow(renderer.root, 'search-engine-auth-header-name', 'X-API-Key');
             await tapSave(renderer.root);
 
             expect(mockCreateCustomEngine).toHaveBeenCalledTimes(1);
@@ -666,16 +537,51 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             expect(payload.def.template.headers['X-API-Key']).toBe('{{apiKey}}');
             expect(payload.def.template.headers.Authorization).toBeUndefined();
         });
+
+        it('create 模式底部按钮是「新建自定义引擎」', async () => {
+            const {renderer} = await renderScreen();
+            expect(treeText(tappable(renderer.root, 'search-engine-detail-footer-primary'))).toContain(settingsTranslator({key: 'settings.search.detail.create_action.mobile'}));
+            expect(renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-delete').length).toBe(0);
+        });
     });
 
-    it('内置引擎（bocha）名称与方法只读：显示名禁用、方法 chip 组禁用（v3 锁内置元数据）', async () => {
+    it('内置引擎（bocha）名称与方法只读：名称行 / 方法分段 / 认证方式选择禁用（v3 锁内置元数据）', async () => {
         const {renderer} = await renderScreen();
-        const nameInput = inputByPlaceholder(renderer.root, '如 我的搜索');
-        expect(nameInput.props.disabled).toBe(true);
-        const methodGroup = renderer.root.findAllByType(FormChipGroup).filter(node => node.props.options.some((option: {value: string}) => option.value === 'GET'));
-        expect(methodGroup.length).toBe(1);
-        expect(methodGroup[0]!.props.disabled).toBe(true);
-        // 认证方式下拉同样锁死（内置认证头出厂固定）。
-        expect(renderer.root.findByType(FormSelectField).props.disabled).toBe(true);
+        expect(rowOf(renderer.root, 'search-engine-name').props.disabled).toBe(true);
+        expect(rowOf(renderer.root, 'search-engine-method').props.disabled).toBe(true);
+        expect(rowOf(renderer.root, 'search-engine-method').props.options.map((option: {value: string; label: string}) => option.value)).toEqual(['GET', 'POST']);
+        // 认证方式同样锁死（内置认证头出厂固定）。
+        expect(rowOf(renderer.root, 'search-engine-auth-style').props.disabled).toBe(true);
+        expect(rowOf(renderer.root, 'search-engine-auth-style').props.preference.value).toBe('bearer');
+    });
+
+    it('自定义实例删除：点行先弹确认，确认后发 deleteCustomEngine、toast 并返回', async () => {
+        mockRouteParams = {engineId: 'custom:abc12345'};
+        mockReadConfig.mockImplementation(async () => ({ok: true, value: makeCustomConfig()}));
+        const {renderer} = await renderScreen();
+        const deleteRow = rowOf(renderer.root, 'search-engine-delete');
+        expect(deleteRow.props.icon).toBe('trash');
+        expect(deleteRow.props.confirm).toEqual({title: '删除自定义引擎', message: settingsTranslator({key: 'settings.search.detail.delete_notice.mobile', params: {name: '我的搜索'}})});
+
+        // 按内层可点行（danger=true 的 PreferenceRow，不是危险行外壳）触发：外壳的 onPress 是确认后的动作，行点击先弹确认。
+        const rowPress = renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-delete' && typeof n.props.onPress === 'function' && n.props.danger === true)[0];
+        expect(rowPress).toBeDefined();
+        await act(async () => {
+            rowPress.props.onPress();
+        });
+        expect(mockDeleteCustomEngine).not.toHaveBeenCalled();
+        // 确认框（ui ConfirmDialog）的确认按钮：默认文案「确定」，按文案定位。
+        expect(treeText(renderer.root)).toContain(settingsTranslator({key: 'settings.search.detail.delete_title'}));
+        const confirmLabel = coreT({key: 'ui.common.confirm'});
+        const confirmButtons = renderer.root.findAll(n => typeof n.props.onPress === 'function' && treeText(n) === confirmLabel);
+        expect(confirmButtons.length).toBeGreaterThanOrEqual(1);
+        await act(async () => {
+            confirmButtons[0].props.onPress();
+            await flush();
+        });
+
+        expect(mockDeleteCustomEngine).toHaveBeenCalledWith('custom:abc12345');
+        expect(mockShowToast).toHaveBeenCalledWith('已删除自定义引擎');
+        expect(mockGoBack).toHaveBeenCalledTimes(1);
     });
 });

@@ -1,43 +1,45 @@
 /**
  * 设置·技能管理页：双 tab（全局默认在前 / 项目在后按所有项目分组）。
  *
- * - 管理页是全局语境：项目 tab 展示**所有项目**的项目技能（分组头项目名）。
- * - 批量：useBatchSelection + BatchCheckbox 先例，两个 tab 各自独立，
- *   切 tab 自动退出批量模式；删除文案区分「影响所有项目」/「仅该项目生效」。
+ * - 管理页是全局语境：项目 tab 展示**所有项目**的项目技能（分组卡标题是项目名）。
+ * - 批量：两个 tab 各自独立，切 tab 自动退出批量模式；删除文案区分「影响所有项目」/「仅该项目生效」。
  * - 行 ⋮ 菜单：编辑信息 / 导出 ZIP / 删除（编辑信息对 invalid 技能置灰，
  *   先修复 SKILL.md 再改信息）；点行即进技能详情编辑。ZIP 导入
  *   并入新建弹窗（导入即预填，创建时整包落盘）。
  *   跨域复制（复制到其他项目 / 提升为全局）已按需求移除：使用频率低，
  *   且技能域无 checkpoint 版本管理，破坏性跨域操作收归 UI 确认链路之外。
- * - D5：全局 tab「被项目副本覆盖」灰标签按「任意项目存在同名副本」判定；
+ * - D5：全局 tab「被项目副本覆盖」按「任意项目存在同名副本」判定；
  *   tab hint 注明该全局版仅对无副本的项目生效。
  */
-import React, {useCallback, useMemo, useState} from 'react';
-import {FlatList, Pressable, RefreshControl, StyleSheet, Text, View} from 'react-native';
+import React, {useCallback, useMemo, useState, type ReactNode} from 'react';
+import {RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillDomain, SkillListItem} from '@novel-master/core/skills';
 import type {VfsScope} from '@novel-master/core/vfs';
-import {BatchCheckbox} from '@/components/batch/BatchCheckbox';
-import {ManageHeader} from '@/components/batch/ManageHeader';
+import {BatchBar} from '@/ui/batch/BatchBar';
+import {IconButton} from '@/ui/button/IconButton';
+import {ListRow} from '@/ui/list-card/ListRow';
+import {ListStateView} from '@/ui/list-card/ListStateView';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {Tabs} from '@/ui/tabs/Tabs';
 import {NewSkillModal} from '@/components/skills/NewSkillModal';
 import {SkillInfoEditModal, type SkillInfoTarget} from '@/components/skills/SkillInfoEditModal';
-import {PrimaryButton, SecondaryButton} from '@/components/ui/Buttons';
 import {Services} from '@/lib/service/services';
-import {SegmentedControl} from '@/components/ui/SegmentedControl';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import type {RootStackParamList} from '@/navigation/types';
-import {listScreenStyles} from '@/screens/shared/list-screen-styles';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
+type SkillTab = 'global' | 'project';
 
 /** 行定位（⋮ 菜单 / 删除 / 跳详情共用）。 */
 type SkillRow = {
@@ -63,15 +65,27 @@ const EMPTY_PAYLOAD: SkillsPayload = {
     projectSkills: [],
 };
 
-const GLOBAL_TAB_HINT = coreT({key: "ui.skills.global_tab_hint_mobile"});
-const PROJECT_TAB_HINT = coreT({key: "ui.skills.project_tab_hint_mobile"});
+const TAB_OPTIONS: ReadonlyArray<{value: SkillTab; label: string}> = [
+    {value: 'global', label: coreT({key: "ui.skills.global_tab"})},
+    {value: 'project', label: coreT({key: "ui.skills.project_tab"})},
+];
+
+const TAB_HINTS: Record<SkillTab, string> = {
+    global: coreT({key: "ui.skills.global_tab_hint_mobile"}),
+    project: coreT({key: "ui.skills.project_tab_hint_mobile"}),
+};
+
+const EMPTY_MESSAGES: Record<SkillTab, string> = {
+    global: coreT({key: "ui.skills.empty_global_mobile"}),
+    project: coreT({key: "ui.skills.empty_project_mobile"}),
+};
 
 export function SkillsSettingsScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<Nav>();
 
-    const [tab, setTab] = useState<'global' | 'project'>('global');
+    const [tab, setTab] = useState<SkillTab>('global');
     const batch = useBatchSelection();
     const [menuTarget, setMenuTarget] = useState<MenuTarget>(undefined);
     const [createOpen, setCreateOpen] = useState(false);
@@ -126,10 +140,7 @@ export function SkillsSettingsScreen() {
     const {projects, globalSkills, projectSkills} = payload;
 
     /** 任意项目存在同名副本（D5：不按「当前项目」判定）。 */
-    const overriddenGlobalNames = useMemo(() => {
-        const names = new Set(projectSkills.map(s => s.name));
-        return names;
-    }, [projectSkills]);
+    const overriddenGlobalNames = useMemo(() => new Set(projectSkills.map(s => s.name)), [projectSkills]);
 
     const globalRows = useMemo<SkillRow[]>(
         () =>
@@ -143,10 +154,7 @@ export function SkillsSettingsScreen() {
 
     const rows = tab === 'global' ? globalRows : projectSkills;
 
-    const switchTab = (next: 'global' | 'project') => {
-        setTab(next);
-        batch.exit();
-    };
+
 
     const rowKey = (row: SkillRow) => (row.domain === 'global' ? `global:${row.name}` : `${row.projectId}:${row.name}`);
 
@@ -219,18 +227,18 @@ export function SkillsSettingsScreen() {
         if (menuTarget == null) {
             return [];
         }
-        const items: SheetMenuItem[] = [
+        return [
             {
                 label: coreT({key: "ui.skills.edit_info"}),
                 action: 'edit-info',
+                line: 'edit',
                 // invalid（front matter 不可解析）时置灰：改名链路会跳过
                 // front matter 重写，先修复 SKILL.md 再改信息
                 disabled: !menuTarget.item.valid,
             },
-            {label: coreT({key: "ui.skills.export_zip"}), action: 'export-zip'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
+            {label: coreT({key: "ui.skills.export_zip"}), action: 'export-zip', line: 'export'},
+            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'},
         ];
-        return items;
     }, [menuTarget]);
 
     const handleMenuSelect = (action: string) => {
@@ -260,122 +268,85 @@ export function SkillsSettingsScreen() {
     };
 
     const renderRow = (row: SkillRow) => {
-        const selected = batch.isSelected(rowKey(row));
+        const key = rowKey(row);
         const overridden = row.domain === 'global' && overriddenGlobalNames.has(row.name);
+        const overriddenLabel = coreT({key: "ui.skills.overridden_tag"});
+        const helpParts = [overridden ? overriddenLabel : undefined, row.item.description || undefined];
+        const invalid = !row.item.valid;
+        // ListRow 只有一个徽标位：失效与被覆盖同时出现时徽标放失效，被覆盖文案并进 help。
+        let badge: string | undefined;
+        let badgeTone: 'error' | 'neutral' = 'neutral';
+        if (invalid) {
+            badge = coreT({key: "ui.skills.invalid_tag", params: {reason: row.item.invalidReason != null ? coreT(row.item.invalidReason) : coreT({key: "ui.skills.invalid_default_reason"})}});
+            badgeTone = 'error';
+        } else if (overridden) {
+            badge = overriddenLabel;
+        }
         return (
-            <Pressable
+            <ListRow
+                key={key}
                 testID={`skills-settings-row-${row.name}`}
-                style={[styles.row, {backgroundColor: tokens.surface, borderColor: tokens.borderLight}]}
+                accessibilityLabel={coreT({key: "ui.skills.skill_aria", params: {name: row.name}})}
+                line="doc"
+                tintByName={row.name}
+                title={row.name}
+                help={helpParts.filter(part => part != null).join(' · ') || undefined}
+                badge={badge}
+                badgeTone={badgeTone}
+                batchMode={batch.active}
+                selected={batch.isSelected(key)}
+                onToggleSelect={() => batch.toggle(key)}
                 onPress={() => {
                     if (batch.active) {
-                        batch.toggle(rowKey(row));
+                        batch.toggle(key);
                     } else {
                         openDetail(row);
                     }
                 }}
-            >
-                {batch.active ? <BatchCheckbox checked={selected} onToggle={() => batch.toggle(rowKey(row))} /> : null}
-                <View style={styles.rowBody}>
-                    <View style={styles.titleRow}>
-                        <Text style={[styles.name, {color: tokens.text}]} numberOfLines={1}>
-                            {row.name}
-                        </Text>
-                        {overridden ? (
-                            <Text style={[styles.overrideTag, {color: tokens.textTertiary}]} numberOfLines={1}>
-                                {coreT({key: "ui.skills.overridden_tag"})}
-                            </Text>
-                        ) : null}
-                        {!row.item.valid ? (
-                            <Text style={[styles.invalidTag, {color: tokens.danger}]} numberOfLines={1}>
-                                {coreT({key: "ui.skills.invalid_tag", params: {reason: row.item.invalidReason != null ? coreT(row.item.invalidReason) : coreT({key: "ui.skills.invalid_default_reason"})}})}
-                            </Text>
-                        ) : null}
-                    </View>
-                    {row.item.description ? (
-                        <Text style={[styles.description, {color: tokens.textSecondary}]} numberOfLines={1}>
-                            {row.item.description}
-                        </Text>
-                    ) : null}
-                </View>
-                {batch.active ? null : (
-                    <Pressable testID={`skills-settings-menu-${row.name}`} hitSlop={8} onPress={() => setMenuTarget(row)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})}>
-                        <Text style={[styles.moreGlyph, {color: tokens.textSecondary}]}>⋮</Text>
-                    </Pressable>
-                )}
-            </Pressable>
+                trailing={batch.active ? undefined : <IconButton testID={`skills-settings-menu-${row.name}`} line="dots" onPress={() => setMenuTarget(row)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})} />}
+            />
         );
     };
 
-    // 项目 tab 的分组展示：项目名分组头 + 该项目技能行
-    const groupedData = useMemo(() => {
-        if (tab !== 'project') {
-            return rows.map(row => ({kind: 'row' as const, row}));
-        }
-        const out: Array<{kind: 'header'; project: ChatProject} | {kind: 'row'; row: SkillRow}> = [];
-        for (const project of projects) {
-            const projectRows = rows.filter(r => r.projectId === project.id);
-            if (projectRows.length === 0) {
-                continue;
-            }
-            out.push({kind: 'header', project});
-            out.push(...projectRows.map(row => ({kind: 'row' as const, row})));
-        }
-        return out;
-    }, [tab, rows, projects]);
+    const emptyRows = rows.length === 0;
+    const firstLoad = loading && emptyRows;
+
+    let content: ReactNode;
+    if (firstLoad) {
+        content = <ListStateView kind="loading" testID="skills-settings-state" />;
+    } else if (emptyRows) {
+        content = <ListStateView kind="empty" testID="skills-settings-state" message={EMPTY_MESSAGES[tab]} actionLabel={coreT({key: "ui.skills.new_title"})} onAction={() => setCreateOpen(true)} />;
+    } else if (tab === 'project') {
+        content = projects.filter(project => projectSkills.some(row => row.projectId === project.id)).map(project => (
+            <PreferenceGroup key={project.id} title={project.name} testID={`skills-settings-group-${project.name}`}>
+                {projectSkills.filter(row => row.projectId === project.id).map(renderRow)}
+            </PreferenceGroup>
+        ));
+    } else {
+        content = <PreferenceGroup>{globalRows.map(renderRow)}</PreferenceGroup>;
+    }
+
+    const headerAction = batch.active ? undefined : (
+        <>
+            <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="skills-settings-manage" />
+            <IconButton line="plus" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />
+        </>
+    );
 
     return (
-        <View style={[listScreenStyles.root, {backgroundColor: tokens.background}]}>
-            <ManageHeader
-                title={coreT({key: "ui.nav.skills_manage"})}
-                batchMode={batch.active}
-                selectedCount={batch.selectedCount}
-                onEnterBatch={batch.enter}
-                onCancelBatch={batch.exit}
-                onDelete={() => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))}
-                hint={coreT({key: "ui.skills.select_delete_title"})}
-                normalActions={<PrimaryButton label={coreT({key: "ui.common.new"})} tokens={tokens} onPress={() => setCreateOpen(true)} />}
-            />
-            <SegmentedControl
-                options={[
-                    {
-                        value: 'global',
-                        label: coreT({key: "ui.skills.global_tab"}),
-                        testID: 'skills-settings-tab-global',
-                    },
-                    {
-                        value: 'project',
-                        label: coreT({key: "ui.skills.project_tab"}),
-                        testID: 'skills-settings-tab-project',
-                    },
-                ]}
-                value={tab}
-                onChange={switchTab}
-                tokens={tokens}
-            />
-            <Text style={[styles.tabHint, {color: tokens.textSecondary}]}>{tab === 'global' ? GLOBAL_TAB_HINT : PROJECT_TAB_HINT}</Text>
-            <FlatList
-                data={groupedData}
-                keyExtractor={(entry, index) => (entry.kind === 'header' ? `header:${entry.project.id}` : rowKey(entry.row) + `:${index}`)}
-                contentContainerStyle={styles.listContent}
-                refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
-                ListEmptyComponent={
-                    <View style={styles.empty}>
-                        <Text style={[styles.emptyText, {color: tokens.textSecondary}]}>
-                            {tab === 'global' ? coreT({key: "ui.skills.empty_global_mobile"}) : coreT({key: "ui.skills.empty_project_mobile"})}
-                        </Text>
-                        <SecondaryButton label={coreT({key: "ui.skills.new_title"})} tokens={tokens} onPress={() => setCreateOpen(true)} />
-                    </View>
-                }
-                renderItem={({item}) =>
-                    item.kind === 'header' ? (
-                        <Text style={[styles.groupHeader, {color: tokens.textSecondary}]} testID={`skills-settings-group-${item.project.name}`}>
-                            {item.project.name}
-                        </Text>
-                    ) : (
-                        renderRow(item.row)
-                    )
-                }
-            />
+        <>
+            <SettingsPage
+                testID="skills-settings"
+                headerAction={headerAction}
+                topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))} hint={coreT({key: "ui.skills.select_delete_title"})} /> : undefined}
+                refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+            >
+                <View>
+                    <Tabs options={TAB_OPTIONS} value={tab} onChange={next => { setTab(next); batch.exit(); }} testIDPrefix="skills-settings-tab" variant="card" />
+                    <Text style={[styles.tabHint, {color: tokens.textSecondary}]}>{TAB_HINTS[tab]}</Text>
+                </View>
+                {content}
+            </SettingsPage>
             <BottomSheetMenu visible={menuTarget != null} title={menuTarget ? coreT({key: "ui.skills.skill_aria", params: {name: menuTarget.name}}) : undefined} items={menuItems} onSelect={handleMenuSelect} onClose={() => setMenuTarget(undefined)} />
             <NewSkillModal
                 visible={createOpen}
@@ -400,44 +371,15 @@ export function SkillsSettingsScreen() {
                     reload().catch(() => undefined);
                 }}
             />
-        </View>
+        </>
     );
 }
 
 const styles = StyleSheet.create({
     tabHint: {
-        paddingHorizontal: 12,
-        paddingVertical: 6,
+        paddingHorizontal: 4,
+        paddingTop: 6,
         fontSize: 12,
         lineHeight: 16,
     },
-    listContent: {paddingHorizontal: 12, paddingBottom: 24, gap: 8},
-    groupHeader: {
-        fontSize: 13,
-        fontWeight: '600',
-        marginTop: 8,
-        paddingHorizontal: 2,
-    },
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        padding: 12,
-        borderRadius: 10,
-        borderWidth: StyleSheet.hairlineWidth,
-    },
-    rowBody: {flex: 1, gap: 4},
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        flexWrap: 'wrap',
-    },
-    name: {fontSize: 15, fontWeight: '600'},
-    overrideTag: {fontSize: 11},
-    invalidTag: {fontSize: 11, flexShrink: 1},
-    description: {fontSize: 13, lineHeight: 18},
-    moreGlyph: {fontSize: 18, paddingHorizontal: 6},
-    empty: {padding: 32, gap: 16, alignItems: 'center'},
-    emptyText: {fontSize: 13, lineHeight: 20, textAlign: 'center'},
 });

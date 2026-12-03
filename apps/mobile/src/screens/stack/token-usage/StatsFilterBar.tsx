@@ -1,7 +1,9 @@
 import React from 'react';
-import {Pressable, ScrollView, Text} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {AppModal} from '@/ui/dialog/AppModal';
-import {SegmentedControl} from '../../../components/ui/SegmentedControl';
+import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
 import {MonthRangePickerSheet} from '../../../components/ui/MonthRangePickerSheet';
 import type {ThemeTokens} from '../../../theme/tokens';
 import {
@@ -24,9 +26,16 @@ type ModelPickerOption = {
     readonly value: ProviderModelFilterValue;
 };
 
+const RANGE_OPTIONS: ReadonlyArray<TabOption<RangeKind>> = [
+    {value: 'today', label: coreT({key: "ui.stats.range_today"})},
+    {value: 'last7', label: coreT({key: "ui.stats.range_7d"})},
+    {value: 'last30', label: coreT({key: "ui.stats.range_30d"})},
+    {value: 'custom', label: coreT({key: "ui.stats.range_custom"})},
+];
+
 /**
- * 筛选栏（screens/C-4 拆分自主文件）：时间范围 SegmentedControl +
- * 模型筛选入口 + 自定义区间 MonthRangePickerSheet + 模型选择弹层。
+ * 筛选栏（screens/C-4 拆分自主文件）：时间范围分段 + 模型筛选入口 +
+ * 自定义区间 MonthRangePickerSheet + 模型选择弹层。
  * 筛选状态全部由父层持有传入——切页签不重查、筛选跨页签保留的
  * 语义由父层 state 保证，本组件只做展示与回调。
  */
@@ -89,47 +98,12 @@ export function StatsFilterBar({
     ];
     return (
         <>
-            <SegmentedControl
-                options={[
-                    {
-                        value: 'today' as RangeKind,
-                        label: coreT({key: "ui.stats.range_today"}),
-                        testID: 'range-today',
-                    },
-                    {
-                        value: 'last7' as RangeKind,
-                        label: coreT({key: "ui.stats.range_7d"}),
-                        testID: 'range-last7',
-                    },
-                    {
-                        value: 'last30' as RangeKind,
-                        label: coreT({key: "ui.stats.range_30d"}),
-                        testID: 'range-last30',
-                    },
-                    {
-                        value: 'custom' as RangeKind,
-                        label: coreT({key: "ui.stats.range_custom"}),
-                        testID: 'range-custom',
-                    },
-                ]}
-                value={rangeKind}
-                onChange={onRangeKindChange}
-                tokens={tokens}
-            />
-            <Pressable
-                testID="model-filter-entry"
-                onPress={onOpenModelPicker}
-                style={[
-                    styles.modelFilterRow,
-                    {
-                        backgroundColor: tokens.surface,
-                        borderColor: tokens.borderLight,
-                    },
-                ]}
-            >
-                <Text style={{color: tokens.text}}>{modelFilterLabel}</Text>
-                <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.stats.switch_more"})}</Text>
-            </Pressable>
+            <PreferenceGroup testID="stats-filter">
+                <View style={styles.rangeRow}>
+                    <Tabs options={RANGE_OPTIONS} value={rangeKind} onChange={onRangeKindChange} testIDPrefix="range" />
+                </View>
+                <PreferenceLinkRow testID="model-filter-entry" accessibilityLabel={coreT({key: "ui.stats.model_filter_aria"})} icon="search" title={coreT({key: "ui.stats.model_filter_aria"})} value={modelFilterLabel} onPress={onOpenModelPicker} />
+            </PreferenceGroup>
             <MonthRangePickerSheet visible={rangeSheetVisible} onClose={onCloseRangeSheet} onConfirm={onConfirmRange} tokens={tokens} />
             <AppModal visible={modelPickerVisible} animationType="slide" transparent onRequestClose={onCloseModelPicker}>
                 <Pressable style={styles.backdrop} onPress={onCloseModelPicker}>

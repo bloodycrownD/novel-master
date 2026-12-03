@@ -221,6 +221,24 @@ describe('McpServerDetailScreen · 认证组', () => {
     });
 });
 
+describe('McpServerDetailScreen · 单线图标', () => {
+    it('清除密钥 / 重新授权 / 测试连接 / 工具行用的是单线图标名，不再是 paper 图标名', async () => {
+        mockConfig = {...HTTP_CONFIG, auth: {type: 'bearer', secretRef: 'mcp/demo/bearer'}};
+        mockHasSecret.mockResolvedValue(true);
+        const renderer = await render();
+        expect(rowOf(renderer.root, 'mcp-server-clear-key').props.icon).toBe('key-off');
+        expect(rowOf(renderer.root, 'mcp-server-test-connection').props.icon).toBe('plug');
+        expect(rowOf(renderer.root, 'mcp-server-tool-a').props.icon).toBe('sliders');
+        expect(rowOf(renderer.root, 'mcp-server-tool-b').props.icon).toBe('sliders');
+    });
+
+    it('重新授权行用 refresh 单线图标', async () => {
+        mockConfig = {...HTTP_CONFIG, auth: {type: 'oauth'}};
+        const renderer = await render();
+        expect(rowOf(renderer.root, 'mcp-server-reauthorize').props.icon).toBe('refresh');
+    });
+});
+
 describe('McpServerDetailScreen · 工具组', () => {
     it('每个工具一行开关：启用的工具 checked=true；关掉它调 setToolDisabled(id, 工具, true)', async () => {
         const renderer = await render();

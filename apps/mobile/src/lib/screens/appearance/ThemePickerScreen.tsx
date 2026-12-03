@@ -2,14 +2,17 @@
  * 主题色取色页：拖动即时预览，手势结束即落盘；「恢复默认」清键。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
-import {ResetSeedColorButton} from '@/lib/components/appearance/ResetSeedColorButton';
+import {StyleSheet, Text} from 'react-native';
 import {SeedColorPanel} from '@/lib/components/appearance/SeedColorPanel';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {useToast} from '@/ui/toast/toast-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {Scheme} from '@/ui/theme/scheme';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
+import {SettingsCard} from '@/ui/preference-row/SettingsCard';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 
 export function ThemePickerScreen() {
     const {tokens, seedColor, previewSeedColor, persistSeedColor, clearSeedColor} = useTheme();
@@ -37,7 +40,7 @@ export function ThemePickerScreen() {
         pendingPreview.current = undefined;
         const saved = await persistSeedColor(hex);
         if (!saved.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.save_failed'}), saved.error));
         }
     }, [persistSeedColor, showToast]);
 
@@ -46,20 +49,25 @@ export function ThemePickerScreen() {
         setPanelColor(Scheme.DEFAULT_SEED_COLOR);
         const saved = await clearSeedColor();
         if (!saved.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.save_failed'}), saved.error));
         }
     }, [clearSeedColor, showToast]);
 
+    const resetLabel = coreT({key: 'ui.theme.reset_default'});
+
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
-            <Text style={[styles.value, {color: tokens.textSecondary}]}>{seedColor}</Text>
-            <SeedColorPanel key={panelColor} initialColor={panelColor} onPreview={handlePreview} onComplete={handleComplete} />
-            <ResetSeedColorButton tokens={tokens} onPress={handleReset} />
-        </View>
+        <SettingsPage testID="theme-picker">
+            <SettingsCard testID="theme-picker-color">
+                <Text style={[styles.value, {color: tokens.textSecondary}]}>{seedColor}</Text>
+                <SeedColorPanel key={panelColor} initialColor={panelColor} onPreview={handlePreview} onComplete={handleComplete} />
+            </SettingsCard>
+            <PreferenceGroup>
+                <PreferenceRow testID="theme-picker-reset" accessibilityLabel={resetLabel} icon="restore" title={resetLabel} onPress={handleReset} />
+            </PreferenceGroup>
+        </SettingsPage>
     );
 }
 
 const styles = StyleSheet.create({
-    root: {flex: 1, paddingHorizontal: 20, paddingTop: 16},
     value: {fontSize: 15, textAlign: 'center', marginBottom: 16, fontVariant: ['tabular-nums']},
 });

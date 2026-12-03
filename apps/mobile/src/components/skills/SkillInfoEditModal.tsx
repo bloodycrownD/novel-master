@@ -9,8 +9,9 @@
  *   本组件不处理 invalid 态。
  */
 import React, {useEffect, useState} from 'react';
-import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {BUILTIN_SKILL_NAMES, SkillName, type SkillDomain} from '@novel-master/core/skills';
+import {Button} from '@/ui/button/Button';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {Services} from '@/lib/service/services';
 import {useTheme} from '@/theme/ThemeProvider';
@@ -122,17 +123,12 @@ export function SkillInfoEditModal({visible, target, currentDescription, onClose
                 {error ? <Text style={[styles.error, {color: tokens.danger}]}>{error}</Text> : null}
             </ScrollView>
             <View style={styles.foot}>
-                <Pressable onPress={onClose} style={styles.footBtn}>
-                    <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.cancel"})}</Text>
-                </Pressable>
-                <Pressable
-                    testID="skill-info-submit"
-                    style={[styles.footBtn, {backgroundColor: canSubmit ? tokens.primary : tokens.border}]}
-                    disabled={!canSubmit}
-                    onPress={() => handleSave().catch(() => undefined)}
-                >
-                    {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{color: '#fff', fontWeight: '600'}}>{coreT({key: "ui.common.save"})}</Text>}
-                </Pressable>
+                <Button mode="text" tone="neutral" onPress={onClose}>
+                    {coreT({key: "ui.common.cancel"})}
+                </Button>
+                <Button mode="contained" testID="skill-info-submit" loading={saving} disabled={!canSubmit} onPress={() => handleSave().catch(() => undefined)}>
+                    {coreT({key: "ui.common.save"})}
+                </Button>
             </View>
         </ModalShell>
     );
@@ -165,14 +161,8 @@ const styles = StyleSheet.create({
     foot: {
         flexDirection: 'row',
         justifyContent: 'flex-end',
-        gap: 12,
-        marginTop: 8,
-    },
-    footBtn: {
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderRadius: 8,
-        minWidth: 88,
         alignItems: 'center',
+        gap: 4,
+        marginTop: 8,
     },
 });

@@ -2,29 +2,29 @@
  * 云同步 Push/Pull 专用进度页：进入后执行同步，完成后自动返回。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Alert, BackHandler, StyleSheet, View} from 'react-native';
+import {Alert, BackHandler} from 'react-native';
 import {type RouteProp, useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {RequestAbort} from '@novel-master/core/llm-protocol';
 import {CloudSyncProgressPanel} from '@/components/chrome/CloudSyncProgressPanel';
-import {SecondaryButton} from '@/components/ui/Buttons';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
-import type {RootStackParamList} from '@/navigation/types';
-import {useNovelMaster} from '@/runtime/novel-master-context';
+import type {RootStackParamList} from '../../navigation/types';
+import {useNovelMaster} from '../../runtime/novel-master-context';
 import {Services} from '@/lib/service/services';
 import type {CloudSyncProgressUiState} from '@/lib/service/service-set.port';
 import {AppErrorOps} from '@novel-master/core/errors';
-import {useTheme} from '@/theme/ThemeProvider';
 
 type Route = RouteProp<RootStackParamList, 'CloudSyncProgress'>;
 type Nav = NativeStackNavigationProp<RootStackParamList, 'CloudSyncProgress'>;
 
 export function CloudSyncProgressScreen() {
-    const {tokens} = useTheme();
     const {showToast} = useToast();
     const {retryAndWait} = useNovelMaster();
     const navigation = useNavigation<Nav>();
@@ -189,18 +189,13 @@ export function CloudSyncProgressScreen() {
     }, [op, forceOverwriteRemote, retryAndWait, navigation, showToast, handleNeedPullFirst]);
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
-            <CloudSyncProgressPanel title={title} state={progress} tokens={tokens} />
+        <SettingsPage testID="cloud-sync-progress">
+            <CloudSyncProgressPanel title={title} state={progress} />
             {running && !cancelling ? (
-                <View style={styles.cancelRow}>
-                    <SecondaryButton tokens={tokens} label={settingsTranslator({key: 'settings.long_task.cancel'})} onPress={handleCancel} />
-                </View>
+                <PreferenceGroup>
+                    <PreferenceRow testID="cloud-sync-progress-cancel" accessibilityLabel={settingsTranslator({key: 'settings.long_task.cancel'})} icon="x" title={settingsTranslator({key: 'settings.long_task.cancel'})} onPress={handleCancel} />
+                </PreferenceGroup>
             ) : null}
-        </View>
+        </SettingsPage>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    cancelRow: {alignItems: 'center', paddingBottom: 40},
-});

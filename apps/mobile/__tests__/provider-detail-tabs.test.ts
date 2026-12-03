@@ -1,47 +1,46 @@
 /**
  * ProviderDetailScreen / ProvidersScreen（mobile）tab 化测试：T-T1 / T-T4。
  *
- * - T-T1：ProviderDetailScreen 顶部有 SegmentedControl，两个 tab（服务商配置 + 模型管理）
+ * - T-T1：ProviderDetailScreen 顶部有页签（Tabs），两个 tab（服务商配置 + 模型管理）
  * - T-T4：ProvidersScreen 的 BottomSheetMenu 无「编辑」项
  *
- * 整屏组件依赖太重（runtime/navigation/modals），用源码断言更稳，与 desktop 对称。
- *
- * 源码契约测豁免（tests/G-3）：ProviderDetailScreen / ProvidersScreen 依赖
- * navigation 栈、runtime Context 与多个二级弹层，TestRenderer 行为化需要逐层
- * mock 整条导航链，代价远超收益；tab 集合与默认值属于静态配置，源码断言
- * 的脆性风险可接受，待集成/e2e 层补行为覆盖。
+ * 整屏组件依赖太重（runtime/navigation/modals），页签集合与默认值属于静态配置，用源码断言；
+ * 行为覆盖（页签切换、单字段提交、拉取 / 新建入口）在 provider-detail-screen.test.tsx。
  */
 import {describe, expect, it} from '@jest/globals';
 import {readFileSync} from 'fs';
 import {join} from 'path';
 
-const detailPath = join(
-    __dirname,
-    '../src/screens/stack/ProviderDetailScreen.tsx',
-);
+const detailPath = join(__dirname, '../src/screens/stack/ProviderDetailScreen.tsx');
 const listPath = join(__dirname, '../src/screens/stack/ProvidersScreen.tsx');
 const detailSource = readFileSync(detailPath, 'utf8');
 const listSource = readFileSync(listPath, 'utf8');
 
 describe('ProviderDetailScreen (mobile) — T-T1', () => {
-    it('顶部有 SegmentedControl，两个 tab（服务商配置 + 模型管理）', () => {
-        expect(detailSource).toMatch(/import.*SegmentedControl/);
+    it('顶部有 Tabs，两个 tab（服务商配置 + 模型管理）', () => {
+        expect(detailSource).toMatch(/import \{Tabs\} from '@\/ui\/tabs\/Tabs'/);
         // i18n 迁移后锁 coreT descriptor 调用形态与键名（文案由 catalog 保证）。
         expect(detailSource).toMatch(/\{value: 'config', label: coreT\(\{key: "ui\.nav\.providers"\}\)\}/);
         expect(detailSource).toMatch(/\{value: 'models', label: coreT\(\{key: "ui\.nav\.model_management"\}\)\}/);
+        // 页签项 testID：`provider-detail-tab-config` / `provider-detail-tab-models`
+        expect(detailSource).toMatch(/testIDPrefix="provider-detail-tab"/);
+        expect(detailSource).toMatch(/testID="provider-detail-tabs"/);
     });
 
     it('默认 tab 是「服务商配置」（create 后直接可编辑）', () => {
         expect(detailSource).toMatch(/useState<'config' \| 'models'>\('config'\)/);
     });
 
-    it('服务商配置 tab 内嵌 ProviderForm mode="edit"', () => {
-        expect(detailSource).toMatch(/<ProviderForm\s+mode="edit"/);
+    it('服务商配置 tab 内嵌 ProviderForm mode="edit"（每行确定即提交）', () => {
+        expect(detailSource).toMatch(/<ProviderForm mode="edit"/);
+        expect(detailSource).toMatch(/commit=\{commit\}/);
+        expect(detailSource).not.toMatch(/ProviderFormMapper\.toEditPatch/);
     });
 
-    it('模型管理 tab 保留 ManageHeader + 模型列表（含添加/远程）', () => {
-        expect(detailSource).toMatch(/title=\{coreT\(\{key: "ui\.provider\.models_saved_done"\}\)\}/);
+    it('模型管理 tab 保留模型列表（点击进 ModelSampling）与拉取 / 新建入口', () => {
         expect(detailSource).toMatch(/navigation\.navigate\('ModelSampling'/);
+        expect(detailSource).toMatch(/line="cloud-download"/);
+        expect(detailSource).toMatch(/setAddVisible\(true\)/);
     });
 
     it('删模型批量模式接入全选（onSelectAll + allSelected，全选后可清空）', () => {

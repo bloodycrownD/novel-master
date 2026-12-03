@@ -1,9 +1,9 @@
 /**
  * CloudSyncProgressScreen 取消入口（signal-abort-scope Step 14）。
  *
- * 断言三件事：进度中「取消」按钮存在、点击经
+ * 断言三件事：进度中「取消」行存在、点击经
  * `Services.get().cloudSync.cancel()` 派发、取消后进度进
- * `*_cancelled` 终态且按钮消失、不弹错误 toast、不自动返回。
+ * `*_cancelled` 终态且行消失、不弹错误 toast、不自动返回。
  *
  * 照 chat-config-screen-switch.test.tsx 的 TestRenderer 直测风格：service 换
  * 可控 promise（保留 reject 出口模拟 AbortError），面板 mock 成可读 state 的
@@ -15,9 +15,10 @@ import {join} from 'path';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AbortError} from '@novel-master/core/abort';
-import {SecondaryButton} from '@/components/ui/Buttons';
 import {CloudSyncProgressUi} from '@/lib/service/cloud-sync/cloud-sync-progress-ui';
 import {CloudSyncProgressScreen} from '@/screens/stack/CloudSyncProgressScreen';
+
+const CANCEL_ROW = 'cloud-sync-progress-cancel';
 
 const mockShowToast = jest.fn();
 const mockGoBack = jest.fn();
@@ -120,6 +121,9 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({cloudSync: mockCloudSync})},
 }));
 
+// SettingsPage 读安全区给底部留白；测试没有 SafeAreaProvider，给零边距。
+jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
+
 beforeEach(() => {
     jest.clearAllMocks();
     mockOp = 'pull';
@@ -134,15 +138,23 @@ function renderScreen(): TestRenderer.ReactTestRenderer {
     return renderer;
 }
 
+/** 最外层带该 testID 且挂了 onPress 的节点。 */
+function tappable(root: TestRenderer.ReactTestRenderer, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(node => node.props && node.props.testID === testID && typeof node.props.onPress === 'function');
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+
+const has = (root: TestRenderer.ReactTestRenderer, testID: string) => root.findAll(node => node.props && node.props.testID === testID).length > 0;
+
 describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
-    it('进度中显示取消按钮，点击经 Services.get().cloudSync.cancel() 派发', () => {
+    it('进度中显示取消行，点击经 Services.get().cloudSync.cancel() 派发', () => {
         const renderer = renderScreen();
-        const buttons = renderer.root.findAllByType(SecondaryButton);
-        expect(buttons).toHaveLength(1);
-        expect(buttons[0]!.props.label).toBe('取消');
+        const cancelRow = tappable(renderer.root, CANCEL_ROW);
+        expect(cancelRow.props.title).toBe('取消');
 
         act(() => {
-            buttons[0]!.props.onPress();
+            cancelRow.props.onPress();
         });
 
         expect(mockAbort).toHaveBeenCalledTimes(1);
@@ -150,7 +162,7 @@ describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
 
     it('取消后进度进 pull_cancelled 终态、按钮消失、不弹错误提示、不自动返回', async () => {
         const renderer = renderScreen();
-        const onPress = renderer.root.findByType(SecondaryButton).props.onPress as () => void;
+        const onPress = tappable(renderer.root, CANCEL_ROW).props.onPress as () => void;
 
         await act(async () => {
             onPress();
@@ -168,7 +180,7 @@ describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
             label: '拉取已取消',
             progress: 1,
         });
-        expect(renderer.root.findAllByType(SecondaryButton)).toHaveLength(0);
+        expect(has(renderer.root, CANCEL_ROW)).toBe(false);
         expect(mockShowToast).not.toHaveBeenCalled();
         expect(mockGoBack).not.toHaveBeenCalled();
     });
@@ -176,7 +188,7 @@ describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
     it('push 取消进入 push_cancelled 终态，同样静默收尾', async () => {
         mockOp = 'push';
         const renderer = renderScreen();
-        const onPress = renderer.root.findByType(SecondaryButton).props.onPress as () => void;
+        const onPress = tappable(renderer.root, CANCEL_ROW).props.onPress as () => void;
 
         await act(async () => {
             onPress();
@@ -195,12 +207,12 @@ describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
             label: '推送已取消',
             progress: 1,
         });
-        expect(renderer.root.findAllByType(SecondaryButton)).toHaveLength(0);
+        expect(has(renderer.root, CANCEL_ROW)).toBe(false);
         expect(mockShowToast).not.toHaveBeenCalled();
         expect(mockGoBack).not.toHaveBeenCalled();
     });
 
-    it('取消按钮文案走 settings.long_task.cancel descriptor（双端共享同一 key）', () => {
+    it('取消行文案走 settings.long_task.cancel descriptor（双端共享同一 key）', () => {
         const source = readFileSync(join(__dirname, '../src/screens/stack/CloudSyncProgressScreen.tsx'), 'utf8');
         expect(source).toMatch(/settingsTranslator\(\{key: 'settings\.long_task\.cancel'\}\)/);
     });

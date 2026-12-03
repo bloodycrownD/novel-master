@@ -24,6 +24,7 @@ import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
 import type {PickAndReadOptions} from '../port/document-io.port';
 import type {ExportBytesParams, ImportBytesParams, PickedImportBytes, VfsIoPort} from '../port/vfs-io.port';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
+import {coreT} from '@/i18n/core';
 
 /** 根目录导出的备用名：项目已删除或域无 projectId 时使用。 */
 const WORKSPACE_FALLBACK_ZIP_NAME = 'workspace.zip';
@@ -95,7 +96,7 @@ export namespace CharacterCardDocumentPick {
 // nm-style: keep-bare — 同上：校验规则口可单测，不进 namespace（本文件其余是 VfsIoRepository 对象）
 export function assertCharacterCardFileName(name: string | null | undefined): Result<void, AppError> {
     if (name == null || !CHARACTER_CARD_NAME_RE.test(name)) {
-        return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '请选择 .png 或 .json 文件'}));
+        return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.vfs.select_character_card'})}));
     }
     return Result.ok(undefined);
 }
@@ -130,8 +131,9 @@ export const VfsIoRepository: VfsIoPort = {
                 maxBytes: CHARACTER_CARD_MAX_INPUT_BYTES,
                 buildTooLargeError: sizeBytes =>
                     new AppError('VFS_CHARACTER_CARD_TOO_LARGE', {descriptor: {key: 'error.vfs.character_card_too_large.input' as const, params: {size_bytes: sizeBytes, limit_bytes: CHARACTER_CARD_MAX_INPUT_BYTES}}}),
-                buildCopyError: copyError => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: copyError ?? '无法读取所选角色卡文件'}),
-                buildMissingError: fsPath => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: `角色卡文件不存在：${fsPath}`}),
+                buildCopyError: copyError => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: copyError ?? coreT({key: 'ui.vfs.character_card_read_failed'})}),
+                // nm-style: keep-public — document-io 端口槽位成员，消费方是端口实现
+                buildMissingError: fsPath => new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: coreT({key: 'ui.vfs.character_card_missing', params: {fs_path: fsPath}})}),
             };
         } else {
             pickOptions = {

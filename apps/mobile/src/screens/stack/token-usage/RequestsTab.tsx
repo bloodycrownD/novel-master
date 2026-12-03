@@ -2,7 +2,7 @@ import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 import type {UsageStatsRequestRow} from '@novel-master/core/chat';
 import {TokenFormat} from '@novel-master/core/common';
-import {ListSectionTitle} from '../../../components/ui/ListSectionTitle';
+import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import type {ThemeTokens} from '../../../theme/tokens';
 import {coreT} from '@/i18n/core';
 import {REQUESTS_PAGE_SIZE} from './format';
@@ -32,26 +32,27 @@ export function RequestsTab({
     tokens: ThemeTokens;
 }) {
     return (
-        <>
-            <ListSectionTitle title={coreT({key: "ui.stats.requests_title", params: {count: String(reqTotal)}})} tokens={tokens} />
-            {reqRows.map((row, index) => (
-                <View
-                    // 与 desktop 口径一致：createdAtMs+index，防同毫秒同模型碰撞（MF-5）。
-                    key={`${row.createdAtMs}-${index}`}
-                    style={[styles.reqRow, {backgroundColor: tokens.surface}]}
-                >
-                    <View style={styles.reqRowHead}>
-                        <Text style={{color: tokens.text}}>{TokenFormat.requestTime(row.createdAtMs)}</Text>
-                        <Text numberOfLines={1} style={{color: tokens.textSecondary, flexShrink: 1}}>
-                            {coreT({key: "ui.stats.col_first_token"})} {TokenFormat.durationMs(row.firstTokenMs)} · {coreT({key: "ui.stats.col_total_time"})} {TokenFormat.durationMs(row.durationMs)}
+        <SettingsCard title={coreT({key: "ui.stats.requests_title", params: {count: String(reqTotal)}})}>
+            <View>
+                {reqRows.map((row, index) => (
+                    <View
+                        // 与 desktop 口径一致：createdAtMs+index，防同毫秒同模型碰撞（MF-5）。
+                        key={`${row.createdAtMs}-${index}`}
+                        style={[styles.reqRow, {borderBottomColor: tokens.borderLight}]}
+                    >
+                        <View style={styles.reqRowHead}>
+                            <Text style={{color: tokens.text}}>{TokenFormat.requestTime(row.createdAtMs)}</Text>
+                            <Text numberOfLines={1} style={{color: tokens.textSecondary, flexShrink: 1}}>
+                                {coreT({key: "ui.stats.col_first_token"})} {TokenFormat.durationMs(row.firstTokenMs)} · {coreT({key: "ui.stats.col_total_time"})} {TokenFormat.durationMs(row.durationMs)}
+                            </Text>
+                        </View>
+                        <Text numberOfLines={1} style={[styles.reqRowDetail, {color: tokens.textSecondary}]}>
+                            {row.modelName ?? coreT({key: "ui.stats.model_other"})} · {coreT({key: "ui.stats.input_label"})} {TokenFormat.count(row.promptTokens)} · {coreT({key: "ui.stats.output_label"})} {TokenFormat.count(row.completionTokens)} · {coreT({key: "ui.stats.col_cache_read"})}{' '}
+                            {row.cacheReadTokens == null ? '—' : TokenFormat.count(row.cacheReadTokens)}
                         </Text>
                     </View>
-                    <Text numberOfLines={1} style={[styles.reqRowDetail, {color: tokens.textSecondary}]}>
-                        {row.modelName ?? coreT({key: "ui.stats.model_other"})} · {coreT({key: "ui.stats.input_label"})} {TokenFormat.count(row.promptTokens)} · {coreT({key: "ui.stats.output_label"})} {TokenFormat.count(row.completionTokens)} · {coreT({key: "ui.stats.col_cache_read"})}{' '}
-                        {row.cacheReadTokens == null ? '—' : TokenFormat.count(row.cacheReadTokens)}
-                    </Text>
-                </View>
-            ))}
+                ))}
+            </View>
             {reqTotal > 0 ? (
                 <View style={[styles.reqPager]}>
                     <Pressable
@@ -103,6 +104,6 @@ export function RequestsTab({
                 </View>
             ) : null}
             {reqRows.length === 0 && !reqLoading && !reqDirty ? <Text style={[styles.reqRowDetail, {color: tokens.textSecondary}]}>{coreT({key: "ui.stats.requests_empty"})}</Text> : null}
-        </>
+        </SettingsCard>
     );
 }

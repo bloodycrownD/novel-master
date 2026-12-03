@@ -1,65 +1,82 @@
 /**
- * Profile tab: menu items navigate to stack screens.
+ * Profile tab: 按领域分卡的设置入口。跳转行进栈内页面，当前模型 / 智能体走弹层选择，
+ * 明暗模式、主题色、富文本消息、消息通知、通知权限在这里直接可改（点了就生效）。
  */
 import React, {useCallback, useState} from 'react';
-import {ScrollView, StyleSheet, View} from 'react-native';
+import {Platform, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {AgentPickerModal} from '@/components/agent/AgentPickerModal';
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
 import {AppHeader} from '@/shell/navigation/AppHeader';
-import {ListSectionTitle} from '@/components/ui/ListSectionTitle';
-import {ProfileMenuItem} from '@/components/profile/ProfileMenuItem';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
-import {useTheme} from '@/theme/ThemeProvider';
+import {Result} from '@novel-master/core/errors';
+import {useTheme} from '@/ui/theme/ThemeContext';
+import type {ThemeMode} from '@/ui/theme/tokens';
 import {coreT} from '@/i18n/core';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
+import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
+import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
+import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {usePreferenceSource} from '@/ui/preference-row/usePreferenceSource';
+import type {CommitPreference, PreferenceOption} from '@/ui/preference-row/preference-value';
+import {useToast} from '@/shell/providers/ToastHost';
+import {ToastMessage} from '@/lib/errors/toast-message';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-const WORKSPACE_MODEL_MENU = {
-    icon: '🤖',
-    label: coreT({key: "ui.session.current_model"}),
-} as const;
-
-const WORKSPACE_AGENT_MENU = {
-    icon: '🧠',
-    label: coreT({key: "ui.session.current_agent"}),
-} as const;
-
-const WORKSPACE_GLOBAL_MENU = {
-    icon: '🌐',
-    label: coreT({key: "ui.nav.file_browser"}),
-    route: 'GlobalTemplate',
-} as const;
-
-const CONFIG_MENU: Array<{
-    icon: string;
-    label: string;
-    route: keyof RootStackParamList;
-}> = [
-    {icon: '🤖', label: coreT({key: "ui.nav.agent_settings"}), route: 'AgentsSettings'},
-    {icon: '🔌', label: coreT({key: "ui.nav.providers"}), route: 'Providers'},
-    {icon: '🔍', label: coreT({key: "ui.nav.search_engines"}), route: 'SearchEngines'},
-    {icon: '🛰️', label: coreT({key: "ui.nav.mcp_servers"}), route: 'McpServers'},
-    {icon: '🧩', label: coreT({key: "ui.nav.skills_manage"}), route: 'SkillsSettings'},
-    {icon: '💬', label: coreT({key: "ui.chat_config.title"}), route: 'ChatConfig'},
-    {icon: '💾', label: coreT({key: "ui.nav.storage"}), route: 'StorageConfig'},
-    {icon: '📊', label: coreT({key: "ui.nav.token_stats"}), route: 'TokenUsageStats'},
-    {icon: '🔢', label: coreT({key: "ui.nav.settings_smart_sort"}), route: 'SmartSortRules'},
+// 明暗分段两档：value 跟手选值（manualMode）而非仲裁后的 mode，跟随系统时控件整体禁用（明暗由系统决定）。
+const THEME_MODE_OPTIONS: PreferenceOption<ThemeMode>[] = [
+    {value: 'light', label: coreT({key: "ui.chat_config.theme_light"})},
+    {value: 'dark', label: coreT({key: "ui.chat_config.theme_dark"})},
 ];
 
 export function ProfileTabScreen() {
-    const {tokens} = useTheme();
+    const {seedColor, manualMode, followSystem, setFollowSystem, setMode} = useTheme();
+    const {showToast} = useToast();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<Nav>();
     const [modelLabel, setModelLabel] = useState('—');
     const [agentLabel, setAgentLabel] = useState('—');
     const [modelPickerVisible, setModelPickerVisible] = useState(false);
     const [agentPickerVisible, setAgentPickerVisible] = useState(false);
+    // 「通知权限」行三态：checking 兼作首帧占位与手动申请中的防重入标记。
+    const [notificationPermission, setNotificationPermission] = useState<'authorized' | 'denied' | 'checking'>('checking');
+
+    const {value: richText, reload: reloadRichText, preference: richTextPreference} = usePreferenceSource(
+        useCallback(async () => Result.ok(await Services.get().chatConfig.richText.read()), []),
+        useCallback(async next => {
+            const saved = await Services.get().chatConfig.richText.write(next);
+            return saved.ok ? Result.ok(undefined) : Result.err(saved.error instanceof Error ? saved.error : new Error(String(saved.error)));
+        }, []),
+    );
+    const {value: notifications, reload: reloadNotifications, preference: notificationPreference} = usePreferenceSource(
+        useCallback(async () => Result.ok(await Services.get().chatConfig.notifications.read()), []),
+        useCallback(async next => {
+            const saved = await Services.get().chatConfig.notifications.write(next);
+            if (!saved.ok) {
+                return Result.err(saved.error instanceof Error ? saved.error : new Error(String(saved.error)));
+            }
+            // 存储已持久化，通知模块的进程级副作用失败只 toast 不回滚
+            //（不易回滚，下次启动按存储态收敛）。
+            Services.get().notifications.setResidentEnabled(next).catch(cause => {
+                showToast(ToastMessage.toast(coreT({key: "ui.chat_config.keepalive_toggle_failed"}), cause));
+            });
+            if (next) {
+                // 关→开：权限申请前移到开关切换（拒绝过一次后不再自动弹）。
+                Services.get().notifications.ensurePermission().catch(cause => {
+                    showToast(ToastMessage.toast(coreT({key: "ui.chat_config.permission_request_failed"}), cause));
+                });
+            }
+            return Result.ok(undefined);
+        }, [showToast]),
+    );
 
     const dismissAllOverlays = useCallback(() => {
         setModelPickerVisible(false);
@@ -96,10 +113,26 @@ export function ProfileTabScreen() {
         }
     }, []);
 
+    const refreshNotificationPermission = useCallback(async () => {
+        // 权限行仅 Android 渲染，非 Android 不查询。
+        if (Platform.OS !== 'android') {
+            return;
+        }
+        try {
+            setNotificationPermission(await Services.get().notifications.getPermissionStatus());
+        } catch {
+            // 查询失败按未授权展示：权限行的点击出口始终可用（手动申请路径）。
+            setNotificationPermission('denied');
+        }
+    }, []);
+
     const onScreenFocus = useCallback(() => {
         refreshModelLabel().catch(() => setModelLabel('—'));
         refreshAgentLabel().catch(() => setAgentLabel('—'));
-    }, [refreshModelLabel, refreshAgentLabel]);
+        reloadRichText();
+        reloadNotifications();
+        refreshNotificationPermission().catch(() => undefined);
+    }, [refreshModelLabel, refreshAgentLabel, reloadRichText, reloadNotifications, refreshNotificationPermission]);
     useFocusEffect(onScreenFocus);
 
     const navigateTo = (route: keyof RootStackParamList) => {
@@ -109,21 +142,119 @@ export function ProfileTabScreen() {
         }
     };
 
+    const handleNotificationPermissionPress = useCallback(() => {
+        // 防重入：申请中（checking）不重复发起；已授权（authorized）无需操作。
+        if (notificationPermission !== 'denied') {
+            return;
+        }
+        setNotificationPermission('checking');
+        // 权限弹窗关闭不触发 navigation focus，回执是状态更新的可靠源。
+        const permissionRequest = Services.get().notifications.requestPermissionManually();
+        permissionRequest.then(setNotificationPermission).catch(() => setNotificationPermission('denied'));
+    }, [notificationPermission]);
+
+    // 明暗模式 / 跟随系统：context 已乐观更新内存值，失败只提示，无本地状态可回滚。
+    const themeModePreference: CommitPreference<ThemeMode> = {mode: 'commit', value: manualMode, onCommit: async next => {
+        try {
+            const saved = await setMode(next);
+            return saved.ok ? Result.ok(undefined) : Result.err(saved.error);
+        } catch (error) {
+            return Result.err(error instanceof Error ? error : new Error(String(error)));
+        }
+    }};
+    const followSystemPreference: CommitPreference<boolean> = {mode: 'commit', value: followSystem, onCommit: async next => {
+        try {
+            const saved = await setFollowSystem(next);
+            return saved.ok ? Result.ok(undefined) : Result.err(saved.error);
+        } catch (error) {
+            return Result.err(error instanceof Error ? error : new Error(String(error)));
+        }
+    }};
+
+    // 通知权限三态文案（authorized / denied / 其余 pending）
+    let permissionLabel: string;
+    switch (notificationPermission) {
+        case 'authorized': {
+            permissionLabel = coreT({key: "ui.chat_config.perm_granted"});
+            break;
+        }
+        case 'denied': {
+            permissionLabel = coreT({key: "ui.chat_config.perm_denied"});
+            break;
+        }
+        default: {
+            permissionLabel = coreT({key: "ui.chat_config.perm_pending"});
+        }
+    }
+
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={styles.root}>
             <AppHeader pageKey="profile" />
-            <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, {paddingBottom: styles.scrollContent.paddingBottom + MainTabBarMetrics.bottomClearance(insets.bottom)}]} keyboardShouldPersistTaps="handled">
-                <ListSectionTitle title={coreT({key: "ui.nav.workspace"})} tokens={tokens} />
-                <ProfileMenuItem icon={WORKSPACE_MODEL_MENU.icon} label={WORKSPACE_MODEL_MENU.label} value={modelLabel} tokens={tokens} onPress={() => setModelPickerVisible(true)} />
-                <ProfileMenuItem icon={WORKSPACE_AGENT_MENU.icon} label={WORKSPACE_AGENT_MENU.label} value={agentLabel} tokens={tokens} onPress={() => setAgentPickerVisible(true)} />
-                <ProfileMenuItem icon={WORKSPACE_GLOBAL_MENU.icon} label={WORKSPACE_GLOBAL_MENU.label} tokens={tokens} onPress={() => navigateTo(WORKSPACE_GLOBAL_MENU.route)} />
-                <ListSectionTitle title={coreT({key: "ui.nav.profile_config"})} tokens={tokens} />
-                {CONFIG_MENU.map(item => (
-                    <ProfileMenuItem key={item.route} icon={item.icon} label={item.label} tokens={tokens} onPress={() => navigateTo(item.route)} />
-                ))}
-                <ListSectionTitle title={coreT({key: "ui.nav.settings_app"})} tokens={tokens} />
-                <ProfileMenuItem icon="ℹ️" label={coreT({key: "ui.nav.about"})} tokens={tokens} onPress={() => navigateTo('About')} />
-            </ScrollView>
+            <SettingsPage testID="profile" bottomInset={MainTabBarMetrics.bottomClearance(insets.bottom)}>
+                <PreferenceGroup>
+                    <PreferenceLinkRow testID="profile-file-browser" accessibilityLabel={coreT({key: "ui.nav.file_browser"})} title={coreT({key: "ui.nav.file_browser"})} icon="folder" onPress={() => navigateTo('GlobalTemplate')} />
+                </PreferenceGroup>
+                <PreferenceGroup title={coreT({key: "ui.common.model"})}>
+                    <PreferenceLinkRow testID="profile-current-model" accessibilityLabel={coreT({key: "ui.session.current_model"})} title={coreT({key: "ui.session.current_model"})} icon="cpu" tintByName={modelLabel} value={modelLabel} onPress={() => setModelPickerVisible(true)} />
+                    <PreferenceLinkRow testID="profile-providers" accessibilityLabel={coreT({key: "ui.nav.providers"})} title={coreT({key: "ui.nav.providers"})} icon="plug" onPress={() => navigateTo('Providers')} />
+                </PreferenceGroup>
+                <PreferenceGroup title={coreT({key: "ui.nav.profile_agents"})}>
+                    <PreferenceLinkRow testID="profile-current-agent" accessibilityLabel={coreT({key: "ui.session.current_agent"})} title={coreT({key: "ui.session.current_agent"})} icon="user" tintByName={agentLabel} value={agentLabel} onPress={() => setAgentPickerVisible(true)} />
+                    <PreferenceLinkRow testID="profile-agents" accessibilityLabel={coreT({key: "ui.nav.agent_settings"})} title={coreT({key: "ui.nav.agent_settings"})} icon="user" onPress={() => navigateTo('AgentsSettings')} />
+                </PreferenceGroup>
+                <PreferenceGroup>
+                    <PreferenceLinkRow testID="profile-mcp" accessibilityLabel={coreT({key: "ui.nav.mcp_servers"})} title={coreT({key: "ui.nav.mcp_servers"})} icon="sliders" onPress={() => navigateTo('McpServers')} />
+                </PreferenceGroup>
+                <PreferenceGroup>
+                    <PreferenceLinkRow testID="profile-search" accessibilityLabel={coreT({key: "ui.nav.search_engines"})} title={coreT({key: "ui.nav.search_engines"})} icon="search" onPress={() => navigateTo('SearchEngines')} />
+                </PreferenceGroup>
+                <PreferenceGroup>
+                    <PreferenceLinkRow testID="profile-skills" accessibilityLabel={coreT({key: "ui.nav.skills_manage"})} title={coreT({key: "ui.nav.skills_manage"})} icon="sparkles" onPress={() => navigateTo('SkillsSettings')} />
+                </PreferenceGroup>
+                <PreferenceGroup title={coreT({key: "ui.nav.settings_data"})}>
+                    <PreferenceLinkRow testID="profile-storage" accessibilityLabel={coreT({key: "ui.nav.storage"})} title={coreT({key: "ui.nav.storage"})} icon="database" onPress={() => navigateTo('StorageConfig')} />
+                    <PreferenceLinkRow testID="profile-cloud-sync" accessibilityLabel={coreT({key: "ui.nav.cloud_sync"})} title={coreT({key: "ui.nav.cloud_sync"})} icon="cloud" onPress={() => navigateTo('CloudSyncStorage')} />
+                    <PreferenceLinkRow testID="profile-token-stats" accessibilityLabel={coreT({key: "ui.nav.token_stats"})} title={coreT({key: "ui.nav.token_stats"})} icon="chart" onPress={() => navigateTo('TokenUsageStats')} />
+                </PreferenceGroup>
+                <PreferenceGroup title={coreT({key: "ui.nav.profile_chat"})}>
+                    <PreferenceLinkRow testID="profile-chat-config" accessibilityLabel={coreT({key: "ui.chat_config.title"})} title={coreT({key: "ui.chat_config.title"})} icon="chat" onPress={() => navigateTo('ChatConfig')} />
+                    <PreferenceLinkRow testID="profile-smart-sort" accessibilityLabel={coreT({key: "ui.nav.settings_smart_sort"})} title={coreT({key: "ui.nav.settings_smart_sort"})} icon="sort" onPress={() => navigateTo('SmartSortRules')} />
+                </PreferenceGroup>
+                <PreferenceGroup title={coreT({key: "ui.nav.profile_appearance"})}>
+                    <PreferenceSegmentRow testID="profile-theme-mode" accessibilityLabel={coreT({key: "ui.chat_config.theme_mode"})} title={coreT({key: "ui.chat_config.theme_mode"})} icon="sun" options={THEME_MODE_OPTIONS} preference={themeModePreference} disabled={followSystem} />
+                    <PreferenceSwitchRow testID="profile-follow-system" accessibilityLabel={coreT({key: "ui.chat_config.follow_system"})} title={coreT({key: "ui.chat_config.follow_system"})} icon="contrast" preference={followSystemPreference} />
+                    <PreferenceLinkRow testID="profile-theme-seed" accessibilityLabel={coreT({key: "ui.chat_config.theme_seed"})} title={coreT({key: "ui.chat_config.theme_seed"})} icon="palette" value={seedColor} onPress={() => navigation.navigate('ThemePicker')} />
+                    <PreferenceSwitchRow
+                        testID="profile-rich-text"
+                        accessibilityLabel={coreT({key: "ui.chat_config.rich_text"})}
+                        title={coreT({key: "ui.chat_config.rich_text"})}
+                        icon="doc"
+                        help={richText ? coreT({key: "ui.chat_config.rich_text_on"}) : coreT({key: "ui.chat_config.rich_text_off"})}
+                        preference={richTextPreference}
+                    />
+                    <PreferenceSwitchRow
+                        testID="profile-notifications"
+                        accessibilityLabel={coreT({key: "ui.chat_config.notifications"})}
+                        title={coreT({key: "ui.chat_config.notifications"})}
+                        icon="bell"
+                        help={notifications ? coreT({key: "ui.chat_config.notifications_on"}) : coreT({key: "ui.chat_config.notifications_off"})}
+                        preference={notificationPreference}
+                    />
+                    {Platform.OS === 'android' ? (
+                        <PreferenceRow
+                            testID="profile-notification-permission"
+                            accessibilityLabel={coreT({key: "ui.chat_config.notification_permission"})}
+                            icon="bell-off"
+                            title={coreT({key: "ui.chat_config.notification_permission"})}
+                            value={permissionLabel}
+                            onPress={handleNotificationPermissionPress}
+                        />
+                    ) : null}
+                </PreferenceGroup>
+                <PreferenceGroup>
+                    <PreferenceLinkRow testID="profile-about" accessibilityLabel={coreT({key: "ui.nav.about"})} title={coreT({key: "ui.nav.about"})} icon="info" onPress={() => navigateTo('About')} />
+                </PreferenceGroup>
+            </SettingsPage>
             <ModelPickerModal visible={modelPickerVisible} onClose={() => setModelPickerVisible(false)} onSelected={() => refreshModelLabel().catch(() => undefined)} />
             <AgentPickerModal visible={agentPickerVisible} onClose={() => setAgentPickerVisible(false)} onSelected={() => refreshAgentLabel().catch(() => undefined)} />
         </View>
@@ -132,6 +263,4 @@ export function ProfileTabScreen() {
 
 const styles = StyleSheet.create({
     root: {flex: 1},
-    scroll: {flex: 1},
-    scrollContent: {paddingBottom: 24},
 });

@@ -7,13 +7,10 @@
  */
 import React from 'react';
 import {Modal, Pressable, StyleSheet, Text, View} from 'react-native';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
+import {Button} from '@/ui/button/Button';
 import {coreT} from '@/i18n/core';
 import type {UpdateCheckResultKind} from '@/lib/service/service-set.port';
-
-const UPDATE_CHECK_RESULT_TITLE = coreT({key: "ui.update.check_title"});
-const UPDATE_CHECK_UP_TO_DATE_MESSAGE = coreT({key: "ui.update.up_to_date"});
-const UPDATE_CHECK_FAILED_MESSAGE = coreT({key: "ui.update.check_failed"});
 
 type Props = {
     visible: boolean;
@@ -28,22 +25,12 @@ export function UpdateCheckResultModal({visible, kind, onClose, onSnoozeToday}: 
     return (
         <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
             <Pressable style={styles.backdrop} onPress={onClose}>
-                <Pressable style={[styles.panel, {backgroundColor: tokens.surface}]} onPress={e => e.stopPropagation()}>
-                    <Text style={[styles.title, {color: tokens.text}]}>{UPDATE_CHECK_RESULT_TITLE}</Text>
-                    <Text style={[styles.message, {color: tokens.textSecondary}]}>{kind === 'up-to-date' ? UPDATE_CHECK_UP_TO_DATE_MESSAGE : UPDATE_CHECK_FAILED_MESSAGE}</Text>
+                <Pressable style={[styles.panel, {backgroundColor: tokens.surface, borderRadius: tokens.menuCornerRadius}]} onPress={e => e.stopPropagation()}>
+                    <Text style={[styles.title, {color: tokens.text}]}>{coreT({key: 'ui.update.check_title'})}</Text>
+                    <Text style={[styles.message, {color: tokens.textSecondary}]}>{kind === 'up-to-date' ? coreT({key: 'ui.update.up_to_date'}) : coreT({key: 'ui.update.check_failed'})}</Text>
                     <View style={styles.actions}>
-                        <Pressable testID="update-check-result-close" onPress={onClose} style={styles.btn}>
-                            <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.close"})}</Text>
-                        </Pressable>
-                        <Pressable
-                            testID="update-check-result-snooze"
-                            onPress={() => {
-                                void Promise.resolve(onSnoozeToday());
-                            }}
-                            style={styles.btn}
-                        >
-                            <Text style={{color: tokens.primary, fontWeight: '600'}}>{coreT({key: "ui.update.remind_off_today"})}</Text>
-                        </Pressable>
+                        <Button testID="update-check-result-close" mode="text" tone="neutral" onPress={onClose}>{coreT({key: 'ui.common.close'})}</Button>
+                        <Button testID="update-check-result-snooze" mode="text" tone="primary" onPress={() => { void Promise.resolve(onSnoozeToday()); }}>{coreT({key: 'ui.update.remind_off_today'})}</Button>
                     </View>
                 </Pressable>
             </Pressable>
@@ -62,7 +49,6 @@ const styles = StyleSheet.create({
     panel: {
         width: '100%',
         maxWidth: 360,
-        borderRadius: 16,
         padding: 20,
     },
     title: {
@@ -79,11 +65,7 @@ const styles = StyleSheet.create({
     },
     actions: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        gap: 16,
-    },
-    btn: {
-        paddingVertical: 8,
-        paddingHorizontal: 4,
+        justifyContent: 'flex-end',
+        gap: 8,
     },
 });

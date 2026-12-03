@@ -6,7 +6,7 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {Alert, Linking, StyleSheet, Text, View} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 import {useToast} from '@/shell/providers/ToastHost';
-import {EmojiIcon} from '@/ui/icon-tile/EmojiIcon';
+import {LineIcon} from '@/ui/icons/line-icons';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
@@ -17,7 +17,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {Services} from '@/lib/service/services';
 import type {UpdateCheckData} from '@novel-master/core/common';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 function showUpdateAlert(data: UpdateCheckData, onLater: () => void): void {
     const openSuffix = coreT({key: "ui.update.open_releases_suffix"});
@@ -113,36 +113,29 @@ export function AboutScreen() {
     return (
         <SettingsPage testID="about">
             <View style={styles.header}>
-                <View
-                    style={[
-                        styles.logoBox,
-                        {
-                            backgroundColor: tokens.surfaceElevated,
-                            borderColor: tokens.borderLight,
-                        },
-                    ]}
-                >
-                    <Text style={styles.logoEmoji} accessibilityLabel="Novel Master">
-                        📖
-                    </Text>
+                <View style={[styles.logoBox, {backgroundColor: tokens.surfaceElevated, borderColor: tokens.borderLight}]}>
+                    <LineIcon name="book" size={32} color={tokens.primary} />
                 </View>
                 <Text style={[styles.title, {color: tokens.text}]}>Novel Master</Text>
                 <Text style={[styles.version, {color: tokens.textSecondary}]}>{coreT({key: "ui.about.version", params: {version: app.version}})}</Text>
             </View>
 
             <PreferenceGroup testID="about-update" title={coreT({key: "ui.update.section"})}>
-                <PreferenceSwitchRow testID="about-auto-check" accessibilityLabel={coreT({key: "ui.update.auto_check"})} icon={<EmojiIcon glyph="🔄" />} title={coreT({key: "ui.update.auto_check"})} preference={autoCheck} />
-                <PreferenceRow testID="about-check-now" accessibilityLabel={coreT({key: "ui.update.check_now"})} icon={<EmojiIcon glyph="⬇️" />} title={coreT({key: "ui.update.check_now"})} value={statusLabel} disabled={checking} onPress={() => { if (!checking) void runManualCheck(); }} />
+                <PreferenceSwitchRow testID="about-auto-check" accessibilityLabel={coreT({key: "ui.update.auto_check"})} icon="refresh" title={coreT({key: "ui.update.auto_check"})} preference={autoCheck} />
+                <PreferenceRow testID="about-check-now" accessibilityLabel={coreT({key: "ui.update.check_now"})} icon="cloud-download" title={coreT({key: "ui.update.check_now"})} value={statusLabel} disabled={checking} onPress={() => { if (!checking) void runManualCheck(); }} />
             </PreferenceGroup>
 
             <PreferenceGroup testID="about-links" title={coreT({key: "ui.about.links_section"})}>
-                <PreferenceLinkRow testID="about-repo" accessibilityLabel={coreT({key: "ui.about.github_repo"})} icon={<EmojiIcon glyph="🔗" />} title={coreT({key: "ui.about.github_repo"})} onPress={() => openLink(app.links.repo)} />
-                <PreferenceLinkRow testID="about-releases" accessibilityLabel={coreT({key: "ui.about.releases"})} icon={<EmojiIcon glyph="📦" />} title={coreT({key: "ui.about.releases"})} onPress={() => openLink(app.links.releases)} />
-                <PreferenceLinkRow testID="about-license" accessibilityLabel={coreT({key: "ui.about.license"})} icon={<EmojiIcon glyph="📄" />} title={coreT({key: "ui.about.license"})} onPress={() => openLink(app.links.license)} />
+                <PreferenceLinkRow testID="about-repo" accessibilityLabel={coreT({key: "ui.about.github_repo"})} icon="code" title={coreT({key: "ui.about.github_repo"})} onPress={() => openLink(app.links.repo)} />
+                <PreferenceLinkRow testID="about-releases" accessibilityLabel={coreT({key: "ui.about.releases"})} icon="package" title={coreT({key: "ui.about.releases"})} onPress={() => openLink(app.links.releases)} />
+                <PreferenceLinkRow testID="about-license" accessibilityLabel={coreT({key: "ui.about.license"})} icon="doc" title={coreT({key: "ui.about.license"})} onPress={() => openLink(app.links.license)} />
             </PreferenceGroup>
         </SettingsPage>
     );
 }
+
+/** 圆角 token 待补：主题里没有 16 这一档。 */
+const LOGO_BOX_RADIUS = 16;
 
 const styles = StyleSheet.create({
     header: {
@@ -154,13 +147,10 @@ const styles = StyleSheet.create({
     logoBox: {
         width: 64,
         height: 64,
-        borderRadius: 16,
+        borderRadius: LOGO_BOX_RADIUS,
         borderWidth: 1,
         alignItems: 'center',
         justifyContent: 'center',
-    },
-    logoEmoji: {
-        fontSize: 32,
     },
     title: {
         fontSize: 20,

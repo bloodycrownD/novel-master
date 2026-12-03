@@ -13,6 +13,7 @@ import {Encoding} from '@novel-master/core/common';
 import type {VfsIoService} from '@novel-master/core/vfs';
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
 import {FormatError} from '@/lib/errors/format-error';
+import {coreT} from '@/i18n/core';
 
 const mockPick = jest.fn();
 const mockKeepLocalCopy = jest.fn();
@@ -153,7 +154,8 @@ describe('VfsIoRepository', () => {
             const picked = await VfsIoRepository.pickImportBytes('character-card');
             expect(picked.ok).toBe(false);
             const failure = picked.ok ? undefined : picked.error;
-            expect(FormatError.format(failure)).toContain('.png');
+            // 文案走 catalog：与 coreT 的返回值比对，core 重建前后都成立。
+            expect(FormatError.format(failure)).toContain(coreT({key: 'ui.vfs.select_character_card'}));
             expect(mockKeepLocalCopy).not.toHaveBeenCalled();
         });
 

@@ -1,18 +1,18 @@
 /**
  * 云存储配置表单：Endpoint、Bucket、AK/SK、路径前缀与测试连接。
+ * 草稿模式：密钥必填校验与「测试连接」都吃整份表单，底部「保存配置」一次提交。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {Services} from '@/lib/service/services';
 import type {CloudSyncConfigInput} from '@/lib/service/service-set.port';
-import {FormField} from '@/components/form/FormField';
-import {FormSectionCard} from '@/components/form/FormSectionCard';
-import {FormSwitchRow} from '@/components/form/FormSwitchRow';
-import {FormTextInput} from '@/components/form/FormTextInput';
-import {ScreenFormLayout} from '@/components/form/ScreenFormLayout';
-import {StickyFormFooter} from '@/components/form/StickyFormFooter';
-import {SecondaryButton} from '@/components/ui/Buttons';
-import {useTheme} from '@/theme/ThemeProvider';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
+import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
+import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
+import {ListStateView} from '@/ui/list-card/ListStateView';
+import type {DraftPreference} from '@/ui/preference-row/preference-value';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -29,7 +29,6 @@ type FormState = {
 };
 
 export function CloudSyncConfigScreen() {
-    const {tokens} = useTheme();
     const {showToast} = useToast();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -128,7 +127,7 @@ export function CloudSyncConfigScreen() {
                 return;
             }
             setSecretKeySet(true);
-            setForm(prev => ({...prev, secretAccessKey: ''}));
+                setForm(prev => ({...prev, secretAccessKey: ''}));
             showToast(coreT({key: "ui.cloud_sync.config_saved"}));
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error));
@@ -139,90 +138,31 @@ export function CloudSyncConfigScreen() {
 
     if (loading) {
         return (
-            <View style={[styles.centered, {backgroundColor: tokens.background}]}>
-                <ActivityIndicator color={tokens.primary} />
-            </View>
+            <SettingsPage testID="cloud-sync-config">
+                <ListStateView kind="loading" testID="cloud-sync-config-loading" />
+            </SettingsPage>
         );
     }
 
-    return (
-        <ScreenFormLayout
-            tokens={tokens}
-            footer={
-                <StickyFormFooter
-                    tokens={tokens}
-                    label={coreT({key: "ui.cloud_sync.save_config"})}
-                    onPress={() => {
-                        handleSave().catch(() => undefined);
-                    }}
-                    loading={saving}
-                    disabled={testing}
-                />
-            }
-        >
-            <FormSectionCard tokens={tokens} title={coreT({key: "ui.cloud_sync.s3_section"})}>
-                <FormField label="Endpoint" tokens={tokens} hint={coreT({key: "ui.cloud_sync.endpoint_hint"})}>
-                    <FormTextInput
-                        tokens={tokens}
-                        value={form.endpoint}
-                        onChangeText={endpoint => setForm(prev => ({...prev, endpoint}))}
-                        placeholder="https://s3.example.com"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                    />
-                </FormField>
-                <FormField label="Bucket" tokens={tokens}>
-                    <FormTextInput tokens={tokens} value={form.bucket} onChangeText={bucket => setForm(prev => ({...prev, bucket}))} autoCapitalize="none" autoCorrect={false} />
-                </FormField>
-                <FormField label={coreT({key: "ui.cloud_sync.region_label"})} tokens={tokens} hint={coreT({key: "ui.cloud_sync.minio_optional_hint"})}>
-                    <FormTextInput tokens={tokens} value={form.region} onChangeText={region => setForm(prev => ({...prev, region}))} autoCapitalize="none" autoCorrect={false} />
-                </FormField>
-                <FormField label={coreT({key: "ui.cloud_sync.prefix_label"})} tokens={tokens} hint={coreT({key: "ui.cloud_sync.prefix_hint"})}>
-                    <FormTextInput tokens={tokens} value={form.pathPrefix} onChangeText={pathPrefix => setForm(prev => ({...prev, pathPrefix}))} autoCapitalize="none" autoCorrect={false} />
-                </FormField>
-                <FormSwitchRow
-                    label="Path style"
-                    description={coreT({key: "ui.cloud_sync.path_style_hint"})}
-                    tokens={tokens}
-                    value={form.forcePathStyle}
-                    onValueChange={forcePathStyle => setForm(prev => ({...prev, forcePathStyle}))}
-                />
-            </FormSectionCard>
+    // 行只写页面草稿；落盘统一走底部「保存配置」。
+    const draft = <K extends keyof FormState>(key: K): DraftPreference<FormState[K]> => ({mode: 'draft', value: form[key], onChange: next => setForm(prev => ({...prev, [key]: next}))});
 
-            <FormSectionCard tokens={tokens} title={coreT({key: "ui.cloud_sync.credentials_section"})}>
-                <FormField label="Access Key ID" tokens={tokens}>
-                    <FormTextInput tokens={tokens} value={form.accessKeyId} onChangeText={accessKeyId => setForm(prev => ({...prev, accessKeyId}))} autoCapitalize="none" autoCorrect={false} />
-                </FormField>
-                <FormField label="Secret Access Key" tokens={tokens} hint={secretKeySet ? coreT({key: "ui.cloud_sync.secret_saved_hint"}) : coreT({key: "ui.cloud_sync.secret_create_hint"})}>
-                    <FormTextInput
-                        tokens={tokens}
-                        value={form.secretAccessKey}
-                        onChangeText={secretAccessKey => setForm(prev => ({...prev, secretAccessKey}))}
-                        placeholder={secretKeySet ? coreT({key: "ui.cloud_sync.secret_placeholder"}) : ''}
-                        secureTextEntry
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                    />
-                </FormField>
-                <FormField label={coreT({key: "ui.cloud_sync.device_label"})} tokens={tokens}>
-                    <FormTextInput tokens={tokens} value={form.deviceLabel} onChangeText={deviceLabel => setForm(prev => ({...prev, deviceLabel}))} placeholder={coreT({key: "ui.cloud_sync.device_hint"})} />
-                </FormField>
-                <SecondaryButton
-                    tokens={tokens}
-                    fullWidth
-                    label={testing ? coreT({key: "ui.cloud_sync.testing"}) : coreT({key: "ui.cloud_sync.test_connection"})}
-                    onPress={() => {
-                        handleTest().catch(() => undefined);
-                    }}
-                    disabled={testing || saving}
-                />
-                <Text style={[styles.note, {color: tokens.textTertiary}]}>{coreT({key: "ui.cloud_sync.test_note"})}</Text>
-            </FormSectionCard>
-        </ScreenFormLayout>
+    return (
+        <SettingsPage testID="cloud-sync-config" footer={<SettingsFooter label={coreT({key: "ui.cloud_sync.save_config"})} loading={saving} disabled={testing} testID="cloud-sync-config-save" onPress={() => { handleSave().catch(() => undefined); }} />}>
+            <PreferenceGroup title={coreT({key: "ui.cloud_sync.s3_section"})}>
+                <PreferenceTextRow testID="cloud-sync-config-endpoint" accessibilityLabel="Endpoint" title="Endpoint" help={coreT({key: "ui.cloud_sync.endpoint_hint"})} preference={draft('endpoint')} placeholder="https://s3.example.com" autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-bucket" accessibilityLabel="Bucket" title="Bucket" preference={draft('bucket')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-region" accessibilityLabel={coreT({key: "ui.cloud_sync.region_label"})} title={coreT({key: "ui.cloud_sync.region_label"})} help={coreT({key: "ui.cloud_sync.minio_optional_hint"})} preference={draft('region')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-prefix" accessibilityLabel={coreT({key: "ui.cloud_sync.prefix_label"})} title={coreT({key: "ui.cloud_sync.prefix_label"})} help={coreT({key: "ui.cloud_sync.prefix_hint"})} preference={draft('pathPrefix')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceSwitchRow testID="cloud-sync-config-path-style" accessibilityLabel="Path style" title="Path style" help={coreT({key: "ui.cloud_sync.path_style_hint"})} preference={draft('forcePathStyle')} />
+            </PreferenceGroup>
+
+            <PreferenceGroup title={coreT({key: "ui.cloud_sync.credentials_section"})} hint={coreT({key: "ui.cloud_sync.test_note"})}>
+                <PreferenceTextRow testID="cloud-sync-config-access-key" accessibilityLabel="Access Key ID" title="Access Key ID" preference={draft('accessKeyId')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-secret-key" accessibilityLabel="Secret Access Key" title="Secret Access Key" help={secretKeySet ? coreT({key: "ui.cloud_sync.secret_saved_hint"}) : coreT({key: "ui.cloud_sync.secret_create_hint"})} preference={draft('secretAccessKey')} placeholder={secretKeySet ? coreT({key: "ui.cloud_sync.secret_placeholder"}) : undefined} secure autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-device-label" accessibilityLabel={coreT({key: "ui.cloud_sync.device_label"})} title={coreT({key: "ui.cloud_sync.device_label"})} preference={draft('deviceLabel')} placeholder={coreT({key: "ui.cloud_sync.device_hint"})} />
+                <PreferenceRow testID="cloud-sync-config-test" accessibilityLabel={coreT({key: "ui.cloud_sync.test_connection"})} icon="plug" title={testing ? coreT({key: "ui.cloud_sync.testing"}) : coreT({key: "ui.cloud_sync.test_connection"})} disabled={testing || saving} onPress={() => { handleTest().catch(() => undefined); }} />
+            </PreferenceGroup>
+        </SettingsPage>
     );
 }
-
-const styles = StyleSheet.create({
-    centered: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-    note: {fontSize: 12, lineHeight: 18, marginTop: 4},
-});

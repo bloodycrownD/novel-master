@@ -1,62 +1,40 @@
 /**
- * 会话技能面板空态容错测试。
+ * 会话技能面板（ui 组件层版）行为测试。
  *
  * - NOT_FOUND（技能根目录尚不存在 = 空列表）静默显示空态，不弹错误 toast；
- * - 其他错误照常 toast「加载技能失败」。
+ * - 其他错误照常 toast「加载技能失败」；
+ * - 空态的「新建」文字按钮打开 NewSkillModal；
+ * - 行尾开关乐观翻转，写入失败回滚。
+ *
+ * 行组件（ListRow / PreferenceSwitch）不 mock，断言走 testID 与开关的 checked 状态。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {SkillPanelScreen} from '@/screens/stack/SkillPanelScreen';
+import type {EffectiveSkill} from '@novel-master/core/skills';
 import {AppError, Result} from '@novel-master/core/errors';
+import {treeText} from './helpers/ui-test-utils';
+import {coreT} from '@/i18n/core';
 
 const mockEffectiveSkills = jest.fn();
+const mockSetDisabled = jest.fn();
 
 jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({skills: {service: () => ({effectiveSkills: mockEffectiveSkills, setDisabled: jest.fn()})}})},
+    Services: {get: () => ({skills: {service: () => ({effectiveSkills: (...args: unknown[]) => mockEffectiveSkills(...args), setDisabled: (...args: unknown[]) => mockSetDisabled(...args)})}})},
 }));
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f5f5f5',
-            surfaceElevated: '#fafafa',
-            text: '#111',
-            textSecondary: '#666',
-            border: '#ddd',
-            borderLight: '#eee',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
-}))
-
-jest.mock('@/theme/ThemeProvider', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f5f5f5',
-            surfaceElevated: '#fafafa',
-            text: '#111',
-            textSecondary: '#666',
-            border: '#ddd',
-            borderLight: '#eee',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
-}));
+const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff'};
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({
-    useToast: () => ({showToast: mockShowToast}),
-}));
+jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
+jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 jest.mock('@/lib/errors/toast-message', () => {
     const legacy = {
-    toastMessage: (title: string, _err: unknown) => `${title}`,
-};
+        toastMessage: (title: string, _err: unknown) => `${title}`,
+    };
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
@@ -64,6 +42,7 @@ const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: {projectId: 'p1'}}),
     useNavigation: () => ({navigate: mockNavigate, goBack: jest.fn()}),
+    useIsFocused: () => true,
     // 面板靠 useFocusEffect 触发首次 reload；用 useEffect 语义避免每次渲染重触发
     useFocusEffect: (cb: () => void) =>
         require('react').useEffect(() => {
@@ -71,74 +50,56 @@ jest.mock('@react-navigation/native', () => ({
         }, []),
 }));
 
-jest.mock('@/navigation/HeaderContext', () => ({
-    useHeaderContext: () => ({
-        setStackOverride: jest.fn(),
-    }),
-    useStackOverrideSetter: () => jest.fn(),
-}));
+// SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-jest.mock('@/ui/icons/TabIcons', () => ({
-    ManageListIcon: () => null,
-}));
-
+const modalProps: {visible: boolean}[] = [];
 jest.mock('@/components/skills/NewSkillModal', () => ({
-    NewSkillModal: () => null,
+    NewSkillModal: (props: {visible: boolean}) => {
+        modalProps[0] = props;
+        return null;
+    },
 }));
 
-jest.mock('@/components/ui/Buttons', () => ({
-    SecondaryButton: () => null,
-    PrimaryButton: () => null,
-}));
+import {SkillPanelScreen} from '@/screens/stack/SkillPanelScreen';
 
-jest.mock('react-native', () => {
-    const RnReact = require('react');
-    const View = ({
-        children,
-        testID,
-    }: {
-        children?: React.ReactNode;
-        testID?: string;
-    }) => RnReact.createElement('View', {testID}, children);
-    const Text = ({
-        children,
-        testID,
-    }: {
-        children?: React.ReactNode;
-        testID?: string;
-    }) => RnReact.createElement('Text', {testID}, children);
-    return {
-        View,
-        Text,
-        FlatList: ({
-            data,
-            ListEmptyComponent,
-        }: {
-            data: unknown[];
-            ListEmptyComponent?: React.ReactNode;
-        }) =>
-            RnReact.createElement(
-                'View',
-                {testID: 'flat-list'},
-                data != null && data.length === 0 ? ListEmptyComponent : null,
-            ),
-        ActivityIndicator: () => null,
-        RefreshControl: () => null,
-        Switch: () => null,
-        Pressable: (props: {
-            children?: React.ReactNode;
-            onPress?: () => void;
-            testID?: string;
-        }) => RnReact.createElement('View', {testID: props.testID}, props.children),
-        StyleSheet: {
-            create: (s: Record<string, unknown>) => s,
-            hairlineWidth: 1,
-        },
-    };
-});
+function has(root: TestRenderer.ReactTestInstance, testID: string) {
+    return root.findAll(n => n.props && n.props.testID === testID).length > 0;
+}
+
+/** 最外层带该 testID 且挂了 onPress 回调的节点。 */
+function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function');
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+
+const switchChecked = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID && n.props.accessibilityState != null)[0]!.props.accessibilityState.checked;
+
+async function render() {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+        renderer = TestRenderer.create(<SkillPanelScreen />);
+        await Promise.resolve();
+        await Promise.resolve();
+    });
+    return renderer;
+}
+
+async function flush() {
+    await act(async () => {
+        for (let i = 0; i < 6; i++) {
+            await Promise.resolve();
+        }
+    });
+}
+
+const skill = (name: string, patch: Partial<EffectiveSkill> = {}) => ({name, domain: 'global', description: '', enabled: true, valid: true, overridden: false, ...patch}) as unknown as EffectiveSkill;
 
 beforeEach(() => {
     jest.clearAllMocks();
+    modalProps.length = 0;
+    mockSetDisabled.mockResolvedValue(undefined);
 });
 
 describe('SkillPanelScreen 空态容错', () => {
@@ -153,25 +114,75 @@ describe('SkillPanelScreen 空态容错', () => {
             ),
         );
 
-        let renderer!: TestRenderer.ReactTestRenderer;
-        await act(async () => {
-            renderer = TestRenderer.create(<SkillPanelScreen />);
-        });
+        const renderer = await render();
 
         expect(mockShowToast).not.toHaveBeenCalled();
         // 空态文案出现（而非报错）
-        const json = renderer.toJSON();
-        const texts = JSON.stringify(json);
-        expect(texts).toContain('还没有可用技能');
+        expect(treeText(renderer.root)).toContain('还没有可用技能');
     });
 
     it('其他错误照常 toast 加载失败', async () => {
         mockEffectiveSkills.mockRejectedValue(new Error('no such table: boom'));
 
-        await act(async () => {
-            TestRenderer.create(<SkillPanelScreen />);
-        });
+        await render();
 
         expect(mockShowToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('空态的「新建」文字按钮打开 NewSkillModal', async () => {
+        mockEffectiveSkills.mockResolvedValue(Result.ok([]));
+        const renderer = await render();
+
+        expect(has(renderer.root, 'skill-panel-state-action')).toBe(true);
+        await act(async () => {
+            tappable(renderer.root, 'skill-panel-state-action').props.onPress();
+        });
+
+        expect(modalProps[0]!.visible).toBe(true);
+    });
+});
+
+describe('SkillPanelScreen 行', () => {
+    it('开关乐观翻转，写入失败回滚并提示', async () => {
+        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {description: '整理章节'})]));
+        // 写入挂在手上：先看乐观翻转，再让它失败看回滚。
+        let rejectWrite: (error: Error) => void = () => undefined;
+        mockSetDisabled.mockReturnValue(new Promise<undefined>((_resolve, reject) => { rejectWrite = reject; }));
+        const renderer = await render();
+
+        expect(has(renderer.root, 'skill-panel-row-alpha')).toBe(true);
+        expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);
+        await act(async () => {
+            tappable(renderer.root, 'skill-panel-switch-alpha').props.onPress();
+        });
+        expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(false);
+        expect(mockSetDisabled).toHaveBeenCalledWith('p1', 'alpha', true);
+        await act(async () => {
+            rejectWrite(new Error('disk full'));
+        });
+        await flush();
+        expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);
+        expect(mockShowToast).toHaveBeenCalledTimes(1);
+        expect(mockShowToast.mock.calls[0]![0]).toContain(coreT({key: 'ui.skills.disable_failed'}));
+    });
+
+    it('失效行整体禁用，失效原因进小字', async () => {
+        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('broken', {valid: false})]));
+        const renderer = await render();
+
+        const row = renderer.root.findAll(n => n.props && n.props.testID === 'skill-panel-row-broken')[0]!;
+        expect(row.props.disabled).toBe(true);
+        expect(row.props.help).toContain('无效');
+    });
+
+    it('点行跳技能详情', async () => {
+        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha')]));
+        const renderer = await render();
+
+        await act(async () => {
+            tappable(renderer.root, 'skill-panel-row-alpha').props.onPress();
+        });
+
+        expect(mockNavigate).toHaveBeenCalledWith('SkillDetail', {domain: 'global', name: 'alpha'});
     });
 });

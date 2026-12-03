@@ -3,31 +3,33 @@
  * (spec smart-filename-sort Step 13; 调序走行菜单按钮——上移/下移/置顶/
  * 置底，拖拽方案已按设计定案 D8 移除).
  */
-import React, {useCallback, useState} from 'react';
-import {ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, Switch, Text, View} from 'react-native';
+import React, {useCallback, useState, type ReactNode} from 'react';
+import {Alert, RefreshControl} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
-import {BatchCheckbox} from '@/components/batch/BatchCheckbox';
-import {ManageHeader} from '@/components/batch/ManageHeader';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
-import {ConfigListCard} from '@/components/ui/ConfigListCard';
-import {PrimaryButton, SecondaryButton} from '@/components/ui/Buttons';
+import {BatchBar} from '@/ui/batch/BatchBar';
+import {IconButton} from '@/ui/button/IconButton';
+import {ListRow} from '@/ui/list-card/ListRow';
+import {ListStateView} from '@/ui/list-card/ListStateView';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
-import {listScreenStyles} from '../shared/list-screen-styles';
-import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
+const EMPTY_RULES: SmartSortRule[] = [];
+
 export function SmartSortRulesScreen() {
-    const {tokens} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<Nav>();
     const batch = useBatchSelection();
@@ -239,97 +241,103 @@ export function SmartSortRulesScreen() {
         [reload, showToast],
     );
 
-    let rowMenuItems: {label: string; action: string; danger?: boolean}[] = [];
+    let rowMenuItems: SheetMenuItem[] = [];
     if (menuRule) {
         rowMenuItems = [
-            {label: coreT({key: "ui.common.edit"}), action: 'edit'},
+            {label: coreT({key: "ui.common.edit"}), action: 'edit', line: 'edit'},
             {label: coreT({key: "ui.common.move_top"}), action: 'top'},
             {label: coreT({key: "ui.common.move_up"}), action: 'up'},
             {label: coreT({key: "ui.common.move_down"}), action: 'down'},
             {label: coreT({key: "ui.common.move_bottom"}), action: 'bottom'},
-            // 内置规则仅可禁用不可删除（spec D3）。
-            ...(SmartSortRule.isBuiltinId(menuRule.ruleId) ? [] : [{label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true}]),
         ];
+        // 内置规则仅可禁用不可删除（spec D3）。
+        if (!SmartSortRule.isBuiltinId(menuRule.ruleId)) {
+            rowMenuItems.push({label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'});
+        }
     }
 
-    return (
-        <View style={[listScreenStyles.root, {backgroundColor: tokens.background}]}>
-            <ManageHeader
-                title={coreT({key: "ui.nav.smart_sort_rules"})}
-                batchMode={batch.active}
-                selectedCount={batch.selectedCount}
-                onEnterBatch={batch.enter}
-                onCancelBatch={batch.exit}
-                onDelete={runBatchDelete}
-                onSelectAll={rows.length > 0 ? () => batch.selectRange(rows.map(r => r.ruleId)) : undefined}
-                allSelected={rows.length > 0 && batch.selectedCount === rows.length}
-                actions={[
-                    {label: coreT({key: "ui.common.enable"}), onPress: () => runBatchSetEnabled(true)},
-                    {label: coreT({key: "ui.common.disable"}), onPress: () => runBatchSetEnabled(false)},
-                ]}
-                hint={coreT({key: "ui.smart_sort.batch_select_hint"})}
-                normalActions={
-                    <View style={styles.headerActions}>
-                        <SecondaryButton label={coreT({key: "ui.common.more"})} tokens={tokens} onPress={() => setMoreMenuVisible(true)} />
-                        <PrimaryButton label={coreT({key: "ui.common.new"})} tokens={tokens} onPress={createRule} />
-                    </View>
-                }
-            />
-            {loading && rows.length === 0 ? (
-                <ActivityIndicator style={listScreenStyles.loader} />
-            ) : (
-                <FlatList
-                    data={rows}
-                    keyExtractor={item => item.ruleId}
-                    contentContainerStyle={listScreenStyles.listContent}
-                    refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
-                    ListEmptyComponent={<Text style={[listScreenStyles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.smart_sort.empty"})}</Text>}
-                    renderItem={({item}) => (
-                        <ConfigListCard
-                            tokens={tokens}
-                            selected={batch.isSelected(item.ruleId)}
-                            onPress={() => {
-                                if (batch.active) {
-                                    batch.toggle(item.ruleId);
-                                } else {
-                                    navigation.navigate('SmartSortRuleEditor', {
-                                        ruleId: item.ruleId,
-                                    });
-                                }
-                            }}
-                            leading={
-                                batch.active ? (
-                                    <BatchCheckbox checked={batch.isSelected(item.ruleId)} onToggle={() => batch.toggle(item.ruleId)} />
-                                ) : (
-                                    <Switch value={item.enabled} onValueChange={next => toggleEnabled(item, next)} trackColor={{false: tokens.border, true: tokens.primary}} />
-                                )
+    const emptyRows = rows.length === 0;
+
+    let content: ReactNode;
+    if (loading && emptyRows) {
+        content = <ListStateView kind="loading" testID="smart-sort-rules-state" />;
+    } else if (emptyRows) {
+        content = <ListStateView kind="empty" testID="smart-sort-rules-state" message={coreT({key: "ui.smart_sort.empty"})} />;
+    } else {
+        content = (
+            <PreferenceGroup>
+                {rows.map(item => (
+                    <ListRow
+                        key={item.ruleId}
+                        testID={`smart-sort-rule-${item.ruleId}`}
+                        accessibilityLabel={item.name}
+                        title={item.name}
+                        help={`${SmartSortRule.isBuiltinId(item.ruleId) ? coreT({key: "ui.smart_sort.builtin_prefix"}) : ''}${item.description ?? '—'}`}
+                        batchMode={batch.active}
+                        selected={batch.isSelected(item.ruleId)}
+                        onToggleSelect={() => batch.toggle(item.ruleId)}
+                        onPress={() => {
+                            if (batch.active) {
+                                batch.toggle(item.ruleId);
+                            } else {
+                                navigation.navigate('SmartSortRuleEditor', {ruleId: item.ruleId});
                             }
-                            title={item.name}
-                            subtitle={`${SmartSortRule.isBuiltinId(item.ruleId) ? coreT({key: "ui.smart_sort.builtin_prefix"}) : ''}${item.description ?? '—'}`}
-                            onMenuPress={batch.active ? undefined : () => setMenuRule(item)}
-                            showChevron={!batch.active}
-                        />
-                    )}
-                />
-            )}
+                        }}
+                        trailing={batch.active ? undefined : (
+                            <>
+                                <PreferenceSwitch value={item.enabled} onChange={next => toggleEnabled(item, next)} accessibilityLabel={item.name} testID={`smart-sort-rule-switch-${item.ruleId}`} />
+                                <IconButton line="dots" onPress={() => setMenuRule(item)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`smart-sort-rule-menu-${item.ruleId}`} />
+                            </>
+                        )}
+                    />
+                ))}
+            </PreferenceGroup>
+        );
+    }
+
+    const headerAction = batch.active ? undefined : (
+        <>
+            <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="smart-sort-manage" />
+            <IconButton line="dots" onPress={() => setMoreMenuVisible(true)} accessibilityLabel={coreT({key: "ui.common.more"})} testID="smart-sort-more" />
+            <IconButton line="plus" tone="primary" onPress={createRule} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />
+        </>
+    );
+
+    return (
+        <>
+            <SettingsPage
+                testID="smart-sort-rules"
+                headerAction={headerAction}
+                topBar={batch.active ? (
+                    <BatchBar
+                        selectedCount={batch.selectedCount}
+                        onCancel={batch.exit}
+                        onSelectAll={rows.length > 0 ? () => batch.selectRange(rows.map(r => r.ruleId)) : undefined}
+                        allSelected={rows.length > 0 && batch.selectedCount === rows.length}
+                        onDelete={runBatchDelete}
+                        actions={[
+                            {label: coreT({key: "ui.common.enable"}), onPress: () => runBatchSetEnabled(true)},
+                            {label: coreT({key: "ui.common.disable"}), onPress: () => runBatchSetEnabled(false)},
+                        ]}
+                        hint={coreT({key: "ui.smart_sort.batch_select_hint"})}
+                    />
+                ) : undefined}
+                refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+            >
+                {content}
+            </SettingsPage>
             <BottomSheetMenu visible={menuRule != null} title={menuRule?.name} items={rowMenuItems} onSelect={handleRowMenuSelect} onClose={() => setMenuRule(null)} />
             <BottomSheetMenu
                 visible={moreMenuVisible}
                 title={coreT({key: "ui.smart_sort.library_title"})}
                 items={[
-                    {label: coreT({key: "ui.agent.import_yaml"}), action: 'import'},
-                    {label: coreT({key: "ui.agent.export_yaml"}), action: 'export'},
-                    {label: coreT({key: "ui.common.reset_default"}), action: 'reset'},
+                    {label: coreT({key: "ui.agent.import_yaml"}), action: 'import', line: 'import'},
+                    {label: coreT({key: "ui.agent.export_yaml"}), action: 'export', line: 'export'},
+                    {label: coreT({key: "ui.common.reset_default"}), action: 'reset', line: 'restore'},
                 ]}
                 onSelect={handleMoreSelect}
                 onClose={() => setMoreMenuVisible(false)}
             />
-        </View>
+        </>
     );
 }
-
-const EMPTY_RULES: SmartSortRule[] = [];
-
-const styles = StyleSheet.create({
-    headerActions: {flexDirection: 'row', alignItems: 'center', gap: 8},
-});

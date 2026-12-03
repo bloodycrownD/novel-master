@@ -114,7 +114,7 @@ export const DocumentIo: DocumentIoPort = {
         const [copyResult] = await keepLocalCopy({files: [{uri: file.uri, fileName}], destination: 'cachesDirectory'});
         if (copyResult.status !== 'success') {
             // nm-throw: keep — 编排层契约：失败以注入的 buildCopyError 抛给业务域 catch（本文件头约定的 throw 通道）
-            throw options.buildCopyError?.(copyResult.copyError) ?? new Error(copyResult.copyError ?? '无法读取所选文件');
+            throw options.buildCopyError?.(copyResult.copyError) ?? new Error(copyResult.copyError ?? coreT({key: 'ui.vfs.document_read_failed'}));
         }
         return {
             fsPath: RnFileIo.localUriToFsPath(copyResult.localUri),
@@ -149,7 +149,7 @@ export const DocumentIo: DocumentIoPort = {
         }
         if (!(await fs.exists(picked.fsPath))) {
             // nm-throw: keep — 编排层契约：文件缺失以注入的 buildMissingError 抛给业务域 catch（本文件头约定的 throw 通道）
-            throw options.buildMissingError?.(picked.fsPath) ?? new Error(`文件不存在: ${picked.fsPath}`);
+            throw options.buildMissingError?.(picked.fsPath) ?? new Error(coreT({key: 'ui.vfs.document_missing', params: {fs_path: picked.fsPath}}));
         }
         const started = Date.now();
         const base64 = await fs.readFile(picked.fsPath, 'base64');

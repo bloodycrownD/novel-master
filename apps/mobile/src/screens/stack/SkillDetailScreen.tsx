@@ -8,11 +8,12 @@
  * - 文件结构变化（新建/删除辅助文件）后刷新清单。
  */
 import React, {forwardRef, useCallback, useImperativeHandle, useRef, useState} from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {SkillListItem} from '@novel-master/core/skills';
 import type {VfsScope, VfsService} from '@novel-master/core/vfs';
+import {ListStateView} from '@/ui/list-card/ListStateView';
 import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {Services} from '@/lib/service/services';
@@ -121,16 +122,16 @@ export function SkillDetailScreen() {
 
     if (loading && item == null) {
         return (
-            <View style={[styles.root, styles.center, {backgroundColor: tokens.background}]}>
-                <ActivityIndicator color={tokens.primary} />
+            <View style={[styles.root, {backgroundColor: tokens.background}]}>
+                <ListStateView kind="loading" testID="skill-detail-state" />
             </View>
         );
     }
 
     if (item == null) {
         return (
-            <View style={[styles.root, styles.center, {backgroundColor: tokens.background}]}>
-<Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.skills.missing_toast"})}</Text>
+            <View style={[styles.root, {backgroundColor: tokens.background}]}>
+                <ListStateView kind="empty" testID="skill-detail-state" message={coreT({key: "ui.skills.missing_toast"})} />
             </View>
         );
     }
@@ -154,5 +155,4 @@ export function SkillDetailScreen() {
 
 const styles = StyleSheet.create({
     root: {flex: 1},
-    center: {justifyContent: 'center', alignItems: 'center'},
 });

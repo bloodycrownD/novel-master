@@ -11,7 +11,7 @@
  *   筛选叠加，需求①勘误后）；
  * - `format.ts`：纯函数（hitRate/formatHitRate/resolveRangeDays 等）。
  *
- * - 「汇总 / 图表 / 流水」三页签（SegmentedControl）；筛选栏置顶，页签
+ * - 「汇总 / 图表 / 流水」三页签（Tabs）；筛选栏置顶，页签
  *   共享——切换页签不触发重查，筛选状态跨页签保留；
  * - 模型筛选（CR-2 方案 A）：配置组合选项之外，「{服务商} · 其他模型」与
  *   「未记录服务商」（provider_id IS NULL 的合并行，模型在不在配置集均归此）
@@ -27,10 +27,11 @@
  *   标记避免无限重试（MF-1）。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, ScrollView, Text, View} from 'react-native';
+import {ActivityIndicator, Text, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import type {UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestRow, UsageStatsSummary} from '@novel-master/core/chat';
-import {SegmentedControl} from '../../components/ui/SegmentedControl';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
@@ -43,6 +44,12 @@ import {StatsFilterBar} from './token-usage/StatsFilterBar';
 import {SummaryTab} from './token-usage/SummaryTab';
 import {DetailTab} from './token-usage/DetailTab';
 import {RequestsTab} from './token-usage/RequestsTab';
+
+const TAB_OPTIONS: ReadonlyArray<TabOption<PageTab>> = [
+    {value: 'summary', label: coreT({key: "ui.stats.tab_summary"})},
+    {value: 'detail', label: coreT({key: "ui.stats.tab_charts"})},
+    {value: 'requests', label: coreT({key: "ui.stats.tab_requests"})},
+];
 
 export function TokenUsageStatsScreen() {
     const {tokens} = useTheme();
@@ -392,46 +399,29 @@ export function TokenUsageStatsScreen() {
     }
 
     return (
-        <ScrollView style={[styles.scroll, {backgroundColor: tokens.background}]} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <SettingsPage testID="token-usage-stats">
             {/* 筛选栏置顶：时间范围 + 模型筛选，页签共享（状态由本层持有）。 */}
-            <StatsFilterBar
-                rangeKind={rangeKind}
-                onRangeKindChange={onRangeKindChange}
-                modelFilterLabel={modelFilterLabel}
-                comboFilter={comboFilter}
-                combos={combos}
-                providers={providers}
-                onSelectComboFilter={setComboFilter}
-                rangeSheetVisible={rangeSheetVisible}
-                onCloseRangeSheet={() => setRangeSheetVisible(false)}
-                onConfirmRange={onRangeConfirm}
-                modelPickerVisible={modelPickerVisible}
-                onOpenModelPicker={() => setModelPickerVisible(true)}
-                onCloseModelPicker={() => setModelPickerVisible(false)}
-                tokens={tokens}
-            />
-            <SegmentedControl
-                options={[
-                    {
-                        value: 'summary' as PageTab,
-                        label: coreT({key: "ui.stats.tab_summary"}),
-                        testID: 'stats-tab-summary',
-                    },
-                    {
-                        value: 'detail' as PageTab,
-                        label: coreT({key: "ui.stats.tab_charts"}),
-                        testID: 'stats-tab-detail',
-                    },
-                    {
-                        value: 'requests' as PageTab,
-                        label: coreT({key: "ui.stats.tab_requests"}),
-                        testID: 'stats-tab-requests',
-                    },
-                ]}
-                value={pageTab}
-                onChange={setPageTab}
-                tokens={tokens}
-            />
+            <View>
+                <StatsFilterBar
+                    rangeKind={rangeKind}
+                    onRangeKindChange={onRangeKindChange}
+                    modelFilterLabel={modelFilterLabel}
+                    comboFilter={comboFilter}
+                    combos={combos}
+                    providers={providers}
+                    onSelectComboFilter={setComboFilter}
+                    rangeSheetVisible={rangeSheetVisible}
+                    onCloseRangeSheet={() => setRangeSheetVisible(false)}
+                    onConfirmRange={onRangeConfirm}
+                    modelPickerVisible={modelPickerVisible}
+                    onOpenModelPicker={() => setModelPickerVisible(true)}
+                    onCloseModelPicker={() => setModelPickerVisible(false)}
+                    tokens={tokens}
+                />
+                <View style={styles.tabRow}>
+                    <Tabs options={TAB_OPTIONS} value={pageTab} onChange={setPageTab} variant="card" testIDPrefix="stats-tab" />
+                </View>
+            </View>
             {loading ? <ActivityIndicator style={styles.loader} /> : null}
             {/* 常驻错误条（mobile/C-orch-2）：失败保留旧数据；首查失败无旧数据时
           内容区整体让位，不再渲染一排 0 值卡片。 */}
@@ -441,6 +431,6 @@ export function TokenUsageStatsScreen() {
                 </View>
             ) : null}
             {contentNode}
-        </ScrollView>
+        </SettingsPage>
     );
 }

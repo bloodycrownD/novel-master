@@ -50,6 +50,6 @@ const styles = StyleSheet.create({
         fontSize: 16,
     },
     multiline: {minHeight: 88, textAlignVertical: 'top'},
-    // 与 FormSelectField 的禁用灰态同档（0.55）。
+    // 禁用灰态 0.55。
     disabled: {opacity: 0.55},
 });

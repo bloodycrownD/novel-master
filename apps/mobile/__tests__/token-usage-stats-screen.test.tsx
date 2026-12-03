@@ -71,9 +71,30 @@ const mockRuntime = {
 
 // 固定引用：Services.get() 每次返回新对象的话 reload 的 useCallback 会重建，
 // effect 就会无限重跑（session-detail-screen 范式）。
+// 入口页用例要渲染 ProfileTabScreen：它的「当前模型」行与富文本 / 通知两个偏好开关
+// 读 providers.modelLabel、chatConfig 与 notifications，这里给稳定的最小桩。
+const entryPreference = {read: async () => ({ok: true, value: false}), write: async () => ({ok: true, value: undefined})};
+const mockEntryExtras = {
+    agents: {currentDisplayLabel: jest.fn(async () => 'Agent')},
+    chatConfig: {richText: entryPreference, notifications: entryPreference},
+    notifications: {setResidentEnabled: jest.fn(async () => ({ok: true, value: undefined})), ensurePermission: jest.fn(async () => ({ok: true, value: true}))},
+    modelLabel: jest.fn(async () => 'Model'),
+};
+// 统计页与入口页都要稳定引用：合并一次后缓存，Services.get() 每次回同一个对象。
+let mockEntryServices: object | undefined;
 jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({agents: {currentDisplayLabel: jest.fn(async () => 'Agent')}, providers: mockRuntime, usageStats: {service: mockRuntime.usageStats}})},
+    Services: {
+        get: () => {
+            mockEntryServices ??= {...mockEntryExtras, usageStats: {service: mockRuntime.usageStats}, providers: {...mockRuntime, modelLabel: mockEntryExtras.modelLabel}};
+            return mockEntryServices;
+        },
+    },
 }));
+
+jest.mock('@/ui/toast/toast-context', () => ({
+    useToast: () => ({showToast: mockShowToast}),
+}));
+jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: jest.fn()}));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -180,22 +201,10 @@ jest.mock('@/components/agent/AgentPickerModal', () => {
     };
 });
 
-// react-native-svg 在 Jest 环境下依赖原生视图管理器，渲染会抛错；
-// mock 成转发 props（testID/onPress）的普通 View，保饼图扇区可查可点。
-jest.mock('react-native-svg', () => {
-    const mockReact = require('react');
-    const passthrough = (props: Record<string, unknown>) =>
-        mockReact.createElement('View', props);
-    return {
-        __esModule: true,
-        default: passthrough,
-        Path: passthrough,
-        Circle: passthrough,
-        G: passthrough,
-        // 扇区百分比标注用的 svg Text（组件内以 Text as SvgText 引入）。
-        Text: passthrough,
-    };
-});
+// react-native-svg 在 Jest 环境下依赖原生视图管理器，渲染会抛错；走 jest.config.js
+// 的全局替身（test-utils/react-native-svg-mock.tsx：每个导出都是转发 props 的 View，
+// 保饼图扇区可查可点）。本文件原来的局部替身只导出 Path / Circle / G / Text，
+// 单线图标（Rect / Ellipse）上线后入口页会渲染出 undefined，故不再局部覆盖。
 
 jest.mock('@/components/provider/ModelPickerModal', () => {
     const mockReact = require('react');
@@ -694,6 +703,35 @@ describe('T-S7 TokenUsageStatsScreen 筛选与渲染', () => {
         });
         // 回汇总页签：筛选状态保留（总览标题仍为近 30 天，未重置回近 7 天）。
         expect(JSON.stringify(renderer.toJSON())).toContain('近 30 天');
+    });
+
+    it('三个页签 testID 存在，依次切换都不触发主查询重查（流水页签只拉流水首页）', async () => {
+        const renderer = await renderScreen();
+        for (const testID of ['stats-tab-summary', 'stats-tab-detail', 'stats-tab-requests']) {
+            expect(findByTestId(renderer.root, testID)).toBeTruthy();
+        }
+        const before = mockGetSummary.mock.calls.length + mockGetDailyBuckets.mock.calls.length + mockGetModelBreakdown.mock.calls.length;
+        for (const testID of ['stats-tab-detail', 'stats-tab-requests', 'stats-tab-summary']) {
+            await act(async () => {
+                findByTestId(renderer.root, testID)!.props.onPress();
+                await flushPromises();
+            });
+        }
+        expect(mockGetSummary.mock.calls.length + mockGetDailyBuckets.mock.calls.length + mockGetModelBreakdown.mock.calls.length).toBe(before);
+        expect(mockListRequestUsage).toHaveBeenCalledTimes(1);
+    });
+
+    it('筛选栏：时间范围是分段控件（range-*），模型筛选是带当前筛选值的跳转行', async () => {
+        const renderer = await renderScreen();
+        for (const testID of ['range-today', 'range-last7', 'range-last30', 'range-custom']) {
+            expect(findByTestId(renderer.root, testID)).toBeTruthy();
+        }
+        const entry = findByTestId(renderer.root, 'model-filter-entry')!;
+        expect(nodeText(entry)).toContain('全部模型');
+        await act(async () => {
+            entry.props.onPress();
+        });
+        expect(findByTestId(renderer.root, 'model-option-__all__')).toBeTruthy();
     });
 
     it('汇总页签：五指标卡，命中率 80%（T-M3：今日卡已删）', async () => {

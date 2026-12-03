@@ -17,6 +17,7 @@ import {
     PickerListModal,
     type PickerListLoadResult,
 } from '../../ui/dialog/PickerListModal';
+import {IconTile} from '@/ui/icon-tile/IconTile';
 import type {AgentPickerRow} from '@/lib/service/service-set.port';
 import {Services} from '@/lib/service/services';
 
@@ -82,6 +83,7 @@ export function AgentPickerModal({
             }
             renderRow={(item, selected) => (
                 <>
+                    <IconTile line="user" tintByName={item.label} />
                     <Text style={{color: tokens.text, flex: 1}}>{item.label}</Text>
                     {selected ? <Text style={{color: tokens.primary}}>{coreT({key: "ui.common.current"})}</Text> : null}
                 </>

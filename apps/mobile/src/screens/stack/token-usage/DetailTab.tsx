@@ -3,7 +3,7 @@ import {Text, View} from 'react-native';
 import type {UsageStatsBucket} from '@novel-master/core/chat';
 import {DateTime, TokenFormat} from '@novel-master/core/common';
 import {StackedBars} from '../../../components/charts/StackedBars';
-import {ListSectionTitle} from '../../../components/ui/ListSectionTitle';
+import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import type {ThemeTokens} from '../../../theme/tokens';
 import {coreT} from '@/i18n/core';
 import {UsageStats} from './format';
@@ -72,19 +72,16 @@ export function DetailTab({
             {/* today 模式不渲染按天图区块：选中天恒为今天（主屏补选），
           daily 检视与点选自然不可达。 */}
             {todayMode ? null : (
-                <>
-                    <ListSectionTitle title={coreT({key: "ui.stats.by_day_title"})} tokens={tokens} />
-                    <View style={[styles.chartCard, {backgroundColor: tokens.surface}]}>
-                        <StackedBars
-                            testID="daily-chart"
-                            data={dailyData}
-                            selectedKey={selectedDay ?? undefined}
-                            onSelect={onSelectDay}
-                            onLongPress={onSetInspectedKey}
-                            tokens={tokens}
-                            formatLabel={key => key.slice(8)}
-                        />
-                    </View>
+                <SettingsCard title={coreT({key: "ui.stats.by_day_title"})}>
+                    <StackedBars
+                        testID="daily-chart"
+                        data={dailyData}
+                        selectedKey={selectedDay ?? undefined}
+                        onSelect={onSelectDay}
+                        onLongPress={onSetInspectedKey}
+                        tokens={tokens}
+                        formatLabel={key => key.slice(8)}
+                    />
                     {dailyInspected != null ? (
                         <View testID="bar-inspect" style={styles.inspectRow}>
                             <Text style={[styles.inspectText, {color: tokens.textSecondary}]}>
@@ -92,19 +89,16 @@ export function DetailTab({
                             </Text>
                         </View>
                     ) : null}
-                </>
+                </SettingsCard>
             )}
             {selectedDay != null && selectedDayBucket != null ? (
-                <View style={styles.dayDetail}>
-                    <Text style={[styles.dayDetailTitle, {color: tokens.text}]}>{coreT({key: "ui.stats.day_hourly_template", params: {day: selectedDay}})}</Text>
+                <SettingsCard title={coreT({key: "ui.stats.day_hourly_template", params: {day: selectedDay}})}>
                     <Text style={[styles.dayDetailSummary, {color: tokens.textSecondary}]}>
                         {coreT({key: "ui.stats.input_label"})} {TokenFormat.count(selectedDayBucket.promptTokens)} · {coreT({key: "ui.stats.output_label"})} {TokenFormat.count(selectedDayBucket.completionTokens)} · {coreT({key: "ui.stats.hit_rate"})}{' '}
                         {UsageStats.formatHitRate(UsageStats.hitRate(selectedDayBucket.cacheReadTokens, selectedDayBucket.billedInputTokens))} · {coreT({key: "ui.stats.chart_calls_aria", params: {count: String(selectedDayBucket.calls)}})} · {coreT({key: "ui.stats.avg_rate"})}{' '}
                         {UsageStats.formatTokensPerSecond(selectedDayBucket.avgTokensPerSecond, '—')} · {coreT({key: "ui.stats.avg_first_token"})} {UsageStats.formatFirstTokenMs(selectedDayBucket.avgFirstTokenMs, '—')}
                     </Text>
-                    <View style={[styles.chartCard, {backgroundColor: tokens.surface}]}>
-                        <StackedBars testID="hourly-chart" data={hourlyData} onLongPress={onSetInspectedKey} tokens={tokens} formatLabel={key => coreT({key: "ui.stats.hour_label", params: {hour: String(Number(key))}})} />
-                    </View>
+                    <StackedBars testID="hourly-chart" data={hourlyData} onLongPress={onSetInspectedKey} tokens={tokens} formatLabel={key => coreT({key: "ui.stats.hour_label", params: {hour: String(Number(key))}})} />
                     {hourlyInspected != null ? (
                         <View testID="bar-inspect" style={styles.inspectRow}>
                             <Text style={[styles.inspectText, {color: tokens.textSecondary}]}>
@@ -112,7 +106,7 @@ export function DetailTab({
                             </Text>
                         </View>
                     ) : null}
-                </View>
+                </SettingsCard>
             ) : null}
         </>
     );

@@ -18,39 +18,10 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({updates: mockUpdates})},
 }));
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            text: '#000',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            surfaceElevated: '#f5f5f5',
-            borderLight: '#eee',
-            primary: '#007aff',
-            danger: '#f00',
-            alwaysWhite: '#fff',
-            radiusFull: 999,
-        },
-    }),
-}));
-
-jest.mock('@/theme/ThemeProvider', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            text: '#000',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            surfaceElevated: '#f5f5f5',
-            borderLight: '#eee',
-            primary: '#007aff',
-            danger: '#f00',
-            alwaysWhite: '#fff',
-            radiusFull: 999,
-        },
-    }),
-}));
+jest.mock('@/ui/theme/ThemeContext', () => {
+    const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
+    return {useTheme: () => ({tokens: Tokens.forMode('light')})};
+});
 
 const mockShowToast = jest.fn();
 jest.mock('@/shell/providers/ToastHost', () => ({
@@ -87,14 +58,35 @@ const flush = () => act(async () => {
 });
 
 describe('AboutScreen', () => {
-    it('renders version text', async () => {
+    const mount = async () => {
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = TestRenderer.create(<AboutScreen />);
         });
-        const json = JSON.stringify(tree!.toJSON());
+        await flush();
+        return tree;
+    };
+
+    /** 带该 testID 且挂了按压回调的节点的行首图标名（PreferenceRow 的 icon）。 */
+    const rowIcon = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props?.testID === testID && typeof n.props.onPress === 'function' && typeof n.props.icon === 'string')[0]?.props.icon;
+
+    it('renders version text', async () => {
+        const tree = await mount();
+        const json = JSON.stringify(tree.toJSON());
         expect(json).toMatch(/版本/);
         expect(json).toMatch(/Novel Master/);
+    });
+
+    it('图标全部是单线图标：页头 book，各行按含义取图标名，不再有 emoji', async () => {
+        const tree = await mount();
+        expect(tree.root.findAll(n => n.props?.name === 'book' && n.props?.size === 32).length).toBeGreaterThanOrEqual(1);
+        expect(rowIcon(tree.root, 'about-auto-check')).toBe('refresh');
+        expect(rowIcon(tree.root, 'about-check-now')).toBe('cloud-download');
+        expect(rowIcon(tree.root, 'about-repo')).toBe('code');
+        expect(rowIcon(tree.root, 'about-releases')).toBe('package');
+        expect(rowIcon(tree.root, 'about-license')).toBe('doc');
+        // 表情符号区（U+1F300–U+1FAFF）与「📖」一个都不该出现在渲染文本里。
+        expect(treeText(tree.root)).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
     });
 
     it('「自动检查更新」开关：读一次偏好后显示为开，关掉它调 setAutoCheck(false)', async () => {
@@ -129,7 +121,8 @@ describe('AboutScreen', () => {
         const switchNode = tree.root.find(n => n.props.testID === 'about-auto-check-switch' && n.props.accessibilityState != null);
         expect(switchNode.props.accessibilityState.checked).toBe(true);
         expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败');
+        // 行的失败提示带原因（usePreferenceCommit）。
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了');
     });
 
     it('项目链接三行：点击分别打开仓库 / 发行版 / 许可证地址', async () => {

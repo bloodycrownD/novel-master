@@ -335,16 +335,12 @@ jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => {
 jest.mock('@/ui/vfs-file-manager/VfsFileManager', () => ({
     VfsFileManager: () => null,
 }));
-jest.mock('@/components/batch/ManageHeader', () => ({
-    ManageHeader: () => null,
-}));
 jest.mock('@/components/batch/BatchCheckbox', () => ({
     BatchCheckbox: () => null,
 }));
 jest.mock('@/components/ui/SegmentedControl', () => ({
     SegmentedControl: () => null,
 }));
-jest.mock('@/components/ui/Buttons', () => ({PrimaryButton: () => null}));
 jest.mock('@/components/ui/TextPromptModal', () => ({
     TextPromptModal: () => null,
 }));

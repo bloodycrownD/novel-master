@@ -1,6 +1,7 @@
 /**
  * ProvidersScreen 列表加载错误态（cr-fix-spec b2/B-1）：
  * 加载失败渲染错误文案 + 重试，不再吞错伪装成空态；重试成功恢复列表。
+ * 三种状态都落在 ListStateView（testID `providers-state`），列表行是 ListRow。
  *
  * 照 fetch-models-sheet.test.tsx 的 TestRenderer 直测风格；
  * 重型子组件与 navigation mock 掉，只驱动列表数据流。
@@ -10,37 +11,10 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f8f8f8',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#e0e0e0',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
-}))
-
-jest.mock('@/theme/ThemeProvider', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#fff',
-            surface: '#f8f8f8',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#e0e0e0',
-            primary: '#007aff',
-            danger: '#f00',
-        },
-    }),
-}));
+jest.mock('@/ui/theme/ThemeContext', () => {
+    const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
+    return {useTheme: () => ({tokens: Tokens.forMode('light')})};
+});
 
 jest.mock('@react-navigation/native', () => {
     const mockReact = require('react');
@@ -53,33 +27,12 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/components/batch/BatchCheckbox', () => ({
-    BatchCheckbox: () => null,
-}));
-jest.mock('@/components/batch/ManageHeader', () => ({
-    ManageHeader: () => null,
-}));
 jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
-}));
-jest.mock('@/components/provider/ApiKeyStatusTag', () => ({
-    ApiKeyStatusTag: () => null,
-}));
-jest.mock('@/components/ui/Buttons', () => ({
-    PrimaryButton: () => null,
 }));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));
-
-jest.mock('@/components/ui/ConfigListCard', () => {
-    const mockReact = require('react');
-    const {Text} = require('react-native');
-    return {
-        ConfigListCard: (props: {title?: string}) =>
-            mockReact.createElement(Text, null, props.title),
-    };
-});
 
 jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: jest.fn()}),
@@ -99,47 +52,22 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {ProvidersScreen} from '@/screens/stack/ProvidersScreen';
+import {treeText, UiHost} from './helpers/ui-test-utils';
 
-/** 递归收集渲染树里全部展示文本（避开 toJSON 的循环引用）。 */
-function treeText(
-    node: TestRenderer.ReactTestInstance | string | number,
-): string {
-    if (node == null) {
-        return '';
-    }
-    if (typeof node === 'string' || typeof node === 'number') {
-        return String(node);
-    }
-    let out = '';
-    for (const child of node.children) {
-        out += treeText(child);
-    }
-    return out;
-}
-
-function json(renderer: TestRenderer.ReactTestRenderer) {
-    return treeText(renderer.root);
-}
-
-/** 找按钮文案精确等于 text 的可点击节点。 */
-function findButtonByText(
-    root: TestRenderer.ReactTestInstance,
-    text: string,
-): TestRenderer.ReactTestInstance | undefined {
-    return root
-        .findAll(n => n.props && typeof n.props.onPress === 'function')
-        .find(node => treeText(node).trim() === text);
+/** 状态视图（ListStateView）节点；没有渲染出来时返回 undefined。 */
+function stateOf(renderer: TestRenderer.ReactTestRenderer) {
+    return renderer.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'providers-state')[0];
 }
 
 async function renderScreen() {
-    let renderer: TestRenderer.ReactTestRenderer;
+    let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
-        renderer = TestRenderer.create(<ProvidersScreen />);
+        renderer = TestRenderer.create(<UiHost><ProvidersScreen /></UiHost>);
     });
-    return {renderer: renderer!};
+    return {renderer};
 }
 
-const PROVIDERS = [{id: 'p1', displayName: 'OpenAI', apiKeyStatus: 'ok'}];
+const PROVIDERS = [{id: 'p1', displayName: 'OpenAI', apiKeyStatus: 'set'}];
 
 describe('ProvidersScreen 列表加载错误态', () => {
     beforeEach(() => {
@@ -150,31 +78,37 @@ describe('ProvidersScreen 列表加载错误态', () => {
     it('B-1: 加载失败渲染错误文案与重试，空态文案不出现', async () => {
         mockList.mockRejectedValueOnce(new Error('服务商读取失败'));
         const {renderer} = await renderScreen();
-        const text = json(renderer);
-        expect(text).toContain('服务商读取失败');
-        expect(text).toContain('重试');
-        expect(text).not.toContain('暂无服务商');
+        const state = stateOf(renderer);
+        expect(state).toBeDefined();
+        expect(treeText(state)).toContain('服务商读取失败');
+        expect(treeText(state)).toContain('重试');
+        expect(treeText(renderer.root)).not.toContain('暂无服务商');
     });
 
     it('B-1: 点重试成功后恢复列表', async () => {
-        mockList
-            .mockRejectedValueOnce(new Error('服务商读取失败'))
-            .mockResolvedValueOnce(Result.ok(PROVIDERS));
+        mockList.mockRejectedValueOnce(new Error('服务商读取失败')).mockResolvedValueOnce(Result.ok(PROVIDERS));
         const {renderer} = await renderScreen();
-        expect(json(renderer)).toContain('服务商读取失败');
+        expect(treeText(stateOf(renderer))).toContain('服务商读取失败');
 
         await act(async () => {
-            findButtonByText(renderer.root, '重试')!.props.onPress();
+            renderer.root.findByProps({testID: 'providers-state-action'}).props.onPress();
         });
-        expect(json(renderer)).toContain('OpenAI');
-        expect(json(renderer)).not.toContain('服务商读取失败');
+        expect(treeText(renderer.root.findByProps({testID: 'provider-row-p1'}))).toContain('OpenAI');
+        expect(stateOf(renderer)).toBeUndefined();
     });
 
     it('B-1: 真无数据时仍显示空态', async () => {
         mockList.mockResolvedValueOnce(Result.ok([]));
         const {renderer} = await renderScreen();
-        const text = json(renderer);
+        const text = treeText(stateOf(renderer));
         expect(text).toContain('暂无服务商');
         expect(text).not.toContain('重试');
+    });
+
+    it('就绪时顶部有「新建」与「管理」两个图标按钮，没有状态视图', async () => {
+        const {renderer} = await renderScreen();
+        expect(renderer.root.findAll(node => node.props.testID === 'line-icon-plus').length).toBeGreaterThan(0);
+        expect(renderer.root.findByProps({testID: 'providers-manage'}).findAll(node => node.props.testID === 'line-icon-checklist-blank').length).toBeGreaterThan(0);
+        expect(stateOf(renderer)).toBeUndefined();
     });
 });

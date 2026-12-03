@@ -1,38 +1,28 @@
 /**
  * 会话技能面板：当前项目合并视图（全局 ∪ 项目、同名项目覆盖）。
  *
- * - 列表行：技能名 + 域徽标三态 + 无效标签（含原因）+ 描述 + 启用开关；
+ * - 列表行：技能名 + 域徽标三态 + 无效原因（进小字）+ 描述 + 启用开关；
  *   开关写当前项目的负清单（关闭只影响当前项目）。
- * - 点行（开关区域外）进技能详情页；关闭态行整体弱化。
+ * - 点行（开关区域外）进技能详情页；关闭态或失效行整体弱化。
  */
-import React, {useCallback, useRef, useState} from 'react';
-import {
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    RefreshControl,
-    StyleSheet,
-    Switch,
-    Text,
-    View,
-} from 'react-native';
-import {
-    useFocusEffect,
-    useNavigation,
-    useRoute,
-} from '@react-navigation/native';
+import React, {useCallback, useRef, useState, type ReactNode} from 'react';
+import {RefreshControl} from 'react-native';
+import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
 import type {EffectiveSkill} from '@novel-master/core/skills';
 import {AppErrorOps} from '@novel-master/core/errors';
 import {NewSkillModal} from '@/components/skills/NewSkillModal';
 import {SkillUi} from '@/components/skills/skill-ui';
-import {SecondaryButton} from '@/components/ui/Buttons';
+import {IconButton} from '@/ui/button/IconButton';
+import {ListRow} from '@/ui/list-card/ListRow';
+import {ListStateView} from '@/ui/list-card/ListStateView';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
-import {listScreenStyles} from '@/screens/shared/list-screen-styles';
-import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -43,7 +33,6 @@ type PanelRoute = RouteProp<RootStackParamList, 'SkillPanel'>;
 const EMPTY_SKILLS: EffectiveSkill[] = [];
 
 export function SkillPanelScreen() {
-    const {tokens} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<Nav>();
     const route = useRoute<PanelRoute>();
@@ -105,7 +94,7 @@ export function SkillPanelScreen() {
                 togglingRef.current = false;
             }
         },
-        [projectId, showToast],
+        [projectId, showToast, setSkills],
     );
 
     const openDetail = (skill: EffectiveSkill) => {
@@ -117,96 +106,44 @@ export function SkillPanelScreen() {
         });
     };
 
-    return (
-        <View style={[listScreenStyles.root, {backgroundColor: tokens.background}]}>
-            {loading && skills.length === 0 ? (
-                <ActivityIndicator
-                    style={listScreenStyles.loader}
-                    color={tokens.primary}
-                />
-            ) : (
-                <FlatList
-                    data={skills}
-                    keyExtractor={item => `${item.domain}:${item.name}`}
-                    contentContainerStyle={styles.listContent}
-                    refreshControl={
-                        <RefreshControl refreshing={loading} onRefresh={() => reload()} />
-                    }
-                    ListEmptyComponent={
-                        <View style={styles.empty}>
-                            <Text style={[styles.emptyText, {color: tokens.textSecondary}]}>
-                                {coreT({key: "ui.skills.panel_empty_mobile"})}
-                            </Text>
-                            <SecondaryButton
-                                label={coreT({key: "ui.skills.new_title"})}
-                                tokens={tokens}
-                                onPress={() => setCreateOpen(true)}
-                            />
-                        </View>
-                    }
-                    renderItem={({item}) => (
-                        <Pressable
+    let content: ReactNode;
+    if (loading && skills.length === 0) {
+        content = <ListStateView kind="loading" testID="skill-panel-state" />;
+    } else if (skills.length === 0) {
+        content = <ListStateView kind="empty" testID="skill-panel-state" message={coreT({key: "ui.skills.panel_empty_mobile"})} actionLabel={coreT({key: "ui.skills.new_title"})} onAction={() => setCreateOpen(true)} />;
+    } else {
+        content = (
+            <PreferenceGroup>
+                {skills.map(item => {
+                    // 失效原因并进小字，徽标位留给域标签。
+                    const helpParts = [item.description || undefined, item.valid ? undefined : coreT({key: "ui.skills.invalid_tag", params: {reason: item.invalidReason != null ? coreT(item.invalidReason) : coreT({key: "ui.skills.invalid_default_reason"})}})];
+                    const label = coreT({key: "ui.skills.skill_aria", params: {name: item.name}});
+                    return (
+                        <ListRow
+                            key={`${item.domain}:${item.name}`}
                             testID={`skill-panel-row-${item.name}`}
-                            style={[
-                                styles.row,
-                                {
-                                    backgroundColor: tokens.surface,
-                                    borderColor: tokens.borderLight,
-                                },
-                                (item.disabled || !item.valid) && styles.rowDimmed,
-                            ]}
+                            accessibilityLabel={label}
+                            line="doc"
+                            tintByName={item.name}
+                            title={item.name}
+                            help={helpParts.filter(part => part != null).join(' · ') || undefined}
+                            badge={SkillUi.domainBadgeLabel(item.domain, item.overridden)}
+                            badgeTone="primary"
+                            disabled={item.disabled || !item.valid}
                             onPress={() => openDetail(item)}
-                            accessibilityLabel={coreT({key: "ui.skills.skill_aria", params: {name: item.name}})}
-                        >
-                            <View style={styles.rowBody}>
-                                <View style={styles.titleRow}>
-                                    <Text
-                                        style={[styles.name, {color: tokens.text}]}
-                                        numberOfLines={1}
-                                    >
-                                        {item.name}
-                                    </Text>
-                                    <Text
-                                        style={[
-                                            styles.badge,
-                                            {
-                                                color: SkillUi.domainBadgeColor(item.domain, tokens),
-                                                borderColor: tokens.border,
-                                            },
-                                        ]}
-                                    >
-                                        {SkillUi.domainBadgeLabel(item.domain, item.overridden)}
-                                    </Text>
-                                    {!item.valid ? (
-                                        <Text
-                                            style={[styles.invalidTag, {color: tokens.danger}]}
-                                            numberOfLines={1}
-                                        >
-                                            {coreT({key: "ui.skills.invalid_tag", params: {reason: item.invalidReason != null ? coreT(item.invalidReason) : coreT({key: "ui.skills.invalid_default_reason"})}})}
-                                        </Text>
-                                    ) : null}
-                                </View>
-                                {item.description ? (
-                                    <Text
-                                        style={[styles.description, {color: tokens.textSecondary}]}
-                                        numberOfLines={2}
-                                    >
-                                        {item.description}
-                                    </Text>
-                                ) : null}
-                            </View>
-                            <Switch
-                                value={!item.disabled}
-                                disabled={!item.valid}
-                                onValueChange={next =>
-                                    toggleDisabled(item, next).catch(() => undefined)
-                                }
-                                trackColor={{false: tokens.border, true: tokens.primary}}
-                            />
-                        </Pressable>
-                    )}
-                />
-            )}
+                            trailing={<PreferenceSwitch value={!item.disabled} onChange={next => toggleDisabled(item, next).catch(() => undefined)} disabled={!item.valid} accessibilityLabel={label} testID={`skill-panel-switch-${item.name}`} />}
+                        />
+                    );
+                })}
+            </PreferenceGroup>
+        );
+    }
+
+    return (
+        <>
+            <SettingsPage testID="skill-panel" headerAction={<IconButton line="plus" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skill-panel-new" />} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
+                {content}
+            </SettingsPage>
             <NewSkillModal
                 visible={createOpen}
                 domain="project"
@@ -221,39 +158,6 @@ export function SkillPanelScreen() {
                     });
                 }}
             />
-        </View>
+        </>
     );
 }
-
-const styles = StyleSheet.create({
-    listContent: {padding: 12, gap: 8, paddingBottom: 24},
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        padding: 12,
-        borderRadius: 10,
-        borderWidth: StyleSheet.hairlineWidth,
-    },
-    rowDimmed: {opacity: 0.55},
-    rowBody: {flex: 1, gap: 4},
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        flexWrap: 'wrap',
-    },
-    name: {fontSize: 15, fontWeight: '600'},
-    badge: {
-        fontSize: 11,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 4,
-        paddingHorizontal: 5,
-        paddingVertical: 1,
-        overflow: 'hidden',
-    },
-    invalidTag: {fontSize: 11, flexShrink: 1},
-    description: {fontSize: 13, lineHeight: 18},
-    empty: {padding: 32, gap: 16, alignItems: 'center'},
-    emptyText: {fontSize: 13, lineHeight: 20, textAlign: 'center'},
-});

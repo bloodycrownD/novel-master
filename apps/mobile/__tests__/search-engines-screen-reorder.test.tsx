@@ -10,15 +10,17 @@
  * - 保留项：行点击导航（仅预置 / 自定义实例；DDG 无详情页不导航）、标题栏
  *   「?」帮助弹窗、排序写库失败 toast。
  *
- * 照 providers-screen-error.test.tsx 的 TestRenderer 直测风格：行卡片 / 菜单
- * mock 成带标记的可交互节点，树文本与调用参数断言；store 经
+ * 照 providers-screen-error.test.tsx 的 TestRenderer 直测风格：行组件不 mock
+ * （按 testID 定位行 / 开关 / 行尾菜单按钮），行菜单 mock 成带标记的节点，
+ * 树文本与调用参数断言；store 经
  * 服务注册表的 search 成员取装配实例，mock 同一入口。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Switch} from 'react-native';
 import type {SearchConfigPublic} from '@novel-master/core';
+
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -74,25 +76,6 @@ jest.mock('@/components/provider/ApiKeyStatusTag', () => {
     const {Text} = require('react-native');
     return {
         ApiKeyStatusTag: (props: {status: 'set' | 'not set'}) => mockReact.createElement(Text, {tag: props.status}, `tag:${props.status}`),
-    };
-});
-
-// 行卡片：rowTitle 标记行（只挂在宿主节点上，findAll 不重复命中复合节点）；
-// 标题 / 副标题 / trailingMeta 透传进树，onPress 供导航断言、onMenuPress
-// 供菜单按钮定位。
-jest.mock('@/components/ui/ConfigListCard', () => {
-    const mockReact = require('react');
-    const {Pressable, Text} = require('react-native');
-    return {
-        ConfigListCard: (props: {title: string; subtitle?: string; onPress: () => void; onMenuPress?: () => void; trailingMeta?: React.ReactNode}) =>
-            mockReact.createElement(
-                Pressable,
-                {rowTitle: props.title, onPress: props.onPress},
-                mockReact.createElement(Text, null, props.title),
-                props.subtitle != null ? mockReact.createElement(Text, null, props.subtitle) : null,
-                props.trailingMeta ?? null,
-                props.onMenuPress != null ? mockReact.createElement(Pressable, {onPress: props.onMenuPress, testMenu: props.title}, mockReact.createElement(Text, null, `menu:${props.title}`)) : null,
-            ),
     };
 });
 
@@ -249,32 +232,25 @@ function treeText(node: TestRenderer.ReactTestInstance | string | number): strin
     return out;
 }
 
-/** 行节点（rowTitle 只挂在 ConfigListCard mock 的宿主节点上）。 */
+/** 行节点：ListRow 的根 Pressable（合成层与宿主层各一份，只取带 title 的合成层），testID 按引擎 id。 */
 function rowsOf(root: TestRenderer.ReactTestInstance): TestRenderer.ReactTestInstance[] {
-    return root.findAll(node => node.props.rowTitle != null);
+    return root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('search-engine-row-') && typeof node.props.onPress === 'function' && typeof node.props.title === 'string');
 }
 
-function rowByTitle(root: TestRenderer.ReactTestInstance, title: string): TestRenderer.ReactTestInstance {
-    const row = rowsOf(root).find(node => node.props.rowTitle === title);
+function rowById(root: TestRenderer.ReactTestInstance, engineId: string): TestRenderer.ReactTestInstance {
+    const row = rowsOf(root).find(node => node.props.testID === `search-engine-row-${engineId}`);
     expect(row).toBeDefined();
     return row!;
 }
 
-/** 行标题序列（Pressable 会给宿主节点重复带同 props，按相邻去重）。 */
+/** 行标题序列（按树内顺序）。 */
 function rowTitles(root: TestRenderer.ReactTestInstance): string[] {
-    const titles: string[] = [];
-    for (const node of rowsOf(root)) {
-        const title = node.props.rowTitle as string;
-        if (titles.at(-1) !== title) {
-            titles.push(title);
-        }
-    }
-    return titles;
+    return rowsOf(root).map(node => node.props.title as string);
 }
 
-/** 打开指定引擎的行菜单（点行卡片菜单按钮）。 */
-async function openMenu(root: TestRenderer.ReactTestInstance, title: string): Promise<void> {
-    const menuBtn = root.findAll(node => node.props.testMenu === title)[0];
+/** 打开指定引擎的行菜单（点行尾「更多」图标按钮）。 */
+async function openMenu(root: TestRenderer.ReactTestInstance, engineId: string): Promise<void> {
+    const menuBtn = root.findAll(node => node.props.testID === `search-engine-menu-${engineId}` && typeof node.props.onPress === 'function')[0];
     expect(menuBtn).toBeDefined();
     await act(async () => {
         menuBtn.props.onPress();
@@ -338,42 +314,43 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         const {renderer} = await renderScreen();
 
         // 预置且已存 key：set 标签，无缺失提示；开关态由开关本身表达，文案不重复。
-        const bocha = treeText(rowByTitle(renderer.root, '博查搜索'));
+        const bocha = treeText(rowById(renderer.root, 'bocha'));
         expect(bocha).toContain('tag:set');
         expect(bocha).not.toContain('未配置密钥');
         expect(bocha).not.toContain('已关闭');
 
         // 自定义实例关闭且无 key：not set + 未配置密钥（「已关闭」不再进副标题）。
-        const custom = treeText(rowByTitle(renderer.root, '我的搜索'));
+        const custom = treeText(rowById(renderer.root, CUSTOM_ID));
         expect(custom).toContain('tag:not set');
         expect(custom).toContain('自定义模板');
         expect(custom).not.toContain('已关闭');
         expect(custom).toContain('未配置密钥');
 
         // searxng 需实例地址且未配置：not set + 未配置实例地址。
-        const searxng = treeText(rowByTitle(renderer.root, 'SearXNG'));
+        const searxng = treeText(rowById(renderer.root, 'searxng'));
         expect(searxng).toContain('tag:not set');
         expect(searxng).toContain('未配置实例地址');
 
         // 预置需 key 未配置 + 开关开启：只有「未配置密钥」，无「已关闭」。
-        const deepseek = treeText(rowByTitle(renderer.root, 'DeepSeek'));
+        const deepseek = treeText(rowById(renderer.root, 'deepseek'));
         expect(deepseek).toContain('tag:not set');
         expect(deepseek).toContain('未配置密钥');
         expect(deepseek).not.toContain('已关闭');
 
         // DDG 无凭据可配：走「内置」徽标，不是 set/not set 标签。
-        const ddg = treeText(rowByTitle(renderer.root, 'DuckDuckGo'));
+        const ddg = treeText(rowById(renderer.root, 'duckduckgo'));
         expect(ddg).toContain('内置');
         expect(ddg).not.toContain('tag:');
     });
 
     it('行内开关：setEnabled 收到动态 id，乐观翻转不等重读', async () => {
         const {renderer} = await renderScreen();
-        const switches = renderer.root.findAllByType(Switch);
-        expect(switches.length).toBe(5);
+        expect(renderer.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('search-engine-switch-')).map(node => node.props.testID).filter((id, index, all) => all.indexOf(id) === index)).toHaveLength(5);
+        const switches = renderer.root.findAll(node => node.props.testID === 'search-engine-switch-custom:abc12345' && node.props.accessibilityState != null);
+        expect(switches.length).toBeGreaterThanOrEqual(1);
 
         await act(async () => {
-            switches[1].props.onValueChange(true);
+            switches[0].props.onPress();
             for (let i = 0; i < 10; i++) {
                 await Promise.resolve();
             }
@@ -381,14 +358,14 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
 
         expect(mockSetEnabled).toHaveBeenCalledTimes(1);
         expect(mockSetEnabled).toHaveBeenCalledWith(CUSTOM_ID, true);
-        expect(renderer.root.findAllByType(Switch)[1].props.value).toBe(true);
+        expect(renderer.root.find(node => node.props.testID === 'search-engine-switch-custom:abc12345' && node.props.accessibilityState != null).props.accessibilityState.checked).toBe(true);
     });
 
     it('行菜单上移：交换相邻位后按动态 id 整单写库并重读', async () => {
         const {renderer} = await renderScreen();
         const readsBefore = mockReadConfig.mock.calls.length;
 
-        await openMenu(renderer.root, '我的搜索');
+        await openMenu(renderer.root, CUSTOM_ID);
         await selectMenuAction(renderer.root, 'up');
 
         expect(mockSetEngineOrder).toHaveBeenCalledTimes(1);
@@ -401,17 +378,17 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         const {renderer} = await renderScreen();
 
         // 首位上移禁用、下移可用。
-        await openMenu(renderer.root, '博查搜索');
+        await openMenu(renderer.root, 'bocha');
         expect(menuItemDisabled(renderer.root, 'up')).toBe(true);
         expect(menuItemDisabled(renderer.root, 'down')).toBe(false);
 
         // 末位 deepseek：下移禁用。
-        await openMenu(renderer.root, 'DeepSeek');
+        await openMenu(renderer.root, 'deepseek');
         expect(menuItemDisabled(renderer.root, 'down')).toBe(true);
         expect(menuItemDisabled(renderer.root, 'up')).toBe(false);
 
         // 自定义实例（下标 1）下移 → 与 DDG 交换。
-        await openMenu(renderer.root, '我的搜索');
+        await openMenu(renderer.root, CUSTOM_ID);
         await selectMenuAction(renderer.root, 'down');
         expect(mockSetEngineOrder).toHaveBeenCalledWith(['bocha', 'duckduckgo', CUSTOM_ID, 'searxng', 'deepseek']);
     });
@@ -421,12 +398,12 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
 
         // DDG 是内置兜底（无模板 / 无凭据 / 参数说明出厂固定），点击不导航。
         await act(async () => {
-            rowByTitle(renderer.root, 'DuckDuckGo').props.onPress();
+            rowById(renderer.root, 'duckduckgo').props.onPress();
         });
         expect(mockNavigate).not.toHaveBeenCalled();
 
         await act(async () => {
-            rowByTitle(renderer.root, '我的搜索').props.onPress();
+            rowById(renderer.root, CUSTOM_ID).props.onPress();
         });
         expect(mockNavigate).toHaveBeenLastCalledWith('SearchEngineDetail', {
             engineId: CUSTOM_ID,
@@ -459,7 +436,7 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         mockSetEngineOrder.mockRejectedValueOnce(new Error('盘炸了'));
         const {renderer} = await renderScreen();
 
-        await openMenu(renderer.root, '我的搜索');
+        await openMenu(renderer.root, CUSTOM_ID);
         await selectMenuAction(renderer.root, 'up');
 
         expect(mockShowToast).toHaveBeenCalledWith('调整顺序失败：盘炸了');

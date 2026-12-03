@@ -264,8 +264,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         setSavedBaseline(baseline);
         return Result.ok(undefined);
     };
-    const populateFormDeps = [loadProviders, loadAllSavedModels];
-    const populateFormFromDefinition = useCallback(fillForm, populateFormDeps);
+    const populateFormFromDefinition = useCallback(fillForm, [loadProviders, loadAllSavedModels]);
 
     // nm-style: keep-local — 回调承载 Agent 配置装载与损坏分支的状态机，内联回 useCallback 会让调用参数跨行
     const loadAgentImpl = async () => {
@@ -298,8 +297,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             setLoading(false);
         }
     };
-    const loadAgentDeps = [agentId, populateFormFromDefinition, agents];
-    const loadAgent = useCallback(loadAgentImpl, loadAgentDeps);
+    const loadAgent = useCallback(loadAgentImpl, [agentId, populateFormFromDefinition, agents]);
 
     /** 当前渲染帧的三区表单切片（persist 删除守卫用）。 */
     const promptRegionForm = () => ({
@@ -363,7 +361,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 return {
                     value: m.id,
                     label: SavedModelDisplayName.format(providerLabel, m.modelName),
-                    subtitle: (modelNameCounts.get(`${m.providerId}\0${m.modelName}`) ?? 0) > 1 ? m.vendorModelId : undefined,
+                    help: (modelNameCounts.get(`${m.providerId}\0${m.modelName}`) ?? 0) > 1 ? m.vendorModelId : undefined,
                 };
             })
             .sort((a, b) => a.label.localeCompare(b.label));

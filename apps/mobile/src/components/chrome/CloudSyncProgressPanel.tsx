@@ -1,19 +1,21 @@
 /**
- * 云同步进度展示（全屏页内居中卡片）。
+ * 云同步进度展示（云同步进度页顶部的卡片：标题、阶段、进度条与不确定态动画）。
+ * 卡片外壳由 SettingsCard 提供，本组件只管内容。
  */
 import React, {useEffect, useRef} from 'react';
 import {ActivityIndicator, Animated, Easing, StyleSheet, Text, View} from 'react-native';
-import type {ThemeTokens} from '@/theme/tokens';
 import type {CloudSyncProgressUiState} from '@/lib/service/service-set.port';
 import {coreT} from '@/i18n/core';
+import {SettingsCard} from '@/ui/preference-row/SettingsCard';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 type Props = {
     title: string;
     state: CloudSyncProgressUiState | null;
-    tokens: ThemeTokens;
 };
 
-export function CloudSyncProgressPanel({title, state, tokens}: Props) {
+export function CloudSyncProgressPanel({title, state}: Props) {
+    const {tokens} = useTheme();
     const pulse = useRef(new Animated.Value(0.35)).current;
 
     useEffect(() => {
@@ -45,16 +47,8 @@ export function CloudSyncProgressPanel({title, state, tokens}: Props) {
     const phaseLabel = state?.label ?? coreT({key: "ui.cloud_sync.progress_syncing"});
 
     return (
-        <View style={styles.root}>
-            <View
-                style={[
-                    styles.card,
-                    {
-                        backgroundColor: tokens.surface,
-                        borderColor: tokens.borderLight,
-                    },
-                ]}
-            >
+        <SettingsCard testID="cloud-sync-progress-card">
+            <View style={styles.body}>
                 <ActivityIndicator color={tokens.primary} size="large" />
                 <Text style={[styles.title, {color: tokens.text}]}>{title}</Text>
                 <Text style={[styles.phase, {color: tokens.textSecondary}]}>{phaseLabel}</Text>
@@ -92,26 +86,15 @@ export function CloudSyncProgressPanel({title, state, tokens}: Props) {
                 <Text style={[styles.percent, {color: tokens.textSecondary}]}>{state?.indeterminate === true ? coreT({key: "ui.cloud_sync.progress_transferring"}) : `${percent}%`}</Text>
                 <Text style={[styles.hint, {color: tokens.textSecondary}]}>{coreT({key: "ui.cloud_sync.progress_keep_open"})}</Text>
             </View>
-        </View>
+        </SettingsCard>
     );
 }
 
 const styles = StyleSheet.create({
-    root: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 24,
-    },
-    card: {
-        width: '100%',
-        maxWidth: 340,
-        borderRadius: 16,
-        borderWidth: StyleSheet.hairlineWidth,
-        paddingHorizontal: 24,
-        paddingVertical: 32,
+    body: {
         alignItems: 'center',
         gap: 12,
+        paddingVertical: 12,
     },
     title: {
         fontSize: 20,

@@ -88,7 +88,6 @@ export function ExpandablePromptInput({label, renderInline, openEditor, disabled
 }
 
 const styles = StyleSheet.create({
-    // 对齐 FormField 的 wrap（label 与控件间距 6）。
     root: {gap: 6},
     // label 行：label 居左、全屏按钮居右（标准表单动作位，按钮不再浮在输入区上）。
     labelRow: {
@@ -97,7 +96,6 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         gap: 8,
     },
-    // 对齐 FormField 的 label 样式。
     labelText: {fontSize: 13, fontWeight: '500', flexShrink: 1},
     // icon 按钮：28×28 触达区（hitSlop 再外扩 8），字形与 desktop 同款 ⛶。
     openBtn: {
