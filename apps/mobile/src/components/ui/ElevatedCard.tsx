@@ -1,5 +1,5 @@
 /**
- * Elevated list row card (aligned with session cards / examples/mobile .agent-item).
+ * Elevated list row card (aligned with session cards).
  * 基础样式来自 card-styles 单源（cr-fix-spec comp-rest/C-7）。
  */
 import React, {type ReactNode} from 'react';

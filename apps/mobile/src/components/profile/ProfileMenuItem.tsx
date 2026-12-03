@@ -1,5 +1,5 @@
 /**
- * Profile tab menu row (aligned with examples/mobile .menu-item).
+ * 「我的」页的菜单行。
  * 组合 ElevatedCard 承担卡片基础层（cr-fix-spec comp-rest/C-7），
  * 本组件只保留行内容（icon / label / value / chevron）。
  */

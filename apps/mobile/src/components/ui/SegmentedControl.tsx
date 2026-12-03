@@ -1,5 +1,5 @@
 /**
- * Pill segmented control (examples/mobile .chat-top-tabs).
+ * Pill segmented control.
  */
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';

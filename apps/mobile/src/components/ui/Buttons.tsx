@@ -1,5 +1,5 @@
 /**
- * Primary / Secondary 按钮，对齐 examples/mobile 原型紧凑样式。
+ * Primary / Secondary 按钮，紧凑样式。
  */
 import React from 'react';
 import {Pressable, StyleSheet, Text} from 'react-native';

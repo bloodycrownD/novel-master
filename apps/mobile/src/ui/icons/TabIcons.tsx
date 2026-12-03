@@ -1,5 +1,5 @@
 /**
- * Bottom tab icons (SVG paths from examples/mobile/index.html).
+ * Bottom tab icons.
  */
 import React from 'react';
 import Svg, {Circle, Line, Path} from 'react-native-svg';
