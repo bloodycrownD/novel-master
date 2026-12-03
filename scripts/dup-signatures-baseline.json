@@ -1,9 +1,9 @@
 {
   "note": "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-02T15:54:18.415Z",
-  "namedGroups": 97,
-  "shapedGroups": 149,
+  "generatedAt": "2026-12-03T13:06:41.048Z",
+  "namedGroups": 84,
+  "shapedGroups": 146,
   "named": {
     "list": [
       "apps/desktop/src/main/ipc/handlers/agent-registry.ts:55",
@@ -18,8 +18,6 @@
       "apps/desktop/src/main/services/cloud-sync.service.ts:501",
       "apps/mobile/src/lib/repository/repositories.ts:34",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:34",
-      "apps/mobile/src/services/cloud-sync-config.store.ts:99",
-      "apps/mobile/src/services/search-config.store.ts:25",
       "packages/sksp-android/src/native.ts:24",
       "packages/tokenizer-driver-node/src/node-tokenizer-loader.ts:46",
       "packages/tokenizer-driver-rn/src/impl/encoding-cache.ts:65"
@@ -36,35 +34,24 @@
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:80",
       "apps/desktop/src/main/ipc/handlers/vfs.ts:217"
     ],
-    "createBlank": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:172",
-      "apps/mobile/src/services/agent-create.ts:17"
-    ],
     "exportYaml": [
       "apps/desktop/src/main/ipc/handlers/agent-registry.ts:211",
-      "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:172",
-      "apps/mobile/src/services/agent-yaml.service.ts:18"
+      "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:172"
     ],
     "importYaml": [
       "apps/desktop/src/main/ipc/handlers/agent-registry.ts:229",
-      "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:185",
-      "apps/mobile/src/services/agent-yaml.service.ts:36"
-    ],
-    "resolveCurrent": [
-      "apps/desktop/src/main/ipc/handlers/agent.ts:92",
-      "apps/mobile/src/services/agent-display-label.ts:10"
+      "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:185"
     ],
     "run": [
       "apps/desktop/src/main/ipc/handlers/agent.ts:388",
       "apps/desktop/src/main/services/agent-run.service.ts:54",
       "apps/desktop/src/main/services/db-maintenance.service.ts:41",
       "apps/desktop/src/main/services/update-check.service.ts:12",
-      "apps/mobile/src/lib/manager/startup-cleanup.manager.ts:14",
-      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:111",
+      "apps/mobile/src/lib/manager/startup-cleanup.manager.ts:22",
+      "apps/mobile/src/lib/service/updates/updates.service.ts:58",
+      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:108",
       "apps/mobile/src/services/agent-run.service.ts:23",
-      "apps/mobile/src/services/db-maintenance.service.ts:57",
       "apps/mobile/src/services/manual-compaction.service.ts:71",
-      "apps/mobile/src/services/update-check-flow.ts:39",
       "packages/tdbc-conformance/src/suite.ts:39"
     ],
     "getConfig": [
@@ -77,21 +64,8 @@
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:100",
       "apps/mobile/src/web/rich-document/webview/runtime/annotate.ts:34"
     ],
-    "testConnection": [
-      "apps/desktop/src/main/ipc/handlers/cloud-sync.ts:63",
-      "apps/mobile/src/services/cloud-sync.service.ts:234"
-    ],
-    "getLocalStatus": [
-      "apps/desktop/src/main/ipc/handlers/cloud-sync.ts:76",
-      "apps/mobile/src/services/cloud-sync-config.store.ts:128"
-    ],
-    "pull": [
-      "apps/desktop/src/main/ipc/handlers/cloud-sync.ts:97",
-      "apps/mobile/src/services/cloud-sync.service.ts:300"
-    ],
     "push": [
       "apps/desktop/src/main/ipc/handlers/cloud-sync.ts:188",
-      "apps/mobile/src/services/cloud-sync.service.ts:452",
       "apps/mobile/src/services/stream-apply-buffer.ts:80"
     ],
     "handle": [
@@ -134,8 +108,7 @@
       "apps/desktop/src/main/runtime/create-desktop-runtime.ts:41",
       "apps/desktop/src/main/services/cloud-sync-config.store.ts:147",
       "apps/desktop/src/main/storage/app-ui-prefs.ts:33",
-      "apps/mobile/src/lib/repository/repository-factory.ts:30",
-      "apps/mobile/src/services/cloud-sync-progress-log.ts:80",
+      "apps/mobile/src/lib/repository/repository-factory.ts:32",
       "apps/mobile/src/services/run-finish-calibration-probe.ts:97",
       "apps/mobile/src/services/run-state-writethrough.ts:93",
       "apps/mobile/src/services/scope-key-cache.ts:20",
@@ -172,10 +145,6 @@
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:161",
       "apps/mobile/src/web/shared/host-message-channel.ts:33"
     ],
-    "exportZip": [
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:299",
-      "apps/mobile/src/lib/service/files/files.service.ts:29"
-    ],
     "from": [
       "apps/desktop/src/main/ipc/ipc-result.ts:32",
       "apps/desktop/src/main/ipc/ipc-result.ts:33",
@@ -198,7 +167,6 @@
       "apps/desktop/src/main/runtime/resolve-tokenizer-assets-root.ts:13",
       "apps/mobile/src/components/chat/native-composer/send-button.ts:27",
       "apps/mobile/src/components/rich-content/highlight-code.ts:85",
-      "apps/mobile/src/services/model-display-label.ts:10",
       "apps/mobile/src/web/chat-transcript/webview/ui/labels.ts:85",
       "apps/mobile/src/web/rich-document/webview/ui/labels.ts:44"
     ],
@@ -215,36 +183,14 @@
       "apps/desktop/src/main/services/chat-prompt-tokens.service.ts:531",
       "apps/mobile/src/services/chat-agent-meta.ts:69"
     ],
-    "exportToPath": [
-      "apps/desktop/src/main/services/db-backup.service.ts:80",
-      "apps/mobile/src/services/db-backup.service.ts:69"
-    ],
-    "removeJournalSidecars": [
-      "apps/desktop/src/main/services/db-backup.service.ts:91",
-      "apps/mobile/src/services/db-backup.service.ts:49"
-    ],
-    "importFromPath": [
-      "apps/desktop/src/main/services/db-backup.service.ts:215",
-      "apps/mobile/src/services/db-backup.service.ts:100"
-    ],
-    "importFromBytes": [
-      "apps/desktop/src/main/services/db-backup.service.ts:251",
-      "apps/mobile/src/services/db-backup.service.ts:196"
-    ],
     "exportWithDialog": [
       "apps/desktop/src/main/services/db-backup.service.ts:292",
-      "apps/desktop/src/main/services/yaml-shared.ts:22",
-      "apps/mobile/src/services/yaml-shared.ts:25"
+      "apps/desktop/src/main/services/yaml-shared.ts:22"
     ],
     "importWithDialog": [
       "apps/desktop/src/main/services/db-backup.service.ts:302",
       "apps/desktop/src/main/services/vfs-character-card.service.ts:23",
-      "apps/desktop/src/main/services/yaml-shared.ts:47",
-      "apps/mobile/src/services/yaml-shared.ts:46"
-    ],
-    "getStats": [
-      "apps/desktop/src/main/services/db-maintenance.service.ts:18",
-      "apps/mobile/src/services/db-maintenance.service.ts:39"
+      "apps/desktop/src/main/services/yaml-shared.ts:47"
     ],
     "forSession": [
       "apps/desktop/src/main/services/project-composer-status.service.ts:17",
@@ -257,14 +203,14 @@
     "handleSave": [
       "apps/mobile/src/components/agent/AgentEditorForm.tsx:166",
       "apps/mobile/src/components/provider/ProviderForm.tsx:170",
-      "apps/mobile/src/components/skills/SkillInfoEditModal.tsx:69",
-      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:108",
+      "apps/mobile/src/components/skills/SkillInfoEditModal.tsx:68",
+      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:106",
       "apps/mobile/src/screens/stack/FileEditorScreen.tsx:161",
-      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:283",
-      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:116",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:232",
-      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:278",
-      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:72"
+      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:281",
+      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:115",
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:229",
+      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:277",
+      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:84"
     ],
     "BatchCheckbox": [
       "apps/mobile/src/components/batch/BatchCheckbox.tsx:16",
@@ -296,7 +242,6 @@
       "apps/mobile/src/components/chat/transcript-labels.ts:64",
       "apps/mobile/src/components/vfs/build-front-matter-document-html.ts:16",
       "apps/mobile/src/components/vfs/rich-document-labels.ts:27",
-      "apps/mobile/src/navigation/main-tab-bar-style.ts:13",
       "apps/mobile/src/services/session-prompt-input.service.ts:45",
       "apps/mobile/src/ui/theme/paper-theme.ts:11"
     ],
@@ -312,30 +257,25 @@
       "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:90",
       "apps/mobile/src/lib/service/files/files.service.ts:14"
     ],
-    "importPickTypes": [
-      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:79",
-      "apps/mobile/src/services/yaml-document-pick.ts:11"
-    ],
     "runWrite": [
-      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:189",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:352"
+      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:187",
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:349"
     ],
     "patchDraft": [
-      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:310",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:412",
-      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:193"
+      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:308",
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:409",
+      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:192"
     ],
     "handleDelete": [
-      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:162",
-      "apps/mobile/src/screens/stack/ProvidersScreen.tsx:126"
+      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:161",
+      "apps/mobile/src/screens/stack/ProvidersScreen.tsx:125"
     ],
     "openDetail": [
-      "apps/mobile/src/screens/stack/SkillPanelScreen.tsx:112",
-      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:155"
+      "apps/mobile/src/screens/stack/SkillPanelScreen.tsx:111",
+      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:153"
     ],
     "set": [
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:38",
-      "apps/mobile/src/services/cloud-sync-config.store.ts:157",
       "packages/tokenizer-driver-node/src/node-tokenizer-loader.ts:41"
     ],
     "normalize": [
@@ -350,10 +290,6 @@
       "packages/core/src/infra/mcp/impl/create-mcp-connection-manager.ts:350",
       "packages/core/src/infra/mcp/impl/official-mcp-client.ts:171",
       "packages/core/src/service/provider/impl/model-request.service.ts:112"
-    ],
-    "map": [
-      "apps/mobile/src/services/map-cloud-sync-sdk-error.ts:34",
-      "packages/tdbc-driver-better-sqlite3/src/row-mapper.ts:31"
     ],
     "clearTimer": [
       "apps/mobile/src/services/run-state-writethrough.ts:71",
@@ -560,12 +496,12 @@
       "apps/mobile/src/App.tsx:19",
       "apps/mobile/src/App.tsx:68",
       "apps/mobile/src/components/agent/AgentEditorForm.tsx:166",
-      "apps/mobile/src/components/agent/AgentList.tsx:104",
-      "apps/mobile/src/components/agent/AgentList.tsx:192",
+      "apps/mobile/src/components/agent/AgentList.tsx:102",
+      "apps/mobile/src/components/agent/AgentList.tsx:191",
       "apps/mobile/src/components/agent/ToolPolicyPicker.tsx:92",
-      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:273",
-      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:307",
-      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:58",
+      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:271",
+      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:305",
+      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:56",
       "apps/mobile/src/components/chat/ChatConversationWebView.tsx:1610",
       "apps/mobile/src/components/chat/ChatConversationWebView.tsx:573",
       "apps/mobile/src/components/chat/ChatConversationWebView.tsx:664",
@@ -584,12 +520,12 @@
       "apps/mobile/src/components/form/FormOverlayHost.tsx:61",
       "apps/mobile/src/components/form/FormSelectField.tsx:38",
       "apps/mobile/src/components/prompt/PromptTurnCard.tsx:60",
-      "apps/mobile/src/components/provider/FetchModelsSheet.tsx:99",
+      "apps/mobile/src/components/provider/FetchModelsSheet.tsx:98",
       "apps/mobile/src/components/provider/ProviderForm.tsx:170",
       "apps/mobile/src/components/rich-content/highlight-code.ts:52",
-      "apps/mobile/src/components/skills/NewSkillModal.tsx:109",
-      "apps/mobile/src/components/skills/NewSkillModal.tsx:145",
-      "apps/mobile/src/components/skills/SkillInfoEditModal.tsx:69",
+      "apps/mobile/src/components/skills/NewSkillModal.tsx:108",
+      "apps/mobile/src/components/skills/NewSkillModal.tsx:144",
+      "apps/mobile/src/components/skills/SkillInfoEditModal.tsx:68",
       "apps/mobile/src/components/ui/CollapsibleCard.tsx:63",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:101",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:66",
@@ -601,7 +537,7 @@
       "apps/mobile/src/debug/run-timing.ts:34",
       "apps/mobile/src/debug/run-timing.ts:42",
       "apps/mobile/src/hooks/useRuntime.ts:8",
-      "apps/mobile/src/lib/components/chat/ChatTabNavigationProvider.tsx:82",
+      "apps/mobile/src/lib/components/chat/ChatTabNavigationProvider.tsx:88",
       "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:178",
       "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:254",
       "apps/mobile/src/lib/hooks/chat/useChatTabController.ts:22",
@@ -618,48 +554,50 @@
       "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:479",
       "apps/mobile/src/lib/hooks/common/useMobileScope.ts:7",
       "apps/mobile/src/lib/hooks/vfs/use-batch-selection.ts:6",
-      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:57",
-      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:79",
+      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:56",
+      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:78",
       "apps/mobile/src/lib/repository/repositories.ts:34",
-      "apps/mobile/src/lib/repository/repository-factory.ts:17",
+      "apps/mobile/src/lib/repository/repository-factory.ts:18",
       "apps/mobile/src/lib/screens/appearance/ThemePickerScreen.tsx:14",
-      "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:371",
-      "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:38",
-      "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:63",
+      "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:36",
+      "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:370",
+      "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:61",
       "apps/mobile/src/lib/service/files/files.service.ts:20",
+      "apps/mobile/src/lib/service/updates/updates.service.ts:129",
+      "apps/mobile/src/lib/service/updates/updates.service.ts:43",
       "apps/mobile/src/navigation/ChatTabNavContext.tsx:44",
       "apps/mobile/src/navigation/ChatTabNavContext.tsx:53",
       "apps/mobile/src/navigation/HeaderContext.tsx:50",
       "apps/mobile/src/navigation/HeaderContext.tsx:63",
-      "apps/mobile/src/navigation/RootNavigator.tsx:145",
-      "apps/mobile/src/navigation/RootNavigator.tsx:61",
-      "apps/mobile/src/runtime/novel-master-context.tsx:430",
-      "apps/mobile/src/screens/stack/AboutScreen.tsx:42",
+      "apps/mobile/src/navigation/RootNavigator.tsx:131",
+      "apps/mobile/src/navigation/RootNavigator.tsx:55",
+      "apps/mobile/src/runtime/novel-master-context.tsx:391",
+      "apps/mobile/src/screens/stack/AboutScreen.tsx:38",
       "apps/mobile/src/screens/stack/AgentEditorScreen.tsx:17",
-      "apps/mobile/src/screens/stack/AgentsSettingsScreen.tsx:19",
-      "apps/mobile/src/screens/stack/ChatConfigScreen.tsx:35",
-      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:108",
-      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:43",
-      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:78",
-      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:89",
-      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:111",
-      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:28",
-      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:93",
-      "apps/mobile/src/screens/stack/CloudSyncStorageScreen.tsx:100",
-      "apps/mobile/src/screens/stack/CloudSyncStorageScreen.tsx:130",
-      "apps/mobile/src/screens/stack/CloudSyncStorageScreen.tsx:20",
+      "apps/mobile/src/screens/stack/AgentsSettingsScreen.tsx:18",
+      "apps/mobile/src/screens/stack/ChatConfigScreen.tsx:40",
+      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:106",
+      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:42",
+      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:76",
+      "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:87",
+      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:108",
+      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:26",
+      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:90",
+      "apps/mobile/src/screens/stack/CloudSyncStorageScreen.tsx:128",
+      "apps/mobile/src/screens/stack/CloudSyncStorageScreen.tsx:19",
+      "apps/mobile/src/screens/stack/CloudSyncStorageScreen.tsx:98",
       "apps/mobile/src/screens/stack/FileEditorScreen.tsx:161",
       "apps/mobile/src/screens/stack/FileEditorScreen.tsx:213",
       "apps/mobile/src/screens/stack/FileEditorScreen.tsx:38",
       "apps/mobile/src/screens/stack/GlobalTemplateScreen.tsx:41",
-      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:208",
-      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:254",
-      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:283",
-      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:74",
-      "apps/mobile/src/screens/stack/McpServersScreen.tsx:147",
+      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:206",
+      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:252",
+      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:281",
+      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:73",
+      "apps/mobile/src/screens/stack/McpServersScreen.tsx:146",
       "apps/mobile/src/screens/stack/McpServersScreen.tsx:64",
-      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:116",
-      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:160",
+      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:115",
+      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:159",
       "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:47",
       "apps/mobile/src/screens/stack/PromptEditorScreen.tsx:62",
       "apps/mobile/src/screens/stack/PromptTurnDetailScreen.tsx:30",
@@ -667,19 +605,19 @@
       "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:45",
       "apps/mobile/src/screens/stack/ProvidersScreen.tsx:34",
       "apps/mobile/src/screens/stack/RealPromptScreen.tsx:27",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:232",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:93",
-      "apps/mobile/src/screens/stack/SearchEnginesScreen.tsx:42",
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:229",
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:92",
+      "apps/mobile/src/screens/stack/SearchEnginesScreen.tsx:41",
       "apps/mobile/src/screens/stack/SessionDetailScreen.tsx:41",
       "apps/mobile/src/screens/stack/SkillDetailScreen.tsx:54",
       "apps/mobile/src/screens/stack/SkillPanelScreen.tsx:45",
-      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:70",
+      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:69",
       "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:151",
-      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:235",
-      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:278",
-      "apps/mobile/src/screens/stack/SmartSortRulesScreen.tsx:33",
-      "apps/mobile/src/screens/stack/SmartSortRulesScreen.tsx:58",
-      "apps/mobile/src/screens/stack/StorageConfigScreen.tsx:39",
+      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:234",
+      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:277",
+      "apps/mobile/src/screens/stack/SmartSortRulesScreen.tsx:29",
+      "apps/mobile/src/screens/stack/SmartSortRulesScreen.tsx:53",
+      "apps/mobile/src/screens/stack/StorageConfigScreen.tsx:34",
       "apps/mobile/src/screens/stack/SubagentSessionScreen.tsx:58",
       "apps/mobile/src/screens/stack/SubagentSessionScreen.tsx:78",
       "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx:47",
@@ -697,13 +635,10 @@
       "apps/mobile/src/services/agent-finished-notification.ts:94",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:69",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:74",
-      "apps/mobile/src/services/cloud-sync-config.store.ts:79",
-      "apps/mobile/src/services/db-maintenance.service.ts:28",
       "apps/mobile/src/services/llm-native-fetch-shim.ts:149",
       "apps/mobile/src/services/llm-native-fetch-shim.ts:164",
       "apps/mobile/src/services/log-sink.mobile.ts:33",
       "apps/mobile/src/services/log-sink.mobile.ts:92",
-      "apps/mobile/src/services/mcp-config.store.ts:82",
       "apps/mobile/src/services/mcp-request-adapter.ts:115",
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:1002",
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:1724",
@@ -745,15 +680,11 @@
       "apps/mobile/src/services/session-stream-unit.ts:978",
       "apps/mobile/src/services/session-stream-unit.ts:990",
       "apps/mobile/src/services/snapshot-complete-signal.ts:33",
-      "apps/mobile/src/services/yaml-document-pick.ts:11",
       "apps/mobile/src/ui/dialog/TextInputDialog.tsx:43",
-      "apps/mobile/src/ui/theme/ThemeContext.tsx:30",
+      "apps/mobile/src/ui/theme/ThemeContext.tsx:33",
       "apps/mobile/src/ui/toast/toast-context.tsx:17",
-      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:72",
+      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:84",
       "apps/mobile/src/ui/vfs-file-manager/VfsPromptModal.tsx:37",
-      "apps/mobile/src/update-check/app-meta.ts:17",
-      "apps/mobile/src/update-check/app-meta.ts:21",
-      "apps/mobile/src/update-check/app-meta.ts:25",
       "apps/mobile/src/web/chat-transcript/webview/main.ts:58",
       "apps/mobile/src/web/chat-transcript/webview/runtime/render/snapshot.ts:425",
       "apps/mobile/src/web/chat-transcript/webview/ui/render/RowList.tsx:26",
@@ -977,7 +908,7 @@
     ],
     "(: unknown, : string)": [
       "apps/desktop/src/main/ipc/handlers/agent-registry.ts:42",
-      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:123",
+      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:121",
       "apps/mobile/src/web/chat-transcript/webview/ui/labels.ts:74",
       "apps/mobile/src/web/rich-document/webview/ui/labels.ts:33",
       "packages/core/src/common/assert.ts:16"
@@ -1014,26 +945,20 @@
       "apps/mobile/src/components/vfs/FileMarkdownPreview.tsx:32",
       "apps/mobile/src/debug/run-timing.ts:50",
       "apps/mobile/src/lib/app-toast.ts:18",
-      "apps/mobile/src/lib/icons/app-image-paths.ts:21",
-      "apps/mobile/src/lib/icons/app-image-paths.ts:25",
+      "apps/mobile/src/lib/icons/app-image-paths.ts:22",
+      "apps/mobile/src/lib/icons/app-image-paths.ts:27",
       "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:63",
       "apps/mobile/src/lib/manager/vfs-import-copy.ts:15",
       "apps/mobile/src/lib/manager/vfs-import-copy.ts:21",
       "apps/mobile/src/lib/manager/vfs-import-copy.ts:8",
-      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:277",
-      "apps/mobile/src/screens/stack/McpServersScreen.tsx:146",
-      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:175",
-      "apps/mobile/src/screens/stack/ProvidersScreen.tsx:126",
-      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:238",
-      "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx:325",
+      "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:275",
+      "apps/mobile/src/screens/stack/McpServersScreen.tsx:145",
+      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:174",
+      "apps/mobile/src/screens/stack/ProvidersScreen.tsx:125",
+      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:236",
+      "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx:324",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:34",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:46",
-      "apps/mobile/src/services/cloud-sync-progress-log.ts:71",
-      "apps/mobile/src/services/cloud-sync.service.ts:65",
-      "apps/mobile/src/services/cloud-sync.service.ts:70",
-      "apps/mobile/src/services/db-backup.service.ts:100",
-      "apps/mobile/src/services/mcp-config.store.ts:101",
-      "apps/mobile/src/services/mcp-config.store.ts:96",
       "apps/mobile/src/services/project-composer-status.service.ts:13",
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:1165",
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:1241",
@@ -1048,9 +973,7 @@
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:978",
       "apps/mobile/src/services/session-stream-unit.ts:1108",
       "apps/mobile/src/services/session-stream-unit.ts:536",
-      "apps/mobile/src/services/snapshot-file-hash.ts:20",
       "apps/mobile/src/services/stream-token-estimator.ts:85",
-      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:185",
       "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:36",
       "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:49",
       "apps/mobile/src/web/chat-transcript/stream/block-split.ts:101",
@@ -1245,15 +1168,13 @@
       "apps/mobile/src/components/chat/ChatConversationWebView.tsx:328",
       "apps/mobile/src/components/chat/enrich-transcript-rows.ts:9",
       "apps/mobile/src/components/rich-content/highlight-code.ts:85",
-      "apps/mobile/src/lib/icons/app-image-paths.ts:29",
-      "apps/mobile/src/lib/icons/app-image-paths.ts:35",
-      "apps/mobile/src/lib/icons/app-image-paths.ts:45",
+      "apps/mobile/src/lib/icons/app-image-paths.ts:33",
+      "apps/mobile/src/lib/icons/app-image-paths.ts:43",
       "apps/mobile/src/lib/vfs/vfs-move-path.ts:21",
       "apps/mobile/src/lib/vfs/vfs-move-path.ts:7",
       "apps/mobile/src/lib/vfs/vfs-row-mapper.ts:37",
       "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:35",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:29",
-      "apps/mobile/src/services/map-cloud-sync-sdk-error.ts:24",
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:1015",
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:1203",
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:1513",
@@ -1262,7 +1183,6 @@
       "apps/mobile/src/services/session-stream-unit.ts:1428",
       "apps/mobile/src/services/session-stream-unit.ts:840",
       "apps/mobile/src/services/session-stream-unit.ts:849",
-      "apps/mobile/src/services/yaml-shared.ts:25",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:162",
       "apps/mobile/src/web/rich-document/webview/runtime/document-model.ts:28",
       "packages/core/src/common/release.ts:41",
@@ -1321,7 +1241,7 @@
       "apps/desktop/src/main/ipc/handlers/cloud-sync.ts:51",
       "apps/desktop/src/main/services/cloud-sync.service.ts:85",
       "apps/mobile/src/lib/vfs/vfs-row-mapper.ts:65",
-      "apps/mobile/src/screens/stack/SkillPanelScreen.tsx:93",
+      "apps/mobile/src/screens/stack/SkillPanelScreen.tsx:92",
       "apps/mobile/src/services/agent-finished-notification.ts:111",
       "apps/mobile/src/services/agent-finished-notification.ts:135",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:358",
@@ -1365,12 +1285,9 @@
       "apps/mobile/src/lib/errors/format-error.ts:25",
       "apps/mobile/src/lib/hooks/chat/useChatTabMessageActions.ts:253",
       "apps/mobile/src/lib/manager/vfs-entry.manager.ts:182",
-      "apps/mobile/src/runtime/novel-master-context.tsx:62",
-      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:114",
-      "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx:115",
-      "apps/mobile/src/services/db-backup.service.ts:184",
-      "apps/mobile/src/services/db-backup.service.ts:57",
-      "apps/mobile/src/services/map-cloud-sync-sdk-error.ts:34",
+      "apps/mobile/src/runtime/novel-master-context.tsx:60",
+      "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:111",
+      "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx:114",
       "apps/mobile/src/services/session-stream-unit.ts:1137",
       "apps/mobile/src/services/session-stream-unit.ts:1150",
       "apps/mobile/src/web/chat-transcript/webview/runtime/render/tool-logic.ts:20",
@@ -1443,7 +1360,7 @@
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:108",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:84",
       "apps/mobile/src/lib/components/chat/ChatSubrow.tsx:78",
-      "apps/mobile/src/lib/components/chat/SessionListPanel.tsx:84",
+      "apps/mobile/src/lib/components/chat/SessionListPanel.tsx:87",
       "apps/mobile/src/lib/manager/vfs-import-copy.ts:27",
       "apps/mobile/src/lib/manager/vfs-import-copy.ts:33",
       "apps/mobile/src/screens/stack/FileEditorScreen.tsx:28",
@@ -1454,17 +1371,13 @@
       "apps/mobile/src/ui/theme/paper-theme.ts:16",
       "apps/mobile/src/ui/theme/scheme.ts:34",
       "apps/mobile/src/ui/theme/scheme.ts:35",
+      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:208",
       "apps/mobile/src/web/chat-transcript/stream/block-split.ts:123",
       "apps/mobile/src/web/shared/post.ts:38",
       "packages/core/src/common/text.ts:21",
       "packages/core/src/common/token-format.ts:54",
       "packages/core/src/domain/chat/logic/attachment/attach-budget.ts:52",
       "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:44"
-    ],
-    "(: Uint8Array)": [
-      "apps/desktop/src/main/services/db-backup.service.ts:251",
-      "apps/mobile/src/services/db-backup.service.ts:196",
-      "apps/mobile/src/services/snapshot-file-hash.ts:15"
     ],
     "(parentWindow?: BrowserWindow | null)": [
       "apps/desktop/src/main/services/db-backup.service.ts:275",
@@ -1478,8 +1391,8 @@
       "apps/mobile/src/services/project-composer-status.service.ts:33"
     ],
     "(: AgentDefinition)": [
-      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:222",
-      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:92",
+      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:220",
+      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:90",
       "packages/core/src/service/agent/impl/agent-registry.service.ts:33"
     ],
     "(: ThemeTokens)": [
@@ -1541,24 +1454,10 @@
       "apps/mobile/src/components/form/FormOverlayHost.tsx:22",
       "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:187",
       "apps/mobile/src/navigation/HeaderContext.tsx:34",
-      "apps/mobile/src/runtime/novel-master-context.tsx:141",
+      "apps/mobile/src/runtime/novel-master-context.tsx:94",
       "apps/mobile/src/shell/providers/PaperThemeBridge.tsx:9",
-      "apps/mobile/src/shell/providers/ThemeProvider.tsx:15",
+      "apps/mobile/src/shell/providers/ThemeProvider.tsx:13",
       "apps/mobile/src/shell/providers/ToastHost.tsx:23"
-    ],
-    "({color, size = 24}: IconProps)": [
-      "apps/mobile/src/components/icons/TabIcons.tsx:12",
-      "apps/mobile/src/components/icons/TabIcons.tsx:26",
-      "apps/mobile/src/ui/vfs-file-manager/VfsIcons.tsx:14"
-    ],
-    "({color, size = 22}: IconProps)": [
-      "apps/mobile/src/components/icons/TabIcons.tsx:110",
-      "apps/mobile/src/components/icons/TabIcons.tsx:121",
-      "apps/mobile/src/components/icons/TabIcons.tsx:153",
-      "apps/mobile/src/components/icons/TabIcons.tsx:50",
-      "apps/mobile/src/components/icons/TabIcons.tsx:95",
-      "apps/mobile/src/ui/vfs-file-manager/VfsIcons.tsx:29",
-      "apps/mobile/src/ui/vfs-file-manager/VfsIcons.tsx:46"
     ],
     "(: ProviderFormValues)": [
       "apps/mobile/src/components/provider/ProviderForm.tsx:111",
@@ -1571,16 +1470,15 @@
     ],
     "(: string | null | undefined)": [
       "apps/mobile/src/components/rich-content/highlight-code.ts:70",
-      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:97",
+      "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:96",
       "apps/mobile/src/services/stream-token-estimator.ts:102",
-      "apps/mobile/src/services/yaml-document-pick.ts:32",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:368",
       "packages/core/src/infra/tokenizer/logic/prompt-whole-cache.ts:125",
       "packages/tokenizer-driver-rn/src/android-native-bridge.ts:178"
     ],
     "({text, tokens}: {: string; : ThemeTokensShape})": [
-      "apps/mobile/src/components/sheet/MetricDetailSheet.tsx:142",
-      "apps/mobile/src/components/sheet/MetricDetailSheet.tsx:167"
+      "apps/mobile/src/components/sheet/MetricDetailSheet.tsx:140",
+      "apps/mobile/src/components/sheet/MetricDetailSheet.tsx:165"
     ],
     "({ label, onPress, tokens, disabled, fullWidth, }: BtnProps)": [
       "apps/mobile/src/components/ui/Buttons.tsx:16",
@@ -1605,8 +1503,8 @@
       "packages/llm-sse-native/src/transport.ts:160"
     ],
     "(: string, : string, : string)": [
-      "apps/mobile/src/lib/icons/app-image-paths.ts:40",
-      "apps/mobile/src/lib/icons/app-image-paths.ts:50",
+      "apps/mobile/src/lib/icons/app-image-paths.ts:38",
+      "apps/mobile/src/lib/icons/app-image-paths.ts:48",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:178",
       "packages/core/src/domain/kkv/repositories/impl/sqlite-kkv.repository.ts:36",
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:199",
@@ -1627,7 +1525,6 @@
     ],
     "(: MobileNovelMasterRuntime, : string, : string)": [
       "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:76",
-      "apps/mobile/src/services/agent-picker.ts:77",
       "apps/mobile/src/services/chat-agent-meta.ts:69"
     ],
     "(: CreateEntryParams)": [
@@ -1636,51 +1533,31 @@
     ],
     "(: SessionService)": [
       "apps/mobile/src/lib/repository/impl/session.repository.ts:7",
-      "apps/mobile/src/lib/repository/repository-factory.ts:45"
+      "apps/mobile/src/lib/repository/repository-factory.ts:47"
     ],
     "(: string, : readonly string[])": [
       "apps/mobile/src/lib/vfs/vfs-move-path.ts:33",
       "apps/mobile/src/utils/entity-icon.ts:3"
     ],
     "(: string, modelName?: string)": [
-      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:126",
+      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:125",
       "packages/core/src/service/provider/impl/provider-model.service.ts:126"
     ],
     "(: string[])": [
-      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:137",
-      "apps/mobile/src/screens/stack/ProvidersScreen.tsx:105"
+      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:136",
+      "apps/mobile/src/screens/stack/ProvidersScreen.tsx:104"
     ],
     "(: SkillRow)": [
+      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:151",
       "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:153",
-      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:155",
+      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:194",
       "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:196",
-      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:198",
-      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:264"
+      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:262"
     ],
     "(: SmartSortRule)": [
-      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:511",
+      "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:510",
       "packages/core/src/domain/smart-sort-rule/repositories/impl/sqlite-smart-sort-rule.repository.ts:50",
       "packages/core/src/domain/smart-sort-rule/repositories/impl/sqlite-smart-sort-rule.repository.ts:65"
-    ],
-    "(: MobileNovelMasterRuntime)": [
-      "apps/mobile/src/services/agent-display-label.ts:10",
-      "apps/mobile/src/services/agent-picker.ts:21",
-      "apps/mobile/src/services/agent-picker.ts:39",
-      "apps/mobile/src/services/cloud-sync-config.store.ts:128",
-      "apps/mobile/src/services/cloud-sync-config.store.ts:99",
-      "apps/mobile/src/services/cloud-sync.service.ts:213",
-      "apps/mobile/src/services/db-backup.service.ts:228",
-      "apps/mobile/src/services/db-maintenance.service.ts:39",
-      "apps/mobile/src/services/db-maintenance.service.ts:57",
-      "apps/mobile/src/services/search-config.store.ts:25"
-    ],
-    "(: MobileNovelMasterRuntime, : string)": [
-      "apps/mobile/src/services/agent-picker.ts:52",
-      "apps/mobile/src/services/agent-picker.ts:63",
-      "apps/mobile/src/services/agent-yaml.service.ts:18",
-      "apps/mobile/src/services/agent-yaml.service.ts:36",
-      "apps/mobile/src/services/mcp-oauth.service.ts:31",
-      "apps/mobile/src/services/model-display-label.ts:10"
     ],
     "(: ChatAgentMeta | undefined)": [
       "apps/mobile/src/services/chat-agent-meta.ts:154",
@@ -1744,6 +1621,18 @@
     "(: S3StorageConfig)": [
       "apps/mobile/src/shims/aws-rn-s3-client.ts:16",
       "apps/mobile/src/shims/aws-rn-s3-client.ts:31"
+    ],
+    "({color, size = 24}: IconProps)": [
+      "apps/mobile/src/ui/icons/TabIcons.tsx:12",
+      "apps/mobile/src/ui/icons/TabIcons.tsx:26",
+      "apps/mobile/src/ui/vfs-file-manager/VfsIcons.tsx:14"
+    ],
+    "({color, size = 22}: IconProps)": [
+      "apps/mobile/src/ui/icons/TabIcons.tsx:50",
+      "apps/mobile/src/ui/icons/TabIcons.tsx:61",
+      "apps/mobile/src/ui/icons/TabIcons.tsx:93",
+      "apps/mobile/src/ui/vfs-file-manager/VfsIcons.tsx:29",
+      "apps/mobile/src/ui/vfs-file-manager/VfsIcons.tsx:46"
     ],
     "(: WorkplaceDirRule)": [
       "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:23",
@@ -2157,16 +2046,11 @@
       "get": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "update": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "remove": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "createBlank": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "exportYaml": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "importYaml": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "resolveCurrent": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "run": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "getConfig": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "setEnabled": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "testConnection": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "getLocalStatus": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "pull": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "push": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "append": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "fork": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
@@ -2181,9 +2065,6 @@
       "resetForTest": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "resolve": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "load": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "exportToPath": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "importFromPath": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "importFromBytes": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "exportWithDialog": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "importWithDialog": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "forSession": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
@@ -2198,8 +2079,6 @@
       "mount": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "destroy": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "blur": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "getStats": "p25 收口 dup：跨端/跨包/跨平台同语义 namespace 成员（不同 runtime 各自实现），合并无意义，判定保留。",
-      "map": "p25 收口 dup：跨端/跨包/跨平台同语义 namespace 成员（不同 runtime 各自实现），合并无意义，判定保留。",
       "registerWith": "p25 收口 dup：跨端/跨包/跨平台同语义 namespace 成员（不同 runtime 各自实现），合并无意义，判定保留。",
       "register": "p25 收口 dup：跨端/跨包/跨平台同语义 namespace 成员（不同 runtime 各自实现），合并无意义，判定保留。",
       "count": "p25 收口 dup：跨端/跨包/跨平台同语义 namespace 成员（不同 runtime 各自实现），合并无意义，判定保留。",
@@ -2210,7 +2089,6 @@
       "connect": "mcp-connect-model：桌面 IPC 处理器 connect 是「连一次并返回状态」的原子入口，连接管理器的 connect 是状态机本身，分属两层，处理器内直接调管理器，合并无意义。",
       "connectUnconnected": "mcp-connect-model：桌面端连接管理器的 connectUnconnected 是核心状态机入口，IPC 同名处理器是它的一层薄转发（两端契约一致），保留。",
       "runWrite": "mcp-connect-model：两个详情页各自的页面内闭包，操作集合不同（MCP 保存/换 ID/认证 vs 搜索引擎保存），不出页面，无共享语义。",
-      "removeJournalSidecars": "desktop 与 mobile 的 db-backup 镜像：桌面走 Node fs（ENOENT 容错 + nm-throw 契约）、mobile 走 blobFs exists/unlink，IO 通道不同，合不了，判定保留。",
       "BatchCheckbox": "重构过渡期新旧两代（components/batch 手写 Pressable 版仍有 6 处老页面在用；ui/batch 是 Paper 版），老页面迁完后随老文件删除自然消除，判定保留。",
       "deleteFlow": "project 与 session 两个生命周期 manager 的镜像：都是「活跃集合命中即返回忙碌，否则标记 + 后台清理」，作用域不同，判定保留。"
     },

@@ -1,7 +1,7 @@
 {
   "note": "throw-audit 基线（p26 R3）。站点键 = 文件 + 站点原文空白归一（语句六形态取 throw 语句、T8 取调用原文、T7 转抛 helper 定义站点取合成文本 `never-throw helper: <名>`）；disposition：ALLOWED（白名单三类）/ BOUNDARY（合法边界转码，理由必填）/ KEEP（nm-throw: keep 存量）/ UNTRIAGED（定性不了的欠账——gate 不拦但报告显数）。gate 拦矩阵判 VIOLATION/VIOLATION-B/BOUNDARY 且未登记的站点；重建：nm-style throw-audit --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-02T15:41:43.110Z",
+  "generatedAt": "2026-12-03T13:06:39.272Z",
   "includeTests": false,
   "sites": {
     "apps/desktop/renderer/components/MermaidMarkdown.tsx#throw err;": {
@@ -162,25 +162,25 @@
     },
     "apps/mobile/src/components/agent/AgentList.tsx#throw def.error;": {
       "form": "T1",
-      "line": 425,
+      "line": 426,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/components/provider/FetchModelsSheet.tsx#throw fetched.error;": {
       "form": "T1",
-      "line": 73,
+      "line": 72,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/components/provider/FetchModelsSheet.tsx#throw suggestions.error;": {
       "form": "T1",
-      "line": 76,
+      "line": 75,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/components/provider/FetchModelsSheet.tsx#throw savedModel.error;": {
       "form": "T1",
-      "line": 113,
+      "line": 112,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
@@ -250,6 +250,12 @@
       "disposition": "KEEP",
       "reason": "UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界"
     },
+    "apps/mobile/src/lib/manager/yaml-document.manager.ts#throw new AppError('INFRA_VALIDATION_FAILED', {detail: '请选择 .yaml 或 .yml 文件'});": {
+      "form": "T3",
+      "line": 58,
+      "disposition": "KEEP",
+      "reason": "校验槽位契约只认 throw（zod preprocess 同款例外）：失败位原样解包中止导入"
+    },
     "apps/mobile/src/lib/repository/impl/document-io.repository.ts#throw error;": {
       "form": "T6",
       "line": 99,
@@ -288,7 +294,7 @@
     },
     "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts#throw check.error;": {
       "form": "T1",
-      "line": 127,
+      "line": 126,
       "disposition": "KEEP",
       "reason": "校验槽位契约只认 throw（zod preprocess 同款例外）：Result 失败位原样解包中止导入"
     },
@@ -297,6 +303,54 @@
       "line": 21,
       "disposition": "KEEP",
       "reason": "同 project：装配顺序错了才可达。"
+    },
+    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw exported.error;": {
+      "form": "T1",
+      "line": 198,
+      "disposition": "KEEP",
+      "reason": "平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，"
+    },
+    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw AbortError.create();": {
+      "form": "T2",
+      "line": 505,
+      "disposition": "ALLOWED",
+      "reason": "白名单自动判定（control-signal）"
+    },
+    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw CloudSyncSdkErrorMapper.map(listError ?? headError);": {
+      "form": "T6",
+      "line": 285,
+      "disposition": "ALLOWED",
+      "reason": "白名单自动判定（control-signal）"
+    },
+    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw error;": {
+      "form": "T6",
+      "line": 561,
+      "disposition": "ALLOWED",
+      "reason": "白名单自动判定（control-signal）"
+    },
+    "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw CloudSyncSdkErrorMapper.map(error);": {
+      "form": "T6",
+      "line": 545,
+      "disposition": "ALLOWED",
+      "reason": "白名单自动判定（control-signal）"
+    },
+    "apps/mobile/src/lib/service/services.ts#throw new AssertionError(NOT_PROVIDED);": {
+      "form": "T5",
+      "line": 24,
+      "disposition": "KEEP",
+      "reason": "不变量破坏（装配顺序错了才可达），按总纲走 AssertionError，不占产品码。"
+    },
+    "apps/mobile/src/lib/service/storage/db-backup.service.ts#throw outcome.error;": {
+      "form": "T1",
+      "line": 251,
+      "disposition": "KEEP",
+      "reason": "平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）"
+    },
+    "apps/mobile/src/lib/service/storage/db-backup.service.ts#throw AbortError.create();": {
+      "form": "T2",
+      "line": 252,
+      "disposition": "KEEP",
+      "reason": "平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）"
     },
     "apps/mobile/src/navigation/ChatTabNavContext.tsx#throw new Error('useChatTabNavigation 须在 ChatTabNavigationProvider 内使用');": {
       "form": "T4",
@@ -310,6 +364,24 @@
       "disposition": "KEEP",
       "reason": "Provider 外调用 hook 属编程错误；渲染期同步返回值无 Result 通道（desktop/mobile 7 处 hook 守卫同族同判）"
     },
+    "apps/mobile/src/runtime/mcp-slice.ts#throw written.error;": {
+      "form": "T1",
+      "line": 121,
+      "disposition": "KEEP",
+      "reason": "写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口"
+    },
+    "apps/mobile/src/runtime/mcp-slice.ts#throw refreshed.error;": {
+      "form": "T1",
+      "line": 147,
+      "disposition": "KEEP",
+      "reason": "同上"
+    },
+    "apps/mobile/src/runtime/mcp-slice.ts#throw renamed.error;": {
+      "form": "T1",
+      "line": 144,
+      "disposition": "KEEP",
+      "reason": "写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口"
+    },
     "apps/mobile/src/runtime/mobile-sksp.ts#throw new Error(`当前平台（${platform}）暂不支持加密存储驱动`);": {
       "form": "T4",
       "line": 12,
@@ -318,7 +390,7 @@
     },
     "apps/mobile/src/runtime/novel-master-context.tsx#throw new Error('useNovelMaster must be used within NovelMasterProvider');": {
       "form": "T4",
-      "line": 434,
+      "line": 395,
       "disposition": "KEEP",
       "reason": "Provider 外调用 hook 属编程错误；渲染期同步返回值无 Result 通道（desktop/mobile 7 处 hook 守卫同族同判）"
     },
@@ -348,127 +420,127 @@
     },
     "apps/mobile/src/screens/stack/McpServersScreen.tsx#throw read.error;": {
       "form": "T1",
-      "line": 107,
+      "line": 106,
       "disposition": "KEEP",
       "reason": "fetcher 槽位契约：读失败进 useFocusListReload 的 error 态（UI 边界展示通道）"
     },
     "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx#throw got.error;": {
       "form": "T1",
-      "line": 77,
+      "line": 76,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx#throw gotProvider.error;": {
       "form": "T1",
-      "line": 85,
+      "line": 84,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx#throw updated.error;": {
       "form": "T1",
-      "line": 168,
+      "line": 167,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx#throw stored.error;": {
       "form": "T1",
-      "line": 150,
+      "line": 149,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx#throw cleared.error;": {
       "form": "T1",
-      "line": 171,
+      "line": 170,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx#throw got.error;": {
       "form": "T1",
-      "line": 366,
+      "line": 364,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx#throw saved.error;": {
       "form": "T1",
-      "line": 88,
+      "line": 87,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx#throw savedModel.error;": {
       "form": "T1",
-      "line": 132,
+      "line": 131,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx#throw deleted.error;": {
       "form": "T1",
-      "line": 141,
+      "line": 140,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx#throw renamed.error;": {
       "form": "T1",
-      "line": 182,
+      "line": 181,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx#throw error;": {
       "form": "T6",
-      "line": 189,
+      "line": 188,
       "disposition": "KEEP",
       "reason": "失败不关弹窗：这里 rethrow 是为了阻断 handleConfirm 的 onClose（让弹窗保持打开）；promise 由其调用点的 `.catch(() => undefined)` 静默收尾（TextPromptModal.tsx）。不是平台契约，但换成返回值要改 TextPromptModal 的确认协议"
     },
     "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx#throw listed.error;": {
       "form": "T1",
-      "line": 370,
+      "line": 368,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ProvidersScreen.tsx#throw listed.error;": {
       "form": "T1",
-      "line": 53,
+      "line": 52,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/ProvidersScreen.tsx#throw saved.error;": {
       "form": "T1",
-      "line": 59,
+      "line": 58,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx#throw nextConfig.error;": {
       "form": "T1",
-      "line": 161,
+      "line": 158,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/SearchEnginesScreen.tsx#throw config.error;": {
       "form": "T1",
-      "line": 90,
+      "line": 87,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/SkillDetailScreen.tsx#throw list.error;": {
       "form": "T1",
-      "line": 72,
+      "line": 71,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/SkillPanelScreen.tsx#throw list.error;": {
       "form": "T1",
-      "line": 69,
+      "line": 68,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx#throw globalList.error;": {
       "form": "T1",
-      "line": 94,
+      "line": 92,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
     "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx#throw list.error;": {
       "form": "T1",
-      "line": 100,
+      "line": 98,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
     },
@@ -480,51 +552,9 @@
     },
     "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx#throw providerListResult.error;": {
       "form": "T1",
-      "line": 235,
+      "line": 234,
       "disposition": "KEEP",
       "reason": "mobile UI 回调边界：port 解包 throw 交本地 catch / 上层 catch 设错误态（UI 惯例，消费方全部 catch 收口）。"
-    },
-    "apps/mobile/src/services/cloud-sync.service.ts#throw exported.error;": {
-      "form": "T1",
-      "line": 175,
-      "disposition": "KEEP",
-      "reason": "平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，"
-    },
-    "apps/mobile/src/services/cloud-sync.service.ts#throw AbortError.create();": {
-      "form": "T2",
-      "line": 479,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（control-signal）"
-    },
-    "apps/mobile/src/services/cloud-sync.service.ts#throw CloudSyncSdkErrorMapper.map(listError ?? headError);": {
-      "form": "T6",
-      "line": 259,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（control-signal）"
-    },
-    "apps/mobile/src/services/cloud-sync.service.ts#throw error;": {
-      "form": "T6",
-      "line": 535,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（control-signal）"
-    },
-    "apps/mobile/src/services/cloud-sync.service.ts#throw CloudSyncSdkErrorMapper.map(error);": {
-      "form": "T6",
-      "line": 519,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（control-signal）"
-    },
-    "apps/mobile/src/services/db-backup.service.ts#throw outcome.error;": {
-      "form": "T1",
-      "line": 251,
-      "disposition": "KEEP",
-      "reason": "平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）"
-    },
-    "apps/mobile/src/services/db-backup.service.ts#throw AbortError.create();": {
-      "form": "T2",
-      "line": 252,
-      "disposition": "KEEP",
-      "reason": "缺理由：nm-throw: keep 注释未带理由，须补"
     },
     "apps/mobile/src/services/llm-native-fetch-shim.ts#throw new NativeSseAbortError(requestId);": {
       "form": "T5",
@@ -555,24 +585,6 @@
       "line": 277,
       "disposition": "KEEP",
       "reason": "平台强制（fetch AbortError 同族）：network/timeout 映射 transport 错误 reject"
-    },
-    "apps/mobile/src/services/mcp-config.store.ts#throw written.error;": {
-      "form": "T1",
-      "line": 121,
-      "disposition": "KEEP",
-      "reason": "写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口"
-    },
-    "apps/mobile/src/services/mcp-config.store.ts#throw refreshed.error;": {
-      "form": "T1",
-      "line": 147,
-      "disposition": "KEEP",
-      "reason": "同上"
-    },
-    "apps/mobile/src/services/mcp-config.store.ts#throw renamed.error;": {
-      "form": "T1",
-      "line": 144,
-      "disposition": "KEEP",
-      "reason": "写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口"
     },
     "apps/mobile/src/services/mcp-request-adapter.ts#throw new NativeSseAbortError(requestId);": {
       "form": "T5",
@@ -616,15 +628,9 @@
       "disposition": "KEEP",
       "reason": "不变量破坏（代码写错才可达），按总纲走 assert/AssertionError，不占产品码"
     },
-    "apps/mobile/src/services/yaml-shared.ts#throw check.error;": {
-      "form": "T1",
-      "line": 55,
-      "disposition": "KEEP",
-      "reason": "校验槽位回调（总纲 §五7e，zod preprocess 同款例外）：DocumentIo assertFileName 槽位契约只认 throw；Result 边界在 YamlDocumentPick。"
-    },
     "apps/mobile/src/ui/theme/ThemeContext.tsx#throw new Error('useTheme must be used within ThemeProvider');": {
       "form": "T4",
-      "line": 34,
+      "line": 37,
       "disposition": "KEEP",
       "reason": "UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界"
     },
