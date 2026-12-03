@@ -2,14 +2,15 @@
  * 应用私有图片的目录规则。全部落在 fs.dirs.DocumentDir 下（app 私有的 files/）：
  *
  *   images/
- *   ├── project-icon/<projectId>.jpg              一个项目一个文件，固定名
+ *   ├── project-icon/                             项目图标功能已删，目录仅为启动扫尾保留
  *   ├── model-input/<projectId>/<fileId>.jpg      给模型读的图
  *   └── model-output/<projectId>/<fileId>.jpg     模型生成的图
  *
- * 顶层按用途分目录；图标用固定文件名，换图就是覆盖、移除就是删文件，不需要索引。
- * 纯函数，不碰文件系统。
+ * 顶层按用途分目录；图标目录在功能删除后不再写入，仅由启动清理（startup-cleanup
+ * manager）清空存量。纯函数，不碰文件系统。
  */
 export const APP_IMAGE_ROOT_DIR = 'images';
+/** 仅为启动扫尾保留：清空存量图标文件用，不再有写入方。 */
 export const PROJECT_ICON_DIR = 'project-icon';
 export const MODEL_INPUT_DIR = 'model-input';
 export const MODEL_OUTPUT_DIR = 'model-output';
@@ -22,12 +23,9 @@ export namespace AppImagePaths {
         return `${documentDir}/${APP_IMAGE_ROOT_DIR}`;
     }
 
+    /** 仅为启动扫尾保留：存量图标文件都在这个目录下。 */
     export function projectIconDir(documentDir: string): string {
         return `${root(documentDir)}/${PROJECT_ICON_DIR}`;
-    }
-
-    export function projectIcon(documentDir: string, projectId: string): string {
-        return `${projectIconDir(documentDir)}/${projectId}${APP_IMAGE_EXT}`;
     }
 
     // nm-style: keep-public — spec §四 预留目录（将来给模型读图/收模型产图），生产消费随后续功能接入；

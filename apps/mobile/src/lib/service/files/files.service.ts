@@ -27,6 +27,6 @@ export namespace FilesService {
 
     /** 导出 VFS 子树为 ZIP（经系统「另存为」；用户取消返回 'cancelled'）。 */
     export function exportZip(runtime: MobileNovelMasterRuntime, scope: VfsScope, options: {directoryPath?: string; fileName?: string} = {}): Promise<Result<'saved' | 'cancelled', AppError>> {
-        return Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, runtime, scope, format: 'zip', path: options.directoryPath ?? '/', ...(options.fileName != null ? {fileName: options.fileName} : {})});
+        return Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, projects: runtime.projects, scope, format: 'zip', path: options.directoryPath ?? '/', ...(options.fileName != null ? {fileName: options.fileName} : {})});
     }
 }

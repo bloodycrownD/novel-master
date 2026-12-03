@@ -2,9 +2,9 @@
  * VFS 导入导出仓储的契约（选文件 → core 两段式导入 / 导出落盘），实现见 ../impl/vfs-io.repository.ts。
  * DocumentIo 的错误槽位以 throw 传递，实现统一解包成 `Result.err`（repository 是 hook 的错误边界）。
  */
+import type {ProjectService} from '@novel-master/core/chat';
 import type {AppError, Result} from '@novel-master/core/errors';
 import type {VfsImportFormat, VfsImportOutcome, VfsIoService, VfsScope} from '@novel-master/core/vfs';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
 
 /** `pickImportBytes` 的产物：字节 + 原件名（单文件格式落库为 relativePath）。 */
 export type PickedImportBytes = {readonly bytes: Uint8Array; readonly fileName: string};
@@ -25,7 +25,8 @@ export type ImportBytesParams = {
 /** `exportBytes` 的参数。 */
 export type ExportBytesParams = {
     readonly io: VfsIoService;
-    readonly runtime: MobileNovelMasterRuntime;
+    /** 仅 zip 名回退分支用（子目录末段取不到时查项目名）；`'file'` 格式不读。 */
+    readonly projects?: Pick<ProjectService, 'get'>;
     readonly scope: VfsScope;
     readonly format: 'zip' | 'file';
     /** zip = 目录逻辑路径，file = 文件逻辑路径。 */

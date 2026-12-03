@@ -133,7 +133,7 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(flatTransfer.match(/if \(!begin\(\{kind: 'export'\}\)\) \{ return; \}/g)?.length).toBe(1);
         // 服务调用与成功文案：经 VfsIoRepository.exportBytes（Step 12 收口）。
         expect(flatTransfer).toContain(
-            'Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, runtime, scope, format: kind, path: targetPath})',
+            'Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, projects: runtime.projects, scope, format: kind, path: targetPath})',
         );
         expect(transfer).not.toContain('VfsSingleFileService.exportFile(runtime, scope, logicalPath)');
         expect(transfer).toContain(`coreT({key: "ui.vfs.file_saved_location"})`);

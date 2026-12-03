@@ -27,9 +27,6 @@ export const APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE = 'vfsMarkdownPreviewEngine'
 export const APP_UI_KEY_LAST_RUN_VERSION = 'app.lastRunVersion';
 /** Integer string; bumped when app version changes to remount rich text. */
 export const APP_UI_KEY_RICH_RENDER_EPOCH = 'app.richRenderEpoch';
-/** 项目自选 emoji 图标键的前缀：拼上项目 id（`projectIconEmoji.<projectId>`，值为 emoji 字符）。
- *  与图片图标（files/images/project-icon/<projectId>.jpg）二选一，选图片时本键写空串。 */
-export const APP_UI_KEY_PROJECT_ICON_EMOJI_PREFIX = 'projectIconEmoji.';
 
 /** Update-check preferences (Client UI layer — not nm-preferences). */
 export const APP_UI_KEY_UPDATES_AUTO_CHECK = 'updates.autoCheck';

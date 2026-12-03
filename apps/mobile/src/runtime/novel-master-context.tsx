@@ -289,7 +289,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             setScope(loaded.value);
             const repositories = RepositoryFactory.create(runtime);
             Repositories.provide(repositories);
-            StartupCleanupManager.run(repositories.project, repositories.session).catch(() => undefined);
+            StartupCleanupManager.run(repositories.project, repositories.session, ui, repositories.fileIo).catch(() => undefined);
             setStatus('ready');
             RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime});
         })();

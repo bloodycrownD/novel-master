@@ -155,7 +155,8 @@ export type VfsFileManagerController = {
         readonly onMovePickerClose: () => void;
         readonly onMovePickerConfirm: (targetDir: string) => void;
         readonly onDirRuleClose: () => void;
-        readonly onDirRuleSave: (input: SetDirRuleInput) => Promise<void>;
+        /** 保存成功返回 true（面板关闭）；失败返回 false（面板保持打开，编辑保留）。 */
+        readonly onDirRuleSave: (input: SetDirRuleInput) => Promise<boolean>;
         readonly onPromptCancel: () => void;
         readonly onPromptSubmit: (value: string) => void;
         readonly onMenuClose: () => void;

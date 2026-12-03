@@ -24,7 +24,6 @@ import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
 import type {PickAndReadOptions} from '../port/document-io.port';
 import type {ExportBytesParams, ImportBytesParams, PickedImportBytes, VfsIoPort} from '../port/vfs-io.port';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
 
 /** 根目录导出的备用名：项目已删除或域无 projectId 时使用。 */
 const WORKSPACE_FALLBACK_ZIP_NAME = 'workspace.zip';
@@ -194,9 +193,9 @@ export const VfsIoRepository: VfsIoPort = {
             } else {
                 zipName = WORKSPACE_FALLBACK_ZIP_NAME;
                 const projectId = (p.scope as {projectId?: string}).projectId;
-                if (projectId != null) {
+                if (projectId != null && p.projects != null) {
                     try {
-                        const project = await p.runtime.projects.get(projectId);
+                        const project = await p.projects.get(projectId);
                         if (project.ok) zipName = `${project.value.name}.zip`;
                     } catch {
                         // 解析失败回退备用名。

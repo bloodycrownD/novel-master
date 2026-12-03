@@ -65,7 +65,7 @@ describe('DirectoryRuleSheet (mobile) — C-2 flexShrink 契约', () => {
                     visible
                     logicalPath="novel://project-x/"
                     onClose={jest.fn()}
-                    onSave={jest.fn(async () => undefined)}
+                    onSave={jest.fn(async () => true)}
                 />,
             );
         });
@@ -79,7 +79,7 @@ describe('DirectoryRuleSheet (mobile) — C-2 flexShrink 契约', () => {
 
 describe('DirectoryRuleSheet (mobile) — 排序方式分段按钮', () => {
     it('点「智能」分段后保存，onSave 收到 sortField smart（不再弹 PickerListModal）', async () => {
-        const onSave = jest.fn(async () => undefined);
+        const onSave = jest.fn(async () => true);
         const onClose = jest.fn();
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -112,7 +112,7 @@ describe('DirectoryRuleSheet (mobile) — 排序方式分段按钮', () => {
 
 describe('DirectoryRuleSheet (mobile) — 数量步进器', () => {
     it('尾部数量点加号 +1；保存时头/尾数量仍经 clamp（2000→1000，负数→0）', async () => {
-        const onSave = jest.fn(async () => undefined);
+        const onSave = jest.fn(async () => true);
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
@@ -131,7 +131,7 @@ describe('DirectoryRuleSheet (mobile) — 数量步进器', () => {
     });
 
     it('头部数量到上限 1000 后点加号不再变化', async () => {
-        const onSave = jest.fn(async () => undefined);
+        const onSave = jest.fn(async () => true);
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
@@ -149,12 +149,37 @@ describe('DirectoryRuleSheet (mobile) — 数量步进器', () => {
     });
 });
 
+describe('DirectoryRuleSheet (mobile) — 保存失败', () => {
+    it('onSave 返回 false 时不关面板，saving 复位后可再次点保存', async () => {
+        const onSave = jest.fn(async () => false);
+        const onClose = jest.fn();
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <DirectoryRuleSheet visible logicalPath="novel://project-x/原著" onClose={onClose} onSave={onSave} />,
+            );
+        });
+        await act(async () => {
+            renderer.root.findByProps({testID: 'dir-rule-save'}).props.onPress();
+        });
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+        // 面板保持打开：保存按钮回到可点状态（saving 由 finally 复位），能再次触发保存。
+        expect(renderer.root.findByProps({testID: 'dir-rule-save'}).props.disabled).toBe(false);
+        await act(async () => {
+            renderer.root.findByProps({testID: 'dir-rule-save'}).props.onPress();
+        });
+        expect(onSave).toHaveBeenCalledTimes(2);
+        expect(onClose).not.toHaveBeenCalled();
+    });
+});
+
 describe('DirectoryRuleSheet (mobile) — 问号解释页', () => {
     it('点「?」弹解释页，点「知道了」关闭', async () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
-                <DirectoryRuleSheet visible logicalPath="novel://project-x/" onClose={jest.fn()} onSave={jest.fn(async () => undefined)} />,
+                <DirectoryRuleSheet visible logicalPath="novel://project-x/" onClose={jest.fn()} onSave={jest.fn(async () => true)} />,
             );
         });
         expect(hostNodesByTestID(renderer, 'dir-rule-help-ok').length).toBe(0);

@@ -133,7 +133,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
                 },
             },
         ]);
-    }, [end, importConfirmCopy, importSuccessCopy, reloadVfsListOnly, runtime.vfsIo, scope, showImportFailed]);
+    }, [end, importConfirmCopy, importSuccessCopy, reloadVfsListOnly, runtime.vfsIo, scope, showImportFailed, showToast]);
 
     /** 两段式导入主体：首调探测冲突（zip / 角色卡恒 needs-confirm 且不解析字节）→ 分派确认或收尾。 */
     const runImport = useCallback(async (format: VfsImportFormat, targetPath: string) => {
@@ -167,7 +167,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
             showImportFailed(err);
             end();
         }
-    }, [confirmImport, end, importSuccessCopy, reloadVfsListOnly, runtime.vfsIo, scope, showImportFailed]);
+    }, [confirmImport, end, importSuccessCopy, reloadVfsListOnly, runtime.vfsIo, scope, showImportFailed, showToast]);
 
     /** 导入形式 sheet 的分派：三项各自走对应链路；in-flight 时忽略（守卫在 begin）。 */
     const runImportForm = useCallback((form: string) => {
@@ -189,7 +189,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
         if (!begin({kind: 'export'})) {
             return;
         }
-        Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, runtime, scope, format: kind, path: targetPath})
+        Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, projects: runtime.projects, scope, format: kind, path: targetPath})
             .then(result => {
                 if (!result.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), result.error));

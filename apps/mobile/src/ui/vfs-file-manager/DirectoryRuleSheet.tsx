@@ -24,7 +24,8 @@ type Props = {
     /** When true, rule must stay enabled (scope root). */
     rootRuleLocked?: boolean;
     onClose: () => void;
-    onSave: (input: SetDirRuleInput) => Promise<void>;
+    /** 保存成功返回 true（面板关闭）；失败返回 false（面板保持打开，编辑保留）。 */
+    onSave: (input: SetDirRuleInput) => Promise<boolean>;
 };
 
 // 排序方式四项走紧凑档分段（compact：字号 13、padding 10），窄屏一行放得下；
@@ -83,7 +84,7 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
     const handleSave = async () => {
         setSaving(true);
         try {
-            await onSave({
+            if (await onSave({
                 logicalPath,
                 sortField,
                 sortOrder,
@@ -91,8 +92,9 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
                 tailCount: clampCount(tailCount),
                 fillPolicy: DirRuleForm.normalizeFillPolicy(fillPolicy),
                 ruleEnabled: rootRuleLocked ? true : ruleEnabled,
-            });
-            onClose();
+            })) {
+                onClose();
+            }
         } finally {
             setSaving(false);
         }
@@ -119,7 +121,8 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
                     </View>
                 </Pressable>
             </View>
-            <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
+            {/* 保存中锁表单：避免在途时改出与落库值不一致的编辑。 */}
+            <ScrollView style={styles.form} showsVerticalScrollIndicator={false} pointerEvents={saving ? 'none' : 'auto'}>
                 <View style={styles.cards}>
                     <View style={[styles.card, {backgroundColor: tokens.surface, borderColor: tokens.border}]}>
                         <RuleRow label={coreT({key: "ui.vfs.sort_mode_label"})} first tokens={tokens}>

@@ -61,7 +61,8 @@ export type VfsEntryActions = {
     readonly handleEntityAction: (action: string) => Promise<void>;
     readonly handleMoreAction: (action: string) => void;
     readonly submitPrompt: (value: string) => void;
-    readonly saveDirRule: (input: SetDirRuleInput) => Promise<void>;
+    /** 保存成功返回 true（面板关闭）；失败返回 false（面板保持打开，编辑保留）。 */
+    readonly saveDirRule: (input: SetDirRuleInput) => Promise<boolean>;
     readonly confirmBatchDelete: () => void;
     readonly runBatchMove: (targetDir: string) => Promise<void>;
 };
@@ -366,18 +367,19 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         }
     }, [openPrompt, currentPath, runtime, vfs, sessionId, useUserVfsTurn, showToast, reloadVfsListOnly, workplace, reloadAfterRuleChange, root, runExport, openImportSheet]);
 
-    /** 目录规则 sheet 保存：写规则 → 记初值 → 刷新 + 规则快照。 */
-    const saveDirRule = useCallback(async (input: SetDirRuleInput) => {
+    /** 目录规则 sheet 保存：写规则 → 记初值 → 刷新 + 规则快照；失败 toast 后返回 false（面板保持打开）。 */
+    const saveDirRule = useCallback(async (input: SetDirRuleInput): Promise<boolean> => {
         if (workplace == null) {
-            return;
+            return false;
         }
         const saved = await workplace.setDirRule(input);
         if (!saved.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), saved.error));
-            return;
+            return false;
         }
         setDirRuleInitial(input);
         await reloadAfterRuleChange();
+        return true;
     }, [workplace, reloadAfterRuleChange, showToast]);
 
     return {
