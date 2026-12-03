@@ -1,6 +1,6 @@
-import {DbBackupService} from '@/services/db-backup.service';
+import {DbBackupService} from '@/lib/service/storage/db-backup.service';
 import {AbortRegistryFactory} from '@novel-master/core/abort';
-import {maintenanceBusy} from '@/services/db-maintenance-busy';
+import {maintenanceBusy} from '@/lib/service/storage/db-maintenance-busy';
 
 const mockCheckpoint = jest.fn();
 const mockPauseReopen = jest.fn();
@@ -118,7 +118,7 @@ const emptySnapshot = {
 describe('db-backup.service', () => {
     // signal-abort-scope Step 11：export/import 会建 scope 并登记 backup("local")，
     // 测试桩必须提供泛化 registry。
-    const runtime = {conn: liveConn, abortRegistry: AbortRegistryFactory.create()} as never;
+    const deps = {conn: liveConn, abortRegistry: AbortRegistryFactory.create()} as never;
     const onRebootstrap = jest.fn();
 
     beforeEach(() => {
@@ -154,7 +154,7 @@ describe('db-backup.service', () => {
     });
 
     it('export calls checkpoint, copies db, and scrubs provider tables on copy', async () => {
-        await DbBackupService.exportViaPicker(runtime);
+        await DbBackupService.exportViaPicker(deps);
 
         expect(mockCheckpoint).toHaveBeenCalledWith(liveConn);
         expect(mockGetPath).toHaveBeenCalled();
@@ -173,7 +173,7 @@ describe('db-backup.service', () => {
     it('rejects export when agent is running', async () => {
         mockAgentActive.mockReturnValue(true);
         // 四期签名：已知失败沿 Result.err 回传（中文文案在 detail），不再 reject。
-        const exportResult = await DbBackupService.exportViaPicker(runtime);
+        const exportResult = await DbBackupService.exportViaPicker(deps);
         expect(exportResult.ok).toBe(false);
         if (!exportResult.ok) {
             expect(exportResult.error.message).toMatch(/Agent/);
@@ -184,7 +184,7 @@ describe('db-backup.service', () => {
     it('rejects import when agent is running (guard fires before picker)', async () => {
         mockAgentActive.mockReturnValue(true);
         // 四期签名：已知失败沿 Result.err 回传，不再 reject。
-        const importGuard = await DbBackupService.importViaPicker(runtime, onRebootstrap);
+        const importGuard = await DbBackupService.importViaPicker(deps, onRebootstrap);
         expect(importGuard.ok).toBe(false);
         if (!importGuard.ok) {
             expect(importGuard.error.message).toMatch(/Agent/);
@@ -201,7 +201,7 @@ describe('db-backup.service', () => {
             {status: 'success', localUri: 'file:///cache/import.nmbackup'},
         ]);
 
-        await DbBackupService.importViaPicker(runtime, onRebootstrap);
+        await DbBackupService.importViaPicker(deps, onRebootstrap);
 
         expect(mockDumpSnapshot).toHaveBeenCalledWith(liveConn);
         expect(mockClose).toHaveBeenCalled();
@@ -237,7 +237,7 @@ describe('db-backup.service', () => {
         mockStat.mockResolvedValue({size: 8});
 
         // 四期签名：已知失败沿 Result.err 回传，不再 reject。
-        const tinyResult = await DbBackupService.importViaPicker(runtime, onRebootstrap);
+        const tinyResult = await DbBackupService.importViaPicker(deps, onRebootstrap);
         expect(tinyResult.ok).toBe(false);
         if (!tinyResult.ok) {
             expect(tinyResult.error.message).toMatch(/文件过小/);
@@ -248,7 +248,7 @@ describe('db-backup.service', () => {
 
     it('exportDatabaseBackupToPath checkpoints, copies, and scrubs without dialog', async () => {
         const destPath = '/cache/cloud-sync-snapshot.nmbackup';
-        await DbBackupService.exportToPath(runtime, destPath);
+        await DbBackupService.exportToPath(deps, destPath);
 
         expect(mockCheckpoint).toHaveBeenCalledWith(liveConn);
         expect(mockGetPath).toHaveBeenCalled();
@@ -325,7 +325,7 @@ describe('db-backup.service', () => {
         mockKeepLocalCopy.mockResolvedValue([
             {status: 'success', localUri: 'file:///cache/import.nmbackup'},
         ]);
-        const picked = await DbBackupService.importViaPicker(runtime, onRebootstrap);
+        const picked = await DbBackupService.importViaPicker(deps, onRebootstrap);
         expect(picked.ok).toBe(false);
         // 失败路径同样触发重建：不留已关闭的连接。
         expect(onRebootstrap).toHaveBeenCalled();
@@ -338,7 +338,7 @@ describe('db-backup.service', () => {
         ]);
         mockStat.mockResolvedValue({size: 8});
 
-        const tooSmall = await DbBackupService.importViaPicker(runtime, onRebootstrap);
+        const tooSmall = await DbBackupService.importViaPicker(deps, onRebootstrap);
         expect(tooSmall.ok).toBe(false);
         if (!tooSmall.ok) {
             expect(tooSmall.error.key).toBe('INFRA_VALIDATION_FAILED');
@@ -352,7 +352,7 @@ describe('db-backup.service', () => {
         const error = new Error('wal not truncated');
         mockCheckpoint.mockResolvedValue({ok: false, error});
 
-        await expect(DbBackupService.exportViaPicker(runtime)).rejects.toBe(error);
+        await expect(DbBackupService.exportViaPicker(deps)).rejects.toBe(error);
 
         expect(mockCp).not.toHaveBeenCalled();
         expect(mockScrubInDatabase).not.toHaveBeenCalled();
@@ -420,7 +420,7 @@ describe('db-backup.service', () => {
             busySamples.push(maintenanceBusy.isBusy());
         });
 
-        await DbBackupService.exportToPath(runtime, '/cache/busy-probe.nmbackup');
+        await DbBackupService.exportToPath(deps, '/cache/busy-probe.nmbackup');
 
         expect(busySamples).toEqual([true]);
         expect(maintenanceBusy.isBusy()).toBe(false);
@@ -454,7 +454,7 @@ describe('db-backup.service', () => {
             busyAtRestore.push(maintenanceBusy.isBusy());
         });
 
-        await DbBackupService.importViaPicker(runtime, onRebootstrap);
+        await DbBackupService.importViaPicker(deps, onRebootstrap);
 
         // 底层 + 外层嵌套计数期间为 true；结束后（onRebootstrap 已先于 release
         // 执行）归零

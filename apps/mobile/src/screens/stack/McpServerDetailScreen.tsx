@@ -8,7 +8,7 @@
  *   报 unsupported）/ 地址 / 超时时间（秒；保存时 ×1000 归一，下限 1000ms）；
  * - 认证：方式 FormSelectField（无 / API Key / OAuth）。bearer 的密钥只经 SKSP
  *   写入（ref `mcp/{id}/bearer`），不回显明文；OAuth 显示授权状态与「重新授权」
- *   （McpOauthService.start → 系统浏览器，回调由 deep link service 接住）；
+ *   （`Services.get().mcp.oauthStart` → 系统浏览器，回调由 deep link service 接住）；
  * - 工具：测试连接（显式连接：作废缓存与在途尝试后连接并等结果）+ server 状态行
  *   （不可用时直显 `failure.detail` 原文，可选中复制）+ 每个工具的启停开关（KKV
  *   `nm-mcp/disabledTools`，过滤发生在 connectionManager 缓存出口——开关
@@ -32,7 +32,7 @@ import {FormTextInput} from '@/components/form/FormTextInput';
 import {ScreenFormLayout} from '@/components/form/ScreenFormLayout';
 import {StickyFormFooter} from '@/components/form/StickyFormFooter';
 import {SecondaryButton} from '@/components/ui/Buttons';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
@@ -40,7 +40,6 @@ import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/i18n/settings';
 import {LogFactory} from '@novel-master/core/log';
-import {McpOauthService} from '@/services/mcp-oauth.service';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'McpServerDetail'>;
@@ -74,8 +73,7 @@ type WriteOp = 'save' | 'clear_key';
 export function McpServerDetailScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
-    const mcp = runtime.mcp;
+    const mcp = Services.get().mcp.mcp;
     const navigation = useNavigation<Nav>();
     const route = useRoute<DetailRoute>();
     const setStackOverride = useStackOverrideSetter();
@@ -159,7 +157,7 @@ export function McpServerDetailScreen() {
                 return;
             }
             try {
-                const [bearerKey, authorized] = await Promise.all([runtime.secretStore.has(McpSecretRefs.bearer(serverId)), McpOauthService.authorized(runtime, serverId)]);
+                const [bearerKey, authorized] = await Promise.all([Services.get().mcp.secretStore.has(McpSecretRefs.bearer(serverId)), Services.get().mcp.oauthAuthorized(serverId)]);
                 setHasBearerKey(bearerKey);
                 setOauthAuthorized(authorized);
             } catch {
@@ -169,7 +167,7 @@ export function McpServerDetailScreen() {
             // 工具卡读缓存与状态（同步读，不联网）：failed 无缓存所以工具为空、原因由状态行直显；disconnected 缓存保留，工具照常显示。
             refreshTools();
         },
-        [mcp, refreshTools, runtime, serverId],
+        [mcp, refreshTools, serverId],
     );
 
     useEffect(() => {
@@ -253,7 +251,7 @@ export function McpServerDetailScreen() {
             // bearer 明文写 SKSP（ref 按目标 id）：三支路各自择时，见各分支注释。
             const writeBearerKey = async (): Promise<void> => {
                 if (draft.authType === 'bearer' && keyDraft.length > 0) {
-                    await runtime.secretStore.set(McpSecretRefs.bearer(id), keyDraft);
+                    await Services.get().mcp.secretStore.set(McpSecretRefs.bearer(id), keyDraft);
                 }
             };
             if (isCreate) {
@@ -404,7 +402,7 @@ export function McpServerDetailScreen() {
                                         if (serverId == null) {
                                             return;
                                         }
-                                        await runtime.secretStore.delete(McpSecretRefs.bearer(serverId));
+                                        await Services.get().mcp.secretStore.delete(McpSecretRefs.bearer(serverId));
                                         setHasBearerKey(false);
                                         showToast(settingsTranslator({key: 'settings.mcp.toast.key_cleared'}));
                                     });
@@ -429,7 +427,7 @@ export function McpServerDetailScreen() {
                                 if (serverId == null) {
                                     return;
                                 }
-                                const started = await McpOauthService.start(runtime, serverId);
+                                const started = await Services.get().mcp.oauthStart(serverId);
                                 if (!started.ok) {
                                     showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.oauth_start_failed.mobile'}), started.error));
                                     return;

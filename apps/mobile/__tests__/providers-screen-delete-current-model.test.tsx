@@ -183,8 +183,8 @@ function makeFakeRuntime() {
 
 let mockFake = makeFakeRuntime();
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => mockFake.runtime,
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({providers: mockFake.runtime})},
 }));
 
 import {ProvidersScreen} from '@/screens/stack/ProvidersScreen';

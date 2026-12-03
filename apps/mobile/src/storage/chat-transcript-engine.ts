@@ -22,9 +22,9 @@
  * 本文件**不删**：它是这段历史的口径出处，也是将来真要清理该键时的锚点。
  * 消费方仅剩 `ChatTabProvider`（读一次、值丢弃）。
  */
-import {APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE} from './app-ui-keys';
-import {AppUiPrefIo} from './app-ui-pref-io';
-import type {AppUiPreferences} from './app-ui-prefs';
+import {APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE} from '@/lib/repository/app-ui-keys';
+import {Repositories} from '@/lib/repository/repositories';
+import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 
 /**
  * 引擎取值。`'legacy-rn'` 只为**兼容既有 KKV 存量**而保留在联合类型里——
@@ -47,8 +47,8 @@ export const ChatTranscriptEngine = {
    * 保留读动作是为了让这个键有个显式消费点（理由见文件头），返回值不带任何
    * 分支语义——调用方拿到的永远是 `DEFAULT_ENGINE`。
    */
-    read: async (appUi: AppUiPreferences | null | undefined): Promise<ChatTranscriptEngine> => {
-        await AppUiPrefIo.readEnumPref(appUi, APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
+    read: async (appUi: UiPrefStore | null | undefined): Promise<ChatTranscriptEngine> => {
+        await Repositories.get().uiPref.readEnumPref(appUi, APP_UI_KEY_CHAT_TRANSCRIPT_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
         return DEFAULT_ENGINE;
     },
 } as const;

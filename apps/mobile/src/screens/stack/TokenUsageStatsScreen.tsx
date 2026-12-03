@@ -34,7 +34,7 @@ import {SegmentedControl} from '../../components/ui/SegmentedControl';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
-import {useRuntime} from '../../hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useTheme} from '../../theme/ThemeProvider';
 import type {PageTab, ProviderModelFilterValue, ProviderModelOption, RangeKind} from './token-usage/format';
 import {REQUESTS_PAGE_SIZE, UsageStats} from './token-usage/format';
@@ -47,7 +47,6 @@ import {RequestsTab} from './token-usage/RequestsTab';
 export function TokenUsageStatsScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
 
     const [rangeKind, setRangeKind] = useState<RangeKind>('last7');
     const [customFrom, setCustomFrom] = useState<Date | null>(null);
@@ -109,7 +108,7 @@ export function TokenUsageStatsScreen() {
         const seq = ++reloadSeqRef.current;
         setLoading(true);
         try {
-            const usage = runtime.usageStats;
+            const usage = Services.get().usageStats.service;
             const [nextSummary, nextBuckets, nextRows] = await Promise.all([usage.getSummary(filter), usage.getDailyBuckets(filter), usage.getModelBreakdown(filter)]);
             // 已知失败走 Result 收口（错误通道迁移四期），与 catch 同终端。
             const failLoad = (err: unknown): void => {
@@ -159,7 +158,7 @@ export function TokenUsageStatsScreen() {
                 setLoading(false);
             }
         }
-    }, [runtime, filter, rangeKind, showToast]);
+    }, [filter, rangeKind, showToast]);
 
     // 刷新单通道（mobile/B-2）：只挂 useFocusEffect（依赖 reload），不再并挂
     // useEffect——挂载由首焦覆盖，筛选变化由 reload 引用刷新驱动，避免双通道
@@ -177,7 +176,7 @@ export function TokenUsageStatsScreen() {
             try {
                 // 流水跟随时间（需求①勘误后）：查询用含 range 的完整 filter——
                 // 与汇总/图表同窗口，模型/服务商筛选叠加。
-                const result = await runtime.usageStats.listRequestUsage(filter, {offset: page * REQUESTS_PAGE_SIZE, limit: REQUESTS_PAGE_SIZE});
+                const result = await Services.get().usageStats.service.listRequestUsage(filter, {offset: page * REQUESTS_PAGE_SIZE, limit: REQUESTS_PAGE_SIZE});
                 if (!result.ok) {
                     if (seq === reqSeqRef.current) {
                         // 失败也要清脏标记：否则 reqLoading 复位会再次触发 effect，
@@ -207,7 +206,7 @@ export function TokenUsageStatsScreen() {
                 }
             }
         },
-        [runtime, filter, showToast],
+        [filter, showToast],
     );
 
     // 流水脏标记（P1-2·勘误后）：随完整 filter 变化置位——时间或模型/服务
@@ -230,7 +229,7 @@ export function TokenUsageStatsScreen() {
     // 归并选项由 UI 侧补上（语义见 ProviderModelFilterValue，覆盖存量行）。
     const reloadModels = useCallback(async () => {
         try {
-            const providerListResult = await runtime.providers.list();
+            const providerListResult = await Services.get().providers.providers.list();
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch 回退空选项（React 回调，调用方改不动）
             if (!providerListResult.ok) throw providerListResult.error;
             const providerList = providerListResult.value;
@@ -240,7 +239,7 @@ export function TokenUsageStatsScreen() {
             for (const p of providerList) {
                 labels[p.id] = p.displayName;
                 providerEntries.push({id: p.id, label: p.displayName});
-                const saved = await runtime.savedModelRepo.listByProvider(p.id);
+                const saved = await Services.get().providers.savedModelRepo.listByProvider(p.id);
                 if (!saved.ok) {
                     // 读取失败回退空选项（错误通道迁移四期：与旧 catch 同款兜底）。
                     setCombos([]);
@@ -264,7 +263,7 @@ export function TokenUsageStatsScreen() {
             setProviderLabels({});
             setProviders([]);
         }
-    }, [runtime]);
+    }, []);
 
     const onModelsFocus = useCallback(() => {
         reloadModels().catch(() => undefined);
@@ -279,7 +278,7 @@ export function TokenUsageStatsScreen() {
             return;
         }
         let cancelled = false;
-        const hourlyPromise = runtime.usageStats.getHourlyBuckets(selectedDay, filter);
+        const hourlyPromise = Services.get().usageStats.service.getHourlyBuckets(selectedDay, filter);
         hourlyPromise
             .then(buckets => {
                 if (!cancelled) {
@@ -298,7 +297,7 @@ export function TokenUsageStatsScreen() {
         return () => {
             cancelled = true;
         };
-    }, [selectedDay, filter, runtime, showToast]);
+    }, [selectedDay, filter, showToast]);
 
     const onRangeKindChange = (value: RangeKind) => {
         if (value === 'custom') {

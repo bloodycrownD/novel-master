@@ -17,13 +17,11 @@ import * as storedConfig from '@novel-master/core/stored-config-validity';
 import {SavedModelDisplayName} from '@novel-master/core/provider';
 import {type AppError, Result} from '@novel-master/core/errors';
 
-import {useRuntime} from '@/hooks/useRuntime';
+import type {AgentsService} from '@/lib/service/agents/agents.service';
 import {coreT} from '@/i18n/core';
 
-type MobileRuntime = ReturnType<typeof useRuntime>;
-
 /** savedList Ok 分支返回数组的元素类型（扁平化后「专属模型」下拉的数据源）。 */
-type SavedModelEntry = Extract<Awaited<ReturnType<MobileRuntime['providerModels']['savedList']>>, {ok: true}>['value'][number];
+type SavedModelEntry = Extract<Awaited<ReturnType<AgentsService['providerModels']['savedList']>>, {ok: true}>['value'][number];
 
 type SavedProviderOption = {
     id: string;
@@ -132,11 +130,11 @@ export namespace AgentEditorFormState {
 }
 
 /**
- * 导出 hook（4 参：id/runtime/toast/可选定义）。
+ * 导出 hook（4 参：id/agents/toast/可选定义）。
  * `initialDefinition` 为出厂定义直填（内置 general 只读详情）：同步初始化、无加载态。
  */
 // nm-style: keep-public — React hook 状态边界（300 行表单状态机，comp-rest/C-3 有意拆分的独立状态容器；内联会把 AgentEditorForm 推回拆分前的巨石组件）
-export function useAgentEditorFormState(agentId: string, runtime: MobileRuntime, showToast: (message: string) => void, initialDefinition?: AgentDefinition) {
+export function useAgentEditorFormState(agentId: string, agents: AgentsService, showToast: (message: string) => void, initialDefinition?: AgentDefinition) {
     const [form, setForm] = useState<AgentEditorFormState>(() => (initialDefinition ? AgentEditorFormState.formStateFromDefinition(initialDefinition) : AgentEditorFormState.createInitialFormState()));
     const [providers, setProviders] = useState<SavedProviderOption[]>([]);
     const [savedModels, setSavedModels] = useState<SavedModelEntry[]>([]);
@@ -186,7 +184,7 @@ export function useAgentEditorFormState(agentId: string, runtime: MobileRuntime,
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const loadProviders = useCallback(async () => {
-        const loaded = await runtime.providers.list();
+        const loaded = await agents.providers.list();
         if (!loaded.ok) return Result.err(loaded.error);
         const list = loaded.value;
         const options = list.map(p => ({
@@ -196,16 +194,16 @@ export function useAgentEditorFormState(agentId: string, runtime: MobileRuntime,
         }));
         setProviders(options);
         return Result.ok(list);
-    }, [runtime]);
+    }, [agents]);
 
     // 扁平化：聚合所有服务商下的 savedModels，供「专属模型」下拉直接选。
     // 替代旧的「服务商二级联动」UI——模型 label 已含服务商前缀，无需单独选服务商。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const loadAllSavedModels = useCallback(async (): Promise<Result<SavedModelEntry[], AppError>> => {
-        const loaded = await runtime.providers.list();
+        const loaded = await agents.providers.list();
         if (!loaded.ok) return Result.err(loaded.error);
         const list = loaded.value;
-        const lists = list.map(p => runtime.providerModels.savedList(p.id));
+        const lists = list.map(p => agents.providerModels.savedList(p.id));
         const all = await Promise.all(lists);
         // 已知失败沿 Result 接力（错误通道迁移四期）：首个失败服务商即短路，
         // 与旧解包抛错同口径（收口在 loadAgentImpl 的 !ok 分支）。
@@ -216,7 +214,7 @@ export function useAgentEditorFormState(agentId: string, runtime: MobileRuntime,
         }
         setSavedModels(flat);
         return Result.ok(flat);
-    }, [runtime]);
+    }, [agents]);
 
     // nm-style: keep-local — 回调承载定义 → 表单/基线映射的状态链，内联回 useCallback 会让调用参数跨行
     const fillForm = async (def: AgentDefinition): Promise<Result<void, AppError>> => {
@@ -276,7 +274,7 @@ export function useAgentEditorFormState(agentId: string, runtime: MobileRuntime,
         setInvalidConfig(null);
         setDisplayName(null);
         try {
-            const raw = await runtime.agentRegistry.getRawWire(agentId);
+            const raw = await agents.registry.getRawWire(agentId);
             if (raw === null) {
                 setLoadError(coreT({key: "ui.agent.not_found", params: {agent_id: agentId}}));
                 return;
@@ -300,7 +298,7 @@ export function useAgentEditorFormState(agentId: string, runtime: MobileRuntime,
             setLoading(false);
         }
     };
-    const loadAgentDeps = [agentId, populateFormFromDefinition, runtime];
+    const loadAgentDeps = [agentId, populateFormFromDefinition, agents];
     const loadAgent = useCallback(loadAgentImpl, loadAgentDeps);
 
     /** 当前渲染帧的三区表单切片（persist 删除守卫用）。 */

@@ -13,7 +13,7 @@
  * 真机 RN 环境难入 Jest，照 db-backup.service.test.ts 的全模块 mock 版式。
  */
 import {AbortRegistryFactory} from '@novel-master/core/abort';
-import {DbMaintenanceService} from '@/services/db-maintenance.service';
+import {DbMaintenanceService} from '@/lib/service/storage/db-maintenance.service';
 
 const mockGetPath = jest.fn();
 const mockStat = jest.fn();
@@ -67,7 +67,7 @@ const MAINTENANCE_RESULT = {
 describe('db-maintenance.service', () => {
     // signal-abort-scope Step 11：runDatabaseMaintenance 会建 scope 并登记
     // dbMaintenance("local")，测试桩必须提供泛化 registry。
-    const runtime = {conn: liveConn, abortRegistry: AbortRegistryFactory.create()} as never;
+    const deps = {conn: liveConn, abortRegistry: AbortRegistryFactory.create()} as never;
 
     beforeEach(() => {
         mockGetPath.mockReset().mockResolvedValue('/db/novel_master_vfs');
@@ -86,7 +86,7 @@ describe('db-maintenance.service', () => {
         mockAgentActive.mockReturnValue(true);
 
         // 四期签名：已知失败沿 Result.err 回传（中文文案在 detail），不再 reject。
-        const stats = await DbMaintenanceService.getStats(runtime);
+        const stats = await DbMaintenanceService.getStats(deps);
         expect(stats.ok).toBe(false);
         if (!stats.ok) {
             expect(stats.error.message).toMatch(/Agent 运行中/);
@@ -99,7 +99,7 @@ describe('db-maintenance.service', () => {
         mockAgentActive.mockReturnValue(true);
 
         // 四期签名：已知失败沿 Result.err 回传（中文文案在 detail），不再 reject。
-        const result = await DbMaintenanceService.run(runtime);
+        const result = await DbMaintenanceService.run(deps);
         expect(result.ok).toBe(false);
         if (!result.ok) {
             expect(result.error.message).toMatch(/Agent 运行中/);
@@ -111,7 +111,7 @@ describe('db-maintenance.service', () => {
     it('T-DMM1: getStats 正常路径返回文件体积与可回收量', async () => {
         mockStat.mockResolvedValue({size: 1048576});
 
-        const stats = await DbMaintenanceService.getStats(runtime);
+        const stats = await DbMaintenanceService.getStats(deps);
 
         expect(mockStat).toHaveBeenCalledWith('/db/novel_master_vfs');
         expect(mockCreateService).toHaveBeenCalledWith(liveConn);
@@ -131,7 +131,7 @@ describe('db-maintenance.service', () => {
             .mockResolvedValueOnce({size: 1048576})
             .mockResolvedValueOnce({size: 524288});
 
-        const result = await DbMaintenanceService.run(runtime);
+        const result = await DbMaintenanceService.run(deps);
 
         expect(mockRunMaintenance).toHaveBeenCalledTimes(1);
         expect(mockRunMaintenance).toHaveBeenCalledWith();
@@ -154,7 +154,7 @@ describe('db-maintenance.service', () => {
             .mockResolvedValue({size: 999999});
 
         // rejects.toThrow 本身证明错误以 reject 语义上抛且可被调用方捕获
-        await expect(DbMaintenanceService.run(runtime)).rejects.toThrow(
+        await expect(DbMaintenanceService.run(deps)).rejects.toThrow(
             /VACUUM failed/,
         );
         // 错误中止后不再采后置体积（stat 仅前置一次）

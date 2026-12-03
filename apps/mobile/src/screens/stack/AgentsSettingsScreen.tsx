@@ -8,9 +8,8 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {AgentList} from '@/components/agent/AgentList';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {useRuntime} from '@/hooks/useRuntime';
 import type {RootStackParamList} from '@/navigation/types';
-import {AgentCreate} from '@/services/agent-create';
+import {Services} from '@/lib/service/services';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';
 
@@ -19,7 +18,6 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 export function AgentsSettingsScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
 
     return (
@@ -28,7 +26,7 @@ export function AgentsSettingsScreen() {
             <AgentList
                 onCreate={tab => {
                     const mode = tab === 'primary' ? 'primary' : 'subagent';
-                    void AgentCreate.createBlank(runtime, undefined, mode).then(created => {
+                    void Services.get().agents.createBlank(mode).then(created => {
                         if (!created.ok) {
                             showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error));
                             return;

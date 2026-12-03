@@ -30,7 +30,6 @@ import {ScreenFormLayout} from '@/components/form/ScreenFormLayout';
 import {StickyFormFooter} from '@/components/form/StickyFormFooter';
 import {SecondaryButton} from '@/components/ui/Buttons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
-import {useRuntime} from '@/hooks/useRuntime';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
@@ -39,7 +38,7 @@ import {promptEditorOnSavedSlot} from '@/components/agent/prompt-editor-callback
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
-import {SearchConfigStore} from '@/services/search-config.store';
+import {Services} from '@/lib/service/services';
 import {PRESET_TEMPLATES, SearchEngineMeta} from './search-engine-meta';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -93,8 +92,6 @@ type WriteOp = 'save' | 'clear' | 'reset' | 'delete';
 export function SearchEngineDetailScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
-    const searchStore = SearchConfigStore.get(runtime);
     const navigation = useNavigation<Nav>();
     const route = useRoute<DetailRoute>();
     // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
@@ -156,7 +153,7 @@ export function SearchEngineDetailScreen() {
                 setLoading(true);
             }
             try {
-                const nextConfig = await searchStore.readConfig();
+                const nextConfig = await Services.get().search.readConfig();
                 // nm-throw: keep — UI 回调解包边界：读失败进 catch 的 toast 通道（四期门⑦沿 Result 到这里转码）
                 if (!nextConfig.ok) throw nextConfig.error;
                 setConfig(nextConfig.value);
@@ -211,7 +208,7 @@ export function SearchEngineDetailScreen() {
                 setLoading(false);
             }
         },
-        [engineId, searchStore, showToast],
+        [engineId, showToast],
     );
 
     useEffect(() => {
@@ -272,7 +269,7 @@ export function SearchEngineDetailScreen() {
                 // 本地实例 id：8 位 base36 随机串（core 校验 `custom:{8}` 形态并拒绝重复）。
                 const rand = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
                 const id = `custom:${rand}`;
-                await searchStore.createCustomEngine({
+                await Services.get().search.createCustomEngine({
                     def: {
                         id,
                         name: template.name,
@@ -287,7 +284,7 @@ export function SearchEngineDetailScreen() {
                 return;
             }
             if (entry?.isCustom === true) {
-                await searchStore.updateCustomEngine(engineId, {
+                await Services.get().search.updateCustomEngine(engineId, {
                     template,
                     ...(keyDraft.length > 0 ? {apiKey: keyDraft} : {}),
                     ...(draftNeedsBaseUrl ? {baseUrl} : {}),
@@ -327,13 +324,13 @@ export function SearchEngineDetailScreen() {
                     return;
                 }
                 if (Object.keys(patch).length > 0) {
-                    await searchStore.updatePresetOverride(engineId, patch);
+                    await Services.get().search.updatePresetOverride(engineId, patch);
                 }
                 if (keyDraft.length > 0) {
-                    await searchStore.saveEngineKey(engineId, keyDraft);
+                    await Services.get().search.saveEngineKey(engineId, keyDraft);
                 }
                 if (baseUrlChanged) {
-                    await searchStore.setEngineBaseUrl(engineId, baseUrl);
+                    await Services.get().search.setEngineBaseUrl(engineId, baseUrl);
                 }
             }
             showToast(settingsTranslator({key: 'settings.search.toast.config_saved.mobile'}));
@@ -494,7 +491,7 @@ export function SearchEngineDetailScreen() {
                         label={writeOp === 'clear' ? settingsTranslator({key: 'settings.search.auth.clearing'}) : settingsTranslator({key: 'settings.search.auth.clear_key.mobile'})}
                         onPress={() => {
                             void runWrite('clear', async id => {
-                                await searchStore.clearEngineKey(id);
+                                await Services.get().search.clearEngineKey(id);
                                 showToast(settingsTranslator({key: 'settings.search.toast.key_cleared.mobile', params: {name: title}}));
                                 await load({silent: true});
                             });
@@ -565,7 +562,7 @@ export function SearchEngineDetailScreen() {
                                 label={settingsTranslator({key: 'settings.search.detail.reset_action.mobile'})}
                                 onPress={() => {
                                     void runWrite('reset', async id => {
-                                        await searchStore.resetPresetOverride(id);
+                                        await Services.get().search.resetPresetOverride(id);
                                         showToast(settingsTranslator({key: 'settings.search.toast.reset_done.mobile'}));
                                         await load({silent: true});
                                     });
@@ -609,7 +606,7 @@ export function SearchEngineDetailScreen() {
                             label={writeOp === 'delete' ? settingsTranslator({key: 'settings.search.list.deleting.mobile'}) : settingsTranslator({key: 'settings.search.list.menu.delete'})}
                             onPress={() => {
                                 void runWrite('delete', async id => {
-                                    await searchStore.deleteCustomEngine(id);
+                                    await Services.get().search.deleteCustomEngine(id);
                                     showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}));
                                     setConfirmDelete(false);
                                     navigation.goBack();

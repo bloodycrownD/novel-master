@@ -4,7 +4,7 @@
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
-import {useRuntime} from '../../hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {FormatError} from '@/lib/errors/format-error';
 import {ModalShell} from '../../ui/dialog/ModalShell';
 import {FormTextInput} from '../form/FormTextInput';
@@ -27,7 +27,6 @@ type Props = {
 
 export function FetchModelsSheet({visible, providerId, onClose, onSaved}: Props) {
     const {tokens} = useTheme();
-    const runtime = useRuntime();
     const batch = useBatchSelection();
     const [rows, setRows] = useState<SuggestionRow[]>([]);
     const [loading, setLoading] = useState(false);
@@ -68,10 +67,10 @@ export function FetchModelsSheet({visible, providerId, onClose, onSaved}: Props)
         setLoading(true);
         setError(undefined);
         try {
-            const fetched = await runtime.providerModels.fetch(providerId);
+            const fetched = await Services.get().providers.providerModels.fetch(providerId);
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch 设错误态（React 回调，调用方改不动）
             if (!fetched.ok) throw fetched.error;
-            const suggestions = await runtime.providerModels.suggestList(providerId);
+            const suggestions = await Services.get().providers.providerModels.suggestList(providerId);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
             if (!suggestions.ok) throw suggestions.error;
             setRows(suggestions.value.filter(s => !s.stale));
@@ -81,7 +80,7 @@ export function FetchModelsSheet({visible, providerId, onClose, onSaved}: Props)
         } finally {
             setLoading(false);
         }
-    }, [runtime, providerId]);
+    }, [providerId]);
 
     useEffect(() => {
         if (visible) {
@@ -108,7 +107,7 @@ export function FetchModelsSheet({visible, providerId, onClose, onSaved}: Props)
         try {
             for (const item of selected) {
                 try {
-                    const savedModel = await runtime.providerModels.save(providerId, item.vendorModelId, item.displayName ?? undefined);
+                    const savedModel = await Services.get().providers.providerModels.save(providerId, item.vendorModelId, item.displayName ?? undefined);
                     // nm-throw: keep — UI 回调解包边界：失败位转 throw 交内层 catch 展示（React 回调，调用方改不动）
                     if (!savedModel.ok) throw savedModel.error;
                     savedNow.push(item.vendorModelId);

@@ -3,7 +3,7 @@
  * `readConfig().engines` 动态渲染 + 行内启用开关 + 行菜单（上移/下移/
  * 删除自定义实例）+ 底部「新建自定义引擎」入口；点击行进详情页。
  *
- * 读写直接经 `SearchConfigStore.get(runtime)`（core `createSearchConfigStore`
+ * 读写经服务注册表的 search 成员（core `createSearchConfigStore`
  * 装配）：对外状态只读配置读模型，不回显 key 明文。列表页不留长说明文案，
  * 开关语义 / 串行降级 / 模板说明 / 密钥安全收进标题栏「?」帮助弹窗（四段；
  * v3 起「测试消耗配额」段随测试搜索按钮退役删除）。
@@ -23,7 +23,6 @@ import {ModalShell} from '@/ui/dialog/ModalShell';
 import {SecondaryButton} from '@/components/ui/Buttons';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
-import {useRuntime} from '@/hooks/useRuntime';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {listScreenStyles} from '../shared/list-screen-styles';
@@ -31,7 +30,7 @@ import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/i18n/settings';
-import {SearchConfigStore} from '@/services/search-config.store';
+import {Services} from '@/lib/service/services';
 import {SearchEngineMeta} from './search-engine-meta';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -42,8 +41,6 @@ const EMPTY_ROWS: readonly SearchEngineEntry[] = [];
 export function SearchEnginesScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
-    const searchStore = SearchConfigStore.get(runtime);
     const navigation = useNavigation<Nav>();
     // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
     const setStackOverride = useStackOverrideSetter();
@@ -85,11 +82,11 @@ export function SearchEnginesScreen() {
 
     const {rows, loading, error, reload, setRows} = useFocusListReload({
         fetcher: useCallback(async () => {
-            const config = await searchStore.readConfig();
+            const config = await Services.get().search.readConfig();
             // nm-throw: keep — fetcher 槽位契约：读失败进 useFocusListReload 的 error 态（UI 边界展示通道，四期门⑦沿 Result 到这里转码）
             if (!config.ok) throw config.error;
             return config.value.engines;
-        }, [searchStore]),
+        }, []),
         fallbackValue: EMPTY_ROWS,
     });
 
@@ -107,7 +104,7 @@ export function SearchEnginesScreen() {
         [order[index], order[target]] = [order[target], order[index]];
         setMoving(true);
         try {
-            await searchStore.setEngineOrder(order);
+            await Services.get().search.setEngineOrder(order);
             // 重读刷新：顺序与各引擎状态以库内新值为准。
             await reload({silent: true});
         } catch (cause) {
@@ -192,7 +189,7 @@ export function SearchEnginesScreen() {
                                                 togglingRef.current = item.id;
                                                 setRows(current => current.map(row => (row.id === item.id ? {...row, enabled: next} : row)));
                                                 try {
-                                                    await searchStore.setEnabled(item.id, next);
+                                                    await Services.get().search.setEnabled(item.id, next);
                                                 } catch (cause) {
                                                     setRows(current => current.map(row => (row.id === item.id ? {...row, enabled: !next} : row)));
                                                     showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.toggle_failed.mobile'}), cause));
@@ -282,7 +279,7 @@ export function SearchEnginesScreen() {
                                 setDeleting(true);
                                 try {
                                     // core 同步 prune orderV2 / enabledEngines / baseUrl / SKSP ref。
-                                    await searchStore.deleteCustomEngine(pendingDelete);
+                                    await Services.get().search.deleteCustomEngine(pendingDelete);
                                     showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}));
                                     setPendingDelete(undefined);
                                     await reload({silent: true});

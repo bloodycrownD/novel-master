@@ -2,7 +2,7 @@
  * AWS SDK / Smithy 原始错误 → 用户可读 `CLOUD_SYNC_*` AppError。
  * 规则对齐 Desktop `mapStorageError`，并扩展 Smithy 错误名与反序列化兜底。
  *
- * @module services/map-cloud-sync-sdk-error
+ * @module lib/service/cloud-sync/map-cloud-sync-sdk-error
  */
 import {AppError, AppErrorOps, ErrorGuards} from '@novel-master/core/errors';
 

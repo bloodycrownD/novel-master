@@ -8,9 +8,8 @@ import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {ProfileMenuItem} from '../../components/profile/ProfileMenuItem';
 import {ProfileStatusCard} from '../../components/profile/ProfileStatusCard';
-import {useRuntime} from '../../hooks/useRuntime';
 import {coreT} from '../../i18n/core';
-import {CloudSyncService} from '../../services/cloud-sync.service';
+import {Services} from '@/lib/service/services';
 import {agentActivity} from '../../runtime/agent-activity';
 import type {RootStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -19,7 +18,6 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function CloudSyncStorageScreen() {
     const {tokens} = useTheme();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const [cloudRemoteRev, setCloudRemoteRev] = useState<number | null>(null);
     const [cloudLastSyncedRev, setCloudLastSyncedRev] = useState<number | null>(null);
@@ -35,7 +33,7 @@ export function CloudSyncStorageScreen() {
     const refreshCloudSyncStatus = useCallback(async () => {
         setStatusLoading(true);
         try {
-            const status = await CloudSyncService.getStatusView(runtime);
+            const status = await Services.get().cloudSync.getStatusView();
             const view = status.ok ? status.value : {configured: false, deviceId: '', lastSyncedRev: 0, remoteRev: 0, suggestPull: false};
             setCloudConfigured(view.configured);
             setCloudRemoteRev(view.remoteRev);
@@ -57,7 +55,7 @@ export function CloudSyncStorageScreen() {
         } finally {
             setStatusLoading(false);
         }
-    }, [runtime]);
+    }, []);
 
     const formatSyncTime = (iso?: string): string => {
         if (!iso) {

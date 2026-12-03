@@ -15,7 +15,7 @@ import type {SkillListItem} from '@novel-master/core/skills';
 import type {VfsScope, VfsService} from '@novel-master/core/vfs';
 import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
@@ -54,7 +54,6 @@ const SkillVfsBrowser = forwardRef<VfsFileManagerHandle, SkillVfsBrowserProps>(f
 export function SkillDetailScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const route = useRoute<DetailRoute>();
     const {domain, name, projectId} = route.params;
@@ -67,7 +66,7 @@ export function SkillDetailScreen() {
     const reload = useCallback(async () => {
         setLoading(true);
         try {
-            const list = await runtime.skills().listSkills(domain === 'global' ? 'global' : {projectId: projectId!});
+            const list = await Services.get().skills.service().listSkills(domain === 'global' ? 'global' : {projectId: projectId!});
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
             if (list.kind === 'failed') throw list.error;
             // 未注入 hooks：中断分支不可达；真出现时按「清单不可用」收尾，不伪造空清单。
@@ -85,7 +84,7 @@ export function SkillDetailScreen() {
         } finally {
             setLoading(false);
         }
-    }, [runtime, domain, projectId, name, showToast, navigation]);
+    }, [domain, projectId, name, showToast, navigation]);
 
     // 标题 = 技能名；返回上翻三件套（header 覆盖/硬件返回/侧滑手势）见 hook 内注释。
     const fileRef = useRef<VfsFileManagerHandle>(null);
@@ -103,7 +102,7 @@ export function SkillDetailScreen() {
     // 技能已重定位到独立 meta 域，这里取 meta 域 vfs/scope（逻辑路径 /meta/skills 不变）。
     // SKILL.md 是技能入口，拦截删除/重命名/移动，其余文件全功能开放（含新建目录）。
     const fileScope: VfsScope = domain === 'global' ? {kind: 'global-meta'} : {kind: 'project-meta', projectId: projectId!};
-    const fileVfs = domain === 'global' ? runtime.globalMetaVfs() : runtime.projectMetaVfs(projectId!);
+    const fileVfs = domain === 'global' ? Services.get().skills.metaVfs.global() : Services.get().skills.metaVfs.project(projectId!);
 
     const openFile = useCallback(
         (fullPath: string) => {

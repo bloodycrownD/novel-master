@@ -13,7 +13,6 @@
  * 整卡移除（v1.5.41 同批）。
  */
 import {describe, expect, it} from '@jest/globals';
-import {CloudSyncConfigStore} from '@/services/cloud-sync-config.store';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {readFileSync} from 'fs';
 import {join} from 'path';
@@ -41,7 +40,7 @@ describe('StorageConfigScreen 分区结构 — T-UIM1', () => {
     });
 
     it('ProfileStatusCard 展示库体积与可回收量（进入页面拉取统计）', () => {
-        expect(source).toMatch(/DbMaintenanceService\.getStats/);
+        expect(source).toMatch(/Services\.get\(\)\.storage\.maintenance\.getStats\(\)/);
         expect(source).toMatch(/label: coreT\(\{key: "ui\.storage\.db_size"\}\)/);
         expect(source).toMatch(/label: coreT\(\{key: "ui\.storage\.reclaimable"\}\)/);
     });
@@ -49,8 +48,8 @@ describe('StorageConfigScreen 分区结构 — T-UIM1', () => {
     it('云端配置入口存在：value 显示配置状态，点击进入 CloudSyncStorage', () => {
         expect(source).toMatch(/label=\{coreT\(\{key: "ui\.storage\.cloud_entry"\}\)\}/);
         expect(source).toMatch(/cloudConfigured \? coreT\(\{key: "ui\.cloud_sync\.configured"\}\) : coreT\(\{key: "ui\.cloud_sync\.not_configured"\}\)/);
-        // 配置状态经 CloudSyncConfigStore.getLocalStatus 本地读取（kkv），不发 S3 网络请求
-        expect(source).toMatch(/CloudSyncConfigStore\.getLocalStatus/);
+        // 配置状态经存储服务 cloudSyncLocalStatus 本地读取（kkv），不发 S3 网络请求
+        expect(source).toMatch(/storage\.cloudSyncLocalStatus\(\)/);
         expect(source).toMatch(/navigation\.navigate\('CloudSyncStorage'\)/);
     });
 
@@ -64,7 +63,15 @@ describe('StorageConfigScreen 分区结构 — T-UIM1', () => {
     });
 });
 
-describe('StorageConfigScreen 数据清理行为 — T-UIM1', () => {
+describe('StorageConfigScreen 只经服务层出去 — T-UIM1', () => {
+    it('页面不出现 runtime 变量、useRuntime 与旧 services 路径', () => {
+        expect(source).not.toMatch(/\bruntime\.|const runtime\b|useRuntime/);
+        expect(source).not.toMatch(/services\//);
+        expect(source).toMatch(/Services\.get\(\)\.storage\.backup\.(exportViaPicker\(\)|importViaPicker\(retry\))/);
+        expect(source).toMatch(/Services\.get\(\)\.storage\.exportLogs\(\)/);
+        expect(source).toMatch(/Services\.get\(\)\.storage\.cancelBackup\(\)/);
+    });
+
     it('dbBusy 守卫：数据清理 onPress 内 dbBusy 时直接返回', () => {
         expect(source).toMatch(/if \(dbBusy\) \{\s*return;\s*\}/);
     });
@@ -81,8 +88,8 @@ describe('StorageConfigScreen 数据清理行为 — T-UIM1', () => {
         expect(source).toMatch(/\.finally\(\(\) => setDbBusy\(false\)\)/);
     });
 
-    it('确认后调用 DbMaintenanceService.run(runtime)，成功 toast 含前后体积对比', () => {
-        expect(source).toMatch(/DbMaintenanceService\.run\(runtime\)/);
+    it('确认后经存储服务执行数据清理，成功 toast 含前后体积对比', () => {
+        expect(source).toMatch(/Services\.get\(\)\.storage\.maintenance\.run\(\)/);
         expect(source).toMatch(/coreT\(\{key: "ui\.storage\.cleanup_done", params: \{before, after\}\}\)/);
     });
 });

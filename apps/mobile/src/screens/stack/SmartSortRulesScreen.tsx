@@ -8,9 +8,6 @@ import {ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, Switch, 
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
-import {SerializationParseText, SerializationStringifyText} from '@novel-master/core';
-import {Errors} from '@novel-master/core/common';
-import {Result} from '@novel-master/core/errors';
 import {BatchCheckbox} from '@/components/batch/BatchCheckbox';
 import {ManageHeader} from '@/components/batch/ManageHeader';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
@@ -19,21 +16,19 @@ import {PrimaryButton, SecondaryButton} from '@/components/ui/Buttons';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
 import {listScreenStyles} from '../shared/list-screen-styles';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {YamlShared} from '@/services/yaml-shared';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function SmartSortRulesScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const batch = useBatchSelection();
     /** 行 ⋮ 菜单锚定的规则。 */
@@ -43,9 +38,9 @@ export function SmartSortRulesScreen() {
 
     const {rows, loading, reload, setRows} = useFocusListReload<SmartSortRule[]>({
         fetcher: useCallback(async () => {
-            const list = await runtime.smartSortRule.listRules();
+            const list = await Services.get().smartSortRule.rule.listRules();
             return [...list].sort((a, b) => a.sortOrder - b.sortOrder);
-        }, [runtime]),
+        }, []),
         fallbackValue: EMPTY_RULES,
         onError: useCallback(
             (cause: unknown) => {
@@ -64,13 +59,13 @@ export function SmartSortRulesScreen() {
     const moveRule = useCallback(
         async (ruleId: string, to: 'up' | 'down' | 'top' | 'bottom') => {
             try {
-                await runtime.smartSortRule.moveRule(ruleId, to);
+                await Services.get().smartSortRule.rule.moveRule(ruleId, to);
                 await reload({silent: true});
             } catch (error) {
                 showToast(ToastMessage.toast(coreT({key: "ui.smart_sort.adjust_failed"}), error));
             }
         },
-        [runtime, reload, showToast],
+        [reload, showToast],
     );
 
     const deleteRuleWithConfirm = useCallback(
@@ -82,14 +77,14 @@ export function SmartSortRulesScreen() {
                     style: 'destructive',
                     onPress: () => {
                         (async () => {
-                            await runtime.smartSortRule.deleteRule(rule.ruleId);
+                            await Services.get().smartSortRule.rule.deleteRule(rule.ruleId);
                             await reload({silent: true});
                         })().catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error)));
                     },
                 },
             ]);
         },
-        [runtime, reload, showToast],
+        [reload, showToast],
     );
 
     const handleRowMenuSelect = useCallback(
@@ -124,12 +119,12 @@ export function SmartSortRulesScreen() {
     const toggleEnabled = useCallback(
         (rule: SmartSortRule, next: boolean) => {
             setRows(prev => prev.map(r => (r.ruleId === rule.ruleId ? {...r, enabled: next} : r)));
-            runtime.smartSortRule.setEnabled(rule.ruleId, next).catch(error => {
+            Services.get().smartSortRule.rule.setEnabled(rule.ruleId, next).catch(error => {
                 setRows(prev => prev.map(r => (r.ruleId === rule.ruleId ? {...r, enabled: rule.enabled} : r)));
                 showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
             });
         },
-        [runtime, setRows, showToast],
+        [setRows, showToast],
     );
 
     // ---- 批量 ----
@@ -140,9 +135,9 @@ export function SmartSortRulesScreen() {
         deleteOne: useCallback(
             async (ruleId: string) => {
                 // builtin- 由 service 整体拒绝；这里逐条走 deleteRule 保持部分成功语义。
-                return runtime.smartSortRule.deleteRule(ruleId);
+                return Services.get().smartSortRule.rule.deleteRule(ruleId);
             },
-            [runtime],
+            [],
         ),
         onDone: async () => {
             batch.exit();
@@ -165,7 +160,7 @@ export function SmartSortRulesScreen() {
             if (ids.length === 0) {
                 return;
             }
-            const setEnabledPromise = runtime.smartSortRule.setEnabledBatch(ids, enabled);
+            const setEnabledPromise = Services.get().smartSortRule.rule.setEnabledBatch(ids, enabled);
             setEnabledPromise
                 .then(async () => {
                     await reload({silent: true});
@@ -174,7 +169,7 @@ export function SmartSortRulesScreen() {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
                 });
         },
-        [batch.selectedIds, runtime, reload, showToast],
+        [batch.selectedIds, reload, showToast],
     );
 
     // ---- YAML 导入导出 / 恢复默认 ----
@@ -193,30 +188,17 @@ export function SmartSortRulesScreen() {
                                 // `smart-sort-rule-io`；存储/事务类故障原样透传、其余照旧套
                                 // 「YAML 无效」前缀——判据与前缀都在 core 的
                                 // `Errors.normalizeSmartSortImport` 里（desktop 侧调同一个函数）。
-                                let importedCount: number | null = null;
-                                YamlShared.importWithDialog(async yaml => {
-                                    try {
-                                        const raw = SerializationParseText.parse(yaml, 'yaml');
-                                        const rules = await runtime.smartSortRule.importRules(raw);
-                                        if (!rules.ok) return Result.err(Errors.normalizeSmartSortImport(rules.error));
-                                        importedCount = rules.value.length;
-                                        return Result.ok(undefined);
-                                    } catch (error) {
-                                        // 存储/事务类故障原样透传、其余照旧套「YAML 无效」前缀——判据在 core；
-                                        // 归一后沿 Result.err 接力（consume 回调声明的失败通道，下方 !ok 同终端 toast）。
-                                        return Result.err(Errors.normalizeSmartSortImport(error));
-                                    }
-                                })
+                                Services.get().smartSortRule.importRules()
                                     .then(async imported => {
                                         if (!imported.ok) {
                                             showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), imported.error));
                                             return;
                                         }
-                                        if (importedCount == null) {
+                                        if (imported.value == null) {
                                             return;
                                         }
                                         await reload({silent: true});
-                                        showToast(coreT({key: "ui.smart_sort.imported_count", params: {count: importedCount}}));
+                                        showToast(coreT({key: "ui.smart_sort.imported_count", params: {count: imported.value}}));
                                     })
                                     .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), error)));
                             },
@@ -225,9 +207,7 @@ export function SmartSortRulesScreen() {
                     break;
                 case 'export':
                     // YAML 导出（spec smart-filename-sort Step 13 / D10）；文本序列化单源在 core。
-                    runtime.smartSortRule
-                        .exportRules()
-                        .then(doc => YamlShared.exportWithDialog(SerializationStringifyText.stringify(doc, 'yaml'), 'smart-sort-rules.yaml'))
+                    Services.get().smartSortRule.exportRules()
                         .then(result => {
                             if (result === 'saved') {
                                 showToast(coreT({key: "ui.smart_sort.exported"}));
@@ -241,7 +221,7 @@ export function SmartSortRulesScreen() {
                         {
                             text: coreT({key: "ui.common.restore"}),
                             onPress: () => {
-                                runtime.smartSortRule
+                                Services.get().smartSortRule.rule
                                     .resetDefaults()
                                     .then(async () => {
                                         await reload({silent: true});
@@ -256,7 +236,7 @@ export function SmartSortRulesScreen() {
                     break;
             }
         },
-        [runtime, reload, showToast],
+        [reload, showToast],
     );
 
     let rowMenuItems: {label: string; action: string; danger?: boolean}[] = [];

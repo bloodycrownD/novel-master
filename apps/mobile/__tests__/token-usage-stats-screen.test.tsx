@@ -21,7 +21,7 @@
  * - T-M1..T-M7：今天映射/近 7·30 天恰 7·30 桶/今日卡全删/饼图渲染与点选/
  *   流水跟随时间/自定义无上限/PieChart 组件级交互。
  *
- * 照 session-detail-screen.test.tsx 范式：mock useRuntime 返回固定引用 runtime
+ * 照 session-detail-screen.test.tsx 范式：mock 服务注册表返回固定引用的服务对象
  * （新对象字面量会导致 effect 无限重跑）；AppModal 只在 visible 时渲染 children。
  */
 import React from 'react';
@@ -69,10 +69,10 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
-    // 固定引用：runtime 每次渲染都是新对象的话 reload 的 useCallback 会重建，
-    // effect 就会无限重跑（session-detail-screen 范式）。
-    useRuntime: () => mockRuntime,
+// 固定引用：Services.get() 每次返回新对象的话 reload 的 useCallback 会重建，
+// effect 就会无限重跑（session-detail-screen 范式）。
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({agents: {currentDisplayLabel: jest.fn(async () => 'Agent')}, providers: mockRuntime, usageStats: {service: mockRuntime.usageStats}})},
 }));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
@@ -207,13 +207,6 @@ jest.mock('@/components/provider/ModelPickerModal', () => {
 
 // 页面给底部悬浮的主导航胶囊留白时要读安全区；测试没有 SafeAreaProvider，给零边距。
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
-
-jest.mock('@/services/agent-display-label', () => {
-    const legacy = {
-    resolveCurrentAgentDisplayLabel: jest.fn(async () => 'Agent'),
-};
-    return {...legacy, AgentDisplayLabel: {resolveCurrent: legacy.resolveCurrentAgentDisplayLabel}};
-});
 
 import {TokenUsageStatsScreen} from '@/screens/stack/TokenUsageStatsScreen';
 import {UsageStats} from '@/screens/stack/token-usage/format'

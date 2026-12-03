@@ -10,7 +10,6 @@ import {Alert, ScrollView, StyleSheet} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {RequestAbort} from '@novel-master/core/llm-protocol';
-import {ABORT_KEY} from '@novel-master/core/abort';
 import {Number, STORAGE_BYTES} from '@novel-master/core/common';
 import {ProfileMenuItem} from '../../components/profile/ProfileMenuItem';
 import {ProfileStatusCard} from '../../components/profile/ProfileStatusCard';
@@ -18,12 +17,8 @@ import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {settingsTranslator} from '../../i18n/settings';
-import {useRuntime} from '../../hooks/useRuntime';
 import {useNovelMaster} from '../../runtime/novel-master-context';
-import {DbBackupService} from '../../services/db-backup.service';
-import {DbMaintenanceService} from '../../services/db-maintenance.service';
-import {LogExport} from '../../services/log-export';
-import {CloudSyncConfigStore} from '../../services/cloud-sync-config.store';
+import {Services} from '@/lib/service/services';
 import {agentActivity} from '../../runtime/agent-activity';
 import type {RootStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -39,7 +34,6 @@ const IMPORT_CONFIRM_TEXT = coreT({key: "ui.storage.import_confirm_mobile"});
 export function StorageConfigScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const {retry} = useNovelMaster();
     const navigation = useNavigation<Nav>();
     const [dbBusy, setDbBusy] = useState(false);
@@ -56,17 +50,17 @@ export function StorageConfigScreen() {
         // 仅取本地 configured 布尔值，走 kkv 本地读取，不触发 S3 网络往返；
         // 远端同步状态（rev/建议拉取等）由 CloudSyncStorageScreen 负责。
         // 读失败（错误通道迁移四期：Result）与旧 catch 同款按未配置呈现。
-        const status = await CloudSyncConfigStore.getLocalStatus(runtime);
+        const status = await Services.get().storage.cloudSyncLocalStatus();
         setCloudConfigured(status.ok && status.value.configured);
-    }, [runtime]);
+    }, []);
 
     const refreshMaintenanceStats = useCallback(async () => {
-        const stats = await DbMaintenanceService.getStats(runtime);
+        const stats = await Services.get().storage.maintenance.getStats();
         // 统计仅用于展示（Agent 运行中会被守卫拒绝），失败静默占位；
         // 平台异常仍走 reject，由外层调用方的 .catch 收口。
         setDbFileBytes(stats.ok ? stats.value.fileBytes : null);
         setDbReclaimBytes(stats.ok ? stats.value.reclaimableBytes : null);
-    }, [runtime]);
+    }, []);
 
     // 备份导出/导入的任务级取消（Step 14）：service 注册的 key 固定
     // `backup("local")`；点击后先收起按钮，AbortError 由下方 catch 静默收尾。
@@ -75,8 +69,8 @@ export function StorageConfigScreen() {
             return;
         }
         setBackupCancelling(true);
-        runtime.abortRegistry.abort(ABORT_KEY.backup('local'));
-    }, [backupBusy, backupCancelling, runtime]);
+        Services.get().storage.cancelBackup();
+    }, [backupBusy, backupCancelling]);
 
     // `null → "—"` 是 UI 空值文案，留在调用侧；`Math.max(0, …)` 是历史口径
     // （旧实现的 KB 分支把负数夹到 0，库体积不会为负，纯防御）。
@@ -131,7 +125,7 @@ export function StorageConfigScreen() {
                             text: coreT({key: "ui.storage.cleanup_start"}),
                             onPress: () => {
                                 setDbBusy(true);
-                                DbMaintenanceService.run(runtime)
+                                Services.get().storage.maintenance.run()
                                     .then(result => {
                                         if (!result.ok) {
                                             showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), result.error));
@@ -161,7 +155,7 @@ export function StorageConfigScreen() {
                     setDbBusy(true);
                     setBackupBusy('export');
                     setBackupCancelling(false);
-                    DbBackupService.exportViaPicker(runtime)
+                    Services.get().storage.backup.exportViaPicker()
                         .then(result => {
                             if (result.ok && result.value === 'saved') {
                                 showToast(coreT({key: "ui.storage.export_db_done"}));
@@ -191,7 +185,7 @@ export function StorageConfigScreen() {
                         return;
                     }
                     setDbBusy(true);
-                    LogExport.export()
+                    Services.get().storage.exportLogs()
                         .then(result => {
                             if (result === 'saved') {
                                 showToast(coreT({key: "ui.storage.logs_exported"}));
@@ -218,7 +212,7 @@ export function StorageConfigScreen() {
                                 setDbBusy(true);
                                 setBackupBusy('import');
                                 setBackupCancelling(false);
-                                DbBackupService.importViaPicker(runtime, retry)
+                                Services.get().storage.backup.importViaPicker(retry)
                                     .then(result => {
                                         if (result.ok) {
                                             showToast(coreT({key: "ui.storage.reloading"}));

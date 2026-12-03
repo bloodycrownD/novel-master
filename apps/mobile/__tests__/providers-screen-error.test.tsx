@@ -94,8 +94,8 @@ const mockRuntime = {
     state: {},
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({providers: mockRuntime})},
 }));
 
 import {ProvidersScreen} from '@/screens/stack/ProvidersScreen';

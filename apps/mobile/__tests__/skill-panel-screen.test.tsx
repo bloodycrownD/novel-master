@@ -12,15 +12,8 @@ import {AppError, Result} from '@novel-master/core/errors';
 
 const mockEffectiveSkills = jest.fn();
 
-const mockRuntime = {
-    skills: () => ({
-        effectiveSkills: mockEffectiveSkills,
-        setDisabled: jest.fn(),
-    }),
-};
-
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({skills: {service: () => ({effectiveSkills: mockEffectiveSkills, setDisabled: jest.fn()})}})},
 }));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

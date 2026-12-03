@@ -70,16 +70,9 @@ jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({agents: {registry: mockRuntime.agentRegistry, state: mockRuntime.state}, providers: {modelLabel: jest.fn().mockResolvedValue('gpt-4')}})},
 }));
-
-jest.mock('@/services/model-display-label', () => {
-    const legacy = {
-    resolveModelDisplayLabel: jest.fn().mockResolvedValue('gpt-4'),
-};
-    return {...legacy, ModelDisplayLabel: {resolve: legacy.resolveModelDisplayLabel}};
-});
 
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,

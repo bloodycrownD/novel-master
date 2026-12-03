@@ -25,12 +25,11 @@ import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {NewSkillModal} from '@/components/skills/NewSkillModal';
 import {SkillInfoEditModal, type SkillInfoTarget} from '@/components/skills/SkillInfoEditModal';
 import {PrimaryButton, SecondaryButton} from '@/components/ui/Buttons';
-import {FilesService} from '@/lib/service/files/files.service';
+import {Services} from '@/lib/service/services';
 import {SegmentedControl} from '@/components/ui/SegmentedControl';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
-import {useRuntime} from '@/hooks/useRuntime';
 import type {RootStackParamList} from '@/navigation/types';
 import {listScreenStyles} from '@/screens/shared/list-screen-styles';
 import {useTheme} from '@/theme/ThemeProvider';
@@ -70,7 +69,6 @@ const PROJECT_TAB_HINT = coreT({key: "ui.skills.project_tab_hint_mobile"});
 export function SkillsSettingsScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
 
     const [tab, setTab] = useState<'global' | 'project'>('global');
@@ -89,13 +87,13 @@ export function SkillsSettingsScreen() {
         reload,
     } = useFocusListReload<SkillsPayload>({
         fetcher: useCallback(async () => {
-            const [projectList, globalList] = await Promise.all([runtime.projects.list(), runtime.skills().listSkills('global')]);
+            const [projectList, globalList] = await Promise.all([Services.get().skills.projects.list(), Services.get().skills.service().listSkills('global')]);
             // nm-throw: keep — fetcher 槽位契约：业务失败抛错由 useFocusListReload 收进 error 态
             if (globalList.kind === 'failed') throw globalList.error;
             // 未注入 hooks：中断分支不可达；真出现时按空清单收尾，业务失败仍走 throw 通道。
             if (globalList.kind !== 'completed') return EMPTY_PAYLOAD;
             const projectSkillRows = projectList.map(async p => {
-                const list = await runtime.skills().listSkills({projectId: p.id});
+                const list = await Services.get().skills.service().listSkills({projectId: p.id});
                 // nm-throw: keep — fetcher 槽位契约：同上，业务失败抛错收进 hook error 态
                 if (list.kind === 'failed') throw list.error;
                 // 同一口径：单项目清单被中断时跳过该项目，不返回半份行。
@@ -116,7 +114,7 @@ export function SkillsSettingsScreen() {
                 globalSkills: globalList.value,
                 projectSkills: perProject.flat(),
             };
-        }, [runtime]),
+        }, []),
         fallbackValue: EMPTY_PAYLOAD,
         onError: useCallback(
             (cause: unknown) => {
@@ -178,13 +176,13 @@ export function SkillsSettingsScreen() {
         },
         deleteOne: useCallback(
             async (t: SkillRow) => {
-                return runtime.skills().deleteSkill({
+                return Services.get().skills.service().deleteSkill({
                     domain: t.domain,
                     name: t.name,
                     ...(t.domain === 'project' && t.projectId != null ? {projectId: t.projectId} : {}),
                 });
             },
-            [runtime],
+            [],
         ),
         onDone: async () => {
             batch.exit();
@@ -202,7 +200,7 @@ export function SkillsSettingsScreen() {
         setZipBusy(true);
         try {
             const exportOptions = {directoryPath: `/meta/skills/${skill.name}`, fileName: `${skill.name}.zip`};
-            const exported = await FilesService.exportZip(runtime, zipScopeFor(skill), exportOptions);
+            const exported = await Services.get().skills.exportZip(zipScopeFor(skill), exportOptions);
             if (!exported.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error));
                 return;

@@ -29,10 +29,8 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => mockNavigation,
 }));
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => ({
-        providers: {create: mockCreate},
-    }),
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({providers: {providers: {create: mockCreate}}})},
 }));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

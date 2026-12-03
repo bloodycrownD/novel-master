@@ -15,9 +15,9 @@
  * 页工具卡消费同一份过滤后缓存，开关真正决定工具是否注册进 agent。
  *
  * core 写路径的业务失败（create / rename 撞名、KKV 写失败）在本边界转 throw
- * 冒出、由 UI 收口（照 search-config.store 先例）。
+ * 冒出、由 UI 收口（core 的 SearchConfigStore 写路径同款口径）。
  *
- * @module services/mcp-config.store
+ * @module runtime/mcp-slice
  */
 import {Result, type AppError} from '@novel-master/core/errors';
 import type {KkvService} from '@novel-master/core/kkv';

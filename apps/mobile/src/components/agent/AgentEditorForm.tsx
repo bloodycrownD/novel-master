@@ -22,11 +22,10 @@ import {FormTextInput} from '../form/FormTextInput';
 import {ScreenFormLayout} from '../form/ScreenFormLayout';
 import {StickyFormFooter} from '../form/StickyFormFooter';
 import {promptEditorOnSavedSlot} from './prompt-editor-callback';
-import {useRuntime} from '../../hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useTheme} from '../../theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {AgentYamlService} from '../../services/agent-yaml.service';
 import type {AgentDefinition} from '@novel-master/core/agent';
 import type {RootStackParamList} from '../../navigation/types';
 
@@ -61,7 +60,6 @@ export function AgentEditorForm(props: Props) {
     const {tokens} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<StackNav>();
-    const runtime = useRuntime();
 
     const {
         form,
@@ -88,7 +86,7 @@ export function AgentEditorForm(props: Props) {
         setRecovering,
         saving,
         setSaving,
-    } = useAgentEditorFormState(agentId, runtime, showToast, initialDefinition);
+    } = useAgentEditorFormState(agentId, Services.get().agents, showToast, initialDefinition);
 
     useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
 
@@ -111,12 +109,13 @@ export function AgentEditorForm(props: Props) {
                 onPress: () => {
                     void (async () => {
                         try {
-                            const ids = await runtime.agentRegistry.listAgentIds();
+                            const {registry} = Services.get().agents;
+                            const ids = await registry.listAgentIds();
                             if (ids.length <= 1) {
                                 showToast(coreT({key: "ui.agent.min_one_agent"}));
                                 return;
                             }
-                            await runtime.agentRegistry.delete(agentId);
+                            await registry.delete(agentId);
                             navigation.goBack();
                         } catch (error) {
                             showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error));
@@ -125,7 +124,7 @@ export function AgentEditorForm(props: Props) {
                 },
             },
         ]);
-    }, [agentId, displayName, navigation, runtime, showToast]);
+    }, [agentId, displayName, navigation, showToast]);
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleOverwriteDefault = useCallback(() => {
@@ -138,13 +137,14 @@ export function AgentEditorForm(props: Props) {
                     void (async () => {
                         setRecovering(true);
                         try {
-                            const raw = await runtime.agentRegistry.getRawWire(agentId);
+                            const {registry} = Services.get().agents;
+                            const raw = await registry.getRawWire(agentId);
                             const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
                             const baseName = displayName.trim() || agentId;
                             const def = DefaultAgentDefinition.build(baseName);
                             const probe = new ToolRegistry();
                             BuiltinTools.register(probe);
-                            await runtime.agentRegistry.upsert(agentId, def, {
+                            await registry.upsert(agentId, def, {
                                 registeredToolNames: probe.list(),
                             });
                             await loadAgent();
@@ -159,7 +159,7 @@ export function AgentEditorForm(props: Props) {
                 },
             },
         ]);
-    }, [agentId, loadAgent, onSaved, runtime, setRecovering, showToast]);
+    }, [agentId, loadAgent, onSaved, setRecovering, showToast]);
 
     // nm-style: keep-local — 保存编排（构建 → 模型校验 → upsert → 基线/回调收尾）逾 20 行，
     // 内联进 StickyFormFooter 的 onPress 会把保存生命周期塞进 prop。
@@ -181,7 +181,7 @@ export function AgentEditorForm(props: Props) {
         try {
             const probe = new ToolRegistry();
             BuiltinTools.register(probe);
-            await runtime.agentRegistry.upsert(agentId, def, {
+            await Services.get().agents.registry.upsert(agentId, def, {
                 registeredToolNames: probe.list(),
             });
             setSavedBaseline(snapshot);
@@ -196,7 +196,7 @@ export function AgentEditorForm(props: Props) {
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleExportYaml = useCallback(async () => {
-        const exported = await AgentYamlService.exportYaml(runtime, agentId);
+        const exported = await Services.get().agents.exportYaml(agentId);
         if (!exported.ok) {
             showToast(ToastMessage.toast(coreT({key: "ui.agent.export_yaml_failed"}), exported.error));
             return;
@@ -204,7 +204,7 @@ export function AgentEditorForm(props: Props) {
         if (exported.value === 'saved') {
             showToast(coreT({key: "ui.agent.yaml_exported"}));
         }
-    }, [runtime, agentId, showToast]);
+    }, [agentId, showToast]);
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleImportYaml = useCallback(() => {
@@ -215,7 +215,7 @@ export function AgentEditorForm(props: Props) {
                 onPress: () => {
                     void (async () => {
                         try {
-                            const imported = await AgentYamlService.importYaml(runtime, agentId);
+                            const imported = await Services.get().agents.importYaml(agentId);
                             if (!imported.ok) {
                                 showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), imported.error));
                                 return;
@@ -229,7 +229,7 @@ export function AgentEditorForm(props: Props) {
                 },
             },
         ]);
-    }, [runtime, agentId, loadAgent, showToast]);
+    }, [agentId, loadAgent, showToast]);
 
     // 全屏编辑入口：回调先写进模块级存取再 push（路由参数必须可序列化，
     // 不再放函数），保存才用现有 setter 回填（自动触发 dirty，不另接线）。

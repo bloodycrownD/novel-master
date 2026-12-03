@@ -21,8 +21,7 @@ import {PrimaryButton} from '../ui/Buttons';
 import {TextPromptModal} from '../ui/TextPromptModal';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
-import {useRuntime} from '../../hooks/useRuntime';
-import {ModelDisplayLabel} from '../../services/model-display-label';
+import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -83,7 +82,6 @@ type Props = {
 export function AgentList({onCreate}: Props) {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const [tab, setTab] = useState<AgentSettingsTab>('primary');
     const [rows, setRows] = useState<AgentRow[]>([]);
@@ -104,8 +102,9 @@ export function AgentList({onCreate}: Props) {
     const reloadAgentList = async (): Promise<Result<void, AppError>> => {
         setLoading(true);
         try {
-            const ids = await runtime.agentRegistry.listAgentIds();
-            const workspaceModel = await runtime.state.getCurrentModelId();
+            const {registry, state} = Services.get().agents;
+            const ids = await registry.listAgentIds();
+            const workspaceModel = await state.getCurrentModelId();
             // 失败沿 Result 接力（错误通道迁移四期）：焦点回归时 toast，删除后
             // 重载失败按各调用点原收场提示。
             if (!workspaceModel.ok) return Result.err(workspaceModel.error);
@@ -113,7 +112,7 @@ export function AgentList({onCreate}: Props) {
             let wsLabel = '—';
             if (workspaceModelId) {
                 try {
-                    const wsLabelResolved = await ModelDisplayLabel.resolve(runtime, workspaceModelId);
+                    const wsLabelResolved = await Services.get().providers.modelLabel(workspaceModelId);
                     wsLabel = wsLabelResolved.ok ? wsLabelResolved.value : workspaceModelId;
                 } catch {
                     wsLabel = workspaceModelId;
@@ -121,7 +120,7 @@ export function AgentList({onCreate}: Props) {
             }
             const enriched: AgentRow[] = [];
             for (const id of ids) {
-                const raw = await runtime.agentRegistry.getRawWire(id);
+                const raw = await registry.getRawWire(id);
                 // 空值防御：getRawWire 只在「行已进 listIds、逐条读之前被并发删掉」的
                 // 窗口里返回空；直接访问 raw.name 会崩（列表页白屏），跳过该行避免
                 // 渲染半截行。注：内置 general 走 GENERAL_ROW 合成、不经本循环。
@@ -135,7 +134,7 @@ export function AgentList({onCreate}: Props) {
                     if (def.model) {
                         let label = def.model;
                         try {
-                            const labelResolved = await ModelDisplayLabel.resolve(runtime, def.model);
+                            const labelResolved = await Services.get().providers.modelLabel(def.model);
                             if (labelResolved.ok) label = labelResolved.value;
                         } catch {
                             /* 使用原始 model id */
@@ -165,7 +164,7 @@ export function AgentList({onCreate}: Props) {
             setLoading(false);
         }
     };
-    const reload = useCallback(reloadAgentList, [runtime]);
+    const reload = useCallback(reloadAgentList, []);
 
     const onScreenFocus = useCallback(() => {
         reload()
@@ -202,7 +201,7 @@ export function AgentList({onCreate}: Props) {
                 onPress: () => {
                     (async () => {
                         for (const agentId of ids) {
-                            await runtime.agentRegistry.delete(agentId);
+                            await Services.get().agents.registry.delete(agentId);
                         }
                         batch.exit();
                         const lr = await reload();
@@ -374,11 +373,12 @@ export function AgentList({onCreate}: Props) {
                         }
                     } else if (action === 'duplicate') {
                         void (async () => {
-                            const def = await runtime.agentRegistry.get(id);
+                            const {registry} = Services.get().agents;
+                            const def = await registry.get(id);
                             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
                             if (!def.ok) throw def.error;
                             const copyId = `agent-${Date.now()}`;
-                            await runtime.agentRegistry.upsert(copyId, {
+                            await registry.upsert(copyId, {
                                 ...def.value,
                                 name: `${def.value.name}-copy`,
                             });
@@ -394,7 +394,7 @@ export function AgentList({onCreate}: Props) {
                                 style: 'destructive',
                                 onPress: () => {
                                     void (async () => {
-                                        await runtime.agentRegistry.delete(id);
+                                        await Services.get().agents.registry.delete(id);
                                         const lr = await reload();
                                         if (!lr.ok) {
                                             showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error));
@@ -420,10 +420,11 @@ export function AgentList({onCreate}: Props) {
                     if (prompt) {
                         const trimmed = values[0].trim();
                         if (trimmed !== '') {
-                            const def = await runtime.agentRegistry.get(prompt.agentId);
+                            const {registry} = Services.get().agents;
+                            const def = await registry.get(prompt.agentId);
                             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交上层 catch（React 回调，调用方改不动）
                             if (!def.ok) throw def.error;
-                            await runtime.agentRegistry.upsert(prompt.agentId, {
+                            await registry.upsert(prompt.agentId, {
                                 ...def.value,
                                 name: trimmed,
                             });

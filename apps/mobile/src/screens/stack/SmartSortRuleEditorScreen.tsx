@@ -43,7 +43,7 @@ import {StickyFormFooter} from '@/components/form/StickyFormFooter';
 import {SecondaryButton} from '@/components/ui/Buttons';
 import {PickerListModal} from '@/ui/dialog/PickerListModal';
 import type {PickerListLoadResult} from '@/ui/dialog/PickerListModal';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
@@ -151,7 +151,6 @@ function AutoGrowMultilineInput({
 export function SmartSortRuleEditorScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
     const setStackOverride = useStackOverrideSetter();
     const navigation = useNavigation<StackNav>();
@@ -211,7 +210,7 @@ export function SmartSortRuleEditorScreen() {
         setLoading(true);
         try {
             // service 只提供 listRules；单条按 id 查找（列表量级小）。
-            const rules = await runtime.smartSortRule.listRules();
+            const rules = await Services.get().smartSortRule.rule.listRules();
             const rule = rules.find(r => r.ruleId === ruleId);
             if (!rule) {
                 showToast(coreT({key: "ui.smart_sort.missing_toast"}));
@@ -226,7 +225,7 @@ export function SmartSortRuleEditorScreen() {
         } finally {
             setLoading(false);
         }
-    }, [runtime, ruleId, navigation, showToast]);
+    }, [ruleId, navigation, showToast]);
 
     useEffect(() => {
         load().catch(() => undefined);
@@ -303,9 +302,9 @@ export function SmartSortRuleEditorScreen() {
                 enabled: fields.enabled,
             };
             if (ruleId) {
-                await runtime.smartSortRule.updateRule(ruleId, payload);
+                await Services.get().smartSortRule.rule.updateRule(ruleId, payload);
             } else {
-                await runtime.smartSortRule.createRule(payload);
+                await Services.get().smartSortRule.rule.createRule(payload);
             }
             setBaseline(snapshot);
             showToast(coreT({key: "ui.smart_sort.saved_done"}));

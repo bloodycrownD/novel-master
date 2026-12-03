@@ -117,16 +117,9 @@ jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({agents: {registry: mockRuntime.agentRegistry, state: mockRuntime.state, createBlank: jest.fn()}, providers: {modelLabel: jest.fn().mockResolvedValue('gpt-4')}})},
 }));
-
-jest.mock('@/services/model-display-label', () => {
-    const legacy = {
-    resolveModelDisplayLabel: jest.fn().mockResolvedValue('gpt-4'),
-};
-    return {...legacy, ModelDisplayLabel: {resolve: legacy.resolveModelDisplayLabel}};
-});
 
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
@@ -232,7 +225,7 @@ jest.mock('react-native', () => {
 });
 
 import {AgentList} from '@/components/agent/AgentList';
-import {AgentCreate} from '@/services/agent-create'
+import {createAgentsService} from '@/lib/service/agents/agents.service'
 
 async function renderAgentList(onCreate?: (tab: 'primary' | 'subagent') => void) {
     mockListAgentIds.mockResolvedValue(allIds);
@@ -381,20 +374,21 @@ describe('createBlankAgent mode 落库（T-M2）', () => {
     it('mode 传入时写进 upsert 定义；不传维持现行为（无 mode 字段）', async () => {
         const upsert = jest.fn(async () => ({ok: true, value: undefined}));
         const runtime = {
-            agentRegistry: {
+            registry: {
                 listAgentIds: jest.fn().mockResolvedValue([]),
                 get: jest.fn(),
                 upsert,
             },
-        } as unknown as Parameters<typeof createBlankAgent>[0];
+        } as never;
 
-        await AgentCreate.createBlank(runtime, 'agent-x', 'subagent');
+        const agents = createAgentsService(runtime);
+        await agents.createBlank('subagent', 'agent-x');
         expect(upsert).toHaveBeenCalledWith(
             'agent-x',
             expect.objectContaining({mode: 'subagent'}),
         );
 
-        await AgentCreate.createBlank(runtime, 'agent-y');
+        await agents.createBlank(undefined, 'agent-y');
         const defWithoutMode = upsert.mock.calls[1]![1] as {mode?: unknown};
         expect(defWithoutMode.mode).toBeUndefined();
     });

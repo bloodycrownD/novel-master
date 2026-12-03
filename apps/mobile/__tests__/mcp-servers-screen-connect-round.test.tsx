@@ -7,7 +7,7 @@
  * - 再次进入（focus）与下拉刷新都按重新进入处理，会再发起一轮
  *
  * mock 面：useFocusEffect 按槽位登记回调、由测试手动触发（无 navigation
- * container）；runtime 只给屏幕消费的 mcp 切片窄面；RN 组件走 jest preset。
+ * container）；服务注册表只给屏幕消费的 mcp 切片窄面；RN 组件走 jest preset。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -83,9 +83,8 @@ const mockMcp = {
     setToolDisabled: jest.fn(async () => undefined),
     disabledTools: jest.fn(() => []),
 };
-const mockRuntime = {mcp: mockMcp};
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({mcp: {mcp: mockMcp}})},
 }));
 
 import {McpServersScreen} from '@/screens/stack/McpServersScreen';

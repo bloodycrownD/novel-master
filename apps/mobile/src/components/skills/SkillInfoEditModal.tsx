@@ -1,7 +1,7 @@
 /**
  * 编辑技能信息弹窗（重命名 + 描述编辑同一提交）。
  *
- * - 提交走 runtime skills updateSkillInfo（core 单事务：目录迁移 +
+ * - 提交走技能域服务 service().updateSkillInfo（core 单事务：目录迁移 +
  *   front matter 同步 + 负清单迁移）；仅提交真正变更的字段。
  * - global 域内置技能名称框只读（core 侧 BUILTIN_SKILL_RENAME 双保险）；
  *   仅改描述对内置技能放行。
@@ -12,7 +12,7 @@ import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {BUILTIN_SKILL_NAMES, SkillName, type SkillDomain} from '@novel-master/core/skills';
 import {ModalShell} from '@/ui/dialog/ModalShell';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';
 
@@ -35,7 +35,6 @@ type Props = {
 
 export function SkillInfoEditModal({visible, target, currentDescription, onClose, onSaved}: Props) {
     const {tokens} = useTheme();
-    const runtime = useRuntime();
     const [name, setName] = useState(target.name);
     const [description, setDescription] = useState(currentDescription ?? '');
     const [saving, setSaving] = useState(false);
@@ -79,7 +78,7 @@ export function SkillInfoEditModal({visible, target, currentDescription, onClose
                 ...(target.domain === 'project' && target.projectId != null ? {projectId: target.projectId} : {}),
             };
             const infoPatch = {...(nameChanged ? {newName: trimmedName} : {}), ...(descChanged ? {description: trimmedDesc} : {})};
-            await runtime.skills().updateSkillInfo(targetRef, infoPatch);
+            await Services.get().skills.service().updateSkillInfo(targetRef, infoPatch);
             onSaved(nameChanged ? trimmedName : target.name);
             onClose();
         } catch (err) {

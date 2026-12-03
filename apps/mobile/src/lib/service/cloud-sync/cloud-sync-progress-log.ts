@@ -2,7 +2,7 @@
  * 云同步进度追踪：UI 回调 + `__DEV__` 日志（`npx react-native log-android` 过滤 `[cloud-sync]`）。
  * 不记录 Secret Key；S3 key 仅输出末段文件名。
  *
- * @module services/cloud-sync-progress-log
+ * @module lib/service/cloud-sync/cloud-sync-progress-log
  */
 import {type ObjectStoragePort} from '@novel-master/core';
 import {AppErrorOps, ErrorGuards} from '@novel-master/core/errors';
@@ -52,20 +52,6 @@ function step(state: ProgressLogState, event: string, detail?: Record<string, un
     state.lastAt = now;
 }
 
-/** 收尾站：`step(`${op}_done`)`（名称保留——CloudSyncProgress 接口契约）。 */
-function done(state: ProgressLogState, detail?: Record<string, unknown>): void {
-    step(state, `${state.op}_done`, detail);
-}
-
-/** 失败站：错误名抽取（CLOUD_SYNC 域错误带 key）+ `step(`${op}_failed`)`。 */
-function fail(state: ProgressLogState, error: unknown, detail?: Record<string, unknown>): void {
-    step(state, `${state.op}_failed`, {
-        error: error instanceof Error ? error.message : String(error),
-        key: AppErrorOps.is(error) && ErrorGuards.domainOf(error.code) === 'CLOUD_SYNC' ? error.key : undefined,
-        ...detail,
-    });
-}
-
 export namespace CloudSyncProgressLog {
     /** 日志用 key 缩写（避免路径过长）。 */
     export function shortStorageKey(key: string): string {
@@ -82,8 +68,12 @@ export namespace CloudSyncProgressLog {
         const state: ProgressLogState = {op, startedAt, lastAt: startedAt, onUiProgress: options?.onUiProgress};
         return {
             step: (event, detail) => step(state, event, detail),
-            done: detail => done(state, detail),
-            fail: (error, detail) => fail(state, error, detail),
+            done: detail => step(state, `${state.op}_done`, detail),
+            fail: (error, detail) => step(state, `${state.op}_failed`, {
+                error: error instanceof Error ? error.message : String(error),
+                key: AppErrorOps.is(error) && ErrorGuards.domainOf(error.code) === 'CLOUD_SYNC' ? error.key : undefined,
+                ...detail,
+            }),
         };
     }
 

@@ -20,7 +20,7 @@ import {useBatchDeleteConfirm} from '../../hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '../../hooks/useFocusListReload';
-import {useRuntime} from '../../hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useStackOverrideSetter} from '../../navigation/HeaderContext';
 import type {RootStackParamList} from '../../navigation/types';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -45,7 +45,6 @@ interface ModelRow {
 export function ProviderDetailScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const route = useRoute<DetailRoute>();
     const providerId = route.params?.providerId;
@@ -78,12 +77,12 @@ export function ProviderDetailScreen() {
                 // 缺路由参数：空态兑底（fetcher 返回 null 由 hook 落到 fallbackValue）
                 return null;
             }
-            const got = await runtime.providers.get(providerId);
+            const got = await Services.get().providers.providers.get(providerId);
             // nm-throw: keep — fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（配重试）
             if (!got.ok) throw got.error;
             const provider = got.value;
             setStackOverride({title: provider.displayName});
-            const saved = await runtime.providerModels.savedList(providerId);
+            const saved = await Services.get().providers.providerModels.savedList(providerId);
             // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
             if (!saved.ok) throw saved.error;
             const nameCounts = new Map<string, number>();
@@ -106,7 +105,7 @@ export function ProviderDetailScreen() {
                     hasSampling,
                 };
             });
-        }, [runtime, providerId, setStackOverride]),
+        }, [providerId, setStackOverride]),
         fallbackValue: EMPTY_ROWS,
     });
 
@@ -127,7 +126,7 @@ export function ProviderDetailScreen() {
         if (!providerId) {
             return;
         }
-        const savedModel = await runtime.providerModels.save(providerId, vendorModelId, modelName);
+        const savedModel = await Services.get().providers.providerModels.save(providerId, vendorModelId, modelName);
         // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 TextPromptModal onConfirm 回调链收口（React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();
@@ -136,7 +135,7 @@ export function ProviderDetailScreen() {
 
     const deleteModels = async (savedModelIds: string[]) => {
         for (const savedModelId of savedModelIds) {
-            const deleted = await runtime.providerModels.deleteSaved(savedModelId);
+            const deleted = await Services.get().providers.providerModels.deleteSaved(savedModelId);
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
             if (!deleted.ok) throw deleted.error;
         }
@@ -149,9 +148,9 @@ export function ProviderDetailScreen() {
         // 五期门⑦：deleteSaved 已知失败沿返回值到达，直接透传，不再走 try/catch 桥。
         deleteOne: useCallback(
             async (savedModelId: string) => {
-                return runtime.providerModels.deleteSaved(savedModelId);
+                return Services.get().providers.providerModels.deleteSaved(savedModelId);
             },
-            [runtime],
+            [],
         ),
         onDone: async () => {
             await reload();
@@ -177,7 +176,7 @@ export function ProviderDetailScreen() {
             return;
         }
         try {
-            const renamed = await runtime.providerModels.editSaved(menuSavedModelId, modelName);
+            const renamed = await Services.get().providers.providerModels.editSaved(menuSavedModelId, modelName);
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
             if (!renamed.ok) throw renamed.error;
             await reload();
@@ -351,7 +350,6 @@ export function ProviderDetailScreen() {
 function ProviderConfigTab({providerId}: {providerId: string}) {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [initial, setInitial] = useState<Partial<ProviderFormValues>>();
@@ -361,11 +359,11 @@ function ProviderConfigTab({providerId}: {providerId: string}) {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const got = await runtime.providers.get(providerId);
+            const got = await Services.get().providers.providers.get(providerId);
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch 设错误态（React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             const provider = got.value;
-            const listed = await runtime.providers.list();
+            const listed = await Services.get().providers.providers.list();
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch 设错误态
             if (!listed.ok) throw listed.error;
             const listedItem = listed.value.find(p => p.id === providerId);
@@ -384,7 +382,7 @@ function ProviderConfigTab({providerId}: {providerId: string}) {
         } finally {
             setLoading(false);
         }
-    }, [runtime, providerId, showToast]);
+    }, [providerId, showToast]);
 
     useEffect(() => {
         load().catch(() => undefined);
@@ -412,7 +410,7 @@ function ProviderConfigTab({providerId}: {providerId: string}) {
                     try {
                         const patch = ProviderFormMapper.toEditPatch(values);
                         const editInput = !isBuiltin && values.protocol !== initial.protocol ? {...patch, protocol: values.protocol} : patch;
-                        const edited = await runtime.providers.edit(providerId, editInput);
+                        const edited = await Services.get().providers.providers.edit(providerId, editInput);
                         if (!edited.ok) {
                             showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), edited.error));
                             return;

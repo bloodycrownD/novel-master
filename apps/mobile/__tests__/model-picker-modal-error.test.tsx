@@ -87,9 +87,9 @@ const mockRuntime = {
     providerModels: {savedList: mockSavedList},
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/service/services', () => ({
     // 返回固定引用，避免 reload 的 useCallback 重建导致 effect 无限重跑。
-    useRuntime: () => mockRuntime,
+    Services: {get: () => ({providers: mockRuntime})},
 }));
 
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';

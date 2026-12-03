@@ -10,7 +10,7 @@ import React, {useCallback} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {SavedModelDisplayName} from '@novel-master/core/provider';
 import {Result, AppError} from '@novel-master/core/errors';
-import {useRuntime} from '../../hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/shell/providers/ToastHost';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -38,23 +38,22 @@ type Props = {
 export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Props) {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
 
     const load = useCallback(async (): Promise<Result<PickerListLoadResult<SavedModelRow>, AppError>> => {
         let selectedId: string | undefined;
         if (sessionId != null) {
             // 会话级：只用 session 自己绑定的 modelId 高亮。即便为空，
             // 也不再回退 workspace 当前模型——否则用户会以为会话已经绑定了模型。
-            const sessionConfig = await runtime.sessions.getSessionAgentConfig(sessionId);
+            const sessionConfig = await Services.get().providers.sessions.getSessionAgentConfig(sessionId);
             if (!sessionConfig.ok) return Result.err(sessionConfig.error);
             selectedId = sessionConfig.value.modelId && sessionConfig.value.modelId.length > 0 ? sessionConfig.value.modelId : undefined;
         } else {
             // workspace 全局：用 workspace 当前模型高亮。
-            const workspaceModel = await runtime.state.getCurrentModelId();
+            const workspaceModel = await Services.get().providers.state.getCurrentModelId();
             if (!workspaceModel.ok) return Result.err(workspaceModel.error);
             selectedId = workspaceModel.value ?? undefined;
         }
-        const loadedProviders = await runtime.providers.list();
+        const loadedProviders = await Services.get().providers.providers.list();
         if (!loadedProviders.ok) return Result.err(loadedProviders.error);
         const providers = loadedProviders.value;
         const nameById = new Map(providers.map(provider => [provider.id, provider.displayName]));
@@ -65,7 +64,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             vendorModelId: string;
         }> = [];
         for (const provider of providers) {
-            const saved = await runtime.providerModels.savedList(provider.id);
+            const saved = await Services.get().providers.providerModels.savedList(provider.id);
             if (!saved.ok) return Result.err(saved.error);
             for (const model of saved.value) {
                 allModels.push({
@@ -92,7 +91,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         });
         collected.sort((a, b) => a.label.localeCompare(b.label));
         return Result.ok({rows: collected, selectedId});
-    }, [runtime, sessionId]);
+    }, [sessionId]);
 
     const select = useCallback(
         async (savedModelId: string) => {
@@ -100,18 +99,18 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             // 写入成功才回调并关闭；失败留在弹窗里 toast 提示，方便重试。
             try {
                 if (sessionId != null) {
-                    const current = await runtime.sessions.getSessionAgentConfig(sessionId);
+                    const current = await Services.get().providers.sessions.getSessionAgentConfig(sessionId);
                     if (!current.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), current.error));
                         return;
                     }
-                    const updated = await runtime.sessions.updateSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
+                    const updated = await Services.get().providers.sessions.updateSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error));
                         return;
                     }
                 } else {
-                    const updated = await runtime.state.setCurrentModelId(savedModelId);
+                    const updated = await Services.get().providers.state.setCurrentModelId(savedModelId);
                     if (!updated.ok) {
                         showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error));
                         return;
@@ -124,7 +123,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             onSelected?.(savedModelId);
             onClose();
         },
-        [runtime, sessionId, onSelected, onClose, showToast],
+        [sessionId, onSelected, onClose, showToast],
     );
 
     return (

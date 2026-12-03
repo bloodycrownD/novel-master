@@ -9,7 +9,6 @@ import React, {useCallback} from 'react';
 import {Text} from 'react-native';
 import type {Result} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
-import {useRuntime} from '../../hooks/useRuntime';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -18,7 +17,8 @@ import {
     PickerListModal,
     type PickerListLoadResult,
 } from '../../ui/dialog/PickerListModal';
-import {AGENT_PICKER_EMPTY_MESSAGE, AgentPicker, type AgentPickerRow} from '../../services/agent-picker';
+import {AGENT_PICKER_EMPTY_MESSAGE, type AgentPickerRow} from '@/lib/service/agents/agents.service';
+import {Services} from '@/lib/service/services';
 
 type Props = {
     visible: boolean;
@@ -39,26 +39,27 @@ export function AgentPickerModal({
 }: Props) {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
 
     const load = useCallback(async (): Promise<
         Result<PickerListLoadResult<AgentPickerRow>, AppError>
     > => {
         // 有 sessionId 走会话级（绑定优先、缺失回退 workspace）；否则读 workspace 全局。
+        const {picker} = Services.get().agents;
         return sessionId != null
-            ? AgentPicker.loadSessionRows(runtime, sessionId)
-            : AgentPicker.loadRows(runtime);
-    }, [runtime, sessionId]);
+            ? picker.loadSessionRows(sessionId)
+            : picker.loadRows();
+    }, [sessionId]);
 
     const select = useCallback(
         async (agentId: string) => {
             // 分流：session 绑定只影响单个会话；workspace 入口继续写全局指针。
             // 写入成功才回调并关闭；失败留在弹窗里 toast 提示，方便重试。
+            const {picker} = Services.get().agents;
             try {
                 if (sessionId != null) {
-                    await AgentPicker.selectSession(runtime, sessionId, agentId);
+                    await picker.selectSession(sessionId, agentId);
                 } else {
-                    await AgentPicker.selectWorkspace(runtime, agentId);
+                    await picker.selectWorkspace(agentId);
                 }
             } catch (cause) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause));
@@ -67,7 +68,7 @@ export function AgentPickerModal({
             onSelected?.(agentId);
             onClose();
         },
-        [runtime, sessionId, onSelected, onClose, showToast],
+        [sessionId, onSelected, onClose, showToast],
     );
 
     return (
@@ -77,7 +78,7 @@ export function AgentPickerModal({
             load={load}
             keyExtractor={item => item.agentId}
             isSelected={(item, index, selectedId) =>
-                AgentPicker.isRowSelected(item.agentId, index, selectedId)
+                Services.get().agents.picker.isRowSelected(item.agentId, index, selectedId)
             }
             renderRow={(item, selected) => (
                 <>

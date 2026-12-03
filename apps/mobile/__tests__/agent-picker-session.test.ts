@@ -1,5 +1,5 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {AgentPicker} from '@/services/agent-picker'
+import {createAgentsService} from '@/lib/service/agents/agents.service'
 
 // core 移除 workspace 回退层后，SessionAgentConfig = { agentId, modelId? }。
 function mockRuntime(sessionAgentConfig: {agentId: string; modelId?: string}) {
@@ -7,7 +7,7 @@ function mockRuntime(sessionAgentConfig: {agentId: string; modelId?: string}) {
         state: {
             getCurrentAgentId: jest.fn(async () => 'workspace-agent'),
         },
-        agentRegistry: {
+        registry: {
             listAgentIds: jest.fn(async () => ['agent-a', 'workspace-agent']),
             // 错误通道迁移后 registry.get 走 Result 通道（生产侧 `def.ok` 判定）。
             get: jest.fn(async (id: string) => ({
@@ -29,7 +29,7 @@ function mockRuntime(sessionAgentConfig: {agentId: string; modelId?: string}) {
 describe('session 级 agent picker', () => {
     it('loadSessionAgentPickerRows：currentId 直接取会话 agentId', async () => {
         const rt = mockRuntime({agentId: 'agent-a'});
-        const loaded = await AgentPicker.loadSessionRows(rt as never, 'sess-1');
+        const loaded = await createAgentsService(rt as never).picker.loadSessionRows('sess-1');
         if (!loaded.ok) throw loaded.error;
         const result = loaded.value;
         expect(result.currentId).toBe('agent-a');
@@ -43,7 +43,7 @@ describe('session 级 agent picker', () => {
 
     it('selectSessionAgent：写会话 agentId，不动 workspace 全局指针', async () => {
         const rt = mockRuntime({agentId: 'agent-b'});
-        await AgentPicker.selectSession(rt as never, 'sess-1', 'agent-a');
+        await createAgentsService(rt as never).picker.selectSession('sess-1', 'agent-a');
         expect(rt.sessions.updateSessionAgentConfig).toHaveBeenCalledWith(
             'sess-1',
             {

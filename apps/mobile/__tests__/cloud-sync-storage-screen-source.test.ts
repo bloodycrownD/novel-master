@@ -27,8 +27,8 @@ describe('CloudSyncStorageScreen 云端存储设置页', () => {
         expect(source).toMatch(/ui\.cloud_sync\.cloud_newer_hint/);
     });
 
-    it('进入页面经 refreshCloudSyncStatus 拉取同步状态（getCloudSyncStatusView）', () => {
-        expect(source).toMatch(/CloudSyncService\.getStatusView/);
+    it('进入页面经 refreshCloudSyncStatus 拉取同步状态（Services.get().cloudSync.getStatusView）', () => {
+        expect(source).toMatch(/Services\.get\(\)\.cloudSync\.getStatusView/);
         expect(source).toMatch(/refreshCloudSyncStatus/);
         expect(source).toMatch(/useFocusEffect/);
     });

@@ -1,9 +1,11 @@
 /**
  * Mobile 云同步：组装 CloudSyncCoordinator、S3 驱动与 DbSyncPort。
  *
- * @module services/cloud-sync.service
+ * @module lib/service/cloud-sync/cloud-sync-coordinator
  */
-import {CloudSyncCoordinator, CloudSyncPaths, CloudSyncStatusParser} from '@novel-master/core';
+import {CloudSyncCoordinator, CloudSyncPaths, CloudSyncStatusParser, type TdbcConnection} from '@novel-master/core';
+import type {AbortRegistry} from '@novel-master/core/abort';
+import type {KkvService} from '@novel-master/core/kkv';
 import {Concurrency, Path} from '@novel-master/core/common';
 import {RequestAbort} from '@novel-master/core/llm-protocol';
 import {ABORT_KEY, AbortError, AbortScopeFactory} from '@novel-master/core/abort';
@@ -20,10 +22,11 @@ import {Buffer} from 'buffer';
 import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {agentActivity} from '@/runtime/agent-activity';
-import {DbBackupService} from './db-backup.service';
-import {maintenanceBusy} from './db-maintenance-busy';
-import {SnapshotFileHash} from './snapshot-file-hash';
-import {CloudSyncConfigStore, type CloudSyncConfigInput, type CloudSyncLocalStatus} from './cloud-sync-config.store';
+import {DbBackupService} from '../storage/db-backup.service';
+import {maintenanceBusy} from '../storage/db-maintenance-busy';
+import {sha256} from '@noble/hashes/sha2.js';
+import {bytesToHex} from '@noble/hashes/utils.js';
+import {CloudSyncConfigStore,type CloudSyncConfigDeps, type CloudSyncConfigInput, type CloudSyncLocalStatus} from './cloud-sync-config.store';
 
 type CloudSyncStatusView = CloudSyncLocalStatus & {
     remoteRev: number;
@@ -35,13 +38,13 @@ type CloudSyncPullOutcome = {
     alreadyUpToDate: boolean;
 };
 
-type CloudSyncPushOptions = {
+export type CloudSyncPushOptions = {
     forceOverwriteRemote?: boolean;
     /** 同步阶段进度，供 UI 遮罩/进度条使用 */
     onProgress?: CloudSyncProgressListener;
 };
 
-type CloudSyncPullOptions = {
+export type CloudSyncPullOptions = {
     onProgress?: CloudSyncProgressListener;
 };
 
@@ -61,7 +64,13 @@ type CoordinatorBundle = {
 /** 云同步（pull/push）是否进行中：pull/push 共用的全局互斥守卫（对齐 desktop 侧同款 BusyFlag）。 */
 const syncBusy: ReturnType<typeof Concurrency.createBusyFlag> = Concurrency.createBusyFlag();
 
-export namespace CloudSyncService {
+/** 快照文件分块读取的块大小：避免整包读入 JS 内存。 */
+const SNAPSHOT_CHUNK_BYTES = 512 * 1024;
+
+/** 云同步流程依赖：配置存储的 KKV / SKSP，加快照导出用的连接与任务级取消注册表。 */
+export type CloudSyncServiceDeps = CloudSyncConfigDeps & {conn: TdbcConnection; abortRegistry: AbortRegistry};
+
+export namespace CloudSyncFlow {
     async function readFileBytes(path: string): Promise<Uint8Array> {
         const base64 = await ReactNativeBlobUtil.fs.readFile(path, 'base64');
         return new Uint8Array(Buffer.from(base64, 'base64'));
@@ -73,14 +82,14 @@ export namespace CloudSyncService {
     }
 
     // nm-style: keep-local — 独立 IO 管线（配置解析 → S3 head/get → status 解析）；调用方以 Result 收敛为边界统一按 0 收。
-    async function readRemoteRev(runtime: MobileNovelMasterRuntime, s3Config?: S3StorageConfig): Promise<Result<number, AppError>> {
-        const configResult = s3Config != null ? Result.ok(s3Config) : await CloudSyncConfigStore.buildS3StorageConfig(runtime);
+    async function readRemoteRev(deps: CloudSyncServiceDeps, s3Config?: S3StorageConfig): Promise<Result<number, AppError>> {
+        const configResult = s3Config != null ? Result.ok(s3Config) : await CloudSyncConfigStore.buildS3StorageConfig(deps);
         if (!configResult.ok) return Result.err(configResult.error);
         const config = configResult.value;
         const storage = S3ObjectStorage.create(config, {
             client: AwsRnS3Client.create(config),
         });
-        const publicConfig = await CloudSyncConfigStore.get(runtime);
+        const publicConfig = await CloudSyncConfigStore.get(deps);
         if (!publicConfig.ok) return Result.err(publicConfig.error);
         const key = CloudSyncPaths.statusKey(publicConfig.value.pathPrefix);
         const head = await storage.head(key);
@@ -106,10 +115,10 @@ export namespace CloudSyncService {
         }
     }
 
-    async function createCoordinator(runtime: MobileNovelMasterRuntime, s3Config?: S3StorageConfig, progress?: CloudSyncProgress): Promise<Result<CoordinatorBundle, AppError>> {
-        const publicConfig = await CloudSyncConfigStore.get(runtime);
+    async function createCoordinator(deps: CloudSyncServiceDeps, s3Config?: S3StorageConfig, progress?: CloudSyncProgress): Promise<Result<CoordinatorBundle, AppError>> {
+        const publicConfig = await CloudSyncConfigStore.get(deps);
         if (!publicConfig.ok) return Result.err(publicConfig.error);
-        const storageConfigResult = s3Config != null ? Result.ok(s3Config) : await CloudSyncConfigStore.buildS3StorageConfig(runtime);
+        const storageConfigResult = s3Config != null ? Result.ok(s3Config) : await CloudSyncConfigStore.buildS3StorageConfig(deps);
         if (!storageConfigResult.ok) return Result.err(storageConfigResult.error);
         const storageConfig = storageConfigResult.value;
         const baseStorage = S3ObjectStorage.create(storageConfig, {
@@ -137,16 +146,28 @@ export namespace CloudSyncService {
             computeSha256Hex: bytes => {
                 progress?.step('sha256_start', {bytes: bytes.byteLength});
                 const hashStart = Date.now();
-                const hash = SnapshotFileHash.sha256Hex(bytes);
+                const hash = bytesToHex(sha256(bytes));
                 progress?.step('sha256_done', {ms: Date.now() - hashStart});
                 return hash;
             },
             hashSnapshotFile: async path => {
                 progress?.step('sha256_file_start', {});
                 const hashStart = Date.now();
-                const hash = await SnapshotFileHash.hashFile(path);
+                const hasher = sha256.create();
+                const stream = await ReactNativeBlobUtil.fs.readStream(path, 'base64', SNAPSHOT_CHUNK_BYTES);
+                await new Promise<void>((resolve, reject) => {
+                    stream.open();
+                    stream.onData((chunk: string | number[]) => {
+                        const base64 = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('base64');
+                        hasher.update(Buffer.from(base64, 'base64'));
+                    });
+                    stream.onError((error: unknown) => {
+                        reject(error instanceof Error ? error : new Error(String(error)));
+                    });
+                    stream.onEnd(() => resolve());
+                });
                 progress?.step('sha256_file_done', {ms: Date.now() - hashStart});
-                return hash;
+                return bytesToHex(hasher.digest());
             },
             readSnapshotBytes: async path => {
                 progress?.step('read_snapshot_start', {});
@@ -164,15 +185,18 @@ export namespace CloudSyncService {
             // 系列内部的 acquire/release 计数配对覆盖——快照导出与「关连接 +
             // 覆盖库文件」窗口期间归一/压缩后台循环让路；pull 侧 rebootstrap
             // 之后的重建窗口由 pull 的外层 acquire/release 兜住。
+            // nm-style: keep-public — dbSync 各成员是 core CloudSyncCoordinatorDeps（DbSyncPort）契约的注入实现，消费方在 core 协调器内，无法内联到调用点
             dbSync: {
-                isAgentActive: () => agentActivity.isActive(),
+                isAgentActive: agentActivity.isActive,
+                // nm-style: keep-public — DbSyncPort 契约成员，消费方在 core 协调器
                 exportSnapshotToPath: async dest => {
                     progress?.step('db_export_start', {});
                     const exportStart = Date.now();
-                    const exported = await DbBackupService.exportToPath(runtime, dest);
+                    const exported = await DbBackupService.exportToPath(deps, dest);
                     // nm-throw: keep — 平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，
                     // 不抛会让协调器对不存在的文件 stat、报成 ENOENT。
                     if (exported.kind === 'failed') throw exported.error;
+                    // nm-throw: keep — 同上：取消也只剩 throw 通道（取消不是错误，AbortError 原样上抛）
                     if (exported.kind !== 'completed') throw AbortError.create();
                     const bytes = await getFileSize(dest);
                     progress?.step('db_export_done', {
@@ -180,6 +204,7 @@ export namespace CloudSyncService {
                         ms: Date.now() - exportStart,
                     });
                 },
+                // nm-style: keep-public — DbSyncPort 契约成员，消费方在 core 协调器
                 importSnapshot: async bytes => {
                     progress?.step('db_import_start', {bytes: bytes.byteLength});
                     const importStart = Date.now();
@@ -193,6 +218,7 @@ export namespace CloudSyncService {
                     progress?.step('db_import_done', {ms: Date.now() - importStart});
                     return Result.ok(imported.value);
                 },
+                // nm-style: keep-public — DbSyncPort 契约成员，消费方在 core 协调器
                 importSnapshotFromPath: async path => {
                     progress?.step('db_import_start', {fromPath: true});
                     const importStart = Date.now();
@@ -210,14 +236,14 @@ export namespace CloudSyncService {
 
     /** 读取本机状态与云端 rev，供 Profile 展示。已知失败沿 `Result.err` 上行；云端 rev 读不到按缺省 0 收（旧 catch 同路径）。 */
     // nm-style: keep-public — cloud-sync-storage-screen-source.test.ts 以源码正则锁名；config 集成测试直接调用
-    export async function getStatusView(runtime: MobileNovelMasterRuntime): Promise<Result<CloudSyncStatusView, AppError>> {
-        const local = await CloudSyncConfigStore.getLocalStatus(runtime);
+    export async function getStatusView(deps: CloudSyncServiceDeps): Promise<Result<CloudSyncStatusView, AppError>> {
+        const local = await CloudSyncConfigStore.getLocalStatus(deps);
         if (!local.ok) return Result.err(local.error);
         if (!local.value.configured) {
             return Result.ok({...local.value, remoteRev: 0, suggestPull: false});
         }
         try {
-            const remote = await readRemoteRev(runtime);
+            const remote = await readRemoteRev(deps);
             const remoteRev = remote.ok ? remote.value : 0;
             return Result.ok({
                 ...local.value,
@@ -231,11 +257,11 @@ export namespace CloudSyncService {
 
     /** 测试 S3 连接（HeadBucket 或 ListObjectsV2，不读写 status.json）。配置类失败沿 `Result.err` 上行，存储侧故障保持异常（屏幕 catch 提示）。 */
     // nm-style: keep-public — cloud-sync.service.test.ts describe('testCloudSyncConnection') 直接 import 断言，测试锁名
-    export async function testConnection(runtime: MobileNovelMasterRuntime, input?: CloudSyncConfigInput): Promise<Result<void, AppError>> {
-        const s3Config = await CloudSyncConfigStore.buildS3StorageConfig(runtime, input);
+    export async function testConnection(deps: CloudSyncServiceDeps, input?: CloudSyncConfigInput): Promise<Result<void, AppError>> {
+        const s3Config = await CloudSyncConfigStore.buildS3StorageConfig(deps, input);
         if (!s3Config.ok) return Result.err(s3Config.error);
         const client = AwsRnS3Client.create(s3Config.value);
-        const publicConfig = await CloudSyncConfigStore.get(runtime);
+        const publicConfig = await CloudSyncConfigStore.get(deps);
         if (!publicConfig.ok) return Result.err(publicConfig.error);
         const pathPrefix = Path.ensureTrailingSlash(input?.pathPrefix?.trim() || publicConfig.value.pathPrefix);
 
@@ -297,8 +323,8 @@ export namespace CloudSyncService {
     }
 
     // nm-style: keep-public — cloud-sync.service.test.ts describe('pullCloudSync') 多用例直接 import；progress-cancel 测试经它驱动
-    export async function pull(runtime: MobileNovelMasterRuntime, onRebootstrap: Rebootstrap, options?: CloudSyncPullOptions): Promise<Result<CloudSyncPullOutcome, AppError>> {
-        const local = await CloudSyncConfigStore.getLocalStatus(runtime);
+    export async function pull(deps: CloudSyncServiceDeps, onRebootstrap: Rebootstrap, options?: CloudSyncPullOptions): Promise<Result<CloudSyncPullOutcome, AppError>> {
+        const local = await CloudSyncConfigStore.getLocalStatus(deps);
         if (!local.ok) return Result.err(local.error);
         if (!local.value.configured) {
             return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED', {detail: '请先配置云存储'}));
@@ -311,7 +337,7 @@ export namespace CloudSyncService {
         // 任务级取消作用域：key 固定 `sync:local`（S3 配置无 provider 概念，
         // syncBusy 全局互斥）。pull/push 各自建 scope 并登记，finally 反注册 + dispose。
         const abortScope = AbortScopeFactory.create();
-        runtime.abortRegistry.register(ABORT_KEY.cloudSync('local'), abortScope);
+        deps.abortRegistry.register(ABORT_KEY.cloudSync('local'), abortScope);
 
         // 外层 acquire（计数/令牌配对）：底层导入函数的 acquire/release 只
         // 覆盖到它自己返回，「库文件已替换、连接仍处重建窗口」的尾段由这层
@@ -331,9 +357,9 @@ export namespace CloudSyncService {
         let importTempPath: string | undefined;
         // catch 分支要用它记账，必须声明在 try 之外。
         const now = new Date().toISOString();
-        // 记账用的 runtime：pull 未换代时是传入的 runtime，换代成功后换成重建出来的新
-        // runtime。catch 分支同样只能用它，绝不写回已作废的那一代。
-        let accountingRuntime: MobileNovelMasterRuntime = runtime;
+        // 记账用的 KKV：pull 未换代时是服务持有的那份，换代成功后换成重建出来的新 runtime 的
+        // 那份。catch 分支同样只能用它，绝不写回已作废的那一代。
+        let accountingKkv: KkvService = deps.kkv;
 
         try {
             progress = CloudSyncProgressLog.create('pull', {
@@ -342,7 +368,7 @@ export namespace CloudSyncService {
             progress.step('start', {lastSyncedRev: local.value.lastSyncedRev});
             // 入口检查点：登记之后、进入协调器之前（UI 取消与启动的竞态窗口）。
             if (abortScope.checkpoint() != null) throw AbortError.create();
-            const created = await createCoordinator(runtime, undefined, progress);
+            const created = await createCoordinator(deps, undefined, progress);
             if (!created.ok) return Result.err(created.error);
             coordinator = created.value.coordinator;
             exportTempPath = created.value.exportTempPath;
@@ -358,7 +384,7 @@ export namespace CloudSyncService {
                     // 往上冒。该分支确实不换代（runtime 是活的），但「抛错概率低」不等于
                     // 「不抛」——账本写盘撞上库忙/锁冲突一样会失败。
                     // 记账是旁路，让它失败，不要拿它污染主语义。
-                    await CloudSyncConfigStore.patchLocalStatus(runtime, {
+                    await CloudSyncConfigStore.patchLocalStatus(deps.kkv, {
                         lastPullAt: now,
                         lastPullResult: 'already_up_to_date',
                     }).catch(() => undefined);
@@ -366,19 +392,19 @@ export namespace CloudSyncService {
                     return Result.ok({rev: local.value.lastSyncedRev, alreadyUpToDate: true});
                 }
                 // 业务失败（快照缺失 / 校验和不符 / agent 在跑等）都发生在换库之前，
-                // 用 accountingRuntime（此刻仍等于传入 runtime）记账即可。但「关连接」
+                // 用 accountingKkv（此刻仍等于服务持有的 KKV）记账即可。但「关连接」
                 // 之后失败的导入（回退副本拷贝 / 覆盖 / 回滚失败）同样沿 Result 到达，
                 // 此时传入 runtime 的连接已作废——与下方 catch 的 REPLACE_INCOMPLETE
                 // 分支同口径，重建优先于报错，否则整个 App 带着已关连接跑到用户手动重启。
                 if (DbBackupService.importInvalidatedRuntime(pulled.error)) {
                     try {
-                        accountingRuntime = await onRebootstrap();
+                        accountingKkv = (await onRebootstrap()).kkv;
                     } catch {
                         // 重建失败不掩盖原始错误：下面的记账仍会用（可能已关的）旧 runtime，
                         // 但它挂了 .catch，不会二次抛出。
                     }
                 }
-                await CloudSyncConfigStore.patchLocalStatus(accountingRuntime, {
+                await CloudSyncConfigStore.patchLocalStatus(accountingKkv, {
                     lastPullAt: now,
                     lastPullResult: 'error',
                 }).catch(() => undefined);
@@ -388,15 +414,15 @@ export namespace CloudSyncService {
             const result = pulled.value;
             if (result.databaseReplaced) {
                 // 先重建，再用新 runtime 记账。
-                accountingRuntime = await onRebootstrap();
-                await CloudSyncConfigStore.patchLocalStatus(accountingRuntime, {
+                accountingKkv = (await onRebootstrap()).kkv;
+                await CloudSyncConfigStore.patchLocalStatus(accountingKkv, {
                     lastSyncedRev: result.rev,
                     lastPullAt: now,
                     lastPullResult: 'success',
                 });
             } else {
                 // 这条分支不换代（库没换、连接没关），所以记账可以用旧 runtime。
-                await CloudSyncConfigStore.patchLocalStatus(runtime, {
+                await CloudSyncConfigStore.patchLocalStatus(deps.kkv, {
                     lastPullAt: now,
                     lastPullResult: 'already_up_to_date',
                 });
@@ -409,7 +435,7 @@ export namespace CloudSyncService {
             if (RequestAbort.isAbortLikeError(error)) {
                 // 取消不是错误：账本记 cancelled（不记 error）、进度走取消终态，
                 // AbortError 原样上抛——绝不能进 mapCloudSyncSdkError 被包成 NETWORK。
-                await CloudSyncConfigStore.patchLocalStatus(accountingRuntime, {
+                await CloudSyncConfigStore.patchLocalStatus(accountingKkv, {
                     lastPullAt: now,
                     lastPullResult: 'cancelled',
                 }).catch(() => undefined);
@@ -421,13 +447,13 @@ export namespace CloudSyncService {
                 // mobile 的 runtime 是 React state、没有 desktop `getDesktopRuntime()` 的懒建自愈
                 // ⇒ 不补这条，一次失败 pull 之后整个 App 带着已关 runtime 跑到用户手动重启。
                 try {
-                    accountingRuntime = await onRebootstrap();
+                    accountingKkv = (await onRebootstrap()).kkv;
                 } catch {
                     // 重建失败不掩盖原始错误：下面的记账仍会用（可能已关的）旧 runtime，
                     // 但它挂了 .catch，不会二次抛出。
                 }
             }
-            await CloudSyncConfigStore.patchLocalStatus(accountingRuntime, {
+            await CloudSyncConfigStore.patchLocalStatus(accountingKkv, {
                 lastPullAt: now,
                 lastPullResult: 'error',
             }).catch(() => undefined);
@@ -435,7 +461,7 @@ export namespace CloudSyncService {
             return Result.err(CloudSyncSdkErrorMapper.map(error));
         } finally {
             syncBusy.set(false);
-            runtime.abortRegistry.unregister(ABORT_KEY.cloudSync('local'), abortScope);
+            deps.abortRegistry.unregister(ABORT_KEY.cloudSync('local'), abortScope);
             abortScope.dispose();
             releasePullBusy(pullBusySlot);
             if (exportTempPath != null) {
@@ -449,8 +475,8 @@ export namespace CloudSyncService {
 
     /** 推送本机快照到云端（不触发 rebootstrap）。 */
     // nm-style: keep-public — cloud-sync.service.test.ts / cloud-sync-progress-screen-cancel.test.tsx 直接 import 断言，测试锁名
-    export async function push(runtime: MobileNovelMasterRuntime, options: CloudSyncPushOptions | undefined): Promise<Result<{rev: number}, AppError>> {
-        const local = await CloudSyncConfigStore.getLocalStatus(runtime);
+    export async function push(deps: CloudSyncServiceDeps, options: CloudSyncPushOptions | undefined): Promise<Result<{rev: number}, AppError>> {
+        const local = await CloudSyncConfigStore.getLocalStatus(deps);
         if (!local.ok) return Result.err(local.error);
         if (!local.value.configured) {
             return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED', {detail: '请先配置云存储'}));
@@ -463,7 +489,7 @@ export namespace CloudSyncService {
         // 任务级取消作用域：与 pull 共用 `sync:local`（syncBusy 全局互斥，同一时刻
         // 只有一个云同步任务在册）。
         const abortScope = AbortScopeFactory.create();
-        runtime.abortRegistry.register(ABORT_KEY.cloudSync('local'), abortScope);
+        deps.abortRegistry.register(ABORT_KEY.cloudSync('local'), abortScope);
 
         const progress = CloudSyncProgressLog.create('push', {
             onUiProgress: options?.onProgress,
@@ -477,7 +503,7 @@ export namespace CloudSyncService {
         try {
             // 入口检查点：登记之后、进入协调器之前（UI 取消与启动的竞态窗口）。
             if (abortScope.checkpoint() != null) throw AbortError.create();
-            const created = await createCoordinator(runtime, undefined, progress);
+            const created = await createCoordinator(deps, undefined, progress);
             if (!created.ok) {
                 progress.fail(created.error);
                 return Result.err(created.error);
@@ -490,7 +516,7 @@ export namespace CloudSyncService {
                 if (!pushed.ok) {
                     // 业务失败（需先拉取 / 锁被他人持有 / 互斥超时等）：与 catch 的未知
                     // 异常通道分开，沿 Result.err 上行，屏幕按 NEED_PULL_FIRST 分流转。
-                    await CloudSyncConfigStore.patchLocalStatus(runtime, {
+                    await CloudSyncConfigStore.patchLocalStatus(deps.kkv, {
                         lastPushAt: now,
                         lastPushResult: 'error',
                     });
@@ -498,7 +524,7 @@ export namespace CloudSyncService {
                     return Result.err(pushed.error);
                 }
                 const result = pushed.value;
-                await CloudSyncConfigStore.patchLocalStatus(runtime, {
+                await CloudSyncConfigStore.patchLocalStatus(deps.kkv, {
                     lastSyncedRev: result.rev,
                     lastPushAt: now,
                     lastPushResult: 'success',
@@ -511,7 +537,7 @@ export namespace CloudSyncService {
                     // 边界取消走同一条），且绝不能被下面的 mapCloudSyncSdkError 包成 NETWORK。
                     throw error;
                 }
-                await CloudSyncConfigStore.patchLocalStatus(runtime, {
+                await CloudSyncConfigStore.patchLocalStatus(deps.kkv, {
                     lastPushAt: now,
                     lastPushResult: 'error',
                 });
@@ -526,7 +552,7 @@ export namespace CloudSyncService {
             if (RequestAbort.isAbortLikeError(error)) {
                 // 取消不是错误：账本记 cancelled（不记 error）、进度走取消终态，
                 // AbortError 原样上抛（不得被 mapCloudSyncSdkError 包成 NETWORK）。
-                await CloudSyncConfigStore.patchLocalStatus(runtime, {
+                await CloudSyncConfigStore.patchLocalStatus(deps.kkv, {
                     lastPushAt: now,
                     lastPushResult: 'cancelled',
                 }).catch(() => undefined);
@@ -535,7 +561,7 @@ export namespace CloudSyncService {
             throw error;
         } finally {
             syncBusy.set(false);
-            runtime.abortRegistry.unregister(ABORT_KEY.cloudSync('local'), abortScope);
+            deps.abortRegistry.unregister(ABORT_KEY.cloudSync('local'), abortScope);
             abortScope.dispose();
         }
     }

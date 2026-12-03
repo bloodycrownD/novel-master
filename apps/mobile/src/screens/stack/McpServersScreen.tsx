@@ -23,7 +23,7 @@ import {ModalShell} from '@/ui/dialog/ModalShell';
 import {SecondaryButton} from '@/components/ui/Buttons';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {listScreenStyles} from '../shared/list-screen-styles';
@@ -64,8 +64,7 @@ const statusLabelKey = (status: McpServerStatus): SettingsMessageKey => {
 export function McpServersScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
-    const mcp = runtime.mcp;
+    const mcp = Services.get().mcp.mcp;
     const navigation = useNavigation<Nav>();
     const setStackOverride = useStackOverrideSetter();
     /** 行菜单当前指向的 server（undefined = 收起）。 */

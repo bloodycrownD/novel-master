@@ -3,8 +3,8 @@
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
-import {CloudSyncConfigStore, DEFAULT_CLOUD_SYNC_PATH_PREFIX} from '@/services/cloud-sync-config.store';
-import {CloudSyncService, type CloudSyncConfigInput} from '@/services/cloud-sync.service';
+import {Services} from '@/lib/service/services';
+import {DEFAULT_CLOUD_SYNC_PATH_PREFIX, type CloudSyncConfigInput} from '@/lib/service/cloud-sync/cloud-sync.service';
 import {FormField} from '@/components/form/FormField';
 import {FormSectionCard} from '@/components/form/FormSectionCard';
 import {FormSwitchRow} from '@/components/form/FormSwitchRow';
@@ -12,7 +12,6 @@ import {FormTextInput} from '@/components/form/FormTextInput';
 import {ScreenFormLayout} from '@/components/form/ScreenFormLayout';
 import {StickyFormFooter} from '@/components/form/StickyFormFooter';
 import {SecondaryButton} from '@/components/ui/Buttons';
-import {useRuntime} from '@/hooks/useRuntime';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -43,7 +42,6 @@ const EMPTY_FORM: FormState = {
 export function CloudSyncConfigScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [testing, setTesting] = useState(false);
@@ -52,7 +50,7 @@ export function CloudSyncConfigScreen() {
 
     const load = useCallback(async () => {
         setLoading(true);
-        const config = await CloudSyncConfigStore.get(runtime);
+        const config = await Services.get().cloudSync.getConfig();
         if (config.ok) {
             setSecretKeySet(config.value.secretKeySet);
             setForm({
@@ -69,7 +67,7 @@ export function CloudSyncConfigScreen() {
             showToast(ToastMessage.toast(coreT({key: "ui.cloud_sync.load_config_failed"}), config.error));
         }
         setLoading(false);
-    }, [runtime, showToast]);
+    }, [showToast]);
 
     useEffect(() => {
         load().catch(() => undefined);
@@ -92,7 +90,7 @@ export function CloudSyncConfigScreen() {
         }
         setTesting(true);
         try {
-            const tested = await CloudSyncService.testConnection(runtime, toInput());
+            const tested = await Services.get().cloudSync.testConnection(toInput());
             if (!tested.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.connect_failed"}), tested.error));
                 return;
@@ -117,14 +115,14 @@ export function CloudSyncConfigScreen() {
         try {
             const input = toInput();
             if (!input.secretAccessKey?.trim() && secretKeySet) {
-                const existing = await runtime.secretStore.get('cloud-sync/s3-secret-key');
+                const existing = await Services.get().cloudSync.readSecretKey();
                 if (!existing) {
                     showToast(coreT({key: "ui.cloud_sync.secret_required"}));
                     return;
                 }
                 input.secretAccessKey = existing;
             }
-            const saved = await CloudSyncConfigStore.set(runtime, input);
+            const saved = await Services.get().cloudSync.setConfig(input);
             if (!saved.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
                 return;

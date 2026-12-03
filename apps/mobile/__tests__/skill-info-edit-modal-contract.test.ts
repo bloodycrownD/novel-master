@@ -1,6 +1,6 @@
 /**
  * SkillInfoEditModal（mobile）源码契约——技能重命名与描述编辑：
- * - 提交走 runtime skills updateSkillInfo，只提交真正变更的字段。
+ * - 提交走技能域服务 service().updateSkillInfo，只提交真正变更的字段。
  * - global 域内置技能名称框只读（editable={!builtin}）。
  * - 调用方（管理页行菜单）invalid 技能入口禁用（详情页入口按用户拍板移除）。
  * - NewSkillModal 的 front matter 重写已回收为 core 单源消费。
@@ -20,8 +20,10 @@ const manageSrc = readSrc('screens', 'stack', 'SkillsSettingsScreen.tsx');
 const newSkillSrc = readSrc('components', 'skills', 'NewSkillModal.tsx');
 
 describe('SkillInfoEditModal 源码契约（T-S5）', () => {
-    it('提交走 runtime skills updateSkillInfo，只提交变更字段', () => {
-        expect(modalSrc).toMatch(/skills\(\)\.updateSkillInfo\(/);
+    it('提交走技能域服务 updateSkillInfo，只提交变更字段', () => {
+        expect(modalSrc).toMatch(/Services\.get\(\)\.skills\.service\(\)\.updateSkillInfo\(/);
+        // 页面不直接碰 runtime：技能调用一律经 Services.get().skills
+        expect(modalSrc).not.toMatch(/\bruntime\./);
         // 变更检测：仅字段真的变了才进提交参数；判定与提交值统一先 trim
         // （对齐 desktop：首尾空白不算变更、不带空白落盘，MF-8）
         expect(modalSrc).toMatch(/const trimmedName = name\.trim\(\)/);

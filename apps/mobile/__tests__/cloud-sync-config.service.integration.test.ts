@@ -1,14 +1,15 @@
 /**
- * tests/G-2 集成用例：cloud-sync.service × cloud-sync-config.store 均不 mock。
+ * tests/G-2 集成用例：createCloudSyncService × cloud-sync-config.store 均不 mock。
  *
  * 选取不触网的 service 路径（未配置 / 配置不完整的短路分支），
  * 验证 service 真实消费 store 从 KKV + SKSP 装载的状态。
  */
 import {AppError, Result} from '@novel-master/core/errors';
-import {CloudSyncConfigStore} from '@/services/cloud-sync-config.store';
-import {setCloudSyncConfig, CloudSyncService} from '@/services/cloud-sync.service'
-import {CLOUD_SYNC_SECRET_REF} from '@/services/cloud-sync-config.store';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import {CloudSyncConfigStore} from '@/lib/service/cloud-sync/cloud-sync-config.store';
+import {createCloudSyncService} from '@/lib/service/cloud-sync/cloud-sync.service';
+import {CLOUD_SYNC_SECRET_REF} from '@/lib/service/cloud-sync/cloud-sync-config.store';
+import {AbortRegistryFactory} from '@novel-master/core/abort';
+import type {CloudSyncServiceDeps} from '@/lib/service/cloud-sync/cloud-sync.service';
 
 // 外部 IO 边界：S3 请求立即拒绝，保证「不触网」且不遗留挂起句柄
 // （store 与 service 本体均不 mock）。
@@ -58,25 +59,25 @@ class InMemorySecretStore {
     }
 }
 
-function makeRuntime() {
+function makeDeps() {
     const kkv = new InMemoryKkv();
     const secretStore = new InMemorySecretStore();
-    const runtime = {kkv, secretStore} as unknown as MobileNovelMasterRuntime;
-    return {runtime, secretStore};
+    const deps = {kkv, secretStore, conn: {}, abortRegistry: AbortRegistryFactory.create()} as unknown as CloudSyncServiceDeps;
+    return {deps, secretStore};
 }
 
 
 /** 错误通道迁移四期：status view 已知失败沿 Result 上行；测试只走成功路径。 */
-async function getStatusViewOrThrow(rt: MobileNovelMasterRuntime) {
-    const r = await CloudSyncService.getStatusView(rt);
+async function getStatusViewOrThrow(rt: CloudSyncServiceDeps) {
+    const r = await createCloudSyncService(rt).getStatusView();
     if (!r.ok) throw r.error;
     return r.value;
 }
 
 describe('cloud-sync.service × cloud-sync-config.store 集成', () => {
     it('未配置时 getCloudSyncStatusView 短路返回且不触网', async () => {
-        const {runtime} = makeRuntime();
-        const view = await getStatusViewOrThrow(runtime);
+        const {deps} = makeDeps();
+        const view = await getStatusViewOrThrow(deps);
         expect(view.configured).toBe(false);
         expect(view.remoteRev).toBe(0);
         expect(view.suggestPull).toBe(false);
@@ -84,13 +85,13 @@ describe('cloud-sync.service × cloud-sync-config.store 集成', () => {
     });
 
     it('未配置时 pullCloudSync / pushCloudSync 抛 NOT_CONFIGURED', async () => {
-        const {runtime} = makeRuntime();
-        const pullDenied = await CloudSyncService.pull(runtime, async () => runtime);
+        const {deps} = makeDeps();
+        const pullDenied = await createCloudSyncService(deps).pull(jest.fn());
         expect(pullDenied.ok).toBe(false);
         if (!pullDenied.ok) {
             expect(pullDenied.error).toMatchObject({key: 'CLOUD_SYNC_NOT_CONFIGURED'});
         }
-        const pushDenied = await CloudSyncService.push(runtime, undefined);
+        const pushDenied = await createCloudSyncService(deps).push();
         expect(pushDenied.ok).toBe(false);
         if (!pushDenied.ok) {
             expect(pushDenied.error).toMatchObject({key: 'CLOUD_SYNC_NOT_CONFIGURED'});
@@ -98,8 +99,8 @@ describe('cloud-sync.service × cloud-sync-config.store 集成', () => {
     });
 
     it('service 真实消费 store 写入的配置：SK 缺失即视为未配置', async () => {
-        const {runtime, secretStore} = makeRuntime();
-        await CloudSyncConfigStore.set(runtime, {
+        const {deps, secretStore} = makeDeps();
+        await CloudSyncConfigStore.set(deps, {
             endpoint: 'https://s3.example.com',
             bucket: 'my-bucket',
             region: '',
@@ -109,14 +110,14 @@ describe('cloud-sync.service × cloud-sync-config.store 集成', () => {
             forcePathStyle: false,
         });
         // 配置完整 → configured；远端 rev 读取因 S3 拒绝而回退 0（service 的 catch 兕底）
-        const configuredView = await getStatusViewOrThrow(runtime);
+        const configuredView = await getStatusViewOrThrow(deps);
         expect(configuredView.configured).toBe(true);
         expect(configuredView.remoteRev).toBe(0);
 
         // SK 被清除后（如用户手动清库），store 装载的 configured 回落 false，
         // service 走未配置短路而不触网
         await secretStore.delete(CLOUD_SYNC_SECRET_REF);
-        const view = await getStatusViewOrThrow(runtime);
+        const view = await getStatusViewOrThrow(deps);
         expect(view.configured).toBe(false);
         expect(view.remoteRev).toBe(0);
     });

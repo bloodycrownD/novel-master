@@ -8,24 +8,22 @@
  * （{@link DbImportOutcome.databaseReplaced}）；调用方据此决定是否重建 runtime，
  * 记账必须排在重建之后，互斥令牌必须排在记账之后。
  *
- * @module services/db-backup.service
+ * @module lib/service/storage/db-backup.service
  */
 import {Platform} from 'react-native';
 import {types} from '@react-native-documents/picker';
-import {DatabaseBackupExport, ProviderTableSnapshotIo, SqliteBackupHeader, TdbcOpen} from '@novel-master/core';
+import {DatabaseBackupExport, ProviderTableSnapshotIo, SqliteBackupHeader, TdbcOpen, type TdbcConnection} from '@novel-master/core';
 import type {Outcome} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
-import {ABORT_KEY, AbortError, AbortScopeFactory} from '@novel-master/core/abort';
+import {ABORT_KEY, AbortError, AbortScopeFactory, type AbortRegistry} from '@novel-master/core/abort';
 import {Result, type Interrupt} from '@novel-master/core/errors';
-import {MobileDb} from '../db/connection';
-import {MobileDatabaseFilePath} from '../db/db-file-path';
-import {agentActivity} from '../runtime/agent-activity';
-import type {MobileNovelMasterRuntime} from '../runtime/types';
-import {MOBILE_TDBC_URL} from '../vfs/constants';
+import {Repositories} from '@/lib/repository/repositories';
+import {MobileDb} from '@/db/connection';
+import {MobileDatabaseFilePath} from '@/db/db-file-path';
+import {agentActivity} from '@/runtime/agent-activity';
+import {MOBILE_TDBC_URL} from '@/vfs/constants';
 import {maintenanceBusy} from './db-maintenance-busy';
-import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
 import type {ExportViaPickerOptions} from '@/lib/repository/port/document-io.port';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 
 const BACKUP_EXT = '.nmbackup';
 /** 分块落盘，避免 100MB+ Uint8Array → 单次 base64 撑爆 Hermes 堆。 */
@@ -44,16 +42,13 @@ type DbImportOutcome = {
     providerTablesRestored: boolean;
 };
 
-export namespace DbBackupService {
-    /** 删掉主库旁残留的 `-wal`/`-shm`：它们属于被覆盖前的旧库，留着会让新库按旧日志恢复。 */
-    async function removeJournalSidecars(fs: ReturnType<typeof RnFileIo.blobFs>, dbPath: string): Promise<void> {
-        for (const suffix of ['-wal', '-shm']) {
-            if (await fs.exists(`${dbPath}${suffix}`)) {
-                await fs.unlink(`${dbPath}${suffix}`);
-            }
-        }
-    }
+/** 备份链路依赖的 core 服务：只收它真正用到的两个，不持整个 runtime。 */
+export interface DbBackupDeps {
+    readonly conn: TdbcConnection;
+    readonly abortRegistry: AbortRegistry;
+}
 
+export namespace DbBackupService {
     function errorDetail(error: unknown): string {
         return error instanceof Error ? error.message : String(error);
     }
@@ -66,11 +61,11 @@ export namespace DbBackupService {
    * busy 互斥在此底层置位（计数/令牌配对）：云同步等直调路径不经上层包装
    * 也能被覆盖，期间归一/压缩后台循环让路。
    */
-    export async function exportToPath(runtime: MobileNovelMasterRuntime, destPath: string, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
+    export async function exportToPath(deps: DbBackupDeps, destPath: string, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
         maintenanceBusy.acquire();
         try {
             // return await（非裸 return）：async try-finally 里裸 return promise 的 finally 先于 settle 执行，release 会提前放行 busy。
-            return await DatabaseBackupExport.toPath(runtime.conn, destPath, {checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from, to) => { await RnFileIo.blobFs().cp(from, to); }}, checkpoint);
+            return await DatabaseBackupExport.toPath(deps.conn, destPath, {checkpointDatabase: MobileDb.checkpointMobileDatabase, resolveDbPath: MobileDatabaseFilePath.resolve, copyFile: async (from, to) => { await Repositories.get().fileIo.blobFs().cp(from, to); }}, checkpoint);
         } finally {
             maintenanceBusy.release();
         }
@@ -102,7 +97,7 @@ export namespace DbBackupService {
         try {
             // 仅校验路径存在且体积足够；魔数交给替换后 open（失败则 bak 回滚）。
             // 注意：`fs.readFile(path, enc, 16)` 的第三参会被忽略，会整包读入，大备份必 OOM。
-            const backupFs = RnFileIo.blobFs();
+            const backupFs = Repositories.get().fileIo.blobFs();
             const srcExists = await backupFs.exists(srcPath);
             if (!srcExists) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: `数据库文件不存在: ${srcPath}`}));
             const srcInfo = await backupFs.stat(srcPath);
@@ -114,7 +109,7 @@ export namespace DbBackupService {
             const liveConn = await MobileDb.getMobileConnection();
             const providerSnapshot = await ProviderTableSnapshotIo.dump(liveConn);
 
-            const fs = RnFileIo.blobFs();
+            const fs = Repositories.get().fileIo.blobFs();
             const dbExists = await fs.exists(dbPath);
             let bakCreated = false;
             let databaseReplaced = false;
@@ -127,7 +122,12 @@ export namespace DbBackupService {
                     bakCreated = true;
                 }
                 await fs.cp(srcPath, dbPath);
-                await removeJournalSidecars(fs, dbPath);
+                // 删掉主库旁残留的 `-wal`/`-shm`：它们属于被覆盖前的旧库，留着会让新库按旧日志恢复。
+                for (const suffix of ['-wal', '-shm']) {
+                    if (await fs.exists(`${dbPath}${suffix}`)) {
+                        await fs.unlink(`${dbPath}${suffix}`);
+                    }
+                }
                 databaseReplaced = true;
 
                 // 必须走 db/connection 的单点注册：驱动注册表是 last-wins，直接调
@@ -198,16 +198,16 @@ export namespace DbBackupService {
         const checked = SqliteBackupHeader.assert(bytes);
         if (!checked.ok) return Result.err(checked.error);
 
-        const fs = RnFileIo.blobFs();
+        const fs = Repositories.get().fileIo.blobFs();
         const tmpPath = `${fs.dirs.CacheDir}/import-bytes-${Date.now()}${BACKUP_EXT}`;
         try {
             // 分块 ascii 写入，避免整包 `String.fromCharCode` / `btoa`。
-            const stream = await RnFileIo.blobFs().writeStream(tmpPath, 'ascii', false);
+            const stream = await fs.writeStream(tmpPath, 'ascii', false);
             try {
                 for (let offset = 0; offset < bytes.length; offset += WRITE_CHUNK_BYTES) {
                     const end = Math.min(offset + WRITE_CHUNK_BYTES, bytes.length);
                     const slice = bytes.subarray(offset, end);
-                    await stream.write(RnFileIo.bytesToAsciiString(slice));
+                    await stream.write(Repositories.get().fileIo.bytesToAsciiString(slice));
                 }
             } finally {
                 await stream.close();
@@ -225,7 +225,7 @@ export namespace DbBackupService {
    * @returns `'saved'` 用户完成分享；`'cancelled'` 用户取消选择器。
    */
     // nm-style: keep-public — db-backup.service.test.ts 直接 import 断言；storage-config-cancel 测试经它驱动
-    export async function exportViaPicker(runtime: MobileNovelMasterRuntime): Promise<Result<'saved' | 'cancelled', AppError>> {
+    export async function exportViaPicker(deps: DbBackupDeps): Promise<Result<'saved' | 'cancelled', AppError>> {
         if (agentActivity.isActive()) {
             return Result.err(new AppError('AGENT_BUSY', {detail: 'Agent 运行中，请稍后再导出数据库'}));
         }
@@ -233,7 +233,7 @@ export namespace DbBackupService {
         // 任务级取消 scope（spec §五移动表：backup("local")，入口 + copyFile 前）。
         // 取消沿返回值上行（Result.ok('cancelled')）；选择器/平台 IO write 回调内的取消仍 throw AbortError（DocumentIo 契约无控制流通道）。
         const abortScope = AbortScopeFactory.create();
-        runtime.abortRegistry.register(ABORT_KEY.backup('local'), abortScope);
+        deps.abortRegistry.register(ABORT_KEY.backup('local'), abortScope);
         try {
             if (abortScope.checkpoint() != null) {
                 return Result.ok('cancelled');
@@ -247,18 +247,18 @@ export namespace DbBackupService {
                     fileName: 'nmbackup.db',
                     mimeType: 'application/octet-stream',
                     copy: Platform.OS === 'ios',
-                    write: destPath => exportToPath(runtime, destPath, () => abortScope.checkpoint()).then(outcome => {
+                    write: destPath => exportToPath(deps, destPath, () => abortScope.checkpoint()).then(outcome => {
                         if (outcome.kind === 'failed') throw outcome.error; // nm-throw: keep — 平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）
                         if (outcome.kind !== 'completed') throw AbortError.create(); // nm-throw: keep — 平台强制——DocumentIo.write 契约无控制流通道，调用方 catch isAbortLikeError 收编
                     }),
                 };
-                const saved = await DocumentIo.exportBytes(exportOptions);
+                const saved = await Repositories.get().documentIo.exportBytes(exportOptions);
                 return Result.ok(saved);
             } finally {
                 maintenanceBusy.release();
             }
         } finally {
-            runtime.abortRegistry.unregister(ABORT_KEY.backup('local'), abortScope);
+            deps.abortRegistry.unregister(ABORT_KEY.backup('local'), abortScope);
             abortScope.dispose();
         }
     }
@@ -268,7 +268,7 @@ export namespace DbBackupService {
    * 大文件仅 keepLocalCopy + 路径级 cp，不读入 JS 堆。
    * 调用方须在成功后执行 `onRebootstrap`（例如 NovelMasterProvider.retry）。
    */
-    export async function importViaPicker(runtime: MobileNovelMasterRuntime, onRebootstrap: () => void): Promise<Result<'reloaded' | 'cancelled', AppError>> {
+    export async function importViaPicker(deps: DbBackupDeps, onRebootstrap: () => void): Promise<Result<'reloaded' | 'cancelled', AppError>> {
         if (agentActivity.isActive()) {
             return Result.err(new AppError('AGENT_BUSY', {detail: 'Agent 运行中，请稍后再导入数据库'}));
         }
@@ -276,7 +276,7 @@ export namespace DbBackupService {
         // 任务级取消 scope（spec §五移动表：backup("local")，**仅入口**）。
         // `close → cp → restore` 整段不可中断，禁止 race 早 settle。
         const abortScope = AbortScopeFactory.create();
-        runtime.abortRegistry.register(ABORT_KEY.backup('local'), abortScope);
+        deps.abortRegistry.register(ABORT_KEY.backup('local'), abortScope);
         try {
             if (abortScope.checkpoint() != null) {
                 return Result.ok('cancelled');
@@ -288,7 +288,7 @@ export namespace DbBackupService {
             // 一步执行，故清位必然发生在 rebootstrap 完成之后。
             maintenanceBusy.acquire();
             try {
-                const picked = await DocumentIo.pickToLocalPath({mimeTypes: [types.allFiles], localFileName: 'import.nmbackup'});
+                const picked = await Repositories.get().documentIo.pickToLocalPath({mimeTypes: [types.allFiles], localFileName: 'import.nmbackup'});
                 if (picked == null) {
                     return Result.ok('reloaded');
                 }
@@ -308,7 +308,7 @@ export namespace DbBackupService {
                 maintenanceBusy.release();
             }
         } finally {
-            runtime.abortRegistry.unregister(ABORT_KEY.backup('local'), abortScope);
+            deps.abortRegistry.unregister(ABORT_KEY.backup('local'), abortScope);
             abortScope.dispose();
         }
     }

@@ -17,7 +17,7 @@ import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '../../hooks/useFocusListReload';
 import {Result, AppError} from '@novel-master/core/errors';
-import {useRuntime} from '../../hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '../../navigation/types';
 import {listScreenStyles} from '../shared/list-screen-styles';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -34,7 +34,6 @@ interface ProviderRow extends ProviderListItem {
 export function ProvidersScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const [menuProviderId, setMenuProviderId] = useState<string | undefined>();
     const batch = useBatchSelection();
@@ -48,13 +47,13 @@ export function ProvidersScreen() {
     // rows/loading/reload + 聚焦重载走共用 hook；fetcher 抛错进 error 态（配重试）。
     const {rows, loading, error, reload} = useFocusListReload({
         fetcher: useCallback(async () => {
-            const listed = await runtime.providers.list();
+            const listed = await Services.get().providers.providers.list();
             // nm-throw: keep — fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（配重试）
             if (!listed.ok) throw listed.error;
             const providers = listed.value;
             const enriched: ProviderRow[] = [];
             for (const provider of providers) {
-                const saved = await runtime.providerModels.savedList(provider.id);
+                const saved = await Services.get().providers.providerModels.savedList(provider.id);
                 // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
                 if (!saved.ok) throw saved.error;
                 enriched.push({
@@ -63,7 +62,7 @@ export function ProvidersScreen() {
                 });
             }
             return enriched;
-        }, [runtime]),
+        }, []),
         fallbackValue: EMPTY_ROWS,
     });
 
@@ -78,28 +77,28 @@ export function ProvidersScreen() {
     // cli / desktop / mobile 三调用方必须一致，改任一方须同步复核另外两方。
     const deleteProviderOne = useCallback(
         async (providerId: string): Promise<Result<void, AppError>> => {
-            const currentModel = await runtime.state.getCurrentModelId();
+            const currentModel = await Services.get().providers.state.getCurrentModelId();
             if (!currentModel.ok) return Result.err(currentModel.error);
             const currentModelId = currentModel.value;
             let clearCurrentModel = false;
             if (currentModelId) {
-                const saved = await runtime.providerModels.getSavedById(currentModelId);
+                const saved = await Services.get().providers.providerModels.getSavedById(currentModelId);
                 if (!saved.ok) return Result.err(saved.error);
                 clearCurrentModel = saved.value?.providerId === providerId;
             }
-            const deleted = await runtime.providers.delete(providerId);
+            const deleted = await Services.get().providers.providers.delete(providerId);
             if (!deleted.ok) return deleted;
-            const currentProvider = await runtime.state.getCurrentProviderId();
+            const currentProvider = await Services.get().providers.state.getCurrentProviderId();
             if (!currentProvider.ok) return Result.err(currentProvider.error);
             if (currentProvider.value === providerId) {
-                await runtime.state.resetCurrentProviderId();
+                await Services.get().providers.state.resetCurrentProviderId();
             }
             if (clearCurrentModel) {
-                await runtime.state.resetCurrentModelId();
+                await Services.get().providers.state.resetCurrentModelId();
             }
             return Result.ok(undefined);
         },
-        [runtime],
+        [],
     );
 
     const deleteProviders = async (providerIds: string[]) => {

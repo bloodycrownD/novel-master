@@ -18,9 +18,9 @@ const src = readFileSync(
 );
 
 describe('NewSkillModal ZIP 导入源码契约（CR D-1）', () => {
-    it('D-1：runtime.vfsIo.import 之前过保留名新建门，拒绝时不落盘', () => {
+    it('D-1：vfsIo.import 之前过保留名新建门，拒绝时不落盘', () => {
         const assertIdx = src.indexOf('assertSkillNameNotReservedForCreate(');
-        const importIdx = src.indexOf('runtime.vfsIo.import(');
+        const importIdx = src.indexOf('skills.vfsIo.import(');
         expect(assertIdx).toBeGreaterThanOrEqual(0);
         expect(importIdx).toBeGreaterThanOrEqual(0);
         // 校验必须发生在 zip 落盘之前（同名 await 调用，抛错即中止后续落盘）
@@ -39,5 +39,7 @@ describe('NewSkillModal ZIP 导入源码契约（CR D-1）', () => {
         // readSkillFile / expectedVersion 残留。
         expect(src).not.toContain('readSkillFile(');
         expect(src).not.toContain('expectedVersion');
+        // 页面不直接碰 runtime：技能调用一律经 Services.get().skills
+        expect(src).not.toMatch(/\bruntime\./);
     });
 });

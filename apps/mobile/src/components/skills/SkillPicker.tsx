@@ -15,7 +15,7 @@ import {
     PickerListModal,
     type PickerListLoadResult,
 } from '@/ui/dialog/PickerListModal';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';
 
@@ -34,15 +34,14 @@ export function SkillPicker({
     onConfirm,
 }: SkillPickerProps) {
     const {tokens} = useTheme();
-    const runtime = useRuntime();
 
     const load = useCallback(async (): Promise<
         Result<PickerListLoadResult<EffectiveSkill>, AppError>
     > => {
-        const list = await runtime.skills().effectiveSkills(projectId);
+        const list = await Services.get().skills.service().effectiveSkills(projectId);
         if (!list.ok) return Result.err(list.error);
         return Result.ok({rows: list.value.filter(s => s.valid)});
-    }, [runtime, projectId]);
+    }, [projectId]);
 
     return (
         <PickerListModal

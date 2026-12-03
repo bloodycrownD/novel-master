@@ -11,7 +11,7 @@ import {AppErrorOps} from '@novel-master/core/errors';
 import {AGENT_RUN_RESOLVE_KEYS, AgentProjectResolver} from '@novel-master/core/agent';
 import {Result, AppError} from '@novel-master/core/errors';
 import type {MobileNovelMasterRuntime} from '../runtime/types';
-import {ModelDisplayLabel} from './model-display-label';
+import {ModelDisplayLabel} from '@/lib/service/providers/model-display-label';
 import {coreT} from '../i18n/core';
 
 /**
@@ -102,7 +102,7 @@ export namespace ChatAgentMeta {
             let modelLabel = coreT({key: "ui.chat.no_model_selected"});
             if (savedModelId) {
                 try {
-                    const label = await ModelDisplayLabel.resolve(runtime, savedModelId);
+                    const label = await ModelDisplayLabel.resolve({providers: runtime.providers, providerModels: runtime.providerModels}, savedModelId);
                     modelLabel = label.ok ? label.value : savedModelId;
                 } catch {
                     modelLabel = savedModelId;

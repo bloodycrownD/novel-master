@@ -53,6 +53,11 @@ jest.mock('../src/hooks/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
+/** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。 */
+jest.mock('../src/lib/service/services', () => ({
+    Services: {get: () => ({usageStats: {service: {getSessionUsageDetail: mockGetSessionUsageDetail}}})},
+}));
+
 jest.mock('@react-navigation/native', () => ({
     useNavigation: () => mockNavigation,
     useRoute: () => ({

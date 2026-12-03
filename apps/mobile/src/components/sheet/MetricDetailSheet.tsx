@@ -1,7 +1,7 @@
 /**
  * 指标条用量详情底部 sheet（metric-detail-sheet Step 4，T-MD5）。
  *
- * 打开时经 runtime.usageStats.getSessionUsageDetail(sessionId) 自取会话
+ * 打开时经 Services.get().usageStats.service.getSessionUsageDetail(sessionId) 自取会话
  * 维度详情（弹窗状态自持于 Live 层独立 state，不进 250ms tick 的 metrics
  * 快照）；「上下文占用」行不做新取数——直接渲染调用方传入的
  * contextTokenLabel（主屏 agentMeta.tokenLabel 现有字符串，与 chip 同源）。
@@ -14,7 +14,7 @@ import {TokenFormat} from '@novel-master/core/common';
 import {ModalShell} from '../../ui/dialog/ModalShell';
 import {coreT} from '@/i18n/core';
 import {UsageStats} from '@/screens/stack/token-usage/format';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useTheme} from '@/theme/ThemeProvider';
 
 type Props = {
@@ -28,15 +28,13 @@ type Props = {
 
 export function MetricDetailSheet({visible, sessionId, contextTokenLabel, onClose}: Props) {
     const {tokens} = useTheme();
-    const runtime = useRuntime();
     const [detail, setDetail] = useState<SessionUsageDetail | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     // visible 翻真时自取一次（弹窗打开的非热路径）；切会话/重开重新拉。
-    // 依赖只挂 [visible, sessionId]：usageStats 经 runtime 在 effect 内取，
-    // 不把 runtime.usageStats 引用放进依赖——runtime 对象引用是否稳定是
-    // 装配层的事（组件对引用形状不敏感，避免依赖变化引发重复取数循环）。
+    // 依赖只挂 [visible, sessionId]：服务在 effect 体内经注册表现取（retry 换代后拿到的是新代），
+    // 不把服务引用放进依赖——避免依赖变化引发重复取数循环。
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!visible) {
@@ -45,7 +43,7 @@ export function MetricDetailSheet({visible, sessionId, contextTokenLabel, onClos
         let cancelled = false;
         setLoading(true);
         setError(null);
-        const detailPromise = runtime.usageStats.getSessionUsageDetail(sessionId);
+        const detailPromise = Services.get().usageStats.service.getSessionUsageDetail(sessionId);
         detailPromise
             .then(result => {
                 if (!cancelled) {

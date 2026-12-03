@@ -61,9 +61,14 @@ jest.mock('@react-native-documents/picker', () => ({
     types: {plainText: 'text/plain'},
 }));
 
-import {AgentYamlService} from '@/services/agent-yaml.service';
+import {createAgentsService, type AgentsServiceDeps} from '@/lib/service/agents/agents.service';
 import {AgentYamlCodec} from '@novel-master/core/agent';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
+
+/** 测试桩按旧 runtime 形状写（agentRegistry 键），这里适配成服务的 deps。 */
+function yamlService(runtime: {agentRegistry: MobileNovelMasterRuntime['agentRegistry']}) {
+    return createAgentsService({registry: runtime.agentRegistry} as unknown as AgentsServiceDeps);
+}
 
 describe('agent-yaml.service', () => {
     it('exports yaml via temp file + picker save flow', async () => {
@@ -79,7 +84,7 @@ describe('agent-yaml.service', () => {
                 })),
             },
         } as any;
-        await expect(AgentYamlService.exportYaml(runtime, 'a1')).resolves.toEqual({ok: true, value: 'saved'});
+        await expect(yamlService(runtime).exportYaml('a1')).resolves.toEqual({ok: true, value: 'saved'});
         // 编解码单源在 core：写出的是真实 YAML（不再是 mock 的 'yaml' 字面量）。
         expect(mockWriteFile).toHaveBeenCalledWith(
             '/tmp/a1.agent.yaml',
@@ -95,7 +100,7 @@ describe('agent-yaml.service', () => {
             {uri: 'file:///sdcard/readme.txt', name: 'readme.txt'},
         ]);
         const runtime = {agentRegistry: {upsert: jest.fn()}} as any;
-        await expect(AgentYamlService.importYaml(runtime, 'a1')).rejects.toThrow(/\.yaml/);
+        await expect(yamlService(runtime).importYaml('a1')).rejects.toThrow(/\.yaml/);
         expect(mockKeepLocalCopy).not.toHaveBeenCalled();
     });
 
@@ -114,7 +119,7 @@ describe('agent-yaml.service', () => {
                 upsert: jest.fn(async () => ({ok: true as const, value: undefined})),
             },
         } as any;
-        await AgentYamlService.importYaml(runtime, 'a1');
+        await yamlService(runtime).importYaml('a1');
         expect(mockPick).toHaveBeenCalled();
         expect(mockKeepLocalCopy).toHaveBeenCalled();
         expect(mockReadFile).toHaveBeenCalledWith(
@@ -196,7 +201,7 @@ tools:
                 get: jest.fn(async () => ({ok: true as const, value: def})),
             },
         } as unknown as MobileNovelMasterRuntime;
-        const result = await AgentYamlService.exportYaml(runtime, 'a1');
+        const result = await yamlService(runtime).exportYaml('a1');
         expect(result.ok).toBe(true);
         if (!result.ok) throw result.error;
         const call = mockWriteFile.mock.calls.at(-1);
@@ -240,7 +245,7 @@ tools:
         // 见上方导出用例的红），修复后本用例与导出用例合起来即完整往返。
         stubPickRead(MCP_TOOLS_YAML);
         const {runtime, upsert} = makeUpsertRuntime();
-        const result = await AgentYamlService.importYaml(runtime, 'a1');
+        const result = await yamlService(runtime).importYaml('a1');
         expect(result.ok).toBe(true);
         const call = upsert.mock.calls[0];
         expect(call).toBeDefined();
@@ -253,7 +258,7 @@ tools:
     it('导入：不含 mcp 的定义落库后不会多出 mcp', async () => {
         stubPickRead(PLAIN_TOOLS_YAML);
         const {runtime, upsert} = makeUpsertRuntime();
-        const result = await AgentYamlService.importYaml(runtime, 'a1');
+        const result = await yamlService(runtime).importYaml('a1');
         expect(result.ok).toBe(true);
         const call = upsert.mock.calls[0];
         expect(call).toBeDefined();
@@ -271,7 +276,7 @@ tools:
     - no_such_tool_xyz
 `);
         const {runtime, upsert} = makeUpsertRuntime();
-        const result = await AgentYamlService.importYaml(runtime, 'a1');
+        const result = await yamlService(runtime).importYaml('a1');
         expect(result.ok).toBe(false);
         if (result.ok) return;
         // normalizeYaml 把原 AppError 的 detail（含未知名）拼进 message。

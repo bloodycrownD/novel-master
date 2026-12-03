@@ -15,12 +15,10 @@ const mockCreateRule = jest.fn();
 const mockUpdateRule = jest.fn();
 const mockGoBack = jest.fn();
 
-const mockRuntime = {
-    smartSortRule: {
-        listRules: mockListRules,
-        createRule: mockCreateRule,
-        updateRule: mockUpdateRule,
-    },
+const mockRuleService = {
+    listRules: mockListRules,
+    createRule: mockCreateRule,
+    updateRule: mockUpdateRule,
 };
 
 const mockRouteParams: {ruleId?: string} = {};
@@ -68,8 +66,8 @@ jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({smartSortRule: {rule: mockRuleService}})},
 }));
 
 // navigation 身份须稳定（生产中为同一 navigation prop）：load 以它为依赖，

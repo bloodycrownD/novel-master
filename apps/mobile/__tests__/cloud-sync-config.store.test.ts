@@ -7,8 +7,7 @@
  */
 import {AppError, Result} from '@novel-master/core/errors';
 import type {KkvService} from '@novel-master/core';
-import {CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_SECRET_REF, DEFAULT_CLOUD_SYNC_PATH_PREFIX, type CloudSyncConfigInput, CloudSyncConfigStore} from '@/services/cloud-sync-config.store';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import {CLOUD_SYNC_KKV_MODULE, CLOUD_SYNC_SECRET_REF, DEFAULT_CLOUD_SYNC_PATH_PREFIX, type CloudSyncConfigDeps, type CloudSyncConfigInput, CloudSyncConfigStore} from '@/lib/service/cloud-sync/cloud-sync-config.store';
 
 class InMemoryKkv implements KkvService {
     private map = new Map<string, string>();
@@ -83,7 +82,7 @@ class InMemorySecretStore {
 function makeRuntime() {
     const kkv = new InMemoryKkv();
     const secretStore = new InMemorySecretStore();
-    const runtime = {kkv, secretStore} as unknown as MobileNovelMasterRuntime;
+    const runtime = {kkv, secretStore} as unknown as CloudSyncConfigDeps;
     return {runtime, kkv, secretStore};
 }
 
@@ -192,7 +191,7 @@ describe('cloud-sync-config.store KKV 持久化往返', () => {
 
     it('patchCloudSyncLocalStatus 写入后 getCloudSyncLocalStatus 读回', async () => {
         const {runtime} = makeRuntime();
-        await CloudSyncConfigStore.patchLocalStatus(runtime, {
+        await CloudSyncConfigStore.patchLocalStatus(runtime.kkv, {
             lastSyncedRev: 7,
             lastPullAt: '2026-08-30T01:00:00Z',
             lastPullResult: 'success',
@@ -258,7 +257,7 @@ describe('cloud-sync-config.store 容错', () => {
         const broken = {
             kkv: failing,
             secretStore: new InMemorySecretStore(),
-        } as unknown as MobileNovelMasterRuntime;
+        } as unknown as CloudSyncConfigDeps;
         await expect(CloudSyncConfigStore.get(broken)).rejects.toMatchObject({
             name: 'Error',
             message: 'disk on fire',
@@ -337,8 +336,11 @@ describe('cloud-sync-config.store buildS3StorageConfig / readCloudSyncSecretKey'
         expect(await CloudSyncConfigStore.readSecretKey(runtime.secretStore)).toBeNull();
     });
 
-    it('generateCloudSyncDeviceId 生成 UUID v4 形状', () => {
-        expect(CloudSyncConfigStore.generateDeviceId()).toMatch(
+    it('首次保存配置时生成的 deviceId 是 UUID v4 形状', async () => {
+        const {runtime, kkv} = makeRuntime();
+        const saved = await CloudSyncConfigStore.set(runtime, validInput());
+        if (!saved.ok) throw saved.error;
+        expect(kkv.raw(CLOUD_SYNC_KKV_MODULE, 'deviceId')).toMatch(
             /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
         );
     });

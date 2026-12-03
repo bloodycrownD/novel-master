@@ -55,21 +55,25 @@ jest.mock('@/ui/dialog/AppModal', () => {
 
 const EMPTY_MESSAGE = '暂无可用智能体，请先在智能体配置中添加。';
 
-jest.mock('@/services/agent-picker', () => {
-    const legacy = {
-    AGENT_PICKER_EMPTY_MESSAGE: EMPTY_MESSAGE,
-    isAgentPickerRowSelected: (
-        agentId: string,
-        _index: number,
-        currentId?: string,
-    ) => agentId === currentId,
-    loadAgentPickerRows: jest.fn(),
-    loadSessionAgentPickerRows: jest.fn(),
-    selectWorkspaceAgent: jest.fn(),
-    selectSessionAgent: jest.fn(),
+const mockLoad = jest.fn();
+const mockSelect = jest.fn();
+
+// 选择器的读写都经 agents.picker；isRowSelected 的旧桩只认 agentId === currentId。
+const mockPicker = {
+    loadRows: mockLoad,
+    loadSessionRows: jest.fn(),
+    selectWorkspace: mockSelect,
+    selectSession: jest.fn(),
+    isRowSelected: (agentId: string, _index: number, currentId: string | undefined) => agentId === currentId,
 };
-    return {...legacy, AgentPicker: {loadRows: legacy.loadAgentPickerRows, loadSessionRows: legacy.loadSessionAgentPickerRows, isRowSelected: legacy.isAgentPickerRowSelected, selectWorkspace: legacy.selectWorkspaceAgent, selectSession: legacy.selectSessionAgent}};
-});
+
+jest.mock('@/lib/service/agents/agents.service', () => ({
+    AGENT_PICKER_EMPTY_MESSAGE: EMPTY_MESSAGE,
+}));
+
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({agents: {picker: mockPicker}})},
+}));
 
 const mockShowToast = jest.fn();
 
@@ -77,18 +81,8 @@ jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-const mockRuntime = {state: {}};
-
-jest.mock('@/hooks/useRuntime', () => ({
-    // 返回固定引用，避免 reload 的 useCallback 重建导致 effect 无限重跑。
-    useRuntime: () => mockRuntime,
-}));
-
 import {AgentPickerModal} from '@/components/agent/AgentPickerModal';
-import {AgentPicker} from '@/services/agent-picker'
 
-const mockLoad = AgentPicker.loadRows as jest.Mock;
-const mockSelect = AgentPicker.selectWorkspace as jest.Mock;
 
 /** 递归收集渲染树里全部展示文本（避开 toJSON 的循环引用）。 */
 function treeText(

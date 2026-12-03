@@ -29,7 +29,7 @@ import {NewSkillModal} from '@/components/skills/NewSkillModal';
 import {SkillUi} from '@/components/skills/skill-ui';
 import {SecondaryButton} from '@/components/ui/Buttons';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
 import {listScreenStyles} from '@/screens/shared/list-screen-styles';
 import {useTheme} from '@/theme/ThemeProvider';
@@ -45,7 +45,6 @@ const EMPTY_SKILLS: EffectiveSkill[] = [];
 export function SkillPanelScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const route = useRoute<PanelRoute>();
     const {projectId} = route.params;
@@ -59,7 +58,7 @@ export function SkillPanelScreen() {
         setRows: setSkills,
     } = useFocusListReload<EffectiveSkill[]>({
         fetcher: useCallback(async () => {
-            const list = await runtime.skills().effectiveSkills(projectId);
+            const list = await Services.get().skills.service().effectiveSkills(projectId);
             if (!list.ok) {
                 // 与服务层向 NOT_FOUND 语义对齐：技能根目录不存在 = 空列表
                 if (AppErrorOps.is(list.error, 'VFS_NOT_FOUND')) {
@@ -69,7 +68,7 @@ export function SkillPanelScreen() {
                 throw list.error;
             }
             return list.value;
-        }, [runtime, projectId]),
+        }, [projectId]),
         fallbackValue: EMPTY_SKILLS,
         focusSilent: true,
         onError: useCallback(
@@ -98,7 +97,7 @@ export function SkillPanelScreen() {
                 );
             flip(nextEnabled);
             try {
-                await runtime.skills().setDisabled(projectId, skill.name, !nextEnabled);
+                await Services.get().skills.service().setDisabled(projectId, skill.name, !nextEnabled);
             } catch (error) {
                 flip(!nextEnabled);
                 showToast(ToastMessage.toast(nextEnabled ? coreT({key: "ui.skills.enable_failed"}) : coreT({key: "ui.skills.disable_failed"}), error));
@@ -106,7 +105,7 @@ export function SkillPanelScreen() {
                 togglingRef.current = false;
             }
         },
-        [runtime, projectId, showToast],
+        [projectId, showToast],
     );
 
     const openDetail = (skill: EffectiveSkill) => {

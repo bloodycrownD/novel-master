@@ -34,13 +34,13 @@ const BUSINESS_BASELINE: Readonly<Record<string, number>> = {
     'src/services/agent-run.service.ts': 1,
     'src/services/chat-prompt-tokens.service.ts': 10,
     'src/services/chat-transcript-telemetry.ts': 1,
-    'src/services/cloud-sync-progress-log.ts': 1,
+    'src/lib/service/cloud-sync/cloud-sync-progress-log.ts': 1,
     'src/services/run-state-writethrough.ts': 1,
     'src/services/session-prompt-input.service.ts': 5,
     'src/lib/manager/user-vfs-turn.manager.ts': 1,
-    'src/storage/app-ui-pref-io.ts': 1,
+    'src/lib/repository/impl/ui-pref.repository.ts': 1,
     'src/storage/chat-composer-draft.ts': 1,
-    'src/shell/providers/ThemeProvider.tsx': 1,
+    'src/lib/service/appearance/appearance.service.ts': 1,
 };
 
 /** 业务文件（白名单之外）裸 console 总预算（当前实际 30 处）。 */

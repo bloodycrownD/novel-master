@@ -14,7 +14,7 @@ import {AppError, Result} from '@novel-master/core/errors';
 import type {KkvService} from '@novel-master/core/kkv';
 import {McpConfigStoreFactory, McpConnectionManagerFactory, McpSecretRefs, type McpConnectionManagerDeps, type McpRequestFn, type McpServerConfig} from '@novel-master/core/mcp';
 import type {SecretStore} from '@novel-master/core/sksp';
-import {McpRuntimeFactory, type McpRuntimeSlice} from '@/services/mcp-config.store';
+import {McpRuntimeFactory, type McpRuntimeSlice} from '@/runtime/mcp-slice';
 
 jest.mock('@novel-master/core/mcp', () => {
     const actual = jest.requireActual<typeof import('@novel-master/core/mcp')>('@novel-master/core/mcp');
@@ -130,7 +130,7 @@ async function makeHarness(seed: {servers?: McpServerConfig[]; disabledTools?: R
     return {mcp, kkv, secretStore, fakeManager, managerDeps};
 }
 
-describe('mcp-config.store 薄镜像（CR-09 / CR-02 / 连接模型第四阶段）', () => {
+describe('mcp-slice 薄镜像（CR-09 / CR-02 / 连接模型第四阶段）', () => {
     it('rename 成功：KKV 原位替换、SKSP 密钥迁新 ref 清旧 ref、afterRename 落在新 ref、镜像刷新并 invalidate 新旧 ID', async () => {
         const oldConfig = serverConfig('a');
         const h = await makeHarness({servers: [oldConfig], secrets: {[McpSecretRefs.bearer('a')]: 'key-a'}});

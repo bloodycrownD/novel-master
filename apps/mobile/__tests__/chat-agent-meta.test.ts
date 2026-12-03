@@ -57,7 +57,7 @@ function mockRuntime(overrides: {
     };
 }
 
-jest.mock('@/services/model-display-label', () => {
+jest.mock('@/lib/service/providers/model-display-label', () => {
     const legacy = {
     // 错误通道迁移后显示名读口走 Result（生产侧 `label.ok` 解包）。
     resolveModelDisplayLabel: jest.fn(async () => ({ok: true, value: 'GPT-4'})),

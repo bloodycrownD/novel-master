@@ -12,10 +12,9 @@
  *
  * 照 providers-screen-error.test.tsx 的 TestRenderer 直测风格：行卡片 / 菜单
  * mock 成带标记的可交互节点，树文本与调用参数断言；store 经
- * `SearchConfigStore.get(runtime)` 取 runtime 上的装配实例，mock 同一入口。
+ * 服务注册表的 search 成员取装配实例，mock 同一入口。
  */
 import React from 'react';
-import {SearchConfigStore} from '@/services/search-config.store';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Switch} from 'react-native';
@@ -139,24 +138,21 @@ jest.mock('@/ui/dialog/ModalShell', () => {
     };
 });
 
-// searchConfig store：UI 经 SearchConfigStore.get(runtime) 直接取 runtime 上的
-// 装配实例（core createSearchConfigStore 形状），本套件只替换该实例。
+// searchConfig store（core createSearchConfigStore 形状）：本套件只替换注册表上的该实例。
 const mockReadConfig = jest.fn();
 const mockSetEnabled = jest.fn();
 const mockSetEngineOrder = jest.fn();
 const mockDeleteCustomEngine = jest.fn();
 
-const mockRuntime = {
-    searchConfig: {
+const mockSearchStore = {
         readConfig: (...args: unknown[]) => mockReadConfig(...args),
         setEnabled: (...args: unknown[]) => mockSetEnabled(...args),
         setEngineOrder: (...args: unknown[]) => mockSetEngineOrder(...args),
-        deleteCustomEngine: (...args: unknown[]) => mockDeleteCustomEngine(...args),
-    },
+    deleteCustomEngine: (...args: unknown[]) => mockDeleteCustomEngine(...args),
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({search: mockSearchStore})},
 }));
 
 import {SearchEnginesScreen} from '@/screens/stack/SearchEnginesScreen';

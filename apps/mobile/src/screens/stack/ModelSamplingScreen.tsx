@@ -22,7 +22,7 @@ import {SegmentedControl} from '@/components/ui/SegmentedControl';
 import {ScreenFormLayout} from '@/components/form/ScreenFormLayout';
 import {StickyFormFooter} from '@/components/form/StickyFormFooter';
 import {SamplingForm} from '@/components/provider/SamplingForm';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -47,7 +47,6 @@ function buildModelSubtitle(modelName: string, vendorModelId: string): string {
 export function ModelSamplingScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation();
     const route = useRoute<SamplingRoute>();
     const savedModelId = route.params?.savedModelId;
@@ -72,7 +71,7 @@ export function ModelSamplingScreen() {
         }
         setLoading(true);
         try {
-            const got = await runtime.providerModels.getSavedById(savedModelId);
+            const got = await Services.get().providers.providerModels.getSavedById(savedModelId);
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             const saved = got.value;
@@ -80,7 +79,7 @@ export function ModelSamplingScreen() {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), coreT({key: "ui.sampling.model_missing"})));
                 return;
             }
-            const gotProvider = await runtime.providers.get(saved.providerId);
+            const gotProvider = await Services.get().providers.providers.get(saved.providerId);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast
             if (!gotProvider.ok) throw gotProvider.error;
             const provider = gotProvider.value;
@@ -100,7 +99,7 @@ export function ModelSamplingScreen() {
         } finally {
             setLoading(false);
         }
-    }, [runtime, savedModelId, showToast]);
+    }, [savedModelId, showToast]);
 
     useEffect(() => {
         load().catch(() => undefined);
@@ -130,7 +129,7 @@ export function ModelSamplingScreen() {
         setSaving(true);
         try {
             if (trimmedName !== initialModelName.trim()) {
-                const updated = await runtime.providerModels.editSaved(savedModelId, trimmedName);
+                const updated = await Services.get().providers.providerModels.editSaved(savedModelId, trimmedName);
                 // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
                 if (!updated.ok) throw updated.error;
                 setInitialModelName(updated.value.modelName);
@@ -145,7 +144,7 @@ export function ModelSamplingScreen() {
             }
             const sampling = paramsAreEmpty ? {enabled: false as const} : {enabled: true as const, params};
             const settingsPatch = {contextWindowTokens: contextWindow, sampling, tokenCounterMode, thinkingLevel};
-            const stored = await runtime.providerModels.updateSettings(savedModelId, settingsPatch);
+            const stored = await Services.get().providers.providerModels.updateSettings(savedModelId, settingsPatch);
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast
             if (!stored.ok) throw stored.error;
             showToast(coreT({key: "ui.sampling.saved_done"}));
@@ -163,10 +162,10 @@ export function ModelSamplingScreen() {
         }
         setResetting(true);
         try {
-            const updated = await runtime.providerModels.resetContextWindowToDefault(savedModelId);
+            const updated = await Services.get().providers.providerModels.resetContextWindowToDefault(savedModelId);
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
             if (!updated.ok) throw updated.error;
-            const cleared = await runtime.providerModels.updateSettings(savedModelId, {sampling: {enabled: false}});
+            const cleared = await Services.get().providers.providerModels.updateSettings(savedModelId, {sampling: {enabled: false}});
             // nm-throw: keep — UI 回调解包边界：同上，交本地 catch toast
             if (!cleared.ok) throw cleared.error;
             setContextWindowTokens(String(SavedModelSettings.contextWindowTokens(updated.value.settings)));

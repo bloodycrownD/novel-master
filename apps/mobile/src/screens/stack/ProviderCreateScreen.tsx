@@ -9,7 +9,7 @@ import {ProviderForm, ProviderFormMapper} from '@/components/provider/ProviderFo
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 
@@ -18,7 +18,6 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 export function ProviderCreateScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const [saving, setSaving] = useState(false);
 
@@ -31,7 +30,7 @@ export function ProviderCreateScreen() {
                     setSaving(true);
                     try {
                         const input = ProviderFormMapper.toCreateInput(values);
-                        const created = await runtime.providers.create(input);
+                        const created = await Services.get().providers.providers.create(input);
                         if (!created.ok) {
                             showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error));
                             return;

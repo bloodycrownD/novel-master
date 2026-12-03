@@ -6,7 +6,6 @@ import {Alert, BackHandler, StyleSheet, View} from 'react-native';
 import {type RouteProp, useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {RequestAbort} from '@novel-master/core/llm-protocol';
-import {ABORT_KEY} from '@novel-master/core/abort';
 import {CloudSyncProgressPanel} from '@/components/chrome/CloudSyncProgressPanel';
 import {SecondaryButton} from '@/components/ui/Buttons';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -15,10 +14,9 @@ import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
-import {useRuntime} from '@/hooks/useRuntime';
 import {useNovelMaster} from '@/runtime/novel-master-context';
-import {CloudSyncService, type CloudSyncProgressUiState} from '@/services/cloud-sync.service';
-import {CloudSyncProgressUi} from '@/services/cloud-sync-progress-ui';
+import {Services} from '@/lib/service/services';
+import {CloudSyncProgressUi, type CloudSyncProgressUiState} from '@/lib/service/cloud-sync/cloud-sync.service';
 import {AppErrorOps} from '@novel-master/core/errors';
 import {useTheme} from '@/theme/ThemeProvider';
 
@@ -28,7 +26,6 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'CloudSyncProgress'>;
 export function CloudSyncProgressScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const {retryAndWait} = useNovelMaster();
     const navigation = useNavigation<Nav>();
     const route = useRoute<Route>();
@@ -52,8 +49,8 @@ export function CloudSyncProgressScreen() {
             return;
         }
         setCancelling(true);
-        runtime.abortRegistry.abort(ABORT_KEY.cloudSync('local'));
-    }, [running, cancelling, runtime]);
+        Services.get().cloudSync.cancel();
+    }, [running, cancelling]);
 
     const handleNeedPullFirst = useCallback(() => {
         Alert.alert(coreT({key: "ui.cloud_sync.cloud_newer_title"}), coreT({key: "ui.cloud_sync.cloud_newer_msg"}), [
@@ -146,7 +143,7 @@ export function CloudSyncProgressScreen() {
                             }
                         },
                     };
-                    const result = await CloudSyncService.pull(runtime, retryAndWait, pullOptions);
+                    const result = await Services.get().cloudSync.pull(retryAndWait, pullOptions);
                     if (!result.ok) {
                         handleFailure(result.error);
                         return;
@@ -168,7 +165,7 @@ export function CloudSyncProgressScreen() {
                             }
                         },
                     };
-                    const pushed = await CloudSyncService.push(runtime, pushOptions);
+                    const pushed = await Services.get().cloudSync.push(pushOptions);
                     if (!pushed.ok) {
                         handleFailure(pushed.error);
                         return;
@@ -189,7 +186,7 @@ export function CloudSyncProgressScreen() {
         return () => {
             active = false;
         };
-    }, [op, forceOverwriteRemote, runtime, retryAndWait, navigation, showToast, handleNeedPullFirst]);
+    }, [op, forceOverwriteRemote, retryAndWait, navigation, showToast, handleNeedPullFirst]);
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>

@@ -1,6 +1,6 @@
 /**
  * MetricDetailSheet（mobile，metric-detail-sheet Step 4，T-MD5）：
- * - 打开自取：visible 翻真调 runtime.usageStats.getSessionUsageDetail(sessionId)，
+ * - 打开自取：visible 翻真调 Services.get().usageStats.service.getSessionUsageDetail(sessionId)，
  *   加载态「加载中…」→ 数据落地渲染两段（最近请求 / 会话累计）+ 口径脚注；
  * - cache_creation 缺失（协议无此概念）显示「—」；命中率复用统计页公式；
  * - 空态：last 为 null 出占位行（会话累计输入/输出已随 totals 移除，
@@ -9,7 +9,7 @@
  * - visible=false 不触取数。
  *
  * mock 范式照 directory-rule-sheet.test.tsx（AppModal 换透传 View）；
- * useRuntime 定向 stub usageStats。
+ * 服务注册表定向 stub usageStats.service。
  *
  * @module test/metric-detail-sheet
  */
@@ -21,10 +21,8 @@ import type {SessionUsageDetail} from '@novel-master/core/chat';
 
 const mockGetSessionUsageDetail = jest.fn();
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => ({
-        usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-    }),
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({usageStats: {service: {getSessionUsageDetail: mockGetSessionUsageDetail}}})},
 }));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

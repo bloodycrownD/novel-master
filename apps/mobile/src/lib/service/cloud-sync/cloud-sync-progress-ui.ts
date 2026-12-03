@@ -1,10 +1,10 @@
 /**
  * 云同步进度 → UI 文案与阶段进度（0–1）。
  *
- * @module services/cloud-sync-progress-ui
+ * @module lib/service/cloud-sync/cloud-sync-progress-ui
  */
 import type {CloudSyncProgressOp} from './cloud-sync-progress-log';
-import {coreT} from '../i18n/core';
+import {coreT} from '@/i18n/core';
 
 /** 供遮罩层展示的云同步进度快照 */
 export type CloudSyncProgressUiState = {

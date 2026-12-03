@@ -1,0 +1,68 @@
+/**
+ * @module test/smart-sort-rule-service
+ *
+ * 智能排序规则域服务：YAML 导入导出编排（文档选择器 mock）。断言取消 / 成功 / 已知失败三态的返回形状。
+ */
+import {describe, expect, it, jest, beforeEach} from '@jest/globals';
+import {Result} from '@novel-master/core/errors';
+
+const mockImportWithDialog = jest.fn();
+const mockExportWithDialog = jest.fn();
+const mockRuleImportRules = jest.fn();
+const mockRuleExportRules = jest.fn();
+
+const mockRule = {importRules: mockRuleImportRules, exportRules: mockRuleExportRules, listRules: jest.fn()};
+
+// 工厂在被 mock 模块首次加载时就会执行，早于桩常量的初始化，所以成员写成调用时再转手的箭头。
+jest.mock('@/lib/manager/yaml-document.manager', () => ({YamlDocumentManager: {importWithDialog: (...args: unknown[]) => mockImportWithDialog(...args), exportWithDialog: (...args: unknown[]) => mockExportWithDialog(...args)}}));
+// core 主入口在测试里是 shim，不含序列化工具；这里只桩服务实际用到的两个成员。
+jest.mock('@novel-master/core', () => ({
+    SerializationParseText: {parse: (text: string) => ({parsed: text})},
+    SerializationStringifyText: {stringify: (doc: unknown) => `${JSON.stringify(doc)}\n`},
+}));
+
+import {createSmartSortRuleService} from '@/lib/service/smart-sort-rule/smart-sort-rule.service';
+
+describe('smart-sort-rule service', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it('直接露出 core 规则服务', () => {
+        expect(createSmartSortRuleService({rule: mockRule as never}).rule).toBe(mockRule);
+    });
+
+    it('导入：文档选择器取消返回 ok(null)，不落库', async () => {
+        mockImportWithDialog.mockResolvedValue(Result.ok(undefined));
+        expect(await createSmartSortRuleService({rule: mockRule as never}).importRules()).toEqual(Result.ok(null));
+        expect(mockRuleImportRules).not.toHaveBeenCalled();
+    });
+
+    it('导入：成功返回导入条数，落库拿到的是解析后的对象', async () => {
+        const rules = [{ruleId: 'a'}, {ruleId: 'b'}];
+        mockRuleImportRules.mockResolvedValue(Result.ok(rules));
+        mockImportWithDialog.mockImplementation(async (consume: (yaml: string) => Promise<unknown>) => consume('yaml text'));
+        expect(await createSmartSortRuleService({rule: mockRule as never}).importRules()).toEqual(Result.ok(2));
+        expect(mockRuleImportRules).toHaveBeenCalledWith({parsed: 'yaml text'});
+    });
+
+    it('导入：core 拒绝沿失败位接力', async () => {
+        mockRuleImportRules.mockResolvedValue(Result.err(new Error('bad')));
+        mockImportWithDialog.mockImplementation(async (consume: (yaml: string) => Promise<unknown>) => consume('x'));
+        const imported = await createSmartSortRuleService({rule: mockRule as never}).importRules();
+        expect(imported.ok).toBe(false);
+    });
+
+    it('导入：选择器自身的失败原样接力', async () => {
+        mockImportWithDialog.mockResolvedValue(Result.err(new Error('pick failed')));
+        const imported = await createSmartSortRuleService({rule: mockRule as never}).importRules();
+        expect(imported).toEqual(Result.err(new Error('pick failed')));
+    });
+
+    it('导出：core 文档序列化后交给文档选择器，文件名固定', async () => {
+        mockRuleExportRules.mockResolvedValue({});
+        mockExportWithDialog.mockResolvedValue('saved');
+        expect(await createSmartSortRuleService({rule: mockRule as never}).exportRules()).toBe('saved');
+        expect(mockExportWithDialog).toHaveBeenCalledWith('{}\n', 'smart-sort-rules.yaml');
+    });
+});

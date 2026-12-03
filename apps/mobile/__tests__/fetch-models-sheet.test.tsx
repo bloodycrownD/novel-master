@@ -75,10 +75,10 @@ const mockProviderModels = {
 
 const mockRuntime = {providerModels: mockProviderModels};
 
-jest.mock('@/hooks/useRuntime', () => ({
-    // 返回固定引用：runtime 每次渲染都是新对象的话，load 的 useCallback 会重建，
+jest.mock('@/lib/service/services', () => ({
+    // 返回固定引用：服务每次都是新对象的话，load 的 useCallback 会重建，
     // visible effect 就会无限重跑（Maximum update depth）。
-    useRuntime: () => mockRuntime,
+    Services: {get: () => ({providers: mockRuntime})},
 }));
 
 import {FetchModelsSheet} from '@/components/provider/FetchModelsSheet';

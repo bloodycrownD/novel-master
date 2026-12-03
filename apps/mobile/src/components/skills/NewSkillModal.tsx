@@ -17,7 +17,7 @@ import {ModalShell} from '@/ui/dialog/ModalShell';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {SkillFrontMatterValues} from './skill-ui';
 import {FilesService} from '@/lib/service/files/files.service';
-import {useRuntime} from '@/hooks/useRuntime';
+import {Services} from '@/lib/service/services';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';
 
@@ -46,7 +46,6 @@ type ImportedSkill = {
 
 export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCreated}: Props) {
     const {tokens} = useTheme();
-    const runtime = useRuntime();
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
     const [projects, setProjects] = useState<ChatProject[]>([]);
@@ -80,7 +79,7 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
         let cancelled = false;
         void (async () => {
             try {
-                const list = await runtime.projects.list();
+                const list = await Services.get().skills.projects.list();
                 if (!cancelled) {
                     setProjects(list);
                     // 无预选项目时默认第一个，避免「项目域但无 projectId」的空态
@@ -95,7 +94,7 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
         return () => {
             cancelled = true;
         };
-    }, [visible, runtime, needsProjectPicker]);
+    }, [visible, needsProjectPicker]);
 
     const selectedProject = useMemo(() => projects.find(p => p.id === projectId), [projects, projectId]);
 
@@ -150,7 +149,7 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
         setError(undefined);
         try {
             // 域内查重：同名技能已存在时拒绝（整包覆盖语义只在复制/提升链路，新建不覆盖）
-            const existing = await runtime.skills().listSkills(domain === 'global' ? 'global' : {projectId: projectId!});
+            const existing = await Services.get().skills.service().listSkills(domain === 'global' ? 'global' : {projectId: projectId!});
             if (existing.kind === 'failed') {
                 setError(existing.error.message);
                 return;
@@ -167,22 +166,22 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
                 // ZIP 是第二条新建通道（不经 writeSkillFile 的 D2② 门）：落盘前
                 // 先过保留名校验，拒绝时不落盘（CR D-1）。SkillError 的中文
                 // message 由 catch 分支冒泡展示。
-                await runtime.skills().assertSkillNameNotReservedForCreate(domain, name, domain === 'project' ? projectId : undefined);
+                await Services.get().skills.service().assertSkillNameNotReservedForCreate(domain, name, domain === 'project' ? projectId : undefined);
                 // 导入创建：zip 内全部文件落入新技能目录（目录新建为空，无覆盖风险），
                 // 表单值与 zip 元数据不一致时重写 SKILL.md front matter（保留正文）。
                 // 技能已重定位到独立 meta 域，导入 scope 取 meta 域。
                 const scope: VfsScope = domain === 'global' ? {kind: 'global-meta'} : {kind: 'project-meta', projectId: projectId!};
-                const zipImport = await runtime.vfsIo.import(scope, {format: 'zip', targetDir: `/meta/skills/${name}`, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
+                const zipImport = await Services.get().skills.vfsIo.import(scope, {format: 'zip', targetDir: `/meta/skills/${name}`, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
                 if (!zipImport.ok) {
                     setError(zipImport.error.message);
                     return;
                 }
                 if (imported.preview.name !== name || imported.preview.description !== description) {
                     const skillDoc = SkillFrontMatterValues.rewrite(imported.preview.skillMd!, {name, description});
-                    await runtime.skills().writeSkillFile({ domain, name, path: 'SKILL.md', content: skillDoc, projectId: domain === 'project' ? projectId : undefined });
+                    await Services.get().skills.service().writeSkillFile({ domain, name, path: 'SKILL.md', content: skillDoc, projectId: domain === 'project' ? projectId : undefined });
                 }
             } else {
-                await runtime.skills().writeSkillFile({ domain, name, path: 'SKILL.md', content: NewSkillDoc.build(name, description, 'mobile'), projectId: domain === 'project' ? projectId : undefined });
+                await Services.get().skills.service().writeSkillFile({ domain, name, path: 'SKILL.md', content: NewSkillDoc.build(name, description, 'mobile'), projectId: domain === 'project' ? projectId : undefined });
             }
             onCreated({
                 domain,

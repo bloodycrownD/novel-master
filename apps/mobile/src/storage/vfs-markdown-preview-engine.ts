@@ -4,9 +4,9 @@
  * Default: `webview`. Override via KKV `vfsMarkdownPreviewEngine` (`rn` | `webview`)
  * for rollback without reinstalling.
  */
-import {APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE} from './app-ui-keys';
-import {AppUiPrefIo} from './app-ui-pref-io';
-import type {AppUiPreferences} from './app-ui-prefs';
+import {APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE} from '@/lib/repository/app-ui-keys';
+import {Repositories} from '@/lib/repository/repositories';
+import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 
 export type VfsMarkdownPreviewEngine = 'rn' | 'webview';
 
@@ -18,7 +18,7 @@ export const VfsMarkdownPreviewEngine = {
         return DEFAULT_ENGINE;
     },
 
-    read: async (appUi: AppUiPreferences | null | undefined): Promise<VfsMarkdownPreviewEngine> => {
-        return AppUiPrefIo.readEnumPref(appUi, APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
+    read: async (appUi: UiPrefStore | null | undefined): Promise<VfsMarkdownPreviewEngine> => {
+        return Repositories.get().uiPref.readEnumPref(appUi, APP_UI_KEY_VFS_MARKDOWN_PREVIEW_ENGINE, ALLOWED_ENGINES, DEFAULT_ENGINE);
     },
 } as const;

@@ -6,7 +6,8 @@
  * 错误 toast；数据清理（VACUUM 不可中断）全程不提供取消入口。
  *
  * 照 chat-config-screen-switch.test.tsx 的 TestRenderer 直测风格：ProfileMenuItem
- * mock 成带 testID 的可点击节点，备份 service 换可控 promise 模拟 AbortError。
+ * mock 成带 testID 的可点击节点；注册表里装真实存储服务（取消走真实 AbortRegistry），
+ * 备份 / 维护 / 日志的底层 namespace 换可控 promise 模拟 AbortError。
  */
 import React from 'react';
 import {Alert} from 'react-native';
@@ -14,11 +15,14 @@ import {readFileSync} from 'fs';
 import {join} from 'path';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ABORT_KEY, AbortError} from '@novel-master/core/abort';
+import {ABORT_KEY, AbortError, AbortRegistryFactory} from '@novel-master/core/abort';
+import {createStorageService} from '@/lib/service/storage/storage.service';
+import {Services} from '@/lib/service/services';
 import {StorageConfigScreen} from '@/screens/stack/StorageConfigScreen';
 
 const mockShowToast = jest.fn();
-const mockAbort = jest.fn();
+const abortRegistry = AbortRegistryFactory.create();
+let spyAbort = jest.spyOn(abortRegistry, 'abort');
 const mockNavigate = jest.fn();
 const mockRetry = jest.fn();
 const mockExportDatabaseBackup = jest.fn();
@@ -70,8 +74,18 @@ jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => ({abortRegistry: {abort: mockAbort}}),
+jest.mock('@/lib/service/storage/db-backup.service', () => ({
+    DbBackupService: {exportViaPicker: () => mockExportDatabaseBackup(), importViaPicker: () => mockImportDatabaseBackup()},
+}));
+
+jest.mock('@/lib/service/storage/db-maintenance.service', () => ({
+    DbMaintenanceService: {getStats: () => mockGetDatabaseMaintenanceStats(), run: () => mockRunDatabaseMaintenance()},
+}));
+
+jest.mock('@/lib/service/storage/log-export', () => ({LogExport: {export: () => mockExportMobileLogs()}}));
+
+jest.mock('@/lib/service/cloud-sync/cloud-sync-config.store', () => ({
+    CloudSyncConfigStore: {getLocalStatus: () => mockGetCloudSyncLocalStatus()},
 }));
 
 jest.mock('@/runtime/novel-master-context', () => ({
@@ -86,35 +100,6 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('@/runtime/agent-activity', () => ({
     agentActivity: {isActive: () => false, subscribe: () => () => undefined},
 }));
-
-jest.mock('@/services/db-backup.service', () => {
-    const legacy = {
-    exportDatabaseBackup: (..._args: unknown[]) => mockExportDatabaseBackup(),
-    importDatabaseBackup: (..._args: unknown[]) => mockImportDatabaseBackup(),
-};
-    return {...legacy, DbBackupService: {exportViaPicker: legacy.exportDatabaseBackup, importViaPicker: legacy.importDatabaseBackup}};
-});
-
-jest.mock('@/services/db-maintenance.service', () => ({
-    DbMaintenanceService: {
-        getStats: (..._args: unknown[]) => mockGetDatabaseMaintenanceStats(),
-        run: (..._args: unknown[]) => mockRunDatabaseMaintenance(),
-    },
-}));
-
-jest.mock('@/services/log-export', () => {
-    const legacy = {
-    exportMobileLogs: (..._args: unknown[]) => mockExportMobileLogs(),
-};
-    return {...legacy, LogExport: {export: legacy.exportMobileLogs}};
-});
-
-jest.mock('@/services/cloud-sync-config.store', () => {
-    const legacy = {
-    getCloudSyncLocalStatus: (..._args: unknown[]) => mockGetCloudSyncLocalStatus(),
-};
-    return {...legacy, CloudSyncConfigStore: {getLocalStatus: legacy.getCloudSyncLocalStatus}};
-});
 
 jest.mock('@/components/profile/ProfileStatusCard', () => ({
     ProfileStatusCard: () => null,
@@ -135,6 +120,9 @@ jest.mock('@/components/profile/ProfileMenuItem', () => {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    // afterEach 的 restoreAllMocks 会还原 spy，逐用例重新挂。
+    spyAbort = jest.spyOn(abortRegistry, 'abort');
+    Services.provide({storage: createStorageService({conn: {}, abortRegistry, kkv: {}, secretStore: {}} as never)} as never);
     mockGetDatabaseMaintenanceStats.mockResolvedValue({
         ok: true,
         value: {fileBytes: 2048, reclaimableBytes: 1024},
@@ -146,6 +134,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    Services.provide(null);
     jest.restoreAllMocks();
 });
 
@@ -189,8 +178,8 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
         act(() => {
             cancel.props.onPress();
         });
-        expect(mockAbort).toHaveBeenCalledTimes(1);
-        expect(mockAbort).toHaveBeenCalledWith(ABORT_KEY.backup('local'));
+        expect(spyAbort).toHaveBeenCalledTimes(1);
+        expect(spyAbort).toHaveBeenCalledWith(ABORT_KEY.backup('local'));
 
         await act(async () => {
             rejectExport(AbortError.create());
@@ -222,7 +211,7 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
         act(() => {
             cancel.props.onPress();
         });
-        expect(mockAbort).toHaveBeenCalledWith(ABORT_KEY.backup('local'));
+        expect(spyAbort).toHaveBeenCalledWith(ABORT_KEY.backup('local'));
 
         await act(async () => {
             rejectImport(AbortError.create());
@@ -255,7 +244,7 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
             await Promise.resolve();
             await Promise.resolve();
         });
-        expect(mockAbort).not.toHaveBeenCalled();
+        expect(spyAbort).not.toHaveBeenCalled();
         expect(renderer.root.findAllByProps({testID: 'menu-取消'})).toHaveLength(0);
     });
 

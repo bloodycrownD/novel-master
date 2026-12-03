@@ -1,8 +1,8 @@
 /**
  * CloudSyncProgressScreen 取消入口（signal-abort-scope Step 14）。
  *
- * 断言三件事：进度中「取消」按钮存在、点击派发
- * `runtime.abortRegistry.abort(ABORT_KEY.cloudSync('local'))`、取消后进度进
+ * 断言三件事：进度中「取消」按钮存在、点击经
+ * `Services.get().cloudSync.cancel()` 派发、取消后进度进
  * `*_cancelled` 终态且按钮消失、不弹错误 toast、不自动返回。
  *
  * 照 chat-config-screen-switch.test.tsx 的 TestRenderer 直测风格：service 换
@@ -14,7 +14,7 @@ import {readFileSync} from 'fs';
 import {join} from 'path';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ABORT_KEY, AbortError} from '@novel-master/core/abort';
+import {AbortError} from '@novel-master/core/abort';
 import {SecondaryButton} from '@/components/ui/Buttons';
 import {CloudSyncProgressScreen} from '@/screens/stack/CloudSyncProgressScreen';
 
@@ -26,7 +26,7 @@ const mockRetryAndWait = jest.fn();
 const mockSetStackOverride = jest.fn();
 // 与真实 context 同款：runtime / navigation 必须是稳定引用，否则 effect
 // 依赖（runtime、handleNeedPullFirst）每次渲染都变，setState 会把渲染打循环。
-const mockRuntime = {abortRegistry: {abort: mockAbort}};
+
 const mockNavigation = {goBack: mockGoBack, replace: mockReplace};
 const mockNovelMaster = {retryAndWait: mockRetryAndWait};
 let mockOp: 'pull' | 'push' = 'pull';
@@ -100,26 +100,23 @@ jest.mock('@/components/chrome/CloudSyncProgressPanel', () => {
     };
 });
 
-jest.mock('@/services/cloud-sync.service', () => {
-    const legacy = {
-    initialCloudSyncProgressUi: (op: 'pull' | 'push') => ({
-        op,
-        event: 'start',
-        label: op === 'pull' ? '准备拉取…' : '准备推送…',
-        progress: 0.02,
-    }),
-    // 可控挂起：测试里只保留 reject 出口，模拟 service 边界原样上抛 AbortError。
-    pullCloudSync: (..._args: unknown[]) =>
+// 与真实注册表同款：域服务对象必须是稳定引用，否则 effect 依赖每次渲染都变，
+// setState 会把渲染打循环。
+const mockCloudSync = {
+    cancel: (..._args: unknown[]) => mockAbort(..._args),
+    pull: (..._args: unknown[]) =>
         new Promise<never>((_resolve, reject) => {
             mockRejectRun = reject;
         }),
-    pushCloudSync: (..._args: unknown[]) =>
+    push: (..._args: unknown[]) =>
         new Promise<never>((_resolve, reject) => {
             mockRejectRun = reject;
         }),
 };
-    return {...legacy, CloudSyncService: {pull: legacy.pullCloudSync, push: legacy.pushCloudSync}};
-});
+
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({cloudSync: mockCloudSync})},
+}));
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -136,7 +133,7 @@ function renderScreen(): TestRenderer.ReactTestRenderer {
 }
 
 describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
-    it('进度中显示取消按钮，点击调 abortRegistry.abort(cloudSync("local"))', () => {
+    it('进度中显示取消按钮，点击经 Services.get().cloudSync.cancel() 派发', () => {
         const renderer = renderScreen();
         const buttons = renderer.root.findAllByType(SecondaryButton);
         expect(buttons).toHaveLength(1);
@@ -147,7 +144,6 @@ describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
         });
 
         expect(mockAbort).toHaveBeenCalledTimes(1);
-        expect(mockAbort).toHaveBeenCalledWith(ABORT_KEY.cloudSync('local'));
     });
 
     it('取消后进度进 pull_cancelled 终态、按钮消失、不弹错误提示、不自动返回', async () => {
@@ -187,7 +183,7 @@ describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
             await Promise.resolve();
         });
 
-        expect(mockAbort).toHaveBeenCalledWith(ABORT_KEY.cloudSync('local'));
+        expect(mockAbort).toHaveBeenCalledTimes(1);
         const panel = renderer.root.findByProps({
             testID: 'cloud-sync-progress-panel',
         });

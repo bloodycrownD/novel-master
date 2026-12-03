@@ -84,8 +84,11 @@ jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/hooks/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+// 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
+const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, exportYaml: jest.fn(), importYaml: jest.fn()};
+
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({agents: mockAgents})},
 }));
 
 jest.mock('@react-navigation/native', () => ({
@@ -147,14 +150,6 @@ jest.mock('@/components/agent/ToolPolicyPicker', () => ({
 jest.mock('@/components/agent/PromptMacroTextInput', () => ({
     PromptMacroTextInput: () => null,
 }));
-
-jest.mock('@/services/agent-yaml.service', () => {
-    const legacy = {
-    exportAgentYaml: jest.fn(),
-    importAgentYaml: jest.fn(),
-};
-    return {...legacy, AgentYamlService: {exportYaml: legacy.exportAgentYaml, importYaml: legacy.importAgentYaml}};
-});
 
 jest.mock('react-native', () => {
     const mockReact = require('react');
