@@ -4,6 +4,6 @@
 
 | 文件 | 内容 |
 |---|---|
-| [`ui-style-demos/settings.html`](./ui-style-demos/settings.html) | 配置页面五连屏：我的、选择器、聊天配置（重新分组）、列表型配置、表单型配置 |
+| [`ui-style-demos/settings.html`](./ui-style-demos/settings.html) | 配置页面六连屏：我的、选择器、聊天配置（重新分组）、列表型配置、详情页（点行弹窗编辑、确认即生效）、新建（带「完成」） |
 
 配色与圆角以 `apps/mobile` 的主题令牌为准（默认种子色 `#3A87FD`）；稿子只定视觉与交互，文案以 i18n 为准。

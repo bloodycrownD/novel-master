@@ -118,6 +118,22 @@
     .btn.ghost { flex: 0 0 96px; background: transparent; color: var(--text-2); }
     .btn.solid { flex: 1; background: var(--primary); color: var(--on-primary); }
 
+    /* —— 单字段编辑弹窗 / 全屏编辑页 —— */
+    .dialog-backdrop { position: absolute; inset: 0; background: rgba(28, 30, 33, .42); display: none; align-items: center; justify-content: center; z-index: 4; }
+    .dialog-backdrop.open { display: flex; }
+    .dialog { width: 280px; background: var(--surface); border-radius: 24px; padding: 22px 18px 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .22); }
+    .dialog-title { font-size: 18px; font-weight: 600; margin-bottom: 14px; }
+    .dialog-input { width: 100%; height: 44px; border: 0; border-radius: 12px; background: var(--surface-variant); font: inherit; font-size: 15px; color: var(--text); padding: 0 14px; outline: none; }
+    .dialog-error { font-size: 12px; color: var(--danger); min-height: 18px; line-height: 18px; margin-top: 6px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+    .tbtn { height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+    .tbtn.primary { color: var(--primary); }
+    .tbtn:hover { background: var(--surface-variant); }
+    .editor { position: absolute; inset: 0; background: var(--bg); display: none; flex-direction: column; z-index: 3; }
+    .editor.open { display: flex; }
+    .editor-area { flex: 1; margin: 4px 12px 100px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); font: inherit; font-size: 15px; line-height: 22px; color: var(--text); resize: none; outline: none; }
+    .editor .foot { z-index: 4; }
+
     /* —— 底栏 / 悬浮按钮 / 底部弹层 —— */
     .stack-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 84px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
     .stack-bar .pill { pointer-events: auto; width: calc(100% - 32px); height: 56px; border-radius: 28px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(28, 30, 33, .08); display: grid; grid-template-columns: 1fr 1fr; padding: 5px; }
@@ -307,20 +323,20 @@
     </div>
 </section>
 
-<!-- ============ 5. 表单型配置 ============ -->
+<!-- ============ 5. 详情（编辑：点行弹窗，确认即生效） ============ -->
 <section class="stage">
-    <h2>⑤ 表单型配置（服务商详情）</h2>
+    <h2>⑤ 详情页（编辑：点一行弹窗改，确认即生效，没有保存按钮）</h2>
     <div class="phone">
         <div class="statusbar"><span>6:26</span><span class="icons">5G <i class="bar"></i></span></div>
         <div class="appbar"><span class="back"><span class="ic bare" data-ic="back"></span></span><div class="title">智普</div><span></span></div>
-        <div class="content" style="padding-bottom: 110px;">
+        <div class="content">
             <div class="group">
                 <div class="group-title">基本信息</div>
                 <div class="card">
-                    <div class="grow"><div class="main"><div class="val">名称</div></div><input class="field" value="智普"></div>
-                    <div class="grow"><div class="main"><div class="val">接口协议</div></div><div class="seg" data-seg><button class="on">OpenAI</button><button>Anthropic</button></div></div>
-                    <div class="grow stack"><div class="val">Base URL</div><input class="field" value="https://open.bigmodel.cn"></div>
-                    <div class="grow"><div class="main"><div class="val">API Key</div></div><input class="field" type="password" value="••••••••••••"></div>
+                    <div class="row" data-edit="name" data-title="名称"><span class="ic" data-ic="plug" data-tint="智普"></span><div class="main"><div class="val">名称</div></div><span class="v" data-value="name">智普</span><span class="chev" data-ic="chev"></span></div>
+                    <div class="row static"><span class="ic" data-ic="sliders"></span><div class="main"><div class="val">接口协议</div></div><div class="seg" data-seg><button class="on">OpenAI</button><button>Anthropic</button></div></div>
+                    <div class="row" data-edit="url" data-title="Base URL"><span class="ic" data-ic="link"></span><div class="main"><div class="val">Base URL</div></div><span class="v" data-value="url">open.bigmodel.cn</span><span class="chev" data-ic="chev"></span></div>
+                    <div class="row" data-edit="key" data-title="API Key"><span class="ic" data-ic="key"></span><div class="main"><div class="val">API Key</div><div class="help">已设置</div></div><span class="chev" data-ic="chev"></span></div>
                 </div>
             </div>
             <div class="group">
@@ -333,25 +349,68 @@
                 </div>
             </div>
             <div class="group">
-                <div class="group-title">采样参数</div>
+                <div class="group-title">采样参数 · 点击即生效</div>
                 <div class="card">
-                    <div class="grow"><div class="main"><div class="val">温度</div><div class="help">越高越发散</div></div>
+                    <div class="row static"><span class="ic" data-ic="chart"></span><div class="main"><div class="val">温度</div><div class="help">越高越发散</div></div>
                         <div class="step" data-step="0.1" data-decimals="1" data-min="0" data-max="2"><button data-d="-1"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><span class="n">0.8</span><button data-d="1"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
                     </div>
-                    <div class="grow"><div class="main"><div class="val">最大输出 token</div></div>
+                    <div class="row static"><span class="ic" data-ic="layers"></span><div class="main"><div class="val">最大输出 token</div></div>
                         <div class="step" data-step="1024" data-decimals="0" data-min="1024" data-max="65536"><button data-d="-1"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><span class="n">16384</span><button data-d="1"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
                     </div>
                 </div>
             </div>
             <div class="group">
-                <div class="group-title">说明</div>
+                <div class="group-title">其它</div>
                 <div class="card">
-                    <div class="grow stack" style="padding-top: 12px;"><textarea class="field area">国内直连，速度稳定。</textarea></div>
+                    <div class="row" data-edit="note" data-title="说明" data-editor><span class="ic" data-ic="doc"></span><div class="main"><div class="val">说明</div></div><span class="v" data-value="note">国内直连，速度稳定。</span><span class="chev" data-ic="chev"></span></div>
+                    <div class="row danger-row"><span class="ic" data-ic="trash"></span><div class="main"><div class="val">删除这家服务商</div></div></div>
                 </div>
             </div>
         </div>
-        <div class="foot"><button class="btn ghost" data-flash="删除这家服务商（会先确认）">删除</button><button class="btn solid" data-flash="保存并返回">保存</button></div>
+        <!-- 单字段编辑弹窗 -->
+        <div class="dialog-backdrop" id="dialog">
+            <div class="dialog">
+                <div class="dialog-title" id="dialog-title">名称</div>
+                <input class="dialog-input" id="dialog-input" value="">
+                <div class="dialog-error" id="dialog-error"></div>
+                <div class="dialog-actions"><button class="tbtn" data-dialog-cancel>取消</button><button class="tbtn primary" data-dialog-ok>确定</button></div>
+            </div>
+        </div>
+        <!-- 长文本：全屏编辑页 -->
+        <div class="editor" id="editor">
+            <div class="appbar"><span class="back" data-editor-close><span class="ic bare" data-ic="back"></span></span><div class="title">说明</div><span style="width: 56px;"></span></div>
+            <textarea class="editor-area" id="editor-area"></textarea>
+            <div class="foot"><button class="btn solid" data-editor-ok>完成</button></div>
+        </div>
         <div class="note" id="note-5"></div>
+    </div>
+</section>
+
+<!-- ============ 6. 新建（例外：字段互相依赖，带「完成」） ============ -->
+<section class="stage">
+    <h2>⑥ 新建服务商（例外：带「完成」，全部通过才创建）</h2>
+    <div class="phone">
+        <div class="statusbar"><span>6:26</span><span class="icons">5G <i class="bar"></i></span></div>
+        <div class="appbar"><span class="back"><span class="ic bare" data-ic="back"></span></span><div class="title">新建服务商</div><span></span></div>
+        <div class="content" style="padding-bottom: 110px;">
+            <div class="group">
+                <div class="group-title">基本信息</div>
+                <div class="card">
+                    <div class="grow"><div class="main"><div class="val">名称</div></div><input class="field" placeholder="必填" value=""></div>
+                    <div class="grow"><div class="main"><div class="val">接口协议</div></div><div class="seg" data-seg><button class="on">OpenAI</button><button>Anthropic</button></div></div>
+                    <div class="grow stack"><div class="val">Base URL</div><input class="field" placeholder="必填" value=""></div>
+                    <div class="grow"><div class="main"><div class="val">API Key</div></div><input class="field" placeholder="必填" value=""></div>
+                </div>
+            </div>
+            <div class="group">
+                <div class="group-title">模型</div>
+                <div class="card">
+                    <div class="row static"><span class="ic" data-ic="cloud"></span><div class="main"><div class="val">从接口拉取模型列表</div><div class="help">创建后可随时增删</div></div><span class="chev" data-ic="chev"></span></div>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><button class="btn solid" data-flash="全部字段通过才创建，然后返回列表">完成</button></div>
+        <div class="note" id="note-6"></div>
     </div>
 </section>
 
@@ -388,6 +447,8 @@
         dots: '<circle class="f" cx="12" cy="6" r="1.6"/><circle class="f" cx="12" cy="12" r="1.6"/><circle class="f" cx="12" cy="18" r="1.6"/>',
         edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
         copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5h10"/>',
+        link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
+        key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M13 10l2 2"/>',
         trash: '<path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
     };
     document.querySelectorAll('[data-ic]').forEach(el => {
@@ -467,6 +528,44 @@
                 if (target) { document.getElementById(target).style.opacity = next ? '1' : '0.45'; }
                 return;
             }
+            // 单字段弹窗：确定即生效，取消不改。名称为空时在弹窗内报错。
+            const editRow = e.target.closest('[data-edit]');
+            if (editRow) {
+                const dlg = phone.querySelector('#dialog');
+                if (!dlg) { return; }
+                if (editRow.dataset.editor !== undefined) {
+                    phone.querySelector('#editor').classList.add('open');
+                    phone.querySelector('#editor-area').value = phone.querySelector(`[data-value="${editRow.dataset.edit}"]`).textContent;
+                    return;
+                }
+                dlg.classList.add('open');
+                dlg.dataset.field = editRow.dataset.edit;
+                dlg.dataset.title = editRow.dataset.title;
+                phone.querySelector('#dialog-title').textContent = editRow.dataset.title;
+                const input = phone.querySelector('#dialog-input');
+                input.value = phone.querySelector(`[data-value="${editRow.dataset.edit}"]`).textContent;
+                phone.querySelector('#dialog-error').textContent = '';
+                input.focus();
+                return;
+            }
+            if (e.target.closest('[data-dialog-cancel]')) { phone.querySelector('#dialog').classList.remove('open'); return; }
+            if (e.target.closest('[data-dialog-ok]')) {
+                const dlg = phone.querySelector('#dialog');
+                const v = phone.querySelector('#dialog-input').value.trim();
+                if (v === '') { phone.querySelector('#dialog-error').textContent = '不能为空'; return; }
+                phone.querySelector(`[data-value="${dlg.dataset.field}"]`).textContent = v;
+                dlg.classList.remove('open');
+                flash(phone, `「${dlg.dataset.title}」已保存`);
+                return;
+            }
+            if (e.target.closest('[data-editor-close]')) { phone.querySelector('#editor').classList.remove('open'); return; }
+            if (e.target.closest('[data-editor-ok]')) {
+                phone.querySelector('[data-value="note"]').value = '';
+                phone.querySelector('[data-value="note"]').textContent = phone.querySelector('#editor-area').value;
+                phone.querySelector('#editor').classList.remove('open');
+                flash(phone, '「说明」已保存');
+                return;
+            }
             if (e.target.closest('[data-open-sheet]')) { phone.querySelector('.sheet-backdrop').classList.add('open'); return; }
             if (e.target.closest('.sheet-backdrop')) { phone.querySelector('.sheet-backdrop').classList.remove('open'); return; }
             if (e.target.closest('.fab')) { flash(phone, '新建'); return; }
@@ -475,7 +574,7 @@
             const go = e.target.closest('[data-go]');
             if (go) { flash(phone, `跳到第 ${go.dataset.go} 台手机`); return; }
             const row = e.target.closest('.row');
-            if (row && !row.classList.contains('static') && !e.target.closest('.seg')) { flash(phone, `打开「${row.querySelector('.val').textContent}」`); }
+            if (row && !row.classList.contains('static') && !row.classList.contains('danger-row') && !e.target.closest('.seg') && !row.dataset.edit) { flash(phone, `打开「${row.querySelector('.val').textContent}」`); }
         });
     });
 </script>
