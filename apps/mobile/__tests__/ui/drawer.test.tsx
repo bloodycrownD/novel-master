@@ -1,5 +1,5 @@
 /**
- * ui/drawer/Drawer：挂载时机、退场后卸载、侧滑手势的进度与关闭阈值。
+ * ui/drawer/Drawer：挂载时机、进场动画等面板布局后才起跑、退场后卸载、侧滑手势的进度与关闭阈值。
  */
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
@@ -87,6 +87,15 @@ function styleValue(node: TestRenderer.ReactTestInstance, key: string): unknown 
     return undefined;
 }
 
+/** 面板布局事件：真机上由 Modal 窗口建立后触发，测试树里要手动发。 */
+function firePanelLayout(renderer: TestRenderer.ReactTestRenderer) {
+    act(() => {
+        for (const node of renderer.root.findAll(n => typeof n.props.onLayout === 'function')) {
+            node.props.onLayout({nativeEvent: {layout: {x: 0, y: 0, width: 320, height: 600}}});
+        }
+    });
+}
+
 describe('Drawer', () => {
     beforeEach(() => {
         panCallbacks.length = 0;
@@ -107,6 +116,7 @@ describe('Drawer', () => {
         });
         expect(onClose).toHaveBeenCalledTimes(1);
 
+        firePanelLayout(renderer);
         const node = panel(renderer);
         expect(styleValue(node, 'width')).toBe(320);
         expect(styleValue(node, 'backgroundColor')).toBe(UI_TOKENS.surfaceElevated);
@@ -118,6 +128,15 @@ describe('Drawer', () => {
                 </Drawer>,
             );
         });
+        expect(translateX(renderer)).toBe(0);
+    });
+
+    it('打开：面板布局前停在屏幕外，布局后起跑进场动画落到 0', () => {
+        const {renderer, update} = renderDrawer();
+        expect(translateX(renderer)).toBe(-320);
+        firePanelLayout(renderer);
+        // 替身的 useAnimatedStyle 只在渲染时求值，赋值后要再渲染一次才能从样式断言。
+        update(true);
         expect(translateX(renderer)).toBe(0);
     });
 

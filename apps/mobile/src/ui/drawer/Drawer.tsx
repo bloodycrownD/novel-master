@@ -1,8 +1,9 @@
 /**
  * 侧滑容器：RN Modal + 两层 GestureHandlerRootView（根部一层、Modal 内一层）+
- * reanimated 进度。open 变 false 后先播退场动画，播完才卸载 Modal。
+ * reanimated 进度。进场动画等面板真正布局到窗口上才起跑（Modal 窗口是异步建立的，在 effect 里起跑
+ * 的话动画会在窗口显示之前播完，看到的是面板直接出现）；open 变 false 后先播退场动画，播完才卸载 Modal。
  */
-import React, {useEffect, useMemo, useState, type ReactNode} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {Modal, Pressable, StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle} from 'react-native';
 import Animated, {runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Gesture, GestureDetector, GestureHandlerRootView} from 'react-native-gesture-handler';
@@ -31,22 +32,34 @@ export function Drawer({open, onClose, side = 'left', panelStyle, testID, childr
     const window = useWindowDimensions();
     const [mounted, setMounted] = useState(open);
     const progress = useSharedValue(0);
+    // 面板是否已布局到窗口上；卸载后复位。
+    const laidOut = useRef(false);
+    // 面板已挂载但还没布局：布局一到就起跑进场动画。
+    const awaitEntry = useRef(false);
+    const unmount = useCallback(() => {
+        laidOut.current = false;
+        setMounted(false);
+    }, []);
     const panelWidth = Math.min(window.width * PANEL_WIDTH_RATIO, PANEL_MAX_WIDTH);
     const dir = side === 'left' ? -1 : 1;
 
     useEffect(() => {
         if (open) {
             setMounted(true);
-            progress.value = withTiming(1, TIMING);
+            if (laidOut.current) {
+                progress.value = withTiming(1, TIMING);
+            } else {
+                awaitEntry.current = true;
+            }
             return;
         }
         progress.value = withTiming(0, TIMING, finished => {
             'worklet';
             if (finished) {
-                runOnJS(setMounted)(false);
+                runOnJS(unmount)();
             }
         });
-    }, [open, progress]);
+    }, [open, progress, unmount]);
 
     // 面板只认「朝屏幕外侧」的拖动；手势对象必须 useMemo，否则每次渲染都重新挂接。
     const pan = useMemo(
@@ -92,7 +105,16 @@ export function Drawer({open, onClose, side = 'left', panelStyle, testID, childr
                     <Pressable style={styles.fill} onPress={onClose} accessibilityRole="button" accessibilityLabel={coreT({key: 'ui.common.close'})} />
                 </Animated.View>
                 <GestureDetector gesture={pan}>
-                    <Animated.View style={[styles.panel, {width: panelWidth, backgroundColor: tokens.surfaceElevated}, panelMotion, panelStyle]}>{children}</Animated.View>
+                    <Animated.View
+                        style={[styles.panel, {width: panelWidth, backgroundColor: tokens.surfaceElevated}, panelMotion, panelStyle]}
+                        onLayout={() => {
+                            laidOut.current = true;
+                            if (awaitEntry.current) {
+                                awaitEntry.current = false;
+                                progress.value = withTiming(1, TIMING);
+                            }
+                        }}
+                    >{children}</Animated.View>
                 </GestureDetector>
             </GestureHandlerRootView>
         </Modal>
