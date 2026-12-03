@@ -31,19 +31,64 @@ type Props<T extends string> = {
     renderIcon?: (value: T, selected: boolean) => ReactNode;
 };
 
+type ThumbLayout = {x: number; width: number};
+type ThumbLayouts = Partial<Record<string, ThumbLayout>>;
+
+/**
+ * 各分段开关量过的落点，按「档位 + 各项文字」缓存：同一枚开关重新挂载时（从对话页退回列表，
+ * 头部整块重挂）首帧就能按上次的落点把滑块画出来，不必等重新量、再把结果异步送到 UI 线程——
+ * 那两步都排在退出对话的重活后面，滑块会晚半秒才冒出来。
+ */
+const measuredCache = new Map<string, ThumbLayouts>();
+
+/** 重新挂载后忽略「过渡期」量到的落点的时长：首帧布局还没稳定，量到的宽度是错的。 */
+const SETTLE_MS = 150;
+
+function sameLayout(a: ThumbLayout | undefined, b: ThumbLayout | undefined): boolean {
+    return a?.x === b?.x && a?.width === b?.width;
+}
+
 export function Tabs<T extends string>({options, value, onChange, testIDPrefix, disabled = false, compact = false, variant = 'inline', renderIcon}: Props<T>) {
     const {tokens} = useTheme();
     const dock = variant === 'dock';
     const floating = variant !== 'inline';
-    const [layouts, setLayouts] = useState<Partial<Record<string, {x: number; width: number}>>>({});
+    const cacheKey = `${compact ? 'c' : 'n'}|${options.map(option => option.label).join('|')}`;
+    const [layouts, setLayouts] = useState<ThumbLayouts>(() => measuredCache.get(cacheKey) ?? {});
     // 滑块的位移和宽度走 Reanimated（UI 线程）：切换 tab 的同一时刻 JS 线程在整页重渲染，
-    // 用 JS 驱动的动画会被堵住半截再跳过去。
-    const thumbX = useSharedValue(0);
-    const thumbWidth = useSharedValue(0);
+    // 用 JS 驱动的动画会被堵住半截再跳过去。有缓存时初值直接取缓存落点，首帧就在位。
+    const thumbX = useSharedValue(measuredCache.get(cacheKey)?.[value]?.x ?? 0);
+    const thumbWidth = useSharedValue(measuredCache.get(cacheKey)?.[value]?.width ?? 0);
     // 第一次量到落点时直接就位，不从 0 宽度「长」出来；之后的落点变化才做滑动动画。
-    const placed = useRef(false);
+    const placed = useRef(measuredCache.has(cacheKey));
+    const mountedAt = useRef(performance.now());
+    // 过渡期内量到、暂不采用的落点；settle 后若仍与当前不同再采用（例如系统字号变了）。
+    const pending = useRef<ThumbLayouts>({});
+    const settled = useRef(false);
     // 滑块落点：目标标签已量到才有，没量到为 null（不渲染滑块）。
     const target = layouts[value] ?? null;
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            settled.current = true;
+            setLayouts(prev => {
+                let next = prev;
+                for (const [key, layout] of Object.entries(pending.current)) {
+                    if (!sameLayout(prev[key], layout)) {
+                        if (next === prev) {
+                            next = {...prev};
+                        }
+                        next[key] = layout;
+                    }
+                }
+                if (next !== prev) {
+                    measuredCache.set(cacheKey, next);
+                }
+                return next;
+            });
+            pending.current = {};
+        }, SETTLE_MS);
+        return () => clearTimeout(timer);
+    }, [cacheKey]);
 
     useEffect(() => {
         if (!target) {
@@ -86,7 +131,19 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
                             disabled={disabled}
                         onLayout={event => {
                             const {x, width} = event.nativeEvent.layout;
-                            setLayouts(prev => (prev[option.value]?.x === x && prev[option.value]?.width === width ? prev : {...prev, [option.value]: {x, width}}));
+                            const layout = {x, width};
+                            if (!settled.current && placed.current && performance.now() - mountedAt.current < SETTLE_MS) {
+                                pending.current = {...pending.current, [option.value]: layout};
+                                return;
+                            }
+                            setLayouts(prev => {
+                                if (sameLayout(prev[option.value], layout)) {
+                                    return prev;
+                                }
+                                const next = {...prev, [option.value]: layout};
+                                measuredCache.set(cacheKey, next);
+                                return next;
+                            });
                         }}
                         style={[styles.tab, dock && styles.tabDock, compact && styles.tabCompact]}
                         accessibilityRole="tab"
