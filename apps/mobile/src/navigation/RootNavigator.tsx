@@ -64,7 +64,8 @@ function MainTabs() {
             detachInactiveScreens={false}
             // bottom-tabs v7 的 tabBar 是渲染函数（直接调用），不是组件类型——直接传组件会报 Invalid hook call。
             tabBar={props => <MainTabBar {...props} />}
-            screenOptions={{headerShown: false}}
+            // 底栏是悬浮胶囊：高度报 0，页面内容才不会被它顶出来一段、能铺到屏幕底边。
+            screenOptions={{headerShown: false, tabBarStyle: {height: 0}}}
         >
             <Tab.Screen
                 name="Chat"

@@ -61,9 +61,11 @@ type Props = {
     readonly fm: VfsFileManagerController;
     /** 动作按钮由宿主标签行承接：不渲染新建 / 更多按钮与批量条（项目工作区标签）。 */
     readonly actionsInHost?: boolean;
+    /** 列表末尾额外留白：底部有悬浮的主导航胶囊时，宿主按它的高度留，末项才不被盖住。 */
+    readonly bottomInset?: number;
 };
 
-export function VfsFileManager({fm, actionsInHost = false}: Props) {
+export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) {
     const listRef = useRef<FlatList<MappedVfsRow>>(null);
     // 换目录后回到顶部：列表不再重挂，滚动位置不会自己归零。
     useEffect(() => {
@@ -181,7 +183,7 @@ export function VfsFileManager({fm, actionsInHost = false}: Props) {
                 ref={listRef}
                 data={fm.rows}
                 keyExtractor={item => item.path}
-                contentContainerStyle={styles.listContent}
+                contentContainerStyle={[styles.listContent, bottomInset != null && bottomInset > 0 ? {paddingBottom: styles.listContent.paddingBottom + bottomInset} : null]}
                 ListEmptyComponent={
                     <Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: fm.loading ? "ui.common.loading" : "ui.vfs.empty_dir"})}</Text>
                 }

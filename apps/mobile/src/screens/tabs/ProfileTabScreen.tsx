@@ -3,6 +3,7 @@
  */
 import React, {useCallback, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {AgentPickerModal} from '@/components/agent/AgentPickerModal';
@@ -15,6 +16,7 @@ import {useRuntime} from '@/hooks/useRuntime';
 import {ModelDisplayLabel} from '@/services/model-display-label';
 import {AgentDisplayLabel} from '@/services/agent-display-label';
 import type {RootStackParamList} from '@/navigation/types';
+import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import {useTheme} from '@/theme/ThemeProvider';
 import {coreT} from '@/i18n/core';
 
@@ -54,6 +56,7 @@ const CONFIG_MENU: Array<{
 
 export function ProfileTabScreen() {
     const {tokens} = useTheme();
+    const insets = useSafeAreaInsets();
     const runtime = useRuntime();
     const navigation = useNavigation<Nav>();
     const [modelLabel, setModelLabel] = useState('—');
@@ -112,7 +115,7 @@ export function ProfileTabScreen() {
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
             <AppHeader pageKey="profile" />
-            <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+            <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, {paddingBottom: styles.scrollContent.paddingBottom + MainTabBarMetrics.bottomClearance(insets.bottom)}]} keyboardShouldPersistTaps="handled">
                 <ListSectionTitle title={coreT({key: "ui.nav.workspace"})} tokens={tokens} />
                 <ProfileMenuItem icon={WORKSPACE_MODEL_MENU.icon} label={WORKSPACE_MODEL_MENU.label} value={modelLabel} tokens={tokens} onPress={() => setModelPickerVisible(true)} />
                 <ProfileMenuItem icon={WORKSPACE_AGENT_MENU.icon} label={WORKSPACE_AGENT_MENU.label} value={agentLabel} tokens={tokens} onPress={() => setAgentPickerVisible(true)} />

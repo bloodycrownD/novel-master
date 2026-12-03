@@ -205,6 +205,9 @@ jest.mock('@/components/provider/ModelPickerModal', () => {
     };
 });
 
+// 页面给底部悬浮的主导航胶囊留白时要读安全区；测试没有 SafeAreaProvider，给零边距。
+jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
+
 jest.mock('@/services/agent-display-label', () => {
     const legacy = {
     resolveCurrentAgentDisplayLabel: jest.fn(async () => 'Agent'),

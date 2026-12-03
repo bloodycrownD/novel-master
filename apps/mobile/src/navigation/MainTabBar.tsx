@@ -1,17 +1,17 @@
 /**
  * 底部主导航：「对话 / 我的」两段的通栏胶囊（ui Tabs 的 dock 档），选中段主题色实底白字，
- * 与页内的分段开关同一种选中态。下方接系统手势条的安全区；对话态由宿主写入
- * tabBarStyle（display none）整条隐藏。
+ * 与页内的分段开关同一种选中态。胶囊悬浮在页面内容之上（宿主把 tabBarStyle.height 报成 0，
+ * 页面内容铺到屏幕底边，从胶囊两侧和下方透出）；下方接系统手势条的安全区；对话态由宿主
+ * 写入 tabBarStyle（display none）整条隐藏。
  */
 import React from 'react';
-import {StyleSheet, View, type StyleProp, type ViewStyle} from 'react-native';
+import {StyleSheet, View, type ViewStyle} from 'react-native';
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 import {coreT} from '@/i18n/core';
 import {ChatTabIcon, ProfileTabIcon} from '../components/icons/TabIcons';
 import {Tabs} from '@/ui/tabs/Tabs';
+import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import {useTheme} from '@/ui/theme/ThemeContext';
-
-const MIN_BOTTOM_PADDING = 8;
 
 export function MainTabBar({state, descriptors, navigation, insets}: BottomTabBarProps) {
     const {tokens} = useTheme();
@@ -21,9 +21,10 @@ export function MainTabBar({state, descriptors, navigation, insets}: BottomTabBa
         {value: 'Chat', label: coreT({key: "ui.nav.tab_chat"})},
         {value: 'Profile', label: coreT({key: "ui.nav.tab_profile"})},
     ];
-    const hostStyle = descriptors[current.key].options.tabBarStyle as StyleProp<ViewStyle> | undefined;
+    // 宿主用 tabBarStyle 控制显隐（对话态 display none）；其中的 height: 0 是报给导航库的，不能落到本容器上。
+    const hidden = (StyleSheet.flatten(descriptors[current.key].options.tabBarStyle) as ViewStyle | undefined)?.display === 'none';
     return (
-        <View testID="main-tab-bar" style={[styles.wrap, {paddingBottom: Math.max(MIN_BOTTOM_PADDING, insets.bottom)}, hostStyle]}>
+        <View testID="main-tab-bar" style={[styles.wrap, {height: MainTabBarMetrics.barHeight(insets.bottom), paddingBottom: Math.max(MainTabBarMetrics.MIN_BOTTOM_PADDING, insets.bottom)}, hidden && styles.hidden]}>
             <Tabs
                 testIDPrefix="main-tab"
                 variant="dock"
@@ -46,6 +47,11 @@ export function MainTabBar({state, descriptors, navigation, insets}: BottomTabBa
 
 const styles = StyleSheet.create({
     wrap: {
-        paddingTop: 10,
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        paddingTop: MainTabBarMetrics.TOP_PADDING,
     },
+    hidden: {display: 'none'},
 });

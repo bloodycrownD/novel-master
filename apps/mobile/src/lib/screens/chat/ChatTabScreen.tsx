@@ -78,7 +78,7 @@ function ChatTabScreenContent() {
     useLayoutEffect(() => {
         navigation.setOptions({
             // 对话态整条隐藏底部主导航胶囊。
-            tabBarStyle: ctx.chatSubview === 'conversation' ? {display: 'none'} : null,
+            tabBarStyle: ctx.chatSubview === 'conversation' ? {height: 0, display: 'none'} : {height: 0},
         });
         // navigation 在 RN 中引用稳定；勿列入 deps，避免测试 mock 每次新建对象导致死循环
     }, [ctx.chatSubview, insets.bottom, tokens.borderLight, tokens.tabBarBackground]);

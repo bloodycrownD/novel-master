@@ -100,6 +100,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
                 value={tab}
                 onChange={next => onChange(next === 'workspace' ? 'projects' : 'sessions')}
                 testIDPrefix="chat-tabs"
+                variant="card"
                 disabled={fileBatchShown || sessionBatchShown}
             />
         </View>

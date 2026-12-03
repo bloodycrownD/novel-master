@@ -22,10 +22,11 @@ type Props<T extends string> = {
     /** 紧凑档：字号 13、左右 padding 10，窄行里 4 项分段放得下；默认外观不变。 */
     compact?: boolean;
     /**
-     * dock 档：给底部主导航用——通栏的白底圆角条（带细边和投影），各项平分宽度、
-     * 上下 48 高；默认 inline 档是贴在页面里的浅槽胶囊，宽度随内容。
+     * inline（默认）：贴在页面里的浅槽胶囊，宽度随内容（表单里的分段用）。
+     * card：浮窗卡片——白底、细边、投影，宽度随内容（页面顶部的分段开关）。
+     * dock：同 card 的卡片外观，但通栏、各项平分宽度、上下 48 高（底部主导航）。
      */
-    variant?: 'inline' | 'dock';
+    variant?: 'inline' | 'card' | 'dock';
     /** 每项文字前面的图标；选中 / 未选中由调用方按 selected 自己配色。 */
     renderIcon?: (value: T, selected: boolean) => ReactNode;
 };
@@ -33,6 +34,7 @@ type Props<T extends string> = {
 export function Tabs<T extends string>({options, value, onChange, testIDPrefix, disabled = false, compact = false, variant = 'inline', renderIcon}: Props<T>) {
     const {tokens} = useTheme();
     const dock = variant === 'dock';
+    const floating = variant !== 'inline';
     const [layouts, setLayouts] = useState<Partial<Record<string, {x: number; width: number}>>>({});
     // 滑块的位移和宽度走 Reanimated（UI 线程）：切换 tab 的同一时刻 JS 线程在整页重渲染，
     // 用 JS 驱动的动画会被堵住半截再跳过去。
@@ -61,7 +63,7 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
     const thumbStyle = useAnimatedStyle(() => ({transform: [{translateX: thumbX.value}], width: thumbWidth.value}));
 
     return (
-        <View pointerEvents={disabled ? 'none' : 'auto'} style={[styles.row, dock && styles.rowDock, disabled ? styles.rowDisabled : null, {backgroundColor: dock ? tokens.tabBarBackground : tokens.surfaceVariant, borderRadius: tokens.radiusFull, borderColor: dock ? tokens.borderLight : undefined}]}>
+        <View pointerEvents={disabled ? 'none' : 'auto'} style={[styles.row, floating && styles.rowFloating, dock && styles.rowDock, disabled ? styles.rowDisabled : null, {backgroundColor: floating ? tokens.tabBarBackground : tokens.surfaceVariant, borderRadius: tokens.radiusFull, borderColor: floating ? tokens.borderLight : undefined}]}>
             {target ? (
                 <Reanimated.View
                     pointerEvents="none"
@@ -104,15 +106,17 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
 
 const styles = StyleSheet.create({
     rowDisabled: {opacity: 0.5},
-    rowDock: {
-        alignSelf: 'stretch',
-        height: 48,
-        marginHorizontal: 16,
+    rowFloating: {
         borderWidth: StyleSheet.hairlineWidth,
         ...Platform.select({
             android: {elevation: 2},
             ios: {shadowColor: 'black', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.06, shadowRadius: 12},
         }),
+    },
+    rowDock: {
+        alignSelf: 'stretch',
+        height: 48,
+        marginHorizontal: 16,
     },
     row: {
         alignSelf: 'flex-start',

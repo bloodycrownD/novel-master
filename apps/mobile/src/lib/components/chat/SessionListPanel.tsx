@@ -4,6 +4,8 @@
  */
 import React, {useCallback} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import type {ChatSession} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -53,6 +55,7 @@ export const SessionListPanel = React.memo(function Panel({
     onStopSession,
 }: Props) {
     const {tokens} = useTheme();
+    const insets = useSafeAreaInsets();
 
     const renderItem = useCallback(
         ({item}: {item: ChatSession}) => {
@@ -134,7 +137,8 @@ export const SessionListPanel = React.memo(function Panel({
         <View style={[styles.fill, !visible && styles.hidden]} pointerEvents={visible ? 'auto' : 'none'}>
             <FlatList
                 style={styles.list}
-                contentContainerStyle={styles.listContent}
+                // 底部主导航是悬浮胶囊，列表末尾要留出它的高度。
+                contentContainerStyle={[styles.listContent, {paddingBottom: LIST_BOTTOM_PADDING + MainTabBarMetrics.bottomClearance(insets.bottom)}]}
                 data={sessions}
                 keyExtractor={item => item.id}
                 renderItem={renderItem}
@@ -146,10 +150,12 @@ export const SessionListPanel = React.memo(function Panel({
     );
 }, (prev, next) => !prev.visible && !next.visible);
 
+const LIST_BOTTOM_PADDING = 16;
+
 const styles = StyleSheet.create({
     fill: {flex: 1, minHeight: 0},
     hidden: {display: 'none'},
     list: {flex: 1},
-    listContent: {paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16},
+    listContent: {paddingHorizontal: 16, paddingTop: 8},
     empty: {textAlign: 'center', marginTop: 32},
 });

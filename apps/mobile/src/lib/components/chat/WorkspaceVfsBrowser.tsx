@@ -4,6 +4,8 @@
  * 的 project-template-*；v1.5.30~33 的教训）。
  */
 import React, {useEffect, useMemo, useRef} from 'react';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import type {VfsScope, VfsService} from '@novel-master/core/vfs';
 import type {WorkplaceService} from '@novel-master/core/workplace';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
@@ -24,6 +26,7 @@ type Props = {
 };
 
 export function WorkspaceVfsBrowser({projectId, vfs, workplace, onOpenFile, handleRef, onDirectoryChange, onModelState}: Props) {
+    const insets = useSafeAreaInsets();
     const scope = useMemo<VfsScope>(() => ({kind: 'project', projectId}), [projectId]);
     const fm = useVfsFileManager({scope, vfs, workplace, onOpenFile, rootPath: '/', onDirectoryChange});
 
@@ -59,5 +62,6 @@ export function WorkspaceVfsBrowser({projectId, vfs, workplace, onOpenFile, hand
     notifyRef.current = onModelState;
     useEffect(() => () => notifyRef.current?.(null), []);
 
-    return <VfsFileManager fm={fm} actionsInHost />;
+    // 项目工作区显示时底部主导航也在，列表末尾留出胶囊高度（会话内的聊天工作区没有底栏，不传）。
+    return <VfsFileManager fm={fm} actionsInHost bottomInset={MainTabBarMetrics.bottomClearance(insets.bottom)} />;
 }
