@@ -5,20 +5,13 @@
  * @module lib/service/cloud-sync/map-cloud-sync-sdk-error
  */
 import {AppError, AppErrorOps, ErrorGuards} from '@novel-master/core/errors';
-
-const AUTH_MESSAGE = '云存储凭据无效或权限不足';
-const BUCKET_MESSAGE = '无法访问该存储桶，请检查 Bucket 名称';
-const CONNECTION_MESSAGE = '无法连接云存储，请检查网络与 Endpoint';
-const FALLBACK_MESSAGE = '云存储连接失败，请检查网络与配置';
-const NOT_CONFIGURED_MESSAGE = '请先完成云存储配置';
+import {coreT} from '@/i18n/core';
 
 const AUTH_ERROR_NAMES = new Set(['CredentialsProviderError', 'InvalidAccessKeyId', 'SignatureDoesNotMatch']);
 
 const BUCKET_ERROR_NAMES = new Set(['NoSuchBucket', 'NotFound']);
 
 const PATH_STYLE_FORBIDDEN_NAMES = new Set(['SecondLevelDomainForbidden']);
-
-const PATH_STYLE_MESSAGE = '阿里云 OSS 请关闭 Path style；Endpoint 建议使用 https://oss-cn-xxx.aliyuncs.com';
 
 export namespace CloudSyncSdkErrorMapper {
     function isPathStyleForbidden(name: string, lowerMessage: string): boolean {
@@ -36,6 +29,17 @@ export namespace CloudSyncSdkErrorMapper {
             return error;
         }
 
+        // cause 链最多回溯 5 层：已访问对象记进 Set 防环。
+        const visited = new Set<unknown>([error]);
+        let cause = (error as {cause?: unknown} | null)?.cause;
+        for (let depth = 0; depth < 5 && cause != null && !visited.has(cause); depth++) {
+            if (AppErrorOps.is(cause) && cause.key === 'CLOUD_SYNC_NOT_CONFIGURED') {
+                return new AppError('CLOUD_SYNC_NOT_CONFIGURED', undefined, {cause: error});
+            }
+            visited.add(cause);
+            cause = (cause as {cause?: unknown}).cause;
+        }
+
         const name = typeof error === 'object' && error != null && 'name' in error ? String((error as {name: string}).name) : '';
         const message = error instanceof Error ? error.message : String(error);
         const lowerMessage = message.toLowerCase();
@@ -44,20 +48,18 @@ export namespace CloudSyncSdkErrorMapper {
         const httpStatusCode = typeof statusCode === 'number' ? statusCode : undefined;
 
         if (isPathStyleForbidden(name, lowerMessage)) {
-            return new AppError('CLOUD_SYNC_NETWORK', {detail: PATH_STYLE_MESSAGE}, {cause: error});
+            return new AppError('CLOUD_SYNC_NETWORK', {descriptor: {key: 'error.cloud_sync.path_style_forbidden'}, detail: coreT({key: 'error.cloud_sync.path_style_forbidden'})}, {cause: error});
         }
 
         // 判定放在 auth / bucket / connection 之前：这些原生异常里也可能带
         // 「配置不全」的措辞，但对用户而言根因就是配置。
         //
         // `buildS3StorageConfig` 在 secret 明文为空时抛的就是这条，历史上它会一路
-        // 落到兜底分支被包成 `NETWORK / '云存储连接失败，请检查网络与配置'`，
+        // 落到兜底分支被包成 `NETWORK / connection_failed_fallback`，
         // 把用户引到「去检查网络」这个完全无关的方向上。S-CS-04 修好令牌边界之后
         // 这类错误第一次真的进了 `catch`（原先它在 try 之外，是裸原始错误），
         // 所以必须在这里归一到 `NOT_CONFIGURED`。
-        if (message.includes(NOT_CONFIGURED_MESSAGE) || message.includes('请先配置云存储')) {
-            return new AppError('CLOUD_SYNC_NOT_CONFIGURED', {detail: message}, {cause: error});
-        }
+        // 2026-12 起按 cause 链里的错误码判定，不再比对文案。
 
         if (
             !isPathStyleForbidden(name, lowerMessage) &&
@@ -68,15 +70,15 @@ export namespace CloudSyncSdkErrorMapper {
                 lowerMessage.includes('403') ||
                 httpStatusCode === 403)
         ) {
-            return new AppError('CLOUD_SYNC_AUTH', {detail: AUTH_MESSAGE}, {cause: error});
+            return new AppError('CLOUD_SYNC_AUTH', {descriptor: {key: 'error.cloud_sync.auth_failed'}, detail: coreT({key: 'error.cloud_sync.auth_failed'})}, {cause: error});
         }
 
         if (BUCKET_ERROR_NAMES.has(name) || lowerMessage.includes('nosuchbucket') || lowerMessage.includes('404') || httpStatusCode === 404) {
-            return new AppError('CLOUD_SYNC_NETWORK', {detail: BUCKET_MESSAGE}, {cause: error});
+            return new AppError('CLOUD_SYNC_NETWORK', {descriptor: {key: 'error.cloud_sync.bucket_unreachable'}, detail: coreT({key: 'error.cloud_sync.bucket_unreachable'})}, {cause: error});
         }
 
         if (lowerMessage.includes('network') || lowerMessage.includes('timeout') || lowerMessage.includes('econnrefused') || lowerMessage.includes('enotfound')) {
-            return new AppError('CLOUD_SYNC_NETWORK', {detail: CONNECTION_MESSAGE}, {cause: error});
+            return new AppError('CLOUD_SYNC_NETWORK', {descriptor: {key: 'error.cloud_sync.connection_failed'}, detail: coreT({key: 'error.cloud_sync.connection_failed'})}, {cause: error});
         }
 
         if (
@@ -87,9 +89,9 @@ export namespace CloudSyncSdkErrorMapper {
             lowerMessage.includes('referenceerror') ||
             lowerMessage.includes('undefined is not a function')
         ) {
-            return new AppError('CLOUD_SYNC_NETWORK', {detail: FALLBACK_MESSAGE}, {cause: error});
+            return new AppError('CLOUD_SYNC_NETWORK', {descriptor: {key: 'error.cloud_sync.connection_failed_fallback'}, detail: coreT({key: 'error.cloud_sync.connection_failed_fallback'})}, {cause: error});
         }
 
-        return new AppError('CLOUD_SYNC_NETWORK', {detail: FALLBACK_MESSAGE}, {cause: error});
+        return new AppError('CLOUD_SYNC_NETWORK', {descriptor: {key: 'error.cloud_sync.connection_failed_fallback'}, detail: coreT({key: 'error.cloud_sync.connection_failed_fallback'})}, {cause: error});
     }
 }

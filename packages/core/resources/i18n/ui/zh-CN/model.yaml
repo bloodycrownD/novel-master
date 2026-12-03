@@ -60,6 +60,10 @@
     name_baseurl_required: 请填写服务商名称与 baseUrl
     api_key_required: 请填写 API Key
     provider_id_missing: 缺少 providerId
+    # —— mobile ProviderForm 自定义 Headers / 参数校验（throw 校验，经 coreT 现取） ——
+    headers_not_object: Headers 必须是 JSON 对象
+    header_value_not_string: "Header {name} 必须是字符串"
+    body_params_not_object: 自定义参数必须是 JSON 对象
     # —— 波 3c-a 补键：波 3-2 MISS 收尾（M2 表单守卫/分区标题、D3 服务商表单与失效守卫/已保存模型标题） ——
     connect_section: 连接
     change_required: 请至少修改一项

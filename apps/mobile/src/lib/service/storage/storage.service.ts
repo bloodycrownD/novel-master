@@ -21,6 +21,7 @@ import {Repositories} from '@/lib/repository/repositories';
 import {createDbBackupService, type DbBackupServiceDeps} from './db-backup.service';
 import {maintenanceBusy} from './db-maintenance-busy';
 import {LogExport} from './log-export';
+import {coreT} from '@/i18n/core';
 
 export type StorageService = ReturnType<typeof createStorageService>;
 
@@ -46,7 +47,7 @@ export function createStorageService(deps: StorageServiceDeps) {
      */
     async function getStats(): Promise<Result<{fileBytes: number; reclaimableBytes: number}, AppError>> {
         if (agentActivity.isActive()) {
-            return Result.err(new AppError('AGENT_BUSY', {detail: 'Agent 运行中，请稍后再操作'}));
+            return Result.err(new AppError('AGENT_BUSY', {descriptor: {key: 'error.db_backup.maintenance_busy'}, detail: coreT({key: 'error.db_backup.maintenance_busy'})}));
         }
         const [fileBytes, stats] = await Promise.all([statDatabaseFileBytes(), DbMaintenance.create(deps.conn).getStorageStats()]);
         return Result.ok({
@@ -64,7 +65,7 @@ export function createStorageService(deps: StorageServiceDeps) {
      */
     async function run(): Promise<Result<{beforeBytes: number; afterBytes: number}, AppError>> {
         if (agentActivity.isActive()) {
-            return Result.err(new AppError('AGENT_BUSY', {detail: 'Agent 运行中，请稍后再操作'}));
+            return Result.err(new AppError('AGENT_BUSY', {descriptor: {key: 'error.db_backup.maintenance_busy'}, detail: coreT({key: 'error.db_backup.maintenance_busy'})}));
         }
         // 任务级取消 scope（spec §五移动表：dbMaintenance("local")，**仅入口**；
         // VACUUM / checkpoint 同步段不可中断，UI 不提供取消按钮）。

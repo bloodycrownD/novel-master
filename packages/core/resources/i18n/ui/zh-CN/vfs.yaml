@@ -144,6 +144,11 @@
     import_hint_card: 解析角色卡并写入目标目录，将覆盖目标目录内的同名文件
     import_hint_file: 写入单个文件，同名文件存在时需确认后才会覆盖
     annotate_actions_aria: 批注操作
+    # —— mobile FileEditorScreen 缺参守卫（throw 校验，经 coreT 现取） ——
+    project_id_missing: 缺少 projectId
+    project_session_id_missing: 缺少 projectId 或 sessionId
+    skill_ref_missing: 缺少 skillRef
+    project_skill_id_missing: 项目域技能缺少 projectId
   # —— project：项目抽屉/项目列表（mobile ProjectDrawer + desktop ChatRail 项目段） ——
   cloud_sync:
     save_config: 保存配置
@@ -231,6 +236,10 @@
     # —— 波 3-2a 补键：配置加载失败与 Secret 校验（CloudSyncConfigScreen） ——
     secret_required: 请填写 Secret Key
     load_config_failed: 加载云同步配置失败
+    # —— mobile CloudSyncConfigScreen 表单校验（endpoint / bucket / access key） ——
+    endpoint_required: 请填写 Endpoint
+    bucket_required: 请填写 Bucket
+    access_key_required: 请填写 Access Key
     # —— 波 3c-a 补键：波 3-2 MISS 收尾（M3 推送按钮/MinIO/Region + D3 拉取确认与云端较新桌面变体） ——
     push_action: 推送
     minio_optional_hint: MinIO 可留空

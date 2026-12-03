@@ -25,6 +25,7 @@ import {maintenanceBusy} from '../storage/db-maintenance-busy';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import {createCloudSyncConfigStore, type CloudSyncConfigDeps, type CloudSyncLocalStatus} from './cloud-sync-config.store';
+import {coreT} from '@/i18n/core';
 
 type CloudSyncStatusView = CloudSyncLocalStatus & {
     remoteRev: number;
@@ -319,11 +320,11 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
         const local = await config.getLocalStatus();
         if (!local.ok) return Result.err(local.error);
         if (!local.value.configured) {
-            return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED', {detail: '请先配置云存储'}));
+            return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED'));
         }
 
         if (syncBusy.isBusy()) {
-            return Result.err(new AppError('AGENT_BUSY', {detail: '云同步进行中，请稍后再试'}));
+            return Result.err(new AppError('AGENT_BUSY', {descriptor: {key: 'error.cloud_sync.sync_busy'}, detail: coreT({key: 'error.cloud_sync.sync_busy'})}));
         }
         syncBusy.set(true);
         // 任务级取消作用域：key 固定 `sync:local`（S3 配置无 provider 概念，
@@ -471,11 +472,11 @@ export function createCloudSyncFlow(deps: CloudSyncServiceDeps) {
         const local = await config.getLocalStatus();
         if (!local.ok) return Result.err(local.error);
         if (!local.value.configured) {
-            return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED', {detail: '请先配置云存储'}));
+            return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED'));
         }
 
         if (syncBusy.isBusy()) {
-            return Result.err(new AppError('AGENT_BUSY', {detail: '云同步进行中，请稍后再试'}));
+            return Result.err(new AppError('AGENT_BUSY', {descriptor: {key: 'error.cloud_sync.sync_busy'}, detail: coreT({key: 'error.cloud_sync.sync_busy'})}));
         }
         syncBusy.set(true);
         // 任务级取消作用域：与 pull 共用 `sync:local`（syncBusy 全局互斥，同一时刻

@@ -129,6 +129,8 @@ const ERROR_MESSAGE_KEYS = [
     "error.agent.subagent_model_missing",
     "error.agent.grandchild_model_missing",
     "error.agent.child_session_busy",
+    "error.agent.yaml_export_failed",
+    "error.agent.yaml_invalid",
     // chat：zod schema / 会话创建
     "error.chat.attachment_path_blank",
     "error.chat.annotate_render_range_pair_required",
@@ -158,6 +160,12 @@ const ERROR_MESSAGE_KEYS = [
     "error.cloud_sync.lock_held_by_other",
     "error.cloud_sync.lock_contention",
     "error.cloud_sync.not_configured",
+    "error.cloud_sync.sync_busy",
+    "error.cloud_sync.auth_failed",
+    "error.cloud_sync.bucket_unreachable",
+    "error.cloud_sync.connection_failed",
+    "error.cloud_sync.connection_failed_fallback",
+    "error.cloud_sync.path_style_forbidden",
     "error.cloud_sync.invalid_status.unparseable",
     "error.cloud_sync.invalid_status.schema_invalid",
     // db_backup：provider 三表快照校验（每条原因一个 key，参数带行号）
@@ -177,6 +185,13 @@ const ERROR_MESSAGE_KEYS = [
     "error.db_backup.secret_row_version_not_number",
     "error.db_backup.replace_incomplete",
     "error.db_backup.import_failed",
+    "error.db_backup.export_busy",
+    "error.db_backup.import_busy",
+    "error.db_backup.maintenance_busy",
+    "error.db_backup.file_not_found",
+    "error.db_backup.file_too_small",
+    "error.db_backup.rollback_failed",
+    "error.db_backup.recovery_hint_kept",
     // infra：启动基线
     "error.infra.baseline_too_old",
     "error.infra.decode_invalid_schema",
@@ -184,6 +199,7 @@ const ERROR_MESSAGE_KEYS = [
     "error.infra.aborted",
     "error.infra.rollback_degraded",
     "error.infra.invalid_abort_target",
+    "error.infra.open_browser_failed",
     // prompt：布局校验与动态宏校验（PROMPT_INVALID_LAYOUT / PROMPT_INVALID_MACRO）
     "error.prompt.invalid_layout.workplace_nonempty_string",
     "error.prompt.invalid_layout.workplace_type",
@@ -531,6 +547,8 @@ const UI_MESSAGE_KEYS = [
     "ui.common.result",
     "ui.common.test",
     "ui.common.copied",
+    "ui.common.unfilled",
+    "ui.common.field_saved",
     "ui.common.empty_file",
     "ui.common.empty_note",
     "ui.common.picker_empty",
@@ -1012,6 +1030,9 @@ const UI_MESSAGE_KEYS = [
     "ui.provider.name_baseurl_required",
     "ui.provider.api_key_required",
     "ui.provider.provider_id_missing",
+    "ui.provider.headers_not_object",
+    "ui.provider.header_value_not_string",
+    "ui.provider.body_params_not_object",
 
     // provider：波 3c-a 补键（波 3-2 MISS 收尾：M2 表单守卫/分区标题、D3 服务商表单与失效守卫/已保存模型标题）
     "ui.provider.connect_section",
@@ -1521,6 +1542,9 @@ const UI_MESSAGE_KEYS = [
     // cloud_sync：配置加载失败与 Secret 校验（波 3-2a 补键：CloudSyncConfigScreen）
     "ui.cloud_sync.secret_required",
     "ui.cloud_sync.load_config_failed",
+    "ui.cloud_sync.endpoint_required",
+    "ui.cloud_sync.bucket_required",
+    "ui.cloud_sync.access_key_required",
 
     // cloud_sync：波 3c-a 补键（波 3-2 MISS 收尾：M3 推送按钮/MinIO/Region + D3 拉取确认与云端较新桌面变体）
     "ui.cloud_sync.push_action",
@@ -1708,6 +1732,10 @@ const UI_MESSAGE_KEYS = [
     "ui.vfs.import_hint_card",
     "ui.vfs.import_hint_file",
     "ui.vfs.annotate_actions_aria",
+    "ui.vfs.project_id_missing",
+    "ui.vfs.project_session_id_missing",
+    "ui.vfs.skill_ref_missing",
+    "ui.vfs.project_skill_id_missing",
 
     // project（项目抽屉/项目列表（mobile ProjectDrawer + desktop ChatRail 项目段））
     "ui.project.title",

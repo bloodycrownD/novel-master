@@ -219,6 +219,8 @@
     result: Result
     test: Test
     copied: Copied
+    unfilled: Not set
+    field_saved: "\"{name}\" saved"
     empty_file: (empty file)
     empty_note: (no note)
     picker_empty: No options yet. Create them in Settings first.

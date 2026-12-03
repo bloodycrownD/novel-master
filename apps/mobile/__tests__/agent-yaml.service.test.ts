@@ -64,6 +64,8 @@ jest.mock('@react-native-documents/picker', () => ({
 import {createAgentsService, type AgentsServiceDeps} from '@/lib/service/agents/agents.service';
 import {AgentYamlCodec} from '@novel-master/core/agent';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import {ErrorMessage} from '@novel-master/core/i18n';
+import {FormatError} from '@/lib/errors/format-error';
 
 /** 测试桩按旧 runtime 形状写（agentRegistry 键），这里适配成服务的 deps。 */
 function yamlService(runtime: {agentRegistry: MobileNovelMasterRuntime['agentRegistry']}) {
@@ -279,8 +281,9 @@ tools:
         const result = await yamlService(runtime).importYaml('a1');
         expect(result.ok).toBe(false);
         if (result.ok) return;
-        // normalizeYaml 把原 AppError 的 detail（含未知名）拼进 message。
-        expect(result.error.message).toContain('no_such_tool_xyz');
+        // normalizeYaml 把原 AppError 的文本（含未知名）放进 {reason}：界面经 FormatError 取 descriptor 翻译，.message 只是 key。
+        expect(FormatError.format(result.error)).toContain('no_such_tool_xyz');
+        expect(ErrorMessage.userOf(result.error)).toEqual({key: 'error.agent.yaml_invalid', params: expect.objectContaining({reason: expect.stringContaining('no_such_tool_xyz')})});
         expect(upsert).not.toHaveBeenCalled();
     });
 });

@@ -23,6 +23,7 @@ import {McpSecretRefs} from '@novel-master/core/mcp';
 import type {SecretStore} from '@novel-master/core/sksp';
 import {AppToast} from '@/lib/app-toast';
 import {settingsTranslator} from '@/i18n/settings';
+import {coreT} from '@/i18n/core';
 import type {McpRuntimeSlice} from './mcp-runtime.port';
 
 /** 移动端固定 redirectUrl（spec §八；AndroidManifest intent-filter 与 core DCR 的 redirect_uris 同值）。 */
@@ -99,7 +100,8 @@ export function createMcpService(deps: McpServiceDeps) {
                 await Linking.openURL(started.value.authorizeUrl);
             } catch (cause) {
                 pendingAuthorization.serverId = undefined;
-                return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {detail: `无法打开系统浏览器: ${cause instanceof Error ? cause.message : String(cause)}`}));
+                const reason = cause instanceof Error ? cause.message : String(cause);
+                return Result.err(new AppError('INFRA_UNEXPECTED_ERROR', {descriptor: {key: 'error.infra.open_browser_failed', params: {reason}}, detail: coreT({key: 'error.infra.open_browser_failed', params: {reason}})}));
             }
             return Result.ok(undefined);
         },

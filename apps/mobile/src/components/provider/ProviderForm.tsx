@@ -56,13 +56,13 @@ export namespace ProviderFormMapper {
         const parsed = JSON.parse(trimmed) as unknown;
         if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
             // nm-throw: keep — 表单校验槽位：已知业务失败，但消费通道是调用方 UI catch（onSubmit→toast），且消费方含跨分片 ProviderCreateScreen，改 Result 需跨片连带
-            throw new Error('Headers 必须是 JSON 对象');
+            throw new Error(coreT({key: "ui.provider.headers_not_object"}));
         }
         const out: Record<string, string> = {};
         for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
             if (typeof value !== 'string') {
                 // nm-throw: keep — 表单校验槽位：同上，交调用方 UI catch 收口
-                throw new Error(`Header ${key} 必须是字符串`);
+                throw new Error(coreT({key: "ui.provider.header_value_not_string", params: {name: key}}));
             }
             out[key] = value;
         }
@@ -81,7 +81,7 @@ export namespace ProviderFormMapper {
         const parsed = JSON.parse(trimmed) as unknown;
         if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {
             // nm-throw: keep — 表单校验槽位：已知业务失败，消费通道是调用方 UI catch（onSubmit→toast），保持 throw 通道与 JSON.parse 一致
-            throw new Error('自定义参数必须是 JSON 对象');
+            throw new Error(coreT({key: "ui.provider.body_params_not_object"}));
         }
         return parsed as Record<string, unknown>;
     }

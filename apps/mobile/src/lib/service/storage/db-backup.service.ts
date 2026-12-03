@@ -24,6 +24,7 @@ import {agentActivity} from '@/lib/manager/agent-activity';
 import {MOBILE_TDBC_URL} from '@/vfs/constants';
 import {maintenanceBusy} from './db-maintenance-busy';
 import type {ExportViaPickerOptions} from '@/lib/repository/port/document-io.port';
+import {coreT} from '@/i18n/core';
 
 const BACKUP_EXT = '.nmbackup';
 /** 分块落盘，避免 100MB+ Uint8Array → 单次 base64 撑爆 Hermes 堆。 */
@@ -100,9 +101,9 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
             // 注意：`fs.readFile(path, enc, 16)` 的第三参会被忽略，会整包读入，大备份必 OOM。
             const backupFs = Repositories.get().fileIo.blobFs();
             const srcExists = await backupFs.exists(srcPath);
-            if (!srcExists) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: `数据库文件不存在: ${srcPath}`}));
+            if (!srcExists) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {descriptor: {key: 'error.db_backup.file_not_found', params: {path: srcPath}}, detail: coreT({key: 'error.db_backup.file_not_found', params: {path: srcPath}})}));
             const srcInfo = await backupFs.stat(srcPath);
-            if (Number(srcInfo.size) < 16) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '文件过小，不是有效的数据库备份'}));
+            if (Number(srcInfo.size) < 16) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {descriptor: {key: 'error.db_backup.file_too_small'}, detail: coreT({key: 'error.db_backup.file_too_small'})}));
 
             const dbPath = await MobileDatabaseFilePath.resolve();
             const bakPath = `${dbPath}.nmbackup.bak`;
@@ -146,10 +147,10 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
                     // 库已是新快照：不回滚，只把「已换代 + 三表未恢复」沿 DB_BACKUP_REPLACE_INCOMPLETE
                     // 如实报上去（error-matrix-final R2：异常哨兵 DatabaseReplacedError 退役，
                     // providerTablesRestored 进 details；调用方判 key 后重建 runtime）。
-                    const recoveryHint = bakCreated ? `导入前的旧库副本已保留在 ${bakPath}（未回滚，需要时可手工替换回来）。` : '';
+                    const recoveryHint = bakCreated ? coreT({key: 'error.db_backup.recovery_hint_kept', params: {path: bakPath}}) : '';
                     // cause 必须走第三参 options（塞 params 会被 firstDescriptorOf 误认成 descriptor，
                     // 污染 messageKey——desktop 同款教训）。
-                    return Result.err(new AppError('DB_BACKUP_REPLACE_INCOMPLETE', {detail: `数据库已导入，但本机服务商配置恢复失败：${errorDetail(error)}${recoveryHint}`, reason: errorDetail(error), recoveryHint, providerTablesRestored: false}, {cause: error}));
+                    return Result.err(new AppError('DB_BACKUP_REPLACE_INCOMPLETE', {detail: coreT({key: 'error.db_backup.replace_incomplete', params: {reason: errorDetail(error), recovery_hint: recoveryHint}}), reason: errorDetail(error), recoveryHint, providerTablesRestored: false}, {cause: error}));
                 }
 
                 // 覆盖动作本身失败：库仍是旧库（或根本没换），回滚到备份。
@@ -162,12 +163,11 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
                     }
                 }
                 if (rollbackError != null) {
-                    const rollbackFailureDetail = `数据库导入失败且回滚失败，回滚副本保留在 ${bakPath}：${errorDetail(rollbackError)}（原始错误：${errorDetail(error)}）`;
-                    return Result.err(new AppError('DB_BACKUP_IMPORT_FAILED', {detail: rollbackFailureDetail}, {cause: [error, rollbackError]}));
+                    return Result.err(new AppError('DB_BACKUP_IMPORT_FAILED', {descriptor: {key: 'error.db_backup.rollback_failed', params: {path: bakPath, rollback_error: errorDetail(rollbackError), detail: errorDetail(error)}}, detail: coreT({key: 'error.db_backup.rollback_failed', params: {path: bakPath, rollback_error: errorDetail(rollbackError), detail: errorDetail(error)}})}, {cause: [error, rollbackError]}));
                 }
                 // 覆盖动作失败但回滚已成功（库已恢复旧态）：关连接之后失败的统一出口是
                 // DB_BACKUP_IMPORT_FAILED（原始错误进 cause），调用方据此重建 runtime。
-                return Result.err(new AppError('DB_BACKUP_IMPORT_FAILED', {detail: `数据库导入失败（已回滚到导入前状态）：${errorDetail(error)}`}, {cause: error}));
+                return Result.err(new AppError('DB_BACKUP_IMPORT_FAILED', {detail: coreT({key: 'error.db_backup.import_failed', params: {detail: errorDetail(error)}})}, {cause: error}));
             }
         } finally {
             MobileDb.resumeReopen();
@@ -226,7 +226,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
      */
     async function exportViaPicker(): Promise<Result<'saved' | 'cancelled', AppError>> {
         if (agentActivity.isActive()) {
-            return Result.err(new AppError('AGENT_BUSY', {detail: 'Agent 运行中，请稍后再导出数据库'}));
+            return Result.err(new AppError('AGENT_BUSY', {descriptor: {key: 'error.db_backup.export_busy'}, detail: coreT({key: 'error.db_backup.export_busy'})}));
         }
 
         // 任务级取消 scope（spec §五移动表：backup("local")，入口 + copyFile 前）。
@@ -269,7 +269,7 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
      */
     async function importViaPicker(onRebootstrap: () => void): Promise<Result<'reloaded' | 'cancelled', AppError>> {
         if (agentActivity.isActive()) {
-            return Result.err(new AppError('AGENT_BUSY', {detail: 'Agent 运行中，请稍后再导入数据库'}));
+            return Result.err(new AppError('AGENT_BUSY', {descriptor: {key: 'error.db_backup.import_busy'}, detail: coreT({key: 'error.db_backup.import_busy'})}));
         }
 
         // 任务级取消 scope（spec §五移动表：backup("local")，**仅入口**）。

@@ -225,6 +225,8 @@
     result: 结果
     test: 测试
     copied: 已复制
+    unfilled: 未填
+    field_saved: "「{name}」已保存"
     empty_file: （空文件）
     empty_note: （空说明）
     picker_empty: 暂无可选项，请先在设置中创建。

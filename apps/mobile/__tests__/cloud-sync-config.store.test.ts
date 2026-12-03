@@ -295,7 +295,8 @@ describe('cloud-sync-config.store buildS3StorageConfig / readCloudSyncSecretKey'
         const denied = await createCloudSyncConfigStore(runtime).buildS3StorageConfig();
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
-            expect(denied.error.message).toBe('请先完成云存储配置');
+            expect(denied.error.message).toBe('cloud sync not configured');
+            expect(denied.error.messageKey).toBe('error.cloud_sync.not_configured');
         }
     });
 

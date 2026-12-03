@@ -23,6 +23,9 @@ zh-CN:
     subagent_model_missing: 子代理未指定模型，且父 agent 也无可用 savedModelId。
     grandchild_model_missing: 孙代理未指定模型，且子 agent 也无可用 savedModelId。
     child_session_busy: 子会话 {child_session_id} 已有另一个子代理在运行，不能并发续用同一个子会话；去掉 sessionId 新开一个子会话即可。
+    # —— Agent YAML 导入导出（{reason} 为底层错误文本；mobile agents.service 的 normalizeYaml fallback）——
+    yaml_export_failed: "Agent YAML 导出失败：{reason}"
+    yaml_invalid: "Agent YAML 无效：{reason}"
   # —— chat：zod schema 与会话创建 ——
   chat:
     attachment_path_blank: 附件路径不能为空串或纯空白
@@ -57,6 +60,13 @@ zh-CN:
     lock_held_by_other: 另一台设备正在同步，请稍后再推送
     lock_contention: 同步冲突，请重试
     not_configured: 请先配置云存储
+    # —— mobile 云同步：SDK 错误映射与同步互斥（mapper / coordinator 抛错点带 key）——
+    sync_busy: 云同步进行中，请稍后再试
+    auth_failed: 云存储凭据无效或权限不足
+    bucket_unreachable: 无法访问该存储桶，请检查 Bucket 名称
+    connection_failed: 无法连接云存储，请检查网络与 Endpoint
+    connection_failed_fallback: 云存储连接失败，请检查网络与配置
+    path_style_forbidden: "阿里云 OSS 请关闭 Path style；Endpoint 建议使用 https://oss-cn-xxx.aliyuncs.com"
     invalid_status:
       unparseable: 云端状态文件无法解析
       schema_invalid: 云端状态文件格式无效
@@ -80,6 +90,14 @@ zh-CN:
     replace_incomplete: 数据库已导入，但本机服务商配置恢复失败：{reason}{recovery_hint}
     # —— DB_BACKUP_IMPORT_FAILED：关连接之后的导入失败（库已回滚，runtime 连接已作废，须重建）——
     import_failed: 数据库导入失败，已恢复到导入前的状态：{detail}
+    # —— mobile 数据库备份：Agent 运行中拦截、备份文件缺失/过小、回滚失败与旧库副本保留提示 ——
+    export_busy: Agent 运行中，请稍后再导出数据库
+    import_busy: Agent 运行中，请稍后再导入数据库
+    maintenance_busy: Agent 运行中，请稍后再操作
+    file_not_found: 数据库文件不存在：{path}
+    file_too_small: 文件过小，不是有效的数据库备份
+    rollback_failed: 数据库导入失败且回滚失败，回滚副本保留在 {path}：{rollback_error}（原始错误：{detail}）
+    recovery_hint_kept: 导入前的旧库副本已保留在 {path}（未回滚，需要时可手工替换回来）。
   # —— infra：启动基线与 IPC 取消边界（INFRA_BASELINE_TOO_OLD，bootstrap 域不在词表，按 code 归 infra；IPC_ABORTED / IPC_INVALID_ABORT_TARGET 是 123 段控制流码，按域归 infra）——
   infra:
     baseline_too_old: 检测到当前数据库低于本版本最低支持版本（{minimum_version}）。请先升级到{minimum_version}，再升级到本版本。
@@ -88,6 +106,8 @@ zh-CN:
     aborted: 操作已取消
     rollback_degraded: 跨资源写在回滚阶段再次失败（原始原因：{cause_text}；回滚失败步骤：{steps}）
     invalid_abort_target: 无法识别的取消目标
+    # —— mobile：系统浏览器拉起失败（mcp.service 抛错点带 key）——
+    open_browser_failed: "无法打开系统浏览器：{reason}"
   # —— prompt：布局校验（PROMPT_INVALID_LAYOUT）与动态宏校验（PROMPT_INVALID_MACRO）；{block} 是块名「N」片段，{hint} 是嵌套 descriptor ——
   prompt:
     invalid_layout:
@@ -259,6 +279,9 @@ en-US:
     single_file_read_failed: "Unable to read the selected file: {reason}"
     single_file_not_found: "Selected file does not exist: {path}"
     single_file_export_target_invalid: "Export target is not a single file: {logical_path}"
+  agent:
+    yaml_export_failed: "Agent YAML export failed: {reason}"
+    yaml_invalid: "Invalid agent YAML: {reason}"
   chat:
     not_found: "{kind} not found: {id}"
     project_busy: "Delete failed: a session is still generating"
@@ -270,6 +293,7 @@ en-US:
     aborted: Operation cancelled.
     rollback_degraded: "Coordinated write failed during rollback (original cause: {cause_text}; failed rollback steps: {steps})."
     invalid_abort_target: Unrecognized abort target.
+    open_browser_failed: "Cannot open the system browser: {reason}"
   prompt:
     invalid_yaml: Invalid prompt YAML.
     invalid_block: Invalid prompt block.
@@ -309,6 +333,12 @@ en-US:
     push_mutex_timeout:
       push: Push is busy waiting for the sync mutex lock; please try again later.
       pull: Pull is busy waiting for the sync mutex lock; please try again later.
+    sync_busy: A sync is already in progress. Please try again later.
+    auth_failed: Invalid cloud storage credentials or insufficient permission.
+    bucket_unreachable: Cannot reach this bucket. Check the bucket name.
+    connection_failed: Cannot connect to cloud storage. Check the network and endpoint.
+    connection_failed_fallback: Cloud storage connection failed. Check the network and configuration.
+    path_style_forbidden: "Aliyun OSS requires Path style to be off; use an endpoint like https://oss-cn-xxx.aliyuncs.com"
   # —— db_backup：provider 三表快照校验 14 条原因（占位符与 zh-CN 逐条对齐）——
   db_backup:
     provider_row_id_missing: llm_provider row {row_index} is missing a non-empty id
@@ -329,3 +359,10 @@ en-US:
     replace_incomplete: "Database imported, but restoring local provider config failed: {reason}{recovery_hint}"
     # -- DB_BACKUP_IMPORT_FAILED: import failed after closing the live connection (database rolled back; runtime connection invalidated, rebuild required) --
     import_failed: "Database import failed and was restored to the pre-import state: {detail}"
+    export_busy: Agent is running. Export the database later.
+    import_busy: Agent is running. Import the database later.
+    maintenance_busy: Agent is running. Try again later.
+    file_not_found: "Database file not found: {path}"
+    file_too_small: The file is too small to be a valid database backup.
+    rollback_failed: "Database import failed and rollback failed; the rollback copy is kept at {path}: {rollback_error} (original error: {detail})"
+    recovery_hint_kept: "The pre-import database copy is kept at {path} (not rolled back; replace it manually if needed)."

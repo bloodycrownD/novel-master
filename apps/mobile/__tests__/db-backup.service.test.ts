@@ -319,7 +319,7 @@ describe('db-backup.service', () => {
         if (!imported.ok) {
             expect(imported.error.key).toBe('DB_BACKUP_IMPORT_FAILED');
             expect(backup.importInvalidatedRuntime(imported.error)).toBe(true);
-            expect(imported.error.message).toMatch(/已回滚/);
+            expect(imported.error.message).toMatch(/已恢复/);
         }
 
         mockPick.mockResolvedValue([{uri: 'content://backup'}]);
@@ -330,6 +330,23 @@ describe('db-backup.service', () => {
         expect(picked.ok).toBe(false);
         // 失败路径同样触发重建：不留已关闭的连接。
         expect(onRebootstrap).toHaveBeenCalled();
+    });
+
+    it('WAL 导入：覆盖失败且回滚也失败 → 文案走 rollback_failed，message 带回滚副本路径', async () => {
+        // 回退副本拷得成功；覆盖与回滚两步 cp 都失败。
+        mockCp.mockImplementation(async (_from: string, to: string) => {
+            if (to === '/db/novel_master_vfs') throw new Error('disk full');
+        });
+
+        const imported = await backup.importFromPath('/cache/import-snapshot.nmbackup');
+        expect(imported.ok).toBe(false);
+        if (!imported.ok) {
+            expect(imported.error.key).toBe('DB_BACKUP_IMPORT_FAILED');
+            expect(imported.error.messageKey).toBe('error.db_backup.rollback_failed');
+            expect(imported.error.message).toContain('/db/novel_master_vfs.nmbackup.bak');
+            expect(imported.error.message).toContain('disk full');
+            expect(imported.error.message).not.toMatch(/已恢复/);
+        }
     });
 
     it('校验期失败（未到关连接）不标记 runtime 作废，picker 链路不重建', async () => {

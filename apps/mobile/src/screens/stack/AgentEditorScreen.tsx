@@ -28,7 +28,7 @@ export function AgentEditorScreen() {
         return (
             <View style={[styles.root, {backgroundColor: tokens.background}]}>
                 <Text style={{color: tokens.textSecondary, padding: 16}}>
-                    缺少 agentId
+                    {coreT({key: 'ui.agent.agent_id_missing'})}
                 </Text>
             </View>
         );

@@ -9,6 +9,7 @@ import {Result, AppError} from '@novel-master/core/errors';
 import {type SecretStore} from '@novel-master/core/sksp';
 import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';
 import type {KkvService} from '@novel-master/core/kkv';
+import {coreT} from '@/i18n/core';
 
 /** 配置存储只依赖 KKV 与 SKSP。 */
 export type CloudSyncConfigDeps = {kkv: KkvService; secretStore: SecretStore};
@@ -139,11 +140,11 @@ export function createCloudSyncConfigStore(deps: CloudSyncConfigDeps) {
 
     /** 保存配置：校验非空、生成 deviceId（若缺）、SK 写 SKSP。校验失败与已知失败统一沿 `Result.err` 上行；成功返回 void（与 desktop `setConfig` 返回通道一致）。 */
     const set = async (input: CloudSyncConfigInput): Promise<Result<void, AppError>> => {
-        if (!input.endpoint.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '请填写 Endpoint'}));
-        if (!input.bucket.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '请填写 Bucket'}));
-        if (!input.accessKeyId.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '请填写 Access Key'}));
+        if (!input.endpoint.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.endpoint_required'})}));
+        if (!input.bucket.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.bucket_required'})}));
+        if (!input.accessKeyId.trim()) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.access_key_required'})}));
         const secret = input.secretAccessKey?.trim() ?? '';
-        if (!secret) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: '请填写 Secret Key'}));
+        if (!secret) return Result.err(new AppError('INFRA_VALIDATION_FAILED', {detail: coreT({key: 'ui.cloud_sync.secret_required'})}));
         const {kkv, secretStore} = deps;
 
         const existingDeviceId = await Kkv.getOptional(kkv, CLOUD_SYNC_KKV_MODULE, KEY_DEVICE_ID);
@@ -218,7 +219,7 @@ export function createCloudSyncConfigStore(deps: CloudSyncConfigDeps) {
         if (!config.ok) return Result.err(config.error);
         const secretKey = overrides?.secretAccessKey?.trim() || (await readSecretKey());
         if (!config.value.endpoint.trim() || !config.value.bucket.trim() || !config.value.accessKeyId.trim() || !secretKey) {
-            return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED', {detail: '请先完成云存储配置'}));
+            return Result.err(new AppError('CLOUD_SYNC_NOT_CONFIGURED'));
         }
 
         return Result.ok({

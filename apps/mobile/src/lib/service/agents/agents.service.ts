@@ -150,15 +150,15 @@ export function createAgentsService(deps: AgentsServiceDeps) {
         try {
             const def = await registry.get(agentId);
             if (!def.ok) {
-                return Result.err(Errors.normalizeYaml(def.error, 'Agent YAML 导出失败'));
+                return Result.err(Errors.normalizeYaml(def.error, {key: 'error.agent.yaml_export_failed'}));
             }
             const encoded = AgentYamlCodec.encode(def.value);
             if (!encoded.ok) {
-                return Result.err(Errors.normalizeYaml(encoded.error, 'Agent YAML 导出失败'));
+                return Result.err(Errors.normalizeYaml(encoded.error, {key: 'error.agent.yaml_export_failed'}));
             }
             return Result.ok(await YamlDocumentManager.exportWithDialog(encoded.value, `${agentId}.agent.yaml`));
         } catch (error) {
-            return Result.err(Errors.normalizeYaml(error, 'Agent YAML 导出失败'));
+            return Result.err(Errors.normalizeYaml(error, {key: 'error.agent.yaml_export_failed'}));
         }
     }
 
@@ -168,22 +168,22 @@ export function createAgentsService(deps: AgentsServiceDeps) {
             try {
                 const decoded = AgentYamlCodec.decode(yaml);
                 if (!decoded.ok) {
-                    return Result.err(Errors.normalizeYaml(decoded.error, 'Agent YAML 无效'));
+                    return Result.err(Errors.normalizeYaml(decoded.error, {key: 'error.agent.yaml_invalid'}));
                 }
                 const def = decoded.value;
                 const probe = new ToolRegistry();
                 BuiltinTools.register(probe);
                 const validation = await AgentDefinitionValidator.validate(def, {registeredToolNames: probe.list()});
                 if (!validation.ok) {
-                    return Result.err(Errors.normalizeYaml(validation.error, 'Agent YAML 无效'));
+                    return Result.err(Errors.normalizeYaml(validation.error, {key: 'error.agent.yaml_invalid'}));
                 }
                 const saved = await registry.upsert(agentId, def, {registeredToolNames: probe.list()});
                 if (!saved.ok) {
-                    return Result.err(Errors.normalizeYaml(saved.error, 'Agent YAML 无效'));
+                    return Result.err(Errors.normalizeYaml(saved.error, {key: 'error.agent.yaml_invalid'}));
                 }
                 return Result.ok(undefined);
             } catch (error) {
-                return Result.err(Errors.normalizeYaml(error, 'Agent YAML 无效'));
+                return Result.err(Errors.normalizeYaml(error, {key: 'error.agent.yaml_invalid'}));
             }
         });
     }

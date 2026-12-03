@@ -60,6 +60,10 @@
     name_baseurl_required: Provider name and baseUrl are required
     api_key_required: API Key is required
     provider_id_missing: providerId is missing
+    # mobile ProviderForm custom headers / params validations (throw validations via coreT)
+    headers_not_object: Headers must be a JSON object
+    header_value_not_string: "Header {name} must be a string"
+    body_params_not_object: Custom parameters must be a JSON object
     # p27 wave 3c-a: wave 3-2 MISS backfill (M2 form guards / section titles, D3 provider form + invalid-config guards / saved-models title)
     connect_section: Connection
     change_required: Change at least one item

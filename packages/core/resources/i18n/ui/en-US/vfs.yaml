@@ -143,6 +143,11 @@
     import_hint_card: Parse the character card and write into the target directory; same-name files there will be overwritten
     import_hint_file: Write a single file; same-name files require confirmation before being overwritten
     annotate_actions_aria: Annotate actions
+    # mobile FileEditorScreen missing-param guards (throw validations via coreT)
+    project_id_missing: Missing projectId
+    project_session_id_missing: Missing projectId or sessionId
+    skill_ref_missing: Missing skillRef
+    project_skill_id_missing: A project-domain skill is missing projectId
   cloud_sync:
     save_config: Save settings
     s3_section: S3-compatible storage
@@ -229,6 +234,10 @@
     # p27 R6 wave 3-2a: config load failure and Secret validation (CloudSyncConfigScreen)
     secret_required: Secret Key is required
     load_config_failed: Failed to load cloud sync configuration
+    # mobile CloudSyncConfigScreen form validations (endpoint / bucket / access key)
+    endpoint_required: Endpoint is required
+    bucket_required: Bucket is required
+    access_key_required: Access Key is required
     # p27 wave 3c-a: wave 3-2 MISS backfill (M3 push button / MinIO / Region + D3 pull confirm and cloud-newer desktop variants)
     push_action: Push
     minio_optional_hint: Leave empty for MinIO
