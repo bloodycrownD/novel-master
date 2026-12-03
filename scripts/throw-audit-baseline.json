@@ -1,7 +1,7 @@
 {
   "note": "throw-audit 基线（p26 R3）。站点键 = 文件 + 站点原文空白归一（语句六形态取 throw 语句、T8 取调用原文、T7 转抛 helper 定义站点取合成文本 `never-throw helper: <名>`）；disposition：ALLOWED（白名单三类）/ BOUNDARY（合法边界转码，理由必填）/ KEEP（nm-throw: keep 存量）/ UNTRIAGED（定性不了的欠账——gate 不拦但报告显数）。gate 拦矩阵判 VIOLATION/VIOLATION-B/BOUNDARY 且未登记的站点；重建：nm-style throw-audit --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-03T13:06:39.272Z",
+  "generatedAt": "2026-12-03T13:49:57.686Z",
   "includeTests": false,
   "sites": {
     "apps/desktop/renderer/components/MermaidMarkdown.tsx#throw err;": {
@@ -306,31 +306,31 @@
     },
     "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw exported.error;": {
       "form": "T1",
-      "line": 198,
+      "line": 195,
       "disposition": "KEEP",
       "reason": "平台强制：DbSyncPort.exportSnapshotToPath 无返回通道；checkpoint 未完成时导出以 failed 返回且不产出文件，"
     },
     "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw AbortError.create();": {
       "form": "T2",
-      "line": 505,
+      "line": 497,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（control-signal）"
     },
     "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw CloudSyncSdkErrorMapper.map(listError ?? headError);": {
       "form": "T6",
-      "line": 285,
+      "line": 278,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（control-signal）"
     },
     "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw error;": {
       "form": "T6",
-      "line": 561,
+      "line": 553,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（control-signal）"
     },
     "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts#throw CloudSyncSdkErrorMapper.map(error);": {
       "form": "T6",
-      "line": 545,
+      "line": 537,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（control-signal）"
     },
@@ -342,13 +342,13 @@
     },
     "apps/mobile/src/lib/service/storage/db-backup.service.ts#throw outcome.error;": {
       "form": "T1",
-      "line": 251,
+      "line": 250,
       "disposition": "KEEP",
       "reason": "平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）"
     },
     "apps/mobile/src/lib/service/storage/db-backup.service.ts#throw AbortError.create();": {
       "form": "T2",
-      "line": 252,
+      "line": 251,
       "disposition": "KEEP",
       "reason": "平台契约——DocumentIo.write 的失败通道只有 rejection，无 Result 形参（同下方 AbortError）"
     },
@@ -366,19 +366,19 @@
     },
     "apps/mobile/src/runtime/mcp-slice.ts#throw written.error;": {
       "form": "T1",
-      "line": 121,
+      "line": 81,
       "disposition": "KEEP",
       "reason": "写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口"
     },
     "apps/mobile/src/runtime/mcp-slice.ts#throw refreshed.error;": {
       "form": "T1",
-      "line": 147,
+      "line": 107,
       "disposition": "KEEP",
       "reason": "同上"
     },
     "apps/mobile/src/runtime/mcp-slice.ts#throw renamed.error;": {
       "form": "T1",
-      "line": 144,
+      "line": 104,
       "disposition": "KEEP",
       "reason": "写路径口径（见文件头）：core 的业务失败转 throw，由 UI 边界收口"
     },
