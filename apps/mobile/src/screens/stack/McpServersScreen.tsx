@@ -18,7 +18,7 @@ import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {HelpSection} from '@/components/common/HelpSection';
 import {ConfigListCard} from '@/components/ui/ConfigListCard';
-import {HelpIcon} from '@/components/icons/TabIcons';
+import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {SecondaryButton} from '@/components/ui/Buttons';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';

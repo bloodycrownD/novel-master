@@ -8,8 +8,9 @@ import React from 'react';
 import {StyleSheet, View, type ViewStyle} from 'react-native';
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 import {coreT} from '@/i18n/core';
-import {ChatTabIcon, ProfileTabIcon} from '../components/icons/TabIcons';
-import {Tabs} from '@/ui/tabs/Tabs';
+import {ChatTabIcon, ProfileTabIcon} from '@/ui/icons/TabIcons';
+import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
+import type {MainTabParamList} from '@/navigation/types';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
@@ -17,7 +18,7 @@ export function MainTabBar({state, descriptors, navigation, insets}: BottomTabBa
     const {tokens} = useTheme();
     const current = state.routes[state.index];
     // 文案在渲染期取：模块加载期 i18n 还没就绪。
-    const options = [
+    const options: ReadonlyArray<TabOption<keyof MainTabParamList>> = [
         {value: 'Chat', label: coreT({key: "ui.nav.tab_chat"})},
         {value: 'Profile', label: coreT({key: "ui.nav.tab_profile"})},
     ];
@@ -29,11 +30,11 @@ export function MainTabBar({state, descriptors, navigation, insets}: BottomTabBa
                 testIDPrefix="main-tab"
                 variant="dock"
                 options={options}
-                value={current.name}
+                value={current.name as keyof MainTabParamList}
                 onChange={name => {
                     const focused = state.routes[state.index].name === name;
                     if (!focused) {
-                        navigation.navigate(name as never);
+                        navigation.navigate(name);
                     }
                 }}
                 renderIcon={(name, selected) => {

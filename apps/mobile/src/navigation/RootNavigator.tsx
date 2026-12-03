@@ -6,7 +6,7 @@ import {NavigationContainer} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {StyleSheet, View} from 'react-native';
-import {MainTabBar} from './MainTabBar';
+import {MainTabBar} from '@/shell/navigation/MainTabBar';
 import {navigationContainerRef} from './navigation-container-ref';
 import {HeaderProvider} from './HeaderContext';
 import {StackScreenLayout} from './StackScreenLayout';

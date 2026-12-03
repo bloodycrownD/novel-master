@@ -83,7 +83,7 @@ jest.mock('@/navigation/ChatTabNavContext', () => ({
     useChatTabNavigationOptional: () => mockChatNav,
 }));
 
-jest.mock('@/components/icons/TabIcons', () => {
+jest.mock('@/ui/icons/TabIcons', () => {
     const mockReact = require('react');
     const Icon = () => mockReact.createElement('Icon');
     return {

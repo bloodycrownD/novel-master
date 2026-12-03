@@ -5,7 +5,7 @@ import React, {useMemo} from 'react';
 import type {ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {BackIcon, MenuIcon, MoonIcon, SunIcon} from '@/components/icons/TabIcons';
+import {BackIcon, MenuIcon, MoonIcon, SunIcon} from '@/ui/icons/TabIcons';
 import {PAGE_HEADER_CONFIG} from './header-config';
 import {useHeaderContext} from '@/navigation/HeaderContext';
 import {useChatTabNavigationOptional} from '@/navigation/ChatTabNavContext';

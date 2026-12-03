@@ -45,7 +45,7 @@ import {PickerListModal} from '@/ui/dialog/PickerListModal';
 import type {PickerListLoadResult} from '@/ui/dialog/PickerListModal';
 import {useRuntime} from '@/hooks/useRuntime';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
-import {HelpIcon} from '@/components/icons/TabIcons';
+import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {useTheme} from '@/theme/ThemeProvider';
 import type {ThemeTokens} from '@/theme/tokens';

@@ -47,8 +47,8 @@ jest.mock('../src/theme/ThemeProvider', () => ({
 // Step 9 过渡：三个 VFS 图标正从 TabIcons 迁往 ui/vfs-file-manager/VfsIcons，
 // VfsFileManager 未切完 import 前会拿到 undefined 组件；补齐导出让渲染不中断
 // （迁移完成后本垫片自动失效，可删）。
-jest.mock('../src/components/icons/TabIcons', () => ({
-    ...jest.requireActual('../src/components/icons/TabIcons'),
+jest.mock('../src/ui/icons/TabIcons', () => ({
+    ...jest.requireActual('../src/ui/icons/TabIcons'),
     ParentDirIcon: () => null,
     SyncPullIcon: () => null,
     SyncPushIcon: () => null,

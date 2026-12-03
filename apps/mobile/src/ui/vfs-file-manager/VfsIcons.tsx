@@ -1,6 +1,6 @@
 /**
- * VFS 文件管理器的工具栏 SVG 图标（自 components/icons/TabIcons.tsx 迁入，
- * 只此一处消费）；列表行的目录/文件图标走 paper 的 Material 字体图标，不经这里。
+ * VFS 文件管理器的工具栏 SVG 图标（只此一处消费）；
+ * 列表行的目录/文件图标走 paper 的 Material 字体图标，不经这里。
  */
 import React from 'react';
 import Svg, {Path} from 'react-native-svg';

@@ -15,7 +15,7 @@ type Props = {
     onSelect: (action: ProjectMenuAction) => void;
 };
 
-/** 行尾 ⋮ 菜单：重命名、复制项目、设置图标、删除。复制进行中整份菜单不可点。 */
+/** 行尾 ⋮ 菜单：重命名、复制项目、删除。复制进行中整份菜单不可点。 */
 export function ProjectRowMenu({
     projectId,
     visible,

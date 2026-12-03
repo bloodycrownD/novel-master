@@ -85,7 +85,7 @@ jest.mock('@/navigation/HeaderContext', () => ({
     useStackOverrideSetter: () => jest.fn(),
 }));
 
-jest.mock('@/components/icons/TabIcons', () => ({
+jest.mock('@/ui/icons/TabIcons', () => ({
     ManageListIcon: () => null,
 }));
 
