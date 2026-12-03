@@ -2,10 +2,6 @@
 
 Electron desktop app — three-column shell, full Novel Master runtime via IPC, settings overlay, and cross-platform packaging.
 
-## UI prototype
-
-Layout reference lives in [`examples/desktop/`](../../examples/desktop/) (browser-openable). Production UI is React in `renderer/`, aligned with prototype DOM ids and `SETTINGS_NAV`.
-
 ## Local development
 
 **Always start from the repo root:**

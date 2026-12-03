@@ -8,7 +8,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.join(__dirname, "..");
 const repoRoot = path.join(desktopRoot, "..", "..");
 const packageJsonPath = path.join(desktopRoot, "package.json");
-const prototypeDir = path.join(repoRoot, "examples", "desktop");
 
 test("desktop package declares electron entrypoint", () => {
   const pkg = JSON.parse(readFileSync(packageJsonPath, "utf8"));
@@ -74,16 +73,6 @@ test("build/icons/icon.ico exists after build:icons", () => {
     existsSync(iconIco),
     "build/icons/icon.ico missing — run npm run build:icons -w @novel-master/desktop",
   );
-});
-
-test("UI prototype lives under examples/desktop", () => {
-  const html = readFileSync(path.join(prototypeDir, "index.html"), "utf8");
-  assert.match(html, /id="preview-pane"/);
-  assert.match(html, /id="explorer-pane"/);
-  assert.match(html, /id="chat-rail"/);
-  assert.match(html, /id="workspace-title"/);
-  assert.ok(existsSync(path.join(prototypeDir, "shell.css")));
-  assert.ok(existsSync(path.join(prototypeDir, "shell.js")));
 });
 
 test("apps/desktop has no createNovelMasterRuntime wiring", () => {

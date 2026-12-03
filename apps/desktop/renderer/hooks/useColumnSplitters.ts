@@ -1,5 +1,5 @@
 /**
- * Column splitter drag + visibility — ported from examples/desktop/shell.js initColumnSplitters.
+ * Column splitter drag + visibility — column drag handles and visibility toggles.
  *
  * @module hooks/useColumnSplitters
  */

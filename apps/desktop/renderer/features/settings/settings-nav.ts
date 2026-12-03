@@ -1,4 +1,4 @@
-/** SETTINGS_NAV / SETTINGS_VIEWS — aligned with examples/desktop/shell.js */
+/** SETTINGS_NAV / SETTINGS_VIEWS — desktop settings navigation table */
 
 import { coreT } from "@shared/logic/core-i18n";
 
