@@ -2,8 +2,8 @@
  * 页内分段标签（滑动开关式）：整条是 surfaceVariant 底的胶囊槽，选中项底下有一枚主题色实底的
  * 圆角滑块（白字），切换时滑块平移并伸缩到目标标签的位置（约 180ms）；未选中项文字淡灰。
  */
-import React, {useEffect, useRef, useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useRef, useState, type ReactNode} from 'react';
+import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import Reanimated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
@@ -21,10 +21,18 @@ type Props<T extends string> = {
     disabled?: boolean;
     /** 紧凑档：字号 13、左右 padding 10，窄行里 4 项分段放得下；默认外观不变。 */
     compact?: boolean;
+    /**
+     * dock 档：给底部主导航用——通栏的白底圆角条（带细边和投影），各项平分宽度、
+     * 上下 48 高；默认 inline 档是贴在页面里的浅槽胶囊，宽度随内容。
+     */
+    variant?: 'inline' | 'dock';
+    /** 每项文字前面的图标；选中 / 未选中由调用方按 selected 自己配色。 */
+    renderIcon?: (value: T, selected: boolean) => ReactNode;
 };
 
-export function Tabs<T extends string>({options, value, onChange, testIDPrefix, disabled = false, compact = false}: Props<T>) {
+export function Tabs<T extends string>({options, value, onChange, testIDPrefix, disabled = false, compact = false, variant = 'inline', renderIcon}: Props<T>) {
     const {tokens} = useTheme();
+    const dock = variant === 'dock';
     const [layouts, setLayouts] = useState<Partial<Record<string, {x: number; width: number}>>>({});
     // 滑块的位移和宽度走 Reanimated（UI 线程）：切换 tab 的同一时刻 JS 线程在整页重渲染，
     // 用 JS 驱动的动画会被堵住半截再跳过去。
@@ -53,7 +61,7 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
     const thumbStyle = useAnimatedStyle(() => ({transform: [{translateX: thumbX.value}], width: thumbWidth.value}));
 
     return (
-        <View pointerEvents={disabled ? 'none' : 'auto'} style={[styles.row, disabled ? styles.rowDisabled : null, {backgroundColor: tokens.surfaceVariant, borderRadius: tokens.radiusFull}]}>
+        <View pointerEvents={disabled ? 'none' : 'auto'} style={[styles.row, dock && styles.rowDock, disabled ? styles.rowDisabled : null, {backgroundColor: dock ? tokens.tabBarBackground : tokens.surfaceVariant, borderRadius: tokens.radiusFull, borderColor: dock ? tokens.borderLight : undefined}]}>
             {target ? (
                 <Reanimated.View
                     pointerEvents="none"
@@ -78,12 +86,13 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
                             const {x, width} = event.nativeEvent.layout;
                             setLayouts(prev => (prev[option.value]?.x === x && prev[option.value]?.width === width ? prev : {...prev, [option.value]: {x, width}}));
                         }}
-                        style={compact ? [styles.tab, styles.tabCompact] : styles.tab}
+                        style={[styles.tab, dock && styles.tabDock, compact && styles.tabCompact]}
                         accessibilityRole="tab"
                         accessibilityState={{selected, disabled}}
                         testID={testIDPrefix != null ? `${testIDPrefix}-${option.value}` : undefined}
                     >
-                        <Text style={[styles.label, compact ? styles.labelCompact : null, {color: selected ? tokens.alwaysWhite : tokens.textSecondary}]}>
+                        {renderIcon?.(option.value, selected)}
+                        <Text style={[styles.label, compact && styles.labelCompact, {color: selected ? tokens.alwaysWhite : tokens.textSecondary}]}>
                             {option.label}
                         </Text>
                     </Pressable>
@@ -95,6 +104,16 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
 
 const styles = StyleSheet.create({
     rowDisabled: {opacity: 0.5},
+    rowDock: {
+        alignSelf: 'stretch',
+        height: 48,
+        marginHorizontal: 16,
+        borderWidth: StyleSheet.hairlineWidth,
+        ...Platform.select({
+            android: {elevation: 2},
+            ios: {shadowColor: 'black', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.06, shadowRadius: 12},
+        }),
+    },
     row: {
         alignSelf: 'flex-start',
         flexDirection: 'row',
@@ -111,6 +130,12 @@ const styles = StyleSheet.create({
         height: 32,
         justifyContent: 'center',
         paddingHorizontal: 14,
+    },
+    tabDock: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
     },
     tabCompact: {paddingHorizontal: 10},
     label: {fontSize: 14},

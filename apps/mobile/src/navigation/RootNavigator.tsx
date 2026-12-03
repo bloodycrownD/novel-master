@@ -6,11 +6,9 @@ import {NavigationContainer} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {StyleSheet, View} from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {MainTabBar} from './MainTabBar';
 import {navigationContainerRef} from './navigation-container-ref';
-import {ChatTabIcon, ProfileTabIcon} from '../components/icons/TabIcons';
 import {HeaderProvider} from './HeaderContext';
-import {MainTabBarStyle} from './main-tab-bar-style';
 import {StackScreenLayout} from './StackScreenLayout';
 import type {MainTabParamList, RootStackParamList} from './types';
 import {useTheme} from '../ui/theme/ThemeContext';
@@ -54,14 +52,7 @@ import {AboutScreen} from '../screens/stack/AboutScreen';
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-function tabIcon(Icon: React.ComponentType<{color: string; size?: number}>) {
-    return ({color, size}: {color: string; size: number}) => <Icon color={color} size={size} />;
-}
-
 function MainTabs() {
-    const {tokens} = useTheme();
-    const insets = useSafeAreaInsets();
-
     return (
         <Tab.Navigator
             initialRouteName="Chat"
@@ -71,20 +62,15 @@ function MainTabs() {
          页由容器本来的 absoluteFill + zIndex 压底 + pointerEvents 隔离（web
          端即此方案），WebView 常驻可见树，切 tab 零重建。 */
             detachInactiveScreens={false}
-            screenOptions={{
-                headerShown: false,
-                tabBarActiveTintColor: tokens.tabBarActive,
-                tabBarInactiveTintColor: tokens.tabBarInactive,
-                tabBarLabelStyle: styles.tabLabel,
-                tabBarStyle: MainTabBarStyle.build(tokens, insets),
-            }}
+            // bottom-tabs v7 的 tabBar 是渲染函数（直接调用），不是组件类型——直接传组件会报 Invalid hook call。
+            tabBar={props => <MainTabBar {...props} />}
+            screenOptions={{headerShown: false}}
         >
             <Tab.Screen
                 name="Chat"
                 component={ChatTabScreen}
                 options={{
                     tabBarLabel: coreT({key: "ui.nav.tab_chat"}),
-                    tabBarIcon: tabIcon(ChatTabIcon),
                 }}
             />
             <Tab.Screen
@@ -92,7 +78,6 @@ function MainTabs() {
                 component={ProfileTabScreen}
                 options={{
                     tabBarLabel: coreT({key: "ui.nav.tab_profile"}),
-                    tabBarIcon: tabIcon(ProfileTabIcon),
                 }}
             />
         </Tab.Navigator>
@@ -209,9 +194,4 @@ export function RootNavigator() {
 
 const styles = StyleSheet.create({
     navHost: {flex: 1},
-    tabLabel: {
-        fontSize: 11,
-        fontWeight: '600',
-        marginTop: 2,
-    },
 });
