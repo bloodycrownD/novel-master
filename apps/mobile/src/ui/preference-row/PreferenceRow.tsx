@@ -4,18 +4,21 @@
  */
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {Icon} from 'react-native-paper';
 import {IconTile} from '@/ui/icon-tile/IconTile';
-import {Badge} from '@/ui/badge/Badge';
+import {Badge, type BadgeTone} from '@/ui/badge/Badge';
+import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
 import {Scheme} from '@/ui/theme/scheme';
 import {useTheme} from '@/ui/theme/ThemeContext';
+
+/** 行首图标：单线图标名（图标块自动染强调色）或自定义节点。节点写 ReactElement 而不是 ReactNode：ReactNode 含 string，会把图标名联合整个吞掉。 */
+export type PreferenceIcon = LineIconName | React.ReactElement;
 
 export type PreferenceRowProps = {
     testID: string;
     /** 整行朗读文案。 */
     accessibilityLabel: string;
-    /** 图标块内容：paper 图标名或自定义节点；不传不渲染图标块。 */
-    icon?: string | React.ReactNode;
+    /** 图标块内容；不传不渲染图标块。 */
+    icon?: PreferenceIcon;
     /** 传了图标块按这个名称取色。 */
     tintByName?: string;
     title: string;
@@ -25,7 +28,7 @@ export type PreferenceRowProps = {
     value?: string;
     valueEmpty?: boolean;
     badge?: string;
-    badgeTone?: 'primary' | 'neutral';
+    badgeTone?: BadgeTone;
     /** 右侧内联控件。 */
     control?: React.ReactNode;
     /** 行尾箭头。 */
@@ -38,10 +41,11 @@ export type PreferenceRowProps = {
 
 export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, title, help, value, valueEmpty = false, badge, badgeTone = 'primary', control, chevron = false, onPress, danger = false, disabled = false}: PreferenceRowProps) {
     const {tokens} = useTheme();
+    const line = typeof icon === 'string' ? icon : undefined;
 
     const content = (
         <>
-            {icon != null ? <IconTile icon={icon} tintByName={tintByName} danger={danger} /> : null}
+            {icon != null ? <IconTile line={line} icon={line ? undefined : icon} tintByName={tintByName} danger={danger} /> : null}
             <View style={styles.main}>
                 <Text numberOfLines={1} style={[styles.val, {color: danger ? tokens.danger : tokens.text}]}>
                     {title}
@@ -61,7 +65,7 @@ export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, tit
             {control}
             {chevron ? (
                 <View style={styles.chevronBox}>
-                    <Icon source="chevron-right" size={18} color={tokens.textTertiary} />
+                    <LineIcon name="chevron" size={18} color={tokens.textTertiary} />
                 </View>
             ) : null}
         </>

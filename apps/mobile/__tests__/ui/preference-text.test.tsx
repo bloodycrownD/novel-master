@@ -4,13 +4,16 @@
  * coreT 在 jest 下回显 key（带参数写成 `key|name`），样式取真实浅色 token。
  */
 import React, {useState} from 'react';
-import {beforeEach, describe, expect, it, jest} from '@jest/globals';
+import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {AppError, Result} from '@novel-master/core/errors';
-import {Modal, StyleSheet, Text as RNText} from 'react-native';
+import {Modal, Platform, StyleSheet, Text as RNText} from 'react-native';
 import {Button as PaperButton, Dialog, TextInput as PaperTextInput} from 'react-native-paper';
+import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
+import {LineIcon} from '@/ui/icons/line-icons';
+import {BackIcon} from '@/ui/icons/TabIcons';
 import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {UiHost, UI_TOKENS, treeText} from '../helpers/ui-test-utils';
@@ -259,7 +262,7 @@ describe('PreferenceTextRow · 立即生效', () => {
         expect(textNode(renderer, '旧')).toBeDefined();
         expect(textNode(renderer, '新')).toBeUndefined();
         expect(mockShowToast).toHaveBeenNthCalledWith(1, 'ui.common.field_saved|名称');
-        expect(mockShowToast).toHaveBeenNthCalledWith(2, 'ui.common.set_failed');
+        expect(mockShowToast).toHaveBeenNthCalledWith(2, expect.stringContaining('ui.common.set_failed'));
     });
 });
 
@@ -369,6 +372,46 @@ describe('PreferenceLongTextRow · 立即生效', () => {
         expect(onCommit).toHaveBeenCalledWith('新');
         expect(mockShowToast).toHaveBeenLastCalledWith('ui.common.field_saved|说明');
         await flush();
+    });
+});
+
+describe('PreferenceLongTextRow · 编辑页的键盘避让按平台分支', () => {
+    const originalOS = Platform.OS;
+    const editor = () => mount(<PreferenceLongTextRow testID="row" accessibilityLabel="说明" title="说明" preference={draft('旧说明', jest.fn())} />);
+    afterEach(() => {
+        Platform.OS = originalOS;
+    });
+
+    // Android：RN Modal 的独立窗口自带 adjustResize，这里不再套第二层避让。
+    it('android：没有 KeyboardAvoidingView，输入区与「完成」都在', () => {
+        Platform.OS = 'android';
+        const {renderer} = editor();
+        act(() => {
+            rowPressable(renderer).props.onPress();
+        });
+        expect(renderer.root.findAllByType(KeyboardAvoidingView)).toHaveLength(0);
+        expect(renderer.root.findByProps({testID: 'row-editor-input'})).toBeDefined();
+        expect(renderer.root.findByProps({testID: 'row-editor-done'})).toBeDefined();
+    });
+
+    it('ios：KeyboardAvoidingView 存在且 behavior 为 padding', () => {
+        Platform.OS = 'ios';
+        const {renderer} = editor();
+        act(() => {
+            rowPressable(renderer).props.onPress();
+        });
+        const avoiding = renderer.root.findAllByType(KeyboardAvoidingView);
+        expect(avoiding).toHaveLength(1);
+        expect(avoiding[0].props.behavior).toBe('padding');
+    });
+
+    it('返回键是单线图标 back，不再是 TabIcons 的 BackIcon', () => {
+        const {renderer} = editor();
+        act(() => {
+            rowPressable(renderer).props.onPress();
+        });
+        expect(renderer.root.findByProps({testID: 'row-editor-back'}).findAllByType(LineIcon)[0].props.name).toBe('back');
+        expect(renderer.root.findAllByType(BackIcon)).toHaveLength(0);
     });
 });
 

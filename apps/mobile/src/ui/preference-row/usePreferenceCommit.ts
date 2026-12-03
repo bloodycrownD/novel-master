@@ -1,20 +1,20 @@
 /**
  * 偏好行的乐观提交：点下去界面先变，onCommit 在后台落盘。
  *
- * - 写入期间（pending）不丢弃后续点击：只记下最后一次，前一次写完接着写它（最后一次为准，中间值不落盘）。
- * - 失败：弹「设置失败」、清掉乐观值与排队中的值，界面回到父级的已保存值；onCommit 抛异常同样按失败处理。
+ * - 写入期间不丢弃后续点击：只记下最后一次，前一次写完接着写它（最后一次为准，中间值不落盘）。
+ * - 失败：弹「设置失败：原因」、清掉乐观值与排队中的值，界面回到父级的已保存值；onCommit 抛异常同样按失败处理，
+ *   非 Error 的失败值包成 Error 再交给 onFailed。
  * - 乐观值只在三种情况清除：失败；父级 value 追上（等于乐观值）；父级 value 被外部改成别的值。
- *   写入期间父级给了第三个值时，pending 结束后乐观值被清，界面从乐观值跳到父级的那个值——父级为准。
- *
- * pending 只用于内部排队，行与控件不要把它接进 disabled 外观。
+ *   写入期间父级给了第三个值时，写入结束后乐观值被清，界面从乐观值跳到父级的那个值——父级为准。
  */
 import {useEffect, useRef, useState} from 'react';
 import {Result} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
+import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/ui/toast/toast-context';
 import type {Preference} from './preference-value';
 
-export function usePreferenceCommit<T>(preference: Preference<T> | undefined): {value: T | undefined; pending: boolean; apply: (next: T) => void} {
+export function usePreferenceCommit<T>(preference: Preference<T> | undefined): {value: T | undefined; apply: (next: T) => void} {
     const {showToast} = useToast();
     const [override, setOverride] = useState<T | undefined>(undefined);
     const [pending, setPending] = useState(false);
@@ -38,7 +38,7 @@ export function usePreferenceCommit<T>(preference: Preference<T> | undefined): {
     }, [commitValue, override, pending]);
 
     if (preference?.mode !== 'commit') {
-        return {value: preference?.value, pending: false, apply: preference?.mode === 'draft' ? preference.onChange : () => undefined};
+        return {value: preference?.value, apply: preference?.mode === 'draft' ? preference.onChange : () => undefined};
     }
 
     // nm-style: keep-local — 排队写入的收尾循环：pendingRef / queuedRef / overrideRef 三个 ref 的共享状态由它收尾
@@ -49,6 +49,15 @@ export function usePreferenceCommit<T>(preference: Preference<T> | undefined): {
         setPending(true);
         let next: T | undefined = first;
         let failed = false;
+        // 两条失败路径（onCommit 返回 err / 抛出）共用：非 Error 的抛出值包成 Error，提示带原因，立即生效模式把错误交给 onFailed。
+        const failCommit = (caught: unknown) => {
+            const error = caught instanceof Error ? caught : new Error(String(caught));
+            failed = true;
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), error));
+            if (preferenceRef.current?.mode === 'commit') {
+                preferenceRef.current.onFailed?.(error);
+            }
+        };
         try {
             while (next !== undefined) {
                 queuedRef.current = undefined;
@@ -58,18 +67,13 @@ export function usePreferenceCommit<T>(preference: Preference<T> | undefined): {
                     result = await current.onCommit(next);
                 }
                 if (!result.ok) {
-                    failed = true;
-                    showToast(coreT({key: 'ui.common.set_failed'}));
-                    if (preferenceRef.current?.mode === 'commit') {
-                        preferenceRef.current.onFailed?.(result.error);
-                    }
+                    failCommit(result.error);
                     break;
                 }
                 next = queuedRef.current;
             }
-        } catch {
-            failed = true;
-            showToast(coreT({key: 'ui.common.set_failed'}));
+        } catch (error) {
+            failCommit(error);
         }
         pendingRef.current = false;
         queuedRef.current = undefined;
@@ -97,5 +101,5 @@ export function usePreferenceCommit<T>(preference: Preference<T> | undefined): {
         void run(next);
     };
 
-    return {value: override ?? preference.value, pending, apply};
+    return {value: override ?? preference.value, apply};
 }

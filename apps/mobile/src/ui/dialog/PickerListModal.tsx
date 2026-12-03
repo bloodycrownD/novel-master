@@ -205,7 +205,7 @@ export function PickerListModal<T>({
             ) : null}
             {searchable ? (
                 <View style={[styles.search, {backgroundColor: tokens.surfaceVariant}]}>
-                    <IconTile bare icon="magnify" />
+                    <IconTile bare line="search" />
                     <TextInput
                         value={query}
                         onChangeText={setQuery}

@@ -3,24 +3,26 @@
  */
 import React, {useState} from 'react';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
-import {PreferenceRow} from './PreferenceRow';
+import {PreferenceRow, type PreferenceIcon} from './PreferenceRow';
 
 type Props = {
     testID: string;
     accessibilityLabel: string;
-    icon: string | React.ReactNode;
+    icon: PreferenceIcon;
     title: string;
+    /** 右侧值文字，如取消行带上的在途任务名。 */
+    value?: string;
     onPress: () => void;
     confirm?: {title?: string; message?: string};
     disabled?: boolean;
 };
 
-export function PreferenceDangerRow({testID, accessibilityLabel, icon, title, onPress, confirm, disabled}: Props) {
+export function PreferenceDangerRow({testID, accessibilityLabel, icon, title, value, onPress, confirm, disabled}: Props) {
     const [open, setOpen] = useState(false);
 
     return (
         <>
-            <PreferenceRow testID={testID} accessibilityLabel={accessibilityLabel} icon={icon} title={title} danger disabled={disabled} onPress={confirm ? () => setOpen(true) : onPress} />
+            <PreferenceRow testID={testID} accessibilityLabel={accessibilityLabel} icon={icon} title={title} value={value} danger disabled={disabled} onPress={confirm ? () => setOpen(true) : onPress} />
             {confirm ? <ConfirmDialog visible={open} danger title={confirm.title ?? title} message={confirm.message} onConfirm={() => { setOpen(false); onPress(); }} onCancel={() => setOpen(false)} testID={`${testID}-confirm`} /> : null}
         </>
     );

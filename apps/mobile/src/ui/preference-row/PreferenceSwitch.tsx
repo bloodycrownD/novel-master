@@ -28,17 +28,17 @@ export function PreferenceSwitch({value, onChange, disabled = false, accessibili
     return (
         <Pressable
             testID={testID}
-            accessibilityRole="switch"
+            role="switch"
             accessibilityLabel={accessibilityLabel}
             accessibilityState={{checked: value, disabled}}
             onPress={disabled ? undefined : () => onChange(!value)}
             hitSlop={10}
-            style={[styles.track, {backgroundColor: value ? tokens.primary : tokens.borderLight}, disabled && styles.disabled]}
+            style={[styles.track, {backgroundColor: value ? tokens.primary : tokens.borderLight, borderRadius: tokens.radiusFull}, disabled && styles.disabled]}
         >
             <Reanimated.View
                 style={[
                     styles.thumb,
-                    {backgroundColor: tokens.alwaysWhite},
+                    {backgroundColor: tokens.alwaysWhite, borderRadius: tokens.radiusFull},
                     Platform.select({
                         ios: {shadowColor: tokens.text, shadowOpacity: 0.25, shadowRadius: 3, shadowOffset: {width: 0, height: 1}},
                         android: {elevation: 2},
@@ -51,7 +51,7 @@ export function PreferenceSwitch({value, onChange, disabled = false, accessibili
 }
 
 const styles = StyleSheet.create({
-    track: {width: 46, height: 28, borderRadius: 14, justifyContent: 'center', padding: 3},
-    thumb: {width: 22, height: 22, borderRadius: 11},
+    track: {width: 46, height: 28, justifyContent: 'center', padding: 3},
+    thumb: {width: 22, height: 22},
     disabled: {opacity: 0.45},
 });

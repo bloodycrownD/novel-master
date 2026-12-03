@@ -8,33 +8,39 @@ import {StyleSheet, Text, View} from 'react-native';
 import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
 import {IconTile} from '@/ui/icon-tile/IconTile';
+import type {LineIconName} from '@/ui/icons/line-icons';
 import {Result} from '@novel-master/core/errors';
 import {PickerListModal} from '@/ui/dialog/PickerListModal';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {PreferenceRow} from './PreferenceRow';
+import {PreferenceRow, type PreferenceIcon} from './PreferenceRow';
 import {usePreferenceCommit} from './usePreferenceCommit';
 import type {Preference, PreferenceOption} from './preference-value';
 
-export type PreferencePickerItem<T extends string> = PreferenceOption<T> & {help?: string; icon?: string; tintByName?: string; keywords?: string[]};
+export type PreferencePickerItem<T extends string> = PreferenceOption<T> & {help?: string; icon?: LineIconName; tintByName?: string; keywords?: string[]};
+
+/** 选择器圆角：主题里没有对应档位，圆角 token 待补。 */
+const SHEET_TOP_RADIUS = 24;
 
 type Props<T extends string> = {
     testID: string;
     accessibilityLabel: string;
     title: string;
     help?: string;
-    icon?: string | React.ReactNode;
+    icon?: PreferenceIcon;
     tintByName?: string;
     items: ReadonlyArray<PreferencePickerItem<T>>;
     sheetTitle: string;
     /** 没有值时行上的文字，默认「请选择」。 */
     emptyLabel?: string;
+    /** 弹层里没有任何选项时的文案，默认「暂无选项」。 */
+    emptyText?: string;
     searchable?: boolean;
     searchPlaceholder?: string;
     preference: Preference<T> | undefined;
     disabled?: boolean;
 };
 
-export function PreferencePickerRow<T extends string>({testID, accessibilityLabel, title, help, icon, tintByName, items, sheetTitle, emptyLabel, searchable, searchPlaceholder, preference, disabled}: Props<T>) {
+export function PreferencePickerRow<T extends string>({testID, accessibilityLabel, title, help, icon, tintByName, items, sheetTitle, emptyLabel, emptyText, searchable, searchPlaceholder, preference, disabled}: Props<T>) {
     const {tokens} = useTheme();
     const commit = usePreferenceCommit(preference);
     const value = commit.value;
@@ -49,7 +55,7 @@ export function PreferencePickerRow<T extends string>({testID, accessibilityLabe
     const renderItem = useCallback(
         (item: PreferencePickerItem<T>, selected: boolean) => (
             <>
-                {item.icon != null ? <IconTile bare icon={item.icon} /> : null}
+                {item.icon != null ? <IconTile bare line={item.icon} /> : null}
                 <View style={styles.itemMain}>
                     <Text numberOfLines={1} style={[styles.itemTitle, {color: selected ? tokens.primary : tokens.text}]}>
                         {item.label}
@@ -97,7 +103,7 @@ export function PreferencePickerRow<T extends string>({testID, accessibilityLabe
                     setOpen(false);
                     commit.apply(item.value);
                 }}
-                emptyText={coreT({key: 'ui.common.no_options'})}
+                emptyText={emptyText ?? coreT({key: 'ui.common.no_options'})}
                 onClose={() => setOpen(false)}
                 searchable={searchable}
                 searchPlaceholder={searchPlaceholder}
@@ -110,7 +116,7 @@ export function PreferencePickerRow<T extends string>({testID, accessibilityLabe
 }
 
 const styles = StyleSheet.create({
-    sheet: {borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '75%'},
+    sheet: {borderTopLeftRadius: SHEET_TOP_RADIUS, borderTopRightRadius: SHEET_TOP_RADIUS, maxHeight: '75%'},
     itemMain: {flex: 1},
     itemTitle: {fontSize: 15},
     itemHelp: {fontSize: 12},

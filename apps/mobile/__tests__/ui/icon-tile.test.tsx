@@ -9,10 +9,10 @@ import {StyleSheet, Text, View} from 'react-native';
 import {IconButton} from 'react-native-paper';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act, type ReactTestInstance} from 'react-test-renderer';
-import {EmojiIcon} from '@/ui/icon-tile/EmojiIcon';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import {NameTint} from '@/ui/icon-tile/name-tint';
 import {ListCard} from '@/ui/list-card/ListCard';
+import type {LineIconName} from '@/ui/icons/line-icons';
 import {Scheme} from '@/ui/theme/scheme';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
 
@@ -33,7 +33,7 @@ function styleOf(node: ReactTestInstance) {
     return StyleSheet.flatten(node.props.style);
 }
 
-function renderTile(props: {icon: string | React.ReactNode; tintByName?: string; danger?: boolean; bare?: boolean}) {
+function renderTile(props: {icon?: string | React.ReactNode; line?: LineIconName; tintByName?: string; danger?: boolean; bare?: boolean}) {
     const renderer = render(<IconTile {...props} />);
     return {renderer, root: renderer.root.findByType(IconTile).children[0]};
 }
@@ -105,13 +105,21 @@ describe('IconTile', () => {
         expect(root.findAllByType(IconButton).length).toBe(0);
     });
 
-    it('EmojiIcon 作为图标节点：原样显示在图标块里（24 号），不渲染 paper IconButton', () => {
-        const {root} = renderTile({icon: <EmojiIcon glyph="🔄" />});
-        const text = root.findByType(EmojiIcon).findByType(Text);
-        expect(treeText(text)).toBe('🔄');
-        expect(styleOf(text).fontSize).toBe(24);
+    it('line：渲染单线图标，描边是强调色、尺寸 20（bare 22），不再套 paper IconButton', () => {
+        const {root} = renderTile({line: 'cpu'});
+        const svg = root.findByProps({testID: 'line-icon-cpu'});
+        expect(svg.props.stroke).toBe(UI_TOKENS.primary);
+        expect(svg.props.width).toBe(20);
+        expect(svg.props.strokeWidth).toBe(1.8);
         expect(root.findAllByType(IconButton).length).toBe(0);
-        expect(styleOf(root).width).toBe(40);
+        const bare = renderTile({line: 'cpu', bare: true}).root;
+        expect(bare.findByProps({testID: 'line-icon-cpu'}).props.width).toBe(22);
+    });
+
+    it('line 的取色顺序同 paper 图标：danger 优先于 tintByName，再是主题色', () => {
+        expect(renderTile({line: 'plug', tintByName: '智普'}).root.findByProps({testID: 'line-icon-plug'}).props.stroke).toBe(NameTint.accent(UI_TOKENS.primary, '智普'));
+        expect(renderTile({line: 'plug', danger: true, tintByName: '智普'}).root.findByProps({testID: 'line-icon-plug'}).props.stroke).toBe(UI_TOKENS.danger);
+        expect(renderTile({line: 'trash', danger: true, bare: true}).root.findByProps({testID: 'line-icon-trash'}).props.stroke).toBe(UI_TOKENS.danger);
     });
 });
 

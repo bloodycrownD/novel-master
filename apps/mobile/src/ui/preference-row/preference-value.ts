@@ -11,3 +11,8 @@ export type CommitPreference<T> = {mode: 'commit'; value: T; onCommit: (next: T)
 export type Preference<T> = DraftPreference<T> | CommitPreference<T>;
 /** 选项行的通用条目（分段 / 选择共用）。 */
 export type PreferenceOption<T extends string> = {value: T; label: string};
+
+/** 草稿表单的字段接线：把草稿对象的某个字段接到偏好行上，行改了就回写这一个字段。 */
+export const DraftFields = {
+    of: <D, K extends keyof D>(draft: D, patch: (next: Partial<D>) => void, field: K): DraftPreference<D[K]> => ({mode: 'draft', value: draft[field], onChange: next => patch({...draft, [field]: next})}),
+};

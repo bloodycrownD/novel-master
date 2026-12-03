@@ -9,6 +9,8 @@ import React from 'react';
 import {coreT} from '@/i18n/core';
 import {Pressable, StyleSheet, Text} from 'react-native';
 import {ModalShell} from '@/ui/dialog/ModalShell';
+import {IconTile} from '@/ui/icon-tile/IconTile';
+import type {LineIconName} from '@/ui/icons/line-icons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
@@ -30,6 +32,8 @@ export interface SheetMenuItem {
     readonly disabled?: boolean;
     /** 一层子菜单（不再嵌套）。 */
     readonly subMenu?: SheetSubMenu;
+    /** 标签前的单线图标，不传不渲染。 */
+    readonly line?: LineIconName;
 }
 
 type Props = {
@@ -98,6 +102,7 @@ export function BottomSheetMenu({
                             activeOnSelect(item.action);
                         }}
                     >
+                        {item.line != null ? <IconTile bare line={item.line} danger={item.danger} /> : null}
                         <Text style={[styles.itemText, {color: labelColor}]}>{item.label}</Text>
                     </Pressable>
                 );
@@ -124,6 +129,9 @@ const styles = StyleSheet.create({
         fontSize: 13,
     },
     item: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
         paddingVertical: 16,
         paddingHorizontal: 20,
         borderTopWidth: StyleSheet.hairlineWidth,

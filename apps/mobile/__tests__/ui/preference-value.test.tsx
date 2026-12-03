@@ -21,7 +21,7 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockS
 
 jest.mock('@/i18n/core', () => ({coreT: ({key}: {key: string}) => key}));
 
-type CommitResult = {value: unknown; pending: boolean; apply: (next: never) => void};
+type CommitResult = {value: unknown; apply: (next: never) => void};
 type SourceResult = {value: unknown; loading: boolean; error: AppError | undefined; reload: () => void; preference: {mode: string; onCommit: (next: never) => Promise<Result<void, AppError>>} | undefined};
 let latestCommit: CommitResult | undefined;
 let latestSource: SourceResult | undefined;
@@ -51,13 +51,12 @@ const flush = async () => {
 };
 
 describe('usePreferenceCommit', () => {
-    it('preference 为 undefined：无值、不 pending，apply 什么也不做', async () => {
+    it('preference 为 undefined：无值，apply 什么也不做', async () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         act(() => {
             renderer = TestRenderer.create(<CommitProbe preference={undefined} />);
         });
         expect(latestCommit?.value).toBeUndefined();
-        expect(latestCommit?.pending).toBe(false);
         act(() => {
             latestCommit?.apply(1 as never);
         });
@@ -66,19 +65,17 @@ describe('usePreferenceCommit', () => {
         expect(mockShowToast).not.toHaveBeenCalled();
     });
 
-    it('草稿模式：value 是草稿，apply 直接回调 onChange，不 pending、不 toast', () => {
+    it('草稿模式：value 是草稿，apply 直接回调 onChange，不 toast', () => {
         const onChange = jest.fn();
         let renderer!: TestRenderer.ReactTestRenderer;
         act(() => {
             renderer = TestRenderer.create(<CommitProbe preference={{mode: 'draft', value: 1, onChange}} />);
         });
         expect(latestCommit?.value).toBe(1);
-        expect(latestCommit?.pending).toBe(false);
         act(() => {
             latestCommit?.apply(2 as never);
         });
         expect(onChange).toHaveBeenCalledWith(2);
-        expect(latestCommit?.pending).toBe(false);
         expect(mockShowToast).not.toHaveBeenCalled();
     });
 
@@ -93,7 +90,6 @@ describe('usePreferenceCommit', () => {
             latestCommit?.apply(true as never);
         });
         expect(latestCommit?.value).toBe(true);
-        expect(latestCommit?.pending).toBe(true);
         expect(onCommit).toHaveBeenCalledTimes(1);
         expect(onCommit).toHaveBeenCalledWith(true);
 
@@ -105,7 +101,6 @@ describe('usePreferenceCommit', () => {
         await act(async () => {
             first.resolve(Result.ok(undefined));
         });
-        expect(latestCommit?.pending).toBe(false);
         expect(latestCommit?.value).toBe(true);
 
         act(() => {
@@ -156,7 +151,7 @@ describe('usePreferenceCommit', () => {
         await act(async () => {
             second.resolve(Result.ok(undefined));
         });
-        expect(latestCommit?.pending).toBe(false);
+        expect(latestCommit?.value).toBe(3);
     });
 
     it('排队只留最后一次：连点 2、3、4 只提交 2 与 4', async () => {
@@ -174,7 +169,8 @@ describe('usePreferenceCommit', () => {
             first.resolve(Result.ok(undefined));
         });
         expect(onCommit.mock.calls.map(call => call[0])).toEqual([2, 4]);
-        expect(latestCommit?.pending).toBe(false);
+        // 两次都写完：显示停在最后一次。
+        expect(latestCommit?.value).toBe(4);
     });
 
     it('失败：值回到原值、toast「设置失败」一次、onFailed 收到该错误', async () => {
@@ -190,9 +186,11 @@ describe('usePreferenceCommit', () => {
         expect(latestCommit?.value).toBe(2);
         await flush();
         expect(latestCommit?.value).toBe(1);
-        expect(latestCommit?.pending).toBe(false);
         expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed');
+        // 提示带原因：不再是光秃秃的标题，也不是整段错误对象。
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'));
+        expect(typeof mockShowToast.mock.calls[0][0]).toBe('string');
+        expect(mockShowToast.mock.calls[0][0]).not.toBe('ui.common.set_failed');
         expect(onFailed).toHaveBeenCalledTimes(1);
         expect(onFailed).toHaveBeenCalledWith(error);
     });
@@ -212,10 +210,9 @@ describe('usePreferenceCommit', () => {
         });
         expect(onCommit).toHaveBeenCalledTimes(1);
         expect(latestCommit?.value).toBe(1);
-        expect(latestCommit?.pending).toBe(false);
     });
 
-    it('失败且没传 onFailed、onCommit 抛异常：不往上抛', async () => {
+    it('失败且没传 onFailed、onCommit 抛 Error：不往上抛，toast 带错误信息', async () => {
         const onCommit = jest.fn().mockRejectedValue(new Error('boom'));
         act(() => {
             TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never}} />);
@@ -224,8 +221,25 @@ describe('usePreferenceCommit', () => {
             latestCommit?.apply(2 as never);
         });
         expect(latestCommit?.value).toBe(1);
-        expect(latestCommit?.pending).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed');
+        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed：boom');
+    });
+
+    it('onCommit 抛非 Error 值：包成 Error 交给 onFailed，toast 带原因', async () => {
+        const onFailed = jest.fn();
+        const onCommit = jest.fn().mockRejectedValue('quota');
+        act(() => {
+            TestRenderer.create(<CommitProbe preference={{mode: 'commit', value: 1, onCommit: onCommit as never, onFailed}} />);
+        });
+        act(() => {
+            latestCommit?.apply(2 as never);
+        });
+        expect(latestCommit?.value).toBe(2);
+        await flush();
+        expect(latestCommit?.value).toBe(1);
+        expect(onFailed).toHaveBeenCalledTimes(1);
+        expect(onFailed.mock.calls[0][0]).toBeInstanceOf(Error);
+        expect(onFailed.mock.calls[0][0].message).toBe('quota');
+        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed：quota');
     });
 
     it('next 等于当前值时不提交', () => {

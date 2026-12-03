@@ -50,9 +50,10 @@ describe('BatchBar', () => {
 
     it('全选按钮随 allSelected 在「全选 / 全不选」间切换并触发 onSelectAll', () => {
         const {renderer, onSelectAll, update} = setup({selectedCount: 1, allSelected: false});
-        // 全选是一个图标按钮：图标与朗读标签随 allSelected 翻转，按下都走同一个 onSelectAll。
-        const findSelectAll = () => renderer.root.findAllByType(PaperIconButton).find(node => node.props.testID === 'batch-select-all')!;
-        expect(findSelectAll().props.icon).toBe('select-all');
+        // 全选是一个图标按钮：单线图标与朗读标签随 allSelected 翻转，按下都走同一个 onSelectAll。
+        const findSelectAll = () => renderer.root.findAll(node => node.props.testID === 'batch-select-all' && typeof node.props.onPress === 'function')[0];
+        const selectAllIcon = () => [...new Set(findSelectAll().findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('line-icon-')).map(node => node.props.testID))];
+        expect(selectAllIcon()).toEqual(['line-icon-checklist']);
         expect(findSelectAll().props.accessibilityLabel).toBe('全选');
         act(() => {
             findSelectAll().props.onPress();
@@ -60,7 +61,7 @@ describe('BatchBar', () => {
         expect(onSelectAll).toHaveBeenCalledTimes(1);
 
         update({selectedCount: 3, allSelected: true});
-        expect(findSelectAll().props.icon).toBe('select-remove');
+        expect(selectAllIcon()).toEqual(['line-icon-checklist-blank']);
         expect(findSelectAll().props.accessibilityLabel).toBe('全不选');
         expect(treeText(renderer.root)).toContain('已选 3 项');
     });

@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import {Stepper} from '@/ui/stepper/Stepper';
-import {PreferenceRow} from './PreferenceRow';
+import {PreferenceRow, type PreferenceIcon} from './PreferenceRow';
 import {usePreferenceCommit} from './usePreferenceCommit';
 import type {Preference} from './preference-value';
 
@@ -15,7 +15,7 @@ type Props = {
     accessibilityLabel: string;
     title: string;
     help?: string;
-    icon?: string | React.ReactNode;
+    icon?: PreferenceIcon;
     tintByName?: string;
     preference: Preference<number> | undefined;
     min: number;

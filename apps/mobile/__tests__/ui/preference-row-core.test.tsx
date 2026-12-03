@@ -104,13 +104,13 @@ describe('PreferenceRow', () => {
         expect(neutralStyle.color).toBe(UI_TOKENS.onSurfaceVariant);
     });
 
-    it('行尾箭头：24×24 盒子里一枚 textTertiary 的 chevron-right；不传则没有', () => {
+    it('行尾箭头：24×24 盒子里一枚 18 的单线 chevron，描边 textTertiary；不传则没有', () => {
         const withChevron = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't', chevron: true});
         const box = hosts(withChevron, node => node.type === 'View' && styleOf(node).width === 24 && styleOf(node).height === 24)[0];
-        const icon = box.findByType(PaperIcon);
-        expect(icon.props.color).toBe(UI_TOKENS.textTertiary);
-        expect(icon.props.size).toBe(18);
-        expect(icon.props.source).toBe('chevron-right');
+        const icon = box.findByProps({testID: 'line-icon-chevron'});
+        expect(icon.props.stroke).toBe(UI_TOKENS.textTertiary);
+        expect(icon.props.width).toBe(18);
+        expect(icon.props.height).toBe(18);
 
         const without = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't'});
         expect(without.root.findAllByType(PaperIcon)).toHaveLength(0);
@@ -127,9 +127,10 @@ describe('PreferenceRow', () => {
     });
 
     it('danger：标题与图标块染 danger', () => {
-        const renderer = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't', icon: 'delete', danger: true});
+        const renderer = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't', icon: 'trash', danger: true});
         expect(styleOf(titleOf(renderer, 't')!).color).toBe(UI_TOKENS.danger);
-        expect(renderer.root.findByType(PaperIconButton).props.iconColor).toBe(UI_TOKENS.danger);
+        expect(renderer.root.findByProps({testID: 'line-icon-trash'}).props.stroke).toBe(UI_TOKENS.danger);
+        expect(renderer.root.findAllByType(PaperIconButton)).toHaveLength(0);
     });
 
     it('disabled：整行透明度 0.45，onPress 不挂', () => {
@@ -266,7 +267,7 @@ describe('PreferenceDangerRow', () => {
         act(() => {
             renderer = TestRenderer.create(
                 <UiHost>
-                    <PreferenceDangerRow testID="danger" accessibilityLabel="删除" icon="delete" title="删除会话" onPress={onPress} {...props} />
+                    <PreferenceDangerRow testID="danger" accessibilityLabel="删除" icon="trash" title="删除会话" onPress={onPress} {...props} />
                 </UiHost>,
             );
         });
@@ -277,7 +278,7 @@ describe('PreferenceDangerRow', () => {
 
     it('无 confirm：点行直接调 onPress；标题与图标染 danger', () => {
         const {renderer, onPress} = setup();
-        expect(renderer.root.findByType(PaperIconButton).props.iconColor).toBe(UI_TOKENS.danger);
+        expect(renderer.root.findByProps({testID: 'line-icon-trash'}).props.stroke).toBe(UI_TOKENS.danger);
         expect(styleOf(titleOf(renderer, '删除会话')!).color).toBe(UI_TOKENS.danger);
         act(() => {
             pressableOf(renderer, 'danger').props.onPress();

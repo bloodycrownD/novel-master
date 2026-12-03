@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import {Tabs} from '@/ui/tabs/Tabs';
-import {PreferenceRow} from './PreferenceRow';
+import {PreferenceRow, type PreferenceIcon} from './PreferenceRow';
 import {usePreferenceCommit} from './usePreferenceCommit';
 import type {Preference, PreferenceOption} from './preference-value';
 
@@ -14,7 +14,7 @@ type Props<T extends string> = {
     accessibilityLabel: string;
     title: string;
     help?: string;
-    icon?: string | React.ReactNode;
+    icon?: PreferenceIcon;
     tintByName?: string;
     options: ReadonlyArray<PreferenceOption<T>>;
     preference: Preference<T> | undefined;

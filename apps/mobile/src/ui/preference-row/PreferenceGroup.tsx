@@ -4,8 +4,9 @@
  * children 直接放行，不要用 Fragment 包多个行——那会被当成一个子节点，分隔线数量会错。
  */
 import React from 'react';
-import {Platform, StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {GROUP_CARD_STYLE} from './group-card-style';
 
 type Props = {
     title?: string;
@@ -31,7 +32,7 @@ export function PreferenceGroup({title, hint, children, testID}: Props) {
                     {hint}
                 </Text>
             ) : null}
-            <View style={[styles.card, {backgroundColor: tokens.surface, shadowColor: tokens.text}]} testID={testID ? `${testID}-card` : undefined}>
+            <View style={[GROUP_CARD_STYLE, {backgroundColor: tokens.surface, shadowColor: tokens.text}]} testID={testID ? `${testID}-card` : undefined}>
                 {items.map((child, index) => (
                     <React.Fragment key={React.isValidElement(child) ? child.key : index}>
                         {index > 0 ? <View style={[styles.divider, {backgroundColor: tokens.borderLight}]} /> : null}
@@ -47,6 +48,5 @@ const styles = StyleSheet.create({
     group: {gap: 10},
     title: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6},
     hint: {fontSize: 12, lineHeight: 18, paddingHorizontal: 6},
-    card: {borderRadius: 18, overflow: 'hidden', ...Platform.select({ios: {shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.08, shadowRadius: 8}, android: {elevation: 2}})},
     divider: {height: StyleSheet.hairlineWidth, marginLeft: 16},
 });

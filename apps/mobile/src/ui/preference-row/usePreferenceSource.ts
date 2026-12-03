@@ -9,7 +9,7 @@ import type {Result} from '@novel-master/core/errors';
 import type {CommitPreference} from './preference-value';
 
 // nm-style: keep-public — 组件层的数据来源约定 hook：自带三份 state 与 read / commit 闭包（独立状态边界，React hook 不能内联进调用方）；
-// 供「读一次、改了即存」的偏好行复用，其余设置页在下一轮接线，现在只有 AboutScreen 一个生产调用方。
+// 供「读一次、改了即存」的偏好行复用（AboutScreen、ChatConfigScreen 在用）。
 export function usePreferenceSource<T>(read: () => Promise<Result<T, Error>>, write: (next: T) => Promise<Result<void, Error>>): {value: T | undefined; loading: boolean; error: Error | undefined; reload: () => void; preference: CommitPreference<T> | undefined} {
     const [value, setValue] = useState<T | undefined>(undefined);
     const [loading, setLoading] = useState(true);

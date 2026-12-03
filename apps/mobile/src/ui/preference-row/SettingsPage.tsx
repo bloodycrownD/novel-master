@@ -7,8 +7,8 @@
  * iOS 用 KeyboardAvoidingView padding，Android 靠窗口 adjustResize。
  * 底部动作栏用纯色底 + hairline 顶线，不引渐变库。
  */
-import React, {useState, type ReactNode} from 'react';
-import {Platform, ScrollView, StyleSheet, View} from 'react-native';
+import React, {useState, type ReactElement, type ReactNode} from 'react';
+import {Platform, ScrollView, StyleSheet, View, type RefreshControlProps} from 'react-native';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -20,14 +20,20 @@ type Props = {
     testID: string;
     /**
      * 顶部右侧的图标按钮（「新建」），不传不渲染。用现有 IconButton，不做悬浮按钮：
-     * `headerAction={<IconButton icon="plus" tone="primary" onPress={…} accessibilityLabel={coreT({key: 'ui.common.new'})} testID="providers-new" />}`
+     * `headerAction={<IconButton line="plus" tone="primary" onPress={…} accessibilityLabel={coreT({key: 'ui.common.new'})} testID="providers-new" />}`
      */
     headerAction?: ReactNode;
     /** 底部动作栏内容（`<SettingsFooter …/>`），不传时内容区自己留出底部滚动余量。 */
     footer?: ReactNode;
+    /** 固定在滚动区上方的条（批量态的 BatchBar），不传不渲染。 */
+    topBar?: ReactNode;
+    /** 原样交给内部 ScrollView 的 refreshControl（`<RefreshControl …/>`）。 */
+    refreshControl?: ReactElement<RefreshControlProps>;
+    /** 额外加到滚动区底部的留白（tab 页传底栏高度）。 */
+    bottomInset?: number;
 };
 
-export function SettingsPage({children, testID, headerAction, footer}: Props) {
+export function SettingsPage({children, testID, headerAction, footer, topBar, refreshControl, bottomInset = 0}: Props) {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     // 动作栏是绝对定位的，不在滚动区的文档流里：量出它的实际高度，滚动区底部留出「高度 + 24」，
@@ -38,7 +44,8 @@ export function SettingsPage({children, testID, headerAction, footer}: Props) {
         <ScrollView
             testID={`${testID}-scroll`}
             style={styles.fill}
-            contentContainerStyle={[styles.content, {paddingBottom: footer ? footerHeight + 24 : 96 + insets.bottom, paddingTop: headerAction ? 0 : 2}]}
+            contentContainerStyle={[styles.content, {paddingBottom: (footer ? footerHeight + 24 : 96 + insets.bottom) + bottomInset, paddingTop: headerAction ? 0 : 2}]}
+            refreshControl={refreshControl}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
             showsVerticalScrollIndicator={false}
@@ -56,6 +63,7 @@ export function SettingsPage({children, testID, headerAction, footer}: Props) {
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]} testID={testID}>
+            {topBar}
             {Platform.OS === 'ios' ? (
                 <KeyboardAvoidingView behavior="padding" style={styles.fill}>
                     {scroll}

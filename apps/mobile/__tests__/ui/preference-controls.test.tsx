@@ -107,7 +107,7 @@ describe('PreferenceSwitchRow', () => {
     const swRow = (preference: Preference<boolean> | undefined) => (
         <PreferenceSwitchRow testID={id} accessibilityLabel="开关" title="流式输出" preference={preference} />
     );
-    const switchNode = (renderer: Renderer) => renderer.root.find(n => n.props.accessibilityRole === 'switch' && n.props.accessibilityState != null);
+    const switchNode = (renderer: Renderer) => renderer.root.find(n => n.props.role === 'switch' && n.props.accessibilityState != null);
 
     it('37 草稿 false：拨开关与点行本体都 onChange(true)', () => {
         const onChange = jest.fn();
@@ -176,7 +176,7 @@ describe('PreferenceSwitchRow', () => {
         });
         await flush();
         expect(switchNode(renderer).props.accessibilityState.checked).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed');
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'));
         expect(onFailed).toHaveBeenCalledTimes(1);
     });
 
@@ -188,18 +188,20 @@ describe('PreferenceSwitchRow', () => {
         expect(renderer.root.findAll(n => n.props.testID === id && n.props.onPress != null).length).toBe(0);
     });
 
-    it('42 轨道与滑块：关 borderLight、开 primary、滑块 alwaysWhite、46×28 圆角 14', () => {
+    it('42 轨道与滑块：关 borderLight、开 primary、滑块 alwaysWhite、46×28 圆角 radiusFull，角色用 role', () => {
         const renderer = mount(swRow({mode: 'draft', value: false, onChange: jest.fn()}));
         const track = switchNode(renderer);
-        expect(track.props.accessibilityRole).toBe('switch');
+        expect(track.props.role).toBe('switch');
+        expect(track.props.accessibilityRole).toBeUndefined();
         const trackStyle = StyleSheet.flatten(track.props.style);
         expect(trackStyle.backgroundColor).toBe(UI_TOKENS.borderLight);
         expect(trackStyle.width).toBe(46);
         expect(trackStyle.height).toBe(28);
-        expect(trackStyle.borderRadius).toBe(14);
+        expect(trackStyle.borderRadius).toBe(UI_TOKENS.radiusFull);
         const thumb = (r: Renderer) => r.root.findAll(n => typeof n.props.style !== 'function' && StyleSheet.flatten(n.props.style)?.backgroundColor === UI_TOKENS.alwaysWhite).at(-1)!;
         expect(thumb(renderer)).toBeDefined();
         expect(StyleSheet.flatten(thumb(renderer).props.style).width).toBe(22);
+        expect(StyleSheet.flatten(thumb(renderer).props.style).borderRadius).toBe(UI_TOKENS.radiusFull);
         act(() => {
             renderer.update(<UiHost>{swRow({mode: 'draft', value: true, onChange: jest.fn()})}</UiHost>);
         });
@@ -239,7 +241,7 @@ describe('PreferenceSegmentRow', () => {
             resolve(err());
         });
         expect(selected(renderer)).toEqual([`${id}-segment-auto`]);
-        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed');
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'));
     });
 
     it('45 连点不吞：未 resolve 时点第二、第三项，onCommit 依次收到两项，最终显示第三项', async () => {
@@ -456,7 +458,7 @@ describe('PreferencePickerRow', () => {
         await flush();
         expect(texts(renderer)).toContain('智普');
         expect(texts(renderer)).not.toContain('DeepSeek');
-        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed');
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'));
     });
 
     it('57 值文字：有值 textSecondary；没值显示占位、textTertiary', () => {

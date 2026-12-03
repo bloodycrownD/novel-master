@@ -3,7 +3,7 @@
  * 写入失败由 usePreferenceCommit 回滚并提示。value 未就绪（undefined）时整行禁用、不出开关。
  */
 import React from 'react';
-import {PreferenceRow} from './PreferenceRow';
+import {PreferenceRow, type PreferenceIcon} from './PreferenceRow';
 import {PreferenceSwitch} from './PreferenceSwitch';
 import {usePreferenceCommit} from './usePreferenceCommit';
 import type {Preference} from './preference-value';
@@ -13,7 +13,7 @@ type Props = {
     accessibilityLabel: string;
     title: string;
     help?: string;
-    icon?: string | React.ReactNode;
+    icon?: PreferenceIcon;
     tintByName?: string;
     preference: Preference<boolean> | undefined;
     disabled?: boolean;
