@@ -135,7 +135,7 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             keyExtractor={item => item.savedModelId}
             renderRow={(item, selected) => (
                 <>
-                    <IconTile bare line="cpu" tintByName={item.label} />
+                    <IconTile line="cpu" tintByName={item.label} />
                     <View style={styles.rowText}>
                         <Text style={{color: tokens.text}}>{item.label}</Text>
                         {item.subtitle ? <Text style={[styles.subtitle, {color: tokens.textSecondary}]}>{item.subtitle}</Text> : null}

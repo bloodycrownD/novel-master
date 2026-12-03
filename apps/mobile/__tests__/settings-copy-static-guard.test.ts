@@ -17,7 +17,7 @@ const JSX_COMMENT = /\{\/\*[\s\S]*?\*\/\}/g;
 const ts = require('../../../node_modules/typescript') as typeof import('typescript');
 
 /** 整目录直扫的根；components 只扫设置相关的子目录。 */
-const SCAN_DIRS = ['ui', 'lib', 'screens', 'components/profile', 'components/agent', 'components/provider', 'components/skills', 'components/update', 'components/batch', 'components/form', 'components/chrome', 'components/ui'];
+const SCAN_DIRS = ['ui', 'lib', 'screens', 'components/profile', 'components/agent', 'components/provider', 'components/skills', 'components/update', 'components/batch', 'components/form', 'components/chrome', 'components/ui', 'components/common', 'components/prompt', 'hooks', 'shell'];
 
 type Hit = {line: number; text: string};
 

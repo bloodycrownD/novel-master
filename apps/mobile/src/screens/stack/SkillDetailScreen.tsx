@@ -122,7 +122,7 @@ export function SkillDetailScreen() {
 
     if (loading && item == null) {
         return (
-            <View style={[styles.root, {backgroundColor: tokens.background}]}>
+            <View style={[styles.root, styles.center, {backgroundColor: tokens.background}]}>
                 <ListStateView kind="loading" testID="skill-detail-state" />
             </View>
         );
@@ -130,7 +130,7 @@ export function SkillDetailScreen() {
 
     if (item == null) {
         return (
-            <View style={[styles.root, {backgroundColor: tokens.background}]}>
+            <View style={[styles.root, styles.center, {backgroundColor: tokens.background}]}>
                 <ListStateView kind="empty" testID="skill-detail-state" message={coreT({key: "ui.skills.missing_toast"})} />
             </View>
         );
@@ -155,4 +155,5 @@ export function SkillDetailScreen() {
 
 const styles = StyleSheet.create({
     root: {flex: 1},
+    center: {justifyContent: 'center'},
 });
