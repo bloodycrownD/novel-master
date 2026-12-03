@@ -6,7 +6,6 @@ import {StyleSheet, Text, View} from 'react-native';
 import {useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {ChatSession} from '@novel-master/core/chat';
 import {AppHeader} from '@/shell/navigation/AppHeader';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
@@ -61,11 +60,11 @@ function ChatTabScreenInner() {
 // nm-style: keep-public — 内容面单独成函数（同上），避免 370 行单函数
 function ChatTabScreenContent() {
     const {tokens} = useTheme();
-    const insets = useSafeAreaInsets();
     const ctx = useChatTabContext();
     const nav = useChatTabNavigation();
     const {setCurrentProject, setCurrentSession} = useMobileScope();
     const navigation = useNavigation<Nav>();
+    const {setOptions} = navigation;
     const setWorkspaceBackState = useChatTabWorkspaceBackState();
 
     const scope = ctx.scope;
@@ -76,12 +75,11 @@ function ChatTabScreenContent() {
     const projectsTabVisible = listVisible && listPanel === 'projects';
 
     useLayoutEffect(() => {
-        navigation.setOptions({
+        setOptions({
             // 对话态整条隐藏底部主导航胶囊。
             tabBarStyle: ctx.chatSubview === 'conversation' ? {height: 0, display: 'none'} : {height: 0},
         });
-        // navigation 在 RN 中引用稳定；勿列入 deps，避免测试 mock 每次新建对象导致死循环
-    }, [ctx.chatSubview, insets.bottom, tokens.borderLight, tokens.tabBarBackground]);
+    }, [setOptions, ctx.chatSubview]);
 
     const backState = {
         chatSubview: ctx.chatSubview,
@@ -296,7 +294,7 @@ function ChatTabScreenContent() {
                         ) : undefined
                     }
             />
-            {ctx.chatSubview === 'conversation' ? <ChatConversationPanel tokens={tokens} visible onOpenComposerFullscreen={onOpenComposerFullscreen} /> : null}
+            {ctx.chatSubview === 'conversation' ? <ChatConversationPanel tokens={tokens} onOpenComposerFullscreen={onOpenComposerFullscreen} /> : null}
             <SessionListPanel
                 visible={listVisible && listPanel === 'sessions'}
                 sessions={scope.sessions}
@@ -330,7 +328,7 @@ function ChatTabScreenContent() {
                         handleRef={projectVfsRef}
                         onDirectoryChange={emitProjectsWorkspaceBackState}
                         onModelState={setProjectVfsState}
-                        active={projectsTabVisible}
+                        visible={projectsTabVisible}
                     />
                 ) : (
                     <View style={styles.placeholder}>

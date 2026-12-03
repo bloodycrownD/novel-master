@@ -26,7 +26,7 @@ type Props = {
     /** toolbar / batch 变化时的状态镜像通知；null = 浏览器卸载（透传给内层浏览器）。 */
     onModelState?: (snapshot: VfsModelStateSnapshot | null) => void;
     /** 当前是否显示在屏幕上（宿主按它隐藏）；隐藏期间不参与父级重渲染。 */
-    active: boolean;
+    visible: boolean;
 };
 
 export const WorkspacePanel = React.memo(function Panel({projectId, vfs, workplace, vfsRefreshKey, onOpenFile, handleRef, onDirectoryChange, onModelState}: Props) {
@@ -44,7 +44,7 @@ export const WorkspacePanel = React.memo(function Panel({projectId, vfs, workpla
             />
         </View>
     );
-}, (prev, next) => !prev.active && !next.active);
+}, (prev, next) => !prev.visible && !next.visible);
 
 const styles = StyleSheet.create({
     fill: {flex: 1, minHeight: 0},

@@ -67,7 +67,6 @@ import {useChatTabController} from '@/lib/hooks/chat/useChatTabController';
 
 type ChatConversationPanelProps = {
     tokens: ThemeTokens;
-    visible: boolean;
     /**
    * ⛶ 全屏编辑入口：父层（ChatTabScreen）注入，转交 composer controller。
    * 本面板不做导航（chat-tab 目录零导航依赖），只当通道。
@@ -318,7 +317,6 @@ function ChatConversationWebSurface(props: {
  */
 export function ChatConversationPanel({
     tokens,
-    visible,
     onOpenComposerFullscreen,
 }: ChatConversationPanelProps) {
     const ctx = useChatTabContext();
@@ -484,10 +482,7 @@ export function ChatConversationPanel({
     }
 
     return (
-        <View
-            style={[styles.subviewFill, !visible && styles.panelHidden]}
-            pointerEvents={visible ? 'auto' : 'none'}
-        >
+        <View style={styles.subviewFill}>
             <SegmentedControl
                 tokens={tokens}
                 value={conversationPanel}

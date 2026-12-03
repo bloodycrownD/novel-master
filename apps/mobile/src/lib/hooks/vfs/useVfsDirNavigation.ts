@@ -98,11 +98,12 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
                 setLoading(false);
             }
         }
-    }, [currentPath, showToast, workplace]);
+    }, [currentPath, showToast]);
 
     /**
      * 静默刷新：不置 loading、不整表替换——重新取一次列表后逐行对比，内容没变的行保留原对象，
      * 只有真变了的行（例如纳入切换后的徽标 / 副标题）会触发重渲染，列表不闪、不跳。
+     * 逐行 diff 不补新行、不摘被删行：仅用于行集合不变的行状态刷新，行集合会变时走 reload。
      */
     const reloadQuiet = useCallback(async () => {
         const seq = ++reloadSeqRef.current;
@@ -125,7 +126,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
                 return unchanged ? row : next;
             }),
         );
-    }, [currentPath, showToast, workplace]);
+    }, [currentPath, showToast]);
 
     /** 刷新会话规则快照（session 域才有；失败静默，不阻断列表刷新）。 */
     const refreshSnapshotQuiet = useCallback(async () => {

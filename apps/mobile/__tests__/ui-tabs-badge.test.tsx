@@ -8,7 +8,7 @@ import React from 'react';
 import {StyleSheet, Text} from 'react-native';
 import {readFileSync} from 'fs';
 import {join} from 'path';
-import {describe, expect, it, jest} from '@jest/globals';
+import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Badge} from '@/ui/badge/Badge';
 import {Tabs} from '@/ui/tabs/Tabs';
@@ -150,6 +150,119 @@ describe('T-U1 Tabs 选中/未选中样式来自 token', () => {
         const source = readFileSync(TABS_PATH, 'utf8');
         expect(source).not.toMatch(HEX_LITERAL);
         expect(source).not.toMatch(FUNC_LITERAL);
+    });
+});
+
+describe('Tabs settle 落点缓存', () => {
+    // 两用例的 labels 必须不同：measuredCache 是模块级 Map，跨用例存活，同文案会互串缓存。
+    const SETTLE_OPTIONS = [
+        {value: 'left', label: '甲'},
+        {value: 'right', label: '乙'},
+    ];
+    const VARIANT_OPTIONS = [
+        {value: 'left', label: '丙'},
+        {value: 'right', label: '丁'},
+    ];
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    function elementOf(options: typeof SETTLE_OPTIONS, testIDPrefix: string, variant?: 'card'): React.ReactElement {
+        return <Tabs options={options} value="left" onChange={() => undefined} testIDPrefix={testIDPrefix} variant={variant} />;
+    }
+
+    function mountTabs(options: typeof SETTLE_OPTIONS, testIDPrefix: string, variant?: 'card'): TestRenderer.ReactTestRenderer {
+        let tree!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            tree = TestRenderer.create(elementOf(options, testIDPrefix, variant));
+        });
+        return tree;
+    }
+
+    /** 替身的 useAnimatedStyle 只在渲染时求值：thumbX.value 被赋值后要再渲染一次才能从 style 读到。 */
+    function refresh(tree: TestRenderer.ReactTestRenderer, options: typeof SETTLE_OPTIONS, testIDPrefix: string, variant?: 'card'): void {
+        act(() => {
+            tree.update(elementOf(options, testIDPrefix, variant));
+        });
+    }
+
+    function fireLayout(tree: TestRenderer.ReactTestRenderer, testIDPrefix: string, value: string, x: number, width: number): void {
+        const hits = tree.root.findAll(node => node.props.testID === `${testIDPrefix}-${value}`);
+        expect(hits.length).toBeGreaterThan(0);
+        act(() => {
+            hits[0].props.onLayout({nativeEvent: {layout: {x, width}}});
+        });
+    }
+
+    /** 滑块落点：同 rowViews 口径，只取 type 为 'View' 的宿主节点（合成组件带同一份 props）。 */
+    function thumbOf(tree: TestRenderer.ReactTestRenderer): {x: number; width: number} {
+        const thumbs = tree.root.findAll(node => node.props.pointerEvents === 'none' && node.type === 'View');
+        expect(thumbs).toHaveLength(1);
+        const style = flattenStyle(thumbs[0]);
+        return {x: (style.transform as ReadonlyArray<{translateX: number}>)[0].translateX, width: style.width as number};
+    }
+
+    it('settle 后采用过渡期落点并写入缓存：updater 推迟执行时 pending 不被丢弃', () => {
+        // 第一次挂载：无缓存，onLayout 走直写路径，建立缓存基线。
+        const first = mountTabs(SETTLE_OPTIONS, 'settle-tabs');
+        fireLayout(first, 'settle-tabs', 'left', 10, 100);
+        fireLayout(first, 'settle-tabs', 'right', 110, 120);
+        act(() => {
+            first.unmount();
+        });
+
+        // 重挂（缓存命中场景）：首帧按缓存落点，150ms 内量到的不同落点进 pending、不采纳。
+        const second = mountTabs(SETTLE_OPTIONS, 'settle-tabs');
+        expect(thumbOf(second)).toEqual({x: 10, width: 100});
+        fireLayout(second, 'settle-tabs', 'left', 20, 90);
+        expect(thumbOf(second)).toEqual({x: 10, width: 100});
+
+        // settle 到点：采纳过渡期落点（advance 提交渲染后，再渲染一次让 style 反映新值）。
+        act(() => {
+            jest.advanceTimersByTime(150);
+        });
+        refresh(second, SETTLE_OPTIONS, 'settle-tabs');
+        expect(thumbOf(second)).toEqual({x: 20, width: 90});
+        act(() => {
+            second.unmount();
+        });
+
+        // 缓存已更新：再次重挂首帧即新落点。
+        const third = mountTabs(SETTLE_OPTIONS, 'settle-tabs');
+        expect(thumbOf(third)).toEqual({x: 20, width: 90});
+        act(() => {
+            third.unmount();
+        });
+    });
+
+    it('cacheKey 含 variant：同文案不同 variant 各存各的落点，互不污染', () => {
+        const inline = mountTabs(VARIANT_OPTIONS, 'variant-inline');
+        const card = mountTabs(VARIANT_OPTIONS, 'variant-card', 'card');
+        fireLayout(inline, 'variant-inline', 'left', 10, 100);
+        fireLayout(card, 'variant-card', 'left', 40, 80);
+        refresh(inline, VARIANT_OPTIONS, 'variant-inline');
+        refresh(card, VARIANT_OPTIONS, 'variant-card', 'card');
+        expect(thumbOf(inline)).toEqual({x: 10, width: 100});
+        expect(thumbOf(card)).toEqual({x: 40, width: 80});
+        act(() => {
+            inline.unmount();
+            card.unmount();
+        });
+
+        // 重挂各取各的缓存：inline 不会拿到 card 的落点，反之亦然。
+        const inlineAgain = mountTabs(VARIANT_OPTIONS, 'variant-inline');
+        const cardAgain = mountTabs(VARIANT_OPTIONS, 'variant-card', 'card');
+        expect(thumbOf(inlineAgain)).toEqual({x: 10, width: 100});
+        expect(thumbOf(cardAgain)).toEqual({x: 40, width: 80});
+        act(() => {
+            inlineAgain.unmount();
+            cardAgain.unmount();
+        });
     });
 });
 

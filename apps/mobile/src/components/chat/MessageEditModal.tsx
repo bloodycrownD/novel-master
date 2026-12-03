@@ -118,7 +118,8 @@ export function MessageEditModal({visible, title, label, placeholder, initialVal
 
     const modalBody = (
         <Pressable style={styles.backdrop} onPress={onClose}>
-            <Animated.View style={[styles.panel, {backgroundColor: tokens.surface}, !readOnly ? panelAvoidStyle : undefined]} onStartShouldSetResponder={() => true}>
+            {/* 只在触摸落点就是面板自身时认领：无条件认领会抢走面板内 TextInput 的慢拖滚动（同 ModalShell）。 */}
+            <Animated.View style={[styles.panel, {backgroundColor: tokens.surface}, !readOnly ? panelAvoidStyle : undefined]} onStartShouldSetResponder={event => event.target === event.currentTarget}>
                 <Pressable onPress={e => e.stopPropagation()}>
                     <Text style={[styles.title, {color: tokens.text}]}>{title}</Text>
                     {label ? <Text style={[styles.label, {color: tokens.textSecondary}]}>{label}</Text> : null}

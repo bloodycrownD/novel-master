@@ -408,7 +408,7 @@ function TestHost() {
     mockUseChatTabContext.mockReturnValue(
         makeMockContext(workspaceVfsRef) as ReturnType<typeof useChatTabContext>,
     );
-    return <ChatConversationPanel tokens={tokens} visible />;
+    return <ChatConversationPanel tokens={tokens} />;
 }
 
 describe('ChatConversationPanel workspace reload', () => {
@@ -665,7 +665,7 @@ describe('ChatConversationPanel · 切会话 key 重挂', () => {
         mockUseChatTabContext.mockReturnValue(
             ctx as unknown as ReturnType<typeof useChatTabContext>,
         );
-        return <ChatConversationPanel tokens={tokens} visible />;
+        return <ChatConversationPanel tokens={tokens} />;
     }
 
     beforeEach(() => {

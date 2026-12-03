@@ -7,7 +7,7 @@ import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import Reanimated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
-type TabOption<T extends string> = {
+export type TabOption<T extends string> = {
     value: T;
     label: string;
 };
@@ -52,7 +52,7 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
     const {tokens} = useTheme();
     const dock = variant === 'dock';
     const floating = variant !== 'inline';
-    const cacheKey = `${compact ? 'c' : 'n'}|${options.map(option => option.label).join('|')}`;
+    const cacheKey = `${variant}|${compact ? 'c' : 'n'}|${options.map(option => option.label).join('|')}`;
     const [layouts, setLayouts] = useState<ThumbLayouts>(() => measuredCache.get(cacheKey) ?? {});
     // 滑块的位移和宽度走 Reanimated（UI 线程）：切换 tab 的同一时刻 JS 线程在整页重渲染，
     // 用 JS 驱动的动画会被堵住半截再跳过去。有缓存时初值直接取缓存落点，首帧就在位。
@@ -70,9 +70,13 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
     useEffect(() => {
         const timer = setTimeout(() => {
             settled.current = true;
+            // 先把过渡期落点取进闭包再 dispatch：updater 可能被推迟到渲染期才执行，
+            // 到时再读 ref 拿到的已是清空后的容器，过渡期量到的落点会全部丢弃。
+            const adopted = pending.current;
+            pending.current = {};
             setLayouts(prev => {
                 let next = prev;
-                for (const [key, layout] of Object.entries(pending.current)) {
+                for (const [key, layout] of Object.entries(adopted)) {
                     if (!sameLayout(prev[key], layout)) {
                         if (next === prev) {
                             next = {...prev};
@@ -80,15 +84,19 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
                         next[key] = layout;
                     }
                 }
-                if (next !== prev) {
-                    measuredCache.set(cacheKey, next);
-                }
                 return next;
             });
-            pending.current = {};
         }, SETTLE_MS);
         return () => clearTimeout(timer);
     }, [cacheKey]);
+
+    // 落点缓存的唯一写入点：updater 可能被推迟、重放，副作用放在提交期按最终 layouts 写；
+    // 空 layouts 不写，保留「从未量过」的缓存缺席语义（重挂时 placed 的初值靠它）。
+    useEffect(() => {
+        if (Object.keys(layouts).length > 0) {
+            measuredCache.set(cacheKey, layouts);
+        }
+    }, [cacheKey, layouts]);
 
     useEffect(() => {
         if (!target) {
@@ -136,14 +144,7 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
                                 pending.current = {...pending.current, [option.value]: layout};
                                 return;
                             }
-                            setLayouts(prev => {
-                                if (sameLayout(prev[option.value], layout)) {
-                                    return prev;
-                                }
-                                const next = {...prev, [option.value]: layout};
-                                measuredCache.set(cacheKey, next);
-                                return next;
-                            });
+                            setLayouts(prev => (sameLayout(prev[option.value], layout) ? prev : {...prev, [option.value]: layout}));
                         }}
                         style={[styles.tab, dock && styles.tabDock, compact && styles.tabCompact]}
                         accessibilityRole="tab"
