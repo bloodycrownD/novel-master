@@ -24,7 +24,7 @@ lib/service/
 | `smartSortRule` | 智能排序规则 | core 成员直露（`rule`）+ `importRules` / `exportRules` |
 | `providers` | 服务商与模型 | core 成员直露 + `modelLabel` |
 | `search` | 搜索引擎 | 成员就是 core 的 `SearchConfigStore`，没有域服务文件 |
-| `mcp` | MCP | 切片与 SKSP 直露 + 域工厂构造（`oauth`）；`McpRuntimeSlice` 类型住在 `mcp/mcp-runtime.port.ts`，runtime 反过来引它 |
+| `mcp` | MCP | 切片与 SKSP 直露 + 域内闭包成员（`oauth`：发起 / 授权态 / deep link 监听）；`McpRuntimeSlice` 类型住在 `mcp/mcp-runtime.port.ts`，runtime 反过来引它 |
 | `skills` | 技能 | core 成员直露 + `exportZip` |
 | `notifications` | 消息通知 | `lib/manager/agent-finished-notification.manager` 的模块级单例原样露出（带不能按 runtime 重建的模块状态，所以不建域服务） |
 

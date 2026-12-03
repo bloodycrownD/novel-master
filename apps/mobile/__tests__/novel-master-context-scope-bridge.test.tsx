@@ -40,8 +40,8 @@ jest.mock('@/services/stream-token-estimator', () => ({
 jest.mock('@/lib/app-toast', () => ({
     AppToast: {show: jest.fn()},
 }));
-jest.mock('@/lib/service/mcp/mcp-oauth.service', () => ({
-    createMcpOauthService: jest.fn(() => ({listen: jest.fn(() => () => undefined)})),
+jest.mock('@/lib/service/mcp/mcp.service', () => ({
+    createMcpService: jest.fn(() => ({oauth: {listen: jest.fn(() => () => undefined)}})),
 }));
 jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
     UiPrefRepository: {

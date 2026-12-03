@@ -1,5 +1,5 @@
 /**
- * createMcpOauthService 单测（spec mcp-support Step 13 / §八，CR-10）：
+ * createMcpService().oauth 单测（spec mcp-support Step 13 / §八，CR-10）：
  *
  * - 回调 URL 窄解析：`+` 号按空格还原、百分号解码、编码异常的键值跳过且不炸监听
  * - pending 登记路由：start 登记 → 后发起者覆盖先发起者；无 pending 时回调被拒收
@@ -14,8 +14,7 @@ import {AppError, Result} from '@novel-master/core/errors';
 import {McpSecretRefs} from '@novel-master/core/mcp';
 import {Linking} from 'react-native';
 import {AppToast} from '@/lib/app-toast';
-import {createMcpOauthService, type McpOauthServiceDeps} from '@/lib/service/mcp/mcp-oauth.service';
-import {createMcpService} from '@/lib/service/mcp/mcp.service';
+import {createMcpService, type McpServiceDeps} from '@/lib/service/mcp/mcp.service';
 
 jest.mock('react-native', () => ({
     Linking: {openURL: jest.fn(), getInitialURL: jest.fn(), addEventListener: jest.fn()},
@@ -37,7 +36,7 @@ const addEventListenerMock = Linking.addEventListener as unknown as jest.Mock;
 const REDIRECT_URL = 'nm://oauth/callback';
 
 interface OauthHarness {
-    deps: McpOauthServiceDeps;
+    deps: McpServiceDeps;
     secretGet: jest.Mock;
     oauthStart: jest.Mock;
     handleCallback: jest.Mock;
@@ -63,12 +62,12 @@ function makeHarness(): OauthHarness {
 
 /** 发起授权（工厂每次构造无状态闭包，pending 登记在模块级共享）。 */
 function start(h: OauthHarness, serverId: string): Promise<Result<void, AppError>> {
-    return createMcpOauthService(h.deps).start(serverId);
+    return createMcpService(h.deps).oauth.start(serverId);
 }
 
 /** 挂上 deep link 监听（分发回调用；getInitialURL 由 beforeEach 钉在 null）。 */
 function listen(h: OauthHarness): void {
-    createMcpOauthService(h.deps).listen();
+    createMcpService(h.deps).oauth.listen();
 }
 
 /** 取最近一次注册的 url 监听回调（测试分派 deep link 用）。 */
@@ -198,14 +197,14 @@ describe('mcp-oauth-service（CR-10）', () => {
     it('冷启动 getInitialURL 为 null 或失败：不透传、监听照常挂上且不冒异常', async () => {
         const h = makeHarness();
         getInitialURLMock.mockResolvedValue(null);
-        const unbind = createMcpOauthService(h.deps).listen();
+        const unbind = createMcpService(h.deps).oauth.listen();
         await flushInitialUrl();
         expect(h.handleCallback).not.toHaveBeenCalled();
         unbind();
 
         const h2 = makeHarness();
         getInitialURLMock.mockRejectedValue(new Error('bridge 不可用'));
-        const unbind2 = createMcpOauthService(h2.deps).listen();
+        const unbind2 = createMcpService(h2.deps).oauth.listen();
         await flushInitialUrl();
         expect(h2.handleCallback).not.toHaveBeenCalled();
         unbind2();
@@ -215,7 +214,7 @@ describe('mcp-oauth-service（CR-10）', () => {
         const remove = jest.fn();
         addEventListenerMock.mockImplementation(() => ({remove}));
 
-        const unbind = createMcpOauthService(makeHarness().deps).listen();
+        const unbind = createMcpService(makeHarness().deps).oauth.listen();
         unbind();
 
         expect(remove).toHaveBeenCalledTimes(1);
