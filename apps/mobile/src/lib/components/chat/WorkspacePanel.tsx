@@ -44,7 +44,7 @@ export const WorkspacePanel = React.memo(function Panel({projectId, vfs, workpla
             />
         </View>
     );
-}, (_prev, next) => !next.active);
+}, (prev, next) => !prev.active && !next.active);
 
 const styles = StyleSheet.create({
     fill: {flex: 1, minHeight: 0},

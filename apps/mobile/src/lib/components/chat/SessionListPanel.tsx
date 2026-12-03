@@ -144,7 +144,7 @@ export const SessionListPanel = React.memo(function Panel({
             />
         </View>
     );
-}, (_prev, next) => !next.visible);
+}, (prev, next) => !prev.visible && !next.visible);
 
 const styles = StyleSheet.create({
     fill: {flex: 1, minHeight: 0},

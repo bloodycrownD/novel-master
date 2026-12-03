@@ -1,4 +1,5 @@
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {SimpleEventBus} from '@novel-master/core/events';
@@ -1002,6 +1003,38 @@ describe('ChatTabScreen integration', () => {
 
         mockVfsHandle.canGoUp.mockReturnValue(true);
         expect(mockBackHandlerState.workspaceCanGoUp()).toBe(true);
+    });
+
+    it('切到项目工作区时会话列表必须被隐藏、工作区显示；切回来时相反（隐藏面板的渲染跳过不能漏掉「变隐藏」那一次）', async () => {
+        // 面板用 React.memo 在「保持隐藏」期间跳过父级重渲染；若把「变隐藏」那一次也跳过，
+        // 隐藏样式永远写不上，两个面板会叠在一起。
+        const {SessionListPanel} = jest.requireActual('@/lib/components/chat/SessionListPanel') as typeof import('@/lib/components/chat/SessionListPanel');
+        const {WorkspacePanel} = jest.requireActual('@/lib/components/chat/WorkspacePanel') as typeof import('@/lib/components/chat/WorkspacePanel');
+        const hidden = (node: React.ReactTestInstance): boolean => {
+            const flat = StyleSheet.flatten(node.props.style as unknown as Record<string, unknown> | undefined);
+            return flat?.display === 'none';
+        };
+        let tree: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            tree = mountScreen();
+        });
+        const sessionRoot = tree!.root.findByType(SessionListPanel).find(node => node.type === View);
+        const workspaceHost = tree!.root.findByType(WorkspacePanel).parent!;
+
+        expect(hidden(sessionRoot)).toBe(false);
+        expect(hidden(workspaceHost)).toBe(true);
+
+        await act(async () => {
+            mockChatSubrowProps.onChange('projects');
+        });
+        expect(hidden(sessionRoot)).toBe(true);
+        expect(hidden(workspaceHost)).toBe(false);
+
+        await act(async () => {
+            mockChatSubrowProps.onChange('sessions');
+        });
+        expect(hidden(sessionRoot)).toBe(false);
+        expect(hidden(workspaceHost)).toBe(true);
     });
 
     it('T-M6：文件域快照经 onModelState 送达标签行；批量互斥双向接线', async () => {
