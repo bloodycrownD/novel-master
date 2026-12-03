@@ -1,19 +1,14 @@
 /**
  * 聊天相关偏好：父会话流式、子会话流式、思考提示词、富文本消息，以及压缩配置；
  * 外观入口：主题色（跳取色页）、明暗模式（浅色/深色分段，跟随系统时禁用）与跟随系统明暗。
+ *
+ * 页面用 ui/preference-row 的行拼成；落盘与失败提示由页面自己管（行的 preference 走草稿模式）：
+ * 开关「乐观更新 + 失败回滚」后 toast 带原因的「保存失败」，明暗分段只 toast 不回滚。
  */
 import React, {useCallback, useState} from 'react';
 import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/compaction';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
-import {Platform, StyleSheet, Switch, Text, View} from 'react-native';
-import {ProfileSwitchItem} from '../../components/profile/ProfileSwitchItem';
-import {ProfileMenuItem} from '../../components/profile/ProfileMenuItem';
-import {FormField} from '../../components/form/FormField';
-import {cardRow, cardSurface, iconWrap} from '../../components/ui/card-styles';
-import {FormSectionCard} from '../../components/form/FormSectionCard';
-import {FormTextInput} from '../../components/form/FormTextInput';
-import {ScreenFormLayout} from '../../components/form/ScreenFormLayout';
-import {Tabs} from '@/ui/tabs/Tabs';
+import {Platform} from 'react-native';
 import {Services} from '@/lib/service/services';
 import {useTheme} from '../../ui/theme/ThemeContext';
 import type {ThemeMode} from '../../ui/theme/tokens';
@@ -21,6 +16,14 @@ import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
 import {Result} from '@novel-master/core/errors';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {EmojiIcon} from '@/ui/icon-tile/EmojiIcon';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
+import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
+import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
+import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
+import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '../../navigation/types';
 
@@ -38,7 +41,7 @@ const THEME_MODE_OPTIONS: {value: ThemeMode; label: string}[] = [
 ];
 
 export function ChatConfigScreen() {
-    const {tokens, seedColor, manualMode, followSystem, setFollowSystem, setMode} = useTheme();
+    const {seedColor, manualMode, followSystem, setFollowSystem, setMode} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const [llmStreamEnabled, setLlmStreamEnabled] = useState(true);
@@ -220,189 +223,180 @@ export function ChatConfigScreen() {
     }
 
     return (
-        <ScreenFormLayout tokens={tokens}>
-            <ProfileSwitchItem
-                icon="⚡"
-                label={coreT({key: "ui.chat_config.stream_parent"})}
-                subtitle={llmStreamEnabled ? coreT({key: "ui.chat_config.stream_parent_on"}) : coreT({key: "ui.chat_config.stream_parent_off"})}
-                value={llmStreamEnabled}
-                tokens={tokens}
-                onValueChange={enabled => {
-                    setLlmStreamEnabled(enabled);
-                    void persistSwitchWithRollback(
-                        () => Services.get().chatConfig.preferences.setLlmStreamEnabled(enabled),
-                        () => setLlmStreamEnabled(!enabled),
-                    );
-                }}
-            />
-            <ProfileSwitchItem
-                icon="🤖"
-                label={coreT({key: "ui.chat_config.stream_sub"})}
-                subtitle={subagentStreamEnabled ? coreT({key: "ui.chat_config.stream_sub_on"}) : coreT({key: "ui.chat_config.stream_sub_off"})}
-                value={subagentStreamEnabled}
-                tokens={tokens}
-                onValueChange={enabled => {
-                    setSubagentStreamEnabled(enabled);
-                    void persistSwitchWithRollback(
-                        () => Services.get().chatConfig.preferences.setSubagentStreamEnabled(enabled),
-                        () => setSubagentStreamEnabled(!enabled),
-                    );
-                }}
-            />
-            <ProfileSwitchItem
-                icon="🧠"
-                label={coreT({key: "ui.chat_config.thinking_prompt"})}
-                subtitle={coreT({key: "ui.chat_config.thinking_prompt_hint"})}
-                value={thinkingContextEnabled}
-                tokens={tokens}
-                onValueChange={enabled => {
-                    setThinkingContextEnabled(enabled);
-                    void persistSwitchWithRollback(
-                        () => Services.get().chatConfig.preferences.setThinkingContextEnabled(enabled),
-                        () => setThinkingContextEnabled(!enabled),
-                    );
-                }}
-            />
-            <ProfileSwitchItem
-                icon="📝"
-                label={coreT({key: "ui.chat_config.rich_text"})}
-                subtitle={chatRichTextEnabled ? coreT({key: "ui.chat_config.rich_text_on"}) : coreT({key: "ui.chat_config.rich_text_off"})}
-                value={chatRichTextEnabled}
-                tokens={tokens}
-                onValueChange={enabled => {
-                    setChatRichTextEnabled(enabled);
-                    void persistSwitchWithRollback(
-                        () => Services.get().chatConfig.richText.write(enabled),
-                        () => setChatRichTextEnabled(!enabled),
-                    );
-                }}
-            />
-
-            <ProfileSwitchItem
-                icon="🔔"
-                label={coreT({key: "ui.chat_config.notifications"})}
-                subtitle={messageNotificationEnabled ? coreT({key: "ui.chat_config.notifications_on"}) : coreT({key: "ui.chat_config.notifications_off"})}
-                value={messageNotificationEnabled}
-                tokens={tokens}
-                onValueChange={enabled => {
-                    setMessageNotificationEnabled(enabled);
-                    void persistSwitchWithRollback(
-                        async () => {
-                            const saved = await Services.get().chatConfig.notifications.write(enabled);
-                            if (!saved.ok) {
-                                return saved;
-                            }
-                            // 存储已持久化，通知模块的进程级副作用失败只 toast 不回滚
-                            //（不易回滚，下次启动按存储态收敛）。
-                            Services.get().notifications.setResidentEnabled(enabled).catch(cause => {
-                                showToast(ToastMessage.toast(coreT({key: "ui.chat_config.keepalive_toggle_failed"}), cause));
-                            });
-                            if (enabled) {
-                                // 关→开：权限申请前移到开关切换（拒绝过一次后不再自动弹）。
-                                Services.get().notifications.ensurePermission().catch(cause => {
-                                    showToast(ToastMessage.toast(coreT({key: "ui.chat_config.permission_request_failed"}), cause));
-                                });
-                            }
-                        },
-                        () => setMessageNotificationEnabled(!enabled),
-                    );
-                }}
-            />
-
-            {Platform.OS === 'android' ? (
-                <ProfileMenuItem
-                    icon="🔔"
-                    label={coreT({key: "ui.chat_config.notification_permission"})}
-                    value={permissionLabel}
-                    onPress={handleNotificationPermissionPress}
-                    tokens={tokens}
+        <SettingsPage testID="chat-config">
+            <PreferenceGroup>
+                <PreferenceSwitchRow
+                    testID="chat-config-stream-parent"
+                    accessibilityLabel={coreT({key: "ui.chat_config.stream_parent"})}
+                    icon={<EmojiIcon glyph="⚡" />}
+                    title={coreT({key: "ui.chat_config.stream_parent"})}
+                    help={llmStreamEnabled ? coreT({key: "ui.chat_config.stream_parent_on"}) : coreT({key: "ui.chat_config.stream_parent_off"})}
+                    preference={{mode: 'draft', value: llmStreamEnabled, onChange: enabled => {
+                        setLlmStreamEnabled(enabled);
+                        void persistSwitchWithRollback(
+                            () => Services.get().chatConfig.preferences.setLlmStreamEnabled(enabled),
+                            () => setLlmStreamEnabled(!enabled),
+                        );
+                    }}}
                 />
-            ) : null}
+                <PreferenceSwitchRow
+                    testID="chat-config-stream-sub"
+                    accessibilityLabel={coreT({key: "ui.chat_config.stream_sub"})}
+                    icon={<EmojiIcon glyph="🤖" />}
+                    title={coreT({key: "ui.chat_config.stream_sub"})}
+                    help={subagentStreamEnabled ? coreT({key: "ui.chat_config.stream_sub_on"}) : coreT({key: "ui.chat_config.stream_sub_off"})}
+                    preference={{mode: 'draft', value: subagentStreamEnabled, onChange: enabled => {
+                        setSubagentStreamEnabled(enabled);
+                        void persistSwitchWithRollback(
+                            () => Services.get().chatConfig.preferences.setSubagentStreamEnabled(enabled),
+                            () => setSubagentStreamEnabled(!enabled),
+                        );
+                    }}}
+                />
+                <PreferenceSwitchRow
+                    testID="chat-config-thinking-prompt"
+                    accessibilityLabel={coreT({key: "ui.chat_config.thinking_prompt"})}
+                    icon={<EmojiIcon glyph="🧠" />}
+                    title={coreT({key: "ui.chat_config.thinking_prompt"})}
+                    help={coreT({key: "ui.chat_config.thinking_prompt_hint"})}
+                    preference={{mode: 'draft', value: thinkingContextEnabled, onChange: enabled => {
+                        setThinkingContextEnabled(enabled);
+                        void persistSwitchWithRollback(
+                            () => Services.get().chatConfig.preferences.setThinkingContextEnabled(enabled),
+                            () => setThinkingContextEnabled(!enabled),
+                        );
+                    }}}
+                />
+                <PreferenceSwitchRow
+                    testID="chat-config-rich-text"
+                    accessibilityLabel={coreT({key: "ui.chat_config.rich_text"})}
+                    icon={<EmojiIcon glyph="📝" />}
+                    title={coreT({key: "ui.chat_config.rich_text"})}
+                    help={chatRichTextEnabled ? coreT({key: "ui.chat_config.rich_text_on"}) : coreT({key: "ui.chat_config.rich_text_off"})}
+                    preference={{mode: 'draft', value: chatRichTextEnabled, onChange: enabled => {
+                        setChatRichTextEnabled(enabled);
+                        void persistSwitchWithRollback(
+                            () => Services.get().chatConfig.richText.write(enabled),
+                            () => setChatRichTextEnabled(!enabled),
+                        );
+                    }}}
+                />
 
-            <ProfileMenuItem
-                icon="🎨"
-                label={coreT({key: "ui.chat_config.theme_seed"})}
-                value={seedColor}
-                onPress={() => navigation.navigate("ThemePicker")}
-                tokens={tokens}
-            />
-            <View style={[cardRow, cardSurface(tokens)]}>
-                <View style={[iconWrap, {backgroundColor: tokens.bgSecondary}]}>
-                    <Text style={styles.themeModeIcon}>🌞</Text>
-                </View>
-                {/* 包一层占满剩余宽度的小容器：Tabs 根节点 alignSelf flex-start，直接放会被拉到与图标对齐。 */}
-                <View style={styles.themeModeControl}>
-                    <Text style={[styles.themeModeLabel, {color: tokens.text}]}>{coreT({key: "ui.chat_config.theme_mode"})}</Text>
-                    <Tabs options={THEME_MODE_OPTIONS} value={manualMode} onChange={changeThemeMode} testIDPrefix="chat-config-themeMode" compact disabled={followSystem} />
-                </View>
-            </View>
-            <ProfileSwitchItem
-                icon="🌗"
-                label={coreT({key: "ui.chat_config.follow_system"})}
-                value={followSystem}
-                tokens={tokens}
-                onValueChange={enabled => {
-                    void persistSwitchWithRollback(
-                        () => setFollowSystem(enabled),
-                        () => setFollowSystem(!enabled),
-                    );
-                }}
-            />
-
-            <FormSectionCard title={coreT({key: "ui.chat_config.compact_section"})} tokens={tokens} hint={coreT({key: "ui.chat_config.compact_hint"})}>
-                <FormField label={coreT({key: "ui.chat_config.hidden_start_depth"})} tokens={tokens} row>
-                    <FormTextInput
-                        tokens={tokens}
-                        value={compactionHideStartDepth}
-                        onChangeText={setCompactionHideStartDepth}
-                        onEndEditing={() => {
-                            void persistCompaction();
-                        }}
-                        keyboardType="number-pad"
-                        placeholder="6"
-                        style={styles.compactionInput}
-                    />
-                </FormField>
-                <FormField label={coreT({key: "ui.chat_config.auto_compact"})} tokens={tokens} row>
-                    <Switch
-                        value={compactionEnabled}
-                        onValueChange={enabled => {
-                            setCompactionEnabled(enabled);
-                            // 即时保存：无效（启用但无有效比例）或写库失败都回滚开关。
-                            void persistCompaction({enabled}).then(ok => {
-                                if (!ok) {
-                                    setCompactionEnabled(!enabled);
+                <PreferenceSwitchRow
+                    testID="chat-config-notifications"
+                    accessibilityLabel={coreT({key: "ui.chat_config.notifications"})}
+                    icon={<EmojiIcon glyph="🔔" />}
+                    title={coreT({key: "ui.chat_config.notifications"})}
+                    help={messageNotificationEnabled ? coreT({key: "ui.chat_config.notifications_on"}) : coreT({key: "ui.chat_config.notifications_off"})}
+                    preference={{mode: 'draft', value: messageNotificationEnabled, onChange: enabled => {
+                        setMessageNotificationEnabled(enabled);
+                        void persistSwitchWithRollback(
+                            async () => {
+                                const saved = await Services.get().chatConfig.notifications.write(enabled);
+                                if (!saved.ok) {
+                                    return saved;
                                 }
-                            });
-                        }}
-                        trackColor={{false: tokens.border, true: tokens.primary}}
+                                // 存储已持久化，通知模块的进程级副作用失败只 toast 不回滚
+                                //（不易回滚，下次启动按存储态收敛）。
+                                Services.get().notifications.setResidentEnabled(enabled).catch(cause => {
+                                    showToast(ToastMessage.toast(coreT({key: "ui.chat_config.keepalive_toggle_failed"}), cause));
+                                });
+                                if (enabled) {
+                                    // 关→开：权限申请前移到开关切换（拒绝过一次后不再自动弹）。
+                                    Services.get().notifications.ensurePermission().catch(cause => {
+                                        showToast(ToastMessage.toast(coreT({key: "ui.chat_config.permission_request_failed"}), cause));
+                                    });
+                                }
+                            },
+                            () => setMessageNotificationEnabled(!enabled),
+                        );
+                    }}}
+                />
+
+                {Platform.OS === 'android' ? (
+                    <PreferenceRow
+                        testID="chat-config-notification-permission"
+                        accessibilityLabel={coreT({key: "ui.chat_config.notification_permission"})}
+                        icon={<EmojiIcon glyph="🔔" />}
+                        title={coreT({key: "ui.chat_config.notification_permission"})}
+                        value={permissionLabel}
+                        onPress={handleNotificationPermissionPress}
                     />
-                </FormField>
-                {compactionEnabled ? (
-                    <FormField label={coreT({key: "ui.chat_config.token_ratio"})} tokens={tokens} row>
-                        <FormTextInput
-                            tokens={tokens}
-                            value={compactionTokenRatio}
-                            onChangeText={setCompactionTokenRatio}
-                            onEndEditing={() => {
-                                void persistCompaction();
-                            }}
-                            keyboardType="decimal-pad"
-                            placeholder="0.8"
-                            style={styles.compactionInput}
-                        />
-                    </FormField>
                 ) : null}
-            </FormSectionCard>
-        </ScreenFormLayout>
+
+                <PreferenceLinkRow
+                    testID="chat-config-theme-seed"
+                    accessibilityLabel={coreT({key: "ui.chat_config.theme_seed"})}
+                    icon={<EmojiIcon glyph="🎨" />}
+                    title={coreT({key: "ui.chat_config.theme_seed"})}
+                    value={seedColor}
+                    onPress={() => navigation.navigate("ThemePicker")}
+                />
+                <PreferenceSegmentRow
+                    testID="chat-config-themeMode"
+                    accessibilityLabel={coreT({key: "ui.chat_config.theme_mode"})}
+                    icon={<EmojiIcon glyph="🌞" />}
+                    title={coreT({key: "ui.chat_config.theme_mode"})}
+                    options={THEME_MODE_OPTIONS}
+                    preference={{mode: 'draft', value: manualMode, onChange: changeThemeMode}}
+                    disabled={followSystem}
+                />
+                <PreferenceSwitchRow
+                    testID="chat-config-follow-system"
+                    accessibilityLabel={coreT({key: "ui.chat_config.follow_system"})}
+                    icon={<EmojiIcon glyph="🌗" />}
+                    title={coreT({key: "ui.chat_config.follow_system"})}
+                    preference={{mode: 'draft', value: followSystem, onChange: enabled => {
+                        void persistSwitchWithRollback(
+                            () => setFollowSystem(enabled),
+                            () => setFollowSystem(!enabled),
+                        );
+                    }}}
+                />
+            </PreferenceGroup>
+
+            <PreferenceGroup testID="chat-config-compaction" title={coreT({key: "ui.chat_config.compact_section"})} hint={coreT({key: "ui.chat_config.compact_hint"})}>
+                <PreferenceTextRow
+                    testID="chat-config-compaction-hidden-depth"
+                    accessibilityLabel={coreT({key: "ui.chat_config.hidden_start_depth"})}
+                    title={coreT({key: "ui.chat_config.hidden_start_depth"})}
+                    placeholder="6"
+                    keyboardType="number-pad"
+                    autoCorrect={false}
+                    preference={{mode: 'draft', value: compactionHideStartDepth, onChange: next => {
+                        setCompactionHideStartDepth(next);
+                        void persistCompaction({hideStartDepth: next});
+                    }}}
+                />
+                <PreferenceSwitchRow
+                    testID="chat-config-compaction-enabled"
+                    accessibilityLabel={coreT({key: "ui.chat_config.auto_compact"})}
+                    title={coreT({key: "ui.chat_config.auto_compact"})}
+                    preference={{mode: 'draft', value: compactionEnabled, onChange: enabled => {
+                        setCompactionEnabled(enabled);
+                        // 即时保存：无效（启用但无有效比例）或写库失败都回滚开关。
+                        void persistCompaction({enabled}).then(ok => {
+                            if (!ok) {
+                                setCompactionEnabled(!enabled);
+                            }
+                        });
+                    }}}
+                />
+                {compactionEnabled ? (
+                    <PreferenceTextRow
+                        testID="chat-config-compaction-token-ratio"
+                        accessibilityLabel={coreT({key: "ui.chat_config.token_ratio"})}
+                        title={coreT({key: "ui.chat_config.token_ratio"})}
+                        placeholder="0.8"
+                        keyboardType="decimal-pad"
+                        autoCorrect={false}
+                        preference={{mode: 'draft', value: compactionTokenRatio, onChange: next => {
+                            setCompactionTokenRatio(next);
+                            void persistCompaction({tokenRatio: next});
+                        }}}
+                    />
+                ) : null}
+            </PreferenceGroup>
+        </SettingsPage>
     );
 }
-
-const styles = StyleSheet.create({
-    // row 模式下给输入框限宽，避免撑满整行把标签挤没。数字 / 小数输入 100 够用。
-    compactionInput: {width: 100, textAlign: 'center'},
-    themeModeIcon: {fontSize: 24},
-    // 标签在左、分段在右。
-    themeModeControl: {flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12},
-    themeModeLabel: {flexShrink: 1, fontSize: 16, fontWeight: '600'},
-});

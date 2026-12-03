@@ -4,19 +4,8 @@
  */
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {IconButton} from 'react-native-paper';
-import {Scheme} from '@/ui/theme/scheme';
-import {Hct, argbFromHex, hexFromArgb} from '@material/material-color-utilities';
+import {IconTile} from '@/ui/icon-tile/IconTile';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import type {ThemeTokens} from '@/ui/theme/tokens';
-
-/** 名称取色的色相偏移（度）：0 是主题色本身；正向偏暖、负向偏冷，180 是补色。 */
-const NAME_HUE_OFFSETS = [0, 40, -40, 105, -105, 180, 70, -70] as const;
-
-/** 名称取色的最低饱和度：种子色太灰时邻色会糊成一片灰，抬到这个值才分得开。 */
-const NAME_MIN_CHROMA = 40;
-
-const nameTintCache = new Map<string, string>();
 
 type Props = {
     testID: string;
@@ -40,31 +29,6 @@ type Props = {
 
 export function ListCard({testID, accessibilityLabel, onPress, onLongPress, selected = false, icon, tintByName, title, subtitle, badges, trailing}: Props) {
     const {tokens} = useTheme();
-    // 图标块是主色的浅底（withAlpha 约 18% 不透明度），不用 primaryContainer：种子色饱和时容器色过重。
-    let accent = tokens.primary;
-    if (tintByName != null) {
-        // 按名称稳定取色（同一个名字永远同一个颜色）：FNV-1a 哈希到色相偏移表，以主题色为 0° 绕色环取邻色；
-        // 色板不写死，换主题色整列跟着变、深浅随明暗模式走。
-        let hash = 0x811c9dc5;
-        for (let i = 0; i < tintByName.length; i++) {
-            hash ^= tintByName.charCodeAt(i);
-            hash = Math.imul(hash, 0x01000193) >>> 0;
-        }
-        const offset = NAME_HUE_OFFSETS[hash % NAME_HUE_OFFSETS.length];
-        const key = `${tokens.primary}|${offset}`;
-        const hit = nameTintCache.get(key);
-        if (hit) {
-            accent = hit;
-        } else {
-            const base = Hct.fromInt(argbFromHex(tokens.primary));
-            accent = hexFromArgb(Hct.from((base.hue + offset + 360) % 360, Math.max(base.chroma, NAME_MIN_CHROMA), base.tone).toInt());
-            if (nameTintCache.size > 256) {
-                nameTintCache.clear();
-            }
-            nameTintCache.set(key, accent);
-        }
-    }
-    const accentSoft = Scheme.withAlpha(accent, 0.18);
 
     return (
         <Pressable
@@ -75,9 +39,7 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, sele
             onLongPress={onLongPress}
             style={[styles.card, selected ? styles.cardSelected : null, {borderColor: selected ? tokens.primary : tokens.borderLight, backgroundColor: tokens.surface}]}
         >
-            <View style={[styles.tile, {backgroundColor: accentSoft}]}>
-                {typeof icon === 'string' ? <IconButton icon={icon} iconColor={accent} size={20} style={styles.tileIcon} /> : icon}
-            </View>
+            <IconTile icon={icon} tintByName={tintByName} />
             <View style={styles.main}>
                 <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1}>
                     {title}
@@ -108,14 +70,6 @@ const styles = StyleSheet.create({
     },
     // 选中态描边加粗到 2：内边距各减 1，行高不变。
     cardSelected: {borderWidth: 2, paddingHorizontal: 13, paddingVertical: 9},
-    tile: {
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    tileIcon: {margin: 0},
     // paper 的 Menu 会给锚点按钮上下各垫 6；限高 40，行高才和多选态的勾选框一致。
     slot: {height: 40, justifyContent: 'center', gap: 12},
     main: {flex: 1, minWidth: 0, gap: 2},

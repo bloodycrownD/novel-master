@@ -184,4 +184,9 @@ describe('TextInputDialog', () => {
         expect(input.activeOutlineColor).toBe(UI_TOKENS.primary);
         expect(input.outlineColor).toBe(UI_TOKENS.outline);
     });
+
+    it('secureTextEntry：传了透传给输入框，不传时不遮挡', () => {
+        expect(setup({secureTextEntry: true}).renderer.root.findAllByType(PaperTextInput)[0].props.secureTextEntry).toBe(true);
+        expect(setup().renderer.root.findAllByType(PaperTextInput)[0].props.secureTextEntry).toBe(false);
+    });
 });

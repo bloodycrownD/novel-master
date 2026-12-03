@@ -13,6 +13,7 @@ import {
     Pressable,
     StyleSheet,
     Text,
+    TextInput,
     View,
     type StyleProp,
     type ViewStyle,
@@ -21,6 +22,7 @@ import type {Result} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
 import {FormatError} from '@/lib/errors/format-error';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {IconTile} from '@/ui/icon-tile/IconTile';
 import {ModalShell} from './ModalShell';
 
 export type PickerListLoadResult<T> = {
@@ -59,6 +61,14 @@ type Props<T> = {
     sheetStyle?: StyleProp<ViewStyle>;
     /** 取消按钮文字色，默认 textSecondary。 */
     cancelColor?: string;
+    /** 底部「取消」按钮，默认显示。 */
+    showCancel?: boolean;
+    /** 顶部搜索框（按 keyExtractor 文本或 filterRow 过滤 rows）。 */
+    searchable?: boolean;
+    /** 搜索框占位文案（searchable 时必填；仓里没有通用「搜索」键，由调用方给）。 */
+    searchPlaceholder?: string;
+    /** 自定义过滤：query 已 trim 并转小写；不传按 keyExtractor(item) 包含 query。 */
+    filterRow?: (item: T, query: string) => boolean;
 };
 
 export function PickerListModal<T>({
@@ -75,9 +85,14 @@ export function PickerListModal<T>({
     getRowProps,
     sheetStyle,
     cancelColor,
+    showCancel = true,
+    searchable = false,
+    searchPlaceholder,
+    filterRow,
 }: Props<T>) {
     const {tokens} = useTheme();
     const [rows, setRows] = useState<T[]>([]);
+    const [query, setQuery] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | undefined>();
     const [selectedId, setSelectedId] = useState<string | undefined>();
@@ -109,6 +124,13 @@ export function PickerListModal<T>({
         }
     }, [visible, reload]);
 
+    // 每次打开都从空的搜索词开始。
+    useEffect(() => {
+        if (visible) {
+            setQuery('');
+        }
+    }, [visible]);
+
     const isRowSelected = useCallback(
         (item: T, index: number) =>
             isSelected != null
@@ -131,9 +153,11 @@ export function PickerListModal<T>({
             </View>
         );
     } else {
+        const q = query.trim().toLowerCase();
+        const shown = q === '' ? rows : rows.filter(item => (filterRow ? filterRow(item, q) : keyExtractor(item).toLowerCase().includes(q)));
         bodyNode = (
             <FlatList
-                data={rows}
+                data={shown}
                 keyExtractor={keyExtractor}
                 style={styles.list}
                 ListEmptyComponent={
@@ -171,6 +195,7 @@ export function PickerListModal<T>({
             variant="bottom"
             animationType="slide"
             panelStyle={[styles.sheet, sheetStyle]}
+            keyboardAvoid={searchable ? {kind: 'translate', fraction: 1} : {kind: 'none'}}
         >
             <Text style={[styles.title, {color: tokens.text}]}>{title}</Text>
             {subtitle != null ? (
@@ -178,10 +203,27 @@ export function PickerListModal<T>({
                     {subtitle}
                 </Text>
             ) : null}
+            {searchable ? (
+                <View style={[styles.search, {backgroundColor: tokens.surfaceVariant}]}>
+                    <IconTile bare icon="magnify" />
+                    <TextInput
+                        value={query}
+                        onChangeText={setQuery}
+                        placeholder={searchPlaceholder}
+                        placeholderTextColor={tokens.textTertiary}
+                        style={[styles.searchInput, {color: tokens.text}]}
+                        returnKeyType="search"
+                        accessibilityLabel={searchPlaceholder}
+                        testID="picker-search"
+                    />
+                </View>
+            ) : null}
             {bodyNode}
-            <Pressable onPress={onClose} style={styles.cancelBtn}>
-                <Text style={{color: cancelColor ?? tokens.textSecondary}}>{coreT({key: "ui.common.cancel"})}</Text>
-            </Pressable>
+            {showCancel ? (
+                <Pressable onPress={onClose} style={styles.cancelBtn}>
+                    <Text style={{color: cancelColor ?? tokens.textSecondary}}>{coreT({key: "ui.common.cancel"})}</Text>
+                </Pressable>
+            ) : null}
         </ModalShell>
     );
 }
@@ -211,6 +253,16 @@ const styles = StyleSheet.create({
     error: {textAlign: 'center', lineHeight: 20},
     retryText: {fontWeight: '600'},
     empty: {textAlign: 'center', padding: 24},
+    search: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        height: 40,
+        marginVertical: 2,
+        borderRadius: 20,
+        paddingHorizontal: 14,
+    },
+    searchInput: {flex: 1, fontSize: 14, padding: 0, height: 40},
     list: {flexShrink: 1},
     row: {
         flexDirection: 'row',

@@ -1,0 +1,248 @@
+/**
+ * McpServerDetailScreen 迁到 ui/preference-row 后的屏幕侧行为：
+ * 行组件不 mock，断言走行与行内控件（testID 同页面）。覆盖：编辑模式回填、分段 / 步进器改草稿后保存的落库形态、
+ * 新建模式的必填校验、bearer 密钥行与清除密钥、OAuth 状态与重新授权、工具启停的乐观更新与失败回滚、测试连接。
+ * 照 chat-config-screen-switch.test.tsx 的 TestRenderer 直测风格。
+ */
+import React from 'react';
+import {describe, expect, it, jest, beforeEach} from '@jest/globals';
+import TestRenderer, {act} from 'react-test-renderer';
+import type {McpServerConfig, McpToolSnapshot} from '@novel-master/core/mcp';
+import {settingsTranslator} from '@/i18n/settings';
+import {UiHost} from './helpers/ui-test-utils';
+
+const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
+jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+// 偏好行组件（ui/）从 ui/theme/ThemeContext 取主题。
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
+
+const mockShowToast = jest.fn();
+jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
+jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+
+let mockServerId: string | undefined = 'demo';
+const mockGoBack = jest.fn();
+jest.mock('@react-navigation/native', () => {
+    const mockReact = require('react');
+    return {
+        useFocusEffect: (cb: () => void | (() => void)) => mockReact.useEffect(cb, []),
+        useIsFocused: () => true,
+        useNavigation: () => ({goBack: mockGoBack}),
+        useRoute: () => ({params: mockServerId == null ? undefined : {serverId: mockServerId}}),
+    };
+});
+jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
+
+const HTTP_CONFIG: McpServerConfig = {id: 'demo', description: '演示服务器', enabled: true, transport: {type: 'http', url: 'https://example.com/mcp'}, timeoutMs: 120_000, auth: {type: 'none'}};
+const TOOLS: readonly McpToolSnapshot[] = [{serverId: 'demo', toolName: 'a', toolDescription: '工具 A'}, {serverId: 'demo', toolName: 'b', toolDescription: ''}] as unknown as readonly McpToolSnapshot[];
+
+let mockConfig: McpServerConfig | undefined = HTTP_CONFIG;
+const mockCreate = jest.fn();
+const mockSave = jest.fn();
+const mockRename = jest.fn();
+const mockConnect = jest.fn();
+const mockSetToolDisabled = jest.fn();
+const mockDisabledTools = jest.fn();
+const mockHasSecret = jest.fn();
+const mockDeleteSecret = jest.fn();
+const mockOauthAuthorized = jest.fn();
+const mockOauthStart = jest.fn();
+
+// 页面把 Services.get().mcp.mcp 当稳定依赖（生产里服务对象只建一次）；mock 必须回同一个对象，否则每次渲染都重新加载。
+const mockMcp = {
+    servers: () => (mockConfig == null ? [] : [mockConfig]),
+    connectionManager: {serverTools: () => TOOLS, serverStatuses: () => []},
+    disabledTools: () => mockDisabledTools(),
+    setToolDisabled: (...args: unknown[]) => mockSetToolDisabled(...args),
+    create: (...args: unknown[]) => mockCreate(...args),
+    save: (...args: unknown[]) => mockSave(...args),
+    rename: (...args: unknown[]) => mockRename(...args),
+    connect: (...args: unknown[]) => mockConnect(...args),
+};
+
+jest.mock('@/lib/service/services', () => ({
+    Services: {
+        get: () => ({
+            mcp: {
+                mcp: mockMcp,
+                secretStore: {has: (...args: unknown[]) => mockHasSecret(...args), delete: (...args: unknown[]) => mockDeleteSecret(...args)},
+                oauth: {authorized: (...args: unknown[]) => mockOauthAuthorized(...args), start: (...args: unknown[]) => mockOauthStart(...args)},
+            },
+        }),
+    },
+}));
+
+import {McpServerDetailScreen} from '@/screens/stack/McpServerDetailScreen';
+
+/** 最外层带该 testID 且挂了按压回调（onPress，或步进器 / 分段档位的 onPressIn）的节点。 */
+function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(n => n.props && n.props.testID === testID && (typeof n.props.onPress === 'function' || typeof n.props.onPressIn === 'function'));
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+
+/** 最外层带该 testID 的节点（行组件实例，props 里有 value / title / help）。 */
+function rowOf(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(n => n.props && n.props.testID === testID);
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+
+const has = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID).length > 0;
+const t = (key: Parameters<typeof settingsTranslator>[0]['key']) => settingsTranslator({key});
+
+async function render() {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+        renderer = TestRenderer.create(
+            <UiHost>
+                <McpServerDetailScreen />
+            </UiHost>,
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+    });
+    return renderer;
+}
+
+async function flush() {
+    await act(async () => {
+        for (let i = 0; i < 6; i++) {
+            await Promise.resolve();
+        }
+    });
+}
+
+async function press(root: TestRenderer.ReactTestInstance, testID: string) {
+    await act(async () => {
+        tappable(root, testID).props.onPress();
+    });
+    await flush();
+}
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    mockServerId = 'demo';
+    mockConfig = HTTP_CONFIG;
+    mockCreate.mockResolvedValue(undefined);
+    mockSave.mockResolvedValue(undefined);
+    mockRename.mockResolvedValue(undefined);
+    mockConnect.mockResolvedValue(undefined);
+    mockSetToolDisabled.mockResolvedValue(undefined);
+    mockDisabledTools.mockReturnValue([]);
+    mockHasSecret.mockResolvedValue(false);
+    mockDeleteSecret.mockResolvedValue(undefined);
+    mockOauthAuthorized.mockResolvedValue(false);
+    mockOauthStart.mockResolvedValue({ok: true, value: undefined});
+});
+
+describe('McpServerDetailScreen · 连接组', () => {
+    it('编辑模式回填：ID / 描述 / 地址行显示已存值，超时步进器显示 120，传输分段选中 http', async () => {
+        const renderer = await render();
+        expect(rowOf(renderer.root, 'mcp-server-id').props.preference.value).toBe('demo');
+        expect(rowOf(renderer.root, 'mcp-server-description').props.preference.value).toBe('演示服务器');
+        expect(rowOf(renderer.root, 'mcp-server-url').props.preference.value).toBe('https://example.com/mcp');
+        // 每个节点都有合成层与宿主层两份（props 相同），按 testID 去重。
+        const tabIds = [...new Set(renderer.root.findAll(n => typeof n.props.testID === 'string' && n.props.testID.startsWith('mcp-server-transport-segment-') && n.props.accessibilityRole === 'tab').map(n => n.props.testID))];
+        expect(tabIds).toEqual(['mcp-server-transport-segment-http', 'mcp-server-transport-segment-sse']);
+        expect(renderer.root.find(n => n.props.testID === 'mcp-server-transport-segment-http' && n.props.accessibilityRole === 'tab').props.accessibilityState.selected).toBe(true);
+        expect(renderer.root.findAll(n => n.type === 'Text' && n.children[0] === '120').length).toBeGreaterThan(0);
+    });
+
+    it('分段选 sse、步进器 +5 秒后保存：落库 transport 为 sse、timeoutMs 125000，保存后连一次', async () => {
+        const renderer = await render();
+        await press(renderer.root, 'mcp-server-transport-segment-sse');
+        await act(async () => {
+            tappable(renderer.root, 'mcp-server-timeout-stepper-inc').props.onPressIn();
+            tappable(renderer.root, 'mcp-server-timeout-stepper-inc').props.onPressOut();
+        });
+        await press(renderer.root, 'mcp-server-detail-save-primary');
+        expect(mockSave).toHaveBeenCalledTimes(1);
+        expect(mockSave.mock.calls[0][0]).toMatchObject({id: 'demo', transport: {type: 'sse', url: 'https://example.com/mcp'}, timeoutMs: 125_000, auth: {type: 'none'}});
+        expect(mockConnect).toHaveBeenCalledWith('demo');
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.saved'));
+    });
+
+    it('步进器不低于下限 1 秒（120 减一档是 115）', async () => {
+        const renderer = await render();
+        await act(async () => {
+            tappable(renderer.root, 'mcp-server-timeout-stepper-dec').props.onPressIn();
+            tappable(renderer.root, 'mcp-server-timeout-stepper-dec').props.onPressOut();
+        });
+        await press(renderer.root, 'mcp-server-detail-save-primary');
+        expect(mockSave.mock.calls[0][0].timeoutMs).toBe(115_000);
+    });
+});
+
+describe('McpServerDetailScreen · 新建模式', () => {
+    it('ID 为空直接保存：toast 必填、不落库；页面没有工具组，底部按钮是「新建」', async () => {
+        mockServerId = undefined;
+        mockConfig = undefined;
+        const renderer = await render();
+        expect(has(renderer.root, 'mcp-server-tools')).toBe(false);
+        expect(renderer.root.findAll(n => n.type === 'Text' && n.children[0] === t('settings.mcp.detail.create_action')).length).toBeGreaterThan(0);
+        await press(renderer.root, 'mcp-server-detail-save-primary');
+        expect(mockCreate).not.toHaveBeenCalled();
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.validation.id_required'));
+    });
+});
+
+describe('McpServerDetailScreen · 认证组', () => {
+    it('bearer 且已存密钥：密钥行显示「已保存」提示，清除密钥行走密钥库删除并提示', async () => {
+        mockConfig = {...HTTP_CONFIG, auth: {type: 'bearer', secretRef: 'mcp/demo/bearer'}};
+        mockHasSecret.mockResolvedValue(true);
+        const renderer = await render();
+        const keyRow = rowOf(renderer.root, 'mcp-server-api-key');
+        expect(keyRow.props.help).toBe(t('settings.mcp.detail.api_key_saved_hint'));
+        expect(keyRow.props.secure).toBe(true);
+        await press(renderer.root, 'mcp-server-clear-key');
+        expect(mockDeleteSecret).toHaveBeenCalledWith('mcp/demo/bearer');
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.key_cleared'));
+        // 清除后「已保存」提示换成「留空不改」的入库提示，清除行消失
+        expect(rowOf(renderer.root, 'mcp-server-api-key').props.help).toBe(t('settings.mcp.detail.api_key_store_hint'));
+        expect(has(renderer.root, 'mcp-server-clear-key')).toBe(false);
+    });
+
+    it('none：没有密钥行与清除行，认证行显示当前项「无」', async () => {
+        const renderer = await render();
+        expect(has(renderer.root, 'mcp-server-api-key')).toBe(false);
+        expect(rowOf(renderer.root, 'mcp-server-auth-type').props.preference.value).toBe('none');
+        expect(rowOf(renderer.root, 'mcp-server-auth-type').props.items.map((item: {value: string; label: string}) => item.label)).toEqual([t('settings.mcp.detail.auth_none'), t('settings.mcp.detail.auth_bearer.mobile'), t('settings.mcp.detail.auth_oauth')]);
+    });
+
+    it('oauth：状态行显示未授权，重新授权行调 oauth.start', async () => {
+        mockConfig = {...HTTP_CONFIG, auth: {type: 'oauth'}};
+        const renderer = await render();
+        expect(rowOf(renderer.root, 'mcp-server-oauth-status').props.value).toBe(t('settings.mcp.detail.not_authorized'));
+        await press(renderer.root, 'mcp-server-reauthorize');
+        expect(mockOauthStart).toHaveBeenCalledWith('demo');
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.oauth_started'));
+    });
+});
+
+describe('McpServerDetailScreen · 工具组', () => {
+    it('每个工具一行开关：启用的工具 checked=true；关掉它调 setToolDisabled(id, 工具, true)', async () => {
+        const renderer = await render();
+        const sw = renderer.root.find(n => n.props.testID === 'mcp-server-tool-a-switch' && n.props.accessibilityState != null);
+        expect(sw.props.accessibilityState.checked).toBe(true);
+        await press(renderer.root, 'mcp-server-tool-a');
+        expect(mockSetToolDisabled).toHaveBeenCalledWith('demo', 'a', true);
+    });
+
+    it('工具开关写入失败：回滚到原状态并提示', async () => {
+        mockSetToolDisabled.mockRejectedValueOnce(new Error('盘炸了'));
+        const renderer = await render();
+        await press(renderer.root, 'mcp-server-tool-a');
+        const sw = () => renderer.root.find(n => n.props.testID === 'mcp-server-tool-a-switch' && n.props.accessibilityState != null);
+        expect(sw().props.accessibilityState.checked).toBe(true);
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.toggle_failed.mobile'));
+    });
+
+    it('测试连接：先保存再连接', async () => {
+        const renderer = await render();
+        await press(renderer.root, 'mcp-server-test-connection');
+        expect(mockSave).toHaveBeenCalledTimes(1);
+        expect(mockConnect).toHaveBeenCalledWith('demo');
+    });
+});

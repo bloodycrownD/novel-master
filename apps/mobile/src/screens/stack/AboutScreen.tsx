@@ -1,12 +1,18 @@
 /**
  * About Novel Master: version, update check, and project links.
+ * 页面用 ui/preference-row 的行拼成；「自动检查更新」是读一次、改了即存的偏好，经 usePreferenceSource 供值。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Alert, Linking, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Alert, Linking, StyleSheet, Text, View} from 'react-native';
+import {Result} from '@novel-master/core/errors';
 import {useToast} from '@/shell/providers/ToastHost';
-import {ListSectionTitle} from '@/components/ui/ListSectionTitle';
-import {ProfileMenuItem} from '@/components/profile/ProfileMenuItem';
-import {ProfileSwitchItem} from '@/components/profile/ProfileSwitchItem';
+import {EmojiIcon} from '@/ui/icon-tile/EmojiIcon';
+import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
+import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
+import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
+import {usePreferenceSource} from '@/ui/preference-row/usePreferenceSource';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {Services} from '@/lib/service/services';
@@ -38,16 +44,19 @@ export function AboutScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
     const app = Services.get().updates.app;
-    const [autoCheck, setAutoCheck] = useState(true);
     const [lastStatus, setLastStatus] = useState<string | undefined>();
     const [lastRemote, setLastRemote] = useState<string | undefined>();
     const [checking, setChecking] = useState(false);
 
+    // read / write 用 useCallback 稳住引用：usePreferenceSource 以它们为依赖，每次渲染换函数会反复重读。
+    const readAutoCheck = useCallback(async () => Result.ok((await Services.get().updates.readAboutState()).autoCheck), []);
+    const writeAutoCheck = useCallback((next: boolean) => Services.get().updates.setAutoCheck(next), []);
+    const autoCheck = usePreferenceSource(readAutoCheck, writeAutoCheck).preference;
+
     const refresh = useCallback(async () => {
         // 读偏好失败按「无记录」呈现（错误通道迁移四期：reader 走 Result），
         // 与旧异常通道 `void refresh()` 丢弃 rejection 的可见结果一致。
-        const {autoCheck: storedAutoCheck, lastStatus: status, lastRemote: remote} = await Services.get().updates.readAboutState();
-        setAutoCheck(storedAutoCheck);
+        const {lastStatus: status, lastRemote: remote} = await Services.get().updates.readAboutState();
         setLastStatus(status);
         setLastRemote(remote);
     }, []);
@@ -102,7 +111,7 @@ export function AboutScreen() {
     else if (lastStatus === 'error') statusLabel = coreT({key: "ui.update.last_check_failed"});
 
     return (
-        <ScrollView style={[styles.scroll, {backgroundColor: tokens.background}]} contentContainerStyle={styles.scrollContent}>
+        <SettingsPage testID="about">
             <View style={styles.header}>
                 <View
                     style={[
@@ -121,40 +130,21 @@ export function AboutScreen() {
                 <Text style={[styles.version, {color: tokens.textSecondary}]}>{coreT({key: "ui.about.version", params: {version: app.version}})}</Text>
             </View>
 
-            <ListSectionTitle title={coreT({key: "ui.update.section"})} tokens={tokens} />
-            <ProfileSwitchItem
-                icon="🔄"
-                label={coreT({key: "ui.update.auto_check"})}
-                value={autoCheck}
-                tokens={tokens}
-                onValueChange={next => {
-                    setAutoCheck(next);
-                    void Services.get().updates.setAutoCheck(next).then(saved => {
-                        if (!saved.ok) showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
-                    });
-                }}
-            />
-            <ProfileMenuItem
-                icon="⬇️"
-                label={coreT({key: "ui.update.check_now"})}
-                value={statusLabel}
-                tokens={tokens}
-                onPress={() => {
-                    if (!checking) void runManualCheck();
-                }}
-            />
+            <PreferenceGroup testID="about-update" title={coreT({key: "ui.update.section"})}>
+                <PreferenceSwitchRow testID="about-auto-check" accessibilityLabel={coreT({key: "ui.update.auto_check"})} icon={<EmojiIcon glyph="🔄" />} title={coreT({key: "ui.update.auto_check"})} preference={autoCheck} />
+                <PreferenceRow testID="about-check-now" accessibilityLabel={coreT({key: "ui.update.check_now"})} icon={<EmojiIcon glyph="⬇️" />} title={coreT({key: "ui.update.check_now"})} value={statusLabel} disabled={checking} onPress={() => { if (!checking) void runManualCheck(); }} />
+            </PreferenceGroup>
 
-            <ListSectionTitle title={coreT({key: "ui.about.links_section"})} tokens={tokens} />
-            <ProfileMenuItem icon="🔗" label={coreT({key: "ui.about.github_repo"})} tokens={tokens} onPress={() => openLink(app.links.repo)} />
-            <ProfileMenuItem icon="📦" label={coreT({key: "ui.about.releases"})} tokens={tokens} onPress={() => openLink(app.links.releases)} />
-            <ProfileMenuItem icon="📄" label={coreT({key: "ui.about.license"})} tokens={tokens} onPress={() => openLink(app.links.license)} />
-        </ScrollView>
+            <PreferenceGroup testID="about-links" title={coreT({key: "ui.about.links_section"})}>
+                <PreferenceLinkRow testID="about-repo" accessibilityLabel={coreT({key: "ui.about.github_repo"})} icon={<EmojiIcon glyph="🔗" />} title={coreT({key: "ui.about.github_repo"})} onPress={() => openLink(app.links.repo)} />
+                <PreferenceLinkRow testID="about-releases" accessibilityLabel={coreT({key: "ui.about.releases"})} icon={<EmojiIcon glyph="📦" />} title={coreT({key: "ui.about.releases"})} onPress={() => openLink(app.links.releases)} />
+                <PreferenceLinkRow testID="about-license" accessibilityLabel={coreT({key: "ui.about.license"})} icon={<EmojiIcon glyph="📄" />} title={coreT({key: "ui.about.license"})} onPress={() => openLink(app.links.license)} />
+            </PreferenceGroup>
+        </SettingsPage>
     );
 }
 
 const styles = StyleSheet.create({
-    scroll: {flex: 1},
-    scrollContent: {paddingBottom: 24},
     header: {
         alignItems: 'center',
         paddingTop: 24,

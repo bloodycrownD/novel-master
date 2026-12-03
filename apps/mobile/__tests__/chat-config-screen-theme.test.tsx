@@ -4,7 +4,7 @@
  * 跟随系统开启时整条分段禁用（明暗由系统决定，手选不生效）；落盘失败 toast。
  *
  * 照 chat-config-screen-switch.test.tsx 的 TestRenderer 直测风格；
- * FormField 与 Tabs 不 mock——断言「明暗模式」行的真实结构与 accessibilityState 的
+ * 行组件不 mock——断言「明暗模式」行里分段控件的真实结构与 accessibilityState 的
  * selected / disabled（同 ui-tabs-badge.test.tsx 的取节点口径）。
  */
 import React from 'react';
@@ -57,45 +57,13 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/components/profile/ProfileSwitchItem', () => {
-    const mockReact = require('react');
-    const {Switch, Text, View} = require('react-native');
-    return {
-        ProfileSwitchItem: (props: {label: string; value: boolean}) =>
-            mockReact.createElement(
-                View,
-                null,
-                mockReact.createElement(Text, null, `${props.label}:${props.value ? '开' : '关'}`),
-                mockReact.createElement(Switch, {value: props.value}),
-            ),
-    };
-});
-
-jest.mock('@/components/profile/ProfileMenuItem', () => {
-    const mockReact = require('react');
-    const {Text, View} = require('react-native');
-    return {
-        ProfileMenuItem: (props: {label: string; value?: string}) =>
-            mockReact.createElement(
-                View,
-                null,
-                mockReact.createElement(Text, null, `${props.label}:${props.value ?? ''}`),
-            ),
-    };
-});
-
-jest.mock('@/components/form/FormTextInput', () => ({
-    FormTextInput: () => null,
+// 行组件（ui/preference-row）的提示通道与页面共用同一个 ToastHost；这里给同一个 mock。
+jest.mock('@/ui/toast/toast-context', () => ({
+    useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/components/form/ScreenFormLayout', () => {
-    const mockReact = require('react');
-    const {View} = require('react-native');
-    return {
-        ScreenFormLayout: ({children}: {children?: React.ReactNode}) =>
-            mockReact.createElement(View, null, children),
-    };
-});
+// SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
@@ -156,6 +124,7 @@ jest.mock('@/runtime/novel-master-context', () => ({
 }));
 
 import {ChatConfigScreen} from '@/screens/stack/ChatConfigScreen';
+import {UiHost} from './helpers/ui-test-utils';
 
 /** 递归收集渲染树里全部展示文本。 */
 function treeText(node: TestRenderer.ReactTestInstance | string | number): string {
@@ -172,9 +141,9 @@ function treeText(node: TestRenderer.ReactTestInstance | string | number): strin
     return out;
 }
 
-/** 取分段控件里指定档位的 tab 节点（testID 按 prefix-value 生成，同 ui-tabs-badge 的口径取最外层）。 */
+/** 取分段控件里指定档位的 tab 节点（分段行的 testID 前缀是 `${行 testID}-segment`，testID 按 prefix-value 生成，同 ui-tabs-badge 的口径取最外层）。 */
 function findTab(root: TestRenderer.ReactTestInstance, value: string): TestRenderer.ReactTestInstance {
-    const hits = root.findAll(node => node.props.testID === `chat-config-themeMode-${value}` && node.props.accessibilityRole === 'tab');
+    const hits = root.findAll(node => node.props.testID === `chat-config-themeMode-segment-${value}` && node.props.accessibilityRole === 'tab');
     expect(hits.length).toBeGreaterThan(0);
     return hits[0];
 }
@@ -182,7 +151,11 @@ function findTab(root: TestRenderer.ReactTestInstance, value: string): TestRende
 async function renderScreen() {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
-        renderer = TestRenderer.create(<ChatConfigScreen />);
+        renderer = TestRenderer.create(
+            <UiHost>
+                <ChatConfigScreen />
+            </UiHost>,
+        );
     });
     return renderer;
 }

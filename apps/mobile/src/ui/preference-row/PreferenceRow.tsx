@@ -1,0 +1,93 @@
+/**
+ * 偏好行基座：左图标块 + 标题 / 小字 + 右侧值文字 / 徽标 / 内联控件 / 箭头，一行 60 高。
+ * 传 onPress 是可点行（Pressable），不传是静态行（View）。分隔线由 PreferenceGroup 画，行自己不管。
+ */
+import React from 'react';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Icon} from 'react-native-paper';
+import {IconTile} from '@/ui/icon-tile/IconTile';
+import {Badge} from '@/ui/badge/Badge';
+import {Scheme} from '@/ui/theme/scheme';
+import {useTheme} from '@/ui/theme/ThemeContext';
+
+export type PreferenceRowProps = {
+    testID: string;
+    /** 整行朗读文案。 */
+    accessibilityLabel: string;
+    /** 图标块内容：paper 图标名或自定义节点；不传不渲染图标块。 */
+    icon?: string | React.ReactNode;
+    /** 传了图标块按这个名称取色。 */
+    tintByName?: string;
+    title: string;
+    /** 标题下小字；空串不渲染。 */
+    help?: string;
+    /** 右侧值文字；空串不渲染。 */
+    value?: string;
+    valueEmpty?: boolean;
+    badge?: string;
+    badgeTone?: 'primary' | 'neutral';
+    /** 右侧内联控件。 */
+    control?: React.ReactNode;
+    /** 行尾箭头。 */
+    chevron?: boolean;
+    onPress?: () => void;
+    /** 标题与图标块染 danger。 */
+    danger?: boolean;
+    disabled?: boolean;
+};
+
+export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, title, help, value, valueEmpty = false, badge, badgeTone = 'primary', control, chevron = false, onPress, danger = false, disabled = false}: PreferenceRowProps) {
+    const {tokens} = useTheme();
+
+    const content = (
+        <>
+            {icon != null ? <IconTile icon={icon} tintByName={tintByName} danger={danger} /> : null}
+            <View style={styles.main}>
+                <Text numberOfLines={1} style={[styles.val, {color: danger ? tokens.danger : tokens.text}]}>
+                    {title}
+                </Text>
+                {help ? (
+                    <Text numberOfLines={2} style={[styles.help, {color: tokens.textTertiary}]}>
+                        {help}
+                    </Text>
+                ) : null}
+            </View>
+            {value ? <Text numberOfLines={1} style={[styles.valueText, {color: valueEmpty ? tokens.textTertiary : tokens.textSecondary}]}>{value}</Text> : null}
+            {badge ? (
+                <Badge tone={badgeTone} variant="soft">
+                    {badge}
+                </Badge>
+            ) : null}
+            {control}
+            {chevron ? (
+                <View style={styles.chevronBox}>
+                    <Icon source="chevron-right" size={18} color={tokens.textTertiary} />
+                </View>
+            ) : null}
+        </>
+    );
+
+    if (onPress == null) {
+        return (
+            <View testID={testID} accessibilityLabel={accessibilityLabel} style={[styles.row, disabled && styles.rowDisabled]}>
+                {content}
+            </View>
+        );
+    }
+
+    return (
+        <Pressable testID={testID} role="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled}} onPress={disabled ? undefined : onPress} style={({pressed}) => [styles.row, disabled && styles.rowDisabled, pressed && !disabled ? {backgroundColor: Scheme.withAlpha(tokens.text, 0.03)} : null]}>
+            {content}
+        </Pressable>
+    );
+}
+
+const styles = StyleSheet.create({
+    row: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingLeft: 16, paddingRight: 8, paddingVertical: 10},
+    rowDisabled: {opacity: 0.45},
+    main: {flex: 1, minWidth: 0},
+    val: {fontSize: 15, fontWeight: '600'},
+    help: {fontSize: 12, lineHeight: 18, marginTop: 2},
+    valueText: {fontSize: 14},
+    chevronBox: {flexShrink: 0, width: 24, height: 24, alignItems: 'center', justifyContent: 'center'},
+});
