@@ -32,7 +32,6 @@
     import_card_confirm_desktop: "将把角色卡内容写入目录「{path}」，其中同名文件会被覆盖。确定继续？"
     conflict_confirm: "目标处已有 {count} 个同名文件，覆盖后不可撤销，是否继续？"
     conflict_confirm_desktop: "目标处已有 {count} 个同名文件/目录。覆盖后不可撤销，是否继续？"
-    menu_status_change: 状态变更
     menu_status_settings: 状态设置
     menu_create_directory: 新建目录
     menu_create_folder: 新建文件夹
@@ -63,9 +62,6 @@
     inclusion_hide_hint: 强制不纳入 Agent 上下文
     inclusion_follow_hint: 由父目录纳入规则决定（默认）
     sort_mode_label: 排序方式
-    sort_mode_picker: 选择排序方式
-    sort_mode_aria: "排序方式 {label}"
-    sort_mode_empty: 暂无可选排序方式
     sort_dir_label: 排序方向
     sort_by_name: 文件名称
     sort_by_created: 创建时间

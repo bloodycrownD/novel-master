@@ -31,7 +31,6 @@
     import_card_confirm_desktop: "Character-card content is written to \"{path}\"; same-name files are overwritten. Continue?"
     conflict_confirm: "The target already has {count} same-name files; overwriting is irreversible. Continue?"
     conflict_confirm_desktop: "The target already has {count} same-name files/directories. Overwriting is irreversible. Continue?"
-    menu_status_change: Status change
     menu_status_settings: Status settings
     menu_create_directory: New directory
     menu_create_folder: New folder
@@ -62,9 +61,6 @@
     inclusion_hide_hint: Force out of agent context
     inclusion_follow_hint: Decided by the parent directory rule (default)
     sort_mode_label: Sort by
-    sort_mode_picker: Select sort mode
-    sort_mode_aria: "Sort mode {label}"
-    sort_mode_empty: No sort modes available
     sort_dir_label: Sort direction
     sort_by_name: File name
     sort_by_created: Created time
