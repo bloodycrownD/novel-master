@@ -241,6 +241,14 @@
       "category": "detector-limitation",
       "reason": "动态 import 解构消费：app-info.ts 用 await import(...) + 解构取 UpdateCheckService（Electron 主进程按需加载更新检查模块），静态 symbol-index 数不到动态 import 的消费点。",
       "basis": "update-check.service.ts:10 namespace 定义；消费：app-info.ts:33 const [{app,shell},{UpdateCheckService}] = await Promise.all([import(\"electron\"), import(\"../../services/update-check.service.js\")])。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/ui/icons/line-icons.tsx",
+      "symbol": null,
+      "category": "detector-limitation",
+      "reason": "单线图标按名称字符串查表使用（line=\"plus\" 等），faceOf 按标识符计数看不到；47 个成员均有生产使用方。",
+      "basis": "line-icons.tsx:12 LINE_ICON_PATHS 表（Record<LineIconName, ...>）唯一的读取点是 LineIcon 里的 LINE_ICON_PATHS[name](color)（:148），name 来自 IconButton / IconTile / ListRow / PreferenceRow / PreferencePickerItem / BottomSheetMenu 的 line / icon 属性；symbol-index 不处理元素访问，faceOf 把 object 容器成员一律按导出面用 globalRefs 计数，成员恒为 0 引用。登记范围是整文件（symbol=null），同文件的 LineIcon 组件本身生产消费正常。"
     }
   ],
   "suppressPrefixes": [
