@@ -1,23 +1,26 @@
 /**
  * 聊天相关偏好：父会话流式、子会话流式、思考提示词、富文本消息，以及压缩配置；
- * 外观入口：主题色（跳取色页）与跟随系统明暗。
+ * 外观入口：主题色（跳取色页）、明暗模式（浅色/深色分段，跟随系统时禁用）与跟随系统明暗。
  */
 import React, {useCallback, useState} from 'react';
 import {DEFAULT_HIDE_START_DEPTH, type CompactionConditions} from '@novel-master/core/compaction';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
-import {Platform, StyleSheet, Switch} from 'react-native';
+import {Platform, StyleSheet, Switch, Text, View} from 'react-native';
 import {ProfileSwitchItem} from '../../components/profile/ProfileSwitchItem';
 import {ProfileMenuItem} from '../../components/profile/ProfileMenuItem';
 import {FormField} from '../../components/form/FormField';
+import {cardRow, cardSurface, iconWrap} from '../../components/ui/card-styles';
 import {FormSectionCard} from '../../components/form/FormSectionCard';
 import {FormTextInput} from '../../components/form/FormTextInput';
 import {ScreenFormLayout} from '../../components/form/ScreenFormLayout';
+import {Tabs} from '@/ui/tabs/Tabs';
 import {useRuntime} from '../../hooks/useRuntime';
 import {useNovelMaster} from '../../runtime/novel-master-context';
 import {AppUiPrefIo} from '../../storage/app-ui-pref-io';
 import {APP_UI_KEY_CHAT_RICH_TEXT, APP_UI_KEY_MESSAGE_NOTIFICATION} from '../../storage/app-ui-keys';
 import {AgentFinishedNotification} from '../../services/agent-finished-notification';
 import {useTheme} from '../../ui/theme/ThemeContext';
+import type {ThemeMode} from '../../ui/theme/tokens';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '../../i18n/core';
@@ -32,8 +35,14 @@ const DEFAULT_CONDITIONS: CompactionConditions = {
     hideStartDepth: DEFAULT_HIDE_START_DEPTH,
 };
 
+// 明暗分段两档：value 跟手选值（manualMode）而非仲裁后的 mode，跟随系统时控件整体禁用（明暗由系统决定）。
+const THEME_MODE_OPTIONS: {value: ThemeMode; label: string}[] = [
+    {value: 'light', label: coreT({key: "ui.chat_config.theme_light"})},
+    {value: 'dark', label: coreT({key: "ui.chat_config.theme_dark"})},
+];
+
 export function ChatConfigScreen() {
-    const {tokens, seedColor, followSystem, setFollowSystem} = useTheme();
+    const {tokens, seedColor, manualMode, followSystem, setFollowSystem, setMode} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const runtime = useRuntime();
@@ -137,6 +146,15 @@ export function ChatConfigScreen() {
         const permissionRequest = AgentFinishedNotification.requestPermissionManually();
         permissionRequest.then(setNotificationPermission).catch(() => setNotificationPermission('denied'));
     }, [notificationPermission]);
+
+    // 明暗分段直接吃 context 的手选值（provider 已乐观更新内存），失败只 toast，无本地状态可回滚。
+    const changeThemeMode = useCallback((next: ThemeMode) => {
+        setMode(next).then(saved => {
+            if (!saved.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
+            }
+        }).catch(() => undefined);
+    }, [setMode, showToast]);
 
     // 四个偏好开关采用「乐观更新 + 失败回滚」：先立即翻转开关保证跟手，
     // 持久化 reject 时回滚到原值并 toast（未选「成功才翻转」——那会让开关
@@ -324,6 +342,16 @@ export function ChatConfigScreen() {
                 onPress={() => navigation.navigate("ThemePicker")}
                 tokens={tokens}
             />
+            <View style={[cardRow, cardSurface(tokens)]}>
+                <View style={[iconWrap, {backgroundColor: tokens.bgSecondary}]}>
+                    <Text style={styles.themeModeIcon}>🌞</Text>
+                </View>
+                {/* 包一层占满剩余宽度的小容器：Tabs 根节点 alignSelf flex-start，直接放会被拉到与图标对齐。 */}
+                <View style={styles.themeModeControl}>
+                    <Text style={[styles.themeModeLabel, {color: tokens.text}]}>{coreT({key: "ui.chat_config.theme_mode"})}</Text>
+                    <Tabs options={THEME_MODE_OPTIONS} value={manualMode} onChange={changeThemeMode} testIDPrefix="chat-config-themeMode" compact disabled={followSystem} />
+                </View>
+            </View>
             <ProfileSwitchItem
                 icon="🌗"
                 label={coreT({key: "ui.chat_config.follow_system"})}
@@ -389,4 +417,8 @@ export function ChatConfigScreen() {
 const styles = StyleSheet.create({
     // row 模式下给输入框限宽，避免撑满整行把标签挤没。数字 / 小数输入 100 够用。
     compactionInput: {width: 100, textAlign: 'center'},
+    themeModeIcon: {fontSize: 24},
+    // 标签在左、分段在右。
+    themeModeControl: {flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12},
+    themeModeLabel: {flexShrink: 1, fontSize: 16, fontWeight: '600'},
 });

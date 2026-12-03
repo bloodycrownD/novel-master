@@ -61,8 +61,8 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
             text: '#111',
             primary: '#007',
         },
-        mode: 'light',
-        toggleMode: jest.fn(),
+        manualMode: 'light',
+        setMode: jest.fn(),
     }),
 }))
 
@@ -74,8 +74,8 @@ jest.mock('@/theme/ThemeProvider', () => ({
             text: '#111',
             primary: '#007',
         },
-        mode: 'light',
-        toggleMode: jest.fn(),
+        manualMode: 'light',
+        setMode: jest.fn(),
     }),
 }));
 
@@ -89,8 +89,6 @@ jest.mock('@/ui/icons/TabIcons', () => {
     return {
         BackIcon: Icon,
         MenuIcon: Icon,
-        MoonIcon: Icon,
-        SunIcon: Icon,
     };
 });
 
@@ -178,12 +176,17 @@ describe('AppHeader', () => {
         expect(headerTitle(tree.root)).toBe('第一章讨论');
     });
 
+    it('顶栏不再有主题切换按钮（明暗入口已迁到聊天配置页）', () => {
+        const tree = renderHeader({pageKey: 'chat'});
+        expect(tree.root.findAllByProps({accessibilityLabel: coreT({key: 'ui.nav.toggle_theme'})})).toHaveLength(0);
+    });
+
     describe('T-U2 subrow 插槽', () => {
         function titleInstance(renderer: TestRenderer.ReactTestRenderer): TestRenderer.ReactTestInstance {
             return renderer.root.find(node => node.props.accessibilityRole === 'header');
         }
 
-        it('列表态传 subrow：subrow 被拆成两处渲染（slot=tabs 在第一行、slot=actions 在第二行），主题 / 侧边栏按钮夹在中间，顶栏不再自己画标题', () => {
+        it('列表态传 subrow：subrow 被拆成两处渲染（slot=tabs 在第一行、slot=actions 在第二行），侧边栏按钮夹在中间，顶栏不再自己画标题', () => {
             function Probe(props: {slot?: string; title?: string}) {
                 return (
                     <View>
@@ -196,11 +199,9 @@ describe('AppHeader', () => {
             const nodes = tree.root.findAll(() => true);
             const tabsIdx = nodes.indexOf(tree.root.findByProps({testID: 'subrow-probe-tabs'}));
             const actionsIdx = nodes.indexOf(tree.root.findByProps({testID: 'subrow-probe-actions'}));
-            const themeIdx = nodes.indexOf(tree.root.findByProps({accessibilityLabel: coreT({key: 'ui.nav.toggle_theme'})}));
             const menuIdx = nodes.indexOf(tree.root.findByProps({accessibilityLabel: coreT({key: 'ui.nav.project_list_menu'})}));
             expect(tabsIdx).toBeGreaterThan(-1);
-            expect(themeIdx).toBeGreaterThan(tabsIdx);
-            expect(menuIdx).toBeGreaterThan(themeIdx);
+            expect(menuIdx).toBeGreaterThan(tabsIdx);
             expect(actionsIdx).toBeGreaterThan(menuIdx);
             // 两处都拿到解析后的标题（actions 行用它当标题位文案）。
             expect(tree.root.findByProps({testID: 'subrow-probe-actions'}).props.children).toBe('actions:我的小说');

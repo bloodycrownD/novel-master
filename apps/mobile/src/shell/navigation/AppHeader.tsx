@@ -1,11 +1,11 @@
 /**
- * App chrome header: back, title, menu (☰), theme toggle.
+ * App chrome header: back, title, menu (☰).
  */
 import React, {useMemo} from 'react';
 import type {ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {BackIcon, MenuIcon, MoonIcon, SunIcon} from '@/ui/icons/TabIcons';
+import {BackIcon, MenuIcon} from '@/ui/icons/TabIcons';
 import {PAGE_HEADER_CONFIG} from './header-config';
 import {useHeaderContext} from '@/navigation/HeaderContext';
 import {useChatTabNavigationOptional} from '@/navigation/ChatTabNavContext';
@@ -27,7 +27,7 @@ type Props = {
 
 export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Props) {
     const insets = useSafeAreaInsets();
-    const {tokens, mode, toggleMode} = useTheme();
+    const {tokens} = useTheme();
     const {stackOverride} = useHeaderContext();
     const chatNav = useChatTabNavigationOptional();
 
@@ -77,15 +77,10 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
 
     const menuLabel = pageKey === 'chat' && chatNav != null && chatNav.state.chatSubview === 'conversation' ? coreT({key: "ui.nav.session_actions"}) : coreT({key: "ui.nav.project_list_menu"});
 
-    // 列表态（带 subrow 且无返回键）：头部两行对调——subrow 的标签行在上、右侧跟主题 / 侧边栏；
-    // 标题交给 subrow 的 actions 行（项目工作区时是面包屑路径），顶栏不再自己画标题；两枚图标取主题色。
+    // 列表态（带 subrow 且无返回键）：头部两行对调——subrow 的标签行在上、右侧只剩侧边栏按钮；
+    // 标题交给 subrow 的 actions 行（项目工作区时是面包屑路径），顶栏不再自己画标题；图标取主题色。
     const split = subrow != null && !resolved.showBack;
     const sub = subrow as React.ReactElement<Record<string, unknown>>;
-    const themeBtn = (
-        <Pressable onPress={() => toggleMode()} style={styles.iconBtn} accessibilityLabel={coreT({key: 'ui.nav.toggle_theme'})}>
-            {mode === 'dark' ? <SunIcon color={split ? tokens.primary : tokens.text} /> : <MoonIcon color={split ? tokens.primary : tokens.text} />}
-        </Pressable>
-    );
     const menuBtn = resolved.showMenu ? (
         <Pressable onPress={resolved.onMenu} style={styles.iconBtn} accessibilityLabel={menuLabel}>
             {resolved.menuIcon ?? <MenuIcon color={split ? tokens.primary : tokens.text} />}
@@ -112,7 +107,6 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
                 <>
                     <View style={[styles.row, styles.rowSplit]}>
                         <View style={styles.title}>{React.cloneElement(sub, {slot: 'tabs', title: resolved.title})}</View>
-                        {themeBtn}
                         {menuBtn}
                     </View>
                     {React.cloneElement(sub, {slot: 'actions', title: resolved.title})}
@@ -129,7 +123,6 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
                     <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
                         {resolved.title}
                     </Text>
-                    {themeBtn}
                     {menuBtn}
                 </View>
             )}

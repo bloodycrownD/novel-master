@@ -27,12 +27,13 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
             danger: '#f00',
         },
         seedColor: '#007AFF',
+        manualMode: 'light',
         followSystem: false,
         setFollowSystem: (...args: unknown[]) => mockSetFollowSystem(...args),
+        setMode: async () => ({ok: true, value: undefined}),
         previewSeedColor: jest.fn(),
         persistSeedColor: jest.fn(),
         clearSeedColor: jest.fn(),
-        toggleMode: jest.fn(),
     }),
 }));
 

@@ -1,6 +1,6 @@
 /**
  * 主题地基 T-T5：明暗仲裁（开关关 → 手选值；开 → 跟随系统；全新安装 → 浅色；
- * 开关开时点顶栏按钮 → 关闭跟随并反转明暗）；持久化失败不冒泡；种子色读写与预览。
+ * 开关开时 setMode → 关闭跟随并写手选明暗）；持久化失败不冒泡；种子色读写与预览。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useReducer} from 'react';
@@ -122,17 +122,18 @@ describe('ThemeProvider 明暗仲裁', () => {
         mounted.unmount();
     });
 
-    it('T-T5 开关开时点顶栏按钮：关闭跟随系统，并把当前界面明暗的反面写进手选值', async () => {
+    it('T-T5 开关开时 setMode：关闭跟随系统，并把传入的手选值落盘', async () => {
         store.set(APP_UI_KEY_THEME, 'light');
         store.set(APP_UI_KEY_THEME_FOLLOW_SYSTEM, 'true');
         const mounted = await mountLoaded();
         expect(mounted.ctx().mode).toBe('dark');
 
         await act(async () => {
-            await mounted.ctx().toggleMode();
+            expect((await mounted.ctx().setMode('light')).ok).toBe(true);
         });
         expect(mounted.ctx().followSystem).toBe(false);
         expect(mounted.ctx().mode).toBe('light');
+        expect(mounted.ctx().manualMode).toBe('light');
         expect(store.get(APP_UI_KEY_THEME)).toBe('light');
         expect(store.get(APP_UI_KEY_THEME_FOLLOW_SYSTEM)).toBe('false');
 
@@ -142,15 +143,24 @@ describe('ThemeProvider 明暗仲裁', () => {
         mounted.unmount();
     });
 
-    it('开关关时点顶栏按钮：只翻手选值，不动跟随开关', async () => {
+    it('开关关时 setMode：只写手选值，不动跟随开关', async () => {
         store.set(APP_UI_KEY_THEME, 'light');
         const mounted = await mountLoaded();
         await act(async () => {
-            await mounted.ctx().toggleMode();
+            await mounted.ctx().setMode('dark');
         });
         expect(mounted.ctx().mode).toBe('dark');
         expect(store.get(APP_UI_KEY_THEME)).toBe('dark');
         expect(store.get(APP_UI_KEY_THEME_FOLLOW_SYSTEM)).toBeUndefined();
+        mounted.unmount();
+    });
+
+    it('manualMode 暴露手选值：跟随系统时与仲裁后的 mode 分离', async () => {
+        store.set(APP_UI_KEY_THEME, 'light');
+        store.set(APP_UI_KEY_THEME_FOLLOW_SYSTEM, 'true');
+        const mounted = await mountLoaded();
+        expect(mounted.ctx().manualMode).toBe('light');
+        expect(mounted.ctx().mode).toBe('dark');
         mounted.unmount();
     });
 
@@ -173,7 +183,7 @@ describe('ThemeProvider 持久化失败不冒泡', () => {
         });
     });
 
-    it('toggleMode：appUi.set reject 时 warn 有日志、无 unhandled rejection、乐观切换生效', async () => {
+    it('setMode：appUi.set reject 时 warn 有日志、无 unhandled rejection、乐观切换生效', async () => {
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
         const unhandled: unknown[] = [];
         const onUnhandled = (reason: unknown) => {
@@ -183,13 +193,13 @@ describe('ThemeProvider 持久化失败不冒泡', () => {
         const mounted = await mountLoaded();
         try {
             await act(async () => {
-                await mounted.ctx().toggleMode();
+                expect((await mounted.ctx().setMode('dark')).ok).toBe(false);
             });
             expect(mounted.ctx().mode).toBe('dark');
 
             await act(async () => {
-                // void toggleMode 场景：不 await，也不应产生 unhandled rejection。
-                void mounted.ctx().toggleMode();
+                // void setMode 场景：不 await，也不应产生 unhandled rejection。
+                void mounted.ctx().setMode('light');
                 await settle();
             });
 

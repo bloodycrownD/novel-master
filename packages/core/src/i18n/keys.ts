@@ -1110,6 +1110,11 @@ const UI_MESSAGE_KEYS = [
     "ui.chat_config.theme_seed",
     "ui.chat_config.follow_system",
 
+    // chat_config：明暗模式分段（mobile ChatConfigScreen，顶栏主题按钮移除后迁入）
+    "ui.chat_config.theme_mode",
+    "ui.chat_config.theme_light",
+    "ui.chat_config.theme_dark",
+
     // skills（技能管理/详情/面板/新建/选择（mobile Skills*·NewSkillModal·SkillInfoEditModal·SkillPicker + desktop Skills*·SkillTypeahead + skill-ui·SessionSkillPanel））
     "ui.skills.new_title",
     "ui.skills.name_label_plain",

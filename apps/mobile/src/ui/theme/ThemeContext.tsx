@@ -10,6 +10,8 @@ export type PersistResult = Result<void, Error>;
 
 export interface ThemeContextValue {
     mode: ThemeMode;
+    /** 手选明暗（不含跟随系统仲裁）：聊天配置页的明暗分段控件按它回显。 */
+    manualMode: ThemeMode;
     tokens: ThemeTokens;
     loaded: boolean;
     /** 当前生效的种子色（`#RRGGBB`，大写）：预览值 > 已保存值 > 默认绿色。 */
@@ -22,7 +24,8 @@ export interface ThemeContextValue {
     persistSeedColor: (seedColor: string) => Promise<PersistResult>;
     clearSeedColor: () => Promise<PersistResult>;
     setFollowSystem: (next: boolean) => Promise<PersistResult>;
-    toggleMode: () => Promise<void>;
+    /** 设手选明暗并落盘；若当前跟随系统则顺带关闭跟随（手选生效的前提）。返回 mode 落盘的 Result。 */
+    setMode: (next: ThemeMode) => Promise<PersistResult>;
 }
 
 export const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);

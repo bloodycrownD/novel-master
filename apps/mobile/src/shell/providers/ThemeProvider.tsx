@@ -47,7 +47,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
         }
         const saved = await write(appUi);
         if (!saved.ok) {
-            // fire-and-forget 场景（如 void toggleMode()）下不冒泡成 unhandled rejection。
+            // fire-and-forget 场景（如 void setMode(...)）下不冒泡成 unhandled rejection。
             console.warn('[ThemeProvider] persist theme mode failed:', saved.error);
         }
         return saved;
@@ -83,23 +83,23 @@ export function ThemeProvider({children}: {children: ReactNode}) {
 
     const mode: ThemeMode = followSystem && (system === 'dark' || system === 'light') ? system : manualMode;
 
-    const toggleMode = useCallback(async () => {
-        const next: ThemeMode = mode === 'light' ? 'dark' : 'light';
+    const setMode = useCallback(async (next: ThemeMode): Promise<PersistResult> => {
         setManualMode(next);
-        await persist(ui => Repositories.get().appearancePref.writeMode(ui, next));
+        const saved = await persist(ui => Repositories.get().appearancePref.writeMode(ui, next));
         if (followSystem) {
             setFollowSystemState(false);
             await persist(ui => Repositories.get().appearancePref.writeFollowSystem(ui, false));
         }
-    }, [mode, followSystem, persist]);
+        return saved;
+    }, [followSystem, persist]);
 
     const seedColor = previewSeed ?? savedSeed ?? Scheme.DEFAULT_SEED_COLOR;
     const scheme = useMemo(() => Scheme.material(seedColor), [seedColor]);
     const tokens = useMemo(() => Scheme.tokens(scheme[mode]), [scheme, mode]);
 
     const value = useMemo<ThemeContextValue>(
-        () => ({mode, tokens, loaded, seedColor, scheme, followSystem, previewSeedColor, persistSeedColor, clearSeedColor, setFollowSystem, toggleMode}),
-        [mode, tokens, loaded, seedColor, scheme, followSystem, previewSeedColor, persistSeedColor, clearSeedColor, setFollowSystem, toggleMode],
+        () => ({mode, manualMode, tokens, loaded, seedColor, scheme, followSystem, previewSeedColor, persistSeedColor, clearSeedColor, setFollowSystem, setMode}),
+        [mode, manualMode, tokens, loaded, seedColor, scheme, followSystem, previewSeedColor, persistSeedColor, clearSeedColor, setFollowSystem, setMode],
     );
 
     return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

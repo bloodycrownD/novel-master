@@ -22,10 +22,10 @@ jest.mock('@/ui/theme/ThemeContext', () => {
     return {
         useTheme: () => ({
             mode: 'light' as const,
+            manualMode: 'light' as const,
             tokens: theme,
             loaded: true,
             setMode: async () => undefined,
-            toggleMode: async () => undefined,
         }),
     };
 })
@@ -36,10 +36,10 @@ jest.mock('@/theme/ThemeProvider', () => {
     return {
         useTheme: () => ({
             mode: 'light' as const,
+            manualMode: 'light' as const,
             tokens: theme,
             loaded: true,
             setMode: async () => undefined,
-            toggleMode: async () => undefined,
         }),
     };
 });

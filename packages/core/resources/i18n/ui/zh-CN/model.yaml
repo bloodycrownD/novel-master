@@ -148,6 +148,10 @@
     stream_sub_desc: 子智能体会话的实时输出；关闭后回复完成后一次性显示
     theme_seed: 主题色
     follow_system: 跟随系统明暗
+    # —— 明暗模式分段：mobile ChatConfigScreen（顶栏主题按钮移除后迁入） ——
+    theme_mode: 明暗模式
+    theme_light: 浅色
+    theme_dark: 深色
   # —— skills：技能管理/详情/面板/新建/选择（mobile Skills*·NewSkillModal·SkillInfoEditModal·SkillPicker + desktop Skills*·SkillTypeahead + skill-ui·SessionSkillPanel） ——
   smart_sort:
     delete_title: 删除规则
