@@ -7,6 +7,8 @@ import {useRoute} from '@react-navigation/native';
 
 export interface HeaderOverride {
     title?: string;
+    /** 标题位的自定义节点（如文件浏览器的面包屑）；有值时顶替 title。 */
+    titleNode?: ReactNode;
     showBack?: boolean;
     showMenu?: boolean;
     /** 自定义菜单 icon（如技能面板用列表管理 icon 区别于菜单汉堡）。 */

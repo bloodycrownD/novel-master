@@ -9,15 +9,17 @@
  * 进入会话后整个内容面切换，本行随宿主不再渲染。
  */
 import React, {type ReactNode} from 'react';
-import {Dimensions, StyleSheet, Text, View} from 'react-native';
+
+import {StyleSheet, Text, View} from 'react-native';
+import {VfsCrumbs} from '@/ui/vfs-file-manager/VfsCrumbs';
 import {IconButton as PaperIconButton, Menu} from 'react-native-paper';
+import {type VfsCrumb} from '@/lib/hooks/vfs/types';
 import {type MenuModel} from '@/lib/hooks/vfs/types';
 import {BatchActions, BatchExit} from '@/ui/batch/BatchActions';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {Tabs} from '@/ui/tabs/Tabs';
-import {type VfsCrumb} from '@/lib/hooks/vfs/types';
 
 /** 文件域标签行按钮组：浏览器未挂载（hasBrowser=false）三按钮整体不渲染（无项目时 ref 为 null，点了只会静默无反应）；canSelect=false 只隐藏多选；busy 置灰三按钮（传输互斥）；动作由宿主经 ref 调文件浏览器句柄。 */
 type FileToolbarProps = {
@@ -223,40 +225,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     if (fileBatchShown || sessionBatchShown) {
         heading = left;
     } else {
-        const folderIcon = <PaperIconButton icon="folder-open-outline" size={18} iconColor={tokens.primary} onPress={() => onGoTo?.('/')} accessibilityLabel={coreT({key: 'ui.vfs.parent_dir_aria'})} style={styles.folderIcon} />;
-        const parts: ReactNode[] = [
-            <Text key="root" onPress={() => onGoTo?.('/')} style={{color: tokens.textSecondary}} testID="chat-crumb-root">
-                {title}
-            </Text>,
-        ];
-        const trail = crumbs ?? [];
-        for (const [i, crumb] of trail.entries()) {
-            const last = i === trail.length - 1;
-            parts.push(
-                <Text key={`sep-${crumb.path}`} style={{color: tokens.textTertiary}}>
-                    {' / '}
-                </Text>,
-                <Text key={crumb.path} onPress={last ? undefined : () => onGoTo?.(crumb.path)} style={{color: tokens.textSecondary}} testID={`chat-crumb-${crumb.label}`}>
-                    {crumb.label}
-                </Text>,
-            );
-        }
-        heading =
-            trail.length > 0 ? (
-                <View style={styles.crumbs} accessibilityRole="header" accessibilityLabel={title}>
-                    {folderIcon}
-                    <Text style={[styles.crumb, {color: tokens.text}]} numberOfLines={1} ellipsizeMode="middle">
-                        {parts}
-                    </Text>
-                </View>
-            ) : (
-                <View style={styles.crumbs} accessibilityRole="header" accessibilityLabel={title}>
-                    {folderIcon}
-                    <Text style={[styles.crumb, {color: tokens.textSecondary}]} numberOfLines={1}>
-                        {title}
-                    </Text>
-                </View>
-            );
+        heading = <VfsCrumbs title={title} crumbs={crumbs ?? []} onGoTo={onGoTo} />;
     }
     // 批量态：标签开关照常占左上（已禁用变淡），标题让位给 ❌ + 已选数。
     const batching = fileBatchShown || sessionBatchShown;
@@ -296,11 +265,6 @@ const styles = StyleSheet.create({
     title: {flex: 1, fontSize: 15, fontWeight: '600'},
     // 标题位吃掉按钮组以外的全部宽度：按钮组才贴右；路径在位内超长时中间省略。
     heading: {flex: 1, minWidth: 0},
-    // 面包屑最多占屏宽的 2/3：再长在中间省略；按钮组仍贴右。
-    // flexShrink：标题位比 2/3 屏还窄时跟着收，不会压到右侧按钮组。
-    crumbs: {flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8, flexShrink: 1, maxWidth: Math.round(Dimensions.get('window').width * (2 / 3))},
-    crumb: {flexShrink: 1, fontSize: 15, fontWeight: '600', includeFontPadding: false},
-    folderIcon: {margin: 0, width: 24},
     // 不写 flex: 1：它的 flexBasis 是 0，放进纵向容器（标签槽）时高度会塌成 0，胶囊就被钉到零高盒子的顶边、比右侧图标低半格；
     // 只给 grow / shrink、basis 保持 auto，横向（整行）纵向（标签槽）两种父容器里都按内容定尺寸。
     tabs: {flexGrow: 1, flexShrink: 1},

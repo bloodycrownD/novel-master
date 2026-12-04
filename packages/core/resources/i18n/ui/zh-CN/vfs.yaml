@@ -128,7 +128,6 @@
     edit_annotate_title: 编辑批注
     markdown_empty_body: （正文为空）
     fm_empty: （空 Front Matter）
-    global_template_hint: 全库文件只读浏览：全局模板、技能与各项目/会话文件合并展示，仅用于阅读。
     # —— 波 3-2a 补键：移动守卫/规则加载/拖入导入失败（VfsFileManager 两端 + workspace-batch-dnd） ——
     move_self_blocked: 不能移动到自身或子目录
     rule_load_failed: 加载规则失败
