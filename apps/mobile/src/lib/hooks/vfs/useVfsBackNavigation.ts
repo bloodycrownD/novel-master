@@ -1,6 +1,8 @@
 /**
  * VFS 文件浏览器「返回上翻」三件套：header 覆盖返回、硬件返回拦截、
  * iOS 侧滑手势开关。子目录时返回逐级上翻，根目录时才真正退出页面。
+ * exitFromHeader：头部返回键不接管（直接退出页面，跨级跳转由页面自己的路径卡片承担），
+ * 只有系统返回（硬件返回键 / 安卓侧滑）在子目录时逐级上翻。
  */
 import {useCallback, useEffect, type RefObject} from 'react';
 import {BackHandler} from 'react-native';
@@ -11,10 +13,10 @@ import type {RootStackParamList} from '@/navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-// nm-style: keep-public — 技能详情的返回上翻三件套；原第二个使用方（全局文件浏览器）已改为返回键直接退出
-export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string}) {
+export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string; exitFromHeader?: boolean}) {
     // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
     const setStackOverride = useStackOverrideSetter();
+    const exitFromHeader = options?.exitFromHeader ?? false;
 
     // 系统返回（header/侧滑/硬件返回）在子目录时逐级上翻而非退出页面；
     // 根目录时才真正退出。
@@ -27,12 +29,15 @@ export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | n
     }, [fileRef, navigation]);
 
     useEffect(() => {
+        if (exitFromHeader) {
+            return undefined;
+        }
         setStackOverride({
             ...(options?.title != null ? {title: options.title} : {}),
             onBack: goUpOrExit,
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, goUpOrExit, options?.title]);
+    }, [setStackOverride, goUpOrExit, options?.title, exitFromHeader]);
 
     useEffect(() => {
         const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -61,8 +66,11 @@ export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | n
         });
     }, [fileRef, navigation]);
     useEffect(() => {
-        syncGestureEnabled();
-    }, [syncGestureEnabled]);
+        // 头部直接退出的页面：侧滑要保留（子目录时侧滑 = 上翻），不关手势。
+        if (!exitFromHeader) {
+            syncGestureEnabled();
+        }
+    }, [syncGestureEnabled, exitFromHeader]);
 
     return {goUpOrExit, syncGestureEnabled};
 }
