@@ -278,6 +278,29 @@ describe("Builtin file tools V2 (integration)", () => {
         assert.equal(read.version, 2);
     });
 
+    it("edit 删除片段：newString 传空串与省略该字段都删除 oldString", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const vfs = ctx.sessionVfs(project.id, session.id);
+
+        const registry = new ToolRegistry<BuiltinToolContext>();
+        BuiltinTools.register(registry);
+        const runner = new ToolRunner(registry);
+        const baseCtx = toolCtx(vfs, project.id, session.id);
+        const read = async () => unwrap(await runner.call<{ content: string }>("read", { path: "/t.txt" }, baseCtx)).content;
+
+        unwrap(await runner.call("write", { path: "/t.txt", content: "alpha beta gamma" }, baseCtx));
+
+        const emptied = unwrap(await runner.call<{ replacements: number }>("edit", { path: "/t.txt", oldString: "beta", newString: "" }, baseCtx));
+        assert.equal(emptied.replacements, 1);
+        assert.equal(await read(), "alpha  gamma");
+
+        const omitted = unwrap(await runner.call<{ replacements: number }>("edit", { path: "/t.txt", oldString: " gamma" }, baseCtx));
+        assert.equal(omitted.replacements, 1);
+        assert.equal(await read(), "alpha ");
+    });
+
     it("write without options overwrites an existing file", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));

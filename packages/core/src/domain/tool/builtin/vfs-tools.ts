@@ -244,7 +244,7 @@ export const FileTools = {
             {
                 path: string;
                 oldString: string;
-                newString: string;
+                newString?: string;
                 options?: { replaceAll?: boolean };
             },
             { version: number; replacements: number },
@@ -257,12 +257,13 @@ export const FileTools = {
 - 常规替换：oldString 为文件中待替换片段，newString 为替换结果；oldString 须在文件中唯一匹配
 - 尾追（追加）：以文件末尾一小段唯一文本为锚点，oldString=锚点，newString=锚点+要追加的新内容
 - 全文替换：options.replaceAll=true 时替换所有匹配项
+- 删除片段：newString 传空串 ""（或省略该字段）即把 oldString 从文件中删掉
 
 注意：默认要求 oldString 唯一；匹配 0 次或多于 1 次（且非 replaceAll）会报错。大段重写请用 write。`,
             inputSchema: z.object({
                 path: z.string().min(1).describe("要修改的文件路径"),
                 oldString: z.string().min(1).describe("要被替换的原文；须在文件中唯一定位（replaceAll 时除外）。不得为空串——空串会在文件开头「假命中」，或让 replaceAll 死循环。尾追时取文件末尾唯一锚点"),
-                newString: z.string().describe("替换后的文本；尾追时设为 oldString 与追加内容拼接"),
+                newString: z.string().optional().describe("替换后的文本；尾追时设为 oldString 与追加内容拼接；删除片段时传空串或省略此字段"),
                 options: z.object({ replaceAll: z.boolean().optional().describe("true 时替换所有匹配项；默认 false 且要求唯一匹配") }).optional().describe("高级选项"),
             }),
             outputSchema: z.object({
@@ -270,7 +271,7 @@ export const FileTools = {
                 replacements: z.number().int(),
             }),
             async run(input, ctx) {
-                const replaced = await ctx.vfs.replace(input.path, input.oldString, input.newString, input.options);
+                const replaced = await ctx.vfs.replace(input.path, input.oldString, input.newString ?? "", input.options);
                 if (!replaced.ok) return Result.err(replaced.error);
                 return Result.ok(replaced.value);
             },
