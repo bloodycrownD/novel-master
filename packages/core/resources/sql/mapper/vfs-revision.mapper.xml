@@ -161,4 +161,52 @@
     FROM vfs_entry)
   </delete>
 
+  <!-- 存量泄漏对账（RefCountReconcile，logic/ref-count-reconcile.ts）：三类真实持有方
+       一次算齐期望值、绝对值重置不符行的 ref_count——①checkpoint 指针（message_checkpoint_file
+       每行 1）②活头引用（vfs_entry entry_kind='file' 且 head_version 命中 1）③墓碑停放引用
+       （deleted + content_hash IS NULL 且无 entry 指向该版本 1，「被删 entry 的活头引用停放在
+       墓碑行」，按设计永久 +1）。expected 表达式两条逐字一致；只 UPDATE ref_count 不碰
+       content_hash ⇒ blob 触发器不 fire（integrity-repair.ts 不变量）。
+       excess/deficit 按行方向夹正（CASE）：偏高不抵扣偏低，两列都是非负总量。
+       指针期望不走相关子查询——message_checkpoint_file 主键 (session_id, message_id, entry_id)
+       没有 entry_id 前缀索引，逐行相关 COUNT 等于每行全表扫指针表（真机规模 revision×指针
+       上亿行迭代）；改全库一次 GROUP BY 聚合（cp）再 LEFT JOIN，指针表整条语句只扫一遍，
+       SQLite 对物化的 cp 自动建覆盖索引按对 SEEK。与 repairRefCountFloor / batchRepairRefCountFloor
+       的「只上调」通道并行：本对账在 detect 报告背书下双向纠偏（偏高下调可回收、偏低上调防误删）。 -->
+  <select id="reconcileRefCountSelect">
+SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN r.ref_count &gt; ex.expected THEN r.ref_count - ex.expected ELSE 0 END), 0) AS excess, COALESCE(SUM(CASE WHEN ex.expected &gt; r.ref_count THEN ex.expected - r.ref_count ELSE 0 END), 0) AS deficit
+FROM vfs_revision r
+JOIN (SELECT rr.entry_id AS entry_id, rr.version AS version,
+             COALESCE(cp.cnt, 0)
+           + (SELECT COUNT(*) FROM vfs_entry e WHERE e.entry_id = rr.entry_id AND e.head_version = rr.version AND e.entry_kind = 'file')
+           + (CASE WHEN rr.status = 'deleted' AND rr.content_hash IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM vfs_entry e2 WHERE e2.entry_id = rr.entry_id AND e2.head_version = rr.version)
+                   THEN 1 ELSE 0 END) AS expected
+      FROM vfs_revision rr
+      LEFT JOIN (SELECT entry_id, revision_version, COUNT(*) AS cnt
+                 FROM message_checkpoint_file
+                 GROUP BY entry_id, revision_version) cp
+        ON cp.entry_id = rr.entry_id AND cp.revision_version = rr.version) ex
+  ON r.entry_id = ex.entry_id AND r.version = ex.version
+WHERE r.ref_count &lt;&gt; ex.expected
+  </select>
+
+  <update id="reconcileRefCount">
+UPDATE vfs_revision
+SET ref_count = ex.expected
+FROM (SELECT rr.entry_id AS entry_id, rr.version AS version,
+             COALESCE(cp.cnt, 0)
+           + (SELECT COUNT(*) FROM vfs_entry e WHERE e.entry_id = rr.entry_id AND e.head_version = rr.version AND e.entry_kind = 'file')
+           + (CASE WHEN rr.status = 'deleted' AND rr.content_hash IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM vfs_entry e2 WHERE e2.entry_id = rr.entry_id AND e2.head_version = rr.version)
+                   THEN 1 ELSE 0 END) AS expected
+      FROM vfs_revision rr
+      LEFT JOIN (SELECT entry_id, revision_version, COUNT(*) AS cnt
+                 FROM message_checkpoint_file
+                 GROUP BY entry_id, revision_version) cp
+        ON cp.entry_id = rr.entry_id AND cp.revision_version = rr.version) ex
+WHERE vfs_revision.entry_id = ex.entry_id AND vfs_revision.version = ex.version
+  AND vfs_revision.ref_count &lt;&gt; ex.expected
+  </update>
+
 </mapper>

@@ -94,6 +94,38 @@ export const VfsRevisionSql = {
     WHERE ref_count <= 0 AND entry_id NOT IN (SELECT entry_id
     FROM vfs_entry)
 `,
+    reconcileRefCountSelect: `SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN r.ref_count > ex.expected THEN r.ref_count - ex.expected ELSE 0 END), 0) AS excess, COALESCE(SUM(CASE WHEN ex.expected > r.ref_count THEN ex.expected - r.ref_count ELSE 0 END), 0) AS deficit
+FROM vfs_revision r
+JOIN (SELECT rr.entry_id AS entry_id, rr.version AS version,
+             COALESCE(cp.cnt, 0)
+           + (SELECT COUNT(*) FROM vfs_entry e WHERE e.entry_id = rr.entry_id AND e.head_version = rr.version AND e.entry_kind = 'file')
+           + (CASE WHEN rr.status = 'deleted' AND rr.content_hash IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM vfs_entry e2 WHERE e2.entry_id = rr.entry_id AND e2.head_version = rr.version)
+                   THEN 1 ELSE 0 END) AS expected
+      FROM vfs_revision rr
+      LEFT JOIN (SELECT entry_id, revision_version, COUNT(*) AS cnt
+                 FROM message_checkpoint_file
+                 GROUP BY entry_id, revision_version) cp
+        ON cp.entry_id = rr.entry_id AND cp.revision_version = rr.version) ex
+  ON r.entry_id = ex.entry_id AND r.version = ex.version
+WHERE r.ref_count <> ex.expected
+`,
+    reconcileRefCount: `UPDATE vfs_revision
+SET ref_count = ex.expected
+FROM (SELECT rr.entry_id AS entry_id, rr.version AS version,
+             COALESCE(cp.cnt, 0)
+           + (SELECT COUNT(*) FROM vfs_entry e WHERE e.entry_id = rr.entry_id AND e.head_version = rr.version AND e.entry_kind = 'file')
+           + (CASE WHEN rr.status = 'deleted' AND rr.content_hash IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM vfs_entry e2 WHERE e2.entry_id = rr.entry_id AND e2.head_version = rr.version)
+                   THEN 1 ELSE 0 END) AS expected
+      FROM vfs_revision rr
+      LEFT JOIN (SELECT entry_id, revision_version, COUNT(*) AS cnt
+                 FROM message_checkpoint_file
+                 GROUP BY entry_id, revision_version) cp
+        ON cp.entry_id = rr.entry_id AND cp.revision_version = rr.version) ex
+WHERE vfs_revision.entry_id = ex.entry_id AND vfs_revision.version = ex.version
+  AND vfs_revision.ref_count <> ex.expected
+`,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
@@ -119,4 +151,6 @@ export const VfsRevisionSqlParams = {
     deleteUnreferencedUnderScopeCount: ["scopeKey", "path", "pattern"],
     deleteUnreferencedUnderScope: ["scopeKey", "path", "pattern"],
     deleteGlobalOrphans: [],
+    reconcileRefCountSelect: [],
+    reconcileRefCount: [],
 } as const;

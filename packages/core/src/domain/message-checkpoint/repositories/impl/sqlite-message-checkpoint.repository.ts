@@ -263,37 +263,23 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
         if (messageIds.length === 0) {
             return;
         }
-        const revisionRepo = new SqliteVfsRevisionRepository(this.conn);
-        // 顺序不许变：先**逐块读完** message_checkpoint_file 行并 concat，
-        // 一次性 RevisionRefCount.decrementForCheckpointFiles（ref −1 必须先于行删除），
-        // 再逐块执行那两条 DELETE。块内读失败会抛 ⇒ 整批不动（调用方在事务内）。
-        const fileRows: MessageCheckpointFile[] = [];
-        const chunks = [...chunkIdList(messageIds)];
-        for (const chunk of chunks) {
-            const rows = await TdbcTemplate.query(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForMessagesSelectFiles, { sessionId, ids: chunk });
-            for (const row of rows) {
-                fileRows.push(rowToFilePointer(row));
-            }
-        }
-        if (fileRows.length > 0) {
-            await RevisionRefCount.decrementForCheckpointFiles(revisionRepo, fileRows);
-        }
-
-        for (const chunk of chunks) {
+        // 顺序不许变：每块先按 (entry_id, revision_version) 聚合递减 ref_count——库端一条
+        // UPDATE ... FROM，同对出现 K 次一次减 K（旧「读指针 + IN 逐组 −1」写法同一对只更新
+        // 一次，是计数泄漏根因）；WHERE ref_count >= c.cnt 前值不足整对不动。递减先于该块
+        // 文件行 DELETE：聚合子查询读的是该块剩余的 message_checkpoint_file 行。块内失败
+        // 抛错 ⇒ 整批不动（调用方在事务内）。
+        for (const chunk of chunkIdList(messageIds)) {
+            await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForMessagesDecrementRefs, { sessionId, ids: chunk });
             await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForMessagesDeleteFiles, { sessionId, ids: chunk });
             await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForMessagesDeleteCheckpoints, { sessionId, ids: chunk });
         }
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.deleteCheckpointsForSession 端口方法；内联会把多表删除 + ref 递减搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointRepository.deleteCheckpointsForSession 端口方法；内联会把多表删除 + ref 聚合递减搬进调用层。 */
     async deleteCheckpointsForSession(sessionId: string): Promise<void> {
-        const revisionRepo = new SqliteVfsRevisionRepository(this.conn);
-        const fileRows = await TdbcTemplate.query(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForSessionSelectFiles, { sessionId });
-        if (fileRows.length > 0) {
-            const pointers = fileRows.map((row) => rowToFilePointer(row));
-            await RevisionRefCount.decrementForCheckpointFiles(revisionRepo, pointers);
-        }
-
+        // 同 deleteCheckpointsForMessages：库端聚合递减（同对 K 次一次减 K、前值不足整对
+        // 不动）必须先于两表 DELETE，不再把指针读进 JS。
+        await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForSessionDecrementRefs, { sessionId });
         await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForSessionDeleteFiles, { sessionId });
         await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForSessionDeleteCheckpoints, { sessionId });
     }

@@ -48,6 +48,7 @@ import { BuiltinSkills } from "./skills/seed-builtin-skills.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
 import { EntrySequenceRepair } from "@/domain/vfs/logic/entry-sequence-repair.js";
+import { RefCountReconcile } from "@/domain/vfs/logic/ref-count-reconcile.js";
 import { decodedContentCache } from "@/infra/content-cache/logic/decoded-content-cache.js";
 import { IntegrityRepairRegistry } from "@/service/integrity-repair.js";
 
@@ -403,22 +404,23 @@ export const NovelMasterBootstrap = {
             log.warn("内置技能种入失败（不阻断启动，下次启动重试）", { error });
         }
 
-        // W3：发号器安全网（无条件，await 保证先于任何业务写入）：孤儿 revision 占号
-        // + sqlite_sequence 回退时，新建文件会撞 vfs_revision(entry_id, version)
-        // 唯一键（导入旧备份库实测）。两条聚合查询成本可忽。
+        // W3：完整性修复安全网（无条件，await 保证先于任何业务写入）：发号器修复
+        // 兜「孤儿 revision 占号 + sqlite_sequence 回退」（新建文件会撞
+        // vfs_revision(entry_id, version) 唯一键，导入旧备份库实测）；ref_count 对账
+        // 兜「历史删除链漏减导致的计数偏高」（revision 永不被回收的存量泄漏）。
         // 历史：这里曾另有 entry-id migration 刚跑完时的 ref_count / provider 身份键
         // 兜底修复分支，随 vfs-entry-id-redesign-v1 退役（最低支持 v1.4.27）一并移除。
         try {
-            const reports = await new IntegrityRepairRegistry().register(EntrySequenceRepair.create(conn)).runAll();
+            const reports = await new IntegrityRepairRegistry().register(EntrySequenceRepair.create(conn)).register(RefCountReconcile.create(conn)).runAll();
             for (const report of reports) {
                 if (report.error != null) {
-                    log.warn(`发号器完整性修复失败（${report.name}，不阻断启动，下次启动重试）`, { error: report.error });
+                    log.warn(`完整性修复失败（${report.name}，不阻断启动，下次启动重试）`, { error: report.error });
                 }
             }
         } catch (error) {
             // runAll 对单步失败已兜底挂报告，这里是 registry 编排层异常的保险：
             // 同样只记日志不阻断启动（可重试）。
-            log.warn("发号器完整性修复运行异常（不阻断启动，下次启动重试）", { error });
+            log.warn("完整性修复运行异常（不阻断启动，下次启动重试）", { error });
         }
     },
 } as const;

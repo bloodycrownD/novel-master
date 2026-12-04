@@ -339,4 +339,14 @@ export class SqliteVfsRevisionRepository implements VfsRevisionRepository {
         const result = await TdbcTemplate.execute(this.conn, this.parser, VfsRevisionSql.deleteGlobalOrphans, {});
         return Number(result.changes);
     }
+
+    /** nm-style: keep-public — 实现 VfsRevisionRepository.reconcileRefCount 端口方法；内联会把对账 SELECT+UPDATE 搬进调用层。 */
+    async reconcileRefCount(): Promise<{ rowsExamined: number; excess: number; deficit: number; adjusted: number }> {
+        // 先 SELECT 取不符行数与双向总量（COUNT(*) 恒返回一行），再 UPDATE 绝对值重置，
+        // adjusted 取 changes。只更新 ref_count 列，blob 触发器（UPDATE OF content_hash）不 fire。
+        const rows = await TdbcTemplate.query<{ n: number; excess: number; deficit: number }>(this.conn, this.parser, VfsRevisionSql.reconcileRefCountSelect, {});
+        const row = rows[0]!;
+        const result = await TdbcTemplate.execute(this.conn, this.parser, VfsRevisionSql.reconcileRefCount, {});
+        return { rowsExamined: Number(row.n), excess: Number(row.excess), deficit: Number(row.deficit), adjusted: Number(result.changes) };
+    }
 }

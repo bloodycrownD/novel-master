@@ -23,16 +23,16 @@ import { TemplatePullServiceFactory } from "@/service/template/create-template-p
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { SerializationDecode } from "@/common/serialization/decode.js";
-import { SessionFsServiceFactory, DeferredBlobGc } from "@/service/session-fs/create-session-fs-service.js";
+import { DeferredBlobGc } from "@/service/session-fs/create-session-fs-service.js";
 import { SessionKkvServiceFactory } from "@/service/session-kkv/create-session-kkv-service.js";
 import { SessionApiPromptTokenEntry } from "@/infra/tokenizer/logic/session-api-prompt-token-store.js";
 import { DeferredFileCacheGc } from "@/domain/session-kkv/logic/deferred-file-cache-gc.js";
 import { createSessionRunStateService } from "@/service/session-run-state/create-session-run-state-service.js";
 import { SessionWorkspaceInit } from "@/service/template/logic/initialize-session-workspace.js";
 import { AgentRunShared } from "@/service/agent/logic/agent-run-shared.js";
-import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
 import { LogFactory } from "@/infra/log/logger.js";
 import { ChatServiceFactory } from "../chat-service-factory.js";
+import { BackgroundPurge, SessionDataPurge } from "./background-purge.js";
 import type { SessionService } from "../session.port.js";
 
 const log = LogFactory.create("session.service");
@@ -279,52 +279,25 @@ export class DefaultSessionService implements SessionService {
    * 幂等清占位残留。必须在事务内调。
    */
     private async purgeSessionData(tx: TdbcConnection, session: ChatSession): Promise<void> {
-        const r = ChatServiceFactory.createRepoDeps(tx);
-        await r.messages.deleteBySession(session.id);
-        await SessionFsServiceFactory.deleteData(tx, session.projectId, session.id);
-        await SessionKkvServiceFactory.create(tx).clearSession(session.id);
+        // 公共五步清收口在 SessionDataPurge（项目 purge 连带清会话用同一份）。
+        await SessionDataPurge.clear(tx, session.projectId, session.id);
         // 同事务清 run_state 行：留着孤儿 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
+        // 放在五步之后：五步所触仓储均不读 session_run_state，同事务内调换等价。
         await createSessionRunStateService(tx).deleteBySession(session.id);
-        await VfsTreeCopy.deletePrefix(r.vfs, `session:${session.projectId}:${session.id}`, "/");
-        // workplace 的会话 scope 键是 session:{sid}，与 VFS 的 session:{pid}:{sid} 不是同一个键。
-        await new SqliteWorkplaceRepository(tx).deleteScope(`session:${session.id}`);
     }
 
     /**
    * 后台清理全部已软删的会话：单飞；`listDeleted` 即队列；每会话一个小事务
    * （中途被杀后重启从剩下的会话继续，已清的会话重复清是空操作）；末尾调度
-   * 两个 GC，与项目 purge 同款。
+   * 两个 GC，与项目 purge 同款（公共流程收口在 {@link BackgroundPurge}）。
    */
     purgeDeleted(): Promise<Result<number, AppError>> {
         if (purgeSlot.inFlight != null) return purgeSlot.inFlight;
-        purgeSlot.inFlight = (async (): Promise<Result<number, AppError>> => {
-            const conn = this.deps.conn;
-            let purged = 0;
-            let firstError: AppError | undefined;
-            // 本轮处理过的不再重看：末尾复查被跳过的会话保留着标记，重看会死循环。
-            const handled = new Set<string>();
-            let batch = (await this.deps.sessions.listDeleted()).filter((s) => !handled.has(s.id));
-            while (batch.length > 0) {
-                for (const session of batch) {
-                    handled.add(session.id);
-                    try {
-                        await conn.transaction(async (tx) => {
-                            await this.purgeSessionCompletely(tx, session);
-                        });
-                        purged += 1;
-                    } catch (error) {
-                        firstError ??= ErrorGuards.unwrapTxDomainError(error) ?? new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error });
-                        log.warn("已删会话清理失败（下次启动重试）", { error });
-                    }
-                }
-                // 清理进行中新标记的会话要在这一次里清掉，不等下次启动。
-                batch = (await this.deps.sessions.listDeleted()).filter((s) => !handled.has(s.id));
-            }
-            // 无条件跑：标记与清理之间被杀的会话，其 blob 与缓存 blob 只剩这里能回收。
-            await DeferredBlobGc.run(conn).catch((error: unknown) => log.warn("已删会话清理后的 blob GC 失败", { error }));
-            await DeferredFileCacheGc.run(conn).catch((error: unknown) => log.warn("已删会话清理后的文件缓存 GC 失败", { error }));
-            return firstError == null ? Result.ok(purged) : Result.err(firstError);
-        })().finally(() => {
+        const conn = this.deps.conn;
+        purgeSlot.inFlight = BackgroundPurge.run({ conn, label: "已删会话", listQueue: async () => await this.deps.sessions.listDeleted(), processItem: async (session) => {
+            await conn.transaction(async (tx) => await this.purgeSessionCompletely(tx, session));
+            return 1;
+        } }).finally(() => {
             purgeSlot.inFlight = undefined;
         });
         return purgeSlot.inFlight;

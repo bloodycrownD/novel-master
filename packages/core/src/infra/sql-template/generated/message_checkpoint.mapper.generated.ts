@@ -72,9 +72,15 @@ export const MessageCheckpointSql = {
     FROM message_checkpoint_file
     WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
 `,
-    deleteCheckpointsForMessagesSelectFiles: `SELECT session_id, message_id, entry_id, revision_version
-    FROM message_checkpoint_file
-    WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+    deleteCheckpointsForMessagesDecrementRefs: `UPDATE vfs_revision
+SET ref_count = ref_count - c.cnt
+FROM (SELECT entry_id, revision_version, COUNT(*) AS cnt
+      FROM message_checkpoint_file
+      WHERE session_id = #{sessionId}
+        AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+      GROUP BY entry_id, revision_version) c
+WHERE vfs_revision.entry_id = c.entry_id AND vfs_revision.version = c.revision_version
+  AND vfs_revision.ref_count >= c.cnt
 `,
     deleteCheckpointsForMessagesDeleteFiles: `DELETE
     FROM message_checkpoint_file
@@ -87,6 +93,15 @@ export const MessageCheckpointSql = {
     deleteCheckpointsForSessionSelectFiles: `SELECT session_id, message_id, entry_id, revision_version
        FROM message_checkpoint_file
        WHERE session_id = #{sessionId}
+`,
+    deleteCheckpointsForSessionDecrementRefs: `UPDATE vfs_revision
+SET ref_count = ref_count - c.cnt
+FROM (SELECT entry_id, revision_version, COUNT(*) AS cnt
+      FROM message_checkpoint_file
+      WHERE session_id = #{sessionId}
+      GROUP BY entry_id, revision_version) c
+WHERE vfs_revision.entry_id = c.entry_id AND vfs_revision.version = c.revision_version
+  AND vfs_revision.ref_count >= c.cnt
 `,
     deleteCheckpointsForSessionDeleteFiles: `DELETE
     FROM message_checkpoint_file
@@ -122,10 +137,11 @@ export const MessageCheckpointSqlParams = {
     listFilePointersForSession: ["sessionId"],
     listDistinctCheckpointPointersForSession: ["sessionId"],
     listFilePointersForMessages: ["sessionId", "id"],
-    deleteCheckpointsForMessagesSelectFiles: ["sessionId", "id"],
+    deleteCheckpointsForMessagesDecrementRefs: ["sessionId", "id"],
     deleteCheckpointsForMessagesDeleteFiles: ["sessionId", "id"],
     deleteCheckpointsForMessagesDeleteCheckpoints: ["sessionId", "id"],
     deleteCheckpointsForSessionSelectFiles: ["sessionId"],
+    deleteCheckpointsForSessionDecrementRefs: ["sessionId"],
     deleteCheckpointsForSessionDeleteFiles: ["sessionId"],
     deleteCheckpointsForSessionDeleteCheckpoints: ["sessionId"],
 } as const;

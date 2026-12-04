@@ -239,4 +239,15 @@ export interface VfsRevisionRepository {
    * @returns 删除行数
    */
     deleteGlobalOrphans(): Promise<number>;
+
+    /**
+   * 存量泄漏对账：按三类真实持有方（checkpoint 指针 + live head + 墓碑停放）
+   * 一次算齐期望值，绝对值重置不符行的 ref_count。
+   *
+   * @remarks 与 repairRefCountFloor / batchRepairRefCountFloor 的「只上调」通道并行：
+   * 本方法是对账报告背书下的双向纠偏——偏高（历史删除链漏减的泄漏）下调到期望值后
+   * 可被 GC 回收，偏低上调防误删。只更新 ref_count 列、不碰 content_hash，所以
+   * `AFTER UPDATE OF content_hash` 触发器不会 fire（integrity-repair.ts 不变量）。
+   */
+    reconcileRefCount(): Promise<{ rowsExamined: number; excess: number; deficit: number; adjusted: number }>;
 }

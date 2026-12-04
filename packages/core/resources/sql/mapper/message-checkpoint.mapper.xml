@@ -125,12 +125,21 @@ SELECT <include ref="filePointerColumns"/>
     WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
   </select>
 
-  <!-- deleteCheckpointsForMessages：先逐块读文件行（ref 递减必须先于行删除），再逐块删两表。 -->
-  <select id="deleteCheckpointsForMessagesSelectFiles">
-SELECT <include ref="filePointerColumns"/>
-    FROM message_checkpoint_file
-    WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
-  </select>
+  <!-- deleteCheckpointsForMessages：每块先按 (entry_id, revision_version) 聚合递减 ref_count
+       （同对出现 K 次一次减 K；WHERE ref_count >= c.cnt 保证前值不足整对不动——与
+       batchAdjustRefCountWithDelta 负向分支「前值不足保持原样」同构），再删两表。
+       递减必须先于文件行 DELETE：聚合子查询读的是该块剩余的 message_checkpoint_file 行。 -->
+  <update id="deleteCheckpointsForMessagesDecrementRefs">
+UPDATE vfs_revision
+SET ref_count = ref_count - c.cnt
+FROM (SELECT entry_id, revision_version, COUNT(*) AS cnt
+      FROM message_checkpoint_file
+      WHERE session_id = #{sessionId}
+        AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
+      GROUP BY entry_id, revision_version) c
+WHERE vfs_revision.entry_id = c.entry_id AND vfs_revision.version = c.revision_version
+  AND vfs_revision.ref_count &gt;= c.cnt
+  </update>
 
   <delete id="deleteCheckpointsForMessagesDeleteFiles">
 DELETE
@@ -144,12 +153,27 @@ DELETE
     WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
   </delete>
 
-  <!-- deleteCheckpointsForSession：整会话读文件行（ref 递减）后删两表。 -->
+  <!-- 生产删除链已改集合式递减（见下方 deleteCheckpointsForSessionDecrementRefs），
+       本语句仅剩 test/session-purge-profile.perf.ts 诊断使用。 -->
   <select id="deleteCheckpointsForSessionSelectFiles">
 SELECT <include ref="filePointerColumns"/>
        FROM message_checkpoint_file
        WHERE session_id = #{sessionId}
   </select>
+
+  <!-- deleteCheckpointsForSession：整会话按 (entry_id, revision_version) 聚合递减 ref_count
+       （同对出现 K 次一次减 K；WHERE ref_count >= c.cnt 前值不足整对不动），再删两表。
+       递减必须先于文件行 DELETE：聚合子查询读的是 message_checkpoint_file 的剩余行。 -->
+  <update id="deleteCheckpointsForSessionDecrementRefs">
+UPDATE vfs_revision
+SET ref_count = ref_count - c.cnt
+FROM (SELECT entry_id, revision_version, COUNT(*) AS cnt
+      FROM message_checkpoint_file
+      WHERE session_id = #{sessionId}
+      GROUP BY entry_id, revision_version) c
+WHERE vfs_revision.entry_id = c.entry_id AND vfs_revision.version = c.revision_version
+  AND vfs_revision.ref_count &gt;= c.cnt
+  </update>
 
   <delete id="deleteCheckpointsForSessionDeleteFiles">
 DELETE
