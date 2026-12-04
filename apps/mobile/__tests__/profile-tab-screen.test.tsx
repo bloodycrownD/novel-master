@@ -361,5 +361,47 @@ describe('ProfileTabScreen 界面卡', () => {
         renderer = await renderScreen();
         expect(renderer.root.findAll(node => node.props.testID === 'profile-notification-permission')).toHaveLength(0);
     });
+
+    it('denied 时点权限行走 requestPermissionManually，checking 后按回执翻新为已授权', async () => {
+        Object.defineProperty(Platform, 'OS', {value: 'android', configurable: true});
+        mockGetPermissionStatus.mockResolvedValue('denied');
+        const renderer = await renderScreen();
+        expect(treeText(findRow(renderer.root, 'profile-notification-permission'))).toContain(coreT({key: 'ui.chat_config.perm_denied'}));
+
+        mockRequestPermissionManually.mockResolvedValue('authorized');
+        act(() => {
+            findRow(renderer.root, 'profile-notification-permission').props.onPress();
+        });
+        // 点击后即时切 checking：申请中的防重入标记。
+        expect(treeText(findRow(renderer.root, 'profile-notification-permission'))).toContain(coreT({key: 'ui.chat_config.perm_pending'}));
+        await flushAsync();
+        expect(mockRequestPermissionManually).toHaveBeenCalledTimes(1);
+        expect(treeText(findRow(renderer.root, 'profile-notification-permission'))).toContain(coreT({key: 'ui.chat_config.perm_granted'}));
+    });
+
+    it('checking 态点击不重复发起手动申请（防重入）', async () => {
+        Object.defineProperty(Platform, 'OS', {value: 'android', configurable: true});
+        // 权限查询不落定 → 权限行停留在 checking。
+        mockGetPermissionStatus.mockReturnValue(new Promise<never>(() => undefined));
+        const renderer = await renderScreen();
+        expect(treeText(findRow(renderer.root, 'profile-notification-permission'))).toContain(coreT({key: 'ui.chat_config.perm_pending'}));
+        act(() => {
+            findRow(renderer.root, 'profile-notification-permission').props.onPress();
+        });
+        await flushAsync();
+        // 非 denied（申请中）点击早退：不发起手动申请。
+        expect(mockRequestPermissionManually).not.toHaveBeenCalled();
+    });
+
+    it('权限行 denied / pending 两态文案：未授权与申请中', async () => {
+        Object.defineProperty(Platform, 'OS', {value: 'android', configurable: true});
+        mockGetPermissionStatus.mockResolvedValue('denied');
+        let renderer = await renderScreen();
+        expect(treeText(findRow(renderer.root, 'profile-notification-permission'))).toContain(coreT({key: 'ui.chat_config.perm_denied'}));
+
+        mockGetPermissionStatus.mockReturnValue(new Promise<never>(() => undefined));
+        renderer = await renderScreen();
+        expect(treeText(findRow(renderer.root, 'profile-notification-permission'))).toContain(coreT({key: 'ui.chat_config.perm_pending'}));
+    });
 });
 

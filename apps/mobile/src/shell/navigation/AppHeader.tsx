@@ -60,7 +60,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
             }
             return {
                 title,
-                    blendWithPage: false,
+                blendWithPage: false,
                 showBack,
                 showMenu: true,
                 onBack: actions.backFromConversation ?? onBack,

@@ -114,6 +114,33 @@ describe('useAutoUpdateCheck', () => {
         expect(modalProps?.visible).toBe(false);
     });
 
+    it('shows modal when snooze has expired', async () => {
+        const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        mockGet.mockImplementation(async (key: string) => (key === APP_UI_KEY_UPDATES_SNOOZE_UNTIL ? {ok: true as const, value: past} : {ok: true as const, value: undefined}));
+
+        act(() => {
+            TestRenderer.create(<TestHost />);
+        });
+        await flushAutoCheck();
+
+        expect(mockCheckForUpdates).toHaveBeenCalled();
+        expect(modalProps?.visible).toBe(true);
+        expect(modalProps?.kind).toBe('up-to-date');
+    });
+
+    it('treats unparseable snooze value as not snoozed', async () => {
+        mockGet.mockImplementation(async (key: string) => (key === APP_UI_KEY_UPDATES_SNOOZE_UNTIL ? {ok: true as const, value: 'garbage'} : {ok: true as const, value: undefined}));
+
+        act(() => {
+            TestRenderer.create(<TestHost />);
+        });
+        await flushAutoCheck();
+
+        expect(mockCheckForUpdates).toHaveBeenCalled();
+        expect(modalProps?.visible).toBe(true);
+        expect(modalProps?.kind).toBe('up-to-date');
+    });
+
     it('shows modal again on next mount after close without snooze', async () => {
         let renderer: TestRenderer.ReactTestRenderer;
         act(() => {

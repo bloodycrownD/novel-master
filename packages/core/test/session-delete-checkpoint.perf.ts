@@ -1,5 +1,5 @@
 /**
- * 诊断脚本（不提交）：在数据库副本上走真实路径量「删检查点 + 递减引用计数」的耗时与减量。
+ * 临时诊断脚本，.perf.ts 不入常规套件，tsx 手动运行：在数据库副本上走真实路径量「删检查点 + 递减引用计数」的耗时与减量。
  * 用法：npx tsx --tsconfig tsconfig.test.json test/session-delete-checkpoint.perf.ts <库副本路径>
  */
 import { copyFileSync, rmSync } from "node:fs";

@@ -14,10 +14,6 @@ const BUCKET_ERROR_NAMES = new Set(['NoSuchBucket', 'NotFound']);
 const PATH_STYLE_FORBIDDEN_NAMES = new Set(['SecondLevelDomainForbidden']);
 
 export namespace CloudSyncSdkErrorMapper {
-    function isPathStyleForbidden(name: string, lowerMessage: string): boolean {
-        return PATH_STYLE_FORBIDDEN_NAMES.has(name) || lowerMessage.includes('virtual hosted style') || lowerMessage.includes('secondleveldomainforbidden');
-    }
-
     /**
    * 将 AWS SDK / Smithy 抛出的未知错误映射为 `CLOUD_SYNC_*` AppError。
    * 已有 `CLOUD_SYNC_*` AppError（如 `CLOUD_SYNC_NOT_CONFIGURED`）原样透传；
@@ -47,7 +43,7 @@ export namespace CloudSyncSdkErrorMapper {
         const statusCode = metadata?.httpStatusCode;
         const httpStatusCode = typeof statusCode === 'number' ? statusCode : undefined;
 
-        if (isPathStyleForbidden(name, lowerMessage)) {
+        if (PATH_STYLE_FORBIDDEN_NAMES.has(name) || lowerMessage.includes('virtual hosted style') || lowerMessage.includes('secondleveldomainforbidden')) {
             return new AppError('CLOUD_SYNC_NETWORK', {descriptor: {key: 'error.cloud_sync.path_style_forbidden'}, detail: coreT({key: 'error.cloud_sync.path_style_forbidden'})}, {cause: error});
         }
 
@@ -62,13 +58,12 @@ export namespace CloudSyncSdkErrorMapper {
         // 2026-12 起按 cause 链里的错误码判定，不再比对文案。
 
         if (
-            !isPathStyleForbidden(name, lowerMessage) &&
-            (AUTH_ERROR_NAMES.has(name) ||
-                lowerMessage.includes('access denied') ||
-                lowerMessage.includes('invalidaccesskeyid') ||
-                lowerMessage.includes('signaturedoesnotmatch') ||
-                lowerMessage.includes('403') ||
-                httpStatusCode === 403)
+            AUTH_ERROR_NAMES.has(name) ||
+            lowerMessage.includes('access denied') ||
+            lowerMessage.includes('invalidaccesskeyid') ||
+            lowerMessage.includes('signaturedoesnotmatch') ||
+            lowerMessage.includes('403') ||
+            httpStatusCode === 403
         ) {
             return new AppError('CLOUD_SYNC_AUTH', {descriptor: {key: 'error.cloud_sync.auth_failed'}, detail: coreT({key: 'error.cloud_sync.auth_failed'})}, {cause: error});
         }

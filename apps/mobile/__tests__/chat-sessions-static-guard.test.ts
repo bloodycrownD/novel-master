@@ -469,9 +469,9 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
     ];
     // 注册表在 lib/service 与装配处（runtime/）之外的全部消费方：新增消费方而没登记进清单时，下面的反向断言会红。
     const REGISTRY_CONSUMERS = ['hooks/useAutoUpdateCheck.ts', 'shell/providers/ThemeProvider.tsx', ...SETTINGS_SOURCES];
-    // 成员访问 `runtime.x`、整对象解构 `const {a} = runtime`、改名 `const r = runtime;`、直接 import useRuntime 都算碰 runtime；
+    // 成员访问 `runtime.x` / 可选链 `runtime?.x`、整对象解构 `const {a} = runtime`、改名 `const r = runtime;`、直接 import useRuntime 都算碰 runtime；
     // 前面不是点号或标识符字符才算 runtime 对象：core 的 AgentDefinition.runtime 字段（`def.runtime?.x`）不误伤。
-    const RUNTIME_TOKEN = /(?<![.\w])runtime\.|\}\s*=\s*runtime\s*[,;)\n]|=\s*runtime\s*;|\buseRuntime\b/;
+    const RUNTIME_TOKEN = /(?<![.\w])runtime\??\.|\}\s*=\s*runtime\s*[,;)\n]|=\s*runtime\s*;|\buseRuntime\b/;
     const OLD_SOURCE_IMPORT = /from\s+['"](?:@\/|\.\.\/)+(?:hooks\/useRuntime|services\/|storage\/|update-check\/)/;
     // 注册表之外的类型入口只有 service-set.port：页面 / 组件不直接引单域服务文件（常量走服务成员，类型走 port）。
     // files / chat / projects 是聊天树的老式服务（依赖当首参、未进注册表），随聊天页重构收口，这里先不拦。

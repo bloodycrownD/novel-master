@@ -5,7 +5,7 @@
  * 系统返回（硬件返回键 / 侧滑）在子目录时逐级上翻，根目录才退出。
  * 头部与页面同底色，只有卡片是白的。
  */
-import React, {useCallback, useEffect, useImperativeHandle, useRef} from 'react';
+import React, {useCallback, useImperativeHandle, useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -14,8 +14,6 @@ import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
 import {useRuntime} from '../../hooks/useRuntime';
-import {useStackOverrideSetter} from '@/navigation/HeaderContext';
-import {type VfsCrumb} from '@/lib/hooks/vfs/types';
 import type {RootStackParamList} from '../../navigation/types';
 import {coreT} from '../../i18n/core';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -45,14 +43,8 @@ export function GlobalTemplateScreen() {
     });
     const {crumbs, goTo} = fm;
     useImperativeHandle(fileRef, () => fm.handle, [fm.handle]);
-    useVfsBackNavigation(fileRef, navigation, {exitFromHeader: true});
-
-    // 头部与页面同底色、不画底边线。
-    const setStackOverride = useStackOverrideSetter();
-    useEffect(() => {
-        setStackOverride({blendWithPage: true});
-        return () => setStackOverride(undefined);
-    }, [setStackOverride]);
+    // 头部返回直接退出 + 头部与页面同底色（blendWithPage）：都经 useVfsBackNavigation 的唯一写入口。
+    useVfsBackNavigation(fileRef, navigation, {exitFromHeader: true, blendWithPage: true});
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>

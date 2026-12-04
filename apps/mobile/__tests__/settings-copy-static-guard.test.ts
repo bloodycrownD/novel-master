@@ -17,7 +17,7 @@ const JSX_COMMENT = /\{\/\*[\s\S]*?\*\/\}/g;
 const ts = require('../../../node_modules/typescript') as typeof import('typescript');
 
 /** 整目录直扫的根；components 只扫设置相关的子目录。 */
-const SCAN_DIRS = ['ui', 'lib', 'screens', 'components/profile', 'components/agent', 'components/provider', 'components/skills', 'components/update', 'components/batch', 'components/form', 'components/chrome', 'components/ui', 'components/common', 'components/prompt', 'hooks', 'shell'];
+const SCAN_DIRS = ['ui', 'lib', 'screens', 'components/agent', 'components/provider', 'components/skills', 'components/update', 'components/batch', 'components/form', 'components/chrome', 'components/ui', 'components/common', 'components/prompt', 'hooks', 'shell'];
 
 type Hit = {line: number; text: string};
 
@@ -87,6 +87,10 @@ const hitsOf = (rel: string): Hit[] => findCjk(readFileSync(join(MOBILE_ROOT, re
 
 describe('设置域源码注释之外不出现中日韩文字', () => {
     it('扫描清单非空且含预期条目', () => {
+        // 扫描目录都得真实存在：目录被改名/删除时这里报警，而不是扫描静默缩水。
+        for (const dir of SCAN_DIRS) {
+            expect(existsSync(join(SRC, dir))).toBe(true);
+        }
         const files = scanSources().map(toMobileRel);
         expect(files.length).toBeGreaterThan(150);
         for (const expected of ['src/ui/preference-row/PreferenceRow.tsx', 'src/ui/icons/line-icons.tsx', 'src/screens/tabs/ProfileTabScreen.tsx', 'src/screens/stack/ProvidersScreen.tsx', 'src/screens/stack/AboutScreen.tsx', 'src/lib/screens/appearance/ThemePickerScreen.tsx', 'src/components/provider/ProviderForm.tsx']) {

@@ -3,6 +3,7 @@ import type {KkvService} from '@novel-master/core/kkv';
 import {APP_UI_DEFAULTS, APP_UI_KKV_MODULE, APP_UI_KEY_LAST_RUN_VERSION, APP_UI_KEY_RICH_RENDER_EPOCH, APP_UI_KEY_THEME} from '../src/lib/repository/app-ui-keys';
 import type {UiPrefStore} from '../src/lib/repository/port/ui-pref.port';
 import {UiPrefRepository} from '../src/lib/repository/impl/ui-pref.repository';
+import {createMemoryKkv} from './helpers/memory-kkv';
 
 type GetResult = {ok: true; value: string | undefined} | {ok: false; error: unknown};
 
@@ -12,46 +13,6 @@ function storeWithGet(get: jest.Mock<Promise<GetResult>, [string]>): UiPrefStore
         set: jest.fn(async () => undefined),
         listKeys: jest.fn(async () => []),
     } as unknown as UiPrefStore;
-}
-
-function createMemoryKkv(): KkvService {
-    const data = new Map<string, string>();
-    const compound = (module: string, key: string) => `${module}\0${key}`;
-
-    return {
-        async listKeys(module: string) {
-            const prefix = `${module}\0`;
-            return [...data.keys()]
-                .filter(k => k.startsWith(prefix))
-                .map(k => k.slice(prefix.length));
-        },
-        async get(module: string, key: string) {
-            const v = data.get(compound(module, key));
-            if (v === undefined) {
-                return Result.err(
-                    new AppError('KKV_NOT_FOUND', {
-                        detail: `KKV key not found: ${module}/${key}`,
-                    }),
-                );
-            }
-            return Result.ok(v);
-        },
-        async set(module: string, key: string, value: string) {
-            data.set(compound(module, key), value);
-        },
-        async delete(module: string, key: string) {
-            const k = compound(module, key);
-            if (!data.has(k)) {
-                return Result.err(
-                    new AppError('KKV_NOT_FOUND', {
-                        detail: `KKV key not found: ${module}/${key}`,
-                    }),
-                );
-            }
-            data.delete(k);
-            return Result.ok(undefined);
-        },
-    };
 }
 
 function failingStore(): UiPrefStore {

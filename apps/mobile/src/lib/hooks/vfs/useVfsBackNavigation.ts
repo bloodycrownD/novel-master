@@ -3,6 +3,9 @@
  * iOS 侧滑手势开关。子目录时返回逐级上翻，根目录时才真正退出页面。
  * exitFromHeader：头部返回键不接管（直接退出页面，跨级跳转由页面自己的路径卡片承担），
  * 只有系统返回（硬件返回键 / 安卓侧滑）在子目录时逐级上翻。
+ * 本 hook 是所辖屏幕唯一的 stackOverride 写入方：title / blendWithPage 一律经 options
+ * 传入、由下面唯一一次 setStackOverride 写出，屏幕不要再另写 override（两条写入路径
+ * 会按注册顺序互相整体替换、先写的字段丢失）。
  */
 import {useCallback, useEffect, type RefObject} from 'react';
 import {BackHandler} from 'react-native';
@@ -13,7 +16,7 @@ import type {RootStackParamList} from '@/navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string; exitFromHeader?: boolean}) {
+export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string; exitFromHeader?: boolean; blendWithPage?: boolean}) {
     // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
     const setStackOverride = useStackOverrideSetter();
     const exitFromHeader = options?.exitFromHeader ?? false;
@@ -29,15 +32,19 @@ export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | n
     }, [fileRef, navigation]);
 
     useEffect(() => {
-        if (exitFromHeader) {
+        const blendWithPage = options?.blendWithPage === true;
+        // exitFromHeader 且不要求 blend：头部返回键不接管，也没有别的字段要写。
+        if (exitFromHeader && !blendWithPage) {
             return undefined;
         }
         setStackOverride({
             ...(options?.title != null ? {title: options.title} : {}),
-            onBack: goUpOrExit,
+            ...(blendWithPage ? {blendWithPage: true} : {}),
+            // 头部返回键直接退出的页面不接管 onBack。
+            ...(exitFromHeader ? {} : {onBack: goUpOrExit}),
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, goUpOrExit, options?.title, exitFromHeader]);
+    }, [setStackOverride, goUpOrExit, options?.title, options?.blendWithPage, exitFromHeader]);
 
     useEffect(() => {
         const sub = BackHandler.addEventListener('hardwareBackPress', () => {

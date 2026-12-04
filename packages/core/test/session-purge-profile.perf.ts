@@ -68,7 +68,6 @@ async function main(): Promise<void> {
         await count("vfs_revision(session scope)", `SELECT COUNT(*) AS n FROM vfs_revision r JOIN vfs_entry e ON e.entry_id = r.entry_id WHERE e.scope_key = ?`, [sk]);
         await count("vfs_content_blob(被这些 revision 引用)", `SELECT COUNT(DISTINCT r.content_hash) AS n FROM vfs_revision r JOIN vfs_entry e ON e.entry_id = r.entry_id WHERE e.scope_key = ?`, [sk]);
         const steps: Array<[string, () => Promise<void>]> = [];
-        let sessionRow = { id: s.id, projectId: s.project_id } as never;
         try {
             await conn.transaction(async (tx) => {
                 const r = ChatServiceFactory.createRepoDeps(tx);
@@ -126,7 +125,6 @@ async function main(): Promise<void> {
         } catch (error) {
             if (error !== ROLLBACK && (error as { cause?: unknown }).cause !== ROLLBACK) throw error;
         }
-        sessionRow = sessionRow;
     }
 }
 

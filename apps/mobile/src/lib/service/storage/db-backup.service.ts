@@ -289,7 +289,8 @@ export function createDbBackupService(deps: DbBackupServiceDeps) {
             try {
                 const picked = await Repositories.get().documentIo.pickToLocalPath({mimeTypes: [types.allFiles], localFileName: 'import.nmbackup'});
                 if (picked == null) {
-                    return Result.ok('reloaded');
+                    // 用户在选择器里取消：库没换、runtime 没重建，与「确认后取消」同语义。
+                    return Result.ok('cancelled');
                 }
 
                 const imported = await importFromPath(picked.fsPath);

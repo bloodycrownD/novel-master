@@ -207,10 +207,13 @@ export function StorageConfigScreen() {
                                     setBackupCancelling(false);
                                     Services.get().storage.backup.importViaPicker(retry)
                                         .then(result => {
-                                            if (result.ok) {
-                                                showToast(coreT({key: "ui.storage.reloading"}));
-                                            } else {
+                                            if (!result.ok) {
                                                 showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), result.error));
+                                                return;
+                                            }
+                                            // 选择器取消是用户退出：库未换、不弹任何提示。
+                                            if (result.value !== 'cancelled') {
+                                                showToast(coreT({key: "ui.storage.reloading"}));
                                             }
                                         })
                                         .catch(err => {

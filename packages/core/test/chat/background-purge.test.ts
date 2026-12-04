@@ -76,6 +76,26 @@ function failTxAtWith(conn: TdbcConnection, failAt: number, error: unknown): Tdb
     };
 }
 
+/** 包一层连接：第 `at` 个事务回调体一进门先偷偷软删 `sessionId`（模拟清理进行中新落下的标记）。 */
+function markDeletedInsideTxAt(conn: TdbcConnection, at: number, sessionId: string): TdbcConnection {
+    let seen = 0;
+    return {
+        execute: (sql, parameters) => conn.execute(sql, parameters),
+        query: <T extends Row = Row>(sql: string, parameters?: readonly unknown[]) => conn.query<T>(sql, parameters),
+        batch: (sql, parametersList) => conn.batch(sql, parametersList),
+        transaction: <T>(fn: (tx: TdbcConnection) => Promise<T>) => {
+            seen += 1;
+            return conn.transaction(async (tx) => {
+                if (seen === at) {
+                    await tx.execute("UPDATE chat_session SET deleted_at_ms = ? WHERE id = ?", [Date.now(), sessionId]);
+                }
+                return fn(tx);
+            });
+        },
+        close: () => conn.close(),
+    };
+}
+
 function sessionServiceOn(conn: TdbcConnection, ctx: Ctx): DefaultSessionService {
     return new DefaultSessionService({ conn, projects: new SqliteProjectRepository(ctx.conn), sessions: new SqliteSessionRepository(ctx.conn), messages: new SqliteMessageRepository(ctx.conn), vfs: new SqliteVfsEntryRepository(ctx.conn), state: ctx.state, agentRegistry: ctx.agentRegistry });
 }
@@ -173,6 +193,25 @@ describe("BackgroundPurge 会话 purge", () => {
         assert.equal(unwrap(await ctx.sessions.purgeDeleted()), 1, "重跑只清剩下的 1 个");
         await assertSessionGone(ctx, b.projectId, b.sessionId);
         assert.equal(unwrap(await ctx.sessions.purgeDeleted()), 0, "已清项不在队列，重复清为空操作");
+    });
+
+    it("同一次 run 内重列队列续清：清理进行中新软删的会话也在本次清掉", async () => {
+        const ctx = getNovelMasterTestContext();
+        // 先清空上一用例遗留的待清理项：队列设计按「初始只有本用例的 a、b」。
+        unwrap(await ctx.sessions.purgeDeleted());
+        const a = await seedSessionWithData(ctx, testIsolationSuffix());
+        const b = await seedSessionWithData(ctx, testIsolationSuffix());
+        const c = await seedSessionWithData(ctx, testIsolationSuffix());
+        unwrap(await ctx.sessions.delete([a.sessionId]));
+        unwrap(await ctx.sessions.delete([b.sessionId]));
+
+        // 第 1 个会话事务进行中偷偷软删 c：while 第二轮 listQueue 要把它补进来一次清掉，
+        // 不等下次启动。
+        const inRun = sessionServiceOn(markDeletedInsideTxAt(ctx.conn, 1, c.sessionId), ctx);
+        assert.equal(unwrap(await inRun.purgeDeleted()), 3, "a、b 与中途标记的 c 都在这一次 run 清掉");
+        await assertSessionGone(ctx, a.projectId, a.sessionId);
+        await assertSessionGone(ctx, b.projectId, b.sessionId);
+        await assertSessionGone(ctx, c.projectId, c.sessionId);
     });
 
     it("末尾 GC 恰好一轮（ContentStore.gc 的 DELETE 序列 + 文件缓存 gc），且发生在队列清空之后", async () => {

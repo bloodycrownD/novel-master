@@ -17,7 +17,7 @@ lib/service/
 | `appearance` | 外观 | 闭包成员 |
 | `chatConfig` | 聊天配置 | core 成员直露（`preferences` / `compaction`）+ 绑定键的闭包（`richText` / `notifications`） |
 | `updates` | 更新检查 | 真实实现方法（snooze / 已忽略版本 / 结果持久化，键名与落盘形状属于本域）+ core 成员直露（`check` / `app`） |
-| `storage` | 存储备份 / 清理 / 日志导出 | 域工厂构造（`backup` / `maintenance`）+ core 成员直露（`logExport`）+ 闭包成员（`cloudSyncLocalStatus` / `cancelBackup`） |
+| `storage` | 存储备份 / 清理 / 日志导出 | 域工厂构造（`backup` / `maintenance`）+ 域内 IO 管线成员（`logExport`）+ 闭包成员（`cancelBackup`）；云同步本地状态在 `cloudSync.config.getLocalStatus`，不在本域 |
 | `agents` | 智能体 | core 成员直露 + 闭包成员（`createBlank` / `picker` / `exportYaml` / `importYaml`） |
 | `cloudSync` | 云同步 | 域工厂构造（`config`，换库后重绑记账）+ 成员直露（`progressUi` 与流程四方法 `getStatusView` / `testConnection` / `pull` / `push`）+ 闭包成员（`cancel`） |
 | `usageStats` | 数据统计 | core 成员直露（`service`） |

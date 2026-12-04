@@ -1,6 +1,6 @@
 /**
  * Directory inclusion rule form → {@link WorkplaceService.setDirRule}.
- * 布局照 examples/ui-style-demos/dir-rule-sheet.html 风格 5 / 5b：抓手条 + 标题行
+ * 布局：抓手条 + 标题行
  * （副标题带目录名，右上「?」弹解释页）+ 三张分组卡（2/2/1：排序、数量、其余文件）
  * + 底部 取消（灰字不占满）/ 保存（主题色实底胶囊）。
  */
