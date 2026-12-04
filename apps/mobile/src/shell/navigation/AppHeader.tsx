@@ -39,7 +39,6 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
         if (owned && pageKey !== 'chat') {
             return {
                 title: stackOverride.title ?? base.title,
-                titleNode: stackOverride.titleNode,
                 blendWithPage: stackOverride.blendWithPage ?? false,
                 showBack: stackOverride.showBack ?? base.showBack,
                 showMenu: stackOverride.showMenu ?? false,
@@ -61,8 +60,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
             }
             return {
                 title,
-                titleNode: undefined,
-                blendWithPage: false,
+                    blendWithPage: false,
                 showBack,
                 showMenu: true,
                 onBack: actions.backFromConversation ?? onBack,
@@ -71,7 +69,6 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
         }
         return {
             title: base.title,
-            titleNode: undefined,
             blendWithPage: false,
             showBack: base.showBack,
             showMenu: false,
@@ -126,11 +123,9 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
                     ) : (
                         <View style={styles.iconPlaceholder} />
                     )}
-                    {resolved.titleNode ?? (
-                        <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
-                            {resolved.title}
-                        </Text>
-                    )}
+                    <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
+                        {resolved.title}
+                    </Text>
                     {menuBtn}
                 </View>
             )}

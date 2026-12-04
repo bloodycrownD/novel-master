@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文件浏览器风格稿：卡片式面包屑</title>
+<style>
+    :root {
+        --primary: #3A87FD;
+        --primary-container: #E4EFFF;
+        --bg: #F2F2F7;
+        --surface: #FFFFFF;
+        --surface-variant: #E6E7EC;
+        --text: #1C1E21;
+        --text-2: #6B7280;
+        --text-3: #9AA0A6;
+        --border: #E3E5EA;
+        --shadow: 0 1px 3px rgba(28, 30, 33, 0.06), 0 4px 12px rgba(28, 30, 33, 0.05);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+        font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+        background: #E8E9EE; color: var(--text);
+        display: flex; flex-wrap: wrap; gap: 36px 28px; justify-content: center; align-items: flex-start;
+        padding: 28px 20px 48px; -webkit-font-smoothing: antialiased;
+    }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .stage h2 { font-size: 14px; font-weight: 600; color: #5B5E66; }
+    .stage p { max-width: 320px; font-size: 12px; line-height: 1.6; color: #7A7E87; text-align: center; }
+    .rec { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
+
+    .phone {
+        position: relative; width: 360px; height: 640px; background: var(--bg); border-radius: 28px; overflow: hidden;
+        box-shadow: 0 0 0 8px #16181C, 0 18px 40px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column;
+    }
+    .statusbar { height: 34px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; }
+    /* 头部：与页面同底色；返回键 = 直接退出本页 */
+    .h { flex: none; height: 52px; display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; padding-bottom: 4px; }
+    .h .title { text-align: center; font-size: 17px; font-weight: 600; }
+    .btn { width: 40px; height: 40px; margin-left: 8px; display: grid; place-items: center; color: var(--primary); cursor: pointer; border-radius: 20px; }
+    .btn:hover { background: rgba(0, 0, 0, .05); }
+    svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .btn svg { width: 24px; height: 24px; }
+
+    .content { flex: 1; overflow: hidden; padding: 2px 12px 0; }
+
+    /* —— 方案 1：路径卡，逐级可点，当前级是主题色胶囊 —— */
+    .crumb-card { height: 52px; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); display: flex; align-items: center; padding: 0 6px 0 10px; overflow: hidden; }
+    .crumb-card .chip { flex: none; height: 34px; display: flex; align-items: center; padding: 0 10px; border-radius: 10px; font-size: 14px; color: var(--text-2); cursor: pointer; white-space: nowrap; }
+    .crumb-card .chip:hover { background: var(--surface-variant); color: var(--text); }
+    .crumb-card .chip.current { background: var(--primary); color: #fff; font-weight: 600; cursor: default; padding: 0 14px; }
+    .crumb-card .chip.root { padding-left: 2px; }
+    .crumb-card .chev { flex: none; width: 16px; height: 16px; color: var(--text-3); }
+    .crumb-card .spacer { flex: 1; min-width: 4px; }
+    .crumb-card .fade { position: absolute; left: 12px; width: 18px; height: 52px; background: linear-gradient(90deg, #fff, rgba(255,255,255,0)); pointer-events: none; }
+
+    /* —— 方案 2：两行——根 + 当前级大字，中间各级折叠成可点的小字 —— */
+    .crumb-card.two { height: auto; flex-direction: column; align-items: stretch; padding: 10px 14px 10px; gap: 2px; }
+    .crumb-card.two .up { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+    .crumb-card.two .up span { cursor: pointer; }
+    .crumb-card.two .up span:hover { color: var(--text); }
+    .crumb-card.two .up .sep { color: var(--text-3); }
+    .crumb-card.two .now { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; }
+    .crumb-card.two .now svg { width: 20px; height: 20px; color: var(--primary); }
+
+    /* —— 方案 3：当前级 + 展开箭头，点开是整条路径的浮层 —— */
+    .crumb-card.drop { padding: 0 8px 0 12px; cursor: pointer; }
+    .crumb-card.drop .now { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; min-width: 0; }
+    .crumb-card.drop .now svg { width: 20px; height: 20px; color: var(--primary); flex: none; }
+    .crumb-card.drop .now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .crumb-card.drop .count { font-size: 12px; color: var(--text-3); font-weight: 400; }
+    .crumb-card.drop .tail { margin-left: auto; flex: none; width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; color: var(--text-2); }
+    .crumb-card.drop .tail svg { width: 20px; height: 20px; }
+    .sheet-mask { position: absolute; inset: 0; background: rgba(0, 0, 0, .28); }
+    .sheet { position: absolute; left: 10px; right: 10px; top: 100px; background: #fff; border-radius: 18px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 8px; }
+    .sheet .row { height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 12px; font-size: 15px; cursor: pointer; }
+    .sheet .row:hover { background: var(--bg); }
+    .sheet .row svg { width: 20px; height: 20px; color: var(--text-2); }
+    .sheet .row.current { background: var(--primary-container); color: var(--primary); font-weight: 600; }
+    .sheet .row.current svg { color: var(--primary); }
+    .sheet .row .depth { margin-left: auto; font-size: 12px; color: var(--text-3); font-weight: 400; }
+
+    /* 文件行 */
+    .list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+    .item { height: 56px; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 14px; padding: 0 12px; cursor: pointer; }
+    .item:hover { background: #FAFAFC; }
+    .item .ft { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--primary-container); color: var(--primary); }
+    .item .ft svg { width: 22px; height: 22px; }
+    .item span { font-size: 15px; }
+    .item .meta { margin-left: auto; font-size: 12px; color: var(--text-3); }
+</style>
+</head>
+<body>
+
+<!-- ============ 方案 1 ============ -->
+<div class="stage">
+    <h2>方案 1<span class="rec">推荐</span></h2>
+    <div class="phone">
+        <div class="statusbar"><span>8:12</span><span>▮▮ 5G ▐▌▐</span></div>
+        <div class="h"><div class="btn" title="直接退出文件浏览器"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></div><div class="title">文件浏览器</div></div>
+        <div class="content">
+            <div style="position: relative">
+                <div class="crumb-card">
+                    <div class="chip root">全部文件</div><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+                    <div class="chip">projects</div><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+                    <div class="spacer"></div>
+                    <div class="chip current">第一章</div>
+                </div>
+                <div class="fade"></div>
+            </div>
+            <div class="list"></div>
+        </div>
+    </div>
+    <p>头部只管退出；路径做成一张卡片，每一级都能点，当前级是主题色胶囊。层级多时左边被挤出卡片（示意中「大宋残梦 / 卷一」已滚出），卡内可横向滑动找回。</p>
+</div>
+
+<!-- ============ 方案 2 ============ -->
+<div class="stage">
+    <h2>方案 2</h2>
+    <div class="phone">
+        <div class="statusbar"><span>8:12</span><span>▮▮ 5G ▐▌▐</span></div>
+        <div class="h"><div class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></div><div class="title">文件浏览器</div></div>
+        <div class="content">
+            <div class="crumb-card two">
+                <div class="up"><span>全部文件</span><span class="sep">›</span><span>projects</span><span class="sep">›</span><span>大宋残梦</span><span class="sep">›</span><span>卷一</span></div>
+                <div class="now"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>第一章</div>
+            </div>
+            <div class="list"></div>
+        </div>
+    </div>
+    <p>两行卡片：上行小字灰色是完整路径，每级可点；下行是当前目录名，字号大、带文件夹图标。一眼知道「我在哪」，卡片稍高，占一行的位置变成两行。</p>
+</div>
+
+<!-- ============ 方案 3 ============ -->
+<div class="stage">
+    <h2>方案 3</h2>
+    <div class="phone">
+        <div class="statusbar"><span>8:12</span><span>▮▮ 5G ▐▌▐</span></div>
+        <div class="h"><div class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></div><div class="title">文件浏览器</div></div>
+        <div class="content">
+            <div class="crumb-card drop">
+                <div class="now"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>第一章</span><span class="count">第 5 级</span></div>
+                <div class="tail"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div>
+            </div>
+            <div class="list"></div>
+        </div>
+        <div class="sheet-mask"></div>
+        <div class="sheet">
+            <div class="row"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>全部文件</div>
+            <div class="row"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>projects</div>
+            <div class="row"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>大宋残梦</div>
+            <div class="row"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>卷一</div>
+            <div class="row current"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>第一章<span class="depth">当前</span></div>
+        </div>
+    </div>
+    <p>卡片只显示当前目录和一个下拉箭头，最省地方；点开是整条路径的浮层，逐级跳。图里是点开后的样子。缺点是路径平时看不见，多一步操作。</p>
+</div>
+
+<script>
+    const folder = '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+    const file = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+    const rows = [['file', '第一节.md', '9 KB'], ['file', '第二节.md', '11 KB'], ['dir', '场景', ''], ['file', '第三节.md', '7 KB'], ['file', '草稿.md', '3 KB'], ['file', 'notes.md', '2 KB'], ['file', '人物.md', '4 KB']];
+    document.querySelectorAll('.list').forEach((list) => {
+        list.innerHTML = rows.map(([kind, name, meta]) => `
+            <div class="item"><div class="ft">${kind === 'dir' ? folder : file}</div><span>${name}</span>${meta ? `<span class="meta">${meta}</span>` : ''}</div>`).join('');
+    });
+    // 方案 1 的路径卡可以横向滑动（鼠标拖动或滚轮）
+    document.querySelectorAll('.crumb-card:not(.two):not(.drop)').forEach((card) => {
+        card.style.overflowX = 'auto'; card.style.scrollbarWidth = 'none';
+        card.scrollLeft = card.scrollWidth;
+    });
+    const only = new URLSearchParams(location.search).get('only');
+    if (only) {
+        const keep = new Set(only.split(',').map(Number));
+        document.querySelectorAll('.stage').forEach((stage, i) => { if (!keep.has(i + 1)) stage.remove(); });
+    }
+</script>
+</body>
+</html>

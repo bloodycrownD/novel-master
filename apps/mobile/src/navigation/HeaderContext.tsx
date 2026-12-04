@@ -7,8 +7,6 @@ import {useRoute} from '@react-navigation/native';
 
 export interface HeaderOverride {
     title?: string;
-    /** 标题位的自定义节点（如文件浏览器的面包屑）；有值时顶替 title。 */
-    titleNode?: ReactNode;
     /** 头部与页面同底色、不画底边线（文件浏览器这类「只有卡片是白的」的页面）。 */
     blendWithPage?: boolean;
     showBack?: boolean;

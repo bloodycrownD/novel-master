@@ -2,7 +2,7 @@
  * VFS 文件浏览器「返回上翻」三件套：header 覆盖返回、硬件返回拦截、
  * iOS 侧滑手势开关。子目录时返回逐级上翻，根目录时才真正退出页面。
  */
-import {useCallback, useEffect, type ReactNode, type RefObject} from 'react';
+import {useCallback, useEffect, type RefObject} from 'react';
 import {BackHandler} from 'react-native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
@@ -11,7 +11,8 @@ import type {RootStackParamList} from '@/navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string; titleNode?: ReactNode; blendWithPage?: boolean}) {
+// nm-style: keep-public — 技能详情的返回上翻三件套；原第二个使用方（全局文件浏览器）已改为返回键直接退出
+export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string}) {
     // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
     const setStackOverride = useStackOverrideSetter();
 
@@ -28,12 +29,10 @@ export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | n
     useEffect(() => {
         setStackOverride({
             ...(options?.title != null ? {title: options.title} : {}),
-            ...(options?.titleNode != null ? {titleNode: options.titleNode} : {}),
-            ...(options?.blendWithPage ? {blendWithPage: true} : {}),
             onBack: goUpOrExit,
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, goUpOrExit, options?.title, options?.titleNode, options?.blendWithPage]);
+    }, [setStackOverride, goUpOrExit, options?.title]);
 
     useEffect(() => {
         const sub = BackHandler.addEventListener('hardwareBackPress', () => {

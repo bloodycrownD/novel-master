@@ -1718,6 +1718,7 @@ const UI_MESSAGE_KEYS = [
     "ui.vfs.edit_annotate_title",
     "ui.vfs.markdown_empty_body",
     "ui.vfs.fm_empty",
+    "ui.vfs.all_files",
 
     // vfs：移动守卫/规则加载/拖入导入失败（波 3-2a 补键：VfsFileManager 两端 + workspace-batch-dnd）
     "ui.vfs.move_self_blocked",
