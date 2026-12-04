@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文件浏览器风格稿：头部与路径</title>
+<style>
+    :root {
+        --primary: #3A87FD;
+        --bg: #F2F2F7;
+        --surface: #FFFFFF;
+        --text: #1C1E21;
+        --text-2: #6B7280;
+        --text-3: #9AA0A6;
+        --border: #E3E5EA;
+        --shadow: 0 1px 3px rgba(28, 30, 33, 0.06), 0 4px 12px rgba(28, 30, 33, 0.05);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+        font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+        background: #E8E9EE; color: var(--text);
+        display: flex; flex-wrap: wrap; gap: 36px 28px; justify-content: center; align-items: flex-start;
+        padding: 28px 20px 48px; -webkit-font-smoothing: antialiased;
+    }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .stage h2 { font-size: 14px; font-weight: 600; color: #5B5E66; }
+    .stage p { max-width: 320px; font-size: 12px; line-height: 1.6; color: #7A7E87; text-align: center; }
+    .stage.current p { color: #B05A0B; }
+    .rec { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
+
+    .phone {
+        width: 360px; height: 620px; background: var(--bg); border-radius: 28px; overflow: hidden;
+        box-shadow: 0 0 0 8px #16181C, 0 18px 40px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column;
+    }
+    .statusbar { height: 34px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; }
+    .content { flex: 1; overflow: hidden; padding: 4px 12px 0; }
+    .current-bar { flex: none; height: 56px; background: #fff; display: flex; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+
+    svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* 现状：白色通栏 + 蓝色返回箭头 + 带底色文件夹图标块 */
+    .cur-back { width: 40px; height: 40px; margin-left: 8px; display: grid; place-items: center; color: var(--primary); cursor: pointer; border-radius: 20px; }
+    .cur-back svg { width: 26px; height: 26px; stroke-width: 2.2; }
+    .cur-folder { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(58, 135, 253, .18); color: var(--primary); }
+    .cur-folder svg { width: 22px; height: 22px; fill: currentColor; stroke: none; }
+    .crumbs { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+    .crumbs .sep, .crumbs .root { color: var(--text-2); }
+    .crumbs .root { cursor: pointer; }
+
+    /* 方案共用：头部与页面同底色，只有卡片是白的 */
+    .h { display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 8px 6px 0; }
+    .btn { width: 40px; height: 40px; flex: none; display: grid; place-items: center; color: var(--primary); cursor: pointer; border-radius: 20px; }
+    .btn:hover { background: rgba(0, 0, 0, .05); }
+    .btn svg { width: 24px; height: 24px; }
+    .btn.neutral { color: var(--text); }
+
+    /* 方案 B：文件夹图标块本身就是返回上级 */
+    .tile { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: rgba(58, 135, 253, .18); color: var(--primary); cursor: pointer; margin-left: 4px; }
+    .tile:hover { background: rgba(58, 135, 253, .28); }
+    .tile svg { width: 22px; height: 22px; }
+
+    /* 方案 C：返回 + 居中标题；路径单独一行 */
+    .c-bar { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; height: 52px; padding-bottom: 4px; }
+    .c-bar .title { text-align: center; font-size: 17px; font-weight: 600; }
+    .pathline { display: flex; align-items: center; gap: 4px; height: 34px; margin: 0 4px 4px; font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+    .pathline svg { width: 15px; height: 15px; flex: none; }
+    .pathline b { color: var(--text); font-weight: 600; }
+    .pathline .sep { color: var(--text-3); }
+    .pathline span { cursor: pointer; }
+
+    /* 文件行 */
+    .list { display: flex; flex-direction: column; gap: 10px; }
+    .item { height: 56px; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 14px; padding: 0 12px; cursor: pointer; }
+    .item:hover { background: #FAFAFC; }
+    .item .ft { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; background: rgba(58, 135, 253, .18); color: var(--primary); }
+    .item .ft svg { width: 22px; height: 22px; }
+    .item .ft.file svg { fill: none; }
+    .item span { font-size: 15px; }
+    .item .meta { margin-left: auto; font-size: 12px; color: var(--text-3); }
+</style>
+</head>
+<body>
+
+<!-- ============ 现状（对照） ============ -->
+<div class="stage current">
+    <h2>现状（对照）</h2>
+    <div class="phone">
+        <div class="statusbar"><span>7:54</span><span>▮▮ 5G ▐▌▐</span></div>
+        <div class="current-bar">
+            <div class="cur-back"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></div>
+            <div class="cur-folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="crumbs"><span class="root">文件浏览器</span><span class="sep">/</span><span>projects</span></div>
+        </div>
+        <div class="content"><div class="list"></div></div>
+    </div>
+    <p>白色通栏把页面切成两段；左边蓝色大箭头 + 彩色文件夹，两个图标挤在一起。</p>
+</div>
+
+<!-- ============ 方案 1 ============ -->
+<div class="stage">
+    <h2>方案 1<span class="rec">推荐</span></h2>
+    <div class="phone" data-variant="1">
+        <div class="statusbar"><span>7:54</span><span>▮▮ 5G ▐▌▐</span></div>
+        <div class="h">
+            <div class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></div>
+            <div class="crumbs"><span class="root">文件浏览器</span><span class="sep">/</span><span>projects</span></div>
+        </div>
+        <div class="content"><div class="list"></div></div>
+    </div>
+    <p>与项目工作区头部同构：头部与页面同底色，只有卡片是白的；返回键是细线箭头，去掉彩色文件夹块，路径紧跟其后。</p>
+</div>
+
+<!-- ============ 方案 2 ============ -->
+<div class="stage">
+    <h2>方案 2</h2>
+    <div class="phone" data-variant="2">
+        <div class="statusbar"><span>7:54</span><span>▮▮ 5G ▐▌▐</span></div>
+        <div class="h">
+            <div class="tile" title="点它 = 返回上一级"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M14 12H9M11.5 9.5 9 12l2.5 2.5"/></svg></div>
+            <div class="crumbs"><span class="root">文件浏览器</span><span class="sep">/</span><span>projects</span></div>
+        </div>
+        <div class="content"><div class="list"></div></div>
+    </div>
+    <p>不要独立返回键：文件夹图标块兼作「返回上一级」，图标里带一个小回箭头。只有一个图标，但根目录时它没作用，要换成普通标题。</p>
+</div>
+
+<!-- ============ 方案 3 ============ -->
+<div class="stage">
+    <h2>方案 3</h2>
+    <div class="phone" data-variant="3">
+        <div class="statusbar"><span>7:54</span><span>▮▮ 5G ▐▌▐</span></div>
+        <div class="c-bar">
+            <div class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></div>
+            <div class="title">文件浏览器</div>
+        </div>
+        <div class="pathline">
+            <svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span>全部文件</span><span class="sep">/</span><span>projects</span><span class="sep">/</span><b>大宋残梦</b>
+        </div>
+        <div class="content" style="padding-top: 2px"><div class="list"></div></div>
+    </div>
+    <p>与其它二级页一致：返回 + 居中标题；路径另起一行，小字、灰色，只作定位提示。更安静，但与工作区头部不是一套。</p>
+</div>
+
+<script>
+    const folder = '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+    const file = '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+    const rows = [
+        ['dir', '大宋残梦', ''],
+        ['dir', '商人女奴', ''],
+        ['dir', '酒馆', ''],
+        ['file', '大纲.md', '12 KB'],
+        ['file', '人物设定.md', '8 KB'],
+        ['file', '第一章.md', '24 KB'],
+    ];
+    document.querySelectorAll('.list').forEach((list) => {
+        list.innerHTML = rows.map(([kind, name, meta]) => `
+            <div class="item">
+                <div class="ft ${kind}">${kind === 'dir' ? folder : file}</div>
+                <span>${name}</span>${meta ? `<span class="meta">${meta}</span>` : ''}
+            </div>`).join('');
+    });
+    // ?only=1,2 只看指定方案
+    const only = new URLSearchParams(location.search).get('only');
+    if (only) {
+        const keep = new Set(only.split(',').map(Number));
+        document.querySelectorAll('.stage').forEach((stage, i) => { if (!keep.has(i)) stage.remove(); });
+    }
+</script>
+</body>
+</html>

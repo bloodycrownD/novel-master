@@ -11,7 +11,7 @@ import type {RootStackParamList} from '@/navigation/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string; titleNode?: ReactNode}) {
+export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string; titleNode?: ReactNode; blendWithPage?: boolean}) {
     // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
     const setStackOverride = useStackOverrideSetter();
 
@@ -29,10 +29,11 @@ export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | n
         setStackOverride({
             ...(options?.title != null ? {title: options.title} : {}),
             ...(options?.titleNode != null ? {titleNode: options.titleNode} : {}),
+            ...(options?.blendWithPage ? {blendWithPage: true} : {}),
             onBack: goUpOrExit,
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, goUpOrExit, options?.title, options?.titleNode]);
+    }, [setStackOverride, goUpOrExit, options?.title, options?.titleNode, options?.blendWithPage]);
 
     useEffect(() => {
         const sub = BackHandler.addEventListener('hardwareBackPress', () => {

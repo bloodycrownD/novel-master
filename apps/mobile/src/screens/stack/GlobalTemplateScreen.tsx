@@ -1,7 +1,7 @@
 /**
  * 全局文件浏览器（profile 入口）：只读物理树视图。
  * 数据源为跨域拼接的 physicalVfs（根 `/`），不提供任何写操作。
- * 路径由栈页头部以面包屑承载（与项目工作区同款）；子目录时返回逐级上翻。
+ * 路径由栈页头部以面包屑承载（与项目工作区同款，头部与页面同底色，只有卡片是白的）；子目录时返回逐级上翻。
  */
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -61,11 +61,11 @@ export function GlobalTemplateScreen() {
     // 面包屑节点只在路径变化时重建：返回钩子把它列进 effect 依赖，而重设头部覆盖会让本屏重渲染，
     // 节点若每次渲染都是新的就会「重设 → 重渲染 → 重设」死循环。
     const titleNode = useMemo(
-        () => <VfsCrumbs title={coreT({key: "ui.nav.file_browser"})} crumbs={crumbs} onGoTo={(path) => goToRef.current(path)} testIDPrefix="global-template-crumb" />,
+        () => <VfsCrumbs title={coreT({key: "ui.nav.file_browser"})} crumbs={crumbs} onGoTo={(path) => goToRef.current(path)} testIDPrefix="global-template-crumb" showFolderIcon={false} />,
         [crumbs],
     );
     // 返回上翻三件套（header 覆盖/硬件返回/侧滑手势）见 hook 内注释。
-    const {syncGestureEnabled} = useVfsBackNavigation(fileRef, navigation, {titleNode});
+    const {syncGestureEnabled} = useVfsBackNavigation(fileRef, navigation, {titleNode, blendWithPage: true});
 
     const openFile = useCallback(
         (path: string) => {

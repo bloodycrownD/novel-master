@@ -40,6 +40,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
             return {
                 title: stackOverride.title ?? base.title,
                 titleNode: stackOverride.titleNode,
+                blendWithPage: stackOverride.blendWithPage ?? false,
                 showBack: stackOverride.showBack ?? base.showBack,
                 showMenu: stackOverride.showMenu ?? false,
                 menuIcon: stackOverride.menuIcon,
@@ -61,6 +62,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
             return {
                 title,
                 titleNode: undefined,
+                blendWithPage: false,
                 showBack,
                 showMenu: true,
                 onBack: actions.backFromConversation ?? onBack,
@@ -70,6 +72,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
         return {
             title: base.title,
             titleNode: undefined,
+            blendWithPage: false,
             showBack: base.showBack,
             showMenu: false,
             menuIcon: undefined,
@@ -99,10 +102,10 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
                 {
                     paddingTop: insets.top,
                     // 列表态头部与页面同底色：只有列表里的卡片是白的。
-                    backgroundColor: split ? tokens.background : tokens.headerBackground,
+                    backgroundColor: split || resolved.blendWithPage ? tokens.background : tokens.headerBackground,
                     borderBottomColor: tokens.border,
-                    // 带附属行（对话页的标签行）时顶栏不画基线，卡片列表直接接在下方。
-                    borderBottomWidth: subrow ? 0 : StyleSheet.hairlineWidth,
+                    // 带附属行（对话页的标签行）或与页面同底色时顶栏不画基线，卡片列表直接接在下方。
+                    borderBottomWidth: subrow || resolved.blendWithPage ? 0 : StyleSheet.hairlineWidth,
                 },
             ]}
         >

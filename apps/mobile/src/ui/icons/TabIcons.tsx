@@ -90,13 +90,13 @@ export function HelpIcon({color, size = 22}: IconProps) {
 }
 
 /** Header back icon. */
-export function BackIcon({color, size = 22}: IconProps) {
+export function BackIcon({color, size = 24}: IconProps) {
     return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
             <Path
                 d="M19 12H5M12 19l-7-7 7-7"
                 stroke={color}
-                strokeWidth={2}
+                strokeWidth={1.8}
                 strokeLinecap="round"
                 strokeLinejoin="round"
             />

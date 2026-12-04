@@ -1,7 +1,7 @@
 /**
  * 文件域面包屑「📁 根名 / 一级 / 当前级」：根名与中间各级可点跳回该目录，当前级高亮。
  * 整条路径是一个 Text：嵌套段各自可点，超长时在中间省略。没有下级目录时只显示根名。
- * 项目工作区头部与「我的 → 文件浏览器」栈页头部共用。
+ * 项目工作区头部与「我的 → 文件浏览器」栈页头部共用；栈页头部已有返回键，不画文件夹图标块。
  */
 import React from 'react';
 import {Dimensions, StyleSheet, Text, View} from 'react-native';
@@ -17,9 +17,11 @@ type Props = {
     readonly onGoTo?: (path: string) => void;
     /** 各段的 testID 前缀：`${prefix}-root`、`${prefix}-${段名}`。 */
     readonly testIDPrefix?: string;
+    /** 是否画可点的文件夹图标块（项目工作区画；带返回键的栈页不画）。 */
+    readonly showFolderIcon?: boolean;
 };
 
-export function VfsCrumbs({title, crumbs, onGoTo, testIDPrefix = 'chat-crumb'}: Props) {
+export function VfsCrumbs({title, crumbs, onGoTo, testIDPrefix = 'chat-crumb', showFolderIcon = true}: Props) {
     const {tokens} = useTheme();
     const folderIcon = <PaperIconButton icon="folder-open-outline" size={18} iconColor={tokens.primary} onPress={() => onGoTo?.('/')} accessibilityLabel={coreT({key: 'ui.vfs.parent_dir_aria'})} style={styles.folderIcon} />;
     const parts: React.ReactNode[] = [
@@ -40,7 +42,7 @@ export function VfsCrumbs({title, crumbs, onGoTo, testIDPrefix = 'chat-crumb'}: 
     }
     return (
         <View style={styles.crumbs} accessibilityRole="header" accessibilityLabel={title}>
-            {folderIcon}
+            {showFolderIcon ? folderIcon : null}
             <Text style={[styles.crumb, {color: tokens.text}]} numberOfLines={1} ellipsizeMode={crumbs.length > 0 ? 'middle' : 'tail'}>
                 {parts}
             </Text>
