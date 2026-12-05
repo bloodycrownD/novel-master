@@ -40,7 +40,7 @@ export function PreferenceGroupHeader({title, status, statusTone = 'tertiary', t
 
 const styles = StyleSheet.create({
     // 组名撑满剩余宽度，状态小字被推到右侧、紧贴行尾图标槽；间距与左右内边距都和 PreferenceRow.row 一致，状态小字才和各行的值右对齐。
-    header: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingLeft: 16, paddingRight: 8},
+    header: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingLeft: 16, paddingRight: 18},
     title: {flex: 1, fontSize: 15, fontWeight: '600'},
     status: {fontSize: 12},
 });

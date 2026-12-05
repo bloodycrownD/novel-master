@@ -60,7 +60,7 @@ describe('PreferenceRow', () => {
         const style = styleOf(row);
         expect(style.minHeight).toBe(60);
         expect(style.paddingLeft).toBe(16);
-        expect(style.paddingRight).toBe(8);
+        expect(style.paddingRight).toBe(18);
         expect(style.gap).toBe(12);
         const title = styleOf(titleOf(renderer, '模型')!);
         expect(title.fontSize).toBe(15);
@@ -106,9 +106,9 @@ describe('PreferenceRow', () => {
         expect(neutralStyle.color).toBe(UI_TOKENS.onSurfaceVariant);
     });
 
-    it('行尾图标：24×24 盒子里一枚 18 的单线图标，描边 textTertiary；不传是同尺寸的空白占位（为了各行右对齐），传了内联控件则槽位归控件', () => {
+    it('行尾图标：18 宽的槽里一枚 18 的单线图标，描边 textTertiary；不传是同宽的空白占位（为了各行右对齐），传了内联控件则槽位归控件', () => {
         const withChevron = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't', trailingIcon: 'chevron'});
-        const box = hosts(withChevron, node => node.type === 'View' && styleOf(node).width === 24 && styleOf(node).height === 24)[0];
+        const box = hosts(withChevron, node => node.type === 'View' && styleOf(node).width === 18 && styleOf(node).height === 24)[0];
         const icon = box.findByProps({testID: 'line-icon-chevron'});
         expect(icon.props.stroke).toBe(UI_TOKENS.textTertiary);
         expect(icon.props.width).toBe(18);
@@ -121,7 +121,7 @@ describe('PreferenceRow', () => {
 
         // 不传：占位盒子还在（宽度不变），但里面没有图标。
         const without = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't'});
-        expect(hosts(without, node => node.type === 'View' && styleOf(node).width === 24 && styleOf(node).height === 24)).toHaveLength(1);
+        expect(hosts(without, node => node.type === 'View' && styleOf(node).width === 18 && styleOf(node).height === 24)).toHaveLength(1);
         expect(without.root.findAllByType(PaperIcon)).toHaveLength(0);
     });
 
