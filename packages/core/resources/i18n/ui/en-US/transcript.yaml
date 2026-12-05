@@ -133,6 +133,7 @@
     cancel: Cancel
     confirm: OK
     confirm_alt: Confirm
+    input_required: Please enter something
     delete: Delete
     save: Save
     saving: Saving…

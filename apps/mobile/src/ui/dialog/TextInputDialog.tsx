@@ -27,7 +27,7 @@ type Props = {
     secureTextEntry?: boolean;
     /** 打开即聚焦输入框（新建 / 重命名文件这类「弹出来就是为了打字」的场景）。 */
     autoFocus?: boolean;
-    /** 返回错误文案即拒绝提交；不传则不校验。 */
+    /** 额外校验：返回错误文案即拒绝提交。空输入（纯空白）任何场景都不允许提交，不传也会拦。 */
     validate?: (value: string) => string | undefined;
     onSubmit: (value: string) => void;
     onCancel: () => void;
@@ -50,10 +50,14 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
     const {tokens} = useTheme();
     const [value, setValue] = useState(initialValue);
     const [focused, setFocused] = useState(false);
-    const error = validate?.(value);
+    // 用户动过输入才算「填错了」：刚打开时空着只是不能提交，不描红、不出红字。
+    const [touched, setTouched] = useState(false);
+    // 空输入的提示：调用方的 validate 对空值有说法就用它的（更具体），否则用通用的「请输入内容」。
+    const problem = validate?.(value) ?? (value.trim() ? undefined : coreT({key: 'ui.common.input_required'}));
+    const error = touched ? problem : undefined;
 
     const submit = () => {
-        if (error == null && !loading) {
+        if (problem == null && !loading) {
             onSubmit(value);
         }
     };
@@ -73,7 +77,10 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
             <View testID={testID == null ? undefined : `${testID}-field`} style={[styles.field, {borderColor, backgroundColor: fieldBackground, borderRadius: tokens.fieldCornerRadius}]}>
                 <TextInput
                     value={value}
-                    onChangeText={setValue}
+                    onChangeText={next => {
+                        setValue(next);
+                        setTouched(true);
+                    }}
                     placeholder={placeholder}
                     placeholderTextColor={tokens.textTertiary}
                     accessibilityLabel={label}
@@ -98,7 +105,7 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
                 <AppButton mode="text" tone="neutral" testID={testID == null ? undefined : `${testID}-cancel`} onPress={onCancel}>
                     {coreT({key: 'ui.common.cancel'})}
                 </AppButton>
-                <AppButton mode="contained" tone="primary" foreground={tokens.alwaysWhite} testID={testID == null ? undefined : `${testID}-submit`} loading={loading} disabled={error != null} onPress={submit}>
+                <AppButton mode="contained" tone="primary" foreground={tokens.alwaysWhite} testID={testID == null ? undefined : `${testID}-submit`} loading={loading} disabled={problem != null} onPress={submit}>
                     {confirmLabel}
                 </AppButton>
             </View>

@@ -201,6 +201,51 @@ describe('TextInputDialog', () => {
         expect(onSubmit).toHaveBeenCalledWith('合法');
     });
 
+    it('刚打开时是空的：不描红、不出红字，只是确认键置灰；动过输入后清空才报红', () => {
+        const {renderer, onSubmit} = setup({initialValue: ''});
+        expect(treeText(renderer.root)).not.toContain('名称不能为空');
+        expect(cardStyleOf(renderer, 'input-field').borderColor).toBe('transparent');
+        expect(findByText(renderer, '保存')?.props.disabled).toBe(true);
+
+        act(() => {
+            inputOf(renderer).props.onChangeText('a');
+        });
+        expect(findByText(renderer, '保存')?.props.disabled).toBe(false);
+        act(() => {
+            inputOf(renderer).props.onChangeText('');
+        });
+        expect(treeText(renderer.root)).toContain('名称不能为空');
+        expect(cardStyleOf(renderer, 'input-field').borderColor).toBe(UI_TOKENS.danger);
+        expect(findByText(renderer, '保存')?.props.disabled).toBe(true);
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('不传 validate 也拦空输入：空着不能提交（侧边栏新建项目这类调用方不必自己写非空校验）', () => {
+        const onSubmit = jest.fn();
+        let renderer!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            renderer = TestRenderer.create(
+                <UiHost>
+                    <TextInputDialog visible title="新建项目" confirmLabel="创建" onSubmit={onSubmit} onCancel={jest.fn()} />
+                </UiHost>,
+            );
+        });
+        expect(findByText(renderer, '创建')?.props.disabled).toBe(true);
+        expect(treeText(renderer.root)).not.toContain('ui.common.input_required');
+        act(() => {
+            inputOf(renderer).props.onChangeText('  ');
+        });
+        expect(treeText(renderer.root)).toContain('ui.common.input_required');
+        act(() => {
+            inputOf(renderer).props.onChangeText('我的项目');
+        });
+        expect(findByText(renderer, '创建')?.props.disabled).toBe(false);
+        act(() => {
+            findByText(renderer, '创建')?.props.onPress();
+        });
+        expect(onSubmit).toHaveBeenCalledWith('我的项目');
+    });
+
     it('填充式输入框：未聚焦是浅底无边，聚焦时描主色边、底色带主色，失焦还原', () => {
         const {renderer} = setup();
         expect(cardStyleOf(renderer, 'input-field').borderColor).toBe('transparent');

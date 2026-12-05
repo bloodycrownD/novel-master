@@ -139,6 +139,7 @@
     cancel: 取消
     confirm: 确定
     confirm_alt: 确认
+    input_required: 请输入内容
     delete: 删除
     save: 保存
     saving: 保存中…
