@@ -42,6 +42,8 @@
     .tabs { height: 40px; padding: 4px; background: var(--surface); border-radius: 20px; box-shadow: 0 1px 3px rgba(28,30,33,.06); display: flex; align-items: center; }
     .tabs span { padding: 0 16px; height: 32px; display: inline-flex; align-items: center; border-radius: 16px; font-size: 14px; color: var(--text-2); }
     .tabs span.on { background: var(--primary); color: #fff; font-weight: 600; }
+    /* 多选态：标签照常占位但禁用变淡（与现有应用一致） */
+    .phone.batching .tabs { opacity: .45; pointer-events: none; }
     .row2 { flex: none; height: 52px; padding: 0 14px; display: flex; align-items: center; gap: 8px; }
     .row2 .lead { flex: 1; min-width: 0; display: flex; align-items: center; }
     .row2 .crumb { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; flex: 1; }
@@ -161,6 +163,7 @@
             const all = n === items.length;
             for (const el of phone.querySelectorAll('.lead, .exit, .sel, .more, .check')) el.classList.add('hide');
             phone.querySelector('.tabbar').classList.toggle('hide', batch);
+            phone.classList.toggle('batching', batch);
             actbar.classList.toggle('hide', !batch);
             if (!batch) {
                 $('.lead').classList.remove('hide');
