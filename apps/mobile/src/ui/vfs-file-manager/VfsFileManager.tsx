@@ -8,12 +8,17 @@
 import React, {useEffect, useRef} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
+import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
+import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {coreT} from '@/i18n/core';
+import {EntryNameValidator} from '@novel-master/core/vfs';
 import {WorkplaceLabels} from '@novel-master/core/workplace';
 import {VfsInclusionCycle} from '@/lib/vfs/vfs-inclusion-cycle';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type MenuItem} from '@/lib/hooks/vfs/types';
 import {type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
@@ -21,7 +26,6 @@ import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from './VfsIcons';
 import {VfsRow} from './VfsRow';
 import {VfsTransferBanner} from './VfsTransferBanner';
 import {TemplateSyncButton} from './TemplateSyncButton';
-import {VfsPromptModal} from './VfsPromptModal';
 import {VfsMoveDirPicker} from './VfsMoveDirPicker';
 
 /** 导入/导出菜单同源常量：一份 items 两处引用（行菜单 / more 菜单），分派侧各自接线。 */
@@ -34,6 +38,13 @@ const IMPORT_FORM_SHEET_ITEMS: SheetMenuItem[] = [
     {label: coreT({key: "ui.vfs.import_kind_file"}), action: 'file'},
     {label: coreT({key: "ui.vfs.import_kind_zip"}), action: 'zip'},
     {label: coreT({key: "ui.vfs.import_kind_card"}), action: 'character-card'},
+];
+
+/** 行菜单「导入」的导入形式三选（ChoiceDialog 条目）：图标按内容形态（文件 doc / ZIP 包 package / 角色卡 user）。 */
+const IMPORT_FORM_CHOICES: ReadonlyArray<{form: string; label: string; line: LineIconName}> = [
+    {form: 'file', label: coreT({key: "ui.vfs.import_kind_file"}), line: 'doc'},
+    {form: 'zip', label: coreT({key: "ui.vfs.import_kind_zip"}), line: 'package'},
+    {form: 'character-card', label: coreT({key: "ui.vfs.import_kind_card"}), line: 'user'},
 ];
 
 // nm-style: keep-public — 自递归（subMenu 一层嵌套），内联不了
@@ -193,8 +204,14 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
                 renderItem={renderItem}
             />
 
-            {/* 行菜单本身是锚定在行尾 ⋯ 上的浮层菜单（VfsRow 渲染）；这张 sheet 只承接它的「导入形式」子列表。 */}
-            <BottomSheetMenu visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
+            {/* 行菜单本身是锚定在行尾 ⋯ 上的浮层菜单（VfsRow 渲染）；它的「导入形式」子列表由这张选项弹窗承接。 */}
+            <ChoiceDialog
+                visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget}
+                title={IMPORT_FORM_SHEET_TITLE}
+                items={IMPORT_FORM_CHOICES.map(choice => ({label: choice.label, line: choice.line, testID: `vfs-import-form-${choice.form}`, onPress: () => fm.actions.onImportFormSelect(choice.form)}))}
+                onDismiss={fm.actions.onImportSheetClose}
+                testID="vfs-import-form"
+            />
             {/* 宿主形态：「更多」浮层菜单里的「导入」点开后，导入形式子列表由这张 sheet 承接（目标路径 = 当前目录）。 */}
             {actionsInHost ? (
                 <BottomSheetMenu
@@ -216,7 +233,33 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
                 onSave={fm.actions.onDirRuleSave}
             />
 
-            {fm.prompt ? <VfsPromptModal state={fm.prompt} onCancel={fm.actions.onPromptCancel} onSubmit={fm.actions.onPromptSubmit} /> : null}
+            {/* 命名弹窗（新建文件/目录、重命名）：通用 TextInputDialog；条目名校验（与 core
+                服务层同规则）内联成红字，不再 toast。 */}
+            <TextInputDialog
+                visible={fm.prompt != null}
+                title={fm.prompt?.title ?? ''}
+                placeholder={fm.prompt?.placeholder}
+                initialValue={fm.prompt?.defaultValue}
+                autoFocus
+                validate={value => {
+                    const check = EntryNameValidator.validate(value);
+                    return check.ok ? undefined : coreT(check.reason);
+                }}
+                onSubmit={fm.actions.onPromptSubmit}
+                onCancel={fm.actions.onPromptCancel}
+                testID="vfs-prompt"
+            />
+            {/* 确认弹窗（批量/单个删除、拉取/推送、导入覆盖确认）：请求由编排壳持有。 */}
+            <ConfirmDialog
+                visible={fm.confirm != null}
+                title={fm.confirm?.title ?? ''}
+                message={fm.confirm?.message}
+                confirmLabel={fm.confirm?.confirmLabel}
+                danger={fm.confirm?.danger}
+                onConfirm={fm.actions.onConfirmAccept}
+                onCancel={fm.actions.onConfirmCancel}
+                testID="vfs-confirm"
+            />
 
             <VfsMoveDirPicker
                 visible={fm.batch.movePickerOpen}

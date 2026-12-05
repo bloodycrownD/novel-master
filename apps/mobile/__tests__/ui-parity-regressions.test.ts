@@ -2,10 +2,12 @@
  * UI 等价性回归契约（cr-fix-spec ui-parity：组件收敛第二轮专项）。
  * 锁定迁移组件还原后的关键样式语义，防止再次被统一收敛悄悄改掉：
  * - TextPromptModal 双变体间距（center 标题 mb12 / bottom actions 总间距 16）
- * - AnnotatePickModal 遮罩 0.45 / VfsPromptModal 无 KAV offset（还原 4ba1c73 行为）
+ * - AnnotatePickModal 遮罩 0.45（还原 4ba1c73 行为）
  * - SkillPicker 面板观感（80% / 圆角 16 / 取消色主文字色）
  * - EditorScreenShell 标题字号默认 13、文件屏显式 14
  * 注：源码契约手法（readFileSync + regex），与 modal-shell-variant 同款。
+ * 旧「VfsPromptModal 无 KAV offset」一条随该组件退役删除（命名弹窗换
+ * TextInputDialog，键盘避让由 AppDialog 的键盘留白动画自带，无 offset 概念）。
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -36,17 +38,11 @@ describe('TextPromptModal 双变体间距（regression: center 标题贴死 / bo
     });
 });
 
-describe('弹窗遮罩与键盘避让还原（4ba1c73 等价）', () => {
+describe('弹窗遮罩还原（4ba1c73 等价）', () => {
     it('AnnotatePickModal 遮罩 0.45（ModalShell 默认 0.4 会变浅）', () => {
         expect(read('src/components/vfs/AnnotatePickModal.tsx')).toMatch(
             /backdropOpacity=\{0\.45\}/,
         );
-    });
-
-    it('VfsPromptModal 不传 keyboardVerticalOffset（旧实现为默认 0）', () => {
-        expect(
-            read('src/ui/vfs-file-manager/VfsPromptModal.tsx'),
-        ).not.toMatch(/keyboardVerticalOffset/);
     });
 });
 

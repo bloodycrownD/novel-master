@@ -11,13 +11,12 @@
  * 只在编排壳 useVfsFileManager 内调用。
  */
 import {useCallback, useRef, useState} from 'react';
-import {Alert} from 'react-native';
 import {type VfsImportFormat, type VfsScope} from '@novel-master/core/vfs';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {Repositories} from '@/lib/repository/repositories';
 import {VfsImportCopy} from '@/lib/manager/vfs-import-copy';
-import {type VfsTransferTask} from '@/lib/hooks/vfs/types';
+import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/hooks/vfs/types';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 
 /** {@link useVfsTransfer} 的参数。 */
@@ -26,6 +25,8 @@ export type UseVfsTransferParams = {
     readonly scope: VfsScope;
     readonly reloadVfsListOnly: () => Promise<void>;
     readonly showToast: (message: string) => void;
+    /** 确认请求入队（编排壳持有 confirm 状态）：导入覆盖确认走这里弹 ConfirmDialog。 */
+    readonly askConfirm: (request: VfsConfirmRequest) => void;
 };
 
 /** 导入导出链路、导入形式 sheet 的开关状态与进行中任务。 */
@@ -46,7 +47,7 @@ export type VfsTransfer = {
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：importSheetTarget/task 状态与 inFlight 互斥 ref 各自成状态边界（连点拦截依赖 ref 不走 state），壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
-    const {runtime, scope, reloadVfsListOnly, showToast} = p;
+    const {runtime, scope, reloadVfsListOnly, showToast, askConfirm} = p;
     /**
    * 导入形式选择 sheet 的目标目录；null = sheet 关闭。
    * 记的是「目标路径」而不是来源标记：行菜单来源取 menuPath，more 菜单来源取
@@ -105,35 +106,35 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
     /** 弹确认框 → 用户确认后用同一份字节 confirmed:true 写入 → 刷新 + toast；取消只收尾不写入。 */
     const confirmImport = useCallback((format: VfsImportFormat, targetPath: string, bytes: Uint8Array, fileName: string, conflicts: readonly string[]) => {
         const {title, copy} = importConfirmCopy(format, targetPath, conflicts);
-        Alert.alert(title, copy, [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel', onPress: () => end()},
-            {
-                text: coreT({key: "ui.common.import"}),
-                style: 'destructive',
-                onPress: () => {
-                    (async () => {
-                        try {
-                            const applied = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: true});
-                            if (!applied.ok) {
-                                showImportFailed(applied.error);
-                                return;
-                            }
-                            // 确认协议下二次调用不再回 needs-confirm；防御性收尾，不假成功。
-                            if (applied.value.kind !== 'done') {
-                                return;
-                            }
-                            await reloadVfsListOnly();
-                            showToast(importSuccessCopy(format, applied.value.skipped));
-                        } catch (err) {
-                            showImportFailed(err);
-                        } finally {
-                            end();
+        askConfirm({
+            title,
+            message: copy,
+            confirmLabel: coreT({key: "ui.common.import"}),
+            danger: true,
+            onConfirm: () => {
+                (async () => {
+                    try {
+                        const applied = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: true});
+                        if (!applied.ok) {
+                            showImportFailed(applied.error);
+                            return;
                         }
-                    })();
-                },
+                        // 确认协议下二次调用不再回 needs-confirm；防御性收尾，不假成功。
+                        if (applied.value.kind !== 'done') {
+                            return;
+                        }
+                        await reloadVfsListOnly();
+                        showToast(importSuccessCopy(format, applied.value.skipped));
+                    } catch (err) {
+                        showImportFailed(err);
+                    } finally {
+                        end();
+                    }
+                })();
             },
-        ]);
-    }, [end, importConfirmCopy, importSuccessCopy, reloadVfsListOnly, runtime.vfsIo, scope, showImportFailed, showToast]);
+            onCancel: end,
+        });
+    }, [askConfirm, end, importConfirmCopy, importSuccessCopy, reloadVfsListOnly, runtime.vfsIo, scope, showImportFailed, showToast]);
 
     /** 两段式导入主体：首调探测冲突（zip / 角色卡恒 needs-confirm 且不解析字节）→ 分派确认或收尾。 */
     const runImport = useCallback(async (format: VfsImportFormat, targetPath: string) => {

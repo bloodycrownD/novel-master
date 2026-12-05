@@ -1,17 +1,15 @@
 /**
  * workspace-push spec T-WP8（mobile）——推送确认流：Step 13 起按钮提纯为
  * ui/vfs-file-manager 纯组件，确认弹窗与推送动作归 useVfsFileManager，本测试
- * 改以宿主形态走 hook 断言：
- * - 点击弹确认：标题/一句话覆盖事实与不可撤销，推送按钮 destructive；
+ * 改以宿主形态走 hook 断言（确认弹窗为 ui/dialog/ConfirmDialog，替身捕获 props）：
+ * - 点击弹确认：标题/一句话覆盖事实与不可撤销，danger 确认钮；
  * - 取消不调用 pushSessionTemplate；
  * - 确认调用 sessions.pushSessionTemplate 且出「推送完成」 toast + onPushed。
  */
 import React from 'react';
-import {Alert} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 
-const alertSpy = jest.spyOn(Alert, 'alert');
 const mockShowToast = jest.fn();
 const mockPushTemplate = jest.fn();
 
@@ -76,6 +74,32 @@ jest.mock('@/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
+/** 确认弹窗（ConfirmDialog）：visible 期间捕获请求（推送确认的断言面）。 */
+type CapturedConfirm = {
+    title: string;
+    message?: string;
+    confirmLabel?: string;
+    danger?: boolean;
+    onConfirm: () => void;
+    onCancel: () => void;
+};
+let capturedConfirm: CapturedConfirm | undefined;
+
+jest.mock('@/ui/dialog/ConfirmDialog', () => ({
+    ConfirmDialog: (props: {visible: boolean} & Record<string, unknown>) => {
+        capturedConfirm = props.visible ? (props as unknown as CapturedConfirm) : undefined;
+        return null;
+    },
+}));
+
+jest.mock('@/ui/dialog/TextInputDialog', () => ({
+    TextInputDialog: () => null,
+}));
+
+jest.mock('@/ui/dialog/ChoiceDialog', () => ({
+    ChoiceDialog: () => null,
+}));
+
 jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
     VfsIoRepository: {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()},
 }));
@@ -102,19 +126,6 @@ function Host({onPushed}: {onPushed?: () => void}) {
     return <VfsFileManager fm={fm} />;
 }
 
-/** 取 Alert.alert 第 N 次调用的按钮数组。 */
-function alertButtons(callIndex = 0): Array<{
-    text: string;
-    style?: string;
-    onPress?: () => void;
-}> {
-    return (alertSpy.mock.calls[callIndex]?.[2] ?? []) as Array<{
-        text: string;
-        style?: string;
-        onPress?: () => void;
-    }>;
-}
-
 async function mountButton(onPushed?: () => void) {
     let renderer: TestRenderer.ReactTestRenderer | undefined;
     await act(async () => {
@@ -127,11 +138,22 @@ async function mountButton(onPushed?: () => void) {
     return renderer;
 }
 
+/** 点「推送到项目工作区」按钮并等确认弹窗出现。 */
+async function openPushConfirm(host: TestRenderer.ReactTestRenderer): Promise<void> {
+    await act(async () => {
+        host.root
+            .findByProps({accessibilityLabel: '推送到项目工作区'})
+            .props.onPress();
+        await flushPromises();
+    });
+}
+
 describe('推送确认流（T-WP8，hook → repository）', () => {
     let renderer: TestRenderer.ReactTestRenderer | undefined;
 
     beforeEach(() => {
         jest.clearAllMocks();
+        capturedConfirm = undefined;
     });
 
     afterEach(() => {
@@ -139,60 +161,47 @@ describe('推送确认流（T-WP8，hook → repository）', () => {
             act(() => {
                 renderer!.unmount();
             });
+            renderer = undefined;
         }
-        renderer = undefined;
     });
 
-    it('点击弹确认：文案一句话讲清覆盖事实与不可撤销，推送按钮 destructive', async () => {
+    it('点击弹确认：文案一句话讲清覆盖事实与不可撤销，推送按钮 danger', async () => {
         renderer = await mountButton();
-        await act(async () => {
-            renderer!.root
-                .findByProps({accessibilityLabel: '推送到项目工作区'})
-                .props.onPress();
-            await flushPromises();
-        });
+        await openPushConfirm(renderer!);
 
-        expect(alertSpy).toHaveBeenCalledTimes(1);
-        const [title, message] = alertSpy.mock.calls[0]!;
-        expect(title).toBe('推送到项目工作区');
-        expect(String(message)).toContain('将用当前聊天工作区覆盖项目工作区');
+        expect(capturedConfirm).toBeDefined();
+        expect(capturedConfirm!.title).toBe('推送到项目工作区');
+        expect(String(capturedConfirm!.message)).toContain('将用当前聊天工作区覆盖项目工作区');
         // 2026-09-08 真机反馈：不展开项目工作区作用说明，保留不可撤销提示。
-        expect(String(message)).toContain('无法撤销');
-        expect(String(message)).not.toContain('模板母本');
-        const buttons = alertButtons();
-        expect(buttons.map(b => b.text)).toEqual(['取消', '推送']);
-        expect(buttons[1]!.style).toBe('destructive');
+        expect(String(capturedConfirm!.message)).toContain('无法撤销');
+        expect(String(capturedConfirm!.message)).not.toContain('模板母本');
+        expect(capturedConfirm!.confirmLabel).toBe('推送');
+        expect(capturedConfirm!.cancelLabel).toBeUndefined();
+        expect(capturedConfirm!.danger).toBe(true);
         // 弹确认阶段不调用推送
         expect(mockPushTemplate).not.toHaveBeenCalled();
     });
 
     it('取消不调用 pushSessionTemplate、不出 toast', async () => {
         renderer = await mountButton();
+        await openPushConfirm(renderer!);
+        // 取消（遮罩 / 返回键同源）：只清请求，无任何推送与 toast。
         await act(async () => {
-            renderer!.root
-                .findByProps({accessibilityLabel: '推送到项目工作区'})
-                .props.onPress();
+            capturedConfirm!.onCancel();
             await flushPromises();
         });
-        // 「取消」按钮无 onPress（RN Alert 风格约定，dismiss 即无事发生）；
-        // 弹窗停留在待确认状态期间不得发生任何推送。
-        expect(alertButtons()[0]!.onPress).toBeUndefined();
         expect(mockPushTemplate).not.toHaveBeenCalled();
         expect(mockShowToast).not.toHaveBeenCalled();
+        expect(capturedConfirm).toBeUndefined();
     });
 
     it('确认调用 pushSessionTemplate 并出「推送完成」 toast + onPushed 回调', async () => {
         const onPushed = jest.fn();
         renderer = await mountButton(onPushed);
-        await act(async () => {
-            renderer!.root
-                .findByProps({accessibilityLabel: '推送到项目工作区'})
-                .props.onPress();
-            await flushPromises();
-        });
+        await openPushConfirm(renderer!);
         mockPushTemplate.mockResolvedValueOnce({ok: true, value: undefined});
         await act(async () => {
-            alertButtons()[1]!.onPress!();
+            capturedConfirm!.onConfirm();
             await flushPromises();
         });
 

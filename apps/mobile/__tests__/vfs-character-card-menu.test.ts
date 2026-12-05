@@ -4,9 +4,9 @@
  *
  * Step 13 起按新归属分散：菜单常量与 sheet 装配在 ui/vfs-file-manager 纯组件；
  * Step 7 拆壳后确认文案 builder 在 lib/manager/vfs-import-copy（VfsImportCopy），
- * Alert 编排按关注点拆进 lib/hooks/vfs 的子 hook（导入导出在
- * useVfsTransfer）。周事维度由 vfs-file-manager.* 系列 TestRenderer 测试覆盖，
- * 此处保留源码契约（tests/G-3 豁免）。
+ * 确认编排按关注点拆进 lib/hooks/vfs 的子 hook（导入导出在 useVfsTransfer，
+ * 经编排壳的 askConfirm 弹统一 ConfirmDialog）。周事维度由 vfs-file-manager.*
+ * 系列 TestRenderer 测试覆盖，此处保留源码契约（tests/G-3 豁免）。
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -61,14 +61,18 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_file"}), action: 'file'}`);
         expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_zip"}), action: 'zip'}`);
         expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_card"}), action: 'character-card'}`);
-        // 三张 sheet 同时在场：行菜单 + 独立形态的 moreMenu + 宿主形态「更多」浮层里「导入」的导入形式子列表。
-        expect(src.match(/<BottomSheetMenu/g)?.length).toBe(3);
+        // 两张 sheet 同时在场：宿主形态的导入形式子列表 + 独立形态的 moreMenu（行菜单的
+        // 导入形式子列表已换成 ChoiceDialog 选项弹窗，不再占 sheet）。
+        expect(src.match(/<BottomSheetMenu/g)?.length).toBe(2);
         // 行菜单的「导入」项以 subMenu 承接三选；显隐按目标路径精确匹配（传输中带 disabled 置灰）。
         const flat = flatSrc(UI_SRC);
         expect(flat).toContain('visible: fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget');
         expect(flat).toContain('const rowImportItem: SheetMenuItem = { ...IMPORT_MENU_ITEM, disabled: transferBusy, subMenu: {');
         // readOnly 下子菜单 items 必须为空（只读屏不留写入口）。
         expect(flat).toContain('items: fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS');
+        // 行菜单的导入形式三选由 ChoiceDialog 承接（同显隐条件，onImportSheetClose 收尾）。
+        expect(flat).toContain('<ChoiceDialog visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget}');
+        expect(flat).toContain('onDismiss={fm.actions.onImportSheetClose}');
         // 新 state 进 dismissAllOverlays（壳组合子 hook 的关闭口 + batch.exit），切 Tab 不残留。
         expect(flatSrc(HOOK_SRC)).toContain('closeOverlays(); closeImportSheet(); exitBatch();');
     });
@@ -100,7 +104,10 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(flatTransfer).toContain(
             'return {title: coreT({key: "ui.vfs.import_single_title"}), copy: VfsImportCopy.singleFileImportConfirmCopy(conflicts.length)};',
         );
-        expect(transfer).toContain('Alert.alert(title, copy, [');
+        // 确认框走编排壳的 askConfirm（统一 ConfirmDialog）：Alert 已退役，取消收尾（end）保留。
+        expect(transfer).toContain('askConfirm({');
+        expect(transfer).toContain('onCancel: end');
+        expect(transfer).not.toMatch(/Alert[.]/);
         expect(transfer).toContain(`coreT({key: "ui.vfs.zip_import_done"})`);
         expect(transfer).toContain(`coreT({key: "ui.vfs.card_import_done"})`);
         // 首调未确认探测冲突，确认后同一份字节二次调用（confirmed: true）。

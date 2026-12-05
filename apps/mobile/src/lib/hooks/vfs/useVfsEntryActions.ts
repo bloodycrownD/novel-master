@@ -4,7 +4,6 @@
  * 内联 prompt 弹窗状态。只在编排壳 useVfsFileManager 内调用。
  */
 import {useCallback, useState} from 'react';
-import {Alert} from 'react-native';
 import {Path} from '@novel-master/core/common';
 import {type VfsScope, type VfsService} from '@novel-master/core/vfs';
 import {type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
@@ -13,7 +12,7 @@ import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/i18n/core';
 import {VfsEntryManager, type MoveBatchParams} from '@/lib/manager/vfs-entry.manager';
 import {DirRuleForm} from '@/ui/vfs-file-manager/dir-rule-form';
-import {type VfsPromptState} from '@/ui/vfs-file-manager/VfsPromptModal';
+import {type VfsConfirmRequest, type VfsPromptState} from '@/lib/hooks/vfs/types';
 import {VfsRowMapper, parentLogicalPath, type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
@@ -42,6 +41,8 @@ export type UseVfsEntryActionsParams = {
     readonly batch: VfsBatchState;
     readonly openImportSheet: (target: string) => void;
     readonly runExport: (kind: 'zip' | 'file', targetPath: string) => void;
+    /** 确认请求入队（编排壳持有 confirm 状态）：删除类确认走这里弹 ConfirmDialog。 */
+    readonly askConfirm: (request: VfsConfirmRequest) => void;
 };
 
 /** 条目动作与弹窗状态：编排壳组装 Controller 的原料。 */
@@ -69,7 +70,7 @@ export type VfsEntryActions = {
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：菜单/弹窗/prompt 五个 useState 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions {
-    const {runtime, scope, vfs, workplace, sessionId, useUserVfsTurn, root, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadQuiet, reloadVfsListOnly, reloadAfterRuleChange, refreshSnapshotQuiet, batch, openImportSheet, runExport} = p;
+    const {runtime, scope, vfs, workplace, sessionId, useUserVfsTurn, root, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadQuiet, reloadVfsListOnly, reloadAfterRuleChange, refreshSnapshotQuiet, batch, openImportSheet, runExport, askConfirm} = p;
     const [menuPath, setMenuPath] = useState<string | null>(null);
     const [moreOpen, setMoreOpen] = useState(false);
     const [dirRuleOpen, setDirRuleOpen] = useState(false);
@@ -108,31 +109,30 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
             showToast(coreT({key: "ui.vfs.protected_path_blocked", params: {path: blocked[0]}}));
             return;
         }
-        Alert.alert(coreT({key: "ui.common.confirm_delete"}), coreT({key: "ui.common.confirm_count_msg", params: {count: paths.length}}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.common.delete"}),
-                style: 'destructive',
-                onPress: () => {
-                    (async () => {
-                        try {
-                            for (const path of paths) {
-                                const deleted = await VfsEntryManager.deleteEntry({runtime, scope, vfs, path, recursive: true, useUserVfsTurn, sessionId});
-                                if (!deleted.ok) {
-                                    showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
-                                    return;
-                                }
+        askConfirm({
+            title: coreT({key: "ui.common.confirm_delete"}),
+            message: coreT({key: "ui.common.confirm_count_msg", params: {count: paths.length}}),
+            confirmLabel: coreT({key: "ui.common.delete"}),
+            danger: true,
+            onConfirm: () => {
+                (async () => {
+                    try {
+                        for (const path of paths) {
+                            const deleted = await VfsEntryManager.deleteEntry({runtime, scope, vfs, path, recursive: true, useUserVfsTurn, sessionId});
+                            if (!deleted.ok) {
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
+                                return;
                             }
-                            batch.exit();
-                            await reloadVfsListOnly();
-                        } catch (err) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err));
                         }
-                    })();
-                },
+                        batch.exit();
+                        await reloadVfsListOnly();
+                    } catch (err) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err));
+                    }
+                })();
             },
-        ]);
-    }, [batch, vfs, reloadVfsListOnly, showToast, runtime, scope, useUserVfsTurn, sessionId, isProtectedPath]);
+        });
+    }, [askConfirm, batch, vfs, reloadVfsListOnly, showToast, runtime, scope, useUserVfsTurn, sessionId, isProtectedPath]);
 
     const runBatchMove = useCallback(async (targetDir: string) => {
         const paths = [...batch.selectedIds];
@@ -249,24 +249,23 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                 return;
             }
             if (action === 'delete') {
-                Alert.alert(coreT({key: "ui.common.confirm_delete"}), coreT({key: "ui.common.delete_named_confirm", params: {name: menuRow.name}}), [
-                    {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                    {
-                        text: coreT({key: "ui.common.delete"}),
-                        style: 'destructive',
-                        onPress: () => {
-                            // Alert onPress 内定义即调的 async 体：Result 失败进 toast，异常走 catch 收尾。
-                            (async () => {
-                                const deleted = await VfsEntryManager.deleteEntry({runtime, scope, vfs, path: menuPath, recursive: true, useUserVfsTurn, sessionId, notify: showToast});
-                                if (!deleted.ok) {
-                                    showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
-                                    return;
-                                }
-                                await reloadVfsListOnly();
-                            })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
-                        },
+                askConfirm({
+                    title: coreT({key: "ui.common.confirm_delete"}),
+                    message: coreT({key: "ui.common.delete_named_confirm", params: {name: menuRow.name}}),
+                    confirmLabel: coreT({key: "ui.common.delete"}),
+                    danger: true,
+                    onConfirm: () => {
+                        // 确认后异步体：Result 失败进 toast，异常走 catch 收尾。
+                        (async () => {
+                            const deleted = await VfsEntryManager.deleteEntry({runtime, scope, vfs, path: menuPath, recursive: true, useUserVfsTurn, sessionId, notify: showToast});
+                            if (!deleted.ok) {
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
+                                return;
+                            }
+                            await reloadVfsListOnly();
+                        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
                     },
-                ]);
+                });
                 return;
             }
             if (action === 'export') {
@@ -281,7 +280,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
         }
-    }, [menuPath, menuRow, isProtectedPath, showToast, workplace, refreshSnapshotQuiet, currentPath, openPrompt, runtime, vfs, sessionId, useUserVfsTurn, root, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows]);
+    }, [menuPath, menuRow, isProtectedPath, showToast, workplace, refreshSnapshotQuiet, currentPath, openPrompt, runtime, vfs, sessionId, useUserVfsTurn, root, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows, askConfirm]);
 
     const handleMoreAction = useCallback((action: string) => {
         if (action === 'create-file') {

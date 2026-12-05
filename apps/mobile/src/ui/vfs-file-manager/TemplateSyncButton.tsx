@@ -13,7 +13,7 @@ type Props = {
     label: string;
     /** 同步进行中：转圈并禁点。 */
     busy: boolean;
-    /** 确认与执行（含 Alert / toast / core 调用）由 hook 提供。 */
+    /** 确认与执行（含确认弹窗 / toast / core 调用）由 hook 提供。 */
     onPress: () => void;
 };
 

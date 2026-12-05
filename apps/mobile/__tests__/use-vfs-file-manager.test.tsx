@@ -5,12 +5,11 @@
  * hook 挂在带 key 的内层组件里，key 重挂即状态重置）。
  *
  * 渲染形态 = 宿主形态：测试宿主调 useVfsFileManager 再渲染 ui 纯组件，
- * 断言落在 fake vfs 的调用与渲染树（Alert / sheet / 弹窗捕获）上。
+ * 断言落在 fake vfs 的调用与渲染树（确认/命名/选项三类弹窗捕获）上。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
 
 const mockShowToast = jest.fn();
 const mockTokens = {
@@ -121,12 +120,50 @@ jest.mock('../src/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
-/** 内联 prompt（改名/新建）：捕获 state 与 onSubmit。 */
-let capturedPrompt: {defaultValue: string; onSubmit: (value: string) => Promise<void>} | undefined;
+/** 命名弹窗（TextInputDialog）：visible 期间捕获接线（title / 初始值 / validate / 回调）。 */
+type CapturedPrompt = {
+    title: string;
+    placeholder?: string;
+    initialValue?: string;
+    autoFocus?: boolean;
+    validate?: (value: string) => string | undefined;
+    onSubmit: (value: string) => void;
+    onCancel: () => void;
+};
+let capturedPrompt: CapturedPrompt | undefined;
 
-jest.mock('../src/ui/vfs-file-manager/VfsPromptModal', () => ({
-    VfsPromptModal: ({state}: {state: {defaultValue: string; onSubmit: (value: string) => Promise<void>}}) => {
-        capturedPrompt = state;
+jest.mock('../src/ui/dialog/TextInputDialog', () => ({
+    TextInputDialog: (props: {visible: boolean} & Record<string, unknown>) => {
+        capturedPrompt = props.visible ? (props as unknown as CapturedPrompt) : undefined;
+        return null;
+    },
+}));
+
+/** 确认弹窗（ConfirmDialog）：visible 期间捕获最近一次请求（title / message / danger / 回调）。 */
+type CapturedConfirm = {
+    title: string;
+    message?: string;
+    confirmLabel?: string;
+    danger?: boolean;
+    onConfirm: () => void;
+    onCancel: () => void;
+};
+let capturedConfirm: CapturedConfirm | undefined;
+
+jest.mock('../src/ui/dialog/ConfirmDialog', () => ({
+    ConfirmDialog: (props: {visible: boolean} & Record<string, unknown>) => {
+        capturedConfirm = props.visible ? (props as unknown as CapturedConfirm) : undefined;
+        return null;
+    },
+}));
+
+/** 导入形式选项弹窗（ChoiceDialog）：visible 期间捕获标题与三项（label / line / onPress）。 */
+type CapturedChoice = {title: string; onDismiss: () => void; items: {label: string; line: string; testID?: string; onPress: () => void}[]};
+let capturedImportChoice: CapturedChoice | undefined;
+
+jest.mock('../src/ui/dialog/ChoiceDialog', () => ({
+    ChoiceDialog: (props: {visible: boolean} & Record<string, unknown>) => {
+        capturedImportChoice = props.visible ? (props as unknown as CapturedChoice) : undefined;
         return null;
     },
 }));
@@ -245,6 +282,8 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         capturedImportSheet = undefined;
         mockCapturedSheets = [];
         capturedPrompt = undefined;
+        capturedConfirm = undefined;
+        capturedImportChoice = undefined;
         capturedMovePicker = undefined;
         mockFn(VfsIoRepository.pickImportBytes).mockReset();
         mockFn(VfsIoRepository.importBytes).mockReset();
@@ -296,16 +335,13 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         });
     }
 
-    /** 取最近一次 Alert 的破坏性按钮并按下。 */
-    function pressAlertButton(alertSpy: jest.SpiedFunction<typeof Alert.alert>, text: string): void {
-        const buttons = alertSpy.mock.calls.at(-1)![2] as {
-            text: string;
-            style?: string;
-            onPress?: () => void;
-        }[];
-        const target = buttons.find(b => b.text === text);
-        expect(target).toBeDefined();
-        target!.onPress!();
+    /** 按下最近一次确认弹窗的「确认」（捕获自 ConfirmDialog 替身）。 */
+    async function pressConfirm(): Promise<void> {
+        expect(capturedConfirm).toBeDefined();
+        await act(async () => {
+            capturedConfirm!.onConfirm();
+            await flushPromises();
+        });
     }
 
     it('reload：挂载即 list 当前目录并渲染行', async () => {
@@ -353,8 +389,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         }
     });
 
-    it('批量删除：长按进批量 → 确认 Alert → 逐项删除并刷新', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    it('批量删除：长按进批量 → 确认弹窗（danger）→ 逐项删除并刷新', async () => {
         await renderHost();
         await longPressRow('note.md');
 
@@ -365,12 +400,14 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             deleteBtn.props.onPress();
             await flushPromises();
         });
-        expect(alertSpy).toHaveBeenCalledTimes(1);
-        const [title, message] = alertSpy.mock.calls[0] as [string, string];
-        expect(title).toBe('确认删除');
-        expect(message).toContain('1');
+        // ConfirmDialog（替身捕获）：标题/文案/确认钮与 danger 都按旧 Alert 语义。
+        expect(capturedConfirm).toBeDefined();
+        expect(capturedConfirm!.title).toBe('确认删除');
+        expect(capturedConfirm!.message).toContain('1');
+        expect(capturedConfirm!.confirmLabel).toBe('删除');
+        expect(capturedConfirm!.danger).toBe(true);
 
-        pressAlertButton(alertSpy, '删除');
+        await pressConfirm();
         await settle(tree!);
 
         expect(fakeVfs.delete).toHaveBeenCalledWith('/note.md', {recursive: true, ruleScope: {kind: 'global'}});
@@ -379,8 +416,26 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
     });
 
+    it('单个删除：行菜单 → 确认弹窗（文案带条目名，danger）→ 确认后删除并刷新', async () => {
+        await renderHost();
+        await openRowMenu('note.md');
+        await act(async () => {
+            rowMenuItem('note.md', coreT({key: 'ui.common.delete'})).props.onPress();
+            await flushPromises();
+        });
+        expect(capturedConfirm).toBeDefined();
+        expect(capturedConfirm!.title).toBe(coreT({key: 'ui.common.confirm_delete'}));
+        expect(capturedConfirm!.message).toBe(coreT({key: 'ui.common.delete_named_confirm', params: {name: 'note.md'}}));
+        expect(capturedConfirm!.confirmLabel).toBe(coreT({key: 'ui.common.delete'}));
+        expect(capturedConfirm!.danger).toBe(true);
+
+        await pressConfirm();
+        await settle(tree!);
+        expect(fakeVfs.delete).toHaveBeenCalledWith('/note.md', {recursive: true, ruleScope: {kind: 'global'}});
+        expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
+    });
+
     it('T-M10：删除失败时提示且列表不变（不 reload）', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
         const originalDelete = fakeVfs.delete.getMockImplementation();
         fakeVfs.delete.mockImplementation(async (path: string, _options?: {recursive?: boolean; ruleScope?: unknown}) =>
             path === '/note.md' ? Result.err(new AppError('VFS_NOT_FOUND', {path})) : Result.ok(undefined));
@@ -394,7 +449,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             deleteBtn.props.onPress();
             await flushPromises();
         });
-        pressAlertButton(alertSpy, '删除');
+        await pressConfirm();
         await settle(tree!);
 
         // 失败提示 + 不刷新（列表停在删除前的行）。
@@ -431,7 +486,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         expect(mockShowToast).toHaveBeenCalledWith('已移动 2 项');
     });
 
-    it('改名：行菜单 → 内联 prompt → rename 到同目录新名', async () => {
+    it('改名：行菜单 → 命名弹窗（TextInputDialog）→ rename 到同目录新名', async () => {
         await renderHost();
         await openRowMenu('note.md');
 
@@ -440,18 +495,63 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             await flushPromises();
         });
         expect(capturedPrompt).toBeDefined();
-        expect(capturedPrompt!.defaultValue).toBe('note.md');
+        expect(capturedPrompt!.initialValue).toBe('note.md');
+        expect(capturedPrompt!.autoFocus).toBe(true);
 
         await act(async () => {
-            await capturedPrompt!.onSubmit('renamed.md');
+            capturedPrompt!.onSubmit('renamed.md');
             await flushPromises();
         });
         expect(fakeVfs.renamePath).toHaveBeenCalledWith('/note.md', '/renamed.md');
         expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
     });
 
-    it('导入冲突 confirm：先选文件，首调未确认，needs-confirm 才 Alert，确认后同一份字节落库', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    it('命名弹窗校验内联：非法名字 validate 返回文案（不 toast），合法名字放行', async () => {
+        await renderHost();
+        await openRowMenu('note.md');
+        await act(async () => {
+            rowMenuItem('note.md', coreT({key: 'ui.common.rename'})).props.onPress();
+            await flushPromises();
+        });
+        expect(capturedPrompt).toBeDefined();
+        // EntryNameValidator 同规则：首尾空格 / 空名拒绝，合法名放行；错误走输入框下方红字（validate），不再 toast。
+        expect(capturedPrompt!.validate?.(' x')).toBeDefined();
+        expect(capturedPrompt!.validate?.('')).toBeDefined();
+        expect(capturedPrompt!.validate?.('note.md')).toBeUndefined();
+        expect(mockShowToast).not.toHaveBeenCalled();
+    });
+
+    it('行菜单「导入」开 ChoiceDialog：单文件 / ZIP 包 / 角色卡 三项带图标，点击分派并收起', async () => {
+        // project 宿主行来自 workplace.listDir：mock 出一个目录行（行菜单才有「导入」项）。
+        mockFn(fakeProjectWorkplace.listDir).mockResolvedValue({ok: true as const, value: [{kind: 'dir' as const, path: '/sub', mtimeMs: 0, rule: undefined, fileCount: 0}]});
+        mockFn(VfsIoRepository.pickImportBytes).mockResolvedValue({ok: true as const, value: null});
+        await renderHost({project: true});
+        await openRowMenu('sub');
+        await act(async () => {
+            rowMenuItem('sub', coreT({key: 'ui.common.import'})).props.onPress();
+            await flushPromises();
+        });
+        // 三项：文案沿用既有三键，图标 doc / package / user。
+        expect(capturedImportChoice).toBeDefined();
+        expect(capturedImportChoice!.title).toBe(coreT({key: 'ui.common.import'}));
+        expect(capturedImportChoice!.items.map(item => item.label)).toEqual([
+            coreT({key: 'ui.vfs.import_kind_file'}),
+            coreT({key: 'ui.vfs.import_kind_zip'}),
+            coreT({key: 'ui.vfs.import_kind_card'}),
+        ]);
+        expect(capturedImportChoice!.items.map(item => item.line)).toEqual(['doc', 'package', 'user']);
+
+        // 点「ZIP 包」（与真组件同构的点按序列：先 onDismiss 收起弹窗与行菜单，再分派导入形式）。
+        await act(async () => {
+            capturedImportChoice!.onDismiss();
+            capturedImportChoice!.items[1]!.onPress();
+            await flushPromises();
+        });
+        expect(capturedImportChoice).toBeUndefined();
+        expect(mockFn(VfsIoRepository.pickImportBytes)).toHaveBeenCalledWith('zip');
+    });
+
+    it('导入冲突 confirm：先选文件，首调未确认，needs-confirm 才弹确认框，确认后同一份字节落库', async () => {
         const pickedBytes = new Uint8Array([7]);
         mockFn(VfsIoRepository.pickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: pickedBytes, fileName: 'note.md'}});
         mockFn(VfsIoRepository.importBytes).mockResolvedValue({ok: true as const, value: {kind: 'done' as const, written: 1, skipped: 0}});
@@ -475,13 +575,14 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             await flushPromises();
         });
 
-        // 首调（confirmed:false）已发生；确认框带同名文件数。
+        // 首调（confirmed:false）已发生；确认弹窗带同名文件数。
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'file', confirmed: false, bytes: pickedBytes}));
-        expect(alertSpy).toHaveBeenCalledTimes(1);
-        const [, message] = alertSpy.mock.calls[0] as [string, string];
-        expect(message).toContain('2');
+        expect(capturedConfirm).toBeDefined();
+        expect(capturedConfirm!.message).toContain('2');
+        expect(capturedConfirm!.confirmLabel).toBe('导入');
+        expect(capturedConfirm!.danger).toBe(true);
 
-        pressAlertButton(alertSpy, '导入');
+        await pressConfirm();
         await settle(tree!);
         // 确认后同一份字节二次调用（confirmed:true）。
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenCalledTimes(2);
@@ -490,7 +591,6 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
     });
 
     it('角色卡导入失败：二次调用返回 err 弹 import_failed，不 reload 不出成功 toast', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
         mockFn(VfsIoRepository.pickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: new Uint8Array([1]), fileName: 'card.json'}});
         mockFn(VfsIoRepository.importBytes).mockResolvedValueOnce({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: [] as string[], unit: 'subtree' as const}});
 
@@ -514,8 +614,8 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             ok: false as const,
             error: new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: '坏卡片'}),
         });
-        // Alert 确认（角色卡导入确认文案）→ 二次调用 err → 弹「导入失败」并停在原状态。
-        pressAlertButton(alertSpy, '导入');
+        // 确认弹窗（角色卡导入确认文案）确认 → 二次调用 err → 弹「导入失败」并停在原状态。
+        await pressConfirm();
         await settle(tree!);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenCalledTimes(2);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'character-card', confirmed: true}));
@@ -578,6 +678,7 @@ describe('T-M5：批量状态机与行内表现', () => {
         mockShowToast.mockClear();
         fakeVfs.list.mockClear();
         fakeVfs.delete.mockClear();
+        capturedConfirm = undefined;
         fmCapture = undefined;
         listByPath['/'] = [
             {path: '/sub', kind: 'directory'},
@@ -665,7 +766,6 @@ describe('T-M5：批量状态机与行内表现', () => {
     });
 
     it('删除当前目录全部条目后自动退出批量态', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
         await renderHost();
         await longPressRow('note.md');
         await pressBatchButton('全选');
@@ -673,8 +773,11 @@ describe('T-M5：批量状态机与行内表现', () => {
         delete listByPath['/'];
 
         await pressBatchButton('删除');
-        const buttons = alertSpy.mock.calls.at(-1)![2] as {text: string; onPress?: () => void}[];
-        buttons.find(b => b.text === '删除')!.onPress!();
+        expect(capturedConfirm).toBeDefined();
+        await act(async () => {
+            capturedConfirm!.onConfirm();
+            await flushPromises();
+        });
         await settle(tree!);
 
         // 勾选的两项各删一次，批量条消失（自动退出），列表为空。
@@ -783,6 +886,8 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
         fakeVfs.list.mockClear();
         mockCapturedSheets = [];
         capturedPrompt = undefined;
+        capturedConfirm = undefined;
+        capturedImportChoice = undefined;
         fmCapture = undefined;
     });
 
@@ -818,10 +923,10 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
             await flushPromises();
         });
         expect(capturedPrompt).toBeDefined();
+        expect(capturedPrompt!.initialValue).toBe('');
     });
 
     it('项目工作区「更多」的导入带一层 subMenu；子菜单选择 ZIP 走既有确认链', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
         // 两段式（Step 12）：确认框在首调 needs-confirm 之后弹，先 mock pick + 首调。
         mockFn(VfsIoRepository.pickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: new Uint8Array([1]), fileName: 'x.zip'}});
         mockFn(VfsIoRepository.importBytes).mockResolvedValue({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: [] as string[], unit: 'subtree' as const}});
@@ -845,12 +950,14 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
         const childSheet = mockCapturedSheets.filter(s => s.items.length === 3).at(-1)!;
         expect(childSheet.items.map(item => item.action)).toEqual(['file', 'zip', 'character-card']);
 
-        // 子菜单选 ZIP → runImportForm 分派 → 选文件 → 首调 needs-confirm → ZIP 导入确认 Alert。
+        // 子菜单选 ZIP → runImportForm 分派 → 选文件 → 首调 needs-confirm → ZIP 导入确认弹窗。
         await act(async () => {
             childSheet.onSelect('zip');
             await flushPromises();
         });
-        expect(alertSpy).toHaveBeenCalledTimes(1);
+        expect(capturedConfirm).toBeDefined();
+        expect(capturedConfirm!.danger).toBe(true);
+        expect(capturedConfirm!.confirmLabel).toBe('导入');
     });
 
     it('非项目宿主「更多」照旧含新建两项（无 workplace 无导入导出，保 A16）', async () => {
@@ -903,14 +1010,15 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
     let tree: TestRenderer.ReactTestRenderer | undefined;
 
     /** 会话工作区形态（模板拉取入口）；project 时带 workplace（导入导出菜单入口）。 */
-    function TransferHost({project, pull}: {project?: boolean; pull?: boolean} = {}) {
+    function TransferHost({project, pull, push}: {project?: boolean; pull?: boolean; push?: boolean} = {}) {
         fmCapture = useVfsFileManager({
-            scope: pull ? {kind: 'session', projectId: 'p1', sessionId: 's1'} : project ? {kind: 'project', projectId: 'p1'} : {kind: 'global'},
+            scope: pull || push ? {kind: 'session', projectId: 'p1', sessionId: 's1'} : project ? {kind: 'project', projectId: 'p1'} : {kind: 'global'},
             vfs: fakeVfs as never,
             workplace: project ? (fakeProjectWorkplace as never) : undefined,
             rootPath: '/',
             onOpenFile: jest.fn(),
             ...(pull ? {pullFromParent: {scope: {kind: 'session' as const, sessionId: 's1'}}} : {}),
+            ...(push ? {pushToParent: {scope: {kind: 'session' as const, sessionId: 's1'}}} : {}),
         });
         return <VfsFileManager fm={fmCapture} />;
     }
@@ -920,6 +1028,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         fakeVfs.list.mockClear();
         mockCapturedSheets = [];
         capturedImportSheet = undefined;
+        capturedConfirm = undefined;
         fmCapture = undefined;
         mockFn(VfsIoRepository.pickImportBytes).mockReset();
         mockFn(VfsIoRepository.importBytes).mockReset();
@@ -937,22 +1046,20 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         jest.restoreAllMocks();
     });
 
-    async function renderTransferHost(props: {project?: boolean; pull?: boolean} = {}): Promise<void> {
+    async function renderTransferHost(props: {project?: boolean; pull?: boolean; push?: boolean} = {}): Promise<void> {
         await act(async () => {
             tree = TestRenderer.create(<TransferHost {...props} />);
             await flushPromises();
         });
     }
 
-    function pressAlertButton(alertSpy: jest.SpiedFunction<typeof Alert.alert>, text: string): void {
-        const buttons = alertSpy.mock.calls.at(-1)![2] as {
-            text: string;
-            style?: string;
-            onPress?: () => void;
-        }[];
-        const target = buttons.find(b => b.text === text);
-        expect(target).toBeDefined();
-        target!.onPress!();
+    /** 按下最近一次确认弹窗的「确认」（捕获自 ConfirmDialog 替身）。 */
+    async function pressTransferConfirm(): Promise<void> {
+        expect(capturedConfirm).toBeDefined();
+        await act(async () => {
+            capturedConfirm!.onConfirm();
+            await flushPromises();
+        });
     }
 
     /** more 菜单 → 导入子菜单 → 选 form。 */
@@ -1004,7 +1111,6 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
     });
 
     it('T-M8：模板拉取进行中被同一把守卫占用：拉取中再次触发忽略，结束后 toast', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
         let release!: (v: {ok: true; value: undefined}) => void;
         const gate = new Promise<{ok: true; value: undefined}>(resolve => {
             release = resolve;
@@ -1012,13 +1118,17 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         mockFn(mockRuntime.sessions.pullSessionTemplate).mockReturnValue(gate as never);
         await renderTransferHost({pull: true});
 
-        // 确认 Alert → 「同步」→ runPull 开始（进入 in-flight）。
+        // 确认弹窗 → 确认 → runPull 开始（进入 in-flight）。
         await act(async () => {
             fmCapture!.pull!.onPress();
             await flushPromises();
         });
-        expect(alertSpy).toHaveBeenCalledTimes(1);
-        pressAlertButton(alertSpy, '同步');
+        expect(capturedConfirm).toBeDefined();
+        expect(capturedConfirm!.title).toBe(coreT({key: 'ui.vfs.sync_menu_title'}));
+        expect(capturedConfirm!.message).toBe(coreT({key: 'ui.vfs.pull_confirm'}));
+        expect(capturedConfirm!.confirmLabel).toBe(coreT({key: 'ui.vfs.sync_action'}));
+        expect(capturedConfirm!.danger).toBe(true);
+        await pressTransferConfirm();
         await act(async () => {
             await flushPromises();
         });
@@ -1031,7 +1141,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
             fmCapture!.pull!.onPress();
             await flushPromises();
         });
-        pressAlertButton(alertSpy, '同步');
+        await pressTransferConfirm();
         await act(async () => {
             await flushPromises();
         });
@@ -1043,6 +1153,25 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         expect(fmCapture!.transfer).toBeNull();
         expect(fmCapture!.toolbar.busy).toBe(false);
         expect(mockShowToast).toHaveBeenCalledWith('同步完成');
+    });
+
+    it('模板推送确认：ConfirmDialog（danger）确认后 runPush 完成 toast', async () => {
+        await renderTransferHost({push: true});
+        await act(async () => {
+            fmCapture!.push!.onPress();
+            await flushPromises();
+        });
+        expect(capturedConfirm).toBeDefined();
+        expect(capturedConfirm!.title).toBe(coreT({key: 'ui.vfs.push_project_title'}));
+        expect(capturedConfirm!.message).toBe(coreT({key: 'ui.vfs.push_confirm_mobile'}));
+        expect(capturedConfirm!.confirmLabel).toBe(coreT({key: 'ui.cloud_sync.push_action'}));
+        expect(capturedConfirm!.danger).toBe(true);
+
+        await pressTransferConfirm();
+        await settle(tree!);
+        expect(mockFn(mockRuntime.sessions.pushSessionTemplate)).toHaveBeenCalledTimes(1);
+        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.push_done'}));
+        expect(fmCapture!.transfer).toBeNull();
     });
 
     it('T-M9：导出进行中横幅出现、连点两次只触发一次；失败弹失败 toast', async () => {
@@ -1083,23 +1212,24 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         expect(tree!.root.findAllByProps({testID: 'vfs-transfer-banner'})).toEqual([]);
     });
 
-    it('T-M13：zip 两段式：先选文件，首调未确认，needs-confirm 才弹框；取消不写入；确认后同一份字节二次调用', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    it('T-M13：zip 两段式：先选文件，首调未确认，needs-confirm 才弹框；取消不写入（end 收尾）；确认后同一份字节二次调用', async () => {
         const zipBytes = new Uint8Array([1, 2, 3]);
         mockFn(VfsIoRepository.pickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: zipBytes, fileName: 'x.zip'}});
         mockFn(VfsIoRepository.importBytes).mockResolvedValueOnce({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: [] as string[], unit: 'subtree' as const}});
         await renderTransferHost({project: true});
 
-        // 先选文件 → 首调（confirmed:false）→ needs-confirm 弹确认框（文案与改前一致）。
+        // 先选文件 → 首调（confirmed:false）→ needs-confirm 弹确认弹窗（文案与改前一致）。
         await triggerImport('zip');
         expect(mockFn(VfsIoRepository.pickImportBytes)).toHaveBeenCalledWith('zip');
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'zip', targetDir: '/', bytes: zipBytes, confirmed: false}));
-        expect(alertSpy).toHaveBeenCalledTimes(1);
-        const [, confirmMessage] = alertSpy.mock.calls[0] as [string, string];
-        expect(confirmMessage).toContain('全部文件');
+        expect(capturedConfirm).toBeDefined();
+        expect(capturedConfirm!.message).toContain('全部文件');
 
-        // 用户取消：不写入、归零、无 toast。
-        pressAlertButton(alertSpy, '取消');
+        // 用户取消：不写入、归零（取消路径 end() 收尾）、无 toast。
+        await act(async () => {
+            capturedConfirm!.onCancel();
+            await flushPromises();
+        });
         await settle(tree!);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenCalledTimes(1);
         expect(fmCapture!.transfer).toBeNull();
@@ -1111,7 +1241,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         mockFn(VfsIoRepository.importBytes).mockResolvedValueOnce({ok: true as const, value: {kind: 'needs-confirm' as const, conflicts: [] as string[], unit: 'subtree' as const}});
         mockFn(VfsIoRepository.pickImportBytes).mockResolvedValue({ok: true as const, value: {bytes: zipBytes, fileName: 'x.zip'}});
         await triggerImport('zip');
-        pressAlertButton(alertSpy, '导入');
+        await pressTransferConfirm();
         await settle(tree!);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'zip', targetDir: '/', bytes: zipBytes, confirmed: true}));
         expect(mockShowToast).toHaveBeenCalledWith('ZIP 导入完成');
