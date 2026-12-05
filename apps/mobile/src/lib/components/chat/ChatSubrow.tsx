@@ -18,6 +18,7 @@ import {VfsCrumbs} from '@/ui/vfs-file-manager/VfsCrumbs';
 import {type VfsCrumb} from '@/lib/hooks/vfs/types';
 import {BatchHeader} from '@/ui/batch/BatchHeader';
 import {IconButton} from '@/ui/button/IconButton';
+import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {coreT} from '@/i18n/core';
 import {Tabs} from '@/ui/tabs/Tabs';
 
@@ -25,8 +26,8 @@ import {Tabs} from '@/ui/tabs/Tabs';
 type FileToolbarProps = {
     /** 文件浏览器已挂载且快照已送达（宿主的 projectVfsState != null）。 */
     hasBrowser: boolean;
-    /** 打开「新建文件 / 新建目录」浮层菜单（菜单与动作归宿主）。 */
-    onCreateEntry: () => void;
+    /** 新建按钮点开的浮窗菜单（新建文件 / 新建目录）：显隐、条目与动作都在宿主。 */
+    createMenu: {visible: boolean; open: () => void; onClose: () => void; items: ReadonlyArray<PopoverMenuItem>};
 };
 
 /** 文件域批量头部模型（handle.batch 的镜像）；批量操作在底部胶囊，头部只剩全选与退出。 */
@@ -116,7 +117,9 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     let right: ReactNode;
     if (value === 'projects') {
         right = fileToolbar.hasBrowser ? (
-            <IconButton line="plus-square" tone="primary" onPress={fileToolbar.onCreateEntry} accessibilityLabel={coreT({key: 'ui.common.new'})} testID="chat-new-entry" />
+            <PopoverMenu visible={fileToolbar.createMenu.visible} onClose={fileToolbar.createMenu.onClose} items={fileToolbar.createMenu.items} testID="chat-new-entry-menu">
+                <IconButton line="plus-square" tone="primary" onPress={fileToolbar.createMenu.open} accessibilityLabel={coreT({key: 'ui.common.new'})} testID="chat-new-entry" />
+            </PopoverMenu>
         ) : null;
     } else {
         right = (

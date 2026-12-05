@@ -11,8 +11,7 @@ import type {ChatSession} from '@novel-master/core/chat';
 import {AppHeader} from '@/shell/navigation/AppHeader';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
-import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
+import {type BatchCapsuleAction, BatchActionCapsule} from '@/ui/batch/BatchActionCapsule';
 import {useAndroidChatBackHandler} from '@/hooks/useAndroidChatBackHandler';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useClaimBottomCapsule} from '@/lib/hooks/common/use-bottom-capsule-occupancy';
@@ -222,8 +221,8 @@ function ChatTabScreenContent() {
                 })),
         },
     ];
-    // 工作区普通态右上角新建按钮的浮层菜单：二选一后走 more 菜单同一条动作链（命名弹窗在浏览器内）。
-    const [createSheetOpen, setCreateSheetOpen] = useState(false);
+    // 工作区普通态右上角新建按钮的浮窗菜单是否开着。
+    const [createMenuOpen, setCreateMenuOpen] = useState(false);
 
     const emitProjectsWorkspaceBackState = useCallback(() => {
         if (setWorkspaceBackState == null) {
@@ -325,6 +324,7 @@ function ChatTabScreenContent() {
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
             <AppHeader
                 pageKey="chat"
+                menuDisabled={batch.active || (projectVfsState?.batch.active ?? false)}
                     subrow={
                         listVisible ? (
                             <ChatSubrow
@@ -344,7 +344,16 @@ function ChatTabScreenContent() {
                                 fileToolbar={{
                                     // 快照为 null = 浏览器未挂载（无项目）：新建整体隐藏（ref 恒 null）。
                                     hasBrowser: projectVfsState != null,
-                                    onCreateEntry: () => setCreateSheetOpen(true),
+                                    // 浮窗菜单二选一后走 more 菜单同一条动作链（命名弹窗在浏览器内）。
+                                    createMenu: {
+                                        visible: createMenuOpen,
+                                        open: () => setCreateMenuOpen(true),
+                                        onClose: () => setCreateMenuOpen(false),
+                                        items: [
+                                            {label: coreT({key: 'ui.vfs.menu_create_directory'}), line: 'folder-plus', testID: 'chat-new-entry-directory', onPress: () => projectVfsRef.current?.toolbar.moreMenu?.onSelect('create-directory')},
+                                            {label: coreT({key: 'ui.vfs.create_file'}), line: 'file-plus', testID: 'chat-new-entry-file', onPress: () => projectVfsRef.current?.toolbar.moreMenu?.onSelect('create-file')},
+                                        ],
+                                    },
                                 }}
                                 fileBatch={{
                                     active: projectVfsState?.batch.active ?? false,
@@ -401,21 +410,6 @@ function ChatTabScreenContent() {
             </View>
             {sessionBatchShown ? <BatchActionCapsule testIDPrefix="chat-session-batch" insetsBottom={insets.bottom} actions={sessionCapsuleActions} /> : null}
             {workspaceBatchShown ? <BatchActionCapsule testIDPrefix="chat-workspace-batch" insetsBottom={insets.bottom} actions={workspaceCapsuleActions} /> : null}
-            {/* 工作区普通态右上角新建按钮的浮层菜单：二选一后走 more 菜单同一条动作链。 */}
-            {projectsTabVisible ? (
-                <BottomSheetMenu
-                    visible={createSheetOpen}
-                    items={[
-                        {label: coreT({key: 'ui.vfs.menu_create_directory'}), action: 'create-directory', line: 'folder-plus'},
-                        {label: coreT({key: 'ui.vfs.create_file'}), action: 'create-file', line: 'file-plus'},
-                    ]}
-                    onSelect={key => {
-                        setCreateSheetOpen(false);
-                        projectVfsRef.current?.toolbar.moreMenu?.onSelect(key);
-                    }}
-                    onClose={() => setCreateSheetOpen(false)}
-                />
-            ) : null}
             {sessionRenameModal}
             <ConfirmDialog
                 visible={actions.deleteIds != null}

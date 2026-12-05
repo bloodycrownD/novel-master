@@ -24,9 +24,11 @@ type Props = {
     ownerRouteKey?: string;
     /** 标题行下方的附属行（对话页头部的标签 + 按钮；列表态拆成两行、与标题行对调）；不参与 APP_HEADER_CONTENT_HEIGHT，toast 仍按标题行定位。 */
     subrow?: ReactNode;
+    /** 右侧菜单按钮置灰不可点（如列表多选态下不许打开侧边栏）。 */
+    menuDisabled?: boolean;
 };
 
-export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Props) {
+export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuDisabled = false}: Props) {
     const insets = useSafeAreaInsets();
     const {tokens} = useTheme();
     const {stackOverride} = useHeaderContext();
@@ -85,9 +87,23 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
     // 标题交给 subrow 的 actions 行（项目工作区时是面包屑路径），顶栏不再自己画标题；图标取主题色。
     const split = subrow != null && !resolved.showBack;
     const sub = subrow as React.ReactElement<Record<string, unknown>>;
+    // 侧边栏按钮的颜色：多选态置灰；列表态（标签行在上）取主题色；其余取正文色。
+    let menuIconColor = tokens.text;
+    if (menuDisabled) {
+        menuIconColor = tokens.textTertiary;
+    } else if (split) {
+        menuIconColor = tokens.primary;
+    }
     const menuBtn = resolved.showMenu ? (
-        <Pressable onPress={resolved.onMenu} style={styles.iconBtn} accessibilityLabel={menuLabel}>
-            {resolved.menuIcon ?? <LineIcon name="panel-left" color={split ? tokens.primary : tokens.text} size={22} />}
+        <Pressable
+            onPress={resolved.onMenu}
+            style={styles.iconBtn}
+            accessibilityLabel={menuLabel}
+            accessibilityState={{disabled: menuDisabled}}
+            disabled={menuDisabled}
+            testID="app-header-menu"
+        >
+            {resolved.menuIcon ?? <LineIcon name="panel-left" color={menuIconColor} size={22} />}
         </Pressable>
     ) : (
         <View style={styles.iconPlaceholder} />
