@@ -57,22 +57,21 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
     it('T-MM4：导入形式三选（单文件 / ZIP 包 / 角色卡）是导入项的一层 subMenu', () => {
         const src = readSrc(UI_SRC);
         expect(src).toContain('const IMPORT_FORM_SHEET_TITLE = coreT({key: "ui.common.import"});');
-        expect(src).toContain('const IMPORT_FORM_SHEET_ITEMS: SheetMenuItem[] = [');
-        expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_file"}), action: 'file'}`);
-        expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_zip"}), action: 'zip'}`);
-        expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_card"}), action: 'character-card'}`);
-        // 两张 sheet 同时在场：宿主形态的导入形式子列表 + 独立形态的 moreMenu（行菜单的
-        // 导入形式子列表已换成 ChoiceDialog 选项弹窗，不再占 sheet）。
-        expect(src.match(/<BottomSheetMenu/g)?.length).toBe(2);
+        expect(src).toContain(`{form: 'file', label: coreT({key: "ui.vfs.import_kind_file"}), icon: 'file-outline'}`);
+        expect(src).toContain(`{form: 'zip', label: coreT({key: "ui.vfs.import_kind_zip"}), icon: 'folder-zip-outline'}`);
+        expect(src).toContain(`{form: 'character-card', label: coreT({key: "ui.vfs.import_kind_card"}), icon: 'account-outline'}`);
+        // 只剩独立形态的 moreMenu 一张 sheet（宿主形态的「导入形式」在批量胶囊底部卡片的第二级里，
+        // 行菜单的导入形式是屏幕底部的选项卡片 BottomCard，都不占 sheet）。
+        expect(src.match(/<BottomSheetMenu/g)?.length).toBe(1);
         // 行菜单的「导入」项以 subMenu 承接三选；显隐按目标路径精确匹配（传输中带 disabled 置灰）。
         const flat = flatSrc(UI_SRC);
         expect(flat).toContain('visible: fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget');
         expect(flat).toContain('const rowImportItem: SheetMenuItem = { ...IMPORT_MENU_ITEM, disabled: transferBusy, subMenu: {');
         // readOnly 下子菜单 items 必须为空（只读屏不留写入口）。
-        expect(flat).toContain('items: fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS');
-        // 行菜单的导入形式三选由 ChoiceDialog 承接（同显隐条件，onImportSheetClose 收尾）。
-        expect(flat).toContain('<ChoiceDialog visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget}');
-        expect(flat).toContain('onDismiss={fm.actions.onImportSheetClose}');
+        expect(flat).toContain('items: fm.readOnly ? [] : toSheetItems(IMPORT_FORM_CHOICES.map(');
+        // 行菜单的导入形式三选由底部选项卡片承接（同显隐条件，onImportSheetClose 收尾）。
+        expect(flat).toContain('<BottomCard visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget}');
+        expect(flat).toContain('onRequestClose={fm.actions.onImportSheetClose}');
         // 新 state 进 dismissAllOverlays（壳组合子 hook 的关闭口 + batch.exit），切 Tab 不残留。
         expect(flatSrc(HOOK_SRC)).toContain('closeOverlays(); closeImportSheet(); exitBatch();');
     });

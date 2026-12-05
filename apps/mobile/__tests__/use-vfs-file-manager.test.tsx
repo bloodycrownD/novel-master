@@ -158,11 +158,11 @@ jest.mock('../src/ui/dialog/ConfirmDialog', () => ({
 }));
 
 /** 导入形式选项弹窗（ChoiceDialog）：visible 期间捕获标题与三项（label / line / onPress）。 */
-type CapturedChoice = {title: string; onDismiss: () => void; items: {label: string; line: string; testID?: string; onPress: () => void}[]};
+type CapturedChoice = {title: string; onClose: () => void; items: {label: string; icon: string; testID?: string; onPress: () => void}[]};
 let capturedImportChoice: CapturedChoice | undefined;
 
-jest.mock('../src/ui/dialog/ChoiceDialog', () => ({
-    ChoiceDialog: (props: {visible: boolean} & Record<string, unknown>) => {
+jest.mock('../src/ui/bottom-card/BottomCard', () => ({
+    BottomCard: (props: {visible: boolean} & Record<string, unknown>) => {
         capturedImportChoice = props.visible ? (props as unknown as CapturedChoice) : undefined;
         return null;
     },
@@ -531,7 +531,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             rowMenuItem('sub', coreT({key: 'ui.common.import'})).props.onPress();
             await flushPromises();
         });
-        // 三项：文案沿用既有三键，图标 doc / package / user。
+        // 三项：文案沿用既有三键，图标是文件 / 压缩包 / 角色卡的 Material 图标。
         expect(capturedImportChoice).toBeDefined();
         expect(capturedImportChoice!.title).toBe(coreT({key: 'ui.common.import'}));
         expect(capturedImportChoice!.items.map(item => item.label)).toEqual([
@@ -539,11 +539,11 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             coreT({key: 'ui.vfs.import_kind_zip'}),
             coreT({key: 'ui.vfs.import_kind_card'}),
         ]);
-        expect(capturedImportChoice!.items.map(item => item.line)).toEqual(['doc', 'package', 'user']);
+        expect(capturedImportChoice!.items.map(item => item.icon)).toEqual(['file-outline', 'folder-zip-outline', 'account-outline']);
 
-        // 点「ZIP 包」（与真组件同构的点按序列：先 onDismiss 收起弹窗与行菜单，再分派导入形式）。
+        // 点「ZIP 包」（与真组件同构的点按序列：先 onClose 收起卡片与行菜单，再分派导入形式）。
         await act(async () => {
-            capturedImportChoice!.onDismiss();
+            capturedImportChoice!.onClose();
             capturedImportChoice!.items[1]!.onPress();
             await flushPromises();
         });
@@ -947,12 +947,13 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
             await flushPromises();
         });
         expect(fmCapture!.toolbar.moreMenu!.items.find(item => item.key === 'import')!.subMenu!.visible).toBe(true);
-        const childSheet = mockCapturedSheets.filter(s => s.items.length === 3).at(-1)!;
-        expect(childSheet.items.map(item => item.action)).toEqual(['file', 'zip', 'character-card']);
+        // 宿主形态下导入形式不在 VfsFileManager 里渲染（由批量胶囊底部卡片的第二级承接，接线见
+        // chat-tab-screen 集成测试）；卡片关闭时经 toolbar.closeImportSheet 收起目标路径状态。
+        expect(fmCapture!.toolbar.closeImportSheet).toBeInstanceOf(Function);
 
         // 子菜单选 ZIP → runImportForm 分派 → 选文件 → 首调 needs-confirm → ZIP 导入确认弹窗。
         await act(async () => {
-            childSheet.onSelect('zip');
+            fmCapture!.toolbar.moreMenu!.items.find(item => item.key === 'import')!.subMenu!.onSelect('zip');
             await flushPromises();
         });
         expect(capturedConfirm).toBeDefined();

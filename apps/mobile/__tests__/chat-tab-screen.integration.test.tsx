@@ -408,7 +408,7 @@ jest.mock('../src/components/provider/ModelPickerModal', () => ({
 // useVfsFileManager mock 的稳定句柄：canGoUp 是 jest.fn，用例可改写返回值，
 // 断言「返回状态注册」读到了项目工作区的句柄。toolbar / batch 模型是模块级
 // 可换引用的对象（getter 读取）：用例换对象引用即可驱动 onModelState 快照流动。
-const mockVfsToolbar = {busy: false, moreMenu: null as {open: jest.fn} | null};
+const mockVfsToolbar = {busy: false, moreMenu: null as {open: jest.fn} | null, closeImportSheet: jest.fn()};
 let mockVfsBatchModel: {active: boolean; count: number; canMove: boolean; allSelected: boolean; move: jest.fn; remove: jest.fn; selectAll: jest.fn; exit: jest.fn} = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
 const mockVfsHandle = {
     canGoUp: jest.fn(() => false),
@@ -1100,8 +1100,13 @@ describe('ChatTabScreen integration', () => {
         }
         // 点「更多」弹的是锚定浮层菜单（不再走 moreMenu.open 的底部 sheet）：列出导入 / 导出 / 目录规则。
         const importOpen = jest.fn();
+        const zipImportSelect = jest.fn();
         mockVfsToolbar.moreMenu!.items = [
-            {key: 'import', label: '导入', subMenu: {visible: false, items: [], open: importOpen, close: jest.fn(), onSelect: jest.fn()}},
+            {
+                key: 'import',
+                label: '导入',
+                subMenu: {visible: false, items: [{key: 'zip', label: 'ZIP 包'}], open: importOpen, close: jest.fn(), onSelect: zipImportSelect},
+            },
             {key: 'create-file', label: '新建文件'},
             {key: 'export', label: '导出'},
             {key: 'directory-rule', label: '目录规则', disabled: true},
@@ -1119,7 +1124,7 @@ describe('ChatTabScreen integration', () => {
             tree!.root.findByProps({testID: 'chat-workspace-batch-more'}).props.onPress();
         });
         // 浮层里的条目：testID 形如 chat-workspace-batch-more-item-导出。
-        const menuItems = () => tree!.root.findAll(node => typeof node.props.onPress === 'function' && ['导入', '导出', '目录规则'].includes(node.props.accessibilityLabel));
+        const menuItems = () => tree!.root.findAll(node => typeof node.props.onPress === 'function' && typeof node.props.testID === 'string' && node.props.testID.includes('-item-') && ['导入', '导出', '目录规则'].includes(node.props.accessibilityLabel));
         expect(menuItems().map(node => node.props.accessibilityLabel)).toEqual(['导入', '导出', '目录规则']);
         expect(menuItems()[2].props.disabled).toBe(true);
         // 普通项：先收菜单再派发动作；「导入」只展开导入形式子列表，父菜单不收。
@@ -1135,8 +1140,26 @@ describe('ChatTabScreen integration', () => {
             menuItems()[0].props.onPress();
         });
         expect(importOpen).toHaveBeenCalledTimes(1);
-        expect(menuItems()).toHaveLength(3);
         expect(mockVfsToolbar.moreMenu!.open).not.toHaveBeenCalled();
+        // 「导入」在同一张卡片里展开第二级：一级三项换成「‹ 导入」返回行 + 导入形式；返回键退回一级。
+        const byLabel = (label: string) => tree!.root.findAll(node => typeof node.props.onPress === 'function' && node.props.accessibilityLabel === label);
+        expect(menuItems()).toHaveLength(0);
+        expect(byLabel('ZIP 包')).toHaveLength(1);
+        expect(tree!.root.findByProps({testID: 'chat-workspace-batch-more-menu-back'})).toBeDefined();
+        act(() => {
+            tree!.root.findByProps({testID: 'chat-workspace-batch-more-menu-back'}).props.onPress();
+        });
+        expect(menuItems().map(node => node.props.accessibilityLabel)).toEqual(['导入', '导出', '目录规则']);
+        await act(async () => {
+            menuItems()[0].props.onPress();
+        });
+        // 点导入形式：卡片收起、通知句柄收掉导入目标状态、派发给子菜单。
+        await act(async () => {
+            byLabel('ZIP 包')[0].props.onPress();
+        });
+        expect(zipImportSelect).toHaveBeenCalledWith('zip');
+        expect(mockVfsToolbar.closeImportSheet).toHaveBeenCalled();
+        expect(byLabel('ZIP 包')).toHaveLength(0);
 
         // 勾选后（canMove=true）删除 / 移动解禁并转发句柄：remove / move 各调一次。
         // 快照只在浏览器重渲染时重推（mock 的 hook 不触发）：面板先切回会话、再切回
