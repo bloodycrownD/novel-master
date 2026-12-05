@@ -8228,3 +8228,92 @@ html[data-theme="dark"] {
   font-size: 12px;
   padding: 0 2px;
 }
+
+/* 文件历史对话框（overlay 复用 .text-prompt-overlay）：版本列表逐行铺开。 */
+.file-history-modal {
+  width: 100%;
+  max-width: min(720px, 90vw);
+  max-height: min(70vh, 640px);
+  overflow: auto;
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #ddd);
+  border-radius: 10px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.file-history-modal__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.file-history-modal__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.file-history-modal__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--border-weak, #eee);
+  font-size: 12px;
+}
+
+.file-history-modal__row:last-child {
+  border-bottom: none;
+}
+
+.file-history-modal__version {
+  font-weight: 600;
+  min-width: 52px;
+}
+
+.file-history-modal__time {
+  color: var(--text-secondary, #666);
+  min-width: 150px;
+}
+
+.file-history-modal__badge {
+  border-radius: 8px;
+  padding: 1px 8px;
+  font-size: 11px;
+}
+
+.file-history-modal__badge--deleted {
+  color: var(--danger, #c0392b);
+  border: 1px solid var(--danger, #c0392b);
+}
+
+.file-history-modal__badge--current {
+  color: var(--primary, #3573d9);
+  border: 1px solid var(--primary, #3573d9);
+}
+
+.file-history-modal__restore {
+  margin-left: auto;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text, #222);
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.file-history-modal__restore:hover:not(:disabled) {
+  border-color: var(--primary, #3573d9);
+  color: var(--primary, #3573d9);
+}
+
+.file-history-modal__restore:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

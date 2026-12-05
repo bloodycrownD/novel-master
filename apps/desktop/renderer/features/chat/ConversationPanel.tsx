@@ -514,7 +514,7 @@ export function ConversationPanel({
         [markExternalRunEnded, onStreamReset, reloadMessages, notifyWorkspaceMutated],
     );
     const readOnlyOnRunFailed = useCallback(
-        (payload: AgentRunFailedPayload) => {
+        (_payload: AgentRunFailedPayload) => {
             markExternalRunEnded();
             onStreamReset();
             if (vfsMutatedInRunRef.current) {

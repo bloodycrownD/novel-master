@@ -55,11 +55,8 @@ describe("workplace ipc handlers", () => {
     });
 
     it("session buildListRows 成功", async () => {
-        const result = await Workplace.buildListRows({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-        });
+        const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
+        const result = await Workplace.buildListRows({ rootPath: workplaceRoot });
 
         assert.equal(result.ok, true);
         if (result.ok) {
@@ -71,10 +68,12 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
+        // file_cache 键形 = `full:{绝对路径}`（变更点 35）
+        const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         await rt.sessionKkv.set(
             sessionId,
             "file_cache",
-            "full:/stale.md",
+            `full:${workplaceRoot}/stale.md`,
             JSON.stringify({ body: "stale", mtimeMs: 1 }),
         );
 
@@ -88,10 +87,8 @@ describe("workplace ipc handlers", () => {
         });
 
         const result = await Workplace.setDirRule({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-            logicalPath: "/",
+            rootPath: workplaceRoot,
+            dirPath: workplaceRoot,
             ruleEnabled: true,
         });
 
@@ -112,18 +109,17 @@ describe("workplace ipc handlers", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
+        const workplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
         await rt.sessionKkv.set(
             sessionId,
             "file_cache",
-            "full:/note.md",
+            `full:${workplaceRoot}/note.md`,
             JSON.stringify({ body: "stale", mtimeMs: 1 }),
         );
 
         const result = await Workplace.setFileRule({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-            logicalPath: "/note.md",
+            rootPath: workplaceRoot,
+            path: `${workplaceRoot}/note.md`,
             inclusionMode: "show",
         });
 

@@ -73,13 +73,9 @@ export namespace SessionPromptInputService {
         if (visibleRead.kind !== "completed") return Result.ok(null);
         const visibleMessages = visibleRead.value;
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
-        const wtScope = {
-            kind: "session" as const,
-            projectId: scope.projectId,
-            sessionId: scope.sessionId,
-        };
-        const wt = runtime.workplace(wtScope);
-        const vfs = runtime.sessionVfs(scope.projectId, scope.sessionId);
+        const wtRootPath = `/projects/${scope.projectId}/sessions/${scope.sessionId}/workplace`;
+        const wt = runtime.workplace(wtRootPath);
+        const vfs = runtime.vfs();
         // assemble → prepare(S0)，与 agent-runner 同源。workplace 段内部按文件粒度
         // 挂分段弃权判据（2026-09-30 mobile「16s 原子组装段」治本的同款下沉）：
         // run 起步后本刷新在第一个文件边界就死；中止沿 Outcome.cancelled/replaced
@@ -88,7 +84,7 @@ export namespace SessionPromptInputService {
         // 重复序列化/计数。
         const workplaceArgs = { sessionKkv: runtime.sessionKkv, workplace: wt, vfs, layout: resolved.prompts };
         const assembleOptions = { checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail) };
-        const assembled = await WorkplaceDisplayAssembler.assemble(wtScope, workplaceArgs, assembleOptions);
+        const assembled = await WorkplaceDisplayAssembler.assemble(scope.sessionId, workplaceArgs, assembleOptions);
         if (assembled.kind === "failed") {
             // 组装内的已知失败（如路径解析）沿 Result 返回（错误通道迁移四期），
             // 不吞成弃权；收口在 token 读口的 resilient（err → fallback 降级）与

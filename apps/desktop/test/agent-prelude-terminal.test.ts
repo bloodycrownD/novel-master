@@ -205,9 +205,6 @@ describe("r3-run-1/2 desktop main run 登记收口", () => {
             userContent: "again",
         });
         assert.equal(second.ok, true, "前奏终态后必须能立刻再发");
-        if (!second.ok) {
-            assert.notEqual(second.error.code, "AGENT_BUSY");
-        }
         __settleRun();
         await waitForBackgroundFinally();
     });

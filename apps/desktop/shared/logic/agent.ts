@@ -9,6 +9,7 @@ export type { AgentDefinition, AgentDefinitionPatch } from "@novel-master/core/a
 
 export {
     DEFAULT_SUBAGENT_DEFINITION,
+    GENERAL_AGENT_ID,
     PENDING_RUN_ID,
     RunLifecycle,
 } from "@novel-master/core/agent";

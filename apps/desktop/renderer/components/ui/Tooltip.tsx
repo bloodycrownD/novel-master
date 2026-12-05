@@ -6,17 +6,22 @@ import {
     useLayoutEffect,
     useRef,
     useState,
+    type HTMLAttributes,
     type MutableRefObject,
     type ReactElement,
     type Ref,
+    type RefAttributes,
 } from "react";
 import { createPortal } from "react-dom";
 
 type TooltipPlacement = "top" | "bottom";
 
+/** Tooltip 锚点元素的最小 props 面：cloneElement 要往 children 上注入 ref 与事件桥接。 */
+type TooltipChildProps = HTMLAttributes<HTMLElement> & RefAttributes<HTMLElement>;
+
 type TooltipProps = {
     content: string;
-    children: ReactElement;
+    children: ReactElement<TooltipChildProps>;
     placement?: TooltipPlacement;
 };
 
@@ -127,22 +132,22 @@ export function Tooltip({
     }, [open, reposition]);
 
     const child = cloneElement(children, {
-        ref: mergeRefs( anchorRef, (children as ReactElement & { ref?: Ref<HTMLElement> }).ref ),
+        ref: mergeRefs(anchorRef, children.props.ref),
         "aria-describedby": open ? tooltipId : undefined,
         title: undefined,
-        onMouseEnter: (event: React.MouseEvent<HTMLElement>) => {
+        onMouseEnter: (event) => {
             show();
             children.props.onMouseEnter?.(event);
         },
-        onMouseLeave: (event: React.MouseEvent<HTMLElement>) => {
+        onMouseLeave: (event) => {
             hide();
             children.props.onMouseLeave?.(event);
         },
-        onFocus: (event: React.FocusEvent<HTMLElement>) => {
+        onFocus: (event) => {
             show();
             children.props.onFocus?.(event);
         },
-        onBlur: (event: React.FocusEvent<HTMLElement>) => {
+        onBlur: (event) => {
             hide();
             children.props.onBlur?.(event);
         },

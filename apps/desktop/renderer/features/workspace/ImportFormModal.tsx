@@ -46,9 +46,6 @@ const IMPORT_FORM_OPTIONS: Array<{
 type ImportFormModalProps = {
     open: boolean;
     target: WorkspaceContextTarget | null;
-    /** 与 DirectoryRuleModal/FileInclusionModal 同形；编排由 App 侧持有，这里只展示。 */
-    projectId: string | undefined;
-    sessionId: string | undefined;
     onClose: () => void;
     /**
    * 点底部「导入」主按钮才触发：App 按形式分流（zip/card 进既有确认弹窗，

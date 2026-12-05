@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from "react";
-import type { WorkspacePanelScope } from "@shared/ipc-types";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/ContextMenu";
 import { IconButton } from "@/components/ui/IconButton";
@@ -16,15 +15,13 @@ type MenuState = {
 };
 
 interface WorkspaceHeaderActionsProps {
-    panelScope: WorkspacePanelScope;
     onRefresh: () => void;
 }
 
 export function WorkspaceHeaderActions({
-    panelScope,
     onRefresh,
 }: WorkspaceHeaderActionsProps) {
-    const { workspaceSessionId, subagentSessionId } = useShellNav();
+    const { viewId, workspaceRoot, workspaceSessionId, subagentSessionId } = useShellNav();
     const [confirmKind, setConfirmKind] = useState<ConfirmKind | null>(null);
     const [menu, setMenu] = useState<MenuState | null>(null);
     const [busy, setBusy] = useState(false);
@@ -32,8 +29,8 @@ export function WorkspaceHeaderActions({
     // 子会话视图不提供覆盖类操作（推送/初始化都会整体覆盖某个工作区），
     // 子会话面板纯观感——共享父工作区的入口收敛到主会话。
     const isSubagentView = subagentSessionId != null;
-    // 仅 chat 面板保留同步（从项目工作区拉模板）与推送（覆盖项目工作区）。
-    const showSync = panelScope === "chat" && !isSubagentView;
+    // 仅会话工作区面板保留同步（从项目工作区拉模板）与推送（覆盖项目工作区）。
+    const showSync = (viewId === "conversation" || viewId === "subagent-conversation") && !isSubagentView && workspaceRoot != null;
 
     const pullTemplate = useCallback(async () => {
         setBusy(true);

@@ -58,7 +58,9 @@ describe("T-RG6 Desktop MD Recogito；plain 禁用批注", () => {
         assert.match(pane, /setAnnotations/);
         assert.match(pane, /draftsToRecogitoAnnotations|extractRecogitoRenderRange/);
         assert.match(pane, /mdRootRef|preview-markdown/);
-        assert.match(pane, /mode === "read" && previewFile\?\.workspaceScope === "chat"[\s\S]*isMarkdown/);
+        // 统一路径模型（spec §10.5 拍板）：批注判定按会话 workplace 绝对前缀，
+        // workspaceScope 维度已退役（T-SF1 grep 锁全域无残留）。
+        assert.match(pane, /mode === "read" && sessionWorkspacePrefix != null[\s\S]*isMarkdown/);
         // plain 仅 pre.preview-text，不挂 Recogito
         assert.match(pane, /preview-text/);
         assert.doesNotMatch(pane, /createTextAnnotator\([^)]*preview-text/);

@@ -96,7 +96,7 @@ export function SkillPicker({
                                     <button
                                         type="button"
                                         className="file-ref-picker__check"
-                                        aria-label={coreT({key: "ui.skills.pick_aria", params: {name: row.name}})}
+                                        aria-label={coreT({key: "ui.skills.pick_aria", params: {name: row.displayName ?? row.name}})}
                                         aria-pressed={checked}
                                         onClick={() => toggle(row.name)}
                                     >
@@ -105,10 +105,11 @@ export function SkillPicker({
                                     <button
                                         type="button"
                                         className="file-ref-picker__enter skill-picker__row"
-                                        aria-label={coreT({key: "ui.skills.pick_aria", params: {name: row.name}})}
+                                        aria-label={coreT({key: "ui.skills.pick_aria", params: {name: row.displayName ?? row.name}})}
                                         onClick={() => toggle(row.name)}
                                     >
-                                        <span className="skill-picker__name">{row.name}</span>
+                                        {/* 展示名贯通（M1-38/39）：显示 displayName，缺省回落 name */}
+                                        <span className="skill-picker__name">{row.displayName ?? row.name}</span>
                                         <span className="skill-picker__meta">
                                             <span className="skill-domain-badge">
                                                 {skillDomainLabel(row.domain, row.overridden)}

@@ -3,6 +3,10 @@
   "compilerOptions": {
     "resolveJsonModule": true,
     "ignoreDeprecations": "6.0",
+    // composite 从 base 继承而来，是 TS6307 的开关：本工程 noEmit 且无人 reference 它，
+    // 而 include 的 test/**/* 会 import src/main 文件——composite 下每改一次 import 链
+    // 就新铸一批「文件不在 include」错误。关掉让被 import 文件静默进 program。
+    "composite": false,
     "baseUrl": ".",
     "paths": {
       "@/*": ["renderer/*"],
@@ -16,5 +20,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["renderer/**/*", "shared/**/*", "test/**/*"]
+  "include": ["renderer/**/*", "shared/**/*", "test/**/*", "src/main/ipc/handlers/workplace.ts"]
 }

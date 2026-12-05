@@ -17,7 +17,6 @@ import {
     ipcWorkplaceBuildListRows,
     onComposerAttachmentsSuggest,
     onUserMessageAppended,
-    vfsScope,
 } from "@/ipc/client";
 import { useShellNav } from "@/providers/ShellNavProvider";
 import { ComposerStatusChips } from "./AttachmentDraftChips";
@@ -167,7 +166,8 @@ export function ChatComposer({
         }
         let cancelled = false;
         void (async () => {
-            const result = await ipcWorkplaceBuildListRows( vfsScope("session", projectId, sessionId) );
+            // `@` 引用列会话工作区（与提示词 workplace 区同一子树，决定 A 的面板口径）。
+            const result = await ipcWorkplaceBuildListRows({ rootPath: `/projects/${projectId}/sessions/${sessionId}/workplace` });
             if (cancelled || !result.ok) {
                 return;
             }

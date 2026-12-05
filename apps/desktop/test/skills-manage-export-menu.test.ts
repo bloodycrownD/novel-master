@@ -1,8 +1,8 @@
 /**
  * 技能管理页「导出 ZIP」入口（T-E5）：源码级断言（照 workspace-zip-menu 模式）。
  * 菜单项位于「编辑」后「删除」前；调用契约与 NewSkillModal 导入链对称：
- * workspaceScope global-meta/project-meta + projectId + directoryPath /meta/skills/{name}
- * + fileName {name}.zip。
+ * directoryPath = 技能目录绝对路径（global `/meta/skills/{name}`、
+ * project `/projects/{pid}/meta/skills/{name}`，§3.6）+ fileName {name}.zip。
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -30,25 +30,21 @@ describe("SkillsManageView 导出 ZIP 入口（源码断言）", () => {
         assert.ok(deleteIdx > exportIdx, "导出应排在删除之前");
     });
 
-    it("导出分支调 ipcVfsZipExport 并附 fileName 与技能目录", () => {
+    it("导出分支调 ipcVfsZipExport 并附 fileName 与技能目录绝对路径", () => {
         assert.ok(source.includes("ipcVfsZipExport({"));
         assert.ok(
-            source.includes(
-                'current.ref.domain === "global" ? "global-meta" : "project-meta"',
-            ),
-            "workspaceScope 应按技能域映射 global-meta/project-meta",
+            source.includes('`/meta/skills/${current.ref.name}`'),
+            "global 域 directoryPath 应为 /meta/skills/{name}",
         );
         assert.ok(
-            source.includes("projectId: current.ref.projectId"),
-            "project 域应携带 projectId",
-        );
-        assert.ok(
-            source.includes("directoryPath: `/meta/skills/${current.ref.name}`"),
-            "directoryPath 应指向技能目录",
+            source.includes('`/projects/${current.ref.projectId}/meta/skills/${current.ref.name}`'),
+            "project 域 directoryPath 应前拼 /projects/{pid}",
         );
         assert.ok(
             source.includes("fileName: `${current.ref.name}.zip`"),
             "fileName 应为 {技能名}.zip",
         );
+        // scope 枚举已退役：请求面不得再带 workspaceScope/projectId 维度
+        assert.ok(!source.includes("workspaceScope"), "不应残留 workspaceScope 维度");
     });
 });

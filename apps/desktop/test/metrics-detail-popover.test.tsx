@@ -126,7 +126,6 @@ describe("useSessionUsageDetail 自取（T-MD4 加载态 + filter 占位）", ()
             }
             throw new Error(`unexpected channel: ${channel}`);
         });
-        let renderer: ReactTestRenderer;
         let state:
             | { detail: unknown; loading: boolean; error: string | null }
             | undefined;
@@ -135,7 +134,7 @@ describe("useSessionUsageDetail 自取（T-MD4 加载态 + filter 占位）", ()
             return null;
         }
         await act(async () => {
-            renderer = TestRenderer.create(<Probe />);
+            TestRenderer.create(<Probe />);
         });
         // 请求形态：filter 为必填字段，sessionDetail 携带空对象占位。
         assert.deepEqual(requests, [
@@ -161,7 +160,6 @@ describe("useSessionUsageDetail 自取（T-MD4 加载态 + filter 占位）", ()
             }
             throw new Error(`unexpected channel: ${channel}`);
         });
-        let renderer: ReactTestRenderer;
         let state:
             | { detail: unknown; loading: boolean; error: string | null }
             | undefined;
@@ -170,7 +168,7 @@ describe("useSessionUsageDetail 自取（T-MD4 加载态 + filter 占位）", ()
             return null;
         }
         await act(async () => {
-            renderer = TestRenderer.create(<Probe />);
+            TestRenderer.create(<Probe />);
         });
         assert.equal(state!.loading, false);
         assert.equal(state!.error, "库不可用");

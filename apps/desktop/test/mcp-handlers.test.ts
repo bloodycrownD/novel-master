@@ -108,7 +108,8 @@ describe("MCP saveServer 编排（T-MH1 / T-D2 / T-D6 / 换 ID 回滚）", () =>
 
 describe("MCP 进页连接 / 工具清单 / OAuth（T-D1 / T-D3 / T-D5）", () => {
     it("T-D1：connectUnconnected 处理器在管理器挂起期间不返回，结束后返回成功、不 reject", async () => {
-        let release: (() => void) | null = null;
+        // executor 同步执行保证赋值：definite assignment 标注「闭包保证赋值」的契约。
+        let release!: () => void;
         const gate = new Promise<void>((resolve) => {
             release = resolve;
         });
@@ -123,7 +124,7 @@ describe("MCP 进页连接 / 工具清单 / OAuth（T-D1 / T-D3 / T-D5）", () =
         // 宏任务一拍让 handler 走到 await gate（fake 永不自行 resolve）。
         await new Promise((resolve) => setTimeout(resolve, 0));
         assert.equal(settled, false, "管理器挂起期间处理器不返回");
-        release?.();
+        release();
         await probe;
         const res = await pending;
         assert.equal(res.ok, true, "结束后返回成功（管理器永不 reject）");

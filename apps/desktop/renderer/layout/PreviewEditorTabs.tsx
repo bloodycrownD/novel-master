@@ -21,7 +21,7 @@ export function PreviewEditorTabs() {
             aria-label={coreT({key: "ui.vfs.tabs_title"})}
         >
             {previewTabs.map((tab) => {
-                const key = previewTabKey(tab.workspaceScope, tab.path);
+                const key = previewTabKey(tab.path);
                 const isActive = key === activePreviewKey;
                 const isDeleted = tab.isDeleted === true;
                 return (
@@ -36,7 +36,7 @@ export function PreviewEditorTabs() {
                             role="tab"
                             aria-selected={isActive}
                             title={isDeleted ? coreT({key: "ui.vfs.tab_deleted_suffix", params: {path: tab.path}}) : tab.path}
-                            onClick={() => selectPreviewFile(tab.workspaceScope, tab.path)}
+                            onClick={() => selectPreviewFile(tab.path)}
                         >
                             {tab.name}
                         </button>
@@ -46,7 +46,7 @@ export function PreviewEditorTabs() {
                             aria-label={coreT({key: "ui.common.close"})}
                             onClick={(event) => {
                                 event.stopPropagation();
-                                closePreviewTab(tab.workspaceScope, tab.path);
+                                closePreviewTab(tab.path);
                             }}
                         >
                             ×

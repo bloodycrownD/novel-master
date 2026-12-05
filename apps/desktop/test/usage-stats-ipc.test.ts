@@ -482,10 +482,34 @@ describe("usage stats IPC handler（T-S6 + Step 2 适配）", () => {
         assert.ok(Array.isArray(dailyRes.data));
         if (Array.isArray(dailyRes.data)) {
             const [withValues, legacyNull] = dailyRes.data;
-            assert.equal(withValues.avgFirstTokenMs, 620);
-            assert.equal(withValues.avgTokensPerSecond, 33.5);
-            assert.equal(legacyNull.avgFirstTokenMs, null);
-            assert.equal(legacyNull.avgTokensPerSecond, null);
+            assert.equal(
+                typeof withValues === "object" &&
+                    withValues != null &&
+                    "avgFirstTokenMs" in withValues,
+                true
+            );
+            if (
+                typeof withValues === "object" &&
+                withValues != null &&
+                "avgFirstTokenMs" in withValues
+            ) {
+                assert.equal(withValues.avgFirstTokenMs, 620);
+                assert.equal(withValues.avgTokensPerSecond, 33.5);
+            }
+            assert.equal(
+                typeof legacyNull === "object" &&
+                    legacyNull != null &&
+                    "avgFirstTokenMs" in legacyNull,
+                true
+            );
+            if (
+                typeof legacyNull === "object" &&
+                legacyNull != null &&
+                "avgFirstTokenMs" in legacyNull
+            ) {
+                assert.equal(legacyNull.avgFirstTokenMs, null);
+                assert.equal(legacyNull.avgTokensPerSecond, null);
+            }
         }
         assert.equal(calls.length, 2);
     });

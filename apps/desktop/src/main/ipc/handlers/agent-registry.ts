@@ -5,7 +5,6 @@ import { BuiltinTools, ToolRegistry } from "@novel-master/core";
 import { AgentDefinitionValidator, AgentYamlCodec } from "@novel-master/core/agent";
 import { Errors } from "@novel-master/core/common";
 import { Result } from "@novel-master/core/errors";
-import type { TdbcConnection } from "@novel-master/core";
 import * as configForms from "../../../../shared/config-forms/agent.js";
 import { AgentDefinitionWire } from "@novel-master/core/stored-config-validity";
 import type {
@@ -28,70 +27,34 @@ import { StoredConfigHealthMapper } from "./stored-config-health-dto.js";
 import { BrowserWindow } from "electron";
 
 export namespace AgentRegistry {
-    /** 从库读取智能体原始 wire（不解码）。 */
-    async function getRawWire(conn: TdbcConnection, agentId: string) {
-        const sql = `SELECT prompts_json FROM agent_definition WHERE agent_id = ?`;
-        const rows = await conn.query<{ prompts_json: string }>(sql, [agentId]);
-        if (rows.length === 0) {
-            return null;
-        }
-        return JSON.parse(String(rows[0]!.prompts_json)) as unknown;
-    }
-
-    /** 从 wire 尽力读取显示名称。 */
-    function readNameFromWire(raw: unknown, fallback: string): string {
-        if (raw != null && typeof raw === "object" && !Array.isArray(raw)) {
-            const name = (raw as Record<string, unknown>).name;
-            if (typeof name === "string") {
-                const trimmed = name.trim();
-                if (trimmed.length > 0) {
-                    return trimmed;
-                }
-            }
-        }
-        return fallback;
-    }
-
     export async function list(): Promise<IpcResult<AgentRegistryListItemDto[]>> {
         try {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const ids = await rt.agentRegistry.listAgentIds();
-            const rows: AgentRegistryListItemDto[] = [];
-            for (const agentId of ids) {
-                const raw = await getRawWire(rt.conn, agentId);
-                if (raw == null) {
-                    continue;
-                }
-                const health = AgentDefinitionWire.assess(raw);
-                const fallback = readNameFromWire(raw, agentId);
-                const valid = health.status === "valid";
-                const name = valid ? health.value.name?.trim() || agentId : fallback;
-                if (health.status === "invalid") {
-                    rows.push({
+            // 文件化清单（变更点 37）：registry.list 含 invalid 条目（坏文件降级），
+            // listAgentIds 排除 invalid——管理页「损坏标记 + 允许删除损坏文件」
+            // 契约必须走本口（§3.4）。
+            const entries = await rt.agentRegistry.list(undefined);
+            const rows: AgentRegistryListItemDto[] = entries.map((entry) => {
+                const agentId = entry.fileName;
+                if (entry.kind === "invalid") {
+                    return {
                         agentId,
-                        name,
-                        invalid: {
-                            code: health.code,
-                            message: health.message,
-                            ...(health.storedSchemaVersion != null
-                                ? { storedSchemaVersion: health.storedSchemaVersion }
-                                : {}),
-                        },
-                        decodeError: health.message,
-                    });
-                } else {
-                    // valid 行从定义带出 mode；缺省时不写字段（JSON 序列化天然丢弃），
-                    // 保持「未填写 = 双边显示」语义；invalid 行走上面分支，天然无 mode。
-                    rows.push({
-                        agentId,
-                        name,
-                        ...(health.value.mode != null ? { mode: health.value.mode } : {}),
-                    });
+                        name: agentId,
+                        invalid: { code: "broken_wire", message: entry.reason },
+                        decodeError: entry.reason,
+                    };
                 }
-            }
+                // valid 行从定义带出 mode；缺省时不写字段（JSON 序列化天然丢弃），
+                // 保持「未填写 = 双边显示」语义。
+                return {
+                    agentId,
+                    name: entry.def.name?.trim() || agentId,
+                    ...(entry.def.mode != null ? { mode: entry.def.mode } : {}),
+                };
+            });
             return { ok: true, data: rows };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -104,7 +67,7 @@ export namespace AgentRegistry {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const raw = await getRawWire(rt.conn, req.agentId);
+            const raw = await rt.agentRegistry.getRawWire(req.agentId);
             if (raw == null) {
                 return {
                     ok: false,
@@ -179,18 +142,13 @@ export namespace AgentRegistry {
             const probe = new ToolRegistry();
             BuiltinTools.register(probe);
             const defaultPrompts = configForms.createDefaultAgentEditorPrompts();
-            const slots = [];
-            for (const id of await rt.agentRegistry.listAgentIds()) {
-                const raw = await getRawWire(rt.conn, id);
-                if (raw == null) {
-                    slots.push({ id, name: id });
-                    continue;
-                }
-                const health = AgentDefinitionWire.assess(raw);
-                const fallback = readNameFromWire(raw, id);
-                const name = health.status === "valid" ? health.value.name : fallback;
-                slots.push({ id, name });
-            }
+            // 起名查重吃文件化清单的展示名（valid 取 def.name；invalid 无可靠展示名
+            // 回退文件名——allocateAgentDisplayName 的注释契约）。listAgentIds 只有
+            // 身份 id，取不到展示名会让 agent1 撞现存重名被 AGENT_DUPLICATE_NAME 拒。
+            const slots = (await rt.agentRegistry.list(undefined)).map((entry) => ({
+                id: entry.fileName,
+                name: entry.kind === "valid" ? entry.def.name : entry.fileName,
+            }));
             const name = configForms.allocateAgentDisplayName(slots);
             const definition = {
                 name,
@@ -214,7 +172,7 @@ export namespace AgentRegistry {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const def = await rt.agentRegistry.get(req.agentId);
+            const def = await rt.agentRegistry.get(undefined, req.agentId);
             // registry 已知失败就地短路（与本 handler 上方 built 短路同款），未知异常仍由 catch 兜。
             if (!def.ok) return { ok: false, error: FormatIpcError.format(def.error) };
             const encoded = AgentYamlCodec.encode(def.value);

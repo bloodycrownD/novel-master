@@ -25,9 +25,11 @@ import { TokenFormat } from "@novel-master/core/common";
 import { promptWholeCache, sessionApiPromptTokenCache } from "@novel-master/core/tokenizer";
 import {
     IPC_CHANNELS,
+    type PromptChatTokenStatsResponse,
     type PromptChatTokenUpdatedPayload,
 } from "../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
+import type { DesktopNovelMasterRuntime } from "../src/main/runtime/types.js";
 import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { AgentRegistry } from "../src/main/ipc/handlers/agent-registry.js";
 import { Messages } from "../src/main/ipc/handlers/messages.js";
@@ -47,9 +49,10 @@ import {
  */
 async function loadStatsOrThrow(
     ...args: Parameters<typeof ChatPromptTokensService.load>
-): Promise<NonNullable<Awaited<ReturnType<typeof ChatPromptTokensService.load>>["value"]>> {
+): Promise<PromptChatTokenStatsResponse> {
     const stats = await ChatPromptTokensService.load(...args);
     if (!stats.ok) throw stats.error;
+    if (stats.value == null) throw new Error("期望非 null stats（本套件不走抑制/弃权路径）");
     return stats.value;
 }
 
@@ -276,12 +279,12 @@ describe("chat-prompt-tokens.service", () => {
         }
 
         /** 数 build 次数的 runtime 探针（与 T-DA1/T-CW2 同款）。 */
-        function probeBuildCount(rt: Awaited<ReturnType<typeof DesktopRuntimeSingleton.get>>): {
-            rt: typeof rt;
+        function probeBuildCount(runtime: DesktopNovelMasterRuntime): {
+            rt: DesktopNovelMasterRuntime;
             readonly listCalls: () => number;
         } {
             let listCalls = 0;
-            const countingMessages = new Proxy(rt.messages, {
+            const countingMessages = new Proxy(runtime.messages, {
                 get(target, prop, receiver) {
                     if (prop === "listBySession") {
                         return async (...args: unknown[]) => {
@@ -294,14 +297,14 @@ describe("chat-prompt-tokens.service", () => {
                     return Reflect.get(target, prop, receiver);
                 },
             });
-            const probeRt = new Proxy(rt, {
+            const probeRt = new Proxy(runtime, {
                 get(target, prop, receiver) {
                     if (prop === "messages") {
                         return countingMessages;
                     }
                     return Reflect.get(target, prop, receiver);
                 },
-            }) as typeof rt;
+            }) as DesktopNovelMasterRuntime;
             return { rt: probeRt, listCalls: () => listCalls };
         }
 

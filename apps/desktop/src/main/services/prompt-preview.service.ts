@@ -66,7 +66,7 @@ export namespace PromptPreviewService {
                 // （唯一调用方 Prompt.realPreview 按 `!preview.ok` 转 IPC err）。
                 return Result.err(effective.error);
             }
-            skillsIndex = effective.value.filter((s) => s.effective).map((s) => ({ name: s.name, description: s.description ?? "", domain: s.domain }));
+            skillsIndex = effective.value.filter((s) => s.effective).map((s) => ({ name: s.name, displayName: s.displayName ?? s.name, description: s.description ?? "", domain: s.domain }));
         }
         // 思考上下文偏好：预览与 wire 同口径（档位前置门 + 容量 1 保留单点在 core 纯函数）；
         // 判定链已下沉 core（PreviewThinkingContext.resolve），本地不再持有副本。

@@ -17,7 +17,7 @@ import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/feature-flags";
 import { SmartSortRuleServiceFactory } from "@novel-master/core/smart-sort-rule";
 import { MessageCheckpointFactory } from "@novel-master/core/message-checkpoint";
 import { SessionFsServiceFactory } from "@novel-master/core/session-fs";
-import { VfsServiceFactory, type VfsScope } from "@novel-master/core/vfs";
+import { DefaultVfsIoService, RevisionAwareVfsService, DefaultVfsService, SqliteVfsEntryRepository, type VfsService } from "@novel-master/core/vfs";
 import { WorkplaceServiceFactory } from "@novel-master/core/workplace";
 import { createKkvService } from "@novel-master/core/kkv";
 import { SessionKkvServiceFactory } from "@novel-master/core/session-kkv";
@@ -206,18 +206,11 @@ export namespace DesktopRuntimeFactory {
             sessionFs: SessionFsServiceFactory.create(conn),
             messageCheckpoint: MessageCheckpointFactory.create(conn),
             sessionKkv,
-            globalVfs: () => VfsServiceFactory.createScoped(conn, { kind: "global" }),
-            projectVfs: (projectId) => VfsServiceFactory.createScoped(conn, { kind: "project", projectId }),
-            sessionVfs: (projectId, sessionId) =>
-                VfsServiceFactory.createScoped(conn, {
-                    kind: "session",
-                    projectId,
-                    sessionId,
-                }),
-            globalMetaVfs: () => VfsServiceFactory.createScoped(conn, { kind: "global-meta" }),
-            projectMetaVfs: (projectId) => VfsServiceFactory.createScoped(conn, { kind: "project-meta", projectId }),
-            physicalVfs: () => VfsServiceFactory.createPhysical(conn),
-            workplace: (scope: VfsScope) => WorkplaceServiceFactory.create(conn, scope),
+            // 统一路径模型唯一树服务：RevisionAware 包 Default（生产同款装配，
+            // 镜像 mobile 的单 vfs() 形态）；进程内单例，conn 关闭前全程复用。
+            vfs: (() => new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn)))) as () => VfsService,
+            vfsIo: () => new DefaultVfsIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: SessionKkvServiceFactory.create(conn) }),
+            workplace: (rootPath: string) => WorkplaceServiceFactory.create(conn, rootPath),
             skills: () => SkillsServiceFactory.create(conn),
             secretStore,
             providers: providerBundle.providers,

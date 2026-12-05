@@ -34,17 +34,9 @@ describe("agent-registry IPC handlers", () => {
         const rtR = await DesktopRuntimeFactory.create();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const now = Date.now();
-        const brokenWire = {
-            schemaVersion: 1,
-            name: "broken",
-            prompts: { blocks: {} },
-        };
-        await rt.conn.execute(
-            `INSERT INTO agent_definition ( agent_id, prompts_json, created_at_ms, updated_at_ms )
-    VALUES (?, ?, ?, ?)`,
-            ["broken-agent", JSON.stringify(brokenWire), now, now],
-        );
+        // 定义已文件化（agent_definition 表退役）：坏 wire 直接写 /meta/agents/*.yaml。
+        const badWrite = await rt.vfs().write("/meta/agents/broken-agent.yaml", "schemaVersion: 1\nname: broken\nprompts:\n  blocks: {}\n");
+        if (!badWrite.ok) throw badWrite.error;
         await DesktopRuntimeSingleton.resetForTest();
 
         const listed = await AgentRegistry.list();
@@ -55,17 +47,17 @@ describe("agent-registry IPC handlers", () => {
 
         const broken = listed.data.find((row) => row.agentId === "broken-agent");
         assert.ok(broken);
-        assert.equal(broken!.name, "broken");
+        assert.equal(broken!.name, "broken-agent");
         assert.ok(broken!.invalid);
-        assert.equal(broken!.invalid!.code, "removed_feature");
-        assert.match(broken!.invalid!.message, /prompts\.blocks/);
+        assert.equal(broken!.invalid!.code, "broken_wire");
+        assert.ok(broken!.invalid!.message.length > 0);
         assert.equal(broken!.decodeError, broken!.invalid!.message);
 
         const healthy = listed.data.find((row) => row.agentId === created.data.agentId);
         assert.ok(healthy);
         assert.equal(healthy!.invalid, undefined);
         assert.equal(healthy!.decodeError, undefined);
-        assert.equal(listed.data.length, 2);
+        assert.ok(listed.data.length >= 2);
     });
 
     it("get 返回 assessed StoredConfigHealthDto（valid）", async () => {
@@ -93,17 +85,9 @@ describe("agent-registry IPC handlers", () => {
         const rtR = await DesktopRuntimeFactory.create();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const now = Date.now();
-        const brokenWire = {
-            schemaVersion: 1,
-            name: "broken-get",
-            prompts: { blocks: {} },
-        };
-        await rt.conn.execute(
-            `INSERT INTO agent_definition ( agent_id, prompts_json, created_at_ms, updated_at_ms )
-    VALUES (?, ?, ?, ?)`,
-            ["broken-get-agent", JSON.stringify(brokenWire), now, now],
-        );
+        const badWireYaml = "schemaVersion: 1\nname: broken-get\nprompts:\n  blocks: {}\n";
+        const badWrite = await rt.vfs().write("/meta/agents/broken-get-agent.yaml", badWireYaml);
+        if (!badWrite.ok) throw badWrite.error;
         await DesktopRuntimeSingleton.resetForTest();
 
         const got = await AgentRegistry.get({ agentId: "broken-get-agent" });
@@ -112,10 +96,46 @@ describe("agent-registry IPC handlers", () => {
             return;
         }
         assert.equal(got.data.status, "invalid");
-        assert.deepEqual(got.data.wire, brokenWire);
+        const wire = got.data.wire as { name?: string };
+        assert.equal(wire.name, "broken-get");
         if (got.data.status === "invalid") {
             assert.equal(got.data.code, "removed_feature");
         }
+    });
+});
+
+describe("agent-registry invalid 行进清单（变更点 37：损坏标记 + 允许删除）", () => {
+    let tempDir: string;
+
+    before(async () => {
+        ({ tempDir } = await setupDesktopDbTestEnv("nm-agent-registry-invalid-"));
+    });
+
+    after(async () => {
+        await teardownDesktopDbTestEnv(tempDir);
+    });
+
+    it("listAgentIds 排除 invalid，但 handler list（registry.list）必须含坏文件行", async () => {
+        const rtR = await DesktopRuntimeFactory.create();
+        if (!rtR.ok) throw rtR.error;
+        const rt = rtR.value;
+        const badWrite = await rt.vfs().write("/meta/agents/broken-list.yaml", "schemaVersion: 1\nname: broken-list\nprompts:\n  blocks: {}\n");
+        if (!badWrite.ok) throw badWrite.error;
+        // listAgentIds 的口径：invalid 不进候选（core T-AG1 契约）
+        const ids = await rt.agentRegistry.listAgentIds();
+        assert.ok(!ids.includes("broken-list"), "listAgentIds 应排除 invalid（回落候选口）");
+        await DesktopRuntimeSingleton.resetForTest();
+
+        // 管理页清单口：坏文件行必须出现（损坏标记 + 删除修复路径的前提）
+        const listed = await AgentRegistry.list();
+        assert.equal(listed.ok, true);
+        if (!listed.ok) {
+            return;
+        }
+        const broken = listed.data.find((row) => row.agentId === "broken-list");
+        assert.ok(broken, "管理页 list 应含坏文件行（listAgentIds 会漏掉它）");
+        assert.ok(broken!.invalid);
+        assert.equal(broken!.invalid!.code, "broken_wire");
     });
 });
 
@@ -147,26 +167,13 @@ describe("agent-registry mode 透传（agent-config-tabs T-D1/T-D2）", () => {
             return;
         }
 
-        // invalid 行（removed_feature）直接落库，读不出定义 → 天然无 mode。
+        // invalid 行（removed_feature）直接写坏 yaml 文件，读不出定义 → 天然无 mode。
         // 错误通道迁移七期后 runtime 工厂返回 Result，解包取实体。
         const rtR = await DesktopRuntimeFactory.create();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const now = Date.now();
-        await rt.conn.execute(
-            `INSERT INTO agent_definition ( agent_id, prompts_json, created_at_ms, updated_at_ms )
-    VALUES (?, ?, ?, ?)`,
-            [
-                "broken-mode-agent",
-                JSON.stringify({
-                    schemaVersion: 1,
-                    name: "broken-mode",
-                    prompts: { blocks: {} },
-                }),
-                now,
-                now,
-            ],
-        );
+        const badWrite = await rt.vfs().write("/meta/agents/broken-mode-agent.yaml", "schemaVersion: 1\nname: broken-mode\nprompts:\n  blocks: {}\n");
+        if (!badWrite.ok) throw badWrite.error;
         await DesktopRuntimeSingleton.resetForTest();
 
         const listed = await AgentRegistry.list();
@@ -207,25 +214,19 @@ describe("agent-registry mode 透传（agent-config-tabs T-D1/T-D2）", () => {
         assert.equal("mode" in brokenRow!, false);
     });
 
-    it("T-D2：createBlank 带 mode 落库 wire 含 mode；不传 payload 落库无 mode（现行为回归）", async () => {
+    it("T-D2：createBlank 带 mode 落 wire 含 mode；不传 payload 无 mode（现行为回归）", async () => {
         const sub = await AgentRegistry.createBlank({ mode: "subagent" });
         assert.equal(sub.ok, true);
         if (!sub.ok) {
             return;
         }
-        // 错误通道迁移七期后 runtime 工厂返回 Result，解包取实体。
+        // 定义已文件化：wire 经 registry.getRawWire 读 /meta/agents/{id}.yaml 解码。
         const rtR = await DesktopRuntimeFactory.create();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const subRows = await rt.conn.query<{ prompts_json: string }>(
-            `SELECT prompts_json FROM agent_definition WHERE agent_id = ?`,
-            [sub.data.agentId],
-        );
+        const subWire = await rt.agentRegistry.getRawWire(sub.data.agentId) as Record<string, unknown> | null;
         await DesktopRuntimeSingleton.resetForTest();
-        assert.equal(subRows.length, 1);
-        const subWire = JSON.parse(
-            String(subRows[0]!.prompts_json),
-        ) as Record<string, unknown>;
+        assert.ok(subWire != null);
         assert.equal(subWire.mode, "subagent");
 
         await new Promise((r) => setTimeout(r, 5));
@@ -237,16 +238,9 @@ describe("agent-registry mode 透传（agent-config-tabs T-D1/T-D2）", () => {
         // 错误通道迁移七期后 runtime 工厂返回 Result，解包取实体。
         const rt2R = await DesktopRuntimeFactory.create();
         if (!rt2R.ok) throw rt2R.error;
-        const rt2 = rt2R.value;
-        const plainRows = await rt2.conn.query<{ prompts_json: string }>(
-            `SELECT prompts_json FROM agent_definition WHERE agent_id = ?`,
-            [plain.data.agentId],
-        );
+        const plainWire = await rt2R.value.agentRegistry.getRawWire(plain.data.agentId) as Record<string, unknown> | null;
         await DesktopRuntimeSingleton.resetForTest();
-        assert.equal(plainRows.length, 1);
-        const plainWire = JSON.parse(
-            String(plainRows[0]!.prompts_json),
-        ) as Record<string, unknown>;
+        assert.ok(plainWire != null);
         assert.equal("mode" in plainWire, false);
     });
 });

@@ -13,7 +13,6 @@ import type {
 } from "../../../../shared/ipc-types.js";
 import { RuleSnapshot } from "@novel-master/core/workplace";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
-import { ResolveVfsScope } from "../resolve-vfs-scope.js";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
@@ -25,20 +24,17 @@ export const Workplace = {
    * workplace 差集 suggest 已废止。
    *
    * 镜像注：mobile 同名入口在 apps/mobile/src/services/workplace-rule-delta-draft.service.ts。
-   * 两端形态不同（本端先从 IPC 请求解析 scope 并带空参守卫，mobile 由调用方传入已解析的
+   * 两端形态不同（本端从会话 workplace 根解析 sessionId，mobile 由调用方传入已解析的
    * workplace/sessionId），共同语义只有 core 的 RuleSnapshot.refresh 调用，故不收敛。
    */
-    async refreshRuleSnapshotAfterRuleChange(rt: DesktopNovelMasterRuntime, req: { projectId?: string; sessionId?: string }): Promise<void> {
-        if (req.sessionId == null || req.sessionId === "" || req.projectId == null || req.projectId === "") {
+    async refreshRuleSnapshotAfterRuleChange(rt: DesktopNovelMasterRuntime, rootPath: string): Promise<void> {
+        const session = /^\/projects\/[^/]+\/sessions\/([^/]+)\/workplace$/.exec(rootPath);
+        if (session == null) {
             return;
         }
-        await RuleSnapshot.refresh(req.sessionId, {
+        await RuleSnapshot.refresh(session[1]!, {
             sessionKkv: rt.sessionKkv,
-            workplace: rt.workplace({
-                kind: "session",
-                projectId: req.projectId,
-                sessionId: req.sessionId,
-            }),
+            workplace: rt.workplace(rootPath),
         });
     },
 
@@ -47,11 +43,7 @@ export const Workplace = {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rt = built.value;
-            const scopeRes = ResolveVfsScope.fromRequest(req);
-            if (!scopeRes.ok) return scopeRes;
-            const wt = ResolveVfsScope.getWorkplaceForScope(rt, scopeRes.data);
-            const rows = await wt.buildListRows();
+            const rows = await built.value.workplace(req.rootPath).buildListRows();
             if (!rows.ok) return IpcResults.err(FormatIpcError.format(rows.error));
             return { ok: true, data: rows.value };
         } catch (err) {
@@ -65,12 +57,8 @@ export const Workplace = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const scopeRes = ResolveVfsScope.fromRequest(req);
-            if (!scopeRes.ok) return scopeRes;
-            const scope = scopeRes.data;
-            const wt = ResolveVfsScope.getWorkplaceForScope(rt, scope);
-            await wt.setDirRule({
-                logicalPath: req.logicalPath,
+            await rt.workplace(req.rootPath).setDirRule({
+                dirPath: req.dirPath,
                 ruleEnabled: req.ruleEnabled,
                 sortField: req.sortField,
                 sortOrder: req.sortOrder,
@@ -78,8 +66,8 @@ export const Workplace = {
                 tailCount: req.tailCount,
                 fillPolicy: req.fillPolicy,
             });
-            WorkspaceMutatedForwarder.notify(WorkspaceMutatedForwarder.payloadFromRequest(req));
-            await Workplace.refreshRuleSnapshotAfterRuleChange(rt, req);
+            WorkspaceMutatedForwarder.notify({ changedDirs: [req.dirPath] });
+            await Workplace.refreshRuleSnapshotAfterRuleChange(rt, req.rootPath);
             return { ok: true, data: undefined };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -92,16 +80,12 @@ export const Workplace = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const scopeRes = ResolveVfsScope.fromRequest(req);
-            if (!scopeRes.ok) return scopeRes;
-            const scope = scopeRes.data;
-            const wt = ResolveVfsScope.getWorkplaceForScope(rt, scope);
-            await wt.setFileRule({
-                logicalPath: req.logicalPath,
+            await rt.workplace(req.rootPath).setFileRule({
+                path: req.path,
                 inclusionMode: req.inclusionMode,
             });
-            WorkspaceMutatedForwarder.notify(WorkspaceMutatedForwarder.payloadFromRequest(req));
-            await Workplace.refreshRuleSnapshotAfterRuleChange(rt, req);
+            WorkspaceMutatedForwarder.notify({ changedDirs: [req.path] });
+            await Workplace.refreshRuleSnapshotAfterRuleChange(rt, req.rootPath);
             return { ok: true, data: undefined };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -114,11 +98,7 @@ export const Workplace = {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
             const rt = built.value;
-            const scopeRes = ResolveVfsScope.fromRequest(req);
-            if (!scopeRes.ok) return scopeRes;
-            const scope = scopeRes.data;
-            const wt = ResolveVfsScope.getWorkplaceForScope(rt, scope);
-            const rule = await wt.getDirRule(req.logicalPath);
+            const rule = await rt.workplace(req.rootPath).getDirRule(req.dirPath);
             if (!rule.ok) return IpcResults.err(FormatIpcError.format(rule.error));
             if (rule.value == null) {
                 return { ok: true, data: null };
@@ -133,10 +113,8 @@ export const Workplace = {
             return {
                 ok: true,
                 data: {
-                    workspaceScope: req.workspaceScope,
-                    projectId: req.projectId,
-                    sessionId: req.sessionId,
-                    logicalPath: rule.value.logicalPath,
+                    rootPath: req.rootPath,
+                    dirPath: rule.value.dirPath,
                     ruleEnabled: rule.value.ruleEnabled,
                     sortField: rule.value.sortField,
                     sortOrder: rule.value.sortOrder,

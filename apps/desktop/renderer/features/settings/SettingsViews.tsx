@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { coreT } from "@shared/logic/core-i18n";
 import { Text } from "@shared/logic/common";
 export { AgentEditorView } from "./AgentEditorView";
@@ -33,8 +33,6 @@ import {
     ipcAgentRegistryUpsert,
     ipcAgentResolveCurrent,
     ipcAgentSetCurrent,
-    ipcAgentYamlExport,
-    ipcAgentYamlImport,
     ipcBackupExport,
     ipcBackupImport,
     ipcDbMaintenance,
@@ -74,7 +72,7 @@ import { PatternInput } from "@shared/logic/smart-sort";
 import { SmartSortHighlight } from "@shared/logic/smart-sort";
 import { agentModeMatchesTab } from "@shared/config-forms/agent";
 import type { AgentSettingsTab } from "@shared/config-forms/agent";
-import { DEFAULT_SUBAGENT_DEFINITION } from "@shared/logic/agent";
+import { GENERAL_AGENT_ID } from "@shared/logic/agent";
 import type { SettingsNavHandle } from "./settings-nav";
 import {
     SettingsActionSection,
@@ -762,9 +760,6 @@ export function DataManagementView() {
     );
 }
 
-/** 内置 general 合成行 sentinel（真实 agent id 均为 `agent-<ts>` 格式，不冲突）。 */
-const GENERAL_AGENT_ID = "general";
-
 type AgentMenuState = { agentId: string; x: number; y: number } | null;
 type AgentRenameState = { agentId: string; initialName: string } | null;
 type AgentDeleteState =
@@ -808,13 +803,8 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
         if (!menu) {
             return;
         }
-        // 内置 general 合成行：菜单仅「查看」，不走库表 CRUD。
-        if (menu.agentId === GENERAL_AGENT_ID) {
-            if (action === "view") {
-                openAgentEditor(GENERAL_AGENT_ID, DEFAULT_SUBAGENT_DEFINITION.name);
-            }
-            return;
-        }
+        // general 已落真实文件（变更点 37）：走与普通行同一套 CRUD；valid 的
+        // general 删除由 registry 的不可删门拒绝（core AGENT_INVALID_SCHEMA）。
         const row = rows.find((r) => r.agentId === menu.agentId);
         if (!row) {
             return;
@@ -871,10 +861,10 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
             currentRes.data.agentId &&
             agentIds.includes(currentRes.data.agentId)
         ) {
-            // 兜底切当前排除内置 general 合成行（rows 数据源本就不含它，双保险）。
+            // 兜底切当前：排除本次尝试删除的行（删除被拒的 general 留在候选外）。
             const remaining = rows
                 .map((r) => r.agentId)
-                .filter((id) => !agentIds.includes(id) && id !== GENERAL_AGENT_ID);
+                .filter((id) => !agentIds.includes(id));
             if (remaining.length > 0) {
                 await ipcAgentSetCurrent({ agentId: remaining[0]! });
             }
@@ -910,9 +900,6 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
 
     // 前端过滤：mode 缺省（含 invalid 行）按 all 双边显示，口径收口 core。
     const visibleRows = rows.filter((row) => agentModeMatchesTab(row.mode, tab));
-    // 子 tab 头部合成内置 general 只读行，不参与批量勾选与删除。
-    const showGeneralRow = tab === "subagent";
-    const generalName = DEFAULT_SUBAGENT_DEFINITION.name;
 
     return (
         <SettingsPanel>
@@ -967,37 +954,27 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
             />
             <SettingsListSection>
                 {loading ? <SettingsListEmpty>{coreT({key: "ui.common.loading"})}</SettingsListEmpty> : null}
-                {!loading && visibleRows.length === 0 && !showGeneralRow ? (
+                {!loading && visibleRows.length === 0 ? (
                     <SettingsListEmpty>
                         {tab === "primary"
                             ? coreT({key: "ui.agent.list_primary_empty"})
                             : coreT({key: "ui.agent.list_subagent_empty"})}
                     </SettingsListEmpty>
                 ) : null}
-                {showGeneralRow ? (
-                    <SettingsListItem
-                        title={generalName}
-                        meta={
+                {visibleRows.map((row) => {
+                    // general 已落真实文件（变更点 37）：与普通行同一渲染链，仅加
+                    // 「内置」徽标与回落说明；菜单走同一套 CRUD。
+                    const isGeneralRow = row.agentId === GENERAL_AGENT_ID;
+                    let agentMeta: ReactNode;
+                    if (isGeneralRow) {
+                        agentMeta = (
                             <span className="settings-list-item__meta-row">
                                 <span className="settings-tag settings-tag--primary">{coreT({key: "ui.common.builtin"})}</span>
-                                {/* 双端文案对齐：mobile AgentList 合成行同款 */}
+                                {/* 双端文案对齐：mobile AgentList 同款 */}
                                 <span>{coreT({key: "ui.agent.general_note"})}</span>
                             </span>
-                        }
-                        onClick={() => openAgentEditor(GENERAL_AGENT_ID, generalName)}
-                        onMenu={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setAgentMenu({
-                                agentId: GENERAL_AGENT_ID,
-                                x: Math.max(8, rect.left),
-                                y: Math.max(8, rect.bottom + 4),
-                            });
-                        }}
-                    />
-                ) : null}
-                {visibleRows.map((row) => {
-                    let agentMeta: ReactNode;
-                    if (row.invalid != null) {
+                        );
+                    } else if (row.invalid != null) {
                         agentMeta = (
                             <span className="settings-list-item__meta-row">
                                 <span className="settings-tag settings-tag--warn">
@@ -1026,7 +1003,7 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
                             key={row.agentId}
                             title={row.name}
                             meta={agentMeta}
-                            batchMode={batch.active}
+                            batchMode={batch.active && !isGeneralRow}
                             selected={batch.isSelected(row.agentId)}
                         onToggleSelect={() => batch.toggle(row.agentId)}
                         onClick={() => {
@@ -1048,16 +1025,12 @@ export function AgentsSettingsView({ nav }: { nav: Nav }) {
                 open={agentMenu != null}
                 x={agentMenu?.x ?? 0}
                 y={agentMenu?.y ?? 0}
-                items={
-                    agentMenu?.agentId === GENERAL_AGENT_ID
-                        ? [{ label: coreT({key: "ui.common.view"}), action: "view" }]
-                        : [
-                                { label: coreT({key: "ui.common.edit"}), action: "edit" },
-                                { label: coreT({key: "ui.common.rename"}), action: "rename" },
-                                { label: coreT({key: "ui.common.copy"}), action: "duplicate" },
-                                { label: coreT({key: "ui.common.delete"}), action: "delete", danger: true },
-                            ]
-                }
+                items={[
+                    { label: coreT({key: "ui.common.edit"}), action: "edit" },
+                    { label: coreT({key: "ui.common.rename"}), action: "rename" },
+                    { label: coreT({key: "ui.common.copy"}), action: "duplicate" },
+                    { label: coreT({key: "ui.common.delete"}), action: "delete", danger: true },
+                ]}
                 onSelect={(action) => void handleAgentMenuSelect(action)}
                 onClose={() => setAgentMenu(null)}
             />
@@ -2537,10 +2510,8 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
                     <p className="settings-hint">
                         {coreT({key: "ui.smart_sort.help_regex_syntax"})}
                     </p>
-                    <SettingsField
-                        label={coreT({key: "ui.smart_sort.capture_label"})}
-                        hint={captureHint}
-                    >
+                    {/* SettingsField 无 hint 槽：提示走字段下方 settings-hint 段（与上方正则语法提示同款）。 */}
+                    <SettingsField label={coreT({key: "ui.smart_sort.capture_label"})}>
                         <select
                             value={draft.captureKind}
                             onChange={(e) => {
@@ -2558,6 +2529,7 @@ export function SmartSortRuleEditorView({ nav }: { nav: Nav }) {
                             ))}
                         </select>
                     </SettingsField>
+                    <p className="settings-hint">{captureHint}</p>
                     <SettingsField label={coreT({key: "ui.common.description"})}>
                         <textarea
                             rows={3}

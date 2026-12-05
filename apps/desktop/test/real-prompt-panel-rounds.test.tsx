@@ -581,7 +581,7 @@ describe("RealPromptPanel 三层结构轮卡列表 + 全屏富文本 Modal (T-R6
             ["system", "user", "user", "assistant"],
         );
         assert.deepEqual(
-            roles.map((node) => (node.props as { "data-turn-kind": unknown })["data-turn-kind"]),
+            roles.map((node) => node.props["data-turn-kind"]),
             ["system", "user", "user", "assistant"],
         );
         for (const role of roles) {
@@ -726,7 +726,7 @@ describe("RealPromptPanel 三层结构轮卡列表 + 全屏富文本 Modal (T-R6
             groups.map((node) =>
                 (node.findAll(
                     (n) => n.props?.className === "prompt-tool-group__dot",
-                )[0]!.props as { style: { background: string } }).style.background,
+                )[0]!.props.style as { background: string }).background,
             ),
             ["var(--success)", "var(--danger)", "var(--text-tertiary)"],
         );

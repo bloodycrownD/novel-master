@@ -1,16 +1,18 @@
-import type { WorkplaceListRowDto, WorkspacePanelScope } from "@shared/ipc-types";
+import type { WorkplaceListRowDto } from "@shared/ipc-types";
 import { coreT } from "@shared/logic/core-i18n";
 
 export type WorkspaceContextTarget =
     | {
             readonly kind: "blank";
-            readonly panelScope: WorkspacePanelScope;
+            /** 所在面板的子树根（ZIP/导入缺省目标 = 根；会话视图未选会话时为 null）。 */
+            readonly rootPath: string | null;
             readonly x: number;
             readonly y: number;
         }
     | {
             readonly kind: "row";
-            readonly panelScope: WorkspacePanelScope;
+            /** 所在面板的子树根（ZIP/导入缺省目标 = 根）。 */
+            readonly rootPath: string | null;
             readonly row: WorkplaceListRowDto;
             readonly x: number;
             readonly y: number;
@@ -24,11 +26,14 @@ export function parentPathForTarget(target: WorkspaceContextTarget): string {
 }
 
 /**
- * ZIP 子树目标：blank ≡ `/`；目录行（含域根 `/`）为其 path；文件行无 ZIP。
+ * ZIP 子树目标目录：blank → 所在面板根（全局面板 `/`、项目面板
+ * `/projects/{pid}/workplace`、会话面板 `/projects/{pid}/sessions/{sid}/workplace`，
+ * spec §3.6 的缺省映射）；目录行（含面板根行）为其 path；文件行无 ZIP。
+ * 面板无根（未选会话）时返回 null。
  */
 export function zipDirectoryPathForTarget( target: WorkspaceContextTarget ): string | null {
     if (target.kind === "blank") {
-        return "/";
+        return target.rootPath;
     }
     if (target.row.kind === "dir") {
         return target.row.path;
@@ -83,6 +88,7 @@ export function workspaceMenuItems(target: WorkspaceContextTarget): Array<{
 
     return [
         { action: "file-inclusion", label: coreT({key: "ui.vfs.menu_status_settings"}) },
+        { action: "file-history", label: coreT({key: "ui.vfs.menu_file_history"}) },
         { action: "export", label: coreT({key: "ui.common.export"}) },
         { action: "rename", label: coreT({key: "ui.common.rename"}) },
         { action: "delete", label: coreT({key: "ui.vfs.menu_delete_file"}), danger: true },

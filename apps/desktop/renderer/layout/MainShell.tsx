@@ -12,7 +12,6 @@ interface MainShellProps {
         target: Extract<WorkspaceContextTarget, { kind: 'blank' }>,
     ) => void;
     onOpenSessionActions: (anchor: HTMLElement) => void;
-    settingsOpen: boolean;
 }
 
 export function MainShell({
@@ -20,7 +19,6 @@ export function MainShell({
     onOpenWorkspaceContextMenu,
     onBlankWorkspaceContextMenu,
     onOpenSessionActions,
-    settingsOpen,
 }: MainShellProps) {
     return (
         <div className="workspace" ref={workspaceRef}>
@@ -53,7 +51,6 @@ export function MainShell({
 
             <ChatRail
                 onOpenSessionActions={onOpenSessionActions}
-                settingsOpen={settingsOpen}
             />
         </div>
     );

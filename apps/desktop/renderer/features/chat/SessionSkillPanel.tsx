@@ -154,7 +154,8 @@ export function SessionSkillPanel({ projectId, onClose }: SessionSkillPanelProps
                             data-session-skill-action="open-detail"
                             onClick={() => openDetail(row)}
                         >
-                            <span className="session-skill-panel__name">{row.name}</span>
+                            {/* 展示名贯通（M1-38/39）：显示 displayName，缺省回落 name */}
+                            <span className="session-skill-panel__name">{row.displayName ?? row.name}</span>
                             <span className="session-skill-panel__meta">
                                 <span className="skill-domain-badge">
                                     {skillDomainLabel(row.domain, row.overridden)}

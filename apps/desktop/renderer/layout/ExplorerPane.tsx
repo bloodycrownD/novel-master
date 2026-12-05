@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
-import type { VfsScopeRequest, WorkspacePanelScope } from "@shared/ipc-types";
-import { vfsScope } from "../ipc/client";
 import { WorkspaceHeaderActions } from "../features/workspace/WorkspaceHeaderActions";
 import {
     WorkspaceTree,
     type WorkspaceContextTarget,
 } from "../features/workspace/WorkspaceTree";
 import { useShellNav } from "../providers/ShellNavProvider";
-import { workspaceTitleForScope } from "../state/nav-workspace";
 
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import {
@@ -29,27 +26,21 @@ interface ExplorerPaneProps {
     onBlankContextMenu: (target: Extract<WorkspaceContextTarget, { kind: "blank" }>) => void;
 }
 
-// projects 视图换只读物理树浏览器；global 面板不再展示，session/chat 面板行为不变
-const PANEL_SCOPES = ["physical", "session", "chat"] as const;
-
-function scopeRequest( panelScope: WorkspacePanelScope, projectId?: string, sessionId?: string ): VfsScopeRequest {
-    return vfsScope(panelScope, projectId, sessionId);
-}
-
 export function ExplorerPane({
     onOpenContextMenu,
     onBlankContextMenu,
 }: ExplorerPaneProps) {
     const {
-        workspaceScope,
+        workspaceRoot,
         viewId,
-        projectId,
-        workspaceSessionId,
         treeRefreshToken,
         notifyWorkspaceMutated,
         syncPreviewTabsFromFileRows,
     } = useShellNav();
-    const title = workspaceTitleForScope(workspaceScope);
+    let title: string;
+    if (viewId === "projects") title = coreT({key: "ui.nav.file_browser"});
+    else if (viewId === "conversation" || viewId === "subagent-conversation") title = coreT({key: "ui.nav.workspace_chat"});
+    else title = coreT({key: "ui.nav.workspace_session"});
     const [dropHighlightRoot, setDropHighlightRoot] = useState(false);
     const [ingestConfirm, setIngestConfirm] =
         useState<BatchIngestConfirmRequest | null>(null);
@@ -72,8 +63,11 @@ export function ExplorerPane({
     }, []);
 
     const handleBlankDrop = useCallback(
-        async (e: React.DragEvent, panelScope: WorkspacePanelScope) => {
+        async (e: React.DragEvent) => {
             if ((e.target as HTMLElement).closest(".tree-node")) {
+                return;
+            }
+            if (workspaceRoot == null) {
                 return;
             }
             e.preventDefault();
@@ -83,7 +77,6 @@ export function ExplorerPane({
             const mimePayload = mimeRaw ? decodeVfsDragPayload(mimeRaw) : null;
             if (mimePayload != null) {
                 await moveVfsPathsToDir({
-                    scope: scopeRequest(panelScope, projectId, workspaceSessionId),
                     targetDir: "/",
                     sourcePaths: mimePayload.paths,
                     onMoved: notifyWorkspaceMutated,
@@ -92,14 +85,13 @@ export function ExplorerPane({
             }
 
             await handleTreeDrop({
-                scope: scopeRequest(panelScope, projectId, workspaceSessionId),
                 targetDir: "/",
                 dataTransfer: e.dataTransfer,
                 onNeedsConfirm: setIngestConfirm,
                 onMutated: notifyWorkspaceMutated,
             });
         },
-        [projectId, workspaceSessionId, notifyWorkspaceMutated],
+        [workspaceRoot, notifyWorkspaceMutated],
     );
 
     return (
@@ -109,69 +101,53 @@ export function ExplorerPane({
                     {title}
                 </span>
                 <WorkspaceHeaderActions
-                    panelScope={workspaceScope}
                     onRefresh={notifyWorkspaceMutated}
                 />
             </header>
             <section id="explorer-pane" aria-label={coreT({key: "ui.nav.workspace"})}>
                 <div className="workspace-trees">
-                    {PANEL_SCOPES.map((scope) => {
-                        const visible = workspaceScope === scope;
-                        // physical 面板只读：不接受拖入、不弹空白区写菜单
-                        const readOnly = scope === "physical";
-                        return (
-                            <div
-                                key={scope}
-                                className={`workspace-tree-panel${visible ? " is-visible" : ""}`}
-                                hidden={!visible}
-                                data-workspace-panel={scope}
-                            >
-                                <div
-                                    className={`explorer-tree${dropHighlightRoot && visible ? " is-drop-target" : ""}`}
-                                    data-tree={scope}
-                                    id={`workspace-tree-${scope}`}
-                                    onPointerDown={(e) => {
-                                        // 树节点按下时不 refresh，避免 reload 替换 DOM 导致 macOS 单击丢失
-                                        if ((e.target as HTMLElement).closest(".tree-node")) {
-                                            return;
-                                        }
-                                        notifyWorkspaceMutated();
-                                    }}
-                                    onDragOver={readOnly ? undefined : handleBlankDragOver}
-                                    onDragLeave={() => setDropHighlightRoot(false)}
-                                    onDrop={
-                                        readOnly ? undefined : (e) => void handleBlankDrop(e, scope)
-                                    }
-                                    onContextMenu={(e) => {
-                                        if (readOnly) {
-                                            return;
-                                        }
-                                        if ((e.target as HTMLElement).closest(".tree-node")) {
-                                            return;
-                                        }
-                                        e.preventDefault();
-                                        onBlankContextMenu({
-                                            kind: "blank",
-                                            panelScope: scope,
-                                            x: e.clientX,
-                                            y: e.clientY,
-                                        });
-                                    }}
-                                >
-                                    {visible ? (
-                                        <WorkspaceTree
-                                            panelScope={scope}
-                                            refreshToken={treeRefreshToken}
-                                            onOpenContextMenu={onOpenContextMenu}
-                                            onRowsLoaded={(rows) =>
-                                                syncPreviewTabsFromFileRows(scope, rows)
-                                            }
-                                        />
-                                    ) : null}
-                                </div>
-                            </div>
-                        );
-                    })}
+                    <div
+                        className="workspace-tree-panel is-visible"
+                        data-workspace-panel={workspaceRoot ?? "none"}
+                    >
+                        <div
+                            className={`explorer-tree${dropHighlightRoot && workspaceRoot != null ? " is-drop-target" : ""}`}
+                            data-tree="workspace"
+                            id="workspace-tree"
+                            onPointerDown={(e) => {
+                                // 树节点按下时不 refresh，避免 reload 替换 DOM 导致 macOS 单击丢失
+                                if ((e.target as HTMLElement).closest(".tree-node")) {
+                                    return;
+                                }
+                                notifyWorkspaceMutated();
+                            }}
+                            onDragOver={workspaceRoot == null ? undefined : handleBlankDragOver}
+                            onDragLeave={() => setDropHighlightRoot(false)}
+                            onDrop={workspaceRoot == null ? undefined : (e) => void handleBlankDrop(e)}
+                            onContextMenu={(e) => {
+                                if (workspaceRoot == null) {
+                                    return;
+                                }
+                                if ((e.target as HTMLElement).closest(".tree-node")) {
+                                    return;
+                                }
+                                e.preventDefault();
+                                onBlankContextMenu({
+                                    kind: "blank",
+                                    rootPath: workspaceRoot,
+                                    x: e.clientX,
+                                    y: e.clientY,
+                                });
+                            }}
+                        >
+                            <WorkspaceTree
+                                rootPath={workspaceRoot}
+                                refreshToken={treeRefreshToken}
+                                onOpenContextMenu={onOpenContextMenu}
+                                onRowsLoaded={syncPreviewTabsFromFileRows}
+                            />
+                        </div>
+                    </div>
                 </div>
                 <div
                     id="workspace-footer"

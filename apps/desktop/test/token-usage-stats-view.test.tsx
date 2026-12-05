@@ -26,6 +26,7 @@ import { describe, it } from "node:test";
 import TestRenderer, {
     type ReactTestRenderer,
     type ReactTestRendererRoot,
+    type TestInstance,
 } from "react-test-renderer";
 
 // 先注册钩子，再动态导入 act 与组件（统一根 react 副本）。
@@ -67,6 +68,17 @@ function collectText(node: { children?: unknown }): string {
         }
     }
     return out;
+}
+
+/**
+ * children 的元素收窄到实例节点：`TestInstance.children` 里混有文本串，
+ * 这些用例按「children 全是元素」断言，意外出现文本时直接红（不能静默映射）。
+ */
+function elementChildren(node: TestInstance): TestInstance[] {
+    return node.children.map((c) => {
+        assert.ok(typeof c !== "string", "此处子节点不应是文本串");
+        return c;
+    });
 }
 
 /** 桶工厂（字段与 UsageStatsBucketDto 一致；timing 缺省为存量 null 形态）。 */
@@ -178,9 +190,28 @@ interface UsageQueryPayload {
     limit?: number;
 }
 
+/** summary 样例形状（字段同 UsageStatsSummaryDto）：timing 两字段存量可 null。 */
+interface SummarySample {
+    calls: number;
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    cacheReadTokens: number;
+    cacheCreationTokens: number;
+    billedInputTokens: number;
+    avgFirstTokenMs: number | null;
+    avgTokensPerSecond: number | null;
+}
+
 interface MockData {
-    /** 静态样例，或按请求路由的函数（库全空探底查询与用户查询需区分返回时用）。 */
-    summary?: unknown | ((req: UsageQueryPayload) => unknown);
+    /**
+     * summary 样例：正常形状、或按请求路由的函数（库全空探底查询与用户查询需区分
+     * 返回时用）、或 string（格式异常用例故意注入的非对象坏数据，desktop/G-1②）。
+     */
+    summary?:
+        | SummarySample
+        | ((req: UsageQueryPayload) => SummarySample)
+        | string;
     daily?: unknown;
     hourly?: unknown;
     modelRows?: unknown;
@@ -482,8 +513,8 @@ describe("TokenUsageStatsView（Step 3 适配）", () => {
             const select = root.findByProps({
                 className: "token-stats-view__model-select",
             });
-            const optionValues = select.children.map(
-                (c: { props: { value: string } }) => c.props.value
+            const optionValues = elementChildren(select).map(
+                (c) => c.props.value
             );
             assert.deepEqual(optionValues, [
                 "__all__",
@@ -493,8 +524,8 @@ describe("TokenUsageStatsView（Step 3 适配）", () => {
             ]);
             // 下拉文案：哨兵选项展示「其他模型」（value 名保留 __unlogged__ 历史命名）
             assert.ok(
-                select.children.some(
-                    (c: { props: { value: string; children: unknown } }) =>
+                elementChildren(select).some(
+                    (c) =>
                         c.props.value === "__unlogged__" &&
                         (c.props.children as unknown[]).includes("其他模型")
                 ),
@@ -1039,14 +1070,13 @@ describe("TokenUsageStatsView（Step 3 适配）", () => {
                 "按天柱应保持可交互 button"
             );
             const detail = root.findByProps({ "data-day-detail": dayKey });
-            const detailSummary = detail.children
+            const detailSummary = elementChildren(detail)
                 .filter(
-                    (c: { props?: { className?: string } }) =>
-                        c.props?.className === "token-stats-view__day-detail-summary"
+                    (c) =>
+                        c.props.className ===
+                        "token-stats-view__day-detail-summary"
                 )
-                .map((c: { props: { children: unknown[] } }) =>
-                    (c.props.children as unknown[]).map((x) => String(x)).join("")
-                )
+                .map((c) => (c.props.children as unknown[]).map(String).join(""))
                 .join("");
             assert.ok(detailSummary.includes("40%"), "当天汇总行应保留命中率");
 
@@ -1244,10 +1274,8 @@ describe("TokenUsageStatsView 图表样式与新指标（T-DT1~4）", () => {
                     typeof node.props.className === "string" &&
                     node.props.className === "token-stats-chart__legend"
             )[0]!;
-            const legendText = legend.children
-                .map((c: { props: { children: unknown[] } }) =>
-                    (c.props.children as unknown[]).map(String).join("")
-                )
+            const legendText = elementChildren(legend)
+                .map((c) => (c.props.children as unknown[]).map(String).join(""))
                 .join("");
             assert.ok(legendText.includes("输入"));
             assert.ok(legendText.includes("输出"));
@@ -1426,14 +1454,13 @@ describe("TokenUsageStatsView 图表样式与新指标（T-DT1~4）", () => {
             const dayWithValues = toDayKey(DAILY[0]!.bucketStartMs);
             await clickDayCol(root, dayWithValues);
             let detail = root.findByProps({ "data-day-detail": dayWithValues });
-            let summaryText = detail.children
+            let summaryText = elementChildren(detail)
                 .filter(
-                    (c: { props?: { className?: string } }) =>
-                        c.props?.className === "token-stats-view__day-detail-summary"
+                    (c) =>
+                        c.props.className ===
+                        "token-stats-view__day-detail-summary"
                 )
-                .map((c: { props: { children: unknown[] } }) =>
-                    (c.props.children as unknown[]).map(String).join("")
-                )
+                .map((c) => (c.props.children as unknown[]).map(String).join(""))
                 .join("");
             assert.ok(summaryText.includes("25.0 tok/s"), "当日平均速率");
             assert.ok(summaryText.includes("900 ms"), "当日平均首字延迟");
@@ -1442,14 +1469,13 @@ describe("TokenUsageStatsView 图表样式与新指标（T-DT1~4）", () => {
             const dayNull = toDayKey(DAILY[1]!.bucketStartMs);
             await clickDayCol(root, dayNull);
             detail = root.findByProps({ "data-day-detail": dayNull });
-            summaryText = detail.children
+            summaryText = elementChildren(detail)
                 .filter(
-                    (c: { props?: { className?: string } }) =>
-                        c.props?.className === "token-stats-view__day-detail-summary"
+                    (c) =>
+                        c.props.className ===
+                        "token-stats-view__day-detail-summary"
                 )
-                .map((c: { props: { children: unknown[] } }) =>
-                    (c.props.children as unknown[]).map(String).join("")
-                )
+                .map((c) => (c.props.children as unknown[]).map(String).join(""))
                 .join("");
             assert.ok(summaryText.includes("平均速率 —"));
             assert.ok(summaryText.includes("平均首字延迟 —"));

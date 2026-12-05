@@ -68,7 +68,7 @@ describe("clearVfsBatchExportStaging", () => {
     it("S-D-02-a: 拒绝清理 staging 根之外的路径", async () => {
         const denied1 = await VfsBatchService.clearStaging(app.getPath("userData"));
         assert.ok(!denied1.ok, "userData 不在 staging 根内，必须拒");
-        if (!denied1.ok) assert.match(String(denied1.error.detail ?? denied1.error.message), /拒绝清理/);
+        if (!denied1.ok) assert.match(denied1.error.message, /拒绝清理/);
     });
 
     it("S-D-02-b: 拒绝清理 staging 根的父目录（前缀撞车）", async () => {
@@ -77,15 +77,15 @@ describe("clearVfsBatchExportStaging", () => {
         const sibling = `${stagingBase()}-evil`;
         const denied2 = await VfsBatchService.clearStaging(sibling);
         assert.ok(!denied2.ok, "前缀撞车路径必须拒");
-        if (!denied2.ok) assert.match(String(denied2.error.detail ?? denied2.error.message), /拒绝清理/);
+        if (!denied2.ok) assert.match(denied2.error.message, /拒绝清理/);
         // join(base, "..") resolve 后落在 base 之外 ⇒ 同样拒
         const denied3 = await VfsBatchService.clearStaging(join(stagingBase(), ".."));
         assert.ok(!denied3.ok, "父目录必须拒");
-        if (!denied3.ok) assert.match(String(denied3.error.detail ?? denied3.error.message), /拒绝清理/);
+        if (!denied3.ok) assert.match(denied3.error.message, /拒绝清理/);
         // 系统根也必须拒（原先 rm('/', {recursive:true}) 会被执行）
         const denied4 = await VfsBatchService.clearStaging("/");
         assert.ok(!denied4.ok, "系统根必须拒");
-        if (!denied4.ok) assert.match(String(denied4.error.detail ?? denied4.error.message), /拒绝清理/);
+        if (!denied4.ok) assert.match(denied4.error.message, /拒绝清理/);
     });
 
     it("S-D-02-c: staging 根本身与其下子目录仍可清理（正向不回归）", async () => {

@@ -1,5 +1,6 @@
 /**
  * T-B7：树内 MIME move 后原路径不存在；纯逻辑 + rename IPC。
+ * 统一路径模型：全部用会话子树绝对路径。
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -47,6 +48,7 @@ describe("handleVfsRename move 后原路径不存在 (T-B7)", () => {
     let tempDir: string;
     let projectId: string;
     let sessionId: string;
+    let root: string;
 
     before(async () => {
         ({ tempDir } = await setupDesktopDbTestEnv("nm-desktop-vfs-move-"));
@@ -74,20 +76,15 @@ describe("handleVfsRename move 后原路径不存在 (T-B7)", () => {
             return;
         }
         sessionId = session.data.id;
+        root = `/projects/${projectId}/sessions/${sessionId}/workplace`;
 
         const mkdir = await Vfs.mkdir({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-            path: "/dest",
+            path: `${root}/dest`,
         });
         assert.equal(mkdir.ok, true);
 
         const write = await Vfs.write({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-            path: "/src/note.md",
+            path: `${root}/src/note.md`,
             content: "move-me",
         });
         assert.equal(write.ok, true);
@@ -98,31 +95,22 @@ describe("handleVfsRename move 后原路径不存在 (T-B7)", () => {
     });
 
     it("rename 后原路径不可读、新路径可读", async () => {
-        const newPath = resolveMoveDestination("/src/note.md", "/dest");
-        assert.equal(newPath, "/dest/note.md");
+        const newPath = resolveMoveDestination(`${root}/src/note.md`, `${root}/dest`);
+        assert.equal(newPath, `${root}/dest/note.md`);
 
         const result = await Vfs.rename({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-            oldPath: "/src/note.md",
+            oldPath: `${root}/src/note.md`,
             newPath,
         });
         assert.equal(result.ok, true);
 
         const gone = await Vfs.read({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-            path: "/src/note.md",
+            path: `${root}/src/note.md`,
         });
         assert.equal(gone.ok, false);
 
         const moved = await Vfs.read({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-            path: "/dest/note.md",
+            path: `${root}/dest/note.md`,
         });
         assert.equal(moved.ok, true);
         if (moved.ok) {
@@ -133,7 +121,7 @@ describe("handleVfsRename move 后原路径不存在 (T-B7)", () => {
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
         // 错误通道迁移四期：read 已知失败沿 Result.err（不再 reject）。
-        const missing = await rt.sessionVfs(projectId, sessionId).read("/src/note.md");
+        const missing = await rt.vfs().read(`${root}/src/note.md`);
         assert.equal(missing.ok, false);
     });
 });

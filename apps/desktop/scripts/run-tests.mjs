@@ -80,7 +80,7 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
 // 零收集守卫：node --test 收集 0 条时退出码是 0（N-P0-02 的假绿）。
-// 守卫本体在仓内 scripts/lib/zero-collect-guard.mjs，与 apps/cli 共用同一份，
+// 守卫本体在仓内 scripts/lib/zero-collect-guard.mjs，
 // 本脚本只负责把自己的诊断信息（平台 / glob / 子进程错误码）喂进去。
 assertNonZeroCollected({
   collected: parseCollectedCount(result.stdout),

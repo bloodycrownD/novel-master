@@ -10,8 +10,19 @@ declare module "react-test-renderer" {
     export type TestInstance = {
         /** host 元素的标签名（"input" / "select" …）；组件节点为 undefined/null。 */
         readonly type: string | null;
-        readonly children: Array<TestInstance | string> | null;
-        props: Record<string, unknown>;
+        readonly children: Array<TestInstance | string>;
+        /**
+         * 测试专用视图：事件 handler 按测试用法声明为必有（定位到节点就是为了
+         * 调用，漏绑时运行时 TypeError 直接红，不需要类型层再兜一层）；
+         * 其余 props（className / data-* / value …）走 index 读出 unknown。
+         */
+        props: {
+            onClick: () => void;
+            onMouseEnter: () => void;
+            onMouseLeave: () => void;
+            onChange: (event: { target: { value: string } }) => void;
+            [key: string]: unknown;
+        };
         findAll(
             predicate: (node: TestInstance) => boolean,
             options?: { deep: boolean },
@@ -19,6 +30,8 @@ declare module "react-test-renderer" {
     };
     export type ReactTestRendererRoot = TestInstance & {
         findByProps(props: Record<string, unknown>): TestInstance;
+        /** 按 host 元素标签名找节点（TestInstance.type 为标签名；组件节点为 null）。 */
+        findByType(type: string | null): TestInstance;
         findAllByProps(
             props: Record<string, unknown>,
             options?: { deep: boolean },

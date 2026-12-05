@@ -1,9 +1,7 @@
 /**
  * Desktop renderer 对 `@novel-master/core/vfs` 的具名薄再导出。
- * 禁止 `export *`；禁止 VfsServiceFactory 等工厂。
- *
- * 工作区面板作用域优先用 `@shared/ipc-types` 的 `WorkspacePanelScope` /
- * `VfsScopeRequest`；下列 `VfsScope` 供预览等过渡路径。
+ * 禁止 `export *`；统一路径模型（vfs-unified-path-rework）下面板与请求全部
+ * 直接使用树内绝对路径，VfsScope 等五域类型已随 core 退役。
  *
  * core 侧 `VfsErrorForUser.format` 返回 descriptor、`EntryNameValidator.validate` 的
  * reason 为 descriptor（G1.5/G1.6）：本层经 `coreT` 翻译成 string 再导出，renderer
@@ -11,13 +9,10 @@
  */
 
 import { EntryNameValidator, VfsErrorForUser } from "@novel-master/core/vfs";
-import type { VfsScope } from "@novel-master/core/vfs";
 import { coreT } from "./core-i18n.js";
 
-export type { VfsScope } from "@novel-master/core/vfs";
-
-export function formatVfsErrorForUser(error: unknown, scope?: VfsScope): string {
-    return coreT(VfsErrorForUser.format(error, scope));
+export function formatVfsErrorForUser(error: unknown): string {
+    return coreT(VfsErrorForUser.format(error));
 }
 
 export function validateVfsEntryName(name: string): { readonly ok: true } | { readonly ok: false; readonly reason: string } {

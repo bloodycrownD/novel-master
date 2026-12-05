@@ -5,7 +5,6 @@ import {
     IPC_CHANNELS,
     type AgentStreamEventPayload,
     type AgentActivityPayload,
-    type VfsScopeRequest,
     type WorkspaceMutatedPayload,
     type ComposerAttachmentsSuggestPayload,
     type PromptChatTokenUpdatedPayload,
@@ -54,8 +53,6 @@ export const {
     ipcWorkplaceSetFileRule,
     ipcWorkplaceGetDirRule,
     ipcVfsRead,
-    ipcPhysicalList,
-    ipcPhysicalRead,
     ipcVfsWrite,
     ipcVfsMkdir,
     ipcVfsDelete,
@@ -70,6 +67,8 @@ export const {
     ipcVfsBatchIngestFromPaths,
     ipcVfsBatchExportStage,
     ipcVfsBatchClearStaging,
+    ipcVfsFileHistoryList,
+    ipcVfsFileHistoryRestore,
     ipcSessionsPullTemplate,
     ipcSessionsPushTemplate,
     ipcMessagesList,
@@ -104,6 +103,8 @@ export const {
     ipcPreferencesSetSubagentStream,
     ipcPreferencesGetThinkingContext,
     ipcPreferencesSetThinkingContext,
+    ipcPreferencesGetVfsVersionRetentionLimit,
+    ipcPreferencesSetVfsVersionRetentionLimit,
     ipcProvidersList,
     ipcProvidersGet,
     ipcProvidersCreate,
@@ -229,8 +230,4 @@ export function onUserMessageAppended(callback: (payload: AgentUserMessageAppend
 /** 订阅 main startDrag 失败（拖出导出 toast）。 */
 export function onVfsStartDragFailed(callback: (payload: VfsStartDragFailedPayload) => void): () => void {
     return getDesktopBridge().on(IPC_CHANNELS.VFS_START_DRAG_FAILED, callback as (p: unknown) => void);
-}
-
-export function vfsScope(workspaceScope: VfsScopeRequest["workspaceScope"], projectId?: string, sessionId?: string): VfsScopeRequest {
-    return { workspaceScope, projectId, sessionId };
 }

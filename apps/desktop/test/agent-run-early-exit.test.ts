@@ -59,9 +59,6 @@ describe("C-orch-1 handleAgentRun 早退兜底", () => {
             userContent: "again",
         });
         assert.equal(second.ok, true, "再次 run 不应返回 AGENT_BUSY");
-        if (!second.ok) {
-            assert.notEqual(second.error.code, "AGENT_BUSY");
-        }
         await waitForBackgroundFinally();
 
         // ③ 早退分支必须清掉 activeRuns，map 大小回到测试前水位。

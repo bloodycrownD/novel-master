@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { TdbcOpen, CloudSyncPaths, type ObjectStoragePort } from "@novel-master/core";
+import { Result } from "@novel-master/core/errors";
 import { Path } from "@novel-master/core/common";
 import { CloudSyncService } from "../src/main/services/cloud-sync.service.js";
 import { CloudSync } from "../src/main/ipc/handlers/cloud-sync.js";
@@ -39,10 +40,10 @@ function createMemoryRemote(): ObjectStoragePort {
             return { body: encode(), etag };
         },
         async put() {
-            return { ok: true, value: { etag: "etag-2" } } as ReturnType<ObjectStoragePort["put"]>;
+            return Result.ok({ etag: "etag-2" });
         },
         async putFile() {
-            return { ok: true, value: { etag: "snap-etag" } } as ReturnType<NonNullable<ObjectStoragePort["putFile"]>>;
+            return Result.ok({ etag: "snap-etag" });
         },
     };
 }

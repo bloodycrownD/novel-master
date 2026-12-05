@@ -176,7 +176,7 @@ export namespace Messages {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            await rt.messageTranscriptEffects.truncateMessagesAfter(req.projectId, req.sessionId, req.afterSeq);
+            await rt.messageTranscriptEffects.truncateMessagesAfter(req.sessionId, req.afterSeq);
             return Result.ok(undefined);
         });
     }

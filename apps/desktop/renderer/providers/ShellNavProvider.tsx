@@ -1,7 +1,5 @@
 /**
-
- * Shell navigation: chat rail drill-down + workspace scope sync.
-
+ * Shell navigation: chat rail drill-down + workspace panel root sync.
  */
 
 import {
@@ -29,8 +27,6 @@ import type {
     SessionDto,
     PreviewFileSelection,
     WorkplaceListRowDto,
-    WorkspaceMutatedPayload,
-    WorkspacePanelScope,
 } from "@shared/ipc-types";
 import {
     EVENT_AGENT_RUN_FINISHED,
@@ -71,15 +67,7 @@ import { useWorkspaceFooterReload } from "../features/chat/useWorkspaceFooterRel
 
 import { loadDesktopScope, setDesktopProject, setDesktopSession } from "../state/desktop-scope";
 
-import {
-
-    syncWorkspaceWithNav,
-
-    type NavViewId,
-
-    type WorkspaceScope,
-
-} from "../state/nav-workspace";
+import { type NavViewId } from "../state/nav-workspace";
 
 
 
@@ -87,7 +75,11 @@ interface ShellNavContextValue {
 
     viewId: NavViewId;
 
-    workspaceScope: WorkspaceScope;
+    /**
+   * 当前导航上下文对应的工作区面板根（绝对路径）：projects 视图 = 全库真树根
+   * `/`，会话视图 = 当前会话 workplace 根；未选会话为 null（面板空态）。
+   */
+    workspaceRoot: string | null;
 
     projectId: string | undefined;
 
@@ -134,34 +126,15 @@ interface ShellNavContextValue {
     activePreviewKey: string | null;
     /** 当前激活的预览文件（由 active tab 派生） */
     previewFile: PreviewFileSelection | null;
-    selectPreviewFile: (
-        workspaceScope: PreviewFileSelection["workspaceScope"],
-        path: string,
-    ) => void;
-    closePreviewTab: (
-        workspaceScope: PreviewFileSelection["workspaceScope"],
-        path: string,
-    ) => void;
-    closePreviewTabsUnderPath: (
-        workspaceScope: PreviewFileSelection["workspaceScope"],
-        path: string,
-    ) => void;
+    selectPreviewFile: (path: string) => void;
+    closePreviewTab: (path: string) => void;
+    closePreviewTabsUnderPath: (path: string) => void;
     /** 将路径下预览 tab 标为已删除（VS Code 式，不关闭 tab） */
-    markPreviewTabsDeletedUnderPath: (
-        workspaceScope: PreviewFileSelection["workspaceScope"],
-        path: string,
-    ) => void;
+    markPreviewTabsDeletedUnderPath: (path: string) => void;
     /** 工作区重命名后同步预览 tab 的路径与文件名 */
-    renamePreviewTab: (
-        workspaceScope: PreviewFileSelection["workspaceScope"],
-        oldPath: string,
-        newPath: string,
-    ) => void;
+    renamePreviewTab: (oldPath: string, newPath: string) => void;
     /** 工作区树重载后，用 file 行校验 open tab 是否存在 */
-    syncPreviewTabsFromFileRows: (
-        scope: WorkspacePanelScope,
-        rows: WorkplaceListRowDto[],
-    ) => void;
+    syncPreviewTabsFromFileRows: (rows: WorkplaceListRowDto[]) => void;
     clearPreviewFile: () => void;
     treeRefreshToken: number;
     /** Desktop 消费方 ①：VFS / 规则变更后立即刷新 Explorer（100ms 去抖） */
@@ -195,17 +168,6 @@ interface ShellNavContextValue {
 
 const WORKSPACE_MUTATED_DEBOUNCE_MS = 100;
 
-/** 判断 main push 的工作区变更是否影响当前导航上下文。 */
-function workspaceMutatedMatchesNav( payload: WorkspaceMutatedPayload, projectId: string | undefined, sessionId: string | undefined ): boolean {
-    if (payload.workspaceScope === "global") {
-        return true;
-    }
-    if (payload.workspaceScope === "session") {
-        return payload.projectId === projectId;
-    }
-    return payload.projectId === projectId && payload.sessionId === sessionId;
-}
-
 const ShellNavContext = createContext<ShellNavContextValue | undefined>(undefined);
 
 
@@ -236,8 +198,6 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
 
     const [viewId, setViewId] = useState<NavViewId>("projects");
 
-    const [workspaceScope, setWorkspaceScope] = useState<WorkspaceScope>("physical");
-
     const [projectId, setProjectId] = useState<string | undefined>();
 
     const [projectName, setProjectName] = useState<string | undefined>();
@@ -253,8 +213,15 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     const [subagentSessionName, setSubagentSessionName] = useState<string | undefined>();
 
     // 工作区 session id：子会话没有独立工作区，恒等于 sessionId（父 session）。
-    // 保留这个派生字段做恒等映射，消费组件（ExplorerPane / WorkspaceTree 等）零改动。
     const workspaceSessionId = sessionId;
+
+    // 面板根随导航上下文派生（不再有独立 scope state）：projects 视图 = 全库真树根 `/`；
+    // 会话视图 = 当前会话的工作区 `/projects/{pid}/sessions/{sid}/workplace`（未选会话为 null = 空态）。
+    const workspaceRoot = useMemo(() => {
+        if (viewId === "projects") return "/";
+        if (projectId != null && workspaceSessionId != null) return `/projects/${projectId}/sessions/${workspaceSessionId}/workplace`;
+        return null;
+    }, [viewId, projectId, workspaceSessionId]);
 
     const [previewTabs, setPreviewTabs] = useState<PreviewFileSelection[]>([]);
     const [activePreviewKey, setActivePreviewKey] = useState<string | null>(null);
@@ -296,24 +263,31 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
         };
     }, []);
 
+    // 用 ref 持有面板根：订阅只注册一次，payload 匹配读最新值。
+    const workspaceRootRef = useRef(workspaceRoot);
+    workspaceRootRef.current = workspaceRoot;
+
     useEffect(() => {
         return onWorkspaceMutated((payload) => {
-            if (workspaceMutatedMatchesNav(payload, projectId, workspaceSessionId)) {
+            // main push 的工作区变更命中当前面板根才刷新：根为 null 不匹配，根为全树
+            // `/` 恒命中；任一 changedDirs 在根之下（dir === root 或 dir.startsWith(root + "/")）
+            // 或根位于 dir 之上（root.startsWith(dir + "/")，祖先链结构变化）都算命中。
+            const root = workspaceRootRef.current;
+            const hit = root != null && (root === "/" || payload.changedDirs.some((dir) => dir === root || dir.startsWith(`${root}/`) || root.startsWith(`${dir}/`)));
+            if (hit) {
                 notifyWorkspaceMutated();
             }
         });
-    }, [projectId, workspaceSessionId, notifyWorkspaceMutated]);
+    }, [notifyWorkspaceMutated]);
 
-    // 子 agent（子 session）的 VFS 写入落在父 session scope（共享父工作区），
+    // 子 agent（子 session）的 VFS 写入落在父 session 工作区（共享父工作区），
     // 但 step / run 事件挂在子 session 的 run 上——ConversationPanel 的
     // useAgentStream 守卫（sessionId + acceptRunEvent）只放行本面板自己的
     // run，子 session 的事件被拒收，父面板文件树就不会刷新。main 侧其实把
     // 所有事件都转发到了 renderer（forward-event-bus），所以这里旁路订阅
-    // agent stream：只看 STEP_COMMITTED / RUN_FINISHED，按 projectId 匹配
-    // （与 workspaceMutatedMatchesNav 对 session scope 只匹配 projectId 的
-    // 口径一致）。本会话自己的 run 已由 ConversationPanel 处理，跳过它避免
-    // 双触发（防抖下无害，跳过更干净）。notifyWorkspaceMutated 自带 100ms
-    // 防抖，重复触发无副作用。
+    // agent stream：只看 STEP_COMMITTED / RUN_FINISHED。本会话自己的 run 已由
+    // ConversationPanel 处理，跳过它避免双触发（防抖下无害，跳过更干净）。
+    // notifyWorkspaceMutated 自带 100ms 防抖，重复触发无副作用。
     useEffect(() => {
         return onAgentStream((envelope) => {
             const { type, payload } = envelope;
@@ -324,26 +298,19 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                 return;
             }
             const p = payload as AgentStepCommittedPayload | AgentRunFinishedPayload;
-            if (
-                p.vfsMutated !== true ||
-                p.projectId !== projectId ||
-                p.sessionId === workspaceSessionId
-            ) {
+            if (p.vfsMutated !== true || p.sessionId === workspaceSessionId) {
                 return;
             }
             notifyWorkspaceMutated();
         });
-    }, [projectId, workspaceSessionId, notifyWorkspaceMutated]);
+    }, [workspaceSessionId, notifyWorkspaceMutated]);
 
     const selectPreviewFile = useCallback(
-        (workspaceScope: PreviewFileSelection["workspaceScope"], path: string) => {
-            const key = previewTabKey(workspaceScope, path);
+        (path: string) => {
+            const key = previewTabKey(path);
             const name = path === "/" ? "/" : path.slice(path.lastIndexOf("/") + 1);
             setPreviewTabs((prev) => {
-                const index = prev.findIndex(
-                    (tab) =>
-                        tab.workspaceScope === workspaceScope && tab.path === path,
-                );
+                const index = prev.findIndex((tab) => tab.path === path);
                 if (index !== -1) {
                     const tab = prev[index]!;
                     if (!tab.isDeleted) {
@@ -353,7 +320,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                     next[index] = { ...tab, isDeleted: false };
                     return next;
                 }
-                return [...prev, { workspaceScope, path, name, isDeleted: false }];
+                return [...prev, { path, name, isDeleted: false }];
             });
             setActivePreviewKey(key);
         },
@@ -362,24 +329,26 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
 
     const openChatWorkspacePreview = useCallback(
         (path: string) => {
-            selectPreviewFile("chat", path);
+            selectPreviewFile(path);
             ensurePreviewVisibleRef.current?.();
         },
         [selectPreviewFile],
     );
 
-    // 聊天链接路由：探测经 ipcVfsRead（chat 域=core session 域、session 域=core
-    // project 域，命名陷阱见 chat-link-route 头注）；执行 preview 时复用
-    // openChatWorkspacePreview 的「选 tab + 确保可见」链路；外跳消费现成
+    // 聊天链接路由：探测经 ipcVfsRead（候选根按序：会话 workplace → 项目
+    // workplace → 全局 workplace，见 chat-link-route 头注）；执行 preview 时
+    // 复用 openChatWorkspacePreview 的「选 tab + 确保可见」链路；外跳消费现成
     // ipcAppOpenExternal（nm:shell/openExternal），失败静默兜底。探测 miss
-    // 接 console.info 日志（MF-5：生产可观测，兑现 chat-link-route 头注承诺）。
+    // 接 console.info 日志（MF-5：生产可观测）。
     const openChatLink = useCallback(
         (href: string) => {
-            const sessionContext = projectId != null && sessionId != null ? { projectId, sessionId } : null;
-            const projectContext = projectId != null ? { projectId } : null;
+            const roots = [
+                projectId != null && sessionId != null ? `/projects/${projectId}/sessions/${sessionId}/workplace` : null,
+                projectId != null ? `/projects/${projectId}/workplace` : null,
+                "/workplace",
+            ].filter((root): root is string => root != null);
             void resolveChatLinkAction(href, {
-                sessionContext,
-                projectContext,
+                roots,
                 vfsRead: ipcVfsRead,
                 log: (message, detail) => console.info(message, detail),
             }).then((action) => {
@@ -388,31 +357,23 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                     return;
                 }
                 if (action.kind === "preview") {
-                    if (action.workspaceScope === "chat") {
-                        openChatWorkspacePreview(action.path);
-                    } else {
-                        selectPreviewFile("session", action.path);
-                        ensurePreviewVisibleRef.current?.();
-                    }
+                    openChatWorkspacePreview(action.path);
                     return;
                 }
                 if (action.kind === "not-found") {
-                    // 路径型链接双域探测未命中：用户拍板弹提示，不再静默无动作
+                    // 路径型链接全部候选根未命中：用户拍板弹提示，不再静默无动作
                     showToast(coreT(ChatLinkResolver.notFoundMessage(action.path)));
                 }
             });
         },
-        [projectId, sessionId, openChatWorkspacePreview, selectPreviewFile],
+        [projectId, sessionId, openChatWorkspacePreview],
     );
 
     const closePreviewTab = useCallback(
-        (workspaceScope: PreviewFileSelection["workspaceScope"], path: string) => {
-            const key = previewTabKey(workspaceScope, path);
+        (path: string) => {
+            const key = previewTabKey(path);
             setPreviewTabs((prev) => {
-                const index = prev.findIndex(
-                    (tab) =>
-                        tab.workspaceScope === workspaceScope && tab.path === path,
-                );
+                const index = prev.findIndex((tab) => tab.path === path);
                 if (index === -1) {
                     return prev;
                 }
@@ -426,7 +387,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                     }
                     const nextIndex = Math.min(index, next.length - 1);
                     const tab = next[nextIndex]!;
-                    return previewTabKey(tab.workspaceScope, tab.path);
+                    return previewTabKey(tab.path);
                 });
                 return next;
             });
@@ -435,12 +396,10 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     );
 
     const closePreviewTabsUnderPath = useCallback(
-        (workspaceScope: PreviewFileSelection["workspaceScope"], path: string) => {
+        (path: string) => {
             setPreviewTabs((prev) => {
                 const next = prev.filter(
-                    (tab) =>
-                        tab.workspaceScope !== workspaceScope ||
-                        (tab.path !== path && !tab.path.startsWith(`${path}/`)),
+                    (tab) => tab.path !== path && !tab.path.startsWith(`${path}/`),
                 );
                 if (next.length === prev.length) {
                     return prev;
@@ -449,9 +408,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                     if (activeKey == null) {
                         return null;
                     }
-                    const stillOpen = next.some(
-                        (tab) => previewTabKey(tab.workspaceScope, tab.path) === activeKey,
-                    );
+                    const stillOpen = next.some((tab) => previewTabKey(tab.path) === activeKey);
                     if (stillOpen) {
                         return activeKey;
                     }
@@ -459,7 +416,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                         return null;
                     }
                     const tab = next[next.length - 1]!;
-                    return previewTabKey(tab.workspaceScope, tab.path);
+                    return previewTabKey(tab.path);
                 });
                 return next;
             });
@@ -468,22 +425,20 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     );
 
     const markPreviewTabsDeletedUnderPath = useCallback(
-        (workspaceScope: PreviewFileSelection["workspaceScope"], path: string) => {
-            setPreviewTabs((prev) =>
-                markPreviewTabsDeletedUnderPathInList(prev, workspaceScope, path),
-            );
+        (path: string) => {
+            setPreviewTabs((prev) => markPreviewTabsDeletedUnderPathInList(prev, path));
         },
         [],
     );
 
     const renamePreviewTab = useCallback(
-        ( workspaceScope: PreviewFileSelection["workspaceScope"], oldPath: string, newPath: string ) => {
+        (oldPath: string, newPath: string) => {
             const newName = newPath === "/" ? "/" : newPath.slice(newPath.lastIndexOf("/") + 1);
-            const oldKey = previewTabKey(workspaceScope, oldPath);
-            const newKey = previewTabKey(workspaceScope, newPath);
+            const oldKey = previewTabKey(oldPath);
+            const newKey = previewTabKey(newPath);
             setPreviewTabs((prev) =>
                 prev.map((tab) =>
-                    tab.workspaceScope === workspaceScope && tab.path === oldPath
+                    tab.path === oldPath
                         ? {
                                 ...tab,
                                 path: newPath,
@@ -501,8 +456,8 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     );
 
     const syncPreviewTabsFromFileRows = useCallback(
-        (scope: WorkspacePanelScope, rows: WorkplaceListRowDto[]) => {
-            setPreviewTabs((prev) => syncPreviewTabsWithFileRows(prev, rows, scope));
+        (rows: WorkplaceListRowDto[]) => {
+            setPreviewTabs((prev) => syncPreviewTabsWithFileRows(prev, rows));
         },
         [],
     );
@@ -517,9 +472,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
             return null;
         }
         return (
-            previewTabs.find(
-                (tab) => previewTabKey(tab.workspaceScope, tab.path) === activePreviewKey,
-            ) ?? null
+            previewTabs.find((tab) => previewTabKey(tab.path) === activePreviewKey) ?? null
         );
     }, [previewTabs, activePreviewKey]);
 
@@ -551,12 +504,10 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
 
         setViewId(nextViewId);
 
-        setWorkspaceScope(syncWorkspaceWithNav(nextViewId));
-
     }, []);
 
     // 子会话只读 view 进入 / 退出。子 sessionId 在 Provider 层维护，仅用于导航展示，
-    // 工作区 scope 不受影响（子会话与父会话共享工作区）。
+    // 工作区根不受影响（子会话与父会话共享工作区）。
     const openSubagentSession = useCallback(
         (childSessionId: string, label?: string) => {
             setSubagentSessionId(childSessionId);
@@ -768,8 +719,6 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
 
             setViewId(nextViewId);
 
-            setWorkspaceScope(syncWorkspaceWithNav(nextViewId));
-
         })().catch(() => {
 
             // Scope hydration failure is non-fatal; user stays on default projects view.
@@ -809,7 +758,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
 
             viewId,
 
-            workspaceScope,
+            workspaceRoot,
 
             projectId,
 
@@ -895,7 +844,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
 
             viewId,
 
-            workspaceScope,
+            workspaceRoot,
 
             projectId,
 
@@ -1006,4 +955,3 @@ export function useShellNav(): ShellNavContextValue {
     return ctx;
 
 }
-

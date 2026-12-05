@@ -130,7 +130,7 @@ export function NovelMasterProvider({ children }: { children: ReactNode }) {
             >
                 <h1 style={{ fontSize: "1.125rem", margin: 0 }}>{coreT({key: "ui.runtime.boot_failed"})}</h1>
                 <p style={{ color: "#666", margin: 0 }}>{error}</p>
-                <button type="button" onClick={retry}>
+                <button type="button" onClick={() => retry()}>
                     {coreT({key: "ui.common.retry"})}
                 </button>
             </div>

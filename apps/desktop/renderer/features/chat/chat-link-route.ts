@@ -5,13 +5,13 @@
  * 探测通道注入（ipcVfsRead）；意图执行（selectPreviewFile / ipcAppOpenExternal）
  * 由 ShellNavProvider 接线完成。
  *
- * 命名陷阱（T-L6 双钉）：workspaceScope "chat" 是 core 的 session 域
- * （会话工作区，PreviewPane.toCoreVfsScope 同口径），"session" 是 core 的
- * project 域（项目工作区）。探测顺序：先 chat 域后 session 域。
+ * 统一路径模型（vfs-unified-path-rework）：链接目标是树内路径，候选根由调用方
+ * 按序注入（会话 workplace → 项目 workplace → 全局 workplace），逐根拼绝对路径
+ * 探测，命中即 preview 该绝对路径——原「chat/session 双域探测」随五域模型退役。
  *
  * 探测原语：ipcVfsRead 通道现成——ok 即文件存在；一切非 ok（NOT_FOUND /
- * IS_DIRECTORY / 缺会话上下文等）按未命中并留日志，继续下一域或返回
- * not-found（调用方弹「路径不存在」提示）。
+ * IS_DIRECTORY 等）按未命中并留日志，继续下一根或返回 not-found（调用方弹
+ * 「路径不存在」提示）。
  *
  * @module renderer/features/chat/chat-link-route
  */
@@ -29,25 +29,19 @@ export type ChatLinkProbeRead = (
 ) => Promise<IpcResult<VfsReadResultDto>>;
 
 /** 链接点击的执行意图：应用内 Preview 打开 / 外部浏览器打开 / 路径未命中 / 无动作。 */
-type ChatLinkAction =
-    | { kind: "preview"; workspaceScope: "chat" | "session"; path: string }
+export type ChatLinkAction =
+    | { kind: "preview"; path: string }
     | { kind: "external"; url: string }
     | { kind: "not-found"; path: string }
     | { kind: "none" };
 
-/** 会话上下文：chat 域（core session 域）探测必需 projectId+sessionId。 */
-type ChatLinkSessionContext = {
-    readonly projectId: string;
-    readonly sessionId: string;
-} | null;
-
 /** 非侵入日志（renderer 侧 console 语义，测试可注入捕获）。 */
 type ChatLinkLogger = (message: string, detail?: unknown) => void;
 
-/** resolveChatLinkAction 的注入依赖：会话/项目上下文 + VFS 探针 + 可选日志。 */
+/** resolveChatLinkAction 的注入依赖：候选根列表（按序探测）+ VFS 探针 + 可选日志。 */
 type ChatLinkDeps = {
-    sessionContext: ChatLinkSessionContext;
-    projectContext: { projectId: string } | null;
+    /** 候选根绝对路径（按序；如会话 workplace → 项目 workplace → 全局 workplace）。 */
+    roots: readonly string[];
     vfsRead: ChatLinkProbeRead;
     log?: ChatLinkLogger;
 };
@@ -56,8 +50,8 @@ type ChatLinkDeps = {
  * 解析链接点击意图。
  *
  * 顺序：http(s) → external；core 识别（mailto/非法形态/纯锚点 → none）；
- * chat 域探测（需会话上下文齐全）→ session 域探测 → 命中即 preview；
- * 双未命中 not-found（调用方弹「路径不存在」提示——用户拍板）。
+ * 逐候选根拼绝对路径探测，命中即 preview；全部未命中 not-found
+ * （调用方弹「路径不存在」提示——用户拍板）。
  */
 export async function resolveChatLinkAction(href: string, deps: ChatLinkDeps): Promise<ChatLinkAction> {
     const log = deps.log ?? (() => undefined);
@@ -69,34 +63,14 @@ export async function resolveChatLinkAction(href: string, deps: ChatLinkDeps): P
     if (target == null) {
         return { kind: "none" };
     }
-    // ① chat 域（core session 域：会话工作区）
-    if (deps.sessionContext != null) {
-        const result = await deps.vfsRead({
-            workspaceScope: "chat",
-            projectId: deps.sessionContext.projectId,
-            sessionId: deps.sessionContext.sessionId,
-            path: target,
-        });
+    for (const root of deps.roots) {
+        const absolutePath = `${root}${target}`;
+        const result = await deps.vfsRead({ path: absolutePath });
         if (result.ok) {
-            return { kind: "preview", workspaceScope: "chat", path: target };
+            return { kind: "preview", path: absolutePath };
         }
-        log("chat link probe miss (chat scope)", {
-            path: target,
-            code: result.error.code,
-        });
-    }
-    // ② session 域（core project 域：项目工作区）
-    if (deps.projectContext != null) {
-        const result = await deps.vfsRead({
-            workspaceScope: "session",
-            projectId: deps.projectContext.projectId,
-            path: target,
-        });
-        if (result.ok) {
-            return { kind: "preview", workspaceScope: "session", path: target };
-        }
-        log("chat link probe miss (session scope)", {
-            path: target,
+        log("chat link probe miss", {
+            path: absolutePath,
             code: result.error.code,
         });
     }

@@ -13,7 +13,7 @@ function attach(
     return {
         name: partial.name ?? partial.path ?? "x",
         content: null,
-        path: partial.path ?? null,
+        path: partial.path,
         ...partial,
     };
 }

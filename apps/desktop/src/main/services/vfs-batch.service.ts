@@ -4,11 +4,7 @@
  *
  * @module services/vfs-batch
  */
-import {
-    VfsServiceFactory,
-    type BatchExportSkip,
-    type VfsScope,
-} from "@novel-master/core/vfs";
+import { type BatchExportSkip } from "@novel-master/core/vfs";
 import { AppError } from "@novel-master/core/errors";
 import { Result } from "@novel-master/core/errors";
 import { assert } from "@novel-master/core/common";
@@ -118,15 +114,14 @@ export namespace VfsBatchService {
         return stagingTtlTimers.size;
     }
 
-    /** 将逻辑路径导出物化到 userData 临时目录，返回 startDrag 顶层路径。 */
+    /** 将树内路径导出物化到 userData 临时目录，返回 startDrag 顶层路径。 */
     // nm-style: keep-local — 与 clearStaging / stagingTtlCountForTest 共享模块级 stagingTtlTimers 的 TTL 生命周期（测试锁名）；内联进 handler 需跨模块外泄状态。
-    export async function stage(runtime: DesktopNovelMasterRuntime, scope: VfsScope, logicalPaths: readonly string[]): Promise<Result<ExportStageResult, AppError>> {
+    export async function stage(runtime: DesktopNovelMasterRuntime, logicalPaths: readonly string[]): Promise<Result<ExportStageResult, AppError>> {
         if (logicalPaths.length === 0) {
             return Result.err(new AppError("INFRA_VALIDATION_FAILED", { detail: "没有可导出的路径" }));
         }
 
-        const io = VfsServiceFactory.createIo(runtime.conn);
-        const planned = await io.planBatchExport(scope, logicalPaths);
+        const planned = await runtime.vfsIo().planBatchExport(logicalPaths);
         // 失败沿 Result 返回，由唯一调用方 handleVfsBatchExportStage 转码。
         if (!planned.ok) return Result.err(planned.error);
         const plan = planned.value;

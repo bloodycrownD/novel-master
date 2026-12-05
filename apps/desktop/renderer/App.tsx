@@ -7,6 +7,7 @@ import { ConfirmModal } from './components/ui/ConfirmModal';
 import { TextPromptModal } from './components/ui/TextPromptModal';
 import { showToast } from './components/ui/show-toast';
 import { DirectoryRuleModal } from './features/workspace/DirectoryRuleModal';
+import { FileHistoryModal } from './features/workspace/FileHistoryModal';
 import { FileInclusionModal } from './features/workspace/FileInclusionModal';
 import {
     ImportFormModal,
@@ -17,7 +18,6 @@ import {
     deleteWorkspaceEntry,
     entryLabelForTarget,
     renameWorkspaceEntry,
-    scopeRequestFromTarget,
     startSingleFileImport,
     confirmSingleFileImport,
     exportWorkspaceTarget,
@@ -92,9 +92,6 @@ function DesktopOverlays() {
     const {
         projectId,
         sessionId,
-        // 工作区操作（context menu / 规则编辑 / 文件增删）统一读 workspaceSessionId。
-        // 子会话与父会话共享工作区，它恒等于 sessionId（父 session）。
-        workspaceSessionId,
         sessionName,
         updateSessionName,
         notifyWorkspaceMutated,
@@ -107,6 +104,8 @@ function DesktopOverlays() {
     const [workspaceMenu, setWorkspaceMenu] = useState<WorkspaceMenuState | null>(
         null,
     );
+    // 文件历史对话框目标（右键「历史」项 / Preview 历史按钮共用同一组件实例由 PreviewPane 持有）。
+    const [fileHistoryPath, setFileHistoryPath] = useState<string | null>(null);
 
     // 会话技能面板 / 工具卡片请求打开设置：SettingsOverlay 监听同名事件做栈内导航。
     useEffect(() => {
@@ -226,6 +225,12 @@ function DesktopOverlays() {
                 setFileInclusionTarget(target);
                 return;
             }
+            if (action === 'file-history') {
+                if (target.kind === 'row') {
+                    setFileHistoryPath(target.row.path);
+                }
+                return;
+            }
             if (action === 'import') {
                 setImportFormTarget(target);
                 return;
@@ -234,7 +239,7 @@ function DesktopOverlays() {
                 // 导出类型直达：文件行单文件另存、目录/空白行 ZIP 子树，由编排函数分流，
                 // 这里不判类型也不弹确认（导出无库写入，无覆盖风险）。
                 try {
-                    const status = await exportWorkspaceTarget( scopeRequestFromTarget(target, projectId, workspaceSessionId), target );
+                    const status = await exportWorkspaceTarget( target );
                     if (status === 'saved') {
                         // 文案按分流来源走：文件行导的是单文件、目录/空白行导的是 ZIP 子树，
                         // 共用一句「已导出」用户分辨不出落盘的是什么。
@@ -247,7 +252,7 @@ function DesktopOverlays() {
             }
             showToast(coreT({key: "ui.common.unknown_action"}));
         },
-        [projectId, workspaceSessionId],
+        [],
     );
 
     const handleWorkspacePromptConfirm = useCallback(
@@ -259,16 +264,16 @@ function DesktopOverlays() {
             }
             let result: { ok: true } | { ok: false; message: string };
             if (prompt.kind === 'create-file') {
-                result = await createWorkspaceEntry({ target: prompt.target, kind: "file", name: value, projectId, sessionId: workspaceSessionId });
+                result = await createWorkspaceEntry({ target: prompt.target, kind: "file", name: value });
             } else if (prompt.kind === 'create-folder') {
-                result = await createWorkspaceEntry({ target: prompt.target, kind: "folder", name: value, projectId, sessionId: workspaceSessionId });
+                result = await createWorkspaceEntry({ target: prompt.target, kind: "folder", name: value });
             } else {
-                result = await renameWorkspaceEntry( prompt.target, value, projectId, workspaceSessionId );
+                result = await renameWorkspaceEntry( prompt.target, value );
                 if (result.ok && prompt.target.kind === 'row') {
                     const row = prompt.target.row;
                     const parent = row.path === '/' ? '' : row.path.slice(0, row.path.lastIndexOf('/')) || '';
                     const newPath = `${parent}/${value.trim()}`.replace(/\/+/g, '/');
-                    renamePreviewTab(prompt.target.panelScope, row.path, newPath);
+                    renamePreviewTab(row.path, newPath);
                 }
             }
             if (result.ok) {
@@ -279,8 +284,6 @@ function DesktopOverlays() {
         },
         [
             workspacePrompt,
-            projectId,
-            workspaceSessionId,
             notifyWorkspaceMutated,
             renamePreviewTab,
         ],
@@ -293,10 +296,10 @@ function DesktopOverlays() {
             return;
         }
         if (confirm.kind === 'delete') {
-            const result = await deleteWorkspaceEntry( confirm.target, projectId, workspaceSessionId );
+            const result = await deleteWorkspaceEntry( confirm.target );
             if (result.ok) {
                 if (confirm.target.kind === 'row') {
-                    markPreviewTabsDeletedUnderPath( confirm.target.panelScope, confirm.target.row.path );
+                    markPreviewTabsDeletedUnderPath( confirm.target.row.path );
                 }
                 notifyWorkspaceMutated();
             } else {
@@ -305,12 +308,10 @@ function DesktopOverlays() {
             return;
         }
         if (confirm.kind === 'import-zip') {
-            const req = {
-                ...scopeRequestFromTarget(confirm.target, projectId, workspaceSessionId),
+            const result = await ipcVfsZipImport({
                 confirmed: true,
                 directoryPath: confirm.directoryPath,
-            };
-            const result = await ipcVfsZipImport(req);
+            });
             if (result.ok && result.data === 'imported') {
                 notifyWorkspaceMutated();
                 showToast(coreT({key: "ui.vfs.imported_zip"}));
@@ -320,12 +321,10 @@ function DesktopOverlays() {
             return;
         }
         if (confirm.kind === 'import-character-card') {
-            const req = {
-                ...scopeRequestFromTarget(confirm.target, projectId, workspaceSessionId),
+            const result = await ipcVfsCharacterCardImport({
                 confirmed: true,
                 directoryPath: confirm.directoryPath,
-            };
-            const result = await ipcVfsCharacterCardImport(req);
+            });
             if (result.ok && result.data === 'imported') {
                 notifyWorkspaceMutated();
                 showToast(coreT({key: "ui.vfs.card_import_done"}));
@@ -335,8 +334,6 @@ function DesktopOverlays() {
         }
     }, [
         workspaceConfirm,
-        projectId,
-        workspaceSessionId,
         notifyWorkspaceMutated,
         markPreviewTabsDeletedUnderPath,
     ]);
@@ -370,7 +367,7 @@ function DesktopOverlays() {
                 }
 
                 try {
-                    const result = await startSingleFileImport( scopeRequestFromTarget(target, projectId, workspaceSessionId), directoryPath );
+                    const result = await startSingleFileImport( directoryPath );
                     if (result.status === 'cancelled') {
                         // 用户在系统文件框点了取消：静默返回，不打扰。
                         return;
@@ -394,7 +391,7 @@ function DesktopOverlays() {
                 importFormBusyRef.current = false;
             }
         },
-        [projectId, workspaceSessionId, notifyWorkspaceMutated],
+        [notifyWorkspaceMutated],
     );
 
     const handleIngestFileConfirm = useCallback(async () => {
@@ -408,7 +405,7 @@ function DesktopOverlays() {
         ingestFileBusyRef.current = true;
         setIngestFileBusy(true);
         try {
-            const applied = await confirmSingleFileImport( scopeRequestFromTarget(confirm.target, projectId, workspaceSessionId), confirm.targetDir, confirm.hostPaths );
+            const applied = await confirmSingleFileImport( confirm.targetDir, confirm.hostPaths );
             notifyWorkspaceMutated();
             showBatchIngestAppliedToast(applied.report, applied.skippedBinary);
         } catch (err) {
@@ -420,7 +417,7 @@ function DesktopOverlays() {
             // 跑完再关；提前关掉的话 busy 态永远渲染不到，防重入就只剩 ref 一道。
             setWorkspaceConfirm(null);
         }
-    }, [workspaceConfirm, projectId, workspaceSessionId, notifyWorkspaceMutated]);
+    }, [workspaceConfirm, notifyWorkspaceMutated]);
 
     let workspacePromptTitle: string;
     if (workspacePrompt?.kind === 'create-file') {
@@ -456,7 +453,6 @@ function DesktopOverlays() {
                         onOpenWorkspaceContextMenu={openWorkspaceContextMenu}
                         onBlankWorkspaceContextMenu={openBlankWorkspaceContextMenu}
                         onOpenSessionActions={openSessionActions}
-                        settingsOpen={settingsOpen}
                     />
                 </div>
                 <SettingsOverlay
@@ -587,8 +583,6 @@ function DesktopOverlays() {
             <DirectoryRuleModal
                 open={dirRuleTarget != null}
                 target={dirRuleTarget}
-                projectId={projectId}
-                sessionId={workspaceSessionId}
                 onClose={() => setDirRuleTarget(null)}
                 onSaved={() => {
                     notifyWorkspaceMutated();
@@ -599,8 +593,6 @@ function DesktopOverlays() {
             <FileInclusionModal
                 open={fileInclusionTarget != null}
                 target={fileInclusionTarget}
-                projectId={projectId}
-                sessionId={workspaceSessionId}
                 onClose={() => setFileInclusionTarget(null)}
                 onSaved={() => notifyWorkspaceMutated()}
             />
@@ -608,8 +600,6 @@ function DesktopOverlays() {
             <ImportFormModal
                 open={importFormTarget != null}
                 target={importFormTarget}
-                projectId={projectId}
-                sessionId={workspaceSessionId}
                 onClose={() => setImportFormTarget(null)}
                 onSelect={(form) => {
                     const target = importFormTarget;
@@ -619,6 +609,12 @@ function DesktopOverlays() {
                     }
                     void handleImportFormSelect(target, form);
                 }}
+            />
+
+            <FileHistoryModal
+                path={fileHistoryPath}
+                onClose={() => setFileHistoryPath(null)}
+                onRestored={notifyWorkspaceMutated}
             />
 
             <ToastHost />

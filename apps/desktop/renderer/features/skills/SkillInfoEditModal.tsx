@@ -1,12 +1,15 @@
 /**
- * 编辑技能信息弹窗（重命名 + 描述编辑同一提交）。
+ * 编辑技能信息弹窗（改名 + 展示名 + 描述编辑同一提交）。
  *
  * - 提交走 ipcSkillsUpdateInfo（core 单事务：目录迁移 + front matter 同步
  *   + 负清单迁移）；仅提交真正变更的字段（判定与提交值均先 trim）。
  * - 技能名校验消费 core validateSkillName（与 mobile 同口径，含保留名
  *   SKILL.md 与空白全口径），输入期以 reason 作内联提示。
+ * - 展示名（displayName，A-1）：任意文字可填；保存校验（非法字符/重名）在
+ *   core，错误经 IPC message 回显。清空不支持的「删除展示名」语义（core
+ *   validateDisplayName 拒空串），本地即拦。
  * - global 域内置技能名称框只读（core 侧 BUILTIN_SKILL_RENAME 双保险）；
- *   仅改描述对内置技能放行。
+ *   仅改描述/展示名对内置技能放行。
  * - invalid 技能入口由调用方禁用（core 侧跳过 front matter 重写双保险），
  *   本组件不处理 invalid 态。
  */
@@ -22,6 +25,8 @@ type SkillInfoEditModalProps = {
     /** 待编辑技能（含域定位）。 */
     skillRef: SkillRefDto;
     currentName: string;
+    /** 当前展示名（frontmatter displayName；null = 未写，展示回落 name）。 */
+    currentDisplayName: string | null;
     currentDescription: string | null;
     onClose: () => void;
     /** 保存成功；参数为最新定位（可能已改名）。 */
@@ -32,11 +37,13 @@ export function SkillInfoEditModal({
     open,
     skillRef,
     currentName,
+    currentDisplayName,
     currentDescription,
     onClose,
     onSaved,
 }: SkillInfoEditModalProps) {
     const [name, setName] = useState(currentName);
+    const [displayName, setDisplayName] = useState(currentDisplayName ?? "");
     const [description, setDescription] = useState(currentDescription ?? "");
     const [error, setError] = useState<string | undefined>();
     const [saving, setSaving] = useState(false);
@@ -45,10 +52,11 @@ export function SkillInfoEditModal({
     useEffect(() => {
         if (open) {
             setName(currentName);
+            setDisplayName(currentDisplayName ?? "");
             setDescription(currentDescription ?? "");
             setError(undefined);
         }
-    }, [open, currentName, currentDescription]);
+    }, [open, currentName, currentDisplayName, currentDescription]);
 
     if (!open) {
         return null;
@@ -56,12 +64,17 @@ export function SkillInfoEditModal({
 
     const builtin = skillRef.domain === "global" && BUILTIN_SKILL_NAMES.has(skillRef.name);
     const trimmedName = name.trim();
+    const trimmedDisplayName = displayName.trim();
     const trimmedDesc = description.trim();
     const nameChanged = !builtin && trimmedName !== currentName;
+    const displayNameChanged = trimmedDisplayName !== (currentDisplayName ?? "");
     const descChanged = trimmedDesc !== (currentDescription ?? "");
     // 与 mobile 同口径：输入期即出 core 校验 reason（含保留名 SKILL.md）
     const nameIssue = nameChanged && name.length > 0 ? validateSkillName(trimmedName) : null;
-    const canSubmit = !saving && (nameChanged || descChanged) && nameIssue == null && name.length > 0;
+    // core 侧不支持清空展示名（validateDisplayName 拒空串）：本地即拦，防把
+    // 「清除」当提交打出 core 的 SKILL_INVALID_NAME。
+    const displayNameIssue = displayNameChanged && trimmedDisplayName.length === 0 ? coreT({key: "ui.skills.display_name_required"}) : null;
+    const canSubmit = !saving && (nameChanged || displayNameChanged || descChanged) && nameIssue == null && displayNameIssue == null && name.length > 0;
 
     const handleConfirm = async () => {
         if (!canSubmit) {
@@ -77,6 +90,7 @@ export function SkillInfoEditModal({
                     : {}),
                 name: skillRef.name,
                 ...(nameChanged ? { newName: trimmedName } : {}),
+                ...(displayNameChanged ? { displayName: trimmedDisplayName } : {}),
                 ...(descChanged ? { description: trimmedDesc } : {}),
             });
             if (!res.ok) {
@@ -119,6 +133,17 @@ export function SkillInfoEditModal({
                 />
                 {nameIssue ? (
                     <p className="new-skill-modal__error">{nameIssue}</p>
+                ) : null}
+                <p className="text-prompt-modal__label">{coreT({key: "ui.skills.display_name_label"})}</p>
+                <input
+                    className="text-prompt-modal__input"
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder={coreT({key: "ui.skills.display_name_hint"})}
+                />
+                {displayNameIssue ? (
+                    <p className="new-skill-modal__error">{displayNameIssue}</p>
                 ) : null}
                 <p className="text-prompt-modal__label">{coreT({key: "ui.skills.desc_label_desktop"})}</p>
                 <textarea

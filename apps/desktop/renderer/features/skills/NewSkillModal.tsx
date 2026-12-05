@@ -155,14 +155,14 @@ export function NewSkillModal({
                 }
                 // 导入创建：zip 内全部文件落入新技能目录（目录新建为空，无覆盖风险），
                 // 表单值与 zip 元数据不一致时重写 SKILL.md front matter（保留正文）。
-                // 技能已重定位到独立 meta 域，导入走 meta 域 workspaceScope。
+                // 技能 ZIP targetDir = 技能目录绝对路径（§3.6 六根白名单内）。
                 const importRes = await ipcVfsZipImportBytes({
-                    workspaceScope:
-                        domain === "global" ? "global-meta" : "project-meta",
-                    ...(domain === "project" ? { projectId } : {}),
                     bytes: imported.bytes,
                     confirmed: true,
-                    directoryPath: `/meta/skills/${trimmedName}`,
+                    directoryPath:
+                        domain === "global"
+                            ? `/meta/skills/${trimmedName}`
+                            : `/projects/${projectId}/meta/skills/${trimmedName}`,
                 });
                 if (!importRes.ok) {
                     setError(importRes.error.message);

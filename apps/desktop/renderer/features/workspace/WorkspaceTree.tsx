@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type {
-    VfsScopeRequest,
-    WorkplaceListRowDto,
-    WorkspacePanelScope,
-} from "@shared/ipc-types";
-import {
-    ipcPhysicalList,
-    ipcWorkplaceBuildListRows,
-    vfsScope,
-} from "@/ipc/client";
+import type { WorkplaceListRowDto } from "@shared/ipc-types";
+import { ipcWorkplaceBuildListRows } from "@/ipc/client";
 import { useShellNav } from "@/providers/ShellNavProvider";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { batchIngestOverwriteMessage, type WorkspaceContextTarget } from "./workspace-context";
@@ -39,7 +31,8 @@ import {
 export type { WorkspaceContextTarget } from "./workspace-context";
 
 interface WorkspaceTreeProps {
-    panelScope: WorkspacePanelScope;
+    /** 面板绑定的子树根绝对路径；null = 无可展示工作区（未选会话），渲染空态。 */
+    rootPath: string | null;
     refreshToken: number;
     onOpenContextMenu: (target: WorkspaceContextTarget) => void;
     /** 列表重载成功后回调，用于同步预览 tab 删除态 */
@@ -48,19 +41,13 @@ interface WorkspaceTreeProps {
     onBlankContextMenu?: (target: Extract<WorkspaceContextTarget, { kind: "blank" }>) => void;
 }
 
-function scopeRequest( panelScope: WorkspacePanelScope, projectId?: string, sessionId?: string ): VfsScopeRequest {
-    return vfsScope(panelScope, projectId, sessionId);
-}
-
 export function WorkspaceTree({
-    panelScope,
+    rootPath,
     refreshToken,
     onOpenContextMenu,
     onRowsLoaded,
 }: WorkspaceTreeProps) {
     const {
-        projectId,
-        workspaceSessionId,
         previewFile,
         selectPreviewFile,
         treeExpandRequest,
@@ -76,18 +63,15 @@ export function WorkspaceTree({
         useState<BatchIngestConfirmRequest | null>(null);
     const [ingestBusy, setIngestBusy] = useState(false);
 
-    const req = useMemo(
-        () => scopeRequest(panelScope, projectId, workspaceSessionId),
-        [panelScope, projectId, workspaceSessionId],
-    );
-
-    // physical 面板只读：数据源换物理树（跨域拼接视图），不依赖 projectId/sessionId
-    const isPhysical = panelScope === "physical";
-
     const reload = useCallback(async () => {
+        if (rootPath == null) {
+            setRows([]);
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
-            const result = isPhysical ? await ipcPhysicalList({ path: "/" }) : await ipcWorkplaceBuildListRows(req);
+            const result = await ipcWorkplaceBuildListRows({ rootPath });
             if (result.ok) {
                 setRows(result.data);
                 onRowsLoaded?.(result.data);
@@ -96,7 +80,7 @@ export function WorkspaceTree({
         } finally {
             setLoading(false);
         }
-    }, [isPhysical, req, onRowsLoaded]);
+    }, [rootPath, onRowsLoaded]);
 
     useEffect(() => {
         void reload();
@@ -162,7 +146,6 @@ export function WorkspaceTree({
             const mimePayload = mimeRaw ? decodeVfsDragPayload(mimeRaw) : null;
             if (mimePayload != null) {
                 await moveVfsPathsToDir({
-                    scope: req,
                     targetDir,
                     sourcePaths: mimePayload.paths,
                     onMoved: onMutated,
@@ -171,33 +154,26 @@ export function WorkspaceTree({
             }
 
             await handleTreeDrop({
-                scope: req,
                 targetDir,
                 dataTransfer: e.dataTransfer,
                 onNeedsConfirm: setIngestConfirm,
                 onMutated,
             });
         },
-        [req, onMutated],
+        [onMutated],
     );
 
     const handleRowPointerDown = useCallback(
         (e: React.PointerEvent, row: WorkplaceListRowDto) => {
-            if (isPhysical) {
-                return;
-            }
             e.stopPropagation();
             // 失败时 prefetchExportStage 内部已 toast
-            void prefetchExportStage({ scope: req, logicalPath: row.path });
+            void prefetchExportStage({ logicalPath: row.path });
         },
-        [isPhysical, req],
+        [],
     );
 
     const handleRowDragStart = useCallback(
         (e: React.DragEvent, row: WorkplaceListRowDto) => {
-            if (isPhysical) {
-                return;
-            }
             try {
                 e.dataTransfer.setData( NM_VFS_PATHS_MIME, encodeVfsDragPayload([row.path]) );
                 e.dataTransfer.effectAllowed = "copyMove";
@@ -210,8 +186,16 @@ export function WorkspaceTree({
                 dragEvent: e.nativeEvent,
             });
         },
-        [isPhysical],
+        [],
     );
+
+    if (rootPath == null) {
+        return (
+            <div className="explorer-tree__body explorer-tree__body--fill">
+                <p className="tree-empty">{coreT({key: "ui.nav.no_session_workspace"})}</p>
+            </div>
+        );
+    }
 
     if (loading) {
         return (
@@ -230,19 +214,18 @@ export function WorkspaceTree({
                     const isDir = row.kind === "dir";
                     const depth = pathDepth(row.path);
                     const expanded = isDir && expandedDirs.has(row.path);
-                    const active = previewFile?.path === row.path && previewFile.workspaceScope === panelScope;
+                    const active = previewFile?.path === row.path;
                     const targetDir = resolveDropTargetDir(row.path, row.kind);
                     const isDropTarget = dropHighlight === targetDir;
                     return (
                         <div
                             key={row.path}
                             className={`tree-node${isDir ? " tree-node--folder" : ""}${active ? " is-active" : ""}${isDropTarget ? " is-drop-target" : ""}`}
-                            data-vfs-scope={panelScope}
                             data-vfs-kind={row.kind}
                             style={{ paddingLeft: `${10 + depth * 14}px` }}
                             role="button"
                             tabIndex={0}
-                            draggable={!isPhysical}
+                            draggable
                             aria-expanded={isDir ? expanded : undefined}
                             onPointerDown={(e) => handleRowPointerDown(e, row)}
                             onDragStart={(e) => handleRowDragStart(e, row)}
@@ -250,17 +233,9 @@ export function WorkspaceTree({
                                 finalizeRowDrag(row.path);
                                 setDropHighlight(null);
                             }}
-                            onDragOver={(e) => {
-                                if (isPhysical) {
-                                    return;
-                                }
-                                handleRowDragOver(e, row);
-                            }}
+                            onDragOver={(e) => handleRowDragOver(e, row)}
                             onDragLeave={() => setDropHighlight(null)}
                             onDrop={(e) => {
-                                if (isPhysical) {
-                                    return;
-                                }
                                 void handleRowDrop(e, row);
                             }}
                             onClick={() => {
@@ -268,18 +243,14 @@ export function WorkspaceTree({
                                     toggleDir(row.path);
                                     return;
                                 }
-                                selectPreviewFile(panelScope, row.path);
+                                selectPreviewFile(row.path);
                             }}
                             onContextMenu={(e) => {
-                                if (isPhysical) {
-                                    // 只读浏览：不弹任何写操作菜单
-                                    return;
-                                }
                                 e.preventDefault();
                                 e.stopPropagation();
                                 onOpenContextMenu({
                                     kind: "row",
-                                    panelScope,
+                                    rootPath,
                                     row,
                                     x: e.clientX,
                                     y: e.clientY,
@@ -294,7 +265,7 @@ export function WorkspaceTree({
                                     toggleDir(row.path);
                                     return;
                                 }
-                                selectPreviewFile(panelScope, row.path);
+                                selectPreviewFile(row.path);
                             }}
                         >
                             <span
@@ -306,7 +277,7 @@ export function WorkspaceTree({
                             <span className="tree-node__icon">{isDir ? "📁" : "📄"}</span>
                             <span className="tree-node__label">{(row.kind === 'dir' && row.label) || entryName(row.path)}</span>
                             <span className="tree-node__meta">
-                                {isPhysical ? "" : vfsEntryStatusText(row)}
+                                {vfsEntryStatusText(row)}
                             </span>
                         </div>
                     );

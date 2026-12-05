@@ -8,7 +8,6 @@ import {
     entryLabelForTarget,
     loadDirRuleForm,
     saveDirRule,
-    scopeRequestFromTarget,
 } from "./workspace-actions";
 import type { WorkspaceContextTarget } from "./workspace-context";
 
@@ -58,8 +57,6 @@ function clampCount(raw: string): number {
 type DirectoryRuleModalProps = {
     open: boolean;
     target: WorkspaceContextTarget | null;
-    projectId: string | undefined;
-    sessionId: string | undefined;
     onClose: () => void;
     onSaved: () => void;
 };
@@ -67,8 +64,6 @@ type DirectoryRuleModalProps = {
 export function DirectoryRuleModal({
     open,
     target,
-    projectId,
-    sessionId,
     onClose,
     onSaved,
 }: DirectoryRuleModalProps) {
@@ -92,12 +87,12 @@ export function DirectoryRuleModal({
         }
         let cancelled = false;
         setLoading(true);
-        void loadDirRuleForm(target, projectId, sessionId)
+        void loadDirRuleForm(target)
             .then((form) => {
                 if (cancelled || !form) {
                     return;
                 }
-                setRuleEnabled(rootRuleLocked ? true : form.ruleEnabled);
+                setRuleEnabled(rootRuleLocked ? true : (form.ruleEnabled ?? false));
                 setSortField(form.sortField ?? "name");
                 setSortOrder(form.sortOrder ?? "asc");
                 setHeadCount(String(form.headCount ?? 0));
@@ -112,18 +107,21 @@ export function DirectoryRuleModal({
         return () => {
             cancelled = true;
         };
-    }, [open, target, logicalPath, projectId, sessionId, rootRuleLocked]);
+    }, [open, target, logicalPath, rootRuleLocked]);
 
     if (!open || !target || !logicalPath) {
         return null;
     }
 
     const handleSave = async () => {
+        if (target.rootPath == null) {
+            return;
+        }
         setSaving(true);
         try {
             const result = await saveDirRule({
-                ...scopeRequestFromTarget(target, projectId, sessionId),
-                logicalPath,
+                rootPath: target.rootPath,
+                dirPath: logicalPath,
                 ruleEnabled: rootRuleLocked ? true : ruleEnabled,
                 sortField,
                 sortOrder,

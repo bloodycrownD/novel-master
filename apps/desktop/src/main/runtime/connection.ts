@@ -27,8 +27,8 @@ const connectionSlot = {
 
 const log = LogFactory.create("desktop.connection");
 
-/** 启动清理只需要 projects；createBundle 强制带 session 依赖，projects 不读它们，占位永不被调用。 */
-const purgeOnlySessionDeps: ChatServicesSessionDeps = {
+/** 启动触发只需要 sessions（resumeCopies）；createBundle 强制带 project 依赖，sessions 不读它们，占位永不被调用。 */
+const startupOnlySessionDeps: ChatServicesSessionDeps = {
     state: { getCurrentAgentId: async () => Result.ok(undefined), getCurrentModelId: async () => Result.ok(undefined) },
     agentRegistry: { listAgentIds: async () => [] },
 };
@@ -60,22 +60,12 @@ export namespace DesktopDb {
                 const dbPath = resolve(DesktopDbPath.resolve());
                 await mkdir(dirname(dbPath), { recursive: true });
                 const c = await TdbcOpen.open(`tdbc:sqlite:file:${dbPath}`, { driver: "better-sqlite3" });
+                // bootstrap 事务外段已挂 Maintenance.runAllAtStartup：已删项目/会话的
+                // purge（purge-deleted 任务）与全部维护任务在这里跑，不再显式触发。
                 await NovelMasterBootstrap.bootstrap(c);
                 connectionSlot.current = c;
-                // 不等待：清理按会话/项目拆小事务，不能拖慢首屏。
-                const startupBundle = ChatServiceFactory.createBundle(c, purgeOnlySessionDeps);
-                void startupBundle.projects.purgeDeleted().then(
-                    (purged) => {
-                        if (!purged.ok) log.error("启动时清理已删项目失败", { error: purged.error });
-                    },
-                    (error: unknown) => log.error("启动时清理已删项目异常", { error }),
-                );
-                void startupBundle.sessions.purgeDeleted().then(
-                    (purged) => {
-                        if (!purged.ok) log.error("启动时清理已删会话失败", { error: purged.error });
-                    },
-                    (error: unknown) => log.error("启动时清理已删会话异常", { error }),
-                );
+                // 不等待：续做复制按任务拆小事务，不能拖慢首屏。
+                const startupBundle = ChatServiceFactory.createBundle(c, startupOnlySessionDeps);
                 void startupBundle.sessions.resumeCopies().then(
                     (resumed) => {
                         if (!resumed.ok) log.error("启动时续做异步复制失败", { error: resumed.error });

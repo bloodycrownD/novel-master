@@ -205,7 +205,7 @@ test("T-MD2(C-1): 失败占位 TTL——TTL 内视为已知失败，过期后清
     resetMermaidCacheForTests();
     // 与组件内 FAILED_TTL_MS 保持一致
     const FAILED_TTL_MS = 30_000;
-    t.mock.timers.enable({ now: 1_000 });
+    t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "setImmediate", "Date"], now: 1_000 });
     let calls = 0;
     setMermaidSvgRendererForTests(async () => {
         calls += 1;
@@ -297,7 +297,7 @@ test("T-MD2: 缓存命中重挂载仍显示错误原因；TTL 过期后错误缓
     resetMermaidCacheForTests();
     // 与组件内 FAILED_TTL_MS 保持一致
     const FAILED_TTL_MS = 30_000;
-    t.mock.timers.enable({ now: 1_000 });
+    t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "setImmediate", "Date"], now: 1_000 });
     let calls = 0;
     setMermaidSvgRendererForTests(async () => {
         calls += 1;

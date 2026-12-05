@@ -8,8 +8,12 @@
 /** 兜底查到 run 已结束后的复询防抖延迟：第一次 false 后短延迟再查一次仍 false 才收尾。 */
 export const READONLY_RUN_PROBE_RECONFIRM_DELAY_MS = 800;
 
-/** IPC 查询结果的最小契约（与 ipcAgentRunIsActive 的 { ok, data } 形态对齐）。 */
-export type RunActiveQueryResult = { ok: boolean; data: boolean };
+/**
+ * IPC 查询结果的最小契约（与 ipcAgentRunIsActive 的 IpcResult 形态对齐：
+ * ok:false 时只有 error、没有 data，故 data 可选；undefined 按「非 active」处理，
+ * 但实际 ok:false 分支已在调用处先行短路，不会走到 data 判定）。
+ */
+export type RunActiveQueryResult = { ok: boolean; data?: boolean };
 
 type ProbeReadOnlyRunEndedParams = {
     sessionId: string;

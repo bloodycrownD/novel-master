@@ -10,10 +10,14 @@
  *
  * @module ipc/event-forwarder
  */
-import type { WebContents } from "electron";
+
+/** 转发目标的最小消费面：转发器只用 send 推通道，测试以 `{send}` 假体注入（WebContents 结构兼容）。 */
+export interface EventForwarderTarget {
+    send(channel: string, payload: unknown): void;
+}
 
 /** 窗口解析器：每次发送时现取，窗口重建 / 聚焦切换无需重新注册。 */
-export type ForwardTargetResolver = () => WebContents | undefined;
+export type ForwardTargetResolver = () => EventForwarderTarget | undefined;
 
 export interface EventForwarder<Payload, AttachArgs extends unknown[] = []> {
     /** 注册 renderer webContents 解析器。 */

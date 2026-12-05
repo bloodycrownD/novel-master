@@ -13,7 +13,8 @@ const sampleUpdateData = {
     status: "update-available" as const,
 };
 
-const mockOpenExternal = mock.fn(async () => {});
+// seam 契约是 (url: string) => Promise<void>：声明形参让 mock.calls 的 arguments 元组带 url 供断言。
+const mockOpenExternal = mock.fn(async (_url: string) => {});
 
 after(() => {
     AppInfo.__setSeamsForTests(null);

@@ -8,7 +8,7 @@ type ToastPhase = "idle" | "enter" | "show" | "exit";
 export function ToastHost() {
     const [toast, setToast] = useState<ToastState | null>(null);
     const [phase, setPhase] = useState<ToastPhase>("idle");
-    const exitTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>();
+    const exitTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
     useEffect(() => {
         return subscribeToast((state) => {

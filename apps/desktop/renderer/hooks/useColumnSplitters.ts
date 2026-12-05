@@ -169,7 +169,8 @@ function setWorkspaceGridItem(id: string, gridCol: number, visible: boolean) {
     }
 }
 
-function applyWorkspaceLayout( workspace: HTMLElement, vis: Record<ColumnKey, boolean>, widths: { preview: number; explorer: number }, columnLayoutMaterialized: boolean ) {
+// nm-style: keep-local — 三列 grid 的布局管线（列分配 + 分隔线左右归属判定 + track 拼装），内联会把 DOM 布局状态机塞进 hook 的效果回调。
+function applyWorkspaceLayout( workspace: HTMLElement, vis: Record<ColumnKey, boolean>, widths: { preview: number; explorer: number } ) {
     const tracks: string[] = [];
     let col = 1;
     const visibleColumns: ColumnKey[] = [];
@@ -258,7 +259,7 @@ export function useColumnSplitters(): UseColumnSplittersResult {
     const commitColumnWidths = useCallback(
         ( workspace: HTMLElement, widths: { preview: number; explorer: number }, vis: Record<ColumnKey, boolean> ) => {
             widthsRef.current = clampColumnWidths( workspace, widths, vis, materializedRef.current );
-            applyWorkspaceLayout( workspace, vis, widthsRef.current, materializedRef.current );
+            applyWorkspaceLayout( workspace, vis, widthsRef.current );
         },
         [],
     );

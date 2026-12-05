@@ -17,18 +17,13 @@ import "@recogito/text-annotator/text-annotator.css";
 import { Button } from "../components/ui/Button";
 import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { CodeEditor } from "../components/ui/CodeEditor";
-import {
-    ipcPhysicalRead,
-    ipcVfsRead,
-    ipcVfsWrite,
-    vfsScope,
-} from "../ipc/client";
+import { ipcVfsRead, ipcVfsWrite } from "../ipc/client";
 import { showToast } from "../components/ui/show-toast";
-import { formatVfsErrorForUser, type VfsScope } from "@shared/logic/vfs";
+import { formatVfsErrorForUser } from "@shared/logic/vfs";
 import type { AnnotateDraft } from "@shared/logic/chat";
-import type { WorkspacePanelScope } from "@shared/ipc-types";
 import { useShellNav } from "../providers/ShellNavProvider";
 import { chatAnnotateDraftStore } from "../features/chat/chat-annotate-draft";
+import { FileHistoryModal } from "../features/workspace/FileHistoryModal";
 import { PreviewEditorTabs } from "./PreviewEditorTabs";
 import { shouldRenderMarkdownPreview } from "./preview-utils";
 import {
@@ -41,24 +36,6 @@ import {
     PreviewAnnotateFloatingBar,
     PreviewAnnotatePickModal,
 } from "./PreviewAnnotateUi";
-
-function toCoreVfsScope( workspaceScope: WorkspacePanelScope, projectId: string, sessionId: string ): VfsScope {
-    switch (workspaceScope) {
-        case "chat":
-            return { kind: "session", projectId, sessionId };
-        case "session":
-            return { kind: "project", projectId };
-        case "global":
-            return { kind: "global" };
-        case "global-meta":
-            return { kind: "global-meta" };
-        case "project-meta":
-            return { kind: "project-meta", projectId };
-        default:
-            // physical 为只读预览，保存流程不可达；仅作错误格式化的类型兜底。
-            return { kind: "global" };
-    }
-}
 
 export function PreviewPane() {
     const {
@@ -94,10 +71,16 @@ export function PreviewPane() {
 
     const isMarkdown = previewFile != null ? shouldRenderMarkdownPreview(previewFile.path, content) : false;
 
-    // physical 面板只读预览：无编辑模式、无保存，仅读内容展示
-    const physicalReadOnly = previewFile?.workspaceScope === "physical";
+    // 批注仅会话工作区文件启用（草稿按 sessionId 存取；统一路径模型下按
+    // 当前会话的 workplace 前缀判定，session→project 别名映射已退役）。
+    const sessionWorkspacePrefix = projectId != null && sessionId != null ? `/projects/${projectId}/sessions/${sessionId}/workplace/` : null;
+    const annotateEnabled = mode === "read" && sessionWorkspacePrefix != null && previewFile?.path.startsWith(sessionWorkspacePrefix) === true && isMarkdown;
 
-    const annotateEnabled = mode === "read" && previewFile?.workspaceScope === "chat" && typeof sessionId === "string" && sessionId.length > 0 && isMarkdown;
+    // 文件历史入口（变更点 37）：任意文件可开，数据面走 core FileHistory。
+    const [historyPath, setHistoryPath] = useState<string | null>(null);
+    useEffect(() => {
+        setHistoryPath(null);
+    }, [previewFile?.path]);
 
     const pathDrafts = useMemo(() => {
         if (!annotateEnabled || previewFile == null) {
@@ -130,7 +113,7 @@ export function PreviewPane() {
         setLoading(true);
         setFileMissing(false);
         try {
-            const result = physicalReadOnly ? await ipcPhysicalRead({ path: previewFile.path }) : await ipcVfsRead({ ...vfsScope( previewFile.workspaceScope, projectId, sessionId ), path: previewFile.path });
+            const result = await ipcVfsRead({ path: previewFile.path });
             if (result.ok) {
                 setContent(result.data.content);
                 setSavedContent(result.data.content);
@@ -141,7 +124,7 @@ export function PreviewPane() {
         } finally {
             setLoading(false);
         }
-    }, [previewFile, projectId, sessionId, physicalReadOnly]);
+    }, [previewFile]);
 
     useEffect(() => {
         void loadFile();
@@ -208,7 +191,10 @@ export function PreviewPane() {
             return;
         }
 
-        const anno = createTextAnnotator(el, {
+        // 本组件只会喂入完整 TextAnnotation（带 start/end 的 selector，见
+        // draftsToRecogitoAnnotations），显式实例化与 annotatorRef 同形，
+        // 免去 createTextAnnotator 默认 TextAnnotationLike 的宽泛回包。
+        const anno = createTextAnnotator<TextAnnotation, TextAnnotation>(el, {
             annotatingEnabled: false,
             style: {
                 fill: "transparent",
@@ -310,7 +296,6 @@ export function PreviewPane() {
         setSaving(true);
         try {
             const result = await ipcVfsWrite({
-                ...vfsScope( previewFile.workspaceScope, projectId, sessionId ),
                 path: previewFile.path,
                 content,
                 lastKnownContent: savedContent,
@@ -320,8 +305,7 @@ export function PreviewPane() {
                 await loadFile();
                 notifyWorkspaceMutated();
             } else {
-                const scope = toCoreVfsScope( previewFile.workspaceScope, projectId, sessionId );
-                const msg = formatVfsErrorForUser( { code: result.error.code, message: result.error.message }, scope );
+                const msg = formatVfsErrorForUser( { code: result.error.code, message: result.error.message } );
                 showToast(`${coreT({key: "ui.common.save_failed"})}：${msg}`);
             }
         } finally {
@@ -413,17 +397,23 @@ export function PreviewPane() {
             <header className="column-header" id="preview-header" aria-label={coreT({key: "ui.vfs.preview_title"})}>
                 <PreviewEditorTabs />
                 <div className="column-header__actions">
-                    {physicalReadOnly ? null : (
-                        <SegmentedControl
-                            aria-label={coreT({key: "ui.vfs.preview_mode_label"})}
-                            value={mode}
-                            options={[
-                                { value: "read", label: coreT({key: "ui.common.preview"}) },
-                                { value: "edit", label: coreT({key: "ui.common.edit"}) },
-                            ]}
-                            onChange={setMode}
-                        />
-                    )}
+                    {previewFile ? (
+                        <Button
+                            variant="secondary"
+                            onClick={() => setHistoryPath(previewFile.path)}
+                        >
+                            {coreT({key: "ui.vfs.menu_file_history"})}
+                        </Button>
+                    ) : null}
+                    <SegmentedControl
+                        aria-label={coreT({key: "ui.vfs.preview_mode_label"})}
+                        value={mode}
+                        options={[
+                            { value: "read", label: coreT({key: "ui.common.preview"}) },
+                            { value: "edit", label: coreT({key: "ui.common.edit"}) },
+                        ]}
+                        onChange={setMode}
+                    />
                     {previewFile && mode === "edit" && !showMissing ? (
                         <Button
                             variant="primary"
@@ -438,6 +428,14 @@ export function PreviewPane() {
             <section id="preview-pane" aria-label={coreT({key: "ui.vfs.preview_title"})}>
                 {paneBody}
             </section>
+            <FileHistoryModal
+                path={historyPath}
+                onClose={() => setHistoryPath(null)}
+                onRestored={() => {
+                    notifyWorkspaceMutated();
+                    void loadFile();
+                }}
+            />
             {annotateEnabled && floating != null ? (
                 <PreviewAnnotateFloatingBar
                     top={floating.top}

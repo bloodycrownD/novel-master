@@ -18,7 +18,7 @@ import {
     ipcProviderModelsUpdateSettings,
     ipcProvidersGet,
 } from "@/ipc/client";
-import type { SettingsNavState } from "./settings-nav";
+import type { SettingsNavHandle } from "./settings-nav";
 import { SamplingForm } from "./SamplingForm";
 import {
     SettingsField,
@@ -27,11 +27,9 @@ import {
     SettingsSection,
 } from "./settings-ui";
 
-type Nav = {
-    push: (view: string) => void;
-    pop: () => void;
-    navState: SettingsNavState;
-};
+// 与其余 settings view 同形：直接复用 SettingsNavHandle，不再另立窄版 Nav
+// （窄版 push(view: string) 与 handle 的 SettingsViewId 入参逆变不相容）。
+type Nav = SettingsNavHandle;
 
 /** v2 已保存模型 settings 形态（handler 返回嵌套结构）。 */
 type SavedModelSettingsV2 = {

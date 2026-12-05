@@ -110,17 +110,20 @@ export interface SettingsNavHandle {
 }
 
 export interface SettingsNavState {
-    readonly editingAgentId?: string;
+    /** Agent 列表页写入定位（AgentsSettingsView.openAgentEditor），与 editingProviderId 同款非 readonly。 */
+    editingAgentId?: string;
     /** Agent 编辑页顶栏展示用名称（非 agentId） */
     editingAgentDisplayName?: string;
-    readonly editingProviderId?: string;
+    /** 服务商详情/表单页定位的 provider；表单页创建成功后回写，与 editingMcpServerId 同款非 readonly。 */
+    editingProviderId?: string;
     /** 搜索引擎详情页定位的引擎（EngineId 字符串）。 */
     editingEngineId?: string;
     /** MCP 服务器详情页定位的 server（哨兵 = 新建）；列表页写入定位，与 editingEngineId 同款非 readonly。 */
     editingMcpServerId?: string;
-    readonly editingSavedModelId?: string;
-    /** smartSortRuleEditor 页定位的规则（undefined = 新建）。 */
-    readonly editingSmartSortRuleId?: string;
+    /** 模型采样页定位的已存模型；详情页写入定位，同款非 readonly。 */
+    editingSavedModelId?: string;
+    /** smartSortRuleEditor 页定位的规则（undefined = 新建）；列表页写入定位，同款非 readonly。 */
+    editingSmartSortRuleId?: string;
     /** skillDetail 页定位的技能（域 + 项目 + 名称）。 */
     viewingSkillRef?: import("@shared/ipc-types").SkillRefDto;
 }

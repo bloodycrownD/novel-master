@@ -51,9 +51,6 @@ export const IPC_CHANNELS = {
     APP_UI_SET: "nm:app-ui/set",
 
     VFS_READ: "nm:vfs/read",
-    /** 只读物理树浏览（跨域拼接视图；仅 list/read，无任何写通道） */
-    PHYSICAL_LIST: "nm:physical/list",
-    PHYSICAL_READ: "nm:physical/read",
     VFS_WRITE: "nm:vfs/write",
     VFS_MKDIR: "nm:vfs/mkdir",
     VFS_DELETE: "nm:vfs/delete",
@@ -80,6 +77,10 @@ export const IPC_CHANNELS = {
     VFS_START_DRAG: "nm:vfs/startDrag",
     /** Main → renderer：startDrag 失败（send 无回传，经事件 toast） */
     VFS_START_DRAG_FAILED: "nm:vfs/startDragFailed",
+    /** 文件历史：按绝对路径列版本序列（变更点 37；界面入口归 Step 14） */
+    VFS_FILE_HISTORY_LIST: "nm:vfs/fileHistoryList",
+    /** 文件历史：单文件还原到指定版本（墓碑版本 = 恢复已删除文件） */
+    VFS_FILE_HISTORY_RESTORE: "nm:vfs/fileHistoryRestore",
 
     WORKPLACE_BUILD_LIST_ROWS: "nm:workplace/buildListRows",
     WORKPLACE_SET_DIR_RULE: "nm:workplace/setDirRule",
@@ -129,6 +130,8 @@ export const IPC_CHANNELS = {
     PREFERENCES_SET_THINKING_CONTEXT: "nm:preferences/setThinkingContext",
     PREFERENCES_GET_USER_VFS_UNIFIED_TOOL_TURN: "nm:preferences/getUserVfsUnifiedToolTurn",
     PREFERENCES_SET_USER_VFS_UNIFIED_TOOL_TURN: "nm:preferences/setUserVfsUnifiedToolTurn",
+    PREFERENCES_GET_VFS_VERSION_RETENTION_LIMIT: "nm:preferences/getVfsVersionRetentionLimit",
+    PREFERENCES_SET_VFS_VERSION_RETENTION_LIMIT: "nm:preferences/setVfsVersionRetentionLimit",
 
     PROVIDERS_LIST: "nm:providers/list",
     PROVIDERS_GET: "nm:providers/get",
@@ -425,51 +428,41 @@ export type AppOpenExternalRequest = {
     readonly url: string;
 };
 
-/** Workspace panel scope for VFS IPC (maps chat nav → VFS domain). */
-export type WorkspacePanelScope =
-    | "global"
-    | "session"
-    | "chat"
-    | "global-meta"
-    | "project-meta"
-    /** 只读物理树浏览域（跨域拼接视图，不落单 scope；仅 list/read） */
-    | "physical";
-
-export type VfsScopeRequest = {
-    readonly workspaceScope: WorkspacePanelScope;
-    readonly projectId?: string;
-    readonly sessionId?: string;
-};
-
-export type VfsReadRequest = VfsScopeRequest & {
+/**
+ * 统一路径模型（vfs-unified-path-rework）：全库只有一棵真实树，VFS IPC 请求
+ * 直接携带树内绝对路径，不再有面板作用域枚举与 projectId/sessionId 维度。
+ * 会话专用写入通道（userVfsTurn）由 main 侧按路径前缀
+ * `/projects/{pid}/sessions/{sid}/` 自行判定。
+ */
+export type VfsReadRequest = {
     readonly path: string;
 };
 
-export type VfsWriteRequest = VfsScopeRequest & {
+export type VfsWriteRequest = {
     readonly path: string;
     readonly content: string;
     /** 编辑器上次读盘快照，仅用于漂移诊断日志，不作 baseline。 */
     readonly lastKnownContent?: string | null;
 };
 
-export type VfsMkdirRequest = VfsScopeRequest & {
+export type VfsMkdirRequest = {
     readonly path: string;
 };
 
-export type VfsDeleteRequest = VfsScopeRequest & {
+export type VfsDeleteRequest = {
     readonly path: string;
     readonly recursive?: boolean;
 };
 
-export type VfsRenameRequest = VfsScopeRequest & {
+export type VfsRenameRequest = {
     readonly oldPath: string;
     readonly newPath: string;
 };
 
-export type VfsZipRequest = VfsScopeRequest & {
+export type VfsZipRequest = {
     readonly confirmed?: boolean;
-    /** 子树目标目录；缺省 ≡ `/`（整域） */
-    readonly directoryPath?: string;
+    /** 子树目标目录（绝对路径）；由调用方按所在面板映射，不再有「缺省 ≡ `/`」语义。 */
+    readonly directoryPath: string;
     /** 保存框默认名覆盖（如技能导出 `{技能名}.zip`）；仅导出方向消费，导入忽略。 */
     readonly fileName?: string;
 };
@@ -481,18 +474,18 @@ export type VfsZipImportResult = "imported" | "cancelled";
 export type VfsZipPickResult = Uint8Array | null;
 
 /** 字节导入请求：选文件（zipPick）与确认（Renderer 预检）已前置，不再弹框。 */
-export type VfsZipBytesImportRequest = VfsScopeRequest & {
+export type VfsZipBytesImportRequest = {
     readonly bytes: Uint8Array;
     readonly confirmed?: boolean;
-    /** 子树目标目录；缺省 ≡ `/`（整域） */
-    readonly directoryPath?: string;
+    /** 子树目标目录（绝对路径，六个合法根之一或其子目录）。 */
+    readonly directoryPath: string;
 };
 
 /** 角色卡导入请求：与 {@link VfsZipRequest} 同构（确认在 Renderer，选文件在 Main）。 */
-export type VfsCharacterCardImportRequest = VfsScopeRequest & {
+export type VfsCharacterCardImportRequest = {
     readonly confirmed?: boolean;
-    /** 子树目标目录；缺省 ≡ `/`（整域） */
-    readonly directoryPath?: string;
+    /** 子树目标目录（绝对路径，六个合法根之一或其子目录）。 */
+    readonly directoryPath: string;
 };
 
 export type VfsCharacterCardImportResult = "imported" | "cancelled";
@@ -512,7 +505,7 @@ export type VfsFilePickResult = string | null;
  * `logicalPath` 必须是**单个文件**逻辑路径：Main 侧据此 `planBatchExport`，
  * 并硬校验 plan.files.length === 1（传目录会递归整棵子树且不报错）。
  */
-export type VfsFileExportRequest = VfsScopeRequest & {
+export type VfsFileExportRequest = {
     readonly logicalPath: string;
 };
 
@@ -533,7 +526,7 @@ export type VfsBatchApplyReportDto = {
     }>;
 };
 
-export type VfsBatchIngestFromPathsRequest = VfsScopeRequest & {
+export type VfsBatchIngestFromPathsRequest = {
     readonly targetDir: string;
     readonly hostPaths: readonly string[];
     readonly overwriteConfirmed?: boolean;
@@ -551,7 +544,7 @@ export type VfsBatchIngestFromPathsResult =
             readonly skippedBinary: readonly string[];
         };
 
-export type VfsBatchExportStageRequest = VfsScopeRequest & {
+export type VfsBatchExportStageRequest = {
     readonly logicalPaths: readonly string[];
 };
 
@@ -606,6 +599,48 @@ export type VfsReadResultDto = {
     readonly mtimeMs: number;
 };
 
+/**
+ * 文件历史通道（变更点 36/37）：请求即树内绝对路径（统一路径模型无 scope 维度）。
+ */
+export type VfsFileHistoryListRequest = {
+    readonly path: string;
+};
+
+/**
+ * 一条文件历史展示条目。
+ *
+ * 形状与 core 的 `FileHistoryEntry`（`@novel-master/core/vfs`）逐字段一致，这里
+ * 刻意不 import core 的类型（本文件是零 import 的可序列化 DTO 面）——core 改
+ * 字段时两处要手工同步一次。`source` / `status` 与 core 的 `VfsRevisionSource` /
+ * `VfsRevisionStatus` 联合同步；相邻同内容的合并已在 core 完成（组代表 = 组内
+ * 最新版本，墓碑独立成条不合并），renderer 直接渲染。
+ */
+export type VfsFileHistoryEntryDto = {
+    readonly version: number;
+    readonly mtimeMs: number;
+    readonly source: "agent" | "user" | "import" | "rename" | "rollback" | "restore" | "system";
+    /** `deleted` = 删除墓碑（该时间点文件被删）；还原墓碑条目即恢复已删除文件。 */
+    readonly status: "active" | "deleted";
+    /** 组内含当前 head 版本（`isCurrent` 的区间判定在 core 侧完成）。 */
+    readonly isCurrent: boolean;
+};
+
+export type VfsFileHistoryListResult = {
+    readonly path: string;
+    readonly entries: readonly VfsFileHistoryEntryDto[];
+};
+
+export type VfsFileHistoryRestoreRequest = {
+    readonly path: string;
+    /** 要还原到的版本号（可取自 {@link VfsFileHistoryEntryDto} 的 version）。 */
+    readonly version: number;
+};
+
+/** 还原结果：还原动作本身作为一次新修改落库后的新 head 版本号。 */
+export type VfsFileHistoryRestoreResult = {
+    readonly restoredVersion: number;
+};
+
 type WorkplaceRuleState = "rule_on" | "rule_off";
 
 type WorkplaceInclusionMode = "auto" | "show" | "hide";
@@ -627,24 +662,19 @@ export type WorkplaceListRowDto =
             readonly displayState: WorkplaceDisplayState;
         };
 
-export type WorkplaceBuildListRowsRequest = VfsScopeRequest;
-
 /**
- * 只读物理树列目录请求：列 `path` 子树全部行（BFS 收敛）。
- * 行 DTO 复用 {@link WorkplaceListRowDto}；规则类字段（ruleState /
- * inclusionMode / displayState）对物理树无意义，恒为缺省值。
+ * 工作区面板列表请求：`rootPath` 是面板绑定的子树根绝对路径（`/` = 全库文件
+ * 浏览器、`/projects/{pid}/sessions/{sid}/workplace` = 会话工作区）。
  */
-export type PhysicalListRequest = {
-    readonly path: string;
+export type WorkplaceBuildListRowsRequest = {
+    readonly rootPath: string;
 };
 
-/** 只读物理树读文件请求：前缀解析后走对应域单 scope read。 */
-export type PhysicalReadRequest = {
-    readonly path: string;
-};
-
-export type WorkplaceSetDirRuleRequest = VfsScopeRequest & {
-    readonly logicalPath: string;
+export type WorkplaceSetDirRuleRequest = {
+    /** 规则服务绑定的子树根（构造 WorkplaceService 用）。 */
+    readonly rootPath: string;
+    /** 目录规则键 = 目录绝对路径。 */
+    readonly dirPath: string;
     readonly ruleEnabled?: boolean;
     readonly sortField?: "name" | "created" | "updated" | "smart";
     readonly sortOrder?: "asc" | "desc";
@@ -653,13 +683,16 @@ export type WorkplaceSetDirRuleRequest = VfsScopeRequest & {
     readonly fillPolicy?: "hidden" | "filename" | "header";
 };
 
-export type WorkplaceSetFileRuleRequest = VfsScopeRequest & {
-    readonly logicalPath: string;
+export type WorkplaceSetFileRuleRequest = {
+    readonly rootPath: string;
+    /** 文件规则键 = 文件绝对路径。 */
+    readonly path: string;
     readonly inclusionMode: "auto" | "show" | "hide";
 };
 
-export type WorkplaceGetDirRuleRequest = VfsScopeRequest & {
-    readonly logicalPath: string;
+export type WorkplaceGetDirRuleRequest = {
+    readonly rootPath: string;
+    readonly dirPath: string;
 };
 
 export type SessionFsRollbackRequest = {
@@ -1206,11 +1239,14 @@ export type AgentActivityPayload = {
     readonly active: boolean;
 };
 
-/** Main 进程在 VFS / worktree 规则变更成功后推送给 renderer 的载荷。 */
+/**
+ * Main 进程在 VFS / worktree 规则变更成功后推送给 renderer 的载荷：
+ * 受影响目录的绝对路径集合（write/mkdir/delete 报单目录、rename 报新旧两个
+ * 父目录、batchIngest 报涉及目录去重集合）；renderer 按「任一 changedDirs
+ * 命中所关心子树前缀」匹配刷新。
+ */
 export type WorkspaceMutatedPayload = {
-    readonly workspaceScope: WorkspacePanelScope;
-    readonly projectId?: string;
-    readonly sessionId?: string;
+    readonly changedDirs: readonly string[];
 };
 
 /** 与 Core `MessageAttachmentAction` 对齐。 */
@@ -1293,7 +1329,6 @@ export type PromptChatTokenUpdatedPayload = {
 };
 
 export type PreviewFileSelection = {
-    readonly workspaceScope: WorkspacePanelScope;
     readonly path: string;
     readonly name: string;
     /** 文件在工作区已不存在时为 true（VS Code 式删除态 tab） */
@@ -1582,6 +1617,8 @@ export type SkillRefDto = {
 /** 技能清单条目（listSkills）：front matter 元数据 + 有效性 + 文件列表。 */
 export type SkillListItemDto = {
     readonly name: string;
+    /** 展示名（frontmatter displayName）；未写时为 null，界面回落 name。 */
+    readonly displayName: string | null;
     readonly description: string | null;
     readonly domain: SkillDomainDto;
     readonly valid: boolean;
@@ -1593,6 +1630,8 @@ export type SkillListItemDto = {
 /** 合并视图条目（effectiveSkills）：同名项目副本覆盖 global、负名单标记。 */
 export type EffectiveSkillDto = {
     readonly name: string;
+    /** 展示名（frontmatter displayName）；未写时为 null，界面回落 name。 */
+    readonly displayName: string | null;
     readonly description: string | null;
     readonly domain: SkillDomainDto;
     /** project 副本覆盖同名 global 技能时为 true。 */
@@ -1668,12 +1707,14 @@ export type SkillsAssertCreateNameRequest = {
 export type SkillsDeleteRequest = SkillRefDto;
 
 /**
- * 编辑技能信息（重命名 + 描述同一提交）：单事务完成目录迁移 / front matter
- * 同步 / 负清单迁移；至少提交 newName / description 一项。
+ * 编辑技能信息（改名 + 展示名 + 描述同一提交）：单事务完成目录迁移 / front matter
+ * 同步 / 负清单迁移；至少提交一项。
  */
 export type SkillsUpdateInfoRequest = SkillRefDto & {
     /** 新技能名；缺省或与现名相同 = 不改名。 */
     readonly newName?: string;
+    /** 新展示名（frontmatter displayName）；缺省表示不改。 */
+    readonly displayName?: string;
     /** 新描述；缺省表示不改描述。 */
     readonly description?: string;
 };

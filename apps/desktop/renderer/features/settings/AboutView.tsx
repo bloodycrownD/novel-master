@@ -154,9 +154,7 @@ export function AboutView() {
                         onClick={checking ? undefined : () => void runManualCheck()}
                     />
                 </SettingsRows>
-                <SettingsStatus>
-                    {formatStatusLabel(lastStatus, lastRemote)}
-                </SettingsStatus>
+                <SettingsStatus message={formatStatusLabel(lastStatus, lastRemote)} />
             </SettingsSection>
 
             <SettingsSection title={coreT({key: "ui.about.links_section"})}>

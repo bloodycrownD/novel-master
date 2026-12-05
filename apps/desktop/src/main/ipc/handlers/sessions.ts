@@ -106,10 +106,8 @@ export namespace Sessions {
  * 推送到项目工作区：用当前聊天工作区（文件 + workplace 规则）整树覆盖
  * project 模板（该项目所有会话的模板母本）。
  *
- * 成功后 notify 项目工作区面板刷新——注意 IPC 面板语义里 `'session'`
- * 面板就是项目工作区（core project 域），`'chat'` 才是会话域；推送覆盖
- * 的是前者，故 payload 用 `{workspaceScope: 'session', projectId}`。
- * projectId 经会话查询取得（不改 Request 形状）；失败不 notify。
+ * 成功后按 changedDirs 通知受影响的项目 workplace 子树刷新；sessionId 经
+ * 会话查询取得（不改 Request 形状）；失败不 notify。
  */
     export function pushTemplate(req: SessionPushTemplateRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
@@ -121,7 +119,7 @@ export namespace Sessions {
             if (!pushed.ok) return pushed;
             const session = await rt.sessions.get(req.sessionId);
             if (!session.ok) return Result.err(session.error);
-            WorkspaceMutatedForwarder.notify({ workspaceScope: "session", projectId: session.value.projectId });
+            WorkspaceMutatedForwarder.notify({ changedDirs: [`/projects/${session.value.projectId}/workplace`] });
             return Result.ok(undefined);
         });
     }

@@ -26,7 +26,7 @@ describe("exportDatabaseBackup 保存框命名与 filters", () => {
         await DesktopRuntimeSingleton.get();
         dialog.showSaveDialog = (async (...args: unknown[]) => {
             savedDialogs.push(args);
-            return { canceled: true, filePath: undefined };
+            return { canceled: true };
         }) as typeof dialog.showSaveDialog;
     });
 

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { coreT } from '@shared/logic/core-i18n';
 import type { WorkplaceListRowDto } from '@shared/ipc-types';
-import { ipcWorkplaceBuildListRows, vfsScope } from '@/ipc/client';
+import { ipcWorkplaceBuildListRows } from '@/ipc/client';
 import {
     isDirectChild,
     parentLogicalPath,
@@ -51,8 +51,10 @@ export function FileReferencePicker({
     onClose,
     onConfirm,
 }: FileReferencePickerProps) {
+    // cwd 初始为会话工作区根（rows 是全树绝对路径，从 `/` 起步会列到全库顶层）。
+    const workspaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
     const [rows, setRows] = useState<WorkplaceListRowDto[]>([]);
-    const [currentPath, setCurrentPath] = useState('/');
+    const [currentPath, setCurrentPath] = useState(workspaceRoot);
     const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
     const [selectedDirs, setSelectedDirs] = useState<Set<string>>(new Set());
     const [error, setError] = useState<string | undefined>();
@@ -61,7 +63,8 @@ export function FileReferencePicker({
     const load = useCallback(async () => {
         setLoading(true);
         setError(undefined);
-        const result = await ipcWorkplaceBuildListRows( vfsScope('session', projectId, sessionId) );
+        // 文件引用选择器列会话工作区（与 `@` 类型提示同域，决定 A 的面板口径）。
+        const result = await ipcWorkplaceBuildListRows({ rootPath: workspaceRoot });
         setLoading(false);
         if (!result.ok) {
             setError(result.error.message);
@@ -69,19 +72,18 @@ export function FileReferencePicker({
             return;
         }
         setRows(result.data);
-    }, [projectId, sessionId]);
+    }, [workspaceRoot]);
 
     useEffect(() => {
         if (!open) {
             return;
         }
         // 打开时重置 cwd 与选中集；仅依赖 open/scope，避免 load 引用抖动导致死循环
-        setCurrentPath('/');
+        setCurrentPath(workspaceRoot);
         setSelectedFiles(new Set());
         setSelectedDirs(new Set());
         void load();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- 打开瞬时拉一次列表
-    }, [open, projectId, sessionId]);
+    }, [open, workspaceRoot]);
 
     const visibleRows = useMemo(
         () => listPickerChildRows(rows, currentPath),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
+import { VFS_VERSION_RETENTION_DEFAULT } from "@shared/logic/preferences";
 import {
     ipcAgentListPicker,
     ipcAgentResolveCurrent,
@@ -13,9 +14,11 @@ import {
     ipcPreferencesGetLlmStream,
     ipcPreferencesGetSubagentStream,
     ipcPreferencesGetThinkingContext,
+    ipcPreferencesGetVfsVersionRetentionLimit,
     ipcPreferencesSetLlmStream,
     ipcPreferencesSetSubagentStream,
     ipcPreferencesSetThinkingContext,
+    ipcPreferencesSetVfsVersionRetentionLimit,
 } from "@/ipc/client";
 
 import { toastSettingsError, toastSettingsSuccess } from "@/utils/settings-feedback";
@@ -46,6 +49,8 @@ export function WorkspaceSettingsView() {
     const [compactionTokenRatio, setCompactionTokenRatio] = useState("0.8");
     // hideStartDepth 默认值 6，对齐 core 的 DEFAULT_HIDE_START_DEPTH
     const [compactionHideStartDepth, setCompactionHideStartDepth] = useState("6");
+    // 版本保留上限草稿（字符串承载输入原文）；初始值仅在读取返回前占位。
+    const [retentionLimit, setRetentionLimit] = useState(String(VFS_VERSION_RETENTION_DEFAULT));
     const [picker, setPicker] = useState<"model" | "agent" | null>(null);
     const [modelRows, setModelRows] = useState<Array<{ id: string; label: string }>>([]);
     const [agentRows, setAgentRows] = useState<Array<{ id: string; label: string }>>([]);
@@ -61,6 +66,7 @@ export function WorkspaceSettingsView() {
             compactionRes,
             thinkingRes,
             subagentStreamRes,
+            retentionRes,
         ] = await Promise.all([
             ipcAgentResolveCurrent(),
             ipcModelListPicker(),
@@ -69,6 +75,7 @@ export function WorkspaceSettingsView() {
             ipcCompactionConditionsGet(),
             ipcPreferencesGetThinkingContext(),
             ipcPreferencesGetSubagentStream(),
+            ipcPreferencesGetVfsVersionRetentionLimit(),
         ]);
         if (agentRes.ok) {
             setAgentLabel(agentRes.data.agentName);
@@ -98,6 +105,9 @@ export function WorkspaceSettingsView() {
             setCompactionEnabled(compactionRes.data.enabled);
             setCompactionTokenRatio( compactionRes.data.tokenRatio != null ? String(compactionRes.data.tokenRatio) : "" );
             setCompactionHideStartDepth( compactionRes.data.hideStartDepth != null ? String(compactionRes.data.hideStartDepth) : "6" );
+        }
+        if (retentionRes.ok) {
+            setRetentionLimit(String(retentionRes.data));
         }
     }, []);
 
@@ -181,6 +191,37 @@ export function WorkspaceSettingsView() {
         return () => {
             if (compactionSaveTimer.current != null) {
                 clearTimeout(compactionSaveTimer.current);
+            }
+        };
+    }, []);
+
+    // 版本保留上限：600ms 防抖提交（与压缩条件同窗）；非法输入（非 ≥1 整数）回落默认 20（变更点 41）。
+    const retentionDraftRef = useRef(retentionLimit);
+    useEffect(() => {
+        retentionDraftRef.current = retentionLimit;
+    }, [retentionLimit]);
+    const retentionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const commitRetention = useCallback(async (text: string) => {
+        const parsed = Number.parseInt(text, 10);
+        const next = Number.isInteger(parsed) && parsed >= 1 ? parsed : VFS_VERSION_RETENTION_DEFAULT;
+        setRetentionLimit(String(next));
+        const res = await ipcPreferencesSetVfsVersionRetentionLimit(next);
+        if (res.ok) {
+            toastSettingsSuccess(coreT({key: "ui.common.saved"}));
+        } else {
+            toastSettingsError(res.error.message);
+        }
+    }, []);
+    const scheduleRetentionSave = useCallback(() => {
+        if (retentionTimer.current != null) {
+            clearTimeout(retentionTimer.current);
+        }
+        retentionTimer.current = setTimeout(() => void commitRetention(retentionDraftRef.current), 600);
+    }, [commitRetention]);
+    useEffect(() => {
+        return () => {
+            if (retentionTimer.current != null) {
+                clearTimeout(retentionTimer.current);
             }
         };
     }, []);
@@ -288,6 +329,22 @@ export function WorkspaceSettingsView() {
                         </SettingsField>
                     ) : null}
                 </div>
+            </SettingsSection>
+
+            <SettingsSection title={coreT({key: "ui.chat_config.version_section"})}>
+                <SettingsRows>
+                    <SettingsField label={coreT({key: "ui.chat_config.version_retention_limit"})} row>
+                        <input
+                            type="number"
+                            min="1"
+                            value={retentionLimit}
+                            onChange={(e) => {
+                                setRetentionLimit(e.target.value);
+                                scheduleRetentionSave();
+                            }}
+                        />
+                    </SettingsField>
+                </SettingsRows>
             </SettingsSection>
 
             <PickerModal

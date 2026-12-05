@@ -291,7 +291,7 @@ export namespace ChatPromptTokensService {
             const sessionConfig = await runtime.sessions.getSessionAgentConfig(scope.sessionId);
             // 读失败（已知失败）与 registry.get 失败同判：宁可信「变了」去补读一次。
             if (!sessionConfig.ok) return false;
-            const definition = await runtime.agentRegistry.get(sessionConfig.value.agentId);
+            const definition = await runtime.agentRegistry.get(scope.projectId, sessionConfig.value.agentId);
             if (!definition.ok) return false;
             return (definition.value.model ?? sessionConfig.value.modelId) === warmSavedModelId;
         } catch {

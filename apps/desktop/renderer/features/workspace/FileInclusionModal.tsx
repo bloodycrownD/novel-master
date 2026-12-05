@@ -32,8 +32,6 @@ const INCLUSION_OPTIONS: Array<{
 type FileInclusionModalProps = {
     open: boolean;
     target: WorkspaceContextTarget | null;
-    projectId: string | undefined;
-    sessionId: string | undefined;
     onClose: () => void;
     onSaved: () => void;
 };
@@ -41,8 +39,6 @@ type FileInclusionModalProps = {
 export function FileInclusionModal({
     open,
     target,
-    projectId,
-    sessionId,
     onClose,
     onSaved,
 }: FileInclusionModalProps) {
@@ -65,7 +61,7 @@ export function FileInclusionModal({
     const handleSave = async () => {
         setSaving(true);
         try {
-            const result = await saveFileInclusion( target, inclusionMode, projectId, sessionId );
+            const result = await saveFileInclusion( target, inclusionMode );
             if (result.ok) {
                 onSaved();
                 onClose();

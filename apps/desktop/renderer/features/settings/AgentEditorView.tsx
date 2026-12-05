@@ -6,7 +6,6 @@ import {
     useState,
     type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { DEFAULT_SUBAGENT_DEFINITION } from "@shared/logic/agent";
 import type { AgentDefinition } from "@shared/logic/agent";
 import type { AgentDefinitionPatch } from "@shared/logic/agent";
 import { coreT } from "@shared/logic/core-i18n";
@@ -81,9 +80,6 @@ const inactiveDynamicTextareaRef: RefObject<HTMLTextAreaElement | null> = {
     current: null,
 };
 
-/** 内置 general 合成行 sentinel（与列表页同口径，不经库表读取）。 */
-const GENERAL_AGENT_ID = "general";
-
 /**
  * 「原绑定模型当前不可用」置顶项的 option value。
  * 用哨兵串而非真实 modelId：它只在列表加载不全时出现，不与任何 savedModel 撞值。
@@ -122,8 +118,6 @@ function toAgentDefinitionPatch(def: AgentDefinition): AgentDefinitionPatch {
 
 export function AgentEditorView({ nav }: { nav: Nav }) {
     const agentId = nav.navState.editingAgentId;
-    // 内置 general：复用完整编辑表单但全控件禁用（出厂常量直填，不落库）。
-    const isBuiltin = agentId === GENERAL_AGENT_ID;
     const [name, setName] = useState("");
     const [maxSteps, setMaxSteps] = useState("20");
     const [modelEnabled, setModelEnabled] = useState(false);
@@ -254,8 +248,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
 
     /**
    * applyDefinition 的第二参（模型绑定形态）——刻意不加第三个位置参数：
-   * 既有静态守卫逐字匹配 `applyDefinition(DEFAULT_SUBAGENT_DEFINITION, null)`。
-   * - null：出厂/显式无绑定（general 出厂态、def.model 缺省）。
+   * - null：出厂/显式无绑定（def.model 缺省）。
    * - { providerId, modelId }：解析到具体模型。
    * - { unresolved: true, rawId }：def.model 有值但当前模型列表里找不到
    *   （服务商被删 / 列表加载失败）——按「保留原绑定」处理，不得当成无绑定。
@@ -278,9 +271,10 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         setDynamicEnabled(promptForm.dynamicEnabled);
         setWorkplaceEnabled(promptForm.workplaceEnabled);
         setWorkplaceAssistantText(promptForm.workplaceAssistantText);
-        // customAttach 从域 layout 反推开关，customAttachText 直读 prompts.customAttach。
-        setCustomAttachEnabled(promptForm.customAttachEnabled);
-        setCustomAttachText(promptForm.customAttachText);
+        // customAttach 从域 layout 反推开关，customAttachText 直读 prompts.customAttach
+        // （definitionToForm 的返回类型沿用表单输入的可选声明，回填时按缺省兜底）。
+        setCustomAttachEnabled(promptForm.customAttachEnabled ?? false);
+        setCustomAttachText(promptForm.customAttachText ?? "");
         setSkillsEnabled(promptForm.skillsEnabled ?? true);
         const prefix = promptForm.skillsPrefixText;
         setSkillsPrefix(prefix ?? DEFAULT_SKILLS_INDEX_PREFIX);
@@ -343,13 +337,8 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         setInvalidHealth(null);
         setStoredWire(null);
         try {
-            // 内置 general：sentinel 短路不经 ipcAgentRegistryGet（必 404），也不拉
-            // providers/savedModels（出厂无 model pin，禁用下拉停在「默认(跟随)」）；
-            // 出厂常量直填只读表单，baseline 同值 → dirty 恒 false。
-            if (agentId === GENERAL_AGENT_ID) {
-                applyDefinition(DEFAULT_SUBAGENT_DEFINITION, null);
-                return;
-            }
+            // general 已落真实文件（registry 首位，变更点 37）：与本表单同一加载链，
+            // 可编辑可保存（内容不设防是 core 侧声明，spec §3.4）。
             const reqs = [
                 ipcAgentRegistryGet({ agentId }),
                 ipcProvidersList(),
@@ -400,7 +389,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     useEffect(() => {
         if (
             !agentId ||
-            agentId === GENERAL_AGENT_ID ||
             invalidHealth != null ||
             loadError != null
         ) {
@@ -409,15 +397,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
         nav.navState.editingAgentDisplayName = displayName;
         nav.setAgentEditorTitle?.(displayName);
     }, [agentId, invalidHealth, loadError, displayName, nav]);
-
-    // 内置 general：标题固定为 sentinel 名（不进 dirty / 保存链路）。
-    // nm-style: keep-local — effect 回调带 deps 且函数体多语句；prettier 强制展开，单行化会改语义
-    useEffect(() => {
-        if (agentId === GENERAL_AGENT_ID) {
-            nav.navState.editingAgentDisplayName = DEFAULT_SUBAGENT_DEFINITION.name;
-            nav.setAgentEditorTitle?.(DEFAULT_SUBAGENT_DEFINITION.name);
-        }
-    }, [agentId, nav]);
 
     // dirty 上报（通用通道 nav.dirtyViews，与 SkillDetailView 同形）：
     // 挂载首跑即写入当前值（自愈异常卸载残留）、dirty 变化持续同步、
@@ -567,16 +546,21 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
             showToast(built.message);
             return;
         }
-        const definition: AgentDefinition = { ...built.definition };
+        // AgentDefinition.model 是 readonly，绑定只能在构造时挂：
+        // 上面传 modelEnabled:false ⇒ built.definition 本就不含 model 键，
+        // 「不带 model」分支与原 delete 语义一致（patch 侧写 null 清除旧值）。
+        let modelPin: string | undefined;
         if (unresolvedId != null && !modelTouchedByUser) {
             // 原绑定在当前列表里不可用（服务商被删 / 列表加载失败），且用户没动过下拉
             // ⇒ 保留原值，不得因为「下拉显示默认(跟随)」就把绑定从库里删掉。
-            definition.model = unresolvedId;
+            modelPin = unresolvedId;
         } else if (modelEnabled && savedModelId) {
-            definition.model = savedModelId;
-        } else {
-            delete definition.model;
+            modelPin = savedModelId;
         }
+        const definition: AgentDefinition = {
+            ...built.definition,
+            ...(modelPin != null ? { model: modelPin } : {}),
+        };
         setSaving(true);
         try {
             const args = { agentId, patch: toAgentDefinitionPatch(definition) };
@@ -684,7 +668,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                 <button
                     type="button"
                     className="icon-btn"
-                    disabled={isBuiltin}
                     onClick={() => onMove(index, -1)}
                     aria-label={coreT({key: "ui.common.move_up"})}
                 >
@@ -695,7 +678,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                 <button
                     type="button"
                     className="icon-btn"
-                    disabled={isBuiltin}
                     onClick={() => onMove(index, 1)}
                     aria-label={coreT({key: "ui.common.move_down"})}
                 >
@@ -705,7 +687,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
             <button
                 type="button"
                 className="icon-btn"
-                disabled={isBuiltin}
                 onClick={() => onDelete(index)}
                 aria-label={coreT({key: "ui.common.delete"})}
             >
@@ -729,23 +710,17 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
             {loading ? <p className="settings-hint">{coreT({key: "ui.common.loading"})}</p> : null}
             <SettingsFormSection
                 title={coreT({key: "ui.nav.agent_settings"})}
-                desc={
-                    isBuiltin
-                        ? coreT({key: "ui.agent.builtin_note_desktop"})
-                        : coreT({key: "ui.agent.edit_title", params: {name: displayName, dirty: dirty ? coreT({key: "ui.agent.unsaved_suffix"}) : ""}})
-                }
+                desc={coreT({key: "ui.agent.edit_title", params: {name: displayName, dirty: dirty ? coreT({key: "ui.agent.unsaved_suffix"}) : ""}})}
                 toolbar={
                     <div className="settings-yaml-links">
                         <Button
                             variant="secondary"
-                            disabled={isBuiltin}
                             onClick={() => setConfirmImport(true)}
                         >
                             {coreT({key: "ui.agent.import_yaml"})}
                         </Button>
                         <Button
                             variant="secondary"
-                            disabled={isBuiltin}
                             onClick={() =>
                                 void ipcAgentYamlExport({ agentId }).then((r) => {
                                     if (r.ok && r.data === "saved")
@@ -761,7 +736,7 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                 footer={
                     <Button
                         variant="primary"
-                        disabled={saving || isBuiltin}
+                        disabled={saving}
                         onClick={() => void save()}
                     >
                         {saving ? coreT({key: "ui.common.saving"}) : coreT({key: "ui.common.save"})}
@@ -773,7 +748,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                         <input
                             type="text"
                             value={name}
-                            disabled={isBuiltin}
                             onChange={(e) => setName(e.target.value)}
                         />
                     </SettingsField>
@@ -781,7 +755,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                         <textarea
                             rows={3}
                             value={description}
-                            disabled={isBuiltin}
                             onChange={(e) => setDescription(e.target.value)}
                             placeholder={coreT({key: "ui.agent.description_hint"})}
                         />
@@ -792,7 +765,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                     <SettingsField label={coreT({key: "ui.agent.scope"})}>
                         <select
                             value={mode}
-                            disabled={isBuiltin}
                             onChange={(e) => setMode(e.target.value as AgentMode)}
                         >
                             {MODE_OPTIONS.map((o) => (
@@ -805,13 +777,9 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                 </SettingsSection>
 
                 <SettingsSection title={coreT({key: "ui.common.model"})}>
-                    <SettingsField
-                        label={coreT({key: "ui.agent.model_dedicated"})}
-                        hint={coreT({key: "ui.agent.model_follow_hint"})}
-                    >
+                    <SettingsField label={coreT({key: "ui.agent.model_dedicated"})}>
                         <select
                             value={modelSelectValue}
-                            disabled={isBuiltin}
                             onChange={(e) => handleModelSelect(e.target.value)}
                         >
                             <option value="">{coreT({key: "ui.agent.model_follow_option"})}</option>
@@ -831,6 +799,9 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                             })}
                         </select>
                     </SettingsField>
+                    <p className="settings-hint settings-hint--compact">
+                        {coreT({key: "ui.agent.model_follow_hint"})}
+                    </p>
                     {unresolvedId != null ? (
                         <p className="settings-hint settings-hint--compact">
                             {coreT({key: "ui.agent.unresolved_model_hint"})}
@@ -844,7 +815,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                             type="number"
                             min={1}
                             value={maxSteps}
-                            disabled={isBuiltin}
                             onChange={(e) => setMaxSteps(e.target.value)}
                         />
                     </SettingsField>
@@ -855,7 +825,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                     <SettingsField label={coreT({key: "ui.agent.tools_mode_label"})}>
                         <select
                             value={toolsMode}
-                            disabled={isBuiltin}
                             onChange={(e) => setToolsMode(e.target.value as ToolsMode)}
                         >
                             {TOOL_MODE_OPTIONS.map((o) => (
@@ -898,7 +867,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                             <Switch
                                 checked={systemEnabled}
                                 onChange={setSystemEnabled}
-                                disabled={isBuiltin}
                                 aria-label={PROMPT_REGION_LABELS.enableSystem}
                             />
                         </div>
@@ -908,13 +876,11 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                     <PromptCollapsibleField
                                         value={systemContent}
                                         onChange={setSystemContent}
-                                        disabled={isBuiltin}
                                         ariaLabel={PROMPT_REGION_LABELS.systemContent}
                                     >
                                         <textarea
                                             rows={4}
                                             value={systemContent}
-                                            disabled={isBuiltin}
                                             onChange={(e) => setSystemContent(e.target.value)}
                                             onKeyDown={handlePromptTextareaKeyDown}
                                             placeholder={PROMPT_REGION_LABELS.systemPlaceholder}
@@ -938,7 +904,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                             <Switch
                                 checked={skillsEnabled}
                                 onChange={setSkillsEnabled}
-                                disabled={isBuiltin}
                                 aria-label={coreT({key: "ui.agent.skill_injection_toggle"})}
                             />
                         </div>
@@ -951,13 +916,11 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                     <PromptCollapsibleField
                                         value={skillsPrefix}
                                         onChange={setSkillsPrefix}
-                                        disabled={isBuiltin}
                                         ariaLabel={coreT({key: "ui.agent.skills_prefix_label"})}
                                     >
                                         <textarea
                                             rows={2}
                                             value={skillsPrefix}
-                                            disabled={isBuiltin}
                                             onChange={(e) => setSkillsPrefix(e.target.value)}
                                             placeholder={DEFAULT_SKILLS_INDEX_PREFIX}
                                         />
@@ -968,7 +931,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                     </div>
 
                     <AgentWorkplaceBlockCard
-                        disabled={isBuiltin}
                         checked={workplaceEnabled}
                         onChange={(next) => {
                             const patched = withWorkplaceToggle(next, workplaceAssistantText);
@@ -992,7 +954,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                             <Switch
                                 checked={persistEnabled}
                                 onChange={setPersistEnabled}
-                                disabled={isBuiltin}
                                 aria-label={PROMPT_REGION_LABELS.enablePersist}
                             />
                         </div>
@@ -1006,7 +967,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                         <button
                                             type="button"
                                             className="settings-link-btn"
-                                            disabled={isBuiltin}
                                             onClick={() =>
                                                 setPersist((prev) => [
                                                     ...prev,
@@ -1061,7 +1021,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                                         <SettingsField label={coreT({key: "ui.common.name"})}>
                                                             <input
                                                                 value={block.name}
-                                                                disabled={isBuiltin}
                                                                 onChange={(e) =>
                                                                     setPersist((prev) =>
                                                                         mapPersistTextBlocks(prev, (b, i) =>
@@ -1076,7 +1035,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                                         <SettingsField label={coreT({key: "ui.common.role"})}>
                                                             <select
                                                                 value={block.role}
-                                                                disabled={isBuiltin}
                                                                 onChange={(e) =>
                                                                     setPersist((prev) =>
                                                                         mapPersistTextBlocks(prev, (b, i) =>
@@ -1111,13 +1069,11 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                                                         )
                                                                     )
                                                                 }
-                                                                disabled={isBuiltin}
                                                                 ariaLabel={coreT({key: "ui.agent.block_content_aria_persist", params: {name: block.name}})}
                                                             >
                                                                 <textarea
                                                                     rows={4}
                                                                     value={block.content}
-                                                                    disabled={isBuiltin}
                                                                     onChange={(e) =>
                                                                         setPersist((prev) =>
                                                                             mapPersistTextBlocks(prev, (b, i) =>
@@ -1156,7 +1112,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                             <Switch
                                 checked={customAttachEnabled}
                                 onChange={setCustomAttachEnabled}
-                                disabled={isBuiltin}
                                 aria-label={coreT({key: "ui.agent.attach_toggle_label"})}
                             />
                         </div>
@@ -1169,13 +1124,11 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                     <PromptCollapsibleField
                                         value={customAttachText}
                                         onChange={setCustomAttachText}
-                                        disabled={isBuiltin}
                                         ariaLabel={coreT({key: "ui.agent.attach_text_label"})}
                                     >
                                         <textarea
                                             rows={4}
                                             value={customAttachText}
-                                            disabled={isBuiltin}
                                             onChange={(e) => setCustomAttachText(e.target.value)}
                                             onKeyDown={handlePromptTextareaKeyDown}
                                             placeholder={coreT({key: "ui.agent.attach_text_hint"})}
@@ -1199,7 +1152,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                             <Switch
                                 checked={dynamicEnabled}
                                 onChange={setDynamicEnabled}
-                                disabled={isBuiltin}
                                 aria-label={PROMPT_REGION_LABELS.enableDynamic}
                             />
                         </div>
@@ -1213,7 +1165,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                         <button
                                             type="button"
                                             className="settings-link-btn"
-                                            disabled={isBuiltin}
                                             onClick={() =>
                                                 setDynamic((prev) => [
                                                     ...prev,
@@ -1269,7 +1220,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                                     <SettingsField label={coreT({key: "ui.common.name"})}>
                                                         <input
                                                             value={block.name}
-                                                            disabled={isBuiltin}
                                                             onChange={(e) =>
                                                                 setDynamic((prev) =>
                                                                     prev.map((b, i) =>
@@ -1284,7 +1234,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                                     <SettingsField label={coreT({key: "ui.common.role"})}>
                                                         <select
                                                             value={block.role}
-                                                            disabled={isBuiltin}
                                                             onChange={(e) =>
                                                                 setDynamic((prev) =>
                                                                     prev.map((b, i) =>
@@ -1316,7 +1265,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                                                     )
                                                                 )
                                                             }
-                                                            disabled={isBuiltin}
                                                             ariaLabel={coreT({key: "ui.agent.block_content_aria_dynamic", params: {name: block.name}})}
                                                         >
                                                             <PromptMacroTextarea
@@ -1327,7 +1275,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                                                 }
                                                                 rows={4}
                                                                 value={block.content}
-                                                                disabled={isBuiltin}
                                                                 onFocus={() => setInsertIndex(index)}
                                                                 onKeyDown={handlePromptTextareaKeyDown}
                                                                 onChange={(content) =>
@@ -1349,7 +1296,6 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
                                                                 key={macro.token}
                                                                 type="button"
                                                                 className="config-dep-chip"
-                                                                disabled={isBuiltin}
                                                                 onClick={() => {
                                                                     // 宏插入：记下插入位置，按当前光标选区插入 token，下一帧把焦点与选区回填到插入点之后。
                                                                     setInsertIndex(index);

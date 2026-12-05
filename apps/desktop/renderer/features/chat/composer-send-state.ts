@@ -1,7 +1,7 @@
 /**
  * Composer 三分支发送状态（基于 core ChatMessage）。
  */
-import { ChatMessage, type ChatMessageData, type ContentBlock } from "@shared/logic/chat";
+import { ChatMessage, type ContentBlock } from "@shared/logic/chat";
 import type { ChatMessageDto, ContentBlockDto } from "@shared/ipc-types";
 
 function blockFromDto(dto: ContentBlockDto): ContentBlock | null {

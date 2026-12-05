@@ -170,7 +170,9 @@ test("vfsToolFilePath：delete 与非文件工具返回 undefined", () => {
     );
 });
 
-test("vfsToolFilePath：相对 path 规范化为绝对逻辑路径", () => {
+test("vfsToolFilePath：相对 path 无参照系（统一路径），不产出可打开路径", () => {
+    // 「相对路径补 /」宽容入口已随统一路径退役（spec §3.6）：resolve 只收
+    // 绝对路径，相对路径 normalize 失败返回 undefined。
     assert.equal(
         vfsToolFilePath({
             toolUseId: "t7",
@@ -178,7 +180,7 @@ test("vfsToolFilePath：相对 path 规范化为绝对逻辑路径", () => {
             input: { path: "relative.md" },
             status: "success",
         }),
-        "/relative.md",
+        undefined,
     );
 });
 

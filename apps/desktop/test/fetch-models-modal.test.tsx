@@ -14,16 +14,11 @@
  */
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import TestRenderer, {
     type ReactTestRenderer,
     type ReactTestRendererRoot,
 } from "react-test-renderer";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const rendererRoot = join(__dirname, "..", "renderer");
 
 // 见文件头注释：先注册钩子，再动态导入 act 与组件（统一根 react 副本）。
 register(new URL("./react-alias-hook.mjs", import.meta.url));
@@ -82,10 +77,7 @@ function mockWindow(invoke: (channel: string, payload: unknown) => Promise<unkno
 }
 
 /** 挂载并等待 open effect 的 load 走完（fetch + suggestList 均已落地）。 */
-async function mountModal(
-    calls: string[],
-    savedVendorIds: string[] = [],
-): Promise<ReactTestRenderer> {
+async function mountModal(savedVendorIds: string[] = []): Promise<ReactTestRenderer> {
     let renderer: ReactTestRenderer | undefined;
     await act(async () => {
         renderer = TestRenderer.create(
@@ -172,7 +164,7 @@ describe("FetchModelsModal 过滤输入框 (T-FM5-8)", () => {
         const restore = mockWindow(makeInvoke(SUGGESTIONS, calls));
         let renderer: ReactTestRenderer | undefined;
         try {
-            renderer = await mountModal(calls);
+            renderer = await mountModal();
             const root = renderer.root;
             // 初始全量 3 行，过滤框为空
             assert.equal(rowClassNames(root).length, 3);
@@ -212,7 +204,7 @@ describe("FetchModelsModal 过滤输入框 (T-FM5-8)", () => {
         const restore = mockWindow(makeInvoke(SUGGESTIONS, calls));
         let renderer: ReactTestRenderer | undefined;
         try {
-            renderer = await mountModal(calls);
+            renderer = await mountModal();
             const root = renderer.root;
 
             // 勾选两行 GPT
@@ -245,7 +237,7 @@ describe("FetchModelsModal 过滤输入框 (T-FM5-8)", () => {
         const restore = mockWindow(makeInvoke(SUGGESTIONS, calls));
         let renderer: ReactTestRenderer | undefined;
         try {
-            renderer = await mountModal(calls);
+            renderer = await mountModal();
             const root = renderer.root;
 
             await typeQuery(root, "gpt");
@@ -297,7 +289,7 @@ describe("FetchModelsModal 过滤输入框 (T-FM5-8)", () => {
         const restore = mockWindow(makeInvoke(SUGGESTIONS, calls));
         let renderer: ReactTestRenderer | undefined;
         try {
-            renderer = await mountModal(calls, ["gpt-4o"]);
+            renderer = await mountModal(["gpt-4o"]);
             const root = renderer.root;
 
             // 过滤 "gpt"：saved 行（gpt-4o）匹配则显示，与 mini 并列
@@ -336,7 +328,7 @@ describe("FetchModelsModal 全选/全不选 (T-FM9-11)", () => {
         const restore = mockWindow(makeInvoke(SUGGESTIONS, calls));
         let renderer: ReactTestRenderer | undefined;
         try {
-            renderer = await mountModal(calls);
+            renderer = await mountModal();
             const root = renderer.root;
 
             assert.equal(selectAllLabel(root), "全选");
@@ -368,7 +360,7 @@ describe("FetchModelsModal 全选/全不选 (T-FM9-11)", () => {
         const restore = mockWindow(makeInvoke(SUGGESTIONS, calls));
         let renderer: ReactTestRenderer | undefined;
         try {
-            renderer = await mountModal(calls, ["gpt-4o"]);
+            renderer = await mountModal(["gpt-4o"]);
             const root = renderer.root;
 
             // 全量全选：saved 的 gpt-4o 不参与，只选中剩下 2 行
@@ -402,7 +394,7 @@ describe("FetchModelsModal 全选/全不选 (T-FM9-11)", () => {
         const restore = mockWindow(makeInvoke(SUGGESTIONS, calls));
         let renderer: ReactTestRenderer | undefined;
         try {
-            renderer = await mountModal(calls);
+            renderer = await mountModal();
             const root = renderer.root;
 
             // 先勾选 claude，再过滤 gpt 后全选：勾选重置为过滤后可选的两行 gpt，claude 被清掉

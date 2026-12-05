@@ -38,11 +38,7 @@ import type { TokenCounterRegistry } from "@novel-master/core/tokenizer";
 import type { MessageCheckpointService } from "@novel-master/core/message-checkpoint";
 import type { SessionFsService } from "@novel-master/core/session-fs";
 import type { SmartSortRuleService } from "@novel-master/core/smart-sort-rule";
-import type {
-    PhysicalVfsService,
-    VfsScope,
-    VfsService,
-} from "@novel-master/core/vfs";
+import type { VfsIoService, VfsService } from "@novel-master/core/vfs";
 import type { WorkplaceService } from "@novel-master/core/workplace";
 import type { KkvService } from "@novel-master/core/kkv";
 import type { SessionKkvService } from "@novel-master/core/session-kkv";
@@ -72,15 +68,12 @@ export interface DesktopNovelMasterRuntime {
     readonly eventBus: SimpleEventBus;
     readonly compactionConditions: CompactionConditionsStore;
     readonly compactionConditionEvaluator: CompactionConditionEvaluator;
-    globalVfs(): VfsService;
-    projectVfs(projectId: string): VfsService;
-    sessionVfs(projectId: string, sessionId: string): VfsService;
-    /** meta 域（技能存储）：global:meta / project:{pid}:meta。 */
-    globalMetaVfs(): VfsService;
-    projectMetaVfs(projectId: string): VfsService;
-    /** 只读物理树（全局文件浏览器）：跨域拼接只读视图，无任何写方法。 */
-    physicalVfs(): PhysicalVfsService;
-    workplace(scope: VfsScope): WorkplaceService;
+    /** 统一路径模型的唯一树服务（全库一棵真实树，入参即绝对路径）。 */
+    vfs(): VfsService;
+    /** 统一导入导出服务（zip / 单文件 / 角色卡 + 批量协议），与 {@link vfs} 同 conn。 */
+    vfsIo(): VfsIoService;
+    /** 工作区规则服务，绑定一个子树根绝对路径（`/` 合法 = 全库浏览器）。 */
+    workplace(rootPath: string): WorkplaceService;
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly secretStore: SecretStore;

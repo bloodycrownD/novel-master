@@ -89,11 +89,12 @@ describe("session-prompt-input.service (T-CA5 desktop)", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const definition = DefaultAgentDefinition.build("extra-info-agent");
+        const base = DefaultAgentDefinition.build("extra-info-agent");
         // 与 domain prompts.customAttach 对齐；wrap 阶段在 </user-ops> 后注入 <extra-info>。
-        definition.prompts = {
-            ...definition.prompts,
-            customAttach: "这是常驻附加信息：优先级最高",
+        // AgentDefinition 全字段 readonly，定制走展开构造而不是属性赋值。
+        const definition = {
+            ...base,
+            prompts: { ...base.prompts, customAttach: "这是常驻附加信息：优先级最高" },
         };
 
         const bundleResult = await SessionPromptInputService.buildAdapter(
@@ -102,6 +103,8 @@ describe("session-prompt-input.service (T-CA5 desktop)", () => {
             definition,
         )
         if (!bundleResult.ok) throw bundleResult.error;
+        // null 是 shouldBail 的弃权哨兵：本用例输入合法，弃权即实现回归。
+        assert.ok(bundleResult.value != null, "合法输入不得弃权");
         const bundle = bundleResult.value;
 
         const userBody = bundle.ctx.messages
@@ -139,8 +142,8 @@ describe("session-prompt-input.service 附件预算降级 parity（T-A8）", () 
     let projectId: string;
     let sessionId: string;
 
-    /** 超预算附件路径。 */
-    const HUGE_PATH = "/huge.md";
+    /** 超预算附件路径（统一路径模型 = 会话 workplace 子树绝对路径）。 */
+    let HUGE_PATH: string;
     /**
    * 超预算正文长度 = 预算 + 1。
    *
@@ -170,7 +173,8 @@ describe("session-prompt-input.service 附件预算降级 parity（T-A8）", () 
         const rt = rtR.value;
         // 真写一份超预算正文进 VFS：prepare 首次全文 hydrate 走
         // file_cache miss → vfs.read 这条路。
-        await rt.sessionVfs(projectId, sessionId).write(HUGE_PATH, OVER_BUDGET_BODY);
+        HUGE_PATH = `/projects/${projectId}/sessions/${sessionId}/workplace/huge.md`;
+        await rt.vfs().write(HUGE_PATH, OVER_BUDGET_BODY);
         // content: null ⇒ prepare 不走「已是 action XML」旁路，预算判据真的生效。
         await rt.messages.append(sessionId, "user", TextBlocks.of("帮我看看这个附件"), {
             attachments: [
@@ -196,6 +200,7 @@ describe("session-prompt-input.service 附件预算降级 parity（T-A8）", () 
         const bundleResult = await SessionPromptInputService.buildAdapter(rt, { projectId, sessionId })
         if (!bundleResult.ok) throw bundleResult.error;
         const bundle = bundleResult.value;
+        assert.ok(bundle != null, "不传 options 不得弃权（行为零变化）");
 
         const attachXml = bundle.ctx.messages[0]?.attachments?.[0]?.content ?? "";
         // ① 降级文案：与实发链同一份 OVERSIZED_ATTACH_NOTE。
@@ -285,7 +290,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         const runtime = new Proxy(rt, {
             get(target, prop, receiver) {
                 if (prop === "messages") return messages;
-                if (prop === "workplace" || prop === "sessionVfs") {
+                if (prop === "workplace" || prop === "vfs" || prop === "vfsIo") {
                     return (...args: unknown[]) => {
                         counts.workplace += 1;
                         return (Reflect.get(target, prop, receiver) as (
@@ -430,9 +435,9 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         // 数 vfs.read：shouldBail 在第一个文件回填后翻真，第二个文件的检查点
         // 上 assemble 抛 WorkplaceAssemblyAbortedError → build 必须转抛统一哨兵。
         let readCalls = 0;
-        const realSessionVfs = rt.sessionVfs.bind(rt);
-        const wrapped: typeof realSessionVfs = (pid, sid) => {
-            const vfs = realSessionVfs(pid, sid);
+        const realVfs = rt.vfs.bind(rt);
+        const wrapped: typeof realVfs = () => {
+            const vfs = realVfs();
             return new Proxy(vfs, {
                 get(target, prop, receiver) {
                     if (prop === "read") {
@@ -443,16 +448,14 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
                     }
                     return Reflect.get(target, prop, receiver);
                 },
-            }) as ReturnType<typeof realSessionVfs>;
+            });
         };
-        rt.sessionVfs = wrapped;
+        rt.vfs = wrapped;
         try {
-            const definition = DefaultAgentDefinition.build("wp-bail");
-            definition.prompts = {
-                ...definition.prompts,
-                persist: [],
-                dynamic: [],
-                workplace: "【工作区】",
+            const base = DefaultAgentDefinition.build("wp-bail");
+            const definition = {
+                ...base,
+                prompts: { ...base.prompts, persist: [], dynamic: [], workplace: "【工作区】" },
             };
             const rw = await SessionPromptInputService.buildAdapter(rt, { projectId, sessionId }, definition, {
                 shouldBail: () => readCalls >= 1,
@@ -460,7 +463,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
             assert.ok(rw.ok && rw.value === null, "assemble 的文件粒度中止必须收成 null 哨兵（error-matrix-final R3）");
             assert.equal(readCalls, 1, "第二个文件的 read 不该发生（文件粒度检查点）");
         } finally {
-            rt.sessionVfs = realSessionVfs;
+            rt.vfs = realVfs;
         }
     });
 
@@ -477,6 +480,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         )
         if (!bundleResult.ok) throw bundleResult.error;
         const bundle = bundleResult.value;
+        assert.ok(bundle != null, "判据恒假时不得弃权（行为零变化）");
         assert.equal(bundle.rawMessages.length, 1);
         assert.ok(counts.list >= 1 && counts.workplace >= 1 && counts.skills >= 1);
 
@@ -487,6 +491,7 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         );
         if (!previewResult.ok) throw previewResult.error;
         const previewBundle = previewResult.value;
+        assert.ok(previewBundle != null, "不传 options 不得弃权");
         assert.equal(previewBundle.rawMessages.length, 1);
     });
 });

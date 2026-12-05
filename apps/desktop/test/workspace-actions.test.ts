@@ -15,25 +15,21 @@ import {
 } from "@/features/workspace/workspace-actions";
 import type { WorkspaceContextTarget } from "@/features/workspace/workspace-context";
 
+/** 会话面板根（决定 A：面板面向当前会话工作区）。 */
+const ROOT = "/projects/p1/sessions/s1/workplace";
+
 test("emptyDirRuleForm 无持久化规则时 ruleEnabled 为 false", () => {
-    const form = emptyDirRuleForm("/notes", {
-        workspaceScope: "chat",
-        projectId: "p1",
-        sessionId: "s1",
-    });
+    const form = emptyDirRuleForm("/notes", { kind: "row", rootPath: ROOT, row: { kind: "dir", path: "/notes", ruleState: "rule_on" }, x: 0, y: 0 });
     assert.equal(form.ruleEnabled, false);
-    assert.equal(form.logicalPath, "/notes");
+    assert.equal(form.dirPath, "/notes");
+    assert.equal(form.rootPath, ROOT);
     assert.equal(form.fillPolicy, DEFAULT_WORKPLACE_DIR_RULE.fillPolicy);
 });
 
 test("defaultDirRuleRequest 新建目录持久化时 ruleEnabled 为 true", () => {
-    const form = defaultDirRuleRequest("/drafts", {
-        workspaceScope: "chat",
-        projectId: "p1",
-        sessionId: "s1",
-    });
+    const form = defaultDirRuleRequest("/drafts", { kind: "row", rootPath: ROOT, row: { kind: "dir", path: "/drafts", ruleState: "rule_on" }, x: 0, y: 0 });
     assert.equal(form.ruleEnabled, true);
-    assert.equal(form.logicalPath, "/drafts");
+    assert.equal(form.dirPath, "/drafts");
 });
 
 /**
@@ -73,7 +69,7 @@ function installInvokeStub(
 function dirRowTarget(path = "/a"): WorkspaceContextTarget {
     return {
         kind: "row",
-        panelScope: "chat",
+        rootPath: ROOT,
         row: { kind: "dir", path, ruleState: "rule_on" },
         x: 0,
         y: 0,
@@ -84,7 +80,7 @@ function dirRowTarget(path = "/a"): WorkspaceContextTarget {
 function fileRowTarget(path = "/a/笔记.md"): WorkspaceContextTarget {
     return {
         kind: "row",
-        panelScope: "chat",
+        rootPath: ROOT,
         row: { kind: "file", path, inclusionMode: "auto", displayState: "full" },
         x: 0,
         y: 0,
@@ -92,17 +88,16 @@ function fileRowTarget(path = "/a/笔记.md"): WorkspaceContextTarget {
 }
 
 test("renameWorkspaceEntry NOT_FOUND 失败 → 中文文案", async () => {
-    const restore = installInvokeStub(() => ({
-        ok: false,
-        error: { code: "NOT_FOUND", message: "Path not found: /a" },
-    }));
+    const restore = installInvokeStub((channel, payload) => {
+        assert.equal(channel, IPC_CHANNELS.VFS_RENAME);
+        assert.deepEqual(payload, { oldPath: "/a", newPath: "/新名字" });
+        return {
+            ok: false,
+            error: { code: "NOT_FOUND", message: "Path not found: /a" },
+        };
+    });
     try {
-        const outcome = await renameWorkspaceEntry(
-            dirRowTarget(),
-            "新名字",
-            "p1",
-            "s1",
-        );
+        const outcome = await renameWorkspaceEntry(dirRowTarget(), "新名字");
         assert.equal(outcome.ok, false);
         if (!outcome.ok) {
             assert.equal(outcome.message, "文件不存在或已被删除。");
@@ -118,12 +113,7 @@ test("renameWorkspaceEntry ALREADY_EXISTS 失败 → 名称不能重复（对齐
         error: { code: "ALREADY_EXISTS", message: "Path already exists: /a" },
     }));
     try {
-        const outcome = await renameWorkspaceEntry(
-            dirRowTarget(),
-            "新名字",
-            "p1",
-            "s1",
-        );
+        const outcome = await renameWorkspaceEntry(dirRowTarget(), "新名字");
         assert.equal(outcome.ok, false);
         if (!outcome.ok) {
             assert.equal(outcome.message, "名称不能重复");
@@ -143,11 +133,9 @@ test("createWorkspaceEntry（新建文件夹）NOT_FOUND 失败 → 中文文案
     });
     try {
         const outcome = await createWorkspaceEntry({
-            target: { kind: "blank", panelScope: "chat", x: 0, y: 0 },
+            target: { kind: "blank", rootPath: ROOT, x: 0, y: 0 },
             kind: "folder",
             name: "新文件夹",
-            projectId: "p1",
-            sessionId: "s1",
         });
         assert.equal(outcome.ok, false);
         if (!outcome.ok) {
@@ -167,12 +155,7 @@ test("renameWorkspaceEntry 未知错误码 → default 分支「操作失败：�
         };
     });
     try {
-        const outcome = await renameWorkspaceEntry(
-            dirRowTarget(),
-            "新名字",
-            "p1",
-            "s1",
-        );
+        const outcome = await renameWorkspaceEntry(dirRowTarget(), "新名字");
         assert.equal(outcome.ok, false);
         if (!outcome.ok) {
             assert.equal(outcome.message, "操作失败：x");
@@ -183,12 +166,16 @@ test("renameWorkspaceEntry 未知错误码 → default 分支「操作失败：�
 });
 
 test("deleteWorkspaceEntry NOT_FOUND 失败 → 中文文案", async () => {
-    const restore = installInvokeStub(() => ({
-        ok: false,
-        error: { code: "NOT_FOUND", message: "Path not found: /a" },
-    }));
+    const restore = installInvokeStub((channel, payload) => {
+        assert.equal(channel, IPC_CHANNELS.VFS_DELETE);
+        assert.deepEqual(payload, { path: "/a", recursive: true });
+        return {
+            ok: false,
+            error: { code: "NOT_FOUND", message: "Path not found: /a" },
+        };
+    });
     try {
-        const outcome = await deleteWorkspaceEntry(dirRowTarget(), "p1", "s1");
+        const outcome = await deleteWorkspaceEntry(dirRowTarget());
         assert.equal(outcome.ok, false);
         if (!outcome.ok) {
             assert.equal(outcome.message, "文件不存在或已被删除。");
@@ -208,10 +195,8 @@ test("saveDirRule（非 VFS 动作）失败保持原文案，不走中文映射"
     });
     try {
         const outcome = await saveDirRule({
-            workspaceScope: "chat",
-            projectId: "p1",
-            sessionId: "s1",
-            logicalPath: "/a",
+            rootPath: ROOT,
+            dirPath: "/a",
             ruleEnabled: true,
         });
         assert.equal(outcome.ok, false);
@@ -224,8 +209,6 @@ test("saveDirRule（非 VFS 动作）失败保持原文案，不走中文映射"
 });
 
 /* ── 单文件导入/导出编排（T-DI3 / T-DI4 / T-DI5）───────────────────────── */
-
-const SCOPE = { workspaceScope: "chat", projectId: "p1", sessionId: "s1" } as const;
 
 function appliedIngest() {
     return {
@@ -250,11 +233,10 @@ test("T-DI3 exportWorkspaceTarget 文件行 → VFS_FILE_EXPORT 且带 logicalPa
         calls,
     );
     try {
-        const outcome = await exportWorkspaceTarget(SCOPE, fileRowTarget("/资料/笔记.md"));
+        const outcome = await exportWorkspaceTarget(fileRowTarget("/资料/笔记.md"));
         assert.equal(outcome, "saved");
         assert.equal(calls.length, 1);
         assert.deepEqual(calls[0]!.payload, {
-            ...SCOPE,
             logicalPath: "/资料/笔记.md",
         });
     } finally {
@@ -272,16 +254,16 @@ test("T-DI3 exportWorkspaceTarget 目录行 → VFS_ZIP_EXPORT 且带 directoryP
         calls,
     );
     try {
-        const outcome = await exportWorkspaceTarget(SCOPE, dirRowTarget("/资料"));
+        const outcome = await exportWorkspaceTarget(dirRowTarget("/资料"));
         assert.equal(outcome, "cancelled");
         assert.equal(calls.length, 1);
-        assert.deepEqual(calls[0]!.payload, { ...SCOPE, directoryPath: "/资料" });
+        assert.deepEqual(calls[0]!.payload, { directoryPath: "/资料" });
     } finally {
         restore();
     }
 });
 
-test("T-DI3 exportWorkspaceTarget 空白处 → VFS_ZIP_EXPORT 且 directoryPath 为根", async () => {
+test("T-DI3 exportWorkspaceTarget 空白处 → VFS_ZIP_EXPORT 且 directoryPath 为面板根（§3.6 缺省映射）", async () => {
     const calls: Array<{ channel: string; payload?: unknown }> = [];
     const restore = installInvokeStub(
         (channel) => {
@@ -291,14 +273,14 @@ test("T-DI3 exportWorkspaceTarget 空白处 → VFS_ZIP_EXPORT 且 directoryPath
         calls,
     );
     try {
-        const outcome = await exportWorkspaceTarget(SCOPE, {
+        const outcome = await exportWorkspaceTarget({
             kind: "blank",
-            panelScope: "chat",
+            rootPath: ROOT,
             x: 0,
             y: 0,
         });
         assert.equal(outcome, "saved");
-        assert.deepEqual(calls[0]!.payload, { ...SCOPE, directoryPath: "/" });
+        assert.deepEqual(calls[0]!.payload, { directoryPath: ROOT });
     } finally {
         restore();
     }
@@ -314,8 +296,9 @@ test("T-DI4 startSingleFileImport 冲突未确认 → needs-confirm（首段 ove
                 return { ok: true, data: "C:\\host\\a.md" };
             }
             assert.equal(channel, IPC_CHANNELS.VFS_BATCH_INGEST_FROM_PATHS);
-            const req = payload as { overwriteConfirmed?: boolean };
+            const req = payload as { overwriteConfirmed?: boolean; targetDir?: string };
             assert.equal(req.overwriteConfirmed, false);
+            assert.equal(req.targetDir, ROOT);
             return {
                 ok: true,
                 data: {
@@ -331,7 +314,7 @@ test("T-DI4 startSingleFileImport 冲突未确认 → needs-confirm（首段 ove
         calls,
     );
     try {
-        const outcome = await startSingleFileImport(SCOPE, "/notes");
+        const outcome = await startSingleFileImport(ROOT);
         assert.equal(outcome.status, "needs-confirm");
         if (outcome.status !== "needs-confirm") {
             return;
@@ -357,16 +340,13 @@ test("T-DI4 confirmSingleFileImport 同通道二次提交 overwriteConfirmed:tru
         calls,
     );
     try {
-        const outcome = await confirmSingleFileImport(SCOPE, "/notes", [
-            "C:\\host\\a.md",
-        ]);
+        const outcome = await confirmSingleFileImport(ROOT, ["C:\\host\\a.md"]);
         assert.equal(outcome.status, "applied");
         assert.deepEqual(outcome.report.written, ["/notes/a.md"]);
         // 次段不重弹选择框：只有一次调用，且覆盖已确认
         assert.equal(calls.length, 1);
         assert.deepEqual(calls[0]!.payload, {
-            ...SCOPE,
-            targetDir: "/notes",
+            targetDir: ROOT,
             hostPaths: ["C:\\host\\a.md"],
             overwriteConfirmed: true,
         });
@@ -389,7 +369,7 @@ test("T-DI4 startSingleFileImport 无冲突 → 直接 applied（skippedBinary �
                 },
     );
     try {
-        const outcome = await startSingleFileImport(SCOPE, "/notes");
+        const outcome = await startSingleFileImport(ROOT);
         assert.equal(outcome.status, "applied");
         if (outcome.status !== "applied") {
             return;
@@ -415,7 +395,7 @@ test("T-DI5 startSingleFileImport pick 取消 → cancelled 且零写入调用",
         calls,
     );
     try {
-        const outcome = await startSingleFileImport(SCOPE, "/notes");
+        const outcome = await startSingleFileImport(ROOT);
         assert.deepEqual(outcome, { status: "cancelled" });
         assert.deepEqual(
             calls.map((c) => c.channel),

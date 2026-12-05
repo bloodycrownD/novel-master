@@ -131,7 +131,7 @@ export namespace Agent {
             const rows = [];
             for (const agentId of ids) {
                 let label = agentId;
-                const def = await rt.agentRegistry.get(agentId);
+                const def = await rt.agentRegistry.get(undefined, agentId);
                 if (def.ok) {
                     if (def.value.mode === "subagent") continue;
                     label = def.value.name?.trim() || agentId;

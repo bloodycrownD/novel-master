@@ -5,7 +5,7 @@
  * 回落到树内且路径属于 stagingRoot → 按原逻辑路径 move；外部 Files → ingest。
  * 物化 / startDrag 失败 → toast（Spec Step 3）。
  */
-import type { VfsBatchApplyReportDto, VfsBatchExportSkippedDto, VfsScopeRequest } from "@shared/ipc-types";
+import type { VfsBatchApplyReportDto, VfsBatchExportSkippedDto } from "@shared/ipc-types";
 import { getDesktopBridge, ipcVfsBatchClearStaging, ipcVfsBatchExportStage, ipcVfsBatchIngestFromPaths, ipcVfsRename, onVfsStartDragFailed } from "@/ipc/client";
 import { showToast } from "@/components/ui/show-toast";
 import { coreT } from "@shared/logic/core-i18n";
@@ -152,20 +152,19 @@ function isPathUnderRoot(filePath: string, root: string): boolean {
 }
 
 export type BatchIngestConfirmRequest = {
-    readonly scope: VfsScopeRequest;
     readonly targetDir: string;
     readonly hostPaths: readonly string[];
     readonly conflictCount: number;
 };
 
 /** pointerdown 时预物化，供随后 dragstart 同步 startDrag。失败须 toast。 */
-export async function prefetchExportStage(options: { readonly scope: VfsScopeRequest; readonly logicalPath: string }): Promise<void> {
+// nm-style: keep-public — 导出 staging 状态机（stagedByPath/prefetchGeneration/prefetchInFlight/failedStagePaths 四份共享状态）的操作族成员：世代号防竞态的预物化步，WorkspaceTree pointerdown 是唯一触点。
+export async function prefetchExportStage(options: { readonly logicalPath: string }): Promise<void> {
     releaseStagedExport(options.logicalPath);
     const generation = prefetchGeneration.get(options.logicalPath) ?? 0;
     prefetchInFlight.add(options.logicalPath);
     try {
         const result = await ipcVfsBatchExportStage({
-            ...options.scope,
             logicalPaths: [options.logicalPath],
         });
         if (prefetchGeneration.get(options.logicalPath) !== generation) {
@@ -232,7 +231,6 @@ export function startPrefetchedNativeDrag(options: { readonly logicalPath: strin
 }
 
 export async function handleFilesDropIngest(options: {
-    readonly scope: VfsScopeRequest;
     readonly targetDir: string;
     readonly dataTransfer: DataTransfer;
     readonly onNeedsConfirm: (req: BatchIngestConfirmRequest) => void;
@@ -245,7 +243,6 @@ export async function handleFilesDropIngest(options: {
     }
 
     const result = await ipcVfsBatchIngestFromPaths({
-        ...options.scope,
         targetDir: options.targetDir,
         hostPaths,
         overwriteConfirmed: false,
@@ -257,7 +254,6 @@ export async function handleFilesDropIngest(options: {
 
     if (result.data.status === "needs_confirm") {
         options.onNeedsConfirm({
-            scope: options.scope,
             targetDir: options.targetDir,
             hostPaths,
             conflictCount: result.data.conflicts.length,
@@ -274,7 +270,6 @@ export async function handleFilesDropIngest(options: {
 
 export async function confirmAndApplyBatchIngest(req: BatchIngestConfirmRequest, onApplied: () => void): Promise<void> {
     const result = await ipcVfsBatchIngestFromPaths({
-        ...req.scope,
         targetDir: req.targetDir,
         hostPaths: req.hostPaths,
         overwriteConfirmed: true,
@@ -295,7 +290,6 @@ export async function confirmAndApplyBatchIngest(req: BatchIngestConfirmRequest,
 }
 
 export async function moveVfsPathsToDir(options: {
-    readonly scope: VfsScopeRequest;
     readonly targetDir: string;
     readonly sourcePaths: readonly string[];
     readonly onMoved: () => void;
@@ -311,7 +305,6 @@ export async function moveVfsPathsToDir(options: {
             continue;
         }
         const result = await ipcVfsRename({
-            ...options.scope,
             oldPath: sourcePath,
             newPath,
         });
@@ -331,7 +324,6 @@ export async function moveVfsPathsToDir(options: {
  * 亦支持自定义 MIME（无 startDrag 时的纯树内拖动兜底）。
  */
 export async function handleTreeDrop(options: {
-    readonly scope: VfsScopeRequest;
     readonly targetDir: string;
     readonly dataTransfer: DataTransfer;
     readonly onNeedsConfirm: (req: BatchIngestConfirmRequest) => void;
@@ -345,7 +337,6 @@ export async function handleTreeDrop(options: {
         removeStagedByRoot(active.stagingRoot);
         dndRuntime.active = null;
         await moveVfsPathsToDir({
-            scope: options.scope,
             targetDir: options.targetDir,
             sourcePaths: active.logicalPaths,
             onMoved: options.onMutated,
@@ -357,7 +348,6 @@ export async function handleTreeDrop(options: {
 
     if (hostPaths.length > 0) {
         await handleFilesDropIngest({
-            scope: options.scope,
             targetDir: options.targetDir,
             dataTransfer: options.dataTransfer,
             onNeedsConfirm: options.onNeedsConfirm,

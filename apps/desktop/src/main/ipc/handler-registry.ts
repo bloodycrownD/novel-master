@@ -18,7 +18,7 @@ import { Search } from "./handlers/search.js";
 import { Mcp } from "./handlers/mcp.js";
 import { AppInfo } from "./handlers/app-info.js";
 import { Shell } from "./handlers/shell.js";
-import { Preferences, PREFERENCE_FEATURES, type PreferenceFeature } from "./handlers/preferences.js";
+import { Preferences, PREFERENCE_FEATURES, PREFERENCE_NUMBER_FEATURES, type PreferenceFeature, type NumberPreferenceFeature } from "./handlers/preferences.js";
 import { ProviderModels } from "./handlers/provider-models.js";
 import { Providers } from "./handlers/providers.js";
 import { SmartSortRule } from "./handlers/smart-sort-rule.js";
@@ -30,8 +30,8 @@ import { Projects } from "./handlers/projects.js";
 import { Scope } from "./handlers/scope.js";
 
 import { Sessions } from "./handlers/sessions.js";
-import { Physical } from "./handlers/physical.js";
 import { Vfs } from "./handlers/vfs.js";
+import { FileHistoryIpc } from "./handlers/file-history.js";
 import { VfsBatchService } from "../services/vfs-batch.service.js";
 import { FormatIpcError } from "./format-ipc-error.js";
 import { LogFactory } from "@novel-master/core/log";
@@ -91,9 +91,6 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.APP_UI_SET, AppUi.set);
 
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_READ, Vfs.read);
-        // 只读物理树浏览（跨域拼接视图；仅 list/read，无任何写通道）
-        HandlerRegistry.bindReq(IPC_CHANNELS.PHYSICAL_LIST, Physical.list);
-        HandlerRegistry.bindReq(IPC_CHANNELS.PHYSICAL_READ, Physical.read);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_WRITE, Vfs.write);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_MKDIR, Vfs.mkdir);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_DELETE, Vfs.remove);
@@ -108,6 +105,9 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_BATCH_INGEST_FROM_PATHS, Vfs.batchIngestFromPaths);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_BATCH_EXPORT_STAGE, Vfs.batchExportStage);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_BATCH_CLEAR_STAGING, Vfs.batchClearStaging);
+        // 文件历史（变更点 36/37）：绝对路径通道，界面入口挂 PreviewPane / ExplorerPane（Step 14）。
+        HandlerRegistry.bindReq(IPC_CHANNELS.VFS_FILE_HISTORY_LIST, FileHistoryIpc.list);
+        HandlerRegistry.bindReq(IPC_CHANNELS.VFS_FILE_HISTORY_RESTORE, FileHistoryIpc.restore);
         // startDrag 须在 drag 流程中同步触发，使用 send 而非 invoke；失败经 VFS_START_DRAG_FAILED 回传
         // （原 handleVfsStartDrag 内联：preload 经 ipcRenderer.send 触发，失败推回 renderer toast）
         ipcMain.on(IPC_CHANNELS.VFS_START_DRAG, (event, req: VfsStartDragRequest) => {
@@ -178,6 +178,12 @@ export const HandlerRegistry = {
         for (const feature of Object.keys(PREFERENCE_FEATURES) as PreferenceFeature[]) {
             HandlerRegistry.bindNoArg(PREFERENCE_FEATURES[feature].getChannel, () => Preferences.get(feature));
             HandlerRegistry.bindBool(PREFERENCE_FEATURES[feature].setChannel, (enabled) => Preferences.set(feature, enabled));
+        }
+
+        // 数字偏好：同表驱动（VFS 版本保留上限），set 走 bindReq<number>。
+        for (const feature of Object.keys(PREFERENCE_NUMBER_FEATURES) as NumberPreferenceFeature[]) {
+            HandlerRegistry.bindNoArg(PREFERENCE_NUMBER_FEATURES[feature].getChannel, () => Preferences.getNumber(feature));
+            HandlerRegistry.bindReq<number>(PREFERENCE_NUMBER_FEATURES[feature].setChannel, (value) => Preferences.setNumber(feature, value));
         }
 
         HandlerRegistry.bindNoArg(IPC_CHANNELS.PROVIDERS_LIST, Providers.list);

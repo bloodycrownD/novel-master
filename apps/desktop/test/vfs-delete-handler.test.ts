@@ -1,5 +1,8 @@
 /**
  * VFS delete：清理规则；不再 capture BlockStore。
+ *
+ * 统一路径模型：会话子树路径命中 userVfsTurn 判据（路径前缀 + flag），
+ * 与变更点 37 的 session 判据改路径前缀同批。
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -18,6 +21,7 @@ describe("handleVfsDelete", () => {
     let tempDir: string;
     let projectId: string;
     let sessionId: string;
+    let gonePath: string;
 
     before(async () => {
         ({ tempDir } = await setupDesktopDbTestEnv("nm-desktop-vfs-delete-"));
@@ -45,12 +49,10 @@ describe("handleVfsDelete", () => {
             return;
         }
         sessionId = session.data.id;
+        gonePath = `/projects/${projectId}/sessions/${sessionId}/workplace/gone.md`;
 
         const write = await Vfs.write({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-            path: "/gone.md",
+            path: gonePath,
             content: "deleted-content",
         });
         assert.equal(write.ok, true);
@@ -67,10 +69,7 @@ describe("handleVfsDelete", () => {
         const keysBefore = await rt.sessionKkv.listKeys(sessionId, "file_cache");
 
         const result = await Vfs.remove({
-            workspaceScope: "chat",
-            projectId,
-            sessionId,
-            path: "/gone.md",
+            path: gonePath,
         });
         assert.equal(result.ok, true);
 
@@ -78,7 +77,7 @@ describe("handleVfsDelete", () => {
         assert.deepEqual(keysAfter, keysBefore);
 
         // 错误通道迁移四期：read 已知失败沿 Result.err（不再 reject）。
-        const missing = await rt.sessionVfs(projectId, sessionId).read("/gone.md");
+        const missing = await rt.vfs().read(gonePath);
         assert.equal(missing.ok, false);
     });
 });

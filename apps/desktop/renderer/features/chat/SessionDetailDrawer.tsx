@@ -90,11 +90,12 @@ export function SessionDetailDrawer({
         useState<PromptChatTokenStatsResponse | null>(null);
     const [agentPickerOpen, setAgentPickerOpen] = useState(false);
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
+    // rows 直接存 IPC 返回的 readonly 数组，消费端只 map 不改写
     const [agentRows, setAgentRows] = useState<
-        Array<{ agentId: string; label: string }>
+        readonly { agentId: string; label: string }[]
     >([]);
     const [modelRows, setModelRows] = useState<
-        Array<{ savedModelId: string; label: string }>
+        readonly { savedModelId: string; label: string }[]
     >([]);
     const [compactOpen, setCompactOpen] = useState(false);
     const [skillsPanelOpen, setSkillsPanelOpen] = useState(false);

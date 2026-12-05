@@ -1,6 +1,6 @@
 /**
  * 设置 · 技能详情页（desktop）：文件列表 + read/edit 双态（复用 CodeEditor，
- * 照 PreviewPane 形态但独立视图，不耦合 WorkspaceTree / WorkspacePanelScope）。
+ * 照 PreviewPane 形态但独立视图，不耦合 WorkspaceTree）。
  *
  * - SKILL.md 置顶排序且为保留入口（不可删除、不可新建同名）。
  * - 新建辅助文件：相对路径校验（必填 / 禁 `..` / 禁 SKILL.md / 域内查重）。
@@ -38,6 +38,7 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
     const ref = nav.navState.viewingSkillRef;
     const [files, setFiles] = useState<string[]>([]);
     const [projectName, setProjectName] = useState<string | undefined>();
+    const [displayName, setDisplayName] = useState<string | null>(null);
     const [selected, setSelected] = useState<string>(SKILL_ENTRY_FILE);
     const [mode, setMode] = useState<"read" | "edit">("read");
     const [content, setContent] = useState("");
@@ -69,6 +70,7 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
             setMissing(true);
             return;
         }
+        setDisplayName(entry.displayName ?? null);
         setFiles(sortSkillFiles(entry.files));
     }, [ref, listRequest]);
 
@@ -116,18 +118,15 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
         } else {
             setProjectName(undefined);
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅随 ref 变化重载
     }, [ref?.domain, ref?.projectId, ref?.name]);
 
+    // deps 含技能三元组：同页覆写 viewingSkillRef（导航守卫确认后切技能）时强制随新技能重载，
+    // 避免上一技能的脏内容挂到新技能名下。
     useEffect(() => {
         if (ref != null && !missing) {
             void loadFile(selected);
             setMode("read");
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- 选中文件或技能变化时重载：
-        // 同页覆写 viewingSkillRef（导航守卫确认后切技能）时 selected 可能已是 SKILL.md
-        // 而不触发重跑，上一技能的脏内容会挂到新技能名下（保存即写错目标），
-        // 故 deps 必须含技能三元组，强制随新技能重载。
     }, [selected, missing, ref?.domain, ref?.projectId, ref?.name]);
 
     const isDirty = content !== savedContent;
@@ -220,13 +219,11 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
             showToast(coreT({key: "ui.skills.file_entry_delete_protected"}));
             return;
         }
-        // 技能文件 = VFS 文件（逻辑路径 /meta/skills/{name}/{rel}，已重定位到 meta 域）；
-        // core SkillService 暂无单文件删除端口，这里复用 VFS delete（与技能写入同存储）。
-        const res = await ipcVfsDelete({
-            workspaceScope: domain === "global" ? "global-meta" : "project-meta",
-            ...(domain === "project" ? { projectId: ref?.projectId } : {}),
-            path: `/meta/skills/${ref?.name ?? ""}/${path}`,
-        });
+        // 技能文件 = VFS 文件（树内绝对路径 `/meta/skills/{name}/{rel}`，project 域
+        // 前拼 `/projects/{pid}`）；core SkillService 暂无单文件删除端口，这里复用
+        // VFS delete（与技能写入同存储）。
+        const skillDir = domain === "global" ? `/meta/skills/${ref?.name ?? ""}` : `/projects/${ref?.projectId ?? ""}/meta/skills/${ref?.name ?? ""}`;
+        const res = await ipcVfsDelete({ path: `${skillDir}/${path}` });
         if (!res.ok) {
             showToast(res.error.message);
             return;
@@ -239,8 +236,11 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
     };
 
     const visiblePath = useMemo(
-        () => `/meta/skills/${ref?.name ?? ""}/${selected}`,
-        [ref?.name, selected],
+        () =>
+            domain === "global"
+                ? `/meta/skills/${ref?.name ?? ""}/${selected}`
+                : `/projects/${ref?.projectId ?? ""}/meta/skills/${ref?.name ?? ""}/${selected}`,
+        [domain, ref?.name, ref?.projectId, selected],
     );
 
     if (ref == null) {
@@ -288,7 +288,11 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
     return (
         <SettingsPanel>
             <div className="skill-detail__head">
-                <span className="skill-detail__name">{ref.name}</span>
+                {/* 展示名贯通（M1-38/39）：标题显示 displayName，与 name 不同时在旁边标注身份 name。 */}
+                <span className="skill-detail__name">{displayName ?? ref.name}</span>
+                {displayName != null && displayName !== ref.name ? (
+                    <span className="skill-domain-badge">{ref.name}</span>
+                ) : null}
                 <span className="skill-domain-badge">
                     {domain === "project"
                         ? coreT({key: "ui.skills.domain_project_line", params: {project: projectName ?? ref.projectId ?? ""}})

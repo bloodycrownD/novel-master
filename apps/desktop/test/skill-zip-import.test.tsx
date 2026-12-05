@@ -59,11 +59,9 @@ describe("VFS zipImportBytes handler（技能整包落盘）", () => {
 
     it("项目域整包导入：SKILL.md 与附属文件均落盘", async () => {
         const res = await Vfs.importZipBytes({
-            workspaceScope: "project-meta",
-            projectId,
             bytes: skillZipBytes("zip-skill", "来自 zip 的技能"),
             confirmed: true,
-            directoryPath: "/meta/skills/zip-skill",
+            directoryPath: `/projects/${projectId}/meta/skills/zip-skill`,
         });
         assert.equal(res.ok, true);
 
@@ -101,7 +99,6 @@ describe("VFS zipImportBytes handler（技能整包落盘）", () => {
 
     it("全局域整包导入：落入全局技能目录", async () => {
         const res = await Vfs.importZipBytes({
-            workspaceScope: "global-meta",
             bytes: skillZipBytes("zip-global-skill", "全局 zip 技能"),
             confirmed: true,
             directoryPath: "/meta/skills/zip-global-skill",
@@ -121,7 +118,6 @@ describe("VFS zipImportBytes handler（技能整包落盘）", () => {
 
     it("非 zip 字节拒绝（VFS_ZIP_INVALID_ARCHIVE 透出 key，message 含 not a ZIP）", async () => {
         const res = await Vfs.importZipBytes({
-            workspaceScope: "global-meta",
             bytes: new Uint8Array([0x01, 0x02, 0x03, 0x04]),
             confirmed: true,
             directoryPath: "/meta/skills/bad",
@@ -253,18 +249,21 @@ describe("SkillInfoEditModal（T-S5：编辑信息弹窗）", () => {
         onSaved: () => undefined,
     };
 
-    it("普通技能：渲染标题与两字段，名称框可编辑", () => {
+    it("普通技能：渲染标题与三字段（名/展示名/描述），名称框可编辑", () => {
         const html = renderToStaticMarkup(
             <SkillInfoEditModal
                 open
                 skillRef={{ domain: "global", name: "my-skill" }}
                 currentName="my-skill"
+                currentDisplayName={null}
                 currentDescription="原描述"
                 {...baseProps}
             />,
         );
         assert.match(html, /编辑信息/);
         assert.match(html, /技能名/);
+        // displayName 编辑框（A-1）
+        assert.match(html, /展示名/);
         assert.match(html, /描述（进入技能索引）/);
         assert.doesNotMatch(html, /readonly/);
     });
@@ -275,6 +274,7 @@ describe("SkillInfoEditModal（T-S5：编辑信息弹窗）", () => {
                 open
                 skillRef={{ domain: "global", name: "agent-config" }}
                 currentName="agent-config"
+                currentDisplayName={null}
                 currentDescription="内置描述"
                 {...baseProps}
             />,

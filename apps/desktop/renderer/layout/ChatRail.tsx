@@ -27,7 +27,6 @@ import { nextDefaultSessionTitle } from '../utils/session-default-title';
 
 interface ChatRailProps {
     onOpenSessionActions: (anchor: HTMLElement) => void;
-    settingsOpen: boolean;
 }
 
 type NamePromptState =
@@ -47,7 +46,6 @@ type ListMenuState =
 
 export function ChatRail({
     onOpenSessionActions,
-    settingsOpen,
 }: ChatRailProps) {
     const {
         viewId,
@@ -329,27 +327,8 @@ export function ChatRail({
         ],
     );
 
-    const openProjectMenu = (project: ProjectDto, event: React.MouseEvent) => {
-        event.preventDefault();
-        event.stopPropagation();
-        setListMenu({
-            kind: 'project',
-            projectId: project.id,
-            x: Math.max(8, Math.min(event.clientX, window.innerWidth - 140)),
-            y: Math.max(8, Math.min(event.clientY, window.innerHeight - 100)),
-        });
-    };
-
-    const openSessionMenu = (session: SessionDto, event: React.MouseEvent) => {
-        event.preventDefault();
-        event.stopPropagation();
-        setListMenu({
-            kind: 'session',
-            sessionId: session.id,
-            x: Math.max(8, Math.min(event.clientX, window.innerWidth - 140)),
-            y: Math.max(8, Math.min(event.clientY, window.innerHeight - 100)),
-        });
-    };
+    /** 列表项 ⋮ 菜单的落点：夹在视口内边距内（左上 8px、右下留 140/100 弹层空间）。 */
+    const menuAnchorOf = (event: React.MouseEvent) => ({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 140)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 100)) });
 
     const handleListMenuSelect = useCallback(
         (action: string) => {
@@ -529,7 +508,11 @@ export function ChatRail({
                             type="button"
                             className="chat-list__menu-btn"
                             aria-label={coreT({key: "ui.nav.project_actions"})}
-                            onClick={e => openProjectMenu(project, e)}
+                            onClick={e => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setListMenu({ kind: 'project', projectId: project.id, ...menuAnchorOf(e) });
+                            }}
                         >
                             ⋮
                         </button>
@@ -604,7 +587,11 @@ export function ChatRail({
                             type="button"
                             className="chat-list__menu-btn"
                             aria-label={coreT({key: "ui.nav.session_actions"})}
-                            onClick={e => openSessionMenu(session, e)}
+                            onClick={e => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setListMenu({ kind: 'session', sessionId: session.id, ...menuAnchorOf(e) });
+                            }}
                         >
                             ⋮
                         </button>

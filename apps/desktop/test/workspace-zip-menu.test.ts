@@ -13,8 +13,11 @@ import {
 } from "@/features/workspace/workspace-context";
 import type { WorkplaceListRowDto } from "@shared/ipc-types";
 
+/** 会话面板根（决定 A）；空白处 ZIP 缺省目标 = 面板根（§3.6 缺省映射）。 */
+const ROOT = "/projects/p1/sessions/s1/workplace";
+
 function blankTarget(): Extract<WorkspaceContextTarget, { kind: "blank" }> {
-    return { kind: "blank", panelScope: "chat", x: 0, y: 0 };
+    return { kind: "blank", rootPath: ROOT, x: 0, y: 0 };
 }
 
 function dirRow(path: string): WorkplaceListRowDto {
@@ -37,12 +40,12 @@ function fileRow(path: string): WorkplaceListRowDto {
 /** 收敛后被退役的三个 action——任何分支都不该再出现。 */
 const RETIRED_ACTIONS = ["import-zip", "import-character-card", "export-zip"];
 
-test("T-DM1: blank 与域根目录行菜单收敛为「导入」「导出」两项", () => {
+test("T-DM1: blank 与面板根目录行菜单收敛为「导入」「导出」两项", () => {
     const blank = blankTarget();
     const rootDir: WorkspaceContextTarget = {
         kind: "row",
-        panelScope: "chat",
-        row: dirRow("/"),
+        rootPath: ROOT,
+        row: dirRow(ROOT),
         x: 0,
         y: 0,
     };
@@ -75,15 +78,16 @@ test("T-DM1: blank 与域根目录行菜单收敛为「导入」「导出」两�
     );
     assert.equal(rootItems.at(-1)?.danger, true);
 
-    assert.equal(zipDirectoryPathForTarget(blank), "/");
-    assert.equal(zipDirectoryPathForTarget(rootDir), "/");
+    // blank → 所在面板根；面板根目录行 → 其 path
+    assert.equal(zipDirectoryPathForTarget(blank), ROOT);
+    assert.equal(zipDirectoryPathForTarget(rootDir), ROOT);
 });
 
 test("T-DM1: 子目录菜单同样含 import/export 且不含旧三项", () => {
     const subDir: WorkspaceContextTarget = {
         kind: "row",
-        panelScope: "chat",
-        row: dirRow("/a"),
+        rootPath: ROOT,
+        row: dirRow(`${ROOT}/a`),
         x: 0,
         y: 0,
     };
@@ -94,77 +98,79 @@ test("T-DM1: 子目录菜单同样含 import/export 且不含旧三项", () => {
     for (const retired of RETIRED_ACTIONS) {
         assert.ok(!actions.includes(retired), `不应残留 ${retired}`);
     }
-    assert.equal(zipDirectoryPathForTarget(subDir), "/a");
+    assert.equal(zipDirectoryPathForTarget(subDir), `${ROOT}/a`);
 });
 
-test("T-DM2: 文件行菜单含「导出」不含「导入」，导出目标为其自身路径", () => {
+test("T-DM2: 文件行菜单含「导出」「历史」不含「导入」，导出目标为其自身路径", () => {
     const file: WorkspaceContextTarget = {
         kind: "row",
-        panelScope: "chat",
-        row: fileRow("/a.md"),
+        rootPath: ROOT,
+        row: fileRow(`${ROOT}/a.md`),
         x: 0,
         y: 0,
     };
     const subDir: WorkspaceContextTarget = {
         kind: "row",
-        panelScope: "chat",
-        row: dirRow("/a"),
+        rootPath: ROOT,
+        row: dirRow(`${ROOT}/a`),
         x: 0,
         y: 0,
     };
 
     const items = workspaceMenuItems(file);
     const actions = items.map((i) => i.action);
-    // 语义翻转：收敛后文件行**有** export（原断言是「无 export-zip」）。
+    // 语义翻转：收敛后文件行**有** export（原断言是「无 export-zip」）；
+    // 文件历史（变更点 37）入口挂文件行右键菜单。
     assert.ok(actions.includes("export"));
+    assert.ok(actions.includes("file-history"));
     assert.ok(!actions.includes("import"));
     assert.equal(actions.filter((a) => a === "export").length, 1);
     assert.equal(actions.length, new Set(actions).size, "action 不得重复");
     assert.deepEqual(
         items.map((i) => i.label),
-        ["状态设置", "导出", "重命名", "删除文件"],
+        ["状态设置", "文件历史", "导出", "重命名", "删除文件"],
     );
 
     // 单文件导出目标：文件行 = row.path；目录行与空白处无单文件导出。
-    assert.equal(exportFilePathForTarget(file), "/a.md");
+    assert.equal(exportFilePathForTarget(file), `${ROOT}/a.md`);
     assert.equal(exportFilePathForTarget(subDir), null);
     assert.equal(exportFilePathForTarget(blankTarget()), null);
 });
 
-test("T-DM3: zipDirectoryPathForTarget 三分支语义不变", () => {
+test("T-DM3: zipDirectoryPathForTarget 三分支语义（blank → 面板根 / dir → path / file → null）", () => {
     const file: WorkspaceContextTarget = {
         kind: "row",
-        panelScope: "chat",
-        row: fileRow("/a.md"),
+        rootPath: ROOT,
+        row: fileRow(`${ROOT}/a.md`),
         x: 0,
         y: 0,
     };
 
-    assert.equal(zipDirectoryPathForTarget(blankTarget()), "/");
+    assert.equal(zipDirectoryPathForTarget(blankTarget()), ROOT);
     assert.equal(
         zipDirectoryPathForTarget({
             kind: "row",
-            panelScope: "chat",
-            row: dirRow("/a"),
+            rootPath: ROOT,
+            row: dirRow(`${ROOT}/a`),
             x: 0,
             y: 0,
         }),
-        "/a",
+        `${ROOT}/a`,
     );
     assert.equal(zipDirectoryPathForTarget(file), null);
 });
 
 test("T-DM4: ZIP 与角色卡覆盖确认文案独立，批量覆盖文案含冲突数", () => {
     const rootZip = zipImportConfirmMessage("/");
-    const subZip = zipImportConfirmMessage("/a");
+    const subZip = zipImportConfirmMessage(`${ROOT}/a`);
     const rootCard = characterCardImportConfirmMessage("/");
-    const subCard = characterCardImportConfirmMessage("/a");
+    const subCard = characterCardImportConfirmMessage(`${ROOT}/a`);
 
     // 拆成两条独立文案：同名目录下两者输出必须不同，否则等于没拆。
     assert.notEqual(rootZip, rootCard);
     assert.notEqual(subZip, subCard);
-    assert.ok(subZip.includes("/a"));
-    assert.ok(subCard.includes("/a"));
+    assert.ok(subZip.includes(`${ROOT}/a`));
+    assert.ok(subCard.includes(`${ROOT}/a`));
     // ZIP 讲「目录全部内容」，角色卡讲「写入目标目录」，语义提示词各自到位。
     assert.ok(rootZip.includes("全部文件"));
     assert.ok(rootCard.includes("角色卡"));

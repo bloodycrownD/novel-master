@@ -56,47 +56,36 @@ describe("AgentsSettingsView 双 tab（agent-config-tabs T-D3）", () => {
         assert.match(source, /ipcAgentRegistryCreateBlank\(\{ mode \}\)/);
     });
 
-    it("general 合成行：sentinel + 「内置」徽标 + 不进批量/删除（remaining 排除）", () => {
+    it("general 真实 id 行：shared 常量 + 「内置」徽标 + 走普通 CRUD 菜单（变更点 37 哨兵改造）", () => {
         const source = readFileSync(settingsViewsPath, "utf8");
-        // sentinel 常量与真实 `agent-<ts>` id 不冲突
-        assert.match(source, /GENERAL_AGENT_ID = "general"/);
-        // 「内置」徽标（settings-tag--primary；i18n 后锁 coreT 形态+键名）
+        // general id 常量经 @shared/logic/agent 从 core 单源 re-export（不再本地硬编码字面量）
+        assert.match(source, /import \{ GENERAL_AGENT_ID \} from "@shared\/logic\/agent"/);
+        // 「内置」徽标挂在 general 真实行上（settings-tag--primary；i18n 后锁 coreT 形态+键名）
         assert.match(
             source,
             /settings-tag settings-tag--primary">\s*\{coreT\(\{key: "ui\.common\.builtin"\}\)\}\s*</,
-    );
-    // 「全部」徽标（mode 为 all 或缺省的行；i18n 后锁 coreT 形态+键名）
-    assert.match(
-      source,
-      /settings-tag settings-tag--muted">\s*\{coreT\(\{key: "ui\.common\.all"\}\)\}\s*</,
         );
-        // 删除兜底 remaining 排除 general 合成行
+        // 「全部」徽标（mode 为 all 或缺省的行；i18n 后锁 coreT 形态+键名）
         assert.match(
             source,
-            /id !== GENERAL_AGENT_ID/,
+            /settings-tag settings-tag--muted">\s*\{coreT\(\{key: "ui\.common\.all"\}\)\}\s*</,
         );
-        // 菜单仅「查看」（i18n 后锁 coreT 形态+键名）
-        assert.match(source, /\{ label: coreT\(\{key: "ui\.common\.view"\}\), action: "view" \}/);
+        // 合成行退役：不再有 tab 条件合成的 general 只读行
+        assert.doesNotMatch(source, /showGeneralRow/);
+        // 菜单走与普通行同一套 CRUD（valid general 删除由 core 不可删门拒绝）
+        assert.match(source, /\{ label: coreT\(\{key: "ui\.common\.delete"\}\), action: "delete", danger: true \}/);
     });
 
-    it("AgentEditorView general 只读分支：sentinel 短路 + 出厂常量填充完整表单 + 全禁用接线", () => {
+    it("AgentEditorView general 走正常加载链（真实文件可编辑；哨兵短路拆除）", () => {
         const source = readFileSync(agentEditorPath, "utf8");
-        // sentinel 分支存在：loadAgent 短路不经 ipcAgentRegistryGet（必 404）
-        assert.match(source, /agentId === GENERAL_AGENT_ID/);
-        // 数据源为镜像导出的出厂常量（DEFAULT_SUBAGENT_DEFINITION 直填表单 state）
-        assert.match(source, /applyDefinition\(DEFAULT_SUBAGENT_DEFINITION, null\)/);
-        // 顶层派生 isBuiltin 并接线到全部 input/textarea/select/switch/按钮
-        assert.match(source, /const isBuiltin = agentId === GENERAL_AGENT_ID/);
-        const disabledCount =
-            (source.match(/disabled=\{isBuiltin\}/g) ?? []).length;
-        assert.ok(
-            disabledCount >= 20,
-            `disabled={isBuiltin} 接线数量不足：${disabledCount}`,
-        );
-        // 保存按钮保留渲染但禁用（与其他 agent 布局一致）
-        assert.match(source, /disabled=\{saving \|\| isBuiltin\}/);
-        // 顶部说明条保留「内置智能体，不可编辑」文案（挪入表单 desc；i18n 后锁 coreT 形态+键名，文案由 catalog 保证）
-        assert.match(source, /coreT\(\{key: "ui\.agent\.builtin_note_desktop"\}\)/);
+        // 无哨兵：不本地定义 general 字面量常量
+        assert.doesNotMatch(source, /GENERAL_AGENT_ID = "general"/);
+        // 加载链统一走 ipcAgentRegistryGet（general.yaml 是真实文件，get 命中）
+        assert.match(source, /ipcAgentRegistryGet\(\{ agentId \}\)/);
+        // isBuiltin 只读态与出厂常量直填分支拆除
+        assert.doesNotMatch(source, /const isBuiltin = /);
+        assert.doesNotMatch(source, /applyDefinition\(DEFAULT_SUBAGENT_DEFINITION, null\)/);
+        assert.doesNotMatch(source, /disabled=\{isBuiltin\}/);
     });
 
     it("shell.css 含 .agents-manage__tabs（复刻技能页 tabs 容器样式）", () => {

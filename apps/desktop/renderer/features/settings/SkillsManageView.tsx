@@ -59,11 +59,13 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
         x: number;
         y: number;
         valid: boolean;
+        displayName: string | null;
         description: string | null;
     } | null>(null);
     const [infoEdit, setInfoEdit] = useState<{
         ref: SkillRefDto;
         name: string;
+        displayName: string | null;
         description: string | null;
     } | null>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<{
@@ -162,19 +164,20 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
             setInfoEdit({
                 ref: current.ref,
                 name: current.label,
+                displayName: current.displayName,
                 description: current.description,
             });
             return;
         }
         if (action === "export-zip") {
             void (async () => {
+                // 技能 ZIP targetDir = 技能目录绝对路径（global `/meta/skills/{name}`、
+                // project `/projects/{pid}/meta/skills/{name}`，§3.6 六根白名单内）。
                 const res = await ipcVfsZipExport({
-                    workspaceScope:
-                        current.ref.domain === "global" ? "global-meta" : "project-meta",
-                    ...(current.ref.domain === "project"
-                        ? { projectId: current.ref.projectId }
-                        : {}),
-                    directoryPath: `/meta/skills/${current.ref.name}`,
+                    directoryPath:
+                        current.ref.domain === "global"
+                            ? `/meta/skills/${current.ref.name}`
+                            : `/projects/${current.ref.projectId}/meta/skills/${current.ref.name}`,
                     fileName: `${current.ref.name}.zip`,
                 });
                 if (res.ok && res.data === "saved") {
@@ -225,12 +228,17 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
     const renderRow = (row: SkillListItemDto, ref: SkillRefDto) => {
         // 列表 key（原 skillKey 内联）：`global/{name}` 或 `project/{projectId}/{name}`
         const key = ref.domain === "global" ? `global/${ref.name}` : `project/${ref.projectId ?? ""}/${ref.name}`;
+        // 展示名贯通（M1-38/39）：标题一律显示 displayName，缺省回落 name。
+        const displayTitle = row.displayName ?? row.name;
         return (
             <SettingsListItem
                 key={key}
-                title={row.name}
+                title={displayTitle}
                 meta={
                     <>
+                        {row.displayName != null && row.displayName !== row.name ? (
+                            <span className="skill-domain-badge">{row.name}</span>
+                        ) : null}
                         <span className="skill-domain-badge">{skillDomainLabel(ref.domain, false)}</span>
                         {ref.domain === "global" && overriddenGlobalNames.has(row.name) ? (
                             <span
@@ -254,10 +262,11 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
                     const rect = e.currentTarget.getBoundingClientRect();
                     setMenu({
                         ref,
-                        label: row.name,
+                        label: displayTitle,
                         x: Math.max(8, rect.left),
                         y: Math.max(8, rect.bottom + 4),
                         valid: row.valid,
+                        displayName: row.displayName,
                         description: row.description,
                     });
                 }}
@@ -391,6 +400,7 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
                 open={infoEdit != null}
                 skillRef={infoEdit?.ref ?? { domain: "global", name: "" }}
                 currentName={infoEdit?.name ?? ""}
+                currentDisplayName={infoEdit?.displayName ?? null}
                 currentDescription={infoEdit?.description ?? null}
                 onClose={() => setInfoEdit(null)}
                 onSaved={(ref) => {

@@ -1,11 +1,14 @@
 /**
  * T-D2 / T-D3：桌面端 zip 导入导出、角色卡导入、批量导入、单文件另存、
- * 拖拽导出 staging 五条链路改经 `VfsServiceFactory.createIo` 后对外行为不变。
+ * 拖拽导出 staging 五条链路改经 runtime `vfsIo()` 后对外行为不变。
  *
  * - T-D2：zip 导入导出与角色卡导入经 VfsIoService 行为不变；角色卡导入失败
  *   （损坏字节）时 IPC 返回错误而不是 imported（旧账修复）。
  * - T-D3：批量导入（needs_confirm 逐条目 conflicts、skippedBinary、report.failed
  *   形状）、单文件另存、staging 三条链路返回的 DTO 与改前一致。
+ *
+ * 统一路径模型：targetDir 一律树内绝对路径（项目 workplace 前缀）；writer 分支
+ * 判据 = 路径前缀命中会话子树 + flag（变更点 37）。
  *
  * dialog 走 electron-stub 同一引用改写（参照 vfs-zip-export-name.test.ts）；
  * 真库直调 handler，模式同 vfs-delete-handler.test.ts。
@@ -22,7 +25,7 @@ import { Agent } from "../src/main/ipc/handlers/agent.js";
 import { Sessions } from "../src/main/ipc/handlers/sessions.js";
 import { Vfs } from "../src/main/ipc/handlers/vfs.js";
 import { VfsZipService } from "../src/main/services/vfs-zip.service.js";
-import { VfsZipArchive, VfsZipBuild, VfsZipParse, type VfsScope } from "@novel-master/core/vfs";
+import { VfsZipArchive, VfsZipBuild, VfsZipParse } from "@novel-master/core/vfs";
 import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/feature-flags";
 import {
     setupDesktopDbTestEnv,
@@ -42,11 +45,12 @@ function mockOpenDialogFrom(filePath: string): void {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [filePath] })) as typeof dialog.showOpenDialog;
 }
 
-describe("T-D2/T-D3 VFS IO 链路经 createIo 行为不变", () => {
+describe("T-D2/T-D3 VFS IO 链路经 vfsIo() 行为不变", () => {
     let tempDir: string;
     let projectId: string;
     let sessionId: string;
-    const projectScope = () => ({ workspaceScope: "session" as const, projectId });
+    let projectRoot: string;
+    let sessionWorkplaceRoot: string;
 
     before(async () => {
         ({ tempDir } = await setupDesktopDbTestEnv("nm-desktop-vfs-io-handlers-"));
@@ -71,6 +75,8 @@ describe("T-D2/T-D3 VFS IO 链路经 createIo 行为不变", () => {
             return;
         }
         sessionId = session.data.id;
+        projectRoot = `/projects/${projectId}/workplace`;
+        sessionWorkplaceRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
     });
 
     after(async () => {
@@ -83,29 +89,28 @@ describe("T-D2/T-D3 VFS IO 链路经 createIo 行为不变", () => {
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
         const rt = rtR.value;
-        const scope: VfsScope = { kind: "project", projectId };
         const zipBytes = VfsZipBuild.build(new Map([["包内文件.txt", "zip 内容"]]), ["包内目录/"]);
 
-        const imported = await VfsZipService.importBytes(rt, scope, { bytes: zipBytes, confirmed: true, directoryPath: "/zip目标" });
+        const imported = await VfsZipService.importBytes(rt, { bytes: zipBytes, confirmed: true, directoryPath: `${projectRoot}/zip目标` });
         assert.equal(imported.ok, true);
-        const read = await rt.projectVfs(projectId).read("/zip目标/包内文件.txt");
+        const read = await rt.vfs().read(`${projectRoot}/zip目标/包内文件.txt`);
         assert.ok(read.ok, "confirmed 导入后文件应落库");
         assert.equal(read.value.content, "zip 内容");
 
-        const refused = await VfsZipService.importBytes(rt, scope, { bytes: zipBytes, confirmed: false, directoryPath: "/zip拒绝目标" });
+        const refused = await VfsZipService.importBytes(rt, { bytes: zipBytes, confirmed: false, directoryPath: `${projectRoot}/zip拒绝目标` });
         assert.equal(refused.ok, false, "未确认导入保持改前的 NOT_CONFIRMED 错误面");
         if (refused.ok) return;
         // AppError.code 是数字（102023），字符串错误名在 key/name 上（同 db-backup-rollback-safety.test 口径）。
         assert.equal(refused.error.key, "VFS_ZIP_NOT_CONFIRMED");
-        const listed = await rt.projectVfs(projectId).list("/");
+        const listed = await rt.vfs().list(projectRoot);
         if (!listed.ok) throw listed.error;
-        assert.ok(!listed.value.some((e) => e.path === "/zip拒绝目标"), "未确认导入零写库");
+        assert.ok(!listed.value.some((e) => e.path === `${projectRoot}/zip拒绝目标`), "未确认导入零写库");
     });
 
     it("T-D2：zip 导出经统一服务行为不变（保存框字节与库内容一致）", async () => {
         const exportTarget = join(tempDir, "导出.zip");
         mockSaveDialogTo(exportTarget);
-        const exported = await Vfs.exportZip({ ...projectScope(), directoryPath: "/zip目标", fileName: "覆盖名.zip" });
+        const exported = await Vfs.exportZip({ directoryPath: `${projectRoot}/zip目标`, fileName: "覆盖名.zip" });
         assert.equal(exported.ok, true);
         assert.equal(exported.data, "saved");
 
@@ -128,15 +133,15 @@ describe("T-D2/T-D3 VFS IO 链路经 createIo 行为不变", () => {
         await writeFile(brokenCard, broken);
 
         mockOpenDialogFrom(brokenCard);
-        const result = await Vfs.characterCardImport({ ...projectScope(), confirmed: true, directoryPath: "/坏卡目标" });
+        const result = await Vfs.characterCardImport({ confirmed: true, directoryPath: `${projectRoot}/坏卡目标` });
         assert.equal(result.ok, false, "损坏角色卡必须返回错误，不得谎报 imported");
         if (result.ok) return;
         assert.match(result.error.code, /^VFS_CHARACTER_CARD_/);
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const listed = await rtR.value.projectVfs(projectId).list("/");
+        const listed = await rtR.value.vfs().list(projectRoot);
         if (!listed.ok) throw listed.error;
-        assert.ok(!listed.value.some((e) => e.path === "/坏卡目标"), "失败导入零写库");
+        assert.ok(!listed.value.some((e) => e.path === `${projectRoot}/坏卡目标`), "失败导入零写库");
     });
 
     it("T-D2：角色卡导入成功（JSON 卡 confirmed）→ imported 且文件落库", async () => {
@@ -144,13 +149,13 @@ describe("T-D2/T-D3 VFS IO 链路经 createIo 行为不变", () => {
         await writeFile(goodCard, JSON.stringify({ spec: "chara_card_v2", data: { description: "卡片描述", first_mes: "开场白" } }), "utf8");
         mockOpenDialogFrom(goodCard);
 
-        const result = await Vfs.characterCardImport({ ...projectScope(), confirmed: true, directoryPath: "/卡目标" });
+        const result = await Vfs.characterCardImport({ confirmed: true, directoryPath: `${projectRoot}/卡目标` });
         assert.equal(result.ok, true);
         assert.equal(result.data, "imported");
 
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const cardRead = await rtR.value.projectVfs(projectId).read("/卡目标/角色描述.md");
+        const cardRead = await rtR.value.vfs().read(`${projectRoot}/卡目标/角色描述.md`);
         assert.ok(cardRead.ok, "角色卡应按 md 树落库");
         assert.equal(cardRead.value.content, "卡片描述");
     });
@@ -161,78 +166,78 @@ describe("T-D2/T-D3 VFS IO 链路经 createIo 行为不变", () => {
         await writeFile(join(hostDir, "已有.md"), "宿主新版", "utf8");
         await writeFile(join(hostDir, "新文件.txt"), "新内容", "utf8");
         await writeFile(join(hostDir, "二进制.bin"), Buffer.from([0xff, 0xfe, 0x00, 0x01]));
-        // 冲突按落地逻辑路径精确匹配：宿主目录名是相对结构根，冲突落在 /批目标/宿主目录/已有.md。
-        const seeded = await Vfs.write({ ...projectScope(), path: "/批目标/宿主目录/已有.md", content: "库内旧版" });
+        // 冲突按落地逻辑路径精确匹配：宿主目录名是相对结构根，冲突落在 {projectRoot}/批目标/宿主目录/已有.md。
+        const seeded = await Vfs.write({ path: `${projectRoot}/批目标/宿主目录/已有.md`, content: "库内旧版" });
         assert.equal(seeded.ok, true);
 
-        const planned = await Vfs.batchIngestFromPaths({ ...projectScope(), targetDir: "/批目标", hostPaths: [hostDir], overwriteConfirmed: false });
+        const planned = await Vfs.batchIngestFromPaths({ targetDir: `${projectRoot}/批目标`, hostPaths: [hostDir], overwriteConfirmed: false });
         assert.equal(planned.ok, true);
         if (planned.data.status !== "needs_confirm") throw new Error(`期望 needs_confirm，实际 ${planned.data.status}`);
-        assert.deepEqual(planned.data.conflicts, [{ logicalPath: "/批目标/宿主目录/已有.md", reason: "exists" }]);
+        assert.deepEqual(planned.data.conflicts, [{ logicalPath: `/projects/${projectId}/workplace/批目标/宿主目录/已有.md`, reason: "exists" }]);
         assert.deepEqual(planned.data.skippedBinary, ["宿主目录/二进制.bin"]);
 
         // 未确认不写入
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const untouched = await rtR.value.projectVfs(projectId).read("/批目标/宿主目录/已有.md");
+        const untouched = await rtR.value.vfs().read(`${projectRoot}/批目标/宿主目录/已有.md`);
         assert.ok(untouched.ok);
         assert.equal(untouched.value.content, "库内旧版");
     });
 
     it("T-D3：批量导入确认后 applied，report 形状不变且覆盖写入", async () => {
         const hostDir = join(tempDir, "宿主目录");
-        const applied = await Vfs.batchIngestFromPaths({ ...projectScope(), targetDir: "/批目标", hostPaths: [hostDir], overwriteConfirmed: true });
+        const applied = await Vfs.batchIngestFromPaths({ targetDir: `${projectRoot}/批目标`, hostPaths: [hostDir], overwriteConfirmed: true });
         assert.equal(applied.ok, true);
         if (applied.data.status !== "applied") throw new Error(`期望 applied，实际 ${applied.data.status}`);
         assert.deepEqual(applied.data.report.failed, []);
-        assert.ok(applied.data.report.written.includes("/批目标/宿主目录/已有.md"), "冲突项确认后覆盖写入");
-        assert.ok(applied.data.report.written.includes("/批目标/宿主目录/新文件.txt"));
+        assert.ok(applied.data.report.written.includes(`${projectRoot}/批目标/宿主目录/已有.md`), "冲突项确认后覆盖写入");
+        assert.ok(applied.data.report.written.includes(`${projectRoot}/批目标/宿主目录/新文件.txt`));
         assert.deepEqual(applied.data.skippedBinary, ["宿主目录/二进制.bin"]);
 
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const overwritten = await rtR.value.projectVfs(projectId).read("/批目标/宿主目录/已有.md");
+        const overwritten = await rtR.value.vfs().read(`${projectRoot}/批目标/宿主目录/已有.md`);
         assert.ok(overwritten.ok);
         assert.equal(overwritten.value.content, "宿主新版");
     });
 
-    it("T-D3：批量导入 session 域走 writer 通道经 createIo 后 applied", async () => {
+    it("T-D3：批量导入会话子树走 writer 通道经 vfsIo() 后 applied", async () => {
         assert.equal(userVfsUnifiedToolTurnFlag.isEnabled(), true, "本用例锁定 writer 分支（flag 关闭时断言先行失败）");
         const hostDir = join(tempDir, "会话宿主");
         await mkdir(hostDir, { recursive: true });
         await writeFile(join(hostDir, "会话文件.txt"), "会话域内容", "utf8");
 
-        const applied = await Vfs.batchIngestFromPaths({ workspaceScope: "chat", projectId, sessionId, targetDir: "/会话批", hostPaths: [hostDir], overwriteConfirmed: true });
+        const applied = await Vfs.batchIngestFromPaths({ targetDir: `${sessionWorkplaceRoot}/会话批`, hostPaths: [hostDir], overwriteConfirmed: true });
         assert.equal(applied.ok, true);
         if (applied.data.status !== "applied") throw new Error(`期望 applied，实际 ${applied.data.status}`);
         assert.deepEqual(applied.data.report.failed, []);
 
         const rtR = await DesktopRuntimeSingleton.get();
         if (!rtR.ok) throw rtR.error;
-        const read = await rtR.value.sessionVfs(projectId, sessionId).read("/会话批/会话宿主/会话文件.txt");
+        const read = await rtR.value.vfs().read(`${sessionWorkplaceRoot}/会话批/会话宿主/会话文件.txt`);
         assert.ok(read.ok, "writer 通道写入的文件应可读");
         assert.equal(read.value.content, "会话域内容");
     });
 
-    it("T-D3：单文件另存经 createIo 后 DTO 与写盘内容不变", async () => {
-        const seeded = await Vfs.write({ ...projectScope(), path: "/另存源.md", content: "另存内容" });
+    it("T-D3：单文件另存经 vfsIo() 后 DTO 与写盘内容不变", async () => {
+        const seeded = await Vfs.write({ path: `${projectRoot}/另存源.md`, content: "另存内容" });
         assert.equal(seeded.ok, true);
         const exportTarget = join(tempDir, "另存.md");
         mockSaveDialogTo(exportTarget);
 
-        const saved = await Vfs.fileExport({ ...projectScope(), logicalPath: "/另存源.md" });
+        const saved = await Vfs.fileExport({ logicalPath: `${projectRoot}/另存源.md` });
         assert.equal(saved.ok, true);
         assert.equal(saved.data, "saved");
         assert.equal(await readFile(exportTarget, "utf8"), "另存内容");
     });
 
-    it("T-D3：拖拽导出 staging 经 createIo 后 DTO 与物化内容一致", async () => {
-        const made = await Vfs.mkdir({ ...projectScope(), path: "/拖拽目录" });
+    it("T-D3：拖拽导出 staging 经 vfsIo() 后 DTO 与物化内容一致", async () => {
+        const made = await Vfs.mkdir({ path: `${projectRoot}/拖拽目录` });
         assert.equal(made.ok, true);
-        const seeded = await Vfs.write({ ...projectScope(), path: "/拖拽目录/拖拽文件.md", content: "拖拽内容" });
+        const seeded = await Vfs.write({ path: `${projectRoot}/拖拽目录/拖拽文件.md`, content: "拖拽内容" });
         assert.equal(seeded.ok, true);
 
-        const staged = await Vfs.batchExportStage({ ...projectScope(), logicalPaths: ["/拖拽目录"] });
+        const staged = await Vfs.batchExportStage({ logicalPaths: [`${projectRoot}/拖拽目录`] });
         assert.equal(staged.ok, true);
         const stagingRoot = staged.data.stagingRoot;
         assert.ok(stagingRoot.startsWith(join(app.getPath("userData"), "vfs-batch-export")));
@@ -252,7 +257,7 @@ describe("T-D2/T-D3 VFS IO 链路经 createIo 行为不变", () => {
     });
 
     it("T-D3：staging 空路径列表保持 INFRA_VALIDATION_FAILED 错误面", async () => {
-        const staged = await Vfs.batchExportStage({ ...projectScope(), logicalPaths: [] });
+        const staged = await Vfs.batchExportStage({ logicalPaths: [] });
         assert.equal(staged.ok, false, "空列表保持改前校验错误");
         if (staged.ok) return;
         assert.equal(staged.error.code, "INFRA_VALIDATION_FAILED");

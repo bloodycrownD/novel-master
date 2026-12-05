@@ -60,6 +60,7 @@ export namespace Skills {
             });
             return listed.map((items) => items.map((item) => ({
                 name: item.name,
+                displayName: item.displayName ?? null,
                 description: item.description,
                 domain: item.domain,
                 valid: item.valid,
@@ -78,6 +79,7 @@ export namespace Skills {
             const effective = await rt.skills().effectiveSkills(req.projectId);
             return effective.map((rows) => rows.map((row) => ({
                 name: row.name,
+                displayName: row.displayName ?? null,
                 description: row.description,
                 domain: row.domain,
                 overridden: row.overridden,
@@ -147,7 +149,7 @@ export namespace Skills {
         });
     }
 
-    /** 编辑技能信息（重命名 + 描述同一提交）：错误码与中文文案透传。 */
+    /** 编辑技能信息（改名 + 展示名 + 描述同一提交）：错误码与中文文案透传。 */
     export async function updateInfo(req: SkillsUpdateInfoRequest): Promise<IpcResult<void>> {
         return IpcResults.from(async () => {
             const built = await DesktopRuntimeSingleton.get();
@@ -156,6 +158,7 @@ export namespace Skills {
             const rt = built.value;
             return rt.skills().updateSkillInfo(toSkillLocation(req), {
                 ...(req.newName != null ? { newName: req.newName } : {}),
+                ...(req.displayName != null ? { displayName: req.displayName } : {}),
                 ...(req.description != null ? { description: req.description } : {}),
             });
         });

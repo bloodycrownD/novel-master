@@ -162,7 +162,7 @@ export function renderCodeBlock(children: ReactNode): ReactNode {
         return (
             <pre data-lang="plain">
                 {copyBtn}
-                {cloneElement(child as ReactElement, { className: stripped })}
+                {cloneElement(child as ReactElement<{ className?: string }>, { className: stripped })}
             </pre>
         );
     }
