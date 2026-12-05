@@ -63,7 +63,9 @@ describe('SkillInfoEditModal 源码契约（T-S5）', () => {
 describe('入口接线源码契约（T-S5）', () => {
     it('管理页行菜单有「编辑信息」，invalid 技能置灰', () => {
         expect(manageSrc).toMatch(/label: coreT\(\{key: "ui\.skills\.edit_info"\}\)/);
-        expect(manageSrc).toMatch(/disabled: !menuTarget\.item\.valid/);
+        // 行菜单目标从整行对象收敛为 menuKey，「失效即置灰」的规则由行内的 invalid 带到菜单项上。
+        expect(manageSrc).toMatch(/const invalid = !row\.item\.valid/);
+        expect(manageSrc).toMatch(/disabled: invalid/);
         expect(manageSrc).toMatch(/<SkillInfoEditModal/);
     });
 

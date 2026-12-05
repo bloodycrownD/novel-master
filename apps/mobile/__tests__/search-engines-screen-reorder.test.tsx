@@ -11,14 +11,16 @@
  *   「?」帮助弹窗、排序写库失败 toast。
  *
  * 照 providers-screen-error.test.tsx 的 TestRenderer 直测风格：行组件不 mock
- * （按 testID 定位行 / 开关 / 行尾菜单按钮），行菜单 mock 成带标记的节点，
- * 树文本与调用参数断言；store 经
+ * （按 testID 定位行 / 开关 / 行尾菜单按钮），行菜单走真实 PopoverMenu（
+ * openPopoverMenu 驱动），树文本与调用参数断言；store 经
  * 服务注册表的 search 成员取装配实例，mock 同一入口。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SearchConfigPublic} from '@novel-master/core';
+import {settingsTranslator} from '@/i18n/settings';
+import {openPopoverMenu, pressPopoverItem} from './helpers/ui-test-utils';
 
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
@@ -79,21 +81,7 @@ jest.mock('@/components/provider/ApiKeyStatusTag', () => {
     };
 });
 
-// 行菜单：visible 时输出各项 label 与禁用态标记，onSelect 挂 props。
-jest.mock('@/ui/sheet/BottomSheetMenu', () => {
-    const mockReact = require('react');
-    const {Text} = require('react-native');
-    return {
-        BottomSheetMenu: (props: {visible: boolean; items: Array<{label: string; action: string; disabled?: boolean}>; onSelect: (action: string) => void}) =>
-            props.visible
-                ? mockReact.createElement(
-                        Text,
-                        {onSelect: props.onSelect},
-                        ...props.items.map(item => mockReact.createElement(Text, {key: item.action, tag: item.action, disabled: item.disabled}, `${item.label}:${item.disabled ? '禁用' : '可用'}`)),
-                    )
-                : null,
-    };
-});
+// 行菜单已统一到 PopoverMenu（真实组件渲染）：入口 `search-engine-menu-<id>`，卡片 `search-engine-menu-content-<id>`。
 
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
@@ -248,26 +236,24 @@ function rowTitles(root: TestRenderer.ReactTestInstance): string[] {
     return rowsOf(root).map(node => node.props.title as string);
 }
 
-/** 打开指定引擎的行菜单（点行尾「更多」图标按钮）。 */
-async function openMenu(root: TestRenderer.ReactTestInstance, engineId: string): Promise<void> {
-    const menuBtn = root.findAll(node => node.props.testID === `search-engine-menu-${engineId}` && typeof node.props.onPress === 'function')[0];
-    expect(menuBtn).toBeDefined();
-    await act(async () => {
-        menuBtn.props.onPress();
-    });
+const t = (key: Parameters<typeof settingsTranslator>[0]['key']) => settingsTranslator({key});
+
+/** 打开指定引擎的行菜单（点行尾「更多」图标按钮），返回浮窗卡片。 */
+async function openMenu(root: TestRenderer.ReactTestInstance, engineId: string): Promise<TestRenderer.ReactTestInstance> {
+    return openPopoverMenu(root, `search-engine-menu-${engineId}`, `search-engine-menu-content-${engineId}`);
 }
 
-/** 断言当前打开菜单里某 action 项的禁用态。 */
-function menuItemDisabled(root: TestRenderer.ReactTestInstance, action: string): boolean {
-    const item = root.findAll(node => node.props.tag === action)[0];
+/** 断言当前打开菜单里某项（按文案定位）的禁用态。 */
+function menuItemDisabled(card: TestRenderer.ReactTestInstance, label: string): boolean {
+    const item = card.findAll(node => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').at(-1);
     expect(item).toBeDefined();
-    return item.props.disabled === true;
+    return item!.props.accessibilityState.disabled === true;
 }
 
-/** 触发当前菜单的 action（菜单 mock 的 onSelect 挂在树节点上）。 */
-async function selectMenuAction(root: TestRenderer.ReactTestInstance, action: string): Promise<void> {
+/** 按文案触发当前菜单的某项（onClose 先收起菜单，动作随 onPress 派发）。 */
+async function selectMenuItem(card: TestRenderer.ReactTestInstance, label: string): Promise<void> {
     await act(async () => {
-        root.findAll(node => node.props.onSelect != null)[0].props.onSelect(action);
+        pressPopoverItem(card, label);
         for (let i = 0; i < 10; i++) {
             await Promise.resolve();
         }
@@ -365,8 +351,8 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         const {renderer} = await renderScreen();
         const readsBefore = mockReadConfig.mock.calls.length;
 
-        await openMenu(renderer.root, CUSTOM_ID);
-        await selectMenuAction(renderer.root, 'up');
+        const card = await openMenu(renderer.root, CUSTOM_ID);
+        await selectMenuItem(card, t('settings.search.list.menu.move_up'));
 
         expect(mockSetEngineOrder).toHaveBeenCalledTimes(1);
         expect(mockSetEngineOrder).toHaveBeenCalledWith([CUSTOM_ID, 'bocha', 'duckduckgo', 'searxng', 'deepseek']);
@@ -378,18 +364,18 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         const {renderer} = await renderScreen();
 
         // 首位上移禁用、下移可用。
-        await openMenu(renderer.root, 'bocha');
-        expect(menuItemDisabled(renderer.root, 'up')).toBe(true);
-        expect(menuItemDisabled(renderer.root, 'down')).toBe(false);
+        const bochaCard = await openMenu(renderer.root, 'bocha');
+        expect(menuItemDisabled(bochaCard, t('settings.search.list.menu.move_up'))).toBe(true);
+        expect(menuItemDisabled(bochaCard, t('settings.search.list.menu.move_down'))).toBe(false);
 
         // 末位 deepseek：下移禁用。
-        await openMenu(renderer.root, 'deepseek');
-        expect(menuItemDisabled(renderer.root, 'down')).toBe(true);
-        expect(menuItemDisabled(renderer.root, 'up')).toBe(false);
+        const deepseekCard = await openMenu(renderer.root, 'deepseek');
+        expect(menuItemDisabled(deepseekCard, t('settings.search.list.menu.move_down'))).toBe(true);
+        expect(menuItemDisabled(deepseekCard, t('settings.search.list.menu.move_up'))).toBe(false);
 
         // 自定义实例（下标 1）下移 → 与 DDG 交换。
-        await openMenu(renderer.root, CUSTOM_ID);
-        await selectMenuAction(renderer.root, 'down');
+        const customCard = await openMenu(renderer.root, CUSTOM_ID);
+        await selectMenuItem(customCard, t('settings.search.list.menu.move_down'));
         expect(mockSetEngineOrder).toHaveBeenCalledWith(['bocha', 'duckduckgo', CUSTOM_ID, 'searxng', 'deepseek']);
     });
 
@@ -436,8 +422,8 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         mockSetEngineOrder.mockRejectedValueOnce(new Error('盘炸了'));
         const {renderer} = await renderScreen();
 
-        await openMenu(renderer.root, CUSTOM_ID);
-        await selectMenuAction(renderer.root, 'up');
+        const card = await openMenu(renderer.root, CUSTOM_ID);
+        await selectMenuItem(card, t('settings.search.list.menu.move_up'));
 
         expect(mockShowToast).toHaveBeenCalledWith('调整顺序失败：盘炸了', {kind: 'error'});
     });

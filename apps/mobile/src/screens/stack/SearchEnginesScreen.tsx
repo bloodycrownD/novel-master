@@ -15,7 +15,6 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {SearchConfigPublic} from '@novel-master/core';
 import {ApiKeyStatusTag} from '@/components/provider/ApiKeyStatusTag';
 import {BuiltinTag} from '@/components/provider/BuiltinTag';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {HelpSection} from '@/components/common/HelpSection';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
@@ -25,6 +24,7 @@ import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
@@ -120,8 +120,6 @@ export function SearchEnginesScreen() {
         }
     };
 
-    const menuRow = rows.find(row => row.id === menuEngineId);
-    const menuIndex = menuRow == null ? -1 : rows.indexOf(menuRow);
     const deleteRow = rows.find(row => row.id === pendingDelete);
     // 删除确认文案提前拼好：模板串含 CJK 长文案，内联进 JSX 会被 prettier 拆行。
     let deleteNotice = '';
@@ -199,7 +197,18 @@ export function SearchEnginesScreen() {
                                             }
                                         }}
                                     />
-                                    <IconButton line="dots" testID={`search-engine-menu-${item.id}`} accessibilityLabel={coreT({key: 'ui.common.more'})} onPress={() => setMenuEngineId(item.id)} />
+                                    <PopoverMenu
+                                        visible={menuEngineId === item.id}
+                                        onClose={() => setMenuEngineId(undefined)}
+                                        testID={`search-engine-menu-content-${item.id}`}
+                                        items={[
+                                            {label: settingsTranslator({key: 'settings.search.list.menu.move_up'}), disabled: rows.indexOf(item) <= 0 || moving, onPress: () => moveEngine(item.id, -1).catch(() => undefined)},
+                                            {label: settingsTranslator({key: 'settings.search.list.menu.move_down'}), disabled: rows.indexOf(item) >= rows.length - 1 || moving, onPress: () => moveEngine(item.id, 1).catch(() => undefined)},
+                                            ...(item.isCustom === true ? [{label: settingsTranslator({key: 'settings.search.list.menu.delete'}), line: 'trash' as const, danger: true, disabled: moving || deleting, onPress: () => setPendingDelete(item.id)}] : []),
+                                        ]}
+                                    >
+                                        <IconButton line="dots" testID={`search-engine-menu-${item.id}`} accessibilityLabel={coreT({key: 'ui.common.more'})} onPress={() => setMenuEngineId(item.id)} />
+                                    </PopoverMenu>
                                 </View>
                             }
                         />
@@ -212,30 +221,6 @@ export function SearchEnginesScreen() {
     return (
         <SettingsPage testID="search-engines" refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
             {bodyNode}
-            <BottomSheetMenu
-                visible={menuEngineId != null}
-                title={menuRow && SearchEngineMeta.engineTitle(menuRow.id, menuRow.name)}
-                items={[
-                    {label: settingsTranslator({key: 'settings.search.list.menu.move_up'}), action: 'up', disabled: menuIndex <= 0 || moving},
-                    {label: settingsTranslator({key: 'settings.search.list.menu.move_down'}), action: 'down', disabled: menuIndex < 0 || menuIndex >= rows.length - 1 || moving},
-                    ...(menuRow?.isCustom === true ? [{label: settingsTranslator({key: 'settings.search.list.menu.delete'}), action: 'delete', danger: true, line: 'trash' as const, disabled: moving || deleting}] : []),
-                ]}
-                onClose={() => setMenuEngineId(undefined)}
-                onSelect={action => {
-                    const engineId = menuEngineId;
-                    setMenuEngineId(undefined);
-                    if (engineId == null) {
-                        return;
-                    }
-                    if (action === 'up') {
-                        moveEngine(engineId, -1).catch(() => undefined);
-                    } else if (action === 'down') {
-                        moveEngine(engineId, 1).catch(() => undefined);
-                    } else if (action === 'delete') {
-                        setPendingDelete(engineId);
-                    }
-                }}
-            />
             {/* 删除确认：自定义实例的模板 / 密钥 / 排序项一并清除，不可撤销。 */}
             <ModalShell visible={pendingDelete != null} onClose={() => setPendingDelete(undefined)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
                 <Text style={[styles.helpTitle, {color: tokens.text}]}>{settingsTranslator({key: 'settings.search.detail.delete_title'})}</Text>

@@ -3,19 +3,19 @@
  * 胶囊同一位置、同一外形（几何对齐 MainTabBarMetrics，占用期间主导航整条让位，
  * 见 lib/manager/bottom-capsule-occupancy），内容换成「图标在上、文字在下」的操作项。
  * 依赖选中项的操作在没选中时置灰（disabled 卸掉 onPress，禁用态不能靠调用方自觉）。
- * 带 menu 的操作项点开的是升在这颗胶囊正上方、与胶囊同宽的底部卡片（BottomCard）。
+ * 带 menu 的操作项点开的是锚在这颗操作项上、从上方升起的浮窗菜单（PopoverMenu）。
  */
 import React, {useState} from 'react';
 import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
-import {BottomCard} from '@/ui/bottom-card/BottomCard';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 export type BatchCapsuleMenuItem = {
     label: string;
-    /** Material 字体图标名。 */
-    icon: string;
+    /** 标签前的单线图标名。 */
+    line: LineIconName;
     onPress: () => void;
     disabled?: boolean;
 };
@@ -44,7 +44,6 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
     const {tokens} = useTheme();
     // 当前弹着菜单的操作项 key；null = 没有菜单开着。
     const [openKey, setOpenKey] = useState<string | null>(null);
-    const openAction = actions.find(action => action.key === openKey) ?? null;
     return (
         <View
             testID={`${testIDPrefix}-capsule`}
@@ -69,7 +68,7 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
                             action.onPress();
                         }
                     };
-                    return (
+                    const button = (
                         <Pressable
                             key={action.key}
                             testID={`${testIDPrefix}-${action.key}`}
@@ -86,29 +85,37 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
                             </Text>
                         </Pressable>
                     );
+                    // 带 menu 的操作项：浮窗菜单锚在这颗操作项上、从上方弹出（anchorStyle 让包壳在胶囊行里撑满一格）。
+                    if (action.menu == null) {
+                        return button;
+                    }
+                    return (
+                        <PopoverMenu
+                            key={action.key}
+                            visible={openKey === action.key}
+                            onClose={() => setOpenKey(null)}
+                            placement="top"
+                            anchorStyle={styles.menuAnchor}
+                            testID={`${testIDPrefix}-${action.key}-menu`}
+                            items={action.menu.map(item => ({
+                                label: item.label,
+                                line: item.line,
+                                disabled: item.disabled,
+                                testID: `${testIDPrefix}-${action.key}-item-${item.label}`,
+                                onPress: item.onPress,
+                            }))}
+                        >
+                            {button}
+                        </PopoverMenu>
+                    );
                 })}
             </View>
-            <BottomCard
-                visible={openAction != null}
-                onClose={() => setOpenKey(null)}
-                bottom={MainTabBarMetrics.barHeight(insetsBottom) + SHEET_GAP}
-                testID={openAction == null ? undefined : `${testIDPrefix}-${openAction.key}-menu`}
-                items={(openAction?.menu ?? []).map(item => ({
-                    label: item.label,
-                    icon: item.icon,
-                    disabled: item.disabled,
-                    testID: openAction == null ? undefined : `${testIDPrefix}-${openAction.key}-item-${item.label}`,
-                    onPress: item.onPress,
-                }))}
-            />
         </View>
     );
 }
 
 /** 单颗操作项的高度 = 胶囊本体 48 减上下内衬 4。 */
 const ACTION_HEIGHT = 40;
-/** 「更多」浮层与胶囊上沿之间的间距。 */
-const SHEET_GAP = 8;
 
 const styles = StyleSheet.create({
     // 与 MainTabBar 的容器同几何：绝对定位贴底、上方留 TOP_PADDING、水平 16（dock 档胶囊的通栏边距）。
@@ -141,5 +148,7 @@ const styles = StyleSheet.create({
         height: ACTION_HEIGHT,
         borderRadius: 20,
     },
+    // 带 menu 的操作项外层 PopoverMenu 包壳：在胶囊行里与普通操作项等宽。
+    menuAnchor: {flex: 1},
     label: {fontSize: 12},
 });

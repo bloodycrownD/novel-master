@@ -6,13 +6,14 @@
  * 锚点由调用方传入（children），显隐由调用方持有（visible）；本组件不持有开关状态。
  */
 import React, {useEffect, useRef, useState} from 'react';
-import {Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle} from 'react-native';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 export type PopoverMenuItem = {
     label: string;
-    line: LineIconName;
+    /** 标签前的单线图标，不传不渲染（原 BottomSheetMenu 的无图标项直通过来保持无图标）。 */
+    line?: LineIconName;
     onPress: () => void;
     testID?: string;
     /** 危险项（删除等）：文字与图标用 danger 色。 */
@@ -34,6 +35,8 @@ type Props = {
     placement?: 'bottom' | 'top';
     /** 遮罩色；默认主题的菜单档遮罩。 */
     scrim?: string;
+    /** 锚点包壳 View 的样式（宿主要它参与布局时用，如批量胶囊里让壳撑满一格）。 */
+    anchorStyle?: StyleProp<ViewStyle>;
     children: React.ReactElement;
 };
 
@@ -43,7 +46,7 @@ const EDGE_GAP = 8;
 /** 卡片与按钮的间距。 */
 const ANCHOR_GAP = 6;
 
-export function PopoverMenu({visible, onClose, items, testID, placement = 'bottom', scrim, children}: Props) {
+export function PopoverMenu({visible, onClose, items, testID, placement = 'bottom', scrim, anchorStyle, children}: Props) {
     const {tokens} = useTheme();
     const {width: windowWidth, height: windowHeight} = useWindowDimensions();
     const anchorRef = useRef<View>(null);
@@ -79,7 +82,7 @@ export function PopoverMenu({visible, onClose, items, testID, placement = 'botto
     }
 
     return (
-        <View ref={anchorRef} collapsable={false}>
+        <View ref={anchorRef} collapsable={false} style={anchorStyle}>
             {children}
             <Modal transparent visible={visible && rect != null} animationType="fade" statusBarTranslucent onRequestClose={onClose}>
                 <Pressable style={[styles.scrim, {backgroundColor: scrim ?? tokens.scrimMenu}]} onPress={onClose} accessibilityRole="button">
@@ -114,7 +117,7 @@ export function PopoverMenu({visible, onClose, items, testID, placement = 'botto
                                         }}
                                         style={styles.item}
                                     >
-                                        <LineIcon name={item.line} color={disabled ? tokens.textTertiary : tokens.primary} size={20} />
+                                        {item.line == null ? null : <LineIcon name={item.line} color={disabled ? tokens.textTertiary : tokens.primary} size={20} />}
                                         <Text style={[styles.label, {color}]}>{item.label}</Text>
                                     </Pressable>
                                 );

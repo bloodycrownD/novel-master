@@ -13,7 +13,7 @@ import type {AgentDefinition} from '@novel-master/core/agent';
 import {Result, AppError} from '@novel-master/core/errors';
 import {AgentModeTab, type AgentSettingsTab} from '@/config-forms/agent';
 import * as storedConfig from '@novel-master/core/stored-config-validity';
-import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {ListCard} from '@/ui/list-card/ListCard';
@@ -221,6 +221,48 @@ export function AgentList({onCreate}: Props) {
         ]);
     };
 
+    // 行菜单动作（显隐已由 PopoverMenu 收起，这里只管派发；id 由行直接带上）。
+    const handleRowMenuAction = (agentId: string, action: 'rename' | 'duplicate' | 'delete') => {
+        if (action === 'rename') {
+            const row = rows.find(r => r.id === agentId);
+            if (row) {
+                setRenamePrompt({agentId, initialName: row.name});
+            }
+        } else if (action === 'duplicate') {
+            void (async () => {
+                const {registry} = Services.get().agents;
+                const def = await registry.get(agentId);
+                // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
+                if (!def.ok) throw def.error;
+                const copyId = `agent-${Date.now()}`;
+                await registry.upsert(copyId, {
+                    ...def.value,
+                    name: `${def.value.name}-copy`,
+                });
+                await reload();
+                navigation.navigate('AgentEditor', {agentId: copyId});
+            })().catch(() => undefined);
+        } else {
+            const displayName = rows.find(r => r.id === agentId)?.name ?? agentId;
+            Alert.alert(coreT({key: "ui.agent.delete_agent_title"}), coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName}}), [
+                {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
+                {
+                    text: coreT({key: "ui.common.delete"}),
+                    style: 'destructive',
+                    onPress: () => {
+                        void (async () => {
+                            await Services.get().agents.registry.delete(agentId);
+                            const lr = await reload();
+                            if (!lr.ok) {
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
+                            }
+                        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
+                    },
+                },
+            ]);
+        }
+    };
+
     // 顶栏与多选态整套交给 BatchMode：普通态灰底 +「新建」（宿主给了 onCreate 才有）；多选态
     // 顶栏换「已选 N 项」+ 全选、返回键退出，底部胶囊只有删除。内置 general 行不参与勾选，不在 allIds 里。
     const batchMode = (
@@ -234,20 +276,6 @@ export function AgentList({onCreate}: Props) {
         />
     );
     const batchInset = useBatchModeBottomInset(batch.active);
-
-    // 失效配置行仅允许删除，避免 strict get() 在重命名/复制时失败
-    let menuItems: SheetMenuItem[];
-    if (!menuAgentId) {
-        menuItems = [];
-    } else if (rows.find(r => r.id === menuAgentId)?.configInvalid) {
-        menuItems = [{label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'}];
-    } else {
-        menuItems = [
-            {label: coreT({key: "ui.common.rename"}), action: 'rename', line: 'edit'},
-            {label: coreT({key: "ui.transcript.menu.copy"}), action: 'duplicate', line: 'copy'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'},
-        ];
-    }
 
     // 列表区三选一：首载转圈 / 空态 / 行分组；前两种共用 agents-state。
     let listState: React.ReactNode = null;
@@ -290,7 +318,19 @@ export function AgentList({onCreate}: Props) {
                         if (batchMode) {
                             trailing = <BatchCheckbox checked={batch.isSelected(item.id)} onToggle={() => batch.toggle(item.id)} accessibilityLabel={item.name} testID={`agent-row-${item.id}-check`} />;
                         } else if (!batch.active && !item.builtin) {
-                            trailing = <IconButton line="dots" accessibilityLabel={coreT({key: "ui.common.more"})} onPress={() => setMenuAgentId(item.id)} testID={`agent-menu-${item.id}`} />;
+                            // 失效配置行仅允许删除（strict get() 在重命名 / 复制时会失败）。
+                            const rowItems: PopoverMenuItem[] = item.configInvalid
+                                ? [{label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleRowMenuAction(item.id, 'delete')}]
+                                : [
+                                      {label: coreT({key: "ui.common.rename"}), line: 'edit', onPress: () => handleRowMenuAction(item.id, 'rename')},
+                                      {label: coreT({key: "ui.transcript.menu.copy"}), line: 'copy', onPress: () => handleRowMenuAction(item.id, 'duplicate')},
+                                      {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleRowMenuAction(item.id, 'delete')},
+                                  ];
+                            trailing = (
+                                <PopoverMenu visible={menuAgentId === item.id} onClose={() => setMenuAgentId(undefined)} testID={`agent-menu-content-${item.id}`} items={rowItems}>
+                                    <IconButton line="dots" accessibilityLabel={coreT({key: "ui.common.more"})} onPress={() => setMenuAgentId(item.id)} testID={`agent-menu-${item.id}`} />
+                                </PopoverMenu>
+                            );
                         } else {
                             trailing = undefined;
                         }
@@ -323,57 +363,7 @@ export function AgentList({onCreate}: Props) {
             ) : null}
         </SettingsPage>
         {batchMode}
-        <BottomSheetMenu
-                visible={menuAgentId != null}
-                items={menuItems}
-                onClose={() => setMenuAgentId(undefined)}
-                onSelect={action => {
-                    const id = menuAgentId;
-                    setMenuAgentId(undefined);
-                    if (!id) {
-                        return;
-                    }
-                    if (action === 'rename') {
-                        const row = rows.find(r => r.id === id);
-                        if (row) {
-                            setRenamePrompt({agentId: id, initialName: row.name});
-                        }
-                    } else if (action === 'duplicate') {
-                        void (async () => {
-                            const {registry} = Services.get().agents;
-                            const def = await registry.get(id);
-                            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
-                            if (!def.ok) throw def.error;
-                            const copyId = `agent-${Date.now()}`;
-                            await registry.upsert(copyId, {
-                                ...def.value,
-                                name: `${def.value.name}-copy`,
-                            });
-                            await reload();
-                            navigation.navigate('AgentEditor', {agentId: copyId});
-                        })().catch(() => undefined);
-                    } else if (action === 'delete') {
-                        const displayName = rows.find(r => r.id === id)?.name ?? id;
-                        Alert.alert(coreT({key: "ui.agent.delete_agent_title"}), coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName}}), [
-                            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                            {
-                                text: coreT({key: "ui.common.delete"}),
-                                style: 'destructive',
-                                onPress: () => {
-                                    void (async () => {
-                                        await Services.get().agents.registry.delete(id);
-                                        const lr = await reload();
-                                        if (!lr.ok) {
-                                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
-                                        }
-                                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
-                                },
-                            },
-                        ]);
-                    }
-                }}
-            />
-            <TextPromptModal
+        <TextPromptModal
                 visible={renamePrompt != null}
                 title={coreT({key: "ui.agent.rename_title"})}
                 label={coreT({key: "ui.agent.display_name_label"})}

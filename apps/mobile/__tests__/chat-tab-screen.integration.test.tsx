@@ -17,6 +17,7 @@ import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
 } from '../test-utils/react-native-webview-mock';
+import {openPopoverMenu} from './helpers/ui-test-utils';
 
 // 消息体需带 content.blocks，deriveComposerSendState 会读 message.content.blocks。
 const mockTailMessage = {
@@ -1113,7 +1114,7 @@ describe('ChatTabScreen integration', () => {
             expect(action.props.accessibilityState.disabled).toBe(true);
             expect(action.props.onPress).toBeUndefined();
         }
-        // 点「更多」弹的是锚定浮层菜单（不再走 moreMenu.open 的底部 sheet）：列出导入 / 导出 / 目录规则。
+        // 点「更多」弹的是锚定浮层菜单（PopoverMenu，锚在这颗操作项上从上方弹出）：列出导入 / 导出 / 目录规则。
         const importOpen = jest.fn();
         const zipImportSelect = jest.fn();
         mockVfsToolbar.moreMenu!.items = [
@@ -1135,9 +1136,10 @@ describe('ChatTabScreen integration', () => {
             mockChatSubrowProps.onChange('projects');
             await Promise.resolve();
         });
-        await act(async () => {
-            tree!.root.findByProps({testID: 'chat-workspace-batch-more'}).props.onPress();
-        });
+        // PopoverMenu 要量测替身 + 手动 onLayout 才出卡片（openPopoverMenu 一站式驱动）；
+        // 本套件默认 fake timers，openPopoverMenu 的 setImmediate 等待要在真实定时器下跑。
+        jest.useRealTimers();
+        await openPopoverMenu(tree!.root, 'chat-workspace-batch-more', 'chat-workspace-batch-more-menu');
         // 浮层里的条目：testID 形如 chat-workspace-batch-more-item-导出。
         const menuItems = () => tree!.root.findAll(node => typeof node.props.onPress === 'function' && typeof node.props.testID === 'string' && node.props.testID.includes('-item-') && ['导入', '导出', '目录规则'].includes(node.props.accessibilityLabel));
         expect(menuItems().map(node => node.props.accessibilityLabel)).toEqual(['导入', '导出', '目录规则']);
@@ -1148,9 +1150,7 @@ describe('ChatTabScreen integration', () => {
         });
         expect(menuItems()).toHaveLength(0);
         expect(mockVfsToolbar.moreMenu!.onSelect).toHaveBeenCalledWith('export');
-        await act(async () => {
-            tree!.root.findByProps({testID: 'chat-workspace-batch-more'}).props.onPress();
-        });
+        await openPopoverMenu(tree!.root, 'chat-workspace-batch-more', 'chat-workspace-batch-more-menu');
         await act(async () => {
             menuItems()[0].props.onPress();
         });

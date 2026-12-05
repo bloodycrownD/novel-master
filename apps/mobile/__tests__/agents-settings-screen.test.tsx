@@ -11,12 +11,12 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
+import {Alert, Text} from 'react-native';
 import {Badge} from '@/ui/badge/Badge';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
 import {AGENT_LIST_LABELS} from '@novel-master/core/stored-config-validity';
 import {coreT} from '@/i18n/core';
-import {UiHost} from './helpers/ui-test-utils';
+import {UiHost, openPopoverMenu, popoverItemLabels} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -28,7 +28,6 @@ const mockDelete = jest.fn();
 const mockCreateBlank = jest.fn();
 const mockNavigate = jest.fn();
 const mockShowToast = jest.fn();
-let capturedMenuItems: ReadonlyArray<{label: string; action: string}> | undefined;
 
 jest.mock('@novel-master/core', () => ({BuiltinTools: {register: jest.fn()}, ToolRegistry: class { list() { return ['read']; } }}));
 // core 主入口被替身盖住后，真实的 toast 文案格式化拿不到错误类；换成「标题：原因」的简版。
@@ -62,18 +61,6 @@ const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockG
 const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}), modelLabel: jest.fn().mockResolvedValue({ok: true, value: 'gpt-4'})};
 const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents, providers: mockProviders, providerModels: mockProviderModels})}}));
-
-// 行菜单只留「当前条目」一个观测点（选择回调的链路在 agent-list-delete-confirm 里测）。
-jest.mock('@/ui/sheet/BottomSheetMenu', () => {
-    const mockReact = require('react');
-    return {
-        BottomSheetMenu: ({visible, items}: {visible: boolean; items: ReadonlyArray<{label: string; action: string}>}) => {
-            if (!visible) return null;
-            capturedMenuItems = items;
-            return mockReact.createElement('View', {testID: 'bottom-sheet-menu'});
-        },
-    };
-});
 
 import {AgentsSettingsScreen} from '@/screens/stack/AgentsSettingsScreen';
 import {AgentEditorForm} from '@/components/agent/AgentEditorForm';
@@ -141,7 +128,6 @@ async function renderScreen() {
 describe('AgentsSettingsScreen', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        capturedMenuItems = undefined;
         headerOverrides.length = 0;
         jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     });
@@ -234,7 +220,7 @@ describe('AgentsSettingsScreen', () => {
         expect(has(root, 'agents-batch-capsule')).toBe(false);
     });
 
-    it('④ 失效行：徽标是 warning 档的「配置失效」，行菜单只有删除', async () => {
+    it('④ 失效行：徽标是 warning 档的「配置失效」，行菜单只有删除（危险色）', async () => {
         const {root} = await renderScreen();
 
         const badRow = root.findAll(node => node.props?.testID === 'agent-row-agent-bad').at(-1)!;
@@ -243,9 +229,12 @@ describe('AgentsSettingsScreen', () => {
         expect(badges[0].props.tone).toBe('warning');
         expect(badges[0].props.children).toBe(coreT(AGENT_LIST_LABELS.configInvalid));
 
-        await press(root, 'agent-menu-agent-bad');
-        expect(capturedMenuItems?.map(item => item.action)).toEqual(['delete']);
-        expect(capturedMenuItems?.[0].danger).toBe(true);
+        const card = await openPopoverMenu(root, 'agent-menu-agent-bad', 'agent-menu-content-agent-bad');
+        expect(popoverItemLabels(card)).toEqual(['删除']);
+        // 危险项：文字取 danger 色。
+        const item = card.findAll(node => node.props.accessibilityLabel === '删除' && typeof node.props.onPress === 'function').at(-1)!;
+        const label = item.findAll(node => node.type === Text)[0]!;
+        expect(label.props.style).toContainEqual({color: TOKENS.danger});
     });
 
     it('⑤ AgentEditor 只读形态（内置 general）：没有保存栏，表单里的行与控件全部禁用', async () => {

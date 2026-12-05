@@ -45,8 +45,10 @@ type Props = {
     keyboardAvoid?: ModalShellKeyboardAvoid;
     /** iOS KAV 的 keyboardVerticalOffset（居中弹窗需要 24 顶开状态栏留白）。 */
     keyboardVerticalOffset?: number;
-    /** 遮罩不透明度，默认 0.4；BottomSheetMenu 这类深遮罩传 0.55。 */
+    /** 遮罩不透明度，默认 0.4；要与主题遮罩档对齐时用 backdropColor 传 token。 */
     backdropOpacity?: number;
+    /** 遮罩色（优先于 backdropOpacity）：BottomSheetMenu 这类菜单层传 tokens.scrimMenu。 */
+    backdropColor?: string;
     /** 面板样式（圆角 / padding / 宽度 / maxHeight 等）。 */
     panelStyle?: StyleProp<ViewStyle>;
     /** 定位容器样式（如居中弹窗的水平留白）。 */
@@ -68,6 +70,7 @@ export function ModalShell({
     keyboardAvoid = {kind: 'none'},
     keyboardVerticalOffset = 0,
     backdropOpacity = 0.4,
+    backdropColor,
     panelStyle,
     containerStyle,
     standalone = false,
@@ -136,7 +139,7 @@ export function ModalShell({
     // iOS：有输入且未由 adaptive hook 接管位移时，外层包 KAV padding 分支。
     const useKav = keyboardAvoid.kind !== 'none' && !(keyboardAvoid.kind === 'adaptive' && keyboardAvoid.iosTranslateY);
 
-    const rootStyle = [styles.root, {backgroundColor: `rgba(0,0,0,${backdropOpacity})`}];
+    const rootStyle = [styles.root, {backgroundColor: backdropColor ?? `rgba(0,0,0,${backdropOpacity})`}];
 
     if (standalone) {
         return <View style={rootStyle}>{content}</View>;

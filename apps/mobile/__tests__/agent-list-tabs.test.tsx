@@ -23,7 +23,6 @@ const mockListAgentIds = jest.fn();
 const mockGetRawWire = jest.fn();
 const mockNavigate = jest.fn();
 const mockShowToast = jest.fn();
-let capturedMenuItems: ReadonlyArray<{label: string; action: string}> | undefined;
 
 jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -47,18 +46,6 @@ jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: () => null
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabel: jest.fn().mockResolvedValue({ok: true, value: 'gpt-4'})}})},
 }));
-
-// 行菜单只留「当前条目 + 选择回调」两个观测点：菜单项渲染成可点节点。
-jest.mock('@/ui/sheet/BottomSheetMenu', () => {
-    const mockReact = require('react');
-    return {
-        BottomSheetMenu: ({visible, items, onSelect}: {visible: boolean; items: ReadonlyArray<{label: string; action: string}>; onSelect: (action: string) => void}) => {
-            if (!visible) return null;
-            capturedMenuItems = items;
-            return mockReact.createElement('View', {testID: 'bottom-sheet-menu'}, items.map(item => mockReact.createElement('Pressable', {key: item.action, testID: `menu-${item.action}`, onPress: () => onSelect(item.action)})));
-        },
-    };
-});
 
 import {AgentList} from '@/components/agent/AgentList';
 import {createAgentsService} from '@/lib/service/agents/agents.service';
@@ -125,7 +112,6 @@ async function renderAgentList(onCreate?: (tab: 'primary' | 'subagent') => void)
 describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        capturedMenuItems = undefined;
         headerOverrides.length = 0;
     });
 
@@ -227,9 +213,9 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         expect(generalRowText).toContain(coreT({key: 'ui.agent.general_note'}));
         expect(generalRowText).not.toContain('读写文件');
 
-        // 行内没有「更多」菜单按钮（无删除/重命名/复制入口）。
+        // 行内没有「更多」菜单按钮，也没有已挂载的浮窗卡片（无删除/重命名/复制入口）。
         expect(has(root, 'agent-menu-general')).toBe(false);
-        expect(has(root, 'bottom-sheet-menu')).toBe(false);
+        expect(has(root, 'agent-menu-content-general')).toBe(false);
 
         // 批量态（长按普通子智能体行进入）：内置行不出勾选框、也不给长按入口。
         await longPress(root, 'agent-row-agent-sub');

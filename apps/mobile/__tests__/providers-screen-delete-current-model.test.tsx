@@ -44,24 +44,7 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({
     useBatchBackExit: () => undefined,
 }));
 
-// 底部菜单展开时渲染一个「删除」按钮，驱动 onSelect('delete')；行尾「更多」按钮是真实的 IconButton（testID `provider-menu-<id>`）。
-jest.mock('@/ui/sheet/BottomSheetMenu', () => {
-    const mockReact = require('react');
-    const {Pressable, Text} = require('react-native');
-    return {
-        BottomSheetMenu: (props: {
-            visible?: boolean;
-            onSelect: (action: string) => void;
-        }) =>
-            props.visible
-                ? mockReact.createElement(
-                        Pressable,
-                        {testID: 'menu-delete', onPress: () => props.onSelect('delete')},
-                        mockReact.createElement(Text, null, '删除'),
-                    )
-                : null,
-    };
-});
+// 行菜单已统一到 PopoverMenu（真实组件渲染）：入口 testID 仍是 `provider-menu-<id>`，卡片是 `provider-menu-content-<id>`，按项文案「删除」驱动。
 
 jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: jest.fn()}),
@@ -135,29 +118,25 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {ProvidersScreen} from '@/screens/stack/ProvidersScreen';
-import {UiHost} from './helpers/ui-test-utils';
+import {UiHost, openPopoverMenu, pressPopoverItem} from './helpers/ui-test-utils';
 
 /** 冲干净 deleteProviderOne 里那一串 await（Alert 回调是自调用 async，不会被 act 等到）。 */
 async function flushAsync() {
     await new Promise<void>(resolve => setTimeout(resolve, 0));
 }
 
-async function press(renderer: TestRenderer.ReactTestRenderer, testID: string) {
-    await act(async () => {
-        renderer.root.findByProps({testID}).props.onPress();
-        await flushAsync();
-    });
-}
-
-/** 渲染列表，走「行尾更多 → 菜单删除 → Alert」到确认按钮。 */
+/** 渲染列表，走「行尾更多 → PopoverMenu 删除 → Alert」到确认按钮。 */
 async function openDeleteConfirm() {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
         renderer = TestRenderer.create(<UiHost><ProvidersScreen /></UiHost>);
     });
-    // 行 → 底部菜单「删除」 → Alert 确认「删除」
-    await press(renderer, 'provider-menu-P1');
-    await press(renderer, 'menu-delete');
+    // 行 → 浮窗菜单「删除」 → Alert 确认「删除」
+    const card = await openPopoverMenu(renderer.root, 'provider-menu-P1', 'provider-menu-content-P1');
+    await act(async () => {
+        pressPopoverItem(card, '删除');
+        await flushAsync();
+    });
     return renderer;
 }
 

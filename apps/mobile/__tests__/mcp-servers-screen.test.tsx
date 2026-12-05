@@ -17,7 +17,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
 import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
 import {settingsTranslator} from '@/i18n/settings';
-import {UiHost, treeText} from './helpers/ui-test-utils';
+import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem, treeText} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -44,15 +44,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-// 行菜单：visible 时输出各项 label 与禁用态，onSelect 挂 props。
-jest.mock('@/ui/sheet/BottomSheetMenu', () => {
-    const mockReact = require('react');
-    const {Text} = require('react-native');
-    return {
-        BottomSheetMenu: (props: {visible: boolean; items: Array<{label: string; action: string; disabled?: boolean}>; onSelect: (action: string) => void}) =>
-            props.visible ? mockReact.createElement(Text, {onSelect: props.onSelect}, ...props.items.map(item => mockReact.createElement(Text, {key: item.action, menuAction: item.action}, item.label))) : null,
-    };
-});
+// 行菜单已统一到 PopoverMenu（真实组件渲染）：入口 `mcp-server-menu-<id>`，卡片 `mcp-server-menu-content-<id>`。
 
 let mockServers: McpServerConfig[] = [];
 let mockStatuses: McpServerStatus[] = [];
@@ -239,16 +231,19 @@ describe('McpServersScreen 列表屏', () => {
         await press(renderer.root, 'mcp-server-row-a');
         expect(mockNavigate).toHaveBeenCalledWith('McpServerDetail', {serverId: 'a'});
 
-        // 行菜单收起时树里没有菜单项；行尾「更多」打开后才有。
-        expect(renderer.root.findAll(n => n.props.menuAction === 'delete').length).toBe(0);
-        await press(renderer.root, 'mcp-server-menu-a');
+        // 行菜单收起时树里没有浮窗卡片（PopoverMenu 复合节点常驻，按带 onLayout 的卡片认）；打开后才有，卡片里是「删除」项。
+        const cardMounted = () => renderer.root.findAll(node => node.props?.testID === 'mcp-server-menu-content-a' && typeof node.props.onLayout === 'function').length > 0;
+        expect(cardMounted()).toBe(false);
+        const card = await openPopoverMenu(renderer.root, 'mcp-server-menu-a', 'mcp-server-menu-content-a');
+        expect(popoverItemLabels(card)).toEqual([t('settings.mcp.list.menu.delete')]);
         await act(async () => {
-            renderer.root.find(n => n.props.onSelect != null).props.onSelect('delete');
+            pressPopoverItem(card, t('settings.mcp.list.menu.delete'));
             for (let i = 0; i < 10; i++) {
                 await Promise.resolve();
             }
         });
-        expect(renderer.root.findAll(n => n.props.menuAction === 'delete').length).toBe(0);
+        // 选中即收起；「删除」进确认弹窗，不直接删。
+        expect(cardMounted()).toBe(false);
         expect(treeText(renderer.root)).toContain(t('settings.mcp.delete_title'));
         expect(has(renderer.root, 'mcp-servers-delete-confirm')).toBe(true);
         expect(mockRemove).not.toHaveBeenCalled();

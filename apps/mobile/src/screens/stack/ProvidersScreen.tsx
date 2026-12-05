@@ -24,7 +24,7 @@ import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -169,7 +169,14 @@ export function ProvidersScreen() {
                             batch.active ? (
                                 <BatchCheckbox checked={batch.isSelected(item.id)} onToggle={() => batch.toggle(item.id)} accessibilityLabel={item.displayName} testID={`provider-row-${item.id}-check`} />
                             ) : (
-                                <IconButton line="dots" onPress={() => setMenuProviderId(item.id)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-menu-${item.id}`} />
+                                <PopoverMenu
+                                    visible={menuProviderId === item.id}
+                                    onClose={() => setMenuProviderId(undefined)}
+                                    testID={`provider-menu-content-${item.id}`}
+                                    items={[{label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleDelete(item.id)}]}
+                                >
+                                    <IconButton line="dots" onPress={() => setMenuProviderId(item.id)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-menu-${item.id}`} />
+                                </PopoverMenu>
                             )
                         }
                         badges={<ApiKeyStatusTag status={item.apiKeyStatus} />}
@@ -187,21 +194,6 @@ export function ProvidersScreen() {
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             {body}
-            <BottomSheetMenu
-                visible={menuProviderId != null}
-                items={[{label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'}]}
-                onClose={() => setMenuProviderId(undefined)}
-                onSelect={action => {
-                    const id = menuProviderId;
-                    setMenuProviderId(undefined);
-                    if (!id) {
-                        return;
-                    }
-                    if (action === 'delete') {
-                        handleDelete(id);
-                    }
-                }}
-            />
         </SettingsPage>
         {batchMode}
         </>

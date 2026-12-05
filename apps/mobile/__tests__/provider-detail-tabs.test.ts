@@ -2,7 +2,7 @@
  * ProviderDetailScreen / ProvidersScreen（mobile）tab 化测试：T-T1 / T-T4。
  *
  * - T-T1：ProviderDetailScreen 顶部有页签（Tabs），两个 tab（服务商配置 + 模型管理）
- * - T-T4：ProvidersScreen 的 BottomSheetMenu 无「编辑」项
+ * - T-T4：ProvidersScreen 的行菜单（PopoverMenu）无「编辑」项
  *
  * 整屏组件依赖太重（runtime/navigation/modals），页签集合与默认值属于静态配置，用源码断言；
  * 行为覆盖（页签切换、单字段提交、拉取 / 新建入口）在 provider-detail-screen.test.tsx。
@@ -58,12 +58,13 @@ describe('ProviderDetailScreen (mobile) — T-T1', () => {
 });
 
 describe('ProvidersScreen (mobile) — T-T4', () => {
-    it('BottomSheetMenu 无「编辑」项', () => {
+    it('行菜单（PopoverMenu）只有「删除」项，无「编辑」', () => {
         // 菜单 items 数组里只剩删除
         const itemsMatch = listSource.match(/items=\{\[([\s\S]*?)\]\}/);
         expect(itemsMatch).toBeTruthy();
-        expect(itemsMatch![1]).not.toMatch(/action: 'edit'/);
-        expect(itemsMatch![1]).toMatch(/action: 'delete'/);
+        expect(itemsMatch![1]).toMatch(/ui\.common\.delete/);
+        expect(itemsMatch![1]).not.toMatch(/ui\.common\.rename/);
+        expect(itemsMatch![1]).not.toMatch(/ui\.common\.edit/);
     });
 
     it('handler 无 edit 分支、无 navigate ProviderEdit', () => {

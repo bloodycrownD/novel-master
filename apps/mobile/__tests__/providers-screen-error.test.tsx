@@ -28,9 +28,6 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
-    BottomSheetMenu: () => null,
-}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));

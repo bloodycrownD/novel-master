@@ -31,13 +31,14 @@ import {SessionListPanel} from '@/lib/components/chat/SessionListPanel';
 import {WorkspacePanel} from '@/lib/components/chat/WorkspacePanel';
 import {useChatTabNavigation} from '@/navigation/ChatTabNavContext';
 import {coreT} from '@/i18n/core';
+import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
 
-/** 工作区批量胶囊「更多」浮层菜单各项的图标，按 more 菜单的动作键取（与行尾菜单同一套字体图标）。 */
-const TOOLBAR_MORE_ICONS: Record<string, string> = {export: 'upload-outline', import: 'download-outline', 'directory-rule': 'folder-cog-outline'};
+/** 工作区批量胶囊「更多」浮层菜单各项的单线图标，按 more 菜单的动作键取（与行尾菜单同一套 LineIcon）。 */
+const TOOLBAR_MORE_ICONS: Record<string, LineIconName> = {export: 'upload', import: 'download', 'directory-rule': 'sliders'};
 
 // nm-style: keep-public — 导航壳与内容面分两层：内容面 300 多行，单独成函数便于定位
 function ChatTabScreenInner() {
@@ -228,7 +229,7 @@ function ChatTabScreenContent() {
                 .filter(item => item.key !== 'create-directory' && item.key !== 'create-file')
                 .map(item => ({
                     label: item.label,
-                    icon: TOOLBAR_MORE_ICONS[item.key] ?? 'help-circle-outline',
+                    line: TOOLBAR_MORE_ICONS[item.key] ?? 'info',
                     disabled: item.disabled,
                     // 「导入」只记下导入目标目录（currentPath）并打开居中的导入形式弹窗；其余项直接派发。
                     onPress: () => (item.subMenu ? item.subMenu.open() : projectVfsRef.current?.toolbar.moreMenu?.onSelect(item.key)),

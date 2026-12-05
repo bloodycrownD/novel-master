@@ -15,7 +15,6 @@ import {RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {HelpSection} from '@/components/common/HelpSection';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
@@ -26,6 +25,7 @@ import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
@@ -162,7 +162,6 @@ export function McpServersScreen() {
         void done.finally(syncRow);
     };
 
-    const menuRow = rows.find(row => row.config.id === menuServerId);
     const deleteRow = rows.find(row => row.config.id === pendingDelete);
     // 删除确认文案提前拼好：模板串含 CJK 长文案，内联进 JSX 会被 prettier 拆行。
     let deleteNotice = '';
@@ -230,7 +229,14 @@ export function McpServersScreen() {
                                             }
                                         }}
                                     />
-                                    <IconButton line="dots" testID={`mcp-server-menu-${item.config.id}`} accessibilityLabel={coreT({key: 'ui.common.more'})} onPress={() => setMenuServerId(item.config.id)} />
+                                    <PopoverMenu
+                                        visible={menuServerId === item.config.id}
+                                        onClose={() => setMenuServerId(undefined)}
+                                        testID={`mcp-server-menu-content-${item.config.id}`}
+                                        items={[{label: settingsTranslator({key: 'settings.mcp.list.menu.delete'}), line: 'trash', danger: true, disabled: deleting, onPress: () => setPendingDelete(item.config.id)}]}
+                                    >
+                                        <IconButton line="dots" testID={`mcp-server-menu-${item.config.id}`} accessibilityLabel={coreT({key: 'ui.common.more'})} onPress={() => setMenuServerId(item.config.id)} />
+                                    </PopoverMenu>
                                 </View>
                             }
                         />
@@ -243,22 +249,6 @@ export function McpServersScreen() {
     return (
         <SettingsPage testID="mcp-servers" refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} />}>
             {bodyNode}
-            <BottomSheetMenu
-                visible={menuServerId != null}
-                title={menuRow?.config.id}
-                items={[{label: settingsTranslator({key: 'settings.mcp.list.menu.delete'}), action: 'delete', danger: true, line: 'trash', disabled: deleting}]}
-                onClose={() => setMenuServerId(undefined)}
-                onSelect={action => {
-                    const serverId = menuServerId;
-                    setMenuServerId(undefined);
-                    if (serverId == null) {
-                        return;
-                    }
-                    if (action === 'delete') {
-                        setPendingDelete(serverId);
-                    }
-                }}
-            />
             {/* 删除确认：配置与 SKSP 密钥（bearer / headers / oauth）一并清除，不可撤销。 */}
             <ModalShell visible={pendingDelete != null} onClose={() => setPendingDelete(undefined)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
                 <Text style={[styles.helpTitle, {color: tokens.text}]}>{settingsTranslator({key: 'settings.mcp.delete_title'})}</Text>

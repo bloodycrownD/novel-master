@@ -25,7 +25,7 @@ import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {NewSkillModal} from '@/components/skills/NewSkillModal';
 import {SkillInfoEditModal, type SkillInfoTarget} from '@/components/skills/SkillInfoEditModal';
@@ -50,8 +50,6 @@ type SkillRow = {
     projectName?: string;
     item: SkillListItem;
 };
-
-type MenuTarget = SkillRow | undefined;
 
 /** useFocusListReload 的行集：一个屏要同时维护三份列表，打包成一个 payload。 */
 interface SkillsPayload {
@@ -88,7 +86,8 @@ export function SkillsSettingsScreen() {
 
     const [tab, setTab] = useState<SkillTab>('global');
     const batch = useBatchSelection();
-    const [menuTarget, setMenuTarget] = useState<MenuTarget>(undefined);
+    /** 行 ⋮ 菜单当前指向的行（按 rowKey 记，避免重载后行对象换实例）。 */
+    const [menuKey, setMenuKey] = useState<string | undefined>();
     const [createOpen, setCreateOpen] = useState(false);
     const [zipBusy, setZipBusy] = useState(false);
     const [infoEdit, setInfoEdit] = useState<SkillInfoTarget | undefined>(undefined);
@@ -238,30 +237,8 @@ export function SkillsSettingsScreen() {
         }
     };
 
-    const menuItems: SheetMenuItem[] = useMemo(() => {
-        if (menuTarget == null) {
-            return [];
-        }
-        return [
-            {
-                label: coreT({key: "ui.skills.edit_info"}),
-                action: 'edit-info',
-                line: 'edit',
-                // invalid（front matter 不可解析）时置灰：改名链路会跳过
-                // front matter 重写，先修复 SKILL.md 再改信息
-                disabled: !menuTarget.item.valid,
-            },
-            {label: coreT({key: "ui.skills.export_zip"}), action: 'export-zip', line: 'export'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'},
-        ];
-    }, [menuTarget]);
-
-    const handleMenuSelect = (action: string) => {
-        const target = menuTarget;
-        setMenuTarget(undefined);
-        if (target == null) {
-            return;
-        }
+    // 行菜单动作（显隐已由 PopoverMenu 收起；目标行由行直接带上，不再读菜单状态）。
+    const handleMenuAction = (target: SkillRow, action: 'edit-info' | 'export-zip' | 'delete') => {
         switch (action) {
             case 'edit-info':
                 setInfoEditDescription(target.item.description);
@@ -277,8 +254,6 @@ export function SkillsSettingsScreen() {
             case 'delete':
                 confirmDeleteRows([target]);
                 break;
-            default:
-                break;
         }
     };
 
@@ -290,6 +265,17 @@ export function SkillsSettingsScreen() {
         const overriddenLabel = coreT({key: "ui.skills.overridden_tag"});
         const helpParts = [overridden ? overriddenLabel : undefined, row.item.description || undefined];
         const invalid = !row.item.valid;
+        // 行 ⋮ 菜单（浮窗卡片）：编辑信息对 invalid 置灰（先修复 SKILL.md 再改信息）。
+        const rowMenuItems: PopoverMenuItem[] = [
+            {
+                label: coreT({key: "ui.skills.edit_info"}),
+                line: 'edit',
+                disabled: invalid,
+                onPress: () => handleMenuAction(row, 'edit-info'),
+            },
+            {label: coreT({key: "ui.skills.export_zip"}), line: 'export', onPress: () => handleMenuAction(row, 'export-zip')},
+            {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleMenuAction(row, 'delete')},
+        ];
         // 徽标位只有一个：失效与被覆盖同时出现时徽标放失效，被覆盖文案并进副标题。
         let badge: string | undefined;
         let badgeTone: BadgeTone = 'neutral';
@@ -319,7 +305,11 @@ export function SkillsSettingsScreen() {
                 // 始终传回调：多选态下长按松手若回调消失，RN 手势会退回触发 onPress 把刚勾上的行点掉；batch.longPress 在多选态不响应。
                 onLongPress={() => batch.longPress(key)}
                 badges={badge ? <Badge tone={badgeTone} variant="soft">{badge}</Badge> : undefined}
-                trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : <IconButton testID={`skills-settings-menu-${row.name}`} line="dots" onPress={() => setMenuTarget(row)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})} />}
+                trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : (
+                    <PopoverMenu visible={menuKey === key} onClose={() => setMenuKey(undefined)} testID={`skills-settings-menu-content-${row.name}`} items={rowMenuItems}>
+                        <IconButton testID={`skills-settings-menu-${row.name}`} line="dots" onPress={() => setMenuKey(key)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})} />
+                    </PopoverMenu>
+                )}
             />
         );
     };
@@ -358,7 +348,6 @@ export function SkillsSettingsScreen() {
                 {content}
             </SettingsPage>
             {batchMode}
-            <BottomSheetMenu visible={menuTarget != null} title={menuTarget ? coreT({key: "ui.skills.skill_aria", params: {name: menuTarget.name}}) : undefined} items={menuItems} onSelect={handleMenuSelect} onClose={() => setMenuTarget(undefined)} />
             <NewSkillModal
                 visible={createOpen}
                 domain={tab === 'global' ? 'global' : 'project'}

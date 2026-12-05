@@ -3,16 +3,17 @@
  * 行内开关失败回滚并提示。多选入口是长按行（「管理」按钮已退役）；多选态顶栏标题换成
  * 「已选 N 项」、返回键退出、动作位是全选开关，操作收进底部操作胶囊（删除 / 启用 / 停用
  * 三颗直接摆，不收「更多」），「新建」在顶栏动作位、导入/导出/恢复默认收进顶栏菜单。
- * 行组件（ListCard / PreferenceSwitch）不 mock；底部菜单只记 props，断言走 items 与 onSelect；
+ * 行组件（ListCard / PreferenceSwitch）不 mock；行菜单走真实 PopoverMenu（openPopoverMenu
+ * 驱动），顶栏库级菜单在裸渲染里没有 AppHeader 宿主，断言 override.menuIcon 上的 items；
  * 顶栏覆盖读 headerOverrides，胶囊操作项直接读 BatchActionCapsule 渲染出的 Pressable props。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
+import {Alert, Text} from 'react-native';
 import type {SmartSortRule} from '@novel-master/core/smart-sort-rule';
 import {coreT} from '@/i18n/core';
-import type {SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 const mockListRules = jest.fn();
 const mockSetEnabled = jest.fn();
@@ -52,14 +53,7 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-// 页面同时挂两张底部菜单（行菜单、更多菜单），按是否可见取当前那张。
-const sheetProps: {visible: boolean; items: SheetMenuItem[]; onSelect: (action: string) => void}[] = [];
-jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
-    BottomSheetMenu: (props: {visible: boolean; items: SheetMenuItem[]; onSelect: (action: string) => void}) => {
-        sheetProps.push(props);
-        return null;
-    },
-}));
+// 行菜单与顶栏库级菜单已统一到 PopoverMenu（真实组件渲染）。
 
 /** 底部胶囊（BatchActionCapsule）里的操作项节点；置灰项被卸掉 onPress，按需选带 onPress 的节点。 */
 function capsuleNode(root: TestRenderer.ReactTestRenderer, testID: string): TestRenderer.ReactTestInstance {
@@ -113,12 +107,8 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
     await flush();
 }
 
-/** 当前可见的那张（菜单每轮渲染都会推一份 props，取最后一份）。 */
-const visibleSheet = () => sheetProps.filter(props => props.visible).at(-1)!;
-
 beforeEach(() => {
     jest.clearAllMocks();
-    sheetProps.length = 0;
     headerOverrides.length = 0;
     mockSetEnabled.mockResolvedValue(undefined);
     mockSetEnabledBatch.mockResolvedValue(undefined);
@@ -144,31 +134,29 @@ describe('SmartSortRulesScreen 列表与行菜单', () => {
         });
         expect(mockNavigate).toHaveBeenCalledWith('SmartSortRuleEditor', {});
 
-        // 导入 / 导出 / 恢复默认从顶栏菜单（override.onMenu）打开。
-        await act(async () => {
-            (override.onMenu as () => void)();
-        });
-        await flush();
-        const more = visibleSheet()!;
-        expect(more.items.map(item => item.action)).toEqual(['import', 'export', 'reset']);
-        expect(more.items.map(item => item.line)).toEqual(['import', 'export', 'restore']);
+        // 导入 / 导出 / 恢复默认收进顶栏菜单：override.menuIcon 是锚在顶栏按钮上的 PopoverMenu，
+        // onMenu 负责打开；裸渲染里没有 AppHeader 宿主，直接断言它携带的 items。
+        const more = (headerOverrides.at(-1)!.menuIcon as React.ReactElement<{items: ReadonlyArray<{label: string; line: string; onPress: () => void}>}>).props.items;
+        expect(more.map(item => item.label)).toEqual([coreT({key: 'ui.agent.import_yaml'}), coreT({key: 'ui.agent.export_yaml'}), coreT({key: 'ui.common.reset_default'})]);
+        expect(more.map(item => item.line)).toEqual(['import', 'export', 'restore']);
     });
 
-    it('内置规则的行菜单没有删除；自建规则有删除；选「编辑」跳编辑器', async () => {
+    it('内置规则的行菜单没有删除；自建规则有删除（danger 色 trash 图标）；选「编辑」跳编辑器', async () => {
         mockListRules.mockResolvedValue([rule('builtin-chapter', {name: '章节'}), rule('rule-mine', {name: '我的'})]);
         const renderer = await render();
 
-        await press(renderer.root, 'smart-sort-rule-menu-builtin-chapter');
-        const builtinSheet = visibleSheet()!;
-        expect(builtinSheet.items.some(item => item.action === 'delete')).toBe(false);
-        expect(builtinSheet.items.find(item => item.action === 'edit')?.line).toBe('edit');
+        const builtinCard = await openPopoverMenu(renderer.root, 'smart-sort-rule-menu-builtin-chapter', 'smart-sort-rule-menu-content-builtin-chapter');
+        expect(popoverItemLabels(builtinCard)).toEqual([coreT({key: 'ui.common.edit'}), coreT({key: 'ui.common.move_top'}), coreT({key: 'ui.common.move_up'}), coreT({key: 'ui.common.move_down'}), coreT({key: 'ui.common.move_bottom'})]);
 
-        await press(renderer.root, 'smart-sort-rule-menu-rule-mine');
-        const mineSheet = visibleSheet()!;
-        expect(mineSheet.items.find(item => item.action === 'delete')).toMatchObject({danger: true, line: 'trash'});
+        const mineCard = await openPopoverMenu(renderer.root, 'smart-sort-rule-menu-rule-mine', 'smart-sort-rule-menu-content-rule-mine');
+        const deleteItem = mineCard.findAll(node => node.props.accessibilityLabel === coreT({key: 'ui.common.delete'}) && typeof node.props.onPress === 'function').at(-1)!;
+        // 危险项：文字取 danger 色、图标是 trash。
+        const deleteLabel = deleteItem.findAll(node => node.type === Text)[0]!;
+        expect(deleteLabel.props.style.some((part: {color?: string}) => part?.color === TOKENS.danger)).toBe(true);
+        expect(deleteItem.findAll(node => node.props.name === 'trash').length).toBeGreaterThan(0);
 
         await act(async () => {
-            mineSheet.onSelect('edit');
+            pressPopoverItem(mineCard, coreT({key: 'ui.common.edit'}));
         });
         expect(mockNavigate).toHaveBeenCalledWith('SmartSortRuleEditor', {ruleId: 'rule-mine'});
     });

@@ -46,7 +46,7 @@ const mockShowToast = jest.fn();
 // 拉取模型弹层与「添加模型」弹窗只在可见时渲染一个带 testID 的占位。
 jest.mock('@/components/provider/FetchModelsSheet', () => ({FetchModelsSheet: ({visible}: {visible: boolean}) => (visible ? require('react').createElement('View', {testID: 'fetch-sheet'}) : null)}));
 jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: ({visible}: {visible: boolean}) => (visible ? require('react').createElement('View', {testID: 'add-prompt'}) : null)}));
-jest.mock('@/ui/sheet/BottomSheetMenu', () => ({BottomSheetMenu: () => null}));
+// 行菜单已是真实 PopoverMenu（收起时不渲染卡片，无需 mock）。
 
 import {ProviderDetailScreen} from '@/screens/stack/ProviderDetailScreen';
 import {coreT} from '@/i18n/core';

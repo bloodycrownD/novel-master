@@ -30,7 +30,6 @@ import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {TextPromptModal} from '@/components/ui/TextPromptModal';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -225,8 +224,6 @@ export function ProviderDetailScreen() {
     );
     const batchInset = useBatchModeBottomInset(modelsTabActive && batch.active);
 
-    const menuRow = rows.find(r => r.savedModelId === menuSavedModelId);
-
     // 模型列表区：首载转圈 / 失败给重试 / 空态 / 就绪渲染已保存模型列表
     let modelsBody: React.ReactNode;
     if (loading && rows.length === 0) {
@@ -257,7 +254,25 @@ export function ProviderDetailScreen() {
                                 batch.active ? (
                                     <BatchCheckbox checked={batch.isSelected(item.savedModelId)} onToggle={() => batch.toggle(item.savedModelId)} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-check`} />
                                 ) : (
-                                    <IconButton line="dots" onPress={() => setMenuSavedModelId(item.savedModelId)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-model-menu-${item.savedModelId}`} />
+                                    <PopoverMenu
+                                        visible={menuSavedModelId === item.savedModelId}
+                                        onClose={() => setMenuSavedModelId(undefined)}
+                                        testID={`provider-model-menu-content-${item.savedModelId}`}
+                                        items={[
+                                            {
+                                                label: coreT({key: "ui.common.rename"}),
+                                                line: 'edit',
+                                                // 改名弹窗的目标行还由 menuSavedModelId 持有（弹窗收起时清），这里只回填初始名并开弹窗。
+                                                onPress: () => {
+                                                    setRenameModelName(item.modelName);
+                                                    setRenameVisible(true);
+                                                },
+                                            },
+                                            {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => void handleDelete(item)},
+                                        ]}
+                                    >
+                                        <IconButton line="dots" onPress={() => setMenuSavedModelId(item.savedModelId)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-model-menu-${item.savedModelId}`} />
+                                    </PopoverMenu>
                                 )
                             }
                         />
@@ -311,24 +326,6 @@ export function ProviderDetailScreen() {
                         onConfirm={values => handleRename(values[0])}
                     />
                     {providerId ? <FetchModelsSheet visible={fetchVisible} providerId={providerId} onClose={() => setFetchVisible(false)} onSaved={() => void reload()} /> : null}
-                    <BottomSheetMenu
-                        visible={menuSavedModelId != null}
-                        items={[
-                            {label: coreT({key: "ui.common.rename"}), action: 'rename', line: 'edit'},
-                            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'},
-                        ]}
-                        onClose={() => setMenuSavedModelId(undefined)}
-                        onSelect={action => {
-                            const row = menuRow;
-                            if (action === 'rename' && row) {
-                                setRenameModelName(row.modelName);
-                                setRenameVisible(true);
-                            } else if (action === 'delete' && row) {
-                                setMenuSavedModelId(undefined);
-                                handleDelete(row).catch(() => undefined);
-                            }
-                        }}
-                    />
                 </>
             ) : null}
         </SettingsPage>
