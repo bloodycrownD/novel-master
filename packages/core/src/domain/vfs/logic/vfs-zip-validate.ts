@@ -6,8 +6,6 @@
 
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { VfsScope } from "./vfs-path-mapper.js";
-import { LogicalPath } from "./vfs-path-mapper.js";
 import { VfsZipPath } from "./vfs-zip-path.js";
 
 // 闸门常量搬到 vfs-zip-limits.ts（解析器也要用同一组值，独立成模块才能避免
@@ -71,26 +69,25 @@ export const VfsZipValidate = {
         return null;
     },
 
-    assertLogicalAllowed(scope: VfsScope, logical: string, entryName: string): AppError<"VFS_ZIP_INVALID_PATH"> | null {
-        const allowed = LogicalPath.validate(scope, logical);
-        if (allowed.ok) return null;
-        return new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP entry "${entryName}" → logical "${logical}": ${allowed.error.message}` });
-    },
-
     /**
    * Validates raw ZIP entries and returns files + explicit empty directories.
    * Does not touch the database.
    *
-   * @param directoryPath - 导入目标目录（缺省 `/`）；entry 相对该目录。
+   * scope 维度已随统一路径删除（变更点 12）：entry 名形状校验由
+   * {@link VfsZipValidate.assertEntryNameAllowed} 承担，越界可见性由 Step 8 的
+   * FilteringVfsService 在服务层过滤；防误嵌套语义重述为「条目不得逃出
+   * targetDir」（相对名禁 `..` / 绝对段已在名称校验拦下，此处对拼接后的
+   * 逻辑路径再验一道包含关系）。
+   *
+   * @param directoryPath - 导入目标目录；entry 相对该目录。
    */
-    validateEntries(scope: VfsScope, entries: ReadonlyMap<string, Uint8Array>, directoryPath?: string): Result<VfsZipValidatedPayload, VfsZipValidateError> {
+    // nm-style: keep-public — ZIP 导入校验管线的主入口（名称闸 → 目录映射 → 容量闸 → 防逃逸四段），decodeUtf8Entry / assertEntryNameAllowed 是它的步骤族，vfs-zip-io 单点调用是管线分层。
+    validateEntries(entries: ReadonlyMap<string, Uint8Array>, directoryPath?: string): Result<VfsZipValidatedPayload, VfsZipValidateError> {
         const dirResult = VfsZipPath.resolveDirectoryPath(directoryPath);
         if (!dirResult.ok) return Result.err(dirResult.error);
         const targetDir = dirResult.value;
         const fileEntries: Array<{ entryName: string; bytes: Uint8Array }> = [];
         const directoryEntries: string[] = [];
-        /** 用于「带域根前缀」判定的相对路径（已去 leading `/`、目录去 trailing `/`） */
-        const relativeNamesForPrefixCheck: string[] = [];
         let totalBytes = 0;
 
         for (const [entryName, bytes] of entries) {
@@ -106,9 +103,6 @@ export const VfsZipValidate = {
                 if (bytes.byteLength > 0) {
                     return Result.err(new AppError("VFS_ZIP_INVALID_ARCHIVE", { detail: `ZIP directory entry "${entryName}" must be empty (${bytes.byteLength} bytes)` }));
                 }
-                if (dirKey.length > 0) {
-                    relativeNamesForPrefixCheck.push(dirKey);
-                }
                 directoryEntries.push(entryName);
                 continue;
             }
@@ -117,21 +111,14 @@ export const VfsZipValidate = {
             }
             const nameError = VfsZipValidate.assertEntryNameAllowed(entryName);
             if (nameError != null) return Result.err(nameError);
-            relativeNamesForPrefixCheck.push(entryName);
             totalBytes += bytes.byteLength;
             fileEntries.push({ entryName, bytes });
         }
-
-        // WHY: 带目标目录名错误嵌套必须在任何写库前硬失败，且不剥前缀。
-        const prefixCheck = VfsZipPath.assertEntriesNotDomainRootPrefixed(targetDir, relativeNamesForPrefixCheck);
-        if (!prefixCheck.ok) return Result.err(prefixCheck.error);
 
         const directoryLogicals: string[] = [];
         for (const entryName of directoryEntries) {
             const logical = VfsZipPath.logicalFromDirectoryEntryRelativeToDirectory(entryName, targetDir);
             if (!logical.ok) return Result.err(logical.error);
-            const scopeError = VfsZipValidate.assertLogicalAllowed(scope, logical.value, entryName);
-            if (scopeError != null) return Result.err(scopeError);
             if (!directoryLogicals.includes(logical.value)) {
                 directoryLogicals.push(logical.value);
             }
@@ -152,11 +139,18 @@ export const VfsZipValidate = {
             if (files.has(logical.value) || directoryLogicals.includes(logical.value)) {
                 return Result.err(new AppError("VFS_ZIP_DUPLICATE_PATH", { detail: `duplicate logical path: ${logical.value}` }));
             }
-            const scopeError = VfsZipValidate.assertLogicalAllowed(scope, logical.value, entryName);
-            if (scopeError != null) return Result.err(scopeError);
             const content = VfsZipValidate.decodeUtf8Entry(bytes, entryName);
             if (!content.ok) return Result.err(content.error);
             files.set(logical.value, content.value);
+        }
+
+        // 防误嵌套（变更点 17）：条目不得逃出 targetDir——等于目标目录或落在
+        // 「targetDir + '/'」前缀内；必须在任何写库前硬失败。
+        const containmentPrefix = targetDir === "/" ? "/" : `${targetDir}/`;
+        for (const logical of [...files.keys(), ...directoryLogicals]) {
+            if (logical !== targetDir && !logical.startsWith(containmentPrefix)) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP entry escapes target directory: ${logical}` }));
+            }
         }
 
         directoryLogicals.sort((a, b) => a.length - b.length);

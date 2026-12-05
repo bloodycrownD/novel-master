@@ -52,17 +52,11 @@ export interface SessionService {
 
     /**
    * 批量软删除：事务内守卫（存在性 + 整树无 starting/running）通过后整树标记
-   * `deleted_at_ms`，数据清理由 {@link purgeDeleted} 后台完成。整批成功或整批失败；
-   * 任一会话仍在生成 → `SESSION_BUSY`（params.id 带第一个忙碌的会话 id）。
+   * `deleted_at_ms`，数据清理由 maintenance 的 purge-deleted 任务后台完成。整批
+   * 成功或整批失败；任一会话仍在生成 → `SESSION_BUSY`（params.id 带第一个忙碌
+   * 的会话 id）。
    */
     delete(ids: readonly string[]): Promise<Result<void, AppError>>;
-
-    /**
-   * 后台清理全部已软删的会话：每会话一个小事务，清空消息 / checkpoint /
-   * session-fs / kkv / run_state / VFS 前缀 / workplace 会话 scope 后删行。
-   * 返回清理掉的会话数；任一会话清理失败保留标记等下一轮，整体返回首个错误。
-   */
-    purgeDeleted(): Promise<Result<number, AppError>>;
 
     /**
    * 异步复制：校验来源（在用、非 copying/failed）后落一个 `copying` 占位会话

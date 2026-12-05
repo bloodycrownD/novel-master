@@ -15,7 +15,7 @@ import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/domain/session-kkv/model/session-kkv-domains.js";
 import { RuleSnapshotCodec } from "@/domain/workplace/logic/rule-snapshot-codec.js";
-import { LogicalPath } from "@/domain/vfs/logic/vfs-path-mapper.js";
+import { Path } from "@/common/path.js";
 import { ImportDirRules } from "@/service/vfs/logic/ensure-import-dir-rules.js";
 import { LogFactory } from "@/infra/log/logger.js";
 
@@ -102,7 +102,7 @@ export const FileTools = {
     create(): readonly Tool<any, any, BuiltinToolContext>[] {
         const read: Tool<{ path: string; offset?: number; limit?: number }, ReadToolOutput, BuiltinToolContext> = {
             name: "read",
-            description: () => `读取工作区单个文件的文本内容。只读，不修改文件。
+            description: () => `读取单个文件的文本内容。只读，不修改文件。path 使用树内完整绝对路径。
 
 用法：
 - 首次读取：提供 path；默认从第 1 行起返回一段内容
@@ -112,7 +112,7 @@ export const FileTools = {
 
 与 write 区别：write 整文件覆盖；与 edit 区别：edit 做局部替换。需要先看清文件再改时，优先 read。`,
             inputSchema: z.object({
-                path: z.string().min(1).describe("工作区内文件的绝对或相对路径"),
+                path: z.string().min(1).describe("文件的完整绝对路径，如 `/projects/{pid}/sessions/{sid}/workplace/大纲.md`"),
                 offset: z.number().int().min(1).optional().describe("起始行号（从 1 起）；省略则从第 1 行开始"),
                 limit: z.number().int().min(1).optional().describe("最多返回的行数；省略则使用默认上限"),
             }),
@@ -195,14 +195,18 @@ export const FileTools = {
 
         const write: Tool<{ path: string; content: string }, { version: number }, BuiltinToolContext> = {
             name: "write",
-            description: () => `写入或整文件覆盖工作区路径的内容。会创建不存在的文件。
+            description: () => `写入或整文件覆盖指定路径的内容。会创建不存在的文件。path 使用树内完整绝对路径。
 
 用法：
 - 新建或全文重写：path + content
 
+约定（技能与智能体定义直接用文件工具管理）：
+- 新建技能：用合规 name（小写字母、数字、连字符，1-64 字符）在 /meta/skills/ 或 /projects/{pid}/meta/skills/ 下建目录，SKILL.md 的 frontmatter 写 name（须与目录名一致）与 displayName（展示名，可中文）
+- 新建智能体定义：在 /meta/agents/ 或 /projects/{pid}/meta/agents/ 下建 agent-{编号}.yaml，文件名即身份需唯一，文件内 name 为展示名需唯一
+
 与 edit 区别：write 替换整个文件；小改动、局部替换请用 edit。与 read 配合：先 read 确认现状再 write。`,
             inputSchema: z.object({
-                path: z.string().min(1).describe("目标文件路径；不存在则创建"),
+                path: z.string().min(1).describe("目标文件的完整绝对路径；不存在则创建"),
                 content: z.string().describe("写入后的完整文件内容（UTF-8 文本）"),
             }),
             outputSchema: z.object({ version: z.number().int() }),
@@ -210,9 +214,9 @@ export const FileTools = {
                 // write 固定 last-write-wins：不带版本校验，写入内容直接成为最新
                 // 版本（read 后再 write 校验版本对 LLM 无意义，纯增加往返）。各端
                 // 编辑器保存链路同样不做版本比对，保存即覆盖。
-                // 入口统一规范化：相对路径补 / 后规范化，避免「写入宽容、file_cache 校验严格」
-                // 两套口径不一致导致写成功却报 INVALID_PATH。
-                const resolved = LogicalPath.resolve(input.path);
+                // 入口只收完整绝对路径（统一路径模型删除「相对路径补 /」宽容入口，
+                // §3.6）：相对路径报 VFS_INVALID_PATH。
+                const resolved = Path.normalize(input.path.trim());
                 if (!resolved.ok) return Result.err(resolved.error);
                 const logicalPath = resolved.value;
                 // B-1：仅新建文件时补父链规则——编辑已有文件不得静默把存量无行目录翻成 rule_on。
@@ -251,7 +255,7 @@ export const FileTools = {
             BuiltinToolContext
         > = {
             name: "edit",
-            description: () => `在工作区文件内做精确文本替换（单次或 replaceAll）。适合小范围修改，避免整文件 write。
+            description: () => `在单个文件内做精确文本替换（单次或 replaceAll）。适合小范围修改，避免整文件 write。path 使用树内完整绝对路径。
 
 用法：
 - 常规替换：oldString 为文件中待替换片段，newString 为替换结果；oldString 须在文件中唯一匹配
@@ -261,7 +265,7 @@ export const FileTools = {
 
 注意：默认要求 oldString 唯一；匹配 0 次或多于 1 次（且非 replaceAll）会报错。大段重写请用 write。`,
             inputSchema: z.object({
-                path: z.string().min(1).describe("要修改的文件路径"),
+                path: z.string().min(1).describe("要修改的文件的完整绝对路径"),
                 oldString: z.string().min(1).describe("要被替换的原文；须在文件中唯一定位（replaceAll 时除外）。不得为空串——空串会在文件开头「假命中」，或让 replaceAll 死循环。尾追时取文件末尾唯一锚点"),
                 newString: z.string().optional().describe("替换后的文本；尾追时设为 oldString 与追加内容拼接；删除片段时传空串或省略此字段"),
                 options: z.object({ replaceAll: z.boolean().optional().describe("true 时替换所有匹配项；默认 false 且要求唯一匹配") }).optional().describe("高级选项"),
@@ -289,10 +293,10 @@ export const FileTools = {
             BuiltinToolContext
         > = {
             name: "fs",
-            description: () => `执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。
+            description: () => `执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。
 
 支持的 action：
-- ls：列目录；path 省略时列根目录；recursive=true 递归列出
+- ls：列目录；path 省略时列树根；recursive=true 递归列出
 - rm：删文件或目录；recursive=true 强制递归删目录（不传时若目标是目录也会自动递归删）
 - rmdir：删空目录
 - mv：移动或重命名；需 from + to
@@ -301,16 +305,16 @@ export const FileTools = {
 
 参数说明：
 - action：必填，上述子命令之一
-- path：ls / rm / rmdir / mkdir 的目标路径
-- from / to：mv / cp 的源与目标
+- path：ls / rm / rmdir / mkdir 的目标绝对路径
+- from / to：mv / cp 的源与目标绝对路径
 - recursive：ls / rm / cp 的递归标记
 
 路径可以是任意字符串（含空格、中文等），不需要担心 shell 转义。与 read/write/edit 区别：fs 管路径级操作（增删移复制、列目录）；改文件内容用 write/edit。`,
             inputSchema: z.object({
                 action: z.enum(["ls", "rm", "rmdir", "mv", "cp", "mkdir"]).describe("子命令，决定本次操作类型"),
-                path: z.string().optional().describe("ls / rm / rmdir / mkdir 的目标路径；ls 省略时列根目录"),
-                from: z.string().optional().describe("mv / cp 的源路径"),
-                to: z.string().optional().describe("mv / cp 的目标路径"),
+                path: z.string().optional().describe("ls / rm / rmdir / mkdir 的目标完整绝对路径；ls 省略时列树根"),
+                from: z.string().optional().describe("mv / cp 的源完整绝对路径"),
+                to: z.string().optional().describe("mv / cp 的目标完整绝对路径"),
                 recursive: z.boolean().optional().describe("ls / rm / cp 的递归标记"),
             }),
             outputSchema: z.union([
@@ -329,7 +333,7 @@ export const FileTools = {
                 if (!result.ok) return Result.err(result.error);
                 // mkdir 成功后为新目录及其祖先补默认目录规则；其余子命令不碰
                 if (parsed.value.kind === "mkdir") {
-                    const resolved = LogicalPath.resolve(parsed.value.path);
+                    const resolved = Path.normalize(parsed.value.path.trim());
                     if (!resolved.ok) return Result.err(resolved.error);
                     await FileTools.ensureDirRulesForNewPath(ctx, resolved.value);
                 }
@@ -339,16 +343,16 @@ export const FileTools = {
 
         const glob: Tool<{ pattern: string; options?: { cwd?: string } }, GlobToolOutput, BuiltinToolContext> = {
             name: "glob",
-            description: () => `按 glob 模式在工作区中查找路径列表。只返回路径，不读文件内容。
+            description: () => `按 glob 模式查找路径列表。只返回路径，不读文件内容，返回的路径均为树内完整绝对路径。
 
 用法：
 - pattern：glob 模式，如 \`**/*.ts\`、\`src/**\`
-- options.cwd：可选，限定搜索根目录；省略则在整个工作区范围搜索
+- options.cwd：可选，限定搜索根目录的完整绝对路径；省略则在整棵树范围搜索
 
 结果过多时会截断（见返回 truncated/total）。找到路径后通常再用 read 读取内容。`,
             inputSchema: z.object({
                 pattern: z.string().min(1).describe("glob 模式，例如 `**/*.md` 或 `src/**/*.ts`"),
-                options: z.object({ cwd: z.string().optional().describe("可选：相对或绝对目录，作为模式匹配根路径") }).optional().describe("搜索范围选项"),
+                options: z.object({ cwd: z.string().optional().describe("可选：搜索根目录的完整绝对路径") }).optional().describe("搜索范围选项"),
             }),
             outputSchema: z.object({
                 paths: z.array(z.string()),
@@ -384,11 +388,11 @@ export const FileTools = {
             BuiltinToolContext
         > = {
             name: "grep",
-            description: () => `在工作区文件**内容**中搜索，返回 path、行号、列号与 excerpt。
+            description: () => `在文件**内容**中搜索，返回 path、行号、列号与 excerpt。
 
 用法：
 - pattern：搜索模式；默认 matchMode=auto（先尝试正则，失败则按字面量子串）
-- pathPrefix / pathGlob：缩小搜索文件范围（路径前缀或 glob，如 \`**/*.md\`）
+- pathPrefix / pathGlob：缩小搜索文件范围（完整绝对路径前缀或 glob，如 \`**/*.md\`）
 - caseInsensitive：忽略大小写
 - invert：为 true 时返回**不包含** pattern 的行
 - contextLines：在 excerpt 中附带命中行上下若干行上下文
@@ -397,7 +401,7 @@ export const FileTools = {
 与 glob 区别：glob 按路径名匹配；grep 读文件内容。结果过多时会截断（最多 100 条 / 50KB）。`,
             inputSchema: z.object({
                 pattern: z.string().min(1).describe("搜索模式；auto 模式下合法正则按正则匹配，否则字面量"),
-                options: z.object({ pathPrefix: z.string().optional().describe("仅搜索路径以该前缀开头的文件"), pathGlob: z.string().optional().describe("仅搜索路径匹配该 glob 的文件，如 `**/*.ts`"), matchMode: z.enum(["auto", "literal", "regex"]).optional().describe("auto：先正则后字面量；literal：子串；regex：纯正则"), caseInsensitive: z.boolean().optional().describe("忽略大小写"), invert: z.boolean().optional().describe("为 true 时返回不匹配 pattern 的行"), contextLines: z.number().int().min(0).optional().describe("excerpt 中附带命中行前后各 N 行上下文"), oneMatchPerFile: z.boolean().optional().describe("为 true 时每个文件至多一条命中") }).optional().describe("高级搜索选项"),
+                options: z.object({ pathPrefix: z.string().optional().describe("仅搜索路径以该完整绝对路径前缀开头的文件"), pathGlob: z.string().optional().describe("仅搜索路径匹配该 glob 的文件，如 `**/*.ts`"), matchMode: z.enum(["auto", "literal", "regex"]).optional().describe("auto：先正则后字面量；literal：子串；regex：纯正则"), caseInsensitive: z.boolean().optional().describe("忽略大小写"), invert: z.boolean().optional().describe("为 true 时返回不匹配 pattern 的行"), contextLines: z.number().int().min(0).optional().describe("excerpt 中附带命中行前后各 N 行上下文"), oneMatchPerFile: z.boolean().optional().describe("为 true 时每个文件至多一条命中") }).optional().describe("高级搜索选项"),
             }),
             outputSchema: z.object({
                 matches: z.array(z.object({ path: z.string(), line: z.number().int(), column: z.number().int(), excerpt: z.string() })),
@@ -439,44 +443,45 @@ export const FileTools = {
     },
 
     /**
-   * 新建路径后为其目录链（含自身目录，跳过根）补默认目录规则行。
+   * 新建路径后为其目录链（含自身目录，跳过树根 `/`）补默认目录规则行。
    *
    * WHY：无 `workplace_dir_rule` 行的目录在规则评估时被判 rule_off，
    * 而 write / mkdir 创建新目录的预期是默认启用规则。这里一次
    * `listDirRules` 拉全量后在内存求差集（B-2：替代逐层 getDirRule 的
-   * N 次查询），仅对无行层级 `setDirRule({ logicalPath })`（缺省字段
+   * N 次查询），仅对无行层级 `setDirRule({ dirPath })`（缺省字段
    * 即默认启用）；已有行——含显式 rule_off——不覆盖。
    *
    * 目录规则是辅助展示配置：任何失败只吞掉，不让 write / mkdir 失败，
    * 但 catch 里留一行 debug trace（失败路径 + 错误信息）便于排查。
    * 无 `workplace` 注入时跳过（旧测试 ctx / 未装配运行时）。
    *
-   * 导出供 overflow-sink 复用（超预算落盘到 `/tmp` 后补默认目录规则）。
+   * 导出供 overflow-sink 复用（超预算落盘到会话 workplace 的 tmp 段后补默认目录规则）。
    */
-    async ensureDirRulesForNewPath(ctx: BuiltinToolContext, dirLogicalPath: string): Promise<void> {
-        if (ctx.workplace == null || dirLogicalPath === "/") {
+    async ensureDirRulesForNewPath(ctx: BuiltinToolContext, dirPath: string): Promise<void> {
+        if (ctx.workplace == null || dirPath === "/") {
             return;
         }
         try {
-            // 入参已是规范化逻辑路径（write 侧经 LogicalPath.resolve，mkdir 侧同样）。
-            const parts = dirLogicalPath.split("/").filter((p) => p !== "");
+            // 入参已是规范化绝对路径（write / mkdir 侧均经 Path.normalize）；规则行
+            // 以树内绝对路径为键（变更点 35），目录链即绝对路径逐段下钻。
+            const parts = dirPath.split("/").filter((p) => p !== "");
             const chain: string[] = [];
             let current = "";
             for (const part of parts) {
                 current += `/${part}`;
                 chain.push(current);
             }
-            const existing = new Set((await ctx.workplace.listDirRules()).map((rule) => rule.logicalPath));
-            // 求差 / 跳根 / 路径规范化内核与导入链路共享；写入载体仍是 service
+            const existing = new Set((await ctx.workplace.listDirRules()).map((rule) => rule.dirPath));
+            // 求差 / 路径规范化内核与导入链路共享；写入载体仍是 service
             // 层的 setDirRule（缺省字段即默认启用），BuiltinToolContext 依赖形状不变。
             const workplace = ctx.workplace;
-            const backfilled = await ImportDirRules.backfillMissing(chain, existing, (logicalPath) => workplace.setDirRule({ logicalPath }));
+            const backfilled = await ImportDirRules.backfillMissing(chain, existing, (ruleDirPath) => workplace.setDirRule({ dirPath: ruleDirPath }));
             if (!backfilled.ok) {
-                log.debug(`补目录规则失败（${dirLogicalPath}）`, { error: backfilled.error });
+                log.debug(`补目录规则失败（${dirPath}）`, { error: backfilled.error });
             }
         } catch (error) {
             // 吞错但不无声：文件/目录已落盘，补规则失败不阻断主流程。
-            log.debug(`补目录规则失败（${dirLogicalPath}）`, { error });
+            log.debug(`补目录规则失败（${dirPath}）`, { error });
         }
     },
 } as const;

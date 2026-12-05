@@ -15,18 +15,20 @@ import type { MessageLike } from "@/common/i18n.js";
 /** 技能归属域。 */
 export type SkillDomain = "global" | "project";
 
-/** SKILL.md front matter 的严格 schema（name / description 必填）。 */
-export const skillFrontMatterSchema = z.object({ name: z.string().min(1), description: z.string().min(1) }).strict();
+/** SKILL.md front matter 的严格 schema（name / description 必填，displayName 可选展示名）。 */
+export const skillFrontMatterSchema = z.object({ name: z.string().min(1), description: z.string().min(1), displayName: z.string().min(1).optional() }).strict();
 
 /**
  * 技能清单条目（listSkills / effectiveSkills 的输入形态）。
  *
- * `valid=false` 表示 front matter 缺失 / 不可解析 / 字段不合法，
- * `invalidReason` 给出可展示的原因（descriptor，UI 翻译后展示）。
+ * `valid=false` 表示 front matter 缺失 / 不可解析 / 字段不合法 / name 与
+ * 目录名不一致，`invalidReason` 给出可展示的原因（descriptor，UI 翻译后展示）。
  */
 export interface SkillSummary {
     readonly name: string;
     readonly description: string | null;
+    /** front matter 的展示名；未设置时为 null（展示侧回落 name）。 */
+    readonly displayName?: string | null;
     readonly domain: SkillDomain;
     readonly valid: boolean;
     readonly invalidReason?: MessageLike;

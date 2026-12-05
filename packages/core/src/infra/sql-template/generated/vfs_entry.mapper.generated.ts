@@ -6,186 +6,131 @@
  */
 
 export const VfsEntrySql = {
-    list: `SELECT path, entry_kind, head_version FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND path LIKE #{pattern} ESCAPE '\\'
+    findByPath: `SELECT entry_id, path, content_hash, head_version, mtime_ms, entry_kind
+       FROM vfs_entry WHERE path = #{path}
 `,
-    findByPath: `SELECT entry_id, scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind
-       FROM vfs_entry WHERE scope_key = #{scopeKey} AND path = #{path}
+    findContentHash: `SELECT content_hash, entry_kind, mtime_ms FROM vfs_entry WHERE path = #{path}
 `,
-    findContentHash: `SELECT content_hash, entry_kind FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND path = #{path}
+    selectHeadVersionByPath: `SELECT head_version FROM vfs_entry WHERE path = #{path}
 `,
     findContentHashesByPaths: `SELECT path, content_hash, entry_kind
     FROM vfs_entry
-    WHERE scope_key = #{scopeKey} AND path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
-`,
-    findContentSizeByPath: `SELECT length(content) AS inline_chars, content_hash, entry_kind, mtime_ms
-       FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND path = #{path}
-`,
-    selectHeadVersionByPath: `SELECT head_version FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND path = #{path}
-`,
-    selectEntryIdByPath: `SELECT entry_id FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND path = #{path}
-`,
-    insertWithContentHash: `INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{scopeKey}, #{path}, NULL, #{contentHash}, #{version}, #{mtimeMs}, 'file')
-`,
-    insertAtVersion: `INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{scopeKey}, #{path}, NULL, #{contentHash}, #{version}, #{mtimeMs}, 'file')
-`,
-    insertDirectory: `INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{scopeKey}, #{path}, NULL, NULL, 1, #{mtimeMs}, 'directory')
-`,
-    reviveEntryAtVersion: `INSERT INTO vfs_entry (entry_id, scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{entryId}, #{scopeKey}, #{path}, NULL, #{contentHash}, #{headVersion}, #{mtimeMs}, 'file')
-`,
-    updateWithContentHash: `UPDATE vfs_entry
-       SET content = NULL,
-           content_hash = #{contentHash},
-           head_version = #{nextVersion},
-           mtime_ms = #{mtimeMs}
-       WHERE scope_key = #{scopeKey} AND path = #{path} AND entry_kind = 'file'
-`,
-    setHeadContentHash: `UPDATE vfs_entry
-         SET content = NULL,
-             content_hash = #{contentHash},
-             head_version = #{version},
-             mtime_ms = #{mtimeMs},
-             entry_kind = 'file'
-         WHERE scope_key = #{scopeKey} AND path = #{path}
-`,
-    setHeadContentHashInsert: `INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{scopeKey}, #{path}, NULL, #{contentHash}, #{version}, #{mtimeMs}, 'file')
-`,
-    deleteChildProbe: `SELECT 1 FROM vfs_entry
-         WHERE scope_key = #{scopeKey}
-           AND path LIKE #{pattern} ESCAPE '\\'
-           AND path <> #{path}
-         LIMIT 1
-`,
-    deleteExact: `DELETE
-    FROM vfs_entry
-    WHERE scope_key = #{scopeKey} AND path = #{path}
-`,
-    deleteRecursive: `DELETE FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-`,
-    listAllPaths: `SELECT path FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND entry_kind = 'file'
-       ORDER BY path
-`,
-    listDirectoryPathsUnderPrefix: `SELECT path FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'directory'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-`,
-    listDirectoryMetaUnderPrefix: `SELECT path, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'directory'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-`,
-    listEntriesUnderPrefix: `SELECT path, entry_kind FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-`,
-    listFileMetaUnderPrefix: `SELECT path, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'file'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-`,
-    computeEntrySignature: `SELECT count(*) AS entry_count, group_concat(s, char(31)) AS sig
-       FROM (SELECT path || ':' || head_version || ':' || mtime_ms AS s
-             FROM vfs_entry
-             WHERE scope_key = #{scopeKey}
-             ORDER BY path)
-`,
-    listFileHeadsUnderPrefix: `SELECT entry_id, path, head_version, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'file'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-`,
-    scanContents: `SELECT entry_id, path, content_hash FROM vfs_entry
-         WHERE scope_key = #{scopeKey} AND entry_kind = 'file'
-`,
-    scanContentsUnderPrefix: `SELECT entry_id, path, content_hash FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'file'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-`,
-    scanFileEntriesWithMeta: `SELECT entry_id, path, content_hash, head_version, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND entry_kind = 'file'
-`,
-    scanFileEntriesWithMetaUnderPrefix: `SELECT entry_id, path, content_hash, head_version, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'file'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
+    WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
 `,
     findExistingPaths: `SELECT path
     FROM vfs_entry
-    WHERE scope_key = #{scopeKey} AND path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+    WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
 `,
-    batchInsertFileEntriesWithHash: `INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-    VALUES (?, ?, NULL, ?, 1, ?, 'file')
+    listByParent: `SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms
+       FROM vfs_entry
+       WHERE parent_path = #{parentPath}
+       ORDER BY path
 `,
-    batchInsertDirectoryEntries: `INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-    VALUES (?, ?, NULL, NULL, 1, ?, 'directory')
+    listSubtree: `SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms
+       FROM vfs_entry
+       WHERE path >= #{rootPath} AND path < #{rangeEnd}
+       ORDER BY path
 `,
-    renamePathInScope: `UPDATE vfs_entry SET path = #{newPath}
-       WHERE scope_key = #{scopeKey} AND path = #{oldPath}
+    listFileHeadsUnderSubtree: `SELECT entry_id, path, content_hash, head_version, mtime_ms
+       FROM vfs_entry
+       WHERE entry_kind = 'file'
+         AND path >= #{rootPath} AND path < #{rangeEnd}
+       ORDER BY path
 `,
-    renamePrefixInScope: `UPDATE vfs_entry
-       SET path = #{newWithSlash} || substr(path, length(#{oldWithSlash}) + 1)
-       WHERE scope_key = #{scopeKey}
-         AND path LIKE #{pattern} ESCAPE '\\'
+    listDirectoryPathsUnderSubtree: `SELECT path FROM vfs_entry
+       WHERE entry_kind = 'directory'
+         AND path >= #{rootPath} AND path < #{rangeEnd}
+       ORDER BY path
 `,
-    renamePrefixInScopeRoot: `UPDATE vfs_entry SET path = #{newBase}
-       WHERE scope_key = #{scopeKey} AND path = #{oldBase}
+    deleteChildProbe: `SELECT 1 FROM vfs_entry
+         WHERE path >= #{rootPath} AND path < #{rangeEnd}
+           AND path <> #{rootPath}
+         LIMIT 1
+`,
+    deleteExact: `DELETE FROM vfs_entry WHERE path = #{path}
+`,
+    deleteSubtree: `DELETE FROM vfs_entry
+       WHERE path >= #{rootPath} AND path < #{rangeEnd}
+`,
+    insertFileEntry: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+       VALUES (#{path},
+               CASE WHEN #{path} = '/' THEN ''
+                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
+               'file', #{contentHash}, #{headVersion}, #{mtimeMs})
+`,
+    insertDirectoryEntry: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+       VALUES (#{path},
+               CASE WHEN #{path} = '/' THEN ''
+                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
+               'directory', NULL, 0, #{mtimeMs})
+`,
+    batchInsertFileEntriesWithHash: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+    VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
+            'file', ?, ?, ?)
+`,
+    batchInsertDirectoryEntries: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+    VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
+            'directory', NULL, 0, ?)
+`,
+    updateHead: `UPDATE vfs_entry
+       SET content_hash = #{contentHash},
+           head_version = #{headVersion},
+           mtime_ms = #{mtimeMs}
+       WHERE path = #{path} AND entry_kind = 'file'
+`,
+    reviveEntryAtPath: `INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+       VALUES (#{path},
+               CASE WHEN #{path} = '/' THEN ''
+                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
+               'file', #{contentHash}, #{headVersion}, #{mtimeMs})
+`,
+    renamePath: `UPDATE vfs_entry
+       SET path = #{newPath},
+           parent_path = CASE WHEN #{newPath} = '/' THEN ''
+                              WHEN instr(substr(#{newPath}, 2), '/') = 0 THEN '/'
+                              ELSE rtrim(rtrim(#{newPath}, replace(#{newPath}, '/', '')), '/') END
+       WHERE path = #{oldPath}
+`,
+    renamePrefix: `UPDATE vfs_entry
+       SET path = #{newPrefix} || substr(path, length(#{oldPrefix}) + 1),
+           parent_path = CASE WHEN (#{newPrefix} || substr(path, length(#{oldPrefix}) + 1)) = '/' THEN ''
+                              WHEN instr(substr(#{newPrefix} || substr(path, length(#{oldPrefix}) + 1), 2), '/') = 0 THEN '/'
+                              ELSE rtrim(rtrim(#{newPrefix} || substr(path, length(#{oldPrefix}) + 1), replace(#{newPrefix} || substr(path, length(#{oldPrefix}) + 1), '/', '')), '/') END
+       WHERE path >= #{oldPrefix} AND path < #{rangeEnd}
+`,
+} as const;
+
+/** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
+export const VfsEntrySqlFragments = {
+    renamedPath: `#{newPrefix} || substr(path, length(#{oldPrefix}) + 1)
 `,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const VfsEntrySqlParams = {
-    list: ["scopeKey", "pattern"],
-    findByPath: ["scopeKey", "path"],
-    findContentHash: ["scopeKey", "path"],
-    findContentHashesByPaths: ["scopeKey", "p"],
-    findContentSizeByPath: ["scopeKey", "path"],
-    selectHeadVersionByPath: ["scopeKey", "path"],
-    selectEntryIdByPath: ["scopeKey", "path"],
-    insertWithContentHash: ["scopeKey", "path", "contentHash", "version", "mtimeMs"],
-    insertAtVersion: ["scopeKey", "path", "contentHash", "version", "mtimeMs"],
-    insertDirectory: ["scopeKey", "path", "mtimeMs"],
-    reviveEntryAtVersion: ["entryId", "scopeKey", "path", "contentHash", "headVersion", "mtimeMs"],
-    updateWithContentHash: ["contentHash", "nextVersion", "mtimeMs", "scopeKey", "path"],
-    setHeadContentHash: ["contentHash", "version", "mtimeMs", "scopeKey", "path"],
-    setHeadContentHashInsert: ["scopeKey", "path", "contentHash", "version", "mtimeMs"],
-    deleteChildProbe: ["scopeKey", "pattern", "path"],
-    deleteExact: ["scopeKey", "path"],
-    deleteRecursive: ["scopeKey", "path", "pattern"],
-    listAllPaths: ["scopeKey"],
-    listDirectoryPathsUnderPrefix: ["scopeKey", "path", "pattern"],
-    listDirectoryMetaUnderPrefix: ["scopeKey", "path", "pattern"],
-    listEntriesUnderPrefix: ["scopeKey", "path", "pattern"],
-    listFileMetaUnderPrefix: ["scopeKey", "path", "pattern"],
-    computeEntrySignature: ["scopeKey"],
-    listFileHeadsUnderPrefix: ["scopeKey", "path", "pattern"],
-    scanContents: ["scopeKey"],
-    scanContentsUnderPrefix: ["scopeKey", "path", "pattern"],
-    scanFileEntriesWithMeta: ["scopeKey"],
-    scanFileEntriesWithMetaUnderPrefix: ["scopeKey", "path", "pattern"],
-    findExistingPaths: ["scopeKey", "p"],
+    findByPath: ["path"],
+    findContentHash: ["path"],
+    selectHeadVersionByPath: ["path"],
+    findContentHashesByPaths: ["p"],
+    findExistingPaths: ["p"],
+    listByParent: ["parentPath"],
+    listSubtree: ["rootPath", "rangeEnd"],
+    listFileHeadsUnderSubtree: ["rootPath", "rangeEnd"],
+    listDirectoryPathsUnderSubtree: ["rootPath", "rangeEnd"],
+    deleteChildProbe: ["rootPath", "rangeEnd"],
+    deleteExact: ["path"],
+    deleteSubtree: ["rootPath", "rangeEnd"],
+    insertFileEntry: ["path", "contentHash", "headVersion", "mtimeMs"],
+    insertDirectoryEntry: ["path", "mtimeMs"],
     batchInsertFileEntriesWithHash: [],
     batchInsertDirectoryEntries: [],
-    renamePathInScope: ["newPath", "scopeKey", "oldPath"],
-    renamePrefixInScope: ["newWithSlash", "oldWithSlash", "scopeKey", "pattern"],
-    renamePrefixInScopeRoot: ["newBase", "scopeKey", "oldBase"],
+    updateHead: ["contentHash", "headVersion", "mtimeMs", "path"],
+    reviveEntryAtPath: ["path", "contentHash", "headVersion", "mtimeMs"],
+    renamePath: ["newPath", "oldPath"],
+    renamePrefix: ["newPrefix", "oldPrefix", "rangeEnd"],
 } as const;

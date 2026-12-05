@@ -14,7 +14,6 @@ import {  CompactionFactory  } from "@novel-master/core/compaction";
 import {  PromptBuilder  } from "@novel-master/core/prompt";
 import {  ProviderServiceFactory  } from "@novel-master/core/provider";
 import {  SessionFsServiceFactory  } from "@novel-master/core/session-fs";
-import {  VfsServiceFactory  } from "@novel-master/core/vfs";
 import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "./helpers/novel-master-fixture.js";
 
@@ -78,8 +77,8 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         assert.equal(typeof ProviderServiceFactory, "object");
         assert.equal(typeof ProviderServiceFactory.create, "function");
         assert.equal(typeof SessionFsServiceFactory.create, "function");
-        assert.equal(typeof VfsServiceFactory, "object");
-        assert.equal(typeof VfsServiceFactory.createScoped, "function");
+        // VfsServiceFactory 随统一路径退役（变更点 11）：单树服务出口为
+        // DefaultVfsService / RevisionAwareVfsService，不再有按域分派的工厂。
         assert.equal(typeof WorkplaceServiceFactory.create, "function");
     });
 

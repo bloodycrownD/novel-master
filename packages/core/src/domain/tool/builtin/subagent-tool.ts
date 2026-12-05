@@ -2,8 +2,10 @@
  * `task` 工具实现：主 agent 在对话回合内通过工具调用派生子 agent 执行子任务。
  *
  * 数据流（SPEC agent-subagent 总体方案）：
- *   1. `agentRegistry.list()` → `find(name === subagentName)` → `AgentDefinition`
- *      （校验 `mode !== "primary"`，排除主 agent 自身防自递归）
+ *   1. `agentRegistry.list(ctx.projectId)` → 两层合并清单取 valid 条目 →
+ *      `find(name === subagentName && mode !== "primary")` → `AgentDefinition`
+ *      （排除主 agent 自身防自递归；invalid 文件不参与查找；同层重复展示名
+ *      报歧义并列候选文件——文件直写可绕过 registry 的撞名校验，§3.4 兜底）
  *   2. `createChildSession(title = input.description ?? input.prompt.slice(0, 40))`
  *      （`input.sessionId` 非空时改为**续用**该子会话：四态校验后直接复用，见下）
  *   2.5 `input.fileAttachment` → `attachmentsFromPaths` 物化（按规范化 seen key 去重）
@@ -130,7 +132,7 @@ ${callableList}
 
 并行：本工具非突变工具，单条 assistant 消息里可同时发起多个 task tool_use，会并发执行各自独立子会话（但同一个 sessionId 不能被并发续用）。
 
-注意：子代理只能访问当前会话工作区文件（与父会话同一 VFS 视图）；它不会看到主对话的历史，仅看到你在 prompt 中提供的上下文与所附文件。`;
+注意：子代理与父会话拥有相同的完整路径访问范围（本会话子树 + 所属项目的 meta 与 workplace + 全局的 meta 与 workplace）；它不会看到主对话的历史，仅看到你在 prompt 中提供的上下文与所附文件。`;
     },
     inputSchema: z.object({
         description: z.string().min(1).describe("3-5 词任务描述（用作子会话标题）"),
@@ -155,15 +157,26 @@ ${callableList}
             return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `已达子代理递归上限（depth=${subagent.depth}），不允许再派生` }));
         }
 
-        const defs = await subagent.agentRegistry.list();
-        // 毒行 decode 失败（五期门⑦沿 Result 到达）原样上递给工具边界。
-        if (!defs.ok) return Result.err(defs.error);
+        // ctx.projectId 在主装配点 = 当前会话项目、子装配点 = 父会话项目——清单按它合并两层。
+        const entries = await subagent.agentRegistry.list(ctx.projectId);
+        // 变更点 31：清单是两层文件合并条目（invalid 文件降级标注）——run 期候选
+        // 查找只看 valid 条目，坏文件不进候选也不可被派发。
+        const defs = entries.filter((e) => e.kind === "valid").map((e) => ({def: e.def, fileName: e.fileName}));
         // mode !== "primary" 过滤：主 agent（mode=primary）不能被当子 agent 调，防自递归。
-        const def = defs.value.find((d) => d.name === input.subagentName && d.mode !== "primary");
-        if (def == null) {
-            const callableNames = defs.value.filter((d) => d.mode !== "primary").map((d) => d.name);
+        const candidates = defs.filter((d) => d.def.name === input.subagentName && d.def.mode !== "primary");
+        // 展示名歧义兜底（§3.4）：文件直写可绕过 registry 撞名校验，同层内两个
+        // valid 文件同展示名时必须报歧义并列候选文件名——跨层同名已被项目层
+        // 覆盖规则收敛（被覆盖全局条目不进清单），不会走到这里。
+        if (candidates.length > 1) {
+            const files = candidates.map((d) => d.fileName).join(", ");
+            return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子代理名 "${input.subagentName}" 命中多个定义文件（${files}），请让用户在管理页消除重名后重试` }));
+        }
+        const hit = candidates[0];
+        if (hit == null) {
+            const callableNames = defs.filter((d) => d.def.mode !== "primary").map((d) => d.def.name);
             return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `未找到名为 "${input.subagentName}" 的子代理；可选：${callableNames.join(", ") || "（暂无）"}` }));
         }
+        const def = hit.def;
 
         // 子 session title（P2-12）：description 非空优先，否则 prompt.slice(0, 40)。
         // 统一 trim，与 mobile 侧 pendingSubagentSessions 的 title 匹配逻辑保持一致。

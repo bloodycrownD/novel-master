@@ -23,8 +23,8 @@ function message(role: string, content: string, seq: number): ChatMessageData {
 }
 
 const skillsIndex: readonly PromptSkillIndexEntry[] = [
-    { name: "writer", description: "擅长润色文稿", domain: "project" },
-    { name: "outliner", description: "", domain: "global" },
+    { name: "writer", displayName: "写作助手", description: "擅长润色文稿", domain: "project" },
+    { name: "outliner", displayName: "outliner", description: "", domain: "global" },
 ];
 
 const fullLayout: AgentPromptLayout = {
@@ -56,7 +56,8 @@ describe("T-SK9: 技能索引段（两套遍历）", () => {
         assert.equal(skillsSegment.title, "skills");
         assert.equal(skillsSegment.role, "user");
         assert.equal(skillsSegment.source, "template");
-        assert.match(skillsSegment.body, /- writer：擅长润色文稿（project）/);
+        // 展示名（身份 name）形态：displayName ≠ name 时并置，回落时省略括注（M1-38）
+        assert.match(skillsSegment.body, /- 写作助手（writer）：擅长润色文稿（project）/);
         assert.match(skillsSegment.body, /- outliner（global）/);
     });
 

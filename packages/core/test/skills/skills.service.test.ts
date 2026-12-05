@@ -14,6 +14,7 @@ import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SkillsServiceFactory  } from "@novel-master/core/skills";
+import {  AGENT_CONFIG_SKILL_MD  } from "../../src/bootstrap/skills/seed-builtin-skills.js";
 import {  SqliteVfsContentStore  } from "../../src/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
 
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -37,9 +38,10 @@ describe("SkillService（T-SK5）", () => {
     it("write 新建技能（缺省 SKILL.md）后 listSkills 可见且有效", async () => {
         const ctx = getNovelMasterTestContext();
         const skills = SkillsServiceFactory.create(ctx.conn);
-        const name = `new-skill-${testIsolationSuffix()}`;
+        // 目录名与 frontmatter name 必须一致（§3.4，Step 9 起 name≠目录名判 invalid）。
+        const name = `demo-skill-${testIsolationSuffix()}`;
 
-        unwrap(await skills.writeSkillFile({ domain: "global", name, content: VALID_SKILL_MD }));
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "演示技能") }));
 
         const list = outcomeValue(await skills.listSkills("global"));
         const item = list.find((s) => s.name === name);
@@ -139,13 +141,6 @@ describe("SkillService（T-SK5）", () => {
             (error: unknown) =>
                 AppErrorOps.is(error, "SKILL_INVALID_PATH"),
         );
-        // edit 同样拒绝
-        await rejectsErr(
-            () =>
-                skills.editSkillFile({ domain: "global", name, path: "../SKILL.md", match: { oldString: "a", newString: "b" } }),
-            (error: unknown) =>
-                AppErrorOps.is(error, "SKILL_INVALID_PATH"),
-        );
         // 隔壁技能目录未被写脏（VFS 读口已改返回 Result，NOT_FOUND 走 Err 通道）
         const victim = await ctx.globalMetaVfs().read("/meta/skills/victim.md");
         assert.ok(!victim.ok, "逃逸路径读口应走 Err 通道");
@@ -226,11 +221,14 @@ describe("SkillService（T-SK5）", () => {
     it("editSkillFile 局部修改（normalize-for-match 语义）", async () => {
         const ctx = getNovelMasterTestContext();
         const skills = SkillsServiceFactory.create(ctx.conn);
-        const name = `edit-${testIsolationSuffix()}`;
-        unwrap(await skills.writeSkillFile({ domain: "global", name, content: VALID_SKILL_MD }));
+        const name = `demo-skill-${testIsolationSuffix()}`;
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "演示技能") }));
 
-        const result = unwrap(await skills.editSkillFile({ domain: "global", name, match: { oldString: "演示技能正文", newString: "改过的正文" } }));
-        assert.equal(result.replacements, 1);
+        // editSkillFile 端口随 skill 工具的 edit 动作退役（变更点 30）：管理页与
+        // 智能体的局部修改改走通用文件工具（edit 工具），normalize-for-match
+        // 语义的载体回归由 VFS edit 工具链测试承载。
+        const replaced = unwrap(await ctx.globalMetaVfs().replace(`/meta/skills/${name}/SKILL.md`, "正文", "改过的正文"));
+        assert.equal(replaced.replacements, 1);
 
         const read = unwrap(await skills.readSkillFile("global", name));
         assert.match(read.content, /改过的正文/);
@@ -379,24 +377,24 @@ describe("SkillService（T-SK5）", () => {
         );
     });
 
-    it("deleteSkill global 域内置名抛 BUILTIN_SKILL（中文 message）且目录仍在（T-AS2）", async () => {
+    it("deleteSkill global 域内置名不再拦（§3.4 拆门）：删除成功且清单消失（T-AS2）", async () => {
         const ctx = getNovelMasterTestContext();
         const skills = SkillsServiceFactory.create(ctx.conn);
 
-        // 测试库经 bootstrap 种入，global 域 agent-config 目录存在
-        await rejectsErr(
-            () => skills.deleteSkill({ domain: "global", name: "agent-config" }),
-            (error: unknown) =>
-                AppErrorOps.is(error, "SKILL_BUILTIN") &&
-                renderError(error).includes("内置技能不支持删除：agent-config"),
-        );
-
-        // 拦截后技能目录仍在，清单还能查到
+        // 测试库经 bootstrap 种入，global 域 agent-config 目录存在。
+        // 内置名不可删门已拆（§3.4 拍板 / 变更点 29）：任何通道删除都不拦，
+        // 缺失由 seed 快路径「agent-config 目录缺失时补种」在下次启动兜回
+        // （变更点 32，T-AG2 锁补种）。
+        unwrap(await skills.deleteSkill({ domain: "global", name: "agent-config" }));
         const item = (outcomeValue(await skills.listSkills("global"))).find(
             (s) => s.name === "agent-config",
         );
-        assert.ok(item != null, "内置技能目录应仍在");
-        assert.equal(item.valid, true);
+        assert.equal(item, undefined, "内置技能删除后不应再出现在清单");
+
+        // 重种恢复（builtinSeed 豁免新建门）：同文件后续用例（writeSkillFile
+        // 内置保留名、updateSkillInfo ④⑤⑨ 等）依赖 agent-config 目录存在，
+        // 避免用例间顺序耦合（同 T-AS6 末尾的恢复先例）。
+        unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: AGENT_CONFIG_SKILL_MD, builtinSeed: true }));
     });
 
     it("deleteSkill project 域历史同名副本可正常删（T-AS2）", async () => {
@@ -409,7 +407,7 @@ describe("SkillService（T-SK5）", () => {
         // 存量数据只能经 VFS 直写落盘（模拟）
         await ctx
             .projectMetaVfs(project.id)
-            .write("/meta/skills/agent-config/SKILL.md", entry("agent-config", "项目域历史副本"));
+            .write(`/projects/${project.id}/meta/skills/agent-config/SKILL.md`, entry("agent-config", "项目域历史副本"));
 
         unwrap(await skills.deleteSkill({
             domain: "project",
@@ -433,12 +431,16 @@ describe("SkillService（T-SK5）", () => {
 
         // global 域目录已存在（bootstrap 种入）：编辑放行。writeSkillFile
         // 无版本校验，固定 last-write-wins：写入内容直接覆盖现有文件。
+        // 先把内置本体重置为官方文案（前序用例可能盖过），保证下方 replace 锚点自足。
+        unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: AGENT_CONFIG_SKILL_MD, builtinSeed: true }));
         // 这里用辅助文件覆盖放行路径
         unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", path: "notes.md", content: "内置技能的辅助文件" }));
         const note = unwrap(await skills.readSkillFile("global", "agent-config", "notes.md"));
         assert.equal(note.content, "内置技能的辅助文件");
 
-        const edit = unwrap(await skills.editSkillFile({ domain: "global", name: "agent-config", match: { oldString: "agent 配置指南", newString: "用户改过的指南" } }));
+        // 内置本体编辑放行：editSkillFile 端口已随工具缩减退役（变更点 30），
+        // 编辑语义由通用文件工具承载——直接 replace 验证放行路径。
+        const edit = unwrap(await ctx.globalMetaVfs().replace("/meta/skills/agent-config/SKILL.md", "智能体定义管理指南", "用户改过的指南"));
         assert.equal(edit.replacements, 1, "内置本体编辑应放行");
 
         // project 域目录不存在 = 新建，拒绝（中文 message）
@@ -464,7 +466,7 @@ describe("SkillService（T-SK5）", () => {
         // 恢复内置目录（builtinSeed 豁免重种）：同文件后续用例
         //（updateSkillInfo ④⑤⑨ 等）依赖 agent-config 目录存在，
         // 避免用例间顺序耦合。
-        unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: entry("agent-config", "agent 定义配置指南（测试重种）"), builtinSeed: true }));
+        unwrap(await skills.writeSkillFile({ domain: "global", name: "agent-config", content: AGENT_CONFIG_SKILL_MD, builtinSeed: true }));
     });
 
     it("assertSkillNameNotReservedForCreate：ZIP 新建通道的保留名门（D-1）", async () => {

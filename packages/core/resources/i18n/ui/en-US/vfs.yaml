@@ -39,6 +39,23 @@
     menu_rules_config: Rule settings
     menu_delete_folder: Delete folder
     menu_delete_file: Delete file
+    menu_file_history: File history
+    file_history_title: "File history: {path}"
+    file_history_empty: No history yet for this file
+    file_history_load_failed: Failed to load history
+    file_history_restored: Restored to version #{version}
+    file_history_deleted: Deleted
+    file_history_current: Current
+    file_history_restore: Restore
+    file_history_restore_confirm_title: Restore this version
+    file_history_restore_confirm: "Restore {path} to version #{version}? The restore is recorded as a new change; messages are not affected."
+    file_history_source_agent: Agent
+    file_history_source_user: User
+    file_history_source_import: Import
+    file_history_source_rename: Rename
+    file_history_source_rollback: Rollback
+    file_history_source_restore: Restore
+    file_history_source_system: System
     rename_placeholder: New name
     create_file_placeholder: "File name, e.g. note.md"
     create_directory_placeholder: Directory name

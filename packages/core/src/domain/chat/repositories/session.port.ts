@@ -45,6 +45,14 @@ export interface SessionRepository {
     /** 全部已标记删除、待清理的会话（含子会话）。 */
     listDeleted(): Promise<ChatSession[]>;
 
+    /**
+   * 全部在用会话的窄投影（id + projectId，不含软删行）。
+   *
+   * checkpoint-backfill 维护任务的会话枚举面：purge 队列成员（软删会话）不补点——
+   * 否则启动期先补点、purge-deleted 又清掉，幂等无害但白做。
+   */
+    listAlive(): Promise<ReadonlyArray<{ id: string; projectId: string }>>;
+
     /** 处于给定复制状态（'copying' / 'failed'）的会话。 */
     listByCopyStatus(status: ChatSession["copyStatus"]): Promise<ChatSession[]>;
 

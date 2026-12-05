@@ -811,10 +811,13 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
-        unwrap(await vfs.mkdir("/notes"));
-        await vfs.write("/notes/a.md", "note-a");
-        // 同 seen key：目录 /notes 与文件 /notes 冲突场景用独立文件 path
-        await vfs.write("/notes.md", "FILE-AT-NOTES");
+        // 统一路径模型下全库一棵树、路径全局唯一（UNIQUE(path)），本文件共享一个内存库，
+        // 脚手架目录必须文件内唯一，避免与前序用例（T-AT3 的 /notes）撞名。
+        const dir = `/notes-${testIsolationSuffix()}`;
+        unwrap(await vfs.mkdir(dir));
+        await vfs.write(`${dir}/a.md`, "note-a");
+        // 同 seen key：目录 dir 与文件 dir 冲突场景用独立文件 path
+        await vfs.write(`${dir}.md`, "FILE-AT-NOTES");
         const sk = SessionKkvServiceFactory.create(ctx.conn);
 
         const prepared = unwrap(await PromptAssembler.prepare(
@@ -824,11 +827,11 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/notes",
+                            name: dir,
                             source: "attach",
                             type: "dir",
                             content: null,
-                            path: "/notes/",
+                            path: `${dir}/`,
                         },
                     ],
                 }),
@@ -837,11 +840,11 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/notes",
+                            name: dir,
                             source: "attach",
                             type: "dir",
                             content: null,
-                            path: "/notes",
+                            path: dir,
                         },
                     ],
                 }),
@@ -850,13 +853,13 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/notes",
+                            name: dir,
                             source: "attach",
                             type: "text",
                             content: null,
-                            // 与目录 seen key 相同（去尾 /）→ 短提示；此处用 /notes 作为「伪文件」
-                            // 实际 VFS 上 /notes 是目录，hydrate 会 missing；我们测 seen 降级即可
-                            path: "/notes",
+                            // 与目录 seen key 相同（去尾 /）→ 短提示；此处用目录 path 作为「伪文件」
+                            // 实际 VFS 上该 path 是目录，hydrate 会 missing；我们测 seen 降级即可
+                            path: dir,
                         },
                     ],
                 }),
@@ -871,7 +874,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         assert.equal(b1.includes(PROMPT_FILE_SEEN_SHORT_TIP), false);
         assert.equal(b2.includes(PROMPT_FILE_SEEN_SHORT_TIP), false);
         assert.match(b3, /"alreadyReferenced": true/);
-        assert.match(b3, /"path": "\/notes"/);
+        assert.match(b3, new RegExp(`"path": "${dir.replaceAll("/", "\\/")}"`));
     });
 
     it("T-PD7: image/binary attach 非首次 → 仍 filename 档，无 alreadyReferenced", async () => {

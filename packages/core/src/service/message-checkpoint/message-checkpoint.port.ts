@@ -43,7 +43,8 @@ export interface MessageCheckpointService {
     backfillMissingBaselines(
         sessionId: string,
         projectId: string,
-        scope: AbortScope
+        /** 缺省按不可取消处理（旧调用方不传 scope 的宽松形态）。 */
+        scope?: AbortScope
     ): Promise<void>;
 
     /**

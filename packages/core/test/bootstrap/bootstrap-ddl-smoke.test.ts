@@ -13,7 +13,6 @@ describe("bootstrap DDL smoke (T-B1)", () => {
         await NovelMasterBootstrap.bootstrap(conn);
 
         for (const tableName of [
-            "agent_definition",
             "chat_session",
             "vfs_entry",
         ] as const) {
@@ -22,6 +21,11 @@ describe("bootstrap DDL smoke (T-B1)", () => {
             );
             assert.equal(rows.length, 1, `表 ${tableName} 应存在`);
         }
+        // 变更点 31：agent_definition 表随智能体定义文件化退役。
+        const agentRows = await conn.query<{ name: string }>(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'agent_definition'"
+        );
+        assert.equal(agentRows.length, 0, "agent_definition 表应已退役");
 
         await conn.close();
     });

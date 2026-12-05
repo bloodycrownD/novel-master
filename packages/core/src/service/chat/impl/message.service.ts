@@ -16,18 +16,16 @@ import type { MessageRepository } from "@/domain/chat/repositories/message.port.
 import type { SessionRepository } from "@/domain/chat/repositories/session.port.js";
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
 import { ForkCopySeeder } from "@/domain/chat/logic/fork-copy-seeder.js";
+import { SessionFiles } from "@/domain/message-checkpoint/logic/list-session-files.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 import type { LongTaskHooks } from "@/domain/abort/model/abort-scope.js";
 import { AbortError } from "@/domain/abort/logic/create-abort-error.js";
 import type { Outcome } from "@/errors/outcome.js";
 import { VfsTreeCopy } from "@/domain/vfs/logic/vfs-tree-copy.js";
 import { SqliteVfsContentStore } from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
-import { RevisionGc } from "@/domain/message-checkpoint/logic/revision-gc.js";
-import { DeferredBlobGc } from "@/domain/vfs/logic/deferred-blob-gc.js";
+import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
 import { SqliteMessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
 import type { MessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/message-checkpoint.port.js";
-import type { VfsRevisionRepository } from "@/domain/vfs/repositories/vfs-revision.port.js";
-import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
 import { SqliteSessionKkvRepository } from "@/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.js";
 import { SESSION_KKV_DOMAIN_BACKFILL_CURSOR, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/domain/session-kkv/model/session-kkv-domains.js";
 import { AppError } from "@/errors/app-error.js";
@@ -53,7 +51,6 @@ interface MessageServiceDeps {
     readonly messages: MessageRepository;
     readonly vfs: VfsEntryRepository;
     readonly checkpoints: MessageCheckpointRepository;
-    readonly revisions: VfsRevisionRepository;
 }
 
 /**
@@ -210,7 +207,6 @@ export class DefaultMessageService implements MessageService {
         await this.deps.conn.transaction(async (tx) => {
             const messages = new SqliteMessageRepository(tx);
             const checkpoints = new SqliteMessageCheckpointRepository(tx);
-            const revisions = new SqliteVfsRevisionRepository(tx);
 
             const deleted = await messages.delete(id);
             if (!deleted) {
@@ -220,10 +216,13 @@ export class DefaultMessageService implements MessageService {
             // 发生删除即清 backfill 游标：消息删除改变计数口径（count < 游标或圈段
             // 位移），残留会让下次 backfill 判定错位——清掉走保守全量自愈。
             await new SqliteSessionKkvRepository(tx).clearDomain(message.sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR);
+            // 变更点 24：单条删除链 = 删锚点 + 提交后安排清理——事务内不再做任何
+            // revision 行删除，被删锚点释放的版本交清理任务。
             await checkpoints.deleteCheckpointsForMessages(message.sessionId, [id]);
-            await RevisionGc.sweepSession(revisions, session.projectId, message.sessionId);
         });
-        await DeferredBlobGc.run(this.deps.conn);
+        // 提交后安排清理（§3.5 安排点②）：被删锚点释放的版本行交 version-cleanup
+        // 现算回收，孤儿 record 交 checkpoint-record-gc。
+        Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");
         await this.invalidatePromptTokens(message.sessionId);
         await this.invalidateToolUseCount(message.sessionId);
         return Result.ok(undefined);
@@ -326,11 +325,12 @@ export class DefaultMessageService implements MessageService {
                 await r.sessions.setSessionAgentConfig(forked.id, sourceAgentConfigJson, now);
             }
             // 顺序钉死：VFS → prepareTarget(REV + RULE) → seedMessages(MSG ids + CK)
-            // entry_id 化后会话独立 scope：session:{pid}:{sid}，逻辑前缀为 "/"
+            // 统一路径模型：workplace 子树前缀复制 …/sessions/{src}/workplace → …/{fork}/workplace
+            // （变更点 25：会话 meta/ 不复制、不进 record）。
             // 事务边界（平台协议例外）：VFS 复制与批量写入的中断/失败都必须抛错，
             // 才能让驱动整体回滚——直接 return Outcome 会 commit 半写 fork。
             const copyOptions = { contentStore: new SqliteVfsContentStore(tx), hooks };
-            const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { scope: { scopeKey: `session:${source.projectId}:${source.id}` }, pathPrefix: "/" }, to: { scope: { scopeKey: `session:${source.projectId}:${forked.id}` }, pathPrefix: "/" }, ...copyOptions });
+            const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, source.id) }, to: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, forked.id) }, ...copyOptions });
             if (vfsCopied.kind === "failed") throw vfsCopied.error;
             if (vfsCopied.kind !== "completed") throw AbortError.create();
 
@@ -424,6 +424,8 @@ export class DefaultMessageService implements MessageService {
                 }
                 await messages.deleteBySession(sessionId);
             });
+            // 清空整 session 也删了全部锚点：提交后安排清理（安排点②）。
+            Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");
             await this.invalidatePromptTokens(sessionId);
             await this.invalidateToolUseCount(sessionId);
             return Result.ok(undefined);
@@ -436,9 +438,12 @@ export class DefaultMessageService implements MessageService {
 
         // tail 截断核心与回滚 / 批量删共用 `TruncateTail.truncate`：删除链、backfill
         // 游标、Composer 状态条域的清理只有一份实现（读也一并留在事务内，产出写集合）。
+        // 版本行回收交删锚点链提交后的清理安排（Step 7 统一接线），截断本身不做。
         await this.deps.conn.transaction(async (tx) => {
-            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), { projectId: session.projectId, sessionId, afterSeq: anchor.seq, sweepRevisions: false });
+            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), { sessionId, afterSeq: anchor.seq });
         });
+        // tail 截断删了锚点行：提交后安排清理（安排点②，变更点 24 的缺口就此消除）。
+        Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");
         await this.invalidatePromptTokens(sessionId);
         await this.invalidateToolUseCount(sessionId);
         return Result.ok(undefined);

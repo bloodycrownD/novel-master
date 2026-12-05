@@ -8,6 +8,9 @@
   - renameByName 一个方法发两条语句（UPDATE OR IGNORE 改名 + 清旧行），id 以
     Update / Delete 后缀区分，同参数同条件。
   - scopeKey 为空时 scope 过滤整段不渲染（<if test> 吃 params，undefined/null 为假）。
+  - 值域（变更点 5 / G-6）：skill_name 列存技能身份 name（Agent Skills 规范
+    窄名，[a-z0-9-]{1,64}），不再接受任意展示名；迁移按改名映射表同步改写
+    （§6.1 步骤 7），运行期跟随管理页改 name 的 renameByName。
 -->
 <mapper namespace="skill_disabled_rule">
 

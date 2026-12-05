@@ -6,7 +6,7 @@
 
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { LogicalPath } from "./vfs-path-mapper.js";
+import { Path } from "@/common/path.js";
 
 /** 批量路径拼接的失败载荷。 */
 type VfsBatchPathError = AppError<"VFS_INVALID_PATH">;
@@ -42,9 +42,9 @@ export const VfsBatchPath = {
         return stack.join("/");
     },
 
-    /** 将相对路径拼到目标目录下，得到逻辑绝对路径。 */
+    /** 将相对路径拼到目标目录下，得到绝对路径。 */
     joinTargetLogicalPath(targetDir: string, relativePath: string): Result<string, VfsBatchPathError> {
-        const dir = LogicalPath.resolve(targetDir);
+        const dir = Path.normalize(targetDir);
         if (!dir.ok) return dir;
         const rel = VfsBatchPath.normalizeRelativePath(relativePath);
         if (rel == null) {
@@ -60,9 +60,9 @@ export const VfsBatchPath = {
    * nm-style: keep-public — 纯路径原语，与 normalizeRelativePath / joinTargetLogicalPath 同组导出；唯一消费方 vfs-batch-io 是 IO 编排服务，内联会把路径规范化与 Result 语义搬进 service 层（撤销导出还需同步 public/vfs.ts 与 allowlist）。
    */
     relativePathUnderAnchor(logical: string, anchor: string): Result<string, VfsBatchPathError> {
-        const resolvedPath = LogicalPath.resolve(logical);
+        const resolvedPath = Path.normalize(logical);
         if (!resolvedPath.ok) return resolvedPath;
-        const resolvedRoot = LogicalPath.resolve(anchor);
+        const resolvedRoot = Path.normalize(anchor);
         if (!resolvedRoot.ok) return resolvedRoot;
         const path = resolvedPath.value;
         const root = resolvedRoot.value;

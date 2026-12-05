@@ -19,7 +19,7 @@
  * 116 SESSION_FS / 117 PROMPT / 118 SESSION_KKV / 119 SESSION_RUN_STATE /
  * 120 USAGE / 121 WORKPLACE / 122 CLOUD_SYNC（三期 CloudSyncError 退役迁入）/
  * 123 IPC（TASK_CANCELLED / TASK_REPLACED 与 handler 直构码；控制流码 TOOL_CANCELLED 落 104 段）/
- * 124 CLI（apps/cli 子命令的用法提示与参数校验）/
+ * 124 CLI（命令行风格参数校验码，desktop handler 复用）/
  * 125 DB_BACKUP（十九期 ProviderTableSnapshot 14 个校验原因迁入，行号与表名走 params）。
  *
  * messageKey 是该码的缺省用户文案模板（i18n 契约 key，见 i18n/keys.ts 与
@@ -105,6 +105,9 @@ export const ErrorCodes = {
     // 102 VFS 030：zip 与角色卡导入失败的统一出口（原 VFS_ZIP_IMPORT_FAILED 102025 /
     // VFS_CHARACTER_CARD_IMPORT_FAILED 103005 已合入本码，码位不回收）。
     VFS_IMPORT_FAILED: {code: 102030, desc: "vfs import failed", messageKey: "error.vfs.import_failed"},
+    // 102 VFS 031：智能体访问规则（spec §3.3 / 变更点 26）——FilteringVfsService 主闸
+    // 的越界错误（tool input 层的第二道闸报 TOOL_FORBIDDEN 104008）。
+    VFS_FORBIDDEN: {code: 102031, desc: "vfs path outside allowed scope", messageKey: "error.vfs.forbidden"},
 
     // 104 TOOL 001-999：工具入参（phase 2 logic）、搜索配置/引擎失败与工具取消。
     TOOL_INVALID_ARGUMENT: {code: 104001, desc: "invalid tool argument"},
@@ -153,10 +156,11 @@ export const ErrorCodes = {
     SKILL_MISSING_PROJECT_ID: {code: 107003, desc: "skill project id missing", messageKey: "error.skill.missing_project_id"},
     SKILL_INVALID_PATH: {code: 107004, desc: "invalid skill path"},
     SKILL_NOT_FOUND: {code: 107005, desc: "skill not found", messageKey: "error.skill.not_found"},
-    SKILL_BUILTIN: {code: 107006, desc: "builtin skill protected", messageKey: "error.skill.builtin_not_deletable"},
+    // 107006 曾为 SKILL_BUILTIN（global 域内置名不可删门），门随统一路径拆除（§3.4 拍板），码位退役。
     SKILL_BUILTIN_NAME_RESERVED: {code: 107007, desc: "builtin skill name reserved", messageKey: "error.skill.builtin_name_reserved"},
     SKILL_BUILTIN_RENAME: {code: 107008, desc: "builtin skill rename rejected", messageKey: "error.skill.builtin_rename_forbidden"},
     SKILL_ALREADY_EXISTS: {code: 107009, desc: "skill already exists", messageKey: "error.skill.already_exists"},
+    SKILL_DISPLAY_NAME_DUPLICATE: {code: 107010, desc: "skill display name duplicate", messageKey: "error.skill.display_name_duplicate"},
 
     // 108 COMPACTION_CONDITIONS 001-499 + SMART_SORT_RULE 500-999。
     COMPACTION_CONDITIONS_INVALID_SCHEMA: {code: 108001, desc: "invalid compaction conditions schema"},
@@ -248,9 +252,9 @@ export const ErrorCodes = {
     IPC_INVALID_ABORT_TARGET: {code: 123008, desc: "unknown abort target kind", messageKey: "error.infra.invalid_abort_target"},
     PROVIDER_MODELS_IN_FLIGHT: {code: 123009, desc: "provider models fetch already in flight", messageKey: "error.provider.models_in_flight"},
 
-    // 124 CLI 001-999：apps/cli 子命令的用法提示与参数校验（九期裸 throw 收敛）。文案随
-    // params.detail 走、不配 messageKey——cli 出口按 message 的 "Usage:" 前缀判 EXIT_USAGE，
-    // 配模板会把 message 换成翻译文案，断掉该既有约定。
+    // 124 CLI 001-999：命令行风格参数校验码（九期裸 throw 收敛；CLI 包移除后由 desktop
+    // handler 复用）。文案随 params.detail 走、不配 messageKey——沿用 CLI 出口按 message
+    // 的 "Usage:" 前缀判 EXIT_USAGE 的旧约定，配模板会把 message 换成翻译文案，断掉该约定。
     CLI_INVALID_ARGUMENT: {code: 124001, desc: "invalid cli argument"},
 
     // 125 DB_BACKUP 001-999：provider 三表快照校验（十九期快照校验错误类退役迁入，

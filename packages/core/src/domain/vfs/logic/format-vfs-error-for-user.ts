@@ -12,8 +12,6 @@ import { ErrorGuards } from "@/errors/guards.js";
 import type { ErrorKey } from "@/errors/error-codes.js";
 import type { CoreMessageDescriptor, CoreMessageKey } from "@/i18n/keys.js";
 import { CORE_MESSAGE_KEYS } from "@/i18n/keys.js";
-import { KnownPhysicalPrefixes } from "./strip-known-physical-prefixes.js";
-import type { VfsScope } from "./vfs-path-mapper.js";
 
 type IpcLikeError = {
     readonly code: string;
@@ -37,6 +35,7 @@ const APP_ERROR_TO_VFS_CODE: Partial<Record<ErrorKey, string>> = {
     VFS_ALREADY_EXISTS: "ALREADY_EXISTS",
     VFS_NOT_A_DIRECTORY: "NOT_A_DIRECTORY",
     VFS_PARENT_NOT_FOUND: "PARENT_NOT_FOUND",
+    VFS_FORBIDDEN: "FORBIDDEN",
 };
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set<string>(CORE_MESSAGE_KEYS);
@@ -49,13 +48,14 @@ export const VfsErrorForUser = {
 
     /**
    * 终端用户可见 VFS 文案 descriptor；与 VfsErrorForLlm.format 分离。
+   * scope 参数随统一路径退役（变更点 11/12）。
    */
-    format: (error: unknown, _scope?: VfsScope): CoreMessageDescriptor => {
+    format: (error: unknown): CoreMessageDescriptor => {
         // 旧 ToolError 的 cause 解包（类已退役，等价判 TOOL 域段；cause 双写在 Error.cause 与 details.cause）。
         if (ErrorGuards.inDomain(error, "TOOL")) {
             const cause = error.cause ?? (error.details as {cause?: unknown} | undefined)?.cause;
             if (cause != null) {
-                return VfsErrorForUser.format(cause, _scope);
+                return VfsErrorForUser.format(cause);
             }
         }
         // 错误自带 messageKey（迁移后的抛错点）→ 直接透传 descriptor。
@@ -96,11 +96,14 @@ export const VfsErrorForUser = {
                 // message 就是 EntryNameValidator.validate 的 reason（迁移后为 key 原文）；
                 // translator 对未知 key 原样回显，与旧的中文透传语义一致
                 return {key: shape.message as CoreMessageKey};
+            case "FORBIDDEN":
+                // 越界访问（FilteringVfsService/ToolPathPolicy，VFS_FORBIDDEN 102031）：
+                // 双端文案映射跟随（变更点 26 / G-8），path 在模板里由 {path} 呈现
+                return {key: "error.vfs.forbidden", params: {path: shape.path ?? shape.message}};
             default: {
-                // entry_id 化后 path 就是逻辑路径；scope 参数保留兼容签名，不再用于转换。
-                const pathHint = shape.path ?? KnownPhysicalPrefixes.strip(shape.message);
-                const reason = KnownPhysicalPrefixes.strip(shape.message);
-                return VfsErrorForUser.operationFailed(pathHint.length > 0 && pathHint !== reason ? pathHint : reason);
+                // 统一路径模型下 path 就是绝对路径；message 里出现的路径同为对外路径，无需脱敏。
+                const pathHint = shape.path ?? shape.message;
+                return VfsErrorForUser.operationFailed(pathHint);
             }
         }
     },

@@ -22,8 +22,9 @@
  * - 成功输出携带 `attempts` 尝试轨迹（首发成功省略该字段）。
  * - 网络入口经 `ctx.fetchFn` 可选注入（缺省 globalThis.fetch，照 curl）。
  * - 输出预算保险丝：结果序列化超过 `TOOL_OUTPUT_MAX_BYTES`（50KB）时
- *   全文落盘会话工作区 `/tmp/` 并返回 `{savedPath, message}`
- *   （overflow-sink 公共机制，curl 同机制）；落盘失败回落完整结果。
+ *   全文落盘会话 workplace 的 tmp 段（`…/workplace/tmp/`）并返回
+ *   `{savedPath, message}`（overflow-sink 公共机制，curl 同机制）；
+ *   落盘失败回落完整结果。
  * - description 由装配期快照（`ctx.search.engineSnapshot`，口径与串行链
  *   同款）拼装：引擎无关通用段 + 逐引擎参数说明段；回合内改配置下回合
  *   生效（照 skills 快照语义）。
@@ -137,7 +138,7 @@ export const searchTool: Tool<SearchToolInput, SearchToolOutput, BuiltinToolCont
 可用引擎（按串行链顺序）：
 ${engineSection}
 
-结果格式：结果以 JSON 文本返回——模板引擎提取引擎响应中最长的对象数组（引擎原始字段原样保留，自行读取所需字段；超 50KB 预算截断并标注），DuckDuckGo 为「标题 — 链接 — 摘要」紧凑列表；发生过降级时附尝试轨迹；全文序列化超 50KB 时自动保存到会话工作区 /tmp/（可用 read 读取）并返回落盘路径。
+结果格式：结果以 JSON 文本返回——模板引擎提取引擎响应中最长的对象数组（引擎原始字段原样保留，自行读取所需字段；超 50KB 预算截断并标注），DuckDuckGo 为「标题 — 链接 — 摘要」紧凑列表；发生过降级时附尝试轨迹；全文序列化超 50KB 时自动保存到会话工作区 tmp/ 目录（可用 read 读取）并返回落盘路径。
 
 串行链总预算 ${SEARCH_CHAIN_BUDGET_MS / 1000}s；全链失败返回逐引擎聚合错误。引擎配置在 设置 → 搜索配置 中管理，当回合内改配置下回合生效。`;
     },
@@ -239,8 +240,8 @@ ${engineSection}
         }
 
         // —— 超 50KB 落盘保险丝（overflow-sink，curl 同机制）——
-        // 序列化后按 UTF-8 字节计预算，超预算时全文落盘会话工作区 /tmp/
-        // （子代理经装配链落父会话工作区），改回 {engine, savedPath,
+        // 序列化后按 UTF-8 字节计预算，超预算时全文落盘会话 workplace 的
+        // tmp 段（子代理沿用父会话装配上下文），改回 {engine, savedPath,
         // message}；落盘失败（如 vfs 不可用）回落完整结果，不因落盘
         // 故障丢搜索所得。
         const serialized = JSON.stringify(success);

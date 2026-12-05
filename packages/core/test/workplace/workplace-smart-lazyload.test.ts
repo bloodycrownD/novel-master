@@ -13,13 +13,14 @@ describe("smart 规则懒加载口径", () => {
     it("T-WE3c: ruleEnabled true/false 排序输出一致，disabled+smart 不退化为 name 字典序（core/B-1）", async () => {
         const ctx = getNovelMasterTestContext();
         const gvfs = ctx.globalVfs();
-        await gvfs.write("/novel/第十章.md", "TEN");
-        await gvfs.write("/novel/第四章.md", "FOUR");
-        await gvfs.write("/novel/第一章.md", "ONE");
+        const root = "/workplace";
+        await gvfs.write(`${root}/novel/第十章.md`, "TEN");
+        await gvfs.write(`${root}/novel/第四章.md`, "FOUR");
+        await gvfs.write(`${root}/novel/第一章.md`, "ONE");
 
-        const wt = WorkplaceServiceFactory.create(ctx.conn, { kind: "global" });
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
         const ruleBase = {
-            logicalPath: "/novel",
+            dirPath: `${root}/novel`,
             sortField: "smart" as const,
             sortOrder: "asc" as const,
             headCount: 0,
@@ -28,7 +29,7 @@ describe("smart 规则懒加载口径", () => {
         };
         const listNovelPaths = async () =>
             (unwrap(await wt.buildListRows()))
-                .filter((r) => r.path.startsWith("/novel/"))
+                .filter((r) => r.path.startsWith(`${root}/novel/`))
                 .map((r) => r.path);
 
         // 同一规则集：仅切 ruleEnabled，排序输出应一致（与 created/updated 的
@@ -45,9 +46,9 @@ describe("smart 规则懒加载口径", () => {
         const namePaths = await listNovelPaths();
         assert.notDeepEqual(disabledPaths, namePaths);
         assert.deepEqual(enabledPaths, [
-            "/novel/第一章.md",
-            "/novel/第四章.md",
-            "/novel/第十章.md",
+            `${root}/novel/第一章.md`,
+            `${root}/novel/第四章.md`,
+            `${root}/novel/第十章.md`,
         ]);
     });
 });

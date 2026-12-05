@@ -1,26 +1,56 @@
 /**
- * Lists session-scoped live file heads for checkpoint capture.
+ * Session workplace 子树的 live file heads 与路径换算（检查点 capture / 回滚恢复共用）。
  *
- * entry_id 化后按 `scope_key` 扫描，直接返回纯逻辑 path + entry_id（不再做物理前缀映射）。
+ * 检查点覆盖范围收窄为会话 workplace 子树（含 workplace/tmp，spec §3.2）——会话
+ * meta/ 不参与 capture，也不参与回滚的任何 live 集合；payload 里的相对路径与
+ * 「树内绝对路径」的换算基准由本模块的 {@link SessionFiles.workplaceRoot} 承载，
+ * 恢复一律按「锚点会话前缀 + 相对路径」拼回。
  *
  * @module domain/message-checkpoint/logic/list-session-files
  */
 
-import { LogicalPath } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
+import { CheckpointPayload, type CheckpointPayloadRecord } from "./checkpoint-payload.js";
 import type { SessionFileHead } from "../model/message-checkpoint.js";
 
 export const SessionFiles = {
     /**
-   * Scans the session work tree for file entries (excludes empty directories).
+   * 会话 workplace 子树根（capture 扫描谓词与相对路径的绝对化基准）。
+   */
+    workplaceRoot(projectId: string, sessionId: string): string {
+        return `/projects/${projectId}/sessions/${sessionId}/workplace`;
+    },
+
+    /**
+   * 会话 workplace 内相对路径 → 树内绝对路径（按记录恢复时的拼接）。
+   */
+    workplacePath(projectId: string, sessionId: string, relativePath: string): string {
+        return `${SessionFiles.workplaceRoot(projectId, sessionId)}/${relativePath}`;
+    },
+
+    /**
+   * Scans the session workplace subtree for file entries（entry_kind='file' 谓词在
+   * mapper 语句内，目录行不入结果；excludes empty directories）。
    */
     async listHeads(entryRepo: VfsEntryRepository, projectId: string, sessionId: string): Promise<SessionFileHead[]> {
-        const scopeKeyStr = LogicalPath.scopeKey({ kind: "session", projectId, sessionId });
-        const heads = await entryRepo.listFileHeadsUnderPrefix(scopeKeyStr, "/");
+        const heads = await entryRepo.listFileHeadsUnderPrefix(SessionFiles.workplaceRoot(projectId, sessionId));
         return heads.map((head) => ({
-            entryId: head.entryId,
-            logicalPath: head.path,
+            path: head.path,
             headVersion: head.headVersion,
         }));
+    },
+
+    /**
+   * 一次 workplace 子树扫描 + 紧凑记录编码（capture / backfill / fork 播种共用）。
+   *
+   * @returns 空树返回 `null`（capture 空树不建点、backfill 不算「确认无空窗」）。
+   */
+    async encodeRecord(entryRepo: VfsEntryRepository, projectId: string, sessionId: string): Promise<CheckpointPayloadRecord | null> {
+        const heads = await SessionFiles.listHeads(entryRepo, projectId, sessionId);
+        if (heads.length === 0) {
+            return null;
+        }
+        const root = SessionFiles.workplaceRoot(projectId, sessionId);
+        return CheckpointPayload.encode(heads.map((head) => ({ path: head.path.slice(root.length + 1), version: head.headVersion })));
     },
 } as const;

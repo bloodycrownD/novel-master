@@ -40,6 +40,23 @@
     menu_rules_config: 规则配置
     menu_delete_folder: 删除文件夹
     menu_delete_file: 删除文件
+    menu_file_history: 文件历史
+    file_history_title: "文件历史：{path}"
+    file_history_empty: 该文件还没有历史版本
+    file_history_load_failed: 历史加载失败
+    file_history_restored: 已还原到版本 #{version}
+    file_history_deleted: 已删除
+    file_history_current: 当前
+    file_history_restore: 还原
+    file_history_restore_confirm_title: 还原此版本
+    file_history_restore_confirm: "把 {path} 还原到版本 #{version}？还原会作为一次新的修改记入历史，消息不受影响。"
+    file_history_source_agent: 智能体
+    file_history_source_user: 用户
+    file_history_source_import: 导入
+    file_history_source_rename: 改名
+    file_history_source_rollback: 回滚
+    file_history_source_restore: 还原
+    file_history_source_system: 系统
     rename_placeholder: 新名称
     create_file_placeholder: 文件名，如 note.md
     create_directory_placeholder: 目录名

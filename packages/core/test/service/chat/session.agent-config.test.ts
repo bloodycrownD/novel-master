@@ -53,7 +53,7 @@ describe("SessionService agent config（v2，T-S3）", () => {
         assert.deepEqual(config, { agentId: "ws-agent-2" });
     });
 
-    it("create workspace agentId 缺失时回落 registry 首项", async () => {
+    it("create workspace agentId 缺失时回落 registry 首项（general 固定排首位，T-AG2）", async () => {
         const ctx = getNovelMasterTestContext();
         await ctx.agentRegistry.upsert("alpha", def("alpha"));
         await ctx.agentRegistry.upsert("beta", def("beta"));
@@ -64,7 +64,9 @@ describe("SessionService agent config（v2，T-S3）", () => {
         const session = unwrap(await ctx.sessions.create(project.id, "fallback-registry"));
 
         const config = unwrap(await ctx.sessions.getSessionAgentConfig(session.id));
-        assert.equal(config.agentId, "alpha");
+        // spec §3.4 拍板：general 落文件且 listAgentIds 固定排首位，空值回落目标
+        // 自本次起固定为 general（即使存在其他真实 agent）——回落目标变化属有意拍板。
+        assert.equal(config.agentId, "general");
         assert.equal(config.modelId, undefined);
     });
 

@@ -5,12 +5,6 @@ import {  WorkplaceFileTree  } from "../../src/domain/workplace/logic/workplace-
 import {  WorkplaceLabels  } from "../../src/domain/workplace/logic/workplace-labels.js";
 import type { DisplayState } from "../../src/domain/workplace/model/workplace-types.js";
 
-const sessionScope = {
-    kind: "session" as const,
-    projectId: "p1",
-    sessionId: "s1",
-};
-
 describe("filetreeMacroLoadStateLabel", () => {
     const cases: Array<[DisplayState, string]> = [
         ["full", "全部加载"],
@@ -34,7 +28,7 @@ describe("renderWorkplaceFileTreeForMacro", () => {
             [...fileSet].map((p) => [p, "full" as const]),
         );
         const tree = unwrap(WorkplaceFileTree.renderForMacro({
-            scope: sessionScope,
+            rootPath: "/",
             allDirs,
             fileSet,
             dirRuleMap: new Map(),
@@ -61,7 +55,7 @@ describe("renderWorkplaceFileTreeForMacro", () => {
             ["/refs/index.md", "filename"],
         ]);
         const tree = unwrap(WorkplaceFileTree.renderForMacro({
-            scope: sessionScope,
+            rootPath: "/",
             allDirs,
             fileSet,
             dirRuleMap: new Map(),
@@ -82,7 +76,7 @@ describe("renderWorkplaceFileTreeForMacro", () => {
             ["/hidden.md", "hidden"],
         ]);
         const tree = unwrap(WorkplaceFileTree.renderForMacro({
-            scope: sessionScope,
+            rootPath: "/",
             allDirs,
             fileSet,
             dirRuleMap: new Map(),

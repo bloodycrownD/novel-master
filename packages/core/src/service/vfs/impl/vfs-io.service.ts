@@ -13,7 +13,6 @@ import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/domain/character-card/logic/character-card-limits.js";
 import { VfsZipPath } from "@/domain/vfs/logic/vfs-zip-path.js";
-import type { VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import type {
     BatchApplyOptions,
     BatchApplyReport,
@@ -22,6 +21,7 @@ import type {
     BatchIngestPlan,
     BatchIngestRawEntry,
     VfsExportRequest,
+    VfsExportZipOfPathsRequest,
     VfsImportOutcome,
     VfsImportRequest,
     VfsIoService,
@@ -81,18 +81,18 @@ export class DefaultVfsIoService implements VfsIoService {
         this.batch = new DefaultVfsBatchIoService(conn, repo, {testHook: options.testHook, sessionKkv: options.sessionKkv});
     }
 
-    async import(scope: VfsScope, req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>> {
+    async import(req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>> {
         const dirResult = VfsZipPath.resolveDirectoryPath(req.targetDir);
         if (!dirResult.ok) return Result.err(dirResult.error);
         // 单文件：plan → 有冲突且未确认回 needs-confirm{unit:'file'}；report.failed 非空回 err。
         if (req.format === "file") {
-            const planned = await this.batch.planBatchIngest(scope, dirResult.value, [{relativePath: req.fileName, kind: "file", bytes: req.bytes}]);
+            const planned = await this.batch.planBatchIngest(dirResult.value, [{relativePath: req.fileName, kind: "file", bytes: req.bytes}]);
             if (!planned.ok) return Result.err(planned.error);
             const plan = planned.value;
             if (plan.conflicts.length > 0 && !req.overwriteConfirmed) {
                 return Result.ok({kind: "needs-confirm", conflicts: plan.conflicts.map((c) => c.logicalPath), unit: "file"});
             }
-            const applied = await this.batch.applyBatchIngest(scope, dirResult.value, plan, {overwriteConfirmed: req.overwriteConfirmed});
+            const applied = await this.batch.applyBatchIngest(dirResult.value, plan, {overwriteConfirmed: req.overwriteConfirmed});
             if (!applied.ok) return Result.err(applied.error);
             if (applied.value.failed.length > 0) {
                 const first = applied.value.failed[0]!;
@@ -117,21 +117,21 @@ export class DefaultVfsIoService implements VfsIoService {
             return Result.ok({kind: "needs-confirm", conflicts: [], unit: "subtree"});
         }
         if (req.format === "zip") {
-            const imported = await this.zip.import(scope, req.bytes, {confirmed: true, directoryPath: dirResult.value});
+            const imported = await this.zip.import(req.bytes, {confirmed: true, directoryPath: dirResult.value});
             if (!imported.ok) return Result.err(imported.error);
             return Result.ok({kind: "done", written: imported.value.written, skipped: imported.value.skipped});
         }
-        const imported = await this.card.importFromBytes(scope, req.bytes, {confirmed: true, directoryPath: dirResult.value});
+        const imported = await this.card.importFromBytes(req.bytes, {confirmed: true, directoryPath: dirResult.value});
         if (!imported.ok) return Result.err(imported.error);
         return Result.ok({kind: "done", written: imported.value.written, skipped: imported.value.skipped});
     }
 
-    async export(scope: VfsScope, req: VfsExportRequest): Promise<Result<Uint8Array, AppError>> {
+    async export(req: VfsExportRequest): Promise<Result<Uint8Array, AppError>> {
         if (req.format === "zip") {
-            return this.zip.export(scope, {directoryPath: req.path});
+            return this.zip.export({directoryPath: req.path});
         }
         // 单文件：plan 单条目 → 恰好一条文件 → UTF-8 字节（与逐明文写盘字节一致）。
-        const planned = await this.batch.planBatchExport(scope, [req.path]);
+        const planned = await this.batch.planBatchExport([req.path]);
         if (!planned.ok) return Result.err(planned.error);
         if (planned.value.files.length !== 1) {
             return Result.err(new AppError("VFS_SINGLE_FILE_EXPORT_TARGET_INVALID", {logicalPath: req.path}));
@@ -139,19 +139,23 @@ export class DefaultVfsIoService implements VfsIoService {
         return Result.ok(new TextEncoder().encode(planned.value.files[0]!.content));
     }
 
-    async planBatchIngest(scope: VfsScope, targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
-        return this.batch.planBatchIngest(scope, targetDir, entries);
+    async exportZipOfPaths(req: VfsExportZipOfPathsRequest): Promise<Result<Uint8Array, AppError>> {
+        return this.zip.exportZipOfPaths(req);
     }
 
-    async applyBatchIngest(scope: VfsScope, targetDir: string, plan: BatchIngestPlan, options: BatchApplyOptions): Promise<Result<BatchApplyReport, AppError>> {
-        return this.batch.applyBatchIngest(scope, targetDir, plan, options);
+    async planBatchIngest(targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
+        return this.batch.planBatchIngest(targetDir, entries);
+    }
+
+    async applyBatchIngest(targetDir: string, plan: BatchIngestPlan, options: BatchApplyOptions): Promise<Result<BatchApplyReport, AppError>> {
+        return this.batch.applyBatchIngest(targetDir, plan, options);
     }
 
     async applyBatchIngestWithWriter(p: BatchApplyWithWriterParams): Promise<Result<BatchApplyReport, AppError>> {
         return this.batch.applyBatchIngestWithWriter(p);
     }
 
-    async planBatchExport(scope: VfsScope, logicalPaths: readonly string[]): Promise<Result<BatchExportPlan, AppError>> {
-        return this.batch.planBatchExport(scope, logicalPaths);
+    async planBatchExport(logicalPaths: readonly string[]): Promise<Result<BatchExportPlan, AppError>> {
+        return this.batch.planBatchExport(logicalPaths);
     }
 }

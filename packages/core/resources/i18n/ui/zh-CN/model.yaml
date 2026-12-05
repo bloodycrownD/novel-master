@@ -157,6 +157,9 @@
     theme_mode: 明暗模式
     theme_light: 浅色
     theme_dark: 深色
+    # —— vfs-unified-path-rework Step 17：版本保留上限设置行（desktop WorkspaceSettingsView + mobile ProfileTab） ——
+    version_section: 文件版本
+    version_retention_limit: 版本保留上限
   # —— skills：技能管理/详情/面板/新建/选择（mobile Skills*·NewSkillModal·SkillInfoEditModal·SkillPicker + desktop Skills*·SkillTypeahead + skill-ui·SessionSkillPanel） ——
   smart_sort:
     delete_title: 删除规则

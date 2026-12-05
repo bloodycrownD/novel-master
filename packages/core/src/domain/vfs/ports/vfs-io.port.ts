@@ -9,7 +9,6 @@
  */
 
 import type { CoreMessageDescriptor } from "@/i18n/keys.js";
-import type { VfsScope } from "../logic/vfs-path-mapper.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
 
@@ -19,7 +18,7 @@ export type VfsImportFormat = "zip" | "file" | "character-card";
 /** 统一导入请求；`overwriteConfirmed` 为 false 时 zip / 角色卡不解析字节直接回 needs-confirm。 */
 export type VfsImportRequest = {
     readonly format: VfsImportFormat;
-    /** 目标目录（逻辑路径）；空串按根目录 `/` 处理。 */
+    /** 目标目录（全树绝对路径；空串按根目录 `/` 处理）。 */
     readonly targetDir: string;
     readonly bytes: Uint8Array;
     /** 原件名：单文件格式即落库的相对路径。 */
@@ -39,6 +38,13 @@ export type VfsImportOutcome =
 export type VfsExportRequest = {
     readonly format: "zip" | "file";
     readonly path: string;
+};
+
+/** 一组路径的 ZIP 导出请求（mobile 多选导出）：paths 为选中项（文件或目录）的树内绝对路径。 */
+export type VfsExportZipOfPathsRequest = {
+    /** 包内相对路径的基准目录（多选场景即当前目录），选中项去掉这段前缀得到 entry 名。 */
+    readonly baseDirectory: string;
+    readonly paths: readonly string[];
 };
 
 /** 宿主传入的原始 ingest 条目（文件字节或显式空目录）。 */
@@ -140,10 +146,11 @@ export interface BatchApplyOptions {
 /** session 通道批量 apply 参数对象（>4 参收口，{@link VfsIoService.applyBatchIngestWithWriter}）。 */
 export type BatchApplyWithWriterParams = {
     /**
-   * ⚠️ 必传：只有它能判出 session 作用域，导入成功后要清空该 session 的
-   * 提示词缓存（`rule_snapshot` + `file_cache`）。
+   * ⚠️ 会话通道必传：导入成功后清空该会话的提示词缓存（`rule_snapshot` +
+   * `file_cache`）。过渡形态（变更点 12）：scope 维度删除后以 sessionId 承载，
+   * Step 4 改为按 targetDir 路径前缀判 session。
    */
-    readonly scope: VfsScope;
+    readonly sessionId?: string;
     readonly targetDir: string;
     readonly plan: BatchIngestPlan;
     readonly options: BatchApplyOptions;
@@ -177,12 +184,20 @@ export interface BatchIngestWriter {
  * 导入事务链仍按边界抛出（VFS_IMPORT_FAILED 等）。
  */
 export interface VfsIoService {
-    import(scope: VfsScope, req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>>;
+    import(req: VfsImportRequest): Promise<Result<VfsImportOutcome, AppError>>;
 
-    export(scope: VfsScope, req: VfsExportRequest): Promise<Result<Uint8Array, AppError>>;
+    export(req: VfsExportRequest): Promise<Result<Uint8Array, AppError>>;
+
+    /**
+   * 多路径 ZIP 导出：每个选中项做子树范围扫描，包内相对路径按去掉 baseDirectory
+   * 前缀计算；目录生成目录标记条目，选中的空目录也保留标记。嵌套选中（目录与其
+   * 子项同时选中）按先到先得去重，不重复打包；不存在的选中项静默跳过。
+   * 与 {@link VfsIoService.export} 的目录导出完全同构——单选目录
+   * `exportZipOfPaths({baseDirectory: D, paths: [D]})` 的产物与目录导出一致。
+   */
+    exportZipOfPaths(req: VfsExportZipOfPathsRequest): Promise<Result<Uint8Array, AppError>>;
 
     planBatchIngest(
-        scope: VfsScope,
         targetDir: string,
         entries: readonly BatchIngestRawEntry[]
     ): Promise<Result<BatchIngestPlan, AppError>>;
@@ -191,7 +206,6 @@ export interface VfsIoService {
    * 非 session 通道：单事务整批 apply；任一项失败 → 整批回滚。
    */
     applyBatchIngest(
-        scope: VfsScope,
         targetDir: string,
         plan: BatchIngestPlan,
         options: BatchApplyOptions
@@ -203,7 +217,6 @@ export interface VfsIoService {
     applyBatchIngestWithWriter(p: BatchApplyWithWriterParams): Promise<Result<BatchApplyReport, AppError>>;
 
     planBatchExport(
-        scope: VfsScope,
         logicalPaths: readonly string[]
     ): Promise<Result<BatchExportPlan, AppError>>;
 }

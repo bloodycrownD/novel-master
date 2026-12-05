@@ -7,14 +7,16 @@
 import { Concurrency } from "@/common/concurrency.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
+import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 import { ParentDirs } from "@/domain/vfs/logic/ensure-parent-dirs.js";
 import { VfsBatchPath } from "@/domain/vfs/logic/vfs-batch-path.js";
 import { WriteWithRevision } from "@/domain/vfs/logic/write-with-revision.js";
+import { ImportTargetContext } from "@/service/vfs/logic/import-target-context.js";
 import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
 import { SessionPromptCaches } from "@/service/session-kkv/logic/clear-session-prompt-caches.js";
-import { LogicalPath, type VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
+import { Path } from "@/common/path.js";
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
@@ -50,7 +52,7 @@ function exportRelativePath(childLogical: string, anchorLogical: string, selecti
     if (selectionCount <= 1) {
         return Result.ok(under);
     }
-    const anchorResult = LogicalPath.resolve(anchorLogical);
+    const anchorResult = Path.normalize(anchorLogical);
     if (!anchorResult.ok) return anchorResult;
     const anchorPath = anchorResult.value;
     const rootName = anchorPath === "/" ? "" : anchorPath.slice(anchorPath.lastIndexOf("/") + 1);
@@ -80,12 +82,14 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
         this.sessionKkv = options.sessionKkv;
     }
 
-    async planBatchIngest(scope: VfsScope, targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
-        const resolvedTarget = LogicalPath.resolve(targetDir);
+    async planBatchIngest(targetDir: string, entries: readonly BatchIngestRawEntry[]): Promise<Result<BatchIngestPlan, AppError>> {
+        const resolvedTarget = Path.normalize(targetDir);
         if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
         const target = resolvedTarget.value;
-        const allowedTarget = LogicalPath.validate(scope, target);
-        if (!allowedTarget.ok) return Result.err(allowedTarget.error);
+        // 六根白名单（变更点 17 / §3.6）：targetDir 必须落在六个合法根之一内。
+        if (!ImportTargetContext.withinLegalImportRoot(target)) {
+            return Result.err(new AppError("VFS_INVALID_PATH", { path: target, detail: `batch ingest target must be within a legal root (meta/workplace/…): ${target}` }));
+        }
 
         const writes: BatchIngestPlanEntry[] = [];
         const mkdirPaths: string[] = [];
@@ -132,8 +136,6 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
                 const logicalResult = VfsBatchPath.joinTargetLogicalPath(target, rel);
                 if (!logicalResult.ok) return Result.err(logicalResult.error);
                 const logical = logicalResult.value;
-                const allowedDir = LogicalPath.validate(scope, logical);
-                if (!allowedDir.ok) return Result.err(allowedDir.error);
                 if (!seenLogical.has(logical)) {
                     seenLogical.add(logical);
                     mkdirPaths.push(logical);
@@ -153,14 +155,12 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
             const logicalResult = VfsBatchPath.joinTargetLogicalPath(target, rel);
             if (!logicalResult.ok) return Result.err(logicalResult.error);
             const logical = logicalResult.value;
-            const allowedLogical = LogicalPath.validate(scope, logical);
-            if (!allowedLogical.ok) return Result.err(allowedLogical.error);
             if (seenLogical.has(logical)) {
                 continue;
             }
             seenLogical.add(logical);
 
-            const existing = await this.repo.findByPath(LogicalPath.scopeKey(scope), logical);
+            const existing = await this.repo.findByPath(logical);
             if (!existing.ok) return Result.err(existing.error);
             if (existing.value != null && existing.value.entryKind === "file") {
                 conflicts.push({ logicalPath: logical, reason: "exists" });
@@ -172,7 +172,7 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
         return Result.ok({ writes, mkdirPaths, conflicts, skippedBinary, typeConflicts });
     }
 
-    async applyBatchIngest(scope: VfsScope, _targetDir: string, plan: BatchIngestPlan, options: BatchApplyOptions): Promise<Result<BatchApplyReport, AppError>> {
+    async applyBatchIngest(targetDir: string, plan: BatchIngestPlan, options: BatchApplyOptions): Promise<Result<BatchApplyReport, AppError>> {
         const skippedBase = [...plan.skippedBinary];
 
         if (plan.typeConflicts.length > 0) {
@@ -184,10 +184,13 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
             return Result.ok(emptyReport([...skippedBase, ...plan.conflicts.map((c) => c.logicalPath)]));
         }
 
-        const resolvedTarget = LogicalPath.resolve(_targetDir);
+        const resolvedTarget = Path.normalize(targetDir);
         if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
         const target = resolvedTarget.value;
-        const sk = LogicalPath.scopeKey(scope);
+        // 六根白名单（变更点 17 / §3.6）：与 plan 同口径，防绕过 plan 直调 apply。
+        if (!ImportTargetContext.withinLegalImportRoot(target)) {
+            return Result.err(new AppError("VFS_INVALID_PATH", { path: target, detail: `batch ingest target must be within a legal root (meta/workplace/…): ${target}` }));
+        }
         const writtenLogical: string[] = [];
 
         // 分片提交（CS-05）：段 B0 = mkdir 行独立短事务；段 B1..Bk = 每片 ≤200 个
@@ -204,10 +207,10 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
                     const repoTx = new SqliteVfsEntryRepository(tx);
                     for (const dirLogical of plan.mkdirPaths) {
                         // 事务回调内解包走 unwrapOrRollback（总纲 §五例外 2）：失败靠抛错回滚。
-                        TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, sk, `${dirLogical}/__vfs_batch_placeholder`));
-                        const existing = TdbcTransaction.unwrapOrRollback(await repoTx.findByPath(sk, dirLogical));
+                        TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, `${dirLogical}/__vfs_batch_placeholder`));
+                        const existing = TdbcTransaction.unwrapOrRollback(await repoTx.findByPath(dirLogical));
                         if (existing == null) {
-                            TdbcTransaction.unwrapOrRollback(await repoTx.insertDirectory(sk, dirLogical));
+                            TdbcTransaction.unwrapOrRollback(await repoTx.insertDirectory(dirLogical));
                         } else if (existing.entryKind === "file") {
                             throw new AppError("VFS_NOT_A_DIRECTORY", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical });
                         }
@@ -244,12 +247,12 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
                             }
                             // WHY 外面保底父链：WriteWithRevision.write 只在**新建**分支调 ParentDirs.ensure，
                             // 而批量 ingest 允许覆盖已有路径 ⇒ 已有路径的父链不由它兜。
-                            TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, sk, logical));
+                            TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, logical));
                             // skipNameValidation=true：批量 ingest 是 zip 导入的创建通道，输入是**外部
                             // 文件名**；`validate-entry-name.ts` 的 JSDoc 明确导入链路不走名校验
                             // （外部文件名可先导入再用改名纠正）。传 false 会把「以前能导入的外部文件名」
                             // 变成「导入失败」，改变一条已拍板的导入语义。
-                            TdbcTransaction.unwrapOrRollback(await WriteWithRevision.write({ entryRepo: repoTx, revisionRepo: revisionTx, scopeKey: sk, path: logical, content: write.content, skipNameValidation: true }));
+                            TdbcTransaction.unwrapOrRollback(await WriteWithRevision.write({ entryRepo: repoTx, revisionRepo: revisionTx, path: logical, content: write.content, skipNameValidation: true, source: "import" }));
                             shardWritten.push(logical);
                         }
                     });
@@ -273,7 +276,22 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
         // 门闸按 `writtenLogical.length > 0` 判定 ⇒ 分片失败只要有已提交分片就清，
         // 同片失败（零写入）与下面两条早退（typeConflicts / 冲突未确认，走在分片之前
         // 直接 return，压根到不了这里）保持不清。
-        await this.alignPromptCachesAfterWrite(scope, writtenLogical.length);
+        // 会话判据由 targetDir 前缀反推（变更点 12 过渡形态，§3.6 口径）：
+        // WHY 清理排在 failedPath 早退**之前**：跨片失败时前几片已真实落库，下一轮
+        // 提示词必须按新文件重评（否则拿旧文件重评 = 用户看到过期内容）。
+        // 门闸按 `writtenLogical.length > 0` 判定 ⇒ 分片失败只要有已提交分片就清，
+        // 同片失败（零写入）与下面两条早退（typeConflicts / 冲突未确认，走在分片之前
+        // 直接 return，压根到不了这里）保持不清。
+        const applySession = ImportTargetContext.sessionFromPath(target);
+        await this.alignPromptCachesAfterWrite(applySession?.sessionId, writtenLogical.length);
+
+        // §3.5 安排点①：本链直调写入原语 WriteWithRevision.write（绕过 revision-aware
+        // 服务的统一安排），覆盖写把被挤出的无引用旧版本行与旧 blob 留在库里——提交后
+        // 安排 blob-gc + version-cleanup，与 zip / 角色卡导入链同款。门闸与上面同一口径：
+        // 有已提交分片才安排（失败早退与零写入不安排，幂等任务漏一轮无实害）。
+        if (writtenLogical.length > 0) {
+            Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
+        }
 
         if (failedPath != null) {
             return Result.ok({
@@ -298,7 +316,7 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
 
     /** nm-style: keep-public — VfsBatchIoService 端口方法；desktop session 通道经 IPC 单点消费，内联会拆散跨层契约。 */
     async applyBatchIngestWithWriter(p: BatchApplyWithWriterParams): Promise<Result<BatchApplyReport, AppError>> {
-        const { scope, targetDir, plan, options, writer } = p;
+        const { sessionId, targetDir, plan, options, writer } = p;
         const skipped: string[] = [...plan.skippedBinary];
 
         if (plan.typeConflicts.length > 0) {
@@ -321,9 +339,13 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
             return Result.ok({ written: [], skipped, failed: [] });
         }
 
-        const resolvedTarget = LogicalPath.resolve(targetDir);
+        const resolvedTarget = Path.normalize(targetDir);
         if (!resolvedTarget.ok) return Result.err(resolvedTarget.error);
         const target = resolvedTarget.value;
+        // 六根白名单（变更点 17 / §3.6）：与 plan / apply 同口径。
+        if (!ImportTargetContext.withinLegalImportRoot(target)) {
+            return Result.err(new AppError("VFS_INVALID_PATH", { path: target, detail: `batch ingest target must be within a legal root (meta/workplace/…): ${target}` }));
+        }
         const written: string[] = [];
         const failed: Array<{ path: string; message: string }> = [];
 
@@ -362,7 +384,7 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
         // WHY 这里也必须自己清：这条链（session + user-vfs-turn 统一工具轮）自身不清缓存
         // ——vfs write 工具反而会 upsert 单条 file_cache，不清 rule_snapshot、不失效
         // token cache，所以「上层已保证一致性」不成立。
-        await this.alignPromptCachesAfterWrite(scope, written.length);
+        await this.alignPromptCachesAfterWrite(sessionId, written.length);
 
         return Result.ok({ written, skipped, failed });
     }
@@ -379,35 +401,32 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
    * 把 head 同步落库），与 zip「整树导入后给历史 message 补 checkpoint 快照」
    * 是两件事——这里没有需要补的 baseline 写点。
    */
-    private async alignPromptCachesAfterWrite(scope: VfsScope, writtenCount: number): Promise<void> {
-        if (writtenCount > 0 && this.sessionKkv && scope.kind === "session") {
-            await SessionPromptCaches.clear(scope.sessionId, this.sessionKkv);
+    private async alignPromptCachesAfterWrite(sessionId: string | undefined, writtenCount: number): Promise<void> {
+        if (writtenCount > 0 && this.sessionKkv && sessionId != null) {
+            await SessionPromptCaches.clear(sessionId, this.sessionKkv);
         }
     }
 
-    async planBatchExport(scope: VfsScope, logicalPaths: readonly string[]): Promise<Result<BatchExportPlan, AppError>> {
+    async planBatchExport(logicalPaths: readonly string[]): Promise<Result<BatchExportPlan, AppError>> {
         const files: Array<{ relativePath: string; content: string }> = [];
         const mkdirPaths: string[] = [];
         const skipped: BatchExportSkip[] = [];
         const seenFileRels = new Set<string>();
         const seenDirRels = new Set<string>();
         const selectionCount = logicalPaths.length;
-        const sk = LogicalPath.scopeKey(scope);
 
         for (const raw of logicalPaths) {
-            const resolved = LogicalPath.resolve(raw);
+            const resolved = Path.normalize(raw);
             if (!resolved.ok) return Result.err(resolved.error);
             const logical = resolved.value;
-            const allowedExport = LogicalPath.validate(scope, logical);
-            if (!allowedExport.ok) return Result.err(allowedExport.error);
-            const existing = await this.repo.findByPath(sk, logical);
+            const existing = await this.repo.findByPath(logical);
             if (!existing.ok) return Result.err(existing.error);
 
             if (existing.value != null && existing.value.entryKind === "file") {
                 // 锚点取**父目录**：多选时带一层父目录名，避免同名文件（中文工程常见
                 // 「同名卷章」）被 `seenFileRels` 静默丢弃。单选时与旧的 basename 形态一致。
                 // ⚠️ 锚点绝不能用 `logical` 自身：`VfsBatchPath.relativePathUnderAnchor(p, p)` 按定义返回空串，调用方会整个跳过。
-                const anchorPathResult = LogicalPath.resolve(logical);
+                const anchorPathResult = Path.normalize(logical);
                 if (!anchorPathResult.ok) return Result.err(anchorPathResult.error);
                 const anchorPath = anchorPathResult.value;
                 const anchorI = anchorPath.lastIndexOf("/");
@@ -428,7 +447,7 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
             }
 
             // 目录或隐式前缀：递归文件 + 显式空目录
-            const rowsResult = await this.repo.scanContents(sk, logical);
+            const rowsResult = await this.repo.scanContents(logical);
             if (!rowsResult.ok) return Result.err(rowsResult.error);
             const rows = rowsResult.value;
             for (const row of rows) {
@@ -450,7 +469,7 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
                 files.push({ relativePath: rel, content: row.content });
             }
 
-            const entriesUnder = await this.repo.listEntriesUnderPrefix(sk, logical);
+            const entriesUnder = await this.repo.listEntriesUnderPrefix(logical);
             for (const entry of entriesUnder) {
                 if (entry.kind !== "directory") {
                     continue;

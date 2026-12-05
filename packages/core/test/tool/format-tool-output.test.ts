@@ -113,7 +113,7 @@ describe("ToolOutput.formatForLlm", () => {
         assert.ok(!out.startsWith("{") || !out.includes("\\n"));
     });
 
-    it("LOAD-02: skill load 截断时提示续读走 skill read", () => {
+    it("LOAD-02: skill load 截断时提示续读走通用 read 工具（skill read 已随工具缩减退役）", () => {
         const out = ToolOutput.formatForLlm({
             action: "load",
             domain: "project",
@@ -124,7 +124,7 @@ describe("ToolOutput.formatForLlm", () => {
             files: [],
             truncated: true,
         }) as string;
-        assert.ok(out.includes("续读请用 skill read 的 offset/limit"));
+        assert.ok(out.includes("续读请用 read 工具按技能文件的完整绝对路径与 offset/limit 读取"));
     });
 
     it("LOAD-03: alreadyReferenced 短提示直接返回文本，不加行号", () => {

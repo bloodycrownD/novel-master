@@ -6,7 +6,7 @@
 
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
-import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow, WorkplaceScope } from "@/domain/workplace/model/workplace-types.js";
+import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/domain/workplace/model/workplace-types.js";
 import type { WorkplaceRuleView } from "@/domain/workplace/model/workplace-rule-view.js";
 import type { CompiledSmartSortRule } from "@/domain/workplace/logic/smart-sort.js";
 import type { SmartSortRule } from "@/domain/smart-sort-rule/model/smart-sort-rule.js";
@@ -48,24 +48,31 @@ export interface WorkplaceMaterialized {
     readonly filetreeDisplay: string;
 }
 
-/** Workplace configuration and display operations for one VFS scope. */
+/**
+ * Workplace configuration and display operations for one workplace subtree.
+ *
+ * 统一路径模型（变更点 35）：无 scope 维度，服务绑定一个工作区根绝对路径
+ * （{@link WorkplaceService.rootPath}），规则行以树内绝对路径为键（dir_rule 的
+ * dir_path / file_rule 的 path），方法入参均为该坐标系下的绝对路径。
+ */
 export interface WorkplaceService {
-    readonly scope: WorkplaceScope;
+    /** 本服务的工作区根绝对路径（规则读取 / 树评估 / 缓存键的边界）。 */
+    readonly rootPath: string;
 
     setDirRule(input: SetDirRuleInput): Promise<Result<void, AppError>>;
 
-    getDirRule(logicalPath: string): Promise<Result<WorkplaceDirRule | undefined, AppError>>;
+    getDirRule(dirPath: string): Promise<Result<WorkplaceDirRule | undefined, AppError>>;
 
-    /** 拉取本 scope 全部目录规则行（工具侧一次取全量、内存求差集用）。 */
+    /** 拉取根子树内全部目录规则行（工具侧一次取全量、内存求差集用）。 */
     listDirRules(): Promise<WorkplaceDirRule[]>;
 
     setFileRule(input: SetFileRuleInput): Promise<Result<void, AppError>>;
 
-    /** 删除路径及其子路径下的 workplace 纳入/目录规则（VFS 删除后清理 Explorer 幽灵目录）。 */
-    deleteRules(logicalPrefix: string): Promise<Result<void, AppError>>;
+    /** 删除绝对路径及其子路径下的 workplace 纳入/目录规则（VFS 删除后清理 Explorer 幽灵目录）。 */
+    deleteRules(pathPrefix: string): Promise<Result<void, AppError>>;
 
     /**
-   * 批量重命名路径及其子路径下的规则（rename 目录时用）。
+   * 批量重命名绝对路径及其子路径下的规则（rename 目录时用）。
    *
    * 一条 SQL UPDATE 替代逐条 get+set，70 文件目录从 ~1s 降到几 ms。
    */

@@ -9,6 +9,7 @@ import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { LogFactory } from "@/infra/log/logger.js";
 import type { SchemaMigration } from "./schema-migration.types.js";
 import { SchemaMigrationsTable } from "./schema-migrations-table.js";
+import { VfsUnifiedPathV1 } from "./vfs-unified-path-v1/index.js";
 
 const log = LogFactory.create("bootstrap.migrations");
 
@@ -40,12 +41,12 @@ const log = LogFactory.create("bootstrap.migrations");
  */
 
 /**
- * 有序 migration 列表。第五轮清空后暂为空——新 migration 重新入列即可。
+ * 有序 migration 列表。
  *
  * 注：退役只针对本目录的 schema migration 注册表；
  * `infra/db-maintenance/` 下的后台维护任务各有独立生命周期条款，不随本轮变动。
  */
-export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [];
+export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1];
 
 /**
  * schema migration runner 操作族。

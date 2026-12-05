@@ -1,49 +1,45 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@novel-master/core";
 
-import {  agentDefinitionSchema  } from "@novel-master/core/agent";
+import {  AgentServiceFactory, AgentYamlCodec  } from "@novel-master/core/agent";
+import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
-/** 与 handleAgentRegistryList 中单条 get 失败分支一致。 */
-function buildBrokenListItem(
-    agentId: string,
-    err: unknown,
-): { agentId: string; name: string; decodeError: string } {
-    const decodeError = err instanceof Error ? err.message : String(err);
-    return { agentId, name: agentId, decodeError };
-}
+novelMasterTestFixture();
 
-describe("Agent 列表 decode 容错", () => {
-    it("prompts.blocks 解码失败时生成 decodeError 行", () => {
-        // decode 已 Result 化（四期签名）：毒行不再 throw，失败沿 Result.err 回传。
-        const r = SerializationDecode.decode(
-            {
-                schemaVersion: 1,
-                name: "broken",
-                prompts: { blocks: {} },
-            },
-            agentDefinitionSchema,
-        );
-        assert.ok(!r.ok);
-        const caught = r.ok ? undefined : r.error;
-        assert.ok(caught);
+/** 契约翻转后的载体（T-AG1）：单文件损坏不再炸整个清单——invalid 降级并标注。 */
+describe("AgentRegistry list 的坏文件降级（原 decode-error 契约翻转）", () => {
+    it("坏文件跳过并标 invalid，其余智能体正常", async () => {
+        const ctx = getNovelMasterTestContext();
+        const registry = AgentServiceFactory.createRegistry(ctx.conn);
+        const vfs = new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
+        const goodId = `agent-good-${testIsolationSuffix()}`;
+        const brokenId = `agent-broken-${testIsolationSuffix()}`;
+        const goodName = `正常-${testIsolationSuffix()}`;
+        unwrap(await registry.upsert(goodId, { name: goodName, prompts: { persist: [], dynamic: [] } } as never));
+        // 直写一个 decode 必败的文件（prompts 是标量形状，schema 拒绝）。
+        unwrap(await vfs.write(`/meta/agents/${brokenId}.yaml`, "schemaVersion: 1\nname: broken\nprompts: 不是对象\n"));
 
-        const row = buildBrokenListItem("broken-agent", caught);
-        assert.equal(row.agentId, "broken-agent");
-        assert.equal(row.name, "broken-agent");
-        assert.match(row.decodeError, /prompts\.blocks/);
+        const entries = await registry.list("proj-decode-test");
+        const broken = entries.find((e) => e.fileName === brokenId);
+        const good = entries.find((e) => e.fileName === goodId);
+        assert.ok(broken != null && broken.kind === "invalid", "坏文件应为 invalid 条目且仍在清单中");
+        if (broken.kind === "invalid") assert.ok(broken.reason.length > 0);
+        assert.ok(good != null && good.kind === "valid", "其余智能体不受坏文件影响");
+
+        // invalid 条目不参与解析：get 回落链里视同不存在。
+        const got = await registry.get("proj-decode-test", brokenId);
+        assert.ok(!got.ok && got.error.details == null ? true : !got.ok, "get(invalid id) 不应返回定义");
+        // listAgentIds 只收 valid 文件。
+        const ids = await registry.listAgentIds("proj-decode-test");
+        assert.ok(!ids.includes(brokenId), "invalid 文件不进 listAgentIds");
+        assert.ok(ids.includes(goodId));
     });
 
-    it("正常解码行不含 decodeError", () => {
-        const def = unwrap(SerializationDecode.decode(
-            {
-                schemaVersion: 1,
-                name: "writer",
-                prompts: { system: "hi", persist: {}, dynamic: {} },
-            },
-            agentDefinitionSchema,
-        ));
-        assert.equal(def.name, "writer");
+    it("YAML 语法损坏同样降级 invalid（YamlCodec 失败路径）", () => {
+        const decoded = AgentYamlCodec.decode("schemaVersion: 1\nname: [未闭合\n");
+        assert.ok(!decoded.ok);
     });
 });

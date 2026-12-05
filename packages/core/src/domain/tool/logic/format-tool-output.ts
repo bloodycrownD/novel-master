@@ -12,16 +12,11 @@
  */
 
 import { VfsErrorForLlm } from "@/domain/vfs/logic/format-vfs-error-for-llm.js";
-import type { VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import { AppErrorOps } from "@/errors/app-error.js";
 import type { AppError } from "@/errors/app-error.js";
 import { ErrorGuards, isVfsError } from "@/errors/guards.js";
 import { TdbcError } from "@/infra/tdbc/index.js";
 import type { ZodIssue } from "zod";
-
-type FormatToolErrorForLlmOptions = {
-    readonly vfsScope?: VfsScope;
-};
 
 type GrepMatchShape = {
     readonly path: string;
@@ -111,7 +106,7 @@ export const ToolOutput = {
         if (typeof rec.engine !== "string") {
             return false;
         }
-        // 落盘形态：正文已存 /tmp/，回 {savedPath, message}。
+        // 落盘形态：正文已存会话 workplace 的 tmp 段，回 {savedPath, message}。
         if (typeof rec.savedPath === "string" && typeof rec.message === "string") {
             return true;
         }
@@ -255,16 +250,16 @@ export const ToolOutput = {
                 return `${requestLine}\n${statusLine}\n\n${rec.body}`;
             }
 
-            // skill load：read 同款行号 + 附属文件清单；alreadyReferenced 短提示
-            // （本请求已注入过全文）直接返回提示文本，不加行号；截断时提示续读走
-            // skill read 的 offset/limit。
+            // skill load（skill 工具唯一动作，变更点 30）：read 同款行号 + 附属文件
+            // 清单；alreadyReferenced 短提示（本请求已注入过全文）直接返回提示文本，
+            // 不加行号；截断时提示续读走通用 read 工具（skill 的 read 动作已退役）。
             if (rec.action === "load" && typeof rec.content === "string" && typeof rec.version === "number") {
                 if (rec.alreadyReferenced === true) {
                     return rec.content as string;
                 }
                 let out = ToolOutput.formatReadOutput(rec);
                 if (rec.truncated === true) {
-                    out += "\n续读请用 skill read 的 offset/limit。";
+                    out += "\n续读请用 read 工具按技能文件的完整绝对路径与 offset/limit 读取。";
                 }
                 const files = Array.isArray(rec.files) ? rec.files.filter((f) => typeof f === "string") : [];
                 if (files.length > 0) {
@@ -302,7 +297,7 @@ export const ToolOutput = {
    * @remarks Unwraps `TOOL_FAILED` 等 ToolError 形态错误的 `cause`（如 VFS 域 AppError）so the model sees actionable detail.
    */
     // nm-style: keep-public — 两个测试文件直接消费；且是 tool_result 错误文案的统一出口，内联进 ToolResultBlock.build 会把 13 处测试锁定的格式搬进装配器。
-    formatErrorForLlm: (error: unknown, options?: FormatToolErrorForLlmOptions): string => {
+    formatErrorForLlm: (error: unknown): string => {
         // 取消是控制流信号不是错误（TOOL_CANCELLED）：文案不带 `Error:` 前缀，
         // ToolResultBlock.build 因此不产出 summary，UI 卡片不弹错误文案。
         if (AppErrorOps.is(error, "TOOL_CANCELLED")) return "工具调用已取消";
@@ -329,9 +324,9 @@ export const ToolOutput = {
                         vfsError = cause;
                     }
                     if (vfsError != null) {
-                        message = VfsErrorForLlm.format(vfsError, options?.vfsScope);
+                        message = VfsErrorForLlm.format(vfsError);
                     } else if (AppErrorOps.is(cause)) {
-                        message = VfsErrorForLlm.format(cause, options?.vfsScope);
+                        message = VfsErrorForLlm.format(cause);
                     } else {
                         message = cause instanceof Error ? cause.message : String(cause);
                     }

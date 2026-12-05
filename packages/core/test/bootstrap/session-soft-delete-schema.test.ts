@@ -33,7 +33,7 @@ describe("chat_session 软删除/复制四列 schema 升级", () => {
             }
             const rows = await conn.query<{ user_version: number }>("PRAGMA user_version");
             assert.equal(rows[0]!.user_version, SCHEMA_BOOT_VERSION);
-            assert.equal(SCHEMA_BOOT_VERSION, 22, "软删除四列随 v22 落地");
+            assert.ok(SCHEMA_BOOT_VERSION >= 22, "软删除四列自 v22 起在 canonical DDL（vfs-unified-path bump 到 23 后仍应随建表落地）");
         } finally {
             await conn.close();
         }

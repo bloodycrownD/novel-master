@@ -11,6 +11,8 @@ import type { WorkplaceService } from "@/service/workplace/workplace.port.js";
 /** 技能索引条目（生产方预解析；render-prompt 只做纯拼装，无 IO）。 */
 export interface PromptSkillIndexEntry {
     readonly name: string;
+    /** 展示名（front matter displayName；缺省回落 name 由构造侧填实，M1-38）。 */
+    readonly displayName: string;
     readonly description: string;
     readonly domain: "global" | "project";
 }

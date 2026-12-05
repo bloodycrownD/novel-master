@@ -55,8 +55,7 @@ describe("worktree eval", () => {
                 inclusion: "auto",
                 parentRuleOn: true,
                 dirRule: {
-                    scopeKey: "global",
-                    logicalPath: "/",
+                    dirPath: "/",
                     ruleEnabled: true,
                     sortField: "name",
                     sortOrder: "asc",
@@ -78,8 +77,7 @@ describe("worktree eval", () => {
                 inclusion: "auto",
                 parentRuleOn: true,
                 dirRule: {
-                    scopeKey: "global",
-                    logicalPath: "/",
+                    dirPath: "/",
                     ruleEnabled: true,
                     sortField: "name",
                     sortOrder: "asc",
@@ -115,8 +113,7 @@ describe("worktree eval", () => {
                 inclusion: "auto",
                 parentRuleOn: true,
                 dirRule: {
-                    scopeKey: "global",
-                    logicalPath: "/",
+                    dirPath: "/",
                     ruleEnabled: true,
                     sortField: "name",
                     sortOrder: "asc",
@@ -142,8 +139,7 @@ describe("T-WE1: sortFilesForDir smart case", () => {
         { logicalPath: "/b/第一章.txt", mtimeMs: 3 },
     ];
     const dirRule = {
-        scopeKey: "global",
-        logicalPath: "/b",
+        dirPath: "/b",
         ruleEnabled: true,
         sortField: "smart" as const,
         sortOrder: "asc" as const,
@@ -182,8 +178,7 @@ describe("T-WE1: sortFilesForDir smart case", () => {
 
 describe("T-WE2: sortDirPaths 按 sortField 分派", () => {
     const rule = (sortField: "name" | "created" | "updated" | "smart", sortOrder: "asc" | "desc" = "asc") => ({
-        scopeKey: "global",
-        logicalPath: "/a",
+        dirPath: "/a",
         ruleEnabled: true,
         sortField,
         sortOrder,

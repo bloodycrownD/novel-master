@@ -1,9 +1,10 @@
 /**
- * 出厂通用 subagent 定义（运行时虚拟注入用）。
+ * 出厂通用 subagent 定义（general.yaml 的种子内容）。
  *
- * 仅在此导出常量；`AgentRegistryService.list` 合并虚拟 `general` 的逻辑
- * 由 registry 服务实现（见 impl-core-tool 节点）。内置 `general` 名称
- * 在 upsert 时会被直接拒绝（见 agent-registry.service.ts）。
+ * general 已落成文件（变更点 31 / §3.4）：身份是文件名
+ * {@link GENERAL_AGENT_ID}，本常量只承载出厂内容——启动段缺失重种
+ * （seed-general-agent）与迁移落盘（Step 11）用它编码。registry 侧的
+ * general 规则（首位排序、不可删门）见 agent-registry.service.ts。
  *
  * @module service/agent/default-subagent-definition
  */
@@ -11,10 +12,19 @@
 import type { AgentDefinition } from "@/domain/agent/model/agent-definition.js";
 
 /**
- * 虚拟 `general` subagent：全部注册工具可用，禁止递归（递归基线）。
+ * 内置 general 的身份（= 文件名 `general.yaml` 去扩展名）。
+ *
+ * `listAgentIds` 固定把它排在首位（空值回落目标），registry.delete 只拒删
+ * 解析成功（valid）的 general 文件——坏文件可经管理页删除，由启动重种兜回。
+ */
+export const GENERAL_AGENT_ID = "general";
+
+/**
+ * 出厂 `general` 定义：全部注册工具可用，禁止递归（递归基线）。
  *
  * `model` 不 pin，运行时跟随父 agent；`tools` 为 `undefined` 表示全部
- * 注册工具可用。
+ * 注册工具可用。内容不设防（有意行为，§3.4）：文件可被改写，改写结果即
+ * 新的回落目标。
  */
 export const DEFAULT_SUBAGENT_DEFINITION: AgentDefinition = {
     name: "general",

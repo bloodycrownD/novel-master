@@ -14,8 +14,6 @@ import { SqliteVfsContentStore } from "@/domain/vfs/content-store/impl/sqlite-vf
 import { VfsTreeCopy } from "@/domain/vfs/logic/vfs-tree-copy.js";
 import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import { WorkplacePathMap } from "@/domain/workplace/logic/workplace-path-map.js";
-import { WorkplaceScope } from "@/domain/workplace/logic/workplace-scope.js";
 import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
 
 /** session 工作区推送回 project 模板的集合。 */
@@ -27,10 +25,13 @@ export const SessionWorkspacePush = {
         const vfs = new SqliteVfsEntryRepository(tx);
         const revisions = new SqliteVfsRevisionRepository(tx);
         const worktree = new SqliteWorkplaceRepository(tx);
-        await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { scope: { scopeKey: `session:${projectId}:${sessionId}` }, pathPrefix: "/" }, to: { scope: { scopeKey: `project:${projectId}` }, pathPrefix: "/" },
+        const fromRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
+        const toRoot = `/projects/${projectId}/workplace`;
+        // 统一路径模型：同树前缀替换（变更点 16），规则表同树前缀复制（变更点 35）。
+        await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot },
             revisions,
             contentStore: new SqliteVfsContentStore(tx),
         });
-        await worktree.copyScope(WorkplaceScope.key({ kind: "session", projectId, sessionId }), WorkplaceScope.key({ kind: "project", projectId }), WorkplacePathMap.mapSessionToProject);
+        await worktree.copyRules(fromRoot, toRoot);
     },
 } as const;

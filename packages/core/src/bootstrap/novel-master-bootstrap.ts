@@ -24,7 +24,6 @@ import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 import type { CoreMessageDescriptor } from "@/i18n/keys.js";
 import { LogFactory } from "@/infra/log/logger.js";
 import {
-    AGENT_SCHEMA_STATEMENTS,
     CHAT_SCHEMA_STATEMENTS,
     FILE_CACHE_SCHEMA_STATEMENTS,
     KKV_SCHEMA_STATEMENTS,
@@ -37,7 +36,6 @@ import {
     SMART_SORT_RULE_SCHEMA_STATEMENTS,
     USAGE_RECORD_SCHEMA_STATEMENTS,
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
-    VFS_CONTENT_PACK_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
     WORKPLACE_SCHEMA_STATEMENTS,
@@ -45,12 +43,13 @@ import {
 import { BuiltinProviders } from "./provider/seed-builtin-providers.js";
 import { BuiltinSmartSortRules } from "./smart-sort-rule/builtin-smart-sort-rules.js";
 import { BuiltinSkills } from "./skills/seed-builtin-skills.js";
+import { BuiltinGeneralAgent } from "./agent/seed-general-agent.js";
+// bootstrap 是内置任务的组装入口（index 顶层注册六个任务）；维护任务依赖链上的
+// 模块一律直引 maintenance-registry.js，避免 index 组装层反向卷入循环 import。
+import { Maintenance } from "@/domain/maintenance/index.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
-import { EntrySequenceRepair } from "@/domain/vfs/logic/entry-sequence-repair.js";
-import { RefCountReconcile } from "@/domain/vfs/logic/ref-count-reconcile.js";
 import { decodedContentCache } from "@/infra/content-cache/logic/decoded-content-cache.js";
-import { IntegrityRepairRegistry } from "@/service/integrity-repair.js";
 
 const log = LogFactory.create("bootstrap");
 
@@ -162,15 +161,23 @@ const log = LogFactory.create("bootstrap");
  * v22：chat_session 新增软删除与异步复制四列（deleted_at_ms / copy_status /
  * copy_source_session_id / copy_source_seq，全 NULL 允许）。老库（v21）靠本轮
  * bump 走慢路径由 ALIGN 补列；全新库直接建列；无存量回填。
+ * v23（vfs-unified-path-rework）：vfs_entry / vfs_revision / message_checkpoint /
+ * workplace 两规则表 / skills 负清单五组 canonical DDL 换新形态（统一路径树 +
+ * 全局发号版本表 + 紧凑检查点记录 + dir_path/path 规则键）；agent_definition 与
+ * vfs_content_pack 两表从 canonical DDL 删除（智能体定义文件化、打包退役——存量
+ * 两表由 vfs-unified-path-v1 迁移体抽回与 DROP）。老库（v22）靠本轮 bump 走慢路径，
+ * 新形态表对老库是 no-op，实际重建搬行由 runPending 里的迁移体承担；全新库直接建出
+ * 新形态。三条服务索引（idx_vfs_entry_parent / idx_vfs_revision_path /
+ * idx_vfs_entry_content_hash）不进 canonical DDL——老库慢路径 DDL 阶段新列尚不存在，
+ * 建索引会炸整个事务；由迁移体重建表后立即创建 + align 之后收口点幂等创建。
  */
-export const SCHEMA_BOOT_VERSION = 22;
+export const SCHEMA_BOOT_VERSION = 23;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
     ...VFS_SCHEMA_STATEMENTS,
     ...VFS_REVISION_SCHEMA_STATEMENTS,
     ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
-    ...VFS_CONTENT_PACK_SCHEMA_STATEMENTS,
     ...MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,
     ...KKV_SCHEMA_STATEMENTS,
     ...SESSION_KKV_SCHEMA_STATEMENTS,
@@ -183,7 +190,6 @@ export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
     ...SKILLS_SCHEMA_STATEMENTS,
     ...SKSP_SCHEMA_STATEMENTS,
     ...PROVIDER_SCHEMA_STATEMENTS,
-    ...AGENT_SCHEMA_STATEMENTS,
     // v11：正则系统移除，幂等清理两表（idx_regex_rule_group_sort 随表消亡）；
     // 先子表后父表，避免未来开启 FK 约束时 DROP 顺序问题。
     "DROP TABLE IF EXISTS regex_rule;",
@@ -256,6 +262,16 @@ export const NovelMasterBootstrap = {
    * 判断逻辑：`schema_migrations` 表里必须至少有一条 baseline id 被登记；
    * 一条都没登记、且探测到 legacy 形态时，判定为跨大版本升级，报错拦下。
    * 全新空库（无 legacy 表征）不触发——首次安装是新装路径。
+   *
+   * **五域形态（vfs_entry 存在 scope_key 列）在此放行，不 fail-fast**（spec 变更点 7 /
+   * T-MIG5）：五域库是 vfs-unified-path-v1 迁移体的处理对象，放行至其后 runPending 里的
+   * 迁移执行——本函数的全部探测分支都是 fail-fast 语义，「需走迁移的库拦下来」的意图与
+   * 现有行为模式相反，照旧实现会把五域库拦死。下方实际 fail-fast 探测共 7 组（S-10 清点），
+   * 每组都只命中比五域更老的形态：① vfs_entry 缺 content_hash；② llm_saved_model 缺 id 列；
+   * ③ worktree_* 规则表残留；④ vfs_entry entry_id 非主键；⑤ chat_session 缺
+   * agent_config_json；⑥ vfs_revision 非 WITHOUT ROWID；⑦ chat_project.agent_config_json
+   * 残留。五域形态（entry_id 主键 + content_hash 列 + WITHOUT ROWID revision + 有
+   * agent_config_json）不命中任何一组。
    *
    * **vfs_entry 缺 content_hash 列的形态单列前置判定**（不在 `hasBaseline`
    * 短路之内）：见下方前置探测的注释——v1.3.10~v1.4.06 库已被 baseline 登记
@@ -353,6 +369,7 @@ export const NovelMasterBootstrap = {
                 // 快路径：表结构已与当前 DDL/列对齐合同一致，跳过数十次 CREATE/PRAGMA。
                 TdbcTransaction.unwrapOrRollback(await NovelMasterBootstrap.assertMinimumBaseline(tx));
                 await SchemaMigrations.runPending(tx);
+                await NovelMasterBootstrap.seedRootEntry(tx);
                 await BuiltinProviders.seed(tx);
                 await BuiltinSmartSortRules.seed(tx);
                 return;
@@ -372,26 +389,21 @@ export const NovelMasterBootstrap = {
             // ALIGN 加上，CREATE INDEX 会炸。这里在 ALIGN 之后幂等建一次，保证新老库都有。
             // DDL 通道豁免（schema.generated / schema-migrations 同款）：对齐期补建索引不进 mapper。
             await tx.execute("CREATE INDEX IF NOT EXISTS idx_chat_session_parent ON chat_session(parent_session_id)");
+            // 统一路径三服务索引同口径（v23，spec 变更点 9）：canonical DDL 不含它们——老库
+            // 慢路径 DDL 阶段 parent_path 与 vfs_revision.path 两列尚不存在，建索引会炸整个
+            // 事务。老库由 vfs-unified-path-v1 迁移体重建表后立即建出（收口点语句随之成为
+            // no-op）；这里幂等补齐新装库与迁移库。idx_vfs_entry_content_hash 是 blob 触发器
+            // DELETE/UPDATE 守卫子查询的部分索引（v19 语义，随旧表 DROP 消失故同批重建）。
+            await tx.execute("CREATE INDEX IF NOT EXISTS idx_vfs_entry_parent ON vfs_entry(parent_path)");
+            await tx.execute("CREATE INDEX IF NOT EXISTS idx_vfs_revision_path ON vfs_revision(path, version)");
+            await tx.execute("CREATE INDEX IF NOT EXISTS idx_vfs_entry_content_hash ON vfs_entry(content_hash) WHERE content_hash IS NOT NULL");
+            await NovelMasterBootstrap.seedRootEntry(tx);
             await BuiltinProviders.seed(tx);
             await BuiltinSmartSortRules.seed(tx);
             // user_version 为整数 pragma，不能参数绑定。
             // PRAGMA 赋值不接受绑定参数（SQLite 平台限制），版本值来自程序常量——唯一保留在 TS 的 bootstrap SQL 写语句。
             await tx.execute(`PRAGMA user_version = ${SCHEMA_BOOT_VERSION}`);
         });
-
-        // pbm-7 方案 A：pack 两表 + member 索引在**事务外无条件幂等补建**（快/慢两
-        // 分支共用本出口）。理由：`user_version=18` 的库若来自「曾占 18 后撤回」的形态
-        //（tool_use_count 撤回版的测试机残留），`SCHEMA_BOOT_VERSION=18` 的快路径
-        //（18 >= 18）不会重跑 DDL——pack 两表永不建出，打包任务每轮以
-        // `no such table: vfs_content_pack` 报错（荣耀真机 2026-10-01 实锤）。慢路径
-        // 库由事务内语句集建出后此处为幂等 no-op；放进语句集对快路径无效果（快路径
-        // 不执行 DDL 循环）。全部语句带 IF NOT EXISTS、不 bump、不挂 migration——与
-        // `idx_chat_message_pending_blob` 先例（V1' 退役第六轮已删）同款落点纪律。**失败语义 fail
-        // loud**：静默吞掉建表失败会让任务持续报 no such table 且无任何痕迹。V1'
-        // 退役 Part B 时随迭代一并评估删除。
-        for (const sql of VFS_CONTENT_PACK_SCHEMA_STATEMENTS) {
-            await conn.execute(sql);
-        }
 
         // D1：内置技能 seed 挂事务之后的公共路径（快/慢两分支共用本出口；放事务内
         // 会与 createSkillsService 内部基于外层 conn 的 VfsService 装配嵌套冲突）。
@@ -404,23 +416,45 @@ export const NovelMasterBootstrap = {
             log.warn("内置技能种入失败（不阻断启动，下次启动重试）", { error });
         }
 
-        // W3：完整性修复安全网（无条件，await 保证先于任何业务写入）：发号器修复
-        // 兜「孤儿 revision 占号 + sqlite_sequence 回退」（新建文件会撞
-        // vfs_revision(entry_id, version) 唯一键，导入旧备份库实测）；ref_count 对账
-        // 兜「历史删除链漏减导致的计数偏高」（revision 永不被回收的存量泄漏）。
-        // 历史：这里曾另有 entry-id migration 刚跑完时的 ref_count / provider 身份键
-        // 兜底修复分支，随 vfs-entry-id-redesign-v1 退役（最低支持 v1.4.27）一并移除。
+        // 启动段补种 general.yaml（变更点 9 / §3.4）：与 seed-builtin-skills 同段，
+        // 失败仅记日志不阻断启动，下次启动幂等重试。
         try {
-            const reports = await new IntegrityRepairRegistry().register(EntrySequenceRepair.create(conn)).register(RefCountReconcile.create(conn)).runAll();
-            for (const report of reports) {
-                if (report.error != null) {
-                    log.warn(`完整性修复失败（${report.name}，不阻断启动，下次启动重试）`, { error: report.error });
-                }
-            }
+            const seeded = await BuiltinGeneralAgent.seed(conn);
+            if (!seeded.ok) log.warn("general.yaml 补种失败（不阻断启动，下次启动重试）", { error: seeded.error });
         } catch (error) {
-            // runAll 对单步失败已兜底挂报告，这里是 registry 编排层异常的保险：
-            // 同样只记日志不阻断启动（可重试）。
-            log.warn("完整性修复运行异常（不阻断启动，下次启动重试）", { error });
+            log.warn("general.yaml 补种失败（不阻断启动，下次启动重试）", { error });
         }
+
+        // 启动维护段（变更点 9）：挂 Maintenance.runAllAtStartup，替代退役的
+        // IntegrityRepairRegistry 注册点——六个内置任务（version-cleanup / blob-gc /
+        // file-cache-gc / checkpoint-record-gc / checkpoint-backfill / purge-deleted）
+        // 各执行一次，承接上次运行途中被中断的工作；单任务失败只记日志不阻断启动，
+        // 任务全部幂等，下次启动重试。purge-deleted 的两端启动触发点（desktop
+        // connection / mobile startup-cleanup）由本段承接，不再各自显式调用。
+        try {
+            await Maintenance.runAllAtStartup(conn);
+        } catch (error) {
+            log.warn("启动维护任务执行失败（不阻断启动，下次启动重试）", { error });
+        }
+    },
+
+    /**
+   * 种根行 `/` 与顶层挂载目录（变更点 9 / M3-15③）：canonical DDL 只建表不插行，
+   * 新装库的根行由本种子段创建、迁移库由 vfs-unified-path-v1 迁移体步骤 4 补种，
+   * 两处口径一致（path='/'、entry_kind='directory'、parent_path 空串、head_version=0）。
+   * 顶层 `/meta`（技能 seed 的 ensureDir 也会建，显式种不依赖 seed 时序）、
+   * `/workplace`（全局工作区根）与 `/projects`（项目挂载层）为三级同构目录的
+   * 一级/顶层行——新装库无创建链经过它们，文件浏览器首屏即依赖（spec §3.1
+   * 各级真实目录行）。快/慢两路都跑（幂等 INSERT OR IGNORE，重入为 no-op）。
+   *
+   * DDL 通道豁免（idx_chat_session_parent 同款）：单条幂等种子语句、无复用面，
+   * 不进 mapper。mtime_ms 取进程时钟（种子行无展示语义，列 NOT NULL 仅为满足 DDL）。
+   */
+    async seedRootEntry(tx: TdbcConnection): Promise<void> {
+        const now = Date.now();
+        await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/', '', 'directory', 0, ${now})`);
+        await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/meta', '/', 'directory', 0, ${now})`);
+        await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/workplace', '/', 'directory', 0, ${now})`);
+        await tx.execute(`INSERT OR IGNORE INTO vfs_entry (path, parent_path, entry_kind, head_version, mtime_ms) VALUES ('/projects', '/', 'directory', 0, ${now})`);
     },
 } as const;

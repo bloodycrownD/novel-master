@@ -41,7 +41,7 @@ import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.j
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/service/workplace/assemble-workplace-display.js";
 import type { CompactionEvaluationContext } from "@/domain/compaction-conditions/ports/compaction-condition-trigger.port.js";
 import type { WorkplaceService } from "@/service/workplace/workplace.port.js";
-import type { VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
+
 import type { CompactionConditionEvaluator } from "@/service/compaction-conditions/compaction-factory.js";
 import { Compaction } from "@/service/compaction-conditions/run-compaction.js";
 import type { MessageService } from "@/service/chat/message.port.js";
@@ -80,7 +80,7 @@ interface DefaultAgentRunnerDeps {
     readonly skills?: () => SkillService;
     readonly eventBus: SimpleEventBus;
     readonly sessionKkv: SessionKkvService;
-    readonly workplace: (scope: VfsScope) => WorkplaceService;
+    readonly workplace: (rootPath: string) => WorkplaceService;
     /**
    * mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run。
    * @remarks 在 append tool_results 之前 await，避免对话继续但无 checkpoint。
@@ -158,17 +158,14 @@ export class DefaultAgentRunner implements AgentRunnerPort {
         const skillBudget = this.deps.toolCtx.skills?.effective.filter((s) => s.effective);
         const skillsIndex = skillBudget?.map((s) => ({
             name: s.name,
+            displayName: s.displayName ?? s.name,
             description: s.description ?? "",
             domain: s.domain,
         }));
-        // 常驻工作区前缀 scope：从 session 拿归属 id。主 session 等于自身；子 session
+        // 常驻工作区根：从 session 拿归属 id。主 session 等于自身；子 session
         // 指向父 session（子 agent 在父 session 工作区工作，规则评估与文件列表都按
-        // 父工作区）。VFS 也用同一归属 session 视图。
-        const wtScope: VfsScope = {
-            kind: "session",
-            projectId,
-            sessionId: session.workplaceScopeSessionId,
-        };
+        // 父工作区）。workplace 根与 VFS 归属同一 session 视图。
+        const wtRootPath = `/projects/${projectId}/sessions/${session.workplaceScopeSessionId}/workplace`;
 
         // 宏展开回合快照：时间戳与 $filetree 在 run 开始时取一次，回合内所有 step 复用。
         // 回合内的变更只来自 agent 自己的工具调用（模型已从工具轮次得知），
@@ -310,7 +307,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
         try {
             // wt 提升到循环外（仅取一次）：工厂每次调用会 new 新服务实例，
             // 每步重建会让 liveViewInFlight 并发去重跨 step 失效。
-            const wt = this.deps.workplace(wtScope);
+            const wt = this.deps.workplace(wtRootPath);
             // 回合快照预取：文本含 `$filetree` 时渲染一次供回合内全部 step 复用，
             // 否则不渲染（回退实时渲染，等价旧行为——不含该宏时也不会走到渲染）。
             const macroLayout = options.definition.prompts;
@@ -352,7 +349,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
                 }
 
                 // assemble 先于 prepare：常驻前缀 S0 计入 seen，与最终提示词可见序一致。
-                // 规则评估按 wtScope（子 agent 时=父工作区）；rule_snapshot / file_cache
+                // 规则评估按 wtRootPath（子 agent 时=父工作区）；rule_snapshot / file_cache
                 // 的 KKV 存取按 session.kkvScopeSessionId（永远=自身，子会话快照隔离）。
                 // checkpoint（LongTaskHooks，2026-09-30）：组装段曾是 16s 级无观察点原子块，
                 // 停止要等它跑完才能兑现；按文件粒度检查 signal。错误通道迁移二期：哨兵类已删，
@@ -368,7 +365,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
                     kkvSessionId: session.kkvScopeSessionId,
                     checkpoint: () => (signal?.aborted === true ? { kind: "cancelled", reason: "user-stop" } : null),
                 };
-                const assembled = await WorkplaceDisplayAssembler.assemble(wtScope, assembleDeps, assembleOptions);
+                const assembled = await WorkplaceDisplayAssembler.assemble(session.workplaceScopeSessionId, assembleDeps, assembleOptions);
                 if (assembled.kind === "cancelled" || assembled.kind === "replaced") {
                     await handleAbort("after_assemble_workplace");
                     break;
@@ -776,12 +773,6 @@ export class DefaultAgentRunner implements AgentRunnerPort {
                 const toolResults: ChatToolResultBlock[] = toolUses.map((tu, i) =>
                     ToolResultBlock.build(tu.id, outcomes[i]!, {
                         toolName: tu.name,
-                        // 工具操作落到的 VFS scope 归属者（子 agent 写入落父 session scope）。
-                        vfsScope: {
-                            kind: "session",
-                            projectId,
-                            sessionId: session.workplaceScopeSessionId,
-                        },
                         // task 工具输出对象含 subagentSessionId：ToolResultBlock.build
                         // 内部从 outcome.output.subagentSessionId 自动检测并透传到 meta（P0-1）。
                         // skill：read 缺省域命中生效副本的解析结果由输出携带，

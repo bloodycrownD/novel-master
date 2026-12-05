@@ -17,20 +17,22 @@ describe("rollbackToMessage", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
+        // capture/回滚只覆盖会话 workplace 子树（变更点 20/23），文件写进子树坐标
+        const file = `/projects/${project.id}/sessions/${session.id}/workplace/rb1.md`;
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("poem")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "here" }],
         }));
-        unwrap(await svfs.write("/rb1.md", "anchor-body", { versionCheck: false }));
-        const v1 = unwrap(await svfs.read("/rb1.md")).version;
+        unwrap(await svfs.write(file, "anchor-body", { versionCheck: false }));
+        const v1 = unwrap(await svfs.read(file)).version;
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        unwrap(await svfs.write("/rb1.md", "later-body", { versionCheck: false }));
+        unwrap(await svfs.write(file, "later-body", { versionCheck: false }));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
         await ctx.sessionFs.rollbackFilesToMessage(
@@ -39,18 +41,18 @@ describe("rollbackToMessage", () => {
             assistant1.id,
         );
 
-        const after = unwrap(await svfs.read("/rb1.md"));
+        const after = unwrap(await svfs.read(file));
         assert.equal(after.content, "anchor-body");
         // 产品允许 live ≠ 锚点 version（可升 live head）
         assert.ok(after.version >= v1);
 
         // 同文再 write（带 expectedVersion）吃短路，不 bump
-        const again = unwrap(await svfs.write("/rb1.md", "anchor-body", {
+        const again = unwrap(await svfs.write(file, "anchor-body", {
             expectedVersion: after.version,
             versionCheck: true,
         }));
         assert.equal(again.version, after.version);
-        assert.equal(unwrap(await svfs.read("/rb1.md")).content, "anchor-body");
+        assert.equal(unwrap(await svfs.read(file)).content, "anchor-body");
     });
 
     it("assistant anchor keeps that round write and rolls back later checkpoints", async () => {
@@ -58,19 +60,20 @@ describe("rollbackToMessage", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
+        const file = `/projects/${project.id}/sessions/${session.id}/workplace/poem.md`;
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("poem")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "here" }],
         }));
-        unwrap(await svfs.write("/poem.md", "roses", { versionCheck: false }));
+        unwrap(await svfs.write(file, "roses", { versionCheck: false }));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
         const assistant2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        unwrap(await svfs.write("/poem.md", "violets", { versionCheck: false }));
+        unwrap(await svfs.write(file, "violets", { versionCheck: false }));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant2.id));
 
         await ctx.sessionFs.rollbackFilesToMessage(
@@ -79,7 +82,7 @@ describe("rollbackToMessage", () => {
             assistant1.id,
         );
 
-        assert.equal(unwrap(await svfs.read("/poem.md")).content, "roses");
+        assert.equal(unwrap(await svfs.read(file)).content, "roses");
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 2);
         assert.equal(messages[0]!.id, user1.id);
@@ -91,12 +94,13 @@ describe("rollbackToMessage", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
+        const file = `/projects/${project.id}/sessions/${session.id}/workplace/poem.md`;
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("write poem")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "ok" }],
         }));
-        unwrap(await svfs.write("/poem.md", "draft", { versionCheck: false }));
+        unwrap(await svfs.write(file, "draft", { versionCheck: false }));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("nice")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -110,7 +114,7 @@ describe("rollbackToMessage", () => {
             (error: unknown) =>
                 isSessionFsError(error, "ROLLBACK_UNDO_SEND_EMPTY_TARGET"),
         );
-        assert.equal(unwrap(await svfs.read("/poem.md")).content, "draft");
+        assert.equal(unwrap(await svfs.read(file)).content, "draft");
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 4);
     });
@@ -120,7 +124,8 @@ describe("rollbackToMessage", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        unwrap(await svfs.write("/keep.md", "stable", { versionCheck: false }));
+        const file = `/projects/${project.id}/sessions/${session.id}/workplace/keep.md`;
+        unwrap(await svfs.write(file, "stable", { versionCheck: false }));
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("hi")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -134,7 +139,7 @@ describe("rollbackToMessage", () => {
             (error: unknown) =>
                 isSessionFsError(error, "ROLLBACK_UNDO_SEND_EMPTY_TARGET"),
         );
-        assert.equal(unwrap(await svfs.read("/keep.md")).content, "stable");
+        assert.equal(unwrap(await svfs.read(file)).content, "stable");
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 3);
     });

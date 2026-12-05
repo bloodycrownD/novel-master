@@ -4,7 +4,8 @@ import {  describe, it  } from "node:test";
 import {  SessionKkvServiceFactory  } from "../../src/service/session-kkv/create-session-kkv-service.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/domain/session-kkv/model/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/domain/workplace/logic/rule-snapshot-codec.js";
-import {  DeferredFileCacheGc  } from "../../src/domain/session-kkv/logic/deferred-file-cache-gc.js";
+import {  Maintenance  } from "../../src/domain/maintenance/maintenance-registry.js";
+import {  FileCacheGcTask  } from "../../src/domain/maintenance/tasks/file-cache-gc.js";
 import type { TdbcConnection } from "@novel-master/core";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -73,7 +74,7 @@ describe("file_cache 缓存 blob 延期 GC", () => {
             "DELETE FROM session_file_cache_entry WHERE session_id = ?",
             [s1]
         );
-        assert.equal(await DeferredFileCacheGc.run(conn), 0);
+        assert.equal(await FileCacheGcTask.deleteOrphanBlobs(conn), 0);
         assert.equal(await blobCountByHash(conn, sharedHash!), 1);
         assert.equal(await blobCountByHash(conn, soloHash!), 1);
 
@@ -82,11 +83,11 @@ describe("file_cache 缓存 blob 延期 GC", () => {
             "DELETE FROM session_file_cache_entry WHERE session_id = ?",
             [s2]
         );
-        assert.equal(await DeferredFileCacheGc.run(conn), 1);
+        assert.equal(await FileCacheGcTask.deleteOrphanBlobs(conn), 1);
         assert.equal(await blobCountByHash(conn, sharedHash!), 0);
         assert.equal(await blobCountByHash(conn, soloHash!), 1);
         // 幂等：重复执行删 0 行
-        assert.equal(await DeferredFileCacheGc.run(conn), 0);
+        assert.equal(await FileCacheGcTask.deleteOrphanBlobs(conn), 0);
     });
 
     it("T-G2 sessions.delete + purge 真删链路调度 GC 且不影响仍引用同 blob 的其他会话", async () => {
@@ -122,14 +123,16 @@ describe("file_cache 缓存 blob 延期 GC", () => {
         const sharedHash = await currentEntryHash(conn, s1.id, key);
         const soloHash = await currentEntryHash(conn, s3.id, key);
 
-        // 删独占 body 的 s3：delete 标记软删，purge 链清引用后末尾调度 GC，独占 blob 应已被回收
+        // 删独占 body 的 s3：delete 标记软删，purge-deleted 任务清引用后末尾安排 GC，独占 blob 应已被回收
         unwrap(await ctx.sessions.delete([s3.id]));
-        unwrap(await ctx.sessions.purgeDeleted());
+        await Maintenance.runOne(conn, "purge-deleted");
+        await Maintenance.runOne(conn, "file-cache-gc");
         assert.equal(await blobCountByHash(conn, soloHash!), 0);
 
         // 删共享 body 的 s1：s2 仍引用 shared blob，GC 不得误删，s2 命中不受影响
         unwrap(await ctx.sessions.delete([s1.id]));
-        unwrap(await ctx.sessions.purgeDeleted());
+        await Maintenance.runOne(conn, "purge-deleted");
+        await Maintenance.runOne(conn, "file-cache-gc");
         assert.equal(await currentEntryHash(conn, s1.id, key), null);
         assert.equal(await blobCountByHash(conn, sharedHash!), 1);
         assert.equal(

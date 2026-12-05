@@ -163,8 +163,8 @@ function makeRuntime(
         eventOrchestrator:
             undefined as unknown as AgentTurnRuntimePort["eventOrchestrator"],
         sessionKkv: ctx.sessionKkv,
-        sessionVfs: (projectId, sessionId) =>
-            ctx.sessionVfs(projectId, sessionId),
+        // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂（单树服务）。
+        vfs: () => ctx.sessionVfs("", ""),
         workplace: () =>
             ({
                 renderDisplay: async () => Result.ok(""),

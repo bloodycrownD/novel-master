@@ -6,18 +6,22 @@
  * 的类型与必填，没法表达「这个 agent 只能写 src/ 下的文件」这种跨字段、
  * 跟运行时上下文相关的策略，所以单独抽出来一层做。
  *
- * 语义：从 tool input 顶层抽取约定好的路径字段，逐一检查是否落在
- * `allowedPaths` 任一前缀下；只要有一条越界就拒绝。`allowedPaths === undefined`
- * 表示不限制（向后兼容）。
+ * 语义：从 tool input 抽取约定好的路径字段，按「读宽、突变严」双口径逐一
+ * normalize 消解 `..` 后判定：
+ * - 读路径（fs `ls` 的 `path`、glob `options.cwd`、grep `options.pathPrefix`、
+ *   task `fileAttachment`）走宽口径——自身命中任一前缀 ∪ 是任一前缀的祖先链
+ *   （主闸 `FilteringVfsService.isVisiblePath` 同款），父链目录放行保导航链；
+ * - 突变路径（write/edit 的 `path`、fs rm/rmdir/mkdir/mv/cp 的 `path`/`from`/`to`）
+ *   走严格口径 {@link isMutationPathAllowed}——只认自身命中前缀。fs rm 对目录
+ *   自动递归删除，祖先目录在 inner 没有「目录冲突」可兜，宽口径放行会让
+ *   `rm /projects` 删穿兄弟会话与项目整树（独立复审实证，2026-12-05）。
+ * 只要有一条越界就拒绝。`allowedPaths === undefined` 表示不限制（向后兼容）。
  *
- * ⚠️ 现状：三个装配点（`run-agent-turn.ts` 的两处、`chat-service-factory.ts`
- * 的一处）**全部硬写 `allowedPaths: undefined`**，故本模块在生产中恒放行、
- * 运行时成本为零。这是有意分期占位（A-14），不是缺陷。
- *
- * **接线前必须先修的三处已知缺口，清单只写在 `BuiltinToolContext.allowedPaths`
- * 的字段注释里，本模块不重复抄**（CR WA-P2-03：两处并排抄的后果是「改一处
- * 忘一处」，而 WA-P2-02 正好演示了行号会各自腐烂）。改本模块的缺口时，
- * 记得同步看一眼那份唯一清单。
+ * Step 8 起智能体链路已接线（`run-agent-turn.ts` 主/子两处装配注入
+ * `AgentAllowedPaths.build(...)`），主闸是 `ctx.vfs` 上的 `FilteringVfsService`
+ * （越界读写报 VFS_FORBIDDEN），本模块是第二道。历史的三处缺口（`..` 不解析、
+ * 漏 `options.cwd`/`options.pathPrefix`、`filePath` 幽灵字段）均已修（清单在
+ * `BuiltinToolContext.allowedPaths` 字段注释里收口为已修状态）。
  *
  * @module domain/tool/logic/tool-path-policy
  */
@@ -25,7 +29,7 @@
 import { Path } from "@/common/path.js";
 
 /** 约定：tool input 顶层这些字段出现时一律视为路径参与校验。 */
-const PATH_FIELDS = ["path", "filePath", "from", "to"] as const;
+const PATH_FIELDS = ["path", "from", "to"] as const;
 
 /**
  * 约定：这些字段是**路径数组**（逐元素展开参与校验）。
@@ -36,8 +40,15 @@ const PATH_FIELDS = ["path", "filePath", "from", "to"] as const;
  */
 const PATH_ARRAY_FIELDS = ["fileAttachment"] as const;
 
+/**
+ * 约定：tool input 的 `options` 对象里这些字段是路径（glob 的搜索根、
+ * grep 的路径前缀）——都是「模型指定的可见范围」，漏抽等于绕过主闸的
+ * 结果过滤直接读越界子树。
+ */
+const PATH_OPTION_FIELDS = ["cwd", "pathPrefix"] as const;
+
 export const ToolPathPolicy = {
-    /** 从 tool input 顶层提取所有路径字段（约定字段名见 {@link PATH_FIELDS} / {@link PATH_ARRAY_FIELDS}）。 */
+    /** 从 tool input 顶层提取所有路径字段（约定字段名见 {@link PATH_FIELDS} / {@link PATH_ARRAY_FIELDS} / {@link PATH_OPTION_FIELDS}）。 */
     extractInputPaths(input: unknown): readonly string[] {
         if (typeof input !== "object" || input === null) {
             return [];
@@ -61,19 +72,75 @@ export const ToolPathPolicy = {
                 }
             }
         }
+        const options = rec.options;
+        if (typeof options === "object" && options !== null) {
+            const optRec = options as Record<string, unknown>;
+            for (const key of PATH_OPTION_FIELDS) {
+                const v = optRec[key];
+                if (typeof v === "string" && v.length > 0) {
+                    paths.push(v);
+                }
+            }
+        }
         return paths;
     },
 
     /**
-   * 单条路径是否被 `allowedPaths` 放行。
+   * 读路径是否被 `allowedPaths` 放行（宽口径）。
    *
-   * `allowedPaths === undefined` 表示不限制（向后兼容）。
+   * `allowedPaths === undefined` 表示不限制（向后兼容）。前缀比对前先
+   * `Path.normalize` 消解 `..` 段（规范化失败 = 非绝对路径 / 越根，保守拒绝）。
+   *
+   * 口径与主闸 `FilteringVfsService.isVisiblePath` 同款：自身命中任一前缀，
+   * **或是任一前缀的祖先链**——allowedPaths 五前缀的父链目录（`/projects`、
+   * `/projects/{pid}`、`/projects/{pid}/sessions`）必须放行，从 `/` 逐级 list
+   * 走到 `/projects/{pid}/meta` 的导航链（spec §3.3 目录行过滤细则、T-ACC1）
+   * 才不会被第二道闸拦断。宽口径只服务读导航：突变路径走严格口径
+   * {@link isMutationPathAllowed}——祖先目录的删除不存在 inner 目录冲突兜底
+   * （fs rm 对目录自动递归）。
    */
     isPathAllowed(path: string, allowedPaths?: readonly string[]): boolean {
         if (allowedPaths === undefined) {
             return true;
         }
-        return allowedPaths.some((prefix) => Path.hasPrefix(path, prefix));
+        const resolved = Path.normalize(path);
+        if (!resolved.ok) {
+            return false;
+        }
+        return allowedPaths.some((prefix) => {
+            const normalized = Path.normalize(prefix);
+            return normalized.ok && (Path.hasPrefix(resolved.value, normalized.value) || Path.hasPrefix(normalized.value, resolved.value));
+        });
+    },
+
+    /**
+   * 突变路径是否被 `allowedPaths` 放行（严格口径）：normalize 后只认自身命中
+   * 任一前缀，祖先链不放行。
+   *
+   * @remarks
+   * 祖先链放行仅服务读导航；写/删/改名若同样宽口径，`rm /projects`（fs rm 对
+   * 目录自动递归）会绕过「叶子互不可见」把兄弟会话与项目整树删穿——recursive
+   * delete 没有目录冲突可兜，必须在第二道闸按严格口径拒（主闸
+   * `FilteringVfsService` 的 requireOwn 同款口径）。
+   *
+   * nm-style: keep-public — 严格口径是「读宽突变严」安全不变量的具名判据
+   * （2026-12-05 独立复审），与 {@link isPathAllowed} 构成策略对象的成对口径；
+   * 单测按判据级逐条钉边缘语义（段边界伪前缀 / 祖先链双向拒 / 未配置放行），
+   * `check` 只是组合入口——内联会把可 {@link} 引用的安全判据埋进组合方法，
+   * 判据级契约测试也随之失位。
+   */
+    isMutationPathAllowed(path: string, allowedPaths?: readonly string[]): boolean {
+        if (allowedPaths === undefined) {
+            return true;
+        }
+        const resolved = Path.normalize(path);
+        if (!resolved.ok) {
+            return false;
+        }
+        return allowedPaths.some((prefix) => {
+            const normalized = Path.normalize(prefix);
+            return normalized.ok && Path.hasPrefix(resolved.value, normalized.value);
+        });
     },
 
     /**
@@ -123,11 +190,24 @@ export const ToolPathPolicy = {
    * 一次性把策略跑完，返回首个越界路径或 `null`。
    *
    * 这是 `ToolRunner.call()` 实际调的入口——把 input 抽取与 ctx 读取封装在一起，
-   * runner 那边只关心结果。
+   * runner 那边只关心结果。顶层路径字段（path/from/to）按突变严格口径先过
+   * 一遍（fs `ls` 的 `path` 是读导航，除外）；其余读路径（options.cwd /
+   * options.pathPrefix / fileAttachment）按宽口径过。
    */
     check(input: unknown, ctx: unknown): string | null {
         const allowedPaths = ToolPathPolicy.readAllowedPaths(ctx);
-        const paths = ToolPathPolicy.extractInputPaths(input);
-        return ToolPathPolicy.findDisallowedPath(paths, allowedPaths);
+        if (allowedPaths === undefined || typeof input !== "object" || input === null) {
+            return null;
+        }
+        const rec = input as Record<string, unknown>;
+        if (rec.action !== "ls") {
+            for (const key of PATH_FIELDS) {
+                const v = rec[key];
+                if (typeof v === "string" && v.length > 0 && !ToolPathPolicy.isMutationPathAllowed(v, allowedPaths)) {
+                    return v;
+                }
+            }
+        }
+        return ToolPathPolicy.findDisallowedPath(ToolPathPolicy.extractInputPaths(input), allowedPaths);
     },
 } as const;

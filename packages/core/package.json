@@ -30,6 +30,10 @@
       "types": "./dist/public/settings.d.ts",
       "import": "./dist/public/settings.js"
     },
+    "./preferences": {
+      "types": "./dist/public/preferences.d.ts",
+      "import": "./dist/public/preferences.js"
+    },
     "./compaction": {
       "types": "./dist/public/compaction.d.ts",
       "import": "./dist/public/compaction.js"

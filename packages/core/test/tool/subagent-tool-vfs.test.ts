@@ -44,7 +44,7 @@ describe("子代理 VFS 可见性（T-T9 / P0-4）", () => {
 
         const agentRegistry: AgentRegistryService = {
             listAgentIds: async () => ["id-1"],
-            list: async () => Result.ok([generalDef]),
+            list: async () => [generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d })),
             get: async () => generalDef,
             getRawWire: async () => null,
             upsert: async () => undefined,

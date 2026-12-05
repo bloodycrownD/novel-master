@@ -4,11 +4,6 @@
  * @module domain/workplace/model/workplace-types
  */
 
-import type { VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
-
-/** Workplace configuration scope (aligned with VFS scope). */
-export type WorkplaceScope = VfsScope;
-
 /** Directory rule on/off. */
 export type RuleState = "rule_on" | "rule_off";
 
@@ -27,10 +22,9 @@ export type SortOrder = "asc" | "desc";
 /** Fill policy for auto files outside head/tail set. */
 export type FillPolicy = "hidden" | "filename" | "header" | "full";
 
-/** Persisted directory rule row. */
+/** Persisted directory rule row（dir_path 键 = 目录绝对路径，与 vfs_entry 同坐标系）。 */
 export interface WorkplaceDirRule {
-    readonly scopeKey: string;
-    readonly logicalPath: string;
+    readonly dirPath: string;
     readonly ruleEnabled: boolean;
     readonly sortField: SortField;
     readonly sortOrder: SortOrder;
@@ -39,10 +33,9 @@ export interface WorkplaceDirRule {
     readonly fillPolicy: FillPolicy;
 }
 
-/** Persisted file rule row. */
+/** Persisted file rule row（path 键 = 文件绝对路径）。 */
 export interface WorkplaceFileRule {
-    readonly scopeKey: string;
-    readonly logicalPath: string;
+    readonly path: string;
     readonly inclusionMode: InclusionMode;
 }
 
@@ -77,9 +70,9 @@ export type WorkplaceDirEntry =
     | { kind: "file"; path: string; mtimeMs: number; inclusionMode: InclusionMode; displayState: DisplayState }
     | { kind: "dir"; path: string; mtimeMs: number; rule: WorkplaceDirRule | undefined; fileCount: number };
 
-/** Input for setting a directory rule via CLI/service. */
+/** Input for setting a directory rule via service（dirPath 为目录绝对路径）。 */
 export interface SetDirRuleInput {
-    readonly logicalPath: string;
+    readonly dirPath: string;
     readonly ruleEnabled?: boolean;
     readonly sortField?: SortField;
     readonly sortOrder?: SortOrder;
@@ -88,8 +81,8 @@ export interface SetDirRuleInput {
     readonly fillPolicy?: FillPolicy;
 }
 
-/** Input for setting a file rule. */
+/** Input for setting a file rule（path 为文件绝对路径）。 */
 export interface SetFileRuleInput {
-    readonly logicalPath: string;
+    readonly path: string;
     readonly inclusionMode: InclusionMode;
 }

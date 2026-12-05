@@ -89,7 +89,7 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
         assert.equal(left[1]!.id, assistant0.id);
     });
 
-    it("T-R1c: SQL 口径——plan 阶段 seq >= 收窄拉取 + COUNT(*) 计数快照，无全量 listBySession", async () => {
+    it("T-R1c: SQL 口径——plan 阶段 seq >= 收窄拉取 + afterSeq 后消息 id 序列快照，无全量 listBySession", async () => {
         const ctx = await openSqlCountingNovelMasterTestConnection();
         const project = unwrap(await ctx.projects.create(`P-tr1c-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -115,10 +115,11 @@ describe("rollback plan 拉取收窄（T-R1）", () => {
             sqlTexts.some((sql) => sql.includes("AND seq >= ?")),
             `应出现 seq >= 收窄拉取，实际 SQL：${sqlTexts.join(" | ")}`,
         );
-        // 计数快照：COUNT(*) 单行形态出现。
+        // 消息面乐观锁快照：afterSeq 后消息 id 序列单列拉取（逐 id 比对的数据面，
+        // M1-30——只比行数挡不住「行数不变、id 漂移」，COUNT(*) 计数快照已退役）。
         assert.ok(
-            sqlTexts.some((sql) => sql.includes("SELECT COUNT(*) AS n FROM chat_message")),
-            "应出现 countBySession 计数快照",
+            sqlTexts.some((sql) => sql.includes("SELECT id FROM chat_message WHERE session_id = ? AND seq > ?")),
+            "应出现 listIdsAfterSeq 的 id 序列快照拉取",
         );
         // 全量 listBySession（无 seq 限定的 ORDER BY seq ASC 单表拉取）不得出现。
         assert.ok(

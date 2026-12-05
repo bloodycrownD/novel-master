@@ -4,15 +4,16 @@ import {  describe, it  } from "node:test";
 import {  WorkplaceRuleEngine  } from "@/domain/workplace/logic/workplace-rule-engine.js";
 import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/domain/workplace/logic/default-dir-rule.js";
 
+const ROOT = "/workplace";
+
 describe("worktree rule engine (unit)", () => {
     it("T-WEC15：纯函数 rows 仅含 enum 且 displayByPath 与 file 行一致", () => {
         const ctx = {
             dirRuleMap: new Map([
                 [
-                    "/batch",
+                    `${ROOT}/batch`,
                     {
-                        scopeKey: "global",
-                        logicalPath: "/batch",
+                        dirPath: `${ROOT}/batch`,
                         ruleEnabled: true,
                         ...DEFAULT_WORKPLACE_DIR_RULE,
                         headCount: 0,
@@ -23,37 +24,35 @@ describe("worktree rule engine (unit)", () => {
             ]),
             fileRuleMap: new Map([
                 [
-                    "/batch/show-a.md",
+                    `${ROOT}/batch/show-a.md`,
                     {
-                        scopeKey: "global",
-                        logicalPath: "/batch/show-a.md",
+                        path: `${ROOT}/batch/show-a.md`,
                         inclusionMode: "show" as const,
                     },
                 ],
                 [
-                    "/batch/show-b.md",
+                    `${ROOT}/batch/show-b.md`,
                     {
-                        scopeKey: "global",
-                        logicalPath: "/batch/show-b.md",
+                        path: `${ROOT}/batch/show-b.md`,
                         inclusionMode: "show" as const,
                     },
                 ],
             ]),
             fileSet: new Set([
-                "/batch/f0.md",
-                "/batch/show-a.md",
-                "/batch/show-b.md",
+                `${ROOT}/batch/f0.md`,
+                `${ROOT}/batch/show-a.md`,
+                `${ROOT}/batch/show-b.md`,
             ]),
             mtimeByPath: new Map([
-                ["/batch/f0.md", 100],
-                ["/batch/show-a.md", 200],
-                ["/batch/show-b.md", 300],
+                [`${ROOT}/batch/f0.md`, 100],
+                [`${ROOT}/batch/show-a.md`, 200],
+                [`${ROOT}/batch/show-b.md`, 300],
             ]),
-            allDirs: new Set(["/", "/batch"]),
-            dirPathSet: new Set(["/", "/batch"]),
+            allDirs: new Set([ROOT, `${ROOT}/batch`]),
+            dirPathSet: new Set([ROOT, `${ROOT}/batch`]),
         };
 
-        const view = unwrap(WorkplaceRuleEngine.evaluateView({ kind: "global" }, ctx));
+        const view = unwrap(WorkplaceRuleEngine.evaluateView(ROOT, ctx));
 
         for (const row of view.rows) {
             if (row.kind === "dir") {
@@ -73,7 +72,7 @@ describe("worktree rule engine (unit)", () => {
 
         assert.equal(view.displayByPath.size, ctx.fileSet.size);
         const showA = view.rows.find(
-            (r) => r.kind === "file" && r.path === "/batch/show-a.md",
+            (r) => r.kind === "file" && r.path === `${ROOT}/batch/show-a.md`,
         );
         assert.ok(showA && showA.kind === "file");
         assert.equal(showA.inclusionMode, "show");

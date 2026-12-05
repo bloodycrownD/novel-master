@@ -5,16 +5,17 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 
 describe("worktree file tree", () => {
     it("renders nested dirs and files", () => {
-        const allDirs = new Set(["/", "/src", "/tests"]);
+        const root = "/projects/p1/sessions/s1/workplace/w";
+        const allDirs = new Set([root, `${root}/src`, `${root}/tests`]);
         const fileSet = new Set([
-            "/src/index.ts",
-            "/src/utils.ts",
-            "/tests/index.test.ts",
-            "/package.json",
-            "/README.md",
+            `${root}/src/index.ts`,
+            `${root}/src/utils.ts`,
+            `${root}/tests/index.test.ts`,
+            `${root}/package.json`,
+            `${root}/README.md`,
         ]);
         const tree = unwrap(WorkplaceFileTree.render({
-            scope: { kind: "session", projectId: "p1", sessionId: "s1" },
+            rootPath: root,
             allDirs,
             fileSet,
             dirRuleMap: new Map(),
@@ -23,7 +24,7 @@ describe("worktree file tree", () => {
         assert.equal(
             tree,
             [
-                "/",
+                "w/",
                 "├── src/",
                 "│   ├── index.ts",
                 "│   └── utils.ts",
@@ -35,21 +36,20 @@ describe("worktree file tree", () => {
         );
     });
 
-    it("uses / root label for project scope", () => {
-        assert.equal(
-            WorkplaceFileTree.rootLabel({ kind: "project", projectId: "p1" }),
-            "/",
-        );
+    it("uses last segment as root label（根 `/` 原样）", () => {
+        assert.equal(WorkplaceFileTree.rootLabel("/projects/p1/sessions/s1/workplace"), "workplace");
+        assert.equal(WorkplaceFileTree.rootLabel("/workplace"), "workplace");
+        assert.equal(WorkplaceFileTree.rootLabel("/"), "/");
     });
 
     it("returns root line only when empty", () => {
         const tree = unwrap(WorkplaceFileTree.render({
-            scope: { kind: "session", projectId: "p1", sessionId: "s1" },
-            allDirs: new Set(["/"]),
+            rootPath: "/projects/p1/sessions/s1/workplace",
+            allDirs: new Set(["/projects/p1/sessions/s1/workplace"]),
             fileSet: new Set(),
             dirRuleMap: new Map(),
             mtimeByPath: new Map(),
         }));
-        assert.equal(tree, "/");
+        assert.equal(tree, "workplace/");
     });
 });

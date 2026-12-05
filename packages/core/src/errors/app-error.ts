@@ -65,6 +65,7 @@ export interface ErrorParamsMap {
     VFS_ALREADY_EXISTS: { readonly path: string };
     VFS_NOT_A_DIRECTORY: { readonly path: string };
     VFS_PARENT_NOT_FOUND: { readonly path: string };
+    VFS_FORBIDDEN: { readonly path: string };
     VFS_INVALID_PATTERN: { readonly pattern: string };
     VFS_CHARACTER_CARD_UNSUPPORTED_SPEC: { readonly spec?: string };
     VFS_IMPORT_FAILED: { readonly base?: string };
@@ -118,10 +119,10 @@ export interface ErrorParamsMap {
     SKILL_MISSING_DOMAIN: { readonly skillName: string };
     SKILL_MISSING_PROJECT_ID: { readonly skillName: string };
     SKILL_NOT_FOUND: { readonly skillName: string; readonly path?: string; readonly domain?: string };
-    SKILL_BUILTIN: { readonly skillName: string };
     SKILL_BUILTIN_NAME_RESERVED: { readonly skillName: string };
     SKILL_BUILTIN_RENAME: { readonly skillName: string };
     SKILL_ALREADY_EXISTS: { readonly skillName: string };
+    SKILL_DISPLAY_NAME_DUPLICATE: { readonly skillName: string };
     SESSION_FS_ROLLBACK_MESSAGE_NOT_FOUND: { readonly messageId: string; readonly sessionId?: string; readonly logicalPath?: string };
     SESSION_FS_ROLLBACK_MESSAGE_SESSION_MISMATCH: { readonly messageId: string; readonly sessionId?: string };
     SESSION_FS_RESTORE_REVISION_MISSING: { readonly logicalPath: string; readonly revisionVersion: number; readonly sessionId?: string; readonly messageId?: string };

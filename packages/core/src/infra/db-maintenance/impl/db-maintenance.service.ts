@@ -9,7 +9,7 @@
  * @module infra/db-maintenance/impl/db-maintenance.service
  */
 
-import { DeferredFileCacheGc } from "@/domain/session-kkv/logic/deferred-file-cache-gc.js";
+import { FileCacheGcTask } from "@/domain/maintenance/tasks/file-cache-gc.js";
 import { Concurrency } from "@/common/concurrency.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import type { DatabaseMaintenanceResult, DbMaintenanceService, StorageStats } from "../db-maintenance.port.js";
@@ -56,10 +56,11 @@ export const DbMaintenance = {
             },
 
             async runDatabaseMaintenance(): Promise<DatabaseMaintenanceResult> {
-                // 1. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob。
+                // 1. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob
+                //    （语句单点在 maintenance 的 file-cache-gc 任务，手动链直调同一条）。
                 //    删除释放的页挂 freelist，因此 before 采样放在 GC 之后，
                 //    让 reclaimedBytes 把 GC 的产出也计入（口径见 port 注释）。
-                await DeferredFileCacheGc.run(conn);
+                await FileCacheGcTask.deleteOrphanBlobs(conn);
 
                 const before = await DbMaintenance.readStorageStats(conn);
 

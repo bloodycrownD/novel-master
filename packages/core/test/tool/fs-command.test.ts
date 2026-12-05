@@ -95,38 +95,40 @@ describe("fs-command integration", () => {
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
+        // 统一路径模型：夹具挂 per-session workplace 子树（树根路径全局唯一，跨用例互踩）。
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        unwrap(await vfs.write("/a.txt", "body"));
+        unwrap(await vfs.write(`${root}/a.txt`, "body"));
         unwrap(
             await FsCommand.execute(
                 vfs,
-                unwrap(FsCommand.parse({ action: "mv", from: "/a.txt", to: "/b.txt" })),
+                unwrap(FsCommand.parse({ action: "mv", from: `${root}/a.txt`, to: `${root}/b.txt` })),
             ),
         );
-        assert.equal(unwrap(await vfs.read("/b.txt")).content, "body");
+        assert.equal(unwrap(await vfs.read(`${root}/b.txt`)).content, "body");
 
-        unwrap(await FsCommand.execute(vfs, unwrap(FsCommand.parse({ action: "mkdir", path: "/dir" }))));
-        unwrap(await vfs.write("/dir/x.txt", "x"));
+        unwrap(await FsCommand.execute(vfs, unwrap(FsCommand.parse({ action: "mkdir", path: `${root}/dir` }))));
+        unwrap(await vfs.write(`${root}/dir/x.txt`, "x"));
         unwrap(
             await FsCommand.execute(
                 vfs,
                 unwrap(FsCommand.parse({
                     action: "cp",
-                    from: "/dir",
-                    to: "/copy",
+                    from: `${root}/dir`,
+                    to: `${root}/copy`,
                     recursive: true,
                 })),
             ),
         );
-        assert.equal(unwrap(await vfs.read("/copy/x.txt")).content, "x");
+        assert.equal(unwrap(await vfs.read(`${root}/copy/x.txt`)).content, "x");
 
         unwrap(
             await FsCommand.execute(
                 vfs,
-                unwrap(FsCommand.parse({ action: "rm", path: "/copy", recursive: true })),
+                unwrap(FsCommand.parse({ action: "rm", path: `${root}/copy`, recursive: true })),
             ),
         );
-        await rejectsErr(() => vfs.read("/copy/x.txt"));
+        await rejectsErr(() => vfs.read(`${root}/copy/x.txt`));
     });
 
     it("rm without recursive recursively deletes non-empty directory", async () => {
@@ -134,12 +136,14 @@ describe("fs-command integration", () => {
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        unwrap(await vfs.write(`${root}/.keep`, "")); // mkdir 单层不递归，先建 workplace 根链
 
-        unwrap(await vfs.mkdir("/55"));
-        unwrap(await vfs.write("/55/诗歌.txt", "poem", { versionCheck: false }));
+        unwrap(await vfs.mkdir(`${root}/55`));
+        unwrap(await vfs.write(`${root}/55/诗歌.txt`, "poem", { versionCheck: false }));
 
-        unwrap(await FsCommand.execute(vfs, unwrap(FsCommand.parse({ action: "rm", path: "/55" }))));
-        await rejectsErr(() => vfs.list("/55"));
+        unwrap(await FsCommand.execute(vfs, unwrap(FsCommand.parse({ action: "rm", path: `${root}/55` }))));
+        await rejectsErr(() => vfs.list(`${root}/55`));
     });
 
     it("rmdir fails on non-empty directory", async () => {
@@ -147,11 +151,13 @@ describe("fs-command integration", () => {
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
-        unwrap(await vfs.mkdir("/dir"));
-        await vfs.write("/dir/a.txt", "stay");
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        unwrap(await vfs.write(`${root}/.keep`, "")); // mkdir 单层不递归，先建 workplace 根链
+        unwrap(await vfs.mkdir(`${root}/dir`));
+        await vfs.write(`${root}/dir/a.txt`, "stay");
 
         await rejectsErr(() =>
-            FsCommand.execute(vfs, unwrap(FsCommand.parse({ action: "rmdir", path: "/dir" }))),
+            FsCommand.execute(vfs, unwrap(FsCommand.parse({ action: "rmdir", path: `${root}/dir` }))),
         );
     });
 
@@ -160,13 +166,14 @@ describe("fs-command integration", () => {
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         for (let i = 0; i < 4000; i++) {
-            unwrap(await vfs.write(`/f-${i}.txt`, "x"));
+            unwrap(await vfs.write(`${root}/f-${i}.txt`, "x"));
         }
         const out = unwrap(
             await FsCommand.execute(
                 vfs,
-                unwrap(FsCommand.parse({ action: "ls", path: "/", recursive: true })),
+                unwrap(FsCommand.parse({ action: "ls", path: root, recursive: true })),
             ),
         );
         assert.ok("entries" in out);

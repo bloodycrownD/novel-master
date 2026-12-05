@@ -3,9 +3,12 @@ import {  describe, it  } from "node:test";
 import {  SerializationDecode, SerializationEncode  } from "@novel-master/core";
 import {  agentDefinitionSchema  } from "@novel-master/core/agent";
 import {  AGENT_LIST_LABELS, AgentDefinitionWire, DefaultAgentDefinition, STORED_CONFIG_LABELS  } from "../../src/domain/agent/stored-config-validity/index.js";
-import {  SqliteAgentDefinitionRepository  } from "../../src/domain/agent/repositories/impl/sqlite-agent-definition.repository.js";
+import {  FileAgentDefinitionRepository  } from "../../src/domain/agent/repositories/impl/file-based-agent-definition.repository.js";
+import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";
+import {  unwrap  } from "../helpers/result-unwrap.js";
 
 describe("AgentDefinitionWire.assess", () => {
     it("T-A1: prompts.blocks agent wire → invalid(removed_feature)", () => {
@@ -103,26 +106,19 @@ describe("AGENT_LIST_LABELS", () => {
 novelMasterTestFixture();
 
 describe("getRawWire + assess 集成", () => {
-    it("SqliteAgentDefinitionRepository.getRawWire 不解码，可 assess", async () => {
+    it("FileAgentDefinitionRepository.getRawWireAt 不校验 schema，可 assess", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new SqliteAgentDefinitionRepository(ctx.conn);
-        const legacyWire = {
-            schemaVersion: 1,
-            name: "broken",
-            prompts: { blocks: {} },
-        };
-        const now = Date.now();
-        await ctx.conn.execute(
-            `INSERT INTO agent_definition (agent_id, prompts_json, created_at_ms, updated_at_ms)
-    VALUES (?, ?, ?, ?)`,
-            ["legacy-agent", JSON.stringify(legacyWire), now, now],
-        );
+        const repo = new FileAgentDefinitionRepository(ctx.conn);
+        const vfs = new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
+        // 直写一个 schema 校验必败的 YAML（wire 本身合法）——健康检查要在坏定义上给出 invalid。
+        const legacyYaml = "schemaVersion: 1\nname: broken\nprompts:\n  blocks: {}\n";
+        unwrap(await vfs.write("/meta/agents/legacy-agent.yaml", legacyYaml));
 
-        const raw = await repo.getRawWire("legacy-agent");
-        assert.deepEqual(raw, legacyWire);
+        const raw = await repo.getRawWireAt("global", undefined, "legacy-agent");
+        assert.deepEqual(raw, { schemaVersion: 1, name: "broken", prompts: { blocks: {} } });
 
         const health = AgentDefinitionWire.assess(raw);
         assert.equal(health.status, "invalid");
-        assert.equal(await repo.getRawWire("missing"), null);
+        assert.equal(await repo.getRawWireAt("global", undefined, "missing"), null);
     });
 });

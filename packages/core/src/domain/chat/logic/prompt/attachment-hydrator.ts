@@ -11,6 +11,8 @@ import { RuleSnapshotCodec } from "@/domain/workplace/logic/rule-snapshot-codec.
 import { WorkplaceDisplay } from "@/domain/workplace/logic/workplace-display.js";
 import type { VfsService } from "@/domain/vfs/ports/vfs-service.port.js";
 import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
+import { EffectiveSkills } from "@/domain/skills/logic/effective-skills.js";
+import type { EffectiveSkill } from "@/domain/skills/logic/effective-skills.js";
 import type { SkillFileContent, SkillService } from "@/service/skills/skills.port.js";
 import { Guards } from "@/common/guards.js";
 import { MessageBodyText } from "../../content/message-body-text.js";
@@ -126,7 +128,8 @@ function buildSkillAttachMissingXml(name: string): string {
 
 /** 一轮 prepare 独占的附件 hydrate 状态。 */
 export class AttachmentHydrator {
-    private skillNames: Promise<Set<string>> | null = null;
+    /** 生效技能清单快照（惰性一次，变更点 30：双名归一的数据源）。 */
+    private skillSnapshot: Promise<readonly EffectiveSkill[]> | null = null;
 
     constructor(private readonly runtime: AttachmentHydratorRuntime, private readonly seen: Set<string>, private readonly workplaceSeen: Set<string>, private readonly budget: AttachBudget) {}
 
@@ -223,30 +226,35 @@ export class AttachmentHydrator {
         return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath);
     }
 
-    /** skillAttach：skill:{name} 命名空间 seen；首次全文 / 非首次短标记 / 缺失提示。 */
+    /** skillAttach：双名归一到身份 name；skill:{name} 命名空间 seen；首次全文 / 非首次短标记 / 缺失提示。 */
     /** nm-style: keep-local — skillAttach 管线，读盘与 seen/budget 同属本对象。 */
     private async hydrateSkill(attachment: MessageAttachment): Promise<MessageAttachment> {
-        const name = attachment.skillName;
-        if (typeof name !== "string" || name === "") return attachment;
+        const ref = attachment.skillName;
+        if (typeof ref !== "string" || ref === "") return attachment;
+        if (this.runtime.skills == null || this.runtime.projectId == null) return attachment;
+        const projectId = this.runtime.projectId;
+        const skills = this.runtime.skills;
+        this.skillSnapshot ??= (async () => {
+            const effective = await skills.effectiveSkills(projectId);
+            // 清单读取失败（已知失败）与旧 catch 同款兜底：按空清单收口，走「不存在提示」。
+            return effective.ok ? effective.value : [];
+        })();
+        // 双名归一（变更点 30 / A-4）：先按展示名精确匹配、再按 name 匹配，
+        // 归一目标 name 与 seen 去重键同键——否则迁移后 `$中文名` 引用在
+        // hydration 报「技能不存在」。未命中统一报「技能不存在」。
+        const resolved = EffectiveSkills.resolveRef(await this.skillSnapshot, ref);
+        if (resolved.name == null) {
+            return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
+        }
+        const name = resolved.name;
         const key = AttachmentScanner.skillKey(name);
         if (this.seen.has(key)) {
             return {
                 ...attachment,
+                skillName: name,
                 action: "skillAttach",
                 content: UserVfsActionXml.build("skillAttach", { name, alreadyReferenced: true }),
             };
-        }
-        if (this.runtime.skills == null || this.runtime.projectId == null) return attachment;
-        const projectId = this.runtime.projectId;
-        const skills = this.runtime.skills;
-        this.skillNames ??= (async () => {
-            const effective = await skills.effectiveSkills(projectId);
-            // 清单读取失败（已知失败）与旧 catch 同款兜底：按空清单收口，走「不存在提示」。
-            return new Set<string>(effective.ok ? effective.value.map((skill) => skill.name) : []);
-        })();
-        const names = await this.skillNames;
-        if (!names.has(name)) {
-            return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(name) };
         }
         // 读盘竞态兜底（判定存在但读取抛错）：Err 分支与 throw 透传都按
         // 「不存在提示」收口，不写 seen——与 Result 化前的 catch-all 同语义。
@@ -254,20 +262,24 @@ export class AttachmentHydrator {
         try {
             const fileResult = await skills.readSkillFile(undefined, name, undefined, projectId);
             if (!fileResult.ok) {
-                return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(name) };
+                return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
             }
             file = fileResult.value;
         } catch {
-            return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(name) };
+            return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
         }
         this.seen.add(key);
         const oversized = !this.budget.tryConsume(file.content.length);
         return {
+            // 附件字段同步归一为身份 name：agent-runner 每步把 skillAttach 的
+            // skillName 回填进 referencedNames，归一后 $ 引用与 load 天然共享 seen。
             ...attachment,
+            skillName: name,
             action: "skillAttach",
             content: UserVfsActionXml.build("skillAttach", {
                 name,
                 content: oversized ? OVERSIZED_ATTACH_NOTE : file.content,
+                ...(resolved.ambiguous ? { ambiguousDisplayName: ref } : {}),
                 ...(oversized ? { display: "filename" as const } : {}),
             }),
         };

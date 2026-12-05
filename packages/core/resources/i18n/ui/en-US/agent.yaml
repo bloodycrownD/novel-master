@@ -146,6 +146,9 @@
   skills:
     new_title: New skill
     name_label_plain: Skill name
+    display_name_label: Display name
+    display_name_hint: Empty = show the skill name; any text allowed
+    display_name_required: Display name cannot be empty
     name_label_manage_hint: Skill name (rename in the manage page)
     name_label_dir_hint: Skill name (also the directory name; rename in the manage page)
     name_label_builtin_hint: Skill name (built-in skills cannot be renamed)

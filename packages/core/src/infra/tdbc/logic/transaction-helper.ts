@@ -6,7 +6,6 @@
 
 import { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
-import { TdbcError } from "../errors.js";
 import type { TdbcConnection } from "../ports/connection.port.js";
 
 /**
@@ -21,12 +20,17 @@ export const TdbcTransaction = {
    * `transaction()` 无条件 reject 且**不执行** `fn`（connection.port.ts:37），
    * 所以捕获后用 `fn(conn)` 直通是等价且安全的。若 `fn` 内部自己抛出同码错误，
    * 会被误判成「已在事务内」而重跑一遍，已执行的写操作将被重放。
+   *
+   * 错误按 name+code 判定而非 instanceof：driver 包经 `@novel-master/core/tdbc`
+   * 引用错误类，与 core 内部相对路径引用在双编译产物（tsx 混跑 src/dist、多包
+   * 打包）下不是同一构造器，instanceof 会漏判把嵌套事务错误穿透成未知失败；
+   * TdbcError 的契约本来就是 typed codes。
    */
     async runInTransactionOrConn<T>(conn: TdbcConnection, fn: (tx: TdbcConnection) => Promise<T>): Promise<T> {
         try {
             return await conn.transaction(fn);
         } catch (error) {
-            if (error instanceof TdbcError && error.code === "NESTED_TRANSACTION") {
+            if (error instanceof Error && error.name === "TdbcError" && (error as { code?: unknown }).code === "NESTED_TRANSACTION") {
                 return fn(conn);
             }
             throw error;

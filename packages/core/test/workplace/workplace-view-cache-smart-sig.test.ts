@@ -28,6 +28,7 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
  * smartRules 懒加载编译 + smartRuleRows 原始行（签名采样）。
  */
 function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcConnection, projectId: string) {
+    const rootPath = `/projects/${projectId}/workplace`;
     const baseRepo = new SqliteVfsEntryRepository(conn);
     const calls = {
         listFileMetaUnderPrefix: 0,
@@ -70,7 +71,7 @@ function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcCon
     const smartRepo = new SqliteSmartSortRuleRepository(conn);
     const wt = new DefaultWorkplaceService({
         conn,
-        scope: { kind: "project", projectId },
+        rootPath,
         vfs,
         workplace: new SqliteWorkplaceRepository(conn),
         smartRules: async () => {
@@ -87,7 +88,7 @@ function createSpyingWorkplaceService(conn: import("@novel-master/core").TdbcCon
         smartRuleRows: () => smartRepo.listOrdered(),
     });
 
-    return { wt, calls };
+    return { wt, calls, rootPath };
 }
 
 /** 取列表中某目录下的 file 行路径序列（保持行序）。 */
@@ -103,12 +104,13 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/r/第5章.md", "五");
-        await pvfs.write("/r/序章.md", "序");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/r/第5章.md`, "五");
+        await pvfs.write(`${root}/r/序章.md`, "序");
 
-        const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
+        const { wt, calls, rootPath } = createSpyingWorkplaceService(ctx.conn, project.id);
         await wt.setDirRule({
-            logicalPath: "/r",
+            dirPath: `${rootPath}/r`,
             ruleEnabled: true,
             sortField: "smart",
             sortOrder: "asc",
@@ -120,8 +122,8 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
         // 首评（D13 后）：builtin-zh-prologue（fixed_min）命中「序章」提取哨兵
         // 元组 (-Infinity)，builtin-zh-chapter 命中「第5章」提取序号 5；
         // 元组比较 -Infinity < 5 → 序章恒在前
-        const first = filePathsUnder(unwrap(await wt.buildListRows()), "/r");
-        assert.deepEqual(first, ["/r/序章.md", "/r/第5章.md"], "smart 排序：序章（fixed_min 哨兵）排在第5章（序号 5）前");
+        const first = filePathsUnder(unwrap(await wt.buildListRows()), `${rootPath}/r`);
+        assert.deepEqual(first, [`${rootPath}/r/序章.md`, `${rootPath}/r/第5章.md`], "smart 排序：序章（fixed_min 哨兵）排在第5章（序号 5）前");
         assert.equal(calls.listFileMetaUnderPrefix, 1, "首次评估全量加载一次");
 
         // 改智能规则：禁用 builtin-zh-prologue（整行 update，行数不变）
@@ -133,9 +135,9 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
 
         // 再评：签名 miss 重算——「序章」失去哨兵元组退化为无序号，而「第5章」
         // 仍命中 zh-chapter 提取 [5]；比较全序第 1 条（有序号者在前）序反转
-        const second = filePathsUnder(unwrap(await wt.buildListRows()), "/r");
+        const second = filePathsUnder(unwrap(await wt.buildListRows()), `${rootPath}/r`);
         assert.equal(calls.listFileMetaUnderPrefix, 2, "改智能规则后签名失效，缓存 miss 重算");
-        assert.deepEqual(second, ["/r/第5章.md", "/r/序章.md"], "禁用后：有序号的第5章排在无序号的序章前（全序第 1 条）");
+        assert.deepEqual(second, [`${rootPath}/r/第5章.md`, `${rootPath}/r/序章.md`], "禁用后：有序号的第5章排在无序号的序章前（全序第 1 条）");
         assert.notDeepEqual(second, first, "排序结果与旧缓存不一致");
     });
 
@@ -144,8 +146,9 @@ describe("L1 缓存签名三元组：smart_sort_rule 指纹（core/B-3）", () =
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/a.md", "A");
-        await pvfs.write("/b.md", "B");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/a.md`, "A");
+        await pvfs.write(`${root}/b.md`, "B");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         const first = unwrap(await wt.buildListRows());

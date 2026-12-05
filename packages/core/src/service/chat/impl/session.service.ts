@@ -15,6 +15,7 @@ import type { SessionRepository } from "@/domain/chat/repositories/session.port.
 import type { MessageRepository } from "@/domain/chat/repositories/message.port.js";
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
 import { ForkCopySeeder } from "@/domain/chat/logic/fork-copy-seeder.js";
+import { SessionFiles } from "@/domain/message-checkpoint/logic/list-session-files.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 import { AbortError } from "@/domain/abort/logic/create-abort-error.js";
 import { VfsTreeCopy } from "@/domain/vfs/logic/vfs-tree-copy.js";
@@ -23,22 +24,18 @@ import { TemplatePullServiceFactory } from "@/service/template/create-template-p
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { SerializationDecode } from "@/common/serialization/decode.js";
-import { DeferredBlobGc } from "@/service/session-fs/create-session-fs-service.js";
 import { SessionKkvServiceFactory } from "@/service/session-kkv/create-session-kkv-service.js";
 import { SessionApiPromptTokenEntry } from "@/infra/tokenizer/logic/session-api-prompt-token-store.js";
-import { DeferredFileCacheGc } from "@/domain/session-kkv/logic/deferred-file-cache-gc.js";
 import { createSessionRunStateService } from "@/service/session-run-state/create-session-run-state-service.js";
 import { SessionWorkspaceInit } from "@/service/template/logic/initialize-session-workspace.js";
 import { AgentRunShared } from "@/service/agent/logic/agent-run-shared.js";
 import { LogFactory } from "@/infra/log/logger.js";
 import { ChatServiceFactory } from "../chat-service-factory.js";
-import { BackgroundPurge, SessionDataPurge } from "./background-purge.js";
+import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
+import { SessionDataPurge } from "@/domain/maintenance/tasks/purge-deleted.js";
 import type { SessionService } from "../session.port.js";
 
 const log = LogFactory.create("session.service");
-
-/** purgeDeleted 的单飞守卫槽：同一进程内并发调用共用同一次清理。 */
-const purgeSlot = { inFlight: undefined as Promise<Result<number, AppError>> | undefined };
 
 /** resumeCopies 的单飞守卫槽：同一进程内并发调用共用同一轮续做。 */
 const resumeSlot = { inFlight: undefined as Promise<Result<void, AppError>> | undefined };
@@ -77,9 +74,9 @@ interface SessionServiceDeps {
         getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
         getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
     };
-    /** agentId 缺失时回落 registry 第一个 agent。 */
+    /** agentId 缺失时回落 registry 第一个 agent（general 首位，按项目合并两层；缺省仅全局层）。 */
     readonly agentRegistry: {
-        listAgentIds(): Promise<readonly string[]>;
+        listAgentIds(projectId?: string): Promise<readonly string[]>;
     };
 }
 
@@ -119,7 +116,7 @@ export class DefaultSessionService implements SessionService {
         }
         // 复制 workspace 当前 agentId + modelId 落到新会话；agentId 缺失回落 registry 首项。
         // 读取放在事务外：state / agentRegistry 走的是另一套表，不需要在 chat_session 事务内同步。
-        const agentIdResult = await AgentRunShared.resolveWorkspaceForNewSession({ state: this.deps.state, agentRegistry: this.deps.agentRegistry });
+        const agentIdResult = await AgentRunShared.resolveWorkspaceForNewSession({ state: this.deps.state, agentRegistry: this.deps.agentRegistry }, projectId);
         if (!agentIdResult.ok) return Result.err(agentIdResult.error);
         const agentId = agentIdResult.value;
         if (agentId == null || agentId === "") {
@@ -204,7 +201,7 @@ export class DefaultSessionService implements SessionService {
 
     /**
    * 批量软删除：事务内守卫（存在性 + 整树无生成中）通过后整树标记，
-   * 数据清理由 {@link purgeDeleted} 后台完成。
+   * 数据清理由 maintenance 的 purge-deleted 任务后台完成。
    *
    * 整批成功或整批失败：任一 id 不存在 / 已标记，或树内任一会话仍处于
    * starting/running，整个事务回滚，一个会话都不标记。
@@ -257,21 +254,6 @@ export class DefaultSessionService implements SessionService {
     }
 
     /**
-   * 清单个会话的全部数据**与行**：{@link purgeSessionData} 之外再删 chat_session 行。
-   *
-   * 行可能已被项目 purge 连带硬删（软删标记期间项目被清理）：按 id 删除落空是
-   * 合法空操作，不视为失败——软删路径的「根行删不到」不再像旧硬删那样抛
-   * CHAT_NOT_FOUND，整树标记的存在性由 delete 事务的 countAlive 守卫承担。
-   *
-   * 必须在事务内调。
-   */
-    // nm-style: keep-public — purgeSessionData + 删行两步的复合收口，幂等与软删语义由 jsdoc 承载；调用点在 purgeDeleted 的每会话事务里
-    private async purgeSessionCompletely(tx: TdbcConnection, session: ChatSession): Promise<void> {
-        await this.purgeSessionData(tx, session);
-        await ChatServiceFactory.createRepoDeps(tx).sessions.delete(session.id);
-    }
-
-    /**
    * 清单个会话的数据（**不含** chat_session 行）：messages / session-fs / kkv /
    * run_state / VFS 前缀 / workplace 会话 scope。
    *
@@ -284,23 +266,6 @@ export class DefaultSessionService implements SessionService {
         // 同事务清 run_state 行：留着孤儿 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
         // 放在五步之后：五步所触仓储均不读 session_run_state，同事务内调换等价。
         await createSessionRunStateService(tx).deleteBySession(session.id);
-    }
-
-    /**
-   * 后台清理全部已软删的会话：单飞；`listDeleted` 即队列；每会话一个小事务
-   * （中途被杀后重启从剩下的会话继续，已清的会话重复清是空操作）；末尾调度
-   * 两个 GC，与项目 purge 同款（公共流程收口在 {@link BackgroundPurge}）。
-   */
-    purgeDeleted(): Promise<Result<number, AppError>> {
-        if (purgeSlot.inFlight != null) return purgeSlot.inFlight;
-        const conn = this.deps.conn;
-        purgeSlot.inFlight = BackgroundPurge.run({ conn, label: "已删会话", listQueue: async () => await this.deps.sessions.listDeleted(), processItem: async (session) => {
-            await conn.transaction(async (tx) => await this.purgeSessionCompletely(tx, session));
-            return 1;
-        } }).finally(() => {
-            purgeSlot.inFlight = undefined;
-        });
-        return purgeSlot.inFlight;
     }
 
     /** nm-style: keep-public — SessionService 端口方法（runtime.sessions 跨端契约）；树复制权威在 TemplatePullService。 */
@@ -430,7 +395,9 @@ export class DefaultSessionService implements SessionService {
     /**
    * 续做全部 `copying` 占位（单飞）。每个任务的步骤见 {@link runCopyTask}；
    * 任一任务失败该占位标 `failed` 并继续下一个，整体返回首个错误（不自动重试
-   * `failed`）。整轮结束（含清理分支）调度两个 GC，与 purgeDeleted 对齐。
+   * `failed`）。整轮结束（含清理分支）提交后安排维护任务（blob/file-cache GC、
+   * version-cleanup 与 checkpoint-record-gc），与 purge-deleted 队列清空后的
+   * 兜底安排同款。
    */
     resumeCopies(): Promise<Result<void, AppError>> {
         if (resumeSlot.inFlight != null) return resumeSlot.inFlight;
@@ -453,8 +420,10 @@ export class DefaultSessionService implements SessionService {
                     }
                 }
             }
-            await DeferredBlobGc.run(conn).catch((error: unknown) => log.warn("异步复制收尾的 blob GC 失败", { error }));
-            await DeferredFileCacheGc.run(conn).catch((error: unknown) => log.warn("异步复制收尾的文件缓存 GC 失败", { error }));
+            // 整轮结束（含清理分支）提交后安排维护（安排点①：复制链 copyTree/seed
+            // 与占位残留清理都产生了版本与 blob 变动；cancelPlaceholder 删锚点 →
+            // record GC 一并安排）。
+            Maintenance.schedule(conn, "blob-gc", "file-cache-gc", "version-cleanup", "checkpoint-record-gc");
             return firstError == null ? Result.ok(undefined) : Result.err(firstError);
         })().finally(() => {
             resumeSlot.inFlight = undefined;
@@ -516,7 +485,9 @@ export class DefaultSessionService implements SessionService {
             await conn.transaction(async (tx) => {
                 const r = ChatServiceFactory.createRepoDeps(tx);
                 // 事务边界（平台协议例外）：中断/失败必须抛错驱动整体回滚。
-                const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { scope: { scopeKey: `session:${placeholder.projectId}:${sourceId}` }, pathPrefix: "/" }, to: { scope: { scopeKey: `session:${placeholder.projectId}:${placeholder.id}` }, pathPrefix: "/" }, contentStore: new SqliteVfsContentStore(tx) });
+                // 统一路径模型：workplace 子树前缀复制（异步复制链；变更点 25：
+                // 会话 meta/ 不复制、不进 record）。
+                const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, sourceId) }, to: { pathPrefix: SessionFiles.workplaceRoot(placeholder.projectId, placeholder.id) }, contentStore: new SqliteVfsContentStore(tx) });
                 if (vfsCopied.kind === "failed") throw vfsCopied.error;
                 if (vfsCopied.kind !== "completed") throw AbortError.create();
                 await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.prepareTarget(tx, { projectId: placeholder.projectId, sourceSessionId: sourceId, targetSessionId: placeholder.id }));

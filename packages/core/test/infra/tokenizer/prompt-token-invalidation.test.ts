@@ -24,6 +24,7 @@ import {  sessionApiPromptTokenCache  } from "../../../src/infra/tokenizer/logic
 import {  SessionApiPromptTokenEntry  } from "../../../src/infra/tokenizer/logic/session-api-prompt-token-store.js";
 import {  ChatServiceFactory  } from "../../../src/service/chat/chat-service-factory.js";
 import {  SessionPromptCaches  } from "../../../src/service/session-kkv/logic/clear-session-prompt-caches.js";
+import {  Maintenance  } from "../../../src/domain/maintenance/maintenance-registry.js";
 import type { SessionKkvService } from "../../../src/service/session-kkv/session-kkv.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
@@ -324,7 +325,7 @@ describe("prompt 占用失效挂点", () => {
         await seedRow(ctx.sessionKkv, session.id);
         // 走 service 层会话删除：delete 只标记软删，session_kkv 整表清发生在 purge 链
         unwrap(await ctx.sessions.delete([session.id]));
-        unwrap(await ctx.sessions.purgeDeleted());
+        await Maintenance.runOne(ctx.conn, "purge-deleted");
         assert.equal(
             unwrap(await ctx.sessionKkv.get(
                 session.id,

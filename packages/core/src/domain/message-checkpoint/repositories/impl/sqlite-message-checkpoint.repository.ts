@@ -1,34 +1,24 @@
 /**
  * SQLite implementation of {@link MessageCheckpointRepository}.
  *
- * entry_id 化后 `message_checkpoint_file` 用 `entry_id` 指向 vfs_entry；`loadFileTree`
- * 经 JOIN 取当前 path 返回 `Map<logicalPath, version>`（rename 后仍指向同一 entry，路径
- * 随当前 vfs_entry.path 变化）。ref_count 增减直接吃 entryId，不再需要 scope 映射。
+ * 紧凑记录形态：锚点行只记 record_hash；树状态存 checkpoint_record.payload
+ * （编解码见 {@link CheckpointPayload}），同一棵树只存一份记录。指针表
+ * `message_checkpoint_file` 与 ref 聚合语句已随统一路径重做退役——版本引用由
+ * version-cleanup 现算（存活锚点 DISTINCT record_hash → 解 payload 取版本号），
+ * record 行的孤儿回收交 checkpoint-record-gc，两件事都不在本仓储。
  *
  * @module domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository
  */
 
+import { assert } from "@/common/assert.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import type { Row } from "@/infra/tdbc/types.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
-import { RevisionRefCount } from "@/domain/vfs/logic/revision-ref-count.js";
-import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import type { MessageCheckpointFile } from "../../model/message-checkpoint.js";
-import type { CheckpointFilePointer, MessageCheckpointDistinctPointer, MessageCheckpointInsertInput, MessageCheckpointRepository } from "../message-checkpoint.port.js";
+import { CheckpointPayload, type CheckpointPayloadRecord } from "../../logic/checkpoint-payload.js";
+import type { MessageCheckpointInsertInput, MessageCheckpointRepository } from "../message-checkpoint.port.js";
 import { MessageCheckpointSql } from "@/infra/sql-template/generated/message_checkpoint.mapper.generated.js";
 
-function rowToFilePointer(row: Row): MessageCheckpointFile {
-    return {
-        sessionId: String(row.session_id),
-        messageId: String(row.message_id),
-        entryId: Number(row.entry_id),
-        revisionVersion: Number(row.revision_version),
-    };
-}
-
-/** 多值 INSERT 每块变量数上限（≤ 老版 SQLITE_MAX_VARIABLE_NUMBER=999，留余量）。 */
-const MULTI_VALUES_MAX_VARS = 900;
+/** 多值 INSERT 每块变量数上限已收进模板层（TdbcTemplate.insertMultiValues，900 同源）。 */
 
 /** IN 列表每块的变量数上限（≤ 老版 SQLITE_MAX_VARIABLE_NUMBER=999，留余量）。 */
 const IN_LIST_MAX_VARS = 900;
@@ -42,36 +32,6 @@ function* chunkIdList(ids: ReadonlyArray<string>): Generator<ReadonlyArray<strin
     const chunkSize = Math.max(1, IN_LIST_MAX_VARS - 1);
     for (let offset = 0; offset < ids.length; offset += chunkSize) {
         yield ids.slice(offset, offset + chunkSize);
-    }
-}
-
-/**
- * 分块多值 INSERT：mapper 语句内 `<foreach collection="rows">` 按块内行数展开
- * `(?,?,…)` 行组，这里只负责按 900 变量上限切块、扁平化参数并下发。
- *
- * 逐行 conn.batch 在驱动层是逐行 JSI 往返（better-sqlite3 / op-sqlite 均如此），
- * 行数平方级增长的批量播种场景下往返开销远超 SQLite 执行本身。
- * 块内失败时抛错，由外层事务整体回滚（调用方均在事务内）。
- */
-async function insertMultiValues(conn: TdbcConnection, parser: SqlTemplateParser, template: string, rows: ReadonlyArray<readonly unknown[]>): Promise<void> {
-    if (rows.length === 0) {
-        return;
-    }
-    const paramsPerRow = rows[0]!.length;
-    const chunkSize = Math.max(1, Math.floor(MULTI_VALUES_MAX_VARS / paramsPerRow));
-    for (let offset = 0; offset < rows.length; offset += chunkSize) {
-        const chunk = rows.slice(offset, offset + chunkSize);
-        const params: unknown[] = [];
-        for (const row of chunk) {
-            params.push(...row);
-        }
-        const rendered = parser.parse(template, { rows: chunk });
-        // nm-throw: keep — 仓储方法的失败契约就是 reject（本函数 doc 注释「块内失败时抛错，
-        // 由外层事务整体回滚（调用方均在事务内）」；seedCheckpoints 经端口被 ForkCopySeeder
-        // 的 seed 事务调用，fork-copy-seeder.ts:119）：解析失败沿同一 reject 通道触发整体
-        // 回滚，与 TdbcTemplate 桥同口。
-        if (!rendered.ok) throw rendered.error;
-        await conn.execute(rendered.value.sql, params);
     }
 }
 
@@ -112,106 +72,64 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
     }
 
     async insertCheckpoint(input: MessageCheckpointInsertInput): Promise<void> {
-        const revisionRepo = new SqliteVfsRevisionRepository(this.conn);
-
-        const oldRows = await TdbcTemplate.query(this.conn, this.parser, MessageCheckpointSql.insertCheckpointSelectOldFiles, { sessionId: input.sessionId, messageId: input.messageId });
-        if (oldRows.length > 0) {
-            const oldPointers = oldRows.map((row) => rowToFilePointer(row));
-            await RevisionRefCount.decrementForCheckpointFiles(revisionRepo, oldPointers);
-        }
-
-        await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.insertCheckpointDeleteOldFiles, { sessionId: input.sessionId, messageId: input.messageId });
+        // 替换语义 = 删旧锚点行 → INSERT OR IGNORE 记录行 → 插新锚点行。记录行
+        // 幂等（同树只存一份），锚点行先删后插保 PK 唯一。
         await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.insertCheckpointDeleteCheckpoint, { sessionId: input.sessionId, messageId: input.messageId });
+        await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.insertRecordIgnore, input.record);
         await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.insertCheckpointInsertCheckpoint, {
             sessionId: input.sessionId,
             messageId: input.messageId,
             createdAtMs: input.createdAtMs,
+            recordHash: input.record.recordHash,
         });
-        // 批量 INSERT message_checkpoint_file——原来逐条 executeTemplate 在文件多时
-        // 会变成 N 次 SQL 往返，seed-fork 500 消息 × 200 文件就是 10 万次，相当卡。
-        // 这里切到 conn.batch（位置占位符 ?），一次调用处理整批。
-        if (input.files.length > 0) {
-            const paramsList = input.files.map((f) => [input.sessionId, input.messageId, f.entryId, f.revisionVersion, f.path]);
-            await this.conn.batch(MessageCheckpointSql.insertCheckpointInsertFiles, paramsList);
-        }
-
-        if (input.files.length > 0) {
-            const insertedPointers = input.files.map((file) => ({ entryId: file.entryId, revisionVersion: file.revisionVersion }));
-            await RevisionRefCount.incrementForCheckpointFiles(revisionRepo, insertedPointers);
-        }
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.seedCheckpoints 端口方法；ForkCopySeeder 经端口单点调用，内联会把三表批量 seed SQL 搬进调用层。 */
-    async seedCheckpoints(sessionId: string, messages: ReadonlyArray<{ readonly id: string }>, files: ReadonlyArray<{ readonly entryId: number; readonly revisionVersion: number; readonly path: string }>, createdAtMs: number): Promise<void> {
-        if (messages.length === 0 || files.length === 0) {
+    /** nm-style: keep-public — 实现 MessageCheckpointRepository.seedCheckpoints 端口方法；ForkCopySeeder 经端口单点调用，内联会把批量 seed SQL 搬进调用层。 */
+    async seedCheckpoints(sessionId: string, messages: ReadonlyArray<{ readonly id: string }>, record: CheckpointPayloadRecord, createdAtMs: number): Promise<void> {
+        if (messages.length === 0) {
             return;
         }
-
-        const msgCount = messages.length;
-
-        // 多值 INSERT 分块：逐行 conn.batch 在驱动层是逐行 JSI 往返
-        //（better-sqlite3 / op-sqlite 均如此），消息数×文件数平方级行数时
-        //（200 文件 × 500 消息 = 10 万行）往返开销淹没 SQLite 本身。改为
-        // 每 chunk 一条多值 INSERT，往返次数从 O(行数) 降到 O(行数/块)。
-        // 块大小按 900 变量上限切（≤999，老版 SQLITE_MAX_VARIABLE_NUMBER 也安全）。
-        const checkpointRows = messages.map((m) => [sessionId, m.id, createdAtMs]);
-        await insertMultiValues(this.conn, this.parser, MessageCheckpointSql.seedCheckpointsInsertCheckpoints, checkpointRows);
-        const fileRows: unknown[][] = [];
-        for (const msg of messages) {
-            for (const file of files) {
-                fileRows.push([sessionId, msg.id, file.entryId, file.revisionVersion, file.path]);
-            }
-        }
-        await insertMultiValues(this.conn, this.parser, MessageCheckpointSql.seedCheckpointsInsertFiles, fileRows);
-
-        // 批量递增 ref_count：每个文件指针的 revision ref_count 加 msgCount。
-        // 直接用 IN 子句 + 固定 delta，比 expand 成 N 份再调 batchAdjustRefCount 更高效——
-        // 不需要构造 100,000 元素的数组，也不需要逐条存在性查询（seed 场景 revision 刚 append 完）。
-        const revisionRepo = new SqliteVfsRevisionRepository(this.conn);
-        const pointers = files.map((f) => ({
-            entryId: f.entryId,
-            version: f.revisionVersion,
-        }));
-        // 复用 batchAdjustRefCount 的存在性校验（守护 NOT_FOUND 不变量）
-        await revisionRepo.batchAdjustRefCountWithDelta(pointers, msgCount);
+        // 全部锚点指向同一条记录（播种时所有消息共享同一棵树）；记录行幂等。
+        await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.insertRecordIgnore, record);
+        // 多值 INSERT 分块：每 chunk 一条多值 INSERT，往返次数从 O(消息数) 降到
+        // O(消息数/块)。块大小按 900 变量上限切（≤999，老版 SQLITE_MAX_VARIABLE_NUMBER 也安全）。
+        const checkpointRows = messages.map((m) => [sessionId, m.id, createdAtMs, record.recordHash]);
+        await TdbcTemplate.insertMultiValues(this.conn, this.parser, MessageCheckpointSql.seedCheckpointsInsertCheckpoints, checkpointRows);
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.loadFileTree 端口方法；回滚主链走 loadFilePointerTree，生产零调用，但端口契约仍在且端口文件不在本轮范围，测试经端口直接覆盖。 */
-    async loadFileTree(sessionId: string, messageId: string): Promise<Map<string, number> | null> {
-        const pointers = await this.loadFilePointerTree(sessionId, messageId);
-        if (pointers == null) {
+    async loadRecordTree(sessionId: string, messageId: string): Promise<Map<string, number> | null> {
+        const anchorRows = await TdbcTemplate.query<{ record_hash: string }>(this.conn, this.parser, MessageCheckpointSql.findRecordHashesByMessageIds, { sessionId, ids: [messageId] });
+        if (anchorRows.length === 0) {
             return null;
         }
+        const recordHash = String(anchorRows[0]!.record_hash);
+        const payloadRows = await TdbcTemplate.query<{ payload: string }>(this.conn, this.parser, MessageCheckpointSql.findPayloadByHash, { recordHash });
+        // 记录行与锚点行同事务写入，「有锚点无记录」只可能来自库外改动——不变量
+        // 破坏走 assert（编程错误通道），静默空树会让回滚误判成「删光工作区」。
+        assert(payloadRows.length === 1, `checkpoint_record 缺失锚点引用的行: ${recordHash}`);
         const tree = new Map<string, number>();
-        for (const [path, pointer] of pointers) {
-            tree.set(path, pointer.revisionVersion);
+        for (const entry of CheckpointPayload.decode(String(payloadRows[0]!.payload))) {
+            tree.set(entry.path, entry.version);
         }
         return tree;
     }
 
-    async loadFilePointerTree(sessionId: string, messageId: string): Promise<Map<string, CheckpointFilePointer> | null> {
-        const has = await this.hasCheckpoint(sessionId, messageId);
-        if (!has) {
-            return null;
-        }
-        // LEFT JOIN 取现路径兜底：path 快照非 NULL 时优先（entry 已删仍保留进
-        // targetTree，这是 rollback-restore-deleted-entry 的修复核心）；快照 NULL
-        // 的存量行回退现路径（rename 后跟随新路径，等同旧 JOIN 形态行为）；
-        // 两者皆 NULL（entry 已删且无快照）跳过——无路径可寻址，无法恢复。
-        const rows = await TdbcTemplate.query<{ snapshot_path: string | null; live_path: string | null; entry_id: number; revision_version: number }>(this.conn, this.parser, MessageCheckpointSql.loadFilePointerTree, { sessionId, messageId });
-        const tree = new Map<string, CheckpointFilePointer>();
-        for (const row of rows) {
-            const path = row.snapshot_path ?? row.live_path;
-            if (path == null) {
-                continue;
+    /** nm-style: keep-public — 实现 MessageCheckpointRepository.listRecordPathsForMessages 端口方法；内联会把分块锚点 hash + payload 双查询搬进调用层。 */
+    async listRecordPathsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<ReadonlySet<string>> {
+        const paths = new Set<string>();
+        for (const chunk of chunkIdList(messageIds)) {
+            const anchorRows = await TdbcTemplate.query<{ record_hash: string }>(this.conn, this.parser, MessageCheckpointSql.findRecordHashesByMessageIds, { sessionId, ids: chunk });
+            const hashes = [...new Set(anchorRows.map((row) => String(row.record_hash)))];
+            for (let offset = 0; offset < hashes.length; offset += IN_LIST_MAX_VARS) {
+                const payloadRows = await TdbcTemplate.query<{ payload: string }>(this.conn, this.parser, MessageCheckpointSql.findPayloadsByHashes, { hashes: hashes.slice(offset, offset + IN_LIST_MAX_VARS) });
+                for (const row of payloadRows) {
+                    for (const entry of CheckpointPayload.decode(String(row.payload))) {
+                        paths.add(entry.path);
+                    }
+                }
             }
-            tree.set(String(path), {
-                path: String(path),
-                entryId: Number(row.entry_id),
-                revisionVersion: Number(row.revision_version),
-            });
         }
-        return tree;
+        return paths;
     }
 
     async findCheckpointMessageIdAtOrBefore(sessionId: string, maxSeq: number): Promise<string | null> {
@@ -228,59 +146,46 @@ export class SqliteMessageCheckpointRepository implements MessageCheckpointRepos
         return rows.length === 0 ? null : String(rows[0]!.message_id);
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.listFilePointersForSession 端口方法；内联会把查询 SQL 搬进调用层。 */
-    async listFilePointersForSession(sessionId: string): Promise<ReadonlyArray<MessageCheckpointFile>> {
-        const rows = await TdbcTemplate.query(this.conn, this.parser, MessageCheckpointSql.listFilePointersForSession, { sessionId });
-        return rows.map((row) => rowToFilePointer(row));
+    /** nm-style: keep-public — 实现 MessageCheckpointRepository.listAliveRecordHashes 端口方法；内联会把全表 DISTINCT 查询搬进调用层。 */
+    async listAliveRecordHashes(): Promise<ReadonlySet<string>> {
+        const rows = await TdbcTemplate.query<{ record_hash: string }>(this.conn, this.parser, MessageCheckpointSql.listAliveRecordHashes, {});
+        return new Set(rows.map((row) => String(row.record_hash)));
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.listDistinctCheckpointPointersForSession 端口方法；生产零调用，但端口契约仍在且端口文件不在本轮范围，测试经端口直接覆盖。 */
-    async listDistinctCheckpointPointersForSession(sessionId: string): Promise<ReadonlyArray<MessageCheckpointDistinctPointer>> {
-        const rows = await TdbcTemplate.query<{ entry_id: number; revision_version: number }>(this.conn, this.parser, MessageCheckpointSql.listDistinctCheckpointPointersForSession, { sessionId });
-        return rows.map((row) => ({
-            entryId: Number(row.entry_id),
-            revisionVersion: Number(row.revision_version),
-        }));
-    }
-
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.listFilePointersForMessages 端口方法；内联会把查询 SQL 搬进调用层。 */
-    async listFilePointersForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<ReadonlyArray<MessageCheckpointFile>> {
-        if (messageIds.length === 0) {
-            return [];
-        }
-        // 分块顺序 concat：块顺序 == id 顺序 ⇒ 返回行集合与顺序都与整段版一致。
-        const out: MessageCheckpointFile[] = [];
-        for (const chunk of chunkIdList(messageIds)) {
-            const rows = await TdbcTemplate.query(this.conn, this.parser, MessageCheckpointSql.listFilePointersForMessages, { sessionId, ids: chunk });
-            for (const row of rows) {
-                out.push(rowToFilePointer(row));
+    /** nm-style: keep-public — 实现 MessageCheckpointRepository.listVersionsReferencedByAliveAnchors 端口方法；内联会把「hash 集合 → 分块 payload → 解码」三段搬进调用层。 */
+    async listVersionsReferencedByAliveAnchors(): Promise<ReadonlySet<number>> {
+        const hashes = [...(await this.listAliveRecordHashes())];
+        const versions = new Set<number>();
+        for (let offset = 0; offset < hashes.length; offset += IN_LIST_MAX_VARS) {
+            const payloadRows = await TdbcTemplate.query<{ payload: string }>(this.conn, this.parser, MessageCheckpointSql.findPayloadsByHashes, { hashes: hashes.slice(offset, offset + IN_LIST_MAX_VARS) });
+            for (const row of payloadRows) {
+                for (const entry of CheckpointPayload.decode(String(row.payload))) {
+                    versions.add(entry.version);
+                }
             }
         }
-        return out;
+        return versions;
+    }
+
+    /** nm-style: keep-public — 实现 MessageCheckpointRepository.deleteRecordsNotReferenced 端口方法；checkpoint-record-gc 任务单点调用。 */
+    async deleteRecordsNotReferenced(): Promise<number> {
+        const result = await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteRecordsNotReferenced, {});
+        return result.changes;
     }
 
     async deleteCheckpointsForMessages(sessionId: string, messageIds: ReadonlyArray<string>): Promise<void> {
         if (messageIds.length === 0) {
             return;
         }
-        // 顺序不许变：每块先按 (entry_id, revision_version) 聚合递减 ref_count——库端一条
-        // UPDATE ... FROM，同对出现 K 次一次减 K（旧「读指针 + IN 逐组 −1」写法同一对只更新
-        // 一次，是计数泄漏根因）；WHERE ref_count >= c.cnt 前值不足整对不动。递减先于该块
-        // 文件行 DELETE：聚合子查询读的是该块剩余的 message_checkpoint_file 行。块内失败
-        // 抛错 ⇒ 整批不动（调用方在事务内）。
+        // 只删锚点行：版本交给 version-cleanup、record 交 checkpoint-record-gc，
+        // 两者都由锚点删除链的 service 层在提交后安排，不在本仓储。
         for (const chunk of chunkIdList(messageIds)) {
-            await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForMessagesDecrementRefs, { sessionId, ids: chunk });
-            await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForMessagesDeleteFiles, { sessionId, ids: chunk });
             await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForMessagesDeleteCheckpoints, { sessionId, ids: chunk });
         }
     }
 
-    /** nm-style: keep-public — 实现 MessageCheckpointRepository.deleteCheckpointsForSession 端口方法；内联会把多表删除 + ref 聚合递减搬进调用层。 */
+    /** nm-style: keep-public — 实现 MessageCheckpointRepository.deleteCheckpointsForSession 端口方法；内联会把删除 SQL 搬进调用层。 */
     async deleteCheckpointsForSession(sessionId: string): Promise<void> {
-        // 同 deleteCheckpointsForMessages：库端聚合递减（同对 K 次一次减 K、前值不足整对
-        // 不动）必须先于两表 DELETE，不再把指针读进 JS。
-        await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForSessionDecrementRefs, { sessionId });
-        await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForSessionDeleteFiles, { sessionId });
         await TdbcTemplate.execute(this.conn, this.parser, MessageCheckpointSql.deleteCheckpointsForSessionDeleteCheckpoints, { sessionId });
     }
 }

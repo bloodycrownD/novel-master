@@ -2,15 +2,16 @@
  * `idx_vfs_entry_content_hash` schema 升级测试（W1-P0）。
  *
  * 校验 content_hash 索引在三种场景下的行为（照 vfs-content-pack-schema.test.ts
- * 的索引断言手法）：
- *  1. 新建库 bootstrap 后由 canonical DDL 直接建出；
- *  2. 老库（user_version 落后一代、缺索引）bootstrap 后走慢路径补建
- *     （v17 存量库的真实升级链 17→18 会建出——本分支 v18 未发布，
- *     BOOT 不因该索引单独 bump 的前提就在此）；
- *  3. 已升版库再 bootstrap 走快路径，DDL 不重跑（删索引后不重建）。
+ * 的索引断言手法）。该索引不进 canonical DDL（vfs-unified-path-rework 落点契约：
+ * 老库慢路径 DDL 阶段新列尚不存在会炸），随 blob 触发器守卫依赖并入 align 后
+ * 收口点的三条幂等索引（变更点 9）：
+ *  1. 新建库 bootstrap 后由 align 后收口点建出；
+ *  2. 已升版库删索引后钉回上一代版本，bootstrap 走慢路径由收口点重建；
+ *  3. 已升版库再 bootstrap 走快路径，不经过收口点（删索引后不重建——快路径
+ *     缺索引只影响查询性能、不影响正确性，spec S-9 已登记为可接受）。
  *
- * 另附查询计划断言：打包候选谓词的 `NOT EXISTS (vfs_entry.content_hash)` 反查
- * 命中该索引（索引与用途绑定，防「建了但谓词不走」的静默失效）。
+ * 另附查询计划断言：blob 触发器守卫同款谓词的 `NOT EXISTS (vfs_entry.content_hash)`
+ * 反查命中该索引（索引与用途绑定，防「建了但谓词不走」的静默失效）。
  *
  * @module test/bootstrap/vfs-entry-content-hash-index.test
  */
@@ -63,13 +64,13 @@ async function readUserVersion(conn: TdbcConnection): Promise<number> {
 }
 
 describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
-    it("新建库 bootstrap 后由 DDL 直接建出 content_hash 索引", async () => {
+    it("新建库 bootstrap 后由 align 后收口点建出 content_hash 索引", async () => {
         const conn = await openInMemoryConnection();
         try {
             await NovelMasterBootstrap.bootstrap(conn);
 
             const indexSql = await sqliteMasterSql(conn, "index", INDEX_NAME);
-            assert.ok(indexSql != null, `${INDEX_NAME} 索引应随 DDL 建出`);
+            assert.ok(indexSql != null, `${INDEX_NAME} 索引应随 bootstrap 收口点建出`);
             // 索引列锁定为 vfs_entry(content_hash)（防建错表/错列）。
             assert.match(indexSql ?? "", /ON\s+vfs_entry\s*\(\s*content_hash\s*\)/i);
             assert.equal(await readUserVersion(conn), SCHEMA_BOOT_VERSION);
@@ -78,7 +79,7 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
         }
     });
 
-    it("老库（落后一代、缺索引）bootstrap 后慢路径补建索引并升版", async () => {
+    it("已升版库删索引后钉回上一代，bootstrap 慢路径经收口点重建索引并升版", async () => {
         const conn = await openInMemoryConnection();
         try {
             // 模拟「已升版到上一代」的老库：完整 bootstrap 后删索引、把
@@ -93,7 +94,7 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
             assert.equal(
                 await indexExists(conn),
                 true,
-                "老库升级后应由慢路径 DDL 补建 content_hash 索引"
+                "慢路径应经 align 后收口点重建 content_hash 索引"
             );
             assert.equal(await readUserVersion(conn), SCHEMA_BOOT_VERSION);
         } finally {
@@ -125,27 +126,28 @@ describe("idx_vfs_entry_content_hash schema 升级（W1-P0）", () => {
         }
     });
 
-    it("打包候选谓词的 head 引用反查命中 content_hash 索引", async () => {
+    it("blob 触发器守卫同款的 head 引用反查命中 content_hash 索引", async () => {
         const conn = await openInMemoryConnection();
         try {
             await NovelMasterBootstrap.bootstrap(conn);
 
-            // collectCandidateEntries 同款谓词（NOT EXISTS 反查 vfs_entry.content_hash）。
+            // blob 触发器 DELETE/UPDATE 守卫子查询同款谓词（NOT EXISTS 反查
+            // vfs_entry.content_hash；全局发号新表按 version 寻址，无 entry_id 列）。
             const plan = await conn.query<{ detail: string }>(
                 `EXPLAIN QUERY PLAN
-         SELECT r.entry_id, r.version, r.content_hash, b.byte_len
+         SELECT r.version, r.content_hash, b.byte_len
          FROM vfs_revision r
          JOIN vfs_content_blob b ON b.content_hash = r.content_hash
          WHERE r.status = 'active'
            AND r.content_hash IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM vfs_entry e WHERE e.content_hash = r.content_hash)
-         ORDER BY r.entry_id, r.version`
+         ORDER BY r.version`
             );
             const details = plan.map((row) => String(row.detail)).join("\n");
             assert.match(
                 details,
                 new RegExp(INDEX_NAME),
-                `候选谓词应命中 ${INDEX_NAME}（实际计划：\n${details}）`
+                `守卫谓词应命中 ${INDEX_NAME}（实际计划：\n${details}）`
             );
         } finally {
             await conn.close();

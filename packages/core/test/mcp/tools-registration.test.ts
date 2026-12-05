@@ -72,19 +72,19 @@ describe("BuiltinTools.registerMcpTools", () => {
         assert.ok(registry.get("mcp") == null);
     });
 
-    it("T-P5: BuiltinTools.register 后注册表为 12 个，占位 mcp 在册", () => {
+    it("T-P5: BuiltinTools.register 后注册表为 11 个，占位 mcp 在册", () => {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
-        assert.equal(registry.list().length, 12);
+        assert.equal(registry.list().length, 11);
         assert.ok(registry.get("mcp") != null);
     });
 
-    it("T-P7: 没有可替换的工具（空缓存）时占位同样被注销，无 mcp__ 工具，自带 11 件保留", () => {
+    it("T-P7: 没有可替换的工具（空缓存）时占位同样被注销，无 mcp__ 工具，自带 10 件保留", () => {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         BuiltinTools.registerMcpTools(registry, [], stubManager());
         assert.ok(registry.get("mcp") == null);
-        assert.equal(registry.list().length, 11);
+        assert.equal(registry.list().length, 10);
         assert.ok(registry.list().every((name) => !name.startsWith("mcp__")));
         assert.ok(registry.get("read") != null);
     });
@@ -186,17 +186,17 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
         assert.ok(filtered.get("task") == null);
     });
 
-    it("T-P4: 无策略 → 替换后含全部工具（自带 11 + mcp__ 全部），不再含占位 mcp", () => {
+    it("T-P4: 无策略 → 替换后含全部工具（自带 10 + mcp__ 全部），不再含占位 mcp", () => {
         const filtered = resolve(BASE_DEF);
         assert.ok(filtered.get("mcp") != null);
         BuiltinTools.registerMcpTools(filtered, mcpSnapshot("fs", ["query"]), stubManager());
         assert.ok(filtered.get("mcp") == null);
         assert.ok(filtered.get("mcp__fs__query") != null);
         assert.ok(filtered.get("task") != null);
-        assert.equal(filtered.list().length, 12);
+        assert.equal(filtered.list().length, 11);
     });
 
-    it("T-P5: 保存校验对 mcp 通过：allow [\"mcp\", \"read\"] 与 deny [\"mcp\"] 都在 12 件已知名单内", async () => {
+    it("T-P5: 保存校验对 mcp 通过：allow [\"mcp\", \"read\"] 与 deny [\"mcp\"] 都在 11 件已知名单内", async () => {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         const allowOk = await AgentDefinitionValidator.validate({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } }, {registeredToolNames: registry.list()});
@@ -208,7 +208,7 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
     it("T-P6: 模型侧工具定义里从不出现名为 mcp 的占位工具（替换后的注册表）", () => {
         const registry = makeRegistry(mcpSnapshot("fs", ["query"]));
         const defs = ToolDefinitions.fromRegistry(registry, mockToolCtx);
-        assert.ok(defs.length >= 12);
+        assert.ok(defs.length >= 11);
         assert.ok(defs.every((def) => def.name !== "mcp"));
         assert.ok(defs.some((def) => def.name === "mcp__fs__query"));
     });

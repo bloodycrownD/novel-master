@@ -28,10 +28,10 @@ describe("项目复制携带技能与负清单（T-SK6 / D1）", () => {
         const suffix = testIsolationSuffix();
         const source = unwrap(await ctx.projects.create(`P-${suffix}`));
 
-        // 项目域技能（SKILL.md + 辅助文件，辅助文件直接写 meta 域 vfs）
+        // 项目域技能（SKILL.md + 辅助文件，辅助文件直接写项目 meta 子树 vfs）
         unwrap(await skills.writeSkillFile({ domain: "project", name: "novel-helper", content: entry("novel-helper", "项目技能"), projectId: source.id }));
         await ctx.projectMetaVfs(source.id).write(
-            "/meta/skills/novel-helper/prompt.md",
+            `/projects/${source.id}/meta/skills/novel-helper/prompt.md`,
             "辅助提示词",
         );
         // 同名 global 技能被项目副本覆盖 + 一条禁用行 + 一条无关禁用行

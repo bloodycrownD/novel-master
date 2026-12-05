@@ -55,7 +55,7 @@ function createSpyingWorkplaceService(
 
     const wt = new DefaultWorkplaceService({
         conn,
-        scope: { kind: "project", projectId },
+        rootPath: `/projects/${projectId}/workplace`,
         vfs,
         workplace: new SqliteWorkplaceRepository(conn),
     });
@@ -71,13 +71,14 @@ describe("worktree materialize", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/hidden/a.md", "A");
-        await pvfs.write("/hidden/b.md", "B");
-        await pvfs.write("/visible/c.md", "C");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/hidden/a.md`, "A");
+        await pvfs.write(`${root}/hidden/b.md`, "B");
+        await pvfs.write(`${root}/visible/c.md`, "C");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         await wt.setFileRule({
-            logicalPath: "/visible/c.md",
+            path: `${root}/visible/c.md`,
             inclusionMode: "show",
         });
 
@@ -94,7 +95,7 @@ describe("worktree materialize", () => {
         // L1 memo（读时校验缓存）：写一个新文件强制签名失效，deprecated
         // materialize 组合的 live + persist 并发评估经 conn 级 inFlight 去重，
         // 合并为单次 metadata 加载（旧断言的“各一次”是实例级无共享时的行为）
-        await pvfs.write("/visible/d.md", "D");
+        await pvfs.write(`${root}/visible/d.md`, "D");
         const materialized = unwrap(await wt.materialize());
         assert.equal(calls.scanContents, 0);
         assert.ok(materialized.listRows.length >= 4);
@@ -109,12 +110,13 @@ describe("worktree materialize", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/fn/a.md", "BODY-A");
-        await pvfs.write("/fn/b.md", "BODY-B");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/fn/a.md`, "BODY-A");
+        await pvfs.write(`${root}/fn/b.md`, "BODY-B");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         await wt.setDirRule({
-            logicalPath: "/fn",
+            dirPath: `${root}/fn`,
             ruleEnabled: true,
             headCount: 0,
             tailCount: 0,
@@ -133,23 +135,24 @@ describe("worktree materialize", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
+        const root = `/projects/${project.id}/workplace`;
         for (let i = 0; i < 10; i += 1) {
-            await pvfs.write(`/batch/f${i}.md`, `body-${i}`);
+            await pvfs.write(`${root}/batch/f${i}.md`, `body-${i}`);
         }
-        await pvfs.write("/batch/show-a.md", "FULL-A");
-        await pvfs.write("/batch/show-b.md", "FULL-B");
+        await pvfs.write(`${root}/batch/show-a.md`, "FULL-A");
+        await pvfs.write(`${root}/batch/show-b.md`, "FULL-B");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         await wt.setFileRule({
-            logicalPath: "/batch/show-a.md",
+            path: `${root}/batch/show-a.md`,
             inclusionMode: "show",
         });
         await wt.setFileRule({
-            logicalPath: "/batch/show-b.md",
+            path: `${root}/batch/show-b.md`,
             inclusionMode: "show",
         });
         await wt.setDirRule({
-            logicalPath: "/batch",
+            dirPath: `${root}/batch`,
             headCount: 0,
             tailCount: 0,
             fillPolicy: "hidden",
@@ -170,16 +173,17 @@ describe("worktree materialize", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/parent/a.md", "A");
-        await pvfs.write("/parent/sub/b.md", "B");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/parent/a.md`, "A");
+        await pvfs.write(`${root}/parent/sub/b.md`, "B");
 
         const wt = createSpyingWorkplaceService(ctx.conn, project.id).wt;
         await wt.setFileRule({
-            logicalPath: "/parent/a.md",
+            path: `${root}/parent/a.md`,
             inclusionMode: "show",
         });
         await wt.setFileRule({
-            logicalPath: "/parent/sub/b.md",
+            path: `${root}/parent/sub/b.md`,
             inclusionMode: "show",
         });
 
@@ -197,12 +201,13 @@ describe("worktree materialize", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/a.md", "A");
-        await pvfs.write("/b.md", "B");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/a.md`, "A");
+        await pvfs.write(`${root}/b.md`, "B");
 
         const { wt } = createSpyingWorkplaceService(ctx.conn, project.id);
         await wt.setFileRule({
-            logicalPath: "/a.md",
+            path: `${root}/a.md`,
             inclusionMode: "show",
         });
 
@@ -217,14 +222,11 @@ describe("worktree materialize", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write("/note.md", "hello");
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        await svfs.write(`${wp}/note.md`, "hello");
 
         const { WorkplaceServiceFactory } = await import("@novel-master/core/workplace");
-        const wt = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
+        const wt = WorkplaceServiceFactory.create(ctx.conn, wp);
 
         const { workplaceDisplay } = unwrap(await wt.materializePersistBlock());
         assert.ok(workplaceDisplay.length > 0);

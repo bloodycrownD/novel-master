@@ -10,7 +10,7 @@
   "DatabaseBackupExport",
   "DbMaintenance",
   "DefaultPushAgentMutex",
-  "DeferredFileCacheGc",
+  "Maintenance",
   "EMPTY_CLOUD_SYNC_STATUS",
   "FILE_OPEN_TOOL_NAMES",
   "FILE_TOOL_NAMES",

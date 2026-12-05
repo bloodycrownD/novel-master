@@ -1,109 +1,64 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@novel-master/core";
 
-import {  AgentServiceFactory, agentDefinitionSchema  } from "@novel-master/core/agent";
-import {  AppErrorOps  } from "@novel-master/core/errors";
+import {  AgentServiceFactory  } from "@novel-master/core/agent";
+import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  GENERAL_AGENT_ID } from "../../src/service/agent/default-subagent-definition.js";
+import {  GENERAL_AGENT_FILE_PATH, BuiltinGeneralAgent  } from "../../src/bootstrap/agent/seed-general-agent.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
+import {  unwrap  } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();
 
-describe("AgentRegistryService.list 虚拟 seed（T-C2 / P1-5）", () => {
-    it("空 DB 时 list 包含虚拟 general", async () => {
+/** 文件版 general 断言（T-AG2，翻转原「虚拟 general 不入库」契约，spec 变更点 31/§3.4）。 */
+describe("general 落文件后的 registry 语义（T-AG2）", () => {
+    it("bootstrap 已种出 general.yaml，listAgentIds 首位固定 general", async () => {
         const ctx = getNovelMasterTestContext();
         const registry = AgentServiceFactory.createRegistry(ctx.conn);
-        const defs = unwrap(await registry.list());
-        const general = defs.find((d) => d.name === "general");
-        assert.ok(general, "list 必须包含虚拟 general");
-        assert.ok(
-            general!.description != null && general!.description.length > 0,
-            "虚拟 general 应带有 description，供 task 工具展示",
-        );
+        const ids = await registry.listAgentIds("proj-general-test");
+        assert.ok(ids.length > 0 && ids[0] === GENERAL_AGENT_ID, `listAgentIds 首位应为 general，实际 ${ids[0]}`);
+        const entries = await registry.list("proj-general-test");
+        const general = entries.find((e) => e.fileName === GENERAL_AGENT_ID);
+        assert.ok(general != null && general.kind === "valid", "清单含 valid 的 general 文件条目");
+        assert.equal(general.kind === "valid" ? general.def.mode : undefined, "subagent");
     });
 
-    it("get(<不存在的 uuid>) 报 AGENT_NOT_FOUND（get 不合并虚拟）", async () => {
+    it("get(general) 命中真实文件（虚拟 seed 的「get 不合并」语义退役）", async () => {
         const ctx = getNovelMasterTestContext();
         const registry = AgentServiceFactory.createRegistry(ctx.conn);
-        await rejectsErr(
-            registry.get("non-existent-uuid-xxx"),
-            (e: unknown) => assert.ok(AppErrorOps.is(e, "AGENT_NOT_FOUND")),
-        );
+        const got = await registry.get("proj-general-test", GENERAL_AGENT_ID);
+        assert.ok(got.ok, "general 是真实文件，get 直接命中");
+        assert.equal(got.ok ? got.value.name : undefined, "general");
     });
 
-    it("delete('general') 走 DB 路径报 AGENT_NOT_FOUND（虚拟不可删）", async () => {
+    it("空 agentId 回落链：state 为空时 resolveCurrentId 回落到 general 首位", async () => {
+        const { AgentRunShared } = await import("@novel-master/core/agent");
         const ctx = getNovelMasterTestContext();
         const registry = AgentServiceFactory.createRegistry(ctx.conn);
-        await rejectsErr(
-            registry.delete("general"),
-            (e: unknown) => assert.ok(AppErrorOps.is(e, "AGENT_NOT_FOUND")),
-        );
+        const resolved = unwrap(await AgentRunShared.resolveCurrentId(
+            { state: { getCurrentAgentId: async () => ({ ok: true, value: undefined } as never), getCurrentModelId: async () => ({ ok: true, value: undefined } as never) }, agentRegistry: registry, sessions: { getSessionAgentConfig: async () => ({ ok: false, error: {} } as never) } },
+            "proj-general-test",
+        ));
+        assert.equal(resolved, GENERAL_AGENT_ID);
     });
 
-    it("export 排除虚拟（listAgentIds 不含 general）", async () => {
+    it("general 损坏标 invalid 时空值回落跳过它，退到下一个真实 agent", async () => {
         const ctx = getNovelMasterTestContext();
         const registry = AgentServiceFactory.createRegistry(ctx.conn);
-        const ids = await registry.listAgentIds();
-        // general 是虚拟的，没有 id，所以 listAgentIds 不应包含。
-        assert.ok(!ids.includes("general"));
-    });
+        const vfs = new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
+        const otherId = `agent-fallback-${testIsolationSuffix()}`;
+        unwrap(await registry.upsert(otherId, { name: `回落-${testIsolationSuffix()}`, prompts: { persist: [], dynamic: [] } } as never));
+        // 把 general.yaml 改写成坏内容（entry 行还在 → 启动重种不会动它，内容不设防）。
+        unwrap(await vfs.write(GENERAL_AGENT_FILE_PATH, "schemaVersion: 1\nprompts: 不是对象\n"));
 
-    it("upsert 同名 general 被拒绝（Step 6 禁止内置名重名，抛 INVALID_SCHEMA）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
-        const dbGeneralId = `db-general-${testIsolationSuffix()}`;
-        await rejectsErr(
-            registry.upsert(
-                dbGeneralId,
-                unwrap(
-                    SerializationDecode.decode(
-                        {
-                            schemaVersion: 1,
-                            name: "general",
-                            prompts: { persist: {}, dynamic: {} },
-                        },
-                        agentDefinitionSchema,
-                    ),
-                ),
-            ),
-            (e) => {
-                assert.ok(AppErrorOps.is(e, "AGENT_INVALID_SCHEMA"));
-            },
-        );
-    });
+        const ids = await registry.listAgentIds("proj-general-test");
+        assert.ok(ids[0] !== GENERAL_AGENT_ID || !ids.includes(GENERAL_AGENT_ID), `invalid general 不进回落候选，实际首位 ${ids[0]}`);
+        assert.ok(ids.includes(otherId), "回落退到下一个真实 agent");
 
-    it("T-G1: 空 DB 时 list 返回的虚拟 general 满足 mode === subagent（FR-5）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
-        const defs = unwrap(await registry.list());
-        const general = defs.find((d) => d.name === "general");
-        assert.ok(general, "list 必须包含虚拟 general");
-        assert.equal(
-            general!.mode,
-            "subagent",
-            "虚拟 general 应带 mode=subagent，供 task 工具按 mode 过滤",
-        );
-    });
-
-    it("list 同时返回 DB 已有 agent + 虚拟 general", async () => {
-        const ctx = getNovelMasterTestContext();
-        const registry = AgentServiceFactory.createRegistry(ctx.conn);
-        const writerId = `writer-${testIsolationSuffix()}`;
-        await registry.upsert(
-            writerId,
-            unwrap(
-                SerializationDecode.decode(
-                    {
-                        schemaVersion: 1,
-                        name: `writer-${testIsolationSuffix()}`,
-                        prompts: { persist: {}, dynamic: {} },
-                    },
-                    agentDefinitionSchema,
-                ),
-            ),
-        );
-        const defs = unwrap(await registry.list());
-        assert.ok(defs.some((d) => d.name === "general"));
-        assert.ok(defs.some((d) => d.name.startsWith("writer-")));
+        // 复原：删掉坏文件经启动段重种回来（下一个用例依赖干净的 general）。
+        unwrap(await vfs.hardDelete(GENERAL_AGENT_FILE_PATH));
+        const seeded = await BuiltinGeneralAgent.seed(ctx.conn);
+        assert.ok(seeded.ok);
     });
 });

@@ -1,5 +1,5 @@
 /**
- * Registers V2 builtin workspace file tools + 静态 task / skill / agent /
+ * Registers V2 builtin workspace file tools + 静态 task / skill /
  * curl / search 工具 + `mcp` 占位（策略层的「MCP」一项，spec §D）+ 装配期
  * MCP 工具快照注册。占位随 `register` 进册（保存校验与名单筛选把 `mcp`
  * 当已知名）；`registerMcpTools` 在名单筛选**之后**由 run-agent-turn 调用，
@@ -18,7 +18,6 @@ import type {BuiltinToolContext} from "./builtin-tool-context.js";
 import {FileTools} from "./vfs-tools.js";
 import {subagentTool} from "./subagent-tool.js";
 import {skillTool} from "./skill-tool.js";
-import {agentTool} from "./agent-tool.js";
 import {curlTool} from "./curl-tool.js";
 import {searchTool} from "./search/search-tool.js";
 
@@ -26,18 +25,20 @@ const log = LogFactory.create("tool.mcp");
 
 export const BuiltinTools = {
     /**
-   * 注册内置工具：6 个 vfs 工具 + 静态 `task` / `skill` / `agent` / `curl` /
-   * `search` 工具 + `mcp` 占位（共 12 个）。
+   * 注册内置工具：6 个 vfs 工具 + 静态 `task` / `skill` / `curl` /
+   * `search` 工具 + `mcp` 占位（共 11 个）。
    *
-   * task / skill / agent 是静态对象，description 是 lambda，装配期由
+   * task / skill 是静态对象，description 是 lambda，装配期由
    * `ToolDefinitions.fromRegistry` 分别读 `ctx.subagent.callableAgents` /
-   * `ctx.skills.effective` / `ctx.agents.agents` 求值。task 是否对 LLM
-   * 可见由 `AgentTools.resolveRegistry` 的 depth 判断控制（孙 agent depth>=2 deny）；
-   * agent 与 task 同分支摘除（子/孙 agent 不可管理 agent，D6）；skill 由
+   * `ctx.skills.effective` 求值。task 是否对 LLM 可见由 `AgentTools.resolveRegistry`
+   * 的 depth 判断控制（孙 agent depth>=2 deny）；skill 由
    * tools.allow/deny 与技能总开关控制（与 task 同机制，无静态白名单）；
    * curl / search 不在任何摘除分支内，主/子/孙 agent 全深度可用，网络入口
    * 经 `ctx.fetchFn` 可选注入（缺省 globalThis.fetch）；search 另读
    * `ctx.search` 闭包解析引擎（未装配时 run 返回可读错误）。
+   *
+   * 变更点 32：`agent` 工具随智能体定义文件化整体退役——管理定义改用通用
+   * 文件工具读写 `meta/agents/*.yaml`，本注册表不再有该工具。
    *
    * `mcp` 占位（`McpToolAdapter.groupTool()`）与其他工具平等地参与名单筛选
    * 与保存校验；它唯一的出口是 `registerMcpTools` 的注销与替换，永远到不了
@@ -49,7 +50,6 @@ export const BuiltinTools = {
         }
         registry.register(subagentTool);
         registry.register(skillTool);
-        registry.register(agentTool);
         registry.register(curlTool);
         registry.register(searchTool);
         registry.register(McpToolAdapter.groupTool());

@@ -1,138 +1,229 @@
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppError  } from "../../src/errors/app-error.js";
+import {  Result  } from "../../src/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  VfsServiceFactory  } from "../../src/service/vfs/vfs-service-factory.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import type { VfsContentStore } from "../../src/domain/vfs/content-store/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
+import {  TdbcOpen  } from "@novel-master/core";
+import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
+import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import {
+    VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
+    VFS_REVISION_SCHEMA_STATEMENTS,
+    VFS_SCHEMA_STATEMENTS,
+} from "../../src/infra/sql-template/generated/schema.generated.js";
 
+/**
+ * DefaultVfsService（统一路径树服务）定向测试。
+ *
+ * 不经 novel-master-fixture（import 链拉进 agent 域暂红文件，G-34）：自建内存库 +
+ * canonical DDL，直测收编后的 DefaultVfsService（入参即全树绝对路径）。revision-aware
+ * 包装链的写路径契约（墓碑 / 版本推进）归 Step 4 重写，不在本文件主题内——正文存储
+ * 注入内存版 VfsContentStore 与 repository 定向测试同款（G-9 窗口）。
+ */
 
-novelMasterTestFixture();
+/** 内存版 VfsContentStore（hash 为递增确定性串，put/get/getMany 与 port 同语义）。 */
+function memoryContentStore(): VfsContentStore {
+    const blobs = new Map<string, string>();
+    let seq = 0;
+    return {
+        put: async (plain) => {
+            const hash = `hash-${seq += 1}`;
+            blobs.set(hash, plain);
+            return hash;
+        },
+        get: async (hash) => {
+            const plain = blobs.get(hash);
+            return plain != null ? Result.ok(plain) : Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `blob 缺失: ${hash}`, contentHash: hash }));
+        },
+        getMany: async (hashes) => {
+            const map = new Map<string, string>();
+            for (const hash of hashes) {
+                const plain = blobs.get(hash);
+                if (plain != null) map.set(hash, plain);
+            }
+            return Result.ok(map);
+        },
+        gc: async () => 0,
+        ensureBlob: async (hash, fallbackPlain) => {
+            if (!blobs.has(hash)) {
+                if (fallbackPlain == null) throw new AppError("VFS_NOT_FOUND", { detail: `blob 缺失: ${hash}` });
+                blobs.set(hash, fallbackPlain);
+            }
+            return hash;
+        },
+        findExistingBlobHashes: async (hashes) => new Set([...hashes].filter((hash) => blobs.has(hash))),
+    };
+}
+
+async function openVfs(): Promise<{ conn: TdbcConnection; vfs: DefaultVfsService }> {
+    BetterSqlite3Register.register();
+    const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
+    for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
+        await conn.execute(sql);
+    }
+    return { conn, vfs: new DefaultVfsService(new SqliteVfsEntryRepository(conn, memoryContentStore())) };
+}
 
 describe("DefaultVfsService (integration)", () => {
-    // VfsServiceFactory.create 返回 InternalVfsService（scopeKey + 逻辑路径）
-    const GLOBAL = "global";
-
     it("creates paths at version 1", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        const written = unwrap(await vfs.write(GLOBAL, "/new.txt", "hello"));
-        assert.equal(written.version, 1);
-        const read = unwrap(await vfs.read(GLOBAL, "/new.txt"));
-        assert.equal(read.content, "hello");
-        assert.equal(read.version, 1);
+        const { conn, vfs } = await openVfs();
+        try {
+            const written = unwrap(await vfs.write("/new.txt", "hello"));
+            assert.equal(written.version, 1);
+            const read = unwrap(await vfs.read("/new.txt"));
+            assert.equal(read.content, "hello");
+            assert.equal(read.version, 1);
+        } finally {
+            await conn.close();
+        }
     });
 
     it("writes with expected version", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        unwrap(await vfs.write(GLOBAL, "/v.txt", "one"));
-        const first = unwrap(await vfs.read(GLOBAL, "/v.txt"));
-        const updated = unwrap(await vfs.write(GLOBAL, "/v.txt", "two"));
-        assert.equal(updated.version, first.version + 1);
+        const { conn, vfs } = await openVfs();
+        try {
+            unwrap(await vfs.write("/v.txt", "one"));
+            const first = unwrap(await vfs.read("/v.txt"));
+            const updated = unwrap(await vfs.write("/v.txt", "two"));
+            assert.equal(updated.version, first.version + 1);
+        } finally {
+            await conn.close();
+        }
     });
 
     it("stale expected version：版本比对已移除，不拒绝且覆盖成功", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        unwrap(await vfs.write(GLOBAL, "/stale.txt", "one"));
-        unwrap(await vfs.write(GLOBAL, "/stale.txt", "two"));
-        const updated = unwrap(await vfs.write(GLOBAL, "/stale.txt", "three"));
-        assert.equal(updated.version, 3);
-        const read = unwrap(await vfs.read(GLOBAL, "/stale.txt"));
-        assert.equal(read.content, "three");
-        assert.equal(read.version, 3);
+        const { conn, vfs } = await openVfs();
+        try {
+            unwrap(await vfs.write("/stale.txt", "one"));
+            unwrap(await vfs.write("/stale.txt", "two"));
+            const updated = unwrap(await vfs.write("/stale.txt", "three"));
+            assert.equal(updated.version, 3);
+            const read = unwrap(await vfs.read("/stale.txt"));
+            assert.equal(read.content, "three");
+            assert.equal(read.version, 3);
+        } finally {
+            await conn.close();
+        }
     });
 
     it("replaces first occurrence and all occurrences", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        unwrap(await vfs.write(GLOBAL, "/r.txt", "hello world"));
-        const once = unwrap(await vfs.replace({ scopeKey: GLOBAL, path: "/r.txt", oldString: "world", newString: "there" }));
-        assert.equal(once.replacements, 1);
-        assert.equal(unwrap(await vfs.read(GLOBAL, "/r.txt")).content, "hello there");
+        const { conn, vfs } = await openVfs();
+        try {
+            unwrap(await vfs.write("/r.txt", "hello world"));
+            const once = unwrap(await vfs.replace("/r.txt", "world", "there"));
+            assert.equal(once.replacements, 1);
+            assert.equal(unwrap(await vfs.read("/r.txt")).content, "hello there");
 
-        unwrap(await vfs.write(GLOBAL, "/all.txt", "a X b X"));
-        const all = unwrap(await vfs.replace({ scopeKey: GLOBAL, path: "/all.txt", oldString: "X", newString: "Y", replaceAll: true }));
-        assert.equal(all.replacements, 2);
-        assert.equal(unwrap(await vfs.read(GLOBAL, "/all.txt")).content, "a Y b Y");
+            unwrap(await vfs.write("/all.txt", "a X b X"));
+            const all = unwrap(await vfs.replace("/all.txt", "X", "Y", { replaceAll: true }));
+            assert.equal(all.replacements, 2);
+            assert.equal(unwrap(await vfs.read("/all.txt")).content, "a Y b Y");
+        } finally {
+            await conn.close();
+        }
     });
 
     it("fails replace when oldString is missing", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        unwrap(await vfs.write(GLOBAL, "/missing.txt", "hello"));
-        await rejectsErr(() => vfs.replace({ scopeKey: GLOBAL, path: "/missing.txt", oldString: "nope", newString: "x" }), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_REPLACE_NOT_FOUND"));
-        });
+        const { conn, vfs } = await openVfs();
+        try {
+            unwrap(await vfs.write("/missing.txt", "hello"));
+            await rejectsErr(() => vfs.replace("/missing.txt", "nope", "x"), (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_REPLACE_NOT_FOUND"));
+            });
+        } finally {
+            await conn.close();
+        }
     });
 
     it("glob and grep", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        unwrap(await vfs.write(GLOBAL, "/docs/a.md", "# A"));
-        unwrap(await vfs.write(GLOBAL, "/docs/b.txt", "plain"));
-        const paths = await vfs.glob(GLOBAL, "**/*.md");
-        assert.deepEqual(paths, ["/docs/a.md"]);
-        const hits = unwrap(await vfs.grep(GLOBAL, "#"));
-        assert.equal(hits.length, 1);
-        assert.equal(hits[0]!.path, "/docs/a.md");
-        assert.equal(hits[0]!.line, 1);
+        const { conn, vfs } = await openVfs();
+        try {
+            unwrap(await vfs.write("/docs/a.md", "# A"));
+            unwrap(await vfs.write("/docs/b.txt", "plain"));
+            const paths = unwrap(await vfs.glob("**/*.md"));
+            assert.deepEqual(paths, ["/docs/a.md"]);
+            const hits = unwrap(await vfs.grep("#"));
+            assert.equal(hits.length, 1);
+            assert.equal(hits[0]!.path, "/docs/a.md");
+            assert.equal(hits[0]!.line, 1);
+        } finally {
+            await conn.close();
+        }
     });
 
     it("grep with pathGlob filters by file pattern", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        unwrap(await vfs.write(GLOBAL, "/grep-glob/a.md", "# A"));
-        unwrap(await vfs.write(GLOBAL, "/grep-glob/b.txt", "# B"));
-        const hits = unwrap(await vfs.grep(GLOBAL, "#", { pathGlob: "/grep-glob/**/*.md" }));
-        assert.equal(hits.length, 1);
-        assert.equal(hits[0]!.path, "/grep-glob/a.md");
-        assert.equal(hits[0]!.line, 1);
+        const { conn, vfs } = await openVfs();
+        try {
+            unwrap(await vfs.write("/grep-glob/a.md", "# A"));
+            unwrap(await vfs.write("/grep-glob/b.txt", "# B"));
+            const hits = unwrap(await vfs.grep("#", { pathGlob: "/grep-glob/**/*.md" }));
+            assert.equal(hits.length, 1);
+            assert.equal(hits[0]!.path, "/grep-glob/a.md");
+            assert.equal(hits[0]!.line, 1);
+        } finally {
+            await conn.close();
+        }
     });
 
-    it("空 storage root 目录 list 返回 [] 而非 NOT_FOUND", async () => {
-        const ctx = getNovelMasterTestContext();
-        const vfs = VfsServiceFactory.create(ctx.conn);
-        // 用独立的临时 scopeKey，避免与其他测试的 global 路径冲突
-        const isolatedScope = `test:${testIsolationSuffix()}`;
-        assert.deepEqual(unwrap(await vfs.list(isolatedScope, "/")), []);
+    it("新装库（无根行）根目录 list 返回 [] 而非 NOT_FOUND", async () => {
+        const { conn, vfs } = await openVfs();
+        try {
+            assert.deepEqual(unwrap(await vfs.list("/")), []);
+        } finally {
+            await conn.close();
+        }
     });
 
-    it("lists with recursive depth", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        unwrap(await vfs.mkdir(GLOBAL, "/a"));
-        unwrap(await vfs.mkdir(GLOBAL, "/a/b"));
-        unwrap(await vfs.write(GLOBAL, "/a/b/c", "c"));
-        assert.deepEqual(unwrap(await vfs.list(GLOBAL, "/a")), [
-            { path: "/a/b", kind: "directory", version: 1 },
-        ]);
-        assert.deepEqual(
-            unwrap(await vfs.list(GLOBAL, "/a", { recursive: true, maxDepth: 2 })),
-            [
-                { path: "/a/b", kind: "directory", version: 1 },
-                { path: "/a/b/c", kind: "file", version: 1 },
-            ],
-        );
+    it("mkdir 建 0 版目录行；lists with recursive depth", async () => {
+        const { conn, vfs } = await openVfs();
+        try {
+            unwrap(await vfs.mkdir("/a"));
+            unwrap(await vfs.mkdir("/a/b"));
+            unwrap(await vfs.write("/a/b/c", "c"));
+            assert.deepEqual(unwrap(await vfs.list("/a")), [
+                { path: "/a/b", kind: "directory", version: 0 },
+            ]);
+            assert.deepEqual(
+                unwrap(await vfs.list("/a", { recursive: true, maxDepth: 2 })),
+                [
+                    { path: "/a/b", kind: "directory", version: 0 },
+                    { path: "/a/b/c", kind: "file", version: 1 },
+                ],
+            );
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("mkdir 父目录缺失报 PARENT_NOT_FOUND；父为文件报 NOT_A_DIRECTORY", async () => {
+        const { conn, vfs } = await openVfs();
+        try {
+            await rejectsErr(() => vfs.mkdir("/no-such-parent/child"), (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_PARENT_NOT_FOUND"));
+            });
+            unwrap(await vfs.write("/file.txt", "f"));
+            await rejectsErr(() => vfs.mkdir("/file.txt/sub"), (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_NOT_A_DIRECTORY"));
+            });
+        } finally {
+            await conn.close();
+        }
     });
 
     it("deletes recursively", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        unwrap(await vfs.mkdir(GLOBAL, "/del"));
-        unwrap(await vfs.write(GLOBAL, "/del/child", "child"));
-        unwrap(await vfs.delete(GLOBAL, "/del", { recursive: true }));
-        await rejectsErr(() => vfs.read(GLOBAL, "/del/child"), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
-        });
+        const { conn, vfs } = await openVfs();
+        try {
+            unwrap(await vfs.mkdir("/del"));
+            unwrap(await vfs.write("/del/child", "child"));
+            unwrap(await vfs.delete("/del", { recursive: true }));
+            await rejectsErr(() => vfs.read("/del/child"), (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
+            });
+        } finally {
+            await conn.close();
+        }
     });
 });

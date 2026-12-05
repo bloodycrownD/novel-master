@@ -128,11 +128,11 @@ async function enableWithKey(store: SearchConfigStore, engineId: string, key: st
 }
 
 describe("search 工具：注册与策略", () => {
-    it("registry 含 search（共 12 个内置工具，含 mcp 占位），不在任何摘除分支内", () => {
+    it("registry 含 search（共 11 个内置工具，含 mcp 占位），不在任何摘除分支内", () => {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         assert.ok(registry.list().includes(SEARCH_TOOL_NAME));
-        assert.equal(registry.list().length, 12);
+        assert.equal(registry.list().length, 11);
     });
 });
 
@@ -332,9 +332,10 @@ describe("search 工具：run 基础行为", () => {
             savedPath?: string;
             message?: string;
         };
-        // 落盘形态：SearchOversizeOutput（engine + savedPath + message，无 results）。
+        // 落盘形态：SearchOversizeOutput（engine + savedPath + message，无 results）；
+        // savedPath 落会话 workplace 的 tmp 段（会话根由 ctx.projectId/sessionId 拼装）。
         assert.equal(rec.engine, "bocha");
-        assert.ok(rec.savedPath != null && /^\/tmp\/search-\d{8}-[0-9a-f]{4}\.json$/.test(rec.savedPath), `savedPath 形状不对: ${rec.savedPath}`);
+        assert.ok(rec.savedPath != null && /^\/projects\/proj-1\/sessions\/sess-1\/workplace\/tmp\/search-\d{8}-[0-9a-f]{4}\.json$/.test(rec.savedPath), `savedPath 形状不对: ${rec.savedPath}`);
         assert.ok(rec.message != null && rec.message.length > 0);
         // 落盘内容 = 截断前的序列化全文经缩进展开，后续 read 可读回。
         const saved = files.get(rec.savedPath!);

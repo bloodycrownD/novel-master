@@ -2,6 +2,7 @@ import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  createKkvService  } from "../../src/service/kkv/create-kkv-service.js";
+import {  PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention  } from "../../src/service/persistent-preferences/impl/preference-keys.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 
@@ -165,6 +166,28 @@ describe("PersistentPreferences", () => {
             const r = await ctx.preferences.getThinkingContextEnabled();
             assert.ok(!r.ok, "无效存储布尔值应走 Err 通道");
             if (!r.ok) assert.ok(AppErrorOps.is(r.error, "PREFERENCES_INVALID_VALUE"));
+        });
+    });
+
+    describe("vfs.versionRetentionLimit（Step 17 / 变更点 41：三端共用常量与读取口径）", () => {
+        it("raw round-trip：setPreference 存字符串、getPreference 原样读回", async () => {
+            const ctx = getNovelMasterTestContext();
+            await ctx.preferences.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "5");
+            const raw = await ctx.preferences.getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+            assert.ok(raw.ok, "raw 读口应成功");
+            if (raw.ok) assert.equal(raw.value, "5");
+            await ctx.preferences.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, String(VFS_VERSION_RETENTION_DEFAULT));
+        });
+
+        it("VfsVersionRetention.parse：未设置/非法值回落默认 20，≥1 整数透传（T-GC2 改设置生效的读取口径锁）", () => {
+            assert.equal(VfsVersionRetention.parse(undefined), VFS_VERSION_RETENTION_DEFAULT);
+            assert.equal(VfsVersionRetention.parse("20"), 20);
+            assert.equal(VfsVersionRetention.parse("1"), 1);
+            assert.equal(VfsVersionRetention.parse("abc"), VFS_VERSION_RETENTION_DEFAULT);
+            assert.equal(VfsVersionRetention.parse("0"), VFS_VERSION_RETENTION_DEFAULT);
+            assert.equal(VfsVersionRetention.parse("-3"), VFS_VERSION_RETENTION_DEFAULT);
+            // parseInt 截断小数——与 Step 7 version-cleanup 原实现行为一致，锁口径防三端漂移。
+            assert.equal(VfsVersionRetention.parse("12.9"), 12);
         });
     });
 });

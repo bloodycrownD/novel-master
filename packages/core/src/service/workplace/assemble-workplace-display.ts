@@ -6,14 +6,13 @@
 
 import { AgentPromptLayout } from "@/domain/prompt/model/agent-prompt-layout.js";
 import type { LongTaskHooks } from "@/domain/abort/model/abort-scope.js";
-import type { VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import type { VfsService } from "@/domain/vfs/ports/vfs-service.port.js";
 import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/domain/session-kkv/model/session-kkv-domains.js";
 import { FileCache } from "@/domain/workplace/logic/load-or-fill-file-cache.js";
 import { RuleSnapshotCodec, type WorkplaceDisplayStatus } from "@/domain/workplace/logic/rule-snapshot-codec.js";
 import { WorkplaceDisplay } from "@/domain/workplace/logic/workplace-display.js";
 import { type RuleSnapshotEntry } from "@/domain/workplace/logic/rule-snapshot-codec.js";
-import { LogicalPath } from "@/domain/vfs/logic/vfs-path-mapper.js";
+import { Path } from "@/common/path.js";
 import type { Outcome } from "@/errors/outcome.js";
 import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
 import type { WorkplaceService } from "@/service/workplace/workplace.port.js";
@@ -87,9 +86,9 @@ interface WorkplaceAssembledFile {
 // nm-style: keep-public — public/workplace.ts 门面再导出，导出函数签名类型；脚本不统计签名内类型引用。
 export interface AssembleWorkplaceDisplayOptions extends LongTaskHooks {
     /**
-   * rule_snapshot / file_cache 的 KKV 归属 session id；缺省用 `scope.sessionId`。
+   * rule_snapshot / file_cache 的 KKV 归属 session id；缺省用 `sessionId` 参数。
    *
-   * 子 agent 场景传子 session 自身 id（快照隔离）：规则评估按 scope（父工作区）
+   * 子 agent 场景传子 session 自身 id（快照隔离）：规则评估按父工作区
    * 进行，但快照与缓存写进子 session 自己的 KKV。
    */
     readonly kkvSessionId?: string;
@@ -98,23 +97,25 @@ export interface AssembleWorkplaceDisplayOptions extends LongTaskHooks {
 /** 常驻工作区前缀组装集合（拼装展示文本 + S0/全量 path 集合 + 指纹）。 */
 export const WorkplaceDisplayAssembler = {
     /**
-   * 拼装常驻工作区前缀文本（替代进程内 capture），并收集前缀 path 集合 S0。
- *
+     * 拼装常驻工作区前缀文本（替代进程内 capture），并收集前缀 path 集合 S0。
+     *
  * 1. 无 workplace 块 → `{ workplaceDisplay: "", prefixPaths: [], visiblePaths: [] }`，
  *    不触 kkv
  * 2. 读 `rule_snapshot`/`canon`（按 `options.kkvSessionId` 路由）；空 → 规则引擎（按
- *    scope 评估）→ 写快照（写回 kkvSessionId）
- * 3. 按 path/status 读 `file_cache`（kkvSessionId）；miss → VFS（scope 视图）→ 内容直接
+ *    工作区根评估）→ 写快照（写回 kkvSessionId）
+ * 3. 按 path/status 读 `file_cache`（kkvSessionId）；miss → VFS（单树读）→ 内容直接
  *    用于组装，压缩+落库后台 fire-and-forget（不挡读者，见 load-or-fill-file-cache）
  * 4. `renderFileBlock` + `joinFileBlocks`；返回前包 `<workplace>`；
  *    `visiblePaths` = 快照全部可见 path（规范化，全量语义）；
  *    `prefixPaths` = 其中 `status === "full"` 的子集（attach 去重 S0 入集口径）
  * 5. 错误通道迁移二期：`checkpoint` 命中 → `cancelled` / `replaced`（中断不
- *    伪装成错误）；`LogicalPath.resolve` 失败 → `failed`（决定权交上层）。
+ *    伪装成错误）；`Path.normalize` 失败 → `failed`（决定权交上层）。
  *    其余失败仍沿 throw 冒泡（平台边界，适配层转码）。
-  * 解包 throw 边界（错误通道迁移三期门⑦）：PathNormalizer.normalize 失败按迁移前形态上抛，由调用链端点 catch 收口。
+ *    解包 throw 边界（错误通道迁移三期门⑦）：Path.normalize 失败按迁移前形态上抛，由调用链端点 catch 收口。
+ *
+ * @param sessionId - rule_snapshot / file_cache 的 KKV 归属 session id（缺省路由目标）
  */
-    async assemble(scope: Extract<VfsScope, { kind: "session" }>, deps: AssembleWorkplaceDisplayDeps, options?: AssembleWorkplaceDisplayOptions): Promise<Outcome<AssembleWorkplaceDisplayResult>> {
+    async assemble(sessionId: string, deps: AssembleWorkplaceDisplayDeps, options?: AssembleWorkplaceDisplayOptions): Promise<Outcome<AssembleWorkplaceDisplayResult>> {
     if (!AgentPromptLayout.hasWorkplace(deps.layout)) {
         return {
             kind: "completed",
@@ -128,7 +129,7 @@ export const WorkplaceDisplayAssembler = {
         };
     }
 
-    const kkvSessionId = options?.kkvSessionId ?? scope.sessionId;
+    const kkvSessionId = options?.kkvSessionId ?? sessionId;
     // 快照读 rule_snapshot/canon；空或损坏 → 规则引擎重算并写回。
     const rawSnapshot = await deps.sessionKkv.get(kkvSessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
     const parsedSnapshot = rawSnapshot != null && rawSnapshot !== "" ? RuleSnapshotCodec.parseJson(rawSnapshot) : null;
@@ -182,7 +183,7 @@ export const WorkplaceDisplayAssembler = {
         if (stopped != null) {
             return stopped;
         }
-        const resolved = LogicalPath.resolve(entry.path);
+        const resolved = Path.normalize(entry.path);
         if (!resolved.ok) {
             return { kind: "failed", error: resolved.error };
         }

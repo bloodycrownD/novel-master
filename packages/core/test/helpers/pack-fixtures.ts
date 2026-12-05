@@ -1,12 +1,14 @@
 /**
- * pack-codec 编码夹具：生产读侧只解码（后台打包任务已退役），
- * 两个 encode 原语仅供测试构造 pack 字节。
+ * pack 编码夹具：运行时读侧已随统一路径重做退役，pack 解码只剩迁移体的
+ * `legacy-pack-codec`（vfs-unified-path-v1 步骤 9 抽回）；两个 encode 原语
+ * 仅供测试与迁移夹具构造 pack 字节（legacy-db-fixtures 造 pack 行、
+ * zlib-accelerator / 迁移测试造解压现场）。
  *
  * @module test/helpers/pack-fixtures
  */
 
 import {  createDelta  } from "fossil-delta";
-import {  VFS_PACK_FORMAT_FOSSIL_CHAIN_V1, VFS_PACK_FORMAT_ZLIB_CONCAT_V1, type VfsPackSpan  } from "../../src/domain/vfs/content-store/logic/pack-codec.js";
+import {  VFS_PACK_FORMAT_FOSSIL_CHAIN_V1, VFS_PACK_FORMAT_ZLIB_CONCAT_V1, type VfsPackSpan  } from "../../src/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
 import {  ZlibCodec  } from "../../src/domain/vfs/content-store/logic/zlib-codec.js";
 import {  AppError  } from "../../src/errors/app-error.js";
 import {  Result  } from "../../src/errors/either.js";

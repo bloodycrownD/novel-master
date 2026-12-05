@@ -69,7 +69,7 @@ function makeMock(childMessages: readonly ChatMessageData[], counts: Counts): {
 } {
     const agentRegistry: AgentRegistryService = {
         listAgentIds: async () => ["id-0"],
-        list: async () => Result.ok([generalDef]),
+        list: async () => [generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d })),
         get: async () => generalDef,
         getRawWire: async () => null,
         upsert: async () => undefined,

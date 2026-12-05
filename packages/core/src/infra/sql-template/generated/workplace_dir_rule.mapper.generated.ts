@@ -6,57 +6,52 @@
  */
 
 export const WorkplaceDirRuleSql = {
-    upsertDirRule: `INSERT INTO workplace_dir_rule ( scope_key, logical_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy )
-    VALUES ( #{scopeKey}, #{logicalPath}, #{ruleEnabled}, #{sortField}, #{sortOrder}, #{headCount}, #{tailCount},
+    upsertDirRule: `INSERT INTO workplace_dir_rule ( dir_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy )
+    VALUES ( #{dirPath}, #{ruleEnabled}, #{sortField}, #{sortOrder}, #{headCount}, #{tailCount},
     #{fillPolicy} )
-    ON CONFLICT(scope_key, logical_path) DO UPDATE
+    ON CONFLICT(dir_path) DO UPDATE
     SET rule_enabled = excluded.rule_enabled, sort_field = excluded.sort_field, sort_order = excluded.sort_order,
     head_count = excluded.head_count, tail_count = excluded.tail_count, fill_policy = excluded.fill_policy
 `,
-    batchUpsertDirRules: `INSERT INTO workplace_dir_rule ( scope_key, logical_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(scope_key, logical_path) DO UPDATE
+    batchUpsertDirRules: `INSERT INTO workplace_dir_rule ( dir_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy )
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(dir_path) DO UPDATE
     SET rule_enabled = excluded.rule_enabled, sort_field = excluded.sort_field, sort_order = excluded.sort_order,
     head_count = excluded.head_count, tail_count = excluded.tail_count, fill_policy = excluded.fill_policy
 `,
-    deleteScope: `DELETE
+    findDirRule: `SELECT dir_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy
     FROM workplace_dir_rule
-    WHERE scope_key = #{scopeKey}
+    WHERE dir_path = #{dirPath}
 `,
-    listDirRules: `SELECT scope_key, logical_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy
+    listDirRulesUnderPrefix: `SELECT dir_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy
     FROM workplace_dir_rule
-    WHERE scope_key = #{scopeKey}
+    WHERE dir_path >= #{rootPath} AND dir_path < #{rangeEnd}
 `,
-    findDirRule: `SELECT scope_key, logical_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy
+    deleteRulesUnderPrefix: `DELETE
     FROM workplace_dir_rule
-    WHERE scope_key = #{scopeKey} AND logical_path = #{logicalPath}
+    WHERE dir_path >= #{rootPath} AND dir_path < #{rangeEnd}
 `,
-    deleteRules: `DELETE
-    FROM workplace_dir_rule
-    WHERE scope_key = #{scopeKey} AND (logical_path = #{path} OR logical_path LIKE #{childPattern} ESCAPE '\\')
-`,
-    renameRules: `UPDATE workplace_dir_rule
-    SET logical_path = CASE WHEN logical_path = #{oldBase} THEN #{newBase} ELSE #{newBase} || substr(logical_path,
+    renameRulesUnderPrefix: `UPDATE workplace_dir_rule
+    SET dir_path = CASE WHEN dir_path = #{oldBase} THEN #{newBase} ELSE #{newBase} || substr(dir_path,
     length(#{oldBase}) + 1) END
-    WHERE scope_key = #{scopeKey} AND (logical_path = #{oldBase} OR logical_path LIKE #{childPattern} ESCAPE '\\')
+    WHERE dir_path >= #{oldBase} AND dir_path < #{rangeEnd}
 `,
 } as const;
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const WorkplaceDirRuleSqlFragments = {
-    selectColumns: `scope_key, logical_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy
+    selectColumns: `dir_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy
 `,
-    insertColumns: `( scope_key, logical_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy )
+    insertColumns: `( dir_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy )
 `,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const WorkplaceDirRuleSqlParams = {
-    upsertDirRule: ["scopeKey", "logicalPath", "ruleEnabled", "sortField", "sortOrder", "headCount", "tailCount", "fillPolicy"],
+    upsertDirRule: ["dirPath", "ruleEnabled", "sortField", "sortOrder", "headCount", "tailCount", "fillPolicy"],
     batchUpsertDirRules: [],
-    deleteScope: ["scopeKey"],
-    listDirRules: ["scopeKey"],
-    findDirRule: ["scopeKey", "logicalPath"],
-    deleteRules: ["scopeKey", "path", "childPattern"],
-    renameRules: ["oldBase", "newBase", "scopeKey", "childPattern"],
+    findDirRule: ["dirPath"],
+    listDirRulesUnderPrefix: ["rootPath", "rangeEnd"],
+    deleteRulesUnderPrefix: ["rootPath", "rangeEnd"],
+    renameRulesUnderPrefix: ["oldBase", "newBase", "rangeEnd"],
 } as const;

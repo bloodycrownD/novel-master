@@ -12,6 +12,7 @@ const SUBPATHS = [
     "i18n",
     "kkv",
     "message-checkpoint",
+    "preferences",
     "prompt",
     "provider",
     "session-fs",

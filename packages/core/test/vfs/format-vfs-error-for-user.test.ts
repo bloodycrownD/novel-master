@@ -3,24 +3,17 @@ import {  describe, it  } from "node:test";
 import {  AppError  } from "../../src/errors/app-error.js";
 import {  VfsErrorForUser  } from "../../src/domain/vfs/logic/format-vfs-error-for-user.js";
 import {  tCore  } from "../helpers/core-i18n.js";
-import type { VfsScope } from "../../src/domain/vfs/logic/vfs-path-mapper.js";
-
-const sessionScope: VfsScope = {
-    kind: "session",
-    projectId: "proj-1",
-    sessionId: "sess-1",
-};
 
 /** descriptor → 经测试 translator 渲染后的中文文案（key 直读 zh-CN catalog）。 */
-function render(error: unknown, scope?: VfsScope): string {
-    return tCore(VfsErrorForUser.format(error, scope));
+function render(error: unknown): string {
+    return tCore(VfsErrorForUser.format(error));
 }
 
 describe("VfsErrorForUser.format", () => {
     it("REPLACE_NOT_FOUND 返回中文刷新提示", () => {
         const err = new AppError("VFS_REPLACE_NOT_FOUND", {path: "/projects/proj-1/sessions/sess-1/note.md", detail: "Replace string not found in /note.md"});
         assert.equal(
-            render(err, sessionScope),
+            render(err),
             "文件内容已变更，无法应用本次修改。请刷新文件后重新编辑。",
         );
     });
@@ -28,7 +21,7 @@ describe("VfsErrorForUser.format", () => {
     it("NOT_FOUND 返回中文不存在提示（CONFLICT 已随版本校验下线）", () => {
         const err = new AppError("VFS_NOT_FOUND", {path: "/projects/proj-1/sessions/sess-1/note.md", detail: "Path not found: /note.md"});
         assert.equal(
-            render(err, sessionScope),
+            render(err),
             "文件不存在或已被删除。",
         );
     });
@@ -36,7 +29,7 @@ describe("VfsErrorForUser.format", () => {
     it("ALREADY_EXISTS 返回名称不能重复（双端共用映射，不再本地补）", () => {
         const err = new AppError("VFS_ALREADY_EXISTS", {path: "/projects/proj-1/sessions/sess-1/note.md", detail: "Path already exists: /note.md"});
         assert.equal(
-            render(err, sessionScope),
+            render(err),
             "名称不能重复",
         );
     });
@@ -55,7 +48,7 @@ describe("VfsErrorForUser.format", () => {
         const cause = new AppError("VFS_REPLACE_NOT_FOUND", {path: "/note.md", detail: "Replace string not found in /note.md"});
         const err = new AppError("TOOL_FAILED", {toolName: "write", cause, detail: "Tool failed: write"});
         assert.equal(
-            render(err, sessionScope),
+            render(err),
             "文件内容已变更，无法应用本次修改。请刷新文件后重新编辑。",
         );
     });
@@ -78,5 +71,17 @@ describe("VfsErrorForUser.format", () => {
     it("无表项 VFS code 走操作失败兜底（{detail} 取路径）", () => {
         const err = new AppError("VFS_DIRECTORY_NOT_EMPTY", {path: "/note.md", detail: "Directory not empty: /note.md"});
         assert.equal(render(err), "操作失败：/note.md");
+    });
+
+    it("FORBIDDEN 返回越界提示并带路径（VFS_FORBIDDEN 双端映射跟随，变更点 26 / G-8）", () => {
+        const err = new AppError("VFS_FORBIDDEN", {path: "/projects/p2/meta/skills/x.md", detail: "Path outside allowed scope"});
+        assert.equal(render(err), "无权访问该路径（不在允许范围内）：/projects/p2/meta/skills/x.md");
+    });
+
+    it("FORBIDDEN 的 IPC 形态（code 字面量）同样命中映射", () => {
+        assert.equal(
+            render({code: "FORBIDDEN", message: "/projects/p2/meta/skills/x.md"}),
+            "无权访问该路径（不在允许范围内）：/projects/p2/meta/skills/x.md",
+        );
     });
 });

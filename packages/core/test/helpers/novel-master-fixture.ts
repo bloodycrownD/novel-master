@@ -35,9 +35,11 @@ export function getNovelMasterTestContext(): NovelMasterTestContext {
 
 /** 软删除后的两步：标记 + 清理，等价旧版「删除即清干净」的断言口径。 */
 export async function deleteAndPurge(projectId: string): Promise<void> {
-    const { projects } = getNovelMasterTestContext();
+    const { projects, conn } = getNovelMasterTestContext();
     if (!(await projects.delete([projectId])).ok) throw new Error(`delete failed: ${projectId}`);
-    if (!(await projects.purgeDeleted()).ok) throw new Error(`purge failed: ${projectId}`);
+    // purgeDeleted 端口已收编进 maintenance 的 purge-deleted 任务（变更点 34）。
+    const { Maintenance } = await import("../../src/domain/maintenance/maintenance-registry.js");
+    await Maintenance.runOne(conn, "purge-deleted");
 }
 
 /** Unique suffix for project/session names inside a shared DB. */

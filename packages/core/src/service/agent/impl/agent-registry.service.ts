@@ -1,18 +1,26 @@
 /**
  * Default {@link AgentRegistryService} implementation.
  *
+ * 两层合并与 general 规则的单一归属（变更点 31 / §3.4）：清单 =
+ * 全局 ∪ 项目层文件，项目层条目按展示名覆盖全局层（判据 = 文件内 name
+ * 展示名相同，同技能域覆盖同构）；`general` 固定排在 listAgentIds 首位
+ * （空值回落目标）；registry.delete 只拒删 valid 的 general（invalid 可删，
+ * 启动重种兜回）。三处虚拟 general 分支（list 合并 / upsert 拒同名 /
+ * delete raw wire 拒删）随文件化拆除——general 是真实文件，不再有虚拟形态。
+ *
  * @module service/agent/impl/agent-registry.service
  */
 
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
+import { AgentYamlCodec } from "@/domain/agent/logic/agent-yaml-codec.js";
 import type { AgentDefinition, AgentDefinitionPatch } from "@/domain/agent/model/agent-definition.js";
 import { Json } from "@/common/json.js";
-import type { AgentDefinitionRepository } from "@/domain/agent/repositories/agent-definition.port.js";
+import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "@/domain/agent/repositories/agent-definition.port.js";
 import { AgentDefinitionValidator } from "@/domain/agent/logic/validate-agent-definition.js";
 import type { ValidateAgentDefinitionOptions } from "@/domain/agent/logic/validate-agent-definition.js";
 import type { PersistentState } from "@/service/persistent-state/persistent-state.port.js";
-import { DEFAULT_SUBAGENT_DEFINITION } from "../default-subagent-definition.js";
+import { GENERAL_AGENT_ID } from "../default-subagent-definition.js";
 import type { AgentRegistryService } from "../agent-registry.port.js";
 import type { AgentPromptLayout } from "@/domain/prompt/model/agent-prompt-layout.js";
 
@@ -62,32 +70,51 @@ function withDefaultPromptLayouts(def: AgentDefinition): AgentDefinition {
 export class DefaultAgentRegistryService implements AgentRegistryService {
     constructor(private readonly deps: DefaultAgentRegistryServiceDeps) {}
 
-    async listAgentIds(): Promise<readonly string[]> {
-        return this.deps.repository.listIds();
+    async listAgentIds(projectId: string): Promise<readonly string[]> {
+        const ids: string[] = [];
+        let hasGeneral = false;
+        for (const entry of await this.list(projectId)) {
+            if (entry.kind !== "valid") continue;
+            // invalid 的 general 不进候选（空值回落跳过它退到下一个真实 agent）。
+            if (entry.fileName === GENERAL_AGENT_ID) hasGeneral = true;
+            ids.push(entry.fileName);
+        }
+        // general 固定首位（空值回落目标；缺失时首轮即被启动重种补回）。
+        return hasGeneral ? [GENERAL_AGENT_ID, ...ids.filter((id) => id !== GENERAL_AGENT_ID)] : ids;
     }
 
-    async list(): Promise<Result<readonly AgentDefinition[], AppError>> {
-        const dbDefs = await this.deps.repository.list();
-        if (!dbDefs.ok) return Result.err(dbDefs.error);
-        // 内置 general 为虚拟 agent 且禁止用户同名覆盖（upsert 拒绝同名），
-        // 因此 DB 不可能含同名项；防御性保留同名检查以免未来放开 upsert 限制时行为分叉。
-        if (dbDefs.value.some((def) => def.name === DEFAULT_SUBAGENT_DEFINITION.name)) {
-            return Result.ok(dbDefs.value);
-        }
-        return Result.ok([...dbDefs.value, DEFAULT_SUBAGENT_DEFINITION]);
+    async list(projectId: string): Promise<readonly AgentDefinitionEntry[]> {
+        const [globalEntries, projectEntries] = await Promise.all([
+            this.deps.repository.listEntries("global"),
+            this.deps.repository.listEntries("project", projectId),
+        ]);
+        // 项目层按展示名覆盖全局层：被覆盖的全局条目不进清单（不参与展示名
+        // 匹配与 task 候选，T-AG1）。invalid 条目无可靠展示名，不参与覆盖、原样保留。
+        const projectNames = new Set(projectEntries.filter((e) => e.kind === "valid").map((e) => e.def.name.trim()));
+        const merged = [
+            ...globalEntries.filter((e) => !(e.kind === "valid" && projectNames.has(e.def.name.trim()))),
+            ...projectEntries,
+        ];
+        // valid general 提到首位（管理页/候选的稳定次序），其余按文件名排序。
+        const isGeneral = (e: AgentDefinitionEntry): boolean => e.kind === "valid" && e.fileName === GENERAL_AGENT_ID;
+        return [...merged.filter(isGeneral), ...merged.filter((e) => !isGeneral(e)).sort((a, b) => {
+            if (a.fileName !== b.fileName) return a.fileName < b.fileName ? -1 : 1;
+            if (a.layer !== b.layer) return a.layer === "global" ? -1 : 1;
+            return 0;
+        })];
     }
 
     async getRawWire(agentId: string): Promise<unknown | null> {
-        return this.deps.repository.getRawWire(agentId);
+        return this.deps.repository.getRawWireAt("global", undefined, agentId);
     }
 
-    async get(agentId: string): Promise<Result<AgentDefinition, AppError>> {
-        const def = await this.deps.repository.get(agentId);
-        if (!def.ok) return Result.err(def.error);
-        if (def.value == null) {
+    async get(projectId: string, agentId: string): Promise<Result<AgentDefinition, AppError>> {
+        // 项目层优先，未命中或 invalid 回落全局层（两层解析恢复，resolve-agent-for-project 消费）。
+        const def = (await this.deps.repository.getValid("project", projectId, agentId)) ?? (await this.deps.repository.getValid("global", undefined, agentId));
+        if (def == null) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
-        return Result.ok(def.value);
+        return Result.ok(def);
     }
 
     async upsert(agentId: string, def: AgentDefinition, options: ValidateAgentDefinitionOptions = {}): Promise<Result<void, AppError>> {
@@ -98,56 +125,45 @@ export class DefaultAgentRegistryService implements AgentRegistryService {
         if (trimmedName.length === 0) {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", {detail: "agent name must not be empty"}));
         }
-        // 内置 general 是虚拟 agent，禁止用户创建同名
-        if (trimmedName === DEFAULT_SUBAGENT_DEFINITION.name) {
-            return Result.err(new AppError("AGENT_INVALID_SCHEMA", {descriptor: {key: "error.agent.invalid_schema.builtin_name_reserved", params: {name: DEFAULT_SUBAGENT_DEFINITION.name}}}));
-        }
-        const ids = await this.deps.repository.listIds();
-        for (const otherId of ids) {
-            if (otherId === agentId) {
-                continue;
-            }
-            let otherName: string;
-            try {
-                const otherDef = await this.deps.repository.get(otherId);
-                otherName = !otherDef.ok || otherDef.value == null ? otherId.trim() : otherDef.value.name.trim();
-            } catch {
-                // DB 层未知异常仍可能抛（port 注），降级为 id 参与比对（与旧 catch 一致）。
-                otherName = otherId.trim();
-            }
-            if (otherName.length > 0 && otherName === trimmedName) {
+        // 撞名校验（同层口径）：全局层内其他 valid 文件同展示名即拒；项目层
+        // 文件经文件工具直写、可绕过本门，运行时歧义由 task 查找兜底（§3.4）。
+        for (const entry of await this.deps.repository.listEntries("global")) {
+            if (entry.kind !== "valid" || entry.fileName === agentId) continue;
+            if (entry.def.name.trim() === trimmedName) {
                 return Result.err(new AppError("AGENT_DUPLICATE_NAME", {descriptor: {key: "error.agent.duplicate_name"}}));
             }
         }
-
-        const normalized: AgentDefinition = { ...defaulted, name: trimmedName };
-        const saved = await this.deps.repository.upsert(agentId, normalized);
+        const yaml = AgentYamlCodec.encode({...defaulted, name: trimmedName});
+        if (!yaml.ok) return Result.err(yaml.error);
+        const saved = await this.deps.repository.writeGlobal(agentId, yaml.value);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(undefined);
     }
 
     async update(agentId: string, patch: AgentDefinitionPatch, options: ValidateAgentDefinitionOptions = {}): Promise<Result<AgentDefinition, AppError>> {
-        const current = await this.get(agentId);
-        if (!current.ok) return Result.err(current.error);
-        const merged = Json.mergePatch(current.value, patch);
+        const current = await this.deps.repository.getValid("global", undefined, agentId);
+        if (current == null) {
+            return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
+        }
+        const merged = Json.mergePatch(current, patch);
         const saved = await this.upsert(agentId, merged, options);
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(merged);
     }
 
-    async delete(agentId: string): Promise<Result<void, AppError>> {
-        if (!(await this.deps.repository.exists(agentId))) {
+    async delete(agentId: string, projectId?: string): Promise<Result<void, AppError>> {
+        const layer: AgentDefinitionLayer = projectId != null ? "project" : "global";
+        if (!(await this.deps.repository.existsAt(layer, projectId, agentId))) {
             return Result.err(new AppError("AGENT_NOT_FOUND", {detail: `agent not found: ${agentId}`, agentId}));
         }
-        // built-in general 不可删除（运行时虚拟注入的递归基线）。
-        // 用 getRawWire 取 name 而非 get（解码）：坏数据（decode 失败的行）也必须能删，
-        // 否则非法 prompts_json 的 agent 永远卡在库里删不掉。
-        const wire = await this.deps.repository.getRawWire(agentId);
-        const wireName = wire != null && typeof wire === "object" && !Array.isArray(wire) ? (wire as { name?: unknown }).name : undefined;
-        if (wireName === DEFAULT_SUBAGENT_DEFINITION.name) {
-            return Result.err(new AppError("AGENT_INVALID_SCHEMA", {descriptor: {key: "error.agent.invalid_schema.builtin_not_deletable", params: {name: DEFAULT_SUBAGENT_DEFINITION.name}}}));
+        // 不可删门精确口径：valid 的 general 拒删（回落基线）；坏文件可删
+        // （管理页修复路径），fs rm 直删不经过本门——三者都由启动重种兜回。
+        const valid = await this.deps.repository.getValid(layer, projectId, agentId);
+        if (agentId === GENERAL_AGENT_ID && valid != null) {
+            return Result.err(new AppError("AGENT_INVALID_SCHEMA", {descriptor: {key: "error.agent.invalid_schema.builtin_not_deletable", params: {name: GENERAL_AGENT_ID}}}));
         }
-        await this.deps.repository.delete(agentId);
+        const removed = await this.deps.repository.deleteAt(layer, projectId, agentId);
+        if (!removed.ok) return Result.err(removed.error);
         if (this.deps.state) {
             const current = await this.deps.state.getCurrentAgentId();
             if (current.ok && current.value === agentId) {

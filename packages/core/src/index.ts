@@ -32,10 +32,13 @@ export { ZlibAccelerator } from "./domain/vfs/content-store/logic/zlib-accelerat
 export type { ZlibCodecAccelerator } from "./domain/vfs/content-store/logic/zlib-accelerator.js";
 
 /**
- * 延期 file_cache 缓存 GC：回收无 entry 引用行的 `session_file_cache_blob`
- * （引用集 = session_file_cache_entry 全表；须在删除引用行的事务提交后调度）。
+ * 后台维护任务收敛域（§3.5）：任务注册表 + 调度器（同名去重 / after-commit
+ * 触发 / 分批 / 进度回调）与六个内置任务（version-cleanup / blob-gc /
+ * file-cache-gc / checkpoint-record-gc / checkpoint-backfill / purge-deleted）。
+ * 两端「删除动作后安排 purge-deleted」走 `Maintenance.schedule(conn, "purge-deleted")`。
  */
-export { DeferredFileCacheGc } from "./domain/session-kkv/logic/deferred-file-cache-gc.js";
+export { Maintenance } from "./domain/maintenance/index.js";
+export type { MaintenanceProgress, MaintenanceRunContext, MaintenanceTask, MaintenanceTaskId } from "./domain/maintenance/index.js";
 
 /**
  * 数据备份：导出时清除、导入时保留 provider 三表。
@@ -54,8 +57,9 @@ export type { ProviderBackupTableName, ProviderTableSnapshot } from "./infra/db-
  *
  * 四个谓词驱动的后台搬运任务均已退役：消息正文解压/引用化回迁（v1.5.40
  * 第六轮）、存量 blob 形态归一与 VFS 非 head 历史版本打包（v1.5.41 第七轮
- * ——真实库前置确认门均已过）。pack 两表与 `pack-codec` 读路径是现行数据
- * 形态，继续由 content store 消费。
+ * ——真实库前置确认门均已过）。pack 读路径已随统一路径重做退役（content
+ * store 收敛为纯 blob），pack 历史格式解码只剩迁移体 `vfs-unified-path-v1`
+ * 的 `legacy-pack-codec`（存量库升级抽回用）。
  */
 export { DbMaintenance } from "./infra/db-maintenance/index.js";
 export type { DatabaseMaintenanceResult, DbMaintenanceService, StorageStats } from "./infra/db-maintenance/index.js";

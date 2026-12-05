@@ -122,33 +122,6 @@ export interface BuiltinToolSkillsContext {
 }
 
 /**
- * `agent` 管理工具读取的闭包；装配点（runAgentTurn / runChildAgent）注入。
- *
- * `agents` 是装配期同步预算好的名单快照：工具的 description lambda 由
- * `ToolDefinitions.fromRegistry` 同步求值（`(ctx) => string`），而
- * `agentRegistry.list()` 返回 Promise，lambda 内不能现查——照 skills
- * (`effective`) / task (`callableAgents`) 的装配期预算模式，每 run 一次。
- */
-export interface BuiltinToolAgentsContext {
-    /** AgentRegistryService 实例（get / create / update 走它）。 */
-    readonly registry: AgentRegistryService;
-    /**
-   * 装配期预算好的 agent 名单快照（name + 描述 + mode，含虚拟 seed
-   * general），`agent` 的 description lambda 与 list 动作从这里取数。
-   * mode 缺省按 "all" 解释（与 AgentDefinition 消费侧 fallback 一致）。
-   */
-    readonly agents: readonly {
-        readonly name: string;
-        readonly description?: string;
-        readonly mode: NonNullable<AgentDefinition["mode"]>;
-    }[];
-    /** probe 注册表名单（透传给 upsert 的工具策略校验）。 */
-    readonly registeredToolNames: readonly string[];
-    /** 可选：校验 model pin 指向已保存模型（照 ValidateAgentDefinitionOptions）。 */
-    readonly assertSavedModel?: (savedModelId: string) => void | Result<void, AppError> | Promise<void | Result<void, AppError>>;
-}
-
-/**
  * `search` 工具读取的搜索闭包；装配点（runAgentTurn / runChildAgent）
  * 从 `runtime.searchConfig`（SearchConfigStore 工厂装配）注入。
  *
@@ -196,35 +169,33 @@ export type BuiltinToolContext = {
    */
     readonly sessionKkv?: SessionKkvService;
     /**
-   * 可选：VFS 内允许访问的路径前缀白名单（A-14 path policy）。
+   * 可选：VFS 内允许访问的路径前缀白名单（A-14 path policy，Step 8 起智能体
+   * 链路已接线）。
    *
    * @remarks
-   * 语义是「VFS 内相对 session root 的绝对路径前缀」——例如 `"src/"`、
-   * `"docs/notes"`。`ToolRunner.call()` 在 schema 校验通过之后、真正调用
-   * tool 之前会做一次二次校验：从 input 里取出 `path` / `filePath` /
-   * `from` / `to` 字段，只要任一路径不在任一前缀下就拒绝（抛 FORBIDDEN）。
+   * 语义是「全树绝对路径前缀」（spec §3.3，如 `/projects/{pid}/meta`），
+   * 生成入口是 `AgentAllowedPaths.build(projectId, sessionId)`。
    *
-   * `undefined` 表示不限制（向后兼容）——**当前三端 runtime 全部硬写 `undefined`**
-   * （`run-agent-turn.ts` 的两处装配 `allowedPaths: undefined` 与
-   * `chat-service-factory.ts` 的一处），故这道闸门在生产中恒放行、
-   * 运行时成本为零。
-   * ⚠️ 这是**有意分期占位**（A-14，出处 `docs/Iterations/cr-fix-spec/spec.md:172`），
-   * 不是缺陷。**接线前必须先修三处已知缺口**，否则闸门形同虚设甚至误杀：
-   * ① `Path.hasPrefix()` 是纯字符串前缀比对、不解 `..`（`src/../../x` 可逃逸）；
-   * ② `PATH_FIELDS` 漏 `glob` 的 `options.cwd` 与 `grep` 的 `options.pathPrefix`
-   *   （两者都是 `vfs-tools.ts` 里对应工具 zod schema 的字段）；
-   * ③ `filePath` 在 `PATH_FIELDS` 里但**无任何内置工具的 `inputSchema` 声明它**
-   *   （`git grep filePath -- packages/core/src` 的命中全是 VFS 逻辑的局部变量 /
-   *   形参，如 `ensure-parent-dirs.ts` / `workplace-rule-engine.ts`，**不是工具入参**）；
-   *   且 `skill` 工具的 `path` 是技能目录相对路径（真实落点在 `/meta/skills/...`），
-   *   开了会被整片误杀。
+   * 两道闸（spec §3.3）：主闸是 `ctx.vfs` 上的 `FilteringVfsService`——越界
+   * 读/写/删报 `VFS_FORBIDDEN`，list/glob/grep 结果先过滤再返回；本字段喂
+   * `ToolPathPolicy` 第二道闸——`ToolRunner.call()` 在 schema 校验之后从
+   * input 抽取 `path` / `from` / `to` 与 `options.cwd` / `options.pathPrefix`
+   * （及 `fileAttachment` 数组），任一路径（normalize 消解 `..` 后）不在任一
+   * 前缀下即拒（`TOOL_FORBIDDEN`）。
    *
-   * 📌 **本清单只此一份**（CR WA-P2-03）：`tool-path-policy.ts` 的模块头只留
-   *    一句指路，不再抄一遍——两处并排抄的后果是「改一处忘一处」，而
-   *    WA-P2-02 正好演示了行号会各自腐烂。
-   * 📌 **坐标一律用符号名、不用行号**（CR WA-P2-02）：行号在本仓高频改动下必然
-   *    再次腐烂，这几行注释正是 A-14 收尾时唯一会被人读的施工清单，指向错行会
-   *    让人去改错地方。
+   * `undefined` 表示不限制——用户界面编辑通道（`chat-service-factory.ts` 的
+   * resolveToolCtx）**有意**保持不限制（变更点 26：用户通道不接
+   * FilteringVfsService）；智能体链路（`run-agent-turn.ts` 主/子两处装配）
+   * 已注入 `AgentAllowedPaths.build(...)` 且 vfs 换装 FilteringVfsService。
+   * 历史三处缺口（①`..` 不解析 ②漏 `options.cwd`/`options.pathPrefix`
+   * ③`filePath` 幽灵字段）已全部修掉：normalize 前置进
+   * `ToolPathPolicy.isPathAllowed`、嵌套字段已抽取、`filePath` 已从
+   * PATH_FIELDS 删除（全仓无任何工具 inputSchema 声明它）。
+   *
+   * ⚠️ 窗口期（Step 8～Step 9 之间）：`skill` 工具 read/write/edit/list 的
+   * `path` 是技能目录相对路径（无前导 `/`），normalize 失败即被本闸拒
+   * （TOOL_FORBIDDEN）——Step 9 把该工具缩减为只剩 load（无路径参数）后
+   * 自然消解（spec §3.3 第 5 点），合入态不存在该窗口。
    */
     readonly allowedPaths?: readonly string[];
     /**
@@ -243,15 +214,6 @@ export type BuiltinToolContext = {
    * `AgentTools.resolveRegistry` 的 tools.allow/deny 控制。
    */
     readonly skills?: BuiltinToolSkillsContext;
-    /**
-   * 可选：仅 `agent` 管理工具读取。vfs-tools / task / skill 完全不感知。
-   *
-   * 主 agent run 与子 agent run 两个装配点都会按「resolve 后注册表含
-   * `agent` 才注入」注入（照 skills 的 D4 闭包模式）；子 / 孙 agent 由
-   * `AgentTools.resolveRegistry` 在摘 `task` 的同一分支强制摘除（D6），
-   * 闭包不注入，run 抛 ToolError（FAILED）。
-   */
-    readonly agents?: BuiltinToolAgentsContext;
     /**
    * 可选：仅 `write`（新建文件时）/ `fs(mkdir)` 读取——新建路径时为各层
    * 祖先目录补默认目录规则（无 `workplace_dir_rule` 行的目录会被判

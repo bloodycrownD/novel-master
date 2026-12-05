@@ -20,7 +20,7 @@
  */
 
 import {  outcomeValue  } from "../helpers/outcome-value.js";
-import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
+import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -39,24 +39,17 @@ describe("rollback-restore-deleted-entry", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const entries = new SqliteVfsEntryRepository(ctx.conn);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
         // anchor：/dup.md = "old-content"（entryA）
-        await svfs.write("/dup.md", "old-content", { versionCheck: false });
+        await svfs.write(`${wp}/dup.md`, "old-content", { versionCheck: false });
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        const { LogicalPath } = await import(
-            "../../src/domain/vfs/logic/vfs-path-mapper.js"
-        );
-        const sk = LogicalPath.scopeKey({
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
-        const entryA = unwrap(await entries.findByPath(sk, "/dup.md"));
+        const entryA = unwrap(await entries.findByPath(`${wp}/dup.md`));
         assert.ok(entryA != null);
 
         // tail：删除 → 同路径重建（entryB 新内容）
@@ -64,9 +57,9 @@ describe("rollback-restore-deleted-entry", () => {
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        unwrap(await svfs.delete("/dup.md"));
-        await svfs.write("/dup.md", "new-content", { versionCheck: false });
-        const entryB = unwrap(await entries.findByPath(sk, "/dup.md"));
+        unwrap(await svfs.delete(`${wp}/dup.md`));
+        await svfs.write(`${wp}/dup.md`, "new-content", { versionCheck: false });
+        const entryB = unwrap(await entries.findByPath(`${wp}/dup.md`));
         assert.ok(entryB != null);
         assert.notEqual(entryB.entryId, entryA.entryId, "重建应为新 entry");
 
@@ -77,20 +70,20 @@ describe("rollback-restore-deleted-entry", () => {
         );
 
         // 旧内容回来：按目标检查点完成态，anchor 时点 /dup.md = old-content。
-        assert.equal(unwrap(await svfs.read("/dup.md")).content, "old-content");
-        // 复活后 live entry 就是 anchor 时的 entryA（entryId 原位复活）。
-        const revived = unwrap(await entries.findByPath(sk, "/dup.md"));
+        assert.equal(unwrap(await svfs.read(`${wp}/dup.md`)).content, "old-content");
+        // 按路径复活是原位重建 entry 行（新 entryId），head 拨回 anchor 版本号。
+        const revived = unwrap(await entries.findByPath(`${wp}/dup.md`));
         assert.ok(revived != null);
-        assert.equal(revived.entryId, entryA.entryId);
+        assert.notEqual(revived.entryId, entryA.entryId, "复活是重建行，不复用旧 entryId");
         assert.equal(revived.headVersion, entryA.headVersion);
 
-        // tail 期新建的 entryB 已被墓碑删除，其 revision 历史保留在自己的 entryId 下。
+        // tail 期重建的 entryB 已被墓碑删除（墓碑行记新路径）。
         const tombstones = await ctx.conn.query<{ status: string }>(
-            "SELECT status FROM vfs_revision WHERE entry_id = ? ORDER BY version",
-            [entryB.entryId],
+            "SELECT status FROM vfs_revision WHERE path = ? AND status = 'deleted'",
+            [`${wp}/dup.md`],
         );
         assert.ok(
-            tombstones.some((r) => r.status === "deleted"),
+            tombstones.length > 0,
             "entryB 应有墓碑 revision",
         );
 
@@ -104,8 +97,8 @@ describe("rollback-restore-deleted-entry", () => {
             Number(seqBefore[0]?.seq ?? 0) >= maxId,
             "显式插入后 sqlite_sequence 不应低于历史最大 entry_id",
         );
-        await svfs.write("/fresh.md", "fresh", { versionCheck: false });
-        const freshEntry = unwrap(await entries.findByPath(sk, "/fresh.md"));
+        await svfs.write(`${wp}/fresh.md`, "fresh", { versionCheck: false });
+        const freshEntry = unwrap(await entries.findByPath(`${wp}/fresh.md`));
         assert.ok(freshEntry != null);
         assert.ok(
             freshEntry.entryId > maxId,
@@ -120,24 +113,25 @@ describe("rollback-restore-deleted-entry", () => {
         const project = unwrap(await ctx.projects.create(`P-rde2-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("go")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        await svfs.write("/docs/a.md", "alpha", { versionCheck: false });
-        await svfs.write("/docs/b.md", "beta", { versionCheck: false });
-        await svfs.write("/docs/sub/c.md", "gamma", { versionCheck: false });
+        await svfs.write(`${wp}/docs/a.md`, "alpha", { versionCheck: false });
+        await svfs.write(`${wp}/docs/b.md`, "beta", { versionCheck: false });
+        await svfs.write(`${wp}/docs/sub/c.md`, "gamma", { versionCheck: false });
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        // 递归删除整棵 /docs 子树（每个文件的 entry 行都被物理删除）。
-        unwrap(await svfs.delete("/docs", { recursive: true }));
+        // 递归删除整棵 docs 子树（entry 行被物理删除）。
+        unwrap(await svfs.delete(`${wp}/docs`, { recursive: true }));
         {
-            const r = await svfs.read("/docs/a.md");
+            const r = await svfs.read(`${wp}/docs/a.md`);
             assert.ok(!r.ok && AppErrorOps.is(r.error, "VFS_NOT_FOUND"), "删除后读取应走 Err 且为 VFS_NOT_FOUND");
         }
 
@@ -147,9 +141,9 @@ describe("rollback-restore-deleted-entry", () => {
             assistant1.id,
         );
 
-        assert.equal(unwrap(await svfs.read("/docs/a.md")).content, "alpha");
-        assert.equal(unwrap(await svfs.read("/docs/b.md")).content, "beta");
-        assert.equal(unwrap(await svfs.read("/docs/sub/c.md")).content, "gamma");
+        assert.equal(unwrap(await svfs.read(`${wp}/docs/a.md`)).content, "alpha");
+        assert.equal(unwrap(await svfs.read(`${wp}/docs/b.md`)).content, "beta");
+        assert.equal(unwrap(await svfs.read(`${wp}/docs/sub/c.md`)).content, "gamma");
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 2);
         assert.equal(messages[0]!.id, user1.id);
@@ -161,17 +155,18 @@ describe("rollback-restore-deleted-entry", () => {
         const project = unwrap(await ctx.projects.create(`P-rde3-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
         // anchor 时点文件在 /origin.md。
-        await svfs.write("/origin.md", "v1", { versionCheck: false });
+        await svfs.write(`${wp}/origin.md`, "v1", { versionCheck: false });
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        // tail 期 rename 到 /renamed.md（entry 不变、path 变更）。
+        // tail 期 rename（旧路径历史保留在旧 path 下、新路径发 rename 版本行）。
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
-        await svfs.renamePath("/origin.md", "/renamed.md");
+        await svfs.renamePath(`${wp}/origin.md`, `${wp}/renamed.md`);
 
         await ctx.sessionFs.rollbackFilesToMessage(
             session.id,
@@ -182,220 +177,155 @@ describe("rollback-restore-deleted-entry", () => {
         // path 快照冻结 capture 时点路径：回滚后文件回到 /origin.md（anchor 完成态），
         // tail 期的现路径 /renamed.md 被清除——与旧行为（跟随现路径 /renamed.md）不同，
         // 属本修复引入的有意行为变更。
-        assert.equal(unwrap(await svfs.read("/origin.md")).content, "v1");
+        assert.equal(unwrap(await svfs.read(`${wp}/origin.md`)).content, "v1");
         {
-            const r = await svfs.read("/renamed.md");
+            const r = await svfs.read(`${wp}/renamed.md`);
             assert.ok(!r.ok && AppErrorOps.is(r.error, "VFS_NOT_FOUND"), "rename 后旧路径读取应走 Err 且为 VFS_NOT_FOUND");
         }
     });
 
-    it("锚点版本高于重建 entry（V=2）：无选项回滚直接复现旧内容，不误报 BACKFILL_REQUIRED", async () => {
+    it("锚点版本高于重建后 head（V=2）：无选项回滚直接复现旧内容，不误报 BACKFILL_REQUIRED", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-rde4-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const entries = new SqliteVfsEntryRepository(ctx.conn);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        // anchor：/dup2.md 写两次 → head v2（entryA 持有 v1/v2 两个 revision）。
-        await svfs.write("/dup2.md", "old-v1", { versionCheck: false });
-        await svfs.write("/dup2.md", "old-v2", { versionCheck: false });
+        // anchor：/dup2.md 写两次 → checkpoint 记 (路径, v2)。
+        await svfs.write(`${wp}/dup2.md`, "old-v1", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "old-v2", { versionCheck: false });
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        const { LogicalPath } = await import(
-            "../../src/domain/vfs/logic/vfs-path-mapper.js"
-        );
-        const sk = LogicalPath.scopeKey({
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
-        const entryA = unwrap(await entries.findByPath(sk, "/dup2.md"));
-        assert.ok(entryA != null);
-
-        // tail：删除 → 同路径重建一次（entryB 只有 v1，checkpoint 指针仍指
-        // (entryA, 2)——按 live entryB 寻址 (entryB, 2) 必查不到）。
+        // tail：删除 → 同路径重建一次（live head 到 v3，checkpoint 仍指 v2）。
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        unwrap(await svfs.delete("/dup2.md"));
-        await svfs.write("/dup2.md", "new-content", { versionCheck: false });
-        const entryB = unwrap(await entries.findByPath(sk, "/dup2.md"));
+        unwrap(await svfs.delete(`${wp}/dup2.md`));
+        await svfs.write(`${wp}/dup2.md`, "new-content", { versionCheck: false });
+        const entryB = unwrap(await entries.findByPath(`${wp}/dup2.md`));
         assert.ok(entryB != null);
-        assert.notEqual(entryB.entryId, entryA.entryId);
 
-        // 不带 revisionHeadBackfill：missing 探测按 checkpoint 旧 entryA 寻址，
-        // (entryA, 2) 在 → 不算 missing、不抛 BACKFILL_REQUIRED，restore 直接
-        // 墓碑 entryB 并复活 entryA。
+        // 不带 revisionHeadBackfill：目标 (路径, 2) 行在 → 不算 missing、
+        // 不走 BACKFILL_REQUIRED，restore 直接按路径拨回 v2。
         await ctx.sessionFs.rollbackFilesToMessage(
             session.id,
             project.id,
             assistant1.id,
         );
 
-        assert.equal(unwrap(await svfs.read("/dup2.md")).content, "old-v2");
-        const revived = unwrap(await entries.findByPath(sk, "/dup2.md"));
+        assert.equal(unwrap(await svfs.read(`${wp}/dup2.md`)).content, "old-v2");
+        const revived = unwrap(await entries.findByPath(`${wp}/dup2.md`));
         assert.ok(revived != null);
-        assert.equal(revived.entryId, entryA.entryId);
     });
 
-    it("diverged + 旧 entry revision 真缺：无选项回滚抛 BACKFILL_REQUIRED 而非 VFS_RESTORE_FAILED", async () => {
+    it("diverged + 目标 revision 真缺：无选项回滚走 BACKFILL_REQUIRED 而非 VFS_RESTORE_FAILED", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-rde5-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        // anchor 写两次：checkpoint 指针为 (entryA, 2)。
-        await svfs.write("/dup2.md", "old-v1", { versionCheck: false });
-        await svfs.write("/dup2.md", "old-v2", { versionCheck: false });
+        // anchor 写两次：checkpoint 记 (路径, anchorVersion)。
+        await svfs.write(`${wp}/dup2.md`, "old-v1", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "old-v2", { versionCheck: false });
+        const anchorVersion = unwrap(await svfs.read(`${wp}/dup2.md`)).version;
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        const { LogicalPath } = await import(
-            "../../src/domain/vfs/logic/vfs-path-mapper.js"
-        );
-        const sk = LogicalPath.scopeKey({
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
-        const entryA = unwrap(await entries.findByPath(sk, "/dup2.md"));
-        assert.ok(entryA != null);
-
-        // tail：删除 → 同路径重建也写两次（entryB 到 v2）——(entryB, 2) 恰好
-        // 存在，missing 探测若误按 live entryB 寻址会漏检，直接进 restore 后
-        // 复活读不到 (entryA, 2) 被包成 VFS_RESTORE_FAILED，绕过 backfill 确认流。
+        // tail：删除 → 同路径重建也写两次（live head 越过 anchor）。
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        unwrap(await svfs.delete("/dup2.md"));
-        await svfs.write("/dup2.md", "new-v1", { versionCheck: false });
-        await svfs.write("/dup2.md", "new-v2", { versionCheck: false });
+        unwrap(await svfs.delete(`${wp}/dup2.md`));
+        await svfs.write(`${wp}/dup2.md`, "new-v1", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "new-v2", { versionCheck: false });
 
-        // 手工删 (entryA, 2)：旧 entry 的 anchor revision 真缺。
+        // 手工删 (路径, anchorVersion)：anchor revision 真缺。
         await ctx.conn.execute(
-            "DELETE FROM vfs_revision WHERE entry_id = ? AND version = ?",
-            [entryA.entryId, 2],
+            "DELETE FROM vfs_revision WHERE path = ? AND version = ?",
+            [`${wp}/dup2.md`, anchorVersion],
         );
 
         // 默认不带选项：应走 BACKFILL_REQUIRED 确认流（双端 UI 确认后带
         // revisionHeadBackfill 重试降级），而非整体 VFS_RESTORE_FAILED。
-        await rejectsErr(
-            () =>
-                ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id),
-            (error: unknown) => RollbackErrorGuards.isRevisionBackfillRequired(error),
-        );
+        const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id));
+        assert.equal(RollbackErrorGuards.isRevisionBackfillRequired(rejected), true);
     });
 
-    it("diverged + 确认重试：backfill 回补打在旧 entryId，不给 live 新 entry 伪造 revision 行", async () => {
+    it("diverged + 确认重试：backfill 回补目标 (路径, version) 占位行，restore 降级完成", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-rde6-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const entries = new SqliteVfsEntryRepository(ctx.conn);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        // anchor 写两次：checkpoint 指针为 (entryA, 2)。
-        await svfs.write("/dup2.md", "old-v1", { versionCheck: false });
-        await svfs.write("/dup2.md", "old-v2", { versionCheck: false });
+        // anchor 写两次：checkpoint 记 (路径, anchorVersion)。
+        await svfs.write(`${wp}/dup2.md`, "old-v1", { versionCheck: false });
+        await svfs.write(`${wp}/dup2.md`, "old-v2", { versionCheck: false });
+        const anchorVersion = unwrap(await svfs.read(`${wp}/dup2.md`)).version;
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
 
-        const { LogicalPath } = await import(
-            "../../src/domain/vfs/logic/vfs-path-mapper.js"
-        );
-        const sk = LogicalPath.scopeKey({
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
-        const entryA = unwrap(await entries.findByPath(sk, "/dup2.md"));
-        assert.ok(entryA != null);
-
-        // tail：删除 → 同路径重建一次（entryB 只有 v1）→ 手工删 (entryA, 2)。
+        // tail：删除 → 同路径重建一次（live 越过 anchor）→ 手工删 anchor 行。
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "later" }],
         }));
-        unwrap(await svfs.delete("/dup2.md"));
-        await svfs.write("/dup2.md", "rebuilt-content", { versionCheck: false });
-        const entryB = unwrap(await entries.findByPath(sk, "/dup2.md"));
-        assert.ok(entryB != null);
+        unwrap(await svfs.delete(`${wp}/dup2.md`));
+        await svfs.write(`${wp}/dup2.md`, "rebuilt-content", { versionCheck: false });
 
         await ctx.conn.execute(
-            "DELETE FROM vfs_revision WHERE entry_id = ? AND version = ?",
-            [entryA.entryId, 2],
+            "DELETE FROM vfs_revision WHERE path = ? AND version = ?",
+            [`${wp}/dup2.md`, anchorVersion],
         );
 
-        // 先走默认确认流：抛 BACKFILL_REQUIRED。
-        await rejectsErr(
-            () =>
-                ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id),
-            (error: unknown) => RollbackErrorGuards.isRevisionBackfillRequired(error),
-        );
+        // 先走默认确认流：BACKFILL_REQUIRED。
+        const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id));
+        assert.equal(RollbackErrorGuards.isRevisionBackfillRequired(rejected), true);
 
-        // 双端 UI 确认后带 revisionHeadBackfill 重试：回补必须打在旧 entryA 上
-        //（restore 用占位行按 live hash 降级复活）；修复前回补打在 entryB 上，
-        // entryA 仍无行，restore 抛 restore-missing 被包成 VFS_RESTORE_FAILED。
+        // 双端 UI 确认后带 revisionHeadBackfill 重试：按 live hash 降级回补
+        // (路径, 2) 占位行，restore 降级完成（正文保持 live 现状）。
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id, {
             revisionHeadBackfill: true,
         });
 
         // 降级语义：锚点内容真缺，回滚后正文保持 live（重建）现状。
-        assert.equal(unwrap(await svfs.read("/dup2.md")).content, "rebuilt-content");
-        const revived = unwrap(await entries.findByPath(sk, "/dup2.md"));
+        assert.equal(unwrap(await svfs.read(`${wp}/dup2.md`)).content, "rebuilt-content");
+        const revived = unwrap(await entries.findByPath(`${wp}/dup2.md`));
         assert.ok(revived != null);
-        assert.equal(revived.entryId, entryA.entryId);
 
-        // 回补行落在旧 entryA（version=2 占位存在）。
-        const rowsA = await ctx.conn.query<{ status: string }>(
-            "SELECT status FROM vfs_revision WHERE entry_id = ? AND version = ?",
-            [entryA.entryId, 2],
+        // 回补落 (路径, anchorVersion) 占位行（backfill 统一写入口）。
+        const rows = await ctx.conn.query<{ status: string; source: string }>(
+            "SELECT status, source FROM vfs_revision WHERE path = ? AND version = ?",
+            [`${wp}/dup2.md`, anchorVersion],
         );
-        assert.equal(rowsA.length, 1);
-
-        // entryB 的 version=2 只能是复活时清除占用的墓碑，不得有伪造 active 占位行。
-        const rowsB = await ctx.conn.query<{ status: string }>(
-            "SELECT status FROM vfs_revision WHERE entry_id = ? AND version = ?",
-            [entryB.entryId, 2],
-        );
-        assert.ok(
-            rowsB.every((r) => r.status === "deleted"),
-            "entryB v2 只能是墓碑，不得伪造 active 占位行",
-        );
+        assert.equal(rows.length, 1, "目标 (路径, version) 恰好一条回补行");
     });
 
-    it("纯删除 + revision 真缺：不带选项回滚默认抛 BACKFILL_REQUIRED（既有确认流）", async () => {
+    it("纯删除 + revision 真缺：不带选项回滚默认走 BACKFILL_REQUIRED（既有确认流）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-rde7-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write" }],
         }));
-        await svfs.write("/gone3.md", "anchor-gone", { versionCheck: false });
+        await svfs.write(`${wp}/gone3.md`, "anchor-gone", { versionCheck: false });
+        const anchorVersion = unwrap(await svfs.read(`${wp}/gone3.md`)).version;
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant1.id));
-
-        const { LogicalPath } = await import(
-            "../../src/domain/vfs/logic/vfs-path-mapper.js"
-        );
-        const sk = LogicalPath.scopeKey({
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
-        const entry = unwrap(await entries.findByPath(sk, "/gone3.md"));
-        assert.ok(entry != null);
 
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("more")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
@@ -403,18 +333,15 @@ describe("rollback-restore-deleted-entry", () => {
         }));
         // 常规删除（entry 行物理删除）+ 手工删 anchor revision 行：entry 与
         // revision 都真缺。
-        unwrap(await svfs.delete("/gone3.md"));
+        unwrap(await svfs.delete(`${wp}/gone3.md`));
         await ctx.conn.execute(
-            "DELETE FROM vfs_revision WHERE entry_id = ? AND version = ?",
-            [entry.entryId, 1],
+            "DELETE FROM vfs_revision WHERE path = ? AND version = ?",
+            [`${wp}/gone3.md`, anchorVersion],
         );
 
-        // 既有 UX 设计：默认不带选项必须抛 BACKFILL_REQUIRED 阻断，由双端
+        // 既有 UX 设计：默认不带选项必须走 BACKFILL_REQUIRED 阻断，由双端
         // UI 确认后带 revisionHeadBackfill:true 重试才降级完成回滚。
-        await rejectsErr(
-            () =>
-                ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id),
-            (error: unknown) => RollbackErrorGuards.isRevisionBackfillRequired(error),
-        );
+        const rejected = unwrapErr(await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id));
+        assert.equal(RollbackErrorGuards.isRevisionBackfillRequired(rejected), true);
     });
 });

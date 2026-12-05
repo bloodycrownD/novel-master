@@ -14,9 +14,7 @@ import {  after, before, describe, it  } from "node:test";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 
 import {  SqliteVfsContentStore  } from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
-import {  DeferredBlobGc  } from "@/domain/vfs/logic/deferred-blob-gc.js";
 import {  VfsTreeCopy  } from "@/domain/vfs/logic/vfs-tree-copy.js";
-import {  LogicalPath  } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
@@ -90,15 +88,16 @@ describe("T-DEL2 deleteVfsPrefix 批量删", () => {
         const vfs = c.projectVfs(project.id);
 
         const N = 100;
+        // 统一路径模型：写入与删除都走同一绝对前缀（项目 workplace 子树）。
+        const prefix = `/projects/${project.id}/workplace/tree`;
         for (let i = 0; i < N; i++) {
-            await vfs.write(`/tree/f${i}.md`, `body-${i}`);
+            await vfs.write(`${prefix}/f${i}.md`, `body-${i}`);
         }
 
-        const sk = LogicalPath.scopeKey({ kind: "project", projectId: project.id });
         const repo = new SqliteVfsEntryRepository(c.conn);
 
         c.counter.clear();
-        await VfsTreeCopy.deletePrefix(repo, sk, "/tree");
+        await VfsTreeCopy.deletePrefix(repo, prefix);
 
         const entryDeletes = c.counter.countBySubstring("DELETE FROM vfs_entry");
         assert.equal(
@@ -109,19 +108,18 @@ describe("T-DEL2 deleteVfsPrefix 批量删", () => {
 
         // 删完后 /tree 下应空（用 repo 探测，不依赖 vfs.list 对不存在路径的 NOT_FOUND 语义）。
         const repo2 = new SqliteVfsEntryRepository(c.conn);
-        const remaining = await repo2.listEntriesUnderPrefix(sk, "/tree");
+        const remaining = await repo2.listEntriesUnderPrefix(`/projects/${project.id}/workplace/tree`);
         assert.equal(remaining.length, 0);
     });
 
     it("空 prefix（目录已空）不抛异常，静默返回", async () => {
         const c = getCtx();
         const project = await c.projects.create("p-del2-empty");
-        const sk = LogicalPath.scopeKey({ kind: "project", projectId: project.id });
         const repo = new SqliteVfsEntryRepository(c.conn);
 
         // 该 project 还没写过任何文件，prefix 下为空，不应抛 vfsNotFound。
         c.counter.clear();
-        await assert.doesNotReject(() => VfsTreeCopy.deletePrefix(repo, sk, "/none"));
+        await assert.doesNotReject(() => VfsTreeCopy.deletePrefix(repo, `/projects/${project.id}/workplace/none`));
         // 空探测不应发 DELETE。
         assert.equal(c.counter.countBySubstring("DELETE FROM vfs_entry"), 0);
     });
@@ -143,7 +141,7 @@ describe("T-GC2 blob GC 单条 DELETE", () => {
         }
 
         c.counter.clear();
-        const deleted = await DeferredBlobGc.run(c.conn);
+        const deleted = await new SqliteVfsContentStore(c.conn).gc();
 
         assert.equal(
             deleted,
@@ -161,7 +159,7 @@ describe("T-GC2 blob GC 单条 DELETE", () => {
             `DELETE FROM vfs_content_blob 次数应为 1，实际 ${blobDeletes}`,
         );
 
-        // cr-p1-2 删掉 collectAllReferencedHashes 后，DeferredBlobGc.run 不再独立发出
+        // cr-p1-2 删掉 collectAllReferencedHashes 后，ContentStore.gc 不再独立发出
         // 「扫 entry / revision 引用集」的 SELECT——gc 的 NOT IN 子查询嵌在同一条 DELETE
         // 语句里，不会单独成为 query 记录。这里双保险：断言 entry 和 revision 两条引用集
         // SELECT 都没有作为独立语句发出。

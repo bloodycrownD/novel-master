@@ -15,14 +15,12 @@ import { AppErrorOps } from "@/errors/app-error.js";
 import type { ToolResultBlock as ChatToolResultBlock } from "@/domain/chat/model/content-block.js";
 import { SkillToolRefResolver } from "@/domain/chat/logic/skill-tool-ref.js";
 import { ToolOutput } from "./format-tool-output.js";
-import type { VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import type { ParallelToolOutcome } from "./tool-runner.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../logic/tool-output-limits.js";
 
 // nm-style: keep-public — `packages/core/src/index.ts` 公开类型（barrel 在本片之外），且是 build 的入参契约。
 export interface BuildToolResultBlockMeta {
     readonly toolName?: string;
-    readonly vfsScope?: VfsScope;
     /**
    * `task` 工具输出中的 `subagentSessionId`，透传到 `ToolResultBlock.meta.subagentSessionId`。
    *
@@ -166,7 +164,7 @@ export const ToolResultBlock = {
 
         // curl：状态 · 原始体积（如 `200 · 12.3KB`）；截断时保留量/原始量
         // （如 `truncated · 50KB/1.2MB`）。超预算落盘形态优先：显示已落盘路径
-        // （正文已存 /tmp/，体积档位无意义）；降级截断路径 body 含标注行会
+        // （正文已存会话 workplace 的 tmp 段，体积档位无意义）；降级截断路径 body 含标注行会
         // 略超预算，展示上按预算值口径（TOOL_OUTPUT_MAX_BYTES）。非文本占位
         // 与预检占位很小，照 body 现算。
         if (name === "curl") {
@@ -269,9 +267,7 @@ export const ToolResultBlock = {
         // 未执行），但不产出 summary——UI 卡片 status=error 且无 summary 时回退入参
         // 摘要、不弹错误文案，呈现为 cancelled。
         const cancelled = AppErrorOps.is(outcome.error, "TOOL_CANCELLED");
-        const content = ToolOutput.formatErrorForLlm(outcome.error, {
-            vfsScope: meta?.vfsScope,
-        });
+        const content = ToolOutput.formatErrorForLlm(outcome.error);
         const trimmed = content.trimStart();
         let summary: string | undefined;
         if (!cancelled && trimmed.startsWith("Error:")) {

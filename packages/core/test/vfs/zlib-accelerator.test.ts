@@ -5,8 +5,8 @@
  *  1. 交叉兼容：`node:zlib` 产物 fflate 可解、fflate 产物 `node:zlib` 可解，
  *     解出明文字节逐字节等值（两种实现的压缩产物**不保证字节相等**，等价面
  *     是解压结果）；
- *  2. 注册后往返：zlib-codec（ZlibCodec.compress/ZlibCodec.decompress）与 pack-codec 两
- *     format 编解码真实走加速器（spy 计数佐证），往返等值；
+ *  2. 注册后往返：zlib-codec（ZlibCodec.compress/ZlibCodec.decompress）与迁移体的
+ *     legacy-pack-codec 两 format 解码真实走加速器（spy 计数佐证），往返等值；
  *  3. 防御与不变性：加速器返回 null / 抛错 → 回落 fflate 且产物与 fflate
  *     逐字节一致；未注册时全部路径与历史行为一致（fflate 产物字节等值）。
  *
@@ -22,7 +22,7 @@ import {  deflateSync, inflateSync  } from "node:zlib";
 import {  unzlibSync, zlibSync  } from "fflate";
 import {  ZlibAccelerator, type ZlibCodecAccelerator  } from "../../src/domain/vfs/content-store/logic/zlib-accelerator.js";
 import {  ZlibCodec  } from "../../src/domain/vfs/content-store/logic/zlib-codec.js";
-import {  PackCodec  } from "../../src/domain/vfs/content-store/logic/pack-codec.js";
+import {  LegacyPackCodec  } from "../../src/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
 import {  encodeFossilChainPack, encodeZlibConcatPack  } from "../helpers/pack-fixtures.js";
 import type { Result } from "../../src/errors/either.js";
 import {  LogFactory  } from "@novel-master/core/log";
@@ -135,19 +135,19 @@ describe("zlib 加速器（W1-P1-4）", () => {
         assert.ok(counts.inflates >= roundTrips.length + 1, "ZlibCodec.decompress 应调加速器 inflate");
     });
 
-    it("注册后：pack-codec 两 format 编解码往返等值且走加速器", () => {
+    it("注册后：legacy-pack-codec 两 format 解码往返等值且走加速器（迁移体抽回路径）", () => {
         const spy = countingNodeAccelerator();
         ZlibAccelerator.register(spy.accel);
         const members = [encoder.encode("版本一：" + "山雨欲来风满楼。".repeat(400)), encoder.encode("版本二：" + "山雨欲来风满楼。".repeat(400) + "尾段"), BINARY_PLAIN];
 
         const concat = unwrapResult(encodeZlibConcatPack(members));
-        const concatPlain = unwrapResult(PackCodec.decodeZlibConcatSpans(concat.bytes, concat.spans));
+        const concatPlain = unwrapResult(LegacyPackCodec.decodeZlibConcatSpans(concat.bytes, concat.spans));
         concatPlain.forEach((plain, index) => {
             assert.deepEqual(plain, members[index], `zlib-concat 成员 ${index} 往返等值`);
         });
 
         const fossil = unwrapResult(encodeFossilChainPack(members));
-        const fossilPlain = unwrapResult(PackCodec.decodeFossilChainSpans(fossil.bytes, fossil.spans));
+        const fossilPlain = unwrapResult(LegacyPackCodec.decodeFossilChainSpans(fossil.bytes, fossil.spans));
         fossilPlain.forEach((plain, index) => {
             assert.deepEqual(plain, members[index], `fossil-chain 成员 ${index} 往返等值`);
         });

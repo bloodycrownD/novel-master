@@ -65,15 +65,13 @@ export const MessageCheckpointFactory = {
     /**
    * 从事务连接构造 {@link TruncateTailDeps}。
    *
-   * 只带截断链消费的 4 项（history 期的 entryRepo / conn 已随弃参删除）；
-   * checkpoint / revision 两项复用 {@link MessageCheckpointFactory.createRepoDeps}。
+   * 截断只删消息与检查点锚点（变更点 24），依赖只带 message / checkpoint / kkv
+   * 三项；checkpoint 复用 {@link MessageCheckpointFactory.createRepoDeps}。
    */
     createTruncateTailDeps(tx: TdbcConnection): TruncateTailDeps {
-        const { checkpointRepo, revisionRepo } = MessageCheckpointFactory.createRepoDeps(tx);
         return {
             messageRepo: new SqliteMessageRepository(tx),
-            checkpointRepo,
-            revisionRepo,
+            checkpointRepo: new SqliteMessageCheckpointRepository(tx),
             sessionKkv: new SqliteSessionKkvRepository(tx),
         };
     },

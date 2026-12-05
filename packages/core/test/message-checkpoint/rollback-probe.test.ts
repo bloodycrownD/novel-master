@@ -60,11 +60,13 @@ describe("rollback chain probe (T-R0)", () => {
 
         const labels = collector.labels();
         // 链路骨架：入口 → plan 拉取 → 事务子步 → 提交 → 完成。
+        // 文件面乐观锁观测点自变更点 23 起为 max-version-check（会话子树
+        // MAX(version) 快照），旧 count-check（live 行数计数）已退役。
         for (const expected of [
             "rollback.begin",
             "rollback.plan.messages",
             "rollback.tx.begin",
-            "rollback.tx.count-check",
+            "rollback.tx.max-version-check",
             "rollback.tx.reconcile-done",
             "rollback.tx.truncate-done",
             "rollback.tx.commit",

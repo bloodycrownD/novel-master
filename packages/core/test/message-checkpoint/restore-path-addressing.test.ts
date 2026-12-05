@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import {  describe, it  } from "node:test";
+import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
+import {  memoryContentStore  } from "../helpers/memory-content-store.js";
+import {  DefaultVfsService  } from "@/service/vfs/impl/vfs.service.js";
+import {  RevisionAwareVfsService  } from "@/service/vfs/impl/revision-aware-vfs.service.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
+import {  RestorePath  } from "@/domain/message-checkpoint/logic/restore-path.js";
+import {  DeletedEntry  } from "@/domain/message-checkpoint/logic/revive-deleted-entry.js";
+import type { VfsContentStore } from "@/domain/vfs/content-store/vfs-content-store.port.js";
+import {  TdbcOpen  } from "@novel-master/core";
+import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
+import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import {
+    MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,
+    SESSION_KKV_SCHEMA_STATEMENTS,
+    VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
+    VFS_REVISION_SCHEMA_STATEMENTS,
+    VFS_SCHEMA_STATEMENTS,
+} from "../../src/infra/sql-template/generated/schema.generated.js";
+
+/**
+ * RestorePath / DeletedEntry 的 (path, version) 寻址定向测试（Step 4 收口）。
+ *
+ * checkpoint 域的 revision 寻址自 Step 4 起按 `(path, version)`（统一路径 + 全局
+ * 发号，变更点 23 的「恢复按路径进行」方向）：meta 点查 / 正文点查 / 批量 meta 键
+ * 均以 logicalPath 为键，不再经 entryId。fixture 链（G-34）暂不可运行，本文件自建
+ * 内存库直驱 restore 链承载行为回归。
+ */
+
+async function openRestoreCtx(): Promise<{
+    conn: TdbcConnection;
+    vfs: RevisionAwareVfsService;
+    entryRepo: SqliteVfsEntryRepository;
+    revisionRepo: SqliteVfsRevisionRepository;
+    store: VfsContentStore;
+}> {
+    BetterSqlite3Register.register();
+    const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
+    // vfs 三组 DDL 之外：deleteByVersions 的 SQL 层再验读 checkpoint 两表、write 链
+    // 的 scheduleMaintenance 跑 version-cleanup（保留上限读 kkv）——缺表会让再验
+    // 语句与后台任务以「no such table」失败。
+    for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS, ...MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS, ...SESSION_KKV_SCHEMA_STATEMENTS]) {
+        await conn.execute(sql);
+    }
+    const store = memoryContentStore();
+    const entryRepo = new SqliteVfsEntryRepository(conn, store);
+    const revisionRepo = new SqliteVfsRevisionRepository(conn, store);
+    const vfs = new RevisionAwareVfsService(conn, new DefaultVfsService(entryRepo), { contentStore: store });
+    return { conn, vfs, entryRepo, revisionRepo, store };
+}
+
+describe("RestorePath / DeletedEntry 的 (path, version) 寻址", () => {
+    it("restoreToRevision：meta 点查后按 (path, version) 取正文，resetHead 拨回", async () => {
+        const { vfs, entryRepo, revisionRepo, store } = await openRestoreCtx();
+        const v1 = unwrap(await vfs.write("/a.md", "one"));
+        const v2 = unwrap(await vfs.write("/a.md", "two"));
+        assert.ok(v2.version > v1.version);
+
+        const outcome = unwrap(await RestorePath.restoreToRevision(
+            { vfs, revisionRepo, entryRepo, contentStore: store },
+            { logicalPath: "/a.md", version: v1.version },
+        ));
+        assert.equal(outcome, "restored");
+        const read = unwrap(await vfs.read("/a.md"));
+        assert.equal(read.content, "one");
+        assert.equal(read.version, v1.version);
+    });
+
+    it("hash 短路：live content_hash 与目标 meta 相同 → skipped_same_content_hash（走 findMetaByPathAndVersion 点查）", async () => {
+        const { vfs, entryRepo, revisionRepo, store } = await openRestoreCtx();
+        const v1 = unwrap(await vfs.write("/h.md", "same-body"));
+        unwrap(await vfs.write("/h.md", "other-body"));
+        // live head 拨回 v1：live hash 与 v1 相同，restore 应在 meta 段短路
+        unwrap(await vfs.resetHeadToVersion("/h.md", v1.version));
+
+        const outcome = unwrap(await RestorePath.restoreToRevision(
+            { vfs, revisionRepo, entryRepo, contentStore: store },
+            { logicalPath: "/h.md", version: v1.version },
+        ));
+        assert.equal(outcome, "skipped_same_content_hash");
+    });
+
+    it("目标版本是墓碑 → deleted 结局（meta 点查命中 deleted，文件被删）", async () => {
+        const { vfs, entryRepo, revisionRepo, store } = await openRestoreCtx();
+        const v1 = unwrap(await vfs.write("/d.md", "body"));
+        // 模拟 backfill 对 entry 已删场景回补的墓碑（revive-deleted-entry 注释里的
+        // deleted 分支来源）：entry 行仍在，墓碑挂在同 path 的下一全局号上
+        const tombstoneVersion = v1.version + 1;
+        await revisionRepo.append({ version: tombstoneVersion, path: "/d.md", contentHash: null, status: "deleted", mtimeMs: 1, source: "system" });
+
+        const outcome = unwrap(await RestorePath.restoreToRevision(
+            { vfs, revisionRepo, entryRepo, contentStore: store },
+            { logicalPath: "/d.md", version: tombstoneVersion },
+        ));
+        assert.equal(outcome, "deleted");
+        await rejectsErr(vfs.read("/d.md"));
+    });
+
+    it("目标 revision 行真缺 → SESSION_FS_RESTORE_REVISION_MISSING", async () => {
+        const { vfs, entryRepo, revisionRepo, store } = await openRestoreCtx();
+        const v1 = unwrap(await vfs.write("/m.md", "body"));
+        // head 挪到 v2 后 v1 成为历史版本；deleteByVersions 自带 SQL 层再验（非当前
+        // 版本才可删），对 head 拨回/清理的竞态防线不能靠删 head 行绕过——造「历史
+        // 版本被清理收走」的真实形态再断言行缺。
+        unwrap(await vfs.write("/m.md", "body-2"));
+        unwrap(await revisionRepo.deleteByVersions([v1.version]));
+
+        const err = unwrapErr(await RestorePath.restoreToRevision(
+            { vfs, revisionRepo, entryRepo, contentStore: store },
+            { logicalPath: "/m.md", version: v1.version },
+        ));
+        assert.equal(err.key, "SESSION_FS_RESTORE_REVISION_MISSING");
+    });
+
+    it("DeletedEntry.revive：entry 已硬删时按 (path, version) 取正文并按路径复活 entry", async () => {
+        const { vfs, entryRepo, revisionRepo, store } = await openRestoreCtx();
+        const v1 = unwrap(await vfs.write("/r.md", "revive-me"));
+        const entryId = unwrap(await entryRepo.findByPath("/r.md")).entryId;
+        // 夹具造「entry 行已硬删、版本行仍在」状态：生产中该状态由被存活锚点引用的
+        // 版本产生（hardDelete 同事务只清无引用版本，变更点 15 字面口径），直删
+        // entry 行等价复现，不经 hardDelete（那会把这份无引用版本一起清掉）。
+        unwrap(await entryRepo.delete("/r.md", { recursive: false }));
+        assert.equal((await revisionRepo.listByPath("/r.md")).length, 1);
+
+        const outcome = unwrap(await DeletedEntry.revive(
+            { vfs, entryRepo, revisionRepo, contentStore: store },
+            { logicalPath: "/r.md", checkpointEntryId: entryId, version: v1.version },
+        ));
+        assert.equal(outcome, "restored");
+        const read = unwrap(await vfs.read("/r.md"));
+        assert.equal(read.content, "revive-me");
+        assert.equal(read.version, v1.version);
+    });
+});

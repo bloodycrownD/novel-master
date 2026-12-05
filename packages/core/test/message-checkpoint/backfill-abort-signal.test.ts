@@ -303,7 +303,7 @@ describe("backfillMissingBaselines(service) 弃权信号", () => {
         ));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write("/a.md", "v1", { versionCheck: false });
+        await svfs.write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, "v1", { versionCheck: false });
 
         const msgs = [];
         for (const text of ["1", "2", "3", "4"]) {

@@ -3,16 +3,13 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  Result  } from "../../src/errors/either.js";
 import {  MissingRevisions  } from "../../src/domain/message-checkpoint/logic/detect-missing-revisions.js";
-import {  RestorePath  } from "../../src/domain/message-checkpoint/logic/restore-path.js";
+import {  RestorePath, type RestorePathPrefetch  } from "../../src/domain/message-checkpoint/logic/restore-path.js";
 import type { VfsContentStore } from "../../src/domain/vfs/content-store/vfs-content-store.port.js";
-import {  LogicalPath  } from "../../src/domain/vfs/logic/vfs-path-mapper.js";
-import {  RevisionPairKey  } from "../../src/domain/vfs/logic/revision-pair-key.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import type { VfsEntryRepository } from "../../src/domain/vfs/repositories/vfs-entry.port.js";
 import type { VfsRevisionRepository } from "../../src/domain/vfs/repositories/vfs-revision.port.js";
 import type { VfsRestorePort } from "../../src/domain/vfs/ports/vfs-restore.port.js";
+import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -22,7 +19,7 @@ function createNoGetContentStore(): VfsContentStore {
     return {
         put: async (plain: string) => `hash-${plain.length}`,
         get: async () => {
-            throw new Error("exists 检测不应解压正文");
+            throw new Error("meta 点查不应解压正文");
         },
         gc: async () => 0,
         ensureBlob: async () => undefined,
@@ -30,130 +27,127 @@ function createNoGetContentStore(): VfsContentStore {
     };
 }
 
-describe("rollback version short-circuit", () => {
-    it("existsByEntryAndVersion：有行即 true，且不解压 blob", async () => {
+describe("rollback version short-circuit（(path, version) 寻址形态）", () => {
+    it("findByPathAndVersion：有行即命中，且 meta 点查不解压 blob", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        const physical = LogicalPath.toPhysical(scope, "/blob-only.md");
-        const revisions = new SqliteVfsRevisionRepository(ctx.conn, createNoGetContentStore());
+        // findByPathAndVersion 返回正文（经 blob resolve），用内存 store 落真 blob。
+        const store = memoryContentStore();
+        const revisions = new SqliteVfsRevisionRepository(ctx.conn, store);
 
-        // need to get entryId first; append now requires entryId
-        const { SqliteVfsEntryRepository } = await import("../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js");
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
-        await entries.insert(LogicalPath.scopeKey(scope), "/blob-only.md", "seed");
-        const entry = unwrap(await entries.findByPath(LogicalPath.scopeKey(scope), "/blob-only.md"));
-        assert.ok(entry != null);
+        // 全局发号续号（bootstrap 启动段已占用前面的号）。
+        const max = await revisions.selectMaxVersion();
+        const hash = await store.put("blob-body");
+        await revisions.append({ version: max + 1, path: "/blob-only.md", status: "active", mtimeMs: 1, source: "system", contentHash: hash });
 
-        unwrap(await revisions.append({
-            entryId: entry.entryId,
-            version: 3,
-            content: null,
-            contentHash: "deadbeef",
-            status: "active",
-            mtimeMs: Date.now(),
-        }));
-
-        assert.equal(await revisions.existsByEntryAndVersion(entry.entryId, 3), true);
-        assert.equal(await revisions.existsByEntryAndVersion(entry.entryId, 2), false);
+        assert.ok((await revisions.findByPathAndVersion("/blob-only.md", max + 1)).value != null);
+        assert.equal((await revisions.findByPathAndVersion("/blob-only.md", max + 2)).value, null);
+        // meta 点查只读 status/content_hash，不触正文 store（no-get store 注入下点查照常工作）。
+        const metaOnly = new SqliteVfsRevisionRepository(ctx.conn, createNoGetContentStore());
+        const meta = await metaOnly.findMetaByPathAndVersion("/blob-only.md", max + 1);
+        assert.equal(meta?.status, "active");
     });
 
-    it("MissingRevisions.findPointers：用批量 findMetasByEntryVersions 而非 findByEntryAndVersion", async () => {
-        const scope = {
-            kind: "session" as const,
-            projectId: "p1",
-            sessionId: "s1",
-        };
+    it("MissingRevisions.findPointers：用批量 findMetasByPathVersions 而非逐条点查", async () => {
         let findCalls = 0;
         let batchCalls = 0;
-        const entryId = 1;
         const revisionRepo: VfsRevisionRepository = {
-            findByEntryAndVersion: async () => {
+            selectMaxVersion: async () => 0,
+            append: async () => undefined,
+            findByPathAndVersion: async () => {
+                throw new Error("不应逐条 findByPathAndVersion");
+            },
+            findMetaByPathAndVersion: async () => {
                 findCalls++;
                 return null;
             },
-            existsByEntryAndVersion: async () => {
-                throw new Error("不应逐条 exists");
-            },
-            findMetaByEntryAndVersion: async () => null,
-            findMetasByEntryVersions: async (pairs) => {
+            findMetasByPathVersions: async (pairs) => {
                 batchCalls++;
-                return new Map([[RevisionPairKey.build(entryId, pairs[0]!.version), { status: "active", contentHash: null }]]);
+                return new Map([[`${pairs[0]!.path}:${pairs[0]!.version}`, { status: "active", contentHash: null }]]);
             },
-            findMaxVersionForEntry: async () => null,
-            append: async () => undefined,
-            listKeysUnderScope: async () => [],
-            deleteExceptReachable: async () => 0,
-            adjustRefCount: async () => undefined,
-            batchAdjustRefCount: async () => undefined,
-            repairRefCountFloor: async () => false,
-            deleteUnreferencedUnderScope: async () => 0,
-        };
-        const entryRepo: VfsEntryRepository = {
-            findByPath: async () => Result.ok({ entryId, path: "/a.md", version: 1, content: "", mtimeMs: 0, scopeKey: "session:p1:s1" }),
-            findContentHash: async () => null,
-            findContentHashesByPaths: async () => new Map(),
-            list: async () => [],
-            insert: async () => ({ version: 1 }),
-            insertWithContentHash: async () => ({ version: 1 }),
-            insertAtVersion: async () => ({ version: 1 }),
-            insertDirectory: async () => undefined,
-            update: async () => ({ version: 1 }),
-            updateWithContentHash: async () => ({ version: 1 }),
-            setHeadContentHash: async () => undefined,
-            delete: async () => undefined,
-            listAllPaths: async () => [],
-            listDirectoryPathsUnderPrefix: async () => [],
-            listDirectoryMetaUnderPrefix: async () => [],
-            listEntriesUnderPrefix: async () => [],
-            listFileMetaUnderPrefix: async () => [],
-            listFileHeadsUnderPrefix: async () => [],
-            scanContents: async () => [],
-            renamePathInScope: async () => undefined,
-            renamePrefixInScope: async () => undefined,
+            listByPath: async () => [],
+            maxVersionUnderPrefix: async () => 0,
+            deleteByVersions: async () => undefined,
+            deleteUnderPrefix: async () => undefined,
         };
 
-        const missing = unwrap(await MissingRevisions.findPointers({ revisionRepo, entryRepo }, { scope, targetTree: new Map([["/a.md", 1]]), pathsToReconcile: ["/a.md"] }));
+        const missing = unwrap(await MissingRevisions.findPointers({ revisionRepo }, { targetTree: new Map([["/a.md", 1]]), pathsToReconcile: ["/a.md"] }));
 
         assert.deepEqual(missing, []);
         assert.equal(batchCalls, 1);
         assert.equal(findCalls, 0);
     });
 
-    it("RestorePath.restoreToRevision：head version 相等时跳过 find 与 write", async () => {
+    it("RestorePath.restoreToRevision：prefetch 命中时零逐条 findMeta / findContentHash", async () => {
+        let findMetaCalls = 0;
+        let findFullCalls = 0;
+        let findHashCalls = 0;
+        const revisionRepo: VfsRevisionRepository = {
+            selectMaxVersion: async () => 0,
+            append: async () => undefined,
+            findByPathAndVersion: async () => {
+                findFullCalls++;
+                throw new Error("prefetch 命中不应取正文");
+            },
+            findMetaByPathAndVersion: async () => {
+                findMetaCalls++;
+                return { status: "active", contentHash: "same-hash" };
+            },
+            findMetasByPathVersions: async () => new Map(),
+            listByPath: async () => [],
+            maxVersionUnderPrefix: async () => 0,
+            deleteByVersions: async () => undefined,
+            deleteUnderPrefix: async () => undefined,
+        };
+        const entryRepo = {
+            findContentHash: async () => {
+                findHashCalls++;
+                return { ok: true, value: "same-hash" };
+            },
+            findByPath: async () => ({ ok: true, value: { path: "/hash-same.md" } }),
+        } as never;
+        const vfs: VfsRestorePort = {
+            write: async () => undefined,
+            delete: async () => undefined,
+            mkdir: async () => undefined,
+            resetHeadToVersion: async () => undefined,
+        };
+        // prefetch 键约定：meta 按 `${path}:${version}`、live hash 按路径（回滚 reconcile
+        // 单次 live 扫描 + 批查 meta 的产物）。
+        const prefetch: RestorePathPrefetch = {
+            revisionMetaByKey: new Map([["/hash-same.md:1", { status: "active", contentHash: "same-hash" }]]),
+            liveHashByPath: new Map([["/hash-same.md", "same-hash"]]),
+        };
+
+        const result = await RestorePath.restoreToRevision({ vfs, revisionRepo, entryRepo }, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath: new Map([["/hash-same.md", 3]]), prefetch });
+
+        assert.equal(result.ok, true);
+        if (!result.ok) return;
+        assert.equal(result.value, "skipped_same_content_hash");
+        assert.equal(findMetaCalls, 0);
+        assert.equal(findHashCalls, 0);
+        assert.equal(findFullCalls, 0);
+    });
+
+    it("RestorePath.restoreToRevision：head version 相等时跳过 meta 与正文", async () => {
         let findCalls = 0;
         let writeCalls = 0;
-        const entryId = 1;
         const revisionRepo: VfsRevisionRepository = {
-            findByEntryAndVersion: async () => {
-                findCalls++;
-                return {
-                    entryId,
-                    version: 2,
-                    content: "should-not-read",
-                    status: "active",
-                    mtimeMs: 0,
-                };
+            selectMaxVersion: async () => 0,
+            append: async () => undefined,
+            findByPathAndVersion: async () => {
+                throw new Error("同 version 短路不应取正文");
             },
-            existsByEntryAndVersion: async () => true,
-            findMetaByEntryAndVersion: async () => {
+            findMetaByPathAndVersion: async () => {
                 findCalls++;
                 return { status: "active", contentHash: "x" };
             },
-            findMetasByEntryVersions: async () => new Map(),
-            findMaxVersionForEntry: async () => 2,
-            append: async () => undefined,
-            listKeysUnderScope: async () => [],
-            deleteExceptReachable: async () => 0,
-            adjustRefCount: async () => undefined,
-            batchAdjustRefCount: async () => undefined,
-            repairRefCountFloor: async () => false,
-            deleteUnreferencedUnderScope: async () => 0,
+            findMetasByPathVersions: async () => new Map(),
+            listByPath: async () => [],
+            maxVersionUnderPrefix: async () => 0,
+            deleteByVersions: async () => undefined,
+            deleteUnderPrefix: async () => undefined,
         };
         const vfs: VfsRestorePort = {
             write: async () => {
@@ -163,37 +157,9 @@ describe("rollback version short-circuit", () => {
             mkdir: async () => undefined,
             resetHeadToVersion: async () => undefined,
         };
-        const scope = {
-            kind: "session" as const,
-            projectId: "p1",
-            sessionId: "s1",
-        };
         const liveHeadByPath = new Map([["/same.md", 2]]);
-        const entryRepo: VfsEntryRepository = {
-            findByPath: async () => Result.ok({ entryId, path: "/x", version: 2, content: "", mtimeMs: 0, scopeKey: "session:p1:s1" }),
-            findContentHash: async () => null,
-            findContentHashesByPaths: async () => new Map(),
-            list: async () => [],
-            insert: async () => ({ version: 1 }),
-            insertWithContentHash: async () => ({ version: 1 }),
-            insertAtVersion: async () => ({ version: 1 }),
-            insertDirectory: async () => undefined,
-            update: async () => ({ version: 1 }),
-            updateWithContentHash: async () => ({ version: 1 }),
-            setHeadContentHash: async () => undefined,
-            delete: async () => undefined,
-            listAllPaths: async () => [],
-            listDirectoryPathsUnderPrefix: async () => [],
-            listDirectoryMetaUnderPrefix: async () => [],
-            listEntriesUnderPrefix: async () => [],
-            listFileMetaUnderPrefix: async () => [],
-            listFileHeadsUnderPrefix: async () => [],
-            scanContents: async () => [],
-            renamePathInScope: async () => undefined,
-            renamePrefixInScope: async () => undefined,
-        };
 
-        const result = await RestorePath.restoreToRevision({ vfs, revisionRepo, entryRepo }, { scope, logicalPath: "/same.md", version: 2, liveHeadByPath });
+        const result = await RestorePath.restoreToRevision({ vfs, revisionRepo }, { logicalPath: "/same.md", version: 2, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -206,38 +172,23 @@ describe("rollback version short-circuit", () => {
         let findFullCalls = 0;
         let findMetaCalls = 0;
         let writeCalls = 0;
-        const entryId = 1;
         const revisionRepo: VfsRevisionRepository = {
-            findByEntryAndVersion: async () => {
+            selectMaxVersion: async () => 0,
+            append: async () => undefined,
+            findByPathAndVersion: async () => {
                 findFullCalls++;
-                return {
-                    entryId,
-                    version: 1,
-                    content: "should-not-read",
-                    status: "active",
-                    mtimeMs: 0,
-                };
+                throw new Error("hash 短路不应取正文");
             },
-            existsByEntryAndVersion: async () => true,
-            findMetaByEntryAndVersion: async () => {
+            findMetaByPathAndVersion: async () => {
                 findMetaCalls++;
                 return { status: "active", contentHash: "same-hash" };
             },
-            findMetasByEntryVersions: async () => new Map(),
-            findMaxVersionForEntry: async () => 3,
-            append: async () => undefined,
-            listKeysUnderScope: async () => [],
-            deleteExceptReachable: async () => 0,
-            adjustRefCount: async () => undefined,
-            batchAdjustRefCount: async () => undefined,
-            repairRefCountFloor: async () => false,
-            deleteUnreferencedUnderScope: async () => 0,
+            findMetasByPathVersions: async () => new Map(),
+            listByPath: async () => [],
+            maxVersionUnderPrefix: async () => 0,
+            deleteByVersions: async () => undefined,
+            deleteUnderPrefix: async () => undefined,
         };
-        const entryRepo = {
-            findContentHash: async () => Result.ok("same-hash"),
-            findContentHashesByPaths: async () => new Map(),
-            findByPath: async () => Result.ok({ entryId }),
-        } as unknown as VfsEntryRepository;
         const vfs: VfsRestorePort = {
             write: async () => {
                 writeCalls++;
@@ -246,15 +197,14 @@ describe("rollback version short-circuit", () => {
             mkdir: async () => undefined,
             resetHeadToVersion: async () => undefined,
         };
-        const scope = {
-            kind: "session" as const,
-            projectId: "p1",
-            sessionId: "s1",
-        };
+        // hash 短路需要 entryRepo 提供 live content_hash 比对。
+        const entryRepo = {
+            findContentHash: async () => ({ ok: true, value: "same-hash" }),
+        } as never;
         // live head 高于锚点（T-RB1），但正文 hash 已与目标 revision 一致
         const liveHeadByPath = new Map([["/hash-same.md", 3]]);
 
-        const result = await RestorePath.restoreToRevision({ vfs, revisionRepo, entryRepo }, { scope, logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
+        const result = await RestorePath.restoreToRevision({ vfs, revisionRepo, entryRepo }, { logicalPath: "/hash-same.md", version: 1, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
@@ -270,25 +220,19 @@ describe("rollback version short-circuit", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const revisions = new SqliteVfsRevisionRepository(ctx.conn);
-        const { SqliteVfsEntryRepository } = await import("../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js");
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
+        const notePath = `/projects/${project.id}/sessions/${session.id}/workplace/delta.md`;
 
-        await svfs.write("/delta.md", "anchor", { versionCheck: false });
-        const anchorVersion = unwrap(await svfs.read("/delta.md")).version;
-        await svfs.write("/delta.md", "tail", { versionCheck: false });
-        const liveHeadByPath = new Map([["/delta.md", unwrap(await svfs.read("/delta.md")).version]]);
+        await svfs.write(notePath, "anchor", { versionCheck: false });
+        const anchorVersion = unwrap(await svfs.read(notePath)).version;
+        await svfs.write(notePath, "tail", { versionCheck: false });
+        const liveHeadByPath = new Map([[notePath, unwrap(await svfs.read(notePath)).version]]);
 
-        const result = await RestorePath.restoreToRevision({ vfs: svfs, revisionRepo: revisions, entryRepo: entries }, { scope, logicalPath: "/delta.md", version: anchorVersion, liveHeadByPath });
+        const result = await RestorePath.restoreToRevision({ vfs: svfs, revisionRepo: revisions }, { logicalPath: notePath, version: anchorVersion, liveHeadByPath });
 
         assert.equal(result.ok, true);
         if (!result.ok) return;
         assert.equal(result.value, "restored");
-        assert.equal(unwrap(await svfs.read("/delta.md")).content, "anchor");
+        assert.equal(unwrap(await svfs.read(notePath)).content, "anchor");
     });
 
     it("RB-SC1：head 与 checkpoint 同 version 时回滚截断消息且正文不变", async () => {
@@ -296,9 +240,10 @@ describe("rollback version short-circuit", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
+        const stablePath = `/projects/${project.id}/sessions/${session.id}/workplace/stable.md`;
 
-        await svfs.write("/stable.md", "keep-me", { versionCheck: false });
-        const headVersion = unwrap(await svfs.read("/stable.md")).version;
+        await svfs.write(stablePath, "keep-me", { versionCheck: false });
+        const headVersion = unwrap(await svfs.read(stablePath)).version;
         const user1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("u1")));
         const assistant1 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "a1" }],
@@ -310,12 +255,12 @@ describe("rollback version short-circuit", () => {
             blocks: [{ type: "text", text: "a2" }],
         }));
 
-        assert.equal(unwrap(await svfs.read("/stable.md")).version, headVersion);
+        assert.equal(unwrap(await svfs.read(stablePath)).version, headVersion);
 
         await ctx.sessionFs.rollbackFilesToMessage(session.id, project.id, assistant1.id);
 
-        assert.equal(unwrap(await svfs.read("/stable.md")).content, "keep-me");
-        assert.equal(unwrap(await svfs.read("/stable.md")).version, headVersion);
+        assert.equal(unwrap(await svfs.read(stablePath)).content, "keep-me");
+        assert.equal(unwrap(await svfs.read(stablePath)).version, headVersion);
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(messages.length, 2);
         assert.equal(messages[0]!.id, user1.id);

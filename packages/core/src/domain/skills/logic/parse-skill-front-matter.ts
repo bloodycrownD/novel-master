@@ -21,6 +21,7 @@ interface ParsedSkillFrontMatter {
     readonly invalidReason?: MessageLike;
     readonly name: string | null;
     readonly description: string | null;
+    readonly displayName: string | null;
 }
 
 export const SkillFrontMatter = {
@@ -47,6 +48,7 @@ export const SkillFrontMatter = {
                 invalidReason: { key: "error.skill.front_matter_missing" },
                 name: null,
                 description: null,
+                displayName: null,
             };
         }
 
@@ -60,6 +62,7 @@ export const SkillFrontMatter = {
                 invalidReason: { key: "error.skill.front_matter_unparsable", params: { message } },
                 name: null,
                 description: null,
+                displayName: null,
             };
         }
         const raw: unknown = text.value;
@@ -72,6 +75,7 @@ export const SkillFrontMatter = {
                 invalidReason: { key: "error.skill.front_matter_field_invalid", params: { message: LocalizedMessage.paramOf(issue?.message ?? "unknown") } },
                 name: SkillFrontMatter.pickStringField(raw, "name"),
                 description: SkillFrontMatter.pickStringField(raw, "description"),
+                displayName: SkillFrontMatter.pickStringField(raw, "displayName"),
             };
         }
 
@@ -79,6 +83,7 @@ export const SkillFrontMatter = {
             valid: true,
             name: parsed.data.name,
             description: parsed.data.description,
+            displayName: parsed.data.displayName ?? null,
         };
     },
 } as const;

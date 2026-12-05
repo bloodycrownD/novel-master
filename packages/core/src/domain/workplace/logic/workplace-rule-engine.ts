@@ -11,11 +11,10 @@
 
 import { WorkplaceEval, type WorkplaceFileSortMeta } from "./workplace-eval.js";
 import { WorkplaceTree } from "./workplace-tree.js";
-import { WorkplaceScope } from "./workplace-scope.js";
 import { ParentDir } from "@/domain/vfs/logic/parent-dir.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { DisplayState, InclusionMode, RuleState, WorkplaceRuleRow, WorkplaceScope as WorkplaceScopeType } from "../model/workplace-types.js";
+import type { DisplayState, InclusionMode, RuleState, WorkplaceRuleRow } from "../model/workplace-types.js";
 import type { WorkplaceRuleContext, WorkplaceRuleView } from "../model/workplace-rule-view.js";
 
 /** 每个目录一次性的排序产物：auto 排名 + 完整子文件序列。 */
@@ -28,9 +27,9 @@ interface DirSortPlan {
     readonly sortedFiles: readonly string[];
 }
 
-/** walkDir 的评估参数：scope/ctx 为评估常量，dirPath 为当前目录游标，rows/displayByPath/planByDir 为共享游标。 */
+/** walkDir 的评估参数：rootPath/ctx 为评估常量，dirPath 为当前目录游标，rows/displayByPath/planByDir 为共享游标。 */
 type WalkDirParams = {
-    readonly scope: WorkplaceScopeType;
+    readonly rootPath: string;
     readonly ctx: WorkplaceRuleContext;
     readonly dirPath: string;
     readonly rows: WorkplaceRuleRow[];
@@ -52,7 +51,8 @@ export const WorkplaceRuleEngine = {
    * 一次遍历按父目录分组，每个目录只排序两次（auto 名单 / 全量名单），名次与
    * 序列缓存在 Map 中——排序成本从 O(N²·logN) 降为 O(N·logN)。
    */
-    evaluateView(scope: WorkplaceScopeType, ctx: WorkplaceRuleContext): Result<WorkplaceRuleView, AppError> {
+    // nm-style: keep-public — 规则引擎语义族成员（与 resolveRuleState / resolveInclusion 同族）：evaluate → materialize 两步管线的规则侧，workplace.service 单点调用是管线分层，单测直接对拍排序产物。
+    evaluateView(rootPath: string, ctx: WorkplaceRuleContext): Result<WorkplaceRuleView, AppError> {
         const filesByDir = new Map<string, string[]>();
         for (const filePath of ctx.fileSet) {
             // ctx.fileSet 已由 workplace.service 归一化；root 处返回 null（无父目录）。
@@ -102,7 +102,7 @@ export const WorkplaceRuleEngine = {
                 continue;
             }
             const inclusion = WorkplaceRuleEngine.resolveInclusion(filePath, ctx);
-            const parentRuleOn = WorkplaceRuleEngine.resolveRuleState(scope, parent, ctx) === "rule_on";
+            const parentRuleOn = WorkplaceRuleEngine.resolveRuleState(rootPath, parent, ctx) === "rule_on";
             const dirRule = ctx.dirRuleMap.get(parent) ?? null;
             const plan = planByDir.get(parent);
             // 非 auto 文件不在 auto 名次表中 → 与旧实现 findIndex<0 → 0 的兜底一致
@@ -111,13 +111,13 @@ export const WorkplaceRuleEngine = {
         }
 
         const rows: WorkplaceRuleRow[] = [];
-        const walked = WorkplaceRuleEngine.walkDir({ scope, ctx, dirPath: WorkplaceScope.rootLogicalPath(scope), rows, displayByPath, planByDir });
+        const walked = WorkplaceRuleEngine.walkDir({ rootPath, ctx, dirPath: rootPath, rows, displayByPath, planByDir });
         if (!walked.ok) return Result.err(walked.error);
         return Result.ok({ rows, displayByPath });
     },
 
-    resolveRuleState(scope: WorkplaceScopeType, dirPath: string, ctx: WorkplaceRuleContext): RuleState {
-        if (WorkplaceScope.isRootPath(scope, dirPath)) {
+    resolveRuleState(rootPath: string, dirPath: string, ctx: WorkplaceRuleContext): RuleState {
+        if (dirPath === rootPath) {
             return "rule_on";
         }
         const rule = ctx.dirRuleMap.get(dirPath);
@@ -136,11 +136,11 @@ export const WorkplaceRuleEngine = {
    * 一个具名递归函数；rows / displayByPath / planByDir 三个游标在此阶段内共享。
    */
     walkDir(p: WalkDirParams): Result<void, AppError> {
-        const { scope, ctx, dirPath, rows, displayByPath, planByDir } = p;
+        const { rootPath, ctx, dirPath, rows, displayByPath, planByDir } = p;
         rows.push({
             kind: "dir",
             path: dirPath,
-            ruleState: WorkplaceRuleEngine.resolveRuleState(scope, dirPath, ctx),
+            ruleState: WorkplaceRuleEngine.resolveRuleState(rootPath, dirPath, ctx),
         });
 
         const dirRule = ctx.dirRuleMap.get(dirPath) ?? null;

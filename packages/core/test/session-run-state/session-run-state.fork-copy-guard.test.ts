@@ -121,7 +121,7 @@ describe("session_run_state fork/copy/置位/压缩守护（T-U8）", () => {
         const row = makeRunningRow(session.id, project.id);
         await svc.upsert(row);
 
-        await effects.truncateMessagesAfter(project.id, session.id, m1.seq);
+        await effects.truncateMessagesAfter(session.id, m1.seq);
 
         // 消息 tail 已删，但 run 态不是消息面数据——行原样。
         const messages = outcomeValue(await ctx.messages.listBySession(session.id));

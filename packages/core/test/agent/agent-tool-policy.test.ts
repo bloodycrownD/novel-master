@@ -217,48 +217,39 @@ describe("agent tool policy", () => {
         assert.deepEqual(filtered.list(), ["skill"]);
     });
 
-    // T-AG4：agent 管理工具的摘除与策略路径（对应 PRD 验收 7）
-    it("T-AG4: mode 为 subagent 或 depth>=2 的注册表不含 agent（与 task 同分支摘除）", () => {
+    // T-AG3（变更点 32）：agent 工具随定义文件化退役——注册表不存在该工具，
+    // 摘除硬规则只余 task；存量 deny/allow 里的 "agent" 成为未知名（迁移清洗归 Step 11）。
+    it("T-AG3: 注册表不含 agent 工具；mode 为 subagent 或 depth>=2 仍摘 task", () => {
         const base = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(base);
+        assert.ok(!base.list().includes("agent"), "agent 工具不存在于注册表");
 
-        // 子 agent（mode === "subagent"）：task / agent 均强制移除
+        // 子 agent（mode === "subagent"）：task 强制移除（agent 已不存在）
         const subDef: AgentDefinition = { ...BASE_DEF, mode: "subagent" };
         const sub = AgentTools.resolveRegistry(base, subDef);
-        assert.ok(!sub.list().includes("agent"));
         assert.ok(!sub.list().includes("task"));
         assert.ok(sub.list().includes("read"));
         // LLM 侧定义也不暴露（ToolDefinitions.fromRegistry 只遍历 resolve 后的 registry）
         assert.ok(!ToolDefinitions.fromRegistry(sub, mockToolCtx).some((t) => t.name === "agent"));
 
-        // 孙 agent（depth >= 2，递归上限双保险）：即使 allow 显式含 agent 也移除
+        // 孙 agent（depth >= 2，递归上限双保险）：即使 allow 显式含 task 也移除
         const grandDef: AgentDefinition = {
             ...BASE_DEF,
-            tools: { allow: ["agent", "read"] },
+            tools: { allow: ["task", "read"] },
         };
         const grand = AgentTools.resolveRegistry(base, grandDef, { depth: 2 });
-        assert.ok(!grand.list().includes("agent"));
         assert.ok(!grand.list().includes("task"));
         assert.ok(grand.list().includes("read"));
 
-        // 主 agent（depth=0、非 subagent）保留 agent
+        // 主 agent（depth=0、非 subagent）保留 task
         const main = AgentTools.resolveRegistry(base, BASE_DEF);
-        assert.ok(main.list().includes("agent"));
+        assert.ok(main.list().includes("task"));
     });
 
-    it("T-AG4: deny 含 agent → 摘除；allow 显式含 agent → 保留（主 agent 策略路径）", () => {
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-
-        // deny 名单校验通过（agent 是合法策略名）
-        assert.equal(AgentToolPolicyValidator.validate({ deny: ["agent"] }, registryNames).ok, true);
-        const denied = AgentTools.resolveRegistry(base, { ...BASE_DEF, tools: { deny: ["agent"] } });
-        assert.ok(!denied.list().includes("agent"));
-        assert.equal(denied.list().length, vfsRegistryNames().length - 1);
-
-        // allow 名单校验通过，且主 agent 显式 allow 含 agent 时保留
-        assert.equal(AgentToolPolicyValidator.validate({ allow: ["agent", "read"] }, registryNames).ok, true);
-        const allowed = AgentTools.resolveRegistry(base, { ...BASE_DEF, tools: { allow: ["agent", "read"] } });
-        assert.deepEqual(allowed.list().sort(), ["agent", "read"]);
+    it("T-AG3: deny/allow 含退役的 agent 名按未知名拒绝（存量清洗归迁移体）", () => {
+        // "agent" 已不在注册表名单——policy 校验按未知名拒绝（AGENT_INVALID_TOOL_POLICY），
+        // 存量定义的清洗由迁移体负责（§6.1 步骤 8）。
+        expectPolicyError(AgentToolPolicyValidator.validate({ deny: ["agent"] }, registryNames));
+        expectPolicyError(AgentToolPolicyValidator.validate({ allow: ["agent", "read"] }, registryNames));
     });
 });

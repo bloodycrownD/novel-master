@@ -9,8 +9,6 @@ import type { ErrorKey } from "@/errors/error-codes.js";
 import { Text } from "@/common/text.js";
 import type { VfsReplaceNotFoundDetails } from "./compute-replace-not-found-error.js";
 import { MAX_LCS_SNIPPET_CHARS, MIN_LCS_LENGTH } from "./longest-common-substring.js";
-import type { VfsScope } from "./vfs-path-mapper.js";
-import { KnownPhysicalPrefixes } from "./strip-known-physical-prefixes.js";
 
 /** 其余 VFS key 的 LLM 标签旧短码字面量（key 剥前缀的旧输出零变化，判别不再依赖命名约定）。 */
 const VFS_KEY_TO_LABEL: Partial<Record<ErrorKey, string>> = {
@@ -28,6 +26,7 @@ const VFS_KEY_TO_LABEL: Partial<Record<ErrorKey, string>> = {
     VFS_CONTENT_BLOB_MISSING: "CONTENT_BLOB_MISSING",
     VFS_RESTORE_FAILED: "RESTORE_FAILED",
     VFS_OPERATION_UNSUPPORTED: "OPERATION_UNSUPPORTED",
+    VFS_FORBIDDEN: "FORBIDDEN",
     VFS_SINGLE_FILE_TOO_LARGE: "SINGLE_FILE_TOO_LARGE",
     VFS_SINGLE_FILE_READ_FAILED: "SINGLE_FILE_READ_FAILED",
     VFS_SINGLE_FILE_NOT_FOUND: "SINGLE_FILE_NOT_FOUND",
@@ -74,12 +73,12 @@ export const VfsErrorForLlm = {
         return out;
     },
 
-    /** 将 VFS 域 AppError 格式化为 LLM tool_result 正文（不含 `Error:` 前缀）；LLM 面沿用旧短码标签（`[NOT_FOUND]` 等），判别走 `error.key` 的 switch（穷尽、类型安全），短码只出现在输出模板与标签表的字面量里；非 VFS key 落兜底 message 全文。 */
-    format: (error: AppError, _scope?: VfsScope): string => {
+    /** 将 VFS 域 AppError 格式化为 LLM tool_result 正文（不含 `Error:` 前缀）；LLM 面沿用旧短码标签（`[NOT_FOUND]` 等），判别走 `error.key` 的 switch（穷尽、类型安全），短码只出现在输出模板与标签表的字面量里；非 VFS key 落兜底 message 全文。统一路径模型下 message 里的路径即对外绝对路径，无需脱敏。 */
+    format: (error: AppError): string => {
         // LCS 诊断字段平铺在 AppError details 顶层（VfsError 类退役后的形状）。
         const details: unknown = error.details;
         const path = typeof details === "object" && details != null && typeof (details as {path?: unknown}).path === "string" ? (details as {path?: unknown}).path as string : undefined;
-        const logicalPath = path ?? KnownPhysicalPrefixes.strip(error.message);
+        const logicalPath = path ?? error.message;
         switch (error.key) {
             case "VFS_NOT_FOUND":
                 return `[NOT_FOUND] Path not found: ${logicalPath}`;
@@ -87,7 +86,7 @@ export const VfsErrorForLlm = {
                 return `[IS_DIRECTORY] Path is a directory: ${logicalPath}`;
             case "VFS_INVALID_PATH": {
                 const match = error.message.match(/^Invalid path [^:]+: (.+)$/);
-                return `[INVALID_PATH] Invalid path ${logicalPath}: ${match?.[1] ?? KnownPhysicalPrefixes.strip(error.message)}`;
+                return `[INVALID_PATH] Invalid path ${logicalPath}: ${match?.[1] ?? error.message}`;
             }
             case "VFS_INVALID_NAME":
                 // message 是中文 reason，LLM 面补上 code 前缀与名字定位
@@ -104,7 +103,7 @@ export const VfsErrorForLlm = {
                 return VfsErrorForLlm.formatReplaceNotFound(details as VfsReplaceNotFoundDetails | undefined, path, logicalPath);
             default: {
                 const label = VFS_KEY_TO_LABEL[error.key];
-                return label != null ? `[${label}] ${KnownPhysicalPrefixes.strip(error.message)}` : KnownPhysicalPrefixes.strip(error.message);
+                return label != null ? `[${label}] ${error.message}` : error.message;
             }
         }
     },

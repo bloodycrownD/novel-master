@@ -10,7 +10,7 @@ import {  DefaultSessionService  } from "../../src/service/chat/impl/session.ser
 import {  MessageCheckpointFactory, type MessageCheckpointService  } from "@novel-master/core/message-checkpoint";
 import {  SessionFsServiceFactory, type SessionFsService  } from "@novel-master/core/session-fs";
 import {  SessionKkvServiceFactory, type SessionKkvService  } from "@novel-master/core/session-kkv";
-import {  VfsServiceFactory, type VfsService  } from "@novel-master/core/vfs";
+import {  DefaultVfsService, RevisionAwareVfsService, type VfsService  } from "@novel-master/core/vfs";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
 export interface NovelMasterTestContext {
@@ -31,12 +31,14 @@ export interface NovelMasterTestContext {
     projectMetaVfs(projectId: string): VfsService;
 }
 
-export async function openNovelMasterTestConnection(): Promise<NovelMasterTestContext> {
+export async function openNovelMasterTestConnection(options?: { wrapConn?: (raw: TdbcConnection) => TdbcConnection }): Promise<NovelMasterTestContext> {
     BetterSqlite3Register.register();
-    const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", {
+    const rawConn = await TdbcOpen.open("tdbc:sqlite:file::memory:", {
         driver: BETTER_SQLITE3_DRIVER_NAME,
         filename: ":memory:",
     });
+    // 装饰层（如 SQL 计数）必须在 bootstrap 与全部装配之前包上，之后每条语句才都被记到。
+    const conn = options?.wrapConn ? options.wrapConn(rawConn) : rawConn;
     await NovelMasterBootstrap.bootstrap(conn);
     const state = PersistentStateFactory.create(conn);
     const agentRegistry = AgentServiceFactory.createRegistry(conn, state);
@@ -58,6 +60,11 @@ export async function openNovelMasterTestConnection(): Promise<NovelMasterTestCo
     const sessionRepo = new SqliteSessionRepository(conn);
     const messageRepo = new SqliteMessageRepository(conn);
     const vfsRepo = new SqliteVfsEntryRepository(conn);
+    // 统一路径模型过渡形态（变更点 12）：VfsServiceFactory 五域工厂退役，五个
+    // ctx 入口暂时都返回同一棵单树服务（生产同款装配）。域内相对路径坐标系已
+    // 不存在，消费方测试随各语义 Step（5/6/12/14/15）翻修时逐步改绝对路径或去
+    // fixture 化；ctx 五方法形态的收敛不在路径层 Step 内。
+    const singleTreeVfs = (): VfsService => new RevisionAwareVfsService(conn, new DefaultVfsService(vfsRepo));
     return {
         conn,
         state,
@@ -69,17 +76,14 @@ export async function openNovelMasterTestConnection(): Promise<NovelMasterTestCo
         sessionFs: SessionFsServiceFactory.create(conn),
         messageCheckpoint: MessageCheckpointFactory.create(conn),
         sessionKkv: SessionKkvServiceFactory.create(conn),
-        globalVfs: () => VfsServiceFactory.createScoped(conn, { kind: "global" }),
-        projectVfs: (projectId) =>
-            VfsServiceFactory.createScoped(conn, { kind: "project", projectId }),
-        sessionVfs: (projectId, sessionId) =>
-            VfsServiceFactory.createScoped(conn, {
-                kind: "session",
-                projectId,
-                sessionId,
-            }),
-        globalMetaVfs: () => VfsServiceFactory.createScoped(conn, { kind: "global-meta" }),
-        projectMetaVfs: (projectId) =>
-            VfsServiceFactory.createScoped(conn, { kind: "project-meta", projectId }),
+        // 统一路径模型过渡形态（变更点 12）：VfsServiceFactory 五域工厂退役，
+        // 五个入口暂时都返回同一棵单树服务（生产同款装配）。域内相对路径坐标系
+        // 已不存在，消费方测试随各语义 Step（5/6/12/14/15）翻修时逐步改绝对路径
+        // 或去 fixture 化；ctx 形态的收敛不在路径层 Step 内。
+        globalVfs: singleTreeVfs,
+        projectVfs: (_projectId) => singleTreeVfs(),
+        sessionVfs: (_projectId, _sessionId) => singleTreeVfs(),
+        globalMetaVfs: singleTreeVfs,
+        projectMetaVfs: (_projectId) => singleTreeVfs(),
     };
 }

@@ -86,10 +86,11 @@ function makeRuntime(overrides: {
             undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
         eventOrchestrator:
             {} as AgentTurnRuntimePort["eventOrchestrator"],
-        sessionVfs:
+        // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂，annotate
+        // 行号补算经它 read 草稿 path。默认给「读不到」的 Err 通道
+        // （静默跳过行号补算，不阻断 append 编排）。
+        vfs:
             overrides.sessionVfs ??
-            // annotate 行号补算会先 read 草稿 path：默认给「读不到」的 Err 通道
-            // （静默跳过行号补算，不阻断 append 编排）。
             (() => ({ read: async () => Result.err(new Error("no vfs in stub")) })),
         workplace: () =>
             ({

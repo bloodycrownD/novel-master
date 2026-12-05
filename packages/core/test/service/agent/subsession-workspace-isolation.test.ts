@@ -41,7 +41,6 @@ import type { AgentAbortRegistry } from "@/service/agent/agent-abort-registry.po
 import type { ModelRequestService, ModelRequestOptions } from "@/service/provider/model-request.port.js";
 import type { UserVfsTurnService } from "@/service/chat/user-vfs-turn.port.js";
 import type { VfsService } from "@novel-master/core/vfs";
-import {  LogicalPath  } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/domain/session-kkv/model/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/domain/workplace/logic/rule-snapshot-codec.js";
@@ -149,11 +148,13 @@ function scriptedModel(opts: ScriptedModelOptions): ModelRequestService {
     };
 }
 
-/** 拦截 sessionVfs 入参，记录每次调用的 (projectId, sessionId)。 */
-function makeObservingSessionVfs(real: (projectId: string, sessionId: string) => VfsService, log: { projectId: string; sessionId: string }[]): AgentTurnRuntimePort["sessionVfs"] {
-    return (projectId, sessionId) => {
-        log.push({ projectId, sessionId });
-        return real(projectId, sessionId);
+/** 拦截 vfs 工厂调用，记录每次返回的实例（统一路径模型下无 per-session 装配，观测树共享）。 */
+function makeObservingVfs(real: () => VfsService, log: VfsService[]): AgentTurnRuntimePort["vfs"] {
+    let shared: VfsService | null = null;
+    return () => {
+        shared ??= real();
+        log.push(shared);
+        return shared;
     };
 }
 
@@ -184,11 +185,14 @@ function makeRuntime(
     args: {
         readonly modelRequests: ModelRequestService;
         readonly abortRegistry: AgentAbortRegistry;
-        readonly sessionVfsOverride?: AgentTurnRuntimePort["sessionVfs"];
+        readonly vfsOverride?: AgentTurnRuntimePort["vfs"];
         readonly workplaceOverride?: AgentTurnRuntimePort["workplace"];
     }
 ): AgentTurnRuntimePort {
     const registry = AgentServiceFactory.createRegistry(ctx.conn, ctx.state);
+    // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂；主/子装配共享
+    // 同一棵树（无 per-session 分派），缓存单实例供「树共享」观测。
+    const sharedVfs = ctx.sessionVfs("", "");
     return {
         state: {
             getCurrentAgentId: () => ctx.state.getCurrentAgentId(),
@@ -232,7 +236,7 @@ function makeRuntime(
         compactionConditionEvaluator: undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
         eventOrchestrator: undefined as unknown as AgentTurnRuntimePort["eventOrchestrator"],
         sessionKkv: ctx.sessionKkv,
-        sessionVfs: args.sessionVfsOverride ?? ((p, s) => ctx.sessionVfs(p, s)),
+        vfs: args.vfsOverride ?? (() => sharedVfs),
         workplace:
             args.workplaceOverride ??
             (() =>
@@ -308,13 +312,14 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 给项目模板写一些文件，这样主 session create 后会有内容。
-        await ctx.projectVfs(project.id).write("/parent-tpl.md", "TPL");
+        await ctx.projectVfs(project.id).write(`/projects/${project.id}/workplace/parent-tpl.md`, "TPL");
         const parent = unwrap(await ctx.sessions.create(project.id, "父会话"));
         // 父 session 工作区此时有 /parent-tpl.md（来自 template 拷贝）。
+        const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
         const parentVfs = ctx.sessionVfs(project.id, parent.id);
-        const parentBefore = unwrap(await parentVfs.list("/", { recursive: true }));
+        const parentBefore = unwrap(await parentVfs.list(parentRoot, { recursive: true }));
         assert.ok(
-            parentBefore.some((e) => e.path === "/parent-tpl.md"),
+            parentBefore.some((e) => e.path === `${parentRoot}/parent-tpl.md`),
             "父 session 工作区应含模板文件"
         );
 
@@ -322,18 +327,10 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
         const child = unwrap(await ctx.sessions.createSubSession(parent.id, project.id, "子"));
 
         // 子 session 的 VFS scope 天然为空：createSubSession 从不为其写入任何 entry。
-        const childVfs = ctx.sessionVfs(project.id, child.id);
-        const childEntries = unwrap(await childVfs.list("/", { recursive: true }));
-        assert.equal(childEntries.length, 0, "子 session 的 VFS scope 应为空（无文件）");
-
-        // 直查 vfs_entry 表确认子 scope 没有任何行。
-        const sk = LogicalPath.scopeKey({
-            kind: "session",
-            projectId: project.id,
-            sessionId: child.id,
-        });
+        // 统一路径模型：scope_key 已退役，直查子会话子树的 vfs_entry 行（repo 层，含根自身）。
+        const childRoot = `/projects/${project.id}/sessions/${child.id}/workplace`;
         const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
-        const entryRows = await entryRepo.listEntriesUnderPrefix(sk, "/");
+        const entryRows = await entryRepo.listEntriesUnderPrefix(childRoot);
         assert.equal(entryRows.length, 0, "子 session scope 的 vfs_entry 表应为空");
 
         // 子 session 的 KKV 也为空（不预写 rule_snapshot / file_cache）。
@@ -343,7 +340,7 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
         assert.equal(fileCache, null, "子 session file_cache 应为空");
 
         // 父 session 工作区在 createSubSession 前后不变。
-        const parentAfter = unwrap(await parentVfs.list("/", { recursive: true }));
+        const parentAfter = unwrap(await parentVfs.list(parentRoot, { recursive: true }));
         assert.deepEqual(
             parentAfter.map((e) => e.path),
             parentBefore.map((e) => e.path),
@@ -355,16 +352,19 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         // 项目模板含多个文件 + 子目录。
-        await ctx.projectVfs(project.id).write("/a.md", "A");
-        await ctx.projectVfs(project.id).write("/sub/b.md", "B");
+        await ctx.projectVfs(project.id).write(`/projects/${project.id}/workplace/a.md`, "A");
+        await ctx.projectVfs(project.id).write(`/projects/${project.id}/workplace/sub/b.md`, "B");
         const parent = unwrap(await ctx.sessions.create(project.id, "父"));
 
         const child = unwrap(await ctx.sessions.createSubSession(parent.id, project.id, "子"));
 
-        const childVfs = ctx.sessionVfs(project.id, child.id);
-        const paths = unwrap(await childVfs.list("/", { recursive: true })).map((e) => e.path);
-        assert.ok(!paths.includes("/a.md"), "子 session scope 不应含项目模板 /a.md");
-        assert.ok(!paths.includes("/sub/b.md"), "子 session scope 不应含项目模板 /sub/b.md");
+        // 直查子会话子树行（统一路径模型下无 per-scope list，repo 层前缀扫描含根自身）。
+        const childRoot = `/projects/${project.id}/sessions/${child.id}/workplace`;
+        const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
+        const childRows = await entryRepo.listEntriesUnderPrefix(childRoot);
+        const paths = childRows.map((e) => e.path);
+        assert.ok(!paths.includes(`${childRoot}/a.md`), "子 session scope 不应含项目模板 /a.md");
+        assert.ok(!paths.includes(`${childRoot}/sub/b.md`), "子 session scope 不应含项目模板 /sub/b.md");
         assert.equal(paths.length, 0, "子 session scope 应完全为空");
     });
 });
@@ -399,8 +399,8 @@ describe("T-SS-2：ChatAgentSession 工作区 / KKV 归属语义", () => {
 // T-SS-5：子 agent 能经父 scope 视图读回刚写的文件
 // ===========================================================================
 
-describe("T-SS-3/4/5：runChildAgent VFS 装配指向父 session + 共享读写", () => {
-    it("T-SS-3：runChildAgent 装配时 sessionVfs 入参是 parentSessionId（非 childSessionId）", async () => {
+describe("T-SS-3/4/5：runChildAgent VFS 装配共享单树 + 共享读写", () => {
+    it("T-SS-3：runChildAgent 装配经无参 vfs() 工厂共享同一棵树（无 per-session 分派）", async () => {
         const ctx = getNovelMasterTestContext();
         await seedChildAgent(ctx);
         await ensureDefaultAgentModel(ctx);
@@ -408,7 +408,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配指向父 session + 共享读写"
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T3"));
 
-        const vfsCalls: { projectId: string; sessionId: string }[] = [];
+        const vfsCalls: VfsService[] = [];
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
 
@@ -421,7 +421,7 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配指向父 session + 共享读写"
         const runtime = makeRuntime(ctx, {
             modelRequests,
             abortRegistry,
-            sessionVfsOverride: makeObservingSessionVfs((p, s) => ctx.sessionVfs(p, s), vfsCalls),
+            vfsOverride: makeObservingVfs(() => ctx.sessionVfs("", ""), vfsCalls),
         });
         captureChildSessions(runtime, childIds);
         runtime.eventBus = realEventBus();
@@ -432,36 +432,38 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配指向父 session + 共享读写"
         unwrap(await AgentTurnRunner.run(runtime, { projectId: project.id, sessionId: parent.id }, "派生子代理", { stream: false, onStream: () => {} }));
 
         assert.ok(childIds.length === 1, "应只创建 1 个子 session");
-        const childId = childIds[0]!;
-        // 子 agent 装配的 sessionVfs 入参是 parentSessionId：主装配 1 次 + 子装配 1 次，
-        // 共 2 次都以 parent.id 为 sessionId。
-        const parentCalls = vfsCalls.filter((c) => c.sessionId === parent.id);
-        assert.ok(parentCalls.length >= 2, `runChildAgent 装配应以 parentSessionId 调 sessionVfs（期望 >=2 次，实际 ${parentCalls.length}）：${JSON.stringify(vfsCalls)}`);
-        // 全程不应有任何以 childSessionId 装配的 VFS。
-        assert.ok(!vfsCalls.some((c) => c.sessionId === childId), `不应以 childSessionId 装配 VFS：${JSON.stringify(vfsCalls)}`);
+        // 统一路径模型（变更点 12）：vfs 工厂无 per-session 入参，主装配 + 子装配
+        // 共享同一棵树——子代理的「指向父工作区」由 FilteringVfsService 的
+        // allowedPaths 透传表达（行为面由 T-SS-4/5 锁定），装配层只锁树共享。
+        assert.ok(vfsCalls.length >= 2, `主/子装配都应经 runtime.vfs() 取树（实际 ${vfsCalls.length} 次）`);
+        assert.ok(
+            vfsCalls.every((v) => v === vfsCalls[0]),
+            "全部装配取到同一棵树实例（无 per-session VFS 分派）",
+        );
     });
 
-    it("T-SS-4：子 agent 写文件落到父 session scope；子 session scope 仍为空", async () => {
+    it("T-SS-4：子 agent 写文件落到父会话工作区；子 session 子树仍为空", async () => {
         const ctx = getNovelMasterTestContext();
         await seedChildAgent(ctx);
         await ensureDefaultAgentModel(ctx);
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        await ctx.projectVfs(project.id).write("/parent-tpl.md", "TPL");
+        await ctx.projectVfs(project.id).write(`/projects/${project.id}/workplace/parent-tpl.md`, "TPL");
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T4"));
 
+        const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
         const parentVfs = ctx.sessionVfs(project.id, parent.id);
-        const parentPathsBefore = unwrap(await parentVfs.list("/", { recursive: true })).map((e) => e.path).sort();
+        const parentPathsBefore = unwrap(await parentVfs.list(parentRoot, { recursive: true })).map((e) => e.path).sort();
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
 
         const modelRequests = scriptedModel({
             // index 0：主 agent 派生 task；
-            // index 1：子 agent 调 write 工具写 /outline.md；
+            // index 1：子 agent 调 write 工具写父工作区 /outline.md；
             // index 2：子 agent 返回完成文本；
             // index 3：主 agent 收到 tool_result 后返回完成文本。
-            responses: [taskToolUseResponse("tu-t4", "写 outline"), writeToolUseResponse("tu-t4-write", "/outline.md", "# 子代理产出"), textDoneResponse("子完成"), textDoneResponse("主完成")],
+            responses: [taskToolUseResponse("tu-t4", "写 outline"), writeToolUseResponse("tu-t4-write", `${parentRoot}/outline.md`, "# 子代理产出"), textDoneResponse("子完成"), textDoneResponse("主完成")],
         });
 
         const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
@@ -477,23 +479,24 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配指向父 session + 共享读写"
         const childId = childIds[0]!;
 
         // 父 session 工作区应含子 agent 写的 /outline.md（共享工作区语义）。
-        const parentPathsAfter = unwrap(await parentVfs.list("/", { recursive: true })).map((e) => e.path).sort();
-        assert.ok(parentPathsAfter.includes("/outline.md"), "父 session 工作区应含子 agent 写的 /outline.md");
-        assert.deepEqual(parentPathsAfter, [...parentPathsBefore, "/outline.md"].sort(), "父 session 工作区除子 agent 写入外应无其他变化");
+        const parentPathsAfter = unwrap(await parentVfs.list(parentRoot, { recursive: true })).map((e) => e.path).sort();
+        assert.ok(parentPathsAfter.includes(`${parentRoot}/outline.md`), "父 session 工作区应含子 agent 写的 /outline.md");
+        assert.deepEqual(parentPathsAfter, [...parentPathsBefore, `${parentRoot}/outline.md`].sort(), "父 session 工作区除子 agent 写入外应无其他变化");
 
-        // 子 session 自己的 scope 仍为空（子 agent 从不在子 scope 写文件）。
-        const childVfs = ctx.sessionVfs(project.id, childId);
-        const childPaths = unwrap(await childVfs.list("/", { recursive: true })).map((e) => e.path);
-        assert.equal(childPaths.length, 0, "子 session 自己的 VFS scope 应始终为空");
+        // 子 session 自己的子树仍为空（子 agent 从不在子会话子树写文件）。
+        const childRoot = `/projects/${project.id}/sessions/${childId}/workplace`;
+        const childRows = await new SqliteVfsEntryRepository(ctx.conn).listEntriesUnderPrefix(childRoot);
+        assert.equal(childRows.length, 0, "子 session 自己的 VFS 子树应始终为空");
     });
 
-    it("T-SS-5：子 agent 写文件后能 read 回来（读写都经父 scope 视图）", async () => {
+    it("T-SS-5：子 agent 写文件后能 read 回来（读写都经父工作区视图）", async () => {
         const ctx = getNovelMasterTestContext();
         await seedChildAgent(ctx);
         await ensureDefaultAgentModel(ctx);
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T5"));
+        const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
@@ -501,10 +504,10 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配指向父 session + 共享读写"
         const modelRequests = scriptedModel({
             // index 0：主 agent 派生 task；
             // index 1：子 agent 调 write 写 /note.md；
-            // index 2：子 agent 调 read 读 /note.md（经父 scope 视图，应能读到）；
+            // index 2：子 agent 调 read 读 /note.md（经父工作区视图，应能读到）；
             // index 3：子 agent 返回完成文本；
             // index 4：主 agent 返回完成文本。
-            responses: [taskToolUseResponse("tu-t5", "写后读"), writeToolUseResponse("tu-t5-w", "/note.md", "子代理笔记"), readToolUseResponse("tu-t5-r", "/note.md"), textDoneResponse("子完成"), textDoneResponse("主完成")],
+            responses: [taskToolUseResponse("tu-t5", "写后读"), writeToolUseResponse("tu-t5-w", `${parentRoot}/note.md`, "子代理笔记"), readToolUseResponse("tu-t5-r", `${parentRoot}/note.md`), textDoneResponse("子完成"), textDoneResponse("主完成")],
         });
 
         const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
@@ -516,25 +519,22 @@ describe("T-SS-3/4/5：runChildAgent VFS 装配指向父 session + 共享读写"
 
         unwrap(await AgentTurnRunner.run(runtime, { projectId: project.id, sessionId: parent.id }, "派生子代理写后读", { stream: false, onStream: () => {} }));
 
-        // 子 agent read/write 走同一父 scope 视图：read 的 tool_result 应含刚写的内容。
+        // 子 agent read/write 走同一父工作区视图：read 的 tool_result 应含刚写的内容。
         const childId = childIds[0]!;
         const toolResults = await collectToolResultTexts(ctx, childId);
         assert.ok(
             toolResults.some((t) => t.includes("子代理笔记")),
-            "子 agent read 应能读到刚写的文件内容（经父 scope 视图）"
+            "子 agent read 应能读到刚写的文件内容（经父工作区视图）"
         );
 
-        // 父 VFS 直接可读（写入落在父 scope）。
+        // 父 VFS 直接可读（写入落在父工作区）。
         const parentVfs = ctx.sessionVfs(project.id, parent.id);
-        const readBack = unwrap(await parentVfs.read("/note.md"));
+        const readBack = unwrap(await parentVfs.read(`${parentRoot}/note.md`));
         assert.equal(readBack.content, "子代理笔记");
-        // 子 session 自己的 scope 仍为空。
-        const childPaths = unwrap(
-            await ctx.sessionVfs(project.id, childId).list("/", {
-                recursive: true,
-            })
-        ).map((e) => e.path);
-        assert.equal(childPaths.length, 0, "子 session 自己的 VFS scope 应为空");
+        // 子 session 自己的子树仍为空。
+        const childRoot = `/projects/${project.id}/sessions/${childId}/workplace`;
+        const childRows = await new SqliteVfsEntryRepository(ctx.conn).listEntriesUnderPrefix(childRoot);
+        assert.equal(childRows.length, 0, "子 session 自己的 VFS 子树应为空");
     });
 });
 
@@ -550,6 +550,7 @@ describe("T-SS-6：子 agent VFS 变更通知（vfsMutated 标志）", () => {
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T6"));
+        const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
@@ -563,7 +564,7 @@ describe("T-SS-6：子 agent VFS 变更通知（vfsMutated 标志）", () => {
         }[] = [];
 
         const modelRequests = scriptedModel({
-            responses: [taskToolUseResponse("tu-t6", "写文件"), writeToolUseResponse("tu-t6-w", "/out.md", "产出"), textDoneResponse("子完成"), textDoneResponse("主完成")],
+            responses: [taskToolUseResponse("tu-t6", "写文件"), writeToolUseResponse("tu-t6-w", `${parentRoot}/out.md`, "产出"), textDoneResponse("子完成"), textDoneResponse("主完成")],
         });
 
         const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
@@ -612,20 +613,21 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T7"));
+        const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
 
         const modelRequests = scriptedModel({
             // index 0：主 agent 派生 task；
-            // index 1：子 agent 调 write 写 /outline.md（成功后 upsert file_cache 到子 KKV）；
+            // index 1：子 agent 调 write 写父工作区 /outline.md（成功后 upsert file_cache 到子 KKV）；
             // index 2：子 agent 返回完成文本（该 step 装配 workplace：评估规则按父工作区，
             //          快照与缓存写入子 KKV）；
             // index 3：主 agent 返回完成文本。
-            responses: [taskToolUseResponse("tu-t7", "写 outline"), writeToolUseResponse("tu-t7-write", "/outline.md", "# 子代理产出"), textDoneResponse("子完成"), textDoneResponse("主完成")],
+            responses: [taskToolUseResponse("tu-t7", "写 outline"), writeToolUseResponse("tu-t7-write", `${parentRoot}/outline.md`, "# 子代理产出"), textDoneResponse("子完成"), textDoneResponse("主完成")],
         });
 
-        // workplace mock：evaluateRuleView 恒返回 /outline.md 的 full 行（规则视图）。
+        // workplace mock：evaluateRuleView 恒返回父工作区 /outline.md 的 full 行（规则视图）。
         // 注意 mock 不区分 scope——真实实现按 wtScope（=父 scope）评估，与本测试意图一致。
         const runtime = makeRuntime(ctx, {
             modelRequests,
@@ -640,12 +642,12 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
                             rows: [
                                 {
                                     kind: "file",
-                                    path: "/outline.md",
+                                    path: `${parentRoot}/outline.md`,
                                     inclusionMode: "show",
                                     displayState: "full",
                                 },
                             ],
-                            displayByPath: new Map([["/outline.md", "full"]]),
+                            displayByPath: new Map([[`${parentRoot}/outline.md`, "full"]]),
                         }),
                 } as ReturnType<AgentTurnRuntimePort["workplace"]>),
         });
@@ -660,12 +662,12 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
         assert.ok(childIds.length === 1, "应创建 1 个子 session");
         const childId = childIds[0]!;
 
-        // 子 session 自己的 KKV：rule_snapshot 快照含 /outline.md。
+        // 子 session 自己的 KKV：rule_snapshot 快照含父工作区 /outline.md。
         const childSnapshotRaw = unwrap(await ctx.sessionKkv.get(childId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY));
-        assert.ok(childSnapshotRaw != null && childSnapshotRaw.includes("/outline.md"), "子 session 的 rule_snapshot 应已写入且含 /outline.md");
+        assert.ok(childSnapshotRaw != null && childSnapshotRaw.includes(`${parentRoot}/outline.md`), "子 session 的 rule_snapshot 应已写入且含 /outline.md");
 
         // 子 session 自己的 KKV：file_cache 缓存了来自父 VFS 的文件内容。
-        const childCacheRaw = unwrap(await ctx.sessionKkv.get(childId, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", "/outline.md")));
+        const childCacheRaw = unwrap(await ctx.sessionKkv.get(childId, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${parentRoot}/outline.md`)));
         assert.ok(childCacheRaw != null, "子 session 的 file_cache 应已写入");
         const parsed = RuleSnapshotCodec.parseFileCachePayload(childCacheRaw);
         assert.ok(parsed.ok);
@@ -674,11 +676,11 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
         // 父 session 的 KKV：两域均未写入（快照隔离——父的 KKV 不被子会话装配触碰）。
         const parentSnapshot = unwrap(await ctx.sessionKkv.get(parent.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY));
         assert.equal(parentSnapshot, null, "父 session 的 rule_snapshot 不应被子会话装配写入");
-        const parentCache = unwrap(await ctx.sessionKkv.get(parent.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", "/outline.md")));
+        const parentCache = unwrap(await ctx.sessionKkv.get(parent.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${parentRoot}/outline.md`)));
         assert.equal(parentCache, null, "父 session 的 file_cache 不应被子会话装配写入");
 
         // 文件本体在父 VFS（快照指向的内容来自父工作区）。
-        const parentRead = unwrap(await ctx.sessionVfs(project.id, parent.id).read("/outline.md"));
+        const parentRead = unwrap(await ctx.sessionVfs(project.id, parent.id).read(`${parentRoot}/outline.md`));
         assert.equal(parentRead.content, "# 子代理产出");
     });
 });
@@ -716,6 +718,7 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id, "父-T8-multi"));
+        const parentRoot = `/projects/${project.id}/sessions/${parent.id}/workplace`;
 
         const abortRegistry = AgentServiceFactory.createAbortRegistry();
         const childIds: string[] = [];
@@ -729,7 +732,7 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
             // index 5：子 B 写 /b.md；
             // index 6：子 B 返回完成；
             // index 7：主 agent 返回完成。
-            responses: [taskToolUseResponse("tu-t8a", "子A写文件", "child-worker"), writeToolUseResponse("tu-t8a-w", "/a.md", "A 产出"), textDoneResponse("A完成"), taskToolUseResponse("tu-t8b", "子B读写文件", "child-worker"), readToolUseResponse("tu-t8b-r", "/a.md"), writeToolUseResponse("tu-t8b-w", "/b.md", "B 产出"), textDoneResponse("B完成"), textDoneResponse("主完成")],
+            responses: [taskToolUseResponse("tu-t8a", "子A写文件", "child-worker"), writeToolUseResponse("tu-t8a-w", `${parentRoot}/a.md`, "A 产出"), textDoneResponse("A完成"), taskToolUseResponse("tu-t8b", "子B读写文件", "child-worker"), readToolUseResponse("tu-t8b-r", `${parentRoot}/a.md`), writeToolUseResponse("tu-t8b-w", `${parentRoot}/b.md`, "B 产出"), textDoneResponse("B完成"), textDoneResponse("主完成")],
         });
 
         const runtime = makeRuntime(ctx, { modelRequests, abortRegistry });
@@ -746,9 +749,9 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
 
         // 两个子的写入都落同一父工作区。
         const parentVfs = ctx.sessionVfs(project.id, parent.id);
-        const parentPaths = unwrap(await parentVfs.list("/", { recursive: true })).map((e) => e.path);
-        assert.ok(parentPaths.includes("/a.md"), "父工作区应含子 A 写的 /a.md");
-        assert.ok(parentPaths.includes("/b.md"), "父工作区应含子 B 写的 /b.md");
+        const parentPaths = unwrap(await parentVfs.list(parentRoot, { recursive: true })).map((e) => e.path);
+        assert.ok(parentPaths.includes(`${parentRoot}/a.md`), "父工作区应含子 A 写的 /a.md");
+        assert.ok(parentPaths.includes(`${parentRoot}/b.md`), "父工作区应含子 B 写的 /b.md");
 
         // 子 B 能看到子 A 写入的文件（共享语义，不再是隔离）：read 的 tool_result 含内容。
         const childBToolResults = await collectToolResultTexts(ctx, childB!);
@@ -757,13 +760,15 @@ describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
             "子 B 应能 read 到子 A 写入父工作区的 /a.md"
         );
 
-        // 两个子 session 自己的 scope 仍各自为空。
+        // 两个子 session 自己的子树仍各自为空。
+        const entryRepo = new SqliteVfsEntryRepository(ctx.conn);
         for (const [label, childId] of [
             ["子 A", childA],
             ["子 B", childB],
         ] as const) {
-            const paths = unwrap(await ctx.sessionVfs(project.id, childId!).list("/", { recursive: true })).map((e) => e.path);
-            assert.equal(paths.length, 0, `${label} 自己的 VFS scope 应为空`);
+            const childRoot = `/projects/${project.id}/sessions/${childId!}/workplace`;
+            const rows = await entryRepo.listEntriesUnderPrefix(childRoot);
+            assert.equal(rows.length, 0, `${label} 自己的 VFS 子树应为空`);
         }
     });
 });

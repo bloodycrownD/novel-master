@@ -63,13 +63,13 @@ function makeMockSubagent(args: {
 
     const agentRegistry: AgentRegistryService = {
         listAgentIds: async () => defs.map((_, i) => `id-${i}`),
-        // 错误通道迁移五期：registry.list 走 Result 通道，fake 与真实 service 同语义。
-        list: async () => Result.ok(defs),
-        get: async () => defs[0]!,
+        // 变更点 31：list 返回两层合并条目（invalid 降级）；fake 全部为 valid 条目。
+        list: async () => defs.map((d, i) => ({ kind: "valid" as const, fileName: `id-${i}`, filePath: `/meta/agents/id-${i}.yaml`, layer: "global" as const, def: d })),
+        get: async () => ({ ok: true, value: defs[0]! }),
         getRawWire: async () => null,
-        upsert: async () => undefined,
-        delete: async () => undefined,
-    };
+        upsert: async () => ({ ok: true, value: undefined }),
+        delete: async () => ({ ok: true, value: undefined }),
+    } as unknown as AgentRegistryService;
     const messages: MessageService = {
         // 错误通道迁移八期：大结果集读口走 Outcome，fake 与真实 service 同语义。
         listBySession: async (sid) => ({ kind: "completed", value: childMsgsBySession.get(sid) ?? [] }),

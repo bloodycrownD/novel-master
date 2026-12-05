@@ -98,12 +98,13 @@ function syntheticPromptMessage(id: string, role: string, body: string, ctx: Pro
     };
 }
 
-/** 技能索引段正文：前缀语（缺省默认）+ 每条「名称：描述（来源域）」。 */
+/** 技能索引段正文：前缀语（缺省默认）+ 每条「展示名（身份 name）：描述（来源域）」。 */
 function formatSkillsIndexBody(entries: readonly PromptSkillIndexEntry[], prefix?: string): string {
     const lines = entries.map((entry) => {
         const description = entry.description.trim();
         const descSuffix = description !== "" ? `：${description}` : "";
-        return `- ${entry.name}${descSuffix}（${entry.domain}）`;
+        const idSuffix = entry.displayName !== entry.name ? `（${entry.name}）` : "";
+        return `- ${entry.displayName}${idSuffix}${descSuffix}（${entry.domain}）`;
     });
     const header = prefix != null && prefix.trim().length > 0 ? prefix.trim() : DEFAULT_SKILLS_INDEX_PREFIX;
     return [header, ...lines].join("\n");

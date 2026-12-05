@@ -1,5 +1,5 @@
 /**
- * Human-readable CLI formatting for message content blocks.
+ * Human-readable plain-text formatting for message content blocks.
  *
  * @module domain/chat/content/format-message-cli
  */
@@ -9,9 +9,10 @@ import type { MessageContent } from "../model/content-block.js";
 
 export const MessageCliFormat = {
     /**
-   * Multi-line human-readable summary for `nm message list`.
+   * Multi-line human-readable summary for message lists.
    *
-   * nm-style: keep-public — apps/cli 经 `@novel-master/core/chat` 调用，撤导出须同步 barrel/allowlist（Wave 5）。
+   * nm-style: keep-public — 经 `@novel-master/core/chat` barrel 暴露的格式化面，撤导出须同步
+   * barrel/allowlist（Wave 5）；CLI 包移除后生产暂无消费，删除与否归 nm-style 清理轮裁决。
    */
     format(content: MessageContent): string {
         const lines = content.blocks.map((block) => {

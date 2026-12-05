@@ -5,7 +5,7 @@
  */
 
 import { FILE_OPEN_TOOL_NAMES, type FileToolName } from "../builtin/vfs-tools.js";
-import { LogicalPath } from "@/domain/vfs/logic/vfs-path-mapper.js";
+import { Path } from "@/common/path.js";
 
 export const VfsToolFilePath = {
     /**
@@ -15,7 +15,7 @@ export const VfsToolFilePath = {
    *
    * @param toolName - 工具名，如 `write` 或 `vfs.read`
    * @param input - tool_use 输入对象，需含字符串字段 `path`
-   * @returns 规范化逻辑路径（以 `/` 开头），或 undefined
+   * @returns 规范化绝对路径（以 `/` 开头），或 undefined
    */
     resolve(toolName: string, input: Record<string, unknown> | null | undefined): string | undefined {
         const name = toolName.startsWith("vfs.") ? toolName.slice(4) : toolName;
@@ -24,7 +24,7 @@ export const VfsToolFilePath = {
         // v1 只兜 input.path ?? input.file_path，不强加 filename（等真机日志确认后再扩展）。
         const raw = input?.path ?? input?.file_path;
         if (typeof raw !== "string") return undefined;
-        const resolved = LogicalPath.resolve(raw);
+        const resolved = Path.normalize(raw.trim());
         if (!resolved.ok) return undefined;
         return resolved.value;
     },

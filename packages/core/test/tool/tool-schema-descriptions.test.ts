@@ -20,10 +20,10 @@ describe("ToolDefinitions.fromRegistry parameter descriptions", () => {
         assert.match(schema.properties!.oldString!.description!, /唯一/);
     });
 
-    it("registers 12 builtin tools (incl. mcp placeholder) without chat_grep", () => {
+    it("registers 11 builtin tools (incl. mcp placeholder) without chat_grep", () => {
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        assert.equal(registry.list().length, 12);
+        assert.equal(registry.list().length, 11);
         assert.ok(!registry.list().includes("chat_grep"));
     });
 });

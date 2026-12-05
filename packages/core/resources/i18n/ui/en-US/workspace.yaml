@@ -54,6 +54,7 @@
     chat_content_aria: Chat content
     workspace_session: Session workspace
     workspace_chat: Chat workspace
+    no_session_workspace: No session selected
     untitled_session: Untitled session
     this_session: This session
     project_workspace_title: Project workspace

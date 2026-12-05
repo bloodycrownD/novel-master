@@ -179,11 +179,10 @@ describe("VfsContentStore", () => {
         const store = new SqliteVfsContentStore(conn);
         const entryRepo = new SqliteVfsEntryRepository(conn);
         const suffix = testIsolationSuffix();
-        const sk = `test-scope-gc-${suffix}`;
 
         // hashA 被 vfs_entry 引用 → gc 后应保留。
         const hashA = await store.put(`entry-referenced-${suffix}`);
-        await entryRepo.insertWithContentHash(sk, "/kept.md", hashA);
+        unwrap(await entryRepo.insertWithContentHash(`/kept-${suffix}.md`, hashA));
 
         // hashB 无人引用 → 孤立，gc 后应被删。
         const hashB = await store.put(`orphan-${suffix}`);

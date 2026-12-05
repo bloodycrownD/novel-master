@@ -11,13 +11,13 @@
  *    一律不是工作区路径 → null；
  * 3. 协议相对地址：`//host/path` → null；
  * 4. 剥 `#fragment`：剥完为空说明是纯锚点（webview 侧本就放行，不进本函数）；
- * 5. LogicalPath.resolve 归一化（相对路径补前导 `/`、消解 `.`/`..`），
+ * 5. Path.normalize 归一化（消解 `.`/`..` 段），
  *    `INVALID_PATH`（如 `..` 越根、空串）→ null。
  *
  * @module domain/chat/logic/chat-link-resolver
  */
 
-import { LogicalPath } from "../../vfs/logic/vfs-path-mapper.js";
+import { Path } from "@/common/path.js";
 import type {CoreMessageDescriptor} from "@/i18n/keys.js";
 
 /** scheme 起始形态：字母开头 + 字母/数字/`+`/`.`/`-` + `:`（大小写不敏感）。 */
@@ -74,7 +74,11 @@ export const ChatLinkResolver = {
             return null;
         }
 
-        const resolved = LogicalPath.resolve(pathPart);
+        // 链接目标按 markdown 语义天然相对工作区根（真机样本「notes/a.md」无前导
+        // `/`）：先补前导 `/` 再 normalize（与文件工具入口的「相对路径宽容」退役
+        // 是两回事——那条删的是工具入参坐标系，这里恢复的是链接识别语义）。
+        const normalizedInput = pathPart.trim().startsWith("/") ? pathPart.trim() : `/${pathPart.trim()}`;
+        const resolved = Path.normalize(normalizedInput);
         if (!resolved.ok) {
             // INVALID_PATH：空段越权、`..` 越根等形态
             return null;
@@ -86,8 +90,8 @@ export const ChatLinkResolver = {
     /**
      * 超长路径省略显示：保留首段目录 + `...` + 文件名（对齐工作区路径中省
      * 略的视觉口径），如 `/测试/1/1/.../不存在的文件.md` → `/测试.../不存在的文件.md`。
-     * 入参应为归一化绝对逻辑路径（/ 开头、无空段无尾斜杠，即
-     * resolveChatLinkTarget/LogicalPath.resolve 的产出形态）；短路径（两段内或
+     * 入参应为归一化绝对路径（/ 开头、无空段无尾斜杠，即
+     * resolveChatLinkTarget/Path.normalize 的产出形态）；短路径（两段内或
      * 未超过 ELIDE_PATH_MIN_LENGTH）原样返回；文件名/首段本身超长不截断。
      * nm-style: keep-local — ChatLinkResolver.notFoundMessage 复用；测试直接锁省略规则。
      */

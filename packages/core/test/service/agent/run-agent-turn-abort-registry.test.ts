@@ -220,7 +220,8 @@ function makeRuntime(
         compactionConditionEvaluator: undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
         eventOrchestrator: undefined as unknown as AgentTurnRuntimePort["eventOrchestrator"],
         sessionKkv: ctx.sessionKkv,
-        sessionVfs: (projectId, sessionId) => ctx.sessionVfs(projectId, sessionId),
+        // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂（单树服务）。
+        vfs: () => ctx.sessionVfs("", ""),
         workplace: () =>
             ({
                 renderDisplay: async () => "",
@@ -592,13 +593,16 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
         const session = unwrap(await ctx.sessions.create(project.id, "S-ASM-ABORT"));
         // 预置两条 full 文件的规则快照且不写 VFS 正文：file_cache miss → 逐文件
         // 回填（read 进 (missing) 兜底），「文件之间」的窗口由 read 闸门制造。
+        // 统一路径模型：规则 path 是树内绝对路径，且回填经 FilteringVfsService
+        // 只放行 allowedPaths——必须落在会话 workplace 子树内才会走到 read。
+        const wtRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await ctx.sessionKkv.set(
             session.id,
             SESSION_KKV_DOMAIN_RULE_SNAPSHOT,
             RULE_SNAPSHOT_CANON_KEY,
             RuleSnapshotCodec.serialize([
-                { path: "/a.md", status: "full" },
-                { path: "/b.md", status: "full" },
+                { path: `${wtRoot}/a.md`, status: "full" },
+                { path: `${wtRoot}/b.md`, status: "full" },
             ])
         );
 
@@ -615,9 +619,9 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
             readEntered = resolve;
         });
         let readCalls = 0;
-        const realSessionVfs = runtime.sessionVfs;
-        runtime.sessionVfs = (projectId, sessionId) => {
-            const vfs = realSessionVfs(projectId, sessionId);
+        const realVfs = runtime.vfs;
+        runtime.vfs = () => {
+            const vfs = realVfs();
             return new Proxy(vfs, {
                 get(target, prop, receiver) {
                     if (prop === "read") {
@@ -630,7 +634,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
                     }
                     return Reflect.get(target, prop, receiver);
                 },
-            }) as ReturnType<typeof realSessionVfs>;
+            }) as ReturnType<typeof realVfs>;
         };
 
         await ctx.state.setCurrentAgentId("test-default-agent");
@@ -889,9 +893,10 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
 
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, "S-BACKFILL-ABORT"));
-        // 造一批消息 + 一个 live 文件：游标缺失 → backfill 必走全量扫描。
+        // 造一批消息 + 一个 live 文件（在会话 workplace 子树内——encodeRecord 扫
+        // 子树，子树为空会早退、走不到定位查询）：游标缺失 → backfill 必走全量扫描。
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write("/a.md", "v1", { versionCheck: false });
+        await svfs.write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, "v1", { versionCheck: false });
         const MSG_COUNT = 20;
         for (let i = 0; i < MSG_COUNT; i++) {
             unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of(`第 ${i} 条`)));

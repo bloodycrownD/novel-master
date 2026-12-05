@@ -109,14 +109,11 @@ describe("file_cache 免重压缩（后台化后仍生效）", () => {
             const sk = SessionKkvServiceFactory.create(ctx.conn);
             const vfs = ctx.sessionVfs(project.id, session.id);
             const body = `bf3c-unique-${Math.random().toString(36).slice(2, 10)}`;
-            await vfs.write("/bf3c.md", body);
-            const wt = WorkplaceServiceFactory.create(ctx.conn, {
-                kind: "session",
-                projectId: project.id,
-                sessionId: session.id,
-            });
-            await wt.setFileRule({ logicalPath: "/bf3c.md", inclusionMode: "show" });
-            const scope = { kind: "session" as const, projectId: project.id, sessionId: session.id };
+            const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+            await vfs.write(`${root}/bf3c.md`, body);
+            const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+            await wt.setFileRule({ path: `${root}/bf3c.md`, inclusionMode: "show" });
+            const scope = session.id;
             const deps = { sessionKkv: sk, workplace: wt, vfs, layout: { workplace: "【done】" } };
 
             // 第一次：blob 不存在 → 真压缩

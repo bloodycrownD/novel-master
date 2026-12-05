@@ -18,31 +18,32 @@ export const MessageCheckpointSql = {
     FROM message_checkpoint
     WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
 `,
-    insertCheckpointSelectOldFiles: `SELECT session_id, message_id, entry_id, revision_version
-       FROM message_checkpoint_file
-       WHERE session_id = #{sessionId} AND message_id = #{messageId}
-`,
-    insertCheckpointDeleteOldFiles: `DELETE FROM message_checkpoint_file
-       WHERE session_id = #{sessionId} AND message_id = #{messageId}
-`,
     insertCheckpointDeleteCheckpoint: `DELETE FROM message_checkpoint
        WHERE session_id = #{sessionId} AND message_id = #{messageId}
 `,
-    insertCheckpointInsertCheckpoint: `INSERT INTO message_checkpoint (session_id, message_id, created_at_ms)
-       VALUES (#{sessionId}, #{messageId}, #{createdAtMs})
+    insertCheckpointInsertCheckpoint: `INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash)
+       VALUES (#{sessionId}, #{messageId}, #{createdAtMs}, #{recordHash})
 `,
-    insertCheckpointInsertFiles: `INSERT INTO message_checkpoint_file (session_id, message_id, entry_id, revision_version, path)
-    VALUES (?, ?, ?, ?, ?)
+    seedCheckpointsInsertCheckpoints: `INSERT INTO message_checkpoint (session_id, message_id, created_at_ms, record_hash) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
 `,
-    seedCheckpointsInsertCheckpoints: `INSERT INTO message_checkpoint (session_id, message_id, created_at_ms) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?)</foreach>
+    findRecordHashesByMessageIds: `SELECT message_id, record_hash
+    FROM message_checkpoint
+    WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
 `,
-    seedCheckpointsInsertFiles: `INSERT INTO message_checkpoint_file (session_id, message_id, entry_id, revision_version, path) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?)</foreach>
+    insertRecordIgnore: `INSERT OR IGNORE INTO checkpoint_record (record_hash, payload)
+       VALUES (#{recordHash}, #{payload})
 `,
-    loadFilePointerTree: `SELECT mcf.path AS snapshot_path, e.path AS live_path,
-              mcf.entry_id AS entry_id, mcf.revision_version AS revision_version
-       FROM message_checkpoint_file mcf
-       LEFT JOIN vfs_entry e ON e.entry_id = mcf.entry_id
-       WHERE mcf.session_id = #{sessionId} AND mcf.message_id = #{messageId}
+    findPayloadByHash: `SELECT payload FROM checkpoint_record
+       WHERE record_hash = #{recordHash}
+`,
+    findPayloadsByHashes: `SELECT record_hash, payload
+    FROM checkpoint_record
+    WHERE record_hash IN (<foreach collection="hashes" item="h" separator=", ">#{h}</foreach>)
+`,
+    listAliveRecordHashes: `SELECT DISTINCT record_hash FROM message_checkpoint
+`,
+    deleteRecordsNotReferenced: `DELETE FROM checkpoint_record
+       WHERE record_hash NOT IN (SELECT DISTINCT record_hash FROM message_checkpoint)
 `,
     findCheckpointMessageIdAtOrBefore: `SELECT mc.message_id
        FROM message_checkpoint mc
@@ -60,62 +61,13 @@ export const MessageCheckpointSql = {
        ORDER BY cm.seq DESC
        LIMIT 1
 `,
-    listFilePointersForSession: `SELECT session_id, message_id, entry_id, revision_version
-       FROM message_checkpoint_file
-       WHERE session_id = #{sessionId}
-`,
-    listDistinctCheckpointPointersForSession: `SELECT DISTINCT entry_id, revision_version
-       FROM message_checkpoint_file
-       WHERE session_id = #{sessionId}
-`,
-    listFilePointersForMessages: `SELECT session_id, message_id, entry_id, revision_version
-    FROM message_checkpoint_file
-    WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
-`,
-    deleteCheckpointsForMessagesDecrementRefs: `UPDATE vfs_revision
-SET ref_count = ref_count - c.cnt
-FROM (SELECT entry_id, revision_version, COUNT(*) AS cnt
-      FROM message_checkpoint_file
-      WHERE session_id = #{sessionId}
-        AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
-      GROUP BY entry_id, revision_version) c
-WHERE vfs_revision.entry_id = c.entry_id AND vfs_revision.version = c.revision_version
-  AND vfs_revision.ref_count >= c.cnt
-`,
-    deleteCheckpointsForMessagesDeleteFiles: `DELETE
-    FROM message_checkpoint_file
-    WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
-`,
     deleteCheckpointsForMessagesDeleteCheckpoints: `DELETE
     FROM message_checkpoint
     WHERE session_id = #{sessionId} AND message_id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)
 `,
-    deleteCheckpointsForSessionSelectFiles: `SELECT session_id, message_id, entry_id, revision_version
-       FROM message_checkpoint_file
-       WHERE session_id = #{sessionId}
-`,
-    deleteCheckpointsForSessionDecrementRefs: `UPDATE vfs_revision
-SET ref_count = ref_count - c.cnt
-FROM (SELECT entry_id, revision_version, COUNT(*) AS cnt
-      FROM message_checkpoint_file
-      WHERE session_id = #{sessionId}
-      GROUP BY entry_id, revision_version) c
-WHERE vfs_revision.entry_id = c.entry_id AND vfs_revision.version = c.revision_version
-  AND vfs_revision.ref_count >= c.cnt
-`,
-    deleteCheckpointsForSessionDeleteFiles: `DELETE
-    FROM message_checkpoint_file
-    WHERE session_id = #{sessionId}
-`,
     deleteCheckpointsForSessionDeleteCheckpoints: `DELETE
     FROM message_checkpoint
     WHERE session_id = #{sessionId}
-`,
-} as const;
-
-/** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
-export const MessageCheckpointSqlFragments = {
-    filePointerColumns: `session_id, message_id, entry_id, revision_version
 `,
 } as const;
 
@@ -124,24 +76,17 @@ export const MessageCheckpointSqlParams = {
     hasCheckpoint: ["sessionId", "messageId"],
     hasAnyCheckpointForSession: ["sessionId"],
     countCheckpointsForMessages: ["sessionId", "id"],
-    insertCheckpointSelectOldFiles: ["sessionId", "messageId"],
-    insertCheckpointDeleteOldFiles: ["sessionId", "messageId"],
     insertCheckpointDeleteCheckpoint: ["sessionId", "messageId"],
-    insertCheckpointInsertCheckpoint: ["sessionId", "messageId", "createdAtMs"],
-    insertCheckpointInsertFiles: [],
+    insertCheckpointInsertCheckpoint: ["sessionId", "messageId", "createdAtMs", "recordHash"],
     seedCheckpointsInsertCheckpoints: [],
-    seedCheckpointsInsertFiles: [],
-    loadFilePointerTree: ["sessionId", "messageId"],
+    findRecordHashesByMessageIds: ["sessionId", "id"],
+    insertRecordIgnore: ["recordHash", "payload"],
+    findPayloadByHash: ["recordHash"],
+    findPayloadsByHashes: ["h"],
+    listAliveRecordHashes: [],
+    deleteRecordsNotReferenced: [],
     findCheckpointMessageIdAtOrBefore: ["sessionId", "maxSeq"],
     findLastCheckpointedMessageId: ["sessionId"],
-    listFilePointersForSession: ["sessionId"],
-    listDistinctCheckpointPointersForSession: ["sessionId"],
-    listFilePointersForMessages: ["sessionId", "id"],
-    deleteCheckpointsForMessagesDecrementRefs: ["sessionId", "id"],
-    deleteCheckpointsForMessagesDeleteFiles: ["sessionId", "id"],
     deleteCheckpointsForMessagesDeleteCheckpoints: ["sessionId", "id"],
-    deleteCheckpointsForSessionSelectFiles: ["sessionId"],
-    deleteCheckpointsForSessionDecrementRefs: ["sessionId"],
-    deleteCheckpointsForSessionDeleteFiles: ["sessionId"],
     deleteCheckpointsForSessionDeleteCheckpoints: ["sessionId"],
 } as const;

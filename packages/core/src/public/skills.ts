@@ -13,7 +13,6 @@ export type {
     SkillListScope,
     SkillListItem,
     SkillFileContent,
-    SkillEditMatch,
     SkillLocation,
 } from "../service/skills/skills.port.js";
 export { EffectiveSkills } from "../domain/skills/logic/effective-skills.js";

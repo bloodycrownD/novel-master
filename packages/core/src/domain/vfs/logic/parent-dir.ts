@@ -6,10 +6,10 @@
 
 import { Result } from "@/errors/either.js";
 import type { AppError } from "@/errors/app-error.js";
-import { PathNormalizer } from "../repositories/impl/normalize-path.js";
+import { Path } from "@/common/path.js";
 
 export const ParentDir = {
-    /** 已规范化路径的父目录（root 的父目录仍是 root）；调用方保证入参已过 normalizePath。 */
+    /** 已规范化路径的父目录（root 的父目录仍是 root）；调用方保证入参已过 Path.normalize。 */
     ofNormalized(normalized: string): string {
         if (normalized === "/") {
             return "/";
@@ -19,9 +19,9 @@ export const ParentDir = {
     },
 
     /** Returns the parent directory path; root's parent is `/`.
-   * normalizePath 失败走 `Result.err`（错误通道迁移四期：`throw r.error` 清零，决定权交给上层；isStorageRoot 同款）。 */
+   * 归一化失败走 `Result.err`（错误通道迁移四期：`throw r.error` 清零，决定权交给上层；isStorageRoot 同款）。 */
     resolve(path: string): Result<string, AppError> {
-        const resolved = PathNormalizer.normalize(path);
+        const resolved = Path.normalize(path);
         if (!resolved.ok) return resolved;
         return Result.ok(ParentDir.ofNormalized(resolved.value));
     },
@@ -34,29 +34,19 @@ export const ParentDir = {
    * root→null」的通道（workplace 目录链）；要保留错误原因走 {@link ParentDir.resolve}。
    */
     orNull(path: string): string | null {
-        const resolved = PathNormalizer.normalize(path);
+        const resolved = Path.normalize(path);
         if (!resolved.ok || resolved.value === "/") return null;
         return ParentDir.ofNormalized(resolved.value);
     },
 
     /**
-   * Scope storage roots are virtual parents (no directory row required).
-   *
-   * @remarks Physical roots only: global `/template`, project `…/template`, session mount.
+   * 存储根判定：`parentPath === '/'` 即存储根（M3-15④ 的改写取舍——统一路径模型
+   * 下全树仅一个根 `/`，各级目录均为真实目录行，旧物理挂载三组正则随新模型删除，
+   * 保留即死代码）。
    */
     isStorageRoot(parentPath: string): Result<boolean, AppError> {
-        const resolved = PathNormalizer.normalize(parentPath);
+        const resolved = Path.normalize(parentPath);
         if (!resolved.ok) return Result.err(resolved.error);
-        const normalized = resolved.value;
-        if (normalized === "/template") {
-            return Result.ok(true);
-        }
-        if (/^\/projects\/[^/]+\/sessions\/[^/]+$/.test(normalized)) {
-            return Result.ok(true);
-        }
-        if (/^\/projects\/[^/]+\/template$/.test(normalized)) {
-            return Result.ok(true);
-        }
-        return Result.ok(false);
+        return Result.ok(resolved.value === "/");
     },
 } as const;

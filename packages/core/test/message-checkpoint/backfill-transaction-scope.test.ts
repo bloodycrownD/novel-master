@@ -19,7 +19,6 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  VfsServiceFactory  } from "@novel-master/core/vfs";
 import {  SqliteWorkplaceRepository  } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
 import type { WorkplaceRepository } from "@/domain/workplace/repositories/workplace.port.js";
 import type { WorkplaceDirRule } from "@/domain/workplace/model/workplace-types.js";
@@ -49,18 +48,14 @@ function filesMap(count: number, prefix = "f"): Map<string, string> {
 /** 装一个 session + n 条消息，返回最后一个消息 id。 */
 async function seedSession(
     ctx: NovelMasterTestContext,
-    conn: TdbcConnection,
+    _conn: TdbcConnection,
     label: string,
     messageCount: number
-): Promise<{ projectId: string; sessionId: string; lastMessageId: string }> {
+): Promise<{ projectId: string; sessionId: string; workplaceRoot: string; lastMessageId: string }> {
     const project = unwrap(await ctx.projects.create(`P-${label}-${Date.now()}`));
     const session = unwrap(await ctx.sessions.create(project.id));
-    const vfs = VfsServiceFactory.createScoped(conn, {
-        kind: "session",
-        projectId: project.id,
-        sessionId: session.id,
-    });
-    await vfs.write("/anchor.md", "anchor", { versionCheck: false });
+    const workplaceRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
+    await ctx.sessionVfs(project.id, session.id).write(`${workplaceRoot}/anchor.md`, "anchor", { versionCheck: false });
     let lastId = "";
     for (let i = 0; i < messageCount; i++) {
         lastId = (
@@ -69,7 +64,7 @@ async function seedSession(
             }))
         ).id;
     }
-    return { projectId: project.id, sessionId: session.id, lastMessageId: lastId };
+    return { projectId: project.id, sessionId: session.id, workplaceRoot, lastMessageId: lastId };
 }
 
 describe("CS-05b backfill 事务边界", () => {
@@ -90,16 +85,12 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B1: 450 文件 session 导入 → backfill 独立成一条事务且事务内零 vfs_entry 写", async () => {
         const seeded = await seedSession(ctx, conn, "b1", 2);
-        const scope = {
-            kind: "session" as const,
-            projectId: seeded.projectId,
-            sessionId: seeded.sessionId,
-        };
 
         probe.reset();
         // 钉住每片 200：耗时自适应的片边界会漂移，「文件片 ×3」才确定。
-        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(scope, VfsZipBuild.build(filesMap(450)), {
+        await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(VfsZipBuild.build(filesMap(450)), {
             confirmed: true,
+            directoryPath: seeded.workplaceRoot,
         });
 
         // 段 B0 ×1 + 文件片 ×3 + 段 R ×1 + backfill ×1 = 6。
@@ -152,17 +143,12 @@ describe("CS-05b backfill 事务边界", () => {
 
     it("B2: 段 R 补规则行故障（upsertDirRule 第二条抛）不阻断导入，新内容完整、规则表无脏行", async () => {
         const seeded = await seedSession(ctx, conn, "b2r", 2);
-        const scope = {
-            kind: "session" as const,
-            projectId: seeded.projectId,
-            sessionId: seeded.sessionId,
-        };
-        // 夹具必须带**子目录**：ensure-import-dir-rules 的内核第一句就是
-        // `if (logicalPath === "/") continue`（根自身不补规则行），全根目录的
-        // 夹具会让 upsertDirRule 零调用、注入的抛错一次都没执行，本条用例退化成
-        // 「导入成功 + 规则表空」——把整个 ensureImportDirRules 调用删掉也照样绿。
-        // 两个子目录是为了让「第一条成功写、第二条抛」这条形态可构造（单子目录
-        // 只能触发一次调用，造不出 N-1 已落库 + 末条失败的半截场景）。
+        // 夹具必须带**子目录**：ensure-import-dir-rules 的内核跳过根自身
+        // （不补规则行），全根目录的夹具会让 upsertDirRule 零调用、注入的抛错
+        // 一次都没执行，本条用例退化成「导入成功 + 规则表空」——把整个
+        // ensureImportDirRules 调用删掉也照样绿。两个子目录是为了让「第一条成功
+        // 写、第二条抛」这条形态可构造（单子目录只能触发一次调用，造不出
+        // N-1 已落库 + 末条失败的半截场景）。
         const expected = filesMap(20);
         expected.set("sub/x.md", "body-sub-x");
         expected.set("sub2/y.md", "body-sub2-y");
@@ -177,13 +163,13 @@ describe("CS-05b backfill 事务边界", () => {
                     createWorkplaceRepo: (tx) => {
                         const real = new SqliteWorkplaceRepository(tx);
                         return {
-                            listDirRules: (scopeKey: string) => real.listDirRules(scopeKey),
-                            // 形态：第一条真写（走真实 upsert，落一条完整行），第二条才抛。
-                            // 「一调就抛」造不出 spec 要验的东西——那样「无脏行」是 mock 自己
+                            listDirRulesUnderPrefix: (rootPath: string) => real.listDirRulesUnderPrefix(rootPath),
+                            // 形态：仅第二条抛（targetDir 真写、sub 抛、sub2 真写）——
+                            // 「一调就抛」造不出 spec 要验的东西，那样「无脏行」是 mock 自己
                             // 什么都没写的保证，不是被测代码「失败不留半截行」的性质。
                             upsertDirRule: async (rule: WorkplaceDirRule) => {
                                 upsertCalls += 1;
-                                if (upsertCalls === 1) {
+                                if (upsertCalls !== 2) {
                                     await real.upsertDirRule(rule);
                                     return;
                                 }
@@ -197,17 +183,18 @@ describe("CS-05b backfill 事务边界", () => {
             });
 
             await assert.doesNotReject(() =>
-                zipSvc.import(scope, VfsZipBuild.build(expected), { confirmed: true })
+                zipSvc.import(VfsZipBuild.build(expected), { confirmed: true, directoryPath: seeded.workplaceRoot })
             );
         } finally {
             LogFactory.restoreDefaultSink();
         }
 
-        // 牙齿判据①：注入必须真的被触发，否则本条全部断言恒真。
+        // 牙齿判据①：注入必须真的被触发，否则本条全部断言恒真。目录全集 =
+        // targetDir 自身 + 两个子目录，共 3 次调用（成功 / 抛 / 继续）。
         assert.equal(
             upsertCalls,
-            2,
-            "夹具带子目录 ⇒ upsertDirRule 应被调用两次（一条成功 + 一条抛）"
+            3,
+            "夹具带子目录 ⇒ upsertDirRule 应被调用三次（targetDir + 一条成功 + 一条抛）"
         );
         // 牙齿判据②：best-effort 失败必须留痕（spec B2 验收项「日志含 warn」）。
         assert.ok(
@@ -215,49 +202,32 @@ describe("CS-05b backfill 事务边界", () => {
             "补规则行失败必须被吞掉并记 warn（scope=vfs.import-dir-rules）"
         );
 
-        const vfs = VfsServiceFactory.createScoped(conn, scope);
+        const vfs = ctx.sessionVfs(seeded.projectId, seeded.sessionId);
         const entries = new SqliteVfsEntryRepository(conn);
         for (const [rel, content] of expected) {
-            assert.equal(unwrap(await vfs.read(`/${rel}`)).content, content);
+            assert.equal(unwrap(await vfs.read(`${seeded.workplaceRoot}/${rel}`)).content, content);
         }
-        const rows = unwrap(await entries.scanContents(
-            `session:${seeded.projectId}:${seeded.sessionId}`,
-            "/"
-        ));
+        const rows = unwrap(await entries.scanContents(seeded.workplaceRoot));
         assert.equal(rows.length, expected.size);
 
-        // ⚠️ `WHERE scope_key = session:<sid>` 是 **workplace 键空间**
-        // （workplaceScopeKey），与 vfs 侧的 `session:<pid>:<sid>` 是两套键空间
-        // （见 ensure-import-dir-rules.ts:87-89）——这里不要「顺手统一」成 vfs 键，
-        // 那样查的是另一张表的另一批行，断言会静默失效。
-        const rules = await ctx.conn.query<{ logical_path: string }>(
-            `SELECT logical_path
+        // 规则表以 dir_path（绝对路径）为主键：逐目录容错（PRD 需求 4）下失败的
+        // sub 只 warn 跳过，targetDir 与 sub2 正常落行——失败目录不得留半截行。
+        const rules = await ctx.conn.query<{ dir_path: string }>(
+            `SELECT dir_path
     FROM workplace_dir_rule
-    WHERE scope_key = ?
-    ORDER BY logical_path`,
-            [`session:${seeded.sessionId}`]
+    WHERE dir_path LIKE ?
+    ORDER BY dir_path`,
+            [`${seeded.workplaceRoot}%`]
         );
-        assert.equal(
-            rules.length,
-            1,
-            `规则表只应留下第一条成功写入的行，失败的第二条不得留残行（实际 ${JSON.stringify(
-        rules.map((r) => r.logical_path),
-      )}）`
-        );
-        assert.notEqual(
-            rules[0]!.logical_path,
-            "/",
-            "根自身由内核跳过、不补规则行，留下的必须是子目录行"
+        assert.deepEqual(
+            rules.map((r) => r.dir_path).sort(),
+            [seeded.workplaceRoot, `${seeded.workplaceRoot}/sub2`],
+            `失败的 sub 不得留残行，targetDir 与 sub2 应落行（实际 ${JSON.stringify(rules.map((r) => r.dir_path))}）`
         );
     });
 
     it("B2: backfill 段自身抛错也不阻断导入（best-effort + warn）", async () => {
         const seeded = await seedSession(ctx, conn, "b2b", 2);
-        const scope = {
-            kind: "session" as const,
-            projectId: seeded.projectId,
-            sessionId: seeded.sessionId,
-        };
         const expected = filesMap(20);
 
         // 只让 backfill 的补写语句真失败：ABORT 掉 message_checkpoint 的 INSERT。
@@ -272,9 +242,8 @@ describe("CS-05b backfill 事务边界", () => {
         try {
             await assert.doesNotReject(() =>
                 new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).import(
-                    scope,
                     VfsZipBuild.build(expected),
-                    { confirmed: true }
+                    { confirmed: true, directoryPath: seeded.workplaceRoot }
                 )
             );
         } finally {
@@ -287,9 +256,9 @@ describe("CS-05b backfill 事务边界", () => {
             "backfill 失败必须被吞掉并记 warn（不得冒泡成 IMPORT_FAILED）"
         );
         // 新内容逐字节完整（导入是全量覆盖语义，但补写失败不影响任何一条导入语句）。
-        const vfs = VfsServiceFactory.createScoped(conn, scope);
+        const vfs = ctx.sessionVfs(seeded.projectId, seeded.sessionId);
         for (const [rel, content] of expected) {
-            assert.equal(unwrap(await vfs.read(`/${rel}`)).content, content);
+            assert.equal(unwrap(await vfs.read(`${seeded.workplaceRoot}/${rel}`)).content, content);
         }
         const rows = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?`,

@@ -1,82 +1,141 @@
 /**
  * F1 fork/copy 规则与活树快照 parity（T-F1…T-F6）。
  *
- * entry_id 化后：
- * - `vfs_entry` 按 `scope_key + path` 寻址（path 是逻辑路径）
- * - `vfs_revision` 按 `entry_id + version` 寻址
- * - `content_hash` 列在 `vfs_entry` 和 `vfs_revision` 中均以 entry_id 筛选
+ * 统一路径 + 全局发号形态：
+ * - `vfs_entry` 按全局唯一 `path` 寻址；fork 目标树在 `/projects/{pid}/sessions/{fork}/workplace`
+ * - `vfs_revision` 按 `(path, version)` 寻址（全局发号，变更点 19）；fork 目标每个
+ *   文件的版本行由 prepareTarget 全局发号播种、content_hash 复用源 blob
+ * - fork/copy 锚点全部指向同一条 record（变更点 25），payload 为 workplace 相对路径
  */
 
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  TextBlocks  } from "@novel-master/core/chat";
-import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
-import {  SqliteMessageCheckpointRepository  } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import {  LogicalPath  } from "@/domain/vfs/logic/vfs-path-mapper.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  after, before, describe, it  } from "node:test";
+import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
+import {  SessionFiles  } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
 
-novelMasterTestFixture();
+let db: CheckpointDb;
+
+before(async () => {
+    db = await openCheckpointDb();
+});
+
+after(async () => {
+    await db.conn.close();
+});
 
 describe("fork/copy parity (F1)", () => {
-    it("T-F1 / T-FK1: fork 后目标 revision 可读；源/目标共享同一 content_hash/blob", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write("/note.md", "fork-body", { versionCheck: false });
-        const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
-        const m2 = unwrap(await ctx.messages.append(session.id, "assistant", TextBlocks.of("2")));
+    it("T-F1 / T-FK1: fork 后目标 revision 可读；源/目标共享同一 content_hash/blob；锚点共享 record", async () => {
+        const pid = checkpointTestId("fork-p");
+        const sid = checkpointTestId("fork-src");
+        await db.createProject(pid);
+        await db.createSession(pid, sid);
+        await db.writeWorkplaceFile(pid, sid, "note.md", "fork-body");
+        await db.appendMessage(sid, "user", "1");
+        const m2 = await db.appendMessage(sid, "assistant", "2");
 
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
-        const sk = LogicalPath.scopeKey({ kind: "session", projectId: project.id, sessionId: session.id });
-        const sourceEntry = unwrap(await entries.findByPath(sk, "/note.md"));
+        const srcPath = SessionFiles.workplacePath(pid, sid, "note.md");
+        const entries = db.entryRepo;
+        const sourceEntry = unwrap(await entries.findByPath(srcPath));
         assert.ok(sourceEntry != null);
-        const sourceHash = unwrap(await entries.findContentHash(sk, "/note.md"));
+        const sourceHash = unwrap(await entries.findContentHash(srcPath));
         assert.ok(sourceHash, "源 entry 须有 content_hash");
 
-        const forked = unwrap(await ctx.messages.fork(session.id, m2.id));
-        const forkedMsgs = outcomeValue(await ctx.messages.listBySession(forked.id));
+        const forked = unwrap(await db.messages.fork(sid, m2.id));
+        const forkedMsgs = outcomeValue(await db.messages.listBySession(forked.id));
         assert.equal(forkedMsgs.length, 2);
 
-        const forkSk = LogicalPath.scopeKey({ kind: "session", projectId: project.id, sessionId: forked.id });
-        const targetEntry = unwrap(await entries.findByPath(forkSk, "/note.md"));
+        const forkPath = SessionFiles.workplacePath(pid, forked.id, "note.md");
+        const targetEntry = unwrap(await entries.findByPath(forkPath));
         assert.ok(targetEntry != null);
 
-        const live = unwrap(await ctx.sessionVfs(project.id, forked.id).read("/note.md"));
-        const revisions = new SqliteVfsRevisionRepository(ctx.conn);
-        const rev = unwrap(await revisions.findByEntryAndVersion(targetEntry.entryId, live.version));
+        const live = unwrap(await db.vfs.read(forkPath));
+        const revisions = new SqliteVfsRevisionRepository(db.conn);
+        const rev = unwrap(await revisions.findByPathAndVersion(forkPath, live.version));
         assert.ok(rev, "须存在带 content 的 vfs_revision，不得靠 backfill");
         assert.equal(rev.content, "fork-body");
         assert.equal(rev.status, "active");
 
-        const targetEntryHash = await ctx.conn.query<{ content_hash: string | null }>(
-            `SELECT content_hash FROM vfs_entry WHERE entry_id = ?`,
-            [targetEntry.entryId],
+        const targetEntryHash = await db.conn.query<{ content_hash: string | null }>(
+            `SELECT content_hash FROM vfs_entry WHERE path = ?`,
+            [forkPath],
         );
-        const targetRevHash = await ctx.conn.query<{ content_hash: string | null }>(
-            `SELECT content_hash FROM vfs_revision WHERE entry_id = ? AND version = ?`,
-            [targetEntry.entryId, live.version],
+        const targetRevHash = await db.conn.query<{ content_hash: string | null }>(
+            `SELECT content_hash FROM vfs_revision WHERE path = ? AND version = ?`,
+            [forkPath, live.version],
         );
         assert.equal(targetEntryHash[0]?.content_hash, sourceHash);
         assert.equal(targetRevHash[0]?.content_hash, sourceHash);
 
-        const blobCount = await ctx.conn.query<{ n: number }>(
+        const blobCount = await db.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n FROM vfs_content_blob WHERE content_hash = ?`,
             [sourceHash],
         );
         assert.equal(Number(blobCount[0]!.n), 1, "源/目标须共享同一 blob 行");
 
-        const checkpoints = new SqliteMessageCheckpointRepository(ctx.conn);
+        // fork/copy 锚点：全部消息共享一条 record，payload 引用目标树 head（全局新号）
+        const checkpoints = db.checkpointRepo;
         for (const msg of forkedMsgs) {
-            const tree = await checkpoints.loadFileTree(forked.id, msg.id);
+            const tree = await checkpoints.loadRecordTree(forked.id, msg.id);
             assert.ok(tree, `消息 ${msg.id} 须有 checkpoint`);
-            assert.equal(tree.get("/note.md"), live.version);
+            assert.equal(tree.get("note.md"), live.version);
         }
+        assert.equal((await checkpoints.listAliveRecordHashes()).size, 1, "fork 全部锚点应共享一条 record");
         // 源消息 id 未参与
-        assert.notEqual(forkedMsgs[0]!.id, m1.id);
+        assert.notEqual(forkedMsgs[0]!.id, m2.id);
+    });
+
+    it("T-F2: fork 只复制 workplace 子树——源会话 meta 不复制、不播种 revision 行、不进 record（变更点 25）", async () => {
+        const pid = checkpointTestId("fork-meta-p");
+        const sid = checkpointTestId("fork-meta-src");
+        await db.createProject(pid);
+        await db.createSession(pid, sid);
+        await db.writeWorkplaceFile(pid, sid, "story/a.md", "body");
+        await db.appendMessage(sid, "user", "1");
+
+        const srcMetaPath = `/projects/${pid}/sessions/${sid}/meta/secret.md`;
+        // 源会话 meta 文件：fork 后不得出现在目标树，也不得有任何 revision 行
+        const metaWrite = await db.vfs.write(srcMetaPath, "meta-body");
+        if (!metaWrite.ok) throw metaWrite.error;
+
+        const forked = unwrap(await db.messages.fork(sid, (await db.messages.listBySession(sid)).value.at(-1)!.id));
+        const forkedMsgs = outcomeValue(await db.messages.listBySession(forked.id));
+        assert.ok(forkedMsgs.length >= 1);
+        const forkMetaPath = `/projects/${pid}/sessions/${forked.id}/meta/secret.md`;
+
+        // meta 不复制：目标树无该 entry 行，源行原样
+        assert.equal(unwrap(await db.entryRepo.findByPath(forkMetaPath)), null, "目标会话 meta 文件行不得存在");
+        assert.ok(unwrap(await db.entryRepo.findByPath(srcMetaPath)) != null, "源会话 meta 文件行不受影响");
+
+        // 不播种 revision 行：目标 meta 前缀下无任何版本行
+        const metaRevs = await db.conn.query<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM vfs_revision WHERE path = ? OR (path >= ? AND path < ?)`,
+            [forkMetaPath, `${forkMetaPath}/`, `${forkMetaPath}0`],
+        );
+        assert.equal(Number(metaRevs[0]!.n), 0, "目标会话 meta 前缀下不得有 revision 行");
+
+        // record 不含 meta：锚点 payload 仍只锁 workplace 相对路径
+        const checkpoints = db.checkpointRepo;
+        for (const msg of forkedMsgs) {
+            const tree = await checkpoints.loadRecordTree(forked.id, msg.id);
+            assert.ok(tree, `消息 ${msg.id} 须有 checkpoint`);
+            assert.deepEqual([...tree.keys()].sort(), ["story/a.md"], "record 只含 workplace 相对路径，不含 meta");
+        }
+        // workplace 文件照常复制 + 播种全局号
+        const live = unwrap(await db.vfs.read(SessionFiles.workplacePath(pid, forked.id, "story/a.md")));
+        const revisions = new SqliteVfsRevisionRepository(db.conn);
+        assert.ok(unwrap(await revisions.findByPathAndVersion(SessionFiles.workplacePath(pid, forked.id, "story/a.md"), live.version)) != null);
+
+        // 目标父链目录行：fork 目标会话根与 workplace 根必须是真实目录行——copyTree
+        // 目录段跳过源根自身，两行由 prepareTarget 的 ensureDir 补（spec §3.1 各级
+        // 真实目录行；漏补则无行且无子项的 list 报 VFS_NOT_FOUND，导航断链）。
+        const forkSessionRoot = `/projects/${pid}/sessions/${forked.id}`;
+        for (const [name, path] of [["会话根", forkSessionRoot], ["workplace 根", SessionFiles.workplaceRoot(pid, forked.id)]] as const) {
+            const row = unwrap(await db.entryRepo.findByPath(path));
+            assert.ok(row != null, `fork 目标${name}行 ${path} 必须存在`);
+            assert.equal(row.entryKind, "directory");
+        }
     });
 });

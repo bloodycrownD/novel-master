@@ -1,11 +1,11 @@
 /**
  * T-DEL1：vfs.delete 递归删大目录的 SQL 次数回归（→ Step 4 / 发现 8）。
  *
- * 改造前 `appendDeletedRevisionsForSubtree` 对每个子文件走 `scanContents` +
- * 逐条 `findByPath` + `RevisionRefCount.adjust` + `append` + `RevisionRefCount.adjust`，删 100 文件要发
- * ~302 条业务 SQL。改成 `listFileHeadsUnderPrefix` + `batchAdjustRefCount` +
- * `batchAppendWithRefCount` 后应压到个位数。这里给一个 ≤ 20 的保守上限断言，
- * 同时校验墓碑数量、ref_count、可见性这些正确性不变量。
+ * 旧模型防的是探测阶段 N+1（逐文件 scanContents + findByPath）；统一路径重做后
+ * 删除本身要为每个被删文件发一条墓碑版本行（变更点 15：删除也是版本），
+ * INSERT 数 = 文件数是语义要求、不再参与上限。保留牙齿的口径是**读侧**：
+ * 探测圈定（listFileHeadsUnderPrefix 范围扫描）+ 全局发号（MAX(version)）合计
+ * 个位数 SELECT，退化成逐文件点查时这里会涨到 N 条以上。
  *
  * @module test/vfs/vfs-delete-batch
  */
@@ -43,16 +43,17 @@ function getCtx(): CountingCtx {
 }
 
 const FILE_COUNT = 100;
-// 改造前 ~302 条；改造后个位数。留宽松余量，避免触发器/分块边界带来的微小波动误伤。
-const SQL_UPPER_BOUND = 20;
+// 读侧（SELECT）上限：探测圈定 1 条 + 全局发号 MAX 1 条 + 删除入口点查 1 条，
+// 留 1 条余量；探测退化成逐文件 findByPath / scanContents 时会到 N 条以上。
+const SELECT_UPPER_BOUND = 4;
 
 describe("T-DEL1 vfs.delete 递归删除批量化", () => {
-    it(`删 ${FILE_COUNT} 文件目录：SQL 总数 ≤ ${SQL_UPPER_BOUND}`, async () => {
+    it(`删 ${FILE_COUNT} 文件目录：读侧 SELECT ≤ ${SELECT_UPPER_BOUND}、墓碑 INSERT = 文件数`, async () => {
         const c = getCtx();
         const project = await c.projects.create(`P-${testIsolationSuffix()}`);
         const vfs = c.projectVfs(project.id);
 
-        // 准备阶段：建目录 + 写 100 个文件（这部分 SQL 不计入统计）。
+        // 准备阶段：写 100 个文件（这部分 SQL 不计入统计）。
         await vfs.mkdir("/tree");
         for (let i = 0; i < FILE_COUNT; i++) {
             await vfs.write(`/tree/f${i}.md`, `body-${i}`);
@@ -63,20 +64,25 @@ describe("T-DEL1 vfs.delete 递归删除批量化", () => {
 
         await vfs.delete("/tree", { recursive: true });
 
-        const total = c.counter.count();
-        // 调试失败时把语句打出来，方便定位是哪一步又退化成逐条。
-        if (total > SQL_UPPER_BOUND) {
+        const selects = c.counter.countByKind("SELECT");
+        if (selects > SELECT_UPPER_BOUND) {
             for (const r of c.counter.all()) {
-                console.log(`[${r.via}] ${r.kind}: ${r.sql.slice(0, 120)}`);
+                if (r.kind === "SELECT") console.log(`[${r.via}] ${r.sql.slice(0, 120)}`);
             }
         }
         assert.ok(
-            total <= SQL_UPPER_BOUND,
-            `vfs.delete 发出 ${total} 条 SQL，超过上限 ${SQL_UPPER_BOUND}（改造前 ~302）`,
+            selects <= SELECT_UPPER_BOUND,
+            `删除链 SELECT 数应不随文件数增长（≤${SELECT_UPPER_BOUND}），实际 ${selects}`,
+        );
+        // 每个被删文件恰好一条墓碑版本行（变更点 15：删除也是版本）。
+        const tombstoneInserts = c.counter.countBySubstring("INSERT INTO vfs_revision");
+        assert.ok(
+            tombstoneInserts >= FILE_COUNT,
+            `墓碑版本行应至少 ${FILE_COUNT} 条，实际 ${tombstoneInserts}`,
         );
     });
 
-    it("正确性：每个子文件都留下 deleted 墓碑且旧 active ref_count 归零", async () => {
+    it("正确性：每个子文件都留下 deleted 墓碑、前缀下无 active 残留且 entry 整树删除", async () => {
         const c = getCtx();
         const project = await c.projects.create(`P-${testIsolationSuffix()}`);
         const vfs = c.projectVfs(project.id);
@@ -87,27 +93,34 @@ describe("T-DEL1 vfs.delete 递归删除批量化", () => {
         }
         await vfs.delete("/tree2", { recursive: true });
 
-        // 墓碑数量 = 文件数（deleted revision，ref_count=1）。
+        // 墓碑数量 = 文件数，且 path 落在被删前缀下（按路径记历史的回归锁）。
         const tombstones = await c.conn.query<{ c: number }>(
-            `SELECT COUNT(*) AS c FROM vfs_revision WHERE status = 'deleted'`,
+            `SELECT COUNT(*) AS c FROM vfs_revision WHERE status = 'deleted' AND path LIKE '/tree2/%'`,
         );
-        // 项目 scope 下旧 active 行的 ref_count 应该都被 -1 到 0（墓碑 +1 在 deleted 行上）。
-        const staleActive = await c.conn.query<{ c: number }>(
-            `SELECT COUNT(*) AS c
-    FROM vfs_revision r
-    JOIN vfs_entry e ON e.entry_id = r.entry_id
-    WHERE e.scope_key = ? AND e.path LIKE '/tree2/%' AND r.status = 'active' AND r.ref_count > 0`,
-            [project.id],
+        // 版本行是 append-only 历史：删除只追加墓碑，删除前的 active 行必须原样保留
+        // （每文件恰好一条——这正是文件历史能看到「何时删、删前内容」的数据面）。
+        const activeHistory = await c.conn.query<{ c: number }>(
+            `SELECT COUNT(*) AS c FROM vfs_revision WHERE path LIKE '/tree2/%' AND status = 'active'`,
+        );
+        // entry 行由删除链整树清掉（无残留半删态）。
+        const entryLeft = await c.conn.query<{ c: number }>(
+            `SELECT COUNT(*) AS c FROM vfs_entry WHERE path LIKE '/tree2/%'`,
         );
 
-        assert.ok(
-            tombstones[0].c >= FILE_COUNT,
-            `deleted 墓碑应至少 ${FILE_COUNT} 条，实际 ${tombstones[0].c}`,
+        assert.equal(
+            Number(tombstones[0]!.c),
+            FILE_COUNT,
+            `deleted 墓碑应恰好 ${FILE_COUNT} 条（每文件一条、path 落前缀下），实际 ${tombstones[0]!.c}`,
         );
         assert.equal(
-            staleActive[0].c,
+            Number(activeHistory[0]!.c),
+            FILE_COUNT,
+            "删除前的 active 版本行是历史，必须原样保留（每文件一条）",
+        );
+        assert.equal(
+            Number(entryLeft[0]!.c),
             0,
-            "旧 active revision 的 ref_count 应全部归零",
+            "被删前缀下不应残留 entry 行",
         );
     });
 

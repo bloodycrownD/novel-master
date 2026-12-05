@@ -17,7 +17,8 @@ import { ToolRegistry } from "@/domain/tool/logic/tool-registry.js";
 import { ToolRunner } from "@/domain/tool/logic/tool-runner.js";
 import { BuiltinTools } from "@/domain/tool/builtin/register-builtin-tools.js";
 import type { BuiltinToolContext } from "@/domain/tool/builtin/builtin-tool-context.js";
-import { VfsServiceFactory } from "@/service/vfs/vfs-service-factory.js";
+import { DefaultVfsService } from "@/service/vfs/impl/vfs.service.js";
+import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.service.js";
 import { MessageCheckpointFactory } from "@/service/message-checkpoint/message-checkpoint-factory.js";
 import { SessionKkvServiceFactory } from "@/service/session-kkv/create-session-kkv-service.js";
 import { WorkplaceServiceFactory } from "@/service/workplace/create-workplace-service.js";
@@ -52,7 +53,7 @@ export interface ChatServicesSessionDeps {
         getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
     };
     readonly agentRegistry: {
-        listAgentIds(): Promise<readonly string[]>;
+        listAgentIds(projectId?: string): Promise<readonly string[]>;
     };
 }
 
@@ -87,7 +88,6 @@ export const ChatServiceFactory = {
         const messageRepo = new SqliteMessageRepository(conn, options?.yieldFn);
         const vfsRepo = new SqliteVfsEntryRepository(conn);
         const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
-        const revisionRepo = new SqliteVfsRevisionRepository(conn);
 
         const projects = new DefaultProjectService({
             conn,
@@ -113,7 +113,6 @@ export const ChatServiceFactory = {
             messages: messageRepo,
             vfs: vfsRepo,
             checkpoints: checkpointRepo,
-            revisions: revisionRepo,
         });
 
         const usageStats = new DefaultUsageStatsService(conn);
@@ -132,8 +131,7 @@ export const ChatServiceFactory = {
         const messageRepo = new SqliteMessageRepository(conn);
         const vfsRepo = new SqliteVfsEntryRepository(conn);
         const checkpointRepo = new SqliteMessageCheckpointRepository(conn);
-        const revisionRepo = new SqliteVfsRevisionRepository(conn);
-        return new DefaultMessageService({ conn, sessions: sessionRepo, messages: messageRepo, vfs: vfsRepo, checkpoints: checkpointRepo, revisions: revisionRepo });
+        return new DefaultMessageService({ conn, sessions: sessionRepo, messages: messageRepo, vfs: vfsRepo, checkpoints: checkpointRepo });
     },
 
     /**
@@ -181,7 +179,6 @@ export const ChatServiceFactory = {
             messages: messageRepo,
             vfs: vfsRepo,
             checkpoints: checkpointRepo,
-            revisions: revisionRepo,
         });
 
         const registry = new ToolRegistry<BuiltinToolContext>();
@@ -200,15 +197,17 @@ export const ChatServiceFactory = {
             revisions: revisionRepo,
             toolRunner,
             resolveToolCtx: (sessionId: string, projectId: string): BuiltinToolContext => ({
-                vfs: VfsServiceFactory.createScoped(conn, { kind: "session", projectId, sessionId }),
+                // 统一路径模型：单树服务 + 全部绝对路径（变更点 12 收编 scoped 壳）
+                vfs: new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn))),
                 projectId,
                 sessionId,
                 sessionKkv,
-                // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入 session scope
-                // workplace，保证 write / mkdir 的补规则行为在两条链路一致。
-                workplace: WorkplaceServiceFactory.create(conn, { kind: "session", projectId, sessionId }),
-                // A-14 path policy：用户 VFS turn 走 toolCtx 也走默认不限制语义；
-                // 后续根据 agent 定义 / project 策略收紧时在此注入。
+                // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace
+                // 服务，保证 write / mkdir 的补规则行为在两条链路一致。
+                workplace: WorkplaceServiceFactory.create(conn, `/projects/${projectId}/sessions/${sessionId}/workplace`),
+                // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接**
+                // FilteringVfsService / allowedPaths（变更点 26：allowedPaths 保持 undefined、
+                // ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。
                 allowedPaths: undefined,
             }),
             messageCheckpoint: MessageCheckpointFactory.create(conn),

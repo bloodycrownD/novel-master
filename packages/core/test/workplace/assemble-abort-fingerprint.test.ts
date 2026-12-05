@@ -53,27 +53,20 @@ async function seedTwoFiles() {
     const session = unwrap(await ctx.sessions.create(project.id));
     const sk = SessionKkvServiceFactory.create(ctx.conn);
     const realVfs = ctx.sessionVfs(project.id, session.id);
-    await realVfs.write("/a.md", "正文甲".repeat(50));
-    await realVfs.write("/b.md", "正文乙".repeat(50));
-    const wt = WorkplaceServiceFactory.create(ctx.conn, {
-        kind: "session",
-        projectId: project.id,
-        sessionId: session.id,
-    });
-    await wt.setFileRule({ logicalPath: "/a.md", inclusionMode: "show" });
-    await wt.setFileRule({ logicalPath: "/b.md", inclusionMode: "show" });
+    const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+    await realVfs.write(`${root}/a.md`, "正文甲".repeat(50));
+    await realVfs.write(`${root}/b.md`, "正文乙".repeat(50));
+    const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+    await wt.setFileRule({ path: `${root}/a.md`, inclusionMode: "show" });
+    await wt.setFileRule({ path: `${root}/b.md`, inclusionMode: "show" });
     // 预热快照 + file_cache：让后续 assemble 走「缓存命中」路径（中止用例要
     // 的是检查点行为，不是回填 IO 的快慢）。
-    await WorkplaceDisplayAssembler.assemble({ kind: "session", projectId: project.id, sessionId: session.id }, { sessionKkv: sk, workplace: wt, vfs: realVfs, layout: layoutWithWorkplace() });
-    const scope = {
-        kind: "session" as const,
-        projectId: project.id,
-        sessionId: session.id,
-    };
+    await WorkplaceDisplayAssembler.assemble(session.id, { sessionKkv: sk, workplace: wt, vfs: realVfs, layout: layoutWithWorkplace() });
+    const scope = session.id;
     // 预热 assemble 的后台回填（deferBackfillWrite）落定后再交还——否则调用方
     // 紧接着的 clearDomain 可能被迟到的回填复活，逼不出逐文件重读。
     await FileCache.settlePendingBackfills();
-    return { ctx, scope, sk, wt, realVfs };
+    return { ctx, scope, sk, wt, realVfs, root };
 }
 
 describe("assembleWorkplaceDisplay：按文件粒度中止（2026-09-30 治本）", () => {
@@ -89,7 +82,7 @@ describe("assembleWorkplaceDisplay：按文件粒度中止（2026-09-30 治本�
         const { scope, sk, wt, realVfs } = await seedTwoFiles();
         // 清 file_cache 逼出逐文件回填（回填才读 VFS）——「文件之间」的窗口
         // 只有在逐文件读时才可观测。
-        await sk.clearDomain(scope.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+        await sk.clearDomain(scope, SESSION_KKV_DOMAIN_FILE_CACHE);
         const { vfs, readCalls } = countingVfs(realVfs);
         const stopped = await WorkplaceDisplayAssembler.assemble(scope, { sessionKkv: sk, workplace: wt, vfs, layout: layoutWithWorkplace() }, { checkpoint: () => (readCalls() >= 1 ? { kind: "cancelled", reason: "user-stop" } : null) });
         assert.equal(stopped.kind, "cancelled", "checkpoint 命中必须收成 Outcome.cancelled");
@@ -111,7 +104,7 @@ describe("assembleWorkplaceDisplay：按文件粒度中止（2026-09-30 治本�
 
 describe("assembleWorkplaceDisplay：内容指纹", () => {
     it("同输入两次组装指纹逐字符相同；文件 mtime 变化指纹必变", async () => {
-        const { scope, sk, wt, realVfs } = await seedTwoFiles();
+        const { scope, sk, wt, realVfs, root } = await seedTwoFiles();
         const first = outcomeValue(await WorkplaceDisplayAssembler.assemble(scope, {
             sessionKkv: sk,
             workplace: wt,
@@ -120,17 +113,18 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
         }));
         // 触碰 a.md（重写内容 → mtime 前进）。mtime 毫秒粒度：循环写入直到 mtime
         // 真的变化（同毫秒内重写不前进）。
-        const mtimeBefore = unwrap(await realVfs.read("/a.md")).mtimeMs;
+        const aPath = `${root}/a.md`;
+        const mtimeBefore = unwrap(await realVfs.read(aPath)).mtimeMs;
         let mtimeAdvanced = false;
         for (let i = 0; i < 60 && !mtimeAdvanced; i++) {
-            await realVfs.write("/a.md", `正文甲改${i}`.repeat(50));
-            mtimeAdvanced = unwrap(await realVfs.read("/a.md")).mtimeMs !== mtimeBefore;
+            await realVfs.write(aPath, `正文甲改${i}`.repeat(50));
+            mtimeAdvanced = unwrap(await realVfs.read(aPath)).mtimeMs !== mtimeBefore;
         }
         assert.ok(mtimeAdvanced, "前提不成立：60 次重写都没让 mtime 前进（无法验证敏感性）");
         // 快照的 path/status 没变，mtime 变了 → 清缓存逼出重读后指纹必须不同
         // （缓存未失效的窗口里指纹用缓存内旧 mtime 是既有 file_cache 语义，写
         // 路径负责失效；本用例只锁「指纹对真实输入敏感」）。
-        await sk.clearDomain(scope.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE);
+        await sk.clearDomain(scope, SESSION_KKV_DOMAIN_FILE_CACHE);
         const second = outcomeValue(await WorkplaceDisplayAssembler.assemble(scope, {
             sessionKkv: sk,
             workplace: wt,
@@ -153,7 +147,7 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
         // 「mtime 同、正文异」的现实路径：树复制（vfs-tree-copy）保留源 mtime、
         // 写侧只有毫秒精度。直接在 file_cache 里造这个形态——固定 mtime，只让
         // 正文长度变。
-        const snapshotResult = RuleSnapshotCodec.parseJson((unwrap(await sk.get(scope.sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY))) ?? "");
+        const snapshotResult = RuleSnapshotCodec.parseJson((unwrap(await sk.get(scope, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY))) ?? "");
         assert.ok(snapshotResult.ok, "前提不成立：规则快照未就绪（seedTwoFiles 应先预热）");
         assert.ok(snapshotResult.value.length > 0, "前提不成立：规则快照为空");
         const snapshot = snapshotResult.value;
@@ -163,7 +157,7 @@ describe("assembleWorkplaceDisplay：内容指纹", () => {
         assert.notEqual(shortBody.length, longBody.length, "前提：两份正文长度不同");
         const seedFixedMtimeCache = async (body: string): Promise<void> => {
             for (const entry of snapshot) {
-                await sk.set(scope.sessionId, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey(entry.status, entry.path), RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs: FIXED_MTIME }));
+                await sk.set(scope, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey(entry.status, entry.path), RuleSnapshotCodec.serializeFileCachePayload({ body, mtimeMs: FIXED_MTIME }));
             }
         };
         const assembleOnce = () =>

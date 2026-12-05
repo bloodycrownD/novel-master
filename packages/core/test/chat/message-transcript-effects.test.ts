@@ -68,7 +68,7 @@ describe('MessageTranscriptEffectsService', () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
         unwrap(await ctx.messages.append(session.id, 'user', TextBlocks.of('3')));
 
-        await effects.truncateMessagesAfter(project.id, session.id, m1.seq);
+        await effects.truncateMessagesAfter(session.id, m1.seq);
 
         const left = outcomeValue(await ctx.messages.listBySession(session.id));
         assert.equal(left.length, 1);

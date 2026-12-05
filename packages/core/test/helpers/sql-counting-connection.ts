@@ -10,25 +10,15 @@
  * `InstrumentedTdbcConnection + SqlRecorder + SqlReport`。这套是它的精简版，
  * 只为「次数上限」这类断言服务。
  *
+ * 旧版同文件的 `openSqlCountingNovelMasterTestConnection` fixture 半边已随统一
+ * 路径重做退役（Step 3 删 `VfsServiceFactory.createScoped` 后该函数已不可加载，
+ * 消费方归 Step 19 测试翻修按 checkpoint-db / novel-master-fixture 形态重写）。
+ *
  * @module test/helpers/sql-counting-connection
  */
 
-import {  NovelMasterBootstrap, createPersistentPreferences, PersistentStateFactory, SerializationDecode, TdbcOpen, type PersistentPreferences, type PersistentState, type TdbcConnection  } from "@novel-master/core";
-import {  agentDefinitionSchema, AgentServiceFactory, type AgentRegistryService  } from "@novel-master/core/agent";
-import {  ChatServiceFactory, type MessageService, type ProjectService, type SessionService  } from "@novel-master/core/chat";
-import {  SqliteProjectRepository  } from "../../src/domain/chat/repositories/impl/sqlite-project.repository.js";
-import {  SqliteSessionRepository  } from "../../src/domain/chat/repositories/impl/sqlite-session.repository.js";
-import {  SqliteMessageRepository  } from "../../src/domain/chat/repositories/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  DefaultProjectService  } from "../../src/service/chat/impl/project.service.js";
-import {  DefaultSessionService  } from "../../src/service/chat/impl/session.service.js";
-import {  MessageCheckpointFactory, type MessageCheckpointService  } from "@novel-master/core/message-checkpoint";
-import {  SessionFsServiceFactory, type SessionFsService  } from "@novel-master/core/session-fs";
-import {  SessionKkvServiceFactory, type SessionKkvService  } from "@novel-master/core/session-kkv";
-import {  VfsServiceFactory, type VfsService  } from "@novel-master/core/vfs";
-import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-
-import type { NovelMasterTestContext } from "./novel-master.js";
+import type {  TdbcConnection  } from "@novel-master/core";
+import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "./novel-master.js";
 
 /** 单条已记录的 SQL。 */
 export interface RecordedSql {
@@ -155,83 +145,20 @@ export class CountingTdbcConnection implements TdbcConnection {
     }
 }
 
+/** 带 SQL 计数器的测试上下文：{@link NovelMasterTestContext} 全量装配 + `counter`。 */
+export type SqlCountingNovelMasterTestContext = NovelMasterTestContext & { readonly counter: SqlCounter };
+
 /**
- * 复刻 `openNovelMasterTestConnection()`，但在 `TdbcOpen.open()` 返回的 conn 外面包一层
- * {@link CountingTdbcConnection}，再拿去 bootstrap 和建 services——和业务侧
- * `InstrumentedTdbcConnection` 的套路一致：services 在构造时就持有 conn 引用，
- * 必须从 open 那一步就包好。
+ * 打开一个全量装配的测试上下文，连接整条链（bootstrap → 各 service）都包上计数层。
  *
- * 返回的 `ctx.conn` 就是装饰过的版本，`counter` 和它一对一。
+ * 统一路径重做前的同名 helper 曾自带一套死 fixture 装配（引用已退役的
+ * VfsServiceFactory.createScoped），Step 12 摘除后由本形态重建：直接复用
+ * {@link openNovelMasterTestConnection} 的生产同款装配，经 `wrapConn` 注入
+ * {@link CountingTdbcConnection}——必须在 bootstrap 之前包上，DDL 与启动段语句
+ * 也入账，用例内以 `counter.clear()` 分阶段采集。
  */
-export async function openSqlCountingNovelMasterTestConnection(): Promise<
-    NovelMasterTestContext & { readonly counter: SqlCounter }
-> {
-    BetterSqlite3Register.register();
-    const rawConn = await TdbcOpen.open("tdbc:sqlite:file::memory:", {
-        driver: BETTER_SQLITE3_DRIVER_NAME,
-        filename: ":memory:",
-    });
-
+export async function openSqlCountingNovelMasterTestConnection(): Promise<SqlCountingNovelMasterTestContext> {
     const counter = new SqlCounter();
-    const conn: TdbcConnection = new CountingTdbcConnection(rawConn, counter);
-
-    await NovelMasterBootstrap.bootstrap(conn);
-    const state = PersistentStateFactory.create(conn);
-    const agentRegistry = AgentServiceFactory.createRegistry(conn, state);
-    await agentRegistry.upsert(
-        "test-default-agent",
-        SerializationDecode.decode(
-            {
-                schemaVersion: 1,
-                name: "测试默认 Agent",
-                prompts: { persist: {}, dynamic: {} },
-            },
-            agentDefinitionSchema,
-        ),
-    );
-    await state.setCurrentAgentId("test-default-agent");
-
-    const projectRepo = new SqliteProjectRepository(conn);
-    const sessionRepo = new SqliteSessionRepository(conn);
-    const messageRepo = new SqliteMessageRepository(conn);
-    const vfsRepo = new SqliteVfsEntryRepository(conn);
-
-    return {
-        conn,
-        counter,
-        state,
-        agentRegistry,
-        preferences: createPersistentPreferences(conn),
-        projects: new DefaultProjectService({ conn, projects: projectRepo, sessions: sessionRepo, messages: messageRepo, vfs: vfsRepo }),
-        sessions: new DefaultSessionService({ conn, projects: projectRepo, sessions: sessionRepo, messages: messageRepo, vfs: vfsRepo, state, agentRegistry }),
-        messages: ChatServiceFactory.createMessage(conn),
-        sessionFs: SessionFsServiceFactory.create(conn),
-        messageCheckpoint: MessageCheckpointFactory.create(conn),
-        sessionKkv: SessionKkvServiceFactory.create(conn),
-        globalVfs: () => VfsServiceFactory.createScoped(conn, { kind: "global" }),
-        projectVfs: (projectId) =>
-            VfsServiceFactory.createScoped(conn, { kind: "project", projectId }),
-        sessionVfs: (projectId, sessionId) =>
-            VfsServiceFactory.createScoped(conn, {
-                kind: "session",
-                projectId,
-                sessionId,
-            }),
-        globalMetaVfs: () => VfsServiceFactory.createScoped(conn, { kind: "global-meta" }),
-        projectMetaVfs: (projectId) =>
-            VfsServiceFactory.createScoped(conn, { kind: "project-meta", projectId }),
-    };
+    const ctx = await openNovelMasterTestConnection({ wrapConn: (conn) => new CountingTdbcConnection(conn, counter) });
+    return { ...ctx, counter };
 }
-
-export type {
-    AgentRegistryService,
-    MessageService,
-    MessageCheckpointService,
-    PersistentPreferences,
-    PersistentState,
-    ProjectService,
-    SessionFsService,
-    SessionKkvService,
-    SessionService,
-    VfsService,
-};

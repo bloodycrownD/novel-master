@@ -1,83 +1,64 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-// isAppError 与 service 同源（@novel-master/core/errors）：src/dist 双模块
-// 实例下跨 instanceof 会漏判（见 tool-runner normalizeToolFailure 同款注释）。
+
 import {  AgentServiceFactory  } from "@novel-master/core/agent";
 import {  AppErrorOps  } from "@novel-master/core/errors";
-import {  SqliteAgentDefinitionRepository  } from "../../src/domain/agent/repositories/impl/sqlite-agent-definition.repository.js";
+import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  BuiltinGeneralAgent, GENERAL_AGENT_FILE_PATH  } from "../../src/bootstrap/agent/seed-general-agent.js";
+import {  GENERAL_AGENT_ID } from "../../src/service/agent/default-subagent-definition.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  tCore  } from "../helpers/core-i18n.js";
-import {  rejectsErr  } from "../helpers/result-unwrap.js";
+import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();
 
-/** 含 prompts.blocks 的非法 wire，decode 会失败但行仍存在于 SQLite。 */
-function brokenPromptsJson(): string {
-    return JSON.stringify({
-        schemaVersion: 1,
-        name: "broken",
-        prompts: { blocks: {} },
-    });
+function brokenVfs(ctx: ReturnType<typeof getNovelMasterTestContext>): RevisionAwareVfsService {
+    return new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
 }
 
-describe("AgentRegistryService.delete 不解码", () => {
-    it("非法 prompts_json 行可删除，get 仍因 decode 失败", async () => {
+/** 不可删门精确口径（T-AG2）：valid general 拒删、invalid general 可删、缺失重种兜回。 */
+describe("AgentRegistry delete 的文件形态（原 delete 不解码契约的翻修）", () => {
+    it("损坏（invalid）的 general 可经 registry.delete 删除", async () => {
         const ctx = getNovelMasterTestContext();
-        const agentId = `broken-${testIsolationSuffix()}`;
-        const repo = new SqliteAgentDefinitionRepository(ctx.conn);
         const registry = AgentServiceFactory.createRegistry(ctx.conn);
-        const now = Date.now();
+        const vfs = brokenVfs(ctx);
+        // 把 general.yaml 改写成 decode 必败内容（文件还在，registry.delete 判定的是 valid 性）。
+        unwrap(await vfs.write(GENERAL_AGENT_FILE_PATH, "schemaVersion: 1\nprompts: 不是对象\n"));
+        unwrap(await registry.delete(GENERAL_AGENT_ID));
+        const found = unwrap(await (new SqliteVfsEntryRepository(ctx.conn)).findByPath(GENERAL_AGENT_FILE_PATH));
+        assert.ok(found == null, "坏文件已删除");
+        // 启动重种兜回（任何通道删掉后缺失时启动重种）。
+        const seeded = await BuiltinGeneralAgent.seed(ctx.conn);
+        assert.ok(seeded.ok);
+        assert.ok(unwrap(await (new SqliteVfsEntryRepository(ctx.conn)).findByPath(GENERAL_AGENT_FILE_PATH)) != null, "重种后 general.yaml 回来");
+    });
 
-        await ctx.conn.execute(
-            `INSERT INTO agent_definition ( agent_id, prompts_json, created_at_ms, updated_at_ms )
-    VALUES (?, ?, ?, ?)`,
-            [agentId, brokenPromptsJson(), now, now],
-        );
-
-        assert.equal(await repo.exists(agentId), true);
-
-        // 错误通道迁移五期：repo.get 走 Result 通道，毒行 decode 失败沿返回值上递。
-        const poisoned = await repo.get(agentId);
-        assert.ok(!poisoned.ok, "毒行 get 应走 Err 通道");
-        if (!poisoned.ok) {
-            assert.match(poisoned.error.message, /prompts\.blocks/);
-        }
-
-        await registry.delete(agentId);
-
-        assert.equal(await repo.exists(agentId), false);
-        const gone = await repo.get(agentId);
-        assert.ok(gone.ok && gone.value === null, "删除后 get 返回 Ok(null)");
+    it("valid 的 general 被 registry.delete 拒绝（不可删门精确口径）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const registry = AgentServiceFactory.createRegistry(ctx.conn);
         await rejectsErr(
-            registry.get(agentId),
-            (err: unknown) =>
-                assert.ok(AppErrorOps.is(err, "AGENT_NOT_FOUND")),
+            registry.delete(GENERAL_AGENT_ID),
+            (e: unknown) => assert.ok(AppErrorOps.is(e, "AGENT_INVALID_SCHEMA")),
         );
     });
 
-    it("不存在的 agent 删除仍抛 AGENT_NOT_FOUND", async () => {
+    it("损坏的普通 agent 文件可删除，get 仍因 decode 失败而视同不存在", async () => {
         const ctx = getNovelMasterTestContext();
         const registry = AgentServiceFactory.createRegistry(ctx.conn);
-        const missingId = `missing-${testIsolationSuffix()}`;
+        const vfs = brokenVfs(ctx);
+        const brokenId = `agent-del-broken-${testIsolationSuffix()}`;
+        unwrap(await vfs.write(`/meta/agents/${brokenId}.yaml`, "schemaVersion: 1\nname: broken\nprompts: 不是对象\n"));
+        unwrap(await registry.delete(brokenId));
+        const ids = await registry.listAgentIds("proj-del-test");
+        assert.ok(!ids.includes(brokenId), "删除后清单不含该文件");
+    });
 
+    it("不存在的 agent 删除报 AGENT_NOT_FOUND", async () => {
+        const ctx = getNovelMasterTestContext();
+        const registry = AgentServiceFactory.createRegistry(ctx.conn);
         await rejectsErr(
-            registry.delete(missingId),
-            (err: unknown) =>
-                assert.ok(AppErrorOps.is(err, "AGENT_NOT_FOUND")),
+            registry.delete(`agent-missing-${testIsolationSuffix()}`),
+            (err: unknown) => assert.ok(AppErrorOps.is(err, "AGENT_NOT_FOUND")),
         );
     });
 });
-
-/** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
-function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
-    return textOf(error);
-}
-
-/** 含 cause 链（ToolError 包装 AppError 时 messageKey 在 cause 上）。 */
-function textOf(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>; cause?: unknown};
-    if (e.messageKey != null) return tCore({key: e.messageKey as never, params: e.messageParams as never});
-    if (e.cause != null && typeof e.cause === "object") return textOf(e.cause);
-    return e.message;
-}

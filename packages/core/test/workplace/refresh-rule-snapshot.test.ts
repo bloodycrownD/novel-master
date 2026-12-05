@@ -20,16 +20,14 @@ describe("RuleSnapshot.refresh(T-CR2)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const sk = SessionKkvServiceFactory.create(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/note.md", "hello");
-        const wt = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
-        await wt.setFileRule({ logicalPath: "/note.md", inclusionMode: "show" });
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        const notePath = `${root}/note.md`;
+        await vfs.write(notePath, "hello");
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        await wt.setFileRule({ path: notePath, inclusionMode: "show" });
 
         // 预填 file_cache，确认 refresh 会清空
-        await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", "/note.md"), JSON.stringify({ body: "stale", mtimeMs: 1 }));
+        await sk.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", notePath), JSON.stringify({ body: "stale", mtimeMs: 1 }));
 
         await RuleSnapshot.refresh(session.id, {
             sessionKkv: sk,
@@ -40,7 +38,7 @@ describe("RuleSnapshot.refresh(T-CR2)", () => {
         assert.ok(raw != null && raw !== "");
         const entries = RuleSnapshotCodec.parseJson(raw!);
         assert.ok(entries.ok);
-        assert.ok(entries.value.some((e) => e.path === "/note.md"));
+        assert.ok(entries.value.some((e) => e.path === notePath));
 
         const cacheKeys = await sk.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE);
         assert.deepEqual(cacheKeys, []);

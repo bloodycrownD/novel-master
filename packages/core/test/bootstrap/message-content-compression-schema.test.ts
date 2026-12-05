@@ -216,31 +216,21 @@ describe("消息正文压缩存储 schema（T-C10）", () => {
 
             // 探针断言无 DDL：快路径只跑 pending migration / seed / PRAGMA，不得
             // 出现 ALTER TABLE / CREATE TABLE / CREATE INDEX 等任何表结构 DDL。
-            // 豁免一：schema_migrations 是 migration runner 的记账表，每次
+            // 豁免：schema_migrations 是 migration runner 的记账表，每次
             // bootstrap 都幂等 CREATE IF NOT EXISTS（ensureSchemaMigrationsTable），
             // 与业务表结构无关，不属本断言要抓的「快路径偷偷改结构」。
-            // 豁免二（VFS 内容打包合并轮扩）：pack 两表 + member 索引同属事务外
-            // 无条件幂等补建段（pbm-7 方案 A——「曾占 v18 后撤回」的库走快路径
-            // 也要能建出两表，否则打包任务每轮 no such table 中止），钉在事务
-            // 外的无条件段。它是纯 DDL 幂等建、不改任何表结构，故从「零 DDL」
-            // 口径里单列出来，下面按「有且仅有这几条」精确断言（比整体豁免更紧）。
+            // （原豁免的 pack 两表一索引幂等补建段已随统一路径重构退役：
+            // pack 建表段从 canonical DDL 与 bootstrap 双双删除，spec 变更点 6/9。）
             const ddlPattern = /\b(ALTER\s+TABLE|CREATE\s+(TABLE|INDEX|VIEW|TRIGGER))\b/i;
             const bookkeepingPattern =
                 /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+schema_migrations\b/i;
-            const packDdlPattern =
-                /^CREATE\s+(?:TABLE|INDEX)\s+IF\s+NOT\s+EXISTS\s+(?:idx_)?vfs_content_pack\w*/i;
             const ddlSql = probe.executedSql.filter(
                 (sql) => ddlPattern.test(sql) && !bookkeepingPattern.test(sql)
             );
             assert.deepEqual(
-                ddlSql.filter((sql) => !packDdlPattern.test(sql)),
+                ddlSql,
                 [],
                 `快路径不应下发任何表结构 DDL，探针观测到：${JSON.stringify(ddlSql)}`
-            );
-            assert.equal(
-                ddlSql.filter((sql) => packDdlPattern.test(sql)).length,
-                3,
-                "快路径有且仅有 pack 两表 + member 索引共三条幂等 DDL（pbm-7 补建段）"
             );
         } finally {
             await conn.close();

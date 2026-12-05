@@ -1,110 +1,86 @@
 /**
- * restore-path resetHead 语义测试（Step 10）。
- *
- * T-W1: 回滚到 checkpoint 后 revision 表行数不变（对比回滚前后 COUNT）
- * T-W2: 同文短路仍生效，不产生冗余 version 行（V12）
+ * restore-path resetHead 语义测试（T-W1 / T-W2）：
+ *  - T-W1: 回滚到 checkpoint 后 revision 表行数不变（对比回滚前后 COUNT）
+ *  - T-W2: 同文短路仍生效，不产生冗余 version 行（V12）
  *
  * @module test/message-checkpoint/restore-path-reset-head
  */
 
-import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  TextBlocks  } from "@novel-master/core/chat";
-import {  MessageCheckpointFactory, type MessageRollbackService  } from "@novel-master/core/message-checkpoint";
-import {  type VfsService  } from "@novel-master/core/vfs";
-import {  SqliteVfsRevisionRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  after, before, describe, it  } from "node:test";
+import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
 
-novelMasterTestFixture();
+let db: CheckpointDb;
 
-async function revisionCount(
-    ctx: ReturnType<typeof getNovelMasterTestContext>,
-): Promise<number> {
-    const rows = await ctx.conn.query<{ cnt: number }>(
-        "SELECT COUNT(*) AS cnt FROM vfs_revision",
-    );
+before(async () => {
+    db = await openCheckpointDb();
+});
+
+after(async () => {
+    await db.conn.close();
+});
+
+async function revisionCount(): Promise<number> {
+    const rows = await db.conn.query<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM vfs_revision");
     return Number(rows[0]!.cnt);
 }
 
 describe("restore-path resetHead semantics", () => {
     it("T-W1: 回滚到 checkpoint 后 revision 表行数不变", async () => {
-        const ctx = getNovelMasterTestContext();
-        const suffix = testIsolationSuffix();
-        const project = unwrap(await ctx.projects.create(`P-W1-${suffix}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        const rollback = MessageCheckpointFactory.createRollback(ctx.conn);
+        const pid = checkpointTestId("w1-p");
+        const sid = checkpointTestId("w1-s");
+        await db.createProject(pid);
+        await db.createSession(pid, sid);
 
         // 写若干 version
-        await svfs.write("/file.md", "v1", { versionCheck: false });
-        await svfs.write("/file.md", "v2", { versionCheck: false });
-        await svfs.write("/file.md", "v3", { versionCheck: false });
-        const countBeforeCapture = await revisionCount(ctx);
+        await db.writeWorkplaceFile(pid, sid, "file.md", "v1");
+        await db.writeWorkplaceFile(pid, sid, "file.md", "v2");
+        await db.writeWorkplaceFile(pid, sid, "file.md", "v3");
 
         // capture checkpoint
-        const assistant = unwrap(await ctx.messages.append(session.id, "assistant", {
-            blocks: [{ type: "text", text: "checkpoint-1" }],
-        }));
-        unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
+        const assistant = await db.appendMessage(sid, "assistant", "checkpoint-1");
+        await db.messageCheckpoint.capture(sid, pid, assistant.id);
 
         // 再写新 version
-        await svfs.write("/file.md", "v4", { versionCheck: false });
-        await svfs.write("/file.md", "v5", { versionCheck: false });
+        await db.writeWorkplaceFile(pid, sid, "file.md", "v4");
+        await db.writeWorkplaceFile(pid, sid, "file.md", "v5");
 
-        // rollback 到 checkpoint
-        await rollback.rollbackToMessage(session.id, project.id, assistant.id);
+        // rollback 到 checkpoint（回滚的指针拨回那一半不产生版本；行数不增）
+        const countBeforeRollback = await revisionCount();
+        await db.rollback.rollbackToMessage(sid, pid, assistant.id);
 
-        // rollback 后 revision 表行数 <= capture 前（rollback 不 append 新 revision）
-        // sweep 可能删除 ref_count=0 的历史 revision，所以不少于 1（当前 live head）即可。
-        const countAfterRollback = await revisionCount(ctx);
-        assert.ok(
-            countAfterRollback <= countBeforeCapture,
-            `rollback 后 revision 行数 (${countAfterRollback}) 应不超过 capture 前 (${countBeforeCapture})`,
-        );
-        assert.ok(
-            countAfterRollback >= 1,
-            `rollback 后应至少留 1 条 revision（当前 head），实际 ${countAfterRollback}`,
-        );
+        // Step 4/5 过渡形态：被撤销轮次的版本交由 version-cleanup（Step 7 接线）
+        // 收走，本断言只锁「回滚的拨回那一半不 append 新 revision」——行数不变。
+        const countAfterRollback = await revisionCount();
+        assert.equal(countAfterRollback, countBeforeRollback, `rollback 不应新增 revision 行（前 ${countBeforeRollback} 后 ${countAfterRollback}）`);
 
-        // 内容已恢复到 v3
-        const result = unwrap(await svfs.read("/file.md"));
-        assert.equal(result.content, "v3", "rollback 后文件内容应恢复到 v3");
-        assert.equal(result.version, 3, "rollback 后 head version 应为 3");
+        // 内容已恢复到 v3（head 拨回 capture 时点的版本）
+        const result = await db.vfs.read(`/projects/${pid}/sessions/${sid}/workplace/file.md`);
+        if (!result.ok) throw result.error;
+        assert.equal(result.value.content, "v3", "rollback 后文件内容应恢复到 v3");
     });
 
     it("T-W2: 同文短路仍生效，不产生冗余 version 行（V12）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const suffix = testIsolationSuffix();
-        const project = unwrap(await ctx.projects.create(`P-W2-${suffix}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const svfs = ctx.sessionVfs(project.id, session.id);
+        const pid = checkpointTestId("w2-p");
+        const sid = checkpointTestId("w2-s");
+        await db.createProject(pid);
+        await db.createSession(pid, sid);
 
-        // 写初始版本
-        await svfs.write("/short-circuit.md", "hello", { versionCheck: false });
-        const countAfterFirst = await revisionCount(ctx);
+        await db.writeWorkplaceFile(pid, sid, "short-circuit.md", "hello");
+        const first = await db.vfs.read(`/projects/${pid}/sessions/${sid}/workplace/short-circuit.md`);
+        if (!first.ok) throw first.error;
+        const countAfterFirst = await revisionCount();
 
-        // 连续写相同内容——不应新增 revision 行
-        await svfs.write("/short-circuit.md", "hello", { versionCheck: false });
-        const countAfterSame = await revisionCount(ctx);
-        assert.equal(
-            countAfterSame,
-            countAfterFirst,
-            "同文写入不应新增 revision 行",
-        );
+        // 连续写相同内容——不新增 revision 行、head version 不推进（全局发号下
+        // version 是全库计数，断言「不推进」而非写死 1）
+        await db.writeWorkplaceFile(pid, sid, "short-circuit.md", "hello");
+        assert.equal(await revisionCount(), countAfterFirst, "同文写入不应新增 revision 行");
+        const second = await db.vfs.read(`/projects/${pid}/sessions/${sid}/workplace/short-circuit.md`);
+        if (!second.ok) throw second.error;
+        assert.equal(second.value.version, first.value.version, "同文短路后 head version 不应推进");
+        assert.equal(second.value.content, "hello", "内容应保持不变");
 
-        // 再确认 version 没增长
-        const result = unwrap(await svfs.read("/short-circuit.md"));
-        assert.equal(result.version, 1, "同文短路后 head version 应保持 1");
-        assert.equal(result.content, "hello", "内容应保持不变");
-
-        // 第三次相同写入
-        await svfs.write("/short-circuit.md", "hello", { versionCheck: false });
-        const countAfterThird = await revisionCount(ctx);
-        assert.equal(
-            countAfterThird,
-            countAfterFirst,
-            "多次同文写入不应新增 revision 行（V12）",
-        );
+        await db.writeWorkplaceFile(pid, sid, "short-circuit.md", "hello");
+        assert.equal(await revisionCount(), countAfterFirst, "多次同文写入不应新增 revision 行（V12）");
     });
 });

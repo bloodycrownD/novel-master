@@ -16,6 +16,7 @@
  */
 
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
+import {  Maintenance  } from "../../src/domain/maintenance/maintenance-registry.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
@@ -1762,7 +1763,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         // 物理硬删会话：delete 标记软删，purge 链清掉 chat_message 行；usage_record
         // 无外键无级联，删除链不碰它。
         unwrap(await ctx.sessions.delete([session.id]));
-        unwrap(await ctx.sessions.purgeDeleted());
+        await Maintenance.runOne(ctx.conn, "purge-deleted");
         const remaining = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?`,
             [session.id]

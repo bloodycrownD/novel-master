@@ -1,7 +1,14 @@
 export type { VfsEntry, VfsEntryKind } from "../domain/vfs/model/vfs-entry.js";
 export type { VfsListEntry } from "../domain/vfs/model/vfs-list-entry.js";
-export { VfsServiceFactory } from "../service/vfs/vfs-service-factory.js";
-export type { PhysicalVfsService } from "../service/vfs/physical-vfs.port.js";
+// 统一路径模型：VfsScope / LogicalPath / ScopedVfsService / PhysicalVfsService /
+// VfsServiceFactory 随 vfs-path-mapper 退役（变更点 11/12）；两端改用单树
+// DefaultVfsService + 全部绝对路径（runtime 装配归各端 surface Step）。
+export { DefaultVfsService } from "../service/vfs/impl/vfs.service.js";
+export { RevisionAwareVfsService } from "../service/vfs/impl/revision-aware-vfs.service.js";
+// 文件历史（变更点 36）：按 path 的版本序列查询与单文件还原，两端接口（desktop
+// IPC / mobile service 层）统一消费入口。
+export { FileHistory } from "../domain/vfs/logic/file-history.js";
+export type { FileHistoryEntry } from "../domain/vfs/logic/file-history.js";
 // 归属例外（check-public-ownership）：角色卡经 VFS 导入，上限常量留本门面。
 export { CHARACTER_CARD_MAX_INPUT_BYTES } from "../domain/character-card/logic/character-card-limits.js";
 export { UserVfsTurnOps } from "../service/vfs/build-user-vfs-turn-op.js";
@@ -15,6 +22,7 @@ export type {
     VfsImportRequest,
     VfsImportOutcome,
     VfsExportRequest,
+    VfsExportZipOfPathsRequest,
     BatchIngestRawEntry,
     BatchIngestPlanEntry,
     BatchIngestPlan,
@@ -36,10 +44,13 @@ export type {
 // 构造（read 计数通道与 hydrate 链已随 E1 清理版退役，v1.5.40 同批）。
 export { SqliteVfsRevisionRepository } from "../domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
 export type { VfsRevisionRepository } from "../domain/vfs/repositories/vfs-revision.port.js";
-export type { VfsScope } from "../domain/vfs/logic/vfs-path-mapper.js";
-export { LogicalPath } from "../domain/vfs/logic/vfs-path-mapper.js";
+// entry 仓库 + 统一 IO 服务出口：两端 runtime 的单树装配入口（VfsServiceFactory
+// 退役后 desktop/mobile 自行 new 这两件；VfsServiceFactory.createIo 的装配口径
+// ——repo 自建 + sessionKkv 注入——由各端 runtime 承接）。
+export { SqliteVfsEntryRepository } from "../domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+export { DefaultVfsIoService } from "../service/vfs/impl/vfs-io.service.js";
 // 路径族单源：宽松父目录（root/非法 → null）留在 VFS 域；basename / 去尾斜杠 /
-// 改挂目录等纯字符串原语已收敛到 `@novel-master/core/common` 的 `Path`。
+// normalize / 改挂目录等纯字符串原语已收敛到 `@novel-master/core/common` 的 `Path`。
 export { ParentDir } from "../domain/vfs/logic/parent-dir.js";
 export { VfsEntryOps } from "../domain/vfs/logic/vfs-entry-ops.js";
 export { VfsMove } from "../domain/vfs/logic/vfs-move.js";

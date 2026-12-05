@@ -5,6 +5,8 @@
  *
  * 耗时数值不卡线（RULE 明禁墙钟卡线），只断言事件条数、字段存在与类型。
  *
+ * 统一路径模型：导入目标 = 项目 workplace 根绝对路径（六合法根之一）。
+ *
  * @module test/vfs/vfs-import-metrics
  */
 
@@ -19,6 +21,7 @@ import { LogFactory } from "@novel-master/core/log";
 import type { LogDetail, LogRecord } from "@novel-master/core/log";
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
 import { openNovelMasterTestConnection, type NovelMasterTestContext } from "../helpers/novel-master.js";
+import { testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 
 /** 分片大小上界（与实现共用常量，防止测试悄悄跟实现漂移）。 */
 const CHUNK = ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK;
@@ -68,15 +71,16 @@ describe("Step 0 导入打点（vfs.import）", () => {
     });
 
     it("zip 导入 450 文件：1 条 parse + 每片一条 shard write，files 合计等于文件数", async () => {
-        const project = await ctx.projects.create(`P-metric-zip-${Date.now()}`);
-        const scope = { kind: "project" as const, projectId: project.id };
+        const project = (await ctx.projects.create(`P-metric-zip-${testIsolationSuffix()}`));
+        assert.ok(project.ok);
+        if (!project.ok) return;
+        const root = `/projects/${project.value.id}/workplace`;
         const {records, detach} = collectImportEvents();
         try {
             // 钉住每片 200：耗时自适应的片边界会漂移，这里要恰好 3 片。
             const imported = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv, testHook: { fixedShardSize: CHUNK } }).import(
-                scope,
                 VfsZipBuild.build(filesMap(450)),
-                { confirmed: true }
+                { confirmed: true, directoryPath: root }
             );
             assert.ok(imported.ok, "导入本身必须成功");
 
@@ -101,14 +105,16 @@ describe("Step 0 导入打点（vfs.import）", () => {
     });
 
     it("disableFastPath 注入：shard 事件的 fastPath 为 false（字段不是摆设）", async () => {
-        const project = await ctx.projects.create(`P-metric-slow-${Date.now()}`);
-        const scope = { kind: "project" as const, projectId: project.id };
+        const project = (await ctx.projects.create(`P-metric-slow-${testIsolationSuffix()}`));
+        assert.ok(project.ok);
+        if (!project.ok) return;
+        const root = `/projects/${project.value.id}/workplace`;
         const {records, detach} = collectImportEvents();
         try {
             const imported = await new DefaultVfsZipIoService(conn, new SqliteVfsEntryRepository(conn), {
                 sessionKkv: ctx.sessionKkv,
                 testHook: { disableFastPath: true, fixedShardSize: CHUNK },
-            }).import(scope, VfsZipBuild.build(filesMap(450)), { confirmed: true });
+            }).import(VfsZipBuild.build(filesMap(450)), { confirmed: true, directoryPath: root });
             assert.ok(imported.ok);
 
             const shards = records.filter((r) => r.message === "shard write");
@@ -120,8 +126,10 @@ describe("Step 0 导入打点（vfs.import）", () => {
     });
 
     it("角色卡导入：parse 事件带 format character-card 与条目数", async () => {
-        const project = await ctx.projects.create(`P-metric-card-${Date.now()}`);
-        const scope = { kind: "project" as const, projectId: project.id };
+        const project = (await ctx.projects.create(`P-metric-card-${testIsolationSuffix()}`));
+        assert.ok(project.ok);
+        if (!project.ok) return;
+        const root = `/projects/${project.value.id}/workplace`;
         const card = {
             spec: "chara_card_v2",
             data: {
@@ -138,9 +146,8 @@ describe("Step 0 导入打点（vfs.import）", () => {
         const {records, detach} = collectImportEvents();
         try {
             const imported = await new DefaultCharacterCardImportService(conn, new SqliteVfsEntryRepository(conn), { sessionKkv: ctx.sessionKkv }).importFromBytes(
-                scope,
                 bytes,
-                { confirmed: true, directoryPath: "/" }
+                { confirmed: true, directoryPath: root }
             );
             assert.ok(imported.ok, "导入本身必须成功");
 

@@ -94,15 +94,17 @@ const SKILL_MD = "---\nname: demo\ndescription: 演示\n---\n# 演示技能\n正
 
 /** fake SkillService：只实现 skillAttach hydrate 用到的两个方法，状态可变供自愈用例。 */
 function fakeSkillService(state: {
-    names: string[];
+    /** 字符串 = 仅 name（displayName 缺省 null）；对象 = 双名条目（变更点 30 用例用）。 */
+    names: (string | { readonly name: string; readonly displayName: string })[];
     content?: string;
     readError?: boolean;
 }): SkillService & { readonly state: typeof state } {
     const service = {
         // 错误通道迁移四期：effectiveSkills 走 Result 通道。
         effectiveSkills: async (): Promise<SkillService["effectiveSkills"] extends (...args: never[]) => Promise<infer R> ? R : never> =>
-            Result.ok(state.names.map((name) => ({
-                name,
+            Result.ok(state.names.map((entry) => ({
+                name: typeof entry === "string" ? entry : entry.name,
+                displayName: typeof entry === "string" ? null : entry.displayName,
                 description: null,
                 domain: "project",
                 overridden: false,
@@ -211,6 +213,71 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         }
     });
 
+    it("双名归一（变更点 30 / A-4）：$ 展示名引用命中后 skillName 回写为身份 name，seen 以 name 去重", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        // 迁移后形态：name=skill-abc123（随机身份名）、displayName=翻译（原中文名）。
+        // 回写被拆则 agent-runner 的 referencedNames 回填（吃 attachment.skillName）
+        // 存展示名，与 load 侧 seen（存 name）不同键——同一技能会被双注入。
+        const skills = fakeSkillService({ names: [{ name: "skill-abc123", displayName: "翻译" }] });
+
+        const prepared = unwrap(await PromptAssembler.prepare(
+            [
+                userMsg("用 $翻译 改一下", { id: "u1", sessionId: session.id, attachments: [skillAttach("翻译")] }),
+                userMsg("再看看", { id: "u2", sessionId: session.id, attachments: [skillAttach("翻译")] }),
+            ],
+            {
+                sessionId: session.id,
+                sessionKkv: sk,
+                vfs: ctx.sessionVfs(project.id, session.id),
+                skills,
+                projectId: project.id,
+            },
+        ));
+        const first = prepared[0]!;
+        // 附件字段回写为身份 name（agent-runner referencedNames 回填的数据源）
+        assert.equal(first.attachments?.[0]?.skillName, "skill-abc123");
+        const body1 = MessageBodyText.fromBlocks(first.content.blocks);
+        assert.match(body1, /"name": "skill-abc123"/);
+        assert.match(body1, /# 演示技能/);
+        assert.equal(body1.includes("ambiguousDisplayName"), false, "唯一展示名命中不标注歧义");
+        // 第二条消息：seen 以 name 为键 → alreadyReferenced 短标记；附件 skillName 同样归一
+        const second = prepared[1]!;
+        assert.equal(second.attachments?.[0]?.skillName, "skill-abc123");
+        const body2 = MessageBodyText.fromBlocks(second.content.blocks);
+        assert.match(body2, /"alreadyReferenced": true/);
+        assert.equal(body2.includes("# 演示技能"), false);
+    });
+
+    it("展示名重名（§3.4）：按 name 兜底取清单第一个并附全文，XML 注入 ambiguousDisplayName 标注歧义", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const sk = SessionKkvServiceFactory.create(ctx.conn);
+        const skills = fakeSkillService({
+            names: [{ name: "skill-a", displayName: "翻译" }, { name: "skill-b", displayName: "翻译" }],
+        });
+
+        const prepared = unwrap(await PromptAssembler.prepare(
+            [userMsg("用 $翻译", { sessionId: session.id, attachments: [skillAttach("翻译")] })],
+            {
+                sessionId: session.id,
+                sessionKkv: sk,
+                vfs: ctx.sessionVfs(project.id, session.id),
+                skills,
+                projectId: project.id,
+            },
+        ));
+        const att = prepared[0]!.attachments?.[0];
+        assert.equal(att?.skillName, "skill-a", "重名展示名按清单序兜底取第一个，skillName 归一到其 name");
+        const body = MessageBodyText.fromBlocks(prepared[0]!.content.blocks);
+        assert.match(body, /"name": "skill-a"/);
+        assert.match(body, /"ambiguousDisplayName": "翻译"/, "重名命中必须注入 ambiguousDisplayName 标注歧义");
+        assert.match(body, /# 演示技能/);
+    });
+
     it("自愈：上轮不存在（不写 seen），技能创建后再次引用重新附全文", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -250,6 +317,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
         const entries: EffectiveSkill[] = [
             {
                 name: "broken",
+                displayName: null,
                 description: null,
                 domain: "project",
                 overridden: false,
@@ -260,6 +328,7 @@ describe("promptAssembler skillAttach (T-SK12)", () => {
             },
             {
                 name: "off",
+                displayName: null,
                 description: null,
                 domain: "global",
                 overridden: false,

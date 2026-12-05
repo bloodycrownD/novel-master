@@ -10,13 +10,14 @@ novelMasterTestFixture();
 describe("worktree getDirRule", () => {
     it("returns undefined when no rule exists and persisted fields when set", async () => {
         const ctx = getNovelMasterTestContext();
-        const wt = WorkplaceServiceFactory.create(ctx.conn, { kind: "global" });
-        const path = "/my-dir";
+        const root = `/projects/gdr-${testIsolationSuffix()}/workplace`;
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const dirPath = `${root}/my-dir`;
 
-        assert.equal(unwrap(await wt.getDirRule(path)), undefined);
+        assert.equal(unwrap(await wt.getDirRule(dirPath)), undefined);
 
         await wt.setDirRule({
-            logicalPath: path,
+            dirPath,
             sortField: "updated",
             sortOrder: "desc",
             headCount: 2,
@@ -24,9 +25,9 @@ describe("worktree getDirRule", () => {
             fillPolicy: "header",
         });
 
-        const rule = unwrap(await wt.getDirRule(path));
+        const rule = unwrap(await wt.getDirRule(dirPath));
         assert.ok(rule);
-        assert.equal(rule.logicalPath, path);
+        assert.equal(rule.dirPath, dirPath);
         assert.equal(rule.sortField, "updated");
         assert.equal(rule.sortOrder, "desc");
         assert.equal(rule.headCount, 2);

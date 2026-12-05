@@ -111,8 +111,9 @@ function makeRuntime(overrides: {
         },
         agentRegistry: {
             listAgentIds: async () => ["a1"],
-            list: async () => [definition],
-            // 错误通道迁移四期：agentRegistry.get 走 Result 通道。
+            // 变更点 31：list 返回两层合并条目（fake 单条 valid 条目）。
+            list: async () => [{ kind: "valid" as const, fileName: "a1", filePath: "/meta/agents/a1.yaml", layer: "global" as const, def: definition }],
+            // 错误通道迁移四期：agentRegistry.get 走 Result 通道（签名两层化：projectId + agentId）。
             get: async () => Result.ok(definition) as never,
         },
         projects: {
@@ -148,11 +149,12 @@ function makeRuntime(overrides: {
             undefined as unknown as AgentTurnRuntimePort["compactionConditionEvaluator"],
         eventOrchestrator:
             {} as AgentTurnRuntimePort["eventOrchestrator"],
-        sessionVfs: () => ({} as AgentTurnRuntimePort["sessionVfs"] extends (
-            ...args: never[]
-        ) => infer R
-            ? R
-            : never),
+        // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂；
+        // stub 给「读不到」的 Err 通道，过滤装配（FilteringVfsService）只包不调。
+        vfs: () =>
+            ({
+                read: async () => Result.err(new Error("no vfs in stub")),
+            }) as unknown as ReturnType<AgentTurnRuntimePort["vfs"]>,
         workplace: () =>
             ({
                 renderDisplay: async () => Result.ok(""),

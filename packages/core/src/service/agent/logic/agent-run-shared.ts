@@ -22,9 +22,10 @@ export interface AgentRunRuntimePort {
         getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
         getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
     };
+    /** 两层清单的窄切片（变更点 31）：按 projectId 合并（项目层覆盖全局；缺省仅全局层）。 */
     readonly agentRegistry: {
-        listAgentIds(): Promise<readonly string[]>;
-        get(agentId: string): Promise<Result<AgentDefinition, AppError>>;
+        listAgentIds(projectId?: string): Promise<readonly string[]>;
+        get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
     };
     readonly sessions: {
         getSessionAgentConfig(id: string): Promise<Result<SessionAgentConfig, AppError>>;
@@ -40,14 +41,15 @@ export const AGENT_RUN_RESOLVE_KEYS: ReadonlySet<ErrorKey> = new Set<ErrorKey>([
 
 /** Agent run 共享的 resolve 语义集合（mobile / desktop runtime 共用）。 */
 export const AgentRunShared = {
-    /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。 */
-    async resolveCurrentId(runtime: AgentRunRuntimePort): Promise<Result<string | undefined, AppError>> {
+    /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
+    async resolveCurrentId(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<string | undefined, AppError>> {
         const fromState = await runtime.state.getCurrentAgentId();
         if (!fromState.ok) return Result.err(fromState.error);
         if (fromState.value != null && fromState.value !== "") {
             return Result.ok(fromState.value);
         }
-        const ids = await runtime.agentRegistry.listAgentIds();
+        const ids = await runtime.agentRegistry.listAgentIds(projectId);
+        // 首项固定 general（valid 文件）；general 缺失/损坏时回落退到下一个真实 agent。
         return Result.ok(ids[0]);
     },
 
@@ -63,27 +65,28 @@ export const AgentRunShared = {
             getCurrentAgentId(): Promise<Result<string | undefined, AppError>>;
         };
         readonly agentRegistry: {
-            listAgentIds(): Promise<readonly string[]>;
+            listAgentIds(projectId?: string): Promise<readonly string[]>;
         };
-    }): Promise<Result<string | undefined, AppError>> {
+    }, projectId?: string): Promise<Result<string | undefined, AppError>> {
         const fromState = await deps.state.getCurrentAgentId();
         if (!fromState.ok) return Result.err(fromState.error);
         if (fromState.value != null && fromState.value !== "") {
             return Result.ok(fromState.value);
         }
-        const ids = await deps.agentRegistry.listAgentIds();
+        const ids = await deps.agentRegistry.listAgentIds(projectId);
         return Result.ok(ids[0]);
     },
 
-    /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。 */
-    async resolveCurrentDefinition(runtime: AgentRunRuntimePort): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
-        const resolvedId = await AgentRunShared.resolveCurrentId(runtime);
+    /** Loads agent definition for the current agent pointer；未配置/找不到 agent 沿 `Result.err` 回传（repository 未知异常仍走 throw 通道）。projectId 缺省时解析只看全局层。 */
+    // nm-style: keep-public — resolve 语义族成员（resolveCurrentId / resolveWorkspaceForNewSession / resolveApplicationModelIdForRun 同族）：desktop 的 OrThrow throw 壳与本文件单测消费，内联会拆掉双端共享的 resolve 语义单一入口。
+    async resolveCurrentDefinition(runtime: AgentRunRuntimePort, projectId?: string): Promise<Result<{ agentId: string; definition: AgentDefinition }, AppError>> {
+        const resolvedId = await AgentRunShared.resolveCurrentId(runtime, projectId);
         if (!resolvedId.ok) return Result.err(resolvedId.error);
         const agentId = resolvedId.value;
         if (agentId == null || agentId === "") {
             return Result.err(new AppError("AGENT_NOT_CONFIGURED"));
         }
-        const definition = await runtime.agentRegistry.get(agentId);
+        const definition = await runtime.agentRegistry.get(projectId, agentId);
         if (!definition.ok) {
             if (AppErrorOps.is(definition.error, "AGENT_NOT_FOUND")) {
                 return Result.err(new AppError("AGENT_NOT_FOUND", { agentId }));

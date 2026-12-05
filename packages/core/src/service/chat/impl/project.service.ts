@@ -22,21 +22,11 @@ import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { SerializationDecode } from "@/common/serialization/decode.js";
 import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
+import { ParentDirs } from "@/domain/vfs/logic/ensure-parent-dirs.js";
 import { createSessionRunStateService } from "@/service/session-run-state/create-session-run-state-service.js";
 import { SqliteSkillDisabledRuleRepository } from "@/domain/skills/repositories/impl/sqlite-skill-disabled-rule.repository.js";
 import { ChatServiceFactory } from "../chat-service-factory.js";
-import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
 import { ErrorGuards } from "@/errors/guards.js";
-import { BackgroundPurge, SessionDataPurge } from "./background-purge.js";
-
-/** purgeDeleted 的单飞守卫槽：同一进程内并发调用共用同一次清理。 */
-const purgeSlot = { inFlight: undefined as Promise<Result<number, AppError>> | undefined };
-
-/** 该项目的全部会话（含子 agent 会话、含已软删行）：不过滤语句是 purge 连带清「已删未清会话」的前提。 */
-async function listAllSessions(conn: TdbcConnection, projectId: string): Promise<{ id: string }[]> {
-    return await ChatServiceFactory.createRepoDeps(conn).sessions.listAllByProject(projectId);
-}
-
 import type { ProjectService } from "../project.port.js";
 
 /** Dependencies for {@link DefaultProjectService}. */
@@ -46,6 +36,15 @@ interface ProjectServiceDeps {
     readonly sessions: SessionRepository;
     readonly messages: MessageRepository;
     readonly vfs: VfsEntryRepository;
+}
+
+/** 项目层三级同构目录行（prd.md:83-95 / 迁移体 §6.1 步骤 4 的补种集同口径）：项目根 + meta / workplace / sessions 三个子层。 */
+async function ensureProjectDirs(vfs: VfsEntryRepository, projectId: string): Promise<void> {
+    for (const dir of [`/projects/${projectId}`, `/projects/${projectId}/meta`, `/projects/${projectId}/workplace`, `/projects/${projectId}/sessions`]) {
+        const ensured = await ParentDirs.ensureDir(vfs, dir);
+        // nm-throw: keep — 事务回调内失败靠抛错回滚（同 delete / copy 的边界形态），方法边界收进 Err。
+        if (!ensured.ok) throw ensured.error;
+    }
 }
 
 /**
@@ -78,7 +77,20 @@ export class DefaultProjectService implements ProjectService {
             createdAtMs: now,
             updatedAtMs: now,
         };
-        await this.deps.projects.insert(project);
+        // 项目行与 VFS 三级同构目录行同一事务：目录行此前要等首个会话的
+        // SessionWorkspaceInit（含父链）或首次写文件才建出，只建项目不建会话时
+        // 文件浏览器列 /projects 看不到它。失败抛错整体回滚（同 delete 边界形态）。
+        try {
+            await this.deps.conn.transaction(async (tx) => {
+                const r = ChatServiceFactory.createRepoDeps(tx);
+                await r.projects.insert(project);
+                await ensureProjectDirs(r.vfs, project.id);
+            });
+        } catch (cause) {
+            const domain = ErrorGuards.unwrapTxDomainError(cause);
+            if (domain != null) return Result.err(domain);
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
+        }
         return Result.ok(project);
     }
 
@@ -124,61 +136,6 @@ export class DefaultProjectService implements ProjectService {
             return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: cause instanceof Error ? cause.message : String(cause) }, { cause }));
         }
         return Result.ok(undefined);
-    }
-
-    /**
-   * 后台清理全部已软删的项目：单飞；`listDeleted` 即队列；每个项目一项——
-   * 项目内每个会话一个小事务（中途被杀后重启从剩下的会话继续，已清的会话
-   * 重复清是空操作）+ 末事务收尾（忙碌守卫返 0 等下一轮）；末尾调度两个 GC。
-   * 公共流程收口在 {@link BackgroundPurge}，与会话 purge 同款。
-   */
-    purgeDeleted(): Promise<Result<number, AppError>> {
-        if (purgeSlot.inFlight != null) return purgeSlot.inFlight;
-        const conn = this.deps.conn;
-        purgeSlot.inFlight = BackgroundPurge.run({ conn, label: "已删项目", listQueue: async () => await this.deps.projects.listDeleted(), processItem: async (project) => {
-            const id = project.id;
-            // 每个会话一个小事务；中途被杀后重启从剩下的会话继续（已清的会话重复清是空操作）。
-            const purgedSessions = new Set<string>();
-            let pending = await listAllSessions(conn, id);
-            while (pending.length > 0) {
-                for (const session of pending) {
-                    await conn.transaction(async (tx) => {
-                        // 与 session purge 的六步同款五步清（不含 run_state、不含行删除）。
-                        await SessionDataPurge.clear(tx, id, session.id);
-                    });
-                    purgedSessions.add(session.id);
-                }
-                // 标记之后仍可能有会话建到该项目下，清完这一批再列一次。
-                pending = (await listAllSessions(conn, id)).filter((s) => !purgedSessions.has(s.id));
-            }
-
-            const removed = await conn.transaction(async (tx) => {
-                const r = {...ChatServiceFactory.createRepoDeps(tx), revisions: new SqliteVfsRevisionRepository(tx)};
-                // 第二道防线：忙碌检查漏掉「标记之后才写运行状态行」的生成任务，这时保留标记等下一轮。
-                if (await createSessionRunStateService(tx).countActiveByProject(id) > 0) return false;
-                // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理
-                await createSessionRunStateService(tx).deleteByProject(id);
-                await r.sessions.deleteByProject(id);
-                // 项目 scope 只剩 template（会话都有自己的 scope）；技能负清单行一并清理，
-                // 避免留下指向已删项目的孤儿禁用行。
-                await new SqliteSkillDisabledRuleRepository(tx).removeScope(`project:${id}`);
-                // 项目 scope：copy/模板推送会在此 scope 下种下 ref_count=1 的 live-head
-                // revision（LiveHeadRevisionSeeder.seedUnderPrefix），裸 deleteVfsPrefix 只删 entry、
-                // 既不释放 live ref 也不 GC revision ⇒ 每「种下一次再删项目」就永久泄漏一批
-                // revision 行 + 其 blob（两条 GC 路径都选不中，deleteGlobalOrphans 只清
-                // ref_count <= 0 的 JOIN 孤儿）。改走 sweep：decrement → GC → 删 entry。
-                await VfsTreeCopy.sweepRevisionsUnderScope({ repo: r.vfs, revisionRepo: r.revisions, scopeKey: `project:${id}`, pathPrefix: "/" });
-                // 技能已重定位到独立 meta 域：scope_key 精确匹配，不补这条会留下
-                // project:{pid}:meta 的孤儿 entry 行（同样要 sweep，见上一条注释）
-                await VfsTreeCopy.sweepRevisionsUnderScope({ repo: r.vfs, revisionRepo: r.revisions, scopeKey: `project:${id}:meta`, pathPrefix: "/" });
-                await new SqliteWorkplaceRepository(tx).deleteScope(`project:${id}`);
-                return await r.projects.delete(id);
-            });
-            return removed ? 1 : 0;
-        } }).finally(() => {
-            purgeSlot.inFlight = undefined;
-        });
-        return purgeSlot.inFlight;
     }
 
     /**
@@ -256,15 +213,17 @@ export class DefaultProjectService implements ProjectService {
                 const clonedJson = JSON.stringify(JSON.parse(sourceAgentConfigJson));
                 await r.projects.updateAgentConfig(copy.id, clonedJson, now);
             }
-            // entry_id 化后项目模板独立 scope：project:{id}，逻辑前缀为 "/"
-            // 技能已重定位到独立 meta 域（project:{id}:meta），复制时单独整树拷贝
+            // 副本同样先落三级同构目录行（空项目复制后文件浏览器也要能看到它），
+            // 再做整树拷贝（copyTree 目录段跳过源根自身，目标根行由本步建出）。
+            await ensureProjectDirs(r.vfs, copy.id);
+            // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
             // （D1：项目复制携带技能文件）；负清单行不往 VFS，需按 scope_key 显式复制。
             const contentStore = new SqliteVfsContentStore(tx);
-            await VfsTreeCopy.copyTree({ repo: r.vfs, from: { scope: { scopeKey: `project:${id}` }, pathPrefix: "/" }, to: { scope: { scopeKey: `project:${copy.id}` }, pathPrefix: "/" }, contentStore });
-            await VfsTreeCopy.copyTree({ repo: r.vfs, from: { scope: { scopeKey: `project:${id}:meta` }, pathPrefix: "/" }, to: { scope: { scopeKey: `project:${copy.id}:meta` }, pathPrefix: "/" }, contentStore });
+            await VfsTreeCopy.copyTree({ repo: r.vfs, from: { pathPrefix: `/projects/${id}/workplace` }, to: { pathPrefix: `/projects/${copy.id}/workplace` }, contentStore });
+            await VfsTreeCopy.copyTree({ repo: r.vfs, from: { pathPrefix: `/projects/${id}/meta` }, to: { pathPrefix: `/projects/${copy.id}/meta` }, contentStore });
             await new SqliteSkillDisabledRuleRepository(tx).copyScopeRules(`project:${id}`, `project:${copy.id}`);
-            await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: r.vfs, revisionRepo: r.revisions, scopeKey: `project:${copy.id}`, pathPrefix: "/", contentStore });
-            await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: r.vfs, revisionRepo: r.revisions, scopeKey: `project:${copy.id}:meta`, pathPrefix: "/", contentStore });
+            await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: r.vfs, revisionRepo: r.revisions, pathPrefix: `/projects/${copy.id}/workplace`, contentStore, source: "system" });
+            await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: r.vfs, revisionRepo: r.revisions, pathPrefix: `/projects/${copy.id}/meta`, contentStore, source: "system" });
             return copy;
         });
         return Result.ok(await copyTransaction);

@@ -1,19 +1,22 @@
 /**
  * 幂等种入内置技能（当前仅 agent-config，global 域）。
  *
- * {@link BUILTIN_SKILL_NAMES} 是"内置技能名"的单一来源：服务层的删除 /
- * 新建拦截（skills.service）与本 seed 共用同一份名单。
+ * {@link BUILTIN_SKILL_NAMES} 是"内置技能名"的单一来源：服务层的新建拦截
+ * （skills.service）与本 seed 共用同一份名单。变更点 32 / §3.4 拍板：global
+ * 域内置名不可删门已拆除——用户或智能体删掉 agent-config 后，由本 seed 的
+ * 快路径「目录缺失时补种」在下次启动兜回（删除行为本身不再拦）。
  *
  * 注意与 BuiltinProviders.seed 的差异：技能没有数据行记录（存 VFS 文件），
  * 幂等与升级语义靠 kkv 版本台账实现（与 schema_migrations 的 applied
  * 记录同构）：
  *
  * - 全新库：首种当前文案；
- * - 台账版本落后：无条件重种当前文案——内置保留名技能（不可删/不可
- *   同名新建）是官方资产而非用户数据，官方文案即权威，与 migration
+ * - 台账版本落后：无条件重种当前文案——内置保留名技能（不可同名新建）
+ *   是官方资产而非用户数据，官方文案即权威，与 migration
  *   「版本落后就执行、不比对行内容」语义一致。想定制指南的用户可复制
  *   成新技能（内置名之外的名字），路径不受影响；
- * - 台账已当前版：单次 kkv 读早退。
+ * - 台账已当前版：仍探测 agent-config 目录——缺失（被删）即补种当前文案，
+ *   其余单次 kkv 读早退。
  *
  * 文案变更流程：改 AGENT_CONFIG_SKILL_MD、AGENT_CONFIG_SEED_VERSION +1。
  *
@@ -29,15 +32,15 @@ import { AppErrorOps, type AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 
 /**
- * 内置技能名名单（删除 / 新建拦截与 seed 共用的单一来源）。
+ * 内置技能名名单（新建拦截与 seed 共用的单一来源）。
  *
- * 限定语义见 skills.service 的两道门：global 域名单内不可删；两域名单内
- * 且目录不存在 = 新建，拒绝。
+ * 语义见 skills.service 的新建门：两域名单内且目录不存在 = 新建，拒绝。
+ * 删除不拦（M1-37）：名单内技能可被删，缺失由本 seed 补种兜回。
  */
 export const BUILTIN_SKILL_NAMES: ReadonlySet<string> = new Set(["agent-config"]);
 
 /**
- * 内置 agent-config 技能正文：完整 agent 配置指南。
+ * 内置 agent-config 技能正文：智能体定义文件（meta/agents/*.yaml）管理指南。
  *
  * 正文里的代码块用缩进式（4 空格）而非 fenced code block，行内强调用
  * 「」——整篇避开反引号与 ${，让 TS template string 无需转义（D5）。
@@ -47,16 +50,22 @@ export const BUILTIN_SKILL_NAMES: ReadonlySet<string> = new Set(["agent-config"]
  */
 export const AGENT_CONFIG_SKILL_MD = `---
 name: agent-config
-description: agent 定义配置指南：AgentDefinition 全字段说明（含 workplace / persist / tools / model 陷阱）、提示词三区布局、完整 definition JSON 示例与保存注意事项，agent 工具 create / update 前先读。
+description: 智能体定义管理指南：直接编辑 meta/agents/ 下的 YAML 定义文件（AgentDefinition 全字段说明、提示词三区布局、完整示例与文件命名约定），用通用文件工具读写即可，改完下一轮对话生效。
 ---
 
-# agent 配置指南
+# 智能体定义管理指南
 
-本指南供 agent 工具的 create / update 动作参考：definition 在 create 时是完整定义体（顶层必含 name），update 时是部分更新字段（只填要改的字段）。字段形态与陷阱如下。
+智能体定义是 YAML 文件：全局层在 meta/agents/ 下，项目层在 projects/项目编号/meta/agents/ 下。用通用文件工具直接读写这些文件即可新建、修改、删除智能体，改完下一轮对话生效，界面上的智能体管理页看到相同结果。
+
+## 文件命名约定
+
+- 文件名即身份：用 agent-编号 形式（如 agent-1730123456789.yaml），全树唯一，不要求可读。
+- 文件内的 name 字段是展示名：可以随意取（中文即可），派发子代理按展示名查找，因此展示名需要唯一。
+- 删除智能体 = 删除对应 .yaml 文件（rm 即删）。内置 general 与内置技能 agent-config 有约束：general.yaml 删掉后会在下次启动按出厂定义补回；直接删文件即可，其余文件删除后立即生效。
 
 ## AgentDefinition 字段总览
 
-- name（必填，string）：agent 名称，非空；get / update 按 name 定位时精确匹配（两侧 trim）。
+- name（必填，string）：展示名，非空且全局唯一；task 工具按它派发子代理。
 - description（可选，string）：给主 agent 看的介绍——这个 agent 擅长什么、什么时候该派它；会出现在 task 工具的候选名单里。
 - mode（可选，"primary" / "subagent" / "all"，缺省按 all 解释）：
   - primary：仅用于主会话，不能被 task 工具调用；
@@ -67,7 +76,7 @@ description: agent 定义配置指南：AgentDefinition 全字段说明（含 wo
 - runtime（可选，对象）：
   - maxSteps：单回合最大工具步数；
   - doomLoopThreshold / doomLoopCrossRoundWindow：死循环检测阈值与跨回合窗口。
-- tools（可选，对象）：工具策略，allow / deny 两个数组二选一（同时给会校验失败），元素必须是已注册工具名；缺省 = 全部已注册工具可用。工具名拼错保存时会报具体名字。
+- tools（可选，对象）：工具策略，allow / deny 两个数组二选一（同时给会校验失败），元素必须是已注册工具名；缺省 = 全部已注册工具可用。工具名拼错会在保存校验时报具体名字。
 
 ## prompts 三区布局
 
@@ -87,60 +96,62 @@ prompts 承载 agent 的全部提示词配置：
 - skillsEnabled（可选，boolean，缺省 true）：技能能力总开关。陷阱：置 false 会联动摘除 skill 工具并不注入技能索引（用户显式 $ 引用不受影响）——这个 agent 不能再用 skill load。
 - skillsPrefix（可选，string）：技能索引段前缀语；缺省用默认文案，一般不用改。
 
-## 完整示例
+## 完整示例（YAML）
 
 最小可用示例（仅 name + prompts）：
 
-    {
-      "name": "translator",
-      "description": "把选定章节翻译成英文，保留叙事节奏",
-      "mode": "all",
-      "prompts": {
-        "system": "你是资深中文小说英译者，译文自然流畅，不逐字硬译。",
-        "persistEnabled": true,
-        "persist": [
-          { "name": "greet", "type": "text", "role": "user", "content": "请准备开始翻译任务。" },
-          { "name": "ready", "type": "text", "role": "assistant", "content": "准备完毕，请提供原文。" }
-        ],
-        "dynamicEnabled": false,
-        "dynamic": []
-      }
-    }
+    schemaVersion: 1
+    name: translator
+    description: 把选定章节翻译成英文，保留叙事节奏
+    mode: all
+    prompts:
+      system: 你是资深中文小说英译者，译文自然流畅，不逐字硬译。
+      persistEnabled: true
+      persist:
+        - name: greet
+          type: text
+          role: user
+          content: 请准备开始翻译任务。
+        - name: ready
+          type: text
+          role: assistant
+          content: 准备完毕，请提供原文。
+      dynamicEnabled: false
+      dynamic: []
 
 进阶示例（workplace / runtime / tools / mode）：
 
-    {
-      "name": "editor",
-      "description": "在常驻工作区里做章节级修改稿",
-      "mode": "subagent",
-      "model": "0f9a3b2e-1c4d-4e5f-8a7b-9c0d1e2f3a4b",
-      "prompts": {
-        "system": "你是小说编辑，改稿保留作者声音。",
-        "persistEnabled": false,
-        "persist": [],
-        "dynamicEnabled": true,
-        "dynamic": [
-          { "name": "focus", "type": "text", "role": "user", "content": "本轮只处理当前章节。" }
-        ],
-        "workplace": "我看到工作区了",
-        "customAttach": "修改稿统一放 work/ 目录。",
-        "skillsEnabled": true
-      },
-      "runtime": { "maxSteps": 40 },
-      "tools": { "deny": ["agent"] }
-    }
+    schemaVersion: 1
+    name: editor
+    description: 在常驻工作区里做章节级修改稿
+    mode: subagent
+    model: 0f9a3b2e-1c4d-4e5f-8a7b-9c0d1e2f3a4b
+    prompts:
+      system: 你是小说编辑，改稿保留作者声音。
+      dynamicEnabled: true
+      dynamic:
+        - name: focus
+          type: text
+          role: user
+          content: 本轮只处理当前章节。
+      workplace: 我看到工作区了
+      customAttach: 修改稿统一放 work/ 目录。
+    runtime:
+      maxSteps: 40
+    tools:
+      deny: ["curl"]
 
 示例里的 model 值是占位 UUID，使用时换成真实 savedModelId，不要照抄。
 
 ## 操作注意事项
 
-- update 是部分更新（patch）：只填要改的字段，未提供的字段保留现值；置 null 清除字段回缺省（如取消 pin 的 model）；prompts 按子键合并——只填 persist 就只换 persist。要确认现状先 get，改完全量字段也可整体提交（全量 patch = 全量覆盖，两者兼容）。
-- agent 名称全局唯一（含内置 general）：撞名保存会被拒绝并提示改名。
-- agent 工具不提供删除动作——删除 agent 请走用户界面的 agent 管理。
+- 同层内两个文件的展示名重复会让 task 派发报歧义——新建文件前先列目录确认没有同名展示名；项目层与全局层的同名展示名不冲突（项目层覆盖全局层生效）。
+- 文件写坏（YAML 语法错或字段不合规）时该智能体在清单中标为损坏、不参与派发，其余智能体不受影响；修正或删除该文件即可恢复。
+- 智能体管理页与文件看到的是同一批文件：管理页保存 = 改文件，直接改文件 = 管理页刷新后可见。
 `.trimStart();
 
 /** 内置 agent-config 技能的 seed 内容版本（文案变更时 +1 并归档旧文案）。 */
-export const AGENT_CONFIG_SEED_VERSION = 3;
+export const AGENT_CONFIG_SEED_VERSION = 4;
 
 /** seed 台账的 kkv 位置（module/key）。 */
 const SEEDS_MODULE = "nm-seeds";
@@ -152,11 +163,13 @@ const AGENT_CONFIG_LEDGER_KEY = "agent-config";
 export const BuiltinSkills = {
     /**
    * 版本化种入内置技能（bootstrap 事务之后的公共路径，快/慢分支共用）。
-   * 版本落后即无条件重种，不比对现存内容。
+   * 版本落后即无条件重种，不比对现存内容；台账已当前版仍探测 agent-config
+   * 目录，缺失（被用户/智能体经文件工具删除）时补种——变更点 32 / §3.4
+   * 拍板的自愈路径，与 general.yaml 缺失重种同型。
    *
-   * WHY 走 SkillsService 而非直写 globalMetaVfs：多一层技能名 / 路径校验
+   * WHY 走 SkillsService 而非直写 VFS：多一层技能名 / 路径校验
    * 与领域语义。只能在 bootstrap 事务之外调用（SkillsService 内部经
-   * VfsServiceFactory.createScoped 另起连接级装配，事务内嵌套冲突）——技能正文
+   * RevisionAwareVfsService 另起连接级装配，事务内嵌套冲突）——技能正文
    * 存 VFS（vfs_entry/revision/内容寻址 blob），migration 事务内裸写等于
    * 重实现一遍 VFS 写路径，故升级逻辑挂本 seed 而非 SCHEMA_MIGRATIONS。
    *
@@ -168,13 +181,9 @@ export const BuiltinSkills = {
    * nm-style: keep-public — 唯一生产调用点在 novel-master-bootstrap.ts，测试直接引用 seed 行为。
    */
     async seed(conn: TdbcConnection): Promise<Result<void, AppError>> {
-        // 台账快路径：已应用当前版本 → 本次启动无事可做（稳态单次 kkv 读）。
         const parser = new SqlTemplateParser();
         const ledgerRows = await TdbcTemplate.query<{ value: string }>(conn, parser, KkvSql.getValueByKey, { module: SEEDS_MODULE, key: AGENT_CONFIG_LEDGER_KEY });
         const appliedVersion = ledgerRows.length === 0 ? null : Number.parseInt(String(ledgerRows[0]!.value), 10);
-        if (appliedVersion != null && appliedVersion >= AGENT_CONFIG_SEED_VERSION) {
-            return Result.ok(undefined);
-        }
         const service = SkillsServiceFactory.create(conn);
         // 错误通道迁移二期：readSkillFile 已改 Result 通道——Err 不再抛出，
         // 存在性判定改为按 `!ok` 收窄（非 NOT_FOUND 的失败按 Result 原样返回）。
@@ -186,8 +195,13 @@ export const BuiltinSkills = {
             }
             exists = false;
         }
-        // 版本落后：无条件重种当前文案（存在性只决定是否需要 seed 特权豁免
-        // D2② 的新建拦截——首种时目录必不存在；重种走整文件覆盖）。
+        // 台账已当前版且技能还在 → 快路径无事可做；技能缺失（被删）即使版本
+        // 当前也落到下方补种（T-AG2 的「删除 agent-config 后启动补种」）。
+        if (exists && appliedVersion != null && appliedVersion >= AGENT_CONFIG_SEED_VERSION) {
+            return Result.ok(undefined);
+        }
+        // 版本落后或技能缺失：写当前文案（存在性只决定是否需要 seed 特权豁免
+        // 新建拦截——首种/补种时目录必不存在；版本落后重种走整文件覆盖）。
         const written = await service.writeSkillFile({ domain: "global", name: "agent-config", content: AGENT_CONFIG_SKILL_MD, builtinSeed: !exists });
         if (!written.ok) {
             return Result.err(written.error);

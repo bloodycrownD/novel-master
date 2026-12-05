@@ -1,7 +1,10 @@
 /**
  * skill_disabled_rule 建表与存量库升级路径（T-SK3）。
  *
- * - 空库 bootstrap 后表与索引存在。
+ * - 空库 bootstrap 后表存在；与 PK 前缀重复的冗余索引 idx_skill_disabled_scope
+ *   随 vfs-unified-path-rework 变更点 5 从 canonical DDL 删除（真实存量库的残留
+ *   索引由 vfs-unified-path-v1 迁移体显式 DROP——本表在迁移中不重建），此处锁定
+ *   canonical DDL 不再建出该索引。
  * - 存量库（schema boot version 5、无 skill_disabled_rule）bootstrap 后
  *   幂等补建表并升 version；重复 bootstrap 不报错、表结构不重复。
  * - v6 撞车库（main 侧 v1.4.29 的 v6 与 skills 分支的 v6 内容不同）：重跑 DDL 补齐。
@@ -44,12 +47,12 @@ async function indexExists(
 }
 
 describe("skill_disabled_rule 建表（T-SK3）", () => {
-    it("空库 bootstrap 后 skill_disabled_rule 表与索引存在", async () => {
+    it("空库 bootstrap 后 skill_disabled_rule 表存在、冗余索引不再建出", async () => {
         const conn = await openMemory();
         await NovelMasterBootstrap.bootstrap(conn);
 
         assert.equal(await tableExists(conn, "skill_disabled_rule"), true);
-        assert.equal(await indexExists(conn, "idx_skill_disabled_scope"), true);
+        assert.equal(await indexExists(conn, "idx_skill_disabled_scope"), false, "冗余索引应已从 canonical DDL 删除");
 
         await conn.close();
     });
@@ -68,7 +71,11 @@ describe("skill_disabled_rule 建表（T-SK3）", () => {
             true,
             "v6 撞车库应补建技能表"
         );
-        assert.equal(await indexExists(conn, "idx_skill_disabled_scope"), true);
+        assert.equal(
+            await indexExists(conn, "idx_skill_disabled_scope"),
+            false,
+            "重跑 DDL 补建表时不应再建冗余索引"
+        );
         const versionRows = await conn.query<{ user_version: number }>(
             "PRAGMA user_version"
         );
@@ -94,7 +101,11 @@ describe("skill_disabled_rule 建表（T-SK3）", () => {
             true,
             "升级路径应补建表"
         );
-        assert.equal(await indexExists(conn, "idx_skill_disabled_scope"), true);
+        assert.equal(
+            await indexExists(conn, "idx_skill_disabled_scope"),
+            false,
+            "升级路径补建表时不应再建冗余索引"
+        );
         const versionRows = await conn.query<{ user_version: number }>(
             "PRAGMA user_version"
         );

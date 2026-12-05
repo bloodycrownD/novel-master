@@ -914,6 +914,9 @@ describe("AgentRunner", () => {
         const vfs = ctx.sessionVfs(project.id, session.id);
         const chatSession = new ChatAgentSession(ctx.messages, session.id);
         unwrap(await chatSession.append("user", TextBlocks.of("go")));
+        // 统一路径模型（Step 3/5）：capture 只扫会话 workplace 子树——写入必须落在
+        // workplace 内才会进检查点记录（树根杂散文件不在任何 capture 覆盖范围）。
+        const workplaceRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         const model = createMockModel([
             {
@@ -923,19 +926,19 @@ describe("AgentRunner", () => {
                         type: "tool_use",
                         id: "w1",
                         name: "write",
-                        input: { path: "/a.md", content: "A" },
+                        input: { path: `${workplaceRoot}/a.md`, content: "A" },
                     },
                     {
                         type: "tool_use",
                         id: "w2",
                         name: "write",
-                        input: { path: "/b.md", content: "B" },
+                        input: { path: `${workplaceRoot}/b.md`, content: "B" },
                     },
                     {
                         type: "tool_use",
                         id: "r1",
                         name: "read",
-                        input: { path: "/a.md" },
+                        input: { path: `${workplaceRoot}/a.md` },
                     },
                 ],
                 raw: {},
@@ -983,12 +986,12 @@ describe("AgentRunner", () => {
             await repo.hasCheckpoint(session.id, firstAssistant.id),
             true,
         );
-        const tree = await repo.loadFileTree(session.id, firstAssistant.id);
-        assert.ok(tree);
-        assert.equal(tree.size, 2);
+        // 紧凑记录形态（Step 5）：记录条目 = (相对路径 → 版本号)，恰含两个写入文件。
+        const record = await repo.loadRecordTree(session.id, firstAssistant.id);
+        assert.ok(record);
+        assert.equal(record.size, 2);
         assert.equal(
-            (await repo.listFilePointersForMessages(session.id, [firstAssistant.id]))
-                .length,
+            (await repo.listRecordPathsForMessages(session.id, [firstAssistant.id])).size,
             2,
         );
     });

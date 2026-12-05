@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SessionKkvServiceFactory  } from "../../src/service/session-kkv/create-session-kkv-service.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY  } from "../../src/domain/session-kkv/model/session-kkv-domains.js";
+import {  Maintenance  } from "@/domain/maintenance/maintenance-registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -88,7 +89,7 @@ describe("SessionKkvService", () => {
         );
         // delete 标记软删，session_kkv 的级联整表清发生在 purge 链
         unwrap(await ctx.sessions.delete([session.id]));
-        unwrap(await ctx.sessions.purgeDeleted());
+        await Maintenance.runOne(ctx.conn, "purge-deleted");
         assert.equal(
             unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md")),
             null,

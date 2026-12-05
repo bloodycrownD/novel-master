@@ -92,7 +92,7 @@ function makeSubagent(opts: MockOpts = {}): MockResult {
 
     const agentRegistry: AgentRegistryService = {
         listAgentIds: async () => ["id-1"],
-        list: async () => Result.ok([generalDef]),
+        list: async () => [generalDef].map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d })),
         get: async () => generalDef,
         getRawWire: async () => null,
         upsert: async () => undefined,
@@ -472,7 +472,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
                 description: "读设定",
                 prompt: "看这两份",
                 subagentName: "general",
-                fileAttachment: ["notes/a.md", "notes/b.md"],
+                fileAttachment: ["/notes/a.md", "/notes/b.md"],
             },
             toolCtx(ctx)
         ));
@@ -496,14 +496,14 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
         );
     });
 
-    it("T-TA1b: 重复路径去重（相对写法与带前导 / 同形），去重发生在分配名额之前", async () => {
+    it("T-TA1b: 重复路径去重（同一绝对路径只占一个名额），去重发生在分配名额之前", async () => {
         const { ctx, capturedOpts } = makeSubagent({});
         unwrap(await subagentTool.run(
             {
                 description: "读设定",
                 prompt: "p",
                 subagentName: "general",
-                fileAttachment: ["notes/a.md", "/notes/a.md", "notes/a.md"],
+                fileAttachment: ["/notes/a.md", "/notes/a.md", "/notes/a.md"],
             },
             toolCtx(ctx)
         ));
@@ -526,7 +526,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
                 description: "d",
                 prompt: "原始正文",
                 subagentName: "general",
-                fileAttachment: ["notes/a.md"],
+                fileAttachment: ["/notes/a.md"],
             },
             toolCtx(ctx)
         ));
@@ -544,7 +544,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
                 prompt: "正文",
                 subagentName: "general",
                 sessionId: "kid-1",
-                fileAttachment: ["a.md"],
+                fileAttachment: ["/notes/a.md"],
             },
             toolCtx(ctx)
         ));
@@ -607,7 +607,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
     });
 
     it("T-TA3i: 20+ 条附件全量挂载（条数上限退役）且 prompt 无尾注", async () => {
-        const paths = Array.from({ length: 25 }, (_, i) => `f${i}.md`);
+        const paths = Array.from({ length: 25 }, (_, i) => `/notes/f${i}.md`);
         const { ctx, capturedOpts } = makeSubagent({});
         unwrap(await subagentTool.run(
             {
@@ -640,7 +640,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
                 description: "d",
                 prompt: "正文",
                 subagentName: "general",
-                fileAttachment: ["huge.md"],
+                fileAttachment: ["/huge.md"],
             },
             toolCtx(subCtx)
         ));

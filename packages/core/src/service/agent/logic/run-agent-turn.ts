@@ -26,7 +26,6 @@ import type {AgentDefinition} from "@/domain/agent/model/agent-definition.js";
 import type {AgentRunResult} from "@/domain/agent/model/agent-run-result.js";
 import {BuiltinTools} from "@/domain/tool/builtin/register-builtin-tools.js";
 import type {
-    BuiltinToolAgentsContext,
     BuiltinToolContext,
     BuiltinToolSearchContext,
     BuiltinToolSkillsContext,
@@ -34,10 +33,10 @@ import type {
 } from "@/domain/tool/builtin/builtin-tool-context.js";
 import type {McpConnectionManager} from "@/domain/mcp/ports/mcp-connection.port.js";
 import {SKILL_TOOL_NAME} from "@/domain/tool/builtin/skill-tool.js";
-import {AGENT_TOOL_NAME} from "@/domain/tool/builtin/agent-tool.js";
 import type {SearchConfigStore} from "@/domain/tool/builtin/search/search-config.js";
 import {ToolRegistry} from "@/domain/tool/logic/tool-registry.js";
-import type {VfsScope} from "@/domain/vfs/logic/vfs-path-mapper.js";
+import {AgentAllowedPaths} from "@/domain/vfs/logic/agent-allowed-paths.js";
+import {FilteringVfsService} from "@/service/vfs/impl/filtering-vfs.service.js";
 import type {SimpleEventBus} from "@/common/events.js";
 import {AppError, AppErrorOps} from "@/errors/app-error.js";
 import {AbortScopeFactory} from "@/domain/abort/logic/create-abort-scope.js";
@@ -137,9 +136,10 @@ export interface AgentTurnRuntimePort extends AgentRunRuntimePort {
     readonly sessionKkv: SessionKkvService;
     readonly state: AgentRunRuntimePort["state"];
 
-    sessionVfs(projectId: string, sessionId: string): VfsService;
+    /** 单树 VFS（统一路径模型唯一服务）：会话/项目/meta 全部走同一棵树。 */
+    vfs(): VfsService;
 
-    workplace(scope: VfsScope): WorkplaceService;
+    workplace(rootPath: string): WorkplaceService;
 
     /**
      * 技能服务惰性工厂（skill 工具用）。三端 runtime 均已暴露；
@@ -177,9 +177,6 @@ export interface AgentTurnRuntimePort extends AgentRunRuntimePort {
 
 /** 装配期工具注册表（`BuiltinToolContext` 绑定；主 / 子装配点共用）。 */
 type AgentToolRegistry = ToolRegistry<BuiltinToolContext>;
-
-/** {@link assembleAgentsToolContext} 的返回：工具不可用时为 undefined。 */
-type AgentsToolContext = BuiltinToolAgentsContext | undefined;
 
 interface RunAgentTurnAfterResolveContext {
     readonly scope: AgentTurnScope;
@@ -262,8 +259,6 @@ interface AgentTurnRunnerHelpers {
 
     assembleSearchToolContext(store: SearchConfigStore): Promise<BuiltinToolSearchContext>;
 
-    assembleAgentsToolContext(agentRegistry: AgentRegistryService, allDefs: readonly AgentDefinition[], probeNames: readonly string[], registry: AgentToolRegistry): AgentsToolContext;
-
     assembleMcpTools(runtime: Pick<AgentTurnRuntimePort, "mcp">, registry: AgentToolRegistry): void;
 
     mapResolveError<T>(fn: () => Promise<Result<T, AppError>>): Promise<T>;
@@ -293,6 +288,8 @@ interface AgentTurnRunnerHelpers {
         readonly def: AgentDefinition;
         readonly childSessionId: string;
         readonly opts: RunChildAgentOptions;
+        /** 父会话的可见范围（spec §3.3）：装配点生成后原样透传，子/孙代理不重算。 */
+        readonly allowedPaths: readonly string[];
     }): Promise<Result<AgentRunResult, AppError>>;
 }
 
@@ -394,32 +391,6 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
         return {
             resolveEngineChain: (inputEngine) => store.resolveEngineChain(inputEngine),
             engineSnapshot,
-        };
-    },
-
-    /**
-     * 预算并装配 `agent` 管理工具上下文（主 / 子两个装配点共用，B2）。
-     *
-     * 数据零新增 IO：`agents` 快照复用装配点已取的 `agentRegistry.list()`
-     * 全量定义（主装配点 allDefs / runChildAgent 的 childAllDefs），映射为
-     * { name, description, mode }（含虚拟 seed general）；`registeredToolNames`
-     * 复用 probe 注册表名单，透传给工具内 upsert 的工具策略校验。resolve 后
-     * registry 不含 `agent`（子/孙摘除 D6 或用户 policy deny）时返回
-     * undefined——闭包不注入，工具的 run 抛 ToolError（FAILED）。
-     *
-     * 注：`agentRegistry.list()` 返回 Promise，而工具 description lambda 是同步
-     * 求值——所以快照必须装配期预算（照 skills / task 同款模式），不能 lambda 现查。
-     */
-    assembleAgentsToolContext(agentRegistry: AgentRegistryService, allDefs: readonly AgentDefinition[], probeNames: readonly string[], registry: AgentToolRegistry): AgentsToolContext {
-        if (!registry.list().includes(AGENT_TOOL_NAME)) return undefined;
-        return {
-            registry: agentRegistry,
-            agents: allDefs.map((d) => ({
-                name: d.name,
-                ...(d.description != null ? {description: d.description} : {}),
-                mode: d.mode ?? "all",
-            })),
-            registeredToolNames: [...probeNames],
         };
     },
 
@@ -764,7 +735,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // 上游划词创建草稿时只传了 renderStart/renderEnd，没填 startLine/endLine，
                 // 这里在落库前用 VFS 读源文本 + originalText 反查，补上精确行号
                 // 给模型读附件时多一个「第 N 行」的位置提示；匹配不到或读盘失败就静默跳过。
-                const annotateVfs = runtime.sessionVfs(scope.projectId, scope.sessionId);
+                const annotateVfs = runtime.vfs();
                 const annotatePending = annotateDrafts.map(async (draft) => {
                     if (draft.startLine != null && draft.endLine != null) {
                         return AttachmentXmlCodec.encodeAnnotateAttachment(draft);
@@ -910,23 +881,14 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     return Result.err(validation.error);
                 }
 
-                // 预算候选子代理名单：mode !== "primary"（排除主 agent）、排除当前 agent 自身防自递归。
-                // 内置 general 永远 mode:"subagent"，排除自身后至少含 general，task 描述始终有内容。
+                // 预算候选子代理名单（变更点 31：清单 = 两层文件合并，项目层按展示名
+                // 覆盖全局）：valid 条目才参与——invalid 文件不进 task 候选文案（否则
+                // 模型调用后才报未找到）。mode !== "primary" 排除主 agent、排除当前
+                // agent 自身防自递归。内置 general 永远 mode:"subagent"，排除自身后
+                // 至少含 general，task 描述始终有内容。
                 // task 是静态内置工具，BuiltinTools.register 已注册（probe 也含 task）；
                 // 这里不单独注册 task，只把 callable 塞进下方 toolCtx.subagent.callableAgents 供 description lambda 读。
-                const allDefsResult = await runtime.agentRegistry.list();
-                // 毒行 decode 失败（五期门⑦沿 Result 到达）：前奏期已知失败，终态记账与
-                // 上方 validation 失败同款；Outcome.cancelled 路由不受影响（见检查点③）。
-                if (!allDefsResult.ok) {
-                    AgentTurnRunner.safePublish(runtime, EVENT_AGENT_RUN_FAILED, {
-                        sessionId: scope.sessionId,
-                        projectId: scope.projectId,
-                        runId: "",
-                        error: allDefsResult.error instanceof Error ? allDefsResult.error.message : String(allDefsResult.error),
-                    });
-                    return Result.err(allDefsResult.error);
-                }
-                const allDefs = allDefsResult.value;
+                const allDefs = (await runtime.agentRegistry.list(scope.projectId)).filter((e) => e.kind === "valid").map((e) => e.def);
 
                 // 检查点③（r3-run-4，:565 之后）：`agentRegistry.list()` 是前奏尾段的
                 // 第一件真 IO 活（拉全部 agent 定义），大会话上窗口不小。停在这里比跑完
@@ -943,7 +905,10 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     description: d.description
                 }));
 
-                const vfs = runtime.sessionVfs(scope.projectId, scope.sessionId);
+                // A-14 path policy（Step 8 接线，spec §3.3）：allowedPaths 按节点位置生成；
+                // vfs 换装 FilteringVfsService（主闸），ToolPathPolicy 以同一集合做第二道。
+                const allowedPaths = AgentAllowedPaths.build(scope.projectId, scope.sessionId);
+                const vfs = new FilteringVfsService(runtime.vfs(), allowedPaths);
                 // depth=0（主 agent）：task 可用（如有 subagentCallable=true 的子代理）。
                 const registry = AgentTools.resolveRegistry(toolProbe, definition, {
                     depth: 0,
@@ -969,9 +934,6 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     AgentTurnRunner.publishPreludeRunFinished(runtime, scope);
                     return Result.ok(afterSkillsCancelled);
                 }
-                // agent 管理工具读取：快照复用上方 allDefs（零新增 IO）；probe 名单透传给
-                // 工具内 upsert 的策略校验。registry 不含 agent（子/孙摘除或 deny）时不注入。
-                const agentsCtx = AgentTurnRunner.assembleAgentsToolContext(runtime.agentRegistry, allDefs, toolProbe.list(), registry);
                 const session = new ChatAgentSession(runtime.messages, scope.sessionId);
                 // 根 scope 在本函数入口建好并**已注册**（见函数头注释：前奏期间的停止
                 // 不能被丢掉）。这里取它的 signal：toolCtx.signal 用它，同时作为 task 工具
@@ -996,15 +958,9 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     signal: parentSignal,
                     sessionKkv: runtime.sessionKkv,
                     // 目录规则默认启用：write / mkdir 新路径时按本会话工作区补默认 workplace_dir_rule 行。
-                    workplace: runtime.workplace({
-                        kind: "session",
-                        projectId: scope.projectId,
-                        sessionId: scope.sessionId,
-                    }),
+                    workplace: runtime.workplace(`/projects/${scope.projectId}/sessions/${scope.sessionId}/workplace`),
                     // skill 工具读取：生效清单按本会话 projectId 解析（装配期预算，每 run 一次）。
                     ...(skillsCtx != null ? {skills: skillsCtx} : {}),
-                    // agent 管理工具读取：装配期同步快照（description lambda / list 动作用）。
-                    ...(agentsCtx != null ? {agents: agentsCtx} : {}),
                     // search 工具读取：闭包绑定 runtime.searchConfig + 装配期 readConfig 拼
                     // 描述快照（readConfig 失败降级空快照，不击穿 turn）；CLI / 旧 mock 未
                     // 注入时不装配，工具 run 返回可读错误。
@@ -1046,15 +1002,16 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                                 def,
                                 childSessionId,
                                 opts,
+                                allowedPaths,
                             });
                         },
                         depth: 0,
                         parentSignal,
                         callableAgents: callable,
                     },
-                    // A-14 path policy：三端共用走 runAgentTurn，这里统一不限制（undefined）；
-                    // 后续若要按 platform / project 收紧，改成 resolveAllowedPaths(...) 即可。
-                    allowedPaths: undefined,
+                    // A-14 path policy（Step 8 接线）：与 vfs 的 FilteringVfsService 同一集合——
+                    // ToolPathPolicy 第二道闸，越界 tool input 报 TOOL_FORBIDDEN。
+                    allowedPaths,
                 };
                 // 排障插桩：toolCtx 构造完成后的对账点（与上面的「search 装配点结果」配对）。
                 searchLog.info("toolCtx 构造完成", {
@@ -1248,9 +1205,10 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
      * `runChildAgent` 内部装配：递归派生子 agent runner（P0-2 / P0-3 / P0-4 / P1-6）。
      *
      * 不抛 "暂未实现" ——本函数是 `task` 工具 `runChildAgent` 闭包背后的真正实现：
-     * - VFS（工作区共享）：子 agent `toolCtx.vfs = runtime.sessionVfs(projectId, parentSessionId)`
+     * - VFS（工作区共享）：子 agent `toolCtx.vfs = new FilteringVfsService(runtime.sessionVfs(projectId, parentSessionId), allowedPaths)`
      *   用父 session 的 VFS 视图——文件只有一个工作区（父 session VFS scope），子 agent 的
      *   read/write/edit/glob/grep 直接落在父工作区；嵌套时孙 agent 同样指向根父会话。
+     *   可见范围 = 装配点传入的父会话 allowedPaths（透传，不按子会话 id 重算，spec §3.3）。
      * - 规则快照隔离：ChatAgentSession 构造时第三位传 parentSessionId（规则评估按父
      *   工作区），第四位 kkvScopeSessionId 走默认值=自身（rule_snapshot / file_cache
      *   存子 session 自己的 KKV）。
@@ -1274,8 +1232,10 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
         readonly def: AgentDefinition;
         readonly childSessionId: string;
         readonly opts: RunChildAgentOptions;
+        /** 父会话的可见范围（spec §3.3）：装配点生成后原样透传，子/孙代理不重算。 */
+        readonly allowedPaths: readonly string[];
     }): Promise<Result<AgentRunResult, AppError>> {
-        const {runtime, parentProjectId, parentSessionId, parentDepth, parentScope, def, childSessionId, opts} = args;
+        const {runtime, parentProjectId, parentSessionId, parentDepth, parentScope, def, childSessionId, opts, allowedPaths} = args;
         const childDepth = parentDepth + 1;
 
         // 子 run 的 scope（终态事件的 payload 归属用，r3-run-3）：
@@ -1356,19 +1316,14 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             // 同主 run：register 拿句柄，finally 反注册时回传做所有权比对。
             streamHandle = runtime.streamRegistry?.register(childSessionId);
 
-            // 装配子 agent 用的 registry：内置 12 件（含 mcp 占位，孙 agent 的
-            // task / agent 由 resolve deny）。
+            // 装配子 agent 用的 registry：内置 11 件（含 mcp 占位，孙 agent 的
+            // task 由 resolve deny）。
             const baseRegistry = new ToolRegistry<BuiltinToolContext>();
             BuiltinTools.register(baseRegistry);
-            // 预算候选子代理名单：mode !== "primary"、排除子 agent 自身。
+            // 预算候选子代理名单（变更点 31）：两层清单 valid 条目、mode !== "primary"、
+            // 排除子 agent 自身。invalid 文件不进候选文案。
             // task 是否对 LLM 可见由下方 AgentTools.resolveRegistry 的 depth 判断控制（depth>=2 deny）。
-            const childAllDefsResult = await runtime.agentRegistry.list();
-            // 毒行 decode 失败（五期门⑦沿 Result 到达）：沿 Result 交回 task 工具，
-            // 经 ToolRunner.call 的 normalizeToolFailure 同一出口收编（TOOL_* 直通判定
-            // 相同，与改前异常通道最终 outcome 逐字一致，error-channel-debt D-3），
-            // finally 反注册照跑。
-            if (!childAllDefsResult.ok) return Result.err(childAllDefsResult.error);
-            const childAllDefs = childAllDefsResult.value;
+            const childAllDefs = (await runtime.agentRegistry.list(parentProjectId)).filter((e) => e.kind === "valid").map((e) => e.def);
             const callable = childAllDefs.filter((d) => d.mode !== "primary" && d.name !== def.name).map((d) => ({
                 name: d.name,
                 description: d.description
@@ -1398,12 +1353,9 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 return Result.ok(childPostSkillsCancelled);
             }
 
-            // agent 管理工具：快照复用上方 childAllDefs；probe 名单用 baseRegistry。
-            // 子 agent（mode==="subagent"）与孙 agent（depth>=2）被 resolve 摘除，不注入。
-            const childAgentsCtx = AgentTurnRunner.assembleAgentsToolContext(runtime.agentRegistry, childAllDefs, baseRegistry.list(), registry);
-
             // VFS（工作区共享）：子 agent 用父 session 的 VFS 视图——写入直接落在父工作区。
-            const vfs = runtime.sessionVfs(parentProjectId, parentSessionId);
+            // 可见性与父会话同一份 allowedPaths（透传，不按子会话 id 重算，spec §3.3）。
+            const vfs = new FilteringVfsService(runtime.vfs(), allowedPaths);
 
             // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
             // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
@@ -1447,15 +1399,9 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 sessionKkv: runtime.sessionKkv,
                 // 目录规则默认启用：子 agent 与父共享同一工作区（上面 vfs 同归属根父会话），
                 // 补规则也写父工作区的 workplace_dir_rule。
-                workplace: runtime.workplace({
-                    kind: "session",
-                    projectId: parentProjectId,
-                    sessionId: parentSessionId,
-                }),
+                workplace: runtime.workplace(`/projects/${parentProjectId}/sessions/${parentSessionId}/workplace`),
                 // skill（D2）：子代理同样注入，清单按父会话 projectId 解析。
                 ...(skillsCtx != null ? {skills: skillsCtx} : {}),
-                // agent 管理工具：mode==="all" 的子 agent 且 depth<2 时才可能注入（D6 摘除后不注入）。
-                ...(childAgentsCtx != null ? {agents: childAgentsCtx} : {}),
                 // search：子代理同主代理注入（引擎配置全局共享；描述快照装配期预算，
                 // 链解析与凭据读取仍在 run 内）。
                 ...(childSearchCtx != null ? {search: childSearchCtx} : {}),
@@ -1495,14 +1441,15 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                             def: grandchildDef,
                             childSessionId: grandchildSessionId,
                             opts: grandchildOpts,
+                            allowedPaths,
                         });
                     },
                     depth: childDepth,
                     parentSignal: childAbortScope.signal,
                     callableAgents: callable,
                 },
-                // A-14：子 agent 同样不限制路径。
-                allowedPaths: undefined,
+                // A-14 path policy（Step 8 接线）：allowedPaths 与主装配点同一份（透传）。
+                allowedPaths,
             };
 
             // 装配期 false：子 agent run 不走压缩编排（P0-2）。

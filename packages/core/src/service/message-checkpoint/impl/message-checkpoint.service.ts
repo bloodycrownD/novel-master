@@ -26,28 +26,21 @@ export class DefaultMessageCheckpointService implements MessageCheckpointService
     constructor(private readonly deps: MessageCheckpointServiceDeps) {}
 
     /**
-   * @remarks `SessionFiles.listHeads` 移入事务内执行，持锁扫描避免并发 capture 捕获陈旧 head。
+   * @remarks `SessionFiles.encodeRecord` 移入事务内执行，持锁扫描避免并发 capture
+   * 捕获陈旧 head；扫描谓词 `entry_kind='file'` 已在 mapper 语句内（目录行不入
+   * payload），空树不建点语义保留。
    */
     async capture(sessionId: string, projectId: string, messageId: string): Promise<void> {
         await this.deps.conn.transaction(async (tx) => {
-            // listHeads 在事务内调：用绑定 tx 的 entry repo 持锁扫描，
+            // 扫描在事务内调：用绑定 tx 的 entry repo 持锁扫描，
             // 避免并发 capture 读到未提交的 head（V8）。
             const { entryRepo, checkpointRepo } = MessageCheckpointFactory.createRepoDeps(tx);
-            const files = await SessionFiles.listHeads(entryRepo, projectId, sessionId);
-            if (files.length === 0) {
+            const record = await SessionFiles.encodeRecord(entryRepo, projectId, sessionId);
+            if (record == null) {
                 return;
             }
 
-            await checkpointRepo.insertCheckpoint({
-                sessionId,
-                messageId,
-                createdAtMs: Date.now(),
-                files: files.map((f) => ({
-                    entryId: f.entryId,
-                    revisionVersion: f.headVersion,
-                    path: f.logicalPath,
-                })),
-            });
+            await checkpointRepo.insertCheckpoint({ sessionId, messageId, createdAtMs: Date.now(), record });
         });
     }
 

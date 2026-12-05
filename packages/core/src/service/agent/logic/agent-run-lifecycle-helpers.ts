@@ -28,7 +28,7 @@ export type ShouldApplyTranscriptReloadOptions = {
 /** Agent run 生命周期谓词族（desktop useAgentRunLifecycle 消费）。 */
 export const RunLifecycle = {
     /** 是否接受带 runId 的 stream/bus 事件。 */
-    shouldAccept: (activeRunId: string | null, runId: string | undefined): boolean => {
+    shouldAccept: (activeRunId: string | null, runId: string | null | undefined): boolean => {
         // 前奏终态（runId === ''）：只在受理哨兵态下放行（见 PENDING_RUN_ID 注释）。
         // 这里的顺序不能调换——空串终态必须先于「空串一律拒绝」判据被接住。
         if (runId === "") {

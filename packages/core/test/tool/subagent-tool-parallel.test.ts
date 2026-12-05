@@ -40,7 +40,7 @@ function setupParallel(opts: SetupOpts = {}): {
     const defs = [generalDef];
     const agentRegistry: AgentRegistryService = {
         listAgentIds: async () => ["id-1"],
-        list: async () => Result.ok(defs),
+        list: async () => defs.map((d, i) => ({ kind: "valid" as const, fileName: `agent-${i}`, filePath: `/meta/agents/agent-${i}.yaml`, layer: "global" as const, def: d })),
         get: async () => generalDef,
         getRawWire: async () => null,
         upsert: async () => undefined,

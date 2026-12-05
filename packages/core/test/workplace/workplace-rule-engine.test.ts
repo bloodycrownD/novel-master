@@ -11,25 +11,23 @@ describe("worktree rule engine (integration)", () => {
         const testCtx = getNovelMasterTestContext();
         const project = await testCtx.projects.create(`P-${testIsolationSuffix()}`);
         const pvfs = testCtx.projectVfs(project.id);
-        await pvfs.write("/parity/a.md", "A");
-        await pvfs.write("/parity/b.md", "B");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/parity/a.md`, "A");
+        await pvfs.write(`${root}/parity/b.md`, "B");
 
-        const wt = WorkplaceServiceFactory.create(testCtx.conn, {
-            kind: "project",
-            projectId: project.id,
-        });
+        const wt = WorkplaceServiceFactory.create(testCtx.conn, root);
         await wt.setFileRule({
-            logicalPath: "/parity/a.md",
+            path: `${root}/parity/a.md`,
             inclusionMode: "show",
         });
 
         const live = unwrap(await wt.materializeLiveView());
-        const dirRoot = live.listRows.find((r) => r.kind === "dir" && r.path === "/");
+        const dirRoot = live.listRows.find((r) => r.kind === "dir" && r.path === root);
         assert.ok(dirRoot);
         assert.equal(dirRoot.ruleState, "rule_on");
 
         const fileRow = live.listRows.find(
-            (r) => r.kind === "file" && r.path === "/parity/a.md",
+            (r) => r.kind === "file" && r.path === `${root}/parity/a.md`,
         );
         assert.ok(fileRow && fileRow.kind === "file");
         assert.equal(fileRow.inclusionMode, "show");

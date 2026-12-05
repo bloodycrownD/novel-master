@@ -54,8 +54,8 @@ function fakeResponse(
 
 /**
  * 内存 mock VFS：记录 write 调用与文件内容（overflow-sink 落盘用例，
- * T-O2/T-O3 断言「/tmp/ 下有全文、read 可读回」）。无 sessionKkv /
- * workplace 注入——落盘后的配套动作各自安全跳过。
+ * T-O2/T-O3 断言「会话 workplace 的 tmp 段下有全文、read 可读回」）。
+ * 无 sessionKkv / workplace 注入——落盘后的配套动作各自安全跳过。
  */
 function makeRecordingVfs(): {
     readonly files: Map<string, string>;
@@ -192,7 +192,7 @@ describe("curl 工具", () => {
         assert.equal(writes.length, 0);
     });
 
-    it("T-CT3/T-O2: 超 50KB 正文全文落盘 /tmp/，body 空串占位，meta 保留，read 可读回", async () => {
+    it("T-CT3/T-O2: 超 50KB 正文全文落盘会话 workplace tmp 段，body 空串占位，meta 保留，read 可读回", async () => {
         const { runner } = makeRunner();
         // 300KB ASCII 正文 > 50KB 预算（curl 预算从 256KB 收回到四工具统一的 50KB）。
         const ascii = "a".repeat(300_000);
@@ -231,12 +231,13 @@ describe("curl 工具", () => {
         assert.equal(rec.method, "GET");
         assert.equal(rec.url, "https://example.com/big");
         assert.equal(rec.contentType, "text/html; charset=utf-8");
-        // savedPath 形状：/tmp/curl-{yyyyMMdd}-{rand4}.html（ext 按 content-type 映射）。
-        assert.ok(rec.savedPath != null && /^\/tmp\/curl-\d{8}-[0-9a-f]{4}\.html$/.test(rec.savedPath), `savedPath 形状不对: ${rec.savedPath}`);
+        // savedPath 形状：会话 workplace 的 tmp 段 + /curl-{yyyyMMdd}-{rand4}.html
+        // （会话根由 ctx.projectId/sessionId 拼装，ext 按 content-type 映射）。
+        assert.ok(rec.savedPath != null && /^\/projects\/proj-1\/sessions\/sess-1\/workplace\/tmp\/curl-\d{8}-[0-9a-f]{4}\.html$/.test(rec.savedPath), `savedPath 形状不对: ${rec.savedPath}`);
         assert.ok(rec.message != null && rec.message.length > 0);
-        // /tmp/ 下存在截断前的全文；后续 read 该文件可读出内容。子代理的
-        // toolCtx.vfs 指向父会话 VFS（装配由 subsession-workspace-isolation
-        // 的 T-SS-3 锁定），故子代理内 curl 落盘同样落父会话工作区。
+        // tmp 段下存在截断前的全文；后续 read 该文件可读出内容。子代理沿用
+        // 父会话装配上下文（projectId/sessionId 不变），故子代理内 curl 落盘
+        // 同样落父会话 workplace。
         assert.equal(writes.length, 1);
         // 落盘前折行：无空白的超长行按 300 字符硬切，去掉换行后与原文逐字一致。
         const wrapped = files.get(rec.savedPath!)!;
@@ -267,7 +268,7 @@ describe("curl 工具", () => {
         const rec2 = out2 as typeof rec;
         assert.equal(rec2.truncated, true);
         assert.equal(rec2.originalBytes, 270_000);
-        assert.ok(rec2.savedPath != null && /^\/tmp\/curl-\d{8}-[0-9a-f]{4}\.txt$/.test(rec2.savedPath));
+        assert.ok(rec2.savedPath != null && /^\/projects\/proj-1\/sessions\/sess-1\/workplace\/tmp\/curl-\d{8}-[0-9a-f]{4}\.txt$/.test(rec2.savedPath));
         const wrappedCjk = cjkFiles.get(rec2.savedPath!)!;
         assert.ok(wrappedCjk.split("\n").every((line) => line.length <= 300));
         assert.equal(wrappedCjk.replace(/\n/g, ""), cjk);
@@ -467,8 +468,8 @@ describe("curl 工具", () => {
         assert.ok(!formatted.trimStart().startsWith("{"), "不应回落 JSON.stringify");
         assert.ok(formatted.startsWith("curl GET https://example.com/big"));
         assert.ok(formatted.includes("Status: 200"));
-        // 落盘形态：请求行/状态行后显示「已落盘 /tmp/…」+ message（body 为空串占位）。
-        assert.ok(formatted.includes("已落盘 /tmp/curl-"));
+        // 落盘形态：请求行/状态行后显示「已落盘 …/workplace/tmp/…」+ message（body 为空串占位）。
+        assert.ok(formatted.includes("已落盘 /projects/proj-1/sessions/sess-1/workplace/tmp/curl-"));
         assert.ok(formatted.includes("可用 read 分页读取"));
     });
 

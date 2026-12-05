@@ -160,8 +160,8 @@ function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { 
         eventOrchestrator:
             undefined as unknown as AgentTurnRuntimePort["eventOrchestrator"],
         sessionKkv: ctx.sessionKkv,
-        sessionVfs: (projectId, sessionId) =>
-            ctx.sessionVfs(projectId, sessionId),
+        // 统一路径模型（变更点 12）：runtime 端口收敛为单一 vfs() 工厂（单树服务）。
+        vfs: () => ctx.sessionVfs("", ""),
         workplace: () =>
             ({
                 renderDisplay: async () => Result.ok(""),
@@ -259,7 +259,7 @@ describe("runAgentTurn 的 MCP 占位替换（spec §D）", () => {
         assert.ok(names.includes("mcp__fs__query"), `应含替换后的 mcp__ 工具，实际=${JSON.stringify(names)}`);
         assert.ok(!names.includes("mcp"), "占位 mcp 永远到不了模型");
         assert.ok(names.includes("read") && names.includes("task"), "无策略时全部自带工具在列");
-        assert.equal(names.length, 12, "11 自带 + 1 mcp__");
+        assert.equal(names.length, 11, "10 自带 + 1 mcp__（变更点 32：agent 工具退役）");
     });
 
     it("T-P3: allow: [\"mcp\", \"read\"] → 主 run 模型侧含替换后的 mcp__ 工具与 read，不含 allow 外工具与占位", async () => {
@@ -282,22 +282,22 @@ describe("runAgentTurn 的 MCP 占位替换（spec §D）", () => {
         assert.deepEqual(childNames, ["read"], "子模型侧只有自己 allow 名单内的工具");
     });
 
-    it("T-P9: runtime.mcp 未注入 → 主 run 模型侧只有 11 个自带工具（占位被注销，无 mcp 也无 mcp__）", async () => {
+    it("T-P9: runtime.mcp 未注入 → 主 run 模型侧只有 10 个自带工具（占位被注销，无 mcp 也无 mcp__）", async () => {
         const ctx = getNovelMasterTestContext();
         const toolNames = await runSingleTurn(ctx, {});
         const names = toolNames[0]!;
         assert.ok(!names.includes("mcp"), "占位 mcp 被注销");
         assert.ok(names.every((name) => !name.startsWith("mcp__")), "无 MCP 环境，无 mcp__ 工具");
-        assert.equal(names.length, 11);
+        assert.equal(names.length, 10);
     });
 
-    it("T-P9: runtime.mcp 未注入 → 子 run 同样无占位也无 mcp__（子 mode 摘 task/agent 后自带 9 件）", async () => {
+    it("T-P9: runtime.mcp 未注入 → 子 run 同样无占位也无 mcp__（子 mode 摘 task 后自带 9 件）", async () => {
         const ctx = getNovelMasterTestContext();
         const toolNames = await runTaskTurn(ctx, {});
         const childNames = toolNames[1]!;
         assert.ok(!childNames.includes("mcp"), "子 run 的占位 mcp 被注销");
         assert.ok(childNames.every((name) => !name.startsWith("mcp__")), "子 run 无 mcp__ 工具");
-        // 子 agent 硬规则摘 task / agent：12 件 - task - agent - 占位注销 = 9。
+        // 子 agent 硬规则摘 task（变更点 32 后 agent 已不存在）：11 件（含 mcp 占位）- task - 占位注销 = 9。
         assert.equal(childNames.length, 9);
     });
 });

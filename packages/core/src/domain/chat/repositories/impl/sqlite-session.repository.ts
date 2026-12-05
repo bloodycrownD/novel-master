@@ -82,6 +82,12 @@ export class SqliteSessionRepository extends BaseSqliteChatRepository<ChatSessio
         return rows.map(rowToSession);
     }
 
+    /** nm-style: keep-public — SessionRepository 端口方法；checkpoint-backfill 任务单点调用。 */
+    async listAlive(): Promise<ReadonlyArray<{ id: string; projectId: string }>> {
+        const rows = await TdbcTemplate.query<{ id: string; project_id: string }>(this.conn, this.parser, ChatSessionSql.listAlive, {});
+        return rows.map((row) => ({ id: String(row.id), projectId: String(row.project_id) }));
+    }
+
     /** nm-style: keep-public — SessionRepository 端口方法；session.service 单点调用。 */
     async listByCopyStatus(status: ChatSession["copyStatus"]): Promise<ChatSession[]> {
         const rows = await TdbcTemplate.query(this.conn, this.parser, ChatSessionSql.listByCopyStatus, { status });

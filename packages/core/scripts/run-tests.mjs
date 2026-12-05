@@ -9,7 +9,7 @@
  *     （`test/message-checkpoint/!(performance).test.ts`）当**参数**透传给 test:fast，
  *     一旦底层不经 shell 展开，它们就收集 0 条 ⇒ 退出码 0 的假绿（N-P0-02 同族）。
  *
- * 本脚本做两件事（形态与 apps/cli/scripts/run-tests.mjs 同款，守卫本体共用
+ * 本脚本做两件事（形态与 apps/desktop/scripts/run-tests.mjs 同款，守卫本体共用
  * scripts/lib/zero-collect-guard.mjs，勿再各自复刻）：
  *  ① **收集在 Node 侧自己做**——fs 递归列 `test/` 下的 `.test.ts`，默认排除
  *     `performance.test.ts`，不经 shell 展开；收集数为 0 直接 exit 1，**在起子进程之前**；
@@ -159,7 +159,7 @@ for (let i = 0; i < files.length; i += BATCH_SIZE) {
   );
   const stdout = result.stdout ?? "";
   process.stdout.write(stdout);
-  // ⚠️ 顺序是硬要求（CR-F11，与 apps/cli / apps/desktop 同款）：`result.error` 判定必须排在
+  // ⚠️ 顺序是硬要求（CR-F11，与 apps/desktop 同款）：`result.error` 判定必须排在
   //    `status` 判定**之前**。截断时 spawnSync 返回 {status: null, error: ENOBUFS}，
   //    `null !== 0` 为真 ⇒ 旧顺序下此处就 exit 了，诊断永远打不出来。
   if (result.error != null) {

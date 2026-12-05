@@ -114,29 +114,26 @@ describe("workplace 冷 miss 回填后台化", () => {
         const inner = SessionKkvServiceFactory.create(ctx.conn);
         const gated = gatedKkv(inner);
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/cold.md", "冷态正文ABC");
-        const wt = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
-        await wt.setFileRule({ logicalPath: "/cold.md", inclusionMode: "show" });
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        await vfs.write(`${root}/cold.md`, "冷态正文ABC");
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        await wt.setFileRule({ path: `${root}/cold.md`, inclusionMode: "show" });
 
         try {
             // 写侧被闸门挂死：file_cache 域的 kkv.set 永不 resolve。改后 assemble
             // 既不 await 它、也不等它被调度，所以这一行必须返回；若实现仍同步
             // await set，本用例会挂在闸门上（event loop 空转 → cancelled）而红。
-            const out = await assembleDisplay({ kind: "session", projectId: project.id, sessionId: session.id }, { sessionKkv: gated, workplace: wt, vfs, layout: LAYOUT });
+            const out = await assembleDisplay(session.id, { sessionKkv: gated, workplace: wt, vfs, layout: LAYOUT });
 
             assert.match(out.workplaceDisplay, /冷态正文ABC/);
-            assert.deepEqual(out.prefixPaths, ["/cold.md"]);
-            assert.equal(unwrap(await inner.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", "/cold.md"))), null, "assemble 返回时缓存写还没落库——正文不靠缓存交到读者手里");
+            assert.deepEqual(out.prefixPaths, [`${root}/cold.md`]);
+            assert.equal(unwrap(await inner.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/cold.md`))), null, "assemble 返回时缓存写还没落库——正文不靠缓存交到读者手里");
 
             // 让一个宏任务过去：后台回填此时才被调度起来（写侧推迟到宏任务是
             // 为了不跟同轮 vfs.read 抢 JS 线程），随后被闸门挂住不落库。
             await flushMacrotasks();
             assert.equal(gated.setCalls(), 1, "后台回填确实被发起了（只是没等它）");
-            assert.equal(unwrap(await inner.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", "/cold.md"))), null, "写侧挂起期间缓存仍查不到");
+            assert.equal(unwrap(await inner.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/cold.md`))), null, "写侧挂起期间缓存仍查不到");
         } finally {
             // 收尾必须无条件执行：闸门不放行的话 pending 集合里的 promise 永不
             // 落定，后续用例的 settlePendingFileCacheBackfills 会一起挂死。
@@ -151,21 +148,18 @@ describe("workplace 冷 miss 回填后台化", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const sk = SessionKkvServiceFactory.create(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/fill.md", "后台回填正文XYZ");
-        const wt = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
-        await wt.setFileRule({ logicalPath: "/fill.md", inclusionMode: "show" });
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        await vfs.write(`${root}/fill.md`, "后台回填正文XYZ");
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        await wt.setFileRule({ path: `${root}/fill.md`, inclusionMode: "show" });
 
-        const out = await assembleDisplay({ kind: "session", projectId: project.id, sessionId: session.id }, { sessionKkv: sk, workplace: wt, vfs, layout: LAYOUT });
+        const out = await assembleDisplay(session.id, { sessionKkv: sk, workplace: wt, vfs, layout: LAYOUT });
         assert.match(out.workplaceDisplay, /后台回填正文XYZ/);
 
         // 后台写的可观测闸门：settle 后缓存必须已经落库。
         // 若实现把回填直接丢掉（只返回不写），这里必然 null → 红。
         await FileCache.settlePendingBackfills();
-        const raw = unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", "/fill.md")));
+        const raw = unwrap(await sk.get(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", `${root}/fill.md`)));
         assert.notEqual(raw, null, "后台回填必须最终落库");
         const payload = RuleSnapshotCodec.parseFileCachePayload(raw!);
         assert.ok(payload.ok);
@@ -179,14 +173,11 @@ describe("workplace 冷 miss 回填后台化", () => {
         const sk = SessionKkvServiceFactory.create(ctx.conn);
         const vfs = ctx.sessionVfs(project.id, session.id);
         const body = `同内容不回填-${testIsolationSuffix()}`;
-        await vfs.write("/same.md", body);
-        const wt = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
-        await wt.setFileRule({ logicalPath: "/same.md", inclusionMode: "show" });
-        const scope = { kind: "session" as const, projectId: project.id, sessionId: session.id };
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        await vfs.write(`${root}/same.md`, body);
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        await wt.setFileRule({ path: `${root}/same.md`, inclusionMode: "show" });
+        const scope = session.id;
         const deps = { sessionKkv: sk, workplace: wt, vfs, layout: LAYOUT };
         // body 带 testIsolationSuffix 唯一 → 按 hash 计数与「本用例只落 1 行」等价
         // （夹具内存库由本文件所有用例共享，全表 COUNT(*) 不可用）

@@ -1,21 +1,23 @@
 /**
- * T-WP1：workplace.copyScope 批量 upsert（修复发现 5）。
+ * T-WP1②：workplace.copyRules 同树前缀复制（变更点 35）。
  *
- * 原来 copyScope 对 dirs / files 各一个 for 循环逐条 upsert，每条一条 INSERT … ON CONFLICT，
- * 规则数十几到上百时 round-trip = 规则数。改成收集两组规则后各调一次 batchUpsert*，
- * 整体 SQL 语句数收敛到：DELETE = 2（前置 deleteScope 的 dirs + files）、INSERT = 2（两个 batch）。
+ * 原 copyScope（scopeKey + mapLogicalPath 回调）随规则表键形改形退役：规则行与
+ * VFS 行同一绝对路径坐标系，复制 = 清空 toPrefix 子树 + fromPrefix 子树规则按
+ * 前缀改写批量 upsert（同构目录两侧行路径形状一致）。
  *
- * 计数口径（SPEC P2-NEW-A）：统计 copyScope 整体执行的 SQL 语句数，含前置 deleteScope。
+ * 批量纪律保留自原 copyScope（修复发现 5）：收集两组规则后各调一次 batchUpsert*，
+ * 整体 SQL 语句数收敛到 DELETE = 2（前置子树清空）、INSERT = 2（两个 batch）。
+ * 计数口径（SPEC P2-NEW-A）：统计 copyRules 整体执行的 SQL 语句数，含前置清空。
  *
  * @module test/workplace/workplace-copy-scope-batch
  */
 
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/errors/either.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
-import {  NovelMasterBootstrap, TdbcOpen, type TdbcConnection  } from "@novel-master/core";
+import {  TdbcOpen, type TdbcConnection  } from "@novel-master/core";
+import {  NovelMasterBootstrap  } from "../../src/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
 import {  SqliteWorkplaceRepository  } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
@@ -64,112 +66,100 @@ function getCtx(): CountedCtx {
     return ctx;
 }
 
-const FROM_SCOPE = "project:copy-from";
-const TO_SCOPE = "project:copy-to";
+const FROM_PREFIX = "/projects/p-copy/workplace";
+const TO_PREFIX = "/projects/p-copy/sessions/s-copy/workplace";
 
-describe("T-WP1 copyScope 批量 upsert", () => {
-    it("50 dir rule + 50 file rule：DELETE ≤ 2 + INSERT ≤ 2", async () => {
+function dirRule(dirPath: string, i: number): WorkplaceDirRule {
+    return { dirPath, ruleEnabled: i % 2 === 0, sortField: "name", sortOrder: "asc", headCount: i, tailCount: 50 - i, fillPolicy: "header" };
+}
+
+function fileRule(path: string, i: number): WorkplaceFileRule {
+    return { path, inclusionMode: i % 3 === 0 ? "show" : i % 3 === 1 ? "hide" : "auto" };
+}
+
+describe("T-WP1 copyRules 同树前缀复制", () => {
+    it("50 dir + 50 file：DELETE ≤ 2 + INSERT ≤ 2，两侧行路径形状一致", async () => {
         const c = getCtx();
 
-        // 在源 scope 造 50 条 dir rule + 50 条 file rule。
+        // 在源前缀造 50 条 dir rule + 50 条 file rule（绝对路径键）。
         const N = 50;
-        const dirRules: WorkplaceDirRule[] = [];
-        const fileRules: WorkplaceFileRule[] = [];
         for (let i = 0; i < N; i++) {
-            dirRules.push({
-                scopeKey: FROM_SCOPE,
-                logicalPath: `/dir-${i}`,
-                ruleEnabled: i % 2 === 0,
-                sortField: "name",
-                sortOrder: "asc",
-                headCount: i,
-                tailCount: N - i,
-                fillPolicy: "header",
-            });
-            fileRules.push({
-                scopeKey: FROM_SCOPE,
-                logicalPath: `/dir-${i}/file-${i}.md`,
-                inclusionMode: i % 3 === 0 ? "show" : i % 3 === 1 ? "hide" : "auto",
-            });
-        }
-        // 用单条 upsert 播种源数据（不纳入被测计数窗口）。
-        for (const r of dirRules) {
-            await c.repo.upsertDirRule(r);
-        }
-        for (const r of fileRules) {
-            await c.repo.upsertFileRule(r);
+            await c.repo.upsertDirRule(dirRule(`${FROM_PREFIX}/dir-${i}`, i));
+            await c.repo.upsertFileRule(fileRule(`${FROM_PREFIX}/dir-${i}/file-${i}.md`, i));
         }
 
-        // 计数窗口：只统计 copyScope 本身发出的 SQL（含前置 deleteScope）。
+        // 计数窗口：只统计 copyRules 本身发出的 SQL（含前置子树清空）。
         c.counter.clear();
-        await c.repo.copyScope(FROM_SCOPE, TO_SCOPE, (p) => Result.ok(`/copy${p}`));
+        const copied = await c.repo.copyRules(FROM_PREFIX, TO_PREFIX);
+        assert.ok(copied.ok);
 
-        const dirDeletes = c.counter.countBySubstring(
-            "DELETE FROM workplace_dir_rule",
-        );
-        const fileDeletes = c.counter.countBySubstring(
-            "DELETE FROM workplace_file_rule",
-        );
-        const dirInserts = c.counter.countBySubstring(
-            "INSERT INTO workplace_dir_rule",
-        );
-        const fileInserts = c.counter.countBySubstring(
-            "INSERT INTO workplace_file_rule",
-        );
+        const dirDeletes = c.counter.countBySubstring("DELETE FROM workplace_dir_rule");
+        const fileDeletes = c.counter.countBySubstring("DELETE FROM workplace_file_rule");
+        const dirInserts = c.counter.countBySubstring("INSERT INTO workplace_dir_rule");
+        const fileInserts = c.counter.countBySubstring("INSERT INTO workplace_file_rule");
+        assert.ok(dirDeletes + fileDeletes <= 2, `DELETE 次数应 ≤ 2，实际 ${dirDeletes + fileDeletes}`);
+        assert.ok(dirInserts + fileInserts <= 2, `INSERT 次数应 ≤ 2，实际 ${dirInserts + fileInserts}`);
 
-        const totalDeletes = dirDeletes + fileDeletes;
-        const totalInserts = dirInserts + fileInserts;
+        // 正确性：目标前缀应有完整的 50 + 50 条，行路径 = 源路径前缀改写（形状一致）。
+        const toDirs = await c.repo.listDirRulesUnderPrefix(TO_PREFIX);
+        const toFiles = await c.repo.listFileRulesUnderPrefix(TO_PREFIX);
+        assert.equal(toDirs.length, N, "目标子树 dir rule 数应为 50");
+        assert.equal(toFiles.length, N, "目标子树 file rule 数应为 50");
+        for (let i = 0; i < N; i++) {
+            const fromDir = dirRule(`${FROM_PREFIX}/dir-${i}`, i);
+            const toDir = toDirs.find((d) => d.dirPath === `${TO_PREFIX}/dir-${i}`);
+            assert.ok(toDir != null, `目标应有 ${TO_PREFIX}/dir-${i}`);
+            assert.deepEqual(toDir, { ...fromDir, dirPath: `${TO_PREFIX}/dir-${i}` }, "dir 行除前缀外逐字段一致");
+            const toFile = toFiles.find((f) => f.path === `${TO_PREFIX}/dir-${i}/file-${i}.md`);
+            assert.ok(toFile != null, `目标应有 file rule ${TO_PREFIX}/dir-${i}/file-${i}.md`);
+            assert.equal(toFile.inclusionMode, fileRule(`${FROM_PREFIX}/dir-${i}/file-${i}.md`, i).inclusionMode);
+        }
 
-        assert.ok(
-            totalDeletes <= 2,
-            `DELETE 次数应 ≤ 2，实际 ${totalDeletes}（dir ${dirDeletes} + file ${fileDeletes}）`,
-        );
-        assert.ok(
-            totalInserts <= 2,
-            `INSERT 次数应 ≤ 2，实际 ${totalInserts}（dir ${dirInserts} + file ${fileInserts}）`,
-        );
-
-        // 正确性：目标 scope 应有完整的 50 + 50 条，路径被 /copy 前缀映射。
-        const toDirs = unwrap(await c.repo.listDirRules(TO_SCOPE));
-        const toFiles = unwrap(await c.repo.listFileRules(TO_SCOPE));
-        assert.equal(toDirs.length, N, "目标 scope dir rule 数应为 50");
-        assert.equal(toFiles.length, N, "目标 scope file rule 数应为 50");
-        assert.ok(
-            toDirs.every((d) => d.logicalPath.startsWith("/copy/dir-")),
-            "目标 dir rule 路径应被 mapLogicalPath 映射",
-        );
-        assert.ok(
-            toFiles.every((f) => f.logicalPath.startsWith("/copy/dir-")),
-            "目标 file rule 路径应被 mapLogicalPath 映射",
-        );
-
-        // 源 scope 不应被 copyScope 改动。
-        const fromDirs = unwrap(await c.repo.listDirRules(FROM_SCOPE));
-        assert.equal(fromDirs.length, N, "源 scope dir rule 不应被 copyScope 改动");
+        // 源子树不应被 copyRules 改动。
+        const fromDirs = await c.repo.listDirRulesUnderPrefix(FROM_PREFIX);
+        assert.equal(fromDirs.length, N, "源子树 dir rule 不应被 copyRules 改动");
     });
 
-    it("源 scope 为空时 copyScope 不发 INSERT，仅 deleteScope 的 DELETE", async () => {
+    it("目标子树既有独有规则被清空覆盖；前缀外规则不受影响；源子树规则保留", async () => {
         const c = getCtx();
-        const emptyFrom = "project:copy-empty-from";
-        const emptyTo = "project:copy-empty-to";
+        const from2 = "/projects/p2/workplace";
+        const to2 = "/projects/p2/sessions/s2/workplace";
+        await c.repo.upsertDirRule(dirRule(`${from2}/保留`, 1));
+        await c.repo.upsertFileRule(fileRule(`${from2}/保留/f.md`, 0));
+        // 目标子树的独有规则（源里没有）→ 应被前置清空清掉
+        await c.repo.upsertFileRule(fileRule(`${to2}/孤儿.md`, 1));
+        // 前缀外规则（另一棵树）→ 不受影响
+        await c.repo.upsertDirRule(dirRule("/workplace/别的树", 0));
+
+        const copied = await c.repo.copyRules(from2, to2);
+        assert.ok(copied.ok);
+
+        const cleared = await c.repo.findFileRule(`${to2}/孤儿.md`);
+        assert.equal(unwrap(cleared), null, "目标子树独有规则应被覆盖清除");
+        const copiedFile = unwrap(await c.repo.findFileRule(`${to2}/保留/f.md`));
+        assert.ok(copiedFile != null, "源子树文件规则应复制到目标前缀");
+        const copiedDir = unwrap(await c.repo.findDirRule(`${to2}/保留`));
+        assert.ok(copiedDir != null && copiedDir.dirPath === `${to2}/保留`);
+        const sourceDir = unwrap(await c.repo.findDirRule(`${from2}/保留`));
+        assert.ok(sourceDir != null, "源子树规则保留");
+        const outsider = unwrap(await c.repo.findDirRule("/workplace/别的树"));
+        assert.ok(outsider != null, "前缀外规则不受影响");
+    });
+
+    it("源子树为空时不发 INSERT，仅前置清空的 2 条 DELETE", async () => {
+        const c = getCtx();
+        const emptyFrom = "/projects/p-empty/workplace";
+        const emptyTo = "/projects/p-empty/sessions/s-empty/workplace";
 
         c.counter.clear();
-        await c.repo.copyScope(emptyFrom, emptyTo, (p) => Result.ok(p));
+        const copied = await c.repo.copyRules(emptyFrom, emptyTo);
+        assert.ok(copied.ok);
 
-        // 源为空 → batchUpsert* 走空数组 no-op，不发 INSERT。
-        const dirInserts = c.counter.countBySubstring(
-            "INSERT INTO workplace_dir_rule",
-        );
-        const fileInserts = c.counter.countBySubstring(
-            "INSERT INTO workplace_file_rule",
-        );
+        const dirInserts = c.counter.countBySubstring("INSERT INTO workplace_dir_rule");
+        const fileInserts = c.counter.countBySubstring("INSERT INTO workplace_file_rule");
         assert.equal(dirInserts, 0, "源为空时不应发 dir rule INSERT");
         assert.equal(fileInserts, 0, "源为空时不应发 file rule INSERT");
-
-        // deleteScope 仍会发两条 DELETE（目标 scope 为空时 changes=0，但 SQL 照发）。
-        const totalDeletes =
-            c.counter.countBySubstring("DELETE FROM workplace_dir_rule") +
-            c.counter.countBySubstring("DELETE FROM workplace_file_rule");
-        assert.equal(totalDeletes, 2, "deleteScope 仍应发 2 条 DELETE");
+        const totalDeletes = c.counter.countBySubstring("DELETE FROM workplace_dir_rule") + c.counter.countBySubstring("DELETE FROM workplace_file_rule");
+        assert.equal(totalDeletes, 2, "子树清空仍应发 2 条 DELETE");
     });
 });

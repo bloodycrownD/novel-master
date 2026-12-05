@@ -5,7 +5,9 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { VfsServiceFactory } from "@/service/vfs/vfs-service-factory.js";
+import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import { DefaultVfsService } from "@/service/vfs/impl/vfs.service.js";
+import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.service.js";
 import { SkillsService } from "./impl/skills.service.js";
 import type { SkillService } from "./skills.port.js";
 
@@ -14,18 +16,16 @@ export const SkillsServiceFactory = {
     /**
    * Creates a {@link SkillService} over both skill domains.
    *
-   * 内部持 globalMetaVfs / projectMetaVfs 惰性工厂闭包（对齐 runtime 装配风格），
-   * 技能读写经 ScopedVfsService 落 meta 域（global:meta / project:{pid}:meta）
-   * 的 `/meta/skills/` 前缀。
+   * 统一路径模型：技能读写经单树 VfsService 落绝对前缀
+   * `/meta/skills/`（global）与 `/projects/{pid}/meta/skills/`（project），
+   * 域归属由路径本身编码。
    *
    * @param conn - Open connection after {@link NovelMasterBootstrap.bootstrap}
    */
     create(conn: TdbcConnection): SkillService {
         return new SkillsService({
             conn,
-            globalMetaVfs: () => VfsServiceFactory.createScoped(conn, { kind: "global-meta" }),
-            projectMetaVfs: (projectId) =>
-                VfsServiceFactory.createScoped(conn, { kind: "project-meta", projectId }),
+            vfs: new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn))),
         });
     },
 } as const;

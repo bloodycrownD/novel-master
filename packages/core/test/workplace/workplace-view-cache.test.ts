@@ -23,6 +23,7 @@ function createSpyingWorkplaceService(
     conn: import("@novel-master/core").TdbcConnection,
     projectId: string
 ) {
+    const rootPath = `/projects/${projectId}/workplace`;
     const baseRepo = new SqliteVfsEntryRepository(conn);
     const calls = {
         listFileMetaUnderPrefix: 0,
@@ -73,12 +74,12 @@ function createSpyingWorkplaceService(
 
     const wt = new DefaultWorkplaceService({
         conn,
-        scope: { kind: "project", projectId },
+        rootPath,
         vfs,
         workplace: new SqliteWorkplaceRepository(conn),
     });
 
-    return { wt, calls };
+    return { wt, calls, rootPath };
 }
 
 /** 保证 mtime 分层（better-sqlite3 的 mtime_ms 为 Date.now() 毫秒级）。 */
@@ -94,8 +95,9 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/a.md", "A");
-        await pvfs.write("/b.md", "B");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/a.md`, "A");
+        await pvfs.write(`${root}/b.md`, "B");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         const first = unwrap(await wt.buildListRows());
@@ -115,14 +117,15 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/a.md", "A");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/a.md`, "A");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         const first = unwrap(await wt.buildListRows());
-        assert.ok(!first.some((r) => r.path === "/new.md"));
+        assert.ok(!first.some((r) => r.path === `${root}/new.md`));
         assert.equal(calls.listFileMetaUnderPrefix, 1);
 
-        await pvfs.write("/new.md", "N");
+        await pvfs.write(`${root}/new.md`, "N");
         const second = unwrap(await wt.buildListRows());
         assert.equal(
             calls.listFileMetaUnderPrefix,
@@ -130,7 +133,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
             "写后签名变化，缓存失效重算"
         );
         assert.ok(
-            second.some((r) => r.path === "/new.md"),
+            second.some((r) => r.path === `${root}/new.md`),
             "新文件在视图中可见"
         );
     });
@@ -140,22 +143,23 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/dir/x.md", "X");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/dir/x.md`, "X");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         const first = unwrap(await wt.buildListRows());
-        assert.ok(first.some((r) => r.path === "/dir/x.md"));
+        assert.ok(first.some((r) => r.path === `${root}/dir/x.md`));
         assert.equal(calls.listFileMetaUnderPrefix, 1);
 
-        await pvfs.renamePath("/dir/x.md", "/dir/y.md");
+        await pvfs.renamePath(`${root}/dir/x.md`, `${root}/dir/y.md`);
         const second = unwrap(await wt.buildListRows());
         assert.equal(calls.listFileMetaUnderPrefix, 2, "rename 后缓存失效");
         assert.ok(
-            !second.some((r) => r.path === "/dir/x.md"),
+            !second.some((r) => r.path === `${root}/dir/x.md`),
             "旧路径从视图消失"
         );
         assert.ok(
-            second.some((r) => r.path === "/dir/y.md"),
+            second.some((r) => r.path === `${root}/dir/y.md`),
             "新路径出现在视图"
         );
     });
@@ -165,13 +169,14 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/r/a.md", "A");
-        await pvfs.write("/r/b.md", "B");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/r/a.md`, "A");
+        await pvfs.write(`${root}/r/b.md`, "B");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         // 先关闭规则（引擎语义：rule_off 目录下 auto 文件全部 hidden）
         await wt.setDirRule({
-            logicalPath: "/r",
+            dirPath: `${root}/r`,
             ruleEnabled: false,
             sortField: "name",
             sortOrder: "asc",
@@ -180,21 +185,21 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
             fillPolicy: "hidden",
         });
         const first = unwrap(await wt.buildListRows());
-        const firstA = first.find((r) => r.path === "/r/a.md") as {
+        const firstA = first.find((r) => r.path === `${root}/r/a.md`) as {
             displayState: string;
         };
         assert.equal(firstA.displayState, "hidden", "规则关闭下 a.md 隐藏");
         assert.equal(calls.listFileMetaUnderPrefix, 1);
 
         // 规则表行数不变，仅翻转 rule_enabled —— 聚合指纹抓不住，序列化签名必须抓住
-        await wt.setDirRule({ logicalPath: "/r", ruleEnabled: true });
+        await wt.setDirRule({ dirPath: `${root}/r`, ruleEnabled: true });
         const second = unwrap(await wt.buildListRows());
         assert.equal(
             calls.listFileMetaUnderPrefix,
             2,
             "同数改写后规则签名变化，缓存失效"
         );
-        const secondA = second.find((r) => r.path === "/r/a.md") as {
+        const secondA = second.find((r) => r.path === `${root}/r/a.md`) as {
             displayState: string;
         };
         assert.equal(
@@ -209,15 +214,17 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/d/f1.md", "1");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/d/f1.md`, "1");
+        const f1V1 = unwrap(await pvfs.read(`${root}/d/f1.md`)).version;
         await sleep(3);
-        await pvfs.write("/d/f2.md", "2");
+        await pvfs.write(`${root}/d/f2.md`, "2");
         await sleep(3);
-        await pvfs.write("/d/f1.md", "1b"); // f1 v2，mtime 最新
+        await pvfs.write(`${root}/d/f1.md`, "1b"); // f1 v2，mtime 最新
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         await wt.setDirRule({
-            logicalPath: "/d",
+            dirPath: `${root}/d`,
             ruleEnabled: true,
             sortField: "updated",
             sortOrder: "desc",
@@ -229,22 +236,22 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         assert.equal(calls.listFileMetaUnderPrefix, 1);
         const state1 = (p: string) =>
             (first.find((r) => r.path === p) as { displayState: string }).displayState;
-        assert.equal(state1("/d/f1.md"), "full", "f1 mtime 最新，head 展示");
-        assert.equal(state1("/d/f2.md"), "hidden");
+        assert.equal(state1(`${root}/d/f1.md`), "full", "f1 mtime 最新，head 展示");
+        assert.equal(state1(`${root}/d/f2.md`), "hidden");
 
-        // 回滚 f1 到 v1：写回历史 (version=1, mtime=最早) —— max 持有者不是被回拨行
-        unwrap(await pvfs.resetHeadToVersion("/d/f1.md", 1));
+        // 回滚 f1 到首写版本：写回历史 (version=f1V1, mtime=最早) —— max 持有者不是被回拨行
+        unwrap(await pvfs.resetHeadToVersion(`${root}/d/f1.md`, f1V1));
         const second = unwrap(await wt.buildListRows());
         assert.equal(calls.listFileMetaUnderPrefix, 2, "回滚后签名变化，缓存失效");
         const state2 = (p: string) =>
             (second.find((r) => r.path === p) as { displayState: string })
                 .displayState;
         assert.equal(
-            state2("/d/f2.md"),
+            state2(`${root}/d/f2.md`),
             "full",
             "回滚后 f2 mtime 最新，接管 head 展示"
         );
-        assert.equal(state2("/d/f1.md"), "hidden");
+        assert.equal(state2(`${root}/d/f1.md`), "hidden");
     });
 
     it("T-WMC6：同 conn 两个 service 实例同 scope——第二实例命中（工厂击穿场景）", async () => {
@@ -252,8 +259,9 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/cross/i1.md", "I1");
-        await pvfs.write("/cross/i2.md", "I2");
+        const root = `/projects/${project.id}/workplace`;
+        await pvfs.write(`${root}/cross/i1.md`, "I1");
+        await pvfs.write(`${root}/cross/i2.md`, "I2");
 
         // 实例 A：手工 spying 构造（计数用）
         const a = createSpyingWorkplaceService(ctx.conn, project.id);
@@ -261,10 +269,7 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         assert.equal(a.calls.listFileMetaUnderPrefix, 1);
 
         // 实例 B：走生产工厂（runtime.workplace 每次调用 new 新实例的路径）
-        const b = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "project",
-            projectId: project.id,
-        });
+        const b = WorkplaceServiceFactory.create(ctx.conn, root);
         const rowsB = unwrap(await b.buildListRows());
         assert.equal(
             a.calls.listFileMetaUnderPrefix,
@@ -277,29 +282,30 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
     it("T-WMC7：两个连接同名 scope（global）互不命中——无跨库串缓存", async () => {
         WorkplaceViewCache.clearAll();
         const ctx = getNovelMasterTestContext();
-        await ctx.globalVfs().write("/shared-marker.md", "M");
+        const root = "/workplace";
+        await ctx.globalVfs().write(`${root}/shared-marker.md`, "M");
 
-        const a = WorkplaceServiceFactory.create(ctx.conn, { kind: "global" });
+        const a = WorkplaceServiceFactory.create(ctx.conn, root);
         const rowsA = unwrap(await a.buildListRows());
         assert.ok(
-            rowsA.some((r) => r.path === "/shared-marker.md"),
+            rowsA.some((r) => r.path === `${root}/shared-marker.md`),
             "conn A 的 global 视图含标记文件"
         );
 
         // conn B：独立内存库（core 测试多库同进程场景）
         const secondCtx = await openNovelMasterTestConnection();
         try {
-            const b = WorkplaceServiceFactory.create(secondCtx.conn, { kind: "global" });
+            const b = WorkplaceServiceFactory.create(secondCtx.conn, root);
             const rowsB = unwrap(await b.buildListRows());
             assert.ok(
-                !rowsB.some((r) => r.path === "/shared-marker.md"),
+                !rowsB.some((r) => r.path === `${root}/shared-marker.md`),
                 "conn B 不得命中 conn A 的缓存（WeakMap 按 conn 隔离）"
             );
             // B 库写自己的标记后 B 评估的是 B 库数据，A 的缓存不受影响
-            await secondCtx.globalVfs().write("/b-only.md", "B");
+            await secondCtx.globalVfs().write(`${root}/b-only.md`, "B");
             const rowsB2 = unwrap(await b.buildListRows());
-            assert.ok(rowsB2.some((r) => r.path === "/b-only.md"));
-            assert.ok(!rowsB2.some((r) => r.path === "/shared-marker.md"));
+            assert.ok(rowsB2.some((r) => r.path === `${root}/b-only.md`));
+            assert.ok(!rowsB2.some((r) => r.path === `${root}/shared-marker.md`));
         } finally {
             await secondCtx.conn.close();
         }
@@ -310,23 +316,26 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
+        const root = `/projects/${project.id}/workplace`;
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
-        unwrap(await pvfs.mkdir("/empty"));
+        // 先落一个文件建出 workplace 根行（mkdir 是单层语义，父行必须已存在）。
+        await pvfs.write(`${root}/seed.md`, "s");
+        unwrap(await pvfs.mkdir(`${root}/empty`));
         const first = unwrap(await wt.buildListRows());
         assert.equal(calls.listFileMetaUnderPrefix, 1);
 
         // 空目录无文件行：若签名按 entry_kind 过滤，第二次评估将命中旧缓存、
         // 新空目录不可见——这里要求不过滤，mkdir 空目录也必须改变签名
-        unwrap(await pvfs.mkdir("/empty2"));
+        unwrap(await pvfs.mkdir(`${root}/empty2`));
         const second = unwrap(await wt.buildListRows());
         assert.equal(calls.listFileMetaUnderPrefix, 2, "mkdir 空目录后缓存失效");
         assert.ok(
-            second.some((r) => r.kind === "dir" && r.path === "/empty2"),
+            second.some((r) => r.kind === "dir" && r.path === `${root}/empty2`),
             "新空目录出现在视图中"
         );
         assert.ok(
-            first.some((r) => r.kind === "dir" && r.path === "/empty"),
+            first.some((r) => r.kind === "dir" && r.path === `${root}/empty`),
             "首个空目录同样可见"
         );
     });
@@ -336,14 +345,15 @@ describe("workplace 评估链 L1 memo（conn 级读时校验缓存）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const pvfs = ctx.projectVfs(project.id);
+        const root = `/projects/${project.id}/workplace`;
         const TOTAL = 600;
         for (let i = 0; i < TOTAL; i++) {
-            await pvfs.write(`/世界书/条目${String(i).padStart(4, "0")}·📖.md`, `内容 ${i}`);
+            await pvfs.write(`${root}/世界书/条目${String(i).padStart(4, "0")}·📖.md`, `内容 ${i}`);
         }
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         await wt.setDirRule({
-            logicalPath: "/世界书",
+            dirPath: `${root}/世界书`,
             ruleEnabled: true,
             sortField: "name",
             sortOrder: "asc",

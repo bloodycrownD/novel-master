@@ -1,8 +1,12 @@
 /**
- * fork / 异步复制共用：种带 content 的 revision、复制 workplace 规则（prepareTarget）；
- * 消息批量插入 + 同树 checkpoint 播种（seedMessages）。
+ * fork / 异步复制共用：全局发号播种目标会话版本行、复制 workplace 规则
+ * （prepareTarget）；消息批量插入 + 同树 checkpoint 播种（seedMessages）。
  *
- * entry_id 化后 revision append / RevisionRefCount.adjust 吃 entryId；checkpoint files 直接存 entryId。
+ * 统一路径 + 全局发号形态：fork/copy 的版本行唯一执行主体是 prepareTarget
+ * （变更点 19）——目标会话每个文件走统一全局发号入口新建 revision 行，
+ * content_hash 复用源 blob；checkpoint files 的引用号由 seedMessages 现读。
+ * 范围钉死在目标会话 workplace 子树（变更点 25）：会话 meta/ 不复制、
+ * 不播种 revision 行、不进 record。
  *
  * **唯一入口**：workplace / checkpoints / revisions / entries 的 Sqlite 实例仅在此 helper 内自建；
  * message.service / session.service 的 reposFor 不得重复构造上述 repo。
@@ -11,7 +15,7 @@
  * - `prepareTarget` = 复制事务（会话级一次性）：revision 追加与 blob 校验只在这里做一次，
  *   重跑会重复计数。
  * - `seedMessages` = 消息批事务（可多批）：只做消息插入与 checkpoint 播种，
- *   **不得**重跑 revision 追加或 blob 校验；`listHeads` 按目标 scope 现读，
+ *   **不得**重跑 revision 追加或 blob 校验；`listHeads` 按目标子树现读，
  *   各批拿到同一棵事务 1 已建好的树。
  *
  * @module domain/chat/logic/fork-copy-seeder
@@ -19,12 +23,11 @@
 
 import { SessionFiles } from "@/domain/message-checkpoint/logic/list-session-files.js";
 import { SqliteMessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import { LogicalPath } from "@/domain/vfs/logic/vfs-path-mapper.js";
-import { PathNormalizer } from "@/domain/vfs/repositories/impl/normalize-path.js";
 import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsContentStore } from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
 import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import { WorkplaceScope } from "@/domain/workplace/logic/workplace-scope.js";
+import { LiveHeadRevisionSeeder } from "@/domain/vfs/logic/seed-live-head-revisions.js";
+import { ParentDirs } from "@/domain/vfs/logic/ensure-parent-dirs.js";
 import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
 import { SqliteMessageRepository } from "@/domain/chat/repositories/impl/sqlite-message.repository.js";
 import type { ChatMessageData } from "@/domain/chat/model/message.js";
@@ -56,8 +59,10 @@ interface SeedMessagesInput {
 /**
  * 在已开事务内、目标会话的 VFS 树（copyTree）落好之后调用。
  *
- * 内部顺序钉死：list heads → findContentHash → revisions.append（只落 hash，不 put）→
- * session→session copyScope。
+ * 全局发号播种契约（变更点 19）：目标会话每个文件的版本行按统一全局发号入口
+ * 新建（content_hash 复制树已复用的源 blob，blob 触发器自动计数），entry head
+ * 重指向全局号；record 引用这批新号由 {@link seedMessages} 播种时现读。内部顺序
+ * 钉死：验 blob 存在性 → seedUnderPrefix（全局发号播种）→ 会话 workplace 规则前缀复制（copyRules）。
  *
  * @remarks 禁止嵌套调用 MessageCheckpointService.capture；禁止指望 backfill 播种。
  */
@@ -68,59 +73,42 @@ async function prepareTarget(tx: TdbcConnection, input: PrepareTargetInput): Pro
     const workplace = new SqliteWorkplaceRepository(tx);
 
     const { projectId, sourceSessionId, targetSessionId } = input;
-    const targetScopeKey = LogicalPath.scopeKey({ kind: "session", projectId, sessionId: targetSessionId });
+    // 变更点 25：复制与播种仅 workplace 子树——会话 meta/ 不复制、不播种
+    // revision 行、不进 record（fork 后回滚按 payload 恢复不得拨动会话 meta，
+    // 验收 prd.md:223）。copyTree 的 from/to 前缀（message/session 两调用点）
+    // 与本前缀同口径收窄。
+    const targetRoot = SessionFiles.workplaceRoot(projectId, targetSessionId);
 
-    const heads = await SessionFiles.listHeads(entries, projectId, targetSessionId);
+    // 目标父链目录行：copyTree 的目录段跳过源根自身（relative 为空），目标
+    // workplace 根与会话根行不由复制建出（变更点 25 收窄引入的回归）——spec §3.1
+    // 要求各级真实目录行，无行且无子项的 list 报 VFS_NOT_FOUND（fork 后逐级导航
+    // 断链）。fork/copy 两链在此统一补行（幂等）；置于验 blob / seedUnderPrefix /
+    // copyRules 之前，目录行是目标树的落址基础。
+    const ensured = await ParentDirs.ensureDir(entries, targetRoot);
+    if (!ensured.ok) return Result.err(ensured.error);
 
-    if (heads.length > 0) {
-        // 批量取会话 scope 下所有文件 entry 的 meta（entryId → contentHash/mtime），
-        // 消掉对每个 head 逐条 findByPath / findContentHash 的冗余全表探测。
-        const scanned = await entries.scanFileEntriesWithMeta(targetScopeKey, "/");
-        if (!scanned.ok) return Result.err(scanned.error);
-        const metaByEntryId = new Map(scanned.value.map((m) => [m.entryId, m]));
-
-        // 批量验 blob 存在性：同库 fork/copy 时 copyVfsTree 已确保 blob 落位，
-        // 一次 IN 查询替代逐 head ensureBlob；缺失时保持与 ensureBlob 相同的报错语义。
-        const hashes = [...new Set(heads.map((h) => metaByEntryId.get(h.entryId)?.contentHash).filter((h): h is string => h != null))];
-        if (hashes.length > 0) {
-            const existingBlobs = await contentStore.findExistingBlobHashes(hashes);
-            const missing = hashes.find((h) => !existingBlobs.has(h));
-            if (missing != null) {
-                return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${missing}` }));
-            }
+    // 批量验 blob 存在性：同库 fork/copy 时 copyVfsTree 已确保 blob 落位，
+    // 一次 IN 查询替代逐 head ensureBlob；缺失时保持与 ensureBlob 相同的报错语义。
+    const scanned = await entries.scanFileEntriesWithMeta(targetRoot);
+    if (!scanned.ok) return Result.err(scanned.error);
+    const hashes = [...new Set(scanned.value.map((m) => m.contentHash).filter((h): h is string => h != null))];
+    if (hashes.length > 0) {
+        const existingBlobs = await contentStore.findExistingBlobHashes(hashes);
+        const missing = hashes.find((h) => !existingBlobs.has(h));
+        if (missing != null) {
+            return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失且无可回退明文: ${missing}` }));
         }
-
-        // 一次批量 INSERT 落全部 revision（ref_count 直接置 1，等价于逐条
-        // append + RevisionRefCount.adjust(+1)，且省去 RevisionRefCount.adjust 的存在性回查）。
-        const now = Date.now();
-        const items = heads.map((head) => {
-            const meta = metaByEntryId.get(head.entryId);
-            if (meta == null) {
-                // entry 缺失 / 非文件行，钉 deleted revision 兜底，防止脏 head 污染
-                return {
-                    entryId: head.entryId,
-                    version: head.headVersion,
-                    contentHash: null,
-                    status: "deleted",
-                    mtimeMs: now,
-                    refCount: 1,
-                };
-            }
-            return {
-                entryId: head.entryId,
-                version: head.headVersion,
-                contentHash: meta.contentHash,
-                status: "active",
-                mtimeMs: meta.mtimeMs,
-                refCount: 1,
-            };
-        });
-        await revisions.batchAppendWithRefCount(items);
     }
 
-    const sourceScope = WorkplaceScope.key({ kind: "session", projectId, sessionId: sourceSessionId });
-    const targetScope = WorkplaceScope.key({ kind: "session", projectId, sessionId: targetSessionId });
-    const copied = await workplace.copyScope(sourceScope, targetScope, (p) => PathNormalizer.normalize(p));
+    // 全局发号播种：为每个目标文件新建 revision 行（path = 目标会话新路径、
+    // content_hash 复用源 blob）并把 entry head 重指向全局号。
+    const seeded = await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: entries, revisionRepo: revisions, pathPrefix: targetRoot, source: "system" });
+    if (!seeded.ok) {
+        return Result.err(seeded.error);
+    }
+
+    // 同树前缀复制（变更点 35）：源/目标会话 workplace 根之间按前缀改写复制规则行。
+    const copied = await workplace.copyRules(SessionFiles.workplaceRoot(projectId, sourceSessionId), targetRoot);
     if (!copied.ok) {
         return Result.err(copied.error);
     }
@@ -153,15 +141,14 @@ async function seedMessages(tx: TdbcConnection, input: SeedMessagesInput): Promi
     // nm-throw: keep — 中断同理必须抛错回滚；Err/中断由调用链端点的 repository 出口转回 Outcome
     if (inserted.kind !== "completed") throw AbortError.create();
 
-    const heads = await SessionFiles.listHeads(entries, projectId, targetSessionId);
-    if (heads.length === 0) {
+    const record = await SessionFiles.encodeRecord(entries, projectId, targetSessionId);
+    if (record == null) {
         return Result.ok(undefined);
     }
-    const files = heads.map((h) => ({ entryId: h.entryId, revisionVersion: h.headVersion, path: h.logicalPath }));
     const createdAtMs = Date.now();
-    // 批量播种：一次性写入所有消息的 checkpoint 锚点 + 文件指针 + ref_count，
-    // 替代逐条 insertCheckpoint 循环。200 文件 × 500 消息从 ~1.8s 降到百毫秒级。
-    await checkpoints.seedCheckpoints(targetSessionId, toInsert, files, createdAtMs);
+    // 批量播种：全部锚点指向同一条 record（所有消息共享同一棵树；版本号是
+    // prepareTarget 全局发号播种的目标会话新号），替代逐条 insertCheckpoint 循环。
+    await checkpoints.seedCheckpoints(targetSessionId, toInsert, record, createdAtMs);
     return Result.ok(undefined);
 }
 

@@ -46,8 +46,8 @@ export const WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT = "【done】";
 /** Agent 编辑器首次开启常驻工作区时的默认助手确认语。 */
 export const DEFAULT_WORKPLACE_ASSISTANT_TEXT = "我看到工作区了";
 
-/** 技能索引段默认前缀语（`prompts.skillsPrefix` 缺省/空时使用）。 */
-export const DEFAULT_SKILLS_INDEX_PREFIX = "当前可用技能（每条为 名称：描述（来源域），正文经 skill 工具按需读取）：";
+/** 技能索引段默认前缀语（`prompts.skillsPrefix` 缺省/空时使用）；含技能命名规范说明（§3.4，让模型每轮可见）。 */
+export const DEFAULT_SKILLS_INDEX_PREFIX = "当前可用技能（每条为 展示名（身份 name）：描述（来源域），正文经 skill 工具按需读取）。技能命名规范：新建技能时用合规 name（小写字母、数字、连字符，1-64 字符）建目录，SKILL.md 的 frontmatter 写 name（须与目录名一致）与 displayName（展示名，可中文）：";
 
 export const AgentPromptLayout = {
     /**

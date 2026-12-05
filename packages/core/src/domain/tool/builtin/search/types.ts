@@ -50,8 +50,9 @@ export interface SearchResponse {
 }
 
 /**
- * 落盘形态输出（超 50KB 保险丝触发后）：正文已写入会话工作区 `/tmp/`，
- * 工具结果只回路径与说明（overflow-sink Step 5/6 接线后出现）。
+ * 落盘形态输出（超 50KB 保险丝触发后）：正文已写入会话 workplace 的
+ * tmp 段（`…/workplace/tmp/`），工具结果只回路径与说明（overflow-sink
+ * Step 5/6 接线后出现）。
  */
 export interface SearchOversizeOutput {
     readonly engine: string;

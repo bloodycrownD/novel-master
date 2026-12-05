@@ -1,81 +1,61 @@
 /**
- * checkpoint seed 批量化的性能验证（200 文件 × 500 消息）。
+ * checkpoint seed 批量化的性能验证（500 消息 × 同一条 record，紧凑记录形态）。
  *
- * 根因：seedForkCopyParity 对每条消息调 insertCheckpoint，原实现里
- *   - 每个文件指针逐条 INSERT message_checkpoint_file
- *   - 每个文件指针逐条 UPDATE vfs_revision.ref_count
- * 200 文件 × 500 消息 = 20 万次 SQL 往返，约 1.8s。
+ * 根因：fork/copy 播种对每条消息调 insertCheckpoint，逐条实现下 500 消息
+ * 500+ 次往返。批量化后 seedCheckpoints 一次写入 1 条 record（INSERT OR IGNORE）
+ * + 分块锚点多值 INSERT（4 参/行，900 变量上限切块）。
  *
- * 批量化后：seedForkCopyParity 调 seedCheckpoints，一次性 batch 插入全部
- * 锚点行 + 文件行，ref_count 用 batchAdjustRefCountWithDelta 一次加 msgCount。
- * 200×500 场景从 ~1.8s 降到 ~170ms。
+ * 紧凑记录形态下「消息数 × 文件数」的平方级指针行不复存在：全部锚点指向
+ * **同一条** record（同一棵树只存一份），锚点行数只随消息数线性增长。
+ *
+ * @module test/message-checkpoint/checkpoint-seed-batch-perf
  */
-import {  unwrap  } from "../helpers/result-unwrap.js";
+
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  performance  } from "node:perf_hooks";
-import {  SqliteMessageCheckpointRepository  } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import {  LogicalPath  } from "@/domain/vfs/logic/vfs-path-mapper.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
+import {  CheckpointPayload  } from "../../src/domain/message-checkpoint/logic/checkpoint-payload.js";
 
-novelMasterTestFixture();
-
-const FILE_COUNT = 200;
 const MESSAGE_COUNT = 500;
+const FILE_COUNT = 200;
 /**
  * 性能上限：seedCheckpoints 批量实现远低于此；退化到逐条会超时失败。
  *
- * 逐条 insertCheckpoint 在这个规模下约 1.8s；批量 seedCheckpoints 参考机约 170ms、
- * 本机单跑约 0.4s。全量 runner 的 `node --test` 会按文件并行，本机在并行负载下
- * 实测到 885ms（2026-11-06 全量门控），800ms 预算会被并发噪声打穿。故按「性能护栏
- * 卡数量级回归、不卡环境噪声」的口径给 1500ms：仍明显低于逐条实现的 1.8s+，
- * 退化回逐条照样会红，同时留出并行抖动的余量。
+ * 500 锚点按 900 变量上限切成 3 条多值 INSERT（参考机毫秒级）；逐条实现的
+ * 500 次往返在本机约 0.4s+。1500ms 预算沿用旧形态口径：卡数量级回归、
+ * 不卡环境噪声（并行抖动余量）。
  */
 const SEED_BUDGET_MS = 1500;
 
-describe("checkpoint seed 批量化性能（200 文件 × 500 消息）", () => {
-    it("T-PERF-BATCH：500 条消息各 insertCheckpoint（200 文件指针）应在预算内完成", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
-        const sk = LogicalPath.scopeKey({
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
+describe("checkpoint seed 批量化性能（500 消息 × 同一 record）", () => {
+    it("T-PERF-BATCH：500 条消息播种应在预算内且全部锚点共享一条 record", async () => {
+        const db = await openCheckpointDb();
+        try {
+            const pid = checkpointTestId("seed-perf-p");
+            const sid = checkpointTestId("seed-perf-s");
+            await db.createProject(pid);
+            await db.createSession(pid, sid);
+            // 准备 200 文件的树状态 record（payload 体积与文件数相关、锚点行数只与消息数相关）
+            const entries = Array.from({ length: FILE_COUNT }, (_, i) => ({ path: `dir-${i % 20}/file-${i}.md`, version: i + 1 }));
+            const record = CheckpointPayload.encode(entries);
 
-        // 准备 200 个文件，收集 (entryId, version) 指针
-        const pointers: Array<{ entryId: number; revisionVersion: number }> = [];
-        for (let i = 0; i < FILE_COUNT; i++) {
-            const p = `/perf-${i}.md`;
-            await svfs.write(p, `body-${i}`, { versionCheck: false });
-            const entry = unwrap(await entries.findByPath(sk, p));
-            const version = unwrap(await svfs.read(p)).version;
-            pointers.push({ entryId: entry!.entryId, revisionVersion: version });
+            const messages = Array.from({ length: MESSAGE_COUNT }, (_, i) => ({ id: `seed-msg-${i}` }));
+            const start = performance.now();
+            await db.checkpointRepo.seedCheckpoints(sid, messages, record, Date.now());
+            const elapsed = performance.now() - start;
+
+            assert.ok(elapsed < SEED_BUDGET_MS, `seed 500 消息耗时 ${elapsed.toFixed(0)}ms 超过预算 ${SEED_BUDGET_MS}ms`);
+            assert.equal(await db.checkpointRepo.countCheckpointsForMessages(sid, messages.map((m) => m.id)), MESSAGE_COUNT);
+            // 全部锚点指向同一条 record
+            assert.equal((await db.checkpointRepo.listAliveRecordHashes()).size, 1);
+            // record 树完整可解
+            const tree = await db.checkpointRepo.loadRecordTree(sid, messages[0]!.id);
+            assert.ok(tree != null);
+            assert.equal(tree.size, FILE_COUNT);
+            assert.equal(tree.get(entries[0]!.path), 1);
+        } finally {
+            await db.conn.close();
         }
-
-        const checkpoints = new SqliteMessageCheckpointRepository(ctx.conn);
-
-        // 准备 500 条消息 ID
-        const messageIds = Array.from({ length: MESSAGE_COUNT }, (_, m) => ({ id: `msg-perf-${m}` }));
-
-        // 测 seedCheckpoints（seedForkCopyParity 的批量路径）
-        const start = performance.now();
-        await checkpoints.seedCheckpoints(session.id, messageIds, pointers, 0);
-        const elapsed = performance.now() - start;
-
-        // 校验数据正确性：最后一条消息的 checkpoint 应有 200 个文件指针
-        const lastTree = await checkpoints.loadFileTree(session.id, `msg-perf-${MESSAGE_COUNT - 1}`);
-        assert.ok(lastTree, "末条消息须有 checkpoint");
-        assert.equal(lastTree.size, FILE_COUNT, "末条 checkpoint 须包含全部 200 文件");
-
-        // 性能断言：批量实现应远低于预算；逐条实现会跑到 ~1.8s+ 超出预算
-        assert.ok(
-            elapsed < SEED_BUDGET_MS,
-            `seedCheckpoints（${MESSAGE_COUNT} 消息 × ${FILE_COUNT} 文件）耗时 ${elapsed.toFixed(1)}ms 超出预算 ${SEED_BUDGET_MS}ms，疑似退化为逐条`,
-        );
     });
 });

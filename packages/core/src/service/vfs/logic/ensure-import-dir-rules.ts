@@ -15,13 +15,11 @@
  * @module service/vfs/logic/ensure-import-dir-rules
  */
 
-import { LogicalPath, type VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
-import { PathNormalizer } from "@/domain/vfs/repositories/impl/normalize-path.js";
+import { Path } from "@/common/path.js";
 import type { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "@/domain/workplace/logic/default-dir-rule.js";
-import { WorkplaceScope } from "@/domain/workplace/logic/workplace-scope.js";
 import type { WorkplaceDirRule } from "@/domain/workplace/model/workplace-types.js";
 import type { WorkplaceRepository } from "@/domain/workplace/repositories/workplace.port.js";
 import { LogFactory } from "@/infra/log/logger.js";
@@ -33,19 +31,18 @@ export const ImportDirRules = {
     /**
    * 构造「默认启用」目录规则行。
    *
-   * 必须与 `WorkplaceService.setDirRule({ logicalPath })` 在无既有行时的产物
-   * 逐字段等价（含路径规范化与 scopeKey），等价性由单测锁定。
+   * 必须与 `WorkplaceService.setDirRule({ dirPath })` 在无既有行时的产物
+   * 逐字段等价（含 dir_path 规范化），等价性由单测锁定。
    *
    * nm-style: keep-local — 默认规则行构造契约（等价性注记）由单测 3 处直接构造期望行，
    * 内联会丢注记且须改测试。
-   * 错误通道迁移四期：PathNormalizer.normalize 失败走返回值通道（输入来自已入库路径），决定权交给上层。
+   * 错误通道迁移四期：Path.normalize 失败走返回值通道（输入来自已入库路径），决定权交给上层。
    */
-    buildDefault(scopeKey: string, logicalPath: string): Result<WorkplaceDirRule, AppError> {
-        const normalized = PathNormalizer.normalize(logicalPath);
+    buildDefault(dirPath: string): Result<WorkplaceDirRule, AppError> {
+        const normalized = Path.normalize(dirPath);
         if (!normalized.ok) return Result.err(normalized.error);
         return Result.ok({
-            scopeKey,
-            logicalPath: normalized.value,
+            dirPath: normalized.value,
             ruleEnabled: true,
             sortField: DEFAULT_WORKPLACE_DIR_RULE.sortField,
             sortOrder: DEFAULT_WORKPLACE_DIR_RULE.sortOrder,
@@ -56,24 +53,24 @@ export const ImportDirRules = {
     },
 
     /**
-   * 求差补行内核：候选目录中无既有行的（跳过根 `/`）逐个补默认启用行。
+   * 求差补行内核：候选目录中无既有行的（跳根规则行）逐个补默认启用行。
    *
    * 写入载体由调用方注入（导入侧走 repo `upsertDirRule` 直构行，工具侧走
    * service `setDirRule`），求差 / 跳根 / 路径规范化逻辑在此共享。
    *
-   * @param candidates 候选目录逻辑路径集合
-   * @param existing 已有规则行的逻辑路径集合（有行即跳过，含 rule_off 不覆盖）
+   * @param candidates 候选目录绝对路径集合
+   * @param existing 已有规则行的目录绝对路径集合（有行即跳过，含 rule_off 不覆盖）
    * @param writeDefaultRule 写入一条默认启用行的载体；Err 即中断补行并原样接力
    */
     async backfillMissing(candidates: readonly string[], existing: ReadonlySet<string>, writeDefaultRule: WriteDefaultDirRule): Promise<Result<void, AppError>> {
         for (const candidate of candidates) {
-            const normalized = PathNormalizer.normalize(candidate);
+            const normalized = Path.normalize(candidate);
             if (!normalized.ok) return Result.err(normalized.error);
-            const logicalPath = normalized.value;
-            if (logicalPath === "/" || existing.has(logicalPath)) {
+            const dirPath = normalized.value;
+            if (existing.has(dirPath)) {
                 continue;
             }
-            const written = await writeDefaultRule(logicalPath);
+            const written = await writeDefaultRule(dirPath);
             if (!written.ok) return Result.err(written.error);
         }
         return Result.ok(undefined);
@@ -82,45 +79,42 @@ export const ImportDirRules = {
     /**
    * 导入事务内补目录规则默认行。
    *
-   * scope 键空间必须分开算：查 VFS 表用 vfs 的 `scopeKey`，读写 workplace 表用
-   * `workplaceScopeKey`——两者是不同键空间（session 分别为
-   * `session:${projectId}:${sessionId}` 与 `session:${sessionId}`），严禁混用。
-   * 目录全集含 prefix 自身；根自身 `/` 由内核跳过不补，根前缀（`/`）下其余
-   * 子目录照常求差补行（CLI / desktop 缺省导入到根的场景由此覆盖）。
+   * 统一路径模型（变更点 35）：规则行以树内绝对路径为键（dir_path），按 targetDir
+   * 派生目录链直接 upsert dir_rule，无 scope 维度。目录全集含 targetDir 自身；
+   * targetDir 自身的规则行若已存在则跳过（内核按 existing 求差），其子目录照常求差补行。
    */
     async ensure(deps: EnsureImportDirRulesDeps): Promise<void> {
-        const { vfsRepo, workplaceRepo, scope, directoryPath } = deps;
+        const { vfsRepo, workplaceRepo, directoryPath } = deps;
         try {
-            const normalizedPrefix = PathNormalizer.normalize(directoryPath);
+            const normalizedPrefix = Path.normalize(directoryPath);
             if (!normalizedPrefix.ok) {
                 log.warn(`best-effort 补目录规则行失败（directory=${directoryPath}）`, { error: normalizedPrefix.error });
                 return;
             }
             const prefix = normalizedPrefix.value;
-            const targetScopeKey = WorkplaceScope.key(scope);
-            const directories = await vfsRepo.listDirectoryPathsUnderPrefix(LogicalPath.scopeKey(scope), prefix);
+            const directories = await vfsRepo.listDirectoryPathsUnderPrefix(prefix);
             const existing = new Set<string>();
-            for (const rule of await workplaceRepo.listDirRules(targetScopeKey)) {
-                const normalized = PathNormalizer.normalize(rule.logicalPath);
+            for (const rule of await workplaceRepo.listDirRulesUnderPrefix(prefix)) {
+                const normalized = Path.normalize(rule.dirPath);
                 if (!normalized.ok) {
                     log.warn(`best-effort 补目录规则行失败（directory=${directoryPath}）`, { error: normalized.error });
                     return;
                 }
                 existing.add(normalized.value);
             }
-            // nm-style: keep-closure — API 契约要求闭包形态：匹配具名回调类型 WriteDefaultDirRule 注入 ImportDirRules.backfillMissing；绑定的 targetScopeKey/workplaceRepo 是每次 ensure 的逐调用配置，提升模块级后调用点仍要包一层适配闭包，纯搬家。
-            const writeDefaultRule = async (logicalPath: string): Promise<Result<void, AppError>> => {
-                const rule = ImportDirRules.buildDefault(targetScopeKey, logicalPath);
+            // nm-style: keep-closure — API 契约要求闭包形态：匹配具名回调类型 WriteDefaultDirRule 注入 ImportDirRules.backfillMissing；绑定的 workplaceRepo 是每次 ensure 的逐调用配置，提升模块级后调用点仍要包一层适配闭包，纯搬家。
+            const writeDefaultRule = async (dirPath: string): Promise<Result<void, AppError>> => {
+                const rule = ImportDirRules.buildDefault(dirPath);
                 if (!rule.ok) {
                     // 逐目录容错（PRD 需求 4）：单个目录补行失败只 warn 并跳过，
                     // 不阻断剩余目录补行；外层整体 try/catch 仍是兜底。
-                    log.warn(`补目录规则行失败（directory=${logicalPath}）`, { error: rule.error });
+                    log.warn(`补目录规则行失败（directory=${dirPath}）`, { error: rule.error });
                     return Result.ok(undefined);
                 }
                 try {
                     await workplaceRepo.upsertDirRule(rule.value);
                 } catch (error) {
-                    log.warn(`补目录规则行失败（directory=${logicalPath}）`, { error });
+                    log.warn(`补目录规则行失败（directory=${dirPath}）`, { error });
                 }
                 return Result.ok(undefined);
             };
@@ -135,7 +129,7 @@ export const ImportDirRules = {
     },
 } as const;
 
-type WriteDefaultDirRule = (logicalPath: string) => Promise<Result<void, AppError>>;
+type WriteDefaultDirRule = (dirPath: string) => Promise<Result<void, AppError>>;
 
 /** {@link ImportDirRules.ensure} 依赖。 */
 interface EnsureImportDirRulesDeps {
@@ -143,8 +137,6 @@ interface EnsureImportDirRulesDeps {
     readonly vfsRepo: VfsEntryRepository;
     /** 事务级 workplace repo（用于读已有行 / 补默认行）。 */
     readonly workplaceRepo: WorkplaceRepository;
-    /** 导入目标 scope。 */
-    readonly scope: VfsScope;
-    /** 导入目标目录（前缀，含自身）。 */
+    /** 导入目标目录（绝对路径前缀，含自身）。 */
     readonly directoryPath: string;
 }

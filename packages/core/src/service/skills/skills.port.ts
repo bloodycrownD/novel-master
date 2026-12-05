@@ -33,13 +33,6 @@ export interface SkillFileContent {
     readonly version: number;
 }
 
-/** edit 局部修改的匹配参数（语义同 VFS replace / edit 工具）。 */
-export interface SkillEditMatch {
-    readonly oldString: string;
-    readonly newString: string;
-    readonly replaceAll?: boolean;
-}
-
 /** 技能位置（deleteSkill 的入参形态）。 */
 export interface SkillLocation {
     readonly domain: SkillDomain;
@@ -63,28 +56,26 @@ export interface SkillWriteParams {
     readonly builtinSeed?: boolean;
 }
 
-/** editSkillFile 参数：定位字段同 write，match 为局部修改的匹配参数。 */
-export interface SkillEditParams {
-    readonly domain?: SkillDomain;
-    readonly name: string;
-    readonly path?: string;
-    readonly match: SkillEditMatch;
-    readonly projectId?: string;
-}
-
 /** updateSkillInfo 的变更字段：至少一项，未提交字段不动。 */
 export interface SkillInfoChanges {
     /** 新技能名（= 目录迁移）；缺省表示不改名。 */
     readonly newName?: string;
     /** 新描述（重写 SKILL.md front matter）；缺省表示不改描述。 */
     readonly description?: string;
+    /**
+   * 新展示名（重写 SKILL.md front matter 的 displayName）；缺省表示不改。
+   * 保存校验（§3.4）：不得含 `/`、空白与 `.` 开头；不得与现存展示名重复
+   * （查重域 = 合并后仍可见条目，被覆盖副本不参与）。
+   */
+    readonly displayName?: string;
 }
 
 /**
  * 技能应用服务。
  *
- * @remarks 读写经 ScopedVfsService 落 `vfs_entry`（两域逻辑前缀
- * `/meta/skills/{name}/`）；负清单读写 `skill_disabled_rule`。
+ * @remarks 读写经单树 VfsService 落 `vfs_entry`（两域绝对前缀
+ * `/meta/skills/{name}/` 与 `/projects/{pid}/meta/skills/{name}/`）；
+ * 负清单读写 `skill_disabled_rule`。
  * 已知失败（校验不通过、技能不存在、builtin 保护、缺 projectId）走
  * `Result.err(AppError)`；未知异常（含事务回滚与 TdbcError 解包）仍走 throw。
  */
@@ -142,12 +133,6 @@ export interface SkillService {
         projectId?: string
     ): Promise<Result<void, AppError>>;
 
-    /**
-   * 局部修改技能文件（匹配语义复用 normalize-for-match，同 edit 工具）。
-   * 与 write 一致须显式域。
-   */
-    editSkillFile(p: SkillEditParams): Promise<Result<{ version: number; replacements: number }, AppError>>;
-
     /** 负清单读写：disabled=true 落行、false 删行（只影响当前项目）。 */
     setDisabled(
         projectId: string,
@@ -161,16 +146,18 @@ export interface SkillService {
     deleteSkill(location: SkillLocation): Promise<Result<void, AppError>>;
 
     /**
-   * 编辑技能信息（重命名 + 描述同一提交）：单事务完成校验门 → 目录
-   * 迁移（renamePrefix，entry_id / revision 历史跟随）→ front matter
+   * 编辑技能信息（重命名 + 描述/展示名同一提交）：单事务完成校验门 →
+   * 目录迁移（renamePrefix，entry_id / revision 历史跟随）→ front matter
    * 同步（SkillFrontMatter.parse 成功才重写；invalid 技能跳过重写）→
    * 负清单行迁移。
    *
-   * 校验门（撞错返回 `Result.err`）：newName 须过技能名校验；global 域内置
-   * 技能不可改名（`SKILL_BUILTIN_RENAME`，仅改描述放行）；目标名撞内置
-   * 保留名且目标目录不存在拒（`SKILL_BUILTIN_NAME_RESERVED`）；域内
-   * 已存在目标目录拒（`SKILL_ALREADY_EXISTS`，事务内重查，仍走 throw
-   * 回滚通道）。仅改描述时不迁目录、不迁负清单。
+   * 校验门（撞错返回 `Result.err`）：newName 须过技能名窄正则校验；global
+   * 域内置技能不可改名（`SKILL_BUILTIN_RENAME`，仅改描述/展示名放行）；
+   * 目标名撞内置保留名且目标目录不存在拒（`SKILL_BUILTIN_NAME_RESERVED`）；
+   * 域内已存在目标目录拒（`SKILL_ALREADY_EXISTS`，事务内重查，仍走 throw
+   * 回滚通道）；displayName 须过展示名字符校验（`SKILL_INVALID_NAME`）且
+   * 不与现存展示名重复（`SKILL_DISPLAY_NAME_DUPLICATE`，查重域 = 合并后
+   * 仍可见条目）。仅改描述/展示名时不迁目录、不迁负清单。
    */
     updateSkillInfo(
         location: SkillLocation,

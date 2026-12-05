@@ -12,6 +12,7 @@
  */
 
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
+import {  Maintenance  } from "@/domain/maintenance/maintenance-registry.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
@@ -58,10 +59,14 @@ describe("SessionSubsession T-S2：createSubSession 基本行为", () => {
 
         // createSubSession 不应建 child VFS scope：子 session scope 读不到任何文件，
         // 也不应继承父 scope 的模板内容（父 scope 此时也没写文件，所以两边都空）。
-        // 关键点是「没有 child scope 数据」——验证 entry 表里没有该 scope_key 的行。
+        // 统一路径模型：scope_key 列已退役，等价断言是 child 会话子树没有任何行。
         const entryRows = await ctx.conn.query<{ n: number }>(
-            `SELECT COUNT(*) AS n FROM vfs_entry WHERE scope_key = ?`,
-            [`session:${project.id}:${child.id}`],
+            `SELECT COUNT(*) AS n FROM vfs_entry
+             WHERE path >= ? AND path < ?`,
+            [
+                `/projects/${project.id}/sessions/${child.id}/workplace`,
+                `/projects/${project.id}/sessions/${child.id}/workplace0`,
+            ],
         );
         assert.equal(entryRows[0]!.n, 0, "createSubSession 不应建 child VFS scope");
     });
@@ -141,7 +146,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
             assert.notEqual(rows[0]!.deleted_at_ms, null, "子孙行全部被标记");
         }
 
-        unwrap(await ctx.sessions.purgeDeleted());
+        await Maintenance.runOne(ctx.conn, "purge-deleted");
 
         // purge 后父 / 子 / 孙行都没了。
         assert.equal(await repo.findById(parent.id), null);
@@ -168,7 +173,7 @@ describe("SessionSubsession T-S3：删父 session 级联删子", () => {
         assert.equal((await repo.findById(parent.id))?.deletedAtMs ?? null, null);
         assert.equal((await repo.findById(c2.id))?.deletedAtMs ?? null, null);
 
-        unwrap(await ctx.sessions.purgeDeleted());
+        await Maintenance.runOne(ctx.conn, "purge-deleted");
         assert.equal(await repo.findById(c1.id), null);
         assert.ok((await repo.findById(parent.id)) != null);
         assert.ok((await repo.findById(c2.id)) != null);

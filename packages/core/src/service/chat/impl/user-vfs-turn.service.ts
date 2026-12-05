@@ -6,8 +6,7 @@
 
 import type { MessageRepository } from "@/domain/chat/repositories/message.port.js";
 import type { SessionRepository } from "@/domain/chat/repositories/session.port.js";
-import { RevisionGc } from "@/domain/message-checkpoint/logic/revision-gc.js";
-import { DeferredBlobGc } from "@/domain/vfs/logic/deferred-blob-gc.js";
+import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
 import type { MessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/message-checkpoint.port.js";
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
 import type { VfsRevisionRepository } from "@/domain/vfs/repositories/vfs-revision.port.js";
@@ -106,9 +105,9 @@ export class DefaultUserVfsTurnService implements UserVfsTurnService {
                     }
                 }
             }
-            // restore 尝试结束后不论 composite 仍 sweep 一次（末尾全库 blob gc）
-            await RevisionGc.sweepSession(this.deps.revisions, session.projectId, sessionId);
-            await DeferredBlobGc.run(this.deps.conn);
+            // 补偿链提交后安排清理（§3.5 安排点①）：restore/hardDelete 挤出的无引用
+            // 版本交 version-cleanup 现算回收，blob 残留交 blob-gc 兜底。
+            Maintenance.schedule(this.deps.conn, "version-cleanup", "blob-gc");
             if (restoreErrors.length > 0) {
                 return {
                     ok: false,

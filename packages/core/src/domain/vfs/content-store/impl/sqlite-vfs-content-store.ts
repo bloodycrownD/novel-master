@@ -11,7 +11,6 @@ import type { SqlValue } from "@/infra/tdbc/types.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
 import { Hash } from "@/common/hash.js";
-import { PackCodec, type VfsPackSpan } from "../logic/pack-codec.js";
 import { ZlibCodec, VFS_CONTENT_ENCODING_ZLIB } from "../logic/zlib-codec.js";
 import { decodedContentCache } from "@/infra/content-cache/logic/decoded-content-cache.js";
 import { VfsContentStoreSql } from "@/infra/sql-template/generated/vfs_content_store.mapper.generated.js";
@@ -31,10 +30,11 @@ const CONTENT_GETMANY_CHUNK_SIZE = 500;
  * 读侧仍由 {@link ZlibCodec.decodeCompressedBytes} 兼容存量 `zlib-b64` / `zlib` + base64
  * 文本两种历史形态。
  *
- * 打包扩展（vfs_content_pack / vfs_content_pack_member）：`content_hash → 明文`
- * 的权威副本可能在独立 blob 行、也可能在 pack 容器内。读取一律 blob 表优先
- * （热路径零改动），未命中再查 member 按 format 分派解码；`put` 物化 blob 行时
- * 抽回同 hash 的 member 行（一 hash 至多一处权威副本，INV3）。
+ * 打包遗产（Step 20 收口）：`vfs_content_pack(_member)` 两表已随统一路径重做从
+ * canonical DDL 删除（变更点 6），pack 的写读两侧（put 抽回 / gc 清扫 / get 的
+ * member 分派）与 mapper 的 pack 语句一并退役——本类自此为纯 blob 内容寻址存储；
+ * 存量库的打包物化由迁移体步骤 9 经 `legacy-pack-codec` 解码后落 blob、再 DROP
+ * 两表兜底。
  */
 export class SqliteVfsContentStore implements VfsContentStore {
     private readonly parser = new SqlTemplateParser();
@@ -47,38 +47,18 @@ export class SqliteVfsContentStore implements VfsContentStore {
         if (existing.length > 0) {
             // 同 hash 复用已有行，不改 encoding / bytes：存量行可能是 `zlib-b64`
             // 文本形态，读侧认得了就没必要为省空间顺手改写。
-            // 防御性抽回：异常态下 blob 行与 member 行并存时删 member，保 INV3
-            //（一 hash 至多一处权威副本）。
-            await this.deleteMemberRow(contentHash);
             return contentHash;
         }
-
-        // 回滚抽回语义：resetHeadToVersion / revive-deleted-entry 的 put 幂等保活把
-        // 已打包历史版本抽回独立 blob 行当 head，故先删同 hash 的 member 行再落
-        // blob 行（pack 流内该段成死区，等整组无成员随空 pack GC，流字节永不改写）。
-        // 先删后插的中间崩溃窗口是「无权威副本」，可接受：put 幂等，重放一次即自愈
-        // （member 已删则按全新内容插回，ref_count 由本分支的重算子查询兜住）。
-        // 抽回信号（member 行存在）同时决定 ref_count 初值口径：绕过 revision 触发
-        // 器新建的 blob 行必须现场重算，否则该 hash 早已被若干 revision 引用、初值 0
-        // 会让后续删引用撞 CHECK(ref_count >= 0)、无 CHECK 时误删仍被引用的行。
-        // 全新内容（member 未命中）沿用 DEFAULT 0 原语句——vfs_revision 无
-        // content_hash 索引，COUNT 子查询是全表扫，不得无条件挂进 put 热路径。
-        const wasPacked = await this.deleteMemberRow(contentHash);
 
         const utf8 = new TextEncoder().encode(plain);
         const compressed = ZlibCodec.compress(utf8);
         const bytes = ZlibCodec.tightBytes(compressed);
-        const params = {
+        await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.putInsert, {
             contentHash,
             encoding: VFS_CONTENT_ENCODING_ZLIB,
             bytes,
             byteLen: bytes.byteLength,
-        };
-        if (wasPacked) {
-            await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.putInsertRecomputedRefCount, params);
-        } else {
-            await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.putInsert, params);
-        }
+        });
         return contentHash;
     }
 
@@ -108,23 +88,9 @@ export class SqliteVfsContentStore implements VfsContentStore {
             return Result.ok(plain);
         }
 
-        // blob 未命中 → 查 member（JOIN pack 取 format + bytes）按 format 分派解码。
-        const memberRows = await TdbcTemplate.query<{ offset: number; length: number; format: string; bytes: SqlValue }>(this.conn, this.parser, VfsContentStoreSql.getMember, { contentHash });
-        if (memberRows.length === 0) {
-            // 文案被测试与调用方依赖（resolveScanRows 同款），一个字不能改。
-            return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失: ${contentHash}`, contentHash }));
-        }
-        const member = memberRows[0]!;
-        const packBytes = ZlibCodec.asUint8Array(member.bytes, "vfs_content_pack.bytes");
-        if (!packBytes.ok) return Result.err(packBytes.error);
-        const decoded = PackCodec.decodeMembers(String(member.format), packBytes.value, [{ offset: Number(member.offset), length: Number(member.length) }]);
-        if (!decoded.ok) return Result.err(decoded.error);
-        const plainUtf8 = decoded.value[0]!;
-        const plain = new TextDecoder().decode(plainUtf8);
-        // member 的 content_hash 与 blob 同一个键空间（Hash.sha256Hex(明文)），
-        // 解码产物同样进进程内缓存层。
-        decodedContentCache.set(contentHash, plain);
-        return Result.ok(plain);
+        // blob 未命中 → 缺失（pack 两表已随统一路径重做删除，member 分派不复存在；
+        // 文案被测试与调用方依赖（resolveScanRows 同款），一个字不能改）。
+        return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `vfs_content_blob 缺失: ${contentHash}`, contentHash }));
     }
 
     async getMany(hashes: readonly string[]): Promise<Result<Map<string, string>, AppError>> {
@@ -161,50 +127,8 @@ export class SqliteVfsContentStore implements VfsContentStore {
                 decodedContentCache.set(contentHash, plain);
                 result.set(contentHash, plain);
             }
-            // blob 未命中的 hash 落 member 侧批量解析；全部命中时零额外查询。
-            // member 命中按 pack_id 聚合、pack 流每组只取回一次：zlib-concat 组整组只解压
-            // 一次，fossil 组沿链一次走到所需最大段号、中间明文组内共享（详见 pack-codec）。
-            // 缺失 hash 不出现在结果中（调用方 resolveScanRows 的缺失升级语义不变）。
-            const missing = chunk.filter((hash) => !result.has(hash));
-            if (missing.length > 0) {
-                const missList = [...new Set(missing)];
-                const memberRows = await TdbcTemplate.query<{ content_hash: string; pack_id: number; offset: number; length: number }>(this.conn, this.parser, VfsContentStoreSql.getManyMember, { hashes: missList });
-                if (memberRows.length > 0) {
-                    const packIds = [...new Set(memberRows.map((row) => Number(row.pack_id)))];
-                    const packRows = await TdbcTemplate.query<{ pack_id: number; format: string; bytes: SqlValue }>(this.conn, this.parser, VfsContentStoreSql.getManyPack, { packIds });
-                    const packById = new Map<number, { format: string; bytes: SqlValue }>(packRows.map((row) => [Number(row.pack_id), { format: String(row.format), bytes: row.bytes }]));
-
-                    const membersByPack = new Map<number, Array<{ contentHash: string; span: VfsPackSpan }>>();
-                    for (const row of memberRows) {
-                        const packId = Number(row.pack_id);
-                        const list = membersByPack.get(packId) ?? [];
-                        list.push({
-                            contentHash: String(row.content_hash),
-                            span: { offset: Number(row.offset), length: Number(row.length) },
-                        });
-                        membersByPack.set(packId, list);
-                    }
-
-                    const packDecoder = new TextDecoder();
-                    for (const [packId, members] of membersByPack) {
-                        const pack = packById.get(packId);
-                        if (pack == null) {
-                            return Result.err(new AppError("VFS_CONTENT_CORRUPT", { detail: `vfs_content_pack 缺失（member 引用了不存在的 pack）: ${packId}`, packId }));
-                        }
-                        const packBytes = ZlibCodec.asUint8Array(pack.bytes, "vfs_content_pack.bytes");
-                        if (!packBytes.ok) return Result.err(packBytes.error);
-                        const spans = members.map((member) => member.span);
-                        const decoded = PackCodec.decodeMembers(pack.format, packBytes.value, spans);
-                        if (!decoded.ok) return Result.err(decoded.error);
-                        const plains = decoded.value;
-                        members.forEach((member, index) => {
-                            const plain = packDecoder.decode(plains[index]!);
-                            decodedContentCache.set(member.contentHash, plain);
-                            result.set(member.contentHash, plain);
-                        });
-                    }
-                }
-            }
+            // 缺失 hash 不出现在结果中（调用方 resolveScanRows 的缺失升级语义不变；
+            // pack 两表已删，member 侧补捞不复存在）。
         }
         return Result.ok(result);
     }
@@ -275,25 +199,9 @@ export class SqliteVfsContentStore implements VfsContentStore {
     async gc(): Promise<number> {
         // 一条 NOT IN 子查询清扫孤立 blob：子查询里显式过滤 NULL content_hash，
         // 避免 NOT IN 遇 NULL 的语义陷阱（NULL 会让整个 NOT IN 结果为空）。
+        // pack 两表已随统一路径重做删除（变更点 6），孤儿 member / 空 pack 清扫
+        // 不复存在。
         const blobResult = await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.gcBlobs, {});
-        // 孤儿 member 清扫：引用集口径与上面 blob 清扫逐字一致（entry ∪ revision），
-        // 防两套口径漂移；被引用成员所在的 pack 因非空而保留。
-        const memberResult = await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.gcPackMembers, {});
-        // 空 pack 清扫：按 member 表实际行数判定，不信任 pack.member_count 列
-        //（该列只是写入时快照，member 被 put 抽回 / 上一步清扫后即陈旧）。
-        // 单层判定、无不动点：pack 自包含，fossil 的 base 是同组段内前驱、非跨行引用。
-        const packResult = await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.gcPacks, {});
-        return blobResult.changes + memberResult.changes + packResult.changes;
-    }
-
-    /**
-   * 删除同 hash 的 member 行（put 抽回；无行时是一次点查零成本）。
-   *
-   * @returns 是否真的删掉了 member 行——即「本次 put 走的是回滚抽回」信号，
-   *   调用方据此决定新落 blob 行的 ref_count 初值是否需要现场重算。
-   */
-    private async deleteMemberRow(contentHash: string): Promise<boolean> {
-        const result = await TdbcTemplate.execute(this.conn, this.parser, VfsContentStoreSql.deleteMemberRow, { contentHash });
-        return result.changes > 0;
+        return blobResult.changes;
     }
 }

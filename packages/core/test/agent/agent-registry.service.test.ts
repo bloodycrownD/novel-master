@@ -10,6 +10,9 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 
 novelMasterTestFixture();
 
+/** 清单/解析的项目上下文（文件层不依赖 chat_project 行，任意稳定 id 即可）。 */
+const PID = "proj-registry-test";
+
 describe("AgentRegistryService", () => {
     it("upsert preserves display name separate from agentId", async () => {
         const ctx = getNovelMasterTestContext();
@@ -23,7 +26,7 @@ describe("AgentRegistryService", () => {
             agentDefinitionSchema
         ));
         await registry.upsert("writer", def);
-        const loaded = unwrap(await registry.get("writer"));
+        const loaded = unwrap(await registry.get(PID, "writer"));
         assert.equal(loaded.name, "写作助手");
     });
 
@@ -46,7 +49,7 @@ describe("AgentRegistryService", () => {
         assert.equal(merged.description, "新描述");
         assert.ok(!("model" in merged));
         assert.deepEqual(merged.runtime, { maxSteps: 9, doomLoopThreshold: 2 });
-        const loaded = unwrap(await registry.get(id));
+        const loaded = unwrap(await registry.get(PID, id));
         assert.equal(loaded.description, "新描述");
         assert.equal(loaded.model, undefined);
         assert.deepEqual(loaded.runtime, { maxSteps: 9, doomLoopThreshold: 2 });
@@ -78,8 +81,8 @@ describe("AgentRegistryService", () => {
             }
         );
         // 拒绝后未落盘：注册表仍可完整 list/get（不会被毒行拖垮）。
-        const defs = unwrap(await registry.list());
-        assert.ok(defs.every((d) => typeof d.name === "string" && d.name.length > 0));
+        const defs = unwrap(await registry.list(PID));
+        assert.ok(defs.every((e) => e.kind !== "valid" || (typeof e.def.name === "string" && e.def.name.length > 0)));
     });
 
     it("prompts 缺省补空布局：仅 name 的最小 create 落盘成功且可读回", async () => {
@@ -87,7 +90,7 @@ describe("AgentRegistryService", () => {
         const registry = AgentServiceFactory.createRegistry(ctx.conn);
         const id = `agent-min-${testIsolationSuffix()}`;
         await registry.upsert(id, { name: "minimal" } as unknown as AgentDefinition);
-        const loaded = unwrap(await registry.get(id));
+        const loaded = unwrap(await registry.get(PID, id));
         assert.deepEqual(loaded.prompts.persist, []);
         assert.deepEqual(loaded.prompts.dynamic, []);
     });
@@ -100,7 +103,7 @@ describe("AgentRegistryService", () => {
             name: "partial",
             prompts: { system: "你是翻译" },
         } as unknown as AgentDefinition);
-        const loaded = unwrap(await registry.get(id));
+        const loaded = unwrap(await registry.get(PID, id));
         assert.equal(loaded.prompts.system, "你是翻译");
         assert.deepEqual(loaded.prompts.persist, []);
         assert.deepEqual(loaded.prompts.dynamic, []);
@@ -123,7 +126,7 @@ describe("AgentRegistryService", () => {
             }
         );
         await rejectsErr(
-            registry.get(id),
+            registry.get(PID, id),
             (e: unknown) => assert.ok(e instanceof AppError && AppErrorOps.is(e, "AGENT_NOT_FOUND"))
         );
     });
@@ -143,7 +146,7 @@ describe("AgentRegistryService", () => {
             }
         );
         await rejectsErr(
-            registry.get(id),
+            registry.get(PID, id),
             (e: unknown) => assert.ok(e instanceof AppError && AppErrorOps.is(e, "AGENT_NOT_FOUND"))
         );
     });
@@ -163,7 +166,7 @@ describe("AgentRegistryService", () => {
             }
         );
         await rejectsErr(
-            registry.get(id),
+            registry.get(PID, id),
             (e: unknown) => assert.ok(e instanceof AppError && AppErrorOps.is(e, "AGENT_NOT_FOUND"))
         );
     });
@@ -184,7 +187,7 @@ describe("AgentRegistryService", () => {
         );
         await registry.delete("summarizer");
         await rejectsErr(
-            registry.get("summarizer"),
+            registry.get(PID, "summarizer"),
             (e: unknown) => assert.ok(e instanceof AppError && AppErrorOps.is(e, "AGENT_NOT_FOUND"))
         );
     });
@@ -223,7 +226,7 @@ describe("AgentRegistryService", () => {
         ));
         await registry.upsert("writer", def);
         await registry.upsert("writer", { ...def, runtime: { maxSteps: 10 } });
-        const loaded = unwrap(await registry.get("writer"));
+        const loaded = unwrap(await registry.get(PID, "writer"));
         assert.equal(loaded.name, "写作助手");
         assert.equal(loaded.runtime?.maxSteps, 10);
     });

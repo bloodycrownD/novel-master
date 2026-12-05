@@ -153,10 +153,10 @@ describe("to-nm-tool", () => {
         const recording = makeRecordingCtx();
         // ExternalTool.run 的成功值契约是 unknown；适配器实际产出渲染文本（本用例即断言其内容）。
         const output = unwrap(await tool.run({}, recording.ctx)) as string;
-        assert.ok(output.includes("保存路径：/tmp/mcp__db__query-"), output);
+        assert.ok(output.includes("保存路径：/projects/p/sessions/s/workplace/tmp/mcp__db__query-"), output);
         assert.equal(recording.files.size, 1);
         const [savedPath, savedContent] = [...recording.files.entries()][0]!;
-        assert.ok(savedPath.startsWith("/tmp/mcp__db__query-"));
+        assert.ok(savedPath.startsWith("/projects/p/sessions/s/workplace/tmp/mcp__db__query-"));
         assert.ok(savedPath.endsWith(".txt"));
         // 落盘的是截断前全文（sink 会按 300 字符折行排版，剥掉换行后应与原文逐字一致）
         assert.equal(savedContent.replace(/\n/g, ""), big, "落盘的是截断前全文");

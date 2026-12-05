@@ -1,243 +1,197 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  vfs_entry 表的 SQL mapper（schema 见 resources/sql/schema/vfs.sql）。
+  vfs_entry 表的 SQL mapper（统一路径形态；schema 见 resources/sql/schema/vfs.sql）。
 
   结构约定与 chat-message.mapper.xml 一致：
-  - 语句 id 与 repo 方法同名（camelCase）；一个方法发出多条语句时，主语句取方法名，
-    配角用「方法名 + 语义后缀」（如 updateWithContentHash / selectHeadVersionByPath）。
-  - 生成物在 src/infra/sql-template/generated/vfs_entry.mapper.generated.ts，repo 内只留引用。
-  - entry_id 化后所有语句带 scope_key；点查询统一 WHERE scope_key = ? AND path = ?，
-    前缀扫描统一 WHERE scope_key = ? AND (path = ? OR path LIKE ? ESCAPE '\\')。
+  - 语句 id 与 repo 方法同名（camelCase）；生成物在
+    src/infra/sql-template/generated/vfs_entry.mapper.generated.ts，repo 内只留引用。
+  - 全库一棵树：语句一律不带 scope_key，path 即对外绝对路径，全局唯一。
+  - 三类核心读语句（变更点 13）：点查（path = ?）、parent 等值列目录
+    （WHERE parent_path = ?，读出行数恰好等于直接下级数）、范围子树
+    （WHERE path >= #{rootPath} AND path < #{rangeEnd}——下界含前缀根自身的等值分支，
+     rename/子树删除/ZIP 导出都作用于目录行自身，漏掉会漏改/漏删目录行）。
+  - **rangeEnd 由调用方按 §3.1 后继公式算好传入**：rangeEnd = succ(rootPath || '/')，
+    即对「rootPath + '/'」整体取末字节 +1（如 rootPath='/ch' → '/ch0'，而非 '/ci'）；
+    用 '/ci' 当上界会把 '/chapter' 兄弟子树误扫进区间（rename 改错路径、删除误删兄弟）。
+    走 UNIQUE(path) 的范围约束，不依赖 LIKE。
+  - **parent_path 不作调用方参数（变更点 13）**：insert 语句内按 dirname 表达式派生、
+    rename 在同一条 UPDATE 内随 path 前缀改写派生；写入点之外无人手工维护该列。
+    dirname 口径：根行 '/' → ''；第一层行（path 去掉首个 '/' 后无 '/'）→ '/'；
+    其余 = 去掉最后一个 '/' 及其后内容。表达式用「rtrim(path, 去掉全部斜杠后的串)」
+    从右端剥到最后的斜杠实现，与 substr/instr 的字符语义一致。
   - 动态 IN 清单走 <foreach>（集合吃 params，空集合不渲染），调用处仍按 200 分片。
-  - 条件拼接（原 ?: 拼 " AND ..."）收 <if test="...">，test 表达式为 JS 求值（绑定 params）。
-  - INSERT 的 ? 占位符写死（batch 口按位置绑参），不用程序生成。
+  - INSERT 的 ? 占位符写死（batch 口按位置绑参）：batch 语句的 parent_path 派生表达式
+    会重复绑定 path——参数数组按注释标注的顺序重复传一份 path。
   - 反斜杠走 JS 模板字面量载体：XML 里写两个反斜杠（ESCAPE '\\'），生成物运行时还原成
-    单字符转义符（与 workplace 系列 mapper 同一约定）。
+    单字符转义符。
   - 静态查询保持静态：同构 SELECT 各自独立成句，不为索引形态可读性合并成万能模板。
 -->
 <mapper namespace="vfs_entry">
 
-  <!-- 前缀扫描：pattern 由 childLikePattern 生成（base 为 / 时是 /%）。 -->
-  <select id="list">
-    SELECT path, entry_kind, head_version FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND path LIKE #{pattern} ESCAPE '\\'
-  </select>
-
+  <!-- 点查：全字段（entry_id 为内部行号，仅仓储层内部使用，检查点/历史不再引用它）。 -->
   <select id="findByPath">
-    SELECT entry_id, scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind
-       FROM vfs_entry WHERE scope_key = #{scopeKey} AND path = #{path}
+    SELECT entry_id, path, content_hash, head_version, mtime_ms, entry_kind
+       FROM vfs_entry WHERE path = #{path}
   </select>
 
   <select id="findContentHash">
-    SELECT content_hash, entry_kind FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND path = #{path}
+    SELECT content_hash, entry_kind, mtime_ms FROM vfs_entry WHERE path = #{path}
+  </select>
+
+  <select id="selectHeadVersionByPath">
+    SELECT head_version FROM vfs_entry WHERE path = #{path}
   </select>
 
   <!-- 批量点查：调用处按 200 分片，paths 是已归一化去重的路径数组。 -->
   <select id="findContentHashesByPaths">
     SELECT path, content_hash, entry_kind
     FROM vfs_entry
-    WHERE scope_key = #{scopeKey} AND path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+    WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
   </select>
 
-  <!-- 只取长度不解正文：length(content) 为字符数（NULL 行不拉正文）；mtime 随行带回供占位块渲染真实时间。 -->
-  <select id="findContentSizeByPath">
-    SELECT length(content) AS inline_chars, content_hash, entry_kind, mtime_ms
+  <!-- 批量存在性：与 findContentHashesByPaths 同口径（调用处按 200 分片、已去重归一化）。 -->
+  <select id="findExistingPaths">
+    SELECT path
+    FROM vfs_entry
+    WHERE path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
+  </select>
+
+  <!-- 列目录只读直接下级：WHERE parent_path = ? 读出的行数恰好等于直接下级数
+       （验收 prd「读取的行数与直接下级数同量级，而不是整棵子树」）；
+       走 idx_vfs_entry_parent 等值查找。根行自身 parent_path=''，不会出现在任何列目录结果里。 -->
+  <select id="listByParent">
+    SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms
        FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND path = #{path}
+       WHERE parent_path = #{parentPath}
+       ORDER BY path
   </select>
 
-  <select id="selectHeadVersionByPath">
-    SELECT head_version FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND path = #{path}
+  <!-- 范围子树（含根自身等值分支）：rename 前缀改写、子树删除、ZIP 导出的圈定谓词。
+       上界 rangeEnd 按后继公式由调用方传入（见文件头注释）。 -->
+  <select id="listSubtree">
+    SELECT entry_id, path, entry_kind, content_hash, head_version, mtime_ms
+       FROM vfs_entry
+       WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
+       ORDER BY path
   </select>
 
-  <select id="selectEntryIdByPath">
-    SELECT entry_id FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND path = #{path}
+  <!-- capture / 文件历史数据面：子树内的文件行 + 当前版本号（目录行不入检查点 payload）；
+       content_hash 一并带回供 scanContents / scanFileEntriesWithMeta 复用同一条语句。 -->
+  <select id="listFileHeadsUnderSubtree">
+    SELECT entry_id, path, content_hash, head_version, mtime_ms
+       FROM vfs_entry
+       WHERE entry_kind = 'file'
+         AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
+       ORDER BY path
   </select>
 
-  <insert id="insertWithContentHash">
-    INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{scopeKey}, #{path}, NULL, #{contentHash}, #{version}, #{mtimeMs}, 'file')
-  </insert>
+  <!-- 目录规则补行 / 删除链收集目录行：子树内的目录行路径清单。 -->
+  <select id="listDirectoryPathsUnderSubtree">
+    SELECT path FROM vfs_entry
+       WHERE entry_kind = 'directory'
+         AND path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
+       ORDER BY path
+  </select>
 
-  <insert id="insertAtVersion">
-    INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{scopeKey}, #{path}, NULL, #{contentHash}, #{version}, #{mtimeMs}, 'file')
-  </insert>
-
-  <insert id="insertDirectory">
-    INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{scopeKey}, #{path}, NULL, NULL, 1, #{mtimeMs}, 'directory')
-  </insert>
-
-  <!-- 显式 entry_id 重建行（revive 路径要保住原 entry_id，绕开 AUTOINCREMENT 重新分配）。 -->
-  <insert id="reviveEntryAtVersion">
-    INSERT INTO vfs_entry (entry_id, scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{entryId}, #{scopeKey}, #{path}, NULL, #{contentHash}, #{headVersion}, #{mtimeMs}, 'file')
-  </insert>
-
-  <update id="updateWithContentHash">
-    UPDATE vfs_entry
-       SET content = NULL,
-           content_hash = #{contentHash},
-           head_version = #{nextVersion},
-           mtime_ms = #{mtimeMs}
-       WHERE scope_key = #{scopeKey} AND path = #{path} AND entry_kind = 'file'
-  </update>
-
-  <update id="setHeadContentHash">
-    UPDATE vfs_entry
-         SET content = NULL,
-             content_hash = #{contentHash},
-             head_version = #{version},
-             mtime_ms = #{mtimeMs},
-             entry_kind = 'file'
-         WHERE scope_key = #{scopeKey} AND path = #{path}
-  </update>
-
-  <insert id="setHeadContentHashInsert">
-    INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-       VALUES (#{scopeKey}, #{path}, NULL, #{contentHash}, #{version}, #{mtimeMs}, 'file')
-  </insert>
-
-  <!-- 非递归删除前探测子项：命中即 DIRECTORY_NOT_EMPTY（path <> 自身那一条不算子项）。 -->
+  <!-- 非递归删除前探测子项：命中即 DIRECTORY_NOT_EMPTY（path &lt;&gt; 自身那一条不算子项）。 -->
   <select id="deleteChildProbe">
     SELECT 1 FROM vfs_entry
-         WHERE scope_key = #{scopeKey}
-           AND path LIKE #{pattern} ESCAPE '\\'
-           AND path &lt;&gt; #{path}
+         WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
+           AND path &lt;&gt; #{rootPath}
          LIMIT 1
   </select>
 
   <delete id="deleteExact">
-    DELETE
-    FROM vfs_entry
-    WHERE scope_key = #{scopeKey} AND path = #{path}
+    DELETE FROM vfs_entry WHERE path = #{path}
   </delete>
 
-  <delete id="deleteRecursive">
+  <!-- 子树删除（含根自身等值分支——目录行自身也要删）。 -->
+  <delete id="deleteSubtree">
     DELETE FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
+       WHERE path &gt;= #{rootPath} AND path &lt; #{rangeEnd}
   </delete>
 
-  <select id="listAllPaths">
-    SELECT path FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND entry_kind = 'file'
-       ORDER BY path
-  </select>
+  <!-- parent_path 由语句内表达式派生（不作调用方参数，见文件头注释）。 -->
+  <insert id="insertFileEntry">
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+       VALUES (#{path},
+               CASE WHEN #{path} = '/' THEN ''
+                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
+               'file', #{contentHash}, #{headVersion}, #{mtimeMs})
+  </insert>
 
-  <select id="listDirectoryPathsUnderPrefix">
-    SELECT path FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'directory'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-  </select>
+  <!-- 目录行恒 content_hash NULL、head_version 0（目录无版本；存量目录行迁移时同样置 0）。 -->
+  <insert id="insertDirectoryEntry">
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+       VALUES (#{path},
+               CASE WHEN #{path} = '/' THEN ''
+                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
+               'directory', NULL, 0, #{mtimeMs})
+  </insert>
 
-  <select id="listDirectoryMetaUnderPrefix">
-    SELECT path, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'directory'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-  </select>
-
-  <select id="listEntriesUnderPrefix">
-    SELECT path, entry_kind FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-  </select>
-
-  <select id="listFileMetaUnderPrefix">
-    SELECT path, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'file'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-  </select>
-
-  <!-- 全 scope 聚合签名：count 天然隔离拼接歧义（不同行数的集合必不同串）。 -->
-  <select id="computeEntrySignature">
-    SELECT count(*) AS entry_count, group_concat(s, char(31)) AS sig
-       FROM (SELECT path || ':' || head_version || ':' || mtime_ms AS s
-             FROM vfs_entry
-             WHERE scope_key = #{scopeKey}
-             ORDER BY path)
-  </select>
-
-  <select id="listFileHeadsUnderPrefix">
-    SELECT entry_id, path, head_version, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'file'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY path
-  </select>
-
-  <!-- scanContents 两个变体保持独立语句（无前缀 / 前缀），不合并成动态模板。 -->
-  <select id="scanContents">
-    SELECT entry_id, path, content_hash FROM vfs_entry
-         WHERE scope_key = #{scopeKey} AND entry_kind = 'file'
-  </select>
-
-  <select id="scanContentsUnderPrefix">
-    SELECT entry_id, path, content_hash FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'file'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-  </select>
-
-  <select id="scanFileEntriesWithMeta">
-    SELECT entry_id, path, content_hash, head_version, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey} AND entry_kind = 'file'
-  </select>
-
-  <select id="scanFileEntriesWithMetaUnderPrefix">
-    SELECT entry_id, path, content_hash, head_version, mtime_ms FROM vfs_entry
-       WHERE scope_key = #{scopeKey}
-         AND entry_kind = 'file'
-         AND (path = #{path} OR path LIKE #{pattern} ESCAPE '\\')
-  </select>
-
-  <!-- 批量存在性：paths 与 findContentHashesByPaths 同口径（调用处按 200 分片、已去重归一化）。 -->
-  <select id="findExistingPaths">
-    SELECT path
-    FROM vfs_entry
-    WHERE scope_key = #{scopeKey} AND path IN (<foreach collection="paths" item="p" separator=", ">#{p}</foreach>)
-  </select>
-
-  <!-- 4 个 ? 与列清单顺序一一对应；走 conn.batch，占位符按位置绑定。 -->
+  <!-- 8 个 ? 与参数顺序一一对应：path ×5（VALUES 一处 + parent_path 派生表达式四处）、contentHash、headVersion、mtimeMs；
+       不用 ?N 编号占位符（op-sqlite 侧无先例，语句面保守）。 -->
   <insert id="batchInsertFileEntriesWithHash">
-    INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-    VALUES (?, ?, NULL, ?, 1, ?, 'file')
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+    VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
+            'file', ?, ?, ?)
   </insert>
 
-  <!-- 3 个 ?：scopeKey / path / mtimeMs（content、content_hash、head_version 是字面量 NULL/NULL/1）。 -->
+  <!-- 6 个 ? 与参数顺序一一对应：path ×5（VALUES 一处 + parent_path 派生表达式四处）、mtimeMs。 -->
   <insert id="batchInsertDirectoryEntries">
-    INSERT INTO vfs_entry (scope_key, path, content, content_hash, head_version, mtime_ms, entry_kind)
-    VALUES (?, ?, NULL, NULL, 1, ?, 'directory')
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+    VALUES (?, CASE WHEN ? = '/' THEN '' WHEN instr(substr(?, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(?, replace(?, '/', '')), '/') END,
+            'directory', NULL, 0, ?)
   </insert>
 
-  <update id="renamePathInScope">
-    UPDATE vfs_entry SET path = #{newPath}
-       WHERE scope_key = #{scopeKey} AND path = #{oldPath}
-  </update>
-
-  <!-- 前缀重命名：剥定长前缀 + 拼新前缀的定点写法（substr），不能用 REPLACE（同名目录会二次替换）。 -->
-  <update id="renamePrefixInScope">
+  <!-- 写推进：只推文件行（目录行无版本）。 -->
+  <update id="updateHead">
     UPDATE vfs_entry
-       SET path = #{newWithSlash} || substr(path, length(#{oldWithSlash}) + 1)
-       WHERE scope_key = #{scopeKey}
-         AND path LIKE #{pattern} ESCAPE '\\'
+       SET content_hash = #{contentHash},
+           head_version = #{headVersion},
+           mtime_ms = #{mtimeMs}
+       WHERE path = #{path} AND entry_kind = 'file'
   </update>
 
-  <update id="renamePrefixInScopeRoot">
-    UPDATE vfs_entry SET path = #{newBase}
-       WHERE scope_key = #{scopeKey} AND path = #{oldBase}
+  <!-- 按路径复活 entry 行（entry 已硬删时按路径原位重建；entry_id 由 AUTOINCREMENT 新分配，
+       新模型下 entry_id 不再被检查点/历史引用）。parent_path 同样由表达式派生。 -->
+  <insert id="reviveEntryAtPath">
+    INSERT INTO vfs_entry (path, parent_path, entry_kind, content_hash, head_version, mtime_ms)
+       VALUES (#{path},
+               CASE WHEN #{path} = '/' THEN ''
+                    WHEN instr(substr(#{path}, 2), '/') = 0 THEN '/'
+                    ELSE rtrim(rtrim(#{path}, replace(#{path}, '/', '')), '/') END,
+               'file', #{contentHash}, #{headVersion}, #{mtimeMs})
+  </insert>
+
+  <!-- 单文件/单目录改名：path 与 parent_path 同一条 UPDATE（parent_path 按新路径派生）。
+       不发版本行——版本行的发号与落行是 rename 链的另一段（变更点 15），不归本语句。 -->
+  <update id="renamePath">
+    UPDATE vfs_entry
+       SET path = #{newPath},
+           parent_path = CASE WHEN #{newPath} = '/' THEN ''
+                              WHEN instr(substr(#{newPath}, 2), '/') = 0 THEN '/'
+                              ELSE rtrim(rtrim(#{newPath}, replace(#{newPath}, '/', '')), '/') END
+       WHERE path = #{oldPath}
+  </update>
+
+  <!-- 目录改名（子树前缀改写）：定点 substr 拼接（不能用 REPLACE，同名段会二次替换）；
+       WHERE 范围含被改目录行自身（等值分支），上界 rangeEnd 按后继公式由调用方传入；
+       parent_path 在同一条 UPDATE 内按改写后的新路径派生（include 的 renamedPath 片段
+       即改写后的新 path 表达式）。head_version=0 的文件行仅改 path/parent_path，不发版本行。 -->
+  <sql id="renamedPath">#{newPrefix} || substr(path, length(#{oldPrefix}) + 1)</sql>
+
+  <update id="renamePrefix">
+    UPDATE vfs_entry
+       SET path = <include ref="renamedPath"/>,
+           parent_path = CASE WHEN (<include ref="renamedPath"/>) = '/' THEN ''
+                              WHEN instr(substr(<include ref="renamedPath"/>, 2), '/') = 0 THEN '/'
+                              ELSE rtrim(rtrim(<include ref="renamedPath"/>, replace(<include ref="renamedPath"/>, '/', '')), '/') END
+       WHERE path &gt;= #{oldPrefix} AND path &lt; #{rangeEnd}
   </update>
 
 </mapper>

@@ -48,7 +48,7 @@ function createSpyingWorkplaceService(
 
     const wt = new DefaultWorkplaceService({
         conn,
-        scope: { kind: "project", projectId },
+        rootPath: `/projects/${projectId}/workplace`,
         vfs,
         workplace: new SqliteWorkplaceRepository(conn),
     });
@@ -62,9 +62,10 @@ describe("worktree materializeLiveView", () => {
     it("T-WEC13：materializeLiveView 仅加载一次 metadata", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const root = `/projects/${project.id}/workplace`;
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/a.md", "A");
-        await pvfs.write("/b.md", "B");
+        await pvfs.write(`${root}/a.md`, "A");
+        await pvfs.write(`${root}/b.md`, "B");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         calls.listFileMetaUnderPrefix = 0;
@@ -78,8 +79,9 @@ describe("worktree materializeLiveView", () => {
     it("T-WEC13：并发 buildListRows + renderFileTree 合并为单次 metadata", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const root = `/projects/${project.id}/workplace`;
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/x.md", "X");
+        await pvfs.write(`${root}/x.md`, "X");
 
         const { wt, calls } = createSpyingWorkplaceService(ctx.conn, project.id);
         calls.listFileMetaUnderPrefix = 0;
@@ -100,13 +102,14 @@ describe("worktree materializeLiveView", () => {
     it("T-WEC13：委托方法与 materializeLiveView 字段一致", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const root = `/projects/${project.id}/workplace`;
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/parity/a.md", "A");
-        await pvfs.write("/parity/b.md", "B");
+        await pvfs.write(`${root}/parity/a.md`, "A");
+        await pvfs.write(`${root}/parity/b.md`, "B");
 
         const { wt } = createSpyingWorkplaceService(ctx.conn, project.id);
         await wt.setFileRule({
-            logicalPath: "/parity/a.md",
+            path: `${root}/parity/a.md`,
             inclusionMode: "show",
         });
 
@@ -121,7 +124,7 @@ describe("worktree materializeLiveView", () => {
         assert.equal(fileTree, live.filetreeDisplay);
 
         const fileRow = live.listRows.find(
-            (r) => r.kind === "file" && r.path === "/parity/a.md",
+            (r) => r.kind === "file" && r.path === `${root}/parity/a.md`,
         );
         assert.ok(fileRow);
         assert.equal(fileRow.inclusionMode, "show");
@@ -132,115 +135,112 @@ describe("worktree materializeLiveView", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write("/55/诗歌.txt", "poem", { versionCheck: false });
-        unwrap(await svfs.delete("/55", { recursive: true }));
+        await svfs.write(`${root}/55/诗歌.txt`, "poem", { versionCheck: false });
+        unwrap(await svfs.delete(`${root}/55`, { recursive: true }));
 
         const wt = new DefaultWorkplaceService({
             conn: ctx.conn,
-            scope: { kind: "session", projectId: project.id, sessionId: session.id },
+            rootPath: `/projects/${project.id}/sessions/${session.id}/workplace`,
             vfs: new SqliteVfsEntryRepository(ctx.conn),
             workplace: new SqliteWorkplaceRepository(ctx.conn),
         });
         await wt.setFileRule({
-            logicalPath: "/55/诗歌.txt",
+            path: `${root}/55/诗歌.txt`,
             inclusionMode: "show",
         });
 
         // loadContextMetadata 兜底过滤后，VFS 条目已删的残留规则不再把
         // /55 渲染成幽灵目录（原断言「幽灵可见」随兜底过滤行为变更而调整）
         let rows = unwrap(await wt.buildListRows());
-        assert.ok(!rows.some((r) => r.path === "/55" || r.path.startsWith("/55/")));
+        assert.ok(!rows.some((r) => r.path === `${root}/55` || r.path.startsWith(`${root}/55/`)));
 
         const repo = new SqliteWorkplaceRepository(ctx.conn);
-        const scopeKey = `session:${session.id}`;
         assert.ok(
-            unwrap(await repo.findFileRule(scopeKey, "/55/诗歌.txt")) != null,
+            unwrap(await repo.findFileRule(`${root}/55/诗歌.txt`)) != null,
             "清理前残留规则行应存在",
         );
 
-        await wt.deleteRules("/55");
+        await wt.deleteRules(`${root}/55`);
 
-        assert.equal(unwrap(await repo.findFileRule(scopeKey, "/55/诗歌.txt")), null);
+        assert.equal(unwrap(await repo.findFileRule(`${root}/55/诗歌.txt`)), null);
         rows = unwrap(await wt.buildListRows());
-        assert.ok(!rows.some((r) => r.path === "/55" || r.path.startsWith("/55/")));
+        assert.ok(!rows.some((r) => r.path === `${root}/55` || r.path.startsWith(`${root}/55/`)));
     });
 
     it("renameRules 批量重命名目录及子路径规则", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
         // 准备文件结构
-        await svfs.write("/原/子/a.md", "a", { versionCheck: false });
-        await svfs.write("/原/子/b.md", "b", { versionCheck: false });
-        await svfs.write("/原/c.md", "c", { versionCheck: false });
-        await svfs.write("/其他/d.md", "d", { versionCheck: false });
+        await svfs.write(`${root}/原/子/a.md`, "a", { versionCheck: false });
+        await svfs.write(`${root}/原/子/b.md`, "b", { versionCheck: false });
+        await svfs.write(`${root}/原/c.md`, "c", { versionCheck: false });
+        await svfs.write(`${root}/其他/d.md`, "d", { versionCheck: false });
 
         const wt = new DefaultWorkplaceService({
             conn: ctx.conn,
-            scope: { kind: "session", projectId: project.id, sessionId: session.id },
+            rootPath: `/projects/${project.id}/sessions/${session.id}/workplace`,
             vfs: new SqliteVfsEntryRepository(ctx.conn),
             workplace: new SqliteWorkplaceRepository(ctx.conn),
         });
         // 设规则
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
-            logicalPath: "/原",
+            dirPath: `${root}/原`,
             ruleEnabled: true,
         });
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
-            logicalPath: "/原/子",
+            dirPath: `${root}/原/子`,
             ruleEnabled: true,
         });
         await wt.setFileRule({
-            logicalPath: "/原/c.md",
+            path: `${root}/原/c.md`,
             inclusionMode: "hide",
         });
         await wt.setFileRule({
-            logicalPath: "/其他/d.md",
+            path: `${root}/其他/d.md`,
             inclusionMode: "show",
         });
 
         // rename /原 → /新名
-        await wt.renameRules("/原", "/新名");
+        await wt.renameRules(`${root}/原`, `${root}/新名`);
 
         // 旧路径规则应不存在
-        assert.equal(unwrap(await wt.getDirRule("/原")), undefined);
-        assert.equal(unwrap(await wt.getDirRule("/原/子")), undefined);
+        assert.equal(unwrap(await wt.getDirRule(`${root}/原`)), undefined);
+        assert.equal(unwrap(await wt.getDirRule(`${root}/原/子`)), undefined);
 
         // 新路径规则应存在且保留原配置
-        const newRootRule = unwrap(await wt.getDirRule("/新名"));
+        const newRootRule = unwrap(await wt.getDirRule(`${root}/新名`));
         assert.ok(newRootRule != null);
         assert.equal(newRootRule.ruleEnabled, true);
 
-        const newSubRule = unwrap(await wt.getDirRule("/新名/子"));
+        const newSubRule = unwrap(await wt.getDirRule(`${root}/新名/子`));
         assert.ok(newSubRule != null);
         assert.equal(newSubRule.ruleEnabled, true);
 
         // 子文件规则也应迁移（直接查 repo，因为 buildListRows 的 path 来自 VFS entry，
         // 不是 file_rule 表）
-        const fileScopeKey = `session:${session.id}`;
         const repo = new SqliteWorkplaceRepository(ctx.conn);
         const migratedFileRule = unwrap(await repo.findFileRule(
-            fileScopeKey,
-            "/新名/c.md",
+            `${root}/新名/c.md`,
         ));
         assert.ok(migratedFileRule != null, "/新名/c.md 的 file rule 应已迁移");
         assert.equal(migratedFileRule.inclusionMode, "hide");
 
         // 旧路径不应再有规则
         const oldFileRule = unwrap(await repo.findFileRule(
-            fileScopeKey,
-            "/原/c.md",
+            `${root}/原/c.md`,
         ));
         assert.equal(oldFileRule, null);
 
         // 不相关路径不受影响
         const otherRule = unwrap(await repo.findFileRule(
-            fileScopeKey,
-            "/其他/d.md",
+            `${root}/其他/d.md`,
         ));
         assert.ok(otherRule != null);
         assert.equal(otherRule.inclusionMode, "show");
@@ -250,8 +250,9 @@ describe("worktree materializeLiveView", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write("/原/c.md", "c", { versionCheck: false });
+        await svfs.write(`${root}/原/c.md`, "c", { versionCheck: false });
 
         // 只抛 file_rule 表的 UPDATE，dir_rule 的 UPDATE 会先执行成功。
         // 用包装 transaction：驱动层负责 BEGIN/ROLLBACK，但 tx 的 execute 遇到
@@ -282,33 +283,32 @@ describe("worktree materializeLiveView", () => {
 
         const wt = new DefaultWorkplaceService({
             conn: ctx.conn,
-            scope: { kind: "session", projectId: project.id, sessionId: session.id },
+            rootPath: `/projects/${project.id}/sessions/${session.id}/workplace`,
             vfs: new SqliteVfsEntryRepository(ctx.conn),
             workplace: new SqliteWorkplaceRepository(failingConn),
         });
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
-            logicalPath: "/原",
+            dirPath: `${root}/原`,
             ruleEnabled: true,
         });
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
-            logicalPath: "/原/子",
+            dirPath: `${root}/原/子`,
             ruleEnabled: true,
         });
 
         // file_rule 侧失败应让整个 rename 抛错，且 dir_rule 的 UPDATE 一并回滚
         await assert.rejects(
-            wt.renameRules("/原", "/新名"),
+            wt.renameRules(`${root}/原`, `${root}/新名`),
             /simulated file_rule update failure/,
         );
 
         const repo = new SqliteWorkplaceRepository(ctx.conn);
-        const fileScopeKey = `session:${session.id}`;
         // 旧 dir 规则仍在（未半套提交），新规则未生成
-        assert.ok(unwrap(await repo.findDirRule(fileScopeKey, "/原")) != null);
-        assert.ok(unwrap(await repo.findDirRule(fileScopeKey, "/原/子")) != null);
-        assert.equal(unwrap(await repo.findDirRule(fileScopeKey, "/新名")), null);
+        assert.ok(unwrap(await repo.findDirRule(`${root}/原`)) != null);
+        assert.ok(unwrap(await repo.findDirRule(`${root}/原/子`)) != null);
+        assert.equal(unwrap(await repo.findDirRule(`${root}/新名`)), null);
     });
 });
 
@@ -321,7 +321,7 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
     ) {
         return new DefaultWorkplaceService({
             conn: ctx.conn,
-            scope: { kind: "session", projectId, sessionId },
+            rootPath: `/projects/${projectId}/sessions/${sessionId}/workplace`,
             vfs: new SqliteVfsEntryRepository(ctx.conn),
             workplace: new SqliteWorkplaceRepository(ctx.conn),
         });
@@ -331,8 +331,9 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write("/残留/内/a.md", "a", { versionCheck: false });
+        await svfs.write(`${root}/残留/内/a.md`, "a", { versionCheck: false });
 
         const wt = makeSessionWorkplace(ctx, project.id, session.id);
         await wt.setDirRule({
@@ -341,16 +342,16 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
             ruleEnabled: true,
         });
         await wt.setFileRule({
-            logicalPath: "/残留/内/a.md",
+            path: `${root}/残留/内/a.md`,
             inclusionMode: "show",
         });
 
         // 绕过 IPC 层的规则清理直接删 VFS 条目，模拟历史 rename/删除残留
-        unwrap(await svfs.delete("/残留", { recursive: true }));
+        unwrap(await svfs.delete(`${root}/残留`, { recursive: true }));
 
         const rows = unwrap(await wt.buildListRows());
         assert.ok(
-            !rows.some((r) => r.path === "/残留" || r.path.startsWith("/残留/")),
+            !rows.some((r) => r.path === `${root}/残留` || r.path.startsWith(`${root}/残留/`)),
             "幽灵目录不应出现在列表行",
         );
         const tree = unwrap(await wt.renderFileTree());
@@ -361,19 +362,20 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        unwrap(await svfs.mkdir("/空目录"));
+        unwrap(await svfs.mkdir(`${root}/空目录`));
 
         const wt = makeSessionWorkplace(ctx, project.id, session.id);
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
-            logicalPath: "/空目录",
+            dirPath: `${root}/空目录`,
             ruleEnabled: true,
         });
 
         const rows = unwrap(await wt.buildListRows());
         assert.ok(
-            rows.some((r) => r.kind === "dir" && r.path === "/空目录"),
+            rows.some((r) => r.kind === "dir" && r.path === `${root}/空目录`),
             "目录行存在的空目录不应被幽灵过滤误杀",
         );
         // 宏树按条目名渲染目录（末段 + `/`），不是完整路径
@@ -385,30 +387,31 @@ describe("幽灵规则路径过滤（loadContextMetadata 兜底）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
-        await svfs.write("/隐含/a.md", "a", { versionCheck: false });
+        await svfs.write(`${root}/隐含/a.md`, "a", { versionCheck: false });
 
         // repo.delete 对非空目录抛 DIRECTORY_NOT_EMPTY，改用 SQL 直删目录行
         // （不动文件），模拟目录行缺失但文件仍在的状态
         await ctx.conn.execute(
-            "DELETE FROM vfs_entry WHERE scope_key = ? AND path = ?",
-            [`session:${project.id}:${session.id}`, "/隐含"]
+            "DELETE FROM vfs_entry WHERE path = ?",
+            [`${root}/隐含`]
         );
 
         const wt = makeSessionWorkplace(ctx, project.id, session.id);
         await wt.setDirRule({
             ...DEFAULT_WORKPLACE_DIR_RULE,
-            logicalPath: "/隐含",
+            dirPath: `${root}/隐含`,
             ruleEnabled: true,
         });
 
         const rows = unwrap(await wt.buildListRows());
         assert.ok(
-            rows.some((r) => r.kind === "dir" && r.path === "/隐含"),
+            rows.some((r) => r.kind === "dir" && r.path === `${root}/隐含`),
             "前缀下有 live 文件的目录规则不应被过滤",
         );
         assert.ok(
-            rows.some((r) => r.kind === "file" && r.path === "/隐含/a.md"),
+            rows.some((r) => r.kind === "file" && r.path === `${root}/隐含/a.md`),
         );
     });
 });

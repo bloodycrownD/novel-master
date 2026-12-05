@@ -9,25 +9,25 @@ import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-
 import { SqliteSmartSortRuleRepository } from "@/domain/smart-sort-rule/repositories/impl/sqlite-smart-sort-rule.repository.js";
 import { SmartSortRuleServiceFactory } from "@/service/smart-sort-rule/create-smart-sort-rule.service.js";
 import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
-import type { WorkplaceScope } from "@/domain/workplace/model/workplace-types.js";
 import { DefaultWorkplaceService } from "./impl/workplace.service.js";
 import type { WorkplaceService } from "./workplace.port.js";
 
 /** Workplace service 工厂集合。 */
 export const WorkplaceServiceFactory = {
     /**
-   * Creates a {@link WorkplaceService} for the given scope and connection.
+   * Creates a {@link WorkplaceService} bound to one workplace subtree root.
    *
    * @param conn - Open connection after {@link NovelMasterBootstrap.bootstrap}
-   * @param scope - global, project, or session VFS scope
+   * @param rootPath - 工作区根绝对路径（如 `/workplace`、`/projects/{pid}/workplace`、
+   *   `/projects/{pid}/sessions/{sid}/workplace`）
    */
-    create(conn: TdbcConnection, scope: WorkplaceScope): WorkplaceService {
+    create(conn: TdbcConnection, rootPath: string): WorkplaceService {
         // smart 规则装配统一走 SmartSortRuleService.listCompiledRules（core/C-2），
         // 与管理页/CLI 同源，消除工厂内联「listOrdered→filter→compile」平行实现。
         const smartSortRuleService = SmartSortRuleServiceFactory.create(conn);
         return new DefaultWorkplaceService({
             conn,
-            scope,
+            rootPath,
             vfs: new SqliteVfsEntryRepository(conn),
             workplace: new SqliteWorkplaceRepository(conn),
             // 懒加载 smart 规则 provider（Step 6）：仅当存在 sortField='smart' 的

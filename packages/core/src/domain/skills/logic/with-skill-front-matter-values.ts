@@ -23,13 +23,14 @@ import { FrontMatter } from "@/common/front-matter.js";
 interface SkillFrontMatterValues {
     readonly name?: string;
     readonly description?: string;
+    readonly displayName?: string;
 }
 
 export const SkillFrontMatterValues = {
     /**
-   * 重写 SKILL.md 的 front matter name / description（保留其余键与正文）。
+   * 重写 SKILL.md 的 front matter name / description / displayName（保留其余键与正文）。
    *
-   * `values` 两个字段均缺省时原样返回（防御，调用方不应这样传）。
+   * `values` 全部字段缺省时原样返回（防御，调用方不应这样传）。
    */
     rewrite(source: string, values: SkillFrontMatterValues): string {
         const entries: Array<[string, string]> = [];
@@ -38,6 +39,9 @@ export const SkillFrontMatterValues = {
         }
         if (values.description != null) {
             entries.push(["description", values.description]);
+        }
+        if (values.displayName != null) {
+            entries.push(["displayName", values.displayName]);
         }
         if (entries.length === 0) {
             return source;

@@ -4,19 +4,19 @@
  * @module domain/workplace/workplace-file-tree
  */
 
-import { PathNormalizer } from "@/domain/vfs/repositories/impl/normalize-path.js";
+import { Path } from "@/common/path.js";
 import type { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { DisplayState, WorkplaceDirRule, WorkplaceScope as WorkplaceScopeType } from "../model/workplace-types.js";
+import type { DisplayState, WorkplaceDirRule } from "../model/workplace-types.js";
 import { WorkplaceEval, type WorkplaceFileSortMeta } from "./workplace-eval.js";
 import type { CompiledSmartSortRule } from "./smart-sort.js";
 import { WorkplaceLabels } from "./workplace-labels.js";
-import { WorkplaceScope } from "./workplace-scope.js";
 import { WorkplaceTree } from "./workplace-tree.js";
 
 /** nm-style: keep-public — 导出函数签名类型；declaration 构建要求导出，脚本不统计签名内类型引用。 */
 export interface RenderWorkplaceFileTreeParams {
-    readonly scope: WorkplaceScopeType;
+    /** 工作区根绝对路径（树头标签取其末段，如 `/projects/{pid}/sessions/{sid}/workplace` → `workplace`）。 */
+    readonly rootPath: string;
     readonly allDirs: ReadonlySet<string>;
     readonly fileSet: ReadonlySet<string>;
     readonly dirRuleMap: ReadonlyMap<string, WorkplaceDirRule>;
@@ -51,9 +51,9 @@ export interface AppendDirLinesParams extends RenderWorkplaceFileTreeParams {
 type TreeEntry = { readonly kind: "dir" | "file"; readonly path: string };
 
 export const WorkplaceFileTree = {
-    /** Human-readable root label for the tree header line. */
-    rootLabel(scope: WorkplaceScopeType): string {
-        const root = WorkplaceScope.rootLogicalPath(scope);
+    /** Human-readable root label for the tree header line（取根路径末段；根 `/` 原样）。 */
+    rootLabel(rootPath: string): string {
+        const root = rootPath;
         if (root === "/") {
             return "/";
         }
@@ -68,7 +68,7 @@ export const WorkplaceFileTree = {
         if (!childDirs.ok) return Result.err(childDirs.error);
         const subdirs = WorkplaceEval.sortDirPaths(childDirs.value, dirRule, { smartRules: p.smartRules, dirMtimeByPath: p.dirMtimeByPath }).map((path) => ({ kind: "dir" as const, path }));
 
-        const resolvedDir = PathNormalizer.normalize(p.dirPath);
+        const resolvedDir = Path.normalize(p.dirPath);
         if (!resolvedDir.ok) return Result.err(resolvedDir.error);
         const dirPrefix = resolvedDir.value === "/" ? "/" : `${resolvedDir.value}/`;
         const childFiles: string[] = [];
@@ -86,8 +86,8 @@ export const WorkplaceFileTree = {
             const isLast = i === children.length - 1;
             const branch = isLast ? "└── " : "├── ";
             const child = children[i]!;
-            // entryName 内联：PathNormalizer.normalize 失败沿返回值通道原样上交（决定权交给调用方）。
-            const resolved = PathNormalizer.normalize(child.path);
+            // entryName 内联：Path.normalize 失败沿返回值通道原样上交（决定权交给调用方）。
+            const resolved = Path.normalize(child.path);
             if (!resolved.ok) return Result.err(resolved.error);
             const normalized = resolved.value;
             let lineName: string;
@@ -121,11 +121,10 @@ export const WorkplaceFileTree = {
    * 撤销须同步 barrel/allowlist 快照/测试，跨文件死链清理不在本文件范围内。
    */
     render(params: RenderWorkplaceFileTreeParams): Result<string, AppError> {
-        const rootPath = WorkplaceScope.rootLogicalPath(params.scope);
-        const rootLabel = WorkplaceFileTree.rootLabel(params.scope);
+        const rootLabel = WorkplaceFileTree.rootLabel(params.rootPath);
         const headerLine = rootLabel === "/" ? "/" : `${rootLabel}/`;
         const lines: string[] = [headerLine];
-        const rendered = WorkplaceFileTree.appendDirLines({ ...params, lines, dirPath: rootPath, prefix: "" });
+        const rendered = WorkplaceFileTree.appendDirLines({ ...params, lines, dirPath: params.rootPath, prefix: "" });
         if (!rendered.ok) return Result.err(rendered.error);
         return Result.ok(lines.join("\n"));
     },
@@ -137,11 +136,10 @@ export const WorkplaceFileTree = {
    * 内联会把 header/appendDirLines/join 的树格式化摊进 service。
    */
     renderForMacro(params: RenderWorkplaceFileTreeForMacroParams): Result<string, AppError> {
-        const rootPath = WorkplaceScope.rootLogicalPath(params.scope);
-        const rootLabel = WorkplaceFileTree.rootLabel(params.scope);
+        const rootLabel = WorkplaceFileTree.rootLabel(params.rootPath);
         const headerLine = rootLabel === "/" ? "/" : `${rootLabel}/`;
         const lines: string[] = [headerLine];
-        const rendered = WorkplaceFileTree.appendDirLines({ ...params, lines, dirPath: rootPath, prefix: "" });
+        const rendered = WorkplaceFileTree.appendDirLines({ ...params, lines, dirPath: params.rootPath, prefix: "" });
         if (!rendered.ok) return Result.err(rendered.error);
         return Result.ok(lines.join("\n"));
     },

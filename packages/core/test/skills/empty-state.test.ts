@@ -12,7 +12,7 @@ describe("skill 空态", () => {
     it("全新库零技能时 effectiveSkills 返回空数组而非抛错", async () => {
         const ctx = getNovelMasterTestContext();
         const skills = SkillsServiceFactory.create(ctx.conn);
-        const project = await ctx.projects.create(`P-empty-${testIsolationSuffix()}`);
+        const project = unwrap(await ctx.projects.create(`P-empty-${testIsolationSuffix()}`));
 
         // bootstrap 会幂等种入内置 agent-config（seed-builtin-skills），
         // 「空态」指除内置外无用户技能。

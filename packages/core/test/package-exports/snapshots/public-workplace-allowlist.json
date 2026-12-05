@@ -8,9 +8,7 @@
   "WorkplaceEval",
   "WorkplaceFileTree",
   "WorkplaceLabels",
-  "WorkplacePathMap",
   "WorkplacePaths",
   "WorkplaceRuleEngine",
-  "WorkplaceScope",
   "WorkplaceServiceFactory"
 ]

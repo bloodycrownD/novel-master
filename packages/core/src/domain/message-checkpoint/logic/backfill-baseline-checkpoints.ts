@@ -9,6 +9,7 @@
  */
 
 import { SessionFiles } from "./list-session-files.js";
+import type { CheckpointPayloadRecord } from "./checkpoint-payload.js";
 import type { MessageCheckpointRepository } from "../repositories/message-checkpoint.port.js";
 import type { CheckpointRepoDeps } from "../model/checkpoint-repo-deps.js";
 import type { MessageRepository } from "@/domain/chat/repositories/message.port.js";
@@ -55,17 +56,14 @@ export type BackfillOperationDeps = Pick<CheckpointRepoDeps, "entryRepo" | "chec
  * `BackfillBaselineCheckpoints.scanGap` 的产出：**只读**的判定结果，尚未写任何行。
  *
  * `gapMessageIds` 是需要补 baseline 快照的消息 id（seq 升序）。
- * `filePointers` 是同一份 live head 指针快照，写阶段每条 checkpoint 共用。
+ * `record` 是同一份 live head 快照编码出的紧凑记录，写阶段每条 checkpoint 共用
+ * （同一棵树只存一份 checkpoint_record，补的多条锚点全部指向它）。
  */
 interface BackfillScanResult {
     /** 无 live 文件 → false（无法建点也无法验证，不算「确认」）。 */
     readonly confirmedNoGap: boolean;
     readonly gapMessageIds: ReadonlyArray<string>;
-    readonly filePointers: ReadonlyArray<{
-        readonly entryId: number;
-        readonly revisionVersion: number;
-        readonly path: string;
-    }>;
+    readonly record: CheckpointPayloadRecord | null;
 }
 
 /**
@@ -181,11 +179,11 @@ export const BackfillBaselineCheckpoints = {
         const empty: BackfillScanResult = {
             confirmedNoGap: false,
             gapMessageIds: [],
-            filePointers: [],
+            record: null,
         };
 
-        const files = await SessionFiles.listHeads(entryRepo, projectId, sessionId);
-        if (files.length === 0) {
+        const record = await SessionFiles.encodeRecord(entryRepo, projectId, sessionId);
+        if (record == null) {
             return empty;
         }
 
@@ -196,7 +194,7 @@ export const BackfillBaselineCheckpoints = {
         const messages = await messageRepo.listMessageHeadersBySession(sessionId);
         if (messages.length === 0) {
             // 空会话恒无空窗。
-            return { confirmedNoGap: true, gapMessageIds: [], filePointers: [] };
+            return { confirmedNoGap: true, gapMessageIds: [], record };
         }
 
         // 弃权点（r3-run-4）：明确前移到定位空窗的那次单查询**之前**——
@@ -208,25 +206,13 @@ export const BackfillBaselineCheckpoints = {
         const firstGapIndex = await BackfillBaselineCheckpoints.resolveFirstGapIndex(checkpointRepo, sessionId, messages);
         if (firstGapIndex >= messages.length) {
             // 无空窗：有文件、有消息、最后一个有 checkpoint 的消息之后没有缺口的。
-            return {
-                confirmedNoGap: true,
-                gapMessageIds: [],
-                filePointers: files.map((f) => ({
-                    entryId: f.entryId,
-                    revisionVersion: f.headVersion,
-                    path: f.logicalPath,
-                })),
-            };
+            return { confirmedNoGap: true, gapMessageIds: [], record };
         }
 
         return {
             confirmedNoGap: false,
             gapMessageIds: messages.slice(firstGapIndex).map((m) => m.id),
-            filePointers: files.map((f) => ({
-                entryId: f.entryId,
-                revisionVersion: f.headVersion,
-                path: f.logicalPath,
-            })),
+            record,
         };
     },
 
@@ -256,7 +242,7 @@ export const BackfillBaselineCheckpoints = {
     async writeGap(args: BackfillWriteDeps): Promise<BackfillBaselineResult> {
         const { checkpointRepo, sessionId, scan, signal } = args;
         const gap = scan.gapMessageIds;
-        if (gap.length === 0) {
+        if (gap.length === 0 || scan.record == null) {
             return { confirmedNoGap: scan.confirmedNoGap };
         }
 
@@ -280,12 +266,7 @@ export const BackfillBaselineCheckpoints = {
             if (signal?.aborted === true) {
                 return { confirmedNoGap: false };
             }
-            await checkpointRepo.insertCheckpoint({
-                sessionId,
-                messageId: gap[i]!,
-                createdAtMs: now,
-                files: scan.filePointers,
-            });
+            await checkpointRepo.insertCheckpoint({ sessionId, messageId: gap[i]!, createdAtMs: now, record: scan.record });
         }
         // 补完即无空窗（空窗段全部 insertCheckpoint，其前的本就有 checkpoint）。
         return { confirmedNoGap: true };

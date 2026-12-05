@@ -9,7 +9,6 @@
  * @module domain/vfs/logic/vfs-entry-ops
  */
 
-import type { VfsScope } from "../logic/vfs-path-mapper.js";
 import type { VfsService } from "../ports/vfs-service.port.js";
 
 export const VfsEntryOps = {
@@ -35,12 +34,11 @@ export const VfsEntryOps = {
     /**
    * 删除文件或整棵目录树（默认递归）。
    *
-   * `ruleScope` 语义见 {@link VfsService.delete}：传入时 workplace 规则清理与删除
-   * 同事务（规则表 key 按 `WorkplaceScope.key(ruleScope)` 取，session 域与 VFS 的
-   * scopeKey 两套 key 不同）。
+   * `cleanupRules` 语义见 {@link VfsService.delete}：传 `true` 时 workplace 规则清理
+   * （按被删路径前缀，同一绝对路径坐标系）与删除同事务。
    */
     // nm-style: keep-public — 同上：desktop handler 与 mobile 工作区删除共用同一基础动作。
-    async deleteEntry(vfs: VfsService, path: string, options?: { recursive?: boolean; ruleScope?: VfsScope }): Promise<void> {
-        await vfs.delete(path, { recursive: options?.recursive ?? true, ruleScope: options?.ruleScope });
+    async deleteEntry(vfs: VfsService, path: string, options?: { recursive?: boolean; cleanupRules?: boolean }): Promise<void> {
+        await vfs.delete(path, { recursive: options?.recursive ?? true, cleanupRules: options?.cleanupRules });
     },
 } as const;

@@ -1,3 +1,8 @@
+/**
+ * skill 工具测试（变更点 30，T-SK3）：只剩 load 一个动作、参数只有技能名
+ * （按展示名或身份 name，双名归一后走 seen 与读取）；管理页与智能体的
+ * 技能读写改走通用文件工具（读写面见 skills-dual-name.test.ts）。
+ */
 import {  Result  } from "../../src/errors/either.js";
 import type { Outcome } from "../../src/errors/outcome.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
@@ -14,21 +19,13 @@ import type {
     EffectiveSkill,
 } from "../../src/domain/skills/logic/effective-skills.js";
 import type {
-    SkillEditParams,
-    SkillFileContent,
+    SkillListItem,
     SkillService,
-    SkillWriteParams,
 } from "../../src/service/skills/skills.port.js";
-import {  AgentTurnRunner  } from "../../src/service/agent/logic/run-agent-turn.js";
-import {  AgentTools  } from "../../src/domain/agent/logic/resolve-agent-tools.js";
-import type { AgentDefinition } from "../../src/domain/agent/model/agent-definition.js";
 
-/** 构造 fake SkillService：实现 skill 工具用到的服务方法，按调用记录断言。 */
+/** 构造 fake SkillService：实现 skill 工具（仅 load）用到的服务方法，按调用记录断言。 */
 function fakeSkillService(overrides?: {
-    readonly read?: (domain: unknown, name: string, path?: string, projectId?: string) => Promise<SkillFileContent>;
-    readonly write?: (p: SkillWriteParams) => Promise<{ version: number }>;
-    readonly edit?: (p: SkillEditParams) => Promise<{ version: number; replacements: number }>;
-    readonly effective?: (projectId: string) => Promise<EffectiveSkill[]>;
+    readonly read?: (domain: unknown, name: string, path?: string, projectId?: string) => Promise<SkillListItem & { content: string }>;
     readonly list?: (scope: unknown) => Promise<unknown[]>;
 }): SkillService & {
     readonly calls: { readonly method: string; readonly args: unknown[] }[];
@@ -44,8 +41,7 @@ function fakeSkillService(overrides?: {
             return fn(...args);
         };
     };
-    // 错误通道迁移二期：readSkillFile / writeSkillFile / editSkillFile 已改
-    // `Result` 通道——override 仍写裸值（测试可读性好），在这里统一包成 Ok。
+    // 错误通道迁移二期：readSkillFile 已改 `Result` 通道——override 仍写裸值，这里统一包成 Ok。
     const okv = async <T>(value: T) => Result.ok(value);
     // 错误通道迁移七期：listSkills 走 Outcome 通道——override 仍写裸值，统一包成 completed。
     const outcomev = async <T>(value: T): Promise<Outcome<T>> => ({ kind: "completed", value });
@@ -59,42 +55,14 @@ function fakeSkillService(overrides?: {
                     path: "SKILL.md",
                     content: "---\nname: demo\ndescription: 演示\n---\n正文",
                     version: 3,
-                }) satisfies Promise<SkillFileContent>))(...args)),
+                }) satisfies Promise<SkillListItem & { content: string }>))(...args)),
         ) as SkillService["readSkillFile"],
-        writeSkillFile: record(
-            "writeSkillFile",
-            async (...args: Parameters<SkillService["writeSkillFile"]>) =>
-                okv(await (overrides?.write ?? (async () => ({ version: 5 })))(...args as never)),
-        ) as SkillService["writeSkillFile"],
-        editSkillFile: record(
-            "editSkillFile",
-            async (...args: Parameters<SkillService["editSkillFile"]>) =>
-                okv(await (overrides?.edit ?? (async () => ({ version: 6, replacements: 1 })))(...args as never)),
-        ) as SkillService["editSkillFile"],
+        writeSkillFile: record("writeSkillFile", async () => okv({ version: 5 })) as SkillService["writeSkillFile"],
+        editSkillFile: record("editSkillFile", async () => okv({ version: 6, replacements: 1 })) as SkillService["editSkillFile"],
         effectiveSkills: record(
             "effectiveSkills",
-            // 错误通道迁移四期：effectiveSkills 走 Result 通道——裸数组统一包 Ok。
             (async (...args: Parameters<SkillService["effectiveSkills"]>) =>
-                okv(await (overrides?.effective ?? (async () => [
-                    {
-                        name: "demo",
-                        description: "演示技能",
-                        domain: "project",
-                        overridden: false,
-                        disabled: false,
-                        valid: true,
-                        effective: true,
-                    },
-                    {
-                        name: "global-only",
-                        description: null,
-                        domain: "global",
-                        overridden: false,
-                        disabled: true,
-                        valid: true,
-                        effective: false,
-                    },
-                ] satisfies EffectiveSkill[]))(...args))) as SkillService["effectiveSkills"],
+                okv([])) as SkillService["effectiveSkills"],
         ),
         listSkills: record(
             "listSkills",
@@ -123,6 +91,19 @@ function skillToolCtx(
     };
 }
 
+function effectiveOf(partial: Partial<EffectiveSkill> & Pick<EffectiveSkill, "name">): EffectiveSkill {
+    return {
+        description: null,
+        displayName: null,
+        domain: "global",
+        overridden: false,
+        disabled: false,
+        valid: true,
+        effective: true,
+        ...partial,
+    };
+}
+
 function makeRunner(): {
     readonly runner: ToolRunner<BuiltinToolContext>;
     readonly registry: ToolRegistry<BuiltinToolContext>;
@@ -132,11 +113,24 @@ function makeRunner(): {
     return { runner: new ToolRunner(registry), registry };
 }
 
-describe("skill 工具", () => {
-    it("BuiltinTools.register 注册 skill（共 12 个内置工具，含 mcp 占位）", () => {
+describe("skill 工具（只剩 load）", () => {
+    it("BuiltinTools.register 注册 skill（共 11 个内置工具，含 mcp 占位）", () => {
         const { registry } = makeRunner();
         assert.ok(registry.list().includes(SKILL_TOOL_NAME));
-        assert.equal(registry.list().length, 12);
+        assert.equal(registry.list().length, 11);
+    });
+
+    it("T-SK3：inputSchema 无 action 字段（只收 name），read/write/edit/list 形态不再可表达", () => {
+        const parsed = skillTool.inputSchema.safeParse({ name: "demo" });
+        assert.ok(parsed.success);
+        assert.deepEqual(parsed.data, { name: "demo" });
+        // 旧五 action 形态即使传入也被 strip：action 不再是合法输入位
+        const legacy = skillTool.inputSchema.safeParse({ action: "read", name: "demo", domain: "project" });
+        assert.ok(legacy.success);
+        assert.deepEqual(legacy.data, { name: "demo" });
+        // description 不再含动作说明
+        const desc = skillTool.description(skillToolCtx(fakeSkillService()));
+        assert.ok(!desc.includes("action 说明"), "read/write/edit/list 动作说明应已删除");
     });
 
     it("load：读生效副本 SKILL.md 全文并附附属文件清单（过滤 SKILL.md）", async () => {
@@ -161,8 +155,8 @@ describe("skill 工具", () => {
         });
         const out = unwrap(await runner.call(
             SKILL_TOOL_NAME,
-            { action: "load", name: "demo" },
-            skillToolCtx(svc),
+            { name: "demo" },
+            skillToolCtx(svc, [effectiveOf({ name: "demo" })]),
         ));
         const parsed = out as {
             action: string;
@@ -183,12 +177,33 @@ describe("skill 工具", () => {
         assert.deepEqual(readCall?.args.slice(0, 3), [undefined, "demo", undefined]);
     });
 
-    it("load：本请求提示词已引用（referencedNames 命中）→ 短提示不重复注入", async () => {
+    it("load 双名：展示名命中先归一到身份 name 再读取（变更点 30）", async () => {
         const { runner } = makeRunner();
         const svc = fakeSkillService({
-            read: async () => ({
+            read: async (_domain, name) => ({
+                domain: "project",
+                name,
+                path: "SKILL.md",
+                content: "正文",
+                version: 1,
+            }),
+        });
+        const out = unwrap(await runner.call(
+            SKILL_TOOL_NAME,
+            { name: "写作助手" },
+            skillToolCtx(svc, [effectiveOf({ name: "skill-8f3a2c", displayName: "写作助手" })]),
+        ));
+        assert.equal((out as { name: string }).name, "skill-8f3a2c", "输出按身份 name 呈现");
+        const readCall = svc.calls.find((c) => c.method === "readSkillFile");
+        assert.equal(readCall?.args[1], "skill-8f3a2c", "读取用归一后的身份 name");
+    });
+
+    it("load 双名：seen（referencedNames）存归一后的 name——展示名引用同样命中短提示", async () => {
+        const { runner } = makeRunner();
+        const svc = fakeSkillService({
+            read: async (_domain, name) => ({
                 domain: "global",
-                name: "demo",
+                name,
                 path: "SKILL.md",
                 content: "很长的正文",
                 version: 4,
@@ -197,21 +212,27 @@ describe("skill 工具", () => {
         const referenced = new Set(["demo"]);
         const out = unwrap(await runner.call(
             SKILL_TOOL_NAME,
-            { action: "load", name: "demo" },
-            skillToolCtx(svc, [], referenced),
+            { name: "演示技能" },
+            skillToolCtx(svc, [effectiveOf({ name: "demo", displayName: "演示技能" })], referenced),
         ));
         const parsed = out as {
             content: string;
             files: string[];
             alreadyReferenced?: boolean;
-            domain: string;
+            name: string;
         };
         assert.equal(parsed.alreadyReferenced, true);
         assert.ok(parsed.content.includes("已在"));
         assert.deepEqual(parsed.files, []);
-        assert.equal(parsed.domain, "global");
-        // 短提示路径不查文件清单
-        assert.equal(svc.calls.some((c) => c.method === "listSkills"), false);
+        assert.equal(parsed.name, "demo");
+    });
+
+    it("load：未命中统一报「技能不存在」（不区分名字非法与不存在）", async () => {
+        const { runner } = makeRunner();
+        await rejectsErr(
+            () => runner.call(SKILL_TOOL_NAME, { name: "no-such" }, skillToolCtx(fakeSkillService())),
+            (e: unknown) => AppErrorOps.is(e, "SKILL_NOT_FOUND"),
+        );
     });
 
     it("load：name 缺失报 INVALID_ARGUMENT", async () => {
@@ -220,239 +241,11 @@ describe("skill 工具", () => {
             () =>
                 runner.call(
                     SKILL_TOOL_NAME,
-                    { action: "load" },
+                    { name: "" },
                     skillToolCtx(fakeSkillService()),
                 ),
             (e: unknown) => AppErrorOps.is(e, "TOOL_INVALID_ARGUMENT"),
         );
-    });
-
-    it("read：缺 domain 被 schema 拦截（INVALID_ARGUMENT，不触达服务层）", async () => {
-        const { runner } = makeRunner();
-        const svc = fakeSkillService();
-        await rejectsErr(
-            () => runner.call(SKILL_TOOL_NAME, { action: "read", name: "demo" }, skillToolCtx(svc)),
-            (e: unknown) => AppErrorOps.is(e, "TOOL_INVALID_ARGUMENT") && JSON.stringify((e as AppError).details).includes("domain"),
-        );
-        assert.equal(svc.calls.length, 0, "缺 domain 不应触达 SkillService");
-    });
-
-    it("read：显式 project——服务层命中项目副本时透传该结果，输出域为 project", async () => {
-        const { runner } = makeRunner();
-        const svc = fakeSkillService({
-            read: async (domain, name, path, projectId) => {
-                // 显式 project：只读项目副本，不回落 global
-                assert.equal(domain, "project");
-                assert.equal(name, "shared-name");
-                assert.equal(projectId, "proj-1");
-                return {
-                    domain: "project",
-                    name,
-                    path: path ?? "SKILL.md",
-                    content: "项目副本内容",
-                    version: 2,
-                };
-            },
-        });
-        const out = unwrap(await runner.call(
-            SKILL_TOOL_NAME,
-            { action: "read", name: "shared-name", domain: "project" },
-            skillToolCtx(svc),
-        ));
-        const parsed = out as {
-            domain: string;
-            content: string;
-            totalLines: number;
-        };
-        assert.equal(parsed.domain, "project");
-        assert.equal(parsed.content, "项目副本内容");
-        assert.equal(parsed.totalLines, 1);
-    });
-
-    it("read：分页 offset 超出文件长度报 INVALID_ARGUMENT", async () => {
-        const { runner } = makeRunner();
-        await rejectsErr(
-            () =>
-                runner.call(
-                    SKILL_TOOL_NAME,
-                    { action: "read", name: "demo", domain: "project", offset: 99 },
-                    skillToolCtx(fakeSkillService()),
-                ),
-            (e: unknown) => AppErrorOps.is(e, "TOOL_INVALID_ARGUMENT"),
-        );
-    });
-
-    it("write：domain 透传给服务层，缺 domain / content 报 INVALID_ARGUMENT", async () => {
-        const { runner } = makeRunner();
-        const svc = fakeSkillService();
-        const out = unwrap(await runner.call(
-            SKILL_TOOL_NAME,
-            { action: "write", name: "demo", content: "新内容", domain: "project" },
-            skillToolCtx(svc),
-        ));
-        const writeCall = svc.calls.find((c) => c.method === "writeSkillFile");
-        assert.ok(writeCall != null);
-        const writeParams = writeCall.args[0];
-        assert.equal(writeParams.domain, "project", "write 显式传入的域原样透传");
-        assert.equal(writeParams.name, "demo");
-        assert.equal(writeParams.path, undefined, "path 缺省透传 undefined");
-        assert.equal(writeParams.content, "新内容");
-        assert.equal(writeParams.projectId, "proj-1");
-        assert.equal((out as { path: string }).path, "SKILL.md");
-
-        await rejectsErr(
-            () =>
-                runner.call(
-                    SKILL_TOOL_NAME,
-                    { action: "write", name: "demo" },
-                    skillToolCtx(fakeSkillService()),
-                ),
-            (e: unknown) =>
-                AppErrorOps.is(e, "TOOL_INVALID_ARGUMENT"),
-        );
-
-        // content 齐全但缺 domain：同样被 schema 拦截，不再静默补 project
-        const missingDomain = fakeSkillService();
-        await rejectsErr(
-            () => runner.call(SKILL_TOOL_NAME, { action: "write", name: "demo", content: "x" }, skillToolCtx(missingDomain)),
-            (e: unknown) => AppErrorOps.is(e, "TOOL_INVALID_ARGUMENT") && JSON.stringify((e as AppError).details).includes("domain"),
-        );
-        assert.equal(missingDomain.calls.length, 0, "缺 domain 不应触达 SkillService");
-    });
-
-    it("edit：局部改透传 oldString/newString，输出带替换数", async () => {
-        const { runner } = makeRunner();
-        const svc = fakeSkillService({
-            edit: async () => ({ version: 7, replacements: 2 }),
-        });
-        const out = unwrap(await runner.call(
-            SKILL_TOOL_NAME,
-            {
-                action: "edit",
-                name: "demo",
-                domain: "global",
-                oldString: "旧文本",
-                newString: "新文本",
-                replaceAll: true,
-            },
-            skillToolCtx(svc),
-        ));
-        const editCall = svc.calls.find((c) => c.method === "editSkillFile");
-        assert.ok(editCall != null);
-        const editParams = editCall.args[0];
-        assert.equal(editParams.domain, "global");
-        assert.deepEqual(editParams.match, {
-            oldString: "旧文本",
-            newString: "新文本",
-            replaceAll: true,
-        });
-        assert.equal((out as { replacements: number }).replacements, 2);
-    });
-
-    it("edit：缺 domain 被 schema 拦截（不再静默缺省 project）", async () => {
-        const { runner } = makeRunner();
-        const svc = fakeSkillService();
-        await rejectsErr(
-            () =>
-                runner.call(
-                    SKILL_TOOL_NAME,
-                    {
-                        action: "edit",
-                        name: "demo",
-                        oldString: "旧文本",
-                        newString: "新文本",
-                    },
-                    skillToolCtx(svc),
-                ),
-            (e: unknown) =>
-                AppErrorOps.is(e) && e.key.startsWith("TOOL_") &&
-                e.key === "TOOL_INVALID_ARGUMENT" &&
-                JSON.stringify((e as AppError).details).includes("domain"),
-        );
-        assert.equal(
-            svc.calls.length,
-            0,
-            "schema 拦截后不应触达 SkillService",
-        );
-    });
-
-    it("read/write/edit 缺必填字段：由 schema 统一报 INVALID_ARGUMENT", async () => {
-        const { runner } = makeRunner();
-        const cases: readonly { input: unknown; field: string }[] = [
-            { input: { action: "read" }, field: "name" },
-            { input: { action: "load" }, field: "name" },
-            { input: { action: "write", name: "demo" }, field: "content" },
-            { input: { action: "write", content: "x" }, field: "name" },
-            {
-                input: { action: "edit", name: "demo", domain: "global", newString: "y" },
-                field: "oldString",
-            },
-        ];
-        for (const c of cases) {
-            const svc = fakeSkillService();
-            await rejectsErr(
-                () => runner.call(SKILL_TOOL_NAME, c.input, skillToolCtx(svc)),
-                (e: unknown) =>
-                    AppErrorOps.is(e) && e.key.startsWith("TOOL_") &&
-                    e.key === "TOOL_INVALID_ARGUMENT" &&
-                    JSON.stringify((e as AppError).details).includes(c.field),
-                `输入 ${JSON.stringify(c.input)} 应因缺 ${c.field} 报 INVALID_ARGUMENT`,
-            );
-            assert.equal(svc.calls.length, 0, "schema 拦截后不应触达 SkillService");
-        }
-    });
-
-    it("path 含 .. 段被 schema 拒绝（INVALID_ARGUMENT，不触达服务层）", async () => {
-        const { runner } = makeRunner();
-        const svc = fakeSkillService();
-        await rejectsErr(
-            () =>
-                runner.call(
-                    SKILL_TOOL_NAME,
-                    { action: "read", name: "demo", domain: "project", path: "notes/../../other/SKILL.md" },
-                    skillToolCtx(svc),
-                ),
-            (e: unknown) =>
-                AppErrorOps.is(e) && e.key.startsWith("TOOL_") &&
-                e.key === "TOOL_INVALID_ARGUMENT" &&
-                JSON.stringify((e as AppError).details).includes("不得包含 .."),
-        );
-        assert.equal(
-            svc.calls.length,
-            0,
-            "schema 拦截后不应触达 SkillService",
-        );
-    });
-
-    it("list：缺省域走 effectiveSkills 合并视图，条目含禁用/覆盖标记", async () => {
-        const { runner } = makeRunner();
-        const svc = fakeSkillService();
-        const out = unwrap(await runner.call(
-            SKILL_TOOL_NAME,
-            { action: "list" },
-            skillToolCtx(svc),
-        ));
-        assert.equal((out as { total: number }).total, 2);
-        const entries = (out as { entries: { name: string; disabled?: boolean }[] })
-            .entries;
-        assert.deepEqual(
-            entries.map((e) => e.name),
-            ["demo", "global-only"],
-        );
-        assert.equal(entries[1]!.disabled, true);
-    });
-
-    it("list：显式 global 域走 listSkills('global')", async () => {
-        const { runner } = makeRunner();
-        const svc = fakeSkillService();
-        unwrap(await runner.call(
-            SKILL_TOOL_NAME,
-            { action: "list", domain: "global" },
-            skillToolCtx(svc),
-        ));
-        const listCall = svc.calls.find((c) => c.method === "listSkills");
-        assert.ok(listCall != null);
-        assert.equal(listCall.args[0], "global");
     });
 
     it("ctx.skills 缺失时 run 报 FAILED（照 task 未装配先例）", async () => {
@@ -461,7 +254,7 @@ describe("skill 工具", () => {
             () =>
                 runner.call(
                     SKILL_TOOL_NAME,
-                    { action: "list" },
+                    { name: "demo" },
                     {
                         vfs: {} as never,
                         projectId: "p",
@@ -472,32 +265,18 @@ describe("skill 工具", () => {
         );
     });
 
-    it("description lambda：从 ctx.skills.effective 拼「可用技能」清单（仅 effective 条目）", () => {
+    it("description lambda：可用技能清单带展示名（缺省回落 name），仅 effective 条目", () => {
         const desc = skillTool.description(
             skillToolCtx(fakeSkillService(), [
-                {
-                    name: "novel-outline",
-                    description: "大纲生成技巧",
-                    domain: "global",
-                    overridden: false,
-                    disabled: false,
-                    valid: true,
-                    effective: true,
-                },
-                {
-                    name: "disabled-one",
-                    description: "被禁用",
-                    domain: "project",
-                    overridden: false,
-                    disabled: true,
-                    valid: true,
-                    effective: false,
-                },
+                effectiveOf({ name: "novel-outline", displayName: "大纲助手", description: "大纲生成技巧" }),
+                effectiveOf({ name: "plain-skill", description: "无展示名" }),
+                effectiveOf({ name: "disabled-one", description: "被禁用", disabled: true, effective: false }),
             ]),
         );
-        assert.match(desc, /- novel-outline：大纲生成技巧/);
+        assert.match(desc, /- 大纲助手（novel-outline）：大纲生成技巧/);
+        assert.match(desc, /- plain-skill：无展示名/);
         assert.ok(!desc.includes("disabled-one"), "禁用技能不应进 description");
-        assert.match(desc, /action 说明/);
+        assert.match(desc, /meta\/skills\//, "description 指向通用文件工具的技能目录");
     });
 
     it("description lambda：ctx.skills 缺失时显示「暂无可用技能」", () => {
@@ -510,192 +289,3 @@ describe("skill 工具", () => {
     });
 });
 
-describe("assembleSkillsToolContext（主/子两装配点共用）", () => {
-    const def: AgentDefinition = {
-        name: "test",
-        prompts: { persist: [], dynamic: [] },
-    };
-
-    function registryWithSkillOpt(denySkillOpt: boolean): ToolRegistry<BuiltinToolContext> {
-        const base = new ToolRegistry<BuiltinToolContext>();
-        BuiltinTools.register(base);
-        if (!denySkillOpt) return base;
-        return AgentTools.resolveRegistry(
-            base,
-            { ...def, tools: { deny: [SKILL_TOOL_NAME] } },
-            { depth: 0 },
-        );
-    }
-
-    it("runtime.skills 缺省（未注入）时返回 undefined", async () => {
-        const r = await AgentTurnRunner.assembleSkillsToolContext({}, "p1", registryWithSkillOpt(false));
-        assert.ok(r.ok);
-        assert.equal(r.value, undefined);
-    });
-
-    it("effectiveSkills 读取失败时沿 Result.err 原样交回，不抛也不吞", async () => {
-        const failure = new AppError("INFRA_UNEXPECTED_ERROR", { detail: "技能目录读取失败" });
-        const base = fakeSkillService();
-        const svc: SkillService = {
-            ...base,
-            effectiveSkills: async (): Promise<Result<EffectiveSkill[], AppError>> => Result.err(failure),
-        };
-        const runtime = { skills: () => svc };
-        const r = await AgentTurnRunner.assembleSkillsToolContext(runtime, "proj-9", registryWithSkillOpt(false));
-        assert.ok(!r.ok);
-        assert.equal(r.error, failure);
-    });
-
-    it("registry 含 skill 时预算 effective 清单并注入 projectId", async () => {
-        const svc = fakeSkillService();
-        const runtime = { skills: () => svc as SkillService };
-        const r = await AgentTurnRunner.assembleSkillsToolContext(
-            runtime,
-            "proj-9",
-            registryWithSkillOpt(false),
-        );
-        assert.ok(r.ok);
-        const ctx = r.value;
-        assert.ok(ctx != null);
-        assert.equal(ctx.projectId, "proj-9");
-        assert.equal(ctx.effective.length, 2);
-        const effCall = svc.calls.find((c) => c.method === "effectiveSkills");
-        assert.ok(effCall != null);
-        assert.equal(effCall.args[0], "proj-9");
-    });
-
-    it("deny skill 后 registry 不含它：不注入闭包且不产生预算 IO（D4 注册表侧联动）", async () => {
-        const svc = fakeSkillService();
-        const runtime = { skills: () => svc as SkillService };
-        const registry = registryWithSkillOpt(true);
-        assert.ok(!registry.list().includes(SKILL_TOOL_NAME));
-        const r = await AgentTurnRunner.assembleSkillsToolContext(runtime, "proj-9", registry);
-        assert.ok(r.ok);
-        assert.equal(r.value, undefined);
-        assert.equal(
-            svc.calls.filter((c) => c.method === "effectiveSkills").length,
-            0,
-            "deny 后不应调用 effectiveSkills（skillsIndex 置空联动属 Step 10）",
-        );
-    });
-});
-
-describe("skill 工具同路径串行化（runParallel）", () => {
-    const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-    it("同 step 多笔 skill edit 同名同域依次叠加，不丢更新", async () => {
-        let content = "aaa bbb ccc";
-        let editCalls = 0;
-        const service = fakeSkillService({
-            // 模拟 vfs.replace 语义：执行时才读当前内容，内存替换后整份写回。
-            // 首笔延迟制造竞态——若 runner 不排队，第二笔会基于旧快照整份
-            // 覆盖第一笔的改动（真实事故：同 step 多笔 skill edit 只有最后
-            // 一条生效）。
-            edit: async ({ match }) => {
-                editCalls += 1;
-                const callNo = editCalls;
-                if (callNo === 1) {
-                    await delay(30);
-                }
-                const snapshot = content;
-                if (!snapshot.includes(match.oldString)) {
-                    throw new Error(`oldString 未命中: ${match.oldString}`);
-                }
-                content = snapshot.replace(match.oldString, match.newString);
-                return { version: 10 + callNo, replacements: 1 };
-            },
-        });
-        const { runner } = makeRunner();
-        const outcomes = await runner.runParallel(
-            [
-                {
-                    name: "skill",
-                    input: {
-                        action: "edit",
-                        name: "demo",
-                        domain: "global",
-                        oldString: "aaa",
-                        newString: "AAA",
-                    },
-                },
-                {
-                    name: "skill",
-                    input: {
-                        action: "edit",
-                        name: "demo",
-                        domain: "global",
-                        oldString: "ccc",
-                        newString: "CCC",
-                    },
-                },
-            ],
-            skillToolCtx(service),
-        );
-        assert.ok(outcomes.every((o) => o.ok));
-        assert.equal(editCalls, 2);
-        assert.equal(content, "AAA bbb CCC");
-    });
-
-    it("global 与 project 同名技能不互相排队（不同 domain 不同键）", async () => {
-        const events: string[] = [];
-        let calls = 0;
-        const service = fakeSkillService({
-            edit: async ({ domain }) => {
-                calls += 1;
-                const callNo = calls;
-                events.push(`start:${domain}${callNo}`);
-                if (callNo === 1) {
-                    await delay(30);
-                }
-                events.push(`end:${domain}${callNo}`);
-                return { version: 1, replacements: 1 };
-            },
-        });
-        const { runner } = makeRunner();
-        const outcomes = await runner.runParallel(
-            [
-                {
-                    name: "skill",
-                    input: {
-                        action: "edit",
-                        name: "demo",
-                        domain: "global",
-                        oldString: "a",
-                        newString: "b",
-                    },
-                },
-                {
-                    name: "skill",
-                    input: {
-                        action: "edit",
-                        name: "demo",
-                        domain: "project",
-                        oldString: "x",
-                        newString: "y",
-                    },
-                },
-            ],
-            skillToolCtx(service),
-        );
-        assert.ok(outcomes.every((o) => o.ok));
-        assert.equal(calls, 2);
-        // 首笔（global）延迟期间，第二笔（project）应已进入执行——若键未带
-        // domain，两笔会互相排队，events[1] 将是 end:global1。
-        assert.equal(events[1], "start:project2");
-    });
-});
-
-describe("T-CS02-04: skill 工具 schema 拒绝空串 oldString", () => {
-    const schema = skillTool.inputSchema as unknown as {
-        safeParse: (v: unknown) => { success: boolean };
-    };
-
-    it("给了 oldString 就不得为空串", () => {
-        assert.equal(schema.safeParse({ action: "list", oldString: "" }).success, false);
-        assert.equal(schema.safeParse({ action: "list", oldString: "a" }).success, true);
-    });
-
-    it("非 edit 动作不传 oldString 仍然通过（optional 语义保持）", () => {
-        assert.equal(schema.safeParse({ action: "list" }).success, true);
-    });
-});

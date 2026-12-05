@@ -6,151 +6,71 @@
  */
 
 export const VfsRevisionSql = {
-    findMaxVersionForEntry: `SELECT MAX(version) AS max_version
-    FROM vfs_revision
-    WHERE entry_id = #{entryId}
+    selectMaxVersion: `SELECT MAX(version) AS max_version FROM vfs_revision
 `,
-    findMaxVersionsForEntries: `SELECT entry_id, MAX(version) AS max_version
-    FROM vfs_revision
-    WHERE entry_id IN (<foreach collection="entryIds" item="entryId" separator=", ">#{entryId}</foreach>)
-    GROUP BY entry_id
+    append: `INSERT INTO vfs_revision (version, path, content_hash, status, mtime_ms, source)
+       VALUES (#{version}, #{path}, #{contentHash}, #{status}, #{mtimeMs}, #{source})
 `,
-    findByEntryAndVersion: `SELECT entry_id, version, content_hash, status, mtime_ms
+    findByVersion: `SELECT version, path, content_hash, status, mtime_ms, source
        FROM vfs_revision
-       WHERE entry_id = #{entryId} AND version = #{version}
+       WHERE version = #{version}
 `,
-    existsByEntryAndVersion: `SELECT 1 AS one FROM vfs_revision
-       WHERE entry_id = #{entryId} AND version = #{version}
-       LIMIT 1
+    findByPathAndVersion: `SELECT version, path, content_hash, status, mtime_ms, source
+       FROM vfs_revision
+       WHERE path = #{path} AND version = #{version}
 `,
-    findMetaByEntryAndVersion: `SELECT status, content_hash FROM vfs_revision
-       WHERE entry_id = #{entryId} AND version = #{version}
-       LIMIT 1
+    findMetaByPathAndVersion: `SELECT status, content_hash
+       FROM vfs_revision
+       WHERE path = #{path} AND version = #{version}
 `,
-    findMetasByEntryVersions: `SELECT entry_id, version, status, content_hash
-    FROM vfs_revision
-    WHERE <foreach collection="pairs" item="pair" separator=" OR ">(entry_id = #{pair.entryId} AND version = #{pair.version})</foreach>
+    findMetasByPathVersions: `SELECT path, version, status, content_hash
+       FROM vfs_revision
+       WHERE <foreach collection="pairs" item="p" separator=" OR ">(path = #{p.path} AND version = #{p.version})</foreach>
 `,
-    findExistingEntryVersionKeys: `SELECT entry_id, version
-    FROM vfs_revision
-    WHERE (entry_id, version) IN (<foreach collection="pairs" item="pair" separator=",">(#{pair.entryId},#{pair.version})</foreach>)
+    listByPath: `SELECT version, status, content_hash, mtime_ms, source
+       FROM vfs_revision
+       WHERE path = #{path}
+       ORDER BY version
 `,
-    batchAppendWithRefCount: `INSERT INTO vfs_revision (entry_id, version, content_hash, status, mtime_ms, ref_count)
-    VALUES (?, ?, ?, ?, ?, ?)
+    maxVersionUnderPrefix: `SELECT MAX(version) AS max_version
+       FROM vfs_revision
+       WHERE path >= #{rootPath} AND path < #{rangeEnd}
 `,
-    append: `INSERT INTO vfs_revision
-       (entry_id, version, content_hash, status, mtime_ms)
-       VALUES (#{entryId}, #{version}, #{contentHash}, #{status}, #{mtimeMs})
+    listVersionsUnderPrefix: `SELECT version
+       FROM vfs_revision
+       WHERE path >= #{rootPath} AND path < #{rangeEnd}
 `,
-    listKeysUnderScope: `SELECT r.entry_id AS entry_id, r.version AS version
-       FROM vfs_revision r
-       JOIN vfs_entry e ON e.entry_id = r.entry_id
-       WHERE e.scope_key = #{scopeKey}
-         AND (e.path = #{path} OR e.path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY r.entry_id, r.version
+    deleteByVersions: `DELETE FROM vfs_revision
+       WHERE version IN (<foreach collection="versions" item="v" separator=", ">#{v}</foreach>)
+         AND version NOT IN (SELECT head_version FROM vfs_entry WHERE head_version > 0)
+         AND NOT EXISTS (
+           SELECT 1 FROM checkpoint_record cr
+           WHERE cr.record_hash IN (SELECT DISTINCT record_hash FROM message_checkpoint)
+             AND (instr(cr.payload, char(30) || vfs_revision.version || char(31)) > 0
+                  OR substr(cr.payload, 1, length(vfs_revision.version) + 1) = (vfs_revision.version || char(31)))
+         )
 `,
-    listKeysWithRefCountUnderScope: `SELECT r.entry_id AS entry_id, r.version AS version, r.ref_count AS ref_count
-       FROM vfs_revision r
-       JOIN vfs_entry e ON e.entry_id = r.entry_id
-       WHERE e.scope_key = #{scopeKey}
-         AND (e.path = #{path} OR e.path LIKE #{pattern} ESCAPE '\\')
-       ORDER BY r.entry_id, r.version
+    deleteUnderPrefix: `DELETE FROM vfs_revision
+       WHERE path >= #{rootPath} AND path < #{rangeEnd}
 `,
-    deleteExceptReachable: `DELETE FROM vfs_revision WHERE <foreach collection="pairs" item="pair" separator=" OR ">(entry_id = #{pair.entryId} AND version = #{pair.version})</foreach>
-`,
-    adjustRefCount: `UPDATE vfs_revision SET ref_count = ref_count + #{delta}
-       WHERE entry_id = #{entryId} AND version = #{version}
-`,
-    batchAdjustRefCountWithDelta: `UPDATE vfs_revision
-    SET ref_count = ref_count <if test="positive">+ #{delta}</if><if test="negative">- #{absDelta}</if>
-    WHERE (entry_id, version) IN (<foreach collection="pointers" item="pair" separator=",">(#{pair.entryId},#{pair.version})</foreach>)<if test="negative"> AND ref_count >= #{absDelta}</if>
-`,
-    repairRefCountFloorSelect: `SELECT ref_count FROM vfs_revision
-       WHERE entry_id = #{entryId} AND version = #{version}
-`,
-    repairRefCountFloor: `UPDATE vfs_revision SET ref_count = #{expected}
-       WHERE entry_id = #{entryId} AND version = #{version}
-`,
-    batchRepairRefCountFloorSelect: `SELECT entry_id, version, ref_count
-    FROM vfs_revision
-    WHERE (entry_id, version) IN (<foreach collection="pairs" item="pair" separator=",">(#{pair.entryId},#{pair.version})</foreach>)
-`,
-    batchRepairRefCountFloor: `UPDATE vfs_revision SET ref_count = ? WHERE entry_id = ? AND version = ?
-`,
-    deleteUnreferencedUnderScopeCount: `SELECT COUNT(*) AS n
-    FROM vfs_revision r
-    JOIN vfs_entry e ON e.entry_id = r.entry_id
-    WHERE e.scope_key = #{scopeKey} AND (e.path = #{path} OR e.path LIKE #{pattern} ESCAPE '\\')<if test="hasExcludes"> AND NOT (<foreach collection="excludes" item="excl" separator=" OR ">(e.path = #{excl.path} OR e.path LIKE #{excl.pattern} ESCAPE '\\')</foreach>)</if> AND r.ref_count <= 0
-`,
-    deleteUnreferencedUnderScope: `DELETE
-    FROM vfs_revision
-    WHERE (entry_id, version) IN ( SELECT r.entry_id, r.version
-    FROM vfs_revision r
-    JOIN vfs_entry e ON e.entry_id = r.entry_id
-    WHERE e.scope_key = #{scopeKey} AND (e.path = #{path} OR e.path LIKE #{pattern} ESCAPE '\\')<if test="hasExcludes"> AND NOT (<foreach collection="excludes" item="excl" separator=" OR ">(e.path = #{excl.path} OR e.path LIKE #{excl.pattern} ESCAPE '\\')</foreach>)</if> AND r.ref_count <= 0 )
-`,
-    deleteGlobalOrphans: `DELETE
-    FROM vfs_revision
-    WHERE ref_count <= 0 AND entry_id NOT IN (SELECT entry_id
-    FROM vfs_entry)
-`,
-    reconcileRefCountSelect: `SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN r.ref_count > ex.expected THEN r.ref_count - ex.expected ELSE 0 END), 0) AS excess, COALESCE(SUM(CASE WHEN ex.expected > r.ref_count THEN ex.expected - r.ref_count ELSE 0 END), 0) AS deficit
-FROM vfs_revision r
-JOIN (SELECT rr.entry_id AS entry_id, rr.version AS version,
-             COALESCE(cp.cnt, 0)
-           + (SELECT COUNT(*) FROM vfs_entry e WHERE e.entry_id = rr.entry_id AND e.head_version = rr.version AND e.entry_kind = 'file')
-           + (CASE WHEN rr.status = 'deleted' AND rr.content_hash IS NULL
-                    AND NOT EXISTS (SELECT 1 FROM vfs_entry e2 WHERE e2.entry_id = rr.entry_id AND e2.head_version = rr.version)
-                   THEN 1 ELSE 0 END) AS expected
-      FROM vfs_revision rr
-      LEFT JOIN (SELECT entry_id, revision_version, COUNT(*) AS cnt
-                 FROM message_checkpoint_file
-                 GROUP BY entry_id, revision_version) cp
-        ON cp.entry_id = rr.entry_id AND cp.revision_version = rr.version) ex
-  ON r.entry_id = ex.entry_id AND r.version = ex.version
-WHERE r.ref_count <> ex.expected
-`,
-    reconcileRefCount: `UPDATE vfs_revision
-SET ref_count = ex.expected
-FROM (SELECT rr.entry_id AS entry_id, rr.version AS version,
-             COALESCE(cp.cnt, 0)
-           + (SELECT COUNT(*) FROM vfs_entry e WHERE e.entry_id = rr.entry_id AND e.head_version = rr.version AND e.entry_kind = 'file')
-           + (CASE WHEN rr.status = 'deleted' AND rr.content_hash IS NULL
-                    AND NOT EXISTS (SELECT 1 FROM vfs_entry e2 WHERE e2.entry_id = rr.entry_id AND e2.head_version = rr.version)
-                   THEN 1 ELSE 0 END) AS expected
-      FROM vfs_revision rr
-      LEFT JOIN (SELECT entry_id, revision_version, COUNT(*) AS cnt
-                 FROM message_checkpoint_file
-                 GROUP BY entry_id, revision_version) cp
-        ON cp.entry_id = rr.entry_id AND cp.revision_version = rr.version) ex
-WHERE vfs_revision.entry_id = ex.entry_id AND vfs_revision.version = ex.version
-  AND vfs_revision.ref_count <> ex.expected
+    listAllPathVersions: `SELECT version, path, status
+       FROM vfs_revision
+       ORDER BY path, version
 `,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const VfsRevisionSqlParams = {
-    findMaxVersionForEntry: ["entryId"],
-    findMaxVersionsForEntries: ["entryId"],
-    findByEntryAndVersion: ["entryId", "version"],
-    existsByEntryAndVersion: ["entryId", "version"],
-    findMetaByEntryAndVersion: ["entryId", "version"],
-    findMetasByEntryVersions: [],
-    findExistingEntryVersionKeys: [],
-    batchAppendWithRefCount: [],
-    append: ["entryId", "version", "contentHash", "status", "mtimeMs"],
-    listKeysUnderScope: ["scopeKey", "path", "pattern"],
-    listKeysWithRefCountUnderScope: ["scopeKey", "path", "pattern"],
-    deleteExceptReachable: [],
-    adjustRefCount: ["delta", "entryId", "version"],
-    batchAdjustRefCountWithDelta: ["delta", "absDelta"],
-    repairRefCountFloorSelect: ["entryId", "version"],
-    repairRefCountFloor: ["expected", "entryId", "version"],
-    batchRepairRefCountFloorSelect: [],
-    batchRepairRefCountFloor: [],
-    deleteUnreferencedUnderScopeCount: ["scopeKey", "path", "pattern"],
-    deleteUnreferencedUnderScope: ["scopeKey", "path", "pattern"],
-    deleteGlobalOrphans: [],
-    reconcileRefCountSelect: [],
-    reconcileRefCount: [],
+    selectMaxVersion: [],
+    append: ["version", "path", "contentHash", "status", "mtimeMs", "source"],
+    findByVersion: ["version"],
+    findByPathAndVersion: ["path", "version"],
+    findMetaByPathAndVersion: ["path", "version"],
+    findMetasByPathVersions: [],
+    listByPath: ["path"],
+    maxVersionUnderPrefix: ["rootPath", "rangeEnd"],
+    listVersionsUnderPrefix: ["rootPath", "rangeEnd"],
+    deleteByVersions: ["v"],
+    deleteUnderPrefix: ["rootPath", "rangeEnd"],
+    listAllPathVersions: [],
 } as const;

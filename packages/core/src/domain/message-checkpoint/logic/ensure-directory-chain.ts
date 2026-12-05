@@ -8,7 +8,7 @@ import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { VfsMove } from "@/domain/vfs/logic/vfs-move.js";
 import { ParentDir } from "@/domain/vfs/logic/parent-dir.js";
-import { PathNormalizer } from "@/domain/vfs/repositories/impl/normalize-path.js";
+import { Path } from "@/common/path.js";
 import type { VfsRestorePort } from "@/domain/vfs/ports/vfs-restore.port.js";
 
 /**
@@ -30,7 +30,7 @@ export const DirectoryChain = {
    * 可能已被一并删除。
    */
     async ensure(vfs: VfsRestorePort, logicalPath: string): Promise<Result<void, EnsureDirectoryChainError>> {
-        const normalized = PathNormalizer.normalize(logicalPath);
+        const normalized = Path.normalize(logicalPath);
         if (!normalized.ok) return Result.err(normalized.error);
         const dirs: string[] = [];
         let current = ParentDir.resolve(normalized.value);

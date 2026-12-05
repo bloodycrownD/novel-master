@@ -1,25 +1,33 @@
 /**
  * VFS revision repository port (append-only file history).
  *
- * entry_id 化后全部按 `entryId` 寻址；前缀扫描类按 `(scopeKey, pathPrefix)` 经
- * `vfs_entry` JOIN 圈定范围。
+ * 统一路径与全局发号形态：版本按全局 `version` 寻址、版本行直接记 `path`；
+ * ref_count 账本与 (entryId, version) 复合寻址已退役。范围语句（maxVersionUnderPrefix
+ * / deleteUnderPrefix）的上界 `rangeEnd` 由调用方按 §3.1 后继公式算好传入：
+ * `rangeEnd = succ(rootPath + '/')`（对「rootPath + '/'」整体取末字节 +1）。
  *
  * @module domain/vfs/repositories/vfs-revision.port
  */
 
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
-import type { VfsRevision, VfsRevisionStatus } from "../model/vfs-revision.js";
+import type { VfsRevision, VfsRevisionHistoryEntry, VfsRevisionSource, VfsRevisionStatus } from "../model/vfs-revision.js";
 
 /**
- * Input for appending a new revision row (insert-only).
+ * Input for appending a new revision row (insert-only)。
  *
- * @remarks
- * `contentHash` 若提供则跳过 ContentStore.put，直接落库（seed-fork / backfill 共享 blob）。
- * active 行无 hash 且 `content` 非空时由 repo put 后只写 hash。
+ * `contentHash` 提供则跳过 ContentStore.put 直接落库（fork/copy 播种 / rename
+ * 复用源 blob）；否则 `content` 非空时由 repo put 后只写 hash（put 幂等，同
+ * hash 复用行）。deleted 墓碑两字段都省（content_hash 恒 NULL）。
  */
-export type VfsRevisionAppendInput = VfsRevision & {
+export type VfsRevisionAppendInput = {
+    readonly version: number;
+    readonly path: string;
+    readonly status: VfsRevisionStatus;
+    readonly mtimeMs: number;
+    readonly source: VfsRevisionSource;
     readonly contentHash?: string | null;
+    readonly content?: string | null;
 };
 
 /**
@@ -31,223 +39,105 @@ export type VfsRevisionPointerMeta = {
 };
 
 /**
+ * (path, version) 批量 meta 查询的 map 键：`${path}:${version}`。
+ *
+ * 库内 path 以 `/` 开头且 version 为纯数字，末段数字即定界符，键无歧义；
+ * 消费方（restore prefetch / reconcile plan）与 {@link VfsRevisionRepository.findMetasByPathVersions}
+ * 共用此约定。
+ */
+export type VfsRevisionPathVersionPair = {
+    readonly path: string;
+    readonly version: number;
+};
+
+/** {@link VfsRevisionRepository.listAllPathVersions} 的行形态（version-cleanup 候选）。 */
+export type VfsRevisionPathVersionStatus = VfsRevisionPathVersionPair & {
+    readonly status: VfsRevisionStatus;
+};
+
+/**
  * Persistence contract for vfs_revision rows.
  */
 export interface VfsRevisionRepository {
     /**
-   * 按 entryId + version 读取完整 revision（解正文；正文损坏走 `Result.err`）。
+   * 全局发号：`MAX(version) + 1`（空表为 1）。
    *
-   * @returns `null` when no row exists for the pair.
+   * 全仓单连接 + AsyncMutex 串行化写，不会撞号；per-entry 防撞号分配器随统一
+   * 路径重做退役。批量播种在同一事务内按「基准号 + 序数」连续取号。
    */
-    findByEntryAndVersion(
-        entryId: number,
-        version: number
-    ): Promise<Result<VfsRevision | null, AppError>>;
+    selectMaxVersion(): Promise<number>;
 
-    /** 判断指定 entryId+version 的 revision 行是否存在（不解正文）。 */
-    existsByEntryAndVersion(entryId: number, version: number): Promise<boolean>;
-
-    /**
-   * 读取指定 entryId+version 的 status / content_hash（不解正文）。
-   *
-   * @returns 行不存在时为 `null`
-   */
-    findMetaByEntryAndVersion(
-        entryId: number,
-        version: number
-    ): Promise<VfsRevisionPointerMeta | null>;
-
-    /**
-   * 批量读取指定 (entryId, version) 的 status / content_hash（不解正文）。
-   *
-   * @returns 键为 `entryId:version`；不存在的 pair 不在 map 中
-   */
-    findMetasByEntryVersions(
-        pairs: ReadonlyArray<{ readonly entryId: number; readonly version: number }>
-    ): Promise<Map<string, VfsRevisionPointerMeta>>;
-
-    /**
-   * Returns the highest stored revision version for an entry.
-   *
-   * @returns `null` when no revision rows exist for the entry.
-   */
-    findMaxVersionForEntry(entryId: number): Promise<number | null>;
-
-    /**
-   * 批量读取多个 entry 的最高 revision version（`IN` 分块 + `GROUP BY` 聚合）。
-   *
-   * @remarks 供递归删除等批量场景一次取齐 MAX，避免逐 entry 查询的 N+1；
-   * 没有 revision 行的 entry 不进 Map。
-   */
-    findMaxVersionsForEntries(entryIds: number[]): Promise<Map<number, number>>;
-
-    /** Appends a new revision row; never updates existing rows. */
+    /** Appends a new revision row; never updates existing rows（blob 触发器按 content_hash 自动计数）。 */
     append(input: VfsRevisionAppendInput): Promise<void>;
 
     /**
-   * 列出 scope 下某逻辑路径前缀的所有 `(entryId, version)` revision 键。
+   * 按全局版本号读完整 revision（解正文；正文损坏走 `Result.err`）。
    *
-   * @remarks Used by revision GC to enumerate candidates for deletion.
+   * @returns `null` when no row exists for the version.
    */
-    listKeysUnderScope(
-        scopeKey: string,
-        pathPrefix: string
-    ): Promise<ReadonlyArray<{ entryId: number; version: number }>>;
+    findByVersion(version: number): Promise<Result<VfsRevision | null, AppError>>;
 
     /**
-   * 同 {@link listKeysUnderScope}，但一并带回当前 `ref_count`。
+   * (path, version) 双键点查——单文件还原 / 回滚按路径恢复的取数口。
    *
-   * @remarks repair 对账用：期望值（checkpoint 指针 + live head 两类之和）
-   * 与当前值的双向对账——偏低走 floor 上调，偏高（疑似泄漏）只报告不自动修，
-   * 都需要当前值参与比对。
+   * @returns `null` when no row exists for the pair.
    */
-    listKeysWithRefCountUnderScope(
-        scopeKey: string,
-        pathPrefix: string
-    ): Promise<
-        ReadonlyArray<{ entryId: number; version: number; refCount: number }>
-    >;
+    findByPathAndVersion(path: string, version: number): Promise<Result<VfsRevision | null, AppError>>;
 
     /**
-   * 删除 scope 下某逻辑路径前缀内、`entryId:version` 键不在 `reachable` 中的 revision 行。
+   * 读取指定 (path, version) 的 status / content_hash（不解正文）。
    *
-   * @returns Count of deleted rows.
+   * @returns 行不存在时为 `null`
    */
-    deleteExceptReachable(
-        scopeKey: string,
-        pathPrefix: string,
-        reachable: ReadonlySet<string>
-    ): Promise<number>;
-
-    /** 对 (entryId, version) 的 ref_count 增减；行不存在且 delta<0 时为 no-op。 */
-    adjustRefCount(
-        entryId: number,
-        version: number,
-        delta: number
-    ): Promise<void>;
+    findMetaByPathAndVersion(path: string, version: number): Promise<VfsRevisionPointerMeta | null>;
 
     /**
-   * 批量增减 ref_count。
+   * 批量读取 (path, version) 的 status / content_hash（不解正文）。
    *
-   * delta = +1 时，对缺失的 (entryId, version) 行抛 `AppError("VFS_NOT_FOUND")`——
-   * 这跟逐条 {@link adjustRefCount} 的语义保持一致，用来守护 T-RB-REF-MISSING 不变量；
-   * delta = -1 时缺失行直接 no-op（UPDATE 命不中即跳过）。
-   *
-   * @remarks 内部按 `REVISION_BATCH_CHUNK_SIZE` 分块：先批量查存在性（仅 delta>0 需要），
-   * 再对每个分块发一条 `UPDATE ... WHERE (entry_id, version) IN (...)`。
-   * 入参为空时直接返回，不发任何 SQL。批量场景（seed-fork / copy / delete）用它替换
-   * 逐条 adjustRefCount 的循环，把 N 次 SQL 往返压成 ceil(N/chunk) 次。
+   * @returns 键为 `${path}:${version}`（见 {@link VfsRevisionPathVersionPair}）；
+   *   不存在的 pair 不在 map 中。调用方按 chunk 分片（实现侧单语句 OR 展开）。
    */
-    batchAdjustRefCount(
-        pointers: ReadonlyArray<{
-            readonly entryId: number;
-            readonly version: number;
-        }>,
-        delta: 1 | -1
-    ): Promise<void>;
+    findMetasByPathVersions(pairs: ReadonlyArray<VfsRevisionPathVersionPair>): Promise<Map<string, VfsRevisionPointerMeta>>;
 
     /**
-   * 批量增减 ref_count（自定义 delta，seed 场景用）。
-   *
-   * 与 {@link batchAdjustRefCount} 相同，但 delta 可以是任意正整数——seed 场景
-   * 一次性加 `msgCount`，比 expand 成 N 份再调 +1 更高效。delta > 0 做存在性校验，
-   * delta < 0 时缺失行 no-op。
+   * 文件历史数据面：按 path 的版本序列（墓碑参与序列；version 升序 = 时间序，
+   * 走 idx_vfs_revision_path）。
    */
-    batchAdjustRefCountWithDelta(
-        pointers: ReadonlyArray<{
-            readonly entryId: number;
-            readonly version: number;
-        }>,
-        delta: number
-    ): Promise<void>;
+    listByPath(path: string): Promise<ReadonlyArray<VfsRevisionHistoryEntry>>;
 
     /**
-   * 批量检查哪些 (entryId, version) 的 revision 行已存在。
-   *
-   * @returns 已存在的 pair 集合，key 格式为 `${entryId}:${version}`
+   * 回滚乐观锁观测面（变更点 23）：子树内 `MAX(version)` 单行查询——子树内任何
+   * 写入 / 删除 / rename 都会推高该值，其他会话的写入不落本子树、不误报。
+   * 范围含前缀根自身；空子树返回 0。
    */
-    findExistingEntryVersionKeys(
-        pairs: ReadonlyArray<{ readonly entryId: number; readonly version: number }>
-    ): Promise<Set<string>>;
+    maxVersionUnderPrefix(rootPath: string, rangeEnd: string): Promise<number>;
 
     /**
-   * 批量插入 revision 行并直接设置 ref_count。
-   *
-   * @remarks 与逐条 append + adjustRefCount 等效，但在一个原生调用内完成。
-   * 仅用于 tree-copy / seed 的「全新 revision」场景（调用方已确保行不存在）。
-   * content_hash 非 null 时触发器会自动 bump blob ref_count。
+   * 按路径前缀范围列版本号（hardDelete 同事务清无引用版本的圈定面）：范围含
+   * 前缀根自身，上界 `rangeEnd` 按后继公式传参，走 idx_vfs_revision_path。
    */
-    batchAppendWithRefCount(
-        items: ReadonlyArray<{
-            readonly entryId: number;
-            readonly version: number;
-            readonly contentHash: string | null;
-            readonly status: string;
-            readonly mtimeMs: number;
-            readonly refCount: number;
-        }>
-    ): Promise<void>;
-
-    /** 将 ref_count 上调至 expected（只增不减，保守纠偏）。 */
-    repairRefCountFloor(
-        entryId: number,
-        version: number,
-        expected: number
-    ): Promise<boolean>;
+    listVersionsUnderPrefix(rootPath: string, rangeEnd: string): Promise<number[]>;
 
     /**
-   * 批量版本 {@link repairRefCountFloor}，把 N 次 SELECT + N 次 UPDATE 压成
-   * ceil(N/500) 次 SELECT + ceil(N/500) 次 batch UPDATE。
-   *
-   * @remarks 内部按 `REVISION_REPAIR_CHUNK_SIZE`（500）分块：先批量 SELECT 所有
-   * (entry_id, version) 的当前 ref_count，再在内存里算 diff（只挑 current < expected
-   * 的项），最后用 `conn.batch(UPDATE ... SET ref_count = ? WHERE entry_id = ? AND
-   * version = ?)` 一次性写回。保持「只增不减」语义——current >= expected 的行不碰，
-   * 缺失行（revision 已被 GC）也 no-op，跟逐条 {@link repairRefCountFloor} 完全一致。
-   *
-   * @returns 实际发生上调的行数
-   */
-    batchRepairRefCountFloor(
-        items: ReadonlyArray<{
-            readonly entryId: number;
-            readonly version: number;
-            readonly expected: number;
-        }>
-    ): Promise<number>;
-
-    /**
-   * 删除 scope 下某逻辑路径前缀内 ref_count <= 0 的 revision 行。
-   *
-   * @param excludePrefixes - 非空时，这些逻辑路径前缀下的 revision 不参与 GC
-   *   （隔离豁免，如 `meta/skills`）；前缀可带或不带前导 `/`。
-   * @returns 删除行数
-   */
-    deleteUnreferencedUnderScope(
-        scopeKey: string,
-        pathPrefix: string,
-        excludePrefixes?: readonly string[]
-    ): Promise<number>;
-
-    /**
-   * 全局清扫：删除 ref_count<=0 且 entry_id 已不在 vfs_entry 的 revision 行。
-   *
-   * 用于回收「删文件后遗留的 JOIN 孤儿」——deleteUnreferencedUnderScope 靠
-   * `JOIN vfs_entry` 用 (scope_key, path) 圈定范围，扫不到 entry 已删的 revision。
-   * 这条全局清扫不依赖 entry 存在，把 entry 已删且 ref_count<=0 的 revision 全清掉，
-   * revision DELETE 触发器会连带回收归零的 blob。
+   * 引用现算后的删除口（version 单键）：清理任务与补偿链按应用层算出的
+   * 「无引用版本集合」删行，blob 回收由触发器接管。
    *
    * @returns 删除行数
    */
-    deleteGlobalOrphans(): Promise<number>;
+    deleteByVersions(versions: ReadonlyArray<number>): Promise<number>;
 
     /**
-   * 存量泄漏对账：按三类真实持有方（checkpoint 指针 + live head + 墓碑停放）
-   * 一次算齐期望值，绝对值重置不符行的 ref_count。
+   * 按路径前缀范围删版本行（purge 链删除整个会话 / 项目：整体删除不走保留
+   * 上限）；范围含前缀根自身，上界 `rangeEnd` 按后继公式传参。
    *
-   * @remarks 与 repairRefCountFloor / batchRepairRefCountFloor 的「只上调」通道并行：
-   * 本方法是对账报告背书下的双向纠偏——偏高（历史删除链漏减的泄漏）下调到期望值后
-   * 可被 GC 回收，偏低上调防误删。只更新 ref_count 列、不碰 content_hash，所以
-   * `AFTER UPDATE OF content_hash` 触发器不会 fire（integrity-repair.ts 不变量）。
+   * @returns 删除行数
    */
-    reconcileRefCount(): Promise<{ rowsExamined: number; excess: number; deficit: number; adjusted: number }>;
+    deleteUnderPrefix(rootPath: string, rangeEnd: string): Promise<number>;
+
+    /**
+   * version-cleanup 的候选迭代面：全表 `(version, path, status)` 轻量行（不解
+   * 正文），`ORDER BY path, version` 走 idx_vfs_revision_path。引用集现算在
+   * 应用层（§3.2 现算路线拍板：不加反向索引），本方法只供按路径分组的候选清单。
+   */
+    listAllPathVersions(): Promise<ReadonlyArray<VfsRevisionPathVersionStatus>>;
 }

@@ -8,18 +8,13 @@ import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import type { Row } from "@/infra/tdbc/types.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
-import { AgentDefinitionSql } from "@/infra/sql-template/generated/agent_definition.mapper.generated.js";
 import { KkvSql } from "@/infra/sql-template/generated/kkv.mapper.generated.js";
 import { ChatProjectSql } from "@/infra/sql-template/generated/chat_project.mapper.generated.js";
 import { ChatSessionSql } from "@/infra/sql-template/generated/chat_session.mapper.generated.js";
 import { KEY_CURRENT_MODEL_ID, WORKSPACE_STATE_MODULE } from "@/service/persistent-state/impl/workspace-state-keys.js";
+import { AGENTS_GLOBAL_DIR, FileAgentDefinitionRepository, projectAgentsDir } from "@/domain/agent/repositories/impl/file-based-agent-definition.repository.js";
 
 const parser = new SqlTemplateParser();
-
-interface AgentDefinitionRow extends Row {
-    agent_id: string;
-    prompts_json: string;
-}
 
 interface ChatProjectRow extends Row {
     id: string;
@@ -64,22 +59,27 @@ export const SavedModelReferences = {
             refs.push("currentModelId");
         }
 
-        const agentRows = await TdbcTemplate.query<AgentDefinitionRow>(conn, parser, AgentDefinitionSql.listAgentPrompts, {});
-        for (const row of agentRows) {
-            let wire: Record<string, unknown> | null;
-            try {
-                wire = JSON.parse(String(row.prompts_json)) as Record<string, unknown>;
-            } catch {
-                continue; // 脏数据不炸整个守卫
-            }
-            const model = wire?.model;
-            if (typeof model === "string" && model.trim() === savedModelId) {
-                refs.push(`agent_definition:${String(row.agent_id)}`);
+        // agent 定义文件段（变更点 31：`agent_definition` 表退役，扫表改扫文件）。
+        // 清单来自 repository 的逐文件解析（YAML 解码含 schema 校验），解析失败的
+        // 文件降级 invalid 并在此跳过——脏文件不炸整个守卫（沿用 safeParseRecord 纪律）。
+        const agentRepo = new FileAgentDefinitionRepository(conn);
+        const projectRows = await TdbcTemplate.query<ChatProjectRow>(conn, parser, ChatProjectSql.list, {});
+        const agentLayers = [
+            { layer: "global" as const, projectId: undefined as string | undefined, dir: AGENTS_GLOBAL_DIR },
+            ...projectRows.map((row) => ({ layer: "project" as const, projectId: String(row.id), dir: projectAgentsDir(String(row.id)) })),
+        ];
+        for (const { layer, projectId, dir } of agentLayers) {
+            for (const entry of await agentRepo.listEntries(layer, projectId)) {
+                if (entry.kind !== "valid") continue; // 解析失败的文件跳过（守卫不丢）
+                const model = entry.def.model;
+                if (typeof model === "string" && model.trim() === savedModelId) {
+                    refs.push(`agent_definition:${dir}/${entry.fileName}.yaml`);
+                }
             }
         }
 
-        const projectRows = await TdbcTemplate.query<ChatProjectRow>(conn, parser, ChatProjectSql.listAgentConfigs, {});
-        for (const row of projectRows) {
+        const configRows = await TdbcTemplate.query<ChatProjectRow>(conn, parser, ChatProjectSql.listAgentConfigs, {});
+        for (const row of configRows) {
             const config = SavedModelReferences.safeParseRecord(row.agent_config_json);
             if (config == null) {
                 continue;

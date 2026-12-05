@@ -6,7 +6,52 @@
  * @module common/path
  */
 
+import { AppError } from "@/errors/app-error.js";
+import { Result } from "@/errors/either.js";
+
 export const Path = {
+    /**
+   * 规范化为绝对 POSIX 路径：前导 `/`、无尾斜杠（`/` 除外）、消解 `.`/`..` 段。
+   *
+   * 只收绝对路径（统一路径模型下「相对路径补 `/`」的宽容入口已删除）。
+   *
+   * @returns 规范化路径；空串 / 非绝对路径 / 越过根时返回 `VFS_INVALID_PATH`
+   */
+    normalize(path: string): Result<string, AppError<"VFS_INVALID_PATH">> {
+        if (typeof path !== "string" || path.length === 0) {
+            const raw = String(path);
+            return Result.err(new AppError("VFS_INVALID_PATH", { detail: `Invalid path ${raw}: path must be a non-empty string`, path: raw }));
+        }
+
+        const normalized = path.replace(/\\/g, "/");
+        if (!normalized.startsWith("/")) {
+            return Result.err(new AppError("VFS_INVALID_PATH", { detail: `Invalid path ${path}: path must start with /`, path }));
+        }
+
+        const segments = normalized.split("/");
+        const stack: string[] = [];
+
+        for (const segment of segments) {
+            if (segment === "" || segment === ".") {
+                continue;
+            }
+            if (segment === "..") {
+                if (stack.length === 0) {
+                    return Result.err(new AppError("VFS_INVALID_PATH", { detail: `Invalid path ${path}: path escapes above root`, path }));
+                }
+                stack.pop();
+                continue;
+            }
+            stack.push(segment);
+        }
+
+        if (stack.length === 0) {
+            return Result.ok("/");
+        }
+
+        return Result.ok(`/${stack.join("/")}`);
+    },
+
     /** 末段名：忽略尾部斜杠；root `/` → `/`；无斜杠的裸名原样返回。 */
     basename: (path: string): string => {
         if (path === "/") {
@@ -47,5 +92,16 @@ export const Path = {
             return "";
         }
         return trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
+    },
+
+    /**
+   * 子树范围扫描（`path >= base AND path < 上界`）的上界：对「base + '/'」整体取
+   * 末字节 +1（spec §3.1 后继公式）。`/ch` 的上界是 `/ch0`（`/` 的下一字节）而非
+   * `/ci`，兄弟子树才不会误入区间；base 为根 `/` 时上界 = `'0'`（以 `/` 开头的
+   * 路径全体落在 `['/', '0')` 内）。
+   */
+    subtreeRangeEnd: (base: string): string => {
+        const upperSrc = base === "/" ? "/" : `${base}/`;
+        return upperSrc.slice(0, -1) + String.fromCharCode(upperSrc.charCodeAt(upperSrc.length - 1) + 1);
     },
 } as const;

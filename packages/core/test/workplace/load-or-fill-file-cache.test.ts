@@ -252,4 +252,43 @@ describe("loadOrFillFileCache 读取侧降级", () => {
             "正常读取的正文即便含 (missing) 也必须落 cache"
         );
     });
+
+    it("T-WP1③: 统一路径键形——绝对路径 file_cache 以 full:{绝对路径} 命中，miss 回填落同键", async () => {
+        const absPath = "/projects/p1/sessions/s1/workplace/大纲.md";
+        const sessionKkv = createMemorySessionKkv();
+        // 预写新键形缓存行（规则快照条目 path 即绝对路径，file_cache 键随之）
+        await sessionKkv.set(
+            "s1",
+            SESSION_KKV_DOMAIN_FILE_CACHE,
+            RuleSnapshotCodec.fileCacheKey("full", absPath),
+            JSON.stringify({ body: "缓存正文", mtimeMs: 42 })
+        );
+        const hitVfs = fakeVfs({
+            contentSize: { kind: "inlineChars", size: CHARACTER_CARD_MAX_SINGLE_FILE_BYTES + 1 },
+        });
+
+        const hit = await FileCache.loadOrFill({ sessionId: "s1", sessionKkv, vfs: hitVfs, path: absPath, status: "full" });
+        assert.equal(hit.body, "缓存正文");
+        assert.equal(hit.mtimeMs, 42);
+        assert.equal(hitVfs.readCalls(), 0, "命中不探测不读盘");
+
+        // miss 回填：写回键恰为 full:{绝对路径}（相对路径旧键 full:/大纲.md 不得出现）
+        const missSessionKkv = createMemorySessionKkv();
+        const missVfs = fakeVfs({
+            contentSize: { kind: "inlineChars", size: 10, mtimeMs: 7 },
+            content: "回填正文",
+        });
+        const miss = await FileCache.loadOrFill({ sessionId: "s1", sessionKkv: missSessionKkv, vfs: missVfs, path: absPath, status: "full" });
+        assert.equal(miss.body, "回填正文");
+        assert.notEqual(
+            await missSessionKkv.get("s1", SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", absPath)),
+            null,
+            "回填应落在新键形 full:{绝对路径} 下"
+        );
+        assert.equal(
+            await missSessionKkv.get("s1", SESSION_KKV_DOMAIN_FILE_CACHE, RuleSnapshotCodec.fileCacheKey("full", "/大纲.md")),
+            null,
+            "不得回落域内相对路径旧键"
+        );
+    });
 });

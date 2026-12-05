@@ -50,6 +50,15 @@
     ORDER BY created_at_ms
   </select>
 
+  <!-- checkpoint-backfill 维护任务的会话枚举面：全部在用会话（软删不入队——purge 队列
+       成员不补点，否则启动期先补点、purge-deleted 又清掉）。窄投影只要 id 与 project_id。 -->
+  <select id="listAlive">
+    SELECT id, project_id
+    FROM chat_session
+    WHERE deleted_at_ms IS NULL
+    ORDER BY created_at_ms
+  </select>
+
   <select id="countAlive">
     SELECT COUNT(*) AS cnt
     FROM chat_session

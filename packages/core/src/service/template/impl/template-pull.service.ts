@@ -11,7 +11,7 @@ import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { SqliteSessionRepository } from "@/domain/chat/repositories/impl/sqlite-session.repository.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { DeferredBlobGc } from "@/domain/vfs/logic/deferred-blob-gc.js";
+import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
 import { SessionWorkspaceInit } from "@/service/template/logic/initialize-session-workspace.js";
 import { SessionWorkspacePush } from "@/service/template/logic/push-session-workspace.js";
 import { SessionPromptCaches } from "@/service/session-kkv/logic/clear-session-prompt-caches.js";
@@ -36,7 +36,10 @@ export class DefaultTemplatePullService implements TemplatePullService {
                 clearCheckpoints: true,
             });
         });
-        await DeferredBlobGc.run(this.conn);
+        // 提交后安排清理（§3.5 安排点①：replaceSubtree 替换链）：被替换掉的旧 blob
+        // 交 blob-gc，被替换路径挤出的无引用旧版本交 version-cleanup（pull 的
+        // deleteData 已按会话前缀删过 revision，这里是兜底与 entry 挤出版本的收口）。
+        Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
         // 模板拉取是 session scope 的整树覆盖（文件正文/路径树/规则快照全变），
         // 与角色卡 / ZIP 导入同族，必须对齐 prompt 缓存：rule_snapshot + file_cache
         // 两域清空 + 失效 prompt token cache + toolUseCount 哨兵。
@@ -59,7 +62,8 @@ export class DefaultTemplatePullService implements TemplatePullService {
         await this.conn.transaction(async (tx) => {
             await SessionWorkspacePush.push(tx, session.projectId, sessionId);
         });
-        await DeferredBlobGc.run(this.conn);
+        // 提交后安排清理（安排点①：push 的 replaceSubtree 同款）。
+        Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
         return Result.ok(undefined);
     }
 }

@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  vfs-unified-path-v1 存量迁移的 SQL mapper（spec §6.1 十二步）。
+
+  结构约定与 chat-message.mapper.xml 一致：语句 id 与迁移体步骤函数的读取/写入
+  操作同名（camelCase），生成物在 src/infra/sql-template/generated/
+  vfs_unified_path_migration.mapper.generated.ts，迁移体各步骤文件内只留引用。
+
+  - 全部 DML 语句走本 mapper + TdbcTemplate（模板层负责绑参）；多值 INSERT 用
+    <foreach collection="rows"> 按行组展开 `(?,?,…)`，调用处经
+    TdbcTemplate.insertMultiValues 按 900 绑定变量上限分块（≤ 老版
+    SQLITE_MAX_VARIABLE_NUMBER=999，message-checkpoint 仓储同款纪律）。
+  - DDL（CREATE/DROP/ALTER/触发器）按 bootstrap-probe.mapper.xml 头注的既有豁免
+    不进 mapper：迁移体的 DDL 常量集中在 ../vfs-unified-path-v1/migration-ddl.ts，
+    经同一 TdbcTemplate 桥执行（不裸拿连接）。
+  - 集合搬行（INSERT … SELECT）不需要绑定参数，语句文本自足。
+  - 旧五域列名（scope_key / logical_path / ref_count / content 死列）只出现在
+    本 mapper——canonical DDL 已换代，这些列仅存在于待迁移的老库。
+-->
+<mapper namespace="vfs_unified_path_migration">
+
+  <!-- ===== 步骤 0 自检 / 步骤 1 前置断言与基线计数（读旧表） ===== -->
+
+  <!-- 可重入自检：无 scope_key 列 = 新装库 / 已迁移 → no-op。 -->
+  <select id="countScopeKeyColumns">
+    SELECT COUNT(*) AS n FROM pragma_table_info('vfs_entry') WHERE name = 'scope_key'
+  </select>
+
+  <!-- 步骤 1 fail-fast：content 死列必须全空（非 0 = 未知写入路径，停旧状态）。 -->
+  <select id="countEntryContentResidue">
+    SELECT COUNT(*) AS n FROM vfs_entry WHERE content IS NOT NULL
+  </select>
+
+  <select id="countEntryRowsByKind">
+    SELECT entry_kind AS kind, COUNT(*) AS n FROM vfs_entry GROUP BY entry_kind
+  </select>
+
+  <select id="countRevisionRows">
+    SELECT COUNT(*) AS n FROM vfs_revision
+  </select>
+
+  <!-- ===== 步骤 2：rev_map 构建（版本重编号 + 路径统一映射 + 孤儿清洗） ===== -->
+
+  <select id="listSessionProjects">
+    SELECT id AS id, project_id AS projectId FROM chat_session
+  </select>
+
+  <select id="listProjectIds">
+    SELECT id AS id FROM chat_project
+  </select>
+
+  <!-- 在册版本（entry 行在）：JOIN 旧 entry 拿域键与域内路径，按时间序全局重编号。 -->
+  <select id="listLiveRevisionsForMap">
+    SELECT r.entry_id AS entryId, r.version AS version, r.mtime_ms AS mtimeMs,
+           e.scope_key AS scopeKey, e.path AS domainPath
+       FROM vfs_revision r JOIN vfs_entry e ON e.entry_id = r.entry_id
+       ORDER BY r.mtime_ms, r.entry_id, r.version
+  </select>
+
+  <!-- 孤儿版本（entry 已删）：有指针引用的按快照换算保留，其余丢弃（M3-18）。 -->
+  <select id="listOrphanRevisions">
+    SELECT r.entry_id AS entryId, r.version AS version, r.mtime_ms AS mtimeMs
+       FROM vfs_revision r WHERE NOT EXISTS (SELECT 1 FROM vfs_entry e WHERE e.entry_id = r.entry_id)
+       ORDER BY r.mtime_ms, r.entry_id, r.version
+  </select>
+
+  <!-- 指针行按 (session_id, message_id) 定序——多锚点不同快照时取第一条入选（M3-18）。 -->
+  <select id="listOrphanPointersOrdered">
+    SELECT entry_id AS entryId, revision_version AS version, path AS snapshot, session_id AS sessionId
+       FROM message_checkpoint_file ORDER BY session_id, message_id
+  </select>
+
+  <insert id="insertRevMapRows">
+INSERT INTO vfs_unified_rev_map (entry_id, old_version, new_version, path) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
+  </insert>
+
+  <!-- ===== 步骤 3：重建 vfs_revision（全局 PK + path 列；source 统一 'system'） ===== -->
+
+  <insert id="copyRevisionsFromMap">
+INSERT INTO vfs_revision_new (version, path, status, mtime_ms, content_hash, source)
+       SELECT m.new_version, m.path, r.status, r.mtime_ms, r.content_hash, 'system'
+       FROM vfs_unified_rev_map m JOIN vfs_revision r ON r.entry_id = m.entry_id AND r.version = m.old_version
+       ORDER BY m.new_version
+  </insert>
+
+  <!-- ===== 步骤 4：重建 vfs_entry（绝对路径 + parent_path 派生 + 目录补种） ===== -->
+
+  <select id="listLegacyEntries">
+    SELECT entry_id AS entryId, scope_key AS scopeKey, path AS domainPath, entry_kind AS entryKind,
+           content_hash AS contentHash, head_version AS headVersion, mtime_ms AS mtimeMs
+       FROM vfs_entry
+  </select>
+
+  <insert id="insertLegacyEntryRows">
+INSERT INTO vfs_entry_new (path, parent_path, entry_kind, content_hash, head_version, mtime_ms) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?)</foreach>
+  </insert>
+
+  <!-- 目录行恒 content_hash NULL、head_version 0；INSERT OR IGNORE 与搬入行重叠时跳过。 -->
+  <insert id="insertDirectoryRows">
+INSERT OR IGNORE INTO vfs_entry_new (path, parent_path, entry_kind, content_hash, head_version, mtime_ms) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, 'directory', NULL, 0, ?)</foreach>
+  </insert>
+
+  <!-- ===== 步骤 5：重建检查点（锚点补 record_hash + payload 落 record 表） ===== -->
+
+  <select id="listLegacyPointers">
+    SELECT session_id AS sessionId, message_id AS messageId, entry_id AS entryId,
+           revision_version AS version, path AS snapshot
+       FROM message_checkpoint_file
+  </select>
+
+  <select id="listLegacyAnchors">
+    SELECT session_id AS sessionId, message_id AS messageId, created_at_ms AS createdAtMs FROM message_checkpoint
+  </select>
+
+  <!-- 同一棵树只存一份记录：payload 全同的锚点共享 record 行。 -->
+  <insert id="insertCheckpointRecord">
+    INSERT OR IGNORE INTO checkpoint_record (record_hash, payload) VALUES (#{recordHash}, #{payload})
+  </insert>
+
+  <insert id="insertAnchorRows">
+INSERT INTO message_checkpoint_new (session_id, message_id, created_at_ms, record_hash) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?)</foreach>
+  </insert>
+
+  <!-- ===== 步骤 6：重建规则表（(scope_key, logical_path) → dir_path / path） ===== -->
+
+  <select id="countDirRuleRows">
+    SELECT COUNT(*) AS n FROM workplace_dir_rule
+  </select>
+
+  <select id="countFileRuleRows">
+    SELECT COUNT(*) AS n FROM workplace_file_rule
+  </select>
+
+  <select id="listDirRuleRows">
+    SELECT scope_key AS scopeKey, logical_path AS logicalPath, rule_enabled AS ruleEnabled,
+           sort_field AS sortField, sort_order AS sortOrder, head_count AS headCount,
+           tail_count AS tailCount, fill_policy AS fillPolicy
+       FROM workplace_dir_rule
+  </select>
+
+  <select id="listFileRuleRows">
+    SELECT scope_key AS scopeKey, logical_path AS logicalPath, inclusion_mode AS inclusionMode FROM workplace_file_rule
+  </select>
+
+  <insert id="insertDirRuleRows">
+INSERT OR IGNORE INTO workplace_dir_rule_new (dir_path, rule_enabled, sort_field, sort_order, head_count, tail_count, fill_policy) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?, ?, ?, ?, ?)</foreach>
+  </insert>
+
+  <insert id="insertFileRuleRows">
+INSERT OR IGNORE INTO workplace_file_rule_new (path, inclusion_mode) VALUES <foreach collection="rows" item="row" separator=",">(?, ?)</foreach>
+  </insert>
+
+  <!-- ===== 步骤 7：技能名迁移（目录改名必须同步改写该子树的 revision 行 path） ===== -->
+
+  <!-- 技能一级目录：global 域走范围谓词（含改名后形态），project 域前缀形状固定走 LIKE
+      （迁移一次性语句，LIKE 的索引代价可接受；一级目录由调用方按路径段过滤）。目录行
+      自身无 content_hash，SKILL.md 的哈希由 findSkillMdHash 点查补齐。 -->
+  <select id="listSkillDirectories">
+    SELECT path AS path FROM vfs_entry
+       WHERE entry_kind = 'directory'
+         AND ((path &gt;= '/meta/skills/' AND path &lt; #{skillsRangeEnd}) OR path LIKE '/projects/%/meta/skills/%')
+  </select>
+
+  <!-- 技能 SKILL.md 文件行的当前内容哈希（frontmatter 改写要读明文的入口）。 -->
+  <select id="findSkillMdHash">
+    SELECT content_hash AS contentHash FROM vfs_entry WHERE path = #{skillMdPath}
+  </select>
+
+  <!-- revision 子树前缀改写：entry 侧复用 vfs-entry.mapper 的 renamePrefix（含根自身等值
+       分支与 parent_path 派生），revision 侧在迁移期由本语句同批改写（§3.2 的 rename
+       版本行契约只管运行期；迁移期历史 path 必须跟 entry 同步，否则步骤 12 ③ 必炸）。 -->
+  <update id="renameRevisionSubtreePrefix">
+    UPDATE vfs_revision
+       SET path = #{newPrefix} || substr(path, length(#{oldPrefix}) + 1)
+       WHERE path &gt;= #{oldPrefix} AND path &lt; #{rangeEnd}
+  </update>
+
+  <!-- 负清单键值经改名映射同步（skill_disabled_rule 表不重建，只 UPDATE 值）。 -->
+  <update id="updateSkillDisabledName">
+    UPDATE skill_disabled_rule SET skill_name = #{newName} WHERE skill_name = #{oldName}
+  </update>
+
+  <!-- ===== 步骤 8：智能体定义文件化（tools 清洗 → YAML → 统一写入口） ===== -->
+
+  <select id="listAgentRows">
+    SELECT agent_id AS agentId, prompts_json AS promptsJson FROM agent_definition
+  </select>
+
+  <!-- ===== 步骤 9：打包抽回（只物化被新表引用的成员哈希） / 步骤 10：blob 计数重算 ===== -->
+
+  <select id="listPackBlobHashes">
+    SELECT content_hash AS h FROM vfs_content_blob
+  </select>
+
+  <!-- 物化范围 = 新 entry.content_hash ∪ 新 revision.content_hash 命中（S-3）。 -->
+  <select id="listReferencedContentHashes">
+    SELECT DISTINCT content_hash AS h FROM (
+      SELECT content_hash AS content_hash FROM vfs_entry WHERE content_hash IS NOT NULL
+      UNION
+      SELECT content_hash AS content_hash FROM vfs_revision WHERE content_hash IS NOT NULL
+    )
+  </select>
+
+  <select id="listPackMembers">
+    SELECT m.content_hash AS contentHash, p.pack_id AS packId, p.format AS format,
+           p.bytes AS bytes, m.offset AS offset, m.length AS length
+       FROM vfs_content_pack_member m JOIN vfs_content_pack p ON p.pack_id = m.pack_id
+  </select>
+
+  <!-- 技能 SKILL.md head 明文的 pack 兜底读（步骤 7 改写 frontmatter 时 blob 可能缺失）。 -->
+  <select id="findPackMemberByHash">
+    SELECT p.format AS format, p.bytes AS bytes, m.offset AS offset, m.length AS length
+       FROM vfs_content_pack_member m JOIN vfs_content_pack p ON p.pack_id = m.pack_id
+       WHERE m.content_hash = #{contentHash}
+  </select>
+
+  <!-- 步骤 10①：按新 vfs_revision 重算（步骤 2 丢弃孤儿后旧计数普遍虚高，S-1）。 -->
+  <update id="recountBlobRefs">
+    UPDATE vfs_content_blob
+       SET ref_count = (SELECT COUNT(*) FROM vfs_revision WHERE vfs_revision.content_hash = vfs_content_blob.content_hash)
+  </update>
+
+  <!-- 步骤 10②：清零且不被 entry 当前内容引用的 blob 行（触发器守卫的静态前提）。 -->
+  <delete id="deleteUnreferencedBlobs">
+    DELETE FROM vfs_content_blob
+       WHERE ref_count = 0
+         AND content_hash NOT IN (SELECT content_hash FROM vfs_entry WHERE content_hash IS NOT NULL)
+  </delete>
+
+  <!-- ===== 步骤 11：清缓存（file_cache 键含旧相对路径，重建成本 = 一次重读自愈） ===== -->
+
+  <delete id="clearFileCacheRows">
+    DELETE FROM session_file_cache_entry
+  </delete>
+
+  <!-- ===== 步骤 12：事务内一致性校验（差额可解释制） ===== -->
+
+  <select id="countFileRows">
+    SELECT COUNT(*) AS n FROM vfs_entry WHERE entry_kind = 'file'
+  </select>
+
+  <select id="countDirectoryRows">
+    SELECT COUNT(*) AS n FROM vfs_entry WHERE entry_kind = 'directory'
+  </select>
+
+  <!-- ② 正文可读性：active 且 blob 缺失（前提步骤 9 已抽回；NULL 分支被 CHECK 拦、双写防呆）。 -->
+  <select id="countActiveMissingBlob">
+    SELECT COUNT(*) AS n FROM vfs_revision
+       WHERE status = 'active'
+         AND (content_hash IS NULL OR content_hash NOT IN (SELECT content_hash FROM vfs_content_blob))
+  </select>
+
+  <!-- ③ head 一致性：head ≠ 0 的行指向的 revision 存在且 path 与 entry.path 一致。 -->
+  <select id="countBrokenHeads">
+    SELECT COUNT(*) AS n FROM vfs_entry e
+       WHERE e.entry_kind = 'file' AND e.head_version != 0
+         AND (NOT EXISTS (SELECT 1 FROM vfs_revision r WHERE r.version = e.head_version)
+              OR (SELECT r.path FROM vfs_revision r WHERE r.version = e.head_version) != e.path)
+  </select>
+
+  <select id="countZeroHeadFiles">
+    SELECT COUNT(*) AS n FROM vfs_entry WHERE entry_kind = 'file' AND head_version = 0
+  </select>
+
+  <!-- ④ 逐锚点对账：payload 条目数 ≥ 旧锚点文件行数 − 剔除数。 -->
+  <select id="findAnchorRecordPayload">
+    SELECT cr.payload AS payload
+       FROM message_checkpoint mc JOIN checkpoint_record cr ON cr.record_hash = mc.record_hash
+       WHERE mc.session_id = #{sessionId} AND mc.message_id = #{messageId}
+  </select>
+
+</mapper>

@@ -1,18 +1,18 @@
 /**
- * VFS capability port and DTOs (domain contract for tools, CLI, and service impl).
+ * VFS capability port and DTOs (domain contract for tools and service impl).
  *
  * @module domain/vfs/ports/vfs-service.port
  *
  * @remarks
- * Implemented by {@link DefaultVfsService} / {@link ScopedVfsService} in service layer.
- * Builtin tools and external consumers depend on this port only — not on `service/vfs`.
+ * Implemented by the single tree service (`DefaultVfsService` / revision-aware
+ * wrapper) in service layer. Builtin tools and external consumers depend on this
+ * port only — not on `service/vfs`. Paths are absolute tree paths.
  */
 
 import type { VfsEntryKind } from "../model/vfs-entry.js";
 import type { VfsListEntry } from "../model/vfs-list-entry.js";
 import type { VfsGrepOptions } from "../logic/vfs-grep.js";
 import type { VfsContentSize } from "../model/vfs-content-size.js";
-import type { VfsScope } from "../logic/vfs-path-mapper.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
 
@@ -39,10 +39,9 @@ export type { VfsGrepOptions } from "../logic/vfs-grep.js";
 /**
  * Virtual file system capability (read/write/list/glob/grep/delete/mkdir).
  *
- * @remarks
- * Scoping (global / project / session paths) is applied by scoped service wrappers;
- * callers inject the appropriate instance (e.g. session-scoped for agent tools).
- * 错误通道迁移四期：路径解析 / scope 校验失败走返回值通道（`Result<T, AppError>`）；
+ * 单树服务：入参即全树绝对路径（`/projects/{pid}/sessions/{sid}/workplace/…`）；
+ * 智能体可见性过滤由 Step 8 的 FilteringVfsService 在本端口之上包一层。
+ * 错误通道迁移四期：路径解析失败走返回值通道（`Result<T, AppError>`）；
  * 业务错（VFS_NOT_FOUND / VFS_IS_DIRECTORY / VFS_OPERATION_UNSUPPORTED 等）仍按边界抛出。
  */
 export interface VfsService {
@@ -72,13 +71,11 @@ export interface VfsService {
     /**
    * 删除路径（文件单删，目录按 `recursive` 整树删）。
    *
-   * @param options.ruleScope 传入时，规则清理（workplace 纳入/目录规则按前缀删）
-   *   与本删除落在同一事务：一起提交或一起回滚。规则表 key 取自 ruleScope
-   *   （`WorkplaceScope.key`）而非本服务的 VFS scopeKey——session 域两套 key 不同
-   *   （VFS 是 `session:{pid}:{sid}`，规则表是 `session:{sessionId}`），调用方装配
-   *   时保证两者指向同一域；与自身 scope 不一致不校验（只会清不到规则）。
+   * @param options.cleanupRules 传入 `true` 时，规则清理（workplace 纳入/目录规则按
+   *   被删路径前缀删，规则行与 VFS 行同一绝对路径坐标系——变更点 35 后无 scope 键）
+   *   与本删除落在同一事务：一起提交或一起回滚。
    */
-    delete(path: string, options?: { recursive?: boolean; ruleScope?: VfsScope }): Promise<Result<void, AppError>>;
+    delete(path: string, options?: { recursive?: boolean; cleanupRules?: boolean }): Promise<Result<void, AppError>>;
 
     /**
    * 失败补偿：将 live head 拨回指定 revision，不 append、不 bump。
@@ -95,7 +92,7 @@ export interface VfsService {
     hardDelete(path: string, options?: { recursive?: boolean }): Promise<Result<void, AppError>>;
 
     /**
-   * 单文件重命名/移动（单事务 UPDATE entry_path，不写 revision/checkpoint）。
+   * 单文件重命名/移动（单事务 UPDATE path + parent_path，版本行契约见变更点 15）。
    *
    * @remarks
    * 是 rename 还是目录内部移动由服务端实现根据路径前缀判断：
@@ -103,19 +100,19 @@ export interface VfsService {
    * 底层统一走 `renameVfsEntry` 原语，entry_id 不变。
    *
    * @throws 目标路径已存在时抛 ALREADY_EXISTS（需调用方先校验或传 options.overwrite）
-   * @throws `DefaultVfsService` 下抛 unsupported
+   * @throws 未接 revision 层的实现抛 unsupported
    */
     renamePath(from: string, to: string, options?: { overwrite?: boolean }): Promise<Result<void, AppError>>;
 
     /**
-   * 目录前缀批量重命名（单事务 UPDATE 全部子路径，不写 revision/checkpoint）。
+   * 目录前缀批量重命名（单事务 UPDATE 全部子路径的 path + parent_path，含目录行自身）。
    *
    * @remarks
-   * 底层统一走 `renamePrefixInScope` 原语，包含目录根自身及所有子孙的 path 替换。
+   * 底层统一走 `renamePrefixInScope` 原语，范围含被改目录行自身与所有子孙。
    * 调用方保证 oldDir 和 newDir 归一化（无尾斜杠）。
    *
    * @throws 旧目录不存在时抛 NOT_FOUND
-   * @throws `DefaultVfsService` 下抛 unsupported
+   * @throws 未接 revision 层的实现抛 unsupported
    */
     renamePrefix(oldDir: string, newDir: string): Promise<Result<void, AppError>>;
 }

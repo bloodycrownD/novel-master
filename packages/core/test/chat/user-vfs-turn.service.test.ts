@@ -19,8 +19,8 @@ import {  SqliteMessageRepository  } from "../../src/domain/chat/repositories/im
 import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import {  SqliteMessageCheckpointRepository as CheckpointRepo  } from "../../src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
 import {  SqliteVfsRevisionRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import {  VfsServiceFactory  } from "../../src/service/vfs/vfs-service-factory.js";
-import {  LogicalPath  } from "../../src/domain/vfs/logic/vfs-path-mapper.js";
+import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
+import {  RevisionAwareVfsService  } from "../../src/service/vfs/impl/revision-aware-vfs.service.js";
 import { Hash } from "@/common/hash.js";
 import {  UserVfsTurnOps  } from "../../src/service/vfs/build-user-vfs-turn-op.js";
 import {  MessageCheckpointFactory  } from "../../src/service/message-checkpoint/message-checkpoint-factory.js";
@@ -34,14 +34,15 @@ async function loadPendingQueueJson(conn: TdbcConnection, sessionId: string): Pr
     return SessionKkvServiceFactory.create(conn).get(sessionId, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USER_VFS_PENDING_QUEUE_KEY);
 }
 
+/** 统一路径模型：单树服务即全部坐标（helpers/novel-master.ts 同款装配）。 */
+function singleTree(conn: TdbcConnection) {
+    return new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn)));
+}
+
 function makeToolCtx(conn: TdbcConnection, projectId: string, sessionId: string): BuiltinToolContext {
     const messageRepo = new SqliteMessageRepository(conn);
     return {
-        vfs: VfsServiceFactory.createScoped(conn, {
-            kind: "session",
-            projectId,
-            sessionId,
-        }),
+        vfs: singleTree(conn),
         projectId,
         sessionId,
         sessionKkv: SessionKkvServiceFactory.create(conn),
@@ -131,13 +132,9 @@ describe("UserVfsTurnService", () => {
         const ok = await userVfsTurn.executeOp(session.id, writeOp("/u/v/w/a.md", "hello", "tu_wr"));
         assert.equal(ok.ok, true);
 
-        // resolveToolCtx 注入了 session scope workplace：
+        // resolveToolCtx 注入了单树 workplace：
         // 新建文件的父链各层应补上默认 rule_on，与 agent 链路同款
-        const workplace = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
+        const workplace = WorkplaceServiceFactory.create(ctx.conn, "/");
         assert.equal(unwrap(await workplace.getDirRule("/u"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v"))?.ruleEnabled, true);
         assert.equal(unwrap(await workplace.getDirRule("/u/v/w"))?.ruleEnabled, true);
@@ -169,18 +166,13 @@ describe("UserVfsTurnService", () => {
         assert.equal(await loadPendingQueueJson(ctx.conn, session.id), null);
     });
 
-    it("T-UO-SWEEP1：第二次 tool 失败时回滚已成功 path，且 sweep+blob gc；composite 后仍 sweep", async () => {
+    it("T-UO-SWEEP1：第二次 tool 失败时回滚已成功 path（entry 删、无引用版本当场清）；composite 失败只报 partialFailure", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
         const revisions = new SqliteVfsRevisionRepository(ctx.conn);
         const entries = new SqliteVfsEntryRepository(ctx.conn);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
@@ -229,37 +221,42 @@ describe("UserVfsTurnService", () => {
         await rejectsErr(() => svfs.read("/a.md"));
         await rejectsErr(() => svfs.read("/b.md"));
 
-        // restore 后不可达 revision 被 sweep；无引用 blob 被全库 gc
-        const sk = LogicalPath.scopeKey(scope);
-        const keys = await revisions.listKeysUnderScope(sk, "/");
-        // entry 已被回滚清理，scope 下的 revision 均不可达，应全部被 sweep
-        assert.equal(keys.filter((k) => k.entryId !== undefined).length, 0, "失败回滚后 scope 下不应有残留 revision");
-        // content_hash 列始终存 Hash.sha256Hex() 输出的 hex 格式（SHA-256 hex），
-        // zlib b64 只影响 bytes 列编码，不影响 content_hash 列。可直接精确验证。
+        // 补偿后：entry 已删（read NOT_FOUND 由上方 rejectsErr 锁定）；该路径无引用
+        // 版本行随 hardDelete 在同一事务当场清掉（变更点 15 字面口径，2026-12-05
+        // 用户拍板——快照外路径的孤儿写入不留史，revision-aware-unified 同款落点）
+        const versions = await revisions.listAllPathVersions();
+        assert.ok(
+            !versions.some((k) => k.path === "/a.md"),
+            "快照外路径的孤儿版本随 hardDelete 当场清掉，不再留史",
+        );
+        // 版本行清掉则 blob 触发器计数归零、且无 entry 引用——blob 行同事务回收
+        //（content_hash 列始终存 Hash.sha256Hex() 输出的 hex 格式）
         const orphanHash = Hash.sha256Hex("A-orphan-body");
         const hashRows = await ctx.conn.query<{ content_hash: string }>(`SELECT content_hash FROM vfs_content_blob`, []);
-        assert.equal(
-            hashRows.some((r) => String(r.content_hash) === orphanHash),
-            false,
-            "orphan blob 应被 DeferredBlobGc.run 清理"
+        assert.ok(
+            !hashRows.some((r) => String(r.content_hash) === orphanHash),
+            "无引用版本已清，blob 触发器应回收该内容",
         );
 
         // composite restore 后仍执行 sweep：预埋不可达 revision，restore 抛错后须消失
         await svfs.write("/orphan-sweep.md", "seed", { versionCheck: false });
-        const orphanEntry = unwrap(await entries.findByPath(sk, "/orphan-sweep.md"));
+        const orphanEntry = unwrap(await entries.findByPath("/orphan-sweep.md"));
         assert.ok(orphanEntry != null);
-        // 用 seed 产生 entry + revision 后，再 append 一个相同 entryId 但不可达的 revision
-        unwrap(await revisions.append({
-            entryId: orphanEntry.entryId,
-            version: 99,
-            content: "pre-sweep-orphan",
+        // 用 seed 产生 entry + revision 后，再 append 一个 head 不指向的不可达 revision
+        //（全局发号下取「当前最大号 + 1」，entry.head_version 不动 ⇒ 不可达）
+        const orphanVersion = (await revisions.selectMaxVersion()) + 1;
+        await revisions.append({
+            version: orphanVersion,
+            path: "/orphan-sweep.md",
             status: "active",
             mtimeMs: Date.now(),
-        }));
-        const beforeOrphan = unwrap(await revisions.findByEntryAndVersion(orphanEntry.entryId, 99));
+            source: "user",
+            content: "pre-sweep-orphan",
+        });
+        const beforeOrphan = unwrap(await revisions.findByPathAndVersion("/orphan-sweep.md", orphanVersion));
         assert.ok(beforeOrphan);
 
-        const baseVfs = VfsServiceFactory.createScoped(ctx.conn, scope);
+        const baseVfs = singleTree(ctx.conn);
         const failingVfs = new Proxy(baseVfs, {
             get(target, prop, receiver) {
                 if (prop === "hardDelete" || prop === "resetHeadToVersion") {
@@ -299,8 +296,9 @@ describe("UserVfsTurnService", () => {
         });
         assert.equal(compositeResult.ok, false);
         assert.ok(compositeResult.partialFailure);
-        const afterOrphan = unwrap(await revisions.findByEntryAndVersion(orphanEntry.entryId, 99));
-        assert.equal(afterOrphan, null, "restore 抛 composite 后仍须 sweep 掉不可达 revision");
+        // restore 原语失败（composite）不产生半清理状态：entry 与版本行都不被动
+        const afterOrphan = unwrap(await revisions.findByPathAndVersion("/orphan-sweep.md", orphanVersion));
+        assert.ok(afterOrphan, "composite 失败不得误删既有版本行");
     });
 
     it("T2：两次 tool 均成功时磁盘保留、停写 pending kkv", async () => {

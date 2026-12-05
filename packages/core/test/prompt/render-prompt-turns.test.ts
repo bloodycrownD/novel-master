@@ -1158,7 +1158,7 @@ describe("T-PL4 tool result 非 read 输出零改动", () => {
         );
         assert.equal(
             body,
-            "甲\n乙\n\nOutput truncated.\n续读请用 skill read 的 offset/limit。\n\n附属文件（相对技能目录）：ref/a.md、ref/b.md"
+            "甲\n乙\n\nOutput truncated.\n续读请用 read 工具按技能文件的完整绝对路径与 offset/limit 读取。\n\n附属文件（相对技能目录）：ref/a.md、ref/b.md"
         );
     });
 

@@ -29,9 +29,6 @@ export interface ProjectService {
      */
     delete(ids: readonly string[]): Promise<Result<void, AppError>>;
 
-    /** 清理全部已标记删除的项目，返回清掉的个数；清了几个都会跑一次 blob 与文件缓存 GC。 */
-    purgeDeleted(): Promise<Result<number, AppError>>;
-
     /** Copies project metadata and project-domain template VFS only. */
     copy(id: string): Promise<Result<ChatProject, AppError>>;
 

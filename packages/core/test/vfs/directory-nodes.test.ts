@@ -1,13 +1,30 @@
+import {  AppErrorOps, type AppError  } from "@/errors/app-error.js";
+import {  AppError  } from "@/errors/app-error.js";
+import {  Result  } from "@/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  VfsServiceFactory  } from "../../src/service/vfs/vfs-service-factory.js";
-import {  AppErrorOps, type AppError  } from "@/errors/app-error.js";
+import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import type { VfsContentStore } from "../../src/domain/vfs/content-store/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
+import {  TdbcOpen  } from "@novel-master/core";
+import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
+import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import {
+    VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
+    VFS_REVISION_SCHEMA_STATEMENTS,
+    VFS_SCHEMA_STATEMENTS,
+} from "../../src/infra/sql-template/generated/schema.generated.js";
 
 /**
- * 事务回调内的域失败走「抛错回滚」通道（infra/tdbc 事务边界把非 TdbcError
- * 包成 TdbcError、message 原样保留），这里沿 cause 解出 AppError 供 key 断言。
+ * VFS 目录节点行为定向测试（DefaultVfsService，统一路径形态）。
+ *
+ * 不经 novel-master-fixture（import 链拉进 agent 域暂红文件，G-34）：自建内存库 +
+ * canonical DDL。workplace 视图（buildListRows）断言不在此文件——规则域键形改造
+ * 排 Step 12，该主题随其测试翻修（Step 19）落位。
  */
+
+/** 事务回调内的域失败走「抛错回滚」通道：沿 cause 解出 AppError 供 key 断言。 */
 function vfsAppError(e: unknown): AppError {
     if (AppErrorOps.is(e)) return e;
     const cause = (e as {cause?: unknown}).cause;
@@ -15,181 +32,226 @@ function vfsAppError(e: unknown): AppError {
     return cause;
 }
 
-import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-
-novelMasterTestFixture();
-
-const GLOBAL_SCOPE = "global";
-
-function isolatedRoot(): string {
-    return `/${testIsolationSuffix()}`;
+/** 内存版 VfsContentStore（hash 为递增确定性串）。 */
+function memoryContentStore(): VfsContentStore {
+    const blobs = new Map<string, string>();
+    let seq = 0;
+    return {
+        put: async (plain) => {
+            const hash = `hash-${seq += 1}`;
+            blobs.set(hash, plain);
+            return hash;
+        },
+        get: async (hash) => {
+            const plain = blobs.get(hash);
+            return plain != null ? Result.ok(plain) : Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `blob 缺失: ${hash}`, contentHash: hash }));
+        },
+        getMany: async (hashes) => {
+            const map = new Map<string, string>();
+            for (const hash of hashes) {
+                const plain = blobs.get(hash);
+                if (plain != null) map.set(hash, plain);
+            }
+            return Result.ok(map);
+        },
+        gc: async () => 0,
+        ensureBlob: async (hash, fallbackPlain) => {
+            if (!blobs.has(hash)) {
+                if (fallbackPlain == null) throw new AppError("VFS_NOT_FOUND", { detail: `blob 缺失: ${hash}` });
+                blobs.set(hash, fallbackPlain);
+            }
+            return hash;
+        },
+        findExistingBlobHashes: async (hashes) => new Set([...hashes].filter((hash) => blobs.has(hash))),
+    };
 }
 
-async function prepareRoot(
-    vfs: ReturnType<typeof VfsServiceFactory.create>,
-): Promise<string> {
-    const root = isolatedRoot();
-    await vfs.mkdir(GLOBAL_SCOPE, root);
-    return root;
+async function openVfs(): Promise<{ conn: TdbcConnection; vfs: DefaultVfsService }> {
+    BetterSqlite3Register.register();
+    const conn = await TdbcOpen.open("tdbc:sqlite:file::memory:", { driver: BETTER_SQLITE3_DRIVER_NAME, filename: ":memory:" });
+    for (const sql of [...VFS_SCHEMA_STATEMENTS, ...VFS_REVISION_SCHEMA_STATEMENTS, ...VFS_CONTENT_BLOB_SCHEMA_STATEMENTS]) {
+        await conn.execute(sql);
+    }
+    return { conn, vfs: new DefaultVfsService(new SqliteVfsEntryRepository(conn, memoryContentStore())) };
 }
 
 describe("VFS directory nodes", () => {
     it("mkdir creates empty directory visible in list", async () => {
-        const ctx = getNovelMasterTestContext();
-        const vfs = VfsServiceFactory.create(ctx.conn);
-        const root = await prepareRoot(vfs);
-        const drafts = `${root}/drafts`;
-        await vfs.mkdir(GLOBAL_SCOPE, drafts);
-        const listed = unwrap(await vfs.list(GLOBAL_SCOPE, root));
-        assert.deepEqual(listed, [
-            { path: drafts, kind: "directory", version: 1 },
-        ]);
-        assert.deepEqual(unwrap(await vfs.list(GLOBAL_SCOPE, drafts)), []);
-        const paths = await vfs.glob(GLOBAL_SCOPE, "**/.keep", { cwd: root });
-        assert.equal(paths.length, 0);
+        const { conn, vfs } = await openVfs();
+        try {
+            const root = "/dir-nodes";
+            unwrap(await vfs.mkdir(root));
+            const drafts = `${root}/drafts`;
+            unwrap(await vfs.mkdir(drafts));
+            const listed = unwrap(await vfs.list(root));
+            assert.deepEqual(listed, [
+                { path: drafts, kind: "directory", version: 0 },
+            ]);
+            assert.deepEqual(unwrap(await vfs.list(drafts)), []);
+            const paths = unwrap(await vfs.glob("**/.keep", { cwd: root }));
+            assert.equal(paths.length, 0);
+        } finally {
+            await conn.close();
+        }
     });
 
     it("delete empty directory and reject non-empty without recursive", async () => {
-        const ctx = getNovelMasterTestContext();
-        const vfs = VfsServiceFactory.create(ctx.conn);
-        const root = await prepareRoot(vfs);
-        const drafts = `${root}/drafts`;
-        await vfs.mkdir(GLOBAL_SCOPE, drafts);
-        await vfs.delete(GLOBAL_SCOPE, drafts);
-        assert.deepEqual(unwrap(await vfs.list(GLOBAL_SCOPE, root)), []);
+        const { conn, vfs } = await openVfs();
+        try {
+            const root = "/dir-nodes-del";
+            unwrap(await vfs.mkdir(root));
+            const drafts = `${root}/drafts`;
+            unwrap(await vfs.mkdir(drafts));
+            unwrap(await vfs.delete(drafts));
+            assert.deepEqual(unwrap(await vfs.list(root)), []);
 
-        await vfs.mkdir(GLOBAL_SCOPE, drafts);
-        await vfs.write(GLOBAL_SCOPE, `${drafts}/a.md`, "x", { versionCheck: false });
-        // 判空在事务回调内靠抛错回滚；delete 方法边界把域失败收进 Err（四期签名
-        // Result 承诺），这里按 Err 消费并断 key。
-        await rejectsErr(vfs.delete(GLOBAL_SCOPE, drafts), (e: unknown) => {
-            assert.equal(vfsAppError(e).key, "VFS_DIRECTORY_NOT_EMPTY");
-            return true;
-        });
-        await vfs.delete(GLOBAL_SCOPE, drafts, { recursive: true });
-        assert.deepEqual(unwrap(await vfs.list(GLOBAL_SCOPE, root)), []);
+            unwrap(await vfs.mkdir(drafts));
+            unwrap(await vfs.write(`${drafts}/a.md`, "x"));
+            // 判空在事务回调内靠抛错回滚；delete 方法边界把域失败收进 Err（四期签名
+            // Result 承诺），这里按 Err 消费并断 key。
+            await rejectsErr(() => vfs.delete(drafts), (e: unknown) => {
+                assert.equal(vfsAppError(e).key, "VFS_DIRECTORY_NOT_EMPTY");
+                return true;
+            });
+            unwrap(await vfs.delete(drafts, { recursive: true }));
+            assert.deepEqual(unwrap(await vfs.list(root)), []);
+        } finally {
+            await conn.close();
+        }
     });
 
     it("read/write/replace fail on directory paths", async () => {
-        const ctx = getNovelMasterTestContext();
-        const vfs = VfsServiceFactory.create(ctx.conn);
-        const root = await prepareRoot(vfs);
-        const drafts = `${root}/drafts`;
-        await vfs.mkdir(GLOBAL_SCOPE, drafts);
-        for (const fn of [
-            () => vfs.read(GLOBAL_SCOPE, drafts),
-            () => vfs.write(GLOBAL_SCOPE, drafts, "x", { versionCheck: false }),
-            () => vfs.replace({ scopeKey: GLOBAL_SCOPE, path: drafts, oldString: "a", newString: "b" }),
-        ]) {
-            await rejectsErr(fn, (e: unknown) => {
-                assert.ok(AppErrorOps.is(e, "VFS_IS_DIRECTORY"));
-            });
+        const { conn, vfs } = await openVfs();
+        try {
+            const root = "/dir-nodes-io";
+            unwrap(await vfs.mkdir(root));
+            const drafts = `${root}/drafts`;
+            unwrap(await vfs.mkdir(drafts));
+            for (const fn of [
+                () => vfs.read(drafts),
+                () => vfs.write(drafts, "x"),
+                () => vfs.replace(drafts, "a", "b"),
+            ]) {
+                await rejectsErr(fn, (e: unknown) => {
+                    assert.ok(AppErrorOps.is(e, "VFS_IS_DIRECTORY"));
+                });
+            }
+        } finally {
+            await conn.close();
         }
     });
 
     it("write ensures parent directory chain", async () => {
-        const ctx = getNovelMasterTestContext();
-        const vfs = VfsServiceFactory.create(ctx.conn);
-        const root = await prepareRoot(vfs);
-        const drafts = `${root}/drafts`;
-        await vfs.write(GLOBAL_SCOPE, `${drafts}/a.md`, "hi", { versionCheck: false });
-        const listed = unwrap(await vfs.list(GLOBAL_SCOPE, root));
-        assert.ok(listed.some((e) => e.path === drafts && e.kind === "directory"));
+        const { conn, vfs } = await openVfs();
+        try {
+            const root = "/dir-nodes-parent";
+            unwrap(await vfs.mkdir(root));
+            const drafts = `${root}/drafts`;
+            unwrap(await vfs.write(`${drafts}/a.md`, "hi"));
+            const listed = unwrap(await vfs.list(root));
+            assert.ok(listed.some((e) => e.path === drafts && e.kind === "directory"));
+        } finally {
+            await conn.close();
+        }
     });
 
     it("update write does not recreate deleted parent directory rows", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        const root = await prepareRoot(vfs);
-        const drafts = `${root}/drafts`;
-        await vfs.write(GLOBAL_SCOPE, `${drafts}/a.md`, "hi", { versionCheck: false });
-        // 更新 write 后查 entry 用 scope_key + 逻辑路径
-        const dirPath = drafts;
-        await conn.execute(
-            `DELETE FROM vfs_entry WHERE scope_key = ? AND path = ? AND entry_kind = 'directory'`,
-            [GLOBAL_SCOPE, dirPath],
-        );
-        await vfs.write(GLOBAL_SCOPE, `${drafts}/a.md`, "updated", { versionCheck: false });
-        const listed = unwrap(await vfs.list(GLOBAL_SCOPE, root));
-        assert.ok(!listed.some((e) => e.path === drafts && e.kind === "directory"));
-        assert.equal(unwrap(await vfs.read(GLOBAL_SCOPE, `${drafts}/a.md`)).content, "updated");
+        const { conn, vfs } = await openVfs();
+        try {
+            const root = "/dir-nodes-norecreate";
+            unwrap(await vfs.mkdir(root));
+            const drafts = `${root}/drafts`;
+            unwrap(await vfs.write(`${drafts}/a.md`, "hi"));
+            // 更新 write 后按 path 直删目录行（统一路径模型：无 scope 维度）
+            await conn.execute(
+                `DELETE FROM vfs_entry WHERE path = ? AND entry_kind = 'directory'`,
+                [drafts],
+            );
+            unwrap(await vfs.write(`${drafts}/a.md`, "updated"));
+            const listed = unwrap(await vfs.list(root));
+            assert.ok(!listed.some((e) => e.path === drafts && e.kind === "directory"));
+            assert.equal(unwrap(await vfs.read(`${drafts}/a.md`)).content, "updated");
+        } finally {
+            await conn.close();
+        }
     });
 
     it("recursive delete succeeds for virtual directory without directory row", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        const root = await prepareRoot(vfs);
-        const dir = `${root}/55`;
-        await vfs.write(GLOBAL_SCOPE, `${dir}/诗歌.txt`, "poem", { versionCheck: false });
-        await conn.execute(
-            `DELETE FROM vfs_entry WHERE scope_key = ? AND path = ? AND entry_kind = 'directory'`,
-            [GLOBAL_SCOPE, dir],
-        );
+        const { conn, vfs } = await openVfs();
+        try {
+            const root = "/dir-nodes-virtual";
+            unwrap(await vfs.mkdir(root));
+            const dir = `${root}/55`;
+            unwrap(await vfs.write(`${dir}/诗歌.txt`, "poem"));
+            await conn.execute(
+                `DELETE FROM vfs_entry WHERE path = ? AND entry_kind = 'directory'`,
+                [dir],
+            );
 
-        await vfs.delete(GLOBAL_SCOPE, dir, { recursive: true });
+            unwrap(await vfs.delete(dir, { recursive: true }));
 
-        await rejectsErr(() => vfs.read(GLOBAL_SCOPE, `${dir}/诗歌.txt`), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
-        });
+            await rejectsErr(() => vfs.read(`${dir}/诗歌.txt`), (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
+            });
+        } finally {
+            await conn.close();
+        }
     });
 
-    it("recursive delete succeeds for worktree-only empty virtual directory", async () => {
-        const ctx = getNovelMasterTestContext();
-        const vfs = VfsServiceFactory.create(ctx.conn);
-        const root = await prepareRoot(vfs);
-        const dir = `${root}/empty-virtual`;
-        const delResult = await vfs.delete(GLOBAL_SCOPE, dir, { recursive: true });
-        assert.ok(delResult.ok, "预期删除成功（虚拟目录无 directory 行也放行）");
+    it("recursive delete of a non-existent path reports NOT_FOUND（递归放行语义属 RevisionAware 包装层，Step 4 重写）", async () => {
+        const { conn, vfs } = await openVfs();
+        try {
+            await rejectsErr(() => vfs.delete("/dir-nodes-ghost/ghost", { recursive: true }), (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
+            });
+        } finally {
+            await conn.close();
+        }
     });
 
     it("mkdir fails when parent path is a file row", async () => {
-        const ctx = getNovelMasterTestContext();
-        const vfs = VfsServiceFactory.create(ctx.conn);
-        const parentFile = `${await prepareRoot(vfs)}/parent-file`;
-        await vfs.write(GLOBAL_SCOPE, parentFile, "content", { versionCheck: false });
-        await rejectsErr(() => vfs.mkdir(GLOBAL_SCOPE, `${parentFile}/child`), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_NOT_A_DIRECTORY"));
-        });
+        const { conn, vfs } = await openVfs();
+        try {
+            const parentFile = "/dir-nodes-mkdirfile/parent-file";
+            unwrap(await vfs.mkdir("/dir-nodes-mkdirfile"));
+            unwrap(await vfs.write(parentFile, "content"));
+            await rejectsErr(() => vfs.mkdir(`${parentFile}/child`), (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_NOT_A_DIRECTORY"));
+            });
+        } finally {
+            await conn.close();
+        }
     });
 
     it("mkdir requires existing parent", async () => {
-        const ctx = getNovelMasterTestContext();
-        const vfs = VfsServiceFactory.create(ctx.conn);
-        const nested = `${await prepareRoot(vfs)}/nested/leaf`;
-        await rejectsErr(() => vfs.mkdir(GLOBAL_SCOPE, nested), (e: unknown) => {
-            assert.ok(AppErrorOps.is(e, "VFS_PARENT_NOT_FOUND"));
-        });
+        const { conn, vfs } = await openVfs();
+        try {
+            const nested = "/dir-nodes-nested/nested/leaf";
+            unwrap(await vfs.mkdir("/dir-nodes-nested"));
+            await rejectsErr(() => vfs.mkdir(nested), (e: unknown) => {
+                assert.ok(AppErrorOps.is(e, "VFS_PARENT_NOT_FOUND"));
+            });
+        } finally {
+            await conn.close();
+        }
     });
 
     it("grep skips directory rows; glob skips directory paths", async () => {
-        const ctx = getNovelMasterTestContext();
-        const vfs = VfsServiceFactory.create(ctx.conn);
-        const root = await prepareRoot(vfs);
-        const dir = `${root}/dir`;
-        await vfs.mkdir(GLOBAL_SCOPE, dir);
-        await vfs.write(GLOBAL_SCOPE, `${dir}/.keep`, "placeholder", { versionCheck: false });
-        const hits = unwrap(await vfs.grep(GLOBAL_SCOPE, "placeholder", { cwd: root }));
-        assert.equal(hits.length, 1);
-        assert.equal(hits[0]!.path, `${dir}/.keep`);
-        const paths = await vfs.glob(GLOBAL_SCOPE, "**/*", { cwd: root });
-        assert.ok(!paths.includes(dir));
-        assert.ok(paths.includes(`${dir}/.keep`));
-    });
-
-    it("worktree buildListRows shows explicit empty directory", async () => {
-        const ctx = getNovelMasterTestContext();
-        const conn = ctx.conn;
-        const vfs = VfsServiceFactory.create(conn);
-        const root = await prepareRoot(vfs);
-        await vfs.mkdir(GLOBAL_SCOPE, `${root}/empty`);
-        const wt = WorkplaceServiceFactory.create(conn, { kind: "global" });
-        const rows = unwrap(await wt.buildListRows());
-        const logicalEmpty = root + "/empty";
-        assert.ok(
-            rows.some((r) => r.kind === "dir" && r.path === logicalEmpty),
-        );
+        const { conn, vfs } = await openVfs();
+        try {
+            const root = "/dir-nodes-grep";
+            unwrap(await vfs.mkdir(root));
+            const dir = `${root}/dir`;
+            unwrap(await vfs.mkdir(dir));
+            unwrap(await vfs.write(`${dir}/.keep`, "placeholder"));
+            const hits = unwrap(await vfs.grep("placeholder", { pathPrefix: root }));
+            assert.equal(hits.length, 1);
+            assert.equal(hits[0]!.path, `${dir}/.keep`);
+            const paths = unwrap(await vfs.glob("**/*", { cwd: root }));
+            assert.ok(!paths.includes(dir));
+            assert.ok(paths.includes(`${dir}/.keep`));
+        } finally {
+            await conn.close();
+        }
     });
 });

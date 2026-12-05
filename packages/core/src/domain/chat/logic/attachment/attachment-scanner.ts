@@ -8,7 +8,6 @@
 
 import { Guards } from "@/common/guards.js";
 import { SKILL_NAME_PATTERN } from "@/domain/skills/model/skill-name.js";
-import { LogicalPath } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { MessageAttachmentSchema, type MessageAttachment } from "../../model/message-attachment.schema.js";
@@ -121,10 +120,10 @@ export const AttachmentScanner = {
     fromPaths(paths: readonly string[]): Result<MessageAttachment[], ChatLogicError> {
         const materialized: MessageAttachment[] = [];
         for (const raw of paths) {
-            if (typeof raw !== "string" || raw.trim() === "") {
+            if (raw.trim() === "") {
                 return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.attachment_path_blank" }, path: raw }));
             }
-            const resolved = LogicalPath.resolve(raw);
+            const resolved = promptPathSeen.resolve(raw);
             if (!resolved.ok) return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { detail: resolved.error.message, path: raw }));
             const base = AttachmentScanner.attachFromPath(raw, resolved.value);
             materialized.push({

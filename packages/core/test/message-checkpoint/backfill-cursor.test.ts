@@ -226,6 +226,11 @@ describe("BackfillBaselineCheckpoints.decideShortCircuit（决策矩阵）", () 
  * service 级集成（真实 sqlite）：游标短路 / 回退补写 / 清空面 / 正反场景。
  * --------------------------------------------------------------------------- */
 
+/** 会话 workplace 根（统一路径坐标；capture/scanGap 的 live 扫描收窄在此子树）。 */
+function sessionWorkplaceRoot(projectId: string, sessionId: string): string {
+    return `/projects/${projectId}/sessions/${sessionId}/workplace`;
+}
+
 /** 读取当前游标值（null = 未写入）。SessionKkvService.get 直接返回 value 字符串。 */
 async function readCursor(sessionId: string): Promise<string | null> {
     const ctx = getNovelMasterTestContext();
@@ -312,7 +317,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write("/a.md", "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "ok" }],
@@ -345,7 +350,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write("/a.md", "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
@@ -376,7 +381,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write("/a.md", "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
@@ -416,7 +421,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write("/a.md", "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
@@ -463,7 +468,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write("/a.md", "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m1.id));
         unwrap(await ctx.messageCheckpoint.backfillMissingBaselines(
@@ -508,7 +513,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write("/a.md", "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
         unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         const m2 = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "2" }],
@@ -540,7 +545,7 @@ describe("backfillMissingBaselines 游标短路（T-B1/B2/B3/B5/B6）", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const svfs = ctx.sessionVfs(project.id, session.id);
 
-        await svfs.write("/a.md", "v1", { versionCheck: false });
+        await svfs.write(`${sessionWorkplaceRoot(project.id, session.id)}/a.md`, "v1", { versionCheck: false });
         const m1 = unwrap(await ctx.messages.append(session.id, "user", TextBlocks.of("1")));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m1.id));
         unwrap(await ctx.messageCheckpoint.backfillMissingBaselines(

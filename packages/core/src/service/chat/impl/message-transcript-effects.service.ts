@@ -12,6 +12,7 @@ import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { CoordinatedWrite } from "@/service/coordinated-write.js";
 import { TruncateTail } from "@/service/message-checkpoint/checkpoint-repo-wiring.js";
 import { MessageCheckpointFactory } from "@/service/message-checkpoint/message-checkpoint-factory.js";
+import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/domain/session-kkv/model/session-kkv-domains.js";
 import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
 import type { MessageService } from "../message.port.js";
@@ -31,15 +32,13 @@ export class DefaultMessageTranscriptEffectsService implements MessageTranscript
     constructor(private readonly deps: MessageTranscriptEffectsServiceDeps) {}
 
     /** nm-style: keep-public — MessageTranscriptEffectsService 端口方法，desktop IPC handler 经 runtime 调用；内联会拆掉端口契约。 */
-    async truncateMessagesAfter(projectId: string, sessionId: string, afterSeq: number, options?: { sweepRevisions?: boolean }): Promise<void> {
+    async truncateMessagesAfter(sessionId: string, afterSeq: number): Promise<void> {
+        // 变更点 24：sweepRevisions 缺口随参数退役消除——截断只删消息与检查点锚点，
+        // 版本行回收交删锚点链提交后的清理安排（安排点②）。
         await this.deps.conn.transaction(async (tx) => {
-            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), {
-                projectId,
-                sessionId,
-                afterSeq,
-                sweepRevisions: options?.sweepRevisions ?? false,
-            });
+            await TruncateTail.truncate(MessageCheckpointFactory.createTruncateTailDeps(tx), { sessionId, afterSeq });
         });
+        Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");
         // 与 MessageService.truncateAfter 同口径：tail 删除后可见 prompt 变了，API 占用
         // 双删（进程内热层 + session KKV 行），否则陈旧占用会继续参与阈值判定。
         await SessionApiPromptTokenEntry.invalidate(this.deps.sessionKkv, sessionId);

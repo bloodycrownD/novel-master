@@ -11,7 +11,7 @@ import {  PromptBuilder  } from "../../src/service/prompt/render-prompt.js";
 import type { PromptRenderContext } from "../../src/domain/prompt/model/prompt-render-context.js";
 
 const ENTRIES = [
-    { name: "demo", description: "演示", domain: "project" as const },
+    { name: "demo", displayName: "演示技能", description: "演示", domain: "project" as const },
 ];
 
 const BASE_LAYOUT: AgentPromptLayout = { persist: [], dynamic: [] };
@@ -26,11 +26,14 @@ function firstUserBody(input: { readonly messages: readonly { content: { blocks:
 }
 
 describe("skillsPrefix 索引前缀语", () => {
-    it("缺省：索引段以默认前缀开头", async () => {
+    it("缺省：索引段以默认前缀开头（含命名规范说明）", async () => {
         const input = unwrap(await PromptBuilder.llmInput(BASE_LAYOUT, ctxWithSkills()));
         const body = firstUserBody(input);
         assert.ok(body.startsWith(DEFAULT_SKILLS_INDEX_PREFIX));
-        assert.match(body, /- demo：演示（project）/);
+        // 命名规范说明随缺省前缀进索引段（§3.4，M1-41）
+        assert.match(body, /小写字母、数字、连字符/);
+        // 展示名（身份 name）形态：- 演示技能（demo）：演示（project）
+        assert.match(body, /- 演示技能（demo）：演示（project）/);
     });
 
     it("自定义非空前缀替换默认行（trim 生效）", async () => {
@@ -42,7 +45,7 @@ describe("skillsPrefix 索引前缀语", () => {
         const body = firstUserBody(input);
         assert.ok(body.startsWith("当前支持的 skill 如下："));
         assert.equal(body.includes(DEFAULT_SKILLS_INDEX_PREFIX), false);
-        assert.match(body, /- demo：演示（project）/);
+        assert.match(body, /- 演示技能（demo）：演示（project）/);
     });
 
     it("skillsEnabled=false 时即便有 skillsIndex 也不注入（resolve 侧已摘工具，此处验渲染兼容）", async () => {

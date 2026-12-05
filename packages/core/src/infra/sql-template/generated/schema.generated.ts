@@ -6,17 +6,6 @@
  * @module infra/sql-template/generated
  */
 
-/** agent.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
-export const AGENT_SCHEMA_STATEMENTS: readonly string[] = [
-    `CREATE TABLE IF NOT EXISTS agent_definition (
-    agent_id TEXT NOT NULL PRIMARY KEY,
-    prompts_json TEXT NOT NULL CHECK (prompts_json IS NULL OR json_valid(prompts_json)),
-    created_at_ms INTEGER NOT NULL,
-    updated_at_ms INTEGER NOT NULL
-  )
-`,
-] as const;
-
 /** chat.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const CHAT_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS chat_project (
@@ -120,17 +109,14 @@ export const MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS: readonly string[] = [
   session_id TEXT NOT NULL,
   message_id TEXT NOT NULL,
   created_at_ms INTEGER NOT NULL,
+  record_hash TEXT NOT NULL,
   PRIMARY KEY (session_id, message_id)
 ) WITHOUT ROWID
 `,
-    `CREATE TABLE IF NOT EXISTS message_checkpoint_file (
-  session_id TEXT NOT NULL,
-  message_id TEXT NOT NULL,
-  entry_id INTEGER NOT NULL,
-  revision_version INTEGER NOT NULL CHECK (revision_version >= 1),
-  path TEXT NULL,
-  PRIMARY KEY (session_id, message_id, entry_id)
-) WITHOUT ROWID
+    `CREATE TABLE IF NOT EXISTS checkpoint_record (
+  record_hash TEXT PRIMARY KEY,   -- 只对 payload 计算，不含任何会话标识
+  payload TEXT NOT NULL           -- 紧凑串：\x1E 分隔条目，每条目 version\x1F相对路径，按路径排序
+)
 `,
 ] as const;
 
@@ -211,8 +197,6 @@ export const SKILLS_SCHEMA_STATEMENTS: readonly string[] = [
     skill_name TEXT NOT NULL,
     PRIMARY KEY (scope_key, skill_name)
   )
-`,
-    `CREATE INDEX IF NOT EXISTS idx_skill_disabled_scope ON skill_disabled_rule(scope_key)
 `,
 ] as const;
 
@@ -298,41 +282,15 @@ export const VFS_CONTENT_BLOB_SCHEMA_STATEMENTS: readonly string[] = [
 `,
 ] as const;
 
-/** vfs-content-pack.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
-export const VFS_CONTENT_PACK_SCHEMA_STATEMENTS: readonly string[] = [
-    `CREATE TABLE IF NOT EXISTS vfs_content_pack (
-  pack_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  entry_id INTEGER NOT NULL,
-  format TEXT NOT NULL CHECK (format IN ('zlib-concat-v1','fossil-chain-v1')),
-  bytes BLOB NOT NULL,
-  byte_len INTEGER NOT NULL,
-  member_count INTEGER NOT NULL,
-  created_at_ms INTEGER NOT NULL
-)
-`,
-    `CREATE TABLE IF NOT EXISTS vfs_content_pack_member (
-  content_hash TEXT NOT NULL PRIMARY KEY,
-  pack_id INTEGER NOT NULL,
-  offset INTEGER NOT NULL,
-  length INTEGER NOT NULL,
-  compressed_byte_len INTEGER NOT NULL
-) WITHOUT ROWID
-`,
-    `CREATE INDEX IF NOT EXISTS idx_vfs_content_pack_member_pack
-  ON vfs_content_pack_member(pack_id)
-`,
-] as const;
-
 /** vfs-revision.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const VFS_REVISION_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS vfs_revision (
-  entry_id INTEGER NOT NULL,
-  version INTEGER NOT NULL CHECK (version >= 1),
-  status TEXT NOT NULL CHECK (status IN ('active', 'deleted')),
+  version INTEGER PRIMARY KEY,            -- 全局递增，全库唯一
+  path TEXT NOT NULL,                     -- 版本行直接记路径；与 vfs_entry 同一坐标系（含 /workplace 段）
+  status TEXT NOT NULL CHECK (status IN ('active','deleted')),
   mtime_ms INTEGER NOT NULL,
-  content_hash TEXT NULL,
-  ref_count INTEGER NOT NULL DEFAULT 0 CHECK (ref_count >= 0),
-  PRIMARY KEY (entry_id, version),
+  content_hash TEXT,                      -- deleted 墓碑为 NULL
+  source TEXT NOT NULL,                   -- 来源贯通：agent | user | import | rename | rollback | restore | system
   CHECK (NOT (status = 'active' AND content_hash IS NULL))
 ) WITHOUT ROWID
 `,
@@ -352,7 +310,7 @@ END;
 `,
     `DROP TRIGGER IF EXISTS trg_revision_update_transfer_blob_ref_v2
 `,
-    `CREATE TRIGGER trg_revision_delete_dec_blob_ref_v2
+    `CREATE TRIGGER IF NOT EXISTS trg_revision_delete_dec_blob_ref_v2
 AFTER DELETE ON vfs_revision
 WHEN OLD.content_hash IS NOT NULL
 BEGIN
@@ -364,7 +322,7 @@ BEGIN
     AND NOT EXISTS (SELECT 1 FROM vfs_entry WHERE content_hash = OLD.content_hash);
 END;
 `,
-    `CREATE TRIGGER trg_revision_update_transfer_blob_ref_v2
+    `CREATE TRIGGER IF NOT EXISTS trg_revision_update_transfer_blob_ref_v2
 AFTER UPDATE OF content_hash ON vfs_revision
 WHEN OLD.content_hash IS NOT NEW.content_hash
 BEGIN
@@ -377,23 +335,19 @@ BEGIN
   WHERE content_hash = NEW.content_hash AND NEW.content_hash IS NOT NULL;
 END;
 `,
-    `CREATE INDEX IF NOT EXISTS idx_vfs_entry_content_hash
-  ON vfs_entry(content_hash) WHERE content_hash IS NOT NULL
-`,
 ] as const;
 
 /** vfs.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const VFS_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS vfs_entry (
-  entry_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  scope_key TEXT NOT NULL,
-  path TEXT NOT NULL,
-  content_hash TEXT NULL,
-  head_version INTEGER NOT NULL DEFAULT 1,
-  mtime_ms INTEGER NOT NULL,
-  entry_kind TEXT NOT NULL DEFAULT 'file' CHECK (entry_kind IN ('file', 'directory')),
-  content TEXT NULL,
-  UNIQUE(scope_key, path)
+  entry_id INTEGER PRIMARY KEY AUTOINCREMENT,   -- 内部行号，迁移后仅仓储层内部使用，不再被检查点/历史引用
+  path TEXT NOT NULL UNIQUE,                    -- 全局唯一，就是对外路径
+  parent_path TEXT NOT NULL DEFAULT '',         -- 父目录绝对路径 = dirname(path)；唯一特例：根行(/)自身 parent_path 为空串（与 DEFAULT 一致）。
+                                                -- 第一层行的 parent_path = '/'（如 /meta → '/'）；根层列目录谓词 = WHERE parent_path = '/'（根行自身不出现在任何列目录结果里）
+  entry_kind TEXT NOT NULL DEFAULT 'file' CHECK (entry_kind IN ('file','directory')),
+  content_hash TEXT,                            -- 目录行恒为 NULL；文件行在当前版本为删除墓碑时为 NULL（已删状态），其余恒非 NULL
+  head_version INTEGER NOT NULL DEFAULT 0,      -- 当前版本号（全局版本）；0 表示该文件行尚无任何版本
+  mtime_ms INTEGER NOT NULL
 )
 `,
 ] as const;
@@ -401,26 +355,18 @@ export const VFS_SCHEMA_STATEMENTS: readonly string[] = [
 /** workplace.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const WORKPLACE_SCHEMA_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS workplace_dir_rule (
-    scope_key TEXT NOT NULL,
-    logical_path TEXT NOT NULL,
+    dir_path TEXT PRIMARY KEY,
     rule_enabled INTEGER NOT NULL DEFAULT 1 CHECK (rule_enabled IN (0, 1)),
     sort_field TEXT NOT NULL DEFAULT 'name' CHECK (sort_field IN ('name', 'created', 'updated', 'smart')),
     sort_order TEXT NOT NULL DEFAULT 'asc' CHECK (sort_order IN ('asc', 'desc')),
     head_count INTEGER NOT NULL DEFAULT 0 CHECK (head_count >= 0),
     tail_count INTEGER NOT NULL DEFAULT 1000 CHECK (tail_count >= 0),
-    fill_policy TEXT NOT NULL DEFAULT 'header' CHECK (fill_policy IN ('hidden', 'filename', 'header', 'full')),
-    PRIMARY KEY (scope_key, logical_path)
-  )
+    fill_policy TEXT NOT NULL DEFAULT 'header' CHECK (fill_policy IN ('hidden', 'filename', 'header', 'full'))
+)
 `,
     `CREATE TABLE IF NOT EXISTS workplace_file_rule (
-    scope_key TEXT NOT NULL,
-    logical_path TEXT NOT NULL,
-    inclusion_mode TEXT NOT NULL DEFAULT 'auto' CHECK (inclusion_mode IN ('auto', 'show', 'hide')),
-    PRIMARY KEY (scope_key, logical_path)
-  )
-`,
-    `CREATE INDEX IF NOT EXISTS idx_workplace_dir_scope ON workplace_dir_rule(scope_key)
-`,
-    `CREATE INDEX IF NOT EXISTS idx_workplace_file_scope ON workplace_file_rule(scope_key)
+    path TEXT PRIMARY KEY,
+    inclusion_mode TEXT NOT NULL DEFAULT 'auto' CHECK (inclusion_mode IN ('auto', 'show', 'hide'))
+)
 `,
 ] as const;

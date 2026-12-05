@@ -54,6 +54,7 @@
     chat_content_aria: Chat 内容
     workspace_session: 会话工作区
     workspace_chat: 聊天工作区
+    no_session_workspace: 未选择会话
     untitled_session: 未命名会话
     this_session: 该会话
     project_workspace_title: 项目工作区

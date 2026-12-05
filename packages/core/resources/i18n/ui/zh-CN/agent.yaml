@@ -147,6 +147,9 @@
   skills:
     new_title: 新建技能
     name_label_plain: 技能名
+    display_name_label: 展示名
+    display_name_hint: 留空时显示技能名；可中文
+    display_name_required: 展示名不能为空
     name_label_manage_hint: 技能名（可在管理页重命名）
     name_label_dir_hint: 技能名（即目录名，可在管理页重命名）
     name_label_builtin_hint: 技能名（内置技能不可改名）

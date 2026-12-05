@@ -1,36 +1,52 @@
-import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  RestorePath  } from "../../src/domain/message-checkpoint/logic/restore-path.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
+/**
+ * RestorePath.restoreToRevision 的父目录占位回归（U1）。
+ *
+ * 统一路径 + 全局发号形态下 entry 缺失走**按路径复活**（DeletedEntry.revive），
+ * 不再返回 restore-missing；父级被文件占位符占用的失败在 revive 内的
+ * DirectoryChain.ensure 阶段生效，错误码为 VFS_NOT_A_DIRECTORY。
+ *
+ * @module test/message-checkpoint/restore-path
+ */
 
-novelMasterTestFixture();
+import assert from "node:assert/strict";
+import {  after, before, describe, it  } from "node:test";
+import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
+import {  RestorePath  } from "../../src/domain/message-checkpoint/logic/restore-path.js";
+import {  SessionFiles  } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
+
+let db: CheckpointDb;
+
+before(async () => {
+    db = await openCheckpointDb();
+});
+
+after(async () => {
+    await db.conn.close();
+});
 
 describe("RestorePath.restoreToRevision", () => {
-    it("U1: file placeholder at parent path rejects restore with NOT_A_DIRECTORY", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = await ctx.projects.create(`P-${testIsolationSuffix()}`);
-        const session = await ctx.sessions.create(project.id);
-        const svfs = ctx.sessionVfs(project.id, session.id);
-        const revisions = new SqliteVfsRevisionRepository(ctx.conn);
-        const entries = new SqliteVfsEntryRepository(ctx.conn);
-        const scope = { kind: "session" as const, projectId: project.id, sessionId: session.id };
+    it("U1: 父目录被文件占位符占用时复活链报 VFS_NOT_A_DIRECTORY", async () => {
+        const pid = checkpointTestId("rp-u1-p");
+        const sid = checkpointTestId("rp-u1-s");
+        await db.createProject(pid);
+        await db.createSession(pid, sid);
+        await db.writeWorkplaceFile(pid, sid, "dir/child.md", "child-content");
+        const childPath = SessionFiles.workplacePath(pid, sid, "dir/child.md");
+        const read = await db.vfs.read(childPath);
+        if (!read.ok) throw read.error;
 
-        await svfs.write("/dir/child.md", "child-content", { versionCheck: false });
-        const version = unwrap(await svfs.read("/dir/child.md")).version;
+        // 删掉 child 与 dir，再把 dir 写成文件占位符
+        const delChild = await db.vfs.delete(childPath);
+        if (!delChild.ok) throw delChild.error;
+        const delDir = await db.vfs.delete(SessionFiles.workplacePath(pid, sid, "dir"));
+        if (!delDir.ok) throw delDir.error;
+        const placeholder = await db.vfs.write(SessionFiles.workplacePath(pid, sid, "dir"), "file-placeholder");
+        if (!placeholder.ok) throw placeholder.error;
 
-        await svfs.delete("/dir/child.md");
-        await svfs.delete("/dir");
-        await svfs.write("/dir", "file-placeholder", { versionCheck: false });
-
-        // 在 entry_id 化后，entry 被删除后无法通过 entryId 寻址，预期返回 restoreRevisionMissing。
-        // 父级为文件占位符时的 NOT_A_DIRECTORY 检查在 DirectoryChain.ensure 阶段生效，
-        // 但 entry 缺失会在那之前返回领域失败。
-        const result = await RestorePath.restoreToRevision({ vfs: svfs, revisionRepo: revisions, entryRepo: entries }, { scope, logicalPath: "/dir/child.md", version });
+        // entry 缺失走按路径复活；父级被文件占用时 DirectoryChain.ensure 报 VFS_NOT_A_DIRECTORY
+        const result = await RestorePath.restoreToRevision({ vfs: db.vfs, revisionRepo: db.revisionRepo, entryRepo: db.entryRepo, contentStore: db.contentStore }, { logicalPath: childPath, version: read.value.version });
         assert.equal(result.ok, false);
         if (result.ok) return;
-        assert.equal(result.error.key, "SESSION_FS_RESTORE_REVISION_MISSING");
+        assert.equal(result.error.key, "VFS_NOT_A_DIRECTORY");
     });
 });

@@ -104,7 +104,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
             );
         }
         // 造 live 文件：backfill 无 live 文件时直接空操作。
-        await ctx.sessionVfs(project.id, session.id).write("/a.md", `a-${label}`, {
+        await ctx.sessionVfs(project.id, session.id).write(`/projects/${project.id}/sessions/${session.id}/workplace/a.md`, `a-${label}`, {
             versionCheck: false,
         });
         const checkpoints = MessageCheckpointFactory.create(conn);
@@ -310,7 +310,7 @@ describe("CS-09 空窗定位：单查询 JOIN 替代倒扫", () => {
         // ③ 空消息会话（有 live 文件）⇒ 恒无空窗，不新增行。
         const emptyProject = unwrap(await ctx.projects.create(`P-f3-empty-${Date.now()}`));
         const emptySession = unwrap(await ctx.sessions.create(emptyProject.id));
-        await ctx.sessionVfs(emptyProject.id, emptySession.id).write("/only.md", "x", {
+        await ctx.sessionVfs(emptyProject.id, emptySession.id).write(`/projects/${emptyProject.id}/sessions/${emptySession.id}/workplace/only.md`, "x", {
             versionCheck: false,
         });
         const scan = await BackfillBaselineCheckpoints.scanGap({

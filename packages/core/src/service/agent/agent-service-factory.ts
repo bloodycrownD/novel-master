@@ -8,7 +8,7 @@ import type { AgentSession } from "@/domain/agent/session/agent-session.port.js"
 import type { ToolRegistry } from "@/domain/tool/logic/tool-registry.js";
 import type { BuiltinToolContext } from "@/domain/tool/builtin/builtin-tool-context.js";
 import type { ChatMessageData } from "@/domain/chat/model/message.js";
-import type { VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
+
 import type { ProviderRepository } from "@/domain/provider/repositories/provider.port.js";
 import type { SavedModelRepository } from "@/domain/provider/repositories/saved-model.port.js";
 import type { ModelRequestService } from "../provider/model-request.port.js";
@@ -24,7 +24,7 @@ import type { AgentStreamRegistry, AgentStreamRegistryHandle } from "./agent-str
 import type { SkillService } from "@/service/skills/skills.port.js";
 import { DefaultAgentRunner } from "./impl/agent-runner.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { SqliteAgentDefinitionRepository } from "@/domain/agent/repositories/impl/sqlite-agent-definition.repository.js";
+import { FileAgentDefinitionRepository } from "@/domain/agent/repositories/impl/file-based-agent-definition.repository.js";
 import type { PersistentState } from "../persistent-state/persistent-state.port.js";
 import { DefaultAgentRegistryService } from "./impl/agent-registry.service.js";
 import type { AgentRegistryService } from "./agent-registry.port.js";
@@ -47,7 +47,7 @@ export interface CreateAgentRunnerDeps {
     readonly eventBus: SimpleEventBus;
     /** 常驻工作区前缀经 {@link assembleWorkplaceDisplay} 读写。 */
     readonly sessionKkv: SessionKkvService;
-    readonly workplace: (scope: VfsScope) => WorkplaceService;
+    readonly workplace: (rootPath: string) => WorkplaceService;
     /**
    * mutating 工具并行 settled 后同步 checkpoint；失败会中断当前 agent run。
    * @remarks 在 append tool_results 之前 await，避免对话继续但无 checkpoint。
@@ -78,14 +78,13 @@ export const AgentServiceFactory = {
     },
 
     /**
-   * 创建 SQL 后端的 Agent 注册表服务。（原 createAgentRegistryService）
+   * 创建文件后端的 Agent 注册表服务（变更点 31：定义落 meta/agents/*.yaml）。
    *
    * @param conn - NovelMasterBootstrap.bootstrap 之后已打开的连接
    * @param state - 可选；注入时 {@link AgentRegistryService.delete} 会重置当前指针
    */
     createRegistry(conn: TdbcConnection, state?: PersistentState): AgentRegistryService {
-        const repository = new SqliteAgentDefinitionRepository(conn);
-        return new DefaultAgentRegistryService({ repository, state });
+        return new DefaultAgentRegistryService({ repository: new FileAgentDefinitionRepository(conn), state });
     },
 
     /**

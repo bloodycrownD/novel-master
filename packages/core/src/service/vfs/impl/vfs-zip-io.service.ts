@@ -4,8 +4,8 @@
  * @module service/vfs/impl/vfs-zip-io.service
  */
 
-import { assert } from "@/common/assert.js";
 import { Concurrency } from "@/common/concurrency.js";
+import { Path } from "@/common/path.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 import { AppError } from "@/errors/app-error.js";
@@ -13,12 +13,12 @@ import { Result } from "@/errors/either.js";
 import { ParentDirs } from "@/domain/vfs/logic/ensure-parent-dirs.js";
 import { VfsZipBuild } from "@/domain/vfs/logic/vfs-zip-build.js";
 import { VfsZipParse } from "@/domain/vfs/logic/vfs-zip-parse.js";
-import { LogicalPath, type VfsScope } from "@/domain/vfs/logic/vfs-path-mapper.js";
 import { VfsZipPath } from "@/domain/vfs/logic/vfs-zip-path.js";
 import { VfsZipValidate } from "@/domain/vfs/logic/vfs-zip-validate.js";
 import { LiveHeadRevisionSeeder } from "@/domain/vfs/logic/seed-live-head-revisions.js";
 import { VfsTreeCopy } from "@/domain/vfs/logic/vfs-tree-copy.js";
-import { DeferredBlobGc } from "@/domain/vfs/logic/deferred-blob-gc.js";
+import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
+import { ImportTargetContext } from "@/service/vfs/logic/import-target-context.js";
 import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
@@ -35,6 +35,7 @@ import type { VfsIoTestHook } from "./vfs-io.service.js";
 import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
 import { ImportFailure } from "./import-failure.js";
 import { LogFactory } from "@/infra/log/logger.js";
+import type { VfsExportZipOfPathsRequest } from "@/domain/vfs/ports/vfs-io.port.js";
 
 const log = LogFactory.create("vfs.zip-io");
 /** @internal test hook for import transaction rollback verification；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
@@ -44,15 +45,14 @@ export type VfsZipImportTestHook = Pick<VfsIoTestHook, "throwOnInsertLogical" | 
  * 事务回调内解包走 unwrapOrRollback（总纲 §五例外 2）：本函数只在 `import` 段 B0 的
  * `conn.transaction` 回调内调用，失败靠抛错回滚。
  */
-async function ensureEmptyDirectoryRow(repo: VfsEntryRepository, scope: VfsScope, logical: string): Promise<void> {
-    const sk = LogicalPath.scopeKey(scope);
+async function ensureEmptyDirectoryRow(repo: VfsEntryRepository, logical: string): Promise<void> {
     if (logical === "/") {
         return;
     }
-    TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repo, sk, `${logical}/__vfs_zip_placeholder`));
-    const existing = TdbcTransaction.unwrapOrRollback(await repo.findByPath(sk, logical));
+    TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repo, `${logical}/__vfs_zip_placeholder`));
+    const existing = TdbcTransaction.unwrapOrRollback(await repo.findByPath(logical));
     if (existing == null) {
-        TdbcTransaction.unwrapOrRollback(await repo.insertDirectory(sk, logical));
+        TdbcTransaction.unwrapOrRollback(await repo.insertDirectory(logical));
         return;
     }
     if (existing.entryKind !== "directory") {
@@ -62,8 +62,8 @@ async function ensureEmptyDirectoryRow(repo: VfsEntryRepository, scope: VfsScope
     }
 }
 
-async function assertDirectoryPathNotFile(repo: VfsEntryRepository, scope: VfsScope, directoryPath: string): Promise<Result<void, AppError>> {
-    const existing = await repo.findByPath(LogicalPath.scopeKey(scope), directoryPath);
+async function assertDirectoryPathNotFile(repo: VfsEntryRepository, directoryPath: string): Promise<Result<void, AppError>> {
+    const existing = await repo.findByPath(directoryPath);
     if (!existing.ok) return Result.err(existing.error);
     if (existing.value != null && existing.value.entryKind === "file") {
         return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `ZIP target path is a file, not a directory: ${directoryPath}` }));
@@ -104,50 +104,77 @@ export class DefaultVfsZipIoService {
         this.sessionKkv = options.sessionKkv;
     }
 
-    async export(scope: VfsScope, options?: {readonly directoryPath?: string}): Promise<Result<Uint8Array, AppError>> {
-        const directoryPathResult = VfsZipPath.resolveDirectoryPath(options?.directoryPath);
-        if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
-        const directoryPath = directoryPathResult.value;
-        const dirCheck = await assertDirectoryPathNotFile(this.repo, scope, directoryPath);
+    async export(options?: {readonly directoryPath?: string}): Promise<Result<Uint8Array, AppError>> {
+        const directoryPath = options?.directoryPath ?? "/";
+        return this.exportZipOfPaths({baseDirectory: directoryPath, paths: [directoryPath]});
+    }
+
+    /**
+   * 多路径 ZIP 导出：与目录导出完全同构——每个选中项做子树范围扫描，包内 entry 名
+   * 按去掉 baseDirectory 前缀计算；目录项生成子树目录标记条目，选中的目录在多选
+   * （去掉前缀后名字非空）时也写自身标记，选中的空目录由此保留。嵌套选中（目录
+   * 与其子项同时选中）按先到先得去重，不重复打包；不存在的选中项静默跳过
+   * （与目录导出对空前缀返回空 zip 同口径）。
+   */
+    async exportZipOfPaths(p: VfsExportZipOfPathsRequest): Promise<Result<Uint8Array, AppError>> {
+        const baseResult = VfsZipPath.resolveDirectoryPath(p.baseDirectory);
+        if (!baseResult.ok) return Result.err(baseResult.error);
+        const base = baseResult.value;
+        const dirCheck = await assertDirectoryPathNotFile(this.repo, base);
         if (!dirCheck.ok) return Result.err(dirCheck.error);
-        const sk = LogicalPath.scopeKey(scope);
-        const rowsResult = await this.repo.scanContents(sk, directoryPath);
-        if (!rowsResult.ok) return Result.err(rowsResult.error);
-        const rows = rowsResult.value;
         const zipFiles = new Map<string, string>();
-
-        for (const row of rows) {
-            // entry_id 化后 storageKind 已下线，所有文件均为 inline blob
-            const entryNameResult = VfsZipPath.entryNameRelativeToDirectory(row.path, directoryPath);
-            if (!entryNameResult.ok) return Result.err(entryNameResult.error);
-            const entryName = entryNameResult.value;
-            if (entryName.length === 0) {
-                continue;
-            }
-            zipFiles.set(entryName, row.content);
-        }
-
         const directoryZipNames: string[] = [];
-        const entriesUnderScope = await this.repo.listEntriesUnderPrefix(sk, directoryPath);
-        // 目标目录自身跳过；越出目标前缀即不变量破坏。
-        let basePrefix = directoryPath;
-        if (directoryPath !== "/" && directoryPath.endsWith("/")) {
-            basePrefix = directoryPath.slice(0, -1);
-        }
-        for (const entry of entriesUnderScope) {
-            if (entry.kind !== "directory" || entry.path === basePrefix) {
+        const seenFiles = new Set<string>();
+        const seenDirs = new Set<string>();
+        for (const rawPath of p.paths) {
+            const normalized = Path.normalize(rawPath);
+            if (!normalized.ok) return Result.err(normalized.error);
+            const existing = await this.repo.findByPath(normalized.value);
+            if (!existing.ok) return Result.err(existing.error);
+            if (existing.value == null) continue;
+            if (existing.value.entryKind === "file") {
+                const nameResult = VfsZipPath.entryNameRelativeToDirectory(normalized.value, base);
+                if (!nameResult.ok) return Result.err(nameResult.error);
+                if (nameResult.value.length > 0 && !seenFiles.has(nameResult.value)) {
+                    seenFiles.add(nameResult.value);
+                    zipFiles.set(nameResult.value, existing.value.content);
+                }
                 continue;
             }
-            assert(basePrefix === "/" || entry.path.startsWith(`${basePrefix}/`), `[invariant] Path ${entry.path} is not under prefix ${directoryPath}`);
-            const directoryNameResult = VfsZipPath.directoryEntryNameRelativeToDirectory(entry.path, directoryPath);
-            if (!directoryNameResult.ok) return Result.err(directoryNameResult.error);
-            directoryZipNames.push(directoryNameResult.value);
+            const rowsResult = await this.repo.scanContents(normalized.value);
+            if (!rowsResult.ok) return Result.err(rowsResult.error);
+            for (const row of rowsResult.value) {
+                const entryNameResult = VfsZipPath.entryNameRelativeToDirectory(row.path, base);
+                if (!entryNameResult.ok) return Result.err(entryNameResult.error);
+                // 嵌套选中去重：目录扫描与单独选中的子文件撞相对路径时先到先得。
+                if (entryNameResult.value.length === 0 || seenFiles.has(entryNameResult.value)) continue;
+                seenFiles.add(entryNameResult.value);
+                zipFiles.set(entryNameResult.value, row.content);
+            }
+            const entriesUnderScope = await this.repo.listEntriesUnderPrefix(normalized.value);
+            for (const entry of entriesUnderScope) {
+                if (entry.kind !== "directory" || entry.path === normalized.value) {
+                    continue;
+                }
+                const directoryNameResult = VfsZipPath.directoryEntryNameRelativeToDirectory(entry.path, base);
+                if (!directoryNameResult.ok) return Result.err(directoryNameResult.error);
+                if (seenDirs.has(directoryNameResult.value)) continue;
+                seenDirs.add(directoryNameResult.value);
+                directoryZipNames.push(directoryNameResult.value);
+            }
+            // 选中目录自身的标记：单选（目录即基准）相对名为空、跳过，与目录导出一致；
+            // 多选时目录名进包，选中的空目录由此保留目录标记条目。
+            const selfNameResult = VfsZipPath.entryNameRelativeToDirectory(normalized.value, base);
+            if (!selfNameResult.ok) return Result.err(selfNameResult.error);
+            if (selfNameResult.value.length > 0 && !seenDirs.has(`${selfNameResult.value}/`)) {
+                seenDirs.add(`${selfNameResult.value}/`);
+                directoryZipNames.push(`${selfNameResult.value}/`);
+            }
         }
-
         return Result.ok(VfsZipBuild.build(zipFiles, directoryZipNames));
     }
 
-    async import(scope: VfsScope, zipBytes: Uint8Array, options: ZipIoImportOptions): Promise<Result<{written: number; skipped: number}, AppError>> {
+    async import(zipBytes: Uint8Array, options: ZipIoImportOptions): Promise<Result<{written: number; skipped: number}, AppError>> {
         // 五期业务抛点收编：confirmed 门闸在首个写之前、零副作用，走返回值通道
         //（本方法自四期起已是 Result 签名，段 B0 之前的路径全部 Result.err）。
         // 导入事务链（段 B0 起）仍按边界抛出，由 importFailure 收口。
@@ -158,31 +185,36 @@ export class DefaultVfsZipIoService {
         const directoryPathResult = VfsZipPath.resolveDirectoryPath(options.directoryPath);
         if (!directoryPathResult.ok) return Result.err(directoryPathResult.error);
         const directoryPath = directoryPathResult.value;
-        const dirCheck = await assertDirectoryPathNotFile(this.repo, scope, directoryPath);
+        // 六根白名单（变更点 17 / §3.6）：targetDir 必须落在六个合法根之一内；
+        // 缺省 `/`（整库导入）语义已删除，同样被拒。
+        if (!ImportTargetContext.withinLegalImportRoot(directoryPath)) {
+            return Result.err(new AppError("VFS_INVALID_PATH", { path: directoryPath, detail: `ZIP import target must be within a legal root (meta/workplace/…): ${directoryPath}` }));
+        }
+        const dirCheck = await assertDirectoryPathNotFile(this.repo, directoryPath);
         if (!dirCheck.ok) return Result.err(dirCheck.error);
+        // 会话上下文由 targetDir 前缀反推（变更点 12）；规则补行按 targetDir 绝对路径直 upsert（变更点 35）
+        const session = ImportTargetContext.sessionFromPath(directoryPath);
 
         const parseStarted = Date.now();
         const rawEntriesResult = VfsZipParse.parse(zipBytes);
         if (!rawEntriesResult.ok) return Result.err(rawEntriesResult.error);
         VfsImportMetrics.parse({format: "zip", bytes: zipBytes.length, entries: rawEntriesResult.value.size, ms: Date.now() - parseStarted});
         // Phase A：路径/UTF-8/带域根前缀判定 — 任何 delete 之前
-        const validated = VfsZipValidate.validateEntries(scope, rawEntriesResult.value, directoryPath);
+        const validated = VfsZipValidate.validateEntries(rawEntriesResult.value, directoryPath);
         if (!validated.ok) return Result.err(validated.error);
         const { files, directories } = validated.value;
-        const sk = LogicalPath.scopeKey(scope);
         const fileEntries = [...files];
 
         // 段 B0（独立短事务）：删旧子树 + 目标目录行 + 全部显式目录行。
         try {
             await this.conn.transaction(async (tx) => {
                 const repoTx = new SqliteVfsEntryRepository(tx);
-                const revisionTx = new SqliteVfsRevisionRepository(tx);
                 this.testHook?.onBeforeDeletePrefix?.();
-                await VfsTreeCopy.releaseAndDeletePrefix(repoTx, revisionTx, sk, directoryPath);
+                await VfsTreeCopy.deletePrefix(repoTx, directoryPath);
                 // WHY: 删前缀会删掉目标目录行；即使 ZIP 为空也要保证目录仍存在
-                await ensureEmptyDirectoryRow(repoTx, scope, directoryPath);
+                await ensureEmptyDirectoryRow(repoTx, directoryPath);
                 for (const logical of directories) {
-                    await ensureEmptyDirectoryRow(repoTx, scope, logical);
+                    await ensureEmptyDirectoryRow(repoTx, logical);
                 }
             });
         } catch (error) {
@@ -195,12 +227,10 @@ export class DefaultVfsZipIoService {
             return Result.err(ImportFailure.create(error));
         }
 
-        // 段 B0 提交后立刻收被替换掉的旧内容：sweep 把旧 blob 的 ref_count 递减到 0
-        // 就停手（CS-06/CS-07 的守卫触发器改成「有 entry 引用就不删」），而 vfs_entry
-        // 上零触发器 ⇒ 紧跟其后的 delete 不会回头收这些行。残留只能靠全库 gc 兜底，
-        // 口径对齐另外 5 处删除链（project / session / message / user-vfs-turn /
-        // template-pull）的既有约定：事务提交后调一次。
-        await DeferredBlobGc.run(this.conn);
+        // 段 B0 提交后安排清理（§3.5 安排点①：replaceSubtree 替换链）：被替换掉的
+        // 旧 blob 交 blob-gc 兜底回收，被替换路径挤出的无引用旧版本交 version-cleanup
+        // 现算回收（blob 行的即时递减由触发器接管）。
+        Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
 
         // 段 B1..Bk：每片 ≤200 个文件的独立短事务，片大小按上一片实测耗时自适应（预算 50ms）。
         // 补偿挂在**片失败的内层**——测试钩子直抛分支位于 IMPORT_FAILED 包装之前，
@@ -225,9 +255,9 @@ export class DefaultVfsZipIoService {
                             entryRepo: repoTx,
                             revisionRepo: revisionTx,
                             contentStore: new SqliteVfsContentStore(tx),
-                            scopeKey: sk,
                             targetDir: directoryPath,
                             files: shard.map(([logical, content]) => ({logicalPath: logical, content})),
+                            source: "import",
                         });
                         if (fast.ok && fast.value === "seeded") {
                             this.testHook?.onFastPath?.();
@@ -247,8 +277,8 @@ export class DefaultVfsZipIoService {
                             throw new Error("test import failure");
                         }
                         // 解包走 unwrapOrRollback（事务回调，总纲 §五例外 2）：失败靠抛错回滚。
-                        TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, sk, logical));
-                        await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, scopeKey: sk, logicalPath: logical, content });
+                        TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(repoTx, logical));
+                        await LiveHeadRevisionSeeder.insertFileSeeding({ entryRepo: repoTx, revisionRepo: revisionTx, logicalPath: logical, content, source: "import" });
                     }
                 });
                 // 片耗时在事务提交后立刻取：打点与下一片的自适应都只看写库，不含之后的让步。
@@ -257,12 +287,10 @@ export class DefaultVfsZipIoService {
                 VfsImportMetrics.shard({index: committedShards, files: shard.length, ms: lastShardMs, fastPath: shardViaFastPath});
             } catch (error) {
                 // 补偿：把半棵新树清掉，让域回到「目标前缀为空」的可重试态。跑在**独立事务**里，
-                // 整体吞错只记 warn——补偿失败不掩盖主错误。口径写死用 `releaseAndDeleteVfsPrefix`
-                // （减 live ref + 删 entry + GC 无引用 revision），**不得**用裸 `deleteVfsPrefix`
-                // （不减 ref、也不 GC ⇒ 会留下一批 ref_count=1 的孤儿 revision 与永不回收的 blob）。
+                // 整体吞错只记 warn——补偿失败不掩盖主错误；半途版本行的回收交 version-cleanup。
                 try {
                     await this.conn.transaction(async (tx) => {
-                        await VfsTreeCopy.releaseAndDeletePrefix(new SqliteVfsEntryRepository(tx), new SqliteVfsRevisionRepository(tx), sk, directoryPath);
+                        await VfsTreeCopy.deletePrefix(new SqliteVfsEntryRepository(tx), directoryPath);
                     });
                 } catch (compensateError) {
                     log.warn("import compensation failed", { error: compensateError });
@@ -288,7 +316,6 @@ export class DefaultVfsZipIoService {
                     // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层 this.conn 会
                     // 撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。
                     workplaceRepo: this.testHook?.createWorkplaceRepo ? this.testHook.createWorkplaceRepo(tx) : new SqliteWorkplaceRepository(tx),
-                    scope,
                     directoryPath,
                 });
             });
@@ -298,18 +325,18 @@ export class DefaultVfsZipIoService {
             log.warn("import dir rules failed", { error });
         }
 
-        // 段 C（独立短事务，只装补写语句）：session scope 导入完成后，给没有
+        // 段 C（独立短事务，只装补写语句）：session 目录导入完成后，给没有
         // checkpoint 的 message 补 baseline 快照。移出导入事务是为了不把
         // 「消息数 × 文件数」的行插塞进同一条写事务。
-        if (this.backfillBaseline && scope.kind === "session") {
+        if (this.backfillBaseline && session != null) {
             try {
                 await this.conn.transaction(async (tx) => {
                     await BackfillBaselineCheckpoints.backfill({
                         entryRepo: new SqliteVfsEntryRepository(tx),
                         messageRepo: new SqliteMessageRepository(tx),
                         checkpointRepo: new SqliteMessageCheckpointRepository(tx),
-                        projectId: scope.projectId,
-                        sessionId: scope.sessionId,
+                        projectId: session.projectId,
+                        sessionId: session.sessionId,
                     });
                 });
             } catch (error) {
@@ -323,8 +350,8 @@ export class DefaultVfsZipIoService {
         }
 
         // 事务成功提交后再对齐提示词缓存；helper 自吞错（best-effort），不影响导入结果。
-        if (this.sessionKkv && scope.kind === "session") {
-            await SessionPromptCaches.clear(scope.sessionId, this.sessionKkv);
+        if (this.sessionKkv && session != null) {
+            await SessionPromptCaches.clear(session.sessionId, this.sessionKkv);
         }
         return Result.ok({written: fileEntries.length, skipped: 0});
     }

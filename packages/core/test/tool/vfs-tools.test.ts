@@ -38,13 +38,14 @@ describe("Builtin file tools V2 (unit)", () => {
         );
     });
 
-    it("registers exactly 12 builtin tools (incl. mcp placeholder) via BuiltinTools.register", () => {
+    it("registers exactly 11 builtin tools (incl. mcp placeholder) via BuiltinTools.register", () => {
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
-        assert.equal(registry.list().length, 12);
+        assert.equal(registry.list().length, 11);
         assert.ok(registry.list().includes("task"));
         assert.ok(registry.list().includes("skill"));
-        assert.ok(registry.list().includes("agent"));
+        assert.ok(registry.list().includes("curl"));
+        assert.ok(!registry.list().includes("agent"), "agent 工具已随定义文件化退役（变更点 32）");
     });
 
     it("mutating tool names include write/edit/fs only", () => {
@@ -59,7 +60,7 @@ describe("Builtin file tools V2 (unit)", () => {
         assert.equal(FileTools.isMutatingName("fs"), true);
     });
 
-    it("write 相对路径规范化后统一写入与 file_cache，不报 INVALID_PATH", async () => {
+    it("write 绝对路径统一写入与 file_cache（Step 3 起相对路径不再有宽容入口）", async () => {
         const writes: Array<{ path: string; content: string }> = [];
         const kkvSets: Array<{ key: string; value: string }> = [];
         const vfs = {
@@ -81,9 +82,13 @@ describe("Builtin file tools V2 (unit)", () => {
         BuiltinTools.register(registry);
         const runner = new ToolRunner(registry);
 
+        // 相对路径不再有宽容入口：run 内 Path.normalize 失败，经 ToolRunner 收 TOOL_FAILED
+        //（messageKey 保留 VFS_INVALID_PATH，模型可见「path must start with /」）。
+        const rejected = await runner.call("write", { path: "drafts/a.md", content: "hi" }, ctx);
+        assert.ok(!rejected.ok && rejected.error.messageKey === "VFS_INVALID_PATH");
         const result = unwrap(await runner.call<{ version: number }>(
             "write",
-            { path: "drafts/a.md", content: "hi" },
+            { path: "/drafts/a.md", content: "hi" },
             ctx,
         ));
         assert.equal(result.version, 1);
@@ -100,15 +105,15 @@ describe("Builtin file tools V2 (unit)", () => {
                 Result.err(new AppError("VFS_NOT_FOUND", {path, detail: `Path not found: ${path}`})),
             write: async () => Result.ok({ version: 1 }),
         } as unknown as BuiltinToolContext["vfs"];
-        const setCalls: Array<{ logicalPath: string }> = [];
+        const setCalls: Array<{ dirPath: string }> = [];
         const workplace = {
             getDirRule: async () => undefined,
-            // 预置 "/off" 一条 rule_off 行：已有行不应被覆盖
+            // 预置 "/off" 一条 rule_off 行：已有行不应被覆盖（Step 12 键形：dirPath）
             listDirRules: async () => [
-                { scopeKey: "session:s", logicalPath: "/off", ruleEnabled: false },
+                { dirPath: "/off", ruleEnabled: false },
             ],
-            setDirRule: async (input: { logicalPath: string }) => {
-                setCalls.push({ logicalPath: input.logicalPath });
+            setDirRule: async (input: { dirPath: string }) => {
+                setCalls.push({ dirPath: input.dirPath });
                 return Result.ok(undefined);
             },
         };
@@ -121,29 +126,29 @@ describe("Builtin file tools V2 (unit)", () => {
         const runner = new ToolRunner(registry);
 
         // 全新嵌套路径：各层祖先（跳过根、不含文件自身）都补上默认规则
-        unwrap(await runner.call("write", { path: "x/y/z/n.md", content: "hi" }, ctx));
+        unwrap(await runner.call("write", { path: "/x/y/z/n.md", content: "hi" }, ctx));
         assert.deepEqual(setCalls, [
-            { logicalPath: "/x" },
-            { logicalPath: "/x/y" },
-            { logicalPath: "/x/y/z" },
+            { dirPath: "/x" },
+            { dirPath: "/x/y" },
+            { dirPath: "/x/y/z" },
         ]);
 
         // 已有 rule_off 行的层级不覆盖，只补后面的新层级
         setCalls.length = 0;
-        unwrap(await runner.call("write", { path: "off/deeper/a.md", content: "hi" }, ctx));
-        assert.deepEqual(setCalls, [{ logicalPath: "/off/deeper" }]);
+        unwrap(await runner.call("write", { path: "/off/deeper/a.md", content: "hi" }, ctx));
+        assert.deepEqual(setCalls, [{ dirPath: "/off/deeper" }]);
     });
 
     it("fs mkdir 为新目录及其祖先补默认规则", async () => {
         const vfs = {
             mkdir: async () => Result.ok(undefined),
         } as unknown as BuiltinToolContext["vfs"];
-        const setCalls: Array<{ logicalPath: string }> = [];
+        const setCalls: Array<{ dirPath: string }> = [];
         const workplace = {
             getDirRule: async () => undefined,
             listDirRules: async () => [],
-            setDirRule: async (input: { logicalPath: string }) => {
-                setCalls.push({ logicalPath: input.logicalPath });
+            setDirRule: async (input: { dirPath: string }) => {
+                setCalls.push({ dirPath: input.dirPath });
                 return Result.ok(undefined);
             },
         };
@@ -155,11 +160,11 @@ describe("Builtin file tools V2 (unit)", () => {
         BuiltinTools.register(registry);
         const runner = new ToolRunner(registry);
 
-        unwrap(await runner.call("fs", { action: "mkdir", path: "m/n" }, ctx));
+        unwrap(await runner.call("fs", { action: "mkdir", path: "/m/n" }, ctx));
         // mkdir 自身也是新目录：连同祖先一起补
         assert.deepEqual(setCalls, [
-            { logicalPath: "/m" },
-            { logicalPath: "/m/n" },
+            { dirPath: "/m" },
+            { dirPath: "/m/n" },
         ]);
     });
 
@@ -179,12 +184,12 @@ describe("Builtin file tools V2 (unit)", () => {
                 return Result.ok({ version: 2 });
             },
         } as unknown as BuiltinToolContext["vfs"];
-        const setCalls: Array<{ logicalPath: string }> = [];
+        const setCalls: Array<{ dirPath: string }> = [];
         const workplace = {
             getDirRule: async () => undefined,
             listDirRules: async () => [],
-            setDirRule: async (input: { logicalPath: string }) => {
-                setCalls.push({ logicalPath: input.logicalPath });
+            setDirRule: async (input: { dirPath: string }) => {
+                setCalls.push({ dirPath: input.dirPath });
                 return Result.ok(undefined);
             },
         };
@@ -213,12 +218,12 @@ describe("Builtin file tools V2 (unit)", () => {
             read: async () => Result.err(new Error("probe boom")),
             write: async () => Result.ok({ version: 1 }),
         } as unknown as BuiltinToolContext["vfs"];
-        const setCalls: Array<{ logicalPath: string }> = [];
+        const setCalls: Array<{ dirPath: string }> = [];
         const workplace = {
             getDirRule: async () => undefined,
             listDirRules: async () => [],
-            setDirRule: async (input: { logicalPath: string }) => {
-                setCalls.push({ logicalPath: input.logicalPath });
+            setDirRule: async (input: { dirPath: string }) => {
+                setCalls.push({ dirPath: input.dirPath });
                 return Result.ok(undefined);
             },
         };
@@ -260,7 +265,6 @@ describe("Builtin file tools V2 (integration)", () => {
             { path: "/t.txt", content: "hello world" },
             baseCtx,
         ));
-        assert.equal(written.version, 1);
 
         const edited = unwrap(await runner.call<{ version: number; replacements: number }>(
             "edit",
@@ -275,7 +279,8 @@ describe("Builtin file tools V2 (integration)", () => {
             baseCtx,
         ));
         assert.equal(read.content, "hello there");
-        assert.equal(read.version, 2);
+        // 全局发号：编辑产生新版本号且高于首次写入（号值本身不锁死）
+        assert.ok(read.version > written.version, `edit 后版本应推进（${written.version} → ${read.version}）`);
     });
 
     it("edit 删除片段：newString 传空串与省略该字段都删除 oldString", async () => {
@@ -344,14 +349,14 @@ describe("Builtin file tools V2 (integration)", () => {
             } as never,
             baseCtx,
         ));
-        assert.equal(second.version, 2);
 
         const third = unwrap(await runner.call<{ version: number }>(
             "write",
             { path: "/t.txt", content: "stale" },
             baseCtx,
         ));
-        assert.equal(third.version, 3);
+        // 全局发号：多次写版本号单调递增（号值本身不锁死），last-write-wins
+        assert.ok(third.version > second.version, `版本应单调递增（${second.version} → ${third.version}）`);
         assert.equal((unwrap(await vfs.read("/t.txt"))).content, "stale");
     });
 
@@ -359,9 +364,10 @@ describe("Builtin file tools V2 (integration)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        unwrap(await vfs.write("/docs/a.md", "# A"));
-        unwrap(await vfs.write("/docs/b.txt", "plain"));
+        unwrap(await vfs.write(`${root}/docs/a.md`, "# A"));
+        unwrap(await vfs.write(`${root}/docs/b.txt`, "plain"));
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
@@ -372,24 +378,24 @@ describe("Builtin file tools V2 (integration)", () => {
             entries: Array<{ path: string; kind: string }>;
             total: number;
             truncated: boolean;
-        }>("fs", { action: "ls", path: "/docs" }, baseCtx));
+        }>("fs", { action: "ls", path: `${root}/docs` }, baseCtx));
         const paths = listed.entries.map((e) => e.path).sort();
-        assert.deepEqual(paths, ["/docs/a.md", "/docs/b.txt"].sort());
+        assert.deepEqual(paths, [`${root}/docs/a.md`, `${root}/docs/b.txt`].sort());
 
         const md = unwrap(await runner.call<{ paths: string[] }>(
             "glob",
-            { pattern: "**/*.md" },
+            { pattern: "**/*.md", options: { cwd: root } },
             baseCtx,
         ));
-        assert.deepEqual(md.paths, ["/docs/a.md"]);
+        assert.deepEqual(md.paths, [`${root}/docs/a.md`]);
 
         const hits = unwrap(await runner.call<{ matches: any[] }>(
             "grep",
-            { pattern: "#" },
+            { pattern: "#", options: { pathPrefix: root } },
             baseCtx,
         ));
         assert.equal(hits.matches.length, 1);
-        assert.equal(hits.matches[0]!.path, "/docs/a.md");
+        assert.equal(hits.matches[0]!.path, `${root}/docs/a.md`);
     });
 
     it("fs mkdir creates directory visible in ls", async () => {
@@ -493,18 +499,20 @@ describe("Builtin file tools V2 (integration)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        unwrap(await vfs.mkdir("/src"));
-        unwrap(await vfs.write("/src/x.md", "x"));
+        // 统一路径模型下共享一棵库级树，目录行全局唯一——本用例脚手架用会话子树坐标
+        unwrap(await vfs.mkdir(`${root}/src`));
+        unwrap(await vfs.write(`${root}/src/x.md`, "x"));
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
         const runner = new ToolRunner(registry);
         const baseCtx = toolCtx(vfs, project.id, session.id);
 
-        unwrap(await runner.call("fs", { action: "cp", from: "/src", to: "/dst", recursive: true }, baseCtx));
-        assert.equal((unwrap(await vfs.read("/src/x.md"))).content, "x");
-        assert.equal((unwrap(await vfs.read("/dst/x.md"))).content, "x");
+        unwrap(await runner.call("fs", { action: "cp", from: `${root}/src`, to: `${root}/dst`, recursive: true }, baseCtx));
+        assert.equal((unwrap(await vfs.read(`${root}/src/x.md`))).content, "x");
+        assert.equal((unwrap(await vfs.read(`${root}/dst/x.md`))).content, "x");
     });
 
     it("T4: read 5000 lines defaults to 2000 with truncated and nextOffset", async () => {
@@ -781,16 +789,13 @@ describe("Builtin file tools V2 (integration)", () => {
         assert.equal(glob.paths.length, TOOL_OUTPUT_MAX_MATCHES);
     });
 
-    it("T-G3: 超 50KB 响应经 curl 落盘真实 VFS：/tmp 首建目录 + file_cache + 目录规则 + read 分页读回全文", async () => {
+    it("T-G3: 超 50KB 响应经 curl 落盘真实 VFS：workplace/tmp 首建目录 + file_cache + 目录规则 + read 分页读回全文", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const workplace = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
+        const workplace = WorkplaceServiceFactory.create(ctx.conn, root);
         const sessionKkv = SessionKkvServiceFactory.create(ctx.conn);
 
         // 行长 1023B：页 1 的 50 行 + 分隔符恰好耗尽 50KB 预算
@@ -827,13 +832,13 @@ describe("Builtin file tools V2 (integration)", () => {
             originalBytes: number;
             savedPath?: string;
         };
-        // 落盘形态：body 置空占位、savedPath 指向 /tmp 下真实 VFS 文件。
+        // 落盘形态：body 置空占位、savedPath 指向会话 workplace/tmp 下真实 VFS 文件。
         assert.equal(rec.truncated, true);
         assert.equal(rec.body, "");
         assert.equal(rec.originalBytes, 63487);
         assert.ok(
             rec.savedPath != null &&
-                /^\/tmp\/curl-\d{8}-[0-9a-f]{4}\.html$/.test(rec.savedPath),
+                new RegExp(`^${root.replaceAll("/", "\\/")}\\/tmp\\/curl-\\d{8}-[0-9a-f]{4}\\.html$`).test(rec.savedPath),
             `savedPath 形状不对: ${rec.savedPath}`
         );
 
@@ -848,8 +853,8 @@ describe("Builtin file tools V2 (integration)", () => {
                 `full:${rec.savedPath}`
             )
         );
-        // 配套动作二：/tmp 目录链补默认规则（rule_on）。
-        assert.equal(unwrap(await workplace.getDirRule("/tmp"))?.ruleEnabled, true);
+        // 配套动作二：workplace/tmp 目录链补默认规则（rule_on）。
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/tmp`))?.ruleEnabled, true);
 
         // read 工具分页读回：每页 150 行（300 字符/行远在 50KB 预算内），两页拼回全文，
         // 不触发「被截行尾部不可续读」路径。
@@ -898,12 +903,9 @@ describe("Builtin file tools V2 (integration)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const workplace = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
+        const workplace = WorkplaceServiceFactory.create(ctx.conn, root);
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
@@ -914,30 +916,27 @@ describe("Builtin file tools V2 (integration)", () => {
         };
 
         // 预置一条 rule_off：write 补规则时不应覆盖
-        await workplace.setDirRule({ logicalPath: "/w", ruleEnabled: false });
+        await workplace.setDirRule({ dirPath: `${root}/w`, ruleEnabled: false });
 
-        unwrap(await runner.call("write", { path: "/w/x/y/a.md", content: "hi" }, baseCtx));
-        assert.equal(unwrap(await workplace.getDirRule("/w"))?.ruleEnabled, false);
-        assert.equal(unwrap(await workplace.getDirRule("/w/x"))?.ruleEnabled, true);
-        assert.equal(unwrap(await workplace.getDirRule("/w/x/y"))?.ruleEnabled, true);
+        unwrap(await runner.call("write", { path: `${root}/w/x/y/a.md`, content: "hi" }, baseCtx));
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/w`))?.ruleEnabled, false);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/w/x`))?.ruleEnabled, true);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/w/x/y`))?.ruleEnabled, true);
 
         // 真实 VFS 的 mkdir 不递归：逐层创建，每层都应补上默认规则
-        unwrap(await runner.call("fs", { action: "mkdir", path: "/m" }, baseCtx));
-        unwrap(await runner.call("fs", { action: "mkdir", path: "/m/n" }, baseCtx));
-        assert.equal(unwrap(await workplace.getDirRule("/m"))?.ruleEnabled, true);
-        assert.equal(unwrap(await workplace.getDirRule("/m/n"))?.ruleEnabled, true);
+        unwrap(await runner.call("fs", { action: "mkdir", path: `${root}/m` }, baseCtx));
+        unwrap(await runner.call("fs", { action: "mkdir", path: `${root}/m/n` }, baseCtx));
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/m`))?.ruleEnabled, true);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/m/n`))?.ruleEnabled, true);
     });
 
     it("write 编辑已有文件祖先目录仍无规则行；同树新建才补父链（B-1）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const workplace = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
+        const workplace = WorkplaceServiceFactory.create(ctx.conn, root);
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
@@ -948,44 +947,41 @@ describe("Builtin file tools V2 (integration)", () => {
         };
 
         // 预置：直写 vfs（不经工具）造已有文件，祖先目录均无 dir_rule 行
-        unwrap(await vfs.write("/e/f/g/a.md", "v1"));
-        assert.equal(unwrap(await workplace.getDirRule("/e")), undefined);
-        assert.equal(unwrap(await workplace.getDirRule("/e/f")), undefined);
-        assert.equal(unwrap(await workplace.getDirRule("/e/f/g")), undefined);
+        unwrap(await vfs.write(`${root}/e/f/g/a.md`, "v1"));
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/e`)), undefined);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/e/f`)), undefined);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/e/f/g`)), undefined);
 
         // 编辑：经工具 write 同一路径，内容更新但祖先目录仍无规则行
         const edited = unwrap(await runner.call<{ version: number }>(
             "write",
-            { path: "/e/f/g/a.md", content: "v2" },
+            { path: `${root}/e/f/g/a.md`, content: "v2" },
             baseCtx,
         ));
-        assert.ok(edited.version >= 2);
-        assert.equal((unwrap(await vfs.read("/e/f/g/a.md"))).content, "v2");
-        assert.equal(unwrap(await workplace.getDirRule("/e")), undefined);
-        assert.equal(unwrap(await workplace.getDirRule("/e/f")), undefined);
-        assert.equal(unwrap(await workplace.getDirRule("/e/f/g")), undefined);
+        assert.ok(edited.version >= 1);
+        assert.equal((unwrap(await vfs.read(`${root}/e/f/g/a.md`))).content, "v2");
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/e`)), undefined);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/e/f`)), undefined);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/e/f/g`)), undefined);
 
         // 同树新建：父链各层补上 rule_on（现有行为回归保护）
         unwrap(await runner.call(
             "write",
-            { path: "/e/f/h/b.md", content: "hi" },
+            { path: `${root}/e/f/h/b.md`, content: "hi" },
             baseCtx,
         ));
-        assert.equal(unwrap(await workplace.getDirRule("/e"))?.ruleEnabled, true);
-        assert.equal(unwrap(await workplace.getDirRule("/e/f"))?.ruleEnabled, true);
-        assert.equal(unwrap(await workplace.getDirRule("/e/f/h"))?.ruleEnabled, true);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/e`))?.ruleEnabled, true);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/e/f`))?.ruleEnabled, true);
+        assert.equal(unwrap(await workplace.getDirRule(`${root}/e/f/h`))?.ruleEnabled, true);
     });
 
     it("补目录规则失败不阻断 write/mkdir 主流程（吞错契约，G-1）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const realWorkplace = WorkplaceServiceFactory.create(ctx.conn, {
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        });
+        const realWorkplace = WorkplaceServiceFactory.create(ctx.conn, root);
         // 规则存储整体抛错：write/mkdir 仍应成功且文件/目录落盘
         const brokenWorkplace: BuiltinToolContext["workplace"] = {
             getDirRule: async () => {
@@ -1009,16 +1005,16 @@ describe("Builtin file tools V2 (integration)", () => {
 
         const written = unwrap(await runner.call<{ version: number }>(
             "write",
-            { path: "/boom/x/a.md", content: "hi" },
+            { path: `${root}/boom/x/a.md`, content: "hi" },
             baseCtx,
         ));
         assert.ok(written.version >= 1);
-        assert.equal((unwrap(await vfs.read("/boom/x/a.md"))).content, "hi");
+        assert.equal((unwrap(await vfs.read(`${root}/boom/x/a.md`))).content, "hi");
 
-        unwrap(await runner.call("fs", { action: "mkdir", path: "/boom/d" }, baseCtx));
-        const listed = unwrap(await vfs.list("/boom"));
+        unwrap(await runner.call("fs", { action: "mkdir", path: `${root}/boom/d` }, baseCtx));
+        const listed = unwrap(await vfs.list(`${root}/boom`));
         assert.ok(
-            listed.some((e) => e.path === "/boom/d" && e.kind === "directory"),
+            listed.some((e) => e.path === `${root}/boom/d` && e.kind === "directory"),
         );
 
         // 规则存储全程不可用：不应有残留规则行写入

@@ -6,12 +6,8 @@
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { SqliteMessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import { LogicalPath } from "@/domain/vfs/logic/vfs-path-mapper.js";
-import { RevisionRefCount } from "@/domain/vfs/logic/revision-ref-count.js";
-import { DeferredBlobGc } from "@/domain/vfs/logic/deferred-blob-gc.js";
-import { RevisionGc } from "@/domain/message-checkpoint/logic/revision-gc.js";
+import { Path } from "@/common/path.js";
 import { MessageCheckpointFactory } from "@/service/message-checkpoint/message-checkpoint-factory.js";
 import type { RollbackProbe } from "@/service/message-checkpoint/message-rollback.port.js";
 import { DefaultSessionFsService } from "./impl/session-fs.service.js";
@@ -44,27 +40,16 @@ export const SessionFsServiceFactory = {
     },
 
     /**
-   * 删除会话 checkpoint / live ref / revision 打扫（会话删除 / 模板拉取时使用）。
+   * 删除会话 checkpoint 锚点行 + 按会话路径前缀删 revision 行（变更点 34 的清理体）。
    *
-   * 顺序：−checkpoint ref → −live ref → 删 checkpoint 行 → revision 前缀打扫。
-   * blob gc 由调用方在事务提交后调度 {@link DeferredBlobGc.run}。
+   * 统一路径重做后的口径：ref_count 手工账本与 sweep 挂点已退役，锚点行删除后
+   * 被释放的版本随会话子树**整体删除**（范围含根自身、上界按后继公式；整体删除
+   * 不走保留上限，blob 回收由 vfs_revision 触发器在删行时接管），entry 行由
+   * 调用方的 {@link VfsTreeCopy.deletePrefix} 同前缀删除。
    */
     async deleteData(conn: TdbcConnection, projectId: string, sessionId: string): Promise<void> {
-        const checkpoints = new SqliteMessageCheckpointRepository(conn);
-        const revisions = new SqliteVfsRevisionRepository(conn);
-        const entries = new SqliteVfsEntryRepository(conn);
-        const sessionScope = {
-            kind: "session" as const,
-            projectId,
-            sessionId,
-        };
-        const sk = LogicalPath.scopeKey(sessionScope);
-
-        await checkpoints.deleteCheckpointsForSession(sessionId);
-        await RevisionRefCount.decrementLiveUnderScope({ revisionRepo: revisions, entryRepo: entries, scopeKey: sk, pathPrefix: "/" });
-        await RevisionGc.sweepSession(revisions, projectId, sessionId);
+        await new SqliteMessageCheckpointRepository(conn).deleteCheckpointsForSession(sessionId);
+        const root = `/projects/${projectId}/sessions/${sessionId}`;
+        await new SqliteVfsRevisionRepository(conn).deleteUnderPrefix(root, Path.subtreeRangeEnd(root));
     },
 } as const;
-
-/** 事务提交后调度全库 blob gc（项目/会话删除批量路径用）。 */
-export { DeferredBlobGc };

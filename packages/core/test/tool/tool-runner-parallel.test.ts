@@ -29,6 +29,7 @@ describe("ToolRunner.runParallel", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const assistant = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "write three" }],
         }));
@@ -40,9 +41,9 @@ describe("ToolRunner.runParallel", () => {
 
         const outcomes = await runner.runParallel(
             [
-                { name: "write", input: { path: "/a.md", content: "A" } },
-                { name: "write", input: { path: "/b.md", content: "B" } },
-                { name: "write", input: { path: "/c.md", content: "C" } },
+                { name: "write", input: { path: `${wp}/a.md`, content: "A" } },
+                { name: "write", input: { path: `${wp}/b.md`, content: "B" } },
+                { name: "write", input: { path: `${wp}/c.md`, content: "C" } },
             ],
             ctxForTools,
         );
@@ -52,12 +53,12 @@ describe("ToolRunner.runParallel", () => {
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
 
         const repo = new SqliteMessageCheckpointRepository(ctx.conn);
-        const tree = await repo.loadFileTree(session.id, assistant.id);
+        const tree = await repo.loadRecordTree(session.id, assistant.id);
         assert.ok(tree);
         assert.equal(tree.size, 3);
-        assert.equal(tree.has("/a.md"), true);
-        assert.equal(tree.has("/b.md"), true);
-        assert.equal(tree.has("/c.md"), true);
+        assert.equal(tree.has("a.md"), true);
+        assert.equal(tree.has("b.md"), true);
+        assert.equal(tree.has("c.md"), true);
     });
 
     it("R7: parallel same-path writes last-write-wins in checkpoint", async () => {
@@ -65,6 +66,7 @@ describe("ToolRunner.runParallel", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const assistant = unwrap(await ctx.messages.append(session.id, "assistant", {
             blocks: [{ type: "text", text: "race" }],
         }));
@@ -87,20 +89,20 @@ describe("ToolRunner.runParallel", () => {
 
         await runner.runParallel(
             [
-                { name: "write", input: { path: "/race.md", content: "first" } },
-                { name: "write", input: { path: "/race.md", content: "second" } },
+                { name: "write", input: { path: `${wp}/race.md`, content: "first" } },
+                { name: "write", input: { path: `${wp}/race.md`, content: "second" } },
             ],
             ctxForTools,
         );
 
-        const live = unwrap(await vfs.read("/race.md"));
+        const live = unwrap(await vfs.read(`${wp}/race.md`));
         assert.equal(live.content, "second");
 
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const repo = new SqliteMessageCheckpointRepository(ctx.conn);
-        const tree = await repo.loadFileTree(session.id, assistant.id);
+        const tree = await repo.loadRecordTree(session.id, assistant.id);
         assert.ok(tree);
-        assert.equal(tree.get("/race.md"), live.version);
+        assert.equal(tree.get("race.md"), live.version);
     });
 
     it("runs read-only tools in parallel without error", async () => {
@@ -108,8 +110,9 @@ describe("ToolRunner.runParallel", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/x.md", "x");
-        await vfs.write("/y.md", "y");
+        const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        await vfs.write(`${wp}/x.md`, "x");
+        await vfs.write(`${wp}/y.md`, "y");
 
         const registry = new ToolRegistry<BuiltinToolContext>();
         BuiltinTools.register(registry);
@@ -118,9 +121,9 @@ describe("ToolRunner.runParallel", () => {
 
         const outcomes = await runner.runParallel(
             [
-                { name: "read", input: { path: "/x.md" } },
-                { name: "read", input: { path: "/y.md" } },
-                { name: "fs", input: { action: "ls", path: "/" } },
+                { name: "read", input: { path: `${wp}/x.md` } },
+                { name: "read", input: { path: `${wp}/y.md` } },
+                { name: "fs", input: { action: "ls", path: wp } },
             ],
             ctxForTools,
             { concurrency: 2 },
@@ -128,11 +131,17 @@ describe("ToolRunner.runParallel", () => {
         assert.equal(outcomes.length, 3);
         assert.ok(outcomes.every((o) => o.ok));
 
+        // 只读工具不产生检查点锚点（紧凑记录形态下锚点即全部状态）。
         const checkpoints = new SqliteMessageCheckpointRepository(ctx.conn);
         assert.equal(
-            (await checkpoints.listFilePointersForSession(session.id)).length,
-            0,
+            await checkpoints.hasCheckpoint(session.id, "no-such-message"),
+            false,
         );
+        const anchors = await ctx.conn.query<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM message_checkpoint WHERE session_id = ?",
+            [session.id],
+        );
+        assert.equal(Number(anchors[0]!.n), 0);
     });
 
     it("respects concurrency limit", async () => {

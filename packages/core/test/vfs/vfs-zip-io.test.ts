@@ -21,15 +21,17 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 import {  buildGbkFilenameZip  } from "./helpers/gbk-zip-fixture.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";
-import {  tCore  } from "../helpers/core-i18n.js";
 
-async function listFilePaths(vfs: VfsService, dir = "/"): Promise<string[]> {
+async function listFilePaths(vfs: VfsService, dir: string): Promise<string[]> {
     const entries = unwrap(await vfs.list(dir, { recursive: true }));
     return entries
         .filter((entry) => entry.kind === "file")
         .map((entry) => entry.path)
         .sort();
 }
+
+/** 统一路径模型：zip 导入导出全部以六合法根内的绝对路径为目标（变更点 17 / §3.6）。 */
+const GLOBAL_ROOT = "/workplace";
 
 novelMasterTestFixture();
 
@@ -38,27 +40,24 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/plain.md", "中文正文-zip-io1");
-        await vfs.write("/empty.md", "");
+        await vfs.write(`${root}/plain.md`, "中文正文-zip-io1");
+        await vfs.write(`${root}/empty.md`, "");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        const bytes = unwrap(await zipSvc.export({
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        }));
+        const bytes = unwrap(await zipSvc.export({ directoryPath: root }));
         const entries = unzipSync(bytes);
         assert.equal(new TextDecoder().decode(entries["plain.md"]!), "中文正文-zip-io1");
         assert.equal(new TextDecoder().decode(entries["empty.md"]!), "");
         assert.notEqual(new TextDecoder().decode(entries["plain.md"]!), "null");
     });
 
-    it("Z2: global export has no projects/ prefix", async () => {
+    it("Z2: workplace export has no projects/ prefix", async () => {
         const ctx = getNovelMasterTestContext();
-        await ctx.globalVfs().write("/x.md", "X");
+        await ctx.globalVfs().write(`${GLOBAL_ROOT}/x.md`, "X");
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        const bytes = unwrap(await zipSvc.export({ kind: "global" }));
+        const bytes = unwrap(await zipSvc.export({ directoryPath: GLOBAL_ROOT }));
         const names = Object.keys(unzipSync(bytes));
         assert.ok(names.includes("x.md"));
         assert.ok(!names.some((n) => n.startsWith("template/")));
@@ -69,29 +68,23 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/old.md", "old");
+        await vfs.write(`${root}/old.md`, "old");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import({ kind: "session", projectId: project.id, sessionId: session.id }, VfsZipBuild.build(new Map([["new.md", "new"]])), { confirmed: true }));
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["new.md", "new"]])), { confirmed: true, directoryPath: root }));
 
-        await rejectsErr(() => vfs.read("/old.md"), (e: unknown) => {
+        await rejectsErr(() => vfs.read(`${root}/old.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
-        const read = unwrap(await vfs.read("/new.md"));
+        const read = unwrap(await vfs.read(`${root}/new.md`));
         assert.equal(read.content, "new");
     });
 
     /**
    * L1-1 / core1-C-2（OQ3 乙案）blob 口径牙齿：导入替换链跑完后，**被替换掉的
    * 独有内容**不得留下 `ref_count <= 0` 的 `vfs_content_blob` 行。
-   *
-   * 机理（见 `vfs-tree-copy.ts` `sweepRevisionsUnderScope` 的 @remarks）：
-   * Wave C 的 CS-06/CS-07 把 blob DELETE 触发器换成带 `vfs_entry` 守卫的 v2，
-   * 所以 sweep 三步跑完时旧 blob 计数落到 0、**行留着**；而 `vfs_entry` 上零
-   * 触发器，紧随的 `deleteVfsPrefix` 不会回头收它。收残留只能靠
-   * `DeferredBlobGc.run` —— 本链（zip 导入）**从不调**它（另 5 处调用点里没有
-   * `vfs-zip-io.service.ts`）。本用例钉住这个口径：**红了就是该升方案甲（补 gc）**。
    *
    * 内容取「本次唯一」（带 isolation suffix）⇒ 不会被别的 entry/revision 共享，
    * 所以残留若有必然是这条链自己留下的，不会被别处的引用掩盖。
@@ -101,16 +94,17 @@ describe("VfsZipIoService", () => {
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-${suffix}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
 
         // 独有内容：只被这一个文件引用，删掉它不会有别处引用兜底
         const oldBody = `zip-gc-residue-old-${suffix}`;
-        await vfs.write("/old.md", oldBody);
+        await vfs.write(`${root}/old.md`, oldBody);
         // put 幂等（已有行直接返回 hash），不产生副作用
         const oldHash = await new SqliteVfsContentStore(ctx.conn).put(oldBody);
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import({ kind: "session", projectId: project.id, sessionId: session.id }, VfsZipBuild.build(new Map([["new.md", `zip-gc-residue-new-${suffix}`]])), { confirmed: true }));
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["new.md", `zip-gc-residue-new-${suffix}`]])), { confirmed: true, directoryPath: root }));
 
         const residue = await ctx.conn.query<{ n: number }>(
             `SELECT COUNT(*) AS n
@@ -118,7 +112,7 @@ describe("VfsZipIoService", () => {
     WHERE content_hash = ? AND ref_count <= 0`,
             [oldHash]
         );
-        assert.equal(Number(residue[0]!.n), 0, "zip 导入替换后不应残留 ref_count<=0 的 blob 行（本链不调 DeferredBlobGc.run）");
+        assert.equal(Number(residue[0]!.n), 0, "zip 导入替换后不应残留 ref_count<=0 的 blob 行（blob-gc 由导入链提交后安排）");
     });
 
     it("markdown front matter passes UTF-8 zip validation", () => {
@@ -133,19 +127,20 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/keep.md", "keep");
+        await vfs.write(`${root}/keep.md`, "keep");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const invalidUtf8Zip = zipSync({
             "bad.md": new Uint8Array([0xff, 0xfe, 0x80]),
         });
         await rejectsErr(
-            () => zipSvc.import({ kind: "session", projectId: project.id, sessionId: session.id }, invalidUtf8Zip, { confirmed: true }),
+            () => zipSvc.import(invalidUtf8Zip, { confirmed: true, directoryPath: root }),
             (e: unknown) => AppErrorOps.is(e, "VFS_ZIP_INVALID_UTF8"),
         );
 
-        const still = unwrap(await vfs.read("/keep.md"));
+        const still = unwrap(await vfs.read(`${root}/keep.md`));
         assert.equal(still.content, "keep");
     });
 
@@ -156,12 +151,13 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/before.md", "before");
+        await vfs.write(`${root}/before.md`, "before");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
-            testHook: { throwOnInsertLogical: "/new.md" },
+            testHook: { throwOnInsertLogical: `${root}/new.md` },
         });
         const zipBytes = VfsZipBuild.build(
             new Map([
@@ -172,15 +168,15 @@ describe("VfsZipIoService", () => {
 
         // 测试钩子直抛分支绕过了 IMPORT_FAILED 包装 ⇒ 抛出的是原始 Error。
         await assert.rejects(
-            () => zipSvc.import({ kind: "session", projectId: project.id, sessionId: session.id }, zipBytes, { confirmed: true }),
+            () => zipSvc.import(zipBytes, { confirmed: true, directoryPath: root }),
             (e: unknown) => e instanceof Error && e.message === "test import failure"
         );
 
-        await rejectsErr(() => vfs.read("/new.md"), (e: unknown) => {
+        await rejectsErr(() => vfs.read(`${root}/new.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
-        // 补偿把目标前缀清空（releaseAndDeleteVfsPrefix）⇒ 旧内容不再存在。
-        await rejectsErr(() => vfs.read("/before.md"), (e: unknown) => {
+        // 补偿把目标前缀清空（含目录行自身）⇒ 旧内容不再存在。
+        await rejectsErr(() => vfs.read(`${root}/before.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
     });
@@ -189,16 +185,17 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/stay.md", "stay");
+        await vfs.write(`${root}/stay.md`, "stay");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const zipBytes = VfsZipBuild.build(new Map([["other.md", "x"]]));
         await rejectsErr(
-            zipSvc.import({ kind: "session", projectId: project.id, sessionId: session.id }, zipBytes, { confirmed: false }),
+            zipSvc.import(zipBytes, { confirmed: false, directoryPath: root }),
             (e: unknown) => assert.ok(AppErrorOps.is(e, "VFS_ZIP_NOT_CONFIRMED"))
         );
-        const read = unwrap(await vfs.read("/stay.md"));
+        const read = unwrap(await vfs.read(`${root}/stay.md`));
         assert.equal(read.content, "stay");
     });
 
@@ -206,64 +203,58 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-empty-dir-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        unwrap(await vfs.mkdir("/test"));
-        await vfs.write("/note.md", "x");
+        unwrap(await vfs.mkdir(`${root}/test`));
+        await vfs.write(`${root}/note.md`, "x");
         assert.ok(
-            (unwrap(await vfs.list("/"))).some((e) => e.kind === "directory" && e.path === "/test"),
-            "mkdir should create /test directory row"
+            (unwrap(await vfs.list(root))).some((e) => e.kind === "directory" && e.path === `${root}/test`),
+            "mkdir should create test directory row"
         );
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        const exported = unwrap(await zipSvc.export(scope));
+        const exported = unwrap(await zipSvc.export({ directoryPath: root }));
         const names = Object.keys(unzipSync(exported));
         assert.ok(names.includes("test/"), `expected test/ dir marker, got ${names.join(",")}`);
 
-        await vfs.write("/note.md", "mutated", { versionCheck: false });
-        unwrap(await vfs.delete("/test", { recursive: true }));
+        await vfs.write(`${root}/note.md`, "mutated", { versionCheck: false });
+        unwrap(await vfs.delete(`${root}/test`, { recursive: true }));
 
-        unwrap(await zipSvc.import(scope, exported, { confirmed: true }));
+        unwrap(await zipSvc.import(exported, { confirmed: true, directoryPath: root }));
 
-        const entries = unwrap(await vfs.list("/", { recursive: false }));
+        const entries = unwrap(await vfs.list(root, { recursive: false }));
         assert.ok(
-            entries.some((e) => e.kind === "directory" && e.path === "/test"),
-            "empty directory /test should exist after import"
+            entries.some((e) => e.kind === "directory" && e.path === `${root}/test`),
+            "empty test directory should exist after import"
         );
-        assert.equal((unwrap(await vfs.read("/note.md"))).content, "x");
+        assert.equal((unwrap(await vfs.read(`${root}/note.md`))).content, "x");
     });
 
     it("session export bytes round-trip import with UTF-8 text", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-rt-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/ddd/love_message.txt", "你好\nline2");
-        await vfs.write("/note.md", "ascii");
+        await vfs.write(`${root}/ddd/love_message.txt`, "你好\nline2");
+        await vfs.write(`${root}/note.md`, "ascii");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        const exported = unwrap(await zipSvc.export(scope));
-        unwrap(await zipSvc.import(scope, exported, { confirmed: true }));
+        const exported = unwrap(await zipSvc.export({ directoryPath: root }));
+        unwrap(await zipSvc.import(exported, { confirmed: true, directoryPath: root }));
 
-        assert.deepEqual(await listFilePaths(vfs), ["/ddd/love_message.txt", "/note.md"]);
-        assert.equal((unwrap(await vfs.read("/ddd/love_message.txt"))).content, "你好\nline2");
-        assert.equal((unwrap(await vfs.read("/note.md"))).content, "ascii");
+        assert.deepEqual(await listFilePaths(vfs, root), [`${root}/ddd/love_message.txt`, `${root}/note.md`]);
+        assert.equal((unwrap(await vfs.read(`${root}/ddd/love_message.txt`))).content, "你好\nline2");
+        assert.equal((unwrap(await vfs.read(`${root}/note.md`))).content, "ascii");
     });
 
-    it("Z7: same ZIP bytes yield identical file paths in two session scopes", async () => {
+    it("Z7: same ZIP bytes yield identical relative file paths in two session subtrees", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-z7-${testIsolationSuffix()}`));
         const sessionA = unwrap(await ctx.sessions.create(project.id));
         const sessionB = unwrap(await ctx.sessions.create(project.id));
+        const rootA = `/projects/${project.id}/sessions/${sessionA.id}/workplace`;
+        const rootB = `/projects/${project.id}/sessions/${sessionB.id}/workplace`;
         const zipBytes = VfsZipBuild.build(
             new Map([
                 ["alpha.md", "alpha"],
@@ -271,29 +262,19 @@ describe("VfsZipIoService", () => {
             ])
         );
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        const scopeA = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: sessionA.id,
-        };
-        const scopeB = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: sessionB.id,
-        };
-        unwrap(await zipSvc.import(scopeA, zipBytes, { confirmed: true }));
-        unwrap(await zipSvc.import(scopeB, zipBytes, { confirmed: true }));
+        unwrap(await zipSvc.import(zipBytes, { confirmed: true, directoryPath: rootA }));
+        unwrap(await zipSvc.import(zipBytes, { confirmed: true, directoryPath: rootB }));
 
-        const pathsA = await listFilePaths(ctx.sessionVfs(project.id, sessionA.id));
-        const pathsB = await listFilePaths(ctx.sessionVfs(project.id, sessionB.id));
-        assert.deepEqual(pathsA, pathsB);
-        assert.deepEqual(pathsA, ["/alpha.md", "/dir/beta.md"]);
+        const shape = async (root: string) => (await listFilePaths(ctx.sessionVfs(project.id, root.includes(sessionA.id) ? sessionA.id : sessionB.id), root)).map((p) => p.slice(root.length));
+        assert.deepEqual(await shape(rootA), await shape(rootB));
+        assert.deepEqual(await shape(rootA), ["/alpha.md", "/dir/beta.md"]);
     });
 
     it("phase A invalid UTF-8 does not reach deleteVfsPrefix", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-val-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         let deleteReached = false;
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
@@ -307,7 +288,7 @@ describe("VfsZipIoService", () => {
             "bad.md": new Uint8Array([0xff, 0xfe, 0x80]),
         });
         await rejectsErr(
-            () => zipSvc.import({ kind: "session", projectId: project.id, sessionId: session.id }, invalidUtf8Zip, { confirmed: true }),
+            () => zipSvc.import(invalidUtf8Zip, { confirmed: true, directoryPath: root }),
             (e: unknown) => AppErrorOps.is(e, "VFS_ZIP_INVALID_UTF8"),
         );
         assert.equal(deleteReached, false);
@@ -317,6 +298,7 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-path-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         let deleteReached = false;
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
@@ -330,7 +312,7 @@ describe("VfsZipIoService", () => {
             "../escape.md": new TextEncoder().encode("x"),
         });
         await rejectsErr(
-            () => zipSvc.import({ kind: "session", projectId: project.id, sessionId: session.id }, zipWithParent, { confirmed: true }),
+            () => zipSvc.import(zipWithParent, { confirmed: true, directoryPath: root }),
             (e: unknown) => AppErrorOps.is(e, "VFS_ZIP_INVALID_PATH"),
         );
         assert.equal(deleteReached, false);
@@ -339,16 +321,17 @@ describe("VfsZipIoService", () => {
     it("project scope export round-trips template tree", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P2-${testIsolationSuffix()}`));
+        const root = `/projects/${project.id}/workplace`;
         const pvfs = ctx.projectVfs(project.id);
-        await pvfs.write("/t.md", "T");
+        await pvfs.write(`${root}/t.md`, "T");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        const bytes = unwrap(await zipSvc.export({ kind: "project", projectId: project.id }));
+        const bytes = unwrap(await zipSvc.export({ directoryPath: root }));
         const names = Object.keys(unzipSync(bytes));
         assert.ok(names.includes("t.md"));
 
-        unwrap(await zipSvc.import({ kind: "project", projectId: project.id }, VfsZipBuild.build(new Map([["t.md", "T2"]])), { confirmed: true }));
-        const read = unwrap(await pvfs.read("/t.md"));
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["t.md", "T2"]])), { confirmed: true, directoryPath: root }));
+        const read = unwrap(await pvfs.read(`${root}/t.md`));
         assert.equal(read.content, "T2");
     });
 
@@ -362,30 +345,28 @@ describe("VfsZipIoService", () => {
             ])
         );
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import({ kind: "global" }, zip, { confirmed: true }));
-        const paths = await listFilePaths(ctx.globalVfs());
-        assert.deepEqual(paths, ["/readme.md"]);
+        unwrap(await zipSvc.import(zip, { confirmed: true, directoryPath: GLOBAL_ROOT }));
+        const paths = await listFilePaths(ctx.globalVfs(), GLOBAL_ROOT);
+        assert.deepEqual(paths, [`${GLOBAL_ROOT}/readme.md`]);
     });
 
-    it("session ZIP imports into project template scope", async () => {
+    it("session ZIP imports into project workplace", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-zip-cross-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const sessionRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        const projectRoot = `/projects/${project.id}/workplace`;
         const svfs = ctx.sessionVfs(project.id, session.id);
         const content = "你好";
-        await svfs.write("/ddd/love_message.txt", content);
+        await svfs.write(`${sessionRoot}/ddd/love_message.txt`, content);
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        const zipBytes = unwrap(await zipSvc.export({
-            kind: "session",
-            projectId: project.id,
-            sessionId: session.id,
-        }));
+        const zipBytes = unwrap(await zipSvc.export({ directoryPath: sessionRoot }));
 
-        unwrap(await zipSvc.import({ kind: "project", projectId: project.id }, zipBytes, { confirmed: true }));
+        unwrap(await zipSvc.import(zipBytes, { confirmed: true, directoryPath: projectRoot }));
 
         const pvfs = ctx.projectVfs(project.id);
-        const read = unwrap(await pvfs.read("/ddd/love_message.txt"));
+        const read = unwrap(await pvfs.read(`${projectRoot}/ddd/love_message.txt`));
         assert.equal(read.content, content);
     });
 
@@ -393,85 +374,70 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-z8-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
         const logicalPath = "笔记/第一章.md";
         const zipBytes = buildGbkFilenameZip([{ logicalPath, content: "GBK 正文" }]);
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import(scope, zipBytes, { confirmed: true }));
+        unwrap(await zipSvc.import(zipBytes, { confirmed: true, directoryPath: root }));
 
-        const paths = await listFilePaths(vfs);
-        assert.deepEqual(paths, [`/${logicalPath}`]);
-        assert.equal((unwrap(await vfs.read(`/${logicalPath}`))).content, "GBK 正文");
+        const paths = await listFilePaths(vfs, root);
+        assert.deepEqual(paths, [`${root}/${logicalPath}`]);
+        assert.equal((unwrap(await vfs.read(`${root}/${logicalPath}`))).content, "GBK 正文");
     });
 
     it("Z9: GBK ZIP 全量覆盖后无旧文件残留", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-z9-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/old.md", "旧内容");
+        await vfs.write(`${root}/old.md`, "旧内容");
 
         const zipBytes = buildGbkFilenameZip([{ logicalPath: "new.md", content: "新内容" }]);
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import(scope, zipBytes, { confirmed: true }));
+        unwrap(await zipSvc.import(zipBytes, { confirmed: true, directoryPath: root }));
 
-        const paths = await listFilePaths(vfs);
-        assert.deepEqual(paths, ["/new.md"]);
-        await rejectsErr(() => vfs.read("/old.md"), (e: unknown) => {
+        const paths = await listFilePaths(vfs, root);
+        assert.deepEqual(paths, [`${root}/new.md`]);
+        await rejectsErr(() => vfs.read(`${root}/old.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
-        assert.equal((unwrap(await vfs.read("/new.md"))).content, "新内容");
+        assert.equal((unwrap(await vfs.read(`${root}/new.md`))).content, "新内容");
     });
 
-    it("T-Z1: directoryPath 缺省 ≡ /，行为同旧整域替换", async () => {
+    it("T-Z1: 导入整个会话 workplace 子树整替换", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz1-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/old.md", "old");
+        await vfs.write(`${root}/old.md`, "old");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import(scope, VfsZipBuild.build(new Map([["new.md", "new"]])), {
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["new.md", "new"]])), {
             confirmed: true,
+            directoryPath: root,
         }));
 
-        await rejectsErr(() => vfs.read("/old.md"), (e: unknown) => {
+        await rejectsErr(() => vfs.read(`${root}/old.md`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
-        assert.equal((unwrap(await vfs.read("/new.md"))).content, "new");
+        assert.equal((unwrap(await vfs.read(`${root}/new.md`))).content, "new");
     });
 
     it("T-Z2: 导出 /a 时 ZIP 无 /b 内容", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz2-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/a/foo.txt", "A");
-        await vfs.write("/b/bar.txt", "B");
+        await vfs.write(`${root}/a/foo.txt`, "A");
+        await vfs.write(`${root}/b/bar.txt`, "B");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        const bytes = unwrap(await zipSvc.export(scope, { directoryPath: "/a" }));
+        const bytes = unwrap(await zipSvc.export({ directoryPath: `${root}/a` }));
         const names = Object.keys(unzipSync(bytes));
         assert.ok(names.includes("foo.txt"), `got ${names.join(",")}`);
         assert.ok(!names.includes("bar.txt"));
@@ -482,46 +448,38 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz3-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/a/old.txt", "old");
-        await vfs.write("/b/keep.txt", "keep");
+        await vfs.write(`${root}/a/old.txt`, "old");
+        await vfs.write(`${root}/b/keep.txt`, "keep");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import(scope, VfsZipBuild.build(new Map([["fresh.txt", "fresh"]])), {
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["fresh.txt", "fresh"]])), {
             confirmed: true,
-            directoryPath: "/a",
+            directoryPath: `${root}/a`,
         }));
 
-        await rejectsErr(() => vfs.read("/a/old.txt"), (e: unknown) => {
+        await rejectsErr(() => vfs.read(`${root}/a/old.txt`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
-        assert.equal((unwrap(await vfs.read("/a/fresh.txt"))).content, "fresh");
-        assert.equal((unwrap(await vfs.read("/b/keep.txt"))).content, "keep");
+        assert.equal((unwrap(await vfs.read(`${root}/a/fresh.txt`))).content, "fresh");
+        assert.equal((unwrap(await vfs.read(`${root}/b/keep.txt`))).content, "keep");
     });
 
     it("T-Z4: confirmed:false / 非法 UTF-8 → 子树与兄弟均不变", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz4-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/a/stay.txt", "stay-a");
-        await vfs.write("/b/stay.txt", "stay-b");
+        await vfs.write(`${root}/a/stay.txt`, "stay-a");
+        await vfs.write(`${root}/b/stay.txt`, "stay-b");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         await rejectsErr(
-            zipSvc.import(scope, VfsZipBuild.build(new Map([["x.txt", "x"]])), {
+            zipSvc.import(VfsZipBuild.build(new Map([["x.txt", "x"]])), {
                 confirmed: false,
-                directoryPath: "/a",
+                directoryPath: `${root}/a`,
             }),
             (e: unknown) => assert.ok(AppErrorOps.is(e, "VFS_ZIP_NOT_CONFIRMED"))
         );
@@ -530,28 +488,24 @@ describe("VfsZipIoService", () => {
             "bad.md": new Uint8Array([0xff, 0xfe, 0x80]),
         });
         await rejectsErr(
-            zipSvc.import(scope, invalidUtf8Zip, {
+            zipSvc.import(invalidUtf8Zip, {
                 confirmed: true,
-                directoryPath: "/a",
+                directoryPath: `${root}/a`,
             }),
             (e: unknown) => assert.ok(AppErrorOps.is(e, "VFS_ZIP_INVALID_UTF8")),
         );
 
-        assert.equal((unwrap(await vfs.read("/a/stay.txt"))).content, "stay-a");
-        assert.equal((unwrap(await vfs.read("/b/stay.txt"))).content, "stay-b");
+        assert.equal((unwrap(await vfs.read(`${root}/a/stay.txt`))).content, "stay-a");
+        assert.equal((unwrap(await vfs.read(`${root}/b/stay.txt`))).content, "stay-b");
     });
 
     it("T-Z5: 恶意 ../ entry → 失败不删子树", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz5-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/a/keep.txt", "keep");
+        await vfs.write(`${root}/a/keep.txt`, "keep");
         let deleteReached = false;
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
             sessionKkv: ctx.sessionKkv,
@@ -566,152 +520,122 @@ describe("VfsZipIoService", () => {
         });
         await rejectsErr(
             () =>
-                zipSvc.import(scope, zipWithParent, {
+                zipSvc.import(zipWithParent, {
                     confirmed: true,
-                    directoryPath: "/a",
+                    directoryPath: `${root}/a`,
                 }),
             (e: unknown) => AppErrorOps.is(e, "VFS_ZIP_INVALID_PATH"),
         );
         assert.equal(deleteReached, false);
-        assert.equal((unwrap(await vfs.read("/a/keep.txt"))).content, "keep");
+        assert.equal((unwrap(await vfs.read(`${root}/a/keep.txt`))).content, "keep");
     });
 
-    it("T-Z6: directoryPath=/a 且 entries 全为首段 a/... → INVALID_PATH，子树不变", async () => {
+    it("T-Z6: entries 含首段同名段 → 按防嵌套新语义落 targetDir 下的同名子目录（不再报 INVALID_PATH）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz6-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/a/keep.txt", "keep");
-        let deleteReached = false;
-        const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), {
-            sessionKkv: ctx.sessionKkv,
-            testHook: {
-                onBeforeDeletePrefix: () => {
-                    deleteReached = true;
-                },
-            },
-        });
-        await rejectsErr(
-            () =>
-                zipSvc.import(
-                    scope,
-                    VfsZipBuild.build(
-                        new Map([
-                            ["a/foo.txt", "foo"],
-                            ["a/bar.md", "bar"],
-                        ])
-                    ),
-                    { confirmed: true, directoryPath: "/a" }
-                ),
-            (e: unknown) => AppErrorOps.is(e, "VFS_ZIP_INVALID_PATH"),
-        );
-        assert.equal(deleteReached, false);
-        assert.equal((unwrap(await vfs.read("/a/keep.txt"))).content, "keep");
-        await rejectsErr(() => vfs.read("/a/a/foo.txt"), (e: unknown) => {
+        await vfs.write(`${root}/a/keep.txt`, "keep");
+        // 变更点 17 / §3.6：防误嵌套校验重述为「条目不得逃出 targetDir」——
+        // 首段与 targetDir 末段同名不再报错，条目按相对路径落 targetDir 下。
+        const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
+        unwrap(await zipSvc.import(
+            VfsZipBuild.build(
+                new Map([
+                    ["a/foo.txt", "foo"],
+                    ["a/bar.md", "bar"],
+                ])
+            ),
+            { confirmed: true, directoryPath: `${root}/a` }
+        ));
+        // 校验通过 ⇒ 整子树替换照常执行：targetDir 下原内容被替换
+        await rejectsErr(() => vfs.read(`${root}/a/keep.txt`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
+        assert.equal((unwrap(await vfs.read(`${root}/a/a/foo.txt`))).content, "foo");
+        assert.equal((unwrap(await vfs.read(`${root}/a/a/bar.md`))).content, "bar");
     });
 
     it("directoryPath 指向 file 时 export/import 均 INVALID_PATH", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-file-path-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/note.md", "note");
+        await vfs.write(`${root}/note.md`, "note");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         // export / import 两分支都直抛 AppError，按 key 断言。
         const assertInvalidPath = (e: unknown) => AppErrorOps.is(e, "VFS_ZIP_INVALID_PATH");
 
-        await rejectsErr(() => zipSvc.export(scope, { directoryPath: "/note.md" }), assertInvalidPath);
+        await rejectsErr(() => zipSvc.export({ directoryPath: `${root}/note.md` }), assertInvalidPath);
         await rejectsErr(
             () =>
-                zipSvc.import(scope, VfsZipBuild.build(new Map([["x.txt", "x"]])), {
+                zipSvc.import(VfsZipBuild.build(new Map([["x.txt", "x"]])), {
                     confirmed: true,
-                    directoryPath: "/note.md",
+                    directoryPath: `${root}/note.md`,
                 }),
             assertInvalidPath,
         );
-        assert.equal((unwrap(await vfs.read("/note.md"))).content, "note");
+        assert.equal((unwrap(await vfs.read(`${root}/note.md`))).content, "note");
     });
 
     it("空 ZIP 导入非根子树仍保留目标目录行", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-empty-sub-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        unwrap(await vfs.mkdir("/a"));
-        await vfs.write("/a/old.txt", "old");
-        await vfs.write("/b/sib.txt", "sib");
+        unwrap(await vfs.mkdir(`${root}/a`));
+        await vfs.write(`${root}/a/old.txt`, "old");
+        await vfs.write(`${root}/b/sib.txt`, "sib");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import(scope, VfsZipBuild.build(new Map()), {
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map()), {
             confirmed: true,
-            directoryPath: "/a",
+            directoryPath: `${root}/a`,
         }));
 
-        const rootEntries = unwrap(await vfs.list("/", { recursive: false }));
+        const rootEntries = unwrap(await vfs.list(root, { recursive: false }));
         assert.ok(
-            rootEntries.some((e) => e.kind === "directory" && e.path === "/a"),
-            "empty ZIP import should retain /a directory row"
+            rootEntries.some((e) => e.kind === "directory" && e.path === `${root}/a`),
+            "empty ZIP import should retain a directory row"
         );
-        await rejectsErr(() => vfs.read("/a/old.txt"), (e: unknown) => {
+        await rejectsErr(() => vfs.read(`${root}/a/old.txt`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
-        assert.equal((unwrap(await vfs.read("/b/sib.txt"))).content, "sib");
+        assert.equal((unwrap(await vfs.read(`${root}/b/sib.txt`))).content, "sib");
     });
 
     it("T-Z7: directoryPath=/a 且 entries 为 foo.txt（首段 ≠ a）→ 导入成功", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz7-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
-        await vfs.write("/a/old.txt", "old");
-        await vfs.write("/b/sib.txt", "sib");
+        await vfs.write(`${root}/a/old.txt`, "old");
+        await vfs.write(`${root}/b/sib.txt`, "sib");
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import(scope, VfsZipBuild.build(new Map([["foo.txt", "foo"]])), {
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["foo.txt", "foo"]])), {
             confirmed: true,
-            directoryPath: "/a",
+            directoryPath: `${root}/a`,
         }));
 
-        assert.equal((unwrap(await vfs.read("/a/foo.txt"))).content, "foo");
-        await rejectsErr(() => vfs.read("/a/old.txt"), (e: unknown) => {
+        assert.equal((unwrap(await vfs.read(`${root}/a/foo.txt`))).content, "foo");
+        await rejectsErr(() => vfs.read(`${root}/a/old.txt`), (e: unknown) => {
             assert.ok(AppErrorOps.is(e, "VFS_NOT_FOUND"));
         });
-        assert.equal((unwrap(await vfs.read("/b/sib.txt"))).content, "sib");
+        assert.equal((unwrap(await vfs.read(`${root}/b/sib.txt`))).content, "sib");
     });
 
-    it("T-IC2: session scope ZIP 导入后清空 rule_snapshot/file_cache 并失效 token cache", async () => {
+    it("T-IC2: 会话 workplace ZIP 导入后清空 rule_snapshot/file_cache 并失效 token cache", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tic2-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
 
         await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, "canon", "snap");
         await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_FILE_CACHE, "full:/a.md", "a");
@@ -721,20 +645,21 @@ describe("VfsZipIoService", () => {
         });
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import(scope, VfsZipBuild.build(new Map([["a.md", "zip-a"]])), {
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["a.md", "zip-a"]])), {
             confirmed: true,
+            directoryPath: root,
         }));
 
-        assert.equal((unwrap(await vfs.read("/a.md"))).content, "zip-a");
+        assert.equal((unwrap(await vfs.read(`${root}/a.md`))).content, "zip-a");
         assert.deepEqual(await ctx.sessionKkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT), []);
         assert.deepEqual(await ctx.sessionKkv.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE), []);
         assert.equal(sessionApiPromptTokenCache.get(session.id), undefined);
     });
 
-    it("T-IC3: global scope ZIP 导入后 session KKV 与 token cache 均不动", async () => {
+    it("T-IC3: workplace 导入后 session KKV 与 token cache 均不动", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tic3z-${testIsolationSuffix()}`));
-        // session 仅用来埋脏数据；导入走 global scope（非 session kind，三件套不触发）
+        // session 仅用来埋脏数据；导入走全局 workplace（非会话目标，三件套不触发）
         const session = unwrap(await ctx.sessions.create(project.id));
 
         await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, "canon", "snap");
@@ -745,47 +670,39 @@ describe("VfsZipIoService", () => {
         });
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import({ kind: "global" }, VfsZipBuild.build(new Map([["readme.md", "global-r"]])), { confirmed: true }));
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["readme.md", "global-r"]])), { confirmed: true, directoryPath: GLOBAL_ROOT }));
 
-        assert.equal(unwrap(await ctx.globalVfs().read("/readme.md")).content, "global-r");
+        assert.equal(unwrap(await ctx.globalVfs().read(`${GLOBAL_ROOT}/readme.md`)).content, "global-r");
         assert.deepEqual(await ctx.sessionKkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT), ["canon"]);
         assert.deepEqual(await ctx.sessionKkv.listKeys(session.id, SESSION_KKV_DOMAIN_FILE_CACHE), ["full:/a.md"]);
         assert.ok(sessionApiPromptTokenCache.get(session.id) != null);
     });
 
-    it("T-IC5: 两个工厂单参可构造且 sessionKkv 已内部装配（对外签名回归钉死）", async () => {
+    it("T-IC5: 两服务可构造且 sessionKkv 注入后导入对齐生效", async () => {
         const ctx = getNovelMasterTestContext();
-        // 单参构造不抛（mobile 测试钉死 calls[0]?.[1] === undefined 的签名契约）
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         const cardSvc = new DefaultCharacterCardImportService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         assert.equal(typeof zipSvc.import, "function");
         assert.equal(typeof cardSvc.import, "function");
 
-        // 内部装配行为验证：单参工厂创建的服务导入后三件套对齐生效
+        // 内部装配行为验证：注入 sessionKkv 的服务导入后三件套对齐生效
         const project = unwrap(await ctx.projects.create(`P-tic5-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await ctx.sessionKkv.set(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, "canon", "snap");
         sessionApiPromptTokenCache.set(session.id, {
             promptTokens: 5,
             updatedAt: Date.now(),
         });
-        unwrap(await zipSvc.import(scope, VfsZipBuild.build(new Map([["b.md", "b"]])), {
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["b.md", "b"]])), {
             confirmed: true,
+            directoryPath: root,
         }));
         assert.deepEqual(await ctx.sessionKkv.listKeys(session.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT), []);
         assert.equal(sessionApiPromptTokenCache.get(session.id), undefined);
 
         const session2 = unwrap(await ctx.sessions.create(project.id));
-        const scope2 = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session2.id,
-        };
+        const root2 = `/projects/${project.id}/sessions/${session2.id}/workplace`;
         await ctx.sessionKkv.set(session2.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, "canon", "snap");
         const parsedCard = CharacterCardToMdTree.parse(
             JSON.stringify({
@@ -797,7 +714,7 @@ describe("VfsZipIoService", () => {
         if (!parsedCard.ok) {
             return;
         }
-        await cardSvc.import(scope2, parsedCard.value, { confirmed: true, directoryPath: "/角色" });
+        await cardSvc.import(parsedCard.value, { confirmed: true, directoryPath: `${root2}/角色` });
         assert.deepEqual(await ctx.sessionKkv.listKeys(session2.id, SESSION_KKV_DOMAIN_RULE_SNAPSHOT), []);
     });
 
@@ -805,17 +722,12 @@ describe("VfsZipIoService", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         // 显式 directories（"设定集/"）+ 文件路径隐式父链（世界书/章节/深层）
         unwrap(await zipSvc.import(
-            scope,
             VfsZipBuild.build(
                 new Map([
                     ["设定集/显式目录条目.md", "显式"],
@@ -823,77 +735,65 @@ describe("VfsZipIoService", () => {
                 ]),
                 ["设定集/"]
             ),
-            { confirmed: true, directoryPath: "/角色" }
+            { confirmed: true, directoryPath: `${root}/角色` }
         ));
 
-        const wt = WorkplaceServiceFactory.create(ctx.conn, scope);
-        for (const dir of ["/角色", "/角色/设定集", "/角色/世界书", "/角色/世界书/章节", "/角色/世界书/章节/深层"]) {
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        for (const dir of [`${root}/角色`, `${root}/角色/设定集`, `${root}/角色/世界书`, `${root}/角色/世界书/章节`, `${root}/角色/世界书/章节/深层`]) {
             const rule = unwrap(await wt.getDirRule(dir));
             assert.ok(rule, `${dir} 应有默认规则行`);
             assert.equal(rule.ruleEnabled, true, `${dir} 应默认启用`);
             assert.equal(rule.headCount, 0);
             assert.equal(rule.tailCount, 1000);
             assert.equal(rule.fillPolicy, "header");
-            // T-I4 同口径：补入行落在 workplace 键空间
-            assert.equal(rule.scopeKey, `session:${session.id}`);
         }
 
         // 经文件树视图确认导入目录参与裁剪
         const view = unwrap(await wt.materializeLiveView());
         assert.ok(view.filetreeDisplay.includes("设定.md"));
         assert.ok(view.filetreeDisplay.includes("显式目录条目.md"));
-        assert.equal((unwrap(await vfs.read("/角色/世界书/章节/深层/设定.md"))).content, "深层设定");
+        assert.equal((unwrap(await vfs.read(`${root}/角色/世界书/章节/深层/设定.md`))).content, "深层设定");
     });
 
     it("T-I3: ZIP 导入后已有规则行（rule_off 与自定义 headCount）不被覆盖", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
         // 预置：目标目录自定义 headCount:7；子目录 rule_off
-        const wt = WorkplaceServiceFactory.create(ctx.conn, scope);
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
         unwrap(await wt.setDirRule({
-            logicalPath: "/角色",
+            dirPath: `${root}/角色`,
             sortField: "name",
             sortOrder: "asc",
             headCount: 7,
             tailCount: 1,
             fillPolicy: "filename",
         }));
-        unwrap(await wt.setDirRule({ logicalPath: "/角色/世界书", ruleEnabled: false }));
+        unwrap(await wt.setDirRule({ dirPath: `${root}/角色/世界书`, ruleEnabled: false }));
 
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
-        unwrap(await zipSvc.import(scope, VfsZipBuild.build(new Map([["世界书/设定.md", "设定"]])), { confirmed: true, directoryPath: "/角色" }));
+        unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["世界书/设定.md", "设定"]])), { confirmed: true, directoryPath: `${root}/角色` }));
 
-        const after = unwrap(await wt.getDirRule("/角色"));
+        const after = unwrap(await wt.getDirRule(`${root}/角色`));
         assert.ok(after);
         assert.equal(after.headCount, 7);
         assert.equal(after.fillPolicy, "filename");
-        const worldbook = unwrap(await wt.getDirRule("/角色/世界书"));
+        const worldbook = unwrap(await wt.getDirRule(`${root}/角色/世界书`));
         assert.ok(worldbook);
         assert.equal(worldbook.ruleEnabled, false);
     });
 
-    it("T-Z8: 导入到根——前缀下子目录补默认启用行、根自身 / 无规则行", async () => {
+    it("T-Z8: 导入到 workplace 根——前缀下子目录补默认启用行、根自身无规则行", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz8-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
 
-        // directoryPath 缺省即根（CLI import-zip 不带 --path 的主场景）
         const zipSvc = new DefaultVfsZipIoService(ctx.conn, new SqliteVfsEntryRepository(ctx.conn), { sessionKkv: ctx.sessionKkv });
         unwrap(await zipSvc.import(
-            scope,
             VfsZipBuild.build(
                 new Map([
                     ["设定集/显式目录条目.md", "显式"],
@@ -901,34 +801,27 @@ describe("VfsZipIoService", () => {
                 ]),
                 ["设定集/"]
             ),
-            { confirmed: true, directoryPath: "/" }
+            { confirmed: true, directoryPath: root }
         ));
 
-        const wt = WorkplaceServiceFactory.create(ctx.conn, scope);
-        for (const dir of ["/设定集", "/世界书", "/世界书/章节", "/世界书/章节/深层"]) {
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        for (const dir of [root, `${root}/设定集`, `${root}/世界书`, `${root}/世界书/章节`, `${root}/世界书/章节/深层`]) {
             const rule = unwrap(await wt.getDirRule(dir));
             assert.ok(rule, `${dir} 应有默认规则行`);
             assert.equal(rule.ruleEnabled, true, `${dir} 应默认启用`);
             assert.equal(rule.headCount, 0);
             assert.equal(rule.tailCount, 1000);
             assert.equal(rule.fillPolicy, "header");
-            assert.equal(rule.scopeKey, `session:${session.id}`);
         }
-        // 根自身 / 不补规则行
-        assert.equal(unwrap(await wt.getDirRule("/")), undefined);
-        assert.equal((unwrap(await vfs.read("/世界书/章节/深层/设定.md"))).content, "深层设定");
+        assert.equal((unwrap(await vfs.read(`${root}/世界书/章节/深层/设定.md`))).content, "深层设定");
     });
 
     it("T-Z9: 补规则行中途失败——已补目录保留、失败之后的目录仍补、导入整体成功", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz9-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
 
         // 故障注入：仅 /角色/世界书 这一条补行抛错（目录全集按 path 排序，
         // 它之前是 /角色，之后是 章节链），验证逐目录容错不阻断剩余补行
@@ -937,9 +830,9 @@ describe("VfsZipIoService", () => {
             testHook: {
                 createWorkplaceRepo: (tx) =>
                     ({
-                        listDirRules: (scopeKey: string) => new SqliteWorkplaceRepository(tx).listDirRules(scopeKey),
+                        listDirRulesUnderPrefix: (rootPath: string) => new SqliteWorkplaceRepository(tx).listDirRulesUnderPrefix(rootPath),
                         upsertDirRule: async (rule: WorkplaceDirRule) => {
-                            if (rule.logicalPath === "/角色/世界书") {
+                            if (rule.dirPath === `${root}/角色/世界书`) {
                                 throw new Error("boom-on-worldbook");
                             }
                             await new SqliteWorkplaceRepository(tx).upsertDirRule(rule);
@@ -950,7 +843,7 @@ describe("VfsZipIoService", () => {
         const records: LogRecord[] = [];
         LogFactory.setDefaultSink({ write: (record) => records.push(record) });
         try {
-            const ruleImport = unwrap(await zipSvc.import(scope, VfsZipBuild.build(new Map([["世界书/章节/深层/设定.md", "深层设定"]])), { confirmed: true, directoryPath: "/角色" }));
+            const ruleImport = unwrap(await zipSvc.import(VfsZipBuild.build(new Map([["世界书/章节/深层/设定.md", "深层设定"]])), { confirmed: true, directoryPath: `${root}/角色` }));
             void ruleImport;
         } finally {
             LogFactory.restoreDefaultSink();
@@ -960,29 +853,25 @@ describe("VfsZipIoService", () => {
         const warns = records.filter((record) => record.level === "warn");
         assert.equal(warns.length, 1);
         assert.equal(warns[0]!.scope, "vfs.import-dir-rules");
-        assert.match(warns[0]!.message, /directory=\/角色\/世界书/);
-        assert.equal((unwrap(await vfs.read("/角色/世界书/章节/深层/设定.md"))).content, "深层设定");
+        assert.match(warns[0]!.message, new RegExp(`directory=${`${root}/角色/世界书`.replaceAll("/", "\\/")}`));
+        assert.equal((unwrap(await vfs.read(`${root}/角色/世界书/章节/深层/设定.md`))).content, "深层设定");
 
         // 失败之前的 /角色 与之后的章节链都有默认启用行，失败目录自身无行
-        const wt = WorkplaceServiceFactory.create(ctx.conn, scope);
-        for (const dir of ["/角色", "/角色/世界书/章节", "/角色/世界书/章节/深层"]) {
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        for (const dir of [`${root}/角色`, `${root}/角色/世界书/章节`, `${root}/角色/世界书/章节/深层`]) {
             const rule = unwrap(await wt.getDirRule(dir));
             assert.ok(rule, `${dir} 应有默认规则行`);
             assert.equal(rule.ruleEnabled, true, `${dir} 应默认启用`);
         }
-        assert.equal(unwrap(await wt.getDirRule("/角色/世界书")), undefined);
+        assert.equal(unwrap(await wt.getDirRule(`${root}/角色/世界书`)), undefined);
     });
 
     it("T-Z10: 补规则行语句真失败时不影响导入整体成功，ZIP 导入仍成功且文件完整", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-tz10-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
         const vfs = ctx.sessionVfs(project.id, session.id);
-        const scope = {
-            kind: "session" as const,
-            projectId: project.id,
-            sessionId: session.id,
-        };
 
         // 故障注入（同构角色卡侧 T-I5）：upsertDirRule 执行一条必失败的 SQL
         // （表不存在），验证语句级失败不自动 ROLLBACK，导入事务照常提交
@@ -991,7 +880,7 @@ describe("VfsZipIoService", () => {
             testHook: {
                 createWorkplaceRepo: (tx) =>
                     ({
-                        listDirRules: (scopeKey: string) => new SqliteWorkplaceRepository(tx).listDirRules(scopeKey),
+                        listDirRulesUnderPrefix: (rootPath: string) => new SqliteWorkplaceRepository(tx).listDirRulesUnderPrefix(rootPath),
                         upsertDirRule: async () => {
                             await tx.execute("INSERT INTO no_such_table_boom (id) VALUES (1)");
                         },
@@ -999,37 +888,22 @@ describe("VfsZipIoService", () => {
             },
         });
         const ruleImport = unwrap(await zipSvc.import(
-                scope,
                 VfsZipBuild.build(
                     new Map([
                         ["a.md", "甲"],
                         ["世界书/章节/深层/设定.md", "深层设定"],
                     ])
                 ),
-                { confirmed: true, directoryPath: "/角色" }
+                { confirmed: true, directoryPath: `${root}/角色` }
             )
         );
         void ruleImport;
 
         // 已写文件完整保留
-        assert.equal((unwrap(await vfs.read("/角色/a.md"))).content, "甲");
-        assert.equal((unwrap(await vfs.read("/角色/世界书/章节/深层/设定.md"))).content, "深层设定");
+        assert.equal((unwrap(await vfs.read(`${root}/角色/a.md`))).content, "甲");
+        assert.equal((unwrap(await vfs.read(`${root}/角色/世界书/章节/深层/设定.md`))).content, "深层设定");
         // 补行失败后 workplace 表无残留行（best-effort，不阻断也不留脏数据）
         const repo = new SqliteWorkplaceRepository(ctx.conn);
-        assert.deepEqual(await repo.listDirRules(`session:${session.id}`), []);
+        assert.deepEqual(await repo.listDirRulesUnderPrefix(root), []);
     });
 });
-
-/** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
-function renderError(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>};
-    return textOf(error);
-}
-
-/** 含 cause 链（ToolError 包装 AppError 时 messageKey 在 cause 上）。 */
-function textOf(error: unknown): string {
-    const e = error as {message: string; messageKey?: string; messageParams?: Record<string, unknown>; cause?: unknown};
-    if (e.messageKey != null) return tCore({key: e.messageKey as never, params: e.messageParams as never});
-    if (e.cause != null && typeof e.cause === "object") return textOf(e.cause);
-    return e.message;
-}

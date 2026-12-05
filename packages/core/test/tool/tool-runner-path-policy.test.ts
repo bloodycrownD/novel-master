@@ -43,15 +43,15 @@ describe("A-14 tool path policy", () => {
             assert.equal(ToolPathPolicy.isPathAllowed("/etc/passwd", undefined), true);
         });
 
-        it("allowedPaths 非空时落在任一前缀下放行", () => {
-            assert.equal(ToolPathPolicy.isPathAllowed("src/a.ts", ["docs", "src"]), true);
-            assert.equal(ToolPathPolicy.isPathAllowed("docs/notes.md", ["docs", "src"]), true);
-            assert.equal(ToolPathPolicy.isPathAllowed("secrets/key.txt", ["docs", "src"]), false);
+        it("allowedPaths 非空时落在任一前缀下放行（统一路径模型：全绝对路径）", () => {
+            assert.equal(ToolPathPolicy.isPathAllowed("/src/a.ts", ["/docs", "/src"]), true);
+            assert.equal(ToolPathPolicy.isPathAllowed("/docs/notes.md", ["/docs", "/src"]), true);
+            assert.equal(ToolPathPolicy.isPathAllowed("/secrets/key.txt", ["/docs", "/src"]), false);
         });
     });
 
     describe("extractInputPaths", () => {
-        it("抽取约定字段 path / filePath / from / to，跳过空串与非字符串", () => {
+        it("抽取约定字段 path / from / to，跳过空串与非字符串；filePath 幽灵字段不再抽取", () => {
             assert.deepEqual(
                 ToolPathPolicy.extractInputPaths({
                     path: "a/b.ts",
@@ -62,8 +62,22 @@ describe("A-14 tool path policy", () => {
                     ignored: "",
                     ignored2: 42,
                 }),
-                ["a/b.ts", "c/d.ts", "x", "y"],
+                ["a/b.ts", "x", "y"],
             );
+        });
+
+        it("抽取 glob 的 options.cwd 与 grep 的 options.pathPrefix（嵌套路径字段）", () => {
+            assert.deepEqual(
+                ToolPathPolicy.extractInputPaths({ pattern: "**/*.md", options: { cwd: "/workplace" } }),
+                ["/workplace"],
+            );
+            assert.deepEqual(
+                ToolPathPolicy.extractInputPaths({ pattern: "x", options: { pathPrefix: "/meta", pathGlob: "**/*.ts" } }),
+                ["/meta"],
+            );
+            // options 缺失 / 非对象时不炸
+            assert.deepEqual(ToolPathPolicy.extractInputPaths({ pattern: "x" }), []);
+            assert.deepEqual(ToolPathPolicy.extractInputPaths({ pattern: "x", options: "bad" }), []);
         });
 
         it("fileAttachment 数组逐元素展开参与校验（task 附件面不得成唯一旁路）", () => {
@@ -111,17 +125,51 @@ describe("A-14 tool path policy", () => {
     describe("findDisallowedPath", () => {
         it("全部放行返回 null；任一越界返回第一条越界路径", () => {
             assert.equal(
-                ToolPathPolicy.findDisallowedPath(["src/a.ts", "src/b.ts"], ["src"]),
+                ToolPathPolicy.findDisallowedPath(["/src/a.ts", "/src/b.ts"], ["/src"]),
                 null,
             );
             assert.equal(
-                ToolPathPolicy.findDisallowedPath(["src/a.ts", "secret/k.txt"], ["src"]),
-                "secret/k.txt",
+                ToolPathPolicy.findDisallowedPath(["/src/a.ts", "/secret/k.txt"], ["/src"]),
+                "/secret/k.txt",
             );
         });
 
         it("allowedPaths undefined 时一律返回 null", () => {
             assert.equal(ToolPathPolicy.findDisallowedPath(["/etc/shadow"], undefined), null);
+        });
+
+        it("Step 8：前缀比对前 normalize 消解 ..——中途逃逸被拒、段边界伪前缀仍拒", () => {
+            // /src/../../secrets 经 normalize 落在 /src 之外，必须拒
+            assert.equal(ToolPathPolicy.isPathAllowed("/src/../../secrets/k.txt", ["/src"]), false);
+            // 范围内的 .. 折返（/src/a/../b.ts → /src/b.ts）放行
+            assert.equal(ToolPathPolicy.isPathAllowed("/src/a/../b.ts", ["/src"]), true);
+            // 非绝对路径（normalize 失败）在启用 allowedPaths 时保守拒绝
+            assert.equal(ToolPathPolicy.isPathAllowed("relative/path.txt", ["/src"]), false);
+        });
+    });
+
+    describe("isMutationPathAllowed（祖先目录突变闸，独立复审 2026-12-05）", () => {
+        it("自身命中放行（含前缀根自身）；祖先链不再放行突变路径", () => {
+            assert.equal(ToolPathPolicy.isMutationPathAllowed("/src/a.ts", ["/src"]), true);
+            assert.equal(ToolPathPolicy.isMutationPathAllowed("/src", ["/src"]), true);
+            assert.equal(ToolPathPolicy.isMutationPathAllowed("/src/a/../b.ts", ["/src"]), true);
+            // 段边界伪前缀照旧拒
+            assert.equal(ToolPathPolicy.isMutationPathAllowed("/src-deep/x", ["/src"]), false);
+            // 祖先链放行只服务读导航：读放行 / 但突变拒；越出前缀根的祖先同样拒
+            assert.equal(ToolPathPolicy.isPathAllowed("/", ["/src"]), true);
+            assert.equal(ToolPathPolicy.isMutationPathAllowed("/", ["/src"]), false);
+            assert.equal(ToolPathPolicy.isMutationPathAllowed("/src", ["/src/deep"]), false);
+            assert.equal(ToolPathPolicy.isMutationPathAllowed("/anything", undefined), true);
+        });
+
+        it("check：write/edit 形态（无 action）的 path 按严格口径；fs ls 的 path 仍宽口径", () => {
+            assert.equal(ToolPathPolicy.check({ path: "/src/x.md", content: "" }, { allowedPaths: ["/src"] }), null);
+            // /src 是 /src/deep 的祖先：ls 导航放行、rm 突变拒——同一字段双口径
+            assert.equal(ToolPathPolicy.check({ action: "ls", path: "/src" }, { allowedPaths: ["/src/deep"] }), null);
+            assert.equal(ToolPathPolicy.check({ path: "/src" }, { allowedPaths: ["/src/deep"] }), "/src");
+            assert.equal(ToolPathPolicy.check({ action: "rm", path: "/src" }, { allowedPaths: ["/src/deep"] }), "/src");
+            assert.equal(ToolPathPolicy.check({ action: "mv", from: "/src", to: "/src/t.md" }, { allowedPaths: ["/src/deep"] }), "/src");
+            assert.equal(ToolPathPolicy.check({ action: "cp", from: "/src", to: "/src/copy.md" }, { allowedPaths: ["/src/deep"] }), "/src");
         });
     });
 });
@@ -194,8 +242,8 @@ describe("ToolRunner path policy (T-SC9)", () => {
 
         const out = unwrap(await runner.call(
             "write",
-            { path: "src/a.ts", content: "x" },
-            { allowedPaths: ["src", "docs"] },
+            { path: "/src/a.ts", content: "x" },
+            { allowedPaths: ["/src", "/docs"] },
         ));
         assert.deepEqual(out, { ok: true });
         assert.equal(ran.ok, true);
@@ -211,15 +259,15 @@ describe("ToolRunner path policy (T-SC9)", () => {
             () =>
                 runner.call(
                     "write",
-                    { path: "secrets/key.txt", content: "x" },
-                    { allowedPaths: ["src", "docs"] },
+                    { path: "/secrets/key.txt", content: "x" },
+                    { allowedPaths: ["/src", "/docs"] },
                 ),
             (e: unknown) => {
                 assert.ok(AppErrorOps.is(e) && e.key.startsWith("TOOL_"), "应为 ToolError");
                 assert.equal(e.key, "TOOL_FORBIDDEN");
                 assert.equal((e as AppError).details?.toolName, "write");
                 const details = (e as AppError).details as { path: string };
-                assert.equal(details.path, "secrets/key.txt");
+                assert.equal(details.path, "/secrets/key.txt");
                 return true;
             },
         );
@@ -227,7 +275,7 @@ describe("ToolRunner path policy (T-SC9)", () => {
         assert.equal(ran.ok, false);
     });
 
-    it("T-SC9: 路径层级伪前缀不能绕过（src-foo 不在 src 下）", async () => {
+    it("T-SC9: 路径层级伪前缀不能绕过（/src-foo 不在 /src 下）", async () => {
         const ran = { ok: false };
         const registry = new ToolRegistry();
         registry.register(makeWriteTool(ran));
@@ -237,8 +285,8 @@ describe("ToolRunner path policy (T-SC9)", () => {
             () =>
                 runner.call(
                     "write",
-                    { path: "src-evil/x.ts", content: "x" },
-                    { allowedPaths: ["src"] },
+                    { path: "/src-evil/x.ts", content: "x" },
+                    { allowedPaths: ["/src"] },
                 ),
             (e) => AppErrorOps.is(e, "TOOL_FORBIDDEN"),
         );
@@ -251,20 +299,20 @@ describe("ToolRunner path policy (T-SC9)", () => {
         registry.register(makeFsMvTool(ran));
         const runner = new ToolRunner(registry);
 
-        // from 在 src 下，to 跑到 secrets 下——必须被拒
+        // from 在 /src 下，to 跑到 /secrets 下——必须被拒
         await rejectsErr(
             () =>
                 runner.call(
                     "fs",
-                    { action: "mv", from: "src/a.ts", to: "secrets/a.ts" },
-                    { allowedPaths: ["src"] },
+                    { action: "mv", from: "/src/a.ts", to: "/secrets/a.ts" },
+                    { allowedPaths: ["/src"] },
                 ),
             (e: unknown) => {
                 assert.ok(AppErrorOps.is(e) && e.key.startsWith("TOOL_"));
                 assert.equal(e.key, "TOOL_FORBIDDEN");
                 assert.equal(
                     ((e as AppError).details as { path: string }).path,
-                    "secrets/a.ts",
+                    "/secrets/a.ts",
                 );
                 return true;
             },
@@ -299,14 +347,14 @@ describe("ToolRunner path policy (T-SC9)", () => {
                         description: "d",
                         prompt: "p",
                         subagentName: "general",
-                        fileAttachment: ["src/ok.md", "secrets/leak.md"],
+                        fileAttachment: ["/src/ok.md", "/secrets/leak.md"],
                     },
-                    { allowedPaths: ["src"] },
+                    { allowedPaths: ["/src"] },
                 ),
             (e: unknown) => {
                 assert.ok(AppErrorOps.is(e) && e.key.startsWith("TOOL_"));
                 assert.equal(e.key, "TOOL_FORBIDDEN");
-                assert.equal((e as AppError).details && (e as AppError).details.path, "secrets/leak.md");
+                assert.equal((e as AppError).details && (e as AppError).details.path, "/secrets/leak.md");
                 return true;
             },
         );
@@ -324,8 +372,8 @@ describe("ToolRunner path policy (T-SC9)", () => {
                 runner.call(
                     "write",
                     // @ts-expect-error 故意少字段
-                    { path: "src/a.ts" },
-                    { allowedPaths: ["src"] },
+                    { path: "/src/a.ts" },
+                    { allowedPaths: ["/src"] },
                 ),
             (e) => AppErrorOps.is(e, "TOOL_INVALID_ARGUMENT"),
         );
@@ -347,7 +395,7 @@ describe("ToolRunner path policy (T-SC9)", () => {
         const runner = new ToolRunner(registry);
 
         await rejectsErr(
-            () => runner.call("ext.write", { path: "secrets/key.txt" }, { allowedPaths: ["src"] }),
+            () => runner.call("ext.write", { path: "/secrets/key.txt" }, { allowedPaths: ["/src"] }),
             (e) => AppErrorOps.is(e, "TOOL_FORBIDDEN"),
         );
         assert.equal(ran.ok, false, "被拒时 run() 绝不执行");
