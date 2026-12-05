@@ -32,7 +32,7 @@ export function BatchBar({selectedCount, onCancel, onMove, onSelectAll, allSelec
     const none = selectedCount === 0;
 
     return (
-        <View style={[styles.bar, {borderBottomColor: tokens.borderLight}]} testID={testID}>
+        <View style={styles.bar} testID={testID}>
                 <IconButton line="x" onPress={onCancel} accessibilityLabel={coreT({key: 'ui.common.cancel'})} />
                 <Text variant="titleMedium" style={[styles.count, {color: tokens.text}]} numberOfLines={1}>
                     {coreT({key: 'ui.common.selected_count', params: {count: String(selectedCount)}})}
@@ -66,7 +66,6 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         minHeight: 56,
         paddingHorizontal: 4,
-        borderBottomWidth: StyleSheet.hairlineWidth,
     },
     count: {
         flex: 1,
