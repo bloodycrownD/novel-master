@@ -78,7 +78,7 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
                             accessibilityState={{disabled}}
                             disabled={disabled}
                             onPress={disabled ? undefined : press}
-                            style={styles.action}
+                            style={action.menu ? styles.anchoredAction : styles.action}
                         >
                             <LineIcon name={action.line} color={color} size={20} />
                             <Text style={[styles.label, {color}]} maxFontSizeMultiplier={1.3}>
@@ -90,37 +90,42 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
                         return <React.Fragment key={action.key}>{button}</React.Fragment>;
                     }
                     return (
-                        <Menu
-                            key={action.key}
-                            visible={openKey === action.key}
-                            onDismiss={() => setOpenKey(null)}
-                            anchor={button}
-                            contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
-                        >
-                            {action.menu.map(item => (
-                                <Menu.Item
-                                    key={item.label}
-                                    dense
-                                    // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
-                                    leadingIcon={() => <PaperIconButton icon={item.icon} iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                                    disabled={item.disabled}
-                                    onPress={() => {
-                                        if (!item.keepOpenOnPress) {
-                                            setOpenKey(null);
-                                        }
-                                        item.onPress();
-                                    }}
-                                    title={item.label}
-                                    titleStyle={{color: tokens.text}}
-                                />
-                            ))}
-                        </Menu>
+                        // Menu 会把 anchor 包进自己的一层容器，那层不参与胶囊的等分；外面再包一层等分的槽位，操作项才和别的项一样宽。
+                        <View key={action.key} style={styles.actionSlot}>
+                            <Menu
+                                visible={openKey === action.key}
+                                onDismiss={() => setOpenKey(null)}
+                                anchor={button}
+                                contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
+                            >
+                                {action.menu.map(item => (
+                                    <Menu.Item
+                                        key={item.label}
+                                        dense
+                                        // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
+                                        leadingIcon={() => <PaperIconButton icon={item.icon} iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
+                                        disabled={item.disabled}
+                                        onPress={() => {
+                                            if (!item.keepOpenOnPress) {
+                                                setOpenKey(null);
+                                            }
+                                            item.onPress();
+                                        }}
+                                        title={item.label}
+                                        titleStyle={{color: tokens.text}}
+                                    />
+                                ))}
+                            </Menu>
+                        </View>
                     );
                 })}
             </View>
         </View>
     );
 }
+
+/** 单颗操作项的高度 = 胶囊本体 48 减上下内衬 4。 */
+const ACTION_HEIGHT = 40;
 
 const styles = StyleSheet.create({
     // 与 MainTabBar 的容器同几何：绝对定位贴底、上方留 TOP_PADDING、水平 16（dock 档胶囊的通栏边距）。
@@ -132,11 +137,11 @@ const styles = StyleSheet.create({
         paddingTop: MainTabBarMetrics.TOP_PADDING,
         paddingHorizontal: 16,
     },
-    // 与主导航胶囊同款卡片外观（Tabs dock 档）：白底细边投影、全圆角、内衬 4。
+    // 与主导航胶囊同款卡片外观（Tabs dock 档）：白底细边投影、全圆角、内衬 4。操作项竖向撑满，图标加文字在项内居中。
     capsule: {
         flex: 1,
         flexDirection: 'row',
-        alignItems: 'center',
+        alignItems: 'stretch',
         borderRadius: 24,
         borderWidth: StyleSheet.hairlineWidth,
         padding: 4,
@@ -150,9 +155,18 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 2,
-        height: 40,
+        height: ACTION_HEIGHT,
         borderRadius: 20,
     },
+    // 菜单锚点项：它被 Menu 包在一层纵向容器里，不能用 flex 撑宽撑高（纵向里 flex 会把高度压成 0），写死宽高。
+    anchoredAction: {
+        width: '100%',
+        height: ACTION_HEIGHT,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 2,
+    },
+    actionSlot: {flex: 1, alignItems: 'stretch', justifyContent: 'center'},
     label: {fontSize: 12},
     menuIcon: {margin: 0},
 });
