@@ -12,6 +12,7 @@ import {Icon as PaperIcon, IconButton as PaperIconButton} from 'react-native-pap
 import {AppDialog} from '@/ui/dialog/AppDialog';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {Button as PaperButton} from 'react-native-paper';
@@ -25,7 +26,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 
 const HEX_LITERAL = /#[0-9a-fA-F]{3,8}\b/;
 const FUNC_LITERAL = /\brgba?\s*\(/;
-const SOURCES = ['preference-value.ts', 'usePreferenceCommit.ts', 'usePreferenceSource.ts', 'PreferenceRow.tsx', 'PreferenceGroup.tsx', 'PreferenceLinkRow.tsx', 'PreferenceDangerRow.tsx'].map(name => join(__dirname, `../../src/ui/preference-row/${name}`));
+const SOURCES = ['preference-value.ts', 'usePreferenceCommit.ts', 'usePreferenceSource.ts', 'PreferenceRow.tsx', 'PreferenceGroup.tsx', 'PreferenceGroupHeader.tsx', 'PreferenceLinkRow.tsx', 'PreferenceDangerRow.tsx'].map(name => join(__dirname, `../../src/ui/preference-row/${name}`));
 
 function styleOf(node: TestRenderer.ReactTestInstance | {props: {style?: unknown}}): Record<string, any> {
     const s = node.props.style;
@@ -258,6 +259,41 @@ describe('PreferenceGroup', () => {
         // 行尾箭头的 paper Icon 内部也渲染一段 Text（图标名），所以只断言第一段文字。
         expect(textChildren(renderer)[0]).toBe('行0');
         expect(renderer.root.findAllByProps({testID: 'undefined-card'})).toHaveLength(0);
+    });
+});
+
+describe('PreferenceGroupHeader', () => {
+    const renderHeader = (props: {title: string; status?: string; statusTone?: 'tertiary' | 'primary' | 'success'; testID?: string}) => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            renderer = TestRenderer.create(
+                <UiHost>
+                    <PreferenceGroupHeader {...props} />
+                </UiHost>,
+            );
+        });
+        return renderer;
+    };
+
+    it('组名 15 号 600、状态小字 12 号；tertiary 档取 textTertiary', () => {
+        const renderer = renderHeader({title: '生成参数', status: '协议默认', statusTone: 'tertiary', testID: 'h'});
+        const title = styleOf(titleOf(renderer, '生成参数')!);
+        expect(title.fontSize).toBe(15);
+        expect(title.fontWeight).toBe('600');
+        expect(title.color).toBe(UI_TOKENS.text);
+        const status = styleOf(titleOf(renderer, '协议默认')!);
+        expect(status.fontSize).toBe(12);
+        expect(status.color).toBe(UI_TOKENS.textTertiary);
+        expect(hostOf(renderer, 'h')).toBeDefined();
+    });
+
+    it('状态色三档：primary 取主色、success 取绿、不传 status 只渲染组名', () => {
+        let renderer = renderHeader({title: '生成参数', status: '已自定义', statusTone: 'primary'});
+        expect(styleOf(titleOf(renderer, '已自定义')!).color).toBe(UI_TOKENS.primary);
+        renderer = renderHeader({title: '认证', status: '已连接', statusTone: 'success'});
+        expect(styleOf(titleOf(renderer, '已连接')!).color).toBe(UI_TOKENS.success);
+        renderer = renderHeader({title: '模型'});
+        expect(textChildren(renderer)).toEqual(['模型']);
     });
 });
 

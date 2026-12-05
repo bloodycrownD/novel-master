@@ -31,8 +31,8 @@ export type PreferenceRowProps = {
     badgeTone?: BadgeTone;
     /** 右侧内联控件。 */
     control?: React.ReactNode;
-    /** 行尾箭头。 */
-    chevron?: boolean;
+    /** 行尾箭头；'hidden' 画一个同宽的透明占位——同一张卡里有带箭头和不带箭头的行时，右对齐的值才能对齐。 */
+    chevron?: boolean | 'hidden';
     onPress?: () => void;
     /** 标题与图标块染 danger。 */
     danger?: boolean;
@@ -65,7 +65,7 @@ export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, tit
             {control}
             {chevron ? (
                 <View style={styles.chevronBox}>
-                    <LineIcon name="chevron" size={18} color={tokens.textTertiary} />
+                    {chevron === true ? <LineIcon name="chevron" size={18} color={tokens.textTertiary} /> : null}
                 </View>
             ) : null}
         </>
@@ -92,6 +92,7 @@ const styles = StyleSheet.create({
     main: {flex: 1, minWidth: 0},
     val: {fontSize: 15, fontWeight: '600'},
     help: {fontSize: 12, lineHeight: 18, marginTop: 2},
-    valueText: {fontSize: 14},
+    // 值文字必须可收缩且有上限：否则长值（接口地址）在收缩阶段会占满整行，flex:1 的标题被挤成 0 宽、整个消失。
+    valueText: {fontSize: 14, flexShrink: 1, maxWidth: '62%'},
     chevronBox: {flexShrink: 0, width: 24, height: 24, alignItems: 'center', justifyContent: 'center'},
 });

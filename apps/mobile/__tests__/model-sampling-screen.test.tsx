@@ -1,6 +1,8 @@
 /**
  * ModelSamplingScreen：每个字段独立提交（改上下文只调一次 updateSettings 且 patch 只含 contextWindowTokens）；
- * 名称留空被拒；采样开关打开时写协议默认值、步进器加号提交带显式值的 sampling.params，跨行连拨按目标值合并且排队落盘；恢复默认重置上下文并关采样；页面没有保存按钮。
+ * 名称留空被拒；厂商 ID 是模型卡里的禁用行（有 vendorModelId 才渲染）；生成参数组状态默认「协议默认」、
+ * 保存过显式参数后「已自定义」；采样开关打开时写协议默认值、步进器加号提交带显式值的 sampling.params，
+ * 跨行连拨按目标值合并且排队落盘；恢复默认行只在采样打开时出现，重置上下文并关采样；页面没有保存按钮。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -20,6 +22,8 @@ const mockGoBack = jest.fn();
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack}), useRoute: () => ({params: {savedModelId: 'm1'}}), useIsFocused: () => true}));
 
 const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'vendor-gpt-4o', settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
+/** 自定义采样已打开并保存过显式参数的记录（生成参数组「已自定义」、恢复默认行出现的形态）。 */
+const customSamplingModel = {...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: {enabled: true, params: {protocol: 'openai', openai: {temperature: 1, top_p: 1, max_tokens: 16000}}}}}};
 const mockGetSavedById = jest.fn();
 const mockProviderGet = jest.fn();
 const mockEditSaved = jest.fn();
@@ -96,9 +100,8 @@ describe('ModelSamplingScreen', () => {
         expect(mockUpdateSettings).not.toHaveBeenCalled();
     });
 
-    it('② 名称留空被拒：名称行显示 vendor id，留空时「确定」不可点、不调 editSaved', async () => {
+    it('② 名称留空被拒：留空时「确定」不可点、不调 editSaved', async () => {
         const renderer = await renderScreen();
-        expect(treeText(renderer.root.findByProps({testID: 'model-sampling-name'}))).toContain('vendor-gpt-4o');
         await press(renderer, 'model-sampling-name');
         await act(async () => {
             renderer.root.findAllByType(DialogInput)[0].props.onChangeText('   ');
@@ -135,10 +138,10 @@ describe('ModelSamplingScreen', () => {
         expect(mockUpdateSettings).toHaveBeenCalledTimes(1);
         const {params} = mockUpdateSettings.mock.calls[0][1].sampling;
         expect(params.protocol).toBe('openai');
-        expect(params.openai.max_tokens).toBe(16000);
+        expect(params.openai.max_tokens).toBe(64000);
         // 打开后步进器可用：加号在默认值上 +1024，且带上开关写入的其余默认字段。
         await tapStepper(renderer, 'model-sampling-max-output-stepper-inc');
-        expect(mockUpdateSettings).toHaveBeenLastCalledWith('m1', {sampling: {enabled: true, params: {...params, openai: {...params.openai, max_tokens: 17024}}}});
+        expect(mockUpdateSettings).toHaveBeenLastCalledWith('m1', {sampling: {enabled: true, params: {...params, openai: {...params.openai, max_tokens: 65024}}}});
     });
 
     it('③b 温度加号按 0.1 一位小数提交（默认 1 → 1.1）', async () => {
@@ -168,7 +171,7 @@ describe('ModelSamplingScreen', () => {
         const first = new Promise<void>(resolve => {
             release = resolve;
         });
-        const defaults = {protocol: 'openai', openai: {temperature: 1, top_p: 1, max_tokens: 16000}};
+        const defaults = {protocol: 'openai', openai: {temperature: 1, top_p: 1, max_tokens: 64000}};
         let calls = 0;
         let inFlight = 0;
         let maxInFlight = 0;
@@ -186,7 +189,7 @@ describe('ModelSamplingScreen', () => {
         // 但落盘排在第一行后面，此刻服务层只收到第一笔。
         await tapStepper(renderer, 'model-sampling-temperature-stepper-inc');
         await tapStepper(renderer, 'model-sampling-max-output-stepper-inc');
-        expect(findText(renderer.root, 'model-sampling-max-output')).toContain('17024');
+        expect(findText(renderer.root, 'model-sampling-max-output')).toContain('65024');
         expect(mockUpdateSettings.mock.calls.length).toBe(1);
         expect(maxInFlight).toBe(1);
         await act(async () => {
@@ -199,14 +202,40 @@ describe('ModelSamplingScreen', () => {
         expect(maxInFlight).toBe(1);
         const patches = mockUpdateSettings.mock.calls.map(call => call[1].sampling?.params);
         expect(patches[0]).toEqual({...defaults, openai: {...defaults.openai, temperature: 1.1}});
-        expect(patches[1]).toEqual({...defaults, openai: {...defaults.openai, temperature: 1.1, max_tokens: 17024}});
+        expect(patches[1]).toEqual({...defaults, openai: {...defaults.openai, temperature: 1.1, max_tokens: 65024}});
     });
 
-    it('④ 恢复默认调 resetContextWindowToDefault 并关采样', async () => {
+    it('④ 恢复默认只在自定义采样打开时出现，调 resetContextWindowToDefault 并关采样', async () => {
+        // 采样关着：恢复默认行不渲染。
+        const closed = await renderScreen();
+        expect(closed.root.findAll(node => node.props.testID === 'model-sampling-reset')).toHaveLength(0);
+        mockGetSavedById.mockReset().mockResolvedValue(Result.ok(customSamplingModel));
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-reset');
         expect(mockReset).toHaveBeenCalledWith('m1');
         expect(mockUpdateSettings).toHaveBeenCalledWith('m1', {sampling: {enabled: false}});
+    });
+
+    it('⑥ 生成参数组状态小字：默认「协议默认」，保存过自定义采样参数后「已自定义」', async () => {
+        const renderer = await renderScreen();
+        expect(findText(renderer.root, 'model-sampling-generation-header')).toContain('协议默认');
+        expect(findText(renderer.root, 'model-sampling-generation-header')).not.toContain('已自定义');
+        echoSampling();
+        // 打开开关（写协议默认值整体为显式参数）后状态翻成「已自定义」。
+        await press(renderer, 'model-sampling-custom-enabled');
+        expect(findText(renderer.root, 'model-sampling-generation-header')).toContain('已自定义');
+    });
+
+    it('⑦ 厂商 ID 是模型卡里的禁用行：整行不可点；没有 vendorModelId 时不渲染', async () => {
+        const renderer = await renderScreen();
+        const vendorRow = renderer.root.findByProps({testID: 'model-sampling-vendor-id'});
+        expect(treeText(vendorRow)).toContain('vendor-gpt-4o');
+        expect(vendorRow.props.onPress).toBeUndefined();
+        // 名称行不再带厂商 ID 小字。
+        expect(treeText(renderer.root.findByProps({testID: 'model-sampling-name'}))).not.toContain('vendor-gpt-4o');
+        mockGetSavedById.mockReset().mockResolvedValue(Result.ok({...savedModel, vendorModelId: ''}));
+        const bare = await renderScreen();
+        expect(bare.root.findAll(node => node.props.testID === 'model-sampling-vendor-id')).toHaveLength(0);
     });
 
     it('⑤ 页面没有保存按钮（底部动作栏不渲染）', async () => {

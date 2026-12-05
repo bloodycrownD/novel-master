@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import type {KeyboardTypeOptions} from 'react-native';
 import {coreT} from '@/i18n/core';
-import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
+import {TextInputDialog, type TextInputDialogOptions} from '@/ui/dialog/TextInputDialog';
 import type {PreferenceRowProps} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {usePreferenceCommit} from '@/ui/preference-row/usePreferenceCommit';
@@ -22,6 +22,8 @@ type Props = Omit<PreferenceRowProps, 'value' | 'valueEmpty' | 'control' | 'chev
     autoCorrect?: boolean;
     /** 密码类：行上只显示圆点，弹窗里遮挡输入。 */
     secure?: boolean;
+    /** 弹窗输入区的形态（多行铺开 / 等宽 / 粘贴 / 一键清空 / 眼睛切换），原样透传 TextInputDialog。 */
+    dialogOptions?: TextInputDialogOptions;
     /** 返回错误文案即拒绝提交（文案由调用方给）；不传则不校验。 */
     validate?: (value: string) => string | undefined;
     /** 有值时替代 help 的小字。 */
@@ -38,7 +40,7 @@ const SECURE_MASK = '\u2022'.repeat(8);
  *   页面不要再在 onFailed 里 toast（会把「设置失败」顶掉）。
  * - 不替调用方 trim：弹窗输入原样交给 onChange / onCommit。
  */
-export function PreferenceTextRow({testID, accessibilityLabel, title, help, icon, tintByName, preference, dialogTitle, placeholder, keyboardType, autoCapitalize, autoCorrect, secure, validate, helpWhenSet, disabled = false}: Props) {
+export function PreferenceTextRow({testID, accessibilityLabel, title, help, icon, tintByName, preference, dialogTitle, placeholder, keyboardType, autoCapitalize, autoCorrect, secure, dialogOptions, validate, helpWhenSet, disabled = false}: Props) {
     const commit = usePreferenceCommit(preference);
     const value = commit.value;
     const {showToast} = useToast();
@@ -53,7 +55,7 @@ export function PreferenceTextRow({testID, accessibilityLabel, title, help, icon
     return (
         <>
             <PreferenceRow testID={testID} accessibilityLabel={accessibilityLabel} title={title} help={hasValue && helpWhenSet ? helpWhenSet : help} icon={icon} tintByName={tintByName} value={shown} valueEmpty={!hasValue} chevron onPress={value !== undefined && !disabled ? () => setOpen(true) : undefined} disabled={disabled || value === undefined} />
-            <TextInputDialog visible={open} title={dialogTitle ?? title} placeholder={placeholder} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} initialValue={value ?? ''} secureTextEntry={secure} validate={validate} testID={`${testID}-dialog`} onCancel={() => setOpen(false)} onSubmit={next => { setOpen(false); if (next !== value) { commit.apply(next); if (preference?.mode === 'commit') showToast(coreT({key: 'ui.common.field_saved', params: {name: dialogTitle ?? title}}), {kind: 'success'}); } }} />
+            <TextInputDialog visible={open} title={dialogTitle ?? title} subtitle={dialogOptions?.subtitle} placeholder={placeholder} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} initialValue={value ?? ''} secureTextEntry={secure} multiline={dialogOptions?.multiline} rows={dialogOptions?.rows} monospace={dialogOptions?.monospace} paste={dialogOptions?.paste} clearable={dialogOptions?.clearable} secureToggle={dialogOptions?.secureToggle} validate={validate} testID={`${testID}-dialog`} onCancel={() => setOpen(false)} onSubmit={next => { setOpen(false); if (next !== value) { commit.apply(next); if (preference?.mode === 'commit') showToast(coreT({key: 'ui.common.field_saved', params: {name: dialogTitle ?? title}}), {kind: 'success'}); } }} />
         </>
     );
 }
