@@ -20,6 +20,8 @@
     vendor_model_id_placeholder: 如 gpt-4o
     model_name_optional_label: 模型名称（可选）
     model_name_keep_hint: 留空则使用厂商 ID
+    add_model_remote: 远程拉取
+    add_model_custom: 自定义
     fetch_models_title: 拉取模型
     fetch_models_hint: 从服务商获取可用模型，勾选后批量添加
     fetching: 拉取中…

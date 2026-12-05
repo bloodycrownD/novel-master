@@ -165,19 +165,26 @@ describe('ProviderDetailScreen', () => {
         expect(mockEdit).toHaveBeenCalledWith('p1', {protocol: 'anthropic'});
     });
 
-    it('⑤ 模型页签：没有「管理」按钮，「新建」「拉取远程模型」在顶栏动作位（配置页签没有），点了打开对应弹层', async () => {
+    it('⑤ 模型页签：没有「管理」按钮，顶栏只有一个「新建」；点开是浮窗菜单（远程拉取 / 自定义），各项打开对应弹层', async () => {
         const renderer = await renderScreen();
         expect(host(renderer, 'provider-models-manage')).toBeUndefined();
-        expect(headerActionButton('provider-models-add')).toBeUndefined();
+        expect(headerAction()).toBeUndefined();
 
         await press(renderer, 'provider-detail-tab-models');
         expect(mockSetStackOverride).toHaveBeenLastCalledWith(expect.objectContaining({blendWithPage: true}));
+        expect(headerAction()!.props.visible).toBe(false);
+
         await act(async () => {
-            headerActionButton('provider-models-fetch')!.props.onPress();
+            headerActionEntry()!.props.onPress();
+        });
+        expect(headerAction()!.props.visible).toBe(true);
+        const [remote, custom] = headerAction()!.props.items;
+        await act(async () => {
+            remote.onPress();
         });
         expect(host(renderer, 'fetch-sheet')).toBeDefined();
         await act(async () => {
-            headerActionButton('provider-models-add')!.props.onPress();
+            custom.onPress();
         });
         expect(host(renderer, 'add-prompt')).toBeDefined();
     });
@@ -197,8 +204,11 @@ describe('ProviderDetailScreen', () => {
     });
 });
 
-/** 栈顶覆盖里的动作位是调用方给的 React 元素（顶栏由它渲染）；这里在元素树里按 testID 取按钮。 */
-function headerActionButton(testID: string): {props: {onPress: () => void}} | undefined {
-    const action = mockSetStackOverride.mock.calls.at(-1)?.[0]?.action;
-    return React.Children.toArray(action?.props.children).find(child => child.props.testID === testID);
+/** 栈顶覆盖里的动作位是调用方给的 React 元素（顶栏由它渲染）；模型页签下它是包着「新建」按钮的浮窗菜单。 */
+function headerAction(): {props: {visible: boolean; items: ReadonlyArray<{testID?: string; onPress: () => void}>; children: React.ReactElement<{onPress: () => void}>}} | undefined {
+    return mockSetStackOverride.mock.calls.at(-1)?.[0]?.action;
+}
+
+function headerActionEntry() {
+    return headerAction()?.props.children;
 }

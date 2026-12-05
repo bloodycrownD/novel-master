@@ -30,6 +30,7 @@ import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {TextPromptModal} from '@/components/ui/TextPromptModal';
@@ -62,6 +63,7 @@ export function ProviderDetailScreen() {
     const [providerName, setProviderName] = useState<string | undefined>();
 
     const [addVisible, setAddVisible] = useState(false);
+    const [addMenuVisible, setAddMenuVisible] = useState(false);
     const [fetchVisible, setFetchVisible] = useState(false);
     const [menuSavedModelId, setMenuSavedModelId] = useState<string | undefined>();
     const [renameModelName, setRenameModelName] = useState('');
@@ -196,9 +198,15 @@ export function ProviderDetailScreen() {
         },
         [setProviderName],
     );
+    // 浮窗菜单先收起再打开它对应的弹层（两层窗口叠着，返回键要按两次）。
+    const openFromAddMenu = useCallback((open: () => void) => {
+        setAddMenuVisible(false);
+        open();
+    }, []);
 
     const modelsTabActive = activeTab === 'models';
-    // 栈顶标题跟着服务商名走；模型页签下顶栏与页面同底色，「新建模型」「拉取远程模型」在顶栏动作位（多选态让位）。
+    // 栈顶标题跟着服务商名走；模型页签下顶栏与页面同底色，「新建」在顶栏动作位（多选态让位），
+    // 点开是浮窗菜单：远程拉取 / 自定义。
     useEffect(() => {
         if (!providerName) {
             return;
@@ -208,13 +216,20 @@ export function ProviderDetailScreen() {
             blendWithPage: modelsTabActive,
             action:
                 !modelsTabActive || batch.active ? undefined : (
-                    <View style={styles.headerActions}>
-                        <IconButton line="plus-square" tone="primary" onPress={() => setAddVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add" />
-                        <IconButton line="cloud-download" onPress={() => setFetchVisible(true)} accessibilityLabel={coreT({key: "ui.provider.remote_tag"})} testID="provider-models-fetch" />
-                    </View>
+                    <PopoverMenu
+                        visible={addMenuVisible}
+                        onClose={() => setAddMenuVisible(false)}
+                        items={[
+                            {label: coreT({key: "ui.provider.add_model_remote"}), line: 'download', onPress: () => openFromAddMenu(() => setFetchVisible(true)), testID: 'provider-models-fetch'},
+                            {label: coreT({key: "ui.provider.add_model_custom"}), line: 'edit', onPress: () => openFromAddMenu(() => setAddVisible(true)), testID: 'provider-models-add'},
+                        ]}
+                        testID="provider-models-add-menu"
+                    >
+                        <IconButton line="plus-square" tone="primary" onPress={() => setAddMenuVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add-entry" />
+                    </PopoverMenu>
                 ),
         });
-    }, [providerName, modelsTabActive, batch.active, setStackOverride]);
+    }, [providerName, modelsTabActive, batch.active, addMenuVisible, openFromAddMenu, setStackOverride]);
 
     const menuRow = rows.find(r => r.savedModelId === menuSavedModelId);
     const allSelected = rows.length > 0 && batch.selectedCount === rows.length;
@@ -418,5 +433,4 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
 
 const styles = StyleSheet.create({
     tabRow: {paddingBottom: 12},
-    headerActions: {flexDirection: 'row', alignItems: 'center', gap: 2},
 });
