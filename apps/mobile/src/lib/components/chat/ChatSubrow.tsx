@@ -157,7 +157,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
         right = fileToolbar.hasBrowser ? (
             <View style={styles.actions}>
                 {fileToolbar.canSelect ? (
-                    <IconButton icon="checkbox-multiple-blank-outline" tone="primary" onPress={fileToolbar.onEnterBatch} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.common.manage'})} testID="chat-manage-files" />
+                    <IconButton icon="checkbox-multiple-marked-circle-outline" tone="primary" onPress={fileToolbar.onEnterBatch} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.common.manage'})} testID="chat-manage-files" />
                 ) : null}
                 {moreModel ? (
                     // 锚定浮层菜单（与行尾菜单同款）；paper 的 Menu 会给锚点上下各垫 6，外层限高 40 行高才不跳。
