@@ -5,7 +5,7 @@
  */
 import type ReactNativeBlobUtil from 'react-native-blob-util';
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
-import {MOBILE_VFS_DB_NAME} from '@/vfs/constants';
+import {MOBILE_VFS_DB_NAME} from './constants';
 
 /** Subfolder under app files dir used by quick-sqlite when `location: 'default'`. */
 export const QUICK_SQLITE_DEFAULT_LOCATION = 'default';

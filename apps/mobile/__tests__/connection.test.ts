@@ -1,6 +1,6 @@
 import {MobileDatabaseFilePath, QUICK_SQLITE_DEFAULT_LOCATION} from '@/db/db-file-path';
 import {MobileDb} from '@/db/connection';
-import {MOBILE_VFS_DB_NAME} from '@/vfs/constants';
+import {MOBILE_VFS_DB_NAME} from '@/db/constants';
 
 const mockExists = jest.fn();
 const mockOpen = jest.fn();
