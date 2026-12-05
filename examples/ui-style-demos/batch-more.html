@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>风格稿：多选态底部胶囊的「更多」</title>
+<style>
+    @font-face { font-family: "Material Design Icons"; src: url("../../node_modules/@react-native-vector-icons/material-design-icons/fonts/MaterialDesignIcons.ttf") format("truetype"); }
+    :root {
+        --primary: #3A87FD; --primary-container: #E4EFFF; --on-primary-container: #1F5FD0;
+        --bg: #F2F2F7; --surface: #FFFFFF; --surface-2: #F7F7FA;
+        --text: #1C1E21; --text-2: #6B7280; --text-3: #9AA0A6; --border: #E3E5EA;
+        --danger: #E5484D; --shadow: 0 4px 16px rgba(28, 30, 33, 0.10);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; background: #E8E9EE; color: var(--text); display: flex; flex-wrap: wrap; gap: 36px 28px; justify-content: center; align-items: flex-start; padding: 28px 20px 48px; -webkit-font-smoothing: antialiased; }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .stage h2 { font-size: 14px; font-weight: 600; color: #5B5E66; }
+    .rec { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
+    .stage p { max-width: 320px; font-size: 12px; line-height: 1.6; color: #7A7E87; text-align: center; }
+    .tip { font-size: 12px; color: var(--primary); cursor: pointer; user-select: none; }
+
+    .phone { position: relative; width: 360px; height: 640px; background: var(--bg); border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 8px #16181C, 0 18px 40px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; }
+    .statusbar { height: 34px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; }
+    .row1 { flex: none; height: 52px; padding: 0 12px 0 14px; display: flex; align-items: center; justify-content: space-between; }
+    .tabs { height: 40px; padding: 4px; background: var(--surface); border-radius: 20px; box-shadow: 0 1px 3px rgba(28,30,33,.06); display: flex; align-items: center; opacity: .45; }
+    .tabs span { padding: 0 16px; height: 32px; display: inline-flex; align-items: center; border-radius: 16px; font-size: 14px; color: var(--text-2); }
+    .tabs span.on { background: var(--primary); color: #fff; font-weight: 600; }
+    .ib { width: 40px; height: 40px; display: grid; place-items: center; color: var(--primary); font-size: 24px; line-height: 1; border-radius: 20px; flex: none; }
+    .row2 { flex: none; height: 52px; padding: 0 14px; display: flex; align-items: center; gap: 8px; }
+    .row2 .ib { color: var(--text); }
+    .row2 b { flex: 1; font-size: 20px; font-weight: 600; }
+    .mdi { font-family: "Material Design Icons"; font-style: normal; }
+    svg.line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .ib svg.line { width: 24px; height: 24px; }
+
+    .list { flex: 1; padding: 6px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .item { position: relative; height: 70px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; display: flex; align-items: center; gap: 12px; padding: 0 14px; }
+    .item.on { border-color: var(--primary); background: #F3F8FF; box-shadow: inset 0 0 0 1px var(--primary); }
+    .tile { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; color: #3A87FD; background: #E4EFFF; }
+    .tile svg.line { width: 22px; height: 22px; }
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .main b { font-size: 15px; font-weight: 400; } .main i { font-size: 13px; font-style: normal; color: var(--text-3); }
+    .badge { padding: 1px 8px; border-radius: 999px; background: #E4EFFF; color: var(--on-primary-container); font-size: 12px; }
+    .check { width: 24px; height: 24px; border-radius: 7px; border: 2px solid #C6C8CE; background: #fff; flex: none; display: grid; place-items: center; }
+    .item.on .check { background: var(--primary); border-color: var(--primary); }
+    .check svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+    .item.on .check svg { opacity: 1; }
+
+    .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: opacity .15s; }
+    .phone.open .scrim { opacity: 1; pointer-events: auto; }
+
+    /* 底部操作胶囊（与主导航同几何） */
+    .capsule { position: absolute; left: 16px; right: 16px; bottom: 26px; height: 64px; background: var(--surface); border-radius: 32px; box-shadow: var(--shadow); display: flex; align-items: center; padding: 4px; transition: height .18s, border-radius .18s; }
+    .act { flex: 1; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 28px; font-size: 11px; color: var(--text); cursor: pointer; }
+    .act:hover { background: var(--surface-2); }
+    .act svg.line { width: 24px; height: 24px; }
+    .act.danger { color: var(--danger); } .act.danger svg { color: var(--danger); }
+    .act.off { opacity: .35; pointer-events: none; }
+
+    /* 方案 1：胶囊正上方升起一张浮层卡片，宽度与胶囊对齐 */
+    .pop { position: absolute; left: 16px; right: 16px; bottom: 102px; background: var(--surfaceElevated, var(--surface)); border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,.16); padding: 6px; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .15s, transform .15s; }
+    .phone.open .pop { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .pop .mi { height: 50px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-radius: 14px; font-size: 15px; cursor: pointer; }
+    .pop .mi:hover { background: var(--surface-2); }
+    .pop .mi svg { width: 22px; height: 22px; color: var(--text); }
+    .pop .mi small { margin-left: auto; font-size: 12px; color: var(--text-3); }
+    .pop .mi.sep { margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 14px 14px; }
+
+    /* 方案 2：胶囊自己长高，展开成两排图标格子（没有遮罩、没有第二层浮层） */
+    .phone.grown .capsule { height: 200px; border-radius: 28px; align-items: flex-start; padding: 10px 4px 4px; }
+    .grid { display: none; grid-template-columns: repeat(4, 1fr); width: 100%; }
+    .phone.grown .grid { display: grid; }
+    .acts { display: contents; }
+    .phone.grown .acts { display: none; }
+    .grid .act { height: 84px; gap: 6px; border-radius: 20px; }
+    .grid .act svg.line { width: 26px; height: 26px; }
+    .grid .act span { font-size: 12px; }
+    .grid .back { color: var(--primary); }
+    .list { transition: opacity .15s; } .phone.grown .list { opacity: .55; }
+
+    /* 方案 3：胶囊内容翻到第二页（更多），左上角有返回 */
+    .page2 { display: none; }
+    .phone.page .page2 { display: flex; }
+    .phone.page .acts { display: none; }
+    .page2 { flex: 1; height: 56px; }
+    .page2 .back { flex: none; width: 56px; border-radius: 28px; color: var(--primary); }
+    .page2 .back svg { width: 24px; height: 24px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+    <g id="i-export"><path d="M12 15V4M8 8l4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></g>
+    <g id="i-import"><path d="M12 4v11M8 11l4 4 4-4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></g>
+    <g id="i-rules"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="2.5"/></g>
+    <g id="i-sort"><path d="M7 5v14M4 16l3 3 3-3M15 5h5M15 9h4M15 13h3"/></g>
+    <g id="i-sync"><path d="M20 11a8 8 0 0 0-14.6-3.5M4 13a8 8 0 0 0 14.6 3.5M20 4v4h-4M4 20v-4h4"/></g>
+    <g id="i-select"><path d="M9 6h11M9 12h11M9 18h11M3.5 6l1.3 1.3L7 5M3.5 12l1.3 1.3L7 11M3.5 18l1.3 1.3L7 17"/></g>
+    <g id="i-trash"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/></g>
+    <g id="i-move"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3M3 7v9a2 2 0 0 0 2 2h7M14 17h7M18 14l3 3-3 3"/></g>
+    <g id="i-more"><circle cx="12" cy="5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.4" fill="currentColor" stroke="none"/></g>
+    <g id="i-back"><path d="M14 6l-6 6 6 6"/></g>
+    <g id="i-check"><path d="M5 12.5l4.5 4.5L19 7.5"/></g>
+    <g id="i-folder"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></g>
+    <g id="i-file"><path d="M6 3h7l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM13 3v5h5"/></g>
+</defs></svg>
+
+<template id="phone-tpl">
+    <div class="statusbar"><span>10:19</span><span>5G&nbsp;&nbsp;100</span></div>
+    <div class="row1"><span class="tabs"><span>会话</span><span class="on">项目工作区</span></span></div>
+    <div class="row2">
+        <span class="ib"><svg class="line" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+        <b>已选 1 项</b>
+        <span class="ib"><span class="mdi"></span></span>
+    </div>
+    <div class="list">
+        <div class="item on"><span class="tile"><svg class="line" viewBox="0 0 24 24"><use href="#i-folder"/></svg></span><span class="main"><b>平行世界线</b></span><span class="badge">开启</span><span class="check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+        <div class="item"><span class="tile"><svg class="line" viewBox="0 0 24 24"><use href="#i-folder"/></svg></span><span class="main"><b>原著</b></span><span class="badge">开启</span><span class="check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+        <div class="item"><span class="tile"><svg class="line" viewBox="0 0 24 24"><use href="#i-file"/></svg></span><span class="main"><b>创作规则.md</b><i>跟随 · 全内容</i></span><span class="check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+        <div class="item"><span class="tile"><svg class="line" viewBox="0 0 24 24"><use href="#i-file"/></svg></span><span class="main"><b>大纲.md</b><i>展示 · 全内容</i></span><span class="check"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="capsule"></div>
+</template>
+
+<div class="stage" id="s1"><h2>方案 1<span class="rec">推荐</span></h2><div class="phone"></div><p>点「更多」，在胶囊正上方升起一张圆角浮层，宽度与胶囊对齐，条目是图标加文字。点外面或返回键收起。</p><span class="tip">▲ 点「更多」看效果</span></div>
+<div class="stage" id="s2"><h2>方案 2</h2><div class="phone"></div><p>点「更多」，胶囊自己长高展开成一格一格的操作面板，没有第二层弹窗；左下角有返回。</p><span class="tip">▲ 点「更多」看效果</span></div>
+<div class="stage" id="s3"><h2>方案 3</h2><div class="phone"></div><p>点「更多」，胶囊内容翻到第二页列出全部操作，左边多一个返回箭头；高度不变。</p><span class="tip">▲ 点「更多」看效果</span></div>
+
+<script>
+    const ic = (id, cls = 'line') => `<svg class="${cls}" viewBox="0 0 24 24"><use href="#${id}"/></svg>`;
+    const MAIN = [
+        {label: '删除', icon: 'i-trash', cls: 'danger'},
+        {label: '移动', icon: 'i-move', cls: ''},
+        {label: '更多', icon: 'i-more', cls: 'more', extra: 'data-more="1"'},
+    ];
+    const MORE = [
+        {label: '导出', icon: 'i-export'},
+        {label: '导入', icon: 'i-import'},
+        {label: '目录规则', icon: 'i-rules'},
+        {label: '从项目同步', icon: 'i-sync'},
+        {label: '批量设为跟随', icon: 'i-select'},
+        {label: '排序', icon: 'i-sort'},
+    ];
+    const act = a => `<span class="act ${a.cls}" ${a.extra ?? ''}>${ic(a.icon)}<span>${a.label}</span></span>`;
+    const acts = `<span class="acts">${MAIN.map(act).join('')}</span>`;
+    function setup(id, mode) {
+        const stage = document.getElementById(id);
+        const phone = stage.querySelector('.phone');
+        phone.appendChild(document.getElementById('phone-tpl').content.cloneNode(true));
+        phone.querySelector('.row2 .mdi').textContent = String.fromCodePoint(0xf063e);
+        const capsule = phone.querySelector('.capsule');
+        const cls = mode === 1 ? 'open' : mode === 2 ? 'grown' : 'page';
+        if (mode === 1) {
+            capsule.innerHTML = acts;
+            const pop = document.createElement('div');
+            pop.className = 'pop';
+            pop.innerHTML = MORE.map(m => `<div class="mi">${ic(m.icon)}${m.label}</div>`).join('') + `<div class="mi sep">${ic('i-select')}批量设为展示</div>`;
+            phone.appendChild(pop);
+            pop.onclick = e => e.stopPropagation();
+            phone.querySelector('.scrim').onclick = () => phone.classList.remove(cls);
+        } else if (mode === 2) {
+            capsule.innerHTML = `<span class="acts">${MAIN.map(act).join('')}</span><span class="grid">${MORE.map(m => act({...m, cls: ''})).join('')}${act({label: '返回', icon: 'i-back', cls: 'back', extra: 'data-back="1"'})}</span>`;
+        } else {
+            capsule.innerHTML = `<span class="acts">${MAIN.map(act).join('')}</span><span class="page2">${act({label: '返回', icon: 'i-back', cls: 'back', extra: 'data-back="1"'})}${MORE.map(m => act({...m, cls: ''})).join('')}</span>`;
+        }
+        const toggle = () => phone.classList.toggle(cls);
+        stage.querySelector('.tip').onclick = toggle;
+        capsule.addEventListener('click', e => {
+            if (e.target.closest('[data-more]')) toggle();
+            if (e.target.closest('[data-back]')) phone.classList.remove(cls);
+        });
+    }
+    setup('s1', 1); setup('s2', 2); setup('s3', 3);
+    // 截图用：地址带 #s1 这类锚点时，对应那台手机默认展开。
+    for (const id of ['s1', 's2', 's3']) {
+        if (location.hash.slice(1) === id) document.querySelector(`#${id} .phone`).classList.add(id === 's1' ? 'open' : id === 's2' ? 'grown' : 'page');
+    }
+</script>
+</body>
+</html>
