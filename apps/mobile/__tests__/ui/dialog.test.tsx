@@ -122,7 +122,7 @@ describe('ConfirmDialog', () => {
         expect(findByText(plain, '确定')?.props.textColor).toBe(UI_TOKENS.alwaysWhite);
         expect(findByText(plain, '确定')?.props.mode).toBe('contained');
         expect(findByText(plain, '取消')?.props.mode).toBe('text');
-        expect(findByText(plain, '取消')?.props.textColor).toBe(UI_TOKENS.textTertiary);
+        expect(findByText(plain, '取消')?.props.textColor).toBe(UI_TOKENS.text);
 
         const danger = setup({confirmLabel: '确定', cancelLabel: '取消', danger: true}).renderer;
         expect(findByText(danger, '确定')?.props.buttonColor).toBe(UI_TOKENS.danger);

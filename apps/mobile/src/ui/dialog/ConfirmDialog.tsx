@@ -32,7 +32,7 @@ export function ConfirmDialog({visible, title, message, confirmLabel = coreT({ke
         <AppDialog visible title={title} onDismiss={onCancel} testID={testID}>
             {message ? <Text style={[styles.message, {color: tokens.textSecondary}]}>{message}</Text> : null}
             <View style={[styles.actions, message == null && styles.actionsTight]}>
-                <AppButton mode="text" tone="neutral" foreground={tokens.textTertiary} onPress={onCancel}>
+                <AppButton mode="text" tone="neutral" onPress={onCancel}>
                     {cancelLabel}
                 </AppButton>
                 <AppButton mode="contained" tone={danger ? 'danger' : 'primary'} foreground={tokens.alwaysWhite} loading={loading} onPress={onConfirm}>

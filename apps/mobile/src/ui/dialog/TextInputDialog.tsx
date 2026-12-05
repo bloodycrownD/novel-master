@@ -95,7 +95,7 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
                 <Text style={[styles.hint, {color: tokens.danger}]}>{error}</Text>
             ) : null}
             <View style={styles.actions}>
-                <AppButton mode="text" tone="neutral" foreground={tokens.textTertiary} testID={testID == null ? undefined : `${testID}-cancel`} onPress={onCancel}>
+                <AppButton mode="text" tone="neutral" testID={testID == null ? undefined : `${testID}-cancel`} onPress={onCancel}>
                     {coreT({key: 'ui.common.cancel'})}
                 </AppButton>
                 <AppButton mode="contained" tone="primary" foreground={tokens.alwaysWhite} testID={testID == null ? undefined : `${testID}-submit`} loading={loading} disabled={error != null} onPress={submit}>
