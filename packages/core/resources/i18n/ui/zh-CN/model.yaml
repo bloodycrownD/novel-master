@@ -56,6 +56,16 @@
     connected: 已连接
     not_connected: 未连接
     needs_fix: 需修复
+    # —— 风格稿 provider-editors/provider-form 改版：分组状态、行摘要、键值列表页 ——
+    headers_label: 请求头
+    optional: 可选
+    entries_count: "{count} 项"
+    not_set: 未设置
+    entry_value_label: 值
+    entry_value_title: "{name} 的值"
+    entry_name_duplicate: 已存在同名项
+    entries_delete_confirm: "确定删除选中的 {count} 项？"
+    entries_deleted_done: "已删除 {count} 项"
     # —— 波 3-2a 补键：表单校验与缺参守卫（ProviderForm throw 校验 + 详情页缺 providerId） ——
     name_baseurl_required: 请填写服务商名称与 baseUrl
     api_key_required: 请填写 API Key
@@ -101,6 +111,11 @@
     temperature_label: 温度
     max_output_label: 输出最大长度
     section_hint_plain: 展示协议推荐默认值；保存后以本页为准。
+    # —— 风格稿 sampling-config 改版：厂商 ID 行标签、组名右侧状态小字 ——
+    vendor_id_label: 厂商 ID
+    status_local_count_only: 只影响本地计数
+    status_protocol_default: 协议默认
+    status_customized: 已自定义
     # —— 波 3-2a 补键：表单校验与缺参守卫（ModelSamplingScreen 校验 + 缺模型缺 savedModelId） ——
     name_required: 模型名称不能为空
     context_limit_positive: 上下文上限须为正整数

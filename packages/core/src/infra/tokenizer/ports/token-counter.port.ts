@@ -6,24 +6,15 @@
 
 import type { ChatMessageData } from "@/domain/chat/model/message.js";
 
-/** Aligns with SillyTavern `getTokenizerModel` families plus heuristic fallback. */
+/** Supported tokenizer families plus heuristic fallback（2026-12 收窄：移除九个低频家族，见 resolve-tokenizer-family）. */
 export type TokenizerFamily =
     | "heuristic"
     | "tiktoken"
     | "claude"
-    | "llama"
-    | "llama3"
-    | "mistral"
-    | "yi"
     | "gemma"
-    | "jamba"
     | "qwen2"
-    | "command-r"
-    | "command-a"
-    | "nemo"
     | "deepseek"
-    | "glm"
-    | "gpt2";
+    | "glm";
 
 /** Implementation kind for observability (CLI stderr, debug). */
 export type TokenCounterKind = TokenizerFamily;

@@ -23,9 +23,10 @@ const savedModelGenerationObjectSchema = z.object({ sampling: savedModelSampling
 
 const savedModelGenerationSettingsSchema = z.preprocess(SavedModelPreprocess.migrateLegacyThinkingShape, savedModelGenerationObjectSchema);
 
-const tokenCounterModeBaseSchema = z.string().default("auto").refine(TokenCounterModePref.isValid, { message: "Invalid tokenCounterMode" });
-
-const tokenCounterModeSchema = tokenCounterModeBaseSchema.transform((raw) => TokenCounterModePref.parse(raw));
+// 读取宽容：存量文档里已移除家族（llama3/mistral…）或任何未知值经 parse 归一化
+// 为 `auto`，不再走 refine 拒绝——拒绝会让旧库整条设置读不出来。写入侧由
+// provider-model.service 的 isValid 补丁校验兜住。
+const tokenCounterModeSchema = z.string().default("auto").transform((raw) => TokenCounterModePref.parse(raw));
 
 const savedModelInternalSettingsSchema = z.object({ contextWindowTokens: z.number().int().positive(), tokenCounterMode: tokenCounterModeSchema }).strict();
 

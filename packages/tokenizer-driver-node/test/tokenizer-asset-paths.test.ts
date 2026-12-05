@@ -18,16 +18,8 @@ import { NodeTokenizerLoader } from "../src/node-tokenizer-loader.js";
 /** node 资产表覆盖的家族，与 `tokenizerAssetPaths` 的 switch 分支一一对应。 */
 const ASSET_FAMILIES = [
     "claude",
-    "llama3",
-    "llama",
-    "mistral",
-    "yi",
     "gemma",
-    "jamba",
     "qwen2",
-    "command-r",
-    "command-a",
-    "nemo",
     "deepseek",
     "glm",
 ] as const satisfies readonly TokenizerFamily[];
@@ -66,9 +58,9 @@ describe("node 分词资产表级守卫", () => {
         });
     }
 
-    it("表外家族没有 node 资产条目", () => {
-        for (const family of ["heuristic", "tiktoken", "gpt2"] as const) {
-            assert.equal(TokenizerAssetPaths.forFamily(family), null, `${family} 不该有 node 资产条目`);
+    it("表外家族没有 node 资产条目（含 2026-12 收窄移除的九家族）", () => {
+        for (const family of ["heuristic", "tiktoken", "gpt2", "llama", "llama3", "mistral", "yi", "jamba", "command-r", "command-a", "nemo"] as const) {
+            assert.equal(TokenizerAssetPaths.forFamily(family as TokenizerFamily), null, `${family} 不该有 node 资产条目`);
         }
     });
 });

@@ -26,13 +26,16 @@ describe("savedModelSettings schema", () => {
         assert.equal(SavedModelSettings.tokenCounterMode(settings), "auto");
     });
 
-    it("拒绝无效 tokenCounterMode", () => {
-        const parsed = SavedModelSettingsJson.fromJson({ schemaVersion: 1, contextWindowTokens: 128_000, sampling: { enabled: false }, tokenCounterMode: "not-a-mode" });
-        assert.equal(parsed.ok, false);
-        if (!parsed.ok) {
-            assert.equal(parsed.error.key, "PROVIDER_INVALID_ARGUMENT");
-            assert.ok(Array.isArray(parsed.error.details?.issues));
-        }
+    it("未知/已移除家族的 tokenCounterMode 读取时回退 auto 不抛错", () => {
+        // 2026-12 收窄移除九家族：读路径不再 refine 拒绝（拒绝会让旧库整条设置
+        // 读不出来），任何未知值经 parse 归一化 auto；写入侧由 service 的
+        // isValid 补丁校验兜住。
+        const v1Legacy = readSettings({ schemaVersion: 1, contextWindowTokens: 128_000, sampling: { enabled: false }, tokenCounterMode: "llama3" });
+        assert.equal(SavedModelSettings.tokenCounterMode(v1Legacy), "auto");
+        const v2Removed = readSettings({ schemaVersion: 2, internal: { contextWindowTokens: 128_000, tokenCounterMode: "mistral" }, generation: { sampling: { enabled: false } } });
+        assert.equal(SavedModelSettings.tokenCounterMode(v2Removed), "auto");
+        const garbage = readSettings({ schemaVersion: 1, contextWindowTokens: 128_000, sampling: { enabled: false }, tokenCounterMode: "not-a-mode" });
+        assert.equal(SavedModelSettings.tokenCounterMode(garbage), "auto");
     });
 
     it("v2 文档 round-trip tokenCounterMode", () => {

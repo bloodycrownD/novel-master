@@ -50,8 +50,9 @@ describe("thinkingLevelToModelThinkingParams", () => {
 
     it("Anthropic 档位 budget 受 effective max_tokens 按 0.8 比例钳制，三档可区分", () => {
         // 修复前：预算公式是 `effectiveMax - 1`，默认 max=4096 ⇒ 三档全被钳成
-        // 4095（可见正文只剩 1 token，三档无差别）。修复后 max=16000、比例 0.8 ⇒
-        // 上限 12800，三档 4096 / 8192 / 12800 各自可区分，且都留 3200 给可见正文。
+        // 4095（可见正文只剩 1 token，三档无差别）。2026-12 默认 max=64000、
+        // 比例 0.8 ⇒ 上限 51200 不再吃掉 high 档，三档按 preset 原值
+        // 4096 / 8192 / 16384 输出，各自可区分。
         const budgetOf = (level: "low" | "medium" | "high"): number => {
             const params = ThinkingLevelPresets.toModelThinkingParams(
                 level,
@@ -67,7 +68,7 @@ describe("thinkingLevelToModelThinkingParams", () => {
         };
         assert.equal(budgetOf("low"), 4096);
         assert.equal(budgetOf("medium"), 8192);
-        assert.equal(budgetOf("high"), 12800);
+        assert.equal(budgetOf("high"), 16384);
     });
 
     it("Gemini 2.5 使用 thinkingBudget preset", () => {

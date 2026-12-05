@@ -12,9 +12,8 @@ import java.nio.file.StandardCopyOption
 
 /**
  * Native counting via DJL HuggingFaceTokenizer (JSON assets) — parity with core
- * tokenizers. SP (`.model`) 路径在本构建不可用，能力位见 `TokenizerCapabilities.kt`。
- * Missing assets / load failure / encode failure always throw (no heuristic fallback);
- * the bridge module converts them into a JS promise rejection.
+ * tokenizers. Missing assets / load failure / encode failure always throw (no
+ * heuristic fallback); the bridge module converts them into a JS promise rejection.
  *
  * **分段计时（tokenizer-native-cancel，2026-10-02）**：真机实报 chip 精确升级轮
  * 整轮 14.2s，本迭代要给「词表加载 vs encode」的构成打点，为后续「是否分段
@@ -46,9 +45,9 @@ internal class TokenizerEngine(private val context: Context) {
     var jniMs: Long = -1
   }
 
-  // 缓存容量 6（token-count-perf-r2 由 4→6）：常驻条目现为 13 个——WEB 家族 8 个
-  // + tiktoken 两表（cl100k/o200k）+ SP 转 HF 的 gemma/llama/mistral（2026-11-06
-  // 起后者也走 webCache）。6 槽只兜最常用的 6 个家族，跨家族频繁切换仍会 LRU 互踢、
+  // 缓存容量 6（token-count-perf-r2 由 4→6）：常驻条目现为 7 个——WEB 家族
+  // claude/qwen2/deepseek/glm + tiktoken 两表（cl100k/o200k）+ gemma（SP 转 HF，
+  // 也走 webCache）。6 槽只兜最常用的 6 个家族，跨家族频繁切换仍会 LRU 互踢、
   // 每踢一次重付秒级词表加载（gemma.json 13.7MB / 58 万 merges，解析比 WEB 家族更重）。
   // 是否上调容量待真机内存与互踢重载耗时数据拍板。LRU 淘汰后下次使用再懒加载一次即可。
   private val webCache = LruCache<String, HuggingFaceTokenizer>(6)
@@ -77,18 +76,13 @@ internal class TokenizerEngine(private val context: Context) {
       }
     return try {
       when {
-        // 能力位先于资产读取：当前构建没有 SP native，命中 model 档直接抛，
-        // 省掉 `.model` 拷贝与一次必然失败的 JNI 构造（JS 侧照旧回退）。
-        isSpUnavailableSpec(spec) ->
-          throw IllegalStateException("SP native unavailable: ${spec.primary}")
         // 裸编码档：直编码整串、不做 WEB 的 system 包装。口径由 [isBareCaliber]
         // 单点定义——新增裸编码家族只改那一处，不必再动 dispatch（曾经
         // `family == "tiktoken" || spec.bare` 两套表达并存，新家族漏改就会
         // 静默走成包装、多算 3~5 token）。
         isBareCaliber(family) -> countBareJsonFamily(serialized, family, spec, shouldCancel, timings)
-        spec.kind == "json" -> countWebFamily(serialized, family, spec, shouldCancel, timings)
-        // resolveAssetSpecFor 已校验 kind，此分支仅为防御性兜底。
-        else -> throw IllegalStateException("家族 $family 的资产类型未知: ${spec.kind}")
+        // resolveAssetSpecFor 已校验 kind == "json"。
+        else -> countWebFamily(serialized, family, spec, shouldCancel, timings)
       }
     } finally {
       // 收尾打点放在 finally：被取消的轮次同样要留下时间线（取消命中频次是
@@ -103,9 +97,9 @@ internal class TokenizerEngine(private val context: Context) {
    *
    * - gpt 家族：与 js-tiktoken 的 `encoding.encode(text)` 对齐（token-count-perf-r2），
    *   per-message overhead（~7 token 常数）由 JS 侧用 core 公式补加，公式单源在 TS。
-   * - SP 转 HF 家族（gemma/llama/mistral）：Node 侧的 `SentencePieceTokenCounter`
-   *   就是裸编码，Android 若走 `countWebFamily` 的 system 包装（+`\n\nAssistant:`）
-   *   会稳定多 3~5 token，与桌面/CLI 的读法对不上。
+   * - gemma：Node 侧的 `SentencePieceTokenCounter` 就是裸编码，Android 若走
+   *   `countWebFamily` 的 system 包装（+`\n\nAssistant:`）会稳定多 3~5 token，
+   *   与桌面/CLI 的读法对不上。
    *
    * 词表走 webCache（键 = 资产路径，cl100k/o200k 等各占一槽不互踢）。
    */
@@ -270,7 +264,7 @@ internal class TokenizerEngine(private val context: Context) {
       val spec =
         TokenizerAssetPaths.forFamily(family)
           ?: throw IllegalStateException("家族 $family 无原生分词器资产配置")
-      if (spec.kind != "json" && spec.kind != "model") {
+      if (spec.kind != "json") {
         throw IllegalStateException("家族 $family 的资产类型未知: ${spec.kind}")
       }
       return spec
@@ -294,11 +288,11 @@ internal class TokenizerEngine(private val context: Context) {
 }
 
 /**
- * 裸编码家族：SP 转 HF 三族 + tiktoken 两表。
+ * 裸编码家族：gemma（SP 转 HF）+ tiktoken 两表。
  *
  * 这些家族必须整串直编码，不能做 WEB 的 system 包装——同一份文本差 3~5 token。
  * 口径从资产结构里拆出来单点定义：生产 dispatch 与两个测试共用，资产表只描述
  * 「资产在哪」（`primary` / `fallback` / `kind`）。
  */
 internal fun isBareCaliber(family: String): Boolean =
-  family in setOf("gemma", "llama", "mistral", "tiktoken")
+  family in setOf("gemma", "tiktoken")

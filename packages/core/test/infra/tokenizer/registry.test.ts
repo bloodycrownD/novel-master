@@ -54,12 +54,16 @@ describe("resolveTokenizerFamily", () => {
         ["openai/claude-3-5-sonnet", "claude"],
         ["gemini-2.0-flash", "gemma"],
         ["gpt-4o-mini", "tiktoken"],
+        ["gpt-5.2", "tiktoken"],
+        ["gpt-6", "tiktoken"],
         ["my-custom/foo", "heuristic"],
         ["anthropic/claude-3-opus", "claude"],
-        ["meta-llama/Llama-3-70b", "llama3"],
-        ["mistral-large", "mistral"],
+        // 2026-12 收窄：已移除家族的模型名落 heuristic（cl100k 近似）。
+        ["meta-llama/Llama-3-70b", "heuristic"],
+        ["mistral-large", "heuristic"],
         ["qwen2.5-72b", "qwen2"],
-        ["command-r-plus", "command-r"],
+        ["command-r-plus", "heuristic"],
+        ["glm-4.6", "glm"],
         ["deepseek-chat", "deepseek"],
     ];
 

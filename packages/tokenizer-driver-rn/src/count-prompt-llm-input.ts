@@ -1,17 +1,18 @@
 /**
  * React Native prompt token counter (NMTP RN driver).
  *
- * Hermes cannot run @agnai/web-tokenizers or @agnai/sentencepiece-js (Node fs/url/WASM).
+ * Hermes cannot run @agnai/web-tokenizers (Node fs/url/WASM).
  * GPT families count **native-first on Android** (token-count-perf-r2：DJL cl100k/
  * o200k 词表直编码 + JS 补 overhead，js-tiktoken 降为回退档、iOS 恒回退), with
  * cl100k JS fallback via shared tables from {@link ./impl/encoding-cache}
- * (same-process singleton, never freed). WEB/SP delegate
- * to Android NovelMasterTokenizer when available; otherwise heuristic + estimated.
+ * (same-process singleton, never freed). Native families (claude/gemma/qwen2/
+ * deepseek/glm) delegate to Android NovelMasterTokenizer when available;
+ * otherwise heuristic + estimated.
  *
  * message-token-cache Step 3（分层挂接，主代理定稿）：入口挂 L1 整串缓存；
  * JS 档（countTiktoken 成功路径与 fallbackCount）与 node 驱动同构走 L2 块平面
- * 缓存；native 档（WEB/SP 过桥）**仅 L1**——计数结果写 L1、L1 命中则不过桥
- * （Android 侧整串计数，块粒度无意义，spec：WEB/SP 家族不分块）。代际推进与
+ * 缓存；native 档（原生过桥）**仅 L1**——计数结果写 L1、L1 命中则不过桥
+ * （Android 侧整串计数，块粒度无意义，spec：native 家族不分块）。代际推进与
  * KKV 持久化挂 core 读口（resolve-current-prompt-tokens），驱动签名零改动。
  */
 import {
@@ -37,11 +38,8 @@ import { getEncodingNameForModel } from "js-tiktoken/lite";
 
 // nm-style 注记：文件名 count- 动词前缀，按内容主体起名（PromptLlmInputCounter，与 node 驱动同形——跨包同名、各自独立 namespace 域）。
 export namespace PromptLlmInputCounter {
-    /** WEB JSON families — M1 native on Android. */
-    const WEB_FAMILIES: ReadonlySet<TokenizerFamily> = new Set(["claude", "llama3", "qwen2", "command-r", "command-a", "nemo", "deepseek", "glm"]);
-
-    /** SentencePiece families — M1 native on Android. */
-    const SP_FAMILIES: ReadonlySet<TokenizerFamily> = new Set(["llama", "mistral", "yi", "gemma", "jamba"]);
+    /** Android 原生（DJL HF json 词表）计数的家族（2026-12 收窄后的全集）。 */
+    const NATIVE_FAMILIES: ReadonlySet<TokenizerFamily> = new Set(["claude", "gemma", "qwen2", "deepseek", "glm"]);
 
     function heuristicCount(text: string): number {
         return Math.ceil(text.length / CHARACTERS_PER_TOKEN_RATIO);
@@ -233,9 +231,9 @@ export namespace PromptLlmInputCounter {
    * 映射会把 `text-davinci-003`（真 p50k 模型）改写成 `gpt-3.5-turbo`（cl100k），
    * 若继续走第二跳，等于拿 cl100k 冒充 p50k 的精确读数。
    *
-   * 返回 null = p50k / gpt2 家族或两跳都解析不出 → 按 fa 边界声明走 cl100k 兜底、
-   * 报 heuristic，不冒充精确（spec P1-1：不引 p50k/gpt2 ranks 是刻意的 Metro 包体
-   * 取舍；对拍用例须限定两表覆盖域）。
+   * 返回 null = 出界编码（如 p50k/r50k 域）或两跳都解析不出 → 按 fa 边界声明走
+   * cl100k 兜底、报 heuristic，不冒充精确（spec P1-1：不引 p50k/r50k ranks 是
+   * 刻意的 Metro 包体取舍；对拍用例须限定两表覆盖域）。
    */
     function resolveRnEncodingName(id: string, model: string): RnEncodingOrNull {
         const trimmed = id.trim();
@@ -272,7 +270,7 @@ export namespace PromptLlmInputCounter {
         // 生命周期由缓存层统一持有。
         const encoding = encName == null ? null : resolveEncoding(encName);
         if (encoding == null) {
-            // 解析出界（p50k / gpt2 家族）或表建不起来 → 走 cl100k 兜底并如实报
+            // 解析出界（p50k/r50k 等两表域外编码）或表建不起来 → 走 cl100k 兜底并如实报
             // heuristic：cl100k 对这些模型只是近似，冒充精确会让压缩阈值跳过
             // 0.85 安全系数。
             return {
@@ -307,7 +305,7 @@ export namespace PromptLlmInputCounter {
    * 整串（对拍门 T-G2 已验证与 js-tiktoken 裸 encode 同值域），JS 侧用 core 公式
    * 补 per-message overhead（~7 token 常数，公式单源保持在 TS，Kotlin 不复刻）。
    *
-   * 三层回退链：编码名出界（p50k/gpt2 家族 → `resolveRnEncodingName` null）或
+   * 三层回退链：编码名出界（两表域外 → `resolveRnEncodingName` null）或
    * js 编码表建不起来 → 返回 null（落 js 档）；原生不可用 / 无资产 reject（非
    * 取消）→ 返回 null（落 js 档 = 现状行为）；**取消异常原样上抛**——与 WEB/SP
    * 分支同一条不变量（见 countSerializedImpl 中「取消例外」注释）。
@@ -472,22 +470,19 @@ export namespace PromptLlmInputCounter {
             };
         }
         // GPT 家族（token-count-perf-r2 起三层路由：原生优先 → js-tiktoken → 其内部
-        // 自带 cl100k heuristic 兜底）。gpt2 / 出界（p50k）模型不经原生——
+        // 自带 cl100k heuristic 兜底）。出界（p50k/r50k 域）模型不经原生——
         // resolveRnEncodingName 返回 null 时根本不发起过桥。
-        if (family === "tiktoken" || family === "gpt2") {
-            let nativeResult: SerializedCountResult | null = null;
-            if (family === "tiktoken") {
-                const gptArgs = { serialized, vendorModelId, sessionId, probe };
-                nativeResult = await countGptViaNative(gptArgs);
-            }
+        if (family === "tiktoken") {
+            const gptArgs = { serialized, vendorModelId, sessionId, probe };
+            const nativeResult = await countGptViaNative(gptArgs);
             if (nativeResult != null) {
                 return nativeResult;
             }
             return countTiktoken({ serialized, vendorModelId, scope, probe });
         }
-        if (WEB_FAMILIES.has(family) || SP_FAMILIES.has(family)) {
+        if (NATIVE_FAMILIES.has(family)) {
             if (AndroidNativeBridge.isTokenizerAvailable()) {
-                // native 档（WEB/SP 过桥）：Android 侧整串计数，**不切块**（spec：
+                // native 档（原生过桥）：Android 侧整串计数，**不切块**（spec：
                 // native 档仅 L1——L1 命中的拦截在驱动入口，这里只负责真实计数）。
                 //
                 // **取消例外（tokenizer-native-cancel）**：桥识别到 Kotlin 的
@@ -513,13 +508,8 @@ export namespace PromptLlmInputCounter {
                         estimated: nativeResult.estimated,
                     };
                 }
-                // 家族词表不可用（2026-11-06 真机实证）：Android 包内只有 DJL 的
-                // `libdjl_tokenizer.so`（HuggingFace 用），SentencePiece 没有 Android
-                // native —— 构建期能力位 `SENTENCEPIECE_NATIVE_AVAILABLE = false`，
-                // yi/jamba 的 `.model` 条目与资产已删除，原生调用直接 reject。
-                // gemma/llama/mistral 已转成 HF tokenizer.json 走原生 HF 路径。先试
-                // **原生 cl100k 近似**：口径与下面的
-                // fallbackCount 完全一致（同样是 cl100k、同样报 heuristic/estimated，
+                // 原生词表缺失 / 加载失败：先试**原生 cl100k 近似**（口径与下面的
+                // fallbackCount 完全一致——同样是 cl100k、同样报 heuristic/estimated，
                 // 压缩阈值照乘 0.85），但算力在原生 executor 上、毫秒级。
                 // 真机实测 gemini 107K 字符落 JS 分块要 7.9s 且全程占住 Hermes 主线程
                 // （切模型点不动、侧滑无响应）——这条兜底只是把同样的近似换到原生算。
@@ -655,8 +645,7 @@ export namespace PromptLlmInputCounter {
 
     /** Test hooks for Jest (mobile + driver unit tests). */
     export const __test__ = {
-        WEB_FAMILIES,
-        SP_FAMILIES,
+        NATIVE_FAMILIES,
         countSerialized,
         heuristicCount,
         /**

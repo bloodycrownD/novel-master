@@ -93,7 +93,7 @@ export const USAGE_STATS_TOOL_USE_COUNT_KEY = "toolUseCount" as const;
 /**
  * token_chunks 域单键：L1 整串计数近期条目（紧凑 JSON，最多 16 条）。
  *
- * 治的是「native 档（WEB/SP 过桥）重启后 L1 清零、重进会话必再付整串原生
+ * 治的是「native 档（原生过桥）重启后 L1 清零、重进会话必再付整串原生
  * 重算」——glm 家族 139KB 提示词实测原生计数 5.8s，而 L2 块缓存对 native
  * 档不适用（整串过桥、不切块）。条目按内容指纹寻址，重启后 seed 回 L1，
  * 无变更重进直接命中。只持久化 `estimated:false` 的精确档条目。

@@ -15,7 +15,7 @@
  *   付费计数。消息**追加不再失效**该值（增量可覆盖）；删除/隐藏/改写类
  *   路径仍失效。
  * - 本地分支：回落**模型自身家族**的计数器（glm→原生 DJL、gpt→tiktoken
- *   分块），与 fa 的路由语义一致——曾试过对 WEB/SP 家族强制 cl100k 估算
+ *   分块），与 fa 的路由语义一致——曾试过对原生家族强制 cl100k 估算
  *   （首次估算计数 + 块表 KKV 读写链在真机上引入新卡顿，且 glm 档消失），
  *   真机复验后撤回：run 内评估与刷新靠每 step usage 回锚走 api 档零计数，
  *   本地计数只剩「无统计可用」的低频场景（首开/回滚/置位后），L1 整串
@@ -368,7 +368,7 @@ export const CurrentPromptTokens = {
 
         if (sessionKkv != null) {
             await tokenChunkCache.seedFromKkv(sessionKkv, sessionId);
-            // L1 整串条目同样跨重启续命：native 档（WEB/SP 过桥）只有 L1 可挡
+            // L1 整串条目同样跨重启续命：native 档（原生过桥）只有 L1 可挡
             // 「重进会话重复原生整串计数」，重启后靠这份种子直接命中。
             await promptWholeCache.seedFromKkv(sessionKkv, sessionId);
         }

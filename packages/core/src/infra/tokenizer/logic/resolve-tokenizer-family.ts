@@ -55,6 +55,9 @@ export const TokenizerFamilyResolver = {
         if (id.includes("o3") || id.includes("o4-mini")) {
             return "tiktoken";
         }
+        if (id.includes("gpt-5") || id.includes("gpt-6")) {
+            return "tiktoken";
+        }
         if (id.includes("gpt-4o") || id.includes("chatgpt-4o")) {
             return "tiktoken";
         }
@@ -79,18 +82,6 @@ export const TokenizerFamilyResolver = {
         if (id.includes("claude")) {
             return "claude";
         }
-        if (id.includes("llama3") || id.includes("llama-3")) {
-            return "llama3";
-        }
-        if (id.includes("llama")) {
-            return "llama";
-        }
-        if (id.includes("mistral") || id.includes("mixtral")) {
-            return "mistral";
-        }
-        if (id.includes("yi")) {
-            return "yi";
-        }
         if (id.includes("deepseek")) {
             return "deepseek";
         }
@@ -107,23 +98,8 @@ export const TokenizerFamilyResolver = {
         if (id.includes("gemma") || id.includes("gemini") || id.includes("learnlm")) {
             return "gemma";
         }
-        if (id.includes("jamba")) {
-            return "jamba";
-        }
         if (id.includes("qwen2") || id.includes("qwen")) {
             return "qwen2";
-        }
-        if (id.includes("command-a")) {
-            return "command-a";
-        }
-        if (id.includes("command-r")) {
-            return "command-r";
-        }
-        if (id.includes("nemo") || id.includes("pixtral")) {
-            return "nemo";
-        }
-        if (id.includes("gpt2")) {
-            return "gpt2";
         }
 
         return "heuristic";
@@ -135,6 +111,14 @@ export const TokenizerFamilyResolver = {
 
         if (id.includes("gpt-3.5-turbo-0301")) {
             return "gpt-3.5-turbo-0301";
+        }
+        // js-tiktoken 直接认 gpt-5（官方映射 → o200k_base），直通；
+        // gpt-6 / gpt-5.2 尚未收录，借道 o1（同为 o200k_base）。
+        if (id.includes("gpt-6")) {
+            return "o1";
+        }
+        if (id.includes("gpt-5")) {
+            return "gpt-5";
         }
         if (id.includes("gpt-4o") || id.includes("chatgpt-4o")) {
             return "gpt-4o";

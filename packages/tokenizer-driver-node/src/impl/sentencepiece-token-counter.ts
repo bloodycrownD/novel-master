@@ -1,5 +1,6 @@
 /**
- * SentencePiece tokenizer counter (@agnai/sentencepiece-js) for Llama / Gemma / Mistral families.
+ * SentencePiece tokenizer counter (@agnai/sentencepiece-js) for the Gemma family
+ * （node 独有：Android 无 SP native，gemma 在那端走转换后的 HF json）。
  *
  * @module impl/sentencepiece-token-counter
  */
@@ -16,7 +17,7 @@ import { NodeTokenizerLoader } from "../node-tokenizer-loader.js";
 import { EncodingCache } from "./encoding-cache.js";
 
 /** SentencePiece 家族（`constructor` 与 `countSentencePieceFamilyPrompt` 的 cast 共用）。 */
-type SentencePieceFamily = Extract<TokenizerFamily, "llama" | "mistral" | "yi" | "gemma" | "jamba">;
+type SentencePieceFamily = Extract<TokenizerFamily, "gemma">;
 
 /** 家族 prompt 计数结果（真计数或加载失败后的兜底估算）。 */
 type TokenCountEstimate = { readonly count: number; readonly estimated: boolean };

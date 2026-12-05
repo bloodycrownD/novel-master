@@ -120,11 +120,11 @@ describe("ProviderModelService settings", () => {
         assert.equal(SavedModelSettings.contextWindowTokens(saved.settings), 200_000);
     });
 
-    it("save unknown model gets contextWindowTokens 128_000", async () => {
+    it("save unknown model gets contextWindowTokens 256_000", async () => {
         const ctx = getNovelMasterTestContext();
         const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
         const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "unknown-model"));
-        assert.equal(SavedModelSettings.contextWindowTokens(saved.settings), 128_000);
+        assert.equal(SavedModelSettings.contextWindowTokens(saved.settings), 256_000);
     });
 
     it("updateSettings rejects non-positive contextWindowTokens", async () => {

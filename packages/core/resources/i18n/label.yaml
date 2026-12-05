@@ -59,8 +59,6 @@ zh-CN:
       tiktoken: Tiktoken（OpenAI 等）
       claude: Claude 分词器
       gemma: Gemma 分词器
-      llama3: Llama 3 分词器
-      mistral: Mistral 分词器
   # —— smart_sort：排序元组哨兵显示 ——
   smart_sort:
     pinned_min: "(固定最小,)"

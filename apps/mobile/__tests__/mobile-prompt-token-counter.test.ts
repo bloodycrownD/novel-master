@@ -275,7 +275,7 @@ describe('tokenizer-driver-rn PromptLlmInputCounter.count', () => {
         }
     });
 
-    it('p50k / gpt2 家族出界：走 cl100k 兜底报 heuristic（边界声明，不冒充精确）', async () => {
+    it('p50k 域出界：走 cl100k 兜底报 heuristic（边界声明，不冒充精确）', async () => {
         const {PromptLlmInputCounter} = require('@novel-master/tokenizer-driver-rn');
 
         // 真 p50k 域代表是 text-davinci-003（completion 系，tiktoken 官方映射
@@ -293,10 +293,6 @@ describe('tokenizer-driver-rn PromptLlmInputCounter.count', () => {
             counterKind: 'heuristic',
             estimated: true,
         });
-
-        // gpt2 家族同样路由进 countTiktoken：编码名 gpt2 不在两表域 → 兜底。
-        const gpt2 = await PromptLlmInputCounter.__test__.countSerialized('gpt2', ZH_TEXT, 'gpt2');
-        expect(gpt2).toEqual(p50k);
         // 出界模型根本不发起过桥（cr2-B-08③）：一旦有人把 resolveRnEncodingName
         // 的 null 判定挪到过桥之后，读数仍可能对、这里必红。
         expect(mockCountPrompt).not.toHaveBeenCalled();

@@ -56,6 +56,16 @@
     connected: Connected
     not_connected: Not connected
     needs_fix: Needs fix
+    # —— provider-editors / provider-form restyle: group status, row summaries, key-value list pages ——
+    headers_label: Headers
+    optional: Optional
+    entries_count: "{count} items"
+    not_set: Not set
+    entry_value_label: Value
+    entry_value_title: "{name}'s value"
+    entry_name_duplicate: An entry with this name already exists
+    entries_delete_confirm: "Delete the selected {count} entries?"
+    entries_deleted_done: "Deleted {count} entries"
     # p27 R6 wave 3-2a: form validations and missing-param guards (ProviderForm throw validations + missing providerId)
     name_baseurl_required: Provider name and baseUrl are required
     api_key_required: API Key is required
@@ -100,6 +110,11 @@
     temperature_label: Temperature
     max_output_label: Max output length
     section_hint_plain: Shows protocol-recommended defaults; after saving this page takes precedence.
+    # sampling-config style revamp: vendor ID row label and group header status text
+    vendor_id_label: Vendor ID
+    status_local_count_only: Local counting only
+    status_protocol_default: Protocol defaults
+    status_customized: Customized
     # p27 R6 wave 3-2a: form validations and missing-param guards (ModelSamplingScreen validations + missing model/savedModelId)
     name_required: Model name cannot be empty
     context_limit_positive: Context limit must be a positive integer

@@ -170,6 +170,8 @@
     deleted: Deleted
     remove: Remove
     clear: Clear
+    show: Show
+    hide: Hide
     done: Done
     understood: Got it
     current: Current
@@ -210,6 +212,7 @@
     restoring: Restoring…
     reset_default: Restore defaults
     restore: Restore
+    empty_with_create: Nothing here yet. Tap "New" in the top right to add one.
     name: Name
     description: Description
     content: Content

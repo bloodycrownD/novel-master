@@ -30,17 +30,13 @@ export interface TokenSourceBadge {
 /**
  * 家族展示名映射：counterKind → 标签上的记号。
  *
- * tiktoken / gpt2 家族在标签上统一记作 gpt（两族共享 BPE 词表体系，gpt2 实际
- * 不可达——node 端报 tiktoken、rn 端报 heuristic，映射纯防御）；qwen2 / llama3 /
- * command-r 去掉代次后缀；其余家族原样。未知 counterKind（未来新增家族）不在此
- * 表内，落 `?? counterKind` 原样透传。
+ * tiktoken 家族在标签上记作 gpt（共享 BPE 词表体系）；qwen2 去掉代次后缀；
+ * 其余家族原样。未知 counterKind（含历史库残留的已移除家族）不在此表内，
+ * 落 `?? counterKind` 原样透传。
  */
 const TOKENIZER_FAMILY_DISPLAY_NAMES: Readonly<Record<string, string>> = {
     tiktoken: "gpt",
-    gpt2: "gpt",
     qwen2: "qwen",
-    llama3: "llama",
-    "command-r": "command",
 };
 
 /**

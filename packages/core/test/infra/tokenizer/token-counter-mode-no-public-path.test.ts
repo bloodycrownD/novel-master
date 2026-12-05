@@ -73,14 +73,12 @@ describe("T-S8 heuristic removed from user-selectable options", () => {
             (TOKEN_COUNTER_MODE_OPTIONS as readonly string[]).includes("heuristic"),
             false,
         );
-        // 保留六项核心选项
+        // 2026-12 收窄后保留四项核心选项
         assert.deepEqual([...TOKEN_COUNTER_MODE_OPTIONS], [
             "auto",
             "tiktoken",
             "claude",
             "gemma",
-            "llama3",
-            "mistral",
         ]);
     });
 
@@ -97,8 +95,17 @@ describe("T-S8 heuristic removed from user-selectable options", () => {
         assert.equal(readPref.TokenCounterModePref.parse("auto"), "auto");
     });
 
-    it("TokenCounterModePref.isValid still accepts 'heuristic' (VALID_FAMILIES 保留宽容旧数据)", () => {
+    it("TokenCounterModePref.parse 已移除家族/未知值回退 auto（存量偏好不抛错）", () => {
+        // 2026-12 收窄移除九家族：存量库里存的 llama3/mistral 读出来归一化 auto。
+        assert.equal(readPref.TokenCounterModePref.parse("llama3"), "auto");
+        assert.equal(readPref.TokenCounterModePref.parse("mistral"), "auto");
+        assert.equal(readPref.TokenCounterModePref.parse("not-a-mode"), "auto");
+    });
+
+    it("TokenCounterModePref.isValid 仍接受 'heuristic'（宽容旧数据），已移除家族拒绝（写入校验）", () => {
         assert.equal(readPref.TokenCounterModePref.isValid("heuristic"), true);
         assert.equal(readPref.TokenCounterModePref.isValid("tiktoken"), true);
+        assert.equal(readPref.TokenCounterModePref.isValid("llama3"), false);
+        assert.equal(readPref.TokenCounterModePref.isValid("mistral"), false);
     });
 });

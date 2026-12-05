@@ -27,6 +27,6 @@ describe("mergeSamplingWithDefaults", () => {
 describe("maxOutputTokensFromSampling", () => {
     it("reads max_tokens from effective openai params", () => {
         const merged = ProtocolSamplingDefaults.mergeSamplingWithDefaults("openai", undefined);
-        assert.equal(ProtocolSamplingDefaults.maxOutputTokensFromSampling(merged), 16_000);
+        assert.equal(ProtocolSamplingDefaults.maxOutputTokensFromSampling(merged), 64_000);
     });
 });

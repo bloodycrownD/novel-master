@@ -336,17 +336,17 @@ describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
         }
     });
 
-    it("S1: SP 家族（mistral）资产加载失败 → counterKind=heuristic + estimated=true", async () => {
+    it("S1: SP 家族（gemma）资产加载失败 → counterKind=heuristic + estimated=true", async () => {
         TokenizerNodeRegisterForTests.registerForTests(badAssetsRoot);
         try {
             const { layout, ctx } = fixtureParams();
             const result = (await PromptLlmInputCount.count({
                 layout,
                 ctx,
-                savedModelId: "openai/mistral-7b-instruct",
+                savedModelId: "openai/gemma-2b-it",
                 registry,
             })).value;
-            assert.equal(result.tokenizerFamily, "mistral");
+            assert.equal(result.tokenizerFamily, "gemma");
             assert.equal(result.counterKind, "heuristic");
             assert.equal(result.estimated, true);
             const serialized =
