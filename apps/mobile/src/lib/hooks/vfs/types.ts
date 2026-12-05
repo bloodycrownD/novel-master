@@ -42,8 +42,6 @@ export type MenuModel = {
 export type VfsToolbarModel = {
     readonly busy: boolean;
     readonly moreMenu: MenuModel | null;
-    /** 收起「导入形式」选择（宿主的底部卡片关闭时调用）。 */
-    readonly closeImportSheet: () => void;
 };
 
 /** 批量态头部模型：宿主批量头部只读快照，动作经句柄转发回 hook。 */

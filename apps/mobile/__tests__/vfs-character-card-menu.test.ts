@@ -57,11 +57,11 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
     it('T-MM4：导入形式三选（单文件 / ZIP 包 / 角色卡）是导入项的一层 subMenu', () => {
         const src = readSrc(UI_SRC);
         expect(src).toContain('const IMPORT_FORM_SHEET_TITLE = coreT({key: "ui.common.import"});');
-        expect(src).toContain(`{form: 'file', label: coreT({key: "ui.vfs.import_kind_file"}), icon: 'file-outline'}`);
-        expect(src).toContain(`{form: 'zip', label: coreT({key: "ui.vfs.import_kind_zip"}), icon: 'folder-zip-outline'}`);
-        expect(src).toContain(`{form: 'character-card', label: coreT({key: "ui.vfs.import_kind_card"}), icon: 'account-outline'}`);
-        // 只剩独立形态的 moreMenu 一张 sheet（宿主形态的「导入形式」在批量胶囊底部卡片的第二级里，
-        // 行菜单的导入形式是屏幕底部的选项卡片 BottomCard，都不占 sheet）。
+        expect(src).toContain(`{form: 'file', label: coreT({key: "ui.vfs.import_kind_file"}), line: 'doc'}`);
+        expect(src).toContain(`{form: 'zip', label: coreT({key: "ui.vfs.import_kind_zip"}), line: 'package'}`);
+        expect(src).toContain(`{form: 'character-card', label: coreT({key: "ui.vfs.import_kind_card"}), line: 'user'}`);
+        // 只剩独立形态的 moreMenu 一张 sheet（宿主形态的「更多」是批量胶囊的底部卡片，两种形态的
+        // 导入形式都是居中的选项弹窗，都不占 sheet）。
         expect(src.match(/<BottomSheetMenu/g)?.length).toBe(1);
         // 行菜单的「导入」项以 subMenu 承接三选；显隐按目标路径精确匹配（传输中带 disabled 置灰）。
         const flat = flatSrc(UI_SRC);
@@ -69,9 +69,9 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(flat).toContain('const rowImportItem: SheetMenuItem = { ...IMPORT_MENU_ITEM, disabled: transferBusy, subMenu: {');
         // readOnly 下子菜单 items 必须为空（只读屏不留写入口）。
         expect(flat).toContain('items: fm.readOnly ? [] : toSheetItems(IMPORT_FORM_CHOICES.map(');
-        // 行菜单的导入形式三选由底部选项卡片承接（同显隐条件，onImportSheetClose 收尾）。
-        expect(flat).toContain('<BottomCard visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget}');
-        expect(flat).toContain('onRequestClose={fm.actions.onImportSheetClose}');
+        // 导入形式三选由居中的选项弹窗承接：行菜单（目标 = 行路径）与宿主「更多」（目标 = 当前目录）共用，收尾走 onImportSheetClose。
+        expect(flat).toContain('<ChoiceDialog visible={fm.importSheetTarget != null && (fm.importSheetTarget === rowImportTarget || (actionsInHost && fm.importSheetTarget === fm.currentPath))}');
+        expect(flat).toContain('onDismiss={fm.actions.onImportSheetClose}');
         // 新 state 进 dismissAllOverlays（壳组合子 hook 的关闭口 + batch.exit），切 Tab 不残留。
         expect(flatSrc(HOOK_SRC)).toContain('closeOverlays(); closeImportSheet(); exitBatch();');
     });

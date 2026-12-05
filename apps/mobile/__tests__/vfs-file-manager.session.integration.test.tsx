@@ -193,11 +193,11 @@ jest.mock('../src/ui/dialog/ConfirmDialog', () => ({
 }));
 
 /** 行菜单「导入」的导入形式选项弹窗（ChoiceDialog）：visible 期间捕获三项。 */
-type CapturedChoice = {title: string; onClose: () => void; items: {label: string; icon: string; testID?: string; onPress: () => void}[]};
+type CapturedChoice = {title: string; onDismiss: () => void; items: {label: string; line: string; testID?: string; onPress: () => void}[]};
 let capturedImportChoice: CapturedChoice | undefined;
 
-jest.mock('../src/ui/bottom-card/BottomCard', () => ({
-    BottomCard: (props: {visible: boolean} & Record<string, unknown>) => {
+jest.mock('../src/ui/dialog/ChoiceDialog', () => ({
+    ChoiceDialog: (props: {visible: boolean} & Record<string, unknown>) => {
         capturedImportChoice = props.visible ? (props as unknown as CapturedChoice) : undefined;
         return null;
     },
@@ -739,8 +739,8 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         expect(capturedImportChoice).toBeDefined();
 
         await act(async () => {
-            // 与真组件同构的点按序列：先 onClose（收起卡片与行菜单）再分派导入形式。
-            capturedImportChoice!.onClose();
+            // 与真组件同构的点按序列：先 onDismiss（收起弹窗与行菜单）再分派导入形式。
+            capturedImportChoice!.onDismiss();
             capturedImportChoice!.items.find(item => item.testID === 'vfs-import-form-file')!.onPress();
             await flushPromises();
         });

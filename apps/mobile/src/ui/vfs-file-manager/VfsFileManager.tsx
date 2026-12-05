@@ -8,7 +8,7 @@
 import React, {useEffect, useRef} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
-import {BottomCard} from '@/ui/bottom-card/BottomCard';
+import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
@@ -18,6 +18,7 @@ import {EntryNameValidator} from '@novel-master/core/vfs';
 import {WorkplaceLabels} from '@novel-master/core/workplace';
 import {VfsInclusionCycle} from '@/lib/vfs/vfs-inclusion-cycle';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type MenuItem} from '@/lib/hooks/vfs/types';
 import {type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
@@ -31,12 +32,12 @@ import {VfsMoveDirPicker} from './VfsMoveDirPicker';
 const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import'};
 const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export'};
 
-/** 「导入形式」的标题与三项（行菜单 / 「更多」菜单的导入项共用）；图标是 Material 字体图标名。 */
+/** 「导入形式」的标题与三项（行菜单 / 「更多」菜单的导入项共用）；图标是单线图标名。 */
 const IMPORT_FORM_SHEET_TITLE = coreT({key: "ui.common.import"});
-const IMPORT_FORM_CHOICES: ReadonlyArray<{form: string; label: string; icon: string}> = [
-    {form: 'file', label: coreT({key: "ui.vfs.import_kind_file"}), icon: 'file-outline'},
-    {form: 'zip', label: coreT({key: "ui.vfs.import_kind_zip"}), icon: 'folder-zip-outline'},
-    {form: 'character-card', label: coreT({key: "ui.vfs.import_kind_card"}), icon: 'account-outline'},
+const IMPORT_FORM_CHOICES: ReadonlyArray<{form: string; label: string; line: LineIconName}> = [
+    {form: 'file', label: coreT({key: "ui.vfs.import_kind_file"}), line: 'doc'},
+    {form: 'zip', label: coreT({key: "ui.vfs.import_kind_zip"}), line: 'package'},
+    {form: 'character-card', label: coreT({key: "ui.vfs.import_kind_card"}), line: 'user'},
 ];
 
 // nm-style: keep-public — 自递归（subMenu 一层嵌套），内联不了
@@ -197,16 +198,15 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
             />
 
             {/* 行菜单本身是锚定行尾 ⋯ 的浮层菜单（VfsRow 渲染）；它的「导入形式」三选是屏幕底部升起的选项卡片。 */}
-            <BottomCard
-                visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget}
-                onClose={fm.actions.onImportSheetClose}
-                onRequestClose={fm.actions.onImportSheetClose}
+            {/* 「导入形式」三选：居中的选项弹窗（行菜单的「导入」与宿主「更多」里的「导入」共用，按目标路径区分来源）。
+                选某项 = 开始导入；点遮罩 / 返回键 = 整体取消，没有「返回上一级」。 */}
+            <ChoiceDialog
+                visible={fm.importSheetTarget != null && (fm.importSheetTarget === rowImportTarget || (actionsInHost && fm.importSheetTarget === fm.currentPath))}
                 title={IMPORT_FORM_SHEET_TITLE}
-                items={fm.readOnly ? [] : IMPORT_FORM_CHOICES.map(choice => ({label: choice.label, icon: choice.icon, testID: `vfs-import-form-${choice.form}`, onPress: () => fm.actions.onImportFormSelect(choice.form)}))}
-                bottom={(bottomInset ?? 0) + 8}
+                items={fm.readOnly ? [] : IMPORT_FORM_CHOICES.map(choice => ({label: choice.label, line: choice.line, testID: `vfs-import-form-${choice.form}`, onPress: () => fm.actions.onImportFormSelect(choice.form)}))}
+                onDismiss={fm.actions.onImportSheetClose}
                 testID="vfs-import-form"
             />
-            {/* 宿主形态：「更多」里的「导入」在底部卡片的第二级里选导入形式（目标路径 = 当前目录），不在这里渲染。 */}
             {/* more 菜单：独立形态（技能目录等）由这张 sheet 承接；宿主形态由批量胶囊的「更多」浮层菜单承接。 */}
             {moreMenu != null && !actionsInHost ? <BottomSheetMenu visible={moreMenu.visible} items={moreSheetItems} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
             <DirectoryRuleSheet

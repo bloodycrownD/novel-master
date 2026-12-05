@@ -96,8 +96,8 @@ jest.mock('@/ui/dialog/TextInputDialog', () => ({
     TextInputDialog: () => null,
 }));
 
-jest.mock('@/ui/bottom-card/BottomCard', () => ({
-    BottomCard: () => null,
+jest.mock('@/ui/dialog/ChoiceDialog', () => ({
+    ChoiceDialog: () => null,
 }));
 
 jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({

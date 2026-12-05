@@ -408,7 +408,7 @@ jest.mock('../src/components/provider/ModelPickerModal', () => ({
 // useVfsFileManager mock 的稳定句柄：canGoUp 是 jest.fn，用例可改写返回值，
 // 断言「返回状态注册」读到了项目工作区的句柄。toolbar / batch 模型是模块级
 // 可换引用的对象（getter 读取）：用例换对象引用即可驱动 onModelState 快照流动。
-const mockVfsToolbar = {busy: false, moreMenu: null as {open: jest.fn} | null, closeImportSheet: jest.fn()};
+const mockVfsToolbar = {busy: false, moreMenu: null as {open: jest.fn} | null};
 let mockVfsBatchModel: {active: boolean; count: number; canMove: boolean; allSelected: boolean; move: jest.fn; remove: jest.fn; selectAll: jest.fn; exit: jest.fn} = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
 const mockVfsHandle = {
     canGoUp: jest.fn(() => false),
@@ -1127,7 +1127,7 @@ describe('ChatTabScreen integration', () => {
         const menuItems = () => tree!.root.findAll(node => typeof node.props.onPress === 'function' && typeof node.props.testID === 'string' && node.props.testID.includes('-item-') && ['导入', '导出', '目录规则'].includes(node.props.accessibilityLabel));
         expect(menuItems().map(node => node.props.accessibilityLabel)).toEqual(['导入', '导出', '目录规则']);
         expect(menuItems()[2].props.disabled).toBe(true);
-        // 普通项：先收菜单再派发动作；「导入」只展开导入形式子列表，父菜单不收。
+        // 普通项：先收菜单再派发动作；「导入」收起菜单并打开居中的导入形式弹窗。
         await act(async () => {
             menuItems()[1].props.onPress();
         });
@@ -1141,25 +1141,12 @@ describe('ChatTabScreen integration', () => {
         });
         expect(importOpen).toHaveBeenCalledTimes(1);
         expect(mockVfsToolbar.moreMenu!.open).not.toHaveBeenCalled();
-        // 「导入」在同一张卡片里展开第二级：一级三项换成「‹ 导入」返回行 + 导入形式；返回键退回一级。
-        const byLabel = (label: string) => tree!.root.findAll(node => typeof node.props.onPress === 'function' && node.props.accessibilityLabel === label);
+        // 「导入」收起「更多」卡片后只交给子菜单模型（open 记下目标目录）；导入形式是居中的选项弹窗，
+        // 由 VfsFileManager 渲染（use-vfs-file-manager 测试覆盖），这里不再在卡片里展开第二级。
+        expect(importOpen).toHaveBeenCalledTimes(1);
+        expect(mockVfsToolbar.moreMenu!.open).not.toHaveBeenCalled();
         expect(menuItems()).toHaveLength(0);
-        expect(byLabel('ZIP 包')).toHaveLength(1);
-        expect(tree!.root.findByProps({testID: 'chat-workspace-batch-more-menu-back'})).toBeDefined();
-        act(() => {
-            tree!.root.findByProps({testID: 'chat-workspace-batch-more-menu-back'}).props.onPress();
-        });
-        expect(menuItems().map(node => node.props.accessibilityLabel)).toEqual(['导入', '导出', '目录规则']);
-        await act(async () => {
-            menuItems()[0].props.onPress();
-        });
-        // 点导入形式：卡片收起、通知句柄收掉导入目标状态、派发给子菜单。
-        await act(async () => {
-            byLabel('ZIP 包')[0].props.onPress();
-        });
-        expect(zipImportSelect).toHaveBeenCalledWith('zip');
-        expect(mockVfsToolbar.closeImportSheet).toHaveBeenCalled();
-        expect(byLabel('ZIP 包')).toHaveLength(0);
+        expect(zipImportSelect).not.toHaveBeenCalled();
 
         // 勾选后（canMove=true）删除 / 移动解禁并转发句柄：remove / move 各调一次。
         // 快照只在浏览器重渲染时重推（mock 的 hook 不触发）：面板先切回会话、再切回

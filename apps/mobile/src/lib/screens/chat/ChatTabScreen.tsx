@@ -37,8 +37,6 @@ type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Ch
 
 /** 工作区批量胶囊「更多」浮层菜单各项的图标，按 more 菜单的动作键取（与行尾菜单同一套字体图标）。 */
 const TOOLBAR_MORE_ICONS: Record<string, string> = {export: 'upload-outline', import: 'download-outline', 'directory-rule': 'folder-cog-outline'};
-/** 「导入形式」二级列表的图标（按文件、压缩包、角色卡的形态）。 */
-const IMPORT_KIND_ICONS: Record<string, string> = {file: 'file-outline', zip: 'folder-zip-outline', 'character-card': 'account-outline'};
 
 // nm-style: keep-public — 导航壳与内容面分两层：内容面 300 多行，单独成函数便于定位
 function ChatTabScreenInner() {
@@ -199,28 +197,21 @@ function ChatTabScreenContent() {
         {key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, disabled: !canOperate, onPress: () => projectVfsRef.current?.batch.remove()},
         {key: 'move', label: coreT({key: 'ui.common.move'}), line: 'folder-move', disabled: !canOperate, onPress: () => projectVfsRef.current?.batch.move()},
         // 「更多」承接原顶部 more 菜单的非批量项（导入 / 导出 / 目录规则）：锚定在这颗操作项上的浮层菜单；
-        // 不依赖选中项，传输 busy 时整颗置灰。「导入」在浮层里展开第二级（导入形式三选）。
+        // 不依赖选中项，传输 busy 时整颗置灰。「导入」收起浮层后弹出居中的「导入形式」选项弹窗。
         {
             key: 'more',
             label: coreT({key: 'ui.common.more'}),
             line: 'dots',
             disabled: projectVfsState?.toolbar.busy ?? false,
             onPress: () => undefined,
-            // 浮层收起时一并收掉「导入形式」的目标路径状态（它由导入项的 open() 置上）。
-            onMenuClose: () => projectVfsRef.current?.toolbar.closeImportSheet(),
             menu: (projectVfsRef.current?.toolbar.moreMenu?.items ?? [])
                 .filter(item => item.key !== 'create-directory' && item.key !== 'create-file')
                 .map(item => ({
                     label: item.label,
                     icon: TOOLBAR_MORE_ICONS[item.key] ?? 'help-circle-outline',
                     disabled: item.disabled,
-                    // 先 open() 记下导入目标目录，点某个导入形式时才读得到。
-                    ...(item.subMenu
-                        ? {
-                              onPress: () => item.subMenu?.open(),
-                              subMenu: item.subMenu.items.map(kind => ({label: kind.label, icon: IMPORT_KIND_ICONS[kind.key] ?? 'file-outline', onPress: () => item.subMenu?.onSelect(kind.key)})),
-                          }
-                        : {onPress: () => projectVfsRef.current?.toolbar.moreMenu?.onSelect(item.key)}),
+                    // 「导入」只记下导入目标目录（currentPath）并打开居中的导入形式弹窗；其余项直接派发。
+                    onPress: () => (item.subMenu ? item.subMenu.open() : projectVfsRef.current?.toolbar.moreMenu?.onSelect(item.key)),
                 })),
         },
     ];

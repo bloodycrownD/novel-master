@@ -3,8 +3,7 @@
  * 胶囊同一位置、同一外形（几何对齐 MainTabBarMetrics，占用期间主导航整条让位，
  * 见 lib/manager/bottom-capsule-occupancy），内容换成「图标在上、文字在下」的操作项。
  * 依赖选中项的操作在没选中时置灰（disabled 卸掉 onPress，禁用态不能靠调用方自觉）。
- * 带 menu 的操作项点开的是升在这颗胶囊正上方、与胶囊同宽的底部卡片（BottomCard）；带 subMenu 的菜单项
- * 在同一张卡片里展开第二级。
+ * 带 menu 的操作项点开的是升在这颗胶囊正上方、与胶囊同宽的底部卡片（BottomCard）。
  */
 import React, {useState} from 'react';
 import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
@@ -19,8 +18,6 @@ export type BatchCapsuleMenuItem = {
     icon: string;
     onPress: () => void;
     disabled?: boolean;
-    /** 二级列表（如「导入」的导入形式）：点了不收浮层，卡片内容换成这组子项，再点子项才收。 */
-    subMenu?: ReadonlyArray<BatchCapsuleMenuItem>;
 };
 
 export type BatchCapsuleAction = {
@@ -33,8 +30,6 @@ export type BatchCapsuleAction = {
     disabled?: boolean;
     /** 点这颗操作项弹出的浮层菜单；传了就不需要 onPress。 */
     menu?: ReadonlyArray<BatchCapsuleMenuItem>;
-    /** 浮层收起时通知调用方（收掉与二级列表联动的其它状态）；按返回键从二级退回一级时不触发。 */
-    onMenuClose?: () => void;
 };
 
 type Props = {
@@ -49,18 +44,7 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
     const {tokens} = useTheme();
     // 当前弹着菜单的操作项 key；null = 没有菜单开着。
     const [openKey, setOpenKey] = useState<string | null>(null);
-    // 浮层里正展开二级列表的父项 label；null = 停在一级。
-    const [subLabel, setSubLabel] = useState<string | null>(null);
     const openAction = actions.find(action => action.key === openKey) ?? null;
-    const subParent = openAction?.menu?.find(item => item.label === subLabel) ?? null;
-    const shownItems = subParent?.subMenu ?? openAction?.menu ?? [];
-    const closeMenu = () => {
-        if (openKey != null) {
-            openAction?.onMenuClose?.();
-        }
-        setOpenKey(null);
-        setSubLabel(null);
-    };
     return (
         <View
             testID={`${testIDPrefix}-capsule`}
@@ -106,25 +90,15 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
             </View>
             <BottomCard
                 visible={openAction != null}
-                onClose={closeMenu}
-                // 返回键：在二级先退回一级，一级才收浮层。
-                onRequestClose={() => (subLabel != null ? setSubLabel(null) : closeMenu())}
-                title={subParent?.label}
-                onBack={() => setSubLabel(null)}
+                onClose={() => setOpenKey(null)}
                 bottom={MainTabBarMetrics.barHeight(insetsBottom) + SHEET_GAP}
                 testID={openAction == null ? undefined : `${testIDPrefix}-${openAction.key}-menu`}
-                items={shownItems.map(item => ({
+                items={(openAction?.menu ?? []).map(item => ({
                     label: item.label,
                     icon: item.icon,
                     disabled: item.disabled,
                     testID: openAction == null ? undefined : `${testIDPrefix}-${openAction.key}-item-${item.label}`,
-                    keepOpen: item.subMenu != null,
-                    onPress: () => {
-                        item.onPress();
-                        if (item.subMenu) {
-                            setSubLabel(item.label);
-                        }
-                    },
+                    onPress: item.onPress,
                 }))}
             />
         </View>
