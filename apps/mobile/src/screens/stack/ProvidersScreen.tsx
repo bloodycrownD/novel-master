@@ -19,6 +19,7 @@ import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
+import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
@@ -39,10 +40,13 @@ export function ProvidersScreen() {
     const {showToast} = useToast();
     const navigation = useNavigation<Nav>();
     const [menuProviderId, setMenuProviderId] = useState<string | undefined>();
+    /** 行菜单「重命名」的目标（弹窗预填当前名称）。 */
+    const [renameTarget, setRenameTarget] = useState<{id: string; name: string} | undefined>();
     const batch = useBatchSelection();
 
     const dismissAllOverlays = useCallback(() => {
         setMenuProviderId(undefined);
+        setRenameTarget(undefined);
     }, []);
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
@@ -173,7 +177,10 @@ export function ProvidersScreen() {
                                     visible={menuProviderId === item.id}
                                     onClose={() => setMenuProviderId(undefined)}
                                     testID={`provider-menu-content-${item.id}`}
-                                    items={[{label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleDelete(item.id)}]}
+                                    items={[
+                                        {label: coreT({key: "ui.common.rename"}), line: 'edit', onPress: () => setRenameTarget({id: item.id, name: item.displayName})},
+                                        {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleDelete(item.id)},
+                                    ]}
                                 >
                                     <IconButton line="dots" onPress={() => setMenuProviderId(item.id)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-menu-${item.id}`} />
                                 </PopoverMenu>
@@ -195,6 +202,33 @@ export function ProvidersScreen() {
         >
             {body}
         </SettingsPage>
+        <TextInputDialog
+            visible={renameTarget != null}
+            title={coreT({key: "ui.provider.rename_title"})}
+            label={coreT({key: "ui.provider.name_label"})}
+            autoCapitalize="none"
+            autoCorrect={false}
+            initialValue={renameTarget?.name ?? ''}
+            validate={value => (value.trim() ? undefined : coreT({key: "ui.provider.name_required"}))}
+            testID="provider-rename-dialog"
+            onCancel={() => setRenameTarget(undefined)}
+            onSubmit={name => {
+                const target = renameTarget;
+                setRenameTarget(undefined);
+                if (!target) {
+                    return;
+                }
+                // 保存成功弹「已保存」并重载列表；失败转 toast，弹窗已收起不再阻断。
+                void Services.get().providers.providers.edit(target.id, {displayName: name.trim()}).then(async renamed => {
+                    if (!renamed.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), renamed.error), {kind: 'error'});
+                        return;
+                    }
+                    showToast(coreT({key: "ui.common.field_saved", params: {name: coreT({key: "ui.provider.rename_title"})}}), {kind: 'success'});
+                    await reload();
+                });
+            }}
+        />
         {batchMode}
         </>
     );

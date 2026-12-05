@@ -5,7 +5,7 @@
 import React from 'react';
 import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
 
-export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle' | 'toggle';
+export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'eye' | 'eye-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle' | 'toggle';
 
 const CLOUD_PATH = 'M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17 18z';
 
@@ -167,6 +167,18 @@ const LINE_ICON_PATHS: Record<LineIconName, (color: string) => React.ReactNode> 
         <>
             <Circle cx={8} cy={15} r={4} />
             <Path d="M11 12l2 2M4 4l16 16" />
+        </>
+    ),
+    eye: () => (
+        <>
+            <Path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+            <Circle cx={12} cy={12} r={3} />
+        </>
+    ),
+    'eye-off': () => (
+        <>
+            <Path d="M2 12s3.5-7 10-7c2 0 3.7.6 5.2 1.5M22 12s-3.5 7-10 7c-2 0-3.7-.6-5.2-1.5" />
+            <Path d="M4 4l16 16" />
         </>
     ),
     'arrow-up': () => <Path d="M12 19V5M6 11l6-6 6 6" />,

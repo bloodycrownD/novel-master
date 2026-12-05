@@ -6,7 +6,7 @@
  * visible 为 false 时整个卸载。
  */
 import React, {type ReactNode, useEffect, useRef} from 'react';
-import {Animated, Easing, Keyboard, Platform, Pressable, StyleSheet, Text} from 'react-native';
+import {Animated, Easing, Keyboard, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {DialogWindow} from './DialogWindow';
@@ -19,6 +19,8 @@ const KEYBOARD_MS = 220;
 type Props = {
     visible: boolean;
     title: string;
+    /** 标题同一行右侧的小动作（如输入弹窗的「粘贴」）；不传标题独占一行。 */
+    titleExtra?: ReactNode;
     /** 点遮罩、按返回键的落点（通常与取消同源）。 */
     onDismiss: () => void;
     /** 卡片的 testID。 */
@@ -26,7 +28,7 @@ type Props = {
     children: ReactNode;
 };
 
-export function AppDialog({visible, title, onDismiss, testID, children}: Props) {
+export function AppDialog({visible, title, titleExtra, onDismiss, testID, children}: Props) {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     const progress = useRef(new Animated.Value(0)).current;
@@ -67,9 +69,12 @@ export function AppDialog({visible, title, onDismiss, testID, children}: Props) 
                             },
                         ]}
                     >
-                        <Text style={[styles.title, {color: tokens.text}]} accessibilityRole="header">
-                            {title}
-                        </Text>
+                        <View style={styles.titleRow}>
+                            <Text style={[styles.title, titleExtra ? styles.titleWithExtra : null, {color: tokens.text}]} accessibilityRole="header">
+                                {title}
+                            </Text>
+                            {titleExtra}
+                        </View>
                         {children}
                     </Animated.View>
                 </Pressable>
@@ -93,5 +98,7 @@ const styles = StyleSheet.create({
             ios: {shadowColor: 'black', shadowOffset: {width: 0, height: 12}, shadowOpacity: 0.2, shadowRadius: 32},
         }),
     },
-    title: {fontSize: 17, fontWeight: '600', marginBottom: 14},
+    titleRow: {flexDirection: 'row', alignItems: 'center', marginBottom: 14},
+    title: {fontSize: 17, fontWeight: '600'},
+    titleWithExtra: {flex: 1},
 });

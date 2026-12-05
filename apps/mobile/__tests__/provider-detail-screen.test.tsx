@@ -78,17 +78,6 @@ async function editRow(renderer: TestRenderer.ReactTestRenderer, rowTestID: stri
     });
 }
 
-/** 长文本行：点行进全屏编辑页，改文本后点底部「完成」。 */
-async function editLongRow(renderer: TestRenderer.ReactTestRenderer, rowTestID: string, text: string) {
-    await press(renderer, rowTestID);
-    await act(async () => {
-        renderer.root.findByProps({testID: `${rowTestID}-editor-input`}).props.onChangeText(text);
-    });
-    await act(async () => {
-        renderer.root.findByProps({testID: `${rowTestID}-editor-done`}).props.onPress();
-    });
-}
-
 async function renderScreen() {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
@@ -131,16 +120,14 @@ describe('ProviderDetailScreen', () => {
         expect(mockSetStackOverride).toHaveBeenLastCalledWith({title: '新名称', action: undefined, blendWithPage: true});
     });
 
-    it('③ Headers 非法 JSON 时提示错误且不调 edit；合法时只提交 {headers}', async () => {
+    it('③ 「请求头」「自定义参数」两行跳独立的键值列表页（带 providerId），不再有 JSON 编辑入口', async () => {
         const renderer = await renderScreen();
-        await editLongRow(renderer, 'provider-form-headers', '{"a":');
+        expect(host(renderer, 'provider-form-headers-editor')).toBeUndefined();
+        await press(renderer, 'provider-form-headers');
+        expect(mockNavigate).toHaveBeenCalledWith('ProviderHeaders', {providerId: 'p1'});
+        await press(renderer, 'provider-form-body-params');
+        expect(mockNavigate).toHaveBeenCalledWith('ProviderBodyParams', {providerId: 'p1'});
         expect(mockEdit).not.toHaveBeenCalled();
-        // 非法 JSON 的文案取 JSON.parse 抛出的原文
-        expect(String(mockShowToast.mock.calls[0]?.[0])).toContain('JSON');
-
-        await editLongRow(renderer, 'provider-form-headers', '{"a":"b"}');
-        expect(mockEdit).toHaveBeenCalledTimes(1);
-        expect(mockEdit).toHaveBeenCalledWith('p1', {headers: {a: 'b'}});
     });
 
     it('③b 名称留空时「确定」不可点，不调 edit', async () => {

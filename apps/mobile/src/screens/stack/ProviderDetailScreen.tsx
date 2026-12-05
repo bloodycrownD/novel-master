@@ -9,7 +9,7 @@ import type {RouteProp} from '@react-navigation/native';
 import {SavedModelDisplayName, SavedModelSettings, type EditProviderPatch, type LlmProvider} from '@novel-master/core/provider';
 import {Result} from '@novel-master/core/errors';
 import {FetchModelsSheet} from '@/components/provider/FetchModelsSheet';
-import {ProviderForm, ProviderFormMapper, type ProviderFormField, type ProviderFormValues} from '@/components/provider/ProviderForm';
+import {ProviderConfigForm, type ProviderConfigPatch} from '@/components/provider/ProviderConfigForm';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
@@ -19,7 +19,6 @@ import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/i18n/core';
 import {ModelKey} from '@/utils/model-key';
 import {IconButton} from '@/ui/button/IconButton';
@@ -336,13 +335,15 @@ export function ProviderDetailScreen() {
 
 /**
  * 服务商配置页签：每行确定即提交自己的字段；成功后更新本地记录，不整页重载。
+ * 「请求头」「自定义参数」跳独立的键值列表页（ProviderHeaders / ProviderBodyParams）。
  */
 // nm-style: keep-local — React 组件：唯一的引用点是 ProviderDetailScreen 的 JSX，内联进去就是嵌套组件定义（每帧新类型、整块重挂载）
 function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited: (provider: LlmProvider) => void}) {
     const {showToast} = useToast();
+    const navigation = useNavigation<Nav>();
     const [provider, setProvider] = useState<LlmProvider | undefined>();
     const [apiKeyStatus, setApiKeyStatus] = useState<'set' | 'not set'>('not set');
-    /** 本次输入过的密钥（只用于行上显示圆点；已存密钥不回显）。 */
+    /** 本次输入过的密钥（只用于行上首尾打码；已存密钥不回显）。 */
     const [apiKeyInput, setApiKeyInput] = useState('');
     const [loading, setLoading] = useState(true);
 
@@ -368,19 +369,14 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
         load().catch(() => undefined);
     }, [load]);
 
-    const values: ProviderFormValues | undefined = provider && {displayName: provider.displayName, protocol: provider.protocol, baseUrl: provider.baseUrl, apiKey: apiKeyInput, headersJson: Object.keys(provider.headers).length > 0 ? JSON.stringify(provider.headers) : '', bodyParamsJson: Object.keys(provider.bodyParams ?? {}).length > 0 ? JSON.stringify(provider.bodyParams) : ''};
-
     const commit = useCallback(
-        async (patch: Partial<ProviderFormValues>): Promise<Result<void, Error>> => {
-            const {headersJson, bodyParamsJson, ...fields} = patch;
-            // 行内校验已经拦过空值与非法 JSON，这里只做 trim 与 JSON 转换；undefined 的字段不进 patch（保留原值）。
+        async (patch: ProviderConfigPatch): Promise<Result<void, Error>> => {
+            // 行内校验已经拦过空值，这里只做 trim；undefined 的字段不进 patch（保留原值）。
             const input: EditProviderPatch = {
-                ...fields,
-                ...(fields.displayName !== undefined ? {displayName: fields.displayName.trim()} : {}),
-                ...(fields.baseUrl !== undefined ? {baseUrl: fields.baseUrl.trim()} : {}),
-                ...(fields.apiKey !== undefined ? {apiKey: fields.apiKey.trim()} : {}),
-                ...(headersJson !== undefined ? {headers: ProviderFormMapper.parseHeadersJson(headersJson)} : {}),
-                ...(bodyParamsJson !== undefined ? {bodyParams: ProviderFormMapper.parseBodyParamsJson(bodyParamsJson)} : {}),
+                ...(patch.displayName !== undefined ? {displayName: patch.displayName.trim()} : {}),
+                ...(patch.baseUrl !== undefined ? {baseUrl: patch.baseUrl.trim()} : {}),
+                ...(patch.apiKey !== undefined ? {apiKey: patch.apiKey.trim()} : {}),
+                ...(patch.protocol !== undefined ? {protocol: patch.protocol} : {}),
             };
             const edited = await Services.get().providers.providers.edit(providerId, input);
             if (!edited.ok) {
@@ -388,8 +384,8 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
             }
             setProvider(edited.value);
             onEdited(edited.value);
-            if (fields.apiKey !== undefined) {
-                setApiKeyInput(fields.apiKey.trim());
+            if (patch.apiKey !== undefined) {
+                setApiKeyInput(patch.apiKey.trim());
                 setApiKeyStatus('set');
             }
             return Result.ok(undefined);
@@ -397,32 +393,22 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
         [providerId, onEdited],
     );
 
-    // nm-style: keep-local — 行内校验：headers / bodyParams 的失败文案来自解析函数抛出的 Error，要 catch 后转成返回值
-    const validate = (field: ProviderFormField, value: string): string | undefined => {
-        if (field === 'displayName' || field === 'baseUrl') {
-            return value.trim() ? undefined : coreT({key: "ui.provider.name_baseurl_required"});
-        }
-        if ((field === 'apiKey' || field === 'headersJson') && !value.trim()) {
-            return coreT({key: "ui.provider.change_required"});
-        }
-        try {
-            if (field === 'headersJson') {
-                ProviderFormMapper.parseHeadersJson(value);
-            } else if (field === 'bodyParamsJson') {
-                ProviderFormMapper.parseBodyParamsJson(value);
-            }
-            return undefined;
-        } catch (error) {
-            return FormatError.format(error);
-        }
-    };
-
     // 记录还没读到：加载中转圈，读取失败给重试。
-    if (values === undefined || provider === undefined) {
+    if (provider === undefined) {
         return loading ? <ListStateView kind="loading" testID="provider-config-state" /> : <ListStateView kind="error" message={coreT({key: "ui.common.load_failed"})} actionLabel={coreT({key: "ui.common.retry"})} onAction={() => void load()} testID="provider-config-state" />;
     }
 
-    return <ProviderForm mode="edit" values={values} commit={commit} validate={validate} isBuiltin={provider.isBuiltin} apiKeyStatus={apiKeyStatus} />;
+    return (
+        <ProviderConfigForm
+            provider={provider}
+            apiKeyStatus={apiKeyStatus}
+            apiKeyInput={apiKeyInput}
+            commit={commit}
+            isBuiltin={provider.isBuiltin}
+            onOpenHeaders={() => navigation.navigate('ProviderHeaders', {providerId})}
+            onOpenBodyParams={() => navigation.navigate('ProviderBodyParams', {providerId})}
+        />
+    );
 }
 
 const styles = StyleSheet.create({

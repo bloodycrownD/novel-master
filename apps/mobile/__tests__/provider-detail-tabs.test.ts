@@ -31,10 +31,13 @@ describe('ProviderDetailScreen (mobile) — T-T1', () => {
         expect(detailSource).toMatch(/useState<'config' \| 'models'>\('config'\)/);
     });
 
-    it('服务商配置 tab 内嵌 ProviderForm mode="edit"（每行确定即提交）', () => {
-        expect(detailSource).toMatch(/<ProviderForm mode="edit"/);
+    it('服务商配置 tab 内嵌 ProviderConfigForm（每行确定即提交；请求头/自定义参数跳键值列表页）', () => {
+        expect(detailSource).toMatch(/<ProviderConfigForm/);
         expect(detailSource).toMatch(/commit=\{commit\}/);
         expect(detailSource).not.toMatch(/ProviderFormMapper\.toEditPatch/);
+        // 「请求头」「自定义参数」两行是独立列表页的入口（风格稿 provider-editors 屏 2/5）。
+        expect(detailSource).toMatch(/navigation\.navigate\('ProviderHeaders', \{providerId\}\)/);
+        expect(detailSource).toMatch(/navigation\.navigate\('ProviderBodyParams', \{providerId\}\)/);
     });
 
     it('模型管理 tab 保留模型列表（点击进 ModelSampling）与拉取 / 新建入口', () => {
@@ -58,13 +61,20 @@ describe('ProviderDetailScreen (mobile) — T-T1', () => {
 });
 
 describe('ProvidersScreen (mobile) — T-T4', () => {
-    it('行菜单（PopoverMenu）只有「删除」项，无「编辑」', () => {
-        // 菜单 items 数组里只剩删除
+    it('行菜单（PopoverMenu）两项：「重命名」在上、「删除」在下（删除仍带 danger）', () => {
+        // 菜单 items 数组：重命名（edit 图标）在前，删除（trash）在后；没有别的编辑入口。
         const itemsMatch = listSource.match(/items=\{\[([\s\S]*?)\]\}/);
         expect(itemsMatch).toBeTruthy();
+        expect(itemsMatch![1]).toMatch(/ui\.common\.rename/);
         expect(itemsMatch![1]).toMatch(/ui\.common\.delete/);
-        expect(itemsMatch![1]).not.toMatch(/ui\.common\.rename/);
+        expect(itemsMatch![1]).toMatch(/line: 'trash', danger: true/);
         expect(itemsMatch![1]).not.toMatch(/ui\.common\.edit/);
+    });
+
+    it('重命名走 TextInputDialog（预填名称）+ providers.edit 的 displayName 通道', () => {
+        expect(listSource).toMatch(/testID="provider-rename-dialog"/);
+        expect(listSource).toMatch(/initialValue=\{renameTarget\?\.name \?\? ''\}/);
+        expect(listSource).toMatch(/edit\(target\.id, \{displayName: name\.trim\(\)\}\)/);
     });
 
     it('handler 无 edit 分支、无 navigate ProviderEdit', () => {

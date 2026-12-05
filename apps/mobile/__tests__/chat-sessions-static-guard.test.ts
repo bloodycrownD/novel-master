@@ -468,7 +468,7 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
         'components/skills/SkillPicker.tsx',
     ];
     // 注册表在 lib/service 与装配处（runtime/）之外的全部消费方：新增消费方而没登记进清单时，下面的反向断言会红。
-    const REGISTRY_CONSUMERS = ['hooks/useAutoUpdateCheck.ts', 'shell/providers/ThemeProvider.tsx', ...SETTINGS_SOURCES];
+    const REGISTRY_CONSUMERS = ['hooks/useAutoUpdateCheck.ts', 'shell/providers/ThemeProvider.tsx', 'lib/components/provider/KeyValueListScreen.tsx', ...SETTINGS_SOURCES];
     // 成员访问 `runtime.x` / 可选链 `runtime?.x`、整对象解构 `const {a} = runtime`、改名 `const r = runtime;`、直接 import useRuntime 都算碰 runtime；
     // 前面不是点号或标识符字符才算 runtime 对象：core 的 AgentDefinition.runtime 字段（`def.runtime?.x`）不误伤。
     const RUNTIME_TOKEN = /(?<![.\w])runtime\??\.|\}\s*=\s*runtime\s*[,;)\n]|=\s*runtime\s*;|\buseRuntime\b/;

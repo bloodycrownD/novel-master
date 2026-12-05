@@ -21,7 +21,8 @@ type Props = {
     icon?: string | React.ReactNode;
     /** 传了就把图标块染色改为「按这个名称稳定取色」（会话 / 项目行用），不传仍是主题色。 */
     tintByName?: string;
-    title: string;
+    /** 标题（body 自定义内容时不需要）。 */
+    title?: string;
     /** 副标题（相对时间 / 文件数 / 纳入·展示状态）；空串不渲染，不留空行占高。 */
     subtitle?: string;
     /** 标题右侧徽标组（Badge 列表），由调用方拼好。 */
@@ -33,9 +34,15 @@ type Props = {
     badgesOnSubtitle?: boolean;
     /** 行尾槽：批量勾选框 / 行菜单等，固定 40 高居中，进出批量态行高不跳。 */
     trailing?: React.ReactNode;
+    /**
+     * 整卡自定义内容：给了就替换「图标块 + 标题/副标题 + 徽标 + 行尾槽」整套布局，
+     * 卡壳（描边、选中态、圆角、按压缩放）仍是本组件的。键值列表这类一卡多行、
+     * 行内各自可点的卡片用它，行节点的手势自己管（含批量态的长按）。
+     */
+    body?: React.ReactNode;
 };
 
-export function ListCard({testID, accessibilityLabel, onPress, onLongPress, selected = false, line, icon, tintByName, title, subtitle, badges, badgesOnSubtitle = false, trailing}: Props) {
+export function ListCard({testID, accessibilityLabel, onPress, onLongPress, selected = false, line, icon, tintByName, title, subtitle, badges, badgesOnSubtitle = false, trailing, body}: Props) {
     const {tokens} = useTheme();
 
     return (
@@ -47,28 +54,32 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, sele
             onLongPress={onLongPress}
             style={[styles.card, selected ? styles.cardSelected : null, {borderColor: selected ? tokens.primary : tokens.borderLight, backgroundColor: tokens.surface}]}
         >
-            <IconTile line={line} icon={icon} tintByName={tintByName} />
-            <View style={styles.main}>
-                <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1}>
-                    {title}
-                </Text>
-                {badgesOnSubtitle && badges ? (
-                    // 徽标自己撑起这一行：没有副标题时文字为空，行高留给徽标。
-                    <View style={styles.subRow}>
-                        {badges}
-                        <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
-                            {subtitle}
+            {body != null ? body : (
+                <>
+                    <IconTile line={line} icon={icon} tintByName={tintByName} />
+                    <View style={styles.main}>
+                        <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1}>
+                            {title}
                         </Text>
+                        {badgesOnSubtitle && badges ? (
+                            // 徽标自己撑起这一行：没有副标题时文字为空，行高留给徽标。
+                            <View style={styles.subRow}>
+                                {badges}
+                                <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
+                                    {subtitle}
+                                </Text>
+                            </View>
+                        ) : null}
+                        {!(badgesOnSubtitle && badges) && subtitle ? (
+                            <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
+                                {subtitle}
+                            </Text>
+                        ) : null}
                     </View>
-                ) : null}
-                {!(badgesOnSubtitle && badges) && subtitle ? (
-                    <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
-                        {subtitle}
-                    </Text>
-                ) : null}
-            </View>
-            {badgesOnSubtitle ? null : badges}
-            <View style={styles.slot}>{trailing}</View>
+                    {badgesOnSubtitle ? null : badges}
+                    <View style={styles.slot}>{trailing}</View>
+                </>
+            )}
         </Pressable>
     );
 }

@@ -1,17 +1,25 @@
 /**
  * 文本输入弹窗（AppDialog + 填充式输入框）。visible 为 false 时整个卸载，输入值随之清空。
+ *
+ * 输入区按内容有两种形态（风格稿 provider-form 屏 2/3）：默认单行；长地址 / JSON / 密钥这类
+ * 传 multiline + monospace（多行铺开、等宽字体），paste 在标题旁给「粘贴」，clearable 在行尾
+ * 给一键清空，secureToggle 给眼睛图标切换遮挡。
  */
 import React, {useState} from 'react';
-import {StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type NativeSyntheticEvent, type TextInputFocusEventData} from 'react-native';
+import {Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type NativeSyntheticEvent, type TextInputFocusEventData} from 'react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
 import {Scheme} from '@/ui/theme/scheme';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {LineIcon} from '@/ui/icons/line-icons';
 import {Button as AppButton} from '@/ui/button/Button';
 import {AppDialog} from './AppDialog';
 
 type Props = {
     visible: boolean;
     title: string;
+    /** 标题下的说明小字（如 API Key 的「留空则不修改」）。 */
+    subtitle?: string;
     label?: string;
     placeholder?: string;
     /** 输入框键盘类型，默认 default。 */
@@ -25,6 +33,18 @@ type Props = {
     loading?: boolean;
     /** 密码类字段：输入遮挡（行上不回显明文，只在弹窗里改）。 */
     secureTextEntry?: boolean;
+    /** 密码类字段的行尾眼睛图标：默认遮挡，点一下切明文（隐含遮挡输入）。 */
+    secureToggle?: boolean;
+    /** 多行铺开的输入区（长地址 / JSON），rows 给行数（默认 3）。 */
+    multiline?: boolean;
+    /** 多行输入区的行数。 */
+    rows?: number;
+    /** 等宽字体（地址 / JSON / 密钥逐位核对）。 */
+    monospace?: boolean;
+    /** 标题旁「粘贴」按钮：读剪贴板回填输入区（地址基本都是复制来的）。 */
+    paste?: boolean;
+    /** 输入区行尾「×」一键清空。 */
+    clearable?: boolean;
     /** 打开即聚焦输入框（新建 / 重命名文件这类「弹出来就是为了打字」的场景）。 */
     autoFocus?: boolean;
     /** 额外校验：返回错误文案即拒绝提交。空输入（纯空白）任何场景都不允许提交，不传也会拦。 */
@@ -33,6 +53,9 @@ type Props = {
     onCancel: () => void;
     testID?: string;
 };
+
+/** 弹窗输入区形态的可选能力（多行 / 等宽 / 粘贴 / 清空 / 眼睛切换），偏好行经 dialogOptions 整组透传。 */
+export type TextInputDialogOptions = Pick<Props, 'subtitle' | 'multiline' | 'rows' | 'monospace' | 'paste' | 'clearable' | 'secureToggle'>;
 
 export function TextInputDialog({visible, ...rest}: Props) {
     // 可见才挂载输入部分：草稿 state 随它卸载清空，上一次的输入不会漏到下一次。
@@ -46,15 +69,17 @@ type BodyProps = Omit<Props, 'visible'>;
 
 // nm-style: keep-local — React rules of hooks：useState 不能挂在早退 return 之后；visible=false
 // 时整个卸载 Body 以重置草稿 state，内联会把 useState 变成条件调用。
-function TextInputDialogBody({title, label, placeholder, keyboardType = 'default', autoCapitalize, autoCorrect, initialValue = '', confirmLabel = coreT({key: 'ui.common.confirm'}), loading = false, secureTextEntry = false, autoFocus = false, validate, onSubmit, onCancel, testID}: BodyProps) {
+function TextInputDialogBody({title, subtitle, label, placeholder, keyboardType = 'default', autoCapitalize, autoCorrect, initialValue = '', confirmLabel = coreT({key: 'ui.common.confirm'}), loading = false, secureTextEntry = false, secureToggle = false, multiline = false, rows = 3, monospace = false, paste = false, clearable = false, autoFocus = false, validate, onSubmit, onCancel, testID}: BodyProps) {
     const {tokens} = useTheme();
     const [value, setValue] = useState(initialValue);
     const [focused, setFocused] = useState(false);
+    const [revealed, setRevealed] = useState(false);
     // 用户动过输入才算「填错了」：刚打开时空着只是不能提交，不描红、不出红字。
     const [touched, setTouched] = useState(false);
     // 空输入的提示：调用方的 validate 对空值有说法就用它的（更具体），否则用通用的「请输入内容」。
     const problem = validate?.(value) ?? (value.trim() ? undefined : coreT({key: 'ui.common.input_required'}));
     const error = touched ? problem : undefined;
+    const secure = secureToggle ? !revealed : secureTextEntry;
 
     const submit = () => {
         if (problem == null && !loading) {
@@ -72,9 +97,35 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
         fieldBackground = Scheme.withAlpha(tokens.primary, 0.06);
     }
 
+    const fieldTestID = testID == null ? undefined : `${testID}-field`;
+
     return (
-        <AppDialog visible title={title} onDismiss={onCancel} testID={testID}>
-            <View testID={testID == null ? undefined : `${testID}-field`} style={[styles.field, {borderColor, backgroundColor: fieldBackground, borderRadius: tokens.fieldCornerRadius}]}>
+        <AppDialog
+            visible
+            title={title}
+            testID={testID}
+            titleExtra={
+                paste ? (
+                    <Pressable testID={testID == null ? undefined : `${testID}-paste`} role="button" accessibilityLabel={coreT({key: 'ui.common.paste'})} onPress={() => {
+                        void Clipboard.getString().then(text => {
+                            if (text) {
+                                setValue(text);
+                                setTouched(true);
+                            }
+                        });
+                    }} hitSlop={8}>
+                        <Text style={[styles.paste, {color: tokens.primary}]}>{coreT({key: 'ui.common.paste'})}</Text>
+                    </Pressable>
+                ) : null
+            }
+            onDismiss={onCancel}
+        >
+            {subtitle ? (
+                <Text style={[styles.subtitle, {color: tokens.textTertiary}]} testID={testID == null ? undefined : `${testID}-subtitle`}>
+                    {subtitle}
+                </Text>
+            ) : null}
+            <View testID={fieldTestID} style={[styles.field, multiline && styles.fieldMultiline, {borderColor, backgroundColor: fieldBackground, borderRadius: tokens.fieldCornerRadius}]}>
                 <TextInput
                     value={value}
                     onChangeText={next => {
@@ -87,16 +138,32 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
                     keyboardType={keyboardType}
                     autoCapitalize={autoCapitalize}
                     autoCorrect={autoCorrect}
-                    secureTextEntry={secureTextEntry}
+                    secureTextEntry={secure}
                     autoFocus={autoFocus}
+                    multiline={multiline}
+                    numberOfLines={multiline ? rows : undefined}
+                    textAlignVertical={multiline ? 'top' : undefined}
                     testID={testID == null ? undefined : `${testID}-input`}
                     onFocus={() => setFocused(true)}
                     onBlur={() => setFocused(false)}
                     onSubmitEditing={submit}
-                    returnKeyType="done"
+                    returnKeyType={multiline ? 'default' : 'done'}
                     selectionColor={tokens.primary}
-                    style={[styles.input, {color: error != null ? tokens.danger : tokens.text}]}
+                    style={[styles.input, multiline && styles.inputMultiline, monospace && styles.mono, {color: error != null ? tokens.danger : tokens.text}]}
                 />
+                {clearable && value !== '' ? (
+                    <Pressable testID={testID == null ? undefined : `${testID}-clear`} role="button" accessibilityLabel={coreT({key: 'ui.common.clear'})} onPress={() => {
+                        setValue('');
+                        setTouched(true);
+                    }} style={styles.tail} hitSlop={6}>
+                        <LineIcon name="x" size={18} color={tokens.textSecondary} />
+                    </Pressable>
+                ) : null}
+                {secureToggle ? (
+                    <Pressable testID={testID == null ? undefined : `${testID}-reveal`} role="button" accessibilityLabel={coreT({key: revealed ? 'ui.common.hide' : 'ui.common.show'})} onPress={() => setRevealed(prev => !prev)} style={styles.tail} hitSlop={6}>
+                        <LineIcon name={revealed ? 'eye-off' : 'eye'} size={18} color={tokens.primary} />
+                    </Pressable>
+                ) : null}
             </View>
             {error ? (
                 <Text style={[styles.hint, {color: tokens.danger}]}>{error}</Text>
@@ -114,8 +181,14 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
 }
 
 const styles = StyleSheet.create({
-    field: {height: 46, borderWidth: 1.5, justifyContent: 'center'},
-    input: {fontSize: 15, paddingVertical: 0, paddingHorizontal: 14},
+    field: {minHeight: 46, borderWidth: 1.5, justifyContent: 'center'},
+    fieldMultiline: {justifyContent: 'flex-start', paddingVertical: 8},
+    input: {fontSize: 15, paddingVertical: 0, paddingHorizontal: 14, flex: 1},
+    inputMultiline: {paddingVertical: 4, minHeight: 60},
+    mono: {fontFamily: 'monospace', fontSize: 13},
+    paste: {fontSize: 13, paddingHorizontal: 4},
+    subtitle: {fontSize: 12, lineHeight: 18, marginTop: -8, marginBottom: 12},
+    tail: {height: 28, minWidth: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4},
     hint: {fontSize: 12, marginTop: 6, marginLeft: 4},
     actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 14},
 });

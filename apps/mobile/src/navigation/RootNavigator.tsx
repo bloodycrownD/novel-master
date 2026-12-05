@@ -24,6 +24,8 @@ import {ProvidersScreen} from '../screens/stack/ProvidersScreen';
 import {ProviderCreateScreen} from '../screens/stack/ProviderCreateScreen';
 import {ProviderDetailScreen} from '../screens/stack/ProviderDetailScreen';
 import {ModelSamplingScreen} from '../screens/stack/ModelSamplingScreen';
+import {ProviderHeadersScreen} from '../screens/stack/ProviderHeadersScreen';
+import {ProviderBodyParamsScreen} from '../screens/stack/ProviderBodyParamsScreen';
 
 import {CloudSyncConfigScreen} from '../screens/stack/CloudSyncConfigScreen';
 import {CloudSyncStorageScreen} from '../screens/stack/CloudSyncStorageScreen';
@@ -104,6 +106,8 @@ const ProvidersStackScreen = withStackLayout('Providers', ProvidersScreen);
 const ProviderCreateStackScreen = withStackLayout('ProviderCreate', ProviderCreateScreen);
 const ProviderDetailStackScreen = withStackLayout('ProviderDetail', ProviderDetailScreen);
 const ModelSamplingStackScreen = withStackLayout('ModelSampling', ModelSamplingScreen);
+const ProviderHeadersStackScreen = withStackLayout('ProviderHeaders', ProviderHeadersScreen);
+const ProviderBodyParamsStackScreen = withStackLayout('ProviderBodyParams', ProviderBodyParamsScreen);
 
 const StorageConfigStackScreen = withStackLayout('StorageConfig', StorageConfigScreen);
 const CloudSyncProgressStackScreen = withStackLayout('CloudSyncProgress', CloudSyncProgressScreen);
@@ -163,6 +167,8 @@ export function RootNavigator() {
                         <Stack.Screen name="ProviderCreate" component={ProviderCreateStackScreen} />
                         <Stack.Screen name="ProviderDetail" component={ProviderDetailStackScreen} />
                         <Stack.Screen name="ModelSampling" component={ModelSamplingStackScreen} />
+                        <Stack.Screen name="ProviderHeaders" component={ProviderHeadersStackScreen} />
+                        <Stack.Screen name="ProviderBodyParams" component={ProviderBodyParamsStackScreen} />
 
                         <Stack.Screen name="StorageConfig" component={StorageConfigStackScreen} />
                         <Stack.Screen name="CloudSyncProgress" component={CloudSyncProgressStackScreen} options={{gestureEnabled: false}} />
