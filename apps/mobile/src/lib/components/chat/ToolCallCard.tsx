@@ -4,7 +4,7 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {MessageBlocks, ToolSummary, type ToolCallView} from './message-blocks';
 import type {SkillToolRef} from '@novel-master/core/chat';
 

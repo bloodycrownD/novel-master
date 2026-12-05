@@ -59,11 +59,10 @@ jest.mock('@novel-master/core', () => ({
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#ddd', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
 
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
@@ -88,7 +87,7 @@ jest.mock('@/ui/dialog/AppModal', () => {
 });
 
 // 动态块内容的宏输入壳是 WebView 输入框，换成记录 onChange 的 TextInput 替身。
-jest.mock('@/components/agent/PromptMacroTextInput', () => {
+jest.mock('@/lib/components/agents/PromptMacroTextInput', () => {
     const mockReact = require('react');
     return {PromptMacroTextInput: (props: {value: string; onChangeText: (text: string) => void}) => mockReact.createElement('TextInput', {multiline: true, value: props.value, onChangeText: props.onChangeText})};
 });
@@ -96,7 +95,7 @@ jest.mock('@/components/agent/PromptMacroTextInput', () => {
 // PromptEditor 的编辑器 stub：记录 onChange 供测试驱动（forwardRef：真组件接 codeEditorRef）。
 const mockEditorProps: {value: string; onChange: (text: string) => void}[] = [];
 
-jest.mock('@/components/vfs/CodeEditorWebView', () => {
+jest.mock('@/ui/webview-host/code-editor/CodeEditorWebView', () => {
     const mockReact = require('react');
     return {
         CodeEditorWebView: mockReact.forwardRef(function CodeEditorWebViewStub(props: {value: string; onChange: (t: string) => void}, _ref: unknown) {
@@ -108,19 +107,19 @@ jest.mock('@/components/vfs/CodeEditorWebView', () => {
 
 // PromptEditorScreen 的选择器可用判据走 useNovelMaster（composer 变体专用；
 // 本文件只测 form 变体，stub 成「runtime 未就绪」即可——选择器静默降级）。
-jest.mock('@/runtime/novel-master-context', () => ({useNovelMaster: () => ({status: 'loading', runtime: null})}));
+jest.mock('@/lib/components/app/novel-master-context', () => ({useNovelMaster: () => ({status: 'loading', runtime: null})}));
 
 // R5：PromptEditorScreen 预览态依赖（内部 RichDocumentWebView/core 依赖重，stub 掉）。
-jest.mock('@/components/vfs/FileMarkdownPreview', () => ({FileMarkdownPreview: () => null}));
+jest.mock('@/lib/components/vfs/FileMarkdownPreview', () => ({FileMarkdownPreview: () => null}));
 
-jest.mock('@/components/ui/SegmentedControl', () => ({SegmentedControl: () => null}));
+jest.mock('@/ui/segmented-control/SegmentedControl', () => ({SegmentedControl: () => null}));
 
-jest.mock('@/navigation/HeaderContext', () => ({useHeaderContext: () => ({setStackOverride: jest.fn()}), useStackOverrideSetter: () => jest.fn()}));
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({useHeaderContext: () => ({setStackOverride: jest.fn()}), useStackOverrideSetter: () => jest.fn()}));
 
-import {AgentEditorScreen} from '@/screens/stack/AgentEditorScreen';
-import {AgentEditorForm} from '@/components/agent/AgentEditorForm';
-import {PromptEditorScreen} from '@/screens/stack/PromptEditorScreen';
-import {promptEditorOnSavedSlot} from '@/components/agent/prompt-editor-callback';
+import {AgentEditorScreen} from '@/lib/screens/agents/AgentEditorScreen';
+import {AgentEditorForm} from '@/lib/components/agents/AgentEditorForm';
+import {PromptEditorScreen} from '@/lib/screens/chat/PromptEditorScreen';
+import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
 
 function findBanner(root: TestRenderer.ReactTestInstance) {

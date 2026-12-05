@@ -5,7 +5,7 @@
  * 1. Android 守卫清单：`android/app/build.gradle` 的 checkWebViewAssets packages；
  * 2. iOS 出包守卫清单：`ios/NovelMaster.xcodeproj/project.pbxproj` 里
  *    `Copy WebViewDist into App Bundle` 的 `[ ! -f ... ]` 清单；
- * 3. 消费侧类型镜像：`src/webview-host/webview-asset-uri.ts` 的
+ * 3. 消费侧类型镜像：`src/lib/common/webview-asset-uri.ts` 的
  *    `WebViewAssetPackageId` 联合类型。
  *
  * ⚠️ iOS 侧说明（composer-native-2026-10 Step 6）：pbxproj 是 iOS 侧历史文件，
@@ -34,7 +34,7 @@ const BUILD_SCRIPT = join(__dirname, '../scripts/build-webview.mjs');
 const PBXPROJ = join(__dirname, '../ios/NovelMaster.xcodeproj/project.pbxproj');
 const ASSET_URI_SRC = join(
     __dirname,
-    '../src/webview-host/webview-asset-uri.ts',
+    '../src/lib/common/webview-asset-uri.ts',
 );
 
 /**

@@ -1,5 +1,5 @@
 /**
- * 主题 context：值面由 shell/providers/ThemeProvider.tsx 仲裁后给出。
+ * 主题 context：值面由应用根装配层（shell providers）的 ThemeProvider 仲裁后给出。
  */
 import {createContext, useContext} from 'react';
 import type {Result} from '@novel-master/core/errors';

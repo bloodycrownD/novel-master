@@ -6,7 +6,7 @@
  * 行为断言锁展示文案），改内置工具时需同步那里的枚举。
  */
 import React from 'react';
-import {BUILTIN_TOOL_CATALOG, TOOL_MODE_OPTIONS, type ToolsMode} from '@/config-forms/agent';
+import {BUILTIN_TOOL_CATALOG, TOOL_MODE_OPTIONS, type ToolsMode} from '@/lib/hooks/agents';
 import {coreT} from '@/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';

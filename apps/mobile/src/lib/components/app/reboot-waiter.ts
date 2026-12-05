@@ -22,7 +22,7 @@
  * 在 provider 层要 fake timers + 渲染才验得了，纯函数层是「必须有牙」的
  * 那一层。
  *
- * @module runtime/reboot-waiter
+ * @module lib/components/app/reboot-waiter
  */
 
 /** 单个调用方的兑现口（对应 `new Promise` 的 resolve / reject）。 */

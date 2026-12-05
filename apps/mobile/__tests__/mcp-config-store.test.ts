@@ -14,8 +14,8 @@ import {AppError, Result} from '@novel-master/core/errors';
 import type {KkvService} from '@novel-master/core/kkv';
 import {McpConfigStoreFactory, McpConnectionManagerFactory, McpSecretRefs, type McpConnectionManagerDeps, type McpRequestFn, type McpServerConfig} from '@novel-master/core/mcp';
 import type {SecretStore} from '@novel-master/core/sksp';
-import {McpRuntimeFactory} from '@/runtime/mcp-slice';
-import type {McpRuntimeSlice} from '@/lib/service/mcp/mcp-runtime.port';
+import {McpRuntimeFactory} from '@/lib/components/app/mcp-slice';
+import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
 
 jest.mock('@novel-master/core/mcp', () => {
     const actual = jest.requireActual<typeof import('@novel-master/core/mcp')>('@novel-master/core/mcp');

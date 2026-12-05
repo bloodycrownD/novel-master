@@ -7,7 +7,7 @@ import {ToolResultBlock as CoreToolResultBlock} from '@novel-master/core';
 import {SkillToolRefResolver, VfsToolFilePath} from '@novel-master/core/chat';
 import type {SkillToolRef} from '@novel-master/core/chat';
 import {Text} from '@novel-master/core/common';
-import {coreT} from '../../i18n/core';
+import {coreT} from '@/i18n/core';
 import type {TranscriptRow} from './ChatTranscriptBridge';
 
 export interface ToolCallView {

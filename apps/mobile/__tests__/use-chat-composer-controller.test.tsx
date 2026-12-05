@@ -23,7 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 // 打点桩：本文件只关心行为，run-timing 的 console 输出会把断言日志淹掉。
-jest.mock('../src/debug/run-timing', () => ({
+jest.mock('../src/lib/common/run-timing', () => ({
     resetRunTiming: () => undefined,
     timingLog: () => undefined,
     resetRollbackTiming: () => undefined,
@@ -32,7 +32,7 @@ jest.mock('../src/debug/run-timing', () => ({
 }));
 
 const mockProjectComposerStatus = jest.fn(async () => [] as unknown[]);
-jest.mock('../src/services/project-composer-status.service', () => {
+jest.mock('../src/lib/service/projects/project-composer-status.service', () => {
     const legacy = {
     projectComposerStatusForSession: (...args: unknown[]) =>
         mockProjectComposerStatus(...(args as [])),
@@ -43,10 +43,10 @@ jest.mock('../src/services/project-composer-status.service', () => {
 // token-ranges 探针：D1 水化优先的验收点是「持久化 ranges 生效时**不**扫描」，
 // 行为断言之外再用调用探针钉一次（spec T-CA2）。
 // 只包一层计数，实现仍是 actual——remap/synthesize 行为零差分。
-jest.mock('../src/components/chat/native-composer/token-ranges', () => {
+jest.mock('../src/lib/components/chat/native-composer/token-ranges', () => {
     const actual = jest.requireActual<
-        typeof import('../src/components/chat/native-composer/token-ranges')
-    >('../src/components/chat/native-composer/token-ranges');
+        typeof import('../src/lib/components/chat/native-composer/token-ranges')
+    >('../src/lib/components/chat/native-composer/token-ranges');
     return {
         ...actual,
         TokenRanges: {
@@ -63,18 +63,18 @@ const mockStopRun = jest.fn();
 
 const mockRuntime: Record<string, any> = {};
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-jest.mock('../src/hooks/useRuntime', () => ({
+jest.mock('../src/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-import {useChatComposerController} from '../src/components/chat/useChatComposerController';
+import {useChatComposerController} from '../src/lib/components/chat/useChatComposerController';
 
 type ChatComposerController = ReturnType<typeof useChatComposerController>;
 type UseChatComposerControllerOptions = Parameters<
     typeof useChatComposerController
 >[0];
-import {ChatComposerDraft} from '../src/storage/chat-composer-draft';
-import {TokenRanges} from '../src/components/chat/native-composer/token-ranges';
+import {ChatComposerDraft} from '../src/lib/manager/chat-composer-draft';
+import {TokenRanges} from '../src/lib/components/chat/native-composer/token-ranges';
 import {chatAnnotateDraftStore} from '@novel-master/core/chat';
 import {ABORT_KEY} from '@novel-master/core/abort';
 

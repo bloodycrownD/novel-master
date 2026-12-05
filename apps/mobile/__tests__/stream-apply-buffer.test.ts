@@ -1,5 +1,5 @@
 import {describe, expect, it, jest} from '@jest/globals';
-import {StreamApplyBuffer} from '@/services/stream-apply-buffer';
+import {StreamApplyBuffer} from '@/lib/service/chat/stream-apply-buffer';
 
 describe('stream-apply-buffer', () => {
     it('64ms 后按 FIFO flush', () => {

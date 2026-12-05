@@ -11,8 +11,8 @@ import {describe, expect, it} from '@jest/globals';
 import {readFileSync} from 'fs';
 import {join} from 'path';
 
-const detailPath = join(__dirname, '../src/screens/stack/ProviderDetailScreen.tsx');
-const listPath = join(__dirname, '../src/screens/stack/ProvidersScreen.tsx');
+const detailPath = join(__dirname, '../src/lib/screens/providers/ProviderDetailScreen.tsx');
+const listPath = join(__dirname, '../src/lib/screens/providers/ProvidersScreen.tsx');
 const detailSource = readFileSync(detailPath, 'utf8');
 const listSource = readFileSync(listPath, 'utf8');
 

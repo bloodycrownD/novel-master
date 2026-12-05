@@ -16,7 +16,7 @@
  * trimStart 掉的字符数才能喂给 core 的掩码（越界/翻转丢弃），但区间扫描本身
  * 读原文即可（区间内触发符在 index 0，`(?<!\S)` 边界天然满足）。
  *
- * @module components/chat/composer-send-scan
+ * @module lib/components/chat/composer-send-scan
  */
 
 import {AttachmentScanner, type ComposerDraftTokenRange, type MessageAttachment} from '@novel-master/core/chat';

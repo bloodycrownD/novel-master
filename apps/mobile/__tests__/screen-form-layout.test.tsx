@@ -11,8 +11,8 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {afterEach, beforeEach, describe, expect, it} from '@jest/globals';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 
-import {ScreenFormLayout} from '@/components/form/ScreenFormLayout';
-import type {ThemeTokens} from '@/theme/tokens';
+import {ScreenFormLayout} from '@/ui/form/ScreenFormLayout';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 
 const tokens: ThemeTokens = {
     background: '#fff',

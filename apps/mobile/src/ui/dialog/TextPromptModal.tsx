@@ -5,10 +5,10 @@
  * onConfirm 正常返回（不 throw）后自动关闭。
  */
 import React, {useEffect, useState} from 'react';
-import {coreT} from '../../i18n/core';
+import {coreT} from '@/i18n/core';
 import {Pressable, StyleSheet, Text, TextInput, View, type TextInputProps} from 'react-native';
-import {useTheme} from '../../theme/ThemeProvider';
-import {ModalShell} from '../../ui/dialog/ModalShell';
+import {useTheme} from '@/ui/theme/ThemeContext';
+import {ModalShell} from './ModalShell';
 
 type PromptField = {
     label?: string;

@@ -14,23 +14,23 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import React from 'react';
-import {ChatTranscriptTelemetry} from '@/services/chat-transcript-telemetry';
+import {ChatTranscriptTelemetry} from '@/lib/service/chat/chat-transcript-telemetry';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppState, Linking, Platform, Text} from 'react-native';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {CONVERSATION_BRIDGE_V} from '@/components/chat/ChatConversationBridge';
-import type {TranscriptStreamingMessage} from '@/components/chat/ChatTranscriptBridge';
+import {CONVERSATION_BRIDGE_V} from '@/lib/components/chat/ChatConversationBridge';
+import type {TranscriptStreamingMessage} from '@/lib/components/chat/ChatTranscriptBridge';
 import {
     ChatConversationWebView,
     type ChatConversationWebViewHandle,
-} from '@/components/chat/ChatConversationWebView';
+} from '@/lib/components/chat/ChatConversationWebView';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
 } from '../test-utils/react-native-webview-mock';
-import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '@/components/chat/chat-transcript-selection-menu';
-import {TranscriptLabelsFactory} from '@/components/chat/transcript-labels'
+import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '@/lib/components/chat/chat-transcript-selection-menu';
+import {TranscriptLabelsFactory} from '@/lib/components/chat/transcript-labels'
 import {CORE_CATALOGS} from '@novel-master/core/i18n';
 import {coreT} from '@/i18n/core';
 import {
@@ -54,7 +54,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -90,7 +90,7 @@ jest.mock('sanitize-html', () => {
     return fn;
 });
 
-jest.mock('@/services/chat-transcript-telemetry', () => {
+jest.mock('@/lib/service/chat/chat-transcript-telemetry', () => {
     const legacy = {
     emitChatTranscriptTelemetry: jest.fn(),
 };
@@ -120,7 +120,7 @@ function releaseChunkGate(): void {
     mockChunkGate = null;
 }
 
-jest.mock('@/services/yield-quantum', () => {
+jest.mock('@/lib/common/yield-quantum', () => {
     const legacy = {
     createQuantumYield: () => () => {
         const gate = mockChunkGate;
@@ -280,7 +280,7 @@ const ClipboardMock = require('@react-native-clipboard/clipboard').default as {
 };
 
 /** 遥测 mock：本文件已整体 mock 掉 chat-transcript-telemetry（见顶部 jest.mock）。 */
-const telemetryMock = require('@/services/chat-transcript-telemetry')
+const telemetryMock = require('@/lib/service/chat/chat-transcript-telemetry')
     .ChatTranscriptTelemetry.emit as jest.Mock;
 
 /**
@@ -405,7 +405,7 @@ describe('ChatConversationWebView · ready 握手与兜底', () => {
         // DEFAULT 兜底），键集走源码契约提取——不为测试假导出，也不复制键单造成双漂移面。
         // p27 附件 chip descriptor 化：键域扩 label.attachment.*（action 词 + chip 模板 + attach_ref）。
         const zh = CORE_CATALOGS['zh-CN']!;
-        const labelsSrc = readFileSync(join(__dirname, '../src/components/chat/transcript-labels.ts'), 'utf8');
+        const labelsSrc = readFileSync(join(__dirname, '../src/lib/components/chat/transcript-labels.ts'), 'utf8');
         const keysArray = labelsSrc.slice(labelsSrc.indexOf('const UI_LABEL_KEYS'), labelsSrc.indexOf('] as const;'));
         const bridgeKeys = [...keysArray.matchAll(/'((?:ui|label)\.[a-z0-9_.]+)'/g)].map(match => match[1]);
         const zhUi = Object.fromEntries(bridgeKeys.map(key => [key, zh[key]]));

@@ -12,12 +12,12 @@ import {SavedModelDisplayName} from '@novel-master/core/provider';
 import {Result, AppError} from '@novel-master/core/errors';
 import {Services} from '@/lib/service/services';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {useToast} from '@/shell/providers/ToastHost';
-import {useTheme} from '../../theme/ThemeProvider';
-import {PickerListModal, type PickerListLoadResult} from '../../ui/dialog/PickerListModal';
+import {useToast} from '@/ui/toast/toast-context';
+import {useTheme} from '@/ui/theme/ThemeContext';
+import {PickerListModal, type PickerListLoadResult} from '@/ui/dialog/PickerListModal';
 import {IconTile} from '@/ui/icon-tile/IconTile';
-import {ModelKey} from '../../utils/model-key';
-import {coreT} from '../../i18n/core';
+import {ModelKey} from '@/lib/common/model-key';
+import {coreT} from '@/i18n/core';
 
 interface SavedModelRow {
     readonly savedModelId: string;

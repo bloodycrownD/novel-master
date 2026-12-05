@@ -4,7 +4,7 @@
  * translator 取文案，随 `init.labels` 下发给 web；locale 固定 zh-CN（G6 再做
  * 切换）。纯函数，可单测。
  *
- * @module components/chat/transcript-labels
+ * @module lib/components/chat/transcript-labels
  */
 import type {MessageLike} from '@novel-master/core/i18n';
 import type {TranscriptLabels} from './ChatTranscriptBridge';

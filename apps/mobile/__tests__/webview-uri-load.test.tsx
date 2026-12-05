@@ -9,13 +9,13 @@ import React from 'react';
 import {Platform} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
-import {RichDocumentWebView} from '@/components/vfs/RichDocumentWebView';
-import {CodeEditorWebView} from '@/components/vfs/CodeEditorWebView';
-import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/webview-host/rich-document/uri';
-import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/webview-host/code-editor/uri';
-import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/webview-host/chat-transcript/uri';
-import {WebviewAssetUri} from '@/webview-host/webview-asset-uri'
+import {ChatConversationWebView} from '@/lib/components/chat/ChatConversationWebView';
+import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
+import {CodeEditorWebView} from '@/ui/webview-host/code-editor/CodeEditorWebView';
+import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/rich-document/uri';
+import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/code-editor/uri';
+import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/chat-transcript/uri';
+import {WebviewAssetUri} from '@/lib/common/webview-asset-uri'
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -30,7 +30,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',

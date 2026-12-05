@@ -16,16 +16,16 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {ReactTestInstance, ReactTestRenderer} from 'react-test-renderer';
-import type {ConversationTheme} from '../src/components/chat/ChatConversationBridge';
+import type {ConversationTheme} from '../src/lib/components/chat/ChatConversationBridge';
 import {
     NativeChatComposer,
     COMPOSER_PASTE_MAX_CHARS,
     COMPOSER_PASTE_MENU_LABEL,
     type NativeChatComposerInstance,
     type NativeChatComposerProps,
-} from '../src/components/chat/NativeChatComposer';
-import {attachmentDraftChipsStyles, composerDockStyles, composerTokenCapsule, composerToolBtnStyle, DOCK_PADDING_BASE, DockStyle} from '../src/components/chat/native-composer/dock-style'
-import {SendButton} from '../src/components/chat/native-composer/send-button'
+} from '../src/lib/components/chat/NativeChatComposer';
+import {attachmentDraftChipsStyles, composerDockStyles, composerTokenCapsule, composerToolBtnStyle, DOCK_PADDING_BASE, DockStyle} from '../src/lib/components/chat/native-composer/dock-style'
+import {SendButton} from '../src/lib/components/chat/native-composer/send-button'
 import {
     EnrichedMarkdownTextInput,
     mockCalls,
@@ -626,7 +626,7 @@ describe('dock-style 参照真源消费方守卫（T-CC-CSS-15）', () => {
         const source = readFileSync(
             join(
                 __dirname,
-                '../src/components/chat/native-composer/dock-style.ts',
+                '../src/lib/components/chat/native-composer/dock-style.ts',
             ),
             'utf8',
         );

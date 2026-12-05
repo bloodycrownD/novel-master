@@ -7,11 +7,11 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useState} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/errors';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {SessionViewCache} from '../src/services/chat-session-view-cache';
-import {ChatTranscriptScrollCache} from '../src/services/chat-transcript-scroll-cache';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../src/components/chat/ChatTranscriptBridge';
+import {SessionViewCache} from '../src/lib/service/chat/chat-session-view-cache';
+import {ChatTranscriptScrollCache} from '../src/lib/service/chat/chat-transcript-scroll-cache';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../src/lib/components/chat/ChatTranscriptBridge';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
 // hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
@@ -20,7 +20,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('../src/services/chat-agent-meta', () => {
+jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
     const legacy = {
         loadChatAgentMeta: jest.fn(async () => ({
             ok: true,
@@ -38,7 +38,7 @@ jest.mock('../src/services/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/services/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
 }));

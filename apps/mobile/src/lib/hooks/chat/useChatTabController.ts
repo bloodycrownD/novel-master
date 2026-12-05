@@ -13,8 +13,8 @@
  * `MessageActionMenu.tsx` 一并删除；RN 侧不再有任何消息菜单浮层。
  */
 import {useCallback, useRef} from 'react';
-import {WorkplaceBlockService} from '@/services/workplace-block.service';
-import {SnapshotCompleteSignal} from '@/services/snapshot-complete-signal';
+import {WorkplaceBlockService} from '@/lib/service/vfs/workplace-block.service';
+import {SnapshotCompleteSignal} from '@/lib/service/chat/snapshot-complete-signal';
 import {coreT} from '@/i18n/core';
 import {useChatTabContext} from '@/lib/components/chat/ChatTabProvider';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';

@@ -12,10 +12,10 @@ import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {Platform, StyleSheet} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
-import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge, type ComposerInputInitPayload, type HostToComposerInputMessage} from '@/components/chat/ComposerInputBridge';
-import {PromptMacroTextInput} from '@/components/agent/PromptMacroTextInput';
-import {PROMPT_INSERTABLE_MACROS} from '@/components/agent/prompt-macro-input';
-import {lightTheme} from '@/theme/tokens';
+import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge, type ComposerInputInitPayload, type HostToComposerInputMessage} from '@/lib/components/chat/ComposerInputBridge';
+import {PromptMacroTextInput} from '@/lib/components/agents/PromptMacroTextInput';
+import {PROMPT_INSERTABLE_MACROS} from '@/lib/components/agents/prompt-macro-input';
+import {lightTheme} from '@/ui/theme/tokens';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
@@ -36,7 +36,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',

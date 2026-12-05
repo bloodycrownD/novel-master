@@ -5,8 +5,8 @@
  */
 import React, {createContext, useCallback, useContext, useMemo, useRef, type Dispatch, type ReactNode, type SetStateAction} from 'react';
 import {useChatTabContext} from '@/lib/components/chat/ChatTabProvider';
-import {ChatTabNavigationCtx} from '@/navigation/ChatTabNavContext';
-import type {ChatTabNavigationActions, ChatTabNavigationState} from '@/navigation/ChatTabNavContext';
+import {ChatTabNavigationCtx} from '@/lib/hooks/chat/ChatTabNavContext';
+import type {ChatTabNavigationActions, ChatTabNavigationState} from '@/lib/hooks/chat/ChatTabNavContext';
 
 // 两项都是按调用时读句柄的活函数：目录变化不重发状态，返回键每次都拿到当前目录的判断。
 type WorkspaceBackState = {canGoUp: () => boolean; goUp: () => void};

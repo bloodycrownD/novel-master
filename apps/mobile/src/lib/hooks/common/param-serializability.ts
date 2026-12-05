@@ -15,7 +15,7 @@
  * 牙齿：把 `onSessionVfsSaved` 加回 `types.ts` 的 FileEditor params，
  * `npx tsc --noEmit -p tsconfig.build.json` 立刻报红。
  */
-import type {RootStackParamList} from '@/navigation/types';
+import type {RootStackParamList} from './types';
 
 /** T 若含函数成员则为 false，否则为 true。 */
 type AssertNoFn<T> = T extends (...args: never[]) => unknown ? false : true;

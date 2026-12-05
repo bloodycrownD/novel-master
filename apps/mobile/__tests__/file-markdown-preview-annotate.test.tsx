@@ -5,15 +5,15 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import { chatAnnotateDraftStore } from '@novel-master/core/chat';
-import {ChatComposerDraft} from '@/storage/chat-composer-draft';
+import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
-jest.mock('@/runtime/novel-master-context', () => ({
+jest.mock('@/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/storage/vfs-markdown-preview-engine', () => {
+jest.mock('@/lib/service/files/vfs-markdown-preview-engine', () => {
     const legacy = {
     defaultVfsMarkdownPreviewEngine: () => 'webview',
     readVfsMarkdownPreviewEngine: (...args: unknown[]) => mockReadEngine(...args),
@@ -26,7 +26,7 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
-jest.mock('@/components/vfs/RichDocumentWebView', () => ({
+jest.mock('@/ui/webview-host/rich-document/RichDocumentWebView', () => ({
     RichDocumentWebView: jest.fn((props: Record<string, unknown>) => {
         const React = require('react');
         const {View} = require('react-native');
@@ -38,30 +38,30 @@ jest.mock('@/components/vfs/RichDocumentWebView', () => ({
     }),
 }));
 
-jest.mock('@/components/chat/MessageEditModal', () => ({
+jest.mock('@/lib/components/chat/MessageEditModal', () => ({
     MessageEditModal: () => null,
 }));
 
-jest.mock('@/components/vfs/AnnotatePickModal', () => ({
+jest.mock('@/ui/vfs-file-manager/AnnotatePickModal', () => ({
     AnnotatePickModal: () => null,
 }));
 
-jest.mock('@/components/rich-content/sanitize-rich-html', () => {
+jest.mock('@/ui/rich-content/sanitize-rich-html', () => {
     const legacy = {
     sanitizeRichHtml: (html: string) => html,
 };
     return {...legacy, SanitizeRichHtml: {sanitize: legacy.sanitizeRichHtml}};
 });
 
-jest.mock('@/components/rich-content/prepare-transcript-rich-html', () => {
+jest.mock('@/ui/rich-content/prepare-transcript-rich-html', () => {
     const legacy = {
     prepareTranscriptRichHtml: (md: string) => `<div>${md}</div>`,
 };
     return {...legacy, TranscriptRichHtml: {prepare: legacy.prepareTranscriptRichHtml}};
 });
 
-import {FileMarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
-import {RichDocumentWebView} from '@/components/vfs/RichDocumentWebView';
+import {FileMarkdownPreview} from '@/lib/components/vfs/FileMarkdownPreview';
+import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
 
 const mockRichDocumentWebView = RichDocumentWebView as jest.MockedFunction<
     typeof RichDocumentWebView

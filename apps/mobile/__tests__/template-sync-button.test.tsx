@@ -26,11 +26,11 @@ const mockRuntime = {
     sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -62,7 +62,7 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -70,7 +70,7 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 
-jest.mock('@/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
+jest.mock('@/lib/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
@@ -104,7 +104,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
     VfsIoRepository: {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()},
 }));
 
-import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
+import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 
 const list = jest.fn(async () => ({ok: true as const, value: []}));

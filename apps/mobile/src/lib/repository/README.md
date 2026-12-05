@@ -33,4 +33,4 @@ lib/repository/
 
 ## 守卫
 
-`__tests__/chat-sessions-static-guard.test.ts`（T-U2）：`port/` 只有类型导出且无值 import；`lib` 各层与 `shell` 对 `impl/` 只许 `import type`（语句级抽取，多行与相对路径形式同样命中）。老目录（`services/`、`db/`、`webview-host/`）还直引 impl 的迁移债登记在同一测试的 `MIGRATION_DEBT_OLD_DIR_IMPL`（文件 → 处数，实际违规集合必须与登记完全相等）：新增直引会红，清掉一处要同步删一行登记；随各自功能的重构清掉。
+`__tests__/chat-sessions-static-guard.test.ts`（T-U2）：`port/` 只有类型导出且无值 import；`lib` 各层与 `shell` 对 `impl/` 只许 `import type`（语句级抽取，多行与相对路径形式同样命中）。老目录（`services/`、`db/`）还直引 impl 的迁移债登记在同一测试的 `MIGRATION_DEBT_OLD_DIR_IMPL`；2026-12 目录归位把 webview-host 退役后，搬进 `lib/common/webview-asset-uri.ts` 的 impl 直引债改登记在 `MIGRATION_DEBT_MOVED_IMPL`。两表都是「文件 → 处数」，实际违规集合必须与登记完全相等：新增直引会红，清掉一处要同步删一行登记；随各自功能的重构清掉。

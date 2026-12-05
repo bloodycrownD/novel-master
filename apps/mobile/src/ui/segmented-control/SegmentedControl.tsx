@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 
 export type SegmentOption<T extends string> = {
     value: T;

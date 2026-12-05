@@ -20,10 +20,10 @@ jest.mock('@/lib/service/services', () => ({
 
 const TOKENS = {background: '#fff'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
+jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 const mockGoBack = jest.fn();
 let mockRouteParams: {domain: 'global' | 'project'; name: string; projectId?: string} = {domain: 'global', name: 'skill-8f3a2c'};
@@ -39,15 +39,15 @@ jest.mock('@react-navigation/native', () => ({
 
 // 标题断言载体：useVfsBackNavigation 是本屏唯一的 header override 写入方。
 const mockSetStackOverride = jest.fn();
-jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
 
 jest.mock('@/ui/list-card/ListStateView', () => ({ListStateView: () => null}));
-jest.mock('@/ui/vfs-file-manager/VfsFileManager', () => ({VfsFileManager: () => null}));
+jest.mock('@/lib/components/vfs/VfsFileManager', () => ({VfsFileManager: () => null}));
 jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
     useVfsFileManager: () => ({handle: {canGoUp: () => false}}),
 }));
 
-import {SkillDetailScreen} from '@/screens/stack/SkillDetailScreen';
+import {SkillDetailScreen} from '@/lib/screens/skills/SkillDetailScreen';
 
 const skillItem = (patch: Partial<SkillListItem> = {}) => ({name: 'skill-8f3a2c', description: '', valid: true, files: [], ...patch}) as unknown as SkillListItem;
 

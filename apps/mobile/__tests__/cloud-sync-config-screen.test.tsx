@@ -12,12 +12,11 @@ import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {UiHost} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', bgSecondary: '#eee', primary: '#007aff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 // 偏好行组件（ui/）从 ui/theme/ThemeContext 取主题。
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 jest.mock('@react-navigation/native', () => ({useFocusEffect: () => undefined, useNavigation: () => ({goBack: jest.fn()})}));
@@ -44,7 +43,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({cloudSync: mockCloudSync})},
 }));
 
-import {CloudSyncConfigScreen} from '@/screens/stack/CloudSyncConfigScreen';
+import {CloudSyncConfigScreen} from '@/lib/screens/cloud-sync/CloudSyncConfigScreen';
 
 const SAVED_CONFIG = {endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', secretKeySet: false, forcePathStyle: false, deviceLabel: 'phone'};
 

@@ -23,12 +23,8 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-// 行组件（ui/preference-row）的提示通道与页面用的是同一个 ToastHost；这里直接给同一个 mock。
+// 行组件（ui/preference-row）的提示通道与页面用的是同一个 mock。
 jest.mock('@/ui/toast/toast-context', () => ({
-    useToast: () => ({showToast: mockShowToast}),
-}));
-
-jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -58,7 +54,7 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -74,7 +70,7 @@ jest.mock('@/lib/service/services', () => ({
     },
 }));
 
-import {ChatConfigScreen} from '@/screens/stack/ChatConfigScreen';
+import {ChatConfigScreen} from '@/lib/screens/chat/ChatConfigScreen';
 import {coreT} from '@/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 

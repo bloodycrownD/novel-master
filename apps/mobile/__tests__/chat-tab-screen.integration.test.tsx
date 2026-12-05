@@ -9,9 +9,9 @@ import {
     EVENT_AGENT_RUN_STARTED,
     EVENT_AGENT_STREAM_TEXT_DELTA,
 } from '@novel-master/core/events';
-import {SessionStreamUnitManager} from '../src/services/session-stream-unit-manager.service';
-import {SessionViewCache} from '../src/services/chat-session-view-cache';
-import {ChatConversationBridge} from '../src/components/chat/ChatConversationBridge'
+import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
+import {SessionViewCache} from '../src/lib/service/chat/chat-session-view-cache';
+import {ChatConversationBridge} from '../src/lib/components/chat/ChatConversationBridge'
 import {makeTranscriptReadyPayload} from '../test-utils/transcript-ready';
 import {
     clearMockWebViewPostMessages,
@@ -68,7 +68,7 @@ function conversationMessages(
     root: TestRenderer.ReactTestInstance,
 ): readonly unknown[] {
     return root.findByType(
-        require('../src/components/chat/ChatConversationWebView')
+        require('../src/lib/components/chat/ChatConversationWebView')
             .ChatConversationWebView as React.ComponentType<{messages: unknown[]}>,
     ).props.messages;
 }
@@ -202,7 +202,7 @@ function buildHarnessManager(): SessionStreamUnitManager {
  */
 let mockBackHandlerState: any = null;
 let mockBackHandlerActions: any = null;
-jest.mock('../src/hooks/useAndroidChatBackHandler', () => ({
+jest.mock('../src/lib/hooks/chat/useAndroidChatBackHandler', () => ({
     useAndroidChatBackHandler: (state: any, actions: any) => {
         mockBackHandlerState = state;
         mockBackHandlerActions = actions;
@@ -258,7 +258,7 @@ jest.mock('@novel-master/core', () => ({
     Maintenance: {schedule: jest.fn()},
 }));
 
-jest.mock('../src/hooks/useRuntime', () => ({
+jest.mock('../src/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -272,7 +272,7 @@ jest.mock('@/lib/hooks/common/useMobileScope', () => ({
     }),
 }));
 
-jest.mock('../src/navigation/HeaderContext', () => ({
+jest.mock('../src/lib/hooks/common/HeaderContext', () => ({
     useHeaderContext: () => ({setChat: jest.fn()}),
     // BatchMode（会话批量顶栏/胶囊）经 useStackOverrideSetter 取栈顶栏定制位：桩一个空 setter。
     useStackOverrideSetter: () => () => undefined,
@@ -282,13 +282,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: (...args: any[]) => mockShowToast(...args)}),
 }));
 
-// ChatConversationPanel 仍经 ToastHost 壳取 useToast（过渡债务）：两个入口
-// 都接到同一个捕获点，断言面才唯一。
-jest.mock('@/shell/providers/ToastHost', () => ({
-    useToast: () => ({showToast: (...args: any[]) => mockShowToast(...args)}),
-}));
-
-jest.mock('../src/runtime/novel-master-context', () => ({
+jest.mock('../src/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({
         appUi: {get: jest.fn(async () => 'false')},
         richRenderEpoch: 0,
@@ -321,7 +315,7 @@ jest.mock('../src/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('../src/theme/ThemeProvider', () => ({
+jest.mock('../src/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -335,7 +329,7 @@ jest.mock('../src/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('../src/services/chat-agent-meta', () => {
+jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: jest.fn(async () => ({
         // 与新类型契约保持一致：枚举统一为 'session'
@@ -351,7 +345,7 @@ jest.mock('../src/services/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/services/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     // cr2-E-2 新导出（手写 mock 需随导出面同步，缺它会炸 meta 加载链）。
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
@@ -369,7 +363,7 @@ jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
 // 整套件在加载期就炸（与本用例无关的 HEAD 既有红）。loader 的 hook 消费方早已退役，
 // 这个 mock 现在是纯历史残留，virtual 挂个幻影模块即可让套件重新跑起来。
 jest.mock(
-    '../src/services/session-messages-loader',
+    '../src/lib/service/chat/session-messages-loader',
     () => ({
         loadSessionMessagesTail: (...args: any[]) => mockLoadTail(...args),
         loadSessionMessagesPage: (...args: any[]) => mockLoadPage(...args),
@@ -379,10 +373,10 @@ jest.mock(
 
 // AppHeader 换替身但要把 subrow 插槽渲染出来：ChatSubrow（新建会话按钮）
 // 挂在 subrow prop 里，mock 成 null 会让整条 subrow 接线观察不到。
-jest.mock('../src/shell/navigation/AppHeader', () => ({
+jest.mock('../src/lib/components/chrome/AppHeader', () => ({
     AppHeader: (props: any) => props.subrow ?? null,
 }));
-jest.mock('../src/components/chat/ChatMetaBar', () => ({
+jest.mock('../src/lib/components/chat/ChatMetaBar', () => ({
     ChatMetaBar: () => null,
 }));
 jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
@@ -406,7 +400,7 @@ jest.mock('@/lib/components/chat/SessionRowMenu', () => ({
         return null;
     },
 }));
-jest.mock('../src/components/provider/ModelPickerModal', () => ({
+jest.mock('../src/lib/components/provider/ModelPickerModal', () => ({
     ModelPickerModal: () => null,
 }));
 // useVfsFileManager mock 的稳定句柄：canGoUp 是 jest.fn，用例可改写返回值，
@@ -435,7 +429,7 @@ const mockVfsHandle = {
 jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
     useVfsFileManager: () => ({handle: mockVfsHandle, toolbar: mockVfsToolbar, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', crumbs: [], goTo: () => undefined, canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, importSheetTarget: null, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, confirm: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onEntityMenuSelect: () => undefined, onImportSheetOpen: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onConfirmAccept: () => undefined, onConfirmCancel: () => undefined, onMenuClose: () => undefined, onImportSheetClose: () => undefined}}),
 }));
-jest.mock('../src/ui/vfs-file-manager/VfsFileManager', () => ({
+jest.mock('../src/lib/components/vfs/VfsFileManager', () => ({
     VfsFileManager: () => null,
 }));
 jest.mock('../src/ui/dialog/TextInputDialog', () => ({
@@ -451,10 +445,10 @@ jest.mock('../src/ui/dialog/ConfirmDialog', () => ({
     },
 }));
 
-jest.mock('../src/components/chat/MessageEditModal', () => ({
+jest.mock('../src/lib/components/chat/MessageEditModal', () => ({
     MessageEditModal: () => null,
 }));
-jest.mock('../src/components/agent/AgentPickerModal', () => ({
+jest.mock('../src/lib/components/agents/AgentPickerModal', () => ({
     AgentPickerModal: () => null,
 }));
 

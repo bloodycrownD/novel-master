@@ -6,7 +6,7 @@
  * 返回类型取 `Required<HostTheme>`，THEME_VARS 增键时本文件编译即红，不会漏字段。
  * `primaryMuted` 由宿主按 `${primary}22` 派生下发（web 不做颜色计算）。
  */
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 import type {HostTheme} from '@/web/shared/host-theme';
 
 export const HostThemeMapping = {

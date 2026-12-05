@@ -1,5 +1,5 @@
 import {describe, expect, it} from '@jest/globals';
-import {AnchoredMenuPlacement} from '@/webview-host/chat-transcript/anchored-menu-layout';
+import {AnchoredMenuPlacement} from '@/ui/webview-host/chat-transcript/anchored-menu-layout';
 /**
  * web/C-orch-4 布局口径的黄金值锁（Step 8 迁居）。
  *
@@ -12,7 +12,7 @@ import {AnchoredMenuPlacement} from '@/webview-host/chat-transcript/anchored-men
  * 取值后委托同一真源，下方黄金值来自重构前 WebView 内联公式（menu.ts L58-135）
  * 的手算结果，锁死共享后的输出不回归。
  */
-import * as shared from '../src/webview-host/chat-transcript/anchored-menu-layout';
+import * as shared from '../src/ui/webview-host/chat-transcript/anchored-menu-layout';
 
 describe('anchored-menu-layout 黄金值（单端口：web 真源）', () => {
     const items = [

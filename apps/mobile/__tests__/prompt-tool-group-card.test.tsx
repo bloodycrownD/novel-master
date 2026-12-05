@@ -13,9 +13,9 @@ import type {
     PromptToolGroupCardData,
     PromptTextCardData,
 } from '@novel-master/core/prompt';
-import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';
-import {PromptTurnLeafCard} from '@/components/prompt/PromptTurnLeafCard';
-import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
+import {PromptToolGroupCard} from '@/lib/components/prompt/PromptToolGroupCard';
+import {PromptTurnLeafCard} from '@/lib/components/prompt/PromptTurnLeafCard';
+import {promptTurnDetailSlot} from '@/lib/components/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
 const mockOnToggle = jest.fn();
@@ -45,7 +45,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             surface: '#fff',

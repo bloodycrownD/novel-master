@@ -9,16 +9,16 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import React from 'react';
 import {StyleSheet, Text, TextInput} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ExpandablePromptInput} from '@/components/agent/ExpandablePromptInput';
+import {ExpandablePromptInput} from '@/lib/components/agents/ExpandablePromptInput';
 import {
     PROMPT_INLINE_MAX_HEIGHT,
     PROMPT_INLINE_MAX_LINES,
-} from '@/components/agent/prompt-collapse';
-import {lightTheme} from '@/theme/tokens';
+} from '@/lib/components/agents/prompt-collapse';
+import {lightTheme} from '@/ui/theme/tokens';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {lightTheme: theme} =
-        require('@/theme/tokens') as typeof import('@/theme/tokens');
+        require('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {
         useTheme: () => ({
             mode: 'light' as const,
@@ -30,9 +30,9 @@ jest.mock('@/ui/theme/ThemeContext', () => {
     };
 })
 
-jest.mock('@/theme/ThemeProvider', () => {
+jest.mock('@/ui/theme/ThemeContext', () => {
     const {lightTheme: theme} =
-        require('@/theme/tokens') as typeof import('@/theme/tokens');
+        require('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {
         useTheme: () => ({
             mode: 'light' as const,

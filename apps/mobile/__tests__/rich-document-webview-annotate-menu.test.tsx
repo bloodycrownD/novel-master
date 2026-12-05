@@ -27,7 +27,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('@/webview-host/webview-asset-uri', () => {
+jest.mock('@/lib/common/webview-asset-uri', () => {
     const legacy = {
     getWebViewPackageIndexUri: () => 'file:///rich-document/index.html',
     getWebViewPackageDirUri: () => 'file:///rich-document/',
@@ -54,7 +54,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',
@@ -70,7 +70,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
 import {
     RICH_DOCUMENT_ANNOTATE_MENU_ITEMS,
     RichDocumentWebView,
-} from '@/components/vfs/RichDocumentWebView';
+} from '@/ui/webview-host/rich-document/RichDocumentWebView';
 
 describe('RichDocumentWebView annotate（原生菜单 + Recogito 投影）', () => {
     beforeEach(() => {
@@ -112,7 +112,7 @@ describe('RichDocumentWebView annotate（原生菜单 + Recogito 投影）', () 
 
     it('源码：菜单批注 + inject Recogito 采集；无划词即 createAnnotation', () => {
         const web = readFileSync(
-            join(__dirname, '../src/components/vfs/RichDocumentWebView.tsx'),
+            join(__dirname, '../src/ui/webview-host/rich-document/RichDocumentWebView.tsx'),
             'utf8',
         );
         const annotate = readFileSync(

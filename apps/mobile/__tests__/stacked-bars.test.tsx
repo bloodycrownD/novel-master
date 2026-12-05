@@ -15,8 +15,8 @@
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {StackedBars} from '@/components/charts/StackedBars';
-import type {ThemeTokens} from '@/theme/tokens';
+import {StackedBars} from '@/ui/charts/StackedBars';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 
 const tokens = {
     primary: '#007aff',

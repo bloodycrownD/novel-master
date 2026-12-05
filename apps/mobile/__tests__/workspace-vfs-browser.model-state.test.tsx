@@ -46,7 +46,7 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
 
 const mockShowToast = jest.fn();
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     // showToast 引用必须稳定：reload 的 useCallback 依赖它，换引用即无限重刷。
     useToast: () => ({showToast: mockShowToast}),
 }));
@@ -57,7 +57,7 @@ const mockRuntime = {
     sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
 };
 
-jest.mock('../src/hooks/useRuntime', () => ({
+jest.mock('../src/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

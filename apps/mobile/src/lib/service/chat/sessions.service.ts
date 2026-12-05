@@ -8,7 +8,7 @@ import type {ChatSession, SessionService} from '@novel-master/core/chat';
 import {AppError, Result} from '@novel-master/core/errors';
 import {SessionLifecycleManager} from '@/lib/manager/session-lifecycle.manager';
 import {RepositoryFactory} from '@/lib/repository/repository-factory';
-import {SessionDefaultTitle} from '@/utils/session-default-title';
+import {SessionDefaultTitle} from './session-default-title';
 
 /** activity() 的一次快照：活跃（生成中）与中断集合，外加变更订阅口。 */
 export type SessionsActivity = {

@@ -22,7 +22,7 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import type {PromptToolGroupCardData} from '@novel-master/core/prompt';
 import {PromptPreviewTurns} from '@novel-master/core/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 
 /** 悬挂 use 的占位文案（result 为 null，槽位保留不隐藏）。 */

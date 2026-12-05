@@ -38,12 +38,12 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 const mockSetStackOverride = jest.fn();
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,
 }));
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -63,7 +63,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: mockTokens}),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: mockTokens}),
 }));
 
@@ -87,7 +87,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({mcp: {mcp: mockMcp}})},
 }));
 
-import {McpServersScreen} from '@/screens/stack/McpServersScreen';
+import {McpServersScreen} from '@/lib/screens/mcp/McpServersScreen';
 
 function serverConfig(id: string): McpServerConfig {
     return {id, description: '', enabled: true, transport: {type: 'http', url: `https://${id}.example.com/mcp`}, timeoutMs: 120000, auth: {type: 'none'}};

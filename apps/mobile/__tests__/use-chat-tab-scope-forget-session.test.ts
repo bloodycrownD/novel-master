@@ -32,7 +32,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('../src/services/chat-agent-meta', () => {
+jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
     const legacy = {
         // Result 形状（与 scope 消费契约对齐）：裸对象会被 !meta.ok 判成加载失败。
         loadChatAgentMeta: jest.fn(async () => ({
@@ -51,7 +51,7 @@ jest.mock('../src/services/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/services/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     // 防御性补键（tokenizer-native-cancel）：hook 的换 key 分支 / 卸载 cleanup
     // 也会调 PreciseUpgrade.cancel，缺键即 undefined 抛。

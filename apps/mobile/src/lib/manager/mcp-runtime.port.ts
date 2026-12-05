@@ -1,11 +1,11 @@
 /**
  * MCP 接入的 mobile 装配切片契约（spec mcp-support Step 13/14）。
  *
- * 纯类型文件（零运行时导出）：切片与工厂依赖的实现住在 runtime/mcp-slice.ts，
- * runtime/types.ts 与 lib/service/mcp 的域服务按这里的类型消费，谁也不必为类型
- * 反向引 runtime。
+ * 纯类型文件（零运行时导出）：切片与工厂依赖的实现住在 lib/components/app/mcp-slice.ts，
+ * lib/manager/runtime.port.ts 与 lib/service/mcp 的域服务按这里的类型消费，谁也不必为类型
+ * 反向引装配层。
  *
- * @module lib/service/mcp/mcp-runtime.port
+ * @module lib/manager/mcp-runtime.port
  */
 import type {Result, AppError} from '@novel-master/core/errors';
 import type {KkvService} from '@novel-master/core/kkv';

@@ -3,7 +3,7 @@
  * 全部同步、无 IO——装配方在 `setStatus('ready')` 之前调用，这里不能有 await。
  */
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {createAgentsService} from './agents/agents.service';
 import {createAppearanceService} from './appearance/appearance.service';

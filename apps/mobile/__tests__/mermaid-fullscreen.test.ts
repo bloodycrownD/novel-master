@@ -148,7 +148,7 @@ describe('mermaid 全屏查看器 RN 返回键契约 (T-MF4)', () => {
     it('ChatConversationWebView 两消息上浮；hook 拦截位在 menu 前；RichDocumentWebView 自注册 BackHandler', () => {
         // chat：两消息照 menuOpened→onWebMenuOpenChange 先例上浮。
         // transcript-converge 后 chat 侧宿主是统一组件 ChatConversationWebView。
-        const chatWeb = rnSrc('components/chat/ChatConversationWebView.tsx');
+        const chatWeb = rnSrc('lib/components/chat/ChatConversationWebView.tsx');
         // handleUpstream 已从 if 链改成 switch：两条 mermaid 消息走
         // case + handleMermaidVisibility(true/false)，上浮回调不变。
         expect(chatWeb).toContain("case 'mermaidViewerOpened':");
@@ -159,7 +159,7 @@ describe('mermaid 全屏查看器 RN 返回键契约 (T-MF4)', () => {
         expect(chatWeb).toContain("type: 'closeMermaidViewer'");
 
         // hook：拦截位存在且排在 menu 拦截之前（盖在一切会话 surface 之上）
-        const hook = rnSrc('hooks/useAndroidChatBackHandler.ts');
+        const hook = rnSrc('lib/hooks/chat/useAndroidChatBackHandler.ts');
         expect(hook).toContain('mermaidViewerOpen');
         expect(hook).toContain('closeMermaidViewer');
         const mermaidIdx = hook.indexOf('if (mermaidViewerOpen)');
@@ -169,7 +169,7 @@ describe('mermaid 全屏查看器 RN 返回键契约 (T-MF4)', () => {
         expect(mermaidIdx).toBeLessThan(menuIdx);
 
         // rich-document：组件内自注册（Android only、随 focus、判 isFocused 防吞上层返回）
-        const richWeb = rnSrc('components/vfs/RichDocumentWebView.tsx');
+        const richWeb = rnSrc('ui/webview-host/rich-document/RichDocumentWebView.tsx');
         expect(richWeb).toContain('BackHandler.addEventListener');
         expect(richWeb).toContain("Platform.OS !== 'android'");
         expect(richWeb).toContain('navigation.isFocused()');

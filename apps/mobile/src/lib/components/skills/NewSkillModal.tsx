@@ -18,7 +18,7 @@ import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {SkillFrontMatterValues} from './skill-ui';
 import {FilesService} from '@/lib/service/files/files.service';
 import {Services} from '@/lib/service/services';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 
 type NewSkillTarget = {

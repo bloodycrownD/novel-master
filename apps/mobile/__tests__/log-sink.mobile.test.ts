@@ -1,6 +1,6 @@
 import {LogFactory} from '@novel-master/core/log';
 import type {LogRecord} from '@novel-master/core/log';
-import {LogSinkMobile} from '@/services/log-sink.mobile';
+import {LogSinkMobile} from '@/lib/service/storage/log-sink.mobile';
 import {fs as mockFs, MOCK_DIRS} from '../test-utils/react-native-blob-util-mock';
 
 const LOG_DIR = `${MOCK_DIRS.DocumentDir}/logs`;

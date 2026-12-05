@@ -8,9 +8,9 @@ import {type UserVfsTurnOp} from '@novel-master/core/chat';
 import {UserVfsSaveBaseline, UserVfsTurnOps, type VfsService} from '@novel-master/core/vfs';
 
 import {Result} from '@novel-master/core/errors';
-import {ChatComposerDraft} from '@/storage/chat-composer-draft';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
-import {ProjectComposerStatusService} from '@/services/project-composer-status.service';
+import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
+import type {MobileNovelMasterRuntime} from './runtime.port';
+import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 
 /** {@link UserVfsTurnManager.executeSessionOp} 选项。 */
 export type ExecuteSessionUserVfsOpOptions = {

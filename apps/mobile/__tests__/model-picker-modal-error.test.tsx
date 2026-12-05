@@ -24,7 +24,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',
@@ -69,7 +69,7 @@ jest.mock('@novel-master/core/provider', () => {
 
 const mockShowToast = jest.fn();
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -92,7 +92,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({providers: mockRuntime})},
 }));
 
-import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
+import {ModelPickerModal} from '@/lib/components/provider/ModelPickerModal';
 
 /** 递归收集渲染树里全部展示文本（避开 toJSON 的循环引用）。 */
 function treeText(

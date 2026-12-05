@@ -32,8 +32,8 @@ import type {
     SessionRunStatus,
 } from '@novel-master/core/session-run-state';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {AgentStreamMetrics} from '@/hooks/useAgentStreamMetrics'
-import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
+import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
+import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
 
 const TEST_SETTLED_GRACE_MS = 5_000;
 

@@ -13,9 +13,9 @@ import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type 
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {Stepper} from '@/ui/stepper/Stepper';
-import {DirRuleForm} from './dir-rule-form';
+import {DirRuleForm} from '@/ui/vfs-file-manager/dir-rule-form';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {coreT} from '../../i18n/core';
+import {coreT} from '@/i18n/core';
 
 type Props = {
     visible: boolean;

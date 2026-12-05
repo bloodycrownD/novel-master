@@ -5,7 +5,7 @@
 import React, {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
 import {useColorScheme} from 'react-native';
 import {Result} from '@novel-master/core/errors';
-import {useNovelMaster} from '@/runtime/novel-master-context';
+import {useNovelMaster} from '@/lib/components/app/novel-master-context';
 import {Services} from '@/lib/service/services';
 import {Scheme} from '@/ui/theme/scheme';
 import {ThemeContext, type PersistResult, type ThemeContextValue} from '@/ui/theme/ThemeContext';

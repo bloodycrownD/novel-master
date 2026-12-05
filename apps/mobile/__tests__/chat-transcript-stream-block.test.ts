@@ -13,16 +13,16 @@
  */
 import {readFileSync} from 'node:fs';
 import {Stream} from '@web/chat-transcript/webview/runtime/stream/stream';
-import {Html} from '@/components/common/html';
+import {Html} from '@/lib/common/html';
 import {TranscriptCapabilities} from '@web/chat-transcript/transcript-capabilities';
-import {ChatConversationBridge} from '@/components/chat/ChatConversationBridge';
+import {ChatConversationBridge} from '@/lib/components/chat/ChatConversationBridge';
 import {join} from 'node:path';
-import {CHAT_TRANSCRIPT_BRIDGE_VERSION} from '@/components/chat/ChatTranscriptBridge';
+import {CHAT_TRANSCRIPT_BRIDGE_VERSION} from '@/lib/components/chat/ChatTranscriptBridge';
 
 const webSrc = (rel: string) =>
     readFileSync(join(__dirname, '../src/web', rel), 'utf8');
 const rnSrc = (rel: string) =>
-    readFileSync(join(__dirname, '../src/components/chat', rel), 'utf8');
+    readFileSync(join(__dirname, '../src/lib/components/chat', rel), 'utf8');
 
 /**
  * 截取函数源码切片（G-1：脆断言改按函数切片，避免整源误报/漏报）。

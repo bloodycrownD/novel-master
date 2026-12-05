@@ -28,8 +28,8 @@ import {describe, expect, it, jest} from '@jest/globals';
 import {TextBlocks, ATTACH_PROMPT_CHAR_BUDGET} from '@novel-master/core/chat';
 import {DefaultAgentDefinition} from '@novel-master/core/stored-config-validity';
 
-import {SessionPromptInputService} from '@/services/session-prompt-input.service'
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import {SessionPromptInputService} from '@/lib/service/chat/session-prompt-input.service'
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 /** 从消息 content（{ blocks: [...] }）里拼出纯文本，供断言关键字。 */
 function bodyText(content: unknown): string {

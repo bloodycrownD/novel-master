@@ -33,8 +33,8 @@ import type {
     SessionRunStatus,
 } from '@novel-master/core/session-run-state';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
-import {RUN_STATE_WRITETHROUGH_INTERVAL_MS, RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS, RunStateWritethrough} from '@/services/run-state-writethrough'
+import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import {RUN_STATE_WRITETHROUGH_INTERVAL_MS, RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS, RunStateWritethrough} from '@/lib/service/chat/run-state-writethrough'
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 
 /** 时钟起点（fake timers 的 Date.now 从此起算，断言可精确）。 */

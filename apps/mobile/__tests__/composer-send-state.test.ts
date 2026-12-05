@@ -20,7 +20,7 @@
  */
 import {describe, expect, it} from '@jest/globals';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {ComposerSendState} from '@/components/chat/composer-send-state'
+import {ComposerSendState} from '@/lib/components/chat/composer-send-state'
 
 function message(
     id: string,

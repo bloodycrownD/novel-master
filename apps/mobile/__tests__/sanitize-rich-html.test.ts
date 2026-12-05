@@ -15,7 +15,7 @@ jest.mock('sanitize-html', () => {
 });
 
 import sanitizeHtml from 'sanitize-html';
-import {SanitizeRichHtml} from '@/components/rich-content/sanitize-rich-html';
+import {SanitizeRichHtml} from '@/ui/rich-content/sanitize-rich-html';
 
 const mockSanitizeHtml = sanitizeHtml as unknown as jest.Mock;
 // jest.mock 只接管配置断言用的替身；行为用例绕过 mock 直连真实库

@@ -7,8 +7,8 @@
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 
 import {ABORT_KEY, AbortRegistryFactory} from '@novel-master/core/abort';
-import {ManualCompactionService} from '@/services/manual-compaction.service'
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import {ManualCompactionService} from '@/lib/service/chat/manual-compaction.service'
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 const mockRunCompaction = jest.fn();
 const mockGetHideStartDepth = jest.fn();

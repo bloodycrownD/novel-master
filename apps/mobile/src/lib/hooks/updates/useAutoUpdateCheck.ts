@@ -6,8 +6,8 @@
  */
 
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {useNovelMaster} from '../runtime/novel-master-context';
-import {coreT} from '../i18n/core';
+import {useNovelMaster} from '@/lib/components/app/novel-master-context';
+import {coreT} from '@/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {Services} from '@/lib/service/services';
 import type {UpdateCheckResultKind, UpdateCheckSideEffects} from '@/lib/service/service-set.port';

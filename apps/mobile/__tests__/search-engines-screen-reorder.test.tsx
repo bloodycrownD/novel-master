@@ -41,7 +41,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',
@@ -73,7 +73,7 @@ jest.mock('@react-navigation/native', () => {
 });
 
 // 状态标签：输出状态文本，断言 hasKey / baseUrl 翻转。
-jest.mock('@/components/provider/ApiKeyStatusTag', () => {
+jest.mock('@/lib/components/provider/ApiKeyStatusTag', () => {
     const mockReact = require('react');
     const {Text} = require('react-native');
     return {
@@ -89,14 +89,14 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
 
 const mockShowToast = jest.fn();
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
 const mockSetStackOverride = jest.fn();
 
 // 顶栏 override：记录调用参数，供标题栏「?」帮助按钮断言。
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,
 }));
 
@@ -126,7 +126,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({search: mockSearchStore})},
 }));
 
-import {SearchEnginesScreen} from '@/screens/stack/SearchEnginesScreen';
+import {SearchEnginesScreen} from '@/lib/screens/search/SearchEnginesScreen';
 
 const CUSTOM_ID = 'custom:abc12345';
 

@@ -11,7 +11,7 @@ import {coreT} from '@/i18n/core';
 import {useBottomCapsuleOccupied} from '@/lib/hooks/common/use-bottom-capsule-occupancy';
 import {ChatTabIcon, ProfileTabIcon} from '@/ui/icons/TabIcons';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
-import type {MainTabParamList} from '@/navigation/types';
+import type {MainTabParamList} from '@/lib/hooks/common/types';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import {useTheme} from '@/ui/theme/ThemeContext';
 

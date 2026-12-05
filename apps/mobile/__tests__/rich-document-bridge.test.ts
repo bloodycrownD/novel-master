@@ -1,4 +1,4 @@
-import {richDocumentBridge, RICH_DOCUMENT_BRIDGE_VERSION} from '@/components/vfs/RichDocumentBridge';
+import {richDocumentBridge, RICH_DOCUMENT_BRIDGE_VERSION} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 
 describe('rich-document-bridge', () => {
     it('round-trips RN→Web setDocument envelope', () => {

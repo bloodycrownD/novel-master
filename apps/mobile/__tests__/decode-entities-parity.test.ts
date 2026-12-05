@@ -13,9 +13,9 @@
  * 别名时，必须同步更新另一端与本夹具，三处保持同一张表（T-CB13 契约）。
  */
 import {Text} from '@novel-master/core/common';
-import {LiteralHtmlEntities} from '@/components/rich-content/decode-literal-html-entities';
+import {LiteralHtmlEntities} from '@/ui/rich-content/decode-literal-html-entities';
 import {DecodeEntities} from '@/web/shared/decode-entities';
-import {LANG_ALIAS} from '@/components/rich-content/highlight-code';
+import {LANG_ALIAS} from '@/ui/rich-content/highlight-code';
 const rnDecodeAfterSanitize = LiteralHtmlEntities.decodeAfterSanitize;
 const webDecodeAfterSanitize = DecodeEntities.afterSanitize;
 const webDecodeForMarkdown = DecodeEntities.forMarkdownInput;

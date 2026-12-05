@@ -8,7 +8,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/hooks/vfs/types';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 /** {@link useVfsTemplateSync} 的参数：宿主注入的回调随配置对象透传。 */
 export type UseVfsTemplateSyncParams = {

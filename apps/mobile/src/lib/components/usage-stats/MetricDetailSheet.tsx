@@ -11,11 +11,11 @@ import React, {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import type {SessionUsageDetail} from '@novel-master/core/chat';
 import {TokenFormat} from '@novel-master/core/common';
-import {ModalShell} from '../../ui/dialog/ModalShell';
+import {ModalShell} from '@/ui/dialog/ModalShell';
 import {coreT} from '@/i18n/core';
-import {UsageStats} from '@/screens/stack/token-usage/format';
+import {UsageStats} from './format';
 import {Services} from '@/lib/service/services';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 type Props = {
     visible: boolean;

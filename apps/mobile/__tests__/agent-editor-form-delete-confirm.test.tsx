@@ -13,7 +13,7 @@ import {coreT} from '@/i18n/core';
 import {UiHost} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockGetRawWire = jest.fn();
@@ -30,7 +30,6 @@ jest.mock('@novel-master/core', () => ({
     },
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
@@ -40,7 +39,7 @@ jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mock
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack, push: jest.fn()})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-import {AgentEditorForm} from '@/components/agent/AgentEditorForm';
+import {AgentEditorForm} from '@/lib/components/agents/AgentEditorForm';
 
 const agentId = 'agent-broken-001';
 const agentName = '失效写作助手';

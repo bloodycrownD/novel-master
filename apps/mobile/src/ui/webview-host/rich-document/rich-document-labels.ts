@@ -3,7 +3,7 @@
  * 的 `ui.*` key 经 core translator 取文案，随 `init.labels` 下发给 web；locale
  * 固定 zh-CN（G6 再做切换）。纯函数，可单测。
  *
- * @module components/vfs/rich-document-labels
+ * @module ui/webview-host/rich-document/rich-document-labels
  */
 import type {MessageLike} from '@novel-master/core/i18n';
 import type {RichDocumentLabels} from './RichDocumentBridge';

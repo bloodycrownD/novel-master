@@ -5,7 +5,7 @@
  */
 import {type AppError, Result} from '@novel-master/core/errors';
 import type {VfsService} from '@novel-master/core/vfs';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {Repositories} from '@/lib/repository/repositories';
 import {UserVfsTurnManager} from '@/lib/manager/user-vfs-turn.manager';
 

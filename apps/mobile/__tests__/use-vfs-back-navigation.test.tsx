@@ -11,12 +11,12 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
-import type {RootStackParamList} from '@/navigation/types';
+import type {RootStackParamList} from '@/lib/hooks/common/types';
 
 const mockSetStackOverride = jest.fn();
 const mockAddBackHandler = jest.fn(() => ({remove: jest.fn()}));
 
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,
 }));
 

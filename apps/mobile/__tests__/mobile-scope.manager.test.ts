@@ -4,7 +4,7 @@
  * T-M4（Step 9）：resolveTapTarget 的目标校验。
  */
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 const {MobileScope} = require('@/lib/manager/mobile-scope.manager');
 

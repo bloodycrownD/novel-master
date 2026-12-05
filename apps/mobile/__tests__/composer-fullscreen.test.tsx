@@ -34,8 +34,8 @@ import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {SimpleEventBus} from '@novel-master/core/events';
-import {SessionStreamUnitManager} from '../src/services/session-stream-unit-manager.service';
-import {NativeChatComposer} from '@/components/chat/NativeChatComposer';
+import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
+import {NativeChatComposer} from '@/lib/components/chat/NativeChatComposer';
 import {mockCalls, resetMockCalls} from '../test-utils/enriched-markdown-mock';
 
 // —— mock 前缀变量（jest.mock 工厂只能引用 mock* 前缀标识符）——
@@ -162,7 +162,7 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -190,7 +190,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }));
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -208,30 +208,25 @@ jest.mock('@/lib/hooks/common/useMobileScope', () => ({
     }),
 }));
 
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useHeaderContext: () => ({setChat: jest.fn(), setStackOverride: jest.fn()}),
     useStackOverrideSetter: () => jest.fn(),
 }));
 
-// ChatTabProvider 直接取 lib/toast 的 useToast（spec Step 12），ToastHost 壳
-// 的 useToast 仍被对话面板消费：两个入口都给桩。
+// 对话面板与 ChatTabProvider 都从 ui/toast 的 useToast 取提示通道。
 jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: jest.fn()}),
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
-    useToast: () => ({showToast: jest.fn()}),
-}));
-
-jest.mock('@/runtime/novel-master-context', () => ({
+jest.mock('@/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({
         appUi: {get: jest.fn(async () => 'false')},
         richRenderEpoch: 0,
     }),
 }));
 
-jest.mock('@/services/chat-agent-meta', () => {
-    const actual = jest.requireActual('@/services/chat-agent-meta') as Record<
+jest.mock('@/lib/service/chat/chat-agent-meta', () => {
+    const actual = jest.requireActual('@/lib/service/chat/chat-agent-meta') as Record<
         string,
         unknown
     >;
@@ -249,7 +244,7 @@ jest.mock('@/services/chat-agent-meta', () => {
     };
 });
 
-jest.mock('@/services/chat-prompt-tokens.service', () => ({
+jest.mock('@/lib/service/chat/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     // cr2-E-2 新导出（手写 mock 需随导出面同步，缺它会炸 meta 加载链）。
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
@@ -262,7 +257,7 @@ jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
     },
 }));
 
-jest.mock('@/storage/chat-transcript-engine', () => {
+jest.mock('@/lib/service/chat/chat-transcript-engine', () => {
     const legacy = {
     defaultChatTranscriptEngine: () => 'webview',
     readChatTranscriptEngine: jest.fn(async () => 'webview'),
@@ -270,7 +265,7 @@ jest.mock('@/storage/chat-transcript-engine', () => {
     return {...legacy, ChatTranscriptEngine: {read: legacy.readChatTranscriptEngine}};
 });
 
-jest.mock('@/services/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/project-composer-status.service', () => {
     const legacy = {
     projectComposerStatusForSession: jest.fn(async () => []),
 };
@@ -284,15 +279,15 @@ jest.mock('@/lib/errors/format-error', () => {
     return {...legacy, FormatError: {format: legacy.formatError}};
 });
 
-jest.mock('@/shell/navigation/AppHeader', () => ({AppHeader: () => null}));
-jest.mock('@/components/chat/ChatMetaBar', () => ({ChatMetaBar: () => null}));
+jest.mock('@/lib/components/chrome/AppHeader', () => ({AppHeader: () => null}));
+jest.mock('@/lib/components/chat/ChatMetaBar', () => ({ChatMetaBar: () => null}));
 jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 jest.mock('@/lib/components/projects/ProjectDrawer', () => ({
     ProjectDrawer: () => null,
 }));
-jest.mock('@/components/provider/ModelPickerModal', () => ({
+jest.mock('@/lib/components/provider/ModelPickerModal', () => ({
     ModelPickerModal: () => null,
 }));
 // mock 与 types.ts 的 VfsFileManagerController 同形：WorkspaceVfsBrowser 挂载即在
@@ -332,27 +327,27 @@ jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => {
         }),
     };
 });
-jest.mock('@/ui/vfs-file-manager/VfsFileManager', () => ({
+jest.mock('@/lib/components/vfs/VfsFileManager', () => ({
     VfsFileManager: () => null,
 }));
-jest.mock('@/components/ui/SegmentedControl', () => ({
+jest.mock('@/ui/segmented-control/SegmentedControl', () => ({
     SegmentedControl: () => null,
 }));
-jest.mock('@/components/ui/TextPromptModal', () => ({
+jest.mock('@/ui/dialog/TextPromptModal', () => ({
     TextPromptModal: () => null,
 }));
-jest.mock('@/components/chat/FileReferencePicker', () => ({
+jest.mock('@/lib/components/vfs/FileReferencePicker', () => ({
     FileReferencePicker: () => null,
 }));
-jest.mock('@/components/skills/SkillPicker', () => ({
+jest.mock('@/lib/components/skills/SkillPicker', () => ({
     SkillPicker: () => null,
 }));
 
 (global as any).__DEV__ = false;
 
 import {ChatTabScreen} from '@/lib/screens/chat/ChatTabScreen';
-import {ChatComposerDraft} from '@/storage/chat-composer-draft';
-import {promptEditorOnSavedSlot} from '@/components/agent/prompt-editor-callback';
+import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
+import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 
 /**
  * 树里的原生 dock 组件实例（props 即面板 → composer 的全量接线面）。

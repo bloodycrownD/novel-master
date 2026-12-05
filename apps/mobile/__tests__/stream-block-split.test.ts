@@ -9,9 +9,9 @@
  *   口径不同，G-1 补真实终态行断言）。
  */
 import {BlockSplit} from '@/web/chat-transcript/stream/block-split'
-import {StreamTailHtml} from '@/components/chat/prepare-stream-tail-html'
-import {EnrichTranscriptRows} from '@/components/chat/enrich-transcript-rows'
-import {RICH_CONTENT_MAX_CHARS} from '@/components/rich-content/rich-content-limits';
+import {StreamTailHtml} from '@/lib/components/chat/prepare-stream-tail-html'
+import {EnrichTranscriptRows} from '@/lib/components/chat/enrich-transcript-rows'
+import {RICH_CONTENT_MAX_CHARS} from '@/ui/rich-content/rich-content-limits';
 
 /** 不变式：blocks.join('') + activeTail === 原文（零丢失零重复）。 */
 function expectLossless(text: string): void {

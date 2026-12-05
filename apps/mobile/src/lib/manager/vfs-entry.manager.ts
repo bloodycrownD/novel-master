@@ -7,11 +7,11 @@
 import {AppError, AppErrorOps, Result} from '@novel-master/core/errors';
 import {UserVfsTurnOps, VfsMove, type VfsService} from '@novel-master/core/vfs';
 import {type InclusionMode, type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from './runtime.port';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {VfsMovePath} from '@/lib/vfs/vfs-move-path';
-import {VfsInclusionCycle} from '@/lib/vfs/vfs-inclusion-cycle';
+import {VfsMovePath} from './vfs-move-path';
+import {VfsInclusionCycle} from './vfs-inclusion-cycle';
 import {Repositories} from '@/lib/repository/repositories';
 import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vfs-turn.manager';
 

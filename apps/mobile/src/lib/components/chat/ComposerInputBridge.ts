@@ -6,7 +6,7 @@
  * 四函数编解码单源在 `webview-host/typed-message-bridge.ts`。
  * decode 走抛错口径（坏信封 = JSON 坏 / v 不符 / type 缺失），由宿主 try/catch 静默丢弃。
  */
-import {TypedMessageBridge} from '@/webview-host/typed-message-bridge';
+import {TypedMessageBridge} from '@/ui/webview-host/typed-message-bridge';
 
 export const COMPOSER_INPUT_BRIDGE_VERSION = 1 as const;
 

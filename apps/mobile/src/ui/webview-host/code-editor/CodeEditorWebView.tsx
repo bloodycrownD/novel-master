@@ -7,13 +7,13 @@ import WebView, {type WebViewMessageEvent} from 'react-native-webview';
 // 根入口 index.d.ts 未 re-export 此类型，只能从 lib/WebViewTypes 深导入；
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 import {codeEditorBridge, type CodeEditorSelection, type CodeEditorTheme, type HostToCodeEditorMessage} from './CodeEditorBridge';
-import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/webview-host/code-editor/uri';
-import {HostThemeMapping} from '@/webview-host/host-theme-from-tokens';
-import {WebviewAssetUri} from '@/webview-host/webview-asset-uri';
-import {WebviewThemeInject} from '@/webview-host/webview-theme-inject';
-import {useTheme} from '@/theme/ThemeProvider';
+import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/code-editor/uri';
+import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
+import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
+import {WebviewThemeInject} from '@/ui/webview-host/webview-theme-inject';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 type CodeEditorWebViewProps = {
     readonly value: string;

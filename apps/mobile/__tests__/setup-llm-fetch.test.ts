@@ -35,7 +35,7 @@ jest.mock('react-native', () => ({
     NativeModules: {LlmSseNative: nativeModuleState},
 }));
 
-type SetupModule = typeof import('../src/runtime/setup-llm-fetch');
+type SetupModule = typeof import('../src/lib/components/app/setup-llm-fetch');
 
 /** 按指定 __DEV__ 值隔离加载 setup-llm-fetch（模块级 configured 状态随之重置）。 */
 function loadSetupModule(dev: boolean): SetupModule {
@@ -44,7 +44,7 @@ function loadSetupModule(dev: boolean): SetupModule {
     jest.resetModules();
     jest.isolateModules(() => {
         // eslint-disable-next-line @typescript-eslint/no-var-requires
-        mod = require('../src/runtime/setup-llm-fetch') as SetupModule;
+        mod = require('../src/lib/components/app/setup-llm-fetch') as SetupModule;
     });
     return mod!;
 }

@@ -1,5 +1,5 @@
 import cases from './fixtures/composer-token-cases.json';
-import {ComposerHighlight} from '@/components/chat/composer-highlight';
+import {ComposerHighlight} from '@/lib/components/chat/composer-highlight';
 
 describe('composerTokenRanges / splitComposerTokenSegments', () => {
     it('F-A1: 用例表（明文形态 → 区间）逐条读表', () => {

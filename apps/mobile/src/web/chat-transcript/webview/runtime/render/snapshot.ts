@@ -2,7 +2,7 @@ import {state} from '../state/state';
 import type {TranscriptRow} from '../state/state';
 import {Scroll} from '../scroll/scroll';
 import {Menu} from '../menu/menu';
-import {scrollTopForOffsetFromBottom} from '../../../../../webview-host/chat-transcript/scroll';
+import {scrollTopForOffsetFromBottom} from '../../../../../ui/webview-host/chat-transcript/scroll';
 import {RowLogic} from './row-logic';
 import {RowWindow, type RowWindowPositioning} from './row-windowing';
 import {Stream} from '../stream/stream';

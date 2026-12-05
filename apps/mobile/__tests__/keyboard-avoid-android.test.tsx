@@ -20,9 +20,9 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 
-import {TextPromptModal} from '@/components/ui/TextPromptModal';
-import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
-import {useAndroidModalKeyboardAvoid} from '@/hooks/useAndroidModalKeyboardAvoid';
+import {TextPromptModal} from '@/ui/dialog/TextPromptModal';
+import {DirectoryRuleSheet} from '@/lib/components/vfs/DirectoryRuleSheet';
+import {useAndroidModalKeyboardAvoid} from '@/ui/dialog/useAndroidModalKeyboardAvoid';
 
 // ── 公共 mock：theme / AppModal ────────────────────────────────────────────
 jest.mock('@/ui/theme/ThemeContext', () => ({
@@ -43,7 +43,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',

@@ -11,7 +11,7 @@ import {
     RICH_DOCUMENT_RICH_CSS,
 } from '../src/web/shared/rich-content-styles';
 import {MermaidCore} from '../src/web/shared/mermaid-core';
-import {TranscriptRichHtml} from '../src/components/rich-content/prepare-transcript-rich-html';
+import {TranscriptRichHtml} from '../src/ui/rich-content/prepare-transcript-rich-html';
 import {readWebViewDistFile} from './helpers/read-webview-dist';
 
 const webSrc = (rel: string) =>

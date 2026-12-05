@@ -12,7 +12,7 @@ import {
     type MessageAttachment,
 } from '@novel-master/core/chat';
 import {Alert} from 'react-native';
-import {ChatComposerDraft} from '../src/storage/chat-composer-draft';
+import {ChatComposerDraft} from '../src/lib/manager/chat-composer-draft';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
 const mockRollbackToMessage = jest.fn();
@@ -26,7 +26,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('../src/services/message-rollback.service', () => {
+jest.mock('../src/lib/service/chat/message-rollback.service', () => {
     const legacy = {
     rollbackToMessage: (...args: unknown[]) => mockRollbackToMessage(...args),
 };

@@ -6,7 +6,7 @@
 
 import {Result, AppError} from '@novel-master/core/errors';
 import type {ChatSession} from '@novel-master/core/chat';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from './runtime.port';
 
 export interface MobileScopeSnapshot {
     projectId: string | undefined;

@@ -19,7 +19,7 @@ import {coreT} from '@/i18n/core';
 import {UiHost} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 // 偏好行组件（ui/）从 ui/theme/ThemeContext 取主题。
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
@@ -28,7 +28,6 @@ const mockGetRawWire = jest.fn();
 const mockNavigate = jest.fn();
 const mockShowToast = jest.fn();
 
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@react-navigation/native', () => {
@@ -42,16 +41,16 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverl
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
-jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: () => null}));
+jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabel: jest.fn().mockResolvedValue({ok: true, value: 'gpt-4'})}})},
 }));
 
-import {AgentList} from '@/components/agent/AgentList';
+import {AgentList} from '@/lib/components/agents/AgentList';
 import {createAgentsService} from '@/lib/service/agents/agents.service';
 
 // mode 三档 + 缺省 + invalid 各一条：invalid 行无 def → 双边显示。

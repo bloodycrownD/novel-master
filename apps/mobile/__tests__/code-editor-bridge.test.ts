@@ -1,4 +1,4 @@
-import {codeEditorBridge, CODE_EDITOR_BRIDGE_VERSION} from '@/components/vfs/CodeEditorBridge';
+import {codeEditorBridge, CODE_EDITOR_BRIDGE_VERSION} from '@/ui/webview-host/code-editor/CodeEditorBridge';
 
 describe('code-editor-bridge', () => {
     it('round-trips RN→Web init envelope', () => {

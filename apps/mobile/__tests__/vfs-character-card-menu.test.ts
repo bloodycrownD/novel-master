@@ -25,7 +25,7 @@ function flatSrc(...parts: string[]): string {
     return readSrc(...parts).replace(/\s+/g, ' ');
 }
 
-const UI_SRC = 'src/ui/vfs-file-manager/VfsFileManager.tsx';
+const UI_SRC = 'src/lib/components/vfs/VfsFileManager.tsx';
 const HOOK_SRC = 'src/lib/hooks/vfs/useVfsFileManager.ts';
 const TRANSFER_SRC = 'src/lib/hooks/vfs/useVfsTransfer.ts';
 const ENTRY_SRC = 'src/lib/hooks/vfs/useVfsEntryActions.ts';

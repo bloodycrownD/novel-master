@@ -3,11 +3,11 @@
  */
 import React, {useState} from 'react';
 import {StyleSheet, Text} from 'react-native';
-import {CollapsibleCard} from '@/components/ui/CollapsibleCard';
+import {CollapsibleCard} from '@/ui/card/CollapsibleCard';
 import {coreT} from '@/i18n/core';
-import {RichContentBody} from '@/components/rich-content/RichContentBody';
-import {RichContentLimits} from '@/components/rich-content/rich-content-limits';
-import {useTheme} from '@/theme/ThemeProvider';
+import {RichContentBody} from '@/ui/rich-content/RichContentBody';
+import {RichContentLimits} from '@/ui/rich-content/rich-content-limits';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 type Props = {
     text: string;

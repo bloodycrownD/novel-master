@@ -11,10 +11,10 @@
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {AppState} from 'react-native';
 import {EVENT_AGENT_RUN_STARTED, SimpleEventBus} from '@novel-master/core/events';
-import {RUN_FINISH_CALIBRATION_INTERVAL_MS, RUN_FINISH_CALIBRATION_RECONFIRM_DELAY_MS, RunFinishCalibrationProbe} from '@/services/run-finish-calibration-probe'
+import {RUN_FINISH_CALIBRATION_INTERVAL_MS, RUN_FINISH_CALIBRATION_RECONFIRM_DELAY_MS, RunFinishCalibrationProbe} from '@/lib/service/chat/run-finish-calibration-probe'
 import {
     SessionStreamUnitManager,
-} from '@/services/session-stream-unit-manager.service';
+} from '@/lib/service/chat/session-stream-unit-manager.service';
 import {agentActivity} from '@/lib/manager/agent-activity';
 
 function flushTimers(ms: number): Promise<void> {

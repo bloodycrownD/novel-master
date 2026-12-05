@@ -1,5 +1,6 @@
 /**
- * VFS 批量移动用的纯路径工具（从 desktop vfs-tree-dnd 拷贝，暂不抽 core）。
+ * VFS 批量移动用的纯路径工具（与桌面端 vfs-tree-dnd 各持一份同源拷贝；
+ * 抽 core 另行安排）。
  */
 
 export namespace VfsMovePath {

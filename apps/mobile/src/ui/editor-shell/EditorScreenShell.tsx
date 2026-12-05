@@ -18,9 +18,9 @@
 import React from 'react';
 import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
-import type {ThemeTokens} from '@/theme/tokens';
-import {SegmentedControl, type SegmentOption} from '@/components/ui/SegmentedControl';
-import {AndroidKeyboardClipBody} from '@/components/chrome/AndroidKeyboardClipBody';
+import type {ThemeTokens} from '@/ui/theme/tokens';
+import {SegmentedControl, type SegmentOption} from '@/ui/segmented-control/SegmentedControl';
+import {AndroidKeyboardClipBody} from './AndroidKeyboardClipBody';
 import {coreT} from '@/i18n/core';
 
 type EditorScreenShellProps<T extends string> = {

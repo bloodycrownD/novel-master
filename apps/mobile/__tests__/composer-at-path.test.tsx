@@ -22,7 +22,7 @@
  */
 import {describe, expect, it} from '@jest/globals';
 import { composerChips, AttachmentScanner } from '@novel-master/core/chat';
-import { composerAtPath } from '@/components/chat/composer-at-path';
+import { composerAtPath } from '@/lib/components/chat/composer-at-path';
 
 describe('composer-at-path 纯函数域 (T-ATD* / T-AT*)', () => {
     it('T-ATD2: Picker token 为 @path；目录尾 /；扫描落库带前导 /', () => {

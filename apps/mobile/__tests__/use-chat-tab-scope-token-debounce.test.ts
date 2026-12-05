@@ -26,11 +26,11 @@ import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {ChatAgentMeta} from '../src/services/chat-agent-meta';
+import {ChatAgentMeta} from '../src/lib/service/chat/chat-agent-meta';
 import {
     ChatPromptTokenLabel,
     PreciseUpgrade,
-} from '../src/services/chat-prompt-tokens.service';
+} from '../src/lib/service/chat/chat-prompt-tokens.service';
 
 const HOOK_PATH = join(
     __dirname,
@@ -44,14 +44,14 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('../src/services/chat-agent-meta', () => {
+jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: jest.fn(),
 };
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/services/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
     // 错误通道迁移四期：读口走 Result（hook 按 `!ok` 清标签），桩按线上结构配置。
     ChatPromptTokenLabel: {
         loadResilient: jest.fn(async () => ({

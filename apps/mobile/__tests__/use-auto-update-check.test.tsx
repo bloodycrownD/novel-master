@@ -4,7 +4,7 @@ import {APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} f
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
-import {UpdateCheckHost} from '@/components/update/UpdateCheckHost';
+import {UpdateCheckHost} from '@/lib/components/updates/UpdateCheckHost';
 
 /** 未写值的 store：auto-check 回退默认开。更新专用偏好直接落在服务里，mock 打在 store 上。 */
 type MockGetResult = {ok: true; value: string | undefined} | {ok: false; error: Error};
@@ -22,13 +22,13 @@ let modalProps: {
     onSnoozeToday?: () => void | Promise<void>;
 } | null = null;
 
-jest.mock('@/runtime/novel-master-context', () => ({
+jest.mock('@/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({
         status: 'ready',
     }),
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -44,7 +44,7 @@ jest.mock('@/lib/service/updates/check-for-updates', () => {
     return {...legacy, CheckForUpdates: {check: legacy.checkForUpdates}};
 });
 
-jest.mock('@/components/update/UpdateCheckResultModal', () => ({
+jest.mock('@/lib/components/updates/UpdateCheckResultModal', () => ({
     UpdateCheckResultModal: (props: typeof modalProps & object) => {
         modalProps = props;
         return null;

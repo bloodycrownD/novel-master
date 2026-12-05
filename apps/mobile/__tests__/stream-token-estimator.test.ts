@@ -19,7 +19,7 @@ import {describe, expect, it, jest, afterEach} from '@jest/globals';
 import {Tiktoken} from 'js-tiktoken/lite';
 import * as cl100kRanksModule from 'js-tiktoken/ranks/cl100k_base';
 import * as o200kRanksModule from 'js-tiktoken/ranks/o200k_base';
-import {type StreamTokenModelHintRuntime, StreamTokenEstimator} from '@/services/stream-token-estimator';
+import {type StreamTokenModelHintRuntime, StreamTokenEstimator} from '@/lib/service/chat/stream-token-estimator';
 
 /** 中文长文（含标点与换行，3540 字符）。 */
 const ZH_PASSAGE =

@@ -1,7 +1,7 @@
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ThinkingBlockCard} from '@/components/chat/ThinkingBlockCard';
+import {ThinkingBlockCard} from '@/lib/components/chat/ThinkingBlockCard';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -16,7 +16,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             text: '#111',
@@ -29,7 +29,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/components/rich-content/RichContentBody', () => {
+jest.mock('@/ui/rich-content/RichContentBody', () => {
     const mockReact = require('react');
     return {
         RichContentBody: () => mockReact.createElement('RichContentBody'),

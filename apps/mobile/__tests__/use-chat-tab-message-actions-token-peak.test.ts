@@ -15,7 +15,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/chat';
 import {Alert} from 'react-native';
-import {SnapshotCompleteSignal} from '../src/services/snapshot-complete-signal'
+import {SnapshotCompleteSignal} from '../src/lib/service/chat/snapshot-complete-signal'
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
 const mockRollbackToMessage = jest.fn();
@@ -29,7 +29,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('../src/services/message-rollback.service', () => {
+jest.mock('../src/lib/service/chat/message-rollback.service', () => {
     const legacy = {
     rollbackToMessage: (...args: unknown[]) => mockRollbackToMessage(...args),
 };

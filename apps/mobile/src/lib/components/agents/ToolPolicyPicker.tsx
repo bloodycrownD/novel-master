@@ -3,7 +3,7 @@
  * 改了就写回页面草稿。组标题下的计数小字沿用原触发行的「已选 / 未选 / 全部」文案。
  */
 import React from 'react';
-import {AgentToolCatalog} from '@/config-forms/agent';
+import {AgentToolCatalog} from '@/lib/hooks/agents';
 import {coreT} from '@/i18n/core';
 import {ListRow} from '@/ui/list-card/ListRow';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';

@@ -66,10 +66,6 @@ jest.mock('@/ui/toast/toast-context', () => ({
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
-    useToast: () => ({showToast: mockShowToast}),
-}));
-
 const mockGetLlmStreamEnabled = jest.fn();
 const mockSetLlmStreamEnabled = jest.fn();
 const mockGetSubagentStreamEnabled = jest.fn();
@@ -94,7 +90,7 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -122,17 +118,17 @@ jest.mock('@/lib/service/services', () => ({
     },
 }));
 
-jest.mock('@/runtime/novel-master-context', () => ({
+jest.mock('@/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: mockAppUi, status: 'ready'}),
 }));
 
-import {ProfileTabScreen} from '@/screens/tabs/ProfileTabScreen';
+import {ProfileTabScreen} from '@/lib/screens/profile/ProfileTabScreen';
 
 // 入口页的顶栏与两个弹层不需要渲染。
-jest.mock('@/shell/navigation/AppHeader', () => ({AppHeader: () => null}));
+jest.mock('@/lib/components/chrome/AppHeader', () => ({AppHeader: () => null}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
-jest.mock('@/components/provider/ModelPickerModal', () => ({ModelPickerModal: () => null}));
-jest.mock('@/components/agent/AgentPickerModal', () => ({AgentPickerModal: () => null}));
+jest.mock('@/lib/components/provider/ModelPickerModal', () => ({ModelPickerModal: () => null}));
+jest.mock('@/lib/components/agents/AgentPickerModal', () => ({AgentPickerModal: () => null}));
 
 // 入口页在焦点上读当前模型 / 智能体名称。
 const mockGetCurrentModelId = jest.fn();

@@ -17,9 +17,9 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Platform} from 'react-native';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {ChatConversationBridge} from '@/components/chat/ChatConversationBridge'
-import type {TranscriptStreamingMessage} from '@/components/chat/ChatTranscriptBridge';
-import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
+import {ChatConversationBridge} from '@/lib/components/chat/ChatConversationBridge'
+import type {TranscriptStreamingMessage} from '@/lib/components/chat/ChatTranscriptBridge';
+import {ChatConversationWebView} from '@/lib/components/chat/ChatConversationWebView';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
@@ -40,7 +40,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -70,14 +70,14 @@ jest.mock('sanitize-html', () => {
     return fn;
 });
 
-jest.mock('@/services/chat-transcript-telemetry', () => {
+jest.mock('@/lib/service/chat/chat-transcript-telemetry', () => {
     const legacy = {
     emitChatTranscriptTelemetry: jest.fn(),
 };
     return {...legacy, ChatTranscriptTelemetry: {emit: legacy.emitChatTranscriptTelemetry}};
 });
 
-jest.mock('@/services/yield-quantum', () => {
+jest.mock('@/lib/common/yield-quantum', () => {
     const legacy = {
     createQuantumYield: () => () =>
         new Promise<void>(resolve => {

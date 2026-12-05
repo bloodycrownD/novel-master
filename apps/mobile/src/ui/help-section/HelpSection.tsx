@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 
 type Props = {
     title: string;

@@ -25,7 +25,7 @@ jest.mock('react-native-webview', () => {
     };
 });
 
-jest.mock('@/webview-host/rich-document/uri', () => ({
+jest.mock('@/ui/webview-host/rich-document/uri', () => ({
     RICH_DOCUMENT_WEBVIEW_PACKAGE_ID: 'rich-document',
 }));
 
@@ -53,7 +53,7 @@ jest.mock('../src/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('../src/theme/ThemeProvider', () => ({
+jest.mock('../src/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',
@@ -66,7 +66,7 @@ jest.mock('../src/theme/ThemeProvider', () => ({
     }),
 }));
 
-import {RichDocumentWebView} from '../src/components/vfs/RichDocumentWebView';
+import {RichDocumentWebView} from '../src/ui/webview-host/rich-document/RichDocumentWebView';
 
 /** 最小 DOM：textContent 对齐无锚源；锚 span 不计入 Range.toString。 */
 function installMiniDom(sourceText: string, selStart: number, selEnd: number) {
@@ -231,7 +231,7 @@ describe('reportRecogitoCreateFromSelection（mobile/B-1 / G-1）', () => {
         expect(collectSrc).toContain('__nmCollectRecogitoSelection');
         expect(collectSrc).not.toMatch(/__nmCollectAnnotateSelection\s*=/);
 
-        const previewSrc = readFileSync(join(__dirname, '../src/components/vfs/FileMarkdownPreview.tsx'), 'utf8');
+        const previewSrc = readFileSync(join(__dirname, '../src/lib/components/vfs/FileMarkdownPreview.tsx'), 'utf8');
         expect(previewSrc).toMatch(/handleRecogitoCreate/);
         expect(previewSrc).not.toMatch(/payload\.quote\.trim\s*\(/);
     });
@@ -272,7 +272,7 @@ describe('T-SA8b 原生菜单 + Recogito 投影', () => {
         expect(last?.menuItems).toBeDefined();
         expect(typeof last?.onCustomMenuSelection).toBe('function');
 
-        const src = readFileSync(join(__dirname, '../src/components/vfs/RichDocumentWebView.tsx'), 'utf8');
+        const src = readFileSync(join(__dirname, '../src/ui/webview-host/rich-document/RichDocumentWebView.tsx'), 'utf8');
         expect(src).toContain('RICH_DOCUMENT_ANNOTATE_MENU_ITEMS');
         expect(src).toContain('__nmCollectRecogitoSelection');
         expect(src).toContain('setAnnotations');

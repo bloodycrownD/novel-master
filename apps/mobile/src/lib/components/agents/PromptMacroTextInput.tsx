@@ -20,10 +20,10 @@
  */
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Text, View, type NativeSyntheticEvent, type StyleProp, type TextInputSelectionChangeEventData, type TextStyle} from 'react-native';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 import {coreT} from '@/i18n/core';
-import type {ComposerInputMetrics, ComposerInputSelection, ComposerInputTheme} from '@/components/chat/ComposerInputBridge';
-import {ComposerInputTheme as ComposerInputThemeNs, ComposerInputWebView, type ComposerInputWebViewHandle} from '@/components/chat/ComposerInputWebView';
+import type {ComposerInputMetrics, ComposerInputSelection, ComposerInputTheme} from '@/lib/components/chat/ComposerInputBridge';
+import {ComposerInputTheme as ComposerInputThemeNs, ComposerInputWebView, type ComposerInputWebViewHandle} from '@/lib/components/chat/ComposerInputWebView';
 import {PROMPT_INSERTABLE_MACROS, PromptMacroInput} from './prompt-macro-input';
 
 type Props = {

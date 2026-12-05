@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import {AllocateAgentDisplayName} from '@/config-forms/agent/allocate-agent-display-name';
+import {AllocateAgentDisplayName} from '@/lib/service/agents/allocate-agent-display-name';
 import { describe, it } from "@jest/globals";
-import { allocateAgentDisplayName } from "@/config-forms/agent/allocate-agent-display-name";
+import { allocateAgentDisplayName } from "@/lib/service/agents/allocate-agent-display-name";
 
 describe("allocateAgentDisplayName", () => {
     it("空列表时返回 agent1", () => {

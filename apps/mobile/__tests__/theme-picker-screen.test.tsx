@@ -21,7 +21,7 @@ const mockAppUi = {
 const mockShowToast = jest.fn();
 let ctx: ThemeContextValue | undefined;
 
-jest.mock('@/runtime/novel-master-context', () => ({
+jest.mock('@/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({status: 'ready'}),
 }));
 

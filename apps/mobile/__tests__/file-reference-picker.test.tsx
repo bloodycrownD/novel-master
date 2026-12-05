@@ -2,7 +2,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {WorkplaceListRow} from '@novel-master/core/workplace';
-import {composerAtPath, FileReferencePicker, PickerRows} from '@/components/chat/FileReferencePicker';
+import {composerAtPath, FileReferencePicker, PickerRows} from '@/lib/components/vfs/FileReferencePicker';
 
 const mockBuildListRows = jest.fn(async () => ({
     ok: true as const,
@@ -34,7 +34,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -62,7 +62,7 @@ jest.mock('@/ui/dialog/AppModal', () => {
     };
 });
 
-jest.mock('@/hooks/useRuntime', () => {
+jest.mock('@/lib/components/app/useRuntime', () => {
     const runtime = {
         workplace: () => ({
             buildListRows: (...args: unknown[]) => mockBuildListRows(...args),

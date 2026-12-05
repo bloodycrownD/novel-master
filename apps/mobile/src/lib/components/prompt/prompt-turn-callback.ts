@@ -10,7 +10,7 @@
  * 不走路由，标题这类可序列化的短文本仍走 params）。
  */
 
-import {CallbackSlot} from '../../runtime/callback-slot';
+import {CallbackSlot} from '@/lib/common/callback-slot';
 
 export type PromptTurnDetail = {
     /** 轮标题（首行摘要），供详情页 header 覆盖用。 */

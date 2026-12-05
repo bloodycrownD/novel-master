@@ -17,7 +17,7 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
-import {ChatAgentMeta} from '../src/services/chat-agent-meta'
+import {ChatAgentMeta} from '../src/lib/service/chat/chat-agent-meta'
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
 // hook 挂法不触发 focus（与真实容器外行为一致），挂载拉取由 scope 的 mount
@@ -26,14 +26,14 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('../src/services/chat-agent-meta', () => {
+jest.mock('../src/lib/service/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: jest.fn(),
 };
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/services/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
     // 返回真标签而非 ''：空串是「中途弃权（保留旧标签）」哨兵（2026-09-30
     // 回滚竞态修复），写不进 meta——本套件要观测的是防抖后写入落位。
     ChatPromptTokenLabel: {

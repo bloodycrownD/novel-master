@@ -11,11 +11,11 @@ import { chatAnnotateDraftStore } from '@novel-master/core/chat';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
-jest.mock('@/runtime/novel-master-context', () => ({
+jest.mock('@/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/storage/vfs-markdown-preview-engine', () => {
+jest.mock('@/lib/service/files/vfs-markdown-preview-engine', () => {
     const legacy = {
     defaultVfsMarkdownPreviewEngine: () => 'webview',
     readVfsMarkdownPreviewEngine: (...args: unknown[]) => mockReadEngine(...args),
@@ -28,7 +28,7 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
-jest.mock('@/components/vfs/RichDocumentWebView', () => ({
+jest.mock('@/ui/webview-host/rich-document/RichDocumentWebView', () => ({
     RichDocumentWebView: jest.fn((props: Record<string, unknown>) => {
         const React = require('react');
         const {View} = require('react-native');
@@ -39,30 +39,30 @@ jest.mock('@/components/vfs/RichDocumentWebView', () => ({
     }),
 }));
 
-jest.mock('@/components/chat/MessageEditModal', () => ({
+jest.mock('@/lib/components/chat/MessageEditModal', () => ({
     MessageEditModal: () => null,
 }));
 
-jest.mock('@/components/vfs/AnnotatePickModal', () => ({
+jest.mock('@/ui/vfs-file-manager/AnnotatePickModal', () => ({
     AnnotatePickModal: () => null,
 }));
 
-jest.mock('@/components/rich-content/sanitize-rich-html', () => {
+jest.mock('@/ui/rich-content/sanitize-rich-html', () => {
     const legacy = {
     sanitizeRichHtml: (html: string) => html,
 };
     return {...legacy, SanitizeRichHtml: {sanitize: legacy.sanitizeRichHtml}};
 });
 
-jest.mock('@/components/rich-content/prepare-transcript-rich-html', () => {
+jest.mock('@/ui/rich-content/prepare-transcript-rich-html', () => {
     const legacy = {
     prepareTranscriptRichHtml: (md: string) => `<div class="clean">${md}</div>`,
 };
     return {...legacy, TranscriptRichHtml: {prepare: legacy.prepareTranscriptRichHtml}};
 });
 
-import {FileMarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
-import {RichDocumentWebView} from '@/components/vfs/RichDocumentWebView';
+import {FileMarkdownPreview} from '@/lib/components/vfs/FileMarkdownPreview';
+import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
 
 const mockRichDocumentWebView = RichDocumentWebView as jest.MockedFunction<
     typeof RichDocumentWebView
@@ -87,7 +87,7 @@ function readSrc(relFromSrc: string): string {
 
 describe('T-RG2 无插锚预览主路径', () => {
     it('RichDocumentWebView 无 DOM 搜字 fallback 开关', () => {
-        const src = readSrc('components/vfs/RichDocumentWebView.tsx');
+        const src = readSrc('ui/webview-host/rich-document/RichDocumentWebView.tsx');
         expect(src).not.toMatch(/NM_ANNOTATE_DOM_SEARCH_FALLBACK/);
         expect(src).not.toMatch(/setNmAnnotateDomSearchFallbackForTests/);
         expect(src).not.toMatch(/setPreviewAnnotateDomSearchFallbackForTests/);
@@ -260,14 +260,14 @@ describe('T-RG4 plain 无批注', () => {
   });
 
   it('FileMarkdownPreview 源码：txt 分支不传 annotate / 无 collect', () => {
-    const src = readSrc('components/vfs/FileMarkdownPreview.tsx');
+    const src = readSrc('lib/components/vfs/FileMarkdownPreview.tsx');
     expect(src).toMatch(/plain\/文本 Tab：禁用批注/);
     expect(src).not.toMatch(/annotateCollectMode/);
     expect(src).not.toMatch(/onAnnotateCollect/);
   });
 
   it('RichDocumentWebView 挂 复制/批注菜单；划词不自动建批注', () => {
-    const src = readSrc('components/vfs/RichDocumentWebView.tsx');
+    const src = readSrc('ui/webview-host/rich-document/RichDocumentWebView.tsx');
     const annotate = readSrc('web/rich-document/webview/runtime/annotate.ts');
     expect(src).toMatch(/menuItems/);
     expect(src).toMatch(/RICH_DOCUMENT_ANNOTATE_MENU_ITEMS/);

@@ -4,10 +4,10 @@ import {
     PreciseUpgrade,
     PRECISE_UPGRADE_START_DELAY_MS,
     type TokenLabelOptions,
-} from '@/services/chat-prompt-tokens.service';
+} from '@/lib/service/chat/chat-prompt-tokens.service';
 // 弃权哨兵已上收 core：与服务侧导入同一份类，instanceof 判定才成立。
 import {PromptCountCancelledError} from '@novel-master/tokenizer-driver-rn/android-native-bridge';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 const mockResolvePromptTokensWithBackfill = jest.fn();
 const mockResolveTokenCounterModeForModel = jest.fn();
@@ -106,7 +106,7 @@ jest.mock('@novel-master/core/prompt', () => ({
     },
 }));
 
-jest.mock('@/services/session-prompt-input.service', () => {
+jest.mock('@/lib/service/chat/session-prompt-input.service', () => {
     const legacy = {
     buildSessionPromptInputAdapter: (...args: unknown[]) =>
         mockBuildSessionPromptInput(...args),

@@ -9,7 +9,7 @@
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import type {StyleProp, ViewStyle} from 'react-native';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 type CollapsibleCardProps = {
     /** 头部主内容（始终可见；调用方自带样式）。 */

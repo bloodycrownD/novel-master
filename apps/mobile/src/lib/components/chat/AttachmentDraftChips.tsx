@@ -8,7 +8,7 @@ import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {AttachmentChip} from '@novel-master/core/chat';
 import {composerChips, type MessageAttachment} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 type AttachmentDraftChipsProps = {
     attachments: readonly MessageAttachment[];

@@ -10,13 +10,13 @@ import {Text} from 'react-native';
 import type {Result} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '../../i18n/core';
-import {useToast} from '@/shell/providers/ToastHost';
-import {useTheme} from '../../theme/ThemeProvider';
+import {coreT} from '@/i18n/core';
+import {useToast} from '@/ui/toast/toast-context';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {
     PickerListModal,
     type PickerListLoadResult,
-} from '../../ui/dialog/PickerListModal';
+} from '@/ui/dialog/PickerListModal';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import type {AgentPickerRow} from '@/lib/service/service-set.port';
 import {Services} from '@/lib/service/services';

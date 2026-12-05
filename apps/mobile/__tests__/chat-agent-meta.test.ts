@@ -1,7 +1,7 @@
 import {describe, expect, it, jest} from '@jest/globals';
 import {DefaultAgentDefinition} from '@novel-master/core/stored-config-validity';
 import {AppError} from '@novel-master/core/errors';
-import {ChatAgentMeta} from '@/services/chat-agent-meta';
+import {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
 
 const globalDefinition = DefaultAgentDefinition.build('全局助手');
 

@@ -11,14 +11,13 @@ import {Alert} from 'react-native';
 import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockListAgentIds = jest.fn();
 const mockGetRawWire = jest.fn();
 const mockShowToast = jest.fn();
 
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@react-navigation/native', () => {
@@ -30,13 +29,13 @@ jest.mock('@react-navigation/native', () => {
 });
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
-jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
-jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: () => null}));
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
+jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabel: jest.fn().mockResolvedValue({ok: true, value: 'gpt-4'})}})},
 }));
 
-import {AgentList} from '@/components/agent/AgentList';
+import {AgentList} from '@/lib/components/agents/AgentList';
 
 const agentId = 'agent-1730123456789';
 const agentName = '我的写作助手';

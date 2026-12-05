@@ -28,9 +28,9 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {PromptPreviewTurn} from '@novel-master/core/prompt';
-import type {RootStackParamList} from '@/navigation/types';
+import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {promptTurnDetailSlot} from './prompt-turn-callback';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;

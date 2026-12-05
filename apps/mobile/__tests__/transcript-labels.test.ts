@@ -17,7 +17,7 @@ import {
     CORE_MESSAGE_KEYS,
     LABEL_KEY_DOMAINS,
 } from '@novel-master/core/i18n';
-import {TranscriptLabelsFactory} from '../src/components/chat/transcript-labels'
+import {TranscriptLabelsFactory} from '../src/lib/components/chat/transcript-labels'
 import {coreT} from '../src/i18n/core';
 import {DEFAULT_LABELS, DEFAULT_UI_LABELS, Labels} from '../src/web/chat-transcript/webview/ui/labels';
 
@@ -95,7 +95,7 @@ describe('宿主 labels 装配（T-SP22）', () => {
 
     it('ChatConversationWebView 的 init 带 labels: TranscriptLabelsFactory.build(coreT)', () => {
         const host = readSource(
-            '../src/components/chat/ChatConversationWebView.tsx',
+            '../src/lib/components/chat/ChatConversationWebView.tsx',
         );
         expect(host).toContain('labels: TranscriptLabelsFactory.build(coreT)');
     });

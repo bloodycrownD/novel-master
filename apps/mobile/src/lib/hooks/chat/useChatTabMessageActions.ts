@@ -15,17 +15,17 @@ import {chatTranslator} from '@/i18n/chat';
 import {coreT} from '@/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
-import {MessageEdit} from '@/components/chat/message-edit';
+import {MessageEdit} from '@/lib/components/chat/message-edit';
 import {RollbackErrorGuards} from '@novel-master/core/message-checkpoint';
 import {chatAnnotateDraftStore} from '@novel-master/core/chat';
-import {ChatComposerDraft} from '@/storage/chat-composer-draft';
-import {ProjectComposerStatusService} from '@/services/project-composer-status.service';
+import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
+import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 import type {RollbackOptions} from '@novel-master/core/message-checkpoint';
-import {MessageRollbackService} from '@/services/message-rollback.service';
-import {ManualCompactionService, type ManualCompactionHooks} from '@/services/manual-compaction.service';
-import {resetRollbackTiming, rollbackTimingLog} from '@/debug/run-timing';
-import type {SnapshotCompleteSignal} from '@/services/snapshot-complete-signal';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import {MessageRollbackService} from '@/lib/service/chat/message-rollback.service';
+import {ManualCompactionService, type ManualCompactionHooks} from '@/lib/service/chat/manual-compaction.service';
+import {resetRollbackTiming, rollbackTimingLog} from '@/lib/common/run-timing';
+import type {SnapshotCompleteSignal} from '@/lib/service/chat/snapshot-complete-signal';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';
 
 type UseChatTabMessageActionsParams = {

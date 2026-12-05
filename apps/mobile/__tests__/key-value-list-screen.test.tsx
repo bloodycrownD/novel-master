@@ -17,7 +17,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockSetStackOverride = jest.fn();
-jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: jest.fn()}));
 
@@ -37,7 +37,6 @@ let current = provider;
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: {providers: {get: mockGet, edit: mockEdit}}})}}));
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 import {BODY_PARAMS_CODEC, HEADERS_TEXT_CODEC, KeyValueListScreen, type KeyValueListScreenProps} from '@/lib/components/provider/KeyValueListScreen';

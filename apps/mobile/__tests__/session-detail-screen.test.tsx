@@ -70,7 +70,7 @@ let mockRouteParams: {projectId: string; sessionId: string} = {
     sessionId: 's1',
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -89,7 +89,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',
@@ -104,7 +104,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -118,7 +118,7 @@ jest.mock('@/lib/errors/toast-message', () => {
 const mockLoadChatAgentMeta = jest.fn();
 // isAgentLocked / isModelLocked / isAgentDeleted 的 mock 跟真实逻辑保持一致：
 // agent 卡仅 meta 未加载时锁（none 态放开为待重选）；model 卡 none 态仍锁。
-jest.mock('@/services/chat-agent-meta', () => {
+jest.mock('@/lib/service/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: (...args: unknown[]) => mockLoadChatAgentMeta(...args),
     isAgentLocked: (meta: {source?: string} | undefined) => meta == null,
@@ -144,7 +144,7 @@ jest.mock('@/services/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta, isLocked: legacy.isAgentLocked, isModelLocked: legacy.isModelLocked, isDeleted: legacy.isAgentDeleted}};
 });
 
-jest.mock('@/components/agent/AgentPickerModal', () => {
+jest.mock('@/lib/components/agents/AgentPickerModal', () => {
     const React = require('react');
     return {
         // onSelected 透传到节点 props（au/G-4 切换成功重拉用例的断言面）。
@@ -162,7 +162,7 @@ jest.mock('@/components/agent/AgentPickerModal', () => {
             }),
     };
 });
-jest.mock('@/components/provider/ModelPickerModal', () => {
+jest.mock('@/lib/components/provider/ModelPickerModal', () => {
     const React = require('react');
     return {
         ModelPickerModal: (props: {
@@ -239,9 +239,9 @@ jest.mock('react-native', () => {
     };
 });
 
-import {SessionDetailScreen} from '@/screens/stack/SessionDetailScreen';
+import {SessionDetailScreen} from '@/lib/screens/chat/SessionDetailScreen';
 import {createAgentsService} from '@/lib/service/agents/agents.service'
-import type {ChatAgentMeta} from '@/services/chat-agent-meta';
+import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));
@@ -537,7 +537,7 @@ describe('T-SD2 useSessionList session-renamed 订阅契约', () => {
 describe('T-SD3 会话详情页失焦提交契约', () => {
     it('ScrollView 用 keyboardShouldPersistTaps="never" 保障编辑态点任意处失焦提交', () => {
         const source = fs.readFileSync(
-            path.join(__dirname, '../src/screens/stack/SessionDetailScreen.tsx'),
+            path.join(__dirname, '../src/lib/screens/chat/SessionDetailScreen.tsx'),
             'utf8',
         );
         expect(source).toMatch(/keyboardShouldPersistTaps="never"/);

@@ -8,7 +8,7 @@ import {
     useReanimatedKeyboardAnimation,
 } from 'react-native-keyboard-controller';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 import {FormOverlayProvider} from './FormOverlayHost';
 
 type Props = {

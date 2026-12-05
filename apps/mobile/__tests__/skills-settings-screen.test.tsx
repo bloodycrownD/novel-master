@@ -24,10 +24,9 @@ jest.mock('@/lib/service/services', () => ({
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff', surfaceVariant: '#eee', primaryContainer: '#dde8ff', onPrimaryContainer: '#123', errorContainer: '#fdd', onErrorContainer: '#900', onSurfaceVariant: '#345'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 const mockNavigate = jest.fn();
@@ -44,7 +43,7 @@ jest.mock('@react-navigation/native', () => ({
 
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
@@ -53,15 +52,15 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const newSkillModalProps: {visible: boolean; domain: string}[] = [];
-jest.mock('@/components/skills/NewSkillModal', () => ({
+jest.mock('@/lib/components/skills/NewSkillModal', () => ({
     NewSkillModal: (props: {visible: boolean; domain: string}) => {
         newSkillModalProps[0] = props;
         return null;
     },
 }));
-jest.mock('@/components/skills/SkillInfoEditModal', () => ({SkillInfoEditModal: () => null}));
+jest.mock('@/lib/components/skills/SkillInfoEditModal', () => ({SkillInfoEditModal: () => null}));
 
-import {SkillsSettingsScreen} from '@/screens/stack/SkillsSettingsScreen';
+import {SkillsSettingsScreen} from '@/lib/screens/skills/SkillsSettingsScreen';
 
 const skill = (name: string, patch: Partial<SkillListItem> = {}) => ({name, description: '', valid: true, ...patch}) as unknown as SkillListItem;
 

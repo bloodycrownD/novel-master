@@ -41,11 +41,11 @@ import {coreT} from '@/i18n/core';
 import {chatAnnotateDraftStore, ComposerSendPolicy, AttachmentScanner, type MessageAttachment} from '@novel-master/core/chat';
 import {assert} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/abort';
-import type {AgentRunScope} from '@/services/agent-run.service';
-import {useRuntime} from '@/hooks/useRuntime';
+import type {AgentRunScope} from '@/lib/service/agents/agent-run.service';
+import {useRuntime} from '@/lib/components/app/useRuntime';
 import {FormatError} from '@/lib/errors/format-error';
-import {ChatComposerDraft} from '@/storage/chat-composer-draft';
-import {ProjectComposerStatusService} from '@/services/project-composer-status.service';
+import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
+import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 import {composerAtPath} from './composer-at-path';
 import {ComposerTokenInsert} from './composer-token-insert';
 import {ComposerSendScan} from './composer-send-scan';
@@ -84,7 +84,7 @@ type ConversationComposerState = {
     /** 键盘态（RN 侧 `useReanimatedKeyboardAnimation` 派生）。 */
     readonly keyboardUp: boolean;
 };
-import {resetRunTiming, timingLog} from '@/debug/run-timing';
+import {resetRunTiming, timingLog} from '@/lib/common/run-timing';
 
 /** ⛶ 全屏编辑入口载荷：当前输入文本原样带给父层（父层负责导航与保存回填）。 */
 export type ComposerFullscreenPayload = {text: string};

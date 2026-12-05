@@ -31,8 +31,8 @@ import {
 } from '@novel-master/core/events';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {HeuristicTokenCounter} from '@novel-master/core/tokenizer';
-import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
-import type {SessionStreamWebviewHandle} from '@/services/session-stream-unit';
+import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import type {SessionStreamWebviewHandle} from '@/lib/service/chat/session-stream-unit';
 import {IncrementalTokenCounter} from '@novel-master/core/tokenizer';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 

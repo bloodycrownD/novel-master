@@ -1,4 +1,4 @@
-import {PROMPT_INSERTABLE_MACROS, PromptMacroInput} from '@/components/agent/prompt-macro-input'
+import {PROMPT_INSERTABLE_MACROS, PromptMacroInput} from '@/lib/components/agents/prompt-macro-input'
 import {ALLOWED_DYNAMIC_ROOT_MACROS} from '@novel-master/core/prompt';
 
 describe('PROMPT_INSERTABLE_MACROS', () => {

@@ -24,7 +24,7 @@ import type {SecretStore} from '@novel-master/core/sksp';
 import {AppToast} from '@/lib/app-toast';
 import {settingsTranslator} from '@/i18n/settings';
 import {coreT} from '@/i18n/core';
-import type {McpRuntimeSlice} from './mcp-runtime.port';
+import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
 
 /** 移动端固定 redirectUrl（spec §八；AndroidManifest intent-filter 与 core DCR 的 redirect_uris 同值）。 */
 const MCP_OAUTH_REDIRECT_URL = 'nm://oauth/callback';

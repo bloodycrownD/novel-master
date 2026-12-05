@@ -1,7 +1,7 @@
-export * from "./agent-editor-state";
-export * from "./agent-tool-catalog";
+export * from "@/lib/service/agents/agent-editor-state";
+export * from "@/lib/service/agents/agent-tool-catalog";
 export {
     AgentModeTab,
     type AgentSettingsTab,
-} from "./agent-mode-tab";
-export { AllocateAgentDisplayName } from "./allocate-agent-display-name";
+} from "@/lib/service/agents/agent-mode-tab";
+export { AllocateAgentDisplayName } from "@/lib/service/agents/allocate-agent-display-name";

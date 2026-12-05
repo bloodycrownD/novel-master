@@ -5,7 +5,7 @@ import {
     useAndroidChatBackHandler,
     type AndroidChatBackActions,
     type AndroidChatBackState,
-} from '@/hooks/useAndroidChatBackHandler';
+} from '@/lib/hooks/chat/useAndroidChatBackHandler';
 
 let capturedHandler: (() => boolean) | undefined;
 const mockRemove = jest.fn();

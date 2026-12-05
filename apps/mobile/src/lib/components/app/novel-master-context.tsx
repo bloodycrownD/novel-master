@@ -1,25 +1,25 @@
 /**
  * React context: mobile runtime bootstrap, UI prefs, and workspace scope.
  *
- * @module runtime/novel-master-context
+ * @module lib/components/app/novel-master-context
  */
 
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {MobileDb} from '../db/connection';
+import {MobileDb} from '@/db/connection';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {MobileRuntimeFactory} from './create-mobile-runtime';
-import mobilePackage from '../../package.json';
+import mobilePackage from '../../../../package.json';
 import {MobileScope, type MobileScopeSnapshot} from '@/lib/manager/mobile-scope.manager';
-import type {MobileNovelMasterRuntime} from './types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {RebootWaiter, type RebootWaiterSlot} from './reboot-waiter';
-import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
+import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
 import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
 import {RepositoryFactory} from '@/lib/repository/repository-factory';
 import {Repositories} from '@/lib/repository/repositories';
 import {ServiceFactory} from '@/lib/service/service-factory';
 import {Services} from '@/lib/service/services';
 import {createSessionRunStateService} from '@novel-master/core/session-run-state';
-import {StreamTokenEstimator} from '@/services/stream-token-estimator';
+import {StreamTokenEstimator} from '@/lib/service/chat/stream-token-estimator';
 import {AppToast} from '@/lib/app-toast';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 

@@ -36,7 +36,7 @@ jest.mock('react-native-reanimated', () => {
 
 // BatchMode（多选顶栏/胶囊，内部含 useStackOverrideSetter 与 useBatchBackExit）：
 // 测试树没有 HeaderProvider 与导航容器，两个导航侧依赖都桩掉。
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => () => undefined,
 }));
 jest.mock('@react-navigation/native', () => ({

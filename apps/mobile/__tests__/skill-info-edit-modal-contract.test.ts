@@ -15,9 +15,9 @@ import {join} from 'node:path';
 const readSrc = (...parts: string[]) =>
     readFileSync(join(__dirname, '..', 'src', ...parts), 'utf8');
 
-const modalSrc = readSrc('components', 'skills', 'SkillInfoEditModal.tsx');
-const manageSrc = readSrc('screens', 'stack', 'SkillsSettingsScreen.tsx');
-const newSkillSrc = readSrc('components', 'skills', 'NewSkillModal.tsx');
+const modalSrc = readSrc('lib', 'components', 'skills', 'SkillInfoEditModal.tsx');
+const manageSrc = readSrc('lib', 'screens', 'skills', 'SkillsSettingsScreen.tsx');
+const newSkillSrc = readSrc('lib', 'components', 'skills', 'NewSkillModal.tsx');
 
 describe('SkillInfoEditModal 源码契约（T-S5）', () => {
     it('提交走技能域服务 updateSkillInfo，只提交变更字段', () => {
@@ -87,7 +87,7 @@ describe('NewSkillModal 消费 core 单源（front matter 重写回收）', () =
     });
 
     it('skill-ui.ts 再导出来自 core 单源', () => {
-        const skillUiSrc = readSrc('components', 'skills', 'skill-ui.ts');
+        const skillUiSrc = readSrc('lib', 'components', 'skills', 'skill-ui.ts');
         expect(skillUiSrc).toMatch(
             /export \{SkillFrontMatterValues\} from '@novel-master\/core\/skills'/,
         );

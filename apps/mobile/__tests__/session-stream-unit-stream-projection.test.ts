@@ -22,9 +22,9 @@ import {
 } from '@novel-master/core/events';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {LogFactory} from '@novel-master/core/log';
-import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
-import {SessionStreamUnit} from '@/services/session-stream-unit';
-import type {SessionStreamWebviewHandle} from '@/services/session-stream-unit';
+import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import {SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
+import type {SessionStreamWebviewHandle} from '@/lib/service/chat/session-stream-unit';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 import type {ChatMessageData} from '@novel-master/core/chat';
 

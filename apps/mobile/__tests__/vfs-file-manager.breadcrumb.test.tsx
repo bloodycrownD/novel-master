@@ -26,7 +26,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -47,7 +47,7 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -55,11 +55,11 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 
-jest.mock('@/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
+jest.mock('@/lib/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
-jest.mock('@/components/chat/FileReferencePicker', () => ({
+jest.mock('@/lib/components/vfs/FileReferencePicker', () => ({
     FileReferencePicker: () => null,
 }));
 
@@ -71,11 +71,11 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
+import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 
 // 物理树 list 的 mock：每层目录返回一个子目录行，带 label 的行模拟

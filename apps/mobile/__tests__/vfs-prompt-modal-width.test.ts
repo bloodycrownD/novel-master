@@ -9,7 +9,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const fmSrc = readFileSync(
-    join(__dirname, '../src/ui/vfs-file-manager/VfsFileManager.tsx'),
+    join(__dirname, '../src/lib/components/vfs/VfsFileManager.tsx'),
     'utf8',
 );
 

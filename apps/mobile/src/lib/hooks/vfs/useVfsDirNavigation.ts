@@ -11,8 +11,8 @@ import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';
 import {Repositories} from '@/lib/repository/repositories';
 import {VfsListManager} from '@/lib/manager/vfs-list.manager';
-import {parentLogicalPath, type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import {parentLogicalPath, type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 /** {@link useVfsDirNavigation} 的参数：单树服务与浏览边界根由壳传入。 */
 export type UseVfsDirNavigationParams = {

@@ -10,15 +10,15 @@ import WebView, {type WebViewMessageEvent} from 'react-native-webview';
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
 import Clipboard from '@react-native-clipboard/clipboard';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 import {richDocumentBridge, type HostToRichDocumentMessage, type RichDocumentAnnotationMark, type RichDocumentRecogitoCreatePayload, type RichDocumentTheme} from './RichDocumentBridge';
 import {RichDocumentLabelsFactory} from './rich-document-labels';
 import {coreT} from '@/i18n/core';
-import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/webview-host/rich-document/uri';
-import {HostThemeMapping} from '@/webview-host/host-theme-from-tokens';
-import {WebviewAssetUri} from '@/webview-host/webview-asset-uri';
-import {WebviewThemeInject} from '@/webview-host/webview-theme-inject';
-import {useTheme} from '@/theme/ThemeProvider';
+import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/rich-document/uri';
+import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
+import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
+import {WebviewThemeInject} from '@/ui/webview-host/webview-theme-inject';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 const EMPTY_ANNOTATIONS: readonly RichDocumentAnnotationMark[] = [];
 

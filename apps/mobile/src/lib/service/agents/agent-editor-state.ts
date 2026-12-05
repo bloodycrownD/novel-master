@@ -3,7 +3,7 @@ import type { DynamicPromptBlock, PersistPromptBlock, PersistTextPromptBlock } f
 import { AgentPromptLayout, AgentPromptLayoutValidate, DEFAULT_SKILLS_INDEX_PREFIX, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/prompt";
 import { ErrorMessage } from "@novel-master/core/i18n";
 import { SavedModelUuid } from "@novel-master/core/provider";
-import { coreT } from "../../i18n/core";
+import { coreT } from "@/i18n/core";
 import { AgentToolCatalog } from "./agent-tool-catalog";
 
 export type ToolsMode = "default" | "allow" | "deny";

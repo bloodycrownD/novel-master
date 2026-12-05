@@ -5,10 +5,10 @@
  */
 import React, {useCallback} from 'react';
 import {Alert, Linking} from 'react-native';
-import {useToast} from '@/shell/providers/ToastHost';
-import {useAutoUpdateCheck} from '../../hooks/useAutoUpdateCheck';
+import {useToast} from '@/ui/toast/toast-context';
+import {useAutoUpdateCheck} from '@/lib/hooks/updates/useAutoUpdateCheck';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {coreT} from '../../i18n/core';
+import {coreT} from '@/i18n/core';
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {UpdateCheckResultModal} from './UpdateCheckResultModal';
 

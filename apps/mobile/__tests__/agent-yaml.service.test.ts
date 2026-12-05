@@ -63,7 +63,7 @@ jest.mock('@react-native-documents/picker', () => ({
 
 import {createAgentsService, type AgentsServiceDeps} from '@/lib/service/agents/agents.service';
 import {AgentYamlCodec} from '@novel-master/core/agent';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {ErrorMessage} from '@novel-master/core/i18n';
 import {FormatError} from '@/lib/errors/format-error';
 

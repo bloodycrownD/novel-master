@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {API_KEY_STATUS_LABELS} from '@/config-forms/ui-labels';
+import {API_KEY_STATUS_LABELS} from './ui-labels';
 import {Scheme} from '@/ui/theme/scheme';
 import {useTheme} from '@/ui/theme/ThemeContext';
 

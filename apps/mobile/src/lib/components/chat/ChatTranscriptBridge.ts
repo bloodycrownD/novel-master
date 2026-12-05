@@ -5,9 +5,9 @@
  * 两端共享的载荷/行/主题类型，避免 web bundle 引 RN 模块。旧的零消费编解码
  * 函数（encode/decode/parseScrollSnapshot）已随 C1 删除。
  */
-export {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '../../services/chat-transcript-scroll-cache';
-export type {ChatTranscriptScrollSnapshot} from '../../services/chat-transcript-scroll-cache';
-import type {ChatTranscriptScrollSnapshot} from '../../services/chat-transcript-scroll-cache';
+export {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/service/chat/chat-transcript-scroll-cache';
+export type {ChatTranscriptScrollSnapshot} from '@/lib/service/chat/chat-transcript-scroll-cache';
+import type {ChatTranscriptScrollSnapshot} from '@/lib/service/chat/chat-transcript-scroll-cache';
 
 export type TranscriptToolView = {
     readonly toolUseId: string;

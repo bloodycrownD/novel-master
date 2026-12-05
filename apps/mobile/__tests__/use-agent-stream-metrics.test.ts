@@ -1,5 +1,5 @@
 import {describe, expect, it} from '@jest/globals';
-import {AgentStreamMetrics} from '@/hooks/useAgentStreamMetrics'
+import {AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics'
 
 // 历时分段/千分位口径的单源在 core（`formatStreamElapsed` /
 // `Number.charCount`），边界用例由 core 侧测试覆盖（cr-fix-spec

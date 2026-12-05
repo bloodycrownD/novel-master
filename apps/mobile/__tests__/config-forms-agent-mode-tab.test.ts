@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import {AgentModeTab} from '@/config-forms/agent/agent-mode-tab';
+import {AgentModeTab} from '@/lib/service/agents/agent-mode-tab';
 import { it } from "@jest/globals";
 
-// 走 barrel 子路径导入，顺带锁 config-forms/agent/index.ts 的具名导出面。
-import { agentModeMatchesTab } from "@/config-forms/agent";
+// 走 barrel 导入，顺带锁 lib/hooks/agents/index.ts 的具名导出面。
+import { agentModeMatchesTab } from "@/lib/hooks/agents";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@novel-master/core/agent";
-import { API_KEY_STATUS_LABELS } from "@/config-forms/ui-labels";
+import { API_KEY_STATUS_LABELS } from "@/lib/components/provider/ui-labels";
 
 /**
  * T-C1：mode × tab 八格判定矩阵。

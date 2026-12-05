@@ -17,11 +17,11 @@ import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo,
 import {Linking, StyleSheet, type NativeSyntheticEvent, type StyleProp, type TextInputSelectionChangeEventData, type ViewStyle} from 'react-native';
 import WebView, {type WebViewMessageEvent} from 'react-native-webview';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
-import type {ThemeTokens} from '@/theme/tokens';
-import {useTheme} from '@/theme/ThemeProvider';
-import {COMPOSER_INPUT_WEBVIEW_PACKAGE_ID} from '@/webview-host/composer-input/uri';
-import {HostThemeMapping} from '@/webview-host/host-theme-from-tokens';
-import {WebviewAssetUri} from '@/webview-host/webview-asset-uri';
+import type {ThemeTokens} from '@/ui/theme/tokens';
+import {useTheme} from '@/ui/theme/ThemeContext';
+import {COMPOSER_INPUT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/composer-input/uri';
+import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
+import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
 import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge, type ComposerInputMetrics, type ComposerInputMode, type ComposerInputSelection, type ComposerInputTheme as ComposerInputThemeData, type HostToComposerInputMessage} from './ComposerInputBridge';
 
 /**

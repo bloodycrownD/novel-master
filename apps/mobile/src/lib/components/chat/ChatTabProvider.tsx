@@ -42,23 +42,23 @@ import type {WorkplaceService} from '@novel-master/core/workplace';
  * 通道」（要 `setComposerText`）。扩展类型是七方法的子类型，attach 那侧零改动。
  * `import type` 会被擦除，不会把宿主组件拖进 Provider 的运行时依赖。
  */
-import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
+import type {ChatConversationWebViewHandle} from '@/lib/components/chat/ChatConversationWebView';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import type {ChatTranscriptScrollSnapshot} from '@/components/chat/ChatTranscriptBridge';
-import type {TranscriptStreamingMessage} from '@/components/chat/ChatTranscriptBridge';
-import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/components/chat/transcript-stream-projection';
-import type {ChatAgentMeta} from '@/services/chat-agent-meta';
-import type {SessionStreamUnitView} from '@/services/session-stream-unit';
-import {SessionStreamWebviewAdapter} from '@/services/session-stream-webview-adapter';
-import {ComposerSendState} from '@/components/chat/composer-send-state';
+import type {ChatTranscriptScrollSnapshot} from '@/lib/components/chat/ChatTranscriptBridge';
+import type {TranscriptStreamingMessage} from '@/lib/components/chat/ChatTranscriptBridge';
+import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/components/chat/transcript-stream-projection';
+import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
+import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
+import {SessionStreamWebviewAdapter} from '@/lib/service/chat/session-stream-webview-adapter';
+import {ComposerSendState} from '@/lib/components/chat/composer-send-state';
 import {useToast, type ToastOptions} from '@/ui/toast/toast-context';
-import {useRuntime} from '@/hooks/useRuntime';
+import {useRuntime} from '@/lib/components/app/useRuntime';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
-import {useNovelMaster} from '@/runtime/novel-master-context';
+import {useNovelMaster} from '@/lib/components/app/novel-master-context';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import type {RootStackParamList} from '@/navigation/types';
-import {ChatTranscriptEngine} from '@/storage/chat-transcript-engine';
+import type {RootStackParamList} from '@/lib/hooks/common/types';
+import {ChatTranscriptEngine} from '@/lib/service/chat/chat-transcript-engine';
 import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/lib/repository/app-ui-keys';
 import {Repositories} from '@/lib/repository/repositories';
 import {useChatTabMessages} from '@/lib/hooks/chat/useChatTabMessages';
@@ -315,7 +315,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         }
         const sid = sessionId;
         // 单元流式载荷/控制消息 → webview handle 的适配层（哑引擎契约不动，
-        // 映射细节见 services/session-stream-webview-adapter）。
+        // 映射细节见 lib/service/chat/session-stream-webview-adapter）。
         const handle = SessionStreamWebviewAdapter.create(CHAT_TAB_HANDLE_ID, web);
         manager.attachWebview(sid, handle);
         return () => {

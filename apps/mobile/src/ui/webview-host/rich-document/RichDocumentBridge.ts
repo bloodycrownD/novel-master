@@ -2,7 +2,7 @@
  * RN ↔ Web document preview bridge: typed JSON envelopes ({ v, type, payload }).
  * MD 批注：Recogito createAnnotation → recogitoCreate；草稿投影 → setAnnotations。
  */
-import {TypedMessageBridge} from '@/webview-host/typed-message-bridge';
+import {TypedMessageBridge} from '@/ui/webview-host/typed-message-bridge';
 
 export const RICH_DOCUMENT_BRIDGE_VERSION = 1 as const;
 

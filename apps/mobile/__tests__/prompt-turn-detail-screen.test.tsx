@@ -9,8 +9,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {PromptTurnDetailScreen} from '@/screens/stack/PromptTurnDetailScreen';
-import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
+import {PromptTurnDetailScreen} from '@/lib/screens/chat/PromptTurnDetailScreen';
+import {promptTurnDetailSlot} from '@/lib/components/prompt/prompt-turn-callback';
 
 const mockSetStackOverride = jest.fn();
 const mockPreviewProps: {
@@ -29,11 +29,11 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: mockRouteParams}),
 }));
 
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,
 }));
 
-jest.mock('@/components/vfs/FileMarkdownPreview', () => {
+jest.mock('@/lib/components/vfs/FileMarkdownPreview', () => {
     const mockReact = require('react');
     return {
         FileMarkdownPreview: (props: {
@@ -63,7 +63,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',

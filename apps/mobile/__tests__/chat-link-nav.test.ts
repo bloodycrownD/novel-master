@@ -196,7 +196,7 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
     });
 
     it('SubagentSessionScreen：session 探测与打开均用 parentSessionId', () => {
-        const src = rnSrc('screens/stack/SubagentSessionScreen.tsx');
+        const src = rnSrc('lib/screens/chat/SubagentSessionScreen.tsx');
         // 探测口径：session 根用父会话（子会话共享父工作区），单树 vfs 探测
         expect(src).toMatch(
             /sessions\/\$\{parentSessionId\}\/workplace/,

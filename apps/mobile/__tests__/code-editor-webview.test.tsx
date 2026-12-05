@@ -38,11 +38,11 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: {background: '#fff'}}),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: {background: '#fff'}}),
 }));
 
-import {CodeEditorWebView} from '@/components/vfs/CodeEditorWebView';
+import {CodeEditorWebView} from '@/ui/webview-host/code-editor/CodeEditorWebView';
 
 function renderTree(
     value: string,

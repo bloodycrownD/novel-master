@@ -3,9 +3,9 @@
  */
 import React from 'react';
 import {StyleSheet, Text} from 'react-native';
-import {CollapsibleCard} from '@/components/ui/CollapsibleCard';
+import {CollapsibleCard} from '@/ui/card/CollapsibleCard';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import type {SkillToolRef} from '@novel-master/core/chat';
 import type {ToolCallView} from './message-blocks';
 import {ToolCallCard} from './ToolCallCard';

@@ -1,5 +1,5 @@
-import {RichContentLimits} from '@/components/rich-content/rich-content-limits';
-import {TranscriptRichHtml} from '@/components/rich-content/prepare-transcript-rich-html';
+import {RichContentLimits} from '@/ui/rich-content/rich-content-limits';
+import {TranscriptRichHtml} from '@/ui/rich-content/prepare-transcript-rich-html';
 
 export namespace StreamTailHtml {
     /** Pre-render stream tail HTML on RN when richText is on; Web applies `.rich` class for typography. */

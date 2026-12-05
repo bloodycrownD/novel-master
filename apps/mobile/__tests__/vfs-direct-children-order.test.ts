@@ -1,4 +1,4 @@
-import {VfsDirectChildrenOrder} from '@/lib/vfs/vfs-direct-children-order'
+import {VfsDirectChildrenOrder} from '@/lib/manager/vfs-direct-children-order'
 import type {CompiledSmartSortRule} from '@novel-master/core/smart-sort-rule';
 import {
     type WorkplaceDirRule,

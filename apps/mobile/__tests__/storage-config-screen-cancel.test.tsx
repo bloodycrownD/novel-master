@@ -19,7 +19,7 @@ import {ABORT_KEY, AbortError, AbortRegistryFactory} from '@novel-master/core/ab
 import {createStorageService} from '@/lib/service/storage/storage.service';
 import {Services} from '@/lib/service/services';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {StorageConfigScreen} from '@/screens/stack/StorageConfigScreen';
+import {StorageConfigScreen} from '@/lib/screens/storage/StorageConfigScreen';
 
 const TOKENS = {
     background: '#fff',
@@ -48,9 +48,9 @@ const mockGetCloudSyncLocalStatus = jest.fn<() => Promise<unknown>>();
 const mockExportMobileLogs = jest.fn();
 
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -71,7 +71,7 @@ jest.mock('@/lib/service/cloud-sync/cloud-sync-config.store', () => ({
     createCloudSyncConfigStore: () => ({getLocalStatus: () => mockGetCloudSyncLocalStatus()}),
 }));
 
-jest.mock('@/runtime/novel-master-context', () => ({
+jest.mock('@/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({retry: mockRetry}),
 }));
 
@@ -230,7 +230,7 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
     });
 
     it('取消行文案走 settings.long_task.cancel descriptor（双端共享同一 key）', () => {
-        const source = readFileSync(join(__dirname, '../src/screens/stack/StorageConfigScreen.tsx'), 'utf8');
+        const source = readFileSync(join(__dirname, '../src/lib/screens/storage/StorageConfigScreen.tsx'), 'utf8');
         expect(source).toMatch(/settingsTranslator\(\{key: 'settings\.long_task\.cancel'\}\)/);
     });
 

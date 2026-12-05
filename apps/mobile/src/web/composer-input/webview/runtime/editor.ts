@@ -15,10 +15,10 @@
  * 文件名 editor.ts 按内容主体起名 ComposerEditor：与 code-editor 的同名
  * editor.ts（CodeEditor）区分，域前缀自解释。
  */
-import {ComposerHighlight} from '@/components/chat/composer-highlight';
-import {type AtomicDeleteRange, AtomicRangeDelete} from '@/components/common/atomic-range-delete';
-import {Html} from '@/components/common/html';
-import {PromptMacroInput} from '@/components/agent/prompt-macro-input';
+import {ComposerHighlight} from '@/lib/components/chat/composer-highlight';
+import {type AtomicDeleteRange, AtomicRangeDelete} from '@/lib/common/atomic-range-delete';
+import {Html} from '@/lib/common/html';
+import {PromptMacroInput} from '@/lib/components/agents/prompt-macro-input';
 import {ClampIndex} from '@web/shared/clamp-index';
 import {post} from './bridge';
 import type {ComposerMetrics, ComposerMode, ComposerTheme, InitPayload} from './model';

@@ -19,7 +19,7 @@ import {Repositories} from '@/lib/repository/repositories';
 import {VfsImportCopy} from '@/lib/manager/vfs-import-copy';
 import {type ExportBytesParams} from '@/lib/repository/port/vfs-io.port';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/hooks/vfs/types';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 /** {@link useVfsTransfer} 的参数。 */
 export type UseVfsTransferParams = {

@@ -18,11 +18,11 @@
  * （见 session-stream-unit 的 rateSampler），本组件只读不采样。
  */
 import React, {useEffect, useState} from 'react';
-import {type AgentStreamMetricsView, AgentStreamMetrics} from '@/hooks/useAgentStreamMetrics';
-import {useRuntime} from '@/hooks/useRuntime';
-import {type SessionStreamUnitView, SessionStreamUnit} from '@/services/session-stream-unit';
-import {timingLog} from '@/debug/run-timing';
-import {MetricDetailSheet} from '../sheet/MetricDetailSheet';
+import {type AgentStreamMetricsView, AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics';
+import {useRuntime} from '@/lib/components/app/useRuntime';
+import {type SessionStreamUnitView, SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
+import {timingLog} from '@/lib/common/run-timing';
+import {MetricDetailSheet} from '@/lib/components/usage-stats/MetricDetailSheet';
 import {ChatStreamMetricsBar} from './ChatStreamMetricsBar';
 
 type Props = {

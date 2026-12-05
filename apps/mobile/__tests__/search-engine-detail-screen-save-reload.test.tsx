@@ -37,7 +37,6 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 const mockShowToast = jest.fn();
 const mockGoBack = jest.fn();
 const mockSetStackOverride = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 路由参数可变：默认 bocha（需 key 的预置引擎），create 用例置 undefined。
@@ -56,7 +55,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,
 }));
 
@@ -91,7 +90,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({search: mockSearchStore})},
 }));
 
-import {SearchEngineDetailScreen} from '@/screens/stack/SearchEngineDetailScreen';
+import {SearchEngineDetailScreen} from '@/lib/screens/search/SearchEngineDetailScreen';
 
 /** 动态读模型 fixture：bocha 的 hasKey 跟随 saveEngineKey 调用次数；patch 可覆写 presetOverrides 等顶层字段。 */
 function makeConfig(patch: Partial<SearchConfigPublic> = {}): SearchConfigPublic {

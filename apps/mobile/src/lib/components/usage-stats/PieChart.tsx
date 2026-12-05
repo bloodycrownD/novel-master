@@ -18,9 +18,9 @@ import React, {useMemo, useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import Svg, {Circle, G, Path, Text as SvgText} from 'react-native-svg';
 import {TokenFormat} from '@novel-master/core/common';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 import {coreT} from '@/i18n/core';
-import {styles} from '@/screens/stack/token-usage/styles';
+import {styles} from './styles';
 
 /** 饼图数据行：调用方（SummaryTab）排好序原样传入，组件不折叠不改序。 */
 interface PieChartDatum {

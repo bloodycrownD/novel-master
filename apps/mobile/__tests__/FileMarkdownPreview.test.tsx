@@ -4,11 +4,11 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
-jest.mock('@/runtime/novel-master-context', () => ({
+jest.mock('@/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
-jest.mock('@/storage/vfs-markdown-preview-engine', () => {
+jest.mock('@/lib/service/files/vfs-markdown-preview-engine', () => {
     const legacy = {
     defaultVfsMarkdownPreviewEngine: () => 'webview',
     readVfsMarkdownPreviewEngine: (...args: unknown[]) => mockReadEngine(...args),
@@ -20,14 +20,14 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: (cb: () => void) => cb(),
 }));
 
-jest.mock('@/components/rich-content/sanitize-rich-html', () => {
+jest.mock('@/ui/rich-content/sanitize-rich-html', () => {
     const legacy = {
     sanitizeRichHtml: (html: string) => html,
 };
     return {...legacy, SanitizeRichHtml: {sanitize: legacy.sanitizeRichHtml}};
 });
 
-jest.mock('@/components/vfs/RichDocumentWebView', () => ({
+jest.mock('@/ui/webview-host/rich-document/RichDocumentWebView', () => ({
     RichDocumentWebView: jest.fn((props: Record<string, unknown>) => {
         const React = require('react');
         const {View} = require('react-native');
@@ -38,15 +38,15 @@ jest.mock('@/components/vfs/RichDocumentWebView', () => ({
     }),
 }));
 
-import {FileMarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
-import {RichDocumentWebView} from '@/components/vfs/RichDocumentWebView';
-import {RICH_CONTENT_MAX_CHARS, RICH_DOCUMENT_WEBVIEW_MAX_CHARS} from '@/components/rich-content/rich-content-limits';
+import {FileMarkdownPreview} from '@/lib/components/vfs/FileMarkdownPreview';
+import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
+import {RICH_CONTENT_MAX_CHARS, RICH_DOCUMENT_WEBVIEW_MAX_CHARS} from '@/ui/rich-content/rich-content-limits';
 
 const mockRichDocumentWebView = RichDocumentWebView as jest.MockedFunction<
     typeof RichDocumentWebView
 >;
 
-jest.mock('@/components/rich-content/RichContentBody', () => ({
+jest.mock('@/ui/rich-content/RichContentBody', () => ({
     RichContentBody: () => {
         const React = require('react');
         const {View} = require('react-native');

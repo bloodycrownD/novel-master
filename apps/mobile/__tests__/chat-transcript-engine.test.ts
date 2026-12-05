@@ -5,7 +5,7 @@
  * 让它有个显式消费点，别被后人当成漏改）、**值一律忽略**（历史版本写入的
  * `legacy-rn` 也照样按 `webview` 走）。
  */
-import {ChatTranscriptEngine} from '@/storage/chat-transcript-engine';
+import {ChatTranscriptEngine} from '@/lib/service/chat/chat-transcript-engine';
 
 describe('chat-transcript-engine（legacy-rn 已退役）', () => {
     it('默认恒为 webview', () => {

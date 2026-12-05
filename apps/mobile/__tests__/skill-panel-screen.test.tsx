@@ -25,10 +25,9 @@ jest.mock('@/lib/service/services', () => ({
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 jest.mock('@/lib/errors/toast-message', () => {
@@ -55,19 +54,19 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 
 const modalProps: {visible: boolean}[] = [];
-jest.mock('@/components/skills/NewSkillModal', () => ({
+jest.mock('@/lib/components/skills/NewSkillModal', () => ({
     NewSkillModal: (props: {visible: boolean}) => {
         modalProps[0] = props;
         return null;
     },
 }));
 
-import {SkillPanelScreen} from '@/screens/stack/SkillPanelScreen';
+import {SkillPanelScreen} from '@/lib/screens/skills/SkillPanelScreen';
 
 function has(root: TestRenderer.ReactTestInstance, testID: string) {
     return root.findAll(n => n.props && n.props.testID === testID).length > 0;

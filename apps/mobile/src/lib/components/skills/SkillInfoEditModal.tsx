@@ -14,7 +14,7 @@ import {BUILTIN_SKILL_NAMES, SkillName, type SkillDomain} from '@novel-master/co
 import {Button} from '@/ui/button/Button';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {Services} from '@/lib/service/services';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 
 /** 待编辑技能定位（跳详情同构）。 */

@@ -21,8 +21,8 @@ import Animated from 'react-native-reanimated';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import {AppModal} from './AppModal';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {useAndroidModalKeyboardAvoid} from '../../hooks/useAndroidModalKeyboardAvoid';
-import {useAdaptiveKeyboardSheetStyle} from '../../hooks/useAdaptiveKeyboardSheetStyle';
+import {useAndroidModalKeyboardAvoid} from './useAndroidModalKeyboardAvoid';
+import {useAdaptiveKeyboardSheetStyle} from './useAdaptiveKeyboardSheetStyle';
 
 type ModalShellVariant = 'center' | 'bottom' | 'left';
 

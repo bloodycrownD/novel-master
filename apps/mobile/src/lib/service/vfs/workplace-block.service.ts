@@ -1,10 +1,10 @@
 /**
  * 常驻工作区 helpers（原 BlockStore capture 已退役）。
  *
- * @module services/workplace-block.service
+ * @module lib/service/vfs/workplace-block.service
  */
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
-import {ProjectComposerStatusService} from './project-composer-status.service';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 
 interface SessionWorkplaceBlockScope {
     readonly projectId: string;

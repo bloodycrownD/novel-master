@@ -64,7 +64,7 @@ const mockRuntime = {
     skills: () => ({effectiveSkills: mockEffectiveSkills}),
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -84,7 +84,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',
@@ -100,7 +100,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -111,7 +111,7 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-jest.mock('@/services/chat-agent-meta', () => {
+jest.mock('@/lib/service/chat/chat-agent-meta', () => {
     const legacy = {
     loadChatAgentMeta: (...args: unknown[]) => mockLoadChatAgentMeta(...args),
     isAgentLocked: (agentMeta: {source?: string} | undefined) => agentMeta == null,
@@ -128,19 +128,19 @@ jest.mock('@/lib/manager/agent-activity', () => ({
     agentActivity: {isActive: () => false},
 }));
 
-jest.mock('@/services/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/project-composer-status.service', () => {
     const legacy = {
     refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
 };
     return {...legacy, ProjectComposerStatusService: {refreshAfterFloorOrCompaction: legacy.refreshComposerStatusAfterFloorOrCompaction}};
 });
 
-jest.mock('@/components/agent/AgentPickerModal', () => {
+jest.mock('@/lib/components/agents/AgentPickerModal', () => {
     const ReactModule = require('react');
     return {AgentPickerModal: (props: {visible: boolean}) => ReactModule.createElement('View', {testID: 'agent-picker-modal', visible: String(props.visible)})};
 });
 
-jest.mock('@/components/provider/ModelPickerModal', () => {
+jest.mock('@/lib/components/provider/ModelPickerModal', () => {
     const ReactModule = require('react');
     return {ModelPickerModal: (props: {visible: boolean}) => ReactModule.createElement('View', {testID: 'model-picker-modal', visible: String(props.visible)})};
 });
@@ -174,8 +174,8 @@ jest.mock('react-native', () => {
     };
 });
 
-import {SessionDetailScreen} from '@/screens/stack/SessionDetailScreen';
-import type {ChatAgentMeta} from '@/services/chat-agent-meta';
+import {SessionDetailScreen} from '@/lib/screens/chat/SessionDetailScreen';
+import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
 
 function meta(): ChatAgentMeta {
     return {

@@ -12,7 +12,7 @@ import {type AgentDefinition} from '@novel-master/core/agent';
 import type {DynamicPromptBlock} from '@novel-master/core/prompt';
 import type {PersistPromptBlock} from '@novel-master/core/prompt';
 import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/prompt';
-import {AgentEditorState, AgentToolCatalog, type AgentEditorFormInput} from '@/config-forms/agent';
+import {AgentEditorState, AgentToolCatalog, type AgentEditorFormInput} from '@/lib/hooks/agents';
 import * as storedConfig from '@novel-master/core/stored-config-validity';
 import {SavedModelDisplayName} from '@novel-master/core/provider';
 import {type AppError, Result} from '@novel-master/core/errors';

@@ -104,9 +104,9 @@ function resolveZodModule(moduleName) {
 const mobileSrcRoot = path.resolve(__dirname, 'src');
 
 /**
- * 只认文件，不认目录。别名候选的第一个是 `src/<rel>` 原样路径，`@/config-forms/agent`
+ * 只认文件，不认目录。别名候选的第一个是 `src/<rel>` 原样路径，`@/lib/hooks/agents`
  * 这类**目录别名**（内含 index.ts）会让 existsSync 命中目录本身——Metro 随后把目录
- * 当文件求 SHA-1，抛 `Failed to get the SHA-1 for: ...\config-forms\agent`。
+ * 当文件求 SHA-1，抛 `Failed to get the SHA-1 for: ...\agents\index`。
  */
 function isFile(candidate) {
   try {

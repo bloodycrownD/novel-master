@@ -26,7 +26,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 const mockSetStackOverride = jest.fn();
-jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 
 const SUGGESTIONS = [
@@ -45,7 +45,7 @@ const mockRuntime = {providers: {providerModels: {fetch: mockFetch, suggestList:
 
 jest.mock('@/lib/service/services', () => ({Services: {get: () => mockRuntime}}));
 
-import {ProviderFetchModelsScreen} from '@/screens/stack/ProviderFetchModelsScreen';
+import {ProviderFetchModelsScreen} from '@/lib/screens/providers/ProviderFetchModelsScreen';
 import {coreT} from '@/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 

@@ -30,7 +30,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -54,7 +54,7 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
 // showToast 引用必须固定（模块级）：hook 的 reload useCallback
 // 依赖 showToast，内联 jest.fn() 每次渲染换引用会触发 effect 死循环。
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -71,7 +71,7 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 
-jest.mock('@/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
+jest.mock('@/lib/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
@@ -84,11 +84,11 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
+import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 
 function flushPromises(): Promise<void> {

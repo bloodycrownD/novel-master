@@ -4,7 +4,7 @@
  */
 import {type VfsService} from '@novel-master/core/vfs';
 import {type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
-import {type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
+import {type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 
 /** 命名弹窗（新建文件 / 新建目录 / 重命名）的状态：由 ui/dialog/TextInputDialog 渲染（VfsFileManager 装配）。 */

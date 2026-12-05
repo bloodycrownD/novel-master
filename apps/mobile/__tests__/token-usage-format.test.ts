@@ -6,7 +6,7 @@
  */
 import {describe, expect, it} from '@jest/globals';
 import {DateTime} from '@novel-master/core/common';
-import {SUMMARY_EMPTY_TEXT, UsageStats} from '@/screens/stack/token-usage/format'
+import {SUMMARY_EMPTY_TEXT, UsageStats} from '@/lib/components/usage-stats/format'
 
 describe('token-usage/format', () => {
     describe('hitRate', () => {

@@ -10,7 +10,7 @@
  *  动态 import 需要 --experimental-vm-modules，故接线用例独立成文件用静态 import。）
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
-import {fileEditorOnSessionVfsSavedSlot} from '@/components/agent/file-editor-saved-callback';
+import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 
 describe('file-editor-saved-callback 单例语义', () => {
     beforeEach(() => {

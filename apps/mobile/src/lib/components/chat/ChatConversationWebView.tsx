@@ -60,7 +60,7 @@ import WebView, {type WebViewMessageEvent} from 'react-native-webview';
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {bootTimingLog, rollbackTimingLog, timingLog} from '@/debug/run-timing';
+import {bootTimingLog, rollbackTimingLog, timingLog} from '@/lib/common/run-timing';
 import Clipboard from '@react-native-clipboard/clipboard';
 import type {
     ChatTranscriptScrollSnapshot,
@@ -75,18 +75,18 @@ import type {
 } from './ChatTranscriptBridge';
 import {ChatConversationBridge, CONVERSATION_BRIDGE_V, type ConversationHostMessage} from './ChatConversationBridge';
 import {EnrichTranscriptRows} from './enrich-transcript-rows';
-import {HostThemeMapping} from '@/webview-host/host-theme-from-tokens';
-import {YieldQuantum} from '@/services/yield-quantum';
+import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
+import {YieldQuantum} from '@/lib/common/yield-quantum';
 import {MessageBlocks} from './message-blocks';
 import {SnapshotChunkBounds} from './snapshot-chunk-bounds';
 import {ChatConversationUpdatePlan} from './chat-conversation-update-plan';
 import {EMPTY_STREAMING_ROWS, EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from './transcript-stream-projection';
-import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/webview-host/chat-transcript/uri';
-import {WebviewAssetUri} from '@/webview-host/webview-asset-uri';
-import {WebviewThemeInject} from '@/webview-host/webview-theme-inject';
-import {ChatTranscriptTelemetry} from '@/services/chat-transcript-telemetry';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/services/chat-transcript-scroll-cache';
-import {useTheme} from '@/theme/ThemeProvider';
+import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/chat-transcript/uri';
+import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
+import {WebviewThemeInject} from '@/ui/webview-host/webview-theme-inject';
+import {ChatTranscriptTelemetry} from '@/lib/service/chat/chat-transcript-telemetry';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/service/chat/chat-transcript-scroll-cache';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {StreamTailHtml} from './prepare-stream-tail-html';
 import {BlockSplit} from '@/web/chat-transcript/stream/block-split';
 import {
@@ -98,7 +98,7 @@ import {
 import {LogFactory} from '@novel-master/core/log';
 import {coreT} from '@/i18n/core';
 import {TranscriptLabelsFactory} from './transcript-labels';
-import {StreamWireQueue, type StreamWireChunk} from '@/services/stream-wire-queue';
+import {StreamWireQueue, type StreamWireChunk} from '@/lib/service/chat/stream-wire-queue';
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from './chat-transcript-selection-menu';
 import type {ChatTranscriptWebViewHandle} from './ChatTranscriptWebViewHandle';
 

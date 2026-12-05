@@ -10,14 +10,14 @@
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {BUILTIN_TOOL_CATALOG} from '@/config-forms/agent/agent-tool-catalog';
+import {BUILTIN_TOOL_CATALOG} from '@/lib/service/agents/agent-tool-catalog';
 import {coreT} from '@/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: {text: '#111', textSecondary: '#666', textTertiary: '#999', surface: '#fff', surfaceVariant: '#eee', border: '#ccc', borderLight: '#ddd', primary: '#007aff', alwaysWhite: '#fff', radiusFull: 999}})}));
 
-import {ToolPolicyPicker} from '@/components/agent/ToolPolicyPicker';
+import {ToolPolicyPicker} from '@/lib/components/agents/ToolPolicyPicker';
 
 function renderPicker(props: {selected: string[]; onChange: (s: string[]) => void; disabled?: boolean}) {
     let renderer!: TestRenderer.ReactTestRenderer;

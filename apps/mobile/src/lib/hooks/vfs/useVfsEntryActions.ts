@@ -14,9 +14,9 @@ import {coreT} from '@/i18n/core';
 import {VfsEntryManager, type MoveBatchParams} from '@/lib/manager/vfs-entry.manager';
 import {DirRuleForm} from '@/ui/vfs-file-manager/dir-rule-form';
 import {type VfsConfirmRequest, type VfsPromptState} from '@/lib/hooks/vfs/types';
-import {VfsRowMapper, parentLogicalPath, type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
+import {VfsRowMapper, parentLogicalPath, type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 /** {@link useVfsEntryActions} 的参数：导航与批量状态由壳从其它子 hook 传入。 */
 export type UseVfsEntryActionsParams = {

@@ -17,7 +17,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};
 });
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
-jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: jest.fn()})}));
+jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 const mockReplace = jest.fn();
 const mockShowToast = jest.fn();
@@ -41,11 +41,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({providers: {providers: {create: mockCreate}}})},
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
-    useToast: () => ({showToast: mockShowToast}),
-}));
-
-import {ProviderCreateScreen} from '@/screens/stack/ProviderCreateScreen';
+import {ProviderCreateScreen} from '@/lib/screens/providers/ProviderCreateScreen';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 /** 点某一行弹出输入框，输入文本后点「确定」。 */

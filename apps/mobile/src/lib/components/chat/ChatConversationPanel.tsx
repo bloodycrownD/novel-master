@@ -33,34 +33,34 @@ import {Platform, StyleSheet, Text, View} from 'react-native';
 import {type VfsService} from '@novel-master/core/vfs';
 import {type WorkplaceService} from '@novel-master/core/workplace';
 import {AttachmentChip} from '@novel-master/core/chat';
-import {AgentPickerModal} from '@/components/agent/AgentPickerModal';
-import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
-import {HostThemeMapping} from '@/webview-host/host-theme-from-tokens';
+import {AgentPickerModal} from '@/lib/components/agents/AgentPickerModal';
+import {ChatConversationWebView} from '@/lib/components/chat/ChatConversationWebView';
+import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
 import {
     NativeChatComposer,
     type NativeChatComposerInstance,
-} from '@/components/chat/NativeChatComposer';
-import type {TokenRange} from '@/components/chat/native-composer/token-ranges';
-import {FileReferencePicker} from '@/components/chat/FileReferencePicker';
-import {SkillPicker} from '@/components/skills/SkillPicker';
+} from '@/lib/components/chat/NativeChatComposer';
+import type {TokenRange} from '@/lib/components/chat/native-composer/token-ranges';
+import {FileReferencePicker} from '@/lib/components/vfs/FileReferencePicker';
+import {SkillPicker} from '@/lib/components/skills/SkillPicker';
 import {
     useChatComposerController,
     type ComposerFullscreenPayload,
-} from '@/components/chat/useChatComposerController';
-import {ChatMetaBar} from '@/components/chat/ChatMetaBar';
-import {ChatStreamMetricsBarLive} from '@/components/chat/ChatStreamMetricsBarLive';
-import {MessageEditModal} from '@/components/chat/MessageEditModal';
-import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
+} from '@/lib/components/chat/useChatComposerController';
+import {ChatMetaBar} from '@/lib/components/chat/ChatMetaBar';
+import {ChatStreamMetricsBarLive} from '@/lib/components/chat/ChatStreamMetricsBarLive';
+import {MessageEditModal} from '@/lib/components/chat/MessageEditModal';
+import {ModelPickerModal} from '@/lib/components/provider/ModelPickerModal';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
-import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
+import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import {SegmentedControl} from '@/components/ui/SegmentedControl';
-import {AndroidKeyboardClipBody} from '@/components/chrome/AndroidKeyboardClipBody';
-import {useToast} from '@/shell/providers/ToastHost';
-import {useTheme} from '@/theme/ThemeProvider';
-import {AGENT_LOCK_TOAST_GUIDE, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/services/chat-agent-meta';
+import {SegmentedControl} from '@/ui/segmented-control/SegmentedControl';
+import {AndroidKeyboardClipBody} from '@/ui/editor-shell/AndroidKeyboardClipBody';
+import {useToast} from '@/ui/toast/toast-context';
+import {useTheme} from '@/ui/theme/ThemeContext';
+import {AGENT_LOCK_TOAST_GUIDE, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/service/chat/chat-agent-meta';
 import {coreT} from '@/i18n/core';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 import {useChatTabContext} from '@/lib/components/chat/ChatTabProvider';
 import {useChatTabWorkspaceBackState} from '@/lib/components/chat/ChatTabNavigationProvider';
 import {useChatTabController} from '@/lib/hooks/chat/useChatTabController';

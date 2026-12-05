@@ -3,7 +3,7 @@
  * 名称、作用域、描述、YAML 导入/导出。全部是草稿行，随页面底部「保存」一起落库。
  */
 import React from 'react';
-import {MODE_OPTIONS, type AgentMode} from '@/config-forms/agent';
+import {MODE_OPTIONS, type AgentMode} from '@/lib/hooks/agents';
 import {coreT} from '@/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';

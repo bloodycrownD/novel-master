@@ -1,4 +1,4 @@
-import {VfsMarkdownPreviewEngine} from '@/storage/vfs-markdown-preview-engine'
+import {VfsMarkdownPreviewEngine} from '@/lib/service/files/vfs-markdown-preview-engine'
 
 describe('vfs-markdown-preview-engine', () => {
     it('defaults to webview in all builds', () => {

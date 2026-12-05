@@ -7,7 +7,7 @@
  */
 import {type AppError, Result} from '@novel-master/core/errors';
 import {FileHistory, type FileHistoryEntry} from '@novel-master/core/vfs';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 export namespace FileHistoryService {
     /** 列文件历史：version 升序即时间序，相邻同内容已合并，删除墓碑参与序列。 */

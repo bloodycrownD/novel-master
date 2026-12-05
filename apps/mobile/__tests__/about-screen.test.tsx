@@ -2,7 +2,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Linking} from 'react-native';
 import {describe, expect, it, jest} from '@jest/globals';
-import {AboutScreen} from '@/screens/stack/AboutScreen';
+import {AboutScreen} from '@/lib/screens/about/AboutScreen';
 
 const mockUpdates = {
     app: {version: '0.0.0-test', links: {repo: 'https://repo', releases: 'https://releases', license: 'https://license'}},
@@ -24,10 +24,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 });
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({
-    useToast: () => ({showToast: mockShowToast}),
-}));
-// 偏好行组件的提示通道与页面共用同一个 ToastHost。
+// 偏好行组件的提示通道与页面共用同一个 mock。
 jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));

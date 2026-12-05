@@ -2,7 +2,7 @@
  * VfsFileManager 批量移动的目标目录选择弹窗（FileReferencePicker 的定向包装）。
  */
 import React from 'react';
-import {FileReferencePicker} from '@/components/chat/FileReferencePicker';
+import {FileReferencePicker} from './FileReferencePicker';
 
 type Props = {
     visible: boolean;

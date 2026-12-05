@@ -24,10 +24,10 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Platform} from 'react-native';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {ChatConversationBridge} from '@/components/chat/ChatConversationBridge'
-import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
-import {SnapshotChunkBounds} from '@/components/chat/snapshot-chunk-bounds'
-import {resetRollbackTiming} from '@/debug/run-timing';
+import {ChatConversationBridge} from '@/lib/components/chat/ChatConversationBridge'
+import {ChatConversationWebView} from '@/lib/components/chat/ChatConversationWebView';
+import {SnapshotChunkBounds} from '@/lib/components/chat/snapshot-chunk-bounds'
+import {resetRollbackTiming} from '@/lib/common/run-timing';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
@@ -48,7 +48,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -78,7 +78,7 @@ jest.mock('sanitize-html', () => {
     return fn;
 });
 
-jest.mock('@/services/chat-transcript-telemetry', () => {
+jest.mock('@/lib/service/chat/chat-transcript-telemetry', () => {
     const legacy = {
     emitChatTranscriptTelemetry: jest.fn(),
 };
@@ -87,7 +87,7 @@ jest.mock('@/services/chat-transcript-telemetry', () => {
 
 // 与 chat-conversation-webview.test.tsx 同款：让步真实排队 setTimeout(0)，
 // 测试可控观察到多片在途窗口。
-jest.mock('@/services/yield-quantum', () => {
+jest.mock('@/lib/common/yield-quantum', () => {
     const legacy = {
     createQuantumYield: () => () =>
         new Promise<void>(resolve => {

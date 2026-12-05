@@ -20,7 +20,7 @@ import {
     EVENT_AGENT_STREAM_USAGE,
 } from '@novel-master/core/events';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
+import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
 
 const mockRunAgentTurn = jest.fn(
     () => new Promise(() => undefined) as Promise<unknown>,
@@ -30,7 +30,7 @@ let mockManager: SessionStreamUnitManager | undefined;
 /** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。 */
 const mockGetSessionUsageDetail = jest.fn();
 
-jest.mock('../src/hooks/useRuntime', () => ({
+jest.mock('../src/lib/components/app/useRuntime', () => ({
     useRuntime: () => ({
         sessionStreamUnitManager: mockManager,
     }),
@@ -46,7 +46,7 @@ jest.mock('../src/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('../src/theme/ThemeProvider', () => ({
+jest.mock('../src/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {bgSecondary: '#111', textSecondary: '#ccc'},
     }),
@@ -71,9 +71,9 @@ jest.mock('../src/ui/dialog/AppModal', () => {
 });
 
 // eslint-disable-next-line import/first
-import {ChatStreamMetricsBarLive} from '../src/components/chat/ChatStreamMetricsBarLive';
+import {ChatStreamMetricsBarLive} from '../src/lib/components/chat/ChatStreamMetricsBarLive';
 // eslint-disable-next-line import/first
-import {ChatStreamMetricsBar} from '../src/components/chat/ChatStreamMetricsBar';
+import {ChatStreamMetricsBar} from '../src/lib/components/chat/ChatStreamMetricsBar';
 
 function buildHarness(): {
     manager: SessionStreamUnitManager;

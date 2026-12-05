@@ -15,7 +15,7 @@ import React, {useCallback} from 'react';
 import {Pressable, StyleSheet, Text} from 'react-native';
 import type {PromptTextCardData} from '@novel-master/core/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 
 /** 详情页标题：thinking 卡单独叫「thinking」，其余读 core 给的 role 展示标签。 */

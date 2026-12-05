@@ -14,7 +14,7 @@ import {describe, expect, it} from '@jest/globals';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 
 const SRC = join(__dirname, '../src');
-const ROOT_NAVIGATOR = join(SRC, 'navigation/RootNavigator.tsx');
+const ROOT_NAVIGATOR = join(SRC, 'shell/navigation/RootNavigator.tsx');
 const CHAT_TAB_SCREEN = join(SRC, 'lib/screens/chat/ChatTabScreen.tsx');
 const MAIN_TAB_BAR = join(SRC, 'shell/navigation/MainTabBar.tsx');
 

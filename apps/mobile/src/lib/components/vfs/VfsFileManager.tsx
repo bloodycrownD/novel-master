@@ -11,21 +11,21 @@ import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
-import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
+import {DirectoryRuleSheet} from '@/lib/components/vfs/DirectoryRuleSheet';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {coreT} from '@/i18n/core';
 import {EntryNameValidator} from '@novel-master/core/vfs';
 import {WorkplaceLabels} from '@novel-master/core/workplace';
-import {VfsInclusionCycle} from '@/lib/vfs/vfs-inclusion-cycle';
+import {VfsInclusionCycle} from '@/lib/manager/vfs-inclusion-cycle';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type MenuItem} from '@/lib/hooks/vfs/types';
-import {type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
-import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from './VfsIcons';
-import {VfsRow} from './VfsRow';
-import {VfsTransferBanner} from './VfsTransferBanner';
-import {TemplateSyncButton} from './TemplateSyncButton';
+import {type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
+import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from '@/ui/vfs-file-manager/VfsIcons';
+import {VfsRow} from '@/ui/vfs-file-manager/VfsRow';
+import {VfsTransferBanner} from '@/ui/vfs-file-manager/VfsTransferBanner';
+import {TemplateSyncButton} from '@/ui/vfs-file-manager/TemplateSyncButton';
 import {VfsMoveDirPicker} from './VfsMoveDirPicker';
 
 /** 导入/导出/改名/删除菜单项：一份定义多处引用（行菜单 / more 菜单），分派侧各自接线；图标是单线图标名。 */

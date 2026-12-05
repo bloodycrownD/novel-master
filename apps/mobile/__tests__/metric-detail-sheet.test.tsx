@@ -42,7 +42,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',
@@ -77,9 +77,9 @@ jest.mock('@/ui/dialog/AppModal', () => {
 });
 
 // eslint-disable-next-line import/first
-import {MetricDetailSheet} from '@/components/sheet/MetricDetailSheet';
+import {MetricDetailSheet} from '@/lib/components/usage-stats/MetricDetailSheet';
 // eslint-disable-next-line import/first
-import {ChatStreamMetricsBar} from '@/components/chat/ChatStreamMetricsBar';
+import {ChatStreamMetricsBar} from '@/lib/components/chat/ChatStreamMetricsBar';
 
 /** 与 AgentStreamMetricsView 同构的最小指标（文案可渲染即可）。 */
 const METRICS = {

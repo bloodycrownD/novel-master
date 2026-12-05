@@ -37,7 +37,7 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => () => undefined,
 }));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({
@@ -46,7 +46,7 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({
 
 // 行菜单已统一到 PopoverMenu（真实组件渲染）：入口 testID 仍是 `provider-menu-<id>`，卡片是 `provider-menu-content-<id>`，按项文案「删除」驱动。
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: jest.fn()}),
 }));
 
@@ -117,7 +117,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({providers: mockFake.runtime})},
 }));
 
-import {ProvidersScreen} from '@/screens/stack/ProvidersScreen';
+import {ProvidersScreen} from '@/lib/screens/providers/ProvidersScreen';
 import {UiHost, openPopoverMenu, pressPopoverItem} from './helpers/ui-test-utils';
 
 /** 冲干净 deleteProviderOne 里那一串 await（Alert 回调是自调用 async，不会被 act 等到）。 */

@@ -1,7 +1,7 @@
 /**
  * Mobile runtime: RN SQLite + SKSP Android + full Core service wiring.
  *
- * @module runtime/create-mobile-runtime
+ * @module lib/components/app/create-mobile-runtime
  */
 
 import {ABORT_KEY, AbortRegistryFactory, AbortScopeFactory} from '@novel-master/core/abort';
@@ -24,15 +24,15 @@ import {SkillsServiceFactory} from '@novel-master/core/skills';
 import {SkspFactory, SkspRegistry} from '@novel-master/core/sksp';
 import {NativeModules} from 'react-native';
 import type {LlmSseNativeModule} from '@novel-master/llm-sse-native/native';
-import {MobileDb} from '../db/connection';
+import {MobileDb} from '@/db/connection';
 import {Result, AppError} from '@novel-master/core/errors';
 import {MobileSksp} from './mobile-sksp';
 import {LlmFetchSetup} from './setup-llm-fetch';
 import {McpRuntimeFactory} from './mcp-slice';
-import {McpRequestAdapter} from '../services/mcp-request-adapter';
-import {rollbackTimingLog} from '../debug/run-timing';
-import {YieldQuantum} from '../services/yield-quantum';
-import type {MobileRuntimeCore} from './types';
+import {McpRequestAdapter} from '@/lib/service/mcp/mcp-request-adapter';
+import {rollbackTimingLog} from '@/lib/common/run-timing';
+import {YieldQuantum} from '@/lib/common/yield-quantum';
+import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
 
 /** lazy evaluator 单槽：首调创建并写回，后续复用（惰性初始化 memo）。 */
 type LazyEvaluatorSlot = {evaluator?: CompactionConditionEvaluator};

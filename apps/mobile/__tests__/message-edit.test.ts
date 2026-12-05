@@ -1,5 +1,5 @@
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {MessageEdit} from '@/components/chat/message-edit'
+import {MessageEdit} from '@/lib/components/chat/message-edit'
 
 function msg(
     role: string,

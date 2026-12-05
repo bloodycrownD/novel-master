@@ -6,7 +6,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Alert} from 'react-native';
-import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
+import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 
 const mockShowToast = jest.fn();
 

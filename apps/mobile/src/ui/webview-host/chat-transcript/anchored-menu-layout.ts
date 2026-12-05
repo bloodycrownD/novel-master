@@ -19,7 +19,7 @@ export {
     ANCHORED_MENU_H_PADDING,
     ANCHORED_MENU_CHAR_WIDTH_EST,
     MESSAGE_ACTION_MENU_ITEM_COUNT,
-} from '../../web/shared/constants';
+} from '@/web/shared/constants';
 import {
     ANCHORED_MENU_GAP,
     ANCHORED_MENU_SCREEN_MARGIN,
@@ -30,7 +30,7 @@ import {
     ANCHORED_MENU_MIN_WIDTH,
     ANCHORED_MENU_H_PADDING,
     ANCHORED_MENU_CHAR_WIDTH_EST,
-} from '../../web/shared/constants';
+} from '@/web/shared/constants';
 
 export interface MenuAnchor {
     readonly x: number;

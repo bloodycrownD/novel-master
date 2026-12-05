@@ -30,7 +30,7 @@ const mockRouteParams: {ruleId?: string} = {};
 const TOKENS = {text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}))
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
 
@@ -41,9 +41,6 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-jest.mock('@/shell/providers/ToastHost', () => ({
-    useToast: () => ({showToast: mockShowToast}),
-}));
 // 行组件（ui/）的提示通道：与页面共用同一个 mock。
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
@@ -70,7 +67,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useHeaderContext: () => ({setStackOverride: jest.fn()}),
     useStackOverrideSetter: () => jest.fn(),
 }));
@@ -103,7 +100,7 @@ jest.mock('@/ui/dialog/ModalShell', () => ({
     ModalShell: () => null,
 }));
 
-import {SmartSortRuleEditorScreen} from '@/screens/stack/SmartSortRuleEditorScreen';
+import {SmartSortRuleEditorScreen} from '@/lib/screens/smart-sort/SmartSortRuleEditorScreen';
 
 const TEST_TEXT_PLACEHOLDER = '输入测试文本';
 const IDLE_HINT = '点击「测试」查看匹配结果';

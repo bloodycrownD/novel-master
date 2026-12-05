@@ -5,7 +5,7 @@
  * 在 push 前写入，PromptEditorScreen 挂载时读走（读后即清，防串台）。
  */
 
-import {CallbackSlot} from '../../runtime/callback-slot';
+import {CallbackSlot} from '@/lib/common/callback-slot';
 
 export type PromptEditorOnSaved = (text: string) => void;
 

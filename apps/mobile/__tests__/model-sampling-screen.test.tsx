@@ -32,11 +32,10 @@ const mockReset = jest.fn();
 const mockRuntime = {providers: {get: mockProviderGet}, providerModels: {getSavedById: mockGetSavedById, editSaved: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset}};
 
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: mockRuntime})}}));
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 const mockShowToast = jest.fn();
 
-import {ModelSamplingScreen} from '@/screens/stack/ModelSamplingScreen';
+import {ModelSamplingScreen} from '@/lib/screens/models/ModelSamplingScreen';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 async function press(renderer: TestRenderer.ReactTestRenderer, testID: string) {

@@ -14,7 +14,7 @@ import React, {useCallback} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import type {PromptWorkplaceCardData} from '@novel-master/core/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 
 /** 展示档文案：与 VFS/工作区侧 `displayStateLabel` 同源（全内容/文件头/文件名）。 */

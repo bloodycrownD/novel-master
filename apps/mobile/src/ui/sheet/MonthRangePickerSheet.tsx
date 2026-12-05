@@ -9,9 +9,9 @@
 import React, {useEffect, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {DateTime} from '@novel-master/core/common';
-import {ModalShell} from '../../ui/dialog/ModalShell';
+import {ModalShell} from '../dialog/ModalShell';
 import {coreT} from '@/i18n/core';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 
 type Props = {
     visible: boolean;

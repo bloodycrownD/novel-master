@@ -6,7 +6,7 @@
 import type {UserVfsTurnOp} from '@novel-master/core/chat';
 import {AppError} from '@novel-master/core/errors';
 import type {VfsListEntry, VfsService} from '@novel-master/core/vfs';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 export type FakeEntry = {path: string; kind: 'file' | 'directory'};
 

@@ -1,6 +1,6 @@
 jest.mock('react-native', () => ({Platform: {OS: 'ios'}}));
 
-import {MobileSksp} from '@/runtime/mobile-sksp';
+import {MobileSksp} from '@/lib/components/app/mobile-sksp';
 
 describe('mobileSkspDriverName', () => {
     it('android 直传返回 android', () => {

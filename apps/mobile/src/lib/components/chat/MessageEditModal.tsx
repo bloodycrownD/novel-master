@@ -10,7 +10,7 @@ import {Dimensions, Pressable, StyleSheet, Text, TextInput, View} from 'react-na
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {AppModal} from '@/ui/dialog/AppModal';
 
 const INPUT_MIN_HEIGHT = 120;

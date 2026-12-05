@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/prompt';
-import {AgentEditorState, PROMPT_REGION_LABELS, WORKPLACE_ASSISTANT_TEXT_LABEL, WORKPLACE_BLOCK_HINT, WORKPLACE_BLOCK_LABEL, WORKPLACE_DISABLED_HINT} from '@/config-forms/agent';
+import {AgentEditorState, PROMPT_REGION_LABELS, WORKPLACE_ASSISTANT_TEXT_LABEL, WORKPLACE_BLOCK_HINT, WORKPLACE_BLOCK_LABEL, WORKPLACE_DISABLED_HINT} from '@/lib/hooks/agents';
 import {coreT} from '@/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';

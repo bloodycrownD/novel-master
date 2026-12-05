@@ -12,12 +12,11 @@ import {settingsTranslator} from '@/i18n/settings';
 import {UiHost} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 // 偏好行组件（ui/）从 ui/theme/ThemeContext 取主题。
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
@@ -32,7 +31,7 @@ jest.mock('@react-navigation/native', () => {
         useRoute: () => ({params: mockServerId == null ? undefined : {serverId: mockServerId}}),
     };
 });
-jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
 
 const HTTP_CONFIG: McpServerConfig = {id: 'demo', description: '演示服务器', enabled: true, transport: {type: 'http', url: 'https://example.com/mcp'}, timeoutMs: 120_000, auth: {type: 'none'}};
 const TOOLS: readonly McpToolSnapshot[] = [{serverId: 'demo', toolName: 'a', toolDescription: '工具 A'}, {serverId: 'demo', toolName: 'b', toolDescription: ''}] as unknown as readonly McpToolSnapshot[];
@@ -73,7 +72,7 @@ jest.mock('@/lib/service/services', () => ({
     },
 }));
 
-import {McpServerDetailScreen} from '@/screens/stack/McpServerDetailScreen';
+import {McpServerDetailScreen} from '@/lib/screens/mcp/McpServerDetailScreen';
 
 /** 最外层带该 testID 且挂了按压回调（onPress，或步进器 / 分段档位的 onPressIn）的节点。 */
 function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {

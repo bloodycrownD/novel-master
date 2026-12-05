@@ -1,5 +1,5 @@
 import {describe, expect, it} from '@jest/globals';
-import {VfsMovePath} from '@/lib/vfs/vfs-move-path';
+import {VfsMovePath} from '@/lib/manager/vfs-move-path';
 
 describe('vfs-move-path', () => {
     it('resolveMoveDestination 保留 basename', () => {

@@ -4,7 +4,7 @@
  * 之前在 ElevatedCard / ProfileMenuItem / FormSectionCard 三处逐字复制；前两处已退役，现在只剩 FormSectionCard 在用。
  */
 import {StyleSheet, type ViewStyle} from 'react-native';
-import type {ThemeTokens} from '@/theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 
 /** 卡片基础样式（无方向语义，纵向卡片如 FormSectionCard 用）。 */
 export const card: ViewStyle = {

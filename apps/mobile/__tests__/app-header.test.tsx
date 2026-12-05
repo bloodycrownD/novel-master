@@ -3,14 +3,14 @@ import {StyleSheet, Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {AppHeader} from '@/shell/navigation/AppHeader';
+import {AppHeader} from '@/lib/components/chrome/AppHeader';
 import {
     HeaderProvider,
     useHeaderContext,
     useStackOverrideSetter,
-} from '@/navigation/HeaderContext';
-import type {HeaderOverride} from '@/navigation/HeaderContext';
-import type {ChatTabNavigationContextValue} from '@/navigation/ChatTabNavContext';
+} from '@/lib/hooks/common/HeaderContext';
+import type {HeaderOverride} from '@/lib/hooks/common/HeaderContext';
+import type {ChatTabNavigationContextValue} from '@/lib/hooks/chat/ChatTabNavContext';
 
 const mockNavState = {
     chatSubview: 'list' as 'list' | 'conversation',
@@ -66,7 +66,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             headerBackground: '#fff',
@@ -79,7 +79,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/navigation/ChatTabNavContext', () => ({
+jest.mock('@/lib/hooks/chat/ChatTabNavContext', () => ({
     useChatTabNavigationOptional: () => mockChatNav,
 }));
 

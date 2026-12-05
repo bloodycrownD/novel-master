@@ -21,7 +21,7 @@ import {coreT} from '@/i18n/core';
 import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useClaimBottomCapsule} from '@/lib/hooks/common/use-bottom-capsule-occupancy';
 import type {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-import {useStackOverrideSetter, type HeaderOverride} from '@/navigation/HeaderContext';
+import {useStackOverrideSetter, type HeaderOverride} from '@/lib/hooks/common/HeaderContext';
 import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {BatchHeader} from '@/ui/batch/BatchHeader';
 import {IconButton} from '@/ui/button/IconButton';

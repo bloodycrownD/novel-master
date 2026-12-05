@@ -2,7 +2,7 @@
  * RN ↔ Web code editor bridge: typed JSON envelopes ({ v, type, payload }).
  * 四函数编解码单源在 `webview-host/typed-message-bridge.ts`。
  */
-import {TypedMessageBridge} from '@/webview-host/typed-message-bridge';
+import {TypedMessageBridge} from '@/ui/webview-host/typed-message-bridge';
 
 export const CODE_EDITOR_BRIDGE_VERSION = 1 as const;
 

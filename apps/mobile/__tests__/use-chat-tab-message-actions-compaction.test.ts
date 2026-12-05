@@ -40,7 +40,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('@/services/project-composer-status.service', () => {
+jest.mock('@/lib/service/projects/project-composer-status.service', () => {
     const legacy = {
     refreshComposerStatusAfterFloorOrCompaction: jest.fn(async () => undefined),
     refreshComposerStatusAfterSessionKkvCleared: jest.fn(async () => undefined),
@@ -48,7 +48,7 @@ jest.mock('@/services/project-composer-status.service', () => {
     return {...legacy, ProjectComposerStatusService: {refreshAfterFloorOrCompaction: legacy.refreshComposerStatusAfterFloorOrCompaction, refreshAfterSessionKkvCleared: legacy.refreshComposerStatusAfterSessionKkvCleared}};
 });
 
-jest.mock('@/services/message-rollback.service', () => {
+jest.mock('@/lib/service/chat/message-rollback.service', () => {
     const legacy = {
     rollbackToMessage: jest.fn(),
 };

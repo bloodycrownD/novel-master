@@ -4,9 +4,9 @@
  */
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import type {ThemeTokens} from '../../theme/tokens';
+import type {ThemeTokens} from '@/ui/theme/tokens';
 import {RichContentLimits} from './rich-content-limits';
-import {coreT} from '../../i18n/core';
+import {coreT} from '@/i18n/core';
 
 interface RichContentBodyProps {
     content: string;

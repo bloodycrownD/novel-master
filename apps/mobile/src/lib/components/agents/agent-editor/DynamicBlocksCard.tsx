@@ -5,7 +5,7 @@
 import React from 'react';
 import {Text, View} from 'react-native';
 import type {DynamicPromptBlock} from '@novel-master/core/prompt';
-import {PROMPT_REGION_LABELS, ROLE_OPTIONS} from '@/config-forms/agent';
+import {PROMPT_REGION_LABELS, ROLE_OPTIONS} from '@/lib/hooks/agents';
 import {coreT} from '@/i18n/core';
 import {ExpandablePromptInput} from '../ExpandablePromptInput';
 import {PromptMacroTextInput} from '../PromptMacroTextInput';

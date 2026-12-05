@@ -8,11 +8,11 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import notifee from '@notifee/react-native';
 import {Platform} from 'react-native';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
-import type {SessionStreamPrefBridge} from '@/services/session-stream-unit-manager.service';
+import type {SessionStreamPrefBridge} from '@/lib/service/chat/session-stream-unit-manager.service';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {MobileNovelMasterRuntime} from '@/runtime/types';
+import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
-jest.mock('@/services/session-stream-unit-manager.service', () => {
+jest.mock('@/lib/service/chat/session-stream-unit-manager.service', () => {
     const instances: unknown[] = [];
     const prefBridges: SessionStreamPrefBridge[] = [];
     class MockSessionStreamUnitManager {
@@ -34,7 +34,7 @@ jest.mock('@/lib/manager/startup-cleanup.manager', () => ({
 jest.mock('@novel-master/core/session-run-state', () => ({
     createSessionRunStateService: jest.fn(() => ({})),
 }));
-jest.mock('@/services/stream-token-estimator', () => ({
+jest.mock('@/lib/service/chat/stream-token-estimator', () => ({
     StreamTokenEstimator: {primeModelHint: jest.fn(), createForSession: jest.fn()},
 }));
 jest.mock('@/lib/app-toast', () => ({
@@ -54,12 +54,12 @@ jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
         syncAppVersionForRichRender: jest.fn(async () => ({ok: true as const, value: 1})),
     },
 }));
-jest.mock('../src/runtime/create-mobile-runtime', () => ({
+jest.mock('../src/lib/components/app/create-mobile-runtime', () => ({
     MobileRuntimeFactory: {create: jest.fn(async () => ({ok: true as const, value: mockRuntime}))},
 }));
 
-const {NovelMasterProvider, useNovelMaster} = require('@/runtime/novel-master-context');
-const managerModule = require('@/services/session-stream-unit-manager.service');
+const {NovelMasterProvider, useNovelMaster} = require('@/lib/components/app/novel-master-context');
+const managerModule = require('@/lib/service/chat/session-stream-unit-manager.service');
 
 /** 会话行：ChatSession 形状 + copyStatus（core 落地前测试先行）。 */
 type SessionRow = {

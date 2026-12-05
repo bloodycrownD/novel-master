@@ -1,5 +1,5 @@
 import {Text} from '@novel-master/core/common';
-import {TranscriptRichHtml} from '@/components/rich-content/prepare-transcript-rich-html';
+import {TranscriptRichHtml} from '@/ui/rich-content/prepare-transcript-rich-html';
 
 function bootEscapeHtml(text: string): string {
     const decoded = Text.decodeHtmlEntities(text);

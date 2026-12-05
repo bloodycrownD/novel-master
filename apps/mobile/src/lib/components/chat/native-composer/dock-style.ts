@@ -56,8 +56,8 @@ export const composerTokenCapsule = {
 } as const;
 
 import {StyleSheet} from 'react-native';
-import {composerToolBtnStyle} from '@/components/chat/composer-toolbar-style';
-import {attachmentDraftChipsStyles} from '@/components/chat/AttachmentDraftChips';
+import {composerToolBtnStyle} from '@/lib/components/chat/composer-toolbar-style';
+import {attachmentDraftChipsStyles} from '@/lib/components/chat/AttachmentDraftChips';
 
 /** 引用类工具按钮（⛶ / @ / $）：36 见方圆钮 + hairline 描边 + 内容居中。 */
 export {composerToolBtnStyle};

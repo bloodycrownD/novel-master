@@ -6,14 +6,14 @@ import { chatAnnotateDraftStore } from '@novel-master/core/chat';
 
 const mockReplace = jest.fn();
 
-jest.mock('@/storage/chat-composer-draft', () => ({
+jest.mock('@/lib/manager/chat-composer-draft', () => ({
     ChatComposerDraft: {
         applyComposerStatusAttachmentsReplace: (...args: unknown[]) =>
             mockReplace(...args),
     },
 }));
 
-import {ProjectComposerStatusService} from '@/services/project-composer-status.service'
+import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service'
 
 describe('composer status after kkv clear (T-CR5)', () => {
     beforeEach(() => {

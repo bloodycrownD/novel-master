@@ -4,7 +4,7 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import type {AnnotateDraft} from '@novel-master/core/chat';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 

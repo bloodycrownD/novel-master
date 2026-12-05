@@ -12,8 +12,8 @@ jest.mock('@/lib/manager/agent-finished-notification.manager', () => ({
 }));
 
 const {SessionLifecycleManager} = require('@/lib/manager/session-lifecycle.manager');
-const {SessionViewCache} = require('@/services/chat-session-view-cache');
-const {ChatComposerDraft} = require('@/storage/chat-composer-draft');
+const {SessionViewCache} = require('@/lib/service/chat/chat-session-view-cache');
+const {ChatComposerDraft} = require('@/lib/manager/chat-composer-draft');
 const {AgentFinishedNotification} = require('@/lib/manager/agent-finished-notification.manager');
 
 type Repo = {

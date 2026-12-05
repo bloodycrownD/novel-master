@@ -38,13 +38,13 @@ import {
     SimpleEventBus,
 } from '@novel-master/core/events';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {SessionStreamUnitManager} from '@/services/session-stream-unit-manager.service';
-import {SESSION_STREAM_MESSAGES_PAGE_SIZE} from '@/services/session-stream-unit';
-import type {SessionStreamWebviewHandle} from '@/services/session-stream-unit';
+import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import {SESSION_STREAM_MESSAGES_PAGE_SIZE} from '@/lib/service/chat/session-stream-unit';
+import type {SessionStreamWebviewHandle} from '@/lib/service/chat/session-stream-unit';
 import {
     SESSION_VIEW_HYDRATE_WINDOW,
     SessionViewCache,
-} from '@/services/chat-session-view-cache';
+} from '@/lib/service/chat/chat-session-view-cache';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 import * as finishedNotification from '@/lib/manager/agent-finished-notification.manager';
 import type {ChatMessageData} from '@novel-master/core/chat';

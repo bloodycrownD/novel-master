@@ -1,8 +1,8 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {FileEditorScreen} from '@/screens/stack/FileEditorScreen';
-import {fileEditorOnSessionVfsSavedSlot} from '@/components/agent/file-editor-saved-callback';
+import {FileEditorScreen} from '@/lib/screens/files/FileEditorScreen';
+import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 
 const mockDismiss = jest.fn();
 const mockShowToast = jest.fn();
@@ -37,11 +37,11 @@ jest.mock('@react-navigation/native', () => ({
     }),
 }));
 
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-jest.mock('@/hooks/useUnsavedGuard', () => ({
+jest.mock('@/lib/hooks/common/useUnsavedGuard', () => ({
     useUnsavedGuard: jest.fn(),
 }));
 
@@ -60,7 +60,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',
@@ -75,7 +75,7 @@ jest.mock('@/theme/ThemeProvider', () => ({
     }),
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -101,7 +101,7 @@ jest.mock('@/lib/service/files/files.service', () => {
     return {...legacy, FilesService: {sessionSaveFile: legacy.sessionSaveVfsFile}};
 });
 
-jest.mock('@/components/vfs/FileMarkdownPreview', () => {
+jest.mock('@/lib/components/vfs/FileMarkdownPreview', () => {
     const mockReact = require('react');
     return {
         FileMarkdownPreview: (props: Record<string, unknown>) =>
@@ -113,7 +113,7 @@ jest.mock('@/components/vfs/FileMarkdownPreview', () => {
     };
 });
 
-jest.mock('@/components/ui/SegmentedControl', () => {
+jest.mock('@/ui/segmented-control/SegmentedControl', () => {
     const mockReact = require('react');
     return {
         SegmentedControl: () =>
@@ -121,7 +121,7 @@ jest.mock('@/components/ui/SegmentedControl', () => {
     };
 });
 
-jest.mock('@/components/vfs/CodeEditorWebView', () => {
+jest.mock('@/ui/webview-host/code-editor/CodeEditorWebView', () => {
     const mockReact = require('react');
     return {
         CodeEditorWebView: mockReact.forwardRef(

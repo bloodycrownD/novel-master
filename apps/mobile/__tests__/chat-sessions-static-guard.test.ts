@@ -13,6 +13,40 @@
  * 字符串与静态守卫里的源码路径）不得再出现旧路径；lib/ 各层按
  * screens → components → hooks → service → manager → repository 单向依赖
  * 逐层收口；ui/ 是纯组件层不依赖业务层。
+ * 2026-12 目录归位（本次）：runtime/、navigation/、theme/、storage/、utils/、
+ * config-forms/、debug/、webview-host/ 八个散落老目录整体退役——runtime 装配簇
+ * （novel-master-context + create-mobile-runtime + sksp/llm-fetch/mcp/reboot-waiter）
+ * 落 lib/components/app/，runtime 契约类型落 shell/runtime/types.ts，根导航组装
+ * 落 shell/navigation/，HeaderContext / 路由参数契约落 lib/hooks/common/，
+ * ChatTabNavContext 落 lib/hooks/chat/，navigation-container-ref 落 lib/manager/，
+ * storage 三件落 lib/manager 与 lib/service/<功能>，utils 四件落 lib/icons、
+ * lib/service/chat 与 lib/common，config-forms 六件落 lib/service/agents 与
+ * lib/hooks/agents（barrel），run-timing / callback-slot / model-key /
+ * format-relative-time / webview-asset-uri 落 lib/common，webview-host 其余九件
+ * 落 ui/webview-host/；theme/ 两个 re-export 壳删除，消费方直引
+ * ui/theme 与 shell/providers 真源。
+ * 2026-12 组件分拣（本次）：老 components/ 与 hooks/ 整目录退役，按纯净度分拣——
+ * 纯净组件并入 ui/<类别>（card/segmented-control/rich-content/editor-shell/
+ * help-section/charts/form 与 dialog/sheet/webview-host 的既有类别），业务组件
+ * 落 lib/components/<功能>（agents/prompt/skills/updates/cloud-sync/usage-stats/
+ * vfs），runtime 契约类型从 shell/runtime 下沉 lib/manager/runtime.port.ts（连同
+ * mcp-runtime.port，消费方最低到 manager 层）；useRuntime 随 novel-master-context
+ * 落 lib/components/app；VFS 四件清空 lib/vfs（row-mapper 落 lib/common——manager
+ * 值引 + ui 类型引，common 是唯一全合规层；其余三件落 lib/manager）；
+ * ui/vfs-file-manager 只留纯展示件，VfsFileManager / DirectoryRuleSheet /
+ * VfsMoveDirPicker 进 lib/components/vfs；workplace-block.service 落
+ * lib/service/vfs；entity-icon / format-relative-time 死码删除。
+ * 2026-12 段三收尾（本次）：老 screens/（41 文件）按功能并进 lib/screens/<功能>/
+ * （chat/providers/models/agents/skills/mcp/search/smart-sort/files/storage/
+ * cloud-sync/about/profile/usage-stats），token-usage 的 format/styles 落
+ * lib/components/usage-stats（PieChart / MetricDetailSheet 的旧 screens 债随迁清掉）；
+ * 老 services/（27 文件）按功能并进 lib/service/<功能>（chat 21 件、agents 的
+ * agent-run、mcp 的 request-adapter、projects 的 composer-status、providers 的
+ * llm-native-fetch-shim、storage 的 log-sink），yield-quantum 是功能无关的让步
+ * 原语，落 lib/common；AppHeader 与它的页面标题表 header-config 进
+ * lib/components/chrome（它引 HeaderContext 是业务组件；shell/navigation 只剩
+ * 三件组装），ToastHost 留 shell/providers（根级包装真源）但 useToast 转发导出
+ * 删除，消费方直引 ui/toast/toast-context。
  */
 import {existsSync, readdirSync, readFileSync, statSync} from 'fs';
 import {join, relative} from 'path';
@@ -31,7 +65,9 @@ const DEAD_PATH_TOKENS = [
     'screens/tabs/ChatTabScreen',
     'features/projects/components/',
     'features/projects/hooks/',
-    'components/vfs/VfsFileManager',
+    // 旧 token「components/vfs/VfsFileManager」已删：新家 lib/components/vfs/VfsFileManager
+    // 含同段子串会误命中，老位置由下方 '@/components/'、'src/components/' 两个整目录
+    // token 覆盖；其余 components/vfs/* 纯函数搬去了 lib/common、lib/manager，不撞。
     'components/vfs/vfs-row-mapper',
     'components/vfs/vfs-direct-children-order',
     'components/vfs/vfs-move-path',
@@ -41,7 +77,9 @@ const DEAD_PATH_TOKENS = [
     '@/hooks/useMobileScope',
     'src/hooks/useMobileScope',
     'chat-tab/chat-link-nav',
-    'components/chrome/AppHeader',
+    // 旧 token「components/chrome/AppHeader」已删：新家 lib/components/chrome/AppHeader
+    // 含同段子串会误命中（同 components/vfs/VfsFileManager 的处理），老位置由下方
+    // 「@/components/」「src/components/」两个整目录 token 覆盖。
     '@/navigation/header-config',
     'src/navigation/header-config',
     'runtime/mobile-scope',
@@ -128,6 +166,52 @@ const DEAD_PATH_TOKENS = [
     // general 哨兵合成行与删除选项 ruleScope 随同批退役（变更点 38/40）。
     'GENERAL_ROW',
     'ruleScope',
+    // 2026-12 目录归位：八个散落老目录整体退役，新家见文件头注释。
+    '@/runtime/',
+    'src/runtime/',
+    '@/navigation/',
+    'src/navigation/',
+    '@/theme/',
+    'src/theme/',
+    '@/storage/',
+    'src/storage/',
+    '@/utils/',
+    'src/utils/',
+    '@/config-forms/',
+    'src/config-forms/',
+    '@/debug/',
+    'src/debug/',
+    '@/webview-host/',
+    'src/webview-host/',
+    // 2026-12 组件分拣：老 components/、hooks/ 与 lib/vfs/、shell/runtime/ 整目录退役，
+    // 新家见文件头注释。
+    '@/components/',
+    'src/components/',
+    '@/hooks/',
+    'src/hooks/',
+    '@/lib/vfs/',
+    'lib/vfs/',
+    '@/shell/runtime',
+    'src/shell/runtime',
+    'shell/runtime/types',
+    '@/lib/service/mcp/mcp-runtime.port',
+    'lib/service/agents/ui-labels',
+    '@/services/workplace-block.service',
+    'services/workplace-block.service',
+    // 2026-12 段三收尾：老 screens/、services/ 整目录退役；AppHeader / header-config
+    // 离开 shell/navigation（新家 lib/components/chrome）。ToastHost 本体仍在
+    // shell/providers（根级包装真源，App.tsx 与 toast 套件合法引用），退役的只是
+    // 它的 useToast 转发出口，所以这里不设 ToastHost 的死 token。
+    '@/screens/',
+    'src/screens/',
+    'screens/stack/',
+    'screens/tabs/',
+    '@/services/',
+    'src/services/',
+    '@/shell/navigation/AppHeader',
+    'shell/navigation/AppHeader',
+    '@/shell/navigation/header-config',
+    'shell/navigation/header-config',
 ] as const;
 
 /** 历次迁移后必须不存在的老位置。 */
@@ -211,6 +295,24 @@ const GONE_PATHS = [
     'src/services/db-maintenance.service.ts',
     'src/services/db-maintenance-busy.ts',
     'src/services/log-export.ts',
+    // 2026-12 目录归位：八个散落老目录整体退役。
+    'src/runtime',
+    'src/navigation',
+    'src/theme',
+    'src/storage',
+    'src/utils',
+    'src/config-forms',
+    'src/debug',
+    'src/webview-host',
+    // 2026-12 组件分拣：老 components/、hooks/ 与 lib/vfs/、shell/runtime/ 退役。
+    'src/components',
+    'src/hooks',
+    'src/lib/vfs',
+    'src/vfs',
+    'src/shell/runtime',
+    // 2026-12 段三收尾：老 screens/、services/ 整目录退役。
+    'src/screens',
+    'src/services',
 ] as const;
 
 function collectFiles(dir: string, acc: string[] = []): string[] {
@@ -248,17 +350,44 @@ function isTypeOnlyImport(statement: string): boolean {
 // 迁移债（清掉一项删一项）：ui/dialog/ModalShell.tsx 还引老 hooks/ 的键盘避让两条
 // （useAndroidModalKeyboardAvoid / useAdaptiveKeyboardSheetStyle），搬走后从这里删掉。
 const MIGRATION_DEBT_UI_KEYBOARD_AVOID_HOOKS = new Set(['ui/dialog/ModalShell.tsx']);
-// 迁移债：useChatTabController 读组件层 ChatTabProvider 的 context，收口后从这里删掉。
-const MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT = new Set(['src/lib/hooks/chat/useChatTabController.ts']);
+// 迁移债（清掉一项删一项）：hooks 层读组件层 context / 组件层 hook 与逻辑模块。
+// useChatTabController 读 ChatTabProvider 的 context；useMobileScope / useVfsFileManager
+// 读 lib/components/app 的 app context 与 useRuntime；useChatTabScope 读 prompt 轮
+// 回调槽、useChatTabMessageActions 读 message-edit、useChatTabScrollCache 类型引
+// ChatTranscriptBridge、useAutoUpdateCheck 读 novel-master-context（2026-12 组件分拣
+// 把老 components/ 搬进 lib/components 后，这些既有跨层引用显形登记）。
+// 收口后从这里删掉。
+const MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT = new Set(['src/lib/hooks/chat/useChatTabController.ts', 'src/lib/hooks/common/useMobileScope.ts', 'src/lib/hooks/vfs/useVfsFileManager.ts', 'src/lib/hooks/chat/useChatTabScope.ts', 'src/lib/hooks/chat/useChatTabMessageActions.ts', 'src/lib/hooks/chat/useChatTabScrollCache.ts', 'src/lib/hooks/updates/useAutoUpdateCheck.ts']);
+// 迁移债（清掉一项删一项）：manager 层对 service 层的既有跨层引用（2026-12 段三
+// 把老 services/ 并进 lib/service 后显形，纯搬迁不改逻辑，债随运行时契约收口清掉）：
+// runtime.port 纯类型引 SessionStreamUnitManager（运行时契约把单元管理器暴露给
+// 各层）；session-lifecycle.manager 值引 SessionViewCache、user-vfs-turn.manager
+// 值引 ProjectComposerStatusService（会话删除 / composer 状态条刷新的既有依赖）。
+const MIGRATION_DEBT_MANAGER_SERVICE = new Set(['src/lib/manager/runtime.port.ts', 'src/lib/manager/session-lifecycle.manager.ts', 'src/lib/manager/user-vfs-turn.manager.ts']);
+// 迁移债（清掉一项删一项）：service 层对组件层的既有跨层引用（2026-12 段三把老
+// services/ 并进 lib/service 后显形，纯搬迁不改逻辑，债随适配层收口清掉）：
+// session-stream-webview-adapter 纯类型引组件层的 ChatTranscriptWebViewHandle
+// （单元流式句柄适配的 webview 哑引擎契约）。
+const MIGRATION_DEBT_SERVICE_COMPONENTS = new Set(['src/lib/service/chat/session-stream-webview-adapter.ts']);
 /** import 语句里出现 repository/impl 的路径（别名与相对路径两种形态）。 */
 const IMPL_IMPORT_PATH = /(?:@\/lib\/repository\/impl\/|(?:\.\.\/)+repository\/impl\/)/;
 
-// 迁移债登记（清掉一处删一行）：db/、services/、webview-host/ 老目录直引
-// repository/impl 的非 type import（文件 → 处数），详见 lib/repository/README.md「守卫」一节。
+// 迁移债登记（清掉一处删一行）：老目录直引 repository/impl 的非 type import
+// （文件 → 处数），详见 lib/repository/README.md「守卫」一节。webview-host/ 已于
+// 2026-12 目录归位退役，webview-asset-uri 落 lib/common；services/ 已于段三退役，
+// log-sink.mobile 落 lib/service/storage——两件的 impl 直引债都改在
+// MIGRATION_DEBT_MOVED_IMPL 里继续显式登记。
 const MIGRATION_DEBT_OLD_DIR_IMPL: Record<string, number> = {
     'src/db/db-file-path.ts': 1,
-    'src/services/log-sink.mobile.ts': 1,
-    'src/webview-host/webview-asset-uri.ts': 1,
+};
+
+// 目录归位搬进 lib/ 的文件仍欠的 impl 直引（纯搬迁不改逻辑，债随功能重构清掉）：
+// webview-asset-uri 经 RnFileIo.toFileUri 拼 iOS 的 file:// URI；log-sink.mobile
+// 直引 document-io.repository 读「上次日志尾巴」（段三随 services/ 退役搬进
+// lib/service/storage，债从 MIGRATION_DEBT_OLD_DIR_IMPL 迁来）。
+const MIGRATION_DEBT_MOVED_IMPL: Record<string, number> = {
+    'src/lib/common/webview-asset-uri.ts': 1,
+    'src/lib/service/storage/log-sink.mobile.ts': 1,
 };
 
 describe('T-U0: 目录迁移静态守卫', () => {
@@ -266,8 +395,9 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(existsSync(join(REPO_ROOT, rel))).toBe(false);
     });
 
-    it('src/shell/navigation/ 只有 AppHeader.tsx、MainTabBar.tsx 与 header-config.ts', () => {
-        expect(readdirSync(join(SRC, 'shell/navigation')).sort()).toEqual(['AppHeader.tsx', 'MainTabBar.tsx', 'header-config.ts']);
+    it('src/shell/navigation/ 只有根导航组装三件（MainTabBar、RootNavigator、StackScreenLayout）；AppHeader 与 header-config 已进 lib/components/chrome', () => {
+        expect(readdirSync(join(SRC, 'shell/navigation')).sort()).toEqual(['MainTabBar.tsx', 'RootNavigator.tsx', 'StackScreenLayout.tsx']);
+        expect(readdirSync(join(SRC, 'lib/components/chrome')).sort()).toEqual(['AppHeader.tsx', 'header-config.ts']);
     });
 
     it('全仓 import / mock / 源码路径字符串不含旧路径', () => {
@@ -288,18 +418,76 @@ describe('T-U0: 目录迁移静态守卫', () => {
         const sources = repoSources();
         expect(sources).toContain('src/lib/screens/chat/ChatTabScreen.tsx');
         expect(sources).toContain('src/lib/repository/impl/vfs.repository.ts');
-        expect(sources).toContain('src/ui/vfs-file-manager/VfsFileManager.tsx');
-        expect(sources).toContain('src/shell/navigation/AppHeader.tsx');
+        expect(sources).toContain('src/lib/components/vfs/VfsFileManager.tsx');
+        expect(sources).toContain('src/lib/components/chrome/AppHeader.tsx');
+        expect(sources).toContain('src/lib/components/app/novel-master-context.tsx');
+        expect(sources).toContain('src/lib/components/app/create-mobile-runtime.ts');
+        expect(sources).toContain('src/lib/manager/runtime.port.ts');
+        expect(sources).toContain('src/lib/common/webview-asset-uri.ts');
         expect(sources.some(p => p.startsWith('__tests__/'))).toBe(true);
+    });
+
+    // 2026-12 段三收尾：老 screens/ 与 services/ 按功能并进 lib/ 后的新家清单锁定。
+    it('段三落位：lib/screens 功能目录与 lib/service 新增文件清单', () => {
+        expect(readdirSync(join(SRC, 'lib/screens')).sort()).toEqual(['about', 'agents', 'appearance', 'chat', 'cloud-sync', 'files', 'mcp', 'models', 'profile', 'providers', 'search', 'skills', 'smart-sort', 'storage', 'usage-stats']);
+        expect(readdirSync(join(SRC, 'lib/screens/chat')).sort()).toEqual(['ChatConfigScreen.tsx', 'ChatTabScreen.tsx', 'PromptEditorScreen.tsx', 'PromptTurnDetailScreen.tsx', 'RealPromptScreen.tsx', 'SessionDetailScreen.tsx', 'SubagentSessionScreen.tsx']);
+        expect(readdirSync(join(SRC, 'lib/screens/providers')).sort()).toEqual(['ProviderBodyParamsScreen.tsx', 'ProviderCreateScreen.tsx', 'ProviderDetailScreen.tsx', 'ProviderFetchModelsScreen.tsx', 'ProviderHeadersScreen.tsx', 'ProvidersScreen.tsx']);
+        expect(readdirSync(join(SRC, 'lib/screens/usage-stats')).sort()).toEqual(['DetailTab.tsx', 'RequestsTab.tsx', 'StatsFilterBar.tsx', 'SummaryTab.tsx', 'TokenUsageStatsScreen.tsx']);
+        const serviceChat = readdirSync(join(SRC, 'lib/service/chat')).sort();
+        for (const file of ['chat-agent-meta.ts', 'chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'message-rollback.service.ts', 'prompt-preview.service.ts', 'scope-key-cache.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts', 'session-stream-webview-adapter.ts', 'snapshot-complete-signal.ts', 'stream-wire-queue.ts']) {
+            expect(serviceChat).toContain(file);
+        }
+        expect(readdirSync(join(SRC, 'lib/components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx', 'format.ts', 'styles.ts']);
+        expect(readdirSync(join(SRC, 'lib/common')).sort()).toContain('yield-quantum.ts');
+    });
+
+    // 2026-12 组件分拣：新目录清单锁定（多文件 / 少文件都红），防止分拣结果被
+    // 悄悄搬走或新文件落错层。
+    it('components 分拣落位：新功能目录清单与预期完全相等', () => {
+        expect(readdirSync(join(SRC, 'lib/components/agents')).sort()).toEqual(['AgentEditorForm.tsx', 'AgentList.tsx', 'AgentPickerModal.tsx', 'ExpandablePromptInput.tsx', 'PromptMacroTextInput.tsx', 'ToolPolicyPicker.tsx', 'agent-editor', 'prompt-collapse.ts', 'prompt-macro-input.ts']);
+        expect(readdirSync(join(SRC, 'lib/components/agents/agent-editor')).sort()).toEqual(['AgentEditorBasicSection.tsx', 'AgentEditorInvalidCard.tsx', 'AgentEditorModelSection.tsx', 'AgentEditorToolsSection.tsx', 'DynamicBlocksCard.tsx', 'PersistBlocksCard.tsx', 'PromptBlockActions.tsx', 'PromptLayoutSection.tsx', 'PromptSectionHead.tsx', 'agent-editor-form.styles.ts', 'useAgentEditorFormState.ts']);
+        expect(readdirSync(join(SRC, 'lib/components/prompt')).sort()).toEqual(['PromptToolGroupCard.tsx', 'PromptTurnCard.tsx', 'PromptTurnLeafCard.tsx', 'PromptWorkplaceCard.tsx', 'prompt-turn-callback.ts']);
+        expect(readdirSync(join(SRC, 'lib/components/skills')).sort()).toEqual(['NewSkillModal.tsx', 'SkillInfoEditModal.tsx', 'SkillPicker.tsx', 'skill-ui.ts']);
+        expect(readdirSync(join(SRC, 'lib/components/updates')).sort()).toEqual(['UpdateCheckHost.tsx', 'UpdateCheckResultModal.tsx']);
+        expect(readdirSync(join(SRC, 'lib/components/cloud-sync')).sort()).toEqual(['CloudSyncProgressPanel.tsx']);
+        expect(readdirSync(join(SRC, 'lib/components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx', 'format.ts', 'styles.ts']);
+        expect(readdirSync(join(SRC, 'lib/components/vfs')).sort()).toEqual(['DirectoryRuleSheet.tsx', 'FileMarkdownPreview.tsx', 'FileReferencePicker.tsx', 'VfsFileManager.tsx', 'VfsMoveDirPicker.tsx', 'build-front-matter-document-html.ts', 'file-annotate-gate.ts']);
+        expect(readdirSync(join(SRC, 'ui/vfs-file-manager')).sort()).toEqual(['AnnotatePickModal.tsx', 'TemplateSyncButton.tsx', 'VfsCrumbs.tsx', 'VfsIcons.tsx', 'VfsPathCard.tsx', 'VfsRow.tsx', 'VfsTransferBanner.tsx', 'dir-rule-form.ts']);
+        expect(readdirSync(join(SRC, 'ui/editor-shell')).sort()).toEqual(['AndroidKeyboardClipBody.tsx', 'EditorScreenShell.tsx']);
+        expect(readdirSync(join(SRC, 'ui/rich-content')).sort()).toEqual(['RichContentBody.tsx', 'decode-literal-html-entities.ts', 'highlight-code.ts', 'prepare-transcript-rich-html.ts', 'rich-content-limits.ts', 'sanitize-rich-html.ts']);
+        expect(readdirSync(join(SRC, 'ui/card')).sort()).toEqual(['CollapsibleCard.tsx', 'card-styles.ts']);
+        expect(readdirSync(join(SRC, 'ui/charts')).sort()).toEqual(['StackedBars.tsx']);
+        expect(readdirSync(join(SRC, 'ui/help-section')).sort()).toEqual(['HelpSection.tsx']);
+        expect(readdirSync(join(SRC, 'ui/segmented-control')).sort()).toEqual(['SegmentedControl.tsx']);
+        expect(readdirSync(join(SRC, 'ui/form')).sort()).toEqual(['FormOverlayHost.tsx', 'FormSectionCard.tsx', 'FormTextInput.tsx', 'ScreenFormLayout.tsx']);
+    });
+
+    it('components 分拣落位：runtime 契约、useRuntime、VFS 四件与键盘 hooks 的新家', () => {
+        const manager = readdirSync(join(SRC, 'lib/manager')).sort();
+        for (const file of ['mcp-runtime.port.ts', 'runtime.port.ts', 'vfs-direct-children-order.ts', 'vfs-inclusion-cycle.ts', 'vfs-move-path.ts']) {
+            expect(manager).toContain(file);
+        }
+        expect(readdirSync(join(SRC, 'lib/components/app')).sort()).toContain('useRuntime.ts');
+        expect(readdirSync(join(SRC, 'lib/common')).sort()).toEqual(expect.arrayContaining(['atomic-range-delete.ts', 'html.ts', 'vfs-row-mapper.ts']));
+        expect(readdirSync(join(SRC, 'lib/common')).sort()).not.toContain('format-relative-time.ts');
+        expect(readdirSync(join(SRC, 'lib/icons')).sort()).not.toContain('entity-icon.ts');
+        expect(readdirSync(join(SRC, 'lib/service/vfs')).sort()).toEqual(['workplace-block.service.ts']);
+        expect(readdirSync(join(SRC, 'lib/hooks/files')).sort()).toEqual(['file-editor-saved-callback.ts']);
+        expect(readdirSync(join(SRC, 'lib/hooks/prompt')).sort()).toEqual(['prompt-editor-callback.ts']);
+        expect(readdirSync(join(SRC, 'lib/hooks/updates')).sort()).toEqual(['useAutoUpdateCheck.ts']);
+        expect(readdirSync(join(SRC, 'lib/hooks/chat')).sort()).toEqual(expect.arrayContaining(['useAgentStreamMetrics.ts', 'useAndroidChatBackHandler.ts']));
+        expect(readdirSync(join(SRC, 'lib/hooks/common')).sort()).toEqual(expect.arrayContaining(['useBatchDeleteConfirm.ts', 'useFocusListReload.ts', 'useUnsavedGuard.ts']));
+        expect(readdirSync(join(SRC, 'ui/dialog')).sort()).toEqual(expect.arrayContaining(['TextPromptModal.tsx', 'useAdaptiveKeyboardSheetStyle.ts', 'useAndroidModalKeyboardAvoid.ts']));
+        expect(readdirSync(join(SRC, 'ui/sheet')).sort()).toEqual(expect.arrayContaining(['MonthRangePickerSheet.tsx']));
     });
 });
 
 describe('T-U0: src/ui/ 纯组件层', () => {
-    it("ui/ 下文件不 import navigation/、services/、shell/", () => {
+    it("ui/ 下文件不 import navigation/、services/、shell/（ToastHost 的 useToast 转发出口已退役，消费方直引 ui/toast）", () => {
         const offenders: string[] = [];
         for (const full of collectFiles(join(SRC, 'ui'))) {
             const content = readFileSync(full, 'utf8');
-            if (/@\/(?!shell\/providers\/ToastHost)(?:navigation|services|shell)\//.test(content) || /from '(\.\.\/)+(navigation|services|shell)\//.test(content)) {
+            if (/@\/(?:navigation|services|shell)\//.test(content) || /from '(\.\.\/)+(navigation|services|shell)\//.test(content)) {
                 offenders.push(toRepoRel(full));
             }
         }
@@ -346,9 +534,9 @@ describe('T-U0: src/ui/ 纯组件层', () => {
         expect(offenders).toEqual([]);
     });
 
-    // mobile-03 Step 9（phase-mobile-card）：ui/ 的主题取用统一走 @/ui/theme/ThemeContext，
-    // 老 theme/（src/theme/）是未迁移目录，ui/ 不许再引（Step 9 起生效）。
-    it("ui/ 下文件不 import 老 theme/", () => {
+    // theme/ 已于 2026-12 目录归位退役（真源在 ui/theme 与 shell/providers），禁止复辟；
+    // ui/ 的主题取用统一走 @/ui/theme/ThemeContext。
+    it("ui/ 下文件不 import 退役的 theme/", () => {
         const offenders: string[] = [];
         for (const full of collectFiles(join(SRC, 'ui'))) {
             const content = readFileSync(full, 'utf8');
@@ -365,7 +553,7 @@ describe('T-U0: ui/vfs-file-manager 纯组件层', () => {
         const offenders: string[] = [];
         for (const full of collectFiles(join(SRC, 'ui/vfs-file-manager'))) {
             const content = readFileSync(full, 'utf8');
-            if (/@\/(?!shell\/providers\/ToastHost)(?:shell|navigation|runtime)\//.test(content) || /@\/services\//.test(content) || /useRuntime/.test(content) || /from '(\.\.\/)+(shell|navigation|runtime|services)\//.test(content)) {
+            if (/@\/(?:shell|navigation|runtime|services)\//.test(content) || /useRuntime/.test(content) || /from '(\.\.\/)+(shell|navigation|runtime|services)\//.test(content)) {
                 offenders.push(toRepoRel(full));
             }
         }
@@ -412,12 +600,13 @@ describe('T-U1: lib/ 层方向守卫（screens→components→hooks→service→
 
     // 使用仓储只经两处：RepositoryFactory（repository-factory.ts）与运行时注册表 Repositories（repositories.ts）。
     // lib 的其它层与 shell 对 impl 只许 import type（依赖声明落在 port 上）。
-    it('lib 各层与 shell 不直接 import lib/repository/impl（仓储只经 RepositoryFactory / Repositories 取）', () => {
+    it('lib 各层与 shell 不直接 import lib/repository/impl（仓储只经 RepositoryFactory / Repositories 取；归位文件的既有债见 MIGRATION_DEBT_MOVED_IMPL）', () => {
         // 抽 import 语句再判 type-only：多行 import 与相对路径形式（../../repository/impl/）同样不漏。
         const offenders: string[] = [];
         for (const dir of ['screens', 'components', 'hooks', 'service', 'manager', 'shell']) {
             const base = dir === 'shell' ? join(SRC, 'shell') : join(SRC, 'lib', dir);
             for (const full of collectFiles(base)) {
+                if (MIGRATION_DEBT_MOVED_IMPL[toRepoRel(full)] != null) continue;
                 const statements = readFileSync(full, 'utf8').match(/import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
                 if (statements.some(stmt => IMPL_IMPORT_PATH.test(stmt) && !isTypeOnlyImport(stmt))) offenders.push(toRepoRel(full));
             }
@@ -429,12 +618,12 @@ describe('T-U1: lib/ 层方向守卫（screens→components→hooks→service→
         expect(layerOffenders(['hooks'], importing('(?:screens|components)')).filter((file) => !MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT.has(file))).toEqual([]);
     });
 
-    it('lib/service 不 import screens、components、hooks 三层', () => {
-        expect(layerOffenders(['service'], importing('(?:screens|components|hooks)'))).toEqual([]);
+    it('lib/service 不 import screens、components、hooks 三层（既有跨层引用见 MIGRATION_DEBT_SERVICE_COMPONENTS）', () => {
+        expect(layerOffenders(['service'], importing('(?:screens|components|hooks)')).filter((file) => !MIGRATION_DEBT_SERVICE_COMPONENTS.has(file))).toEqual([]);
     });
 
-    it('lib/manager 不 import screens、components、hooks、service 四层', () => {
-        expect(layerOffenders(['manager'], importing('(?:screens|components|hooks|service)'))).toEqual([]);
+    it('lib/manager 不 import screens、components、hooks、service 四层（既有跨层引用见 MIGRATION_DEBT_MANAGER_SERVICE）', () => {
+        expect(layerOffenders(['manager'], importing('(?:screens|components|hooks|service)')).filter((file) => !MIGRATION_DEBT_MANAGER_SERVICE.has(file))).toEqual([]);
     });
 
     it('lib/repository 不 import screens、components、hooks、service、manager 五层', () => {
@@ -449,20 +638,31 @@ describe('T-U1: lib/ 层方向守卫（screens→components→hooks→service→
     });
 });
 
-// T-U2 收尾（老目录侧）：db/、services/、webview-host/ 还有直引 repository/impl 的
-// 迁移债（详见 lib/repository/README.md「守卫」一节），随各自功能重构清掉；
-// 实际违规集合必须与登记完全相等——老目录多出直引、或清掉一处没同步删登记，都红。
-describe('T-U2: 老目录直引 repository/impl 的迁移债登记', () => {
-    it('db/ services/ webview-host/ 对 impl 的非 type import 与 MIGRATION_DEBT_OLD_DIR_IMPL 完全相等', () => {
+// T-U2 收尾（老目录侧）：db/ 还有直引 repository/impl 的迁移债
+// （详见 lib/repository/README.md「守卫」一节），随各自功能重构清掉；2026-12 目录
+// 归位把 webview-asset-uri 搬进了 lib/common、段三把 log-sink.mobile 搬进了
+// lib/service/storage，它们的 impl 直引债改在 MIGRATION_DEBT_MOVED_IMPL 里继续
+// 显式登记。实际违规集合必须与登记完全相等——
+// 多出直引、或清掉一处没同步删登记，都红。
+describe('T-U2: 直引 repository/impl 的迁移债登记', () => {
+    it('老目录 db/ 对 impl 的非 type import 与 MIGRATION_DEBT_OLD_DIR_IMPL 完全相等', () => {
         const actual: Record<string, number> = {};
-        for (const dir of ['db', 'services', 'webview-host']) {
-            for (const full of collectFiles(join(SRC, dir))) {
-                const statements = readFileSync(full, 'utf8').match(/import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
-                const hits = statements.filter(stmt => IMPL_IMPORT_PATH.test(stmt) && !isTypeOnlyImport(stmt)).length;
-                if (hits > 0) actual[toRepoRel(full)] = hits;
-            }
+        for (const full of collectFiles(join(SRC, 'db'))) {
+            const statements = readFileSync(full, 'utf8').match(/import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
+            const hits = statements.filter(stmt => IMPL_IMPORT_PATH.test(stmt) && !isTypeOnlyImport(stmt)).length;
+            if (hits > 0) actual[toRepoRel(full)] = hits;
         }
         expect(actual).toEqual(MIGRATION_DEBT_OLD_DIR_IMPL);
+    });
+
+    it('归位进 lib/ 的 webview-asset-uri 与 log-sink.mobile 对 impl 的非 type import 与 MIGRATION_DEBT_MOVED_IMPL 完全相等', () => {
+        const actual: Record<string, number> = {};
+        for (const rel of Object.keys(MIGRATION_DEBT_MOVED_IMPL)) {
+            const statements = readFileSync(join(REPO_ROOT, rel), 'utf8').match(/import\b[^'";]*from\s*['"][^'"]+['"]/g) ?? [];
+            const hits = statements.filter(stmt => IMPL_IMPORT_PATH.test(stmt) && !isTypeOnlyImport(stmt)).length;
+            if (hits > 0) actual[rel] = hits;
+        }
+        expect(actual).toEqual(MIGRATION_DEBT_MOVED_IMPL);
     });
 });
 
@@ -470,34 +670,37 @@ describe('T-U2: 老目录直引 repository/impl 的迁移债登记', () => {
 // 不直接碰 runtime，也不 import 老 hooks/useRuntime 与旧服务目录；允许的例外为零。
 describe('设置页不直接碰 runtime / 旧服务目录', () => {
     const SETTINGS_SOURCES = [
-        'screens/tabs/ProfileTabScreen.tsx',
-        'screens/stack/AboutScreen.tsx', 'screens/stack/AgentsSettingsScreen.tsx', 'screens/stack/ChatConfigScreen.tsx',
-        'screens/stack/CloudSyncConfigScreen.tsx', 'screens/stack/CloudSyncProgressScreen.tsx', 'screens/stack/CloudSyncStorageScreen.tsx',
-        'screens/stack/McpServerDetailScreen.tsx', 'screens/stack/McpServersScreen.tsx', 'screens/stack/ModelSamplingScreen.tsx',
-        'screens/stack/ProviderCreateScreen.tsx', 'screens/stack/ProviderDetailScreen.tsx', 'screens/stack/ProvidersScreen.tsx',
-        'screens/stack/ProviderFetchModelsScreen.tsx',
-        'screens/stack/SearchEngineDetailScreen.tsx', 'screens/stack/SearchEnginesScreen.tsx', 'screens/stack/SkillDetailScreen.tsx',
-        'screens/stack/SkillPanelScreen.tsx', 'screens/stack/SkillsSettingsScreen.tsx', 'screens/stack/SmartSortRuleEditorScreen.tsx',
-        'screens/stack/SmartSortRulesScreen.tsx', 'screens/stack/StorageConfigScreen.tsx', 'screens/stack/TokenUsageStatsScreen.tsx',
-        'components/agent/AgentEditorForm.tsx', 'components/agent/AgentList.tsx',
-        'components/agent/AgentPickerModal.tsx', 'components/provider/ModelPickerModal.tsx',
-        'components/sheet/MetricDetailSheet.tsx', 'components/skills/NewSkillModal.tsx', 'components/skills/SkillInfoEditModal.tsx',
-        'components/skills/SkillPicker.tsx',
+        'lib/screens/profile/ProfileTabScreen.tsx',
+        'lib/screens/about/AboutScreen.tsx', 'lib/screens/agents/AgentsSettingsScreen.tsx', 'lib/screens/chat/ChatConfigScreen.tsx',
+        'lib/screens/cloud-sync/CloudSyncConfigScreen.tsx', 'lib/screens/cloud-sync/CloudSyncProgressScreen.tsx', 'lib/screens/cloud-sync/CloudSyncStorageScreen.tsx',
+        'lib/screens/mcp/McpServerDetailScreen.tsx', 'lib/screens/mcp/McpServersScreen.tsx', 'lib/screens/models/ModelSamplingScreen.tsx',
+        'lib/screens/providers/ProviderCreateScreen.tsx', 'lib/screens/providers/ProviderDetailScreen.tsx', 'lib/screens/providers/ProvidersScreen.tsx',
+        'lib/screens/providers/ProviderFetchModelsScreen.tsx',
+        'lib/screens/search/SearchEngineDetailScreen.tsx', 'lib/screens/search/SearchEnginesScreen.tsx', 'lib/screens/skills/SkillDetailScreen.tsx',
+        'lib/screens/skills/SkillPanelScreen.tsx', 'lib/screens/skills/SkillsSettingsScreen.tsx', 'lib/screens/smart-sort/SmartSortRuleEditorScreen.tsx',
+        'lib/screens/smart-sort/SmartSortRulesScreen.tsx', 'lib/screens/storage/StorageConfigScreen.tsx', 'lib/screens/usage-stats/TokenUsageStatsScreen.tsx',
+        'lib/components/agents/AgentEditorForm.tsx', 'lib/components/agents/AgentList.tsx',
+        'lib/components/agents/AgentPickerModal.tsx', 'lib/components/provider/ModelPickerModal.tsx',
+        'lib/components/usage-stats/MetricDetailSheet.tsx', 'lib/components/skills/NewSkillModal.tsx', 'lib/components/skills/SkillInfoEditModal.tsx',
+        'lib/components/skills/SkillPicker.tsx',
     ];
-    // 注册表在 lib/service 与装配处（runtime/）之外的全部消费方：新增消费方而没登记进清单时，下面的反向断言会红。
-    const REGISTRY_CONSUMERS = ['hooks/useAutoUpdateCheck.ts', 'shell/providers/ThemeProvider.tsx', 'lib/components/provider/KeyValueListScreen.tsx', ...SETTINGS_SOURCES];
+    // 注册表在 lib/service 与装配处（装配簇在 lib/components/app/）之外的全部消费方：
+    // 新增消费方而没登记进清单时，下面的反向断言会红。
+    const REGISTRY_CONSUMERS = ['lib/hooks/updates/useAutoUpdateCheck.ts', 'shell/providers/ThemeProvider.tsx', 'lib/components/provider/KeyValueListScreen.tsx', ...SETTINGS_SOURCES];
     // 成员访问 `runtime.x` / 可选链 `runtime?.x`、整对象解构 `const {a} = runtime`、改名 `const r = runtime;`、直接 import useRuntime 都算碰 runtime；
     // 前面不是点号或标识符字符才算 runtime 对象：core 的 AgentDefinition.runtime 字段（`def.runtime?.x`）不误伤。
     const RUNTIME_TOKEN = /(?<![.\w])runtime\??\.|\}\s*=\s*runtime\s*[,;)\n]|=\s*runtime\s*;|\buseRuntime\b/;
     const OLD_SOURCE_IMPORT = /from\s+['"](?:@\/|\.\.\/)+(?:hooks\/useRuntime|services\/|storage\/|update-check\/)/;
     // 注册表之外的类型入口只有 service-set.port：页面 / 组件不直接引单域服务文件（常量走服务成员，类型走 port）。
     // files / chat / projects 是聊天树的老式服务（依赖当首参、未进注册表），随聊天页重构收口，这里先不拦。
-    const PORT_CONSUMERS = [...REGISTRY_CONSUMERS, 'components/update/UpdateCheckResultModal.tsx'];
+    const PORT_CONSUMERS = [...REGISTRY_CONSUMERS, 'lib/components/updates/UpdateCheckResultModal.tsx'];
     const DOMAIN_SERVICE_IMPORT = /from\s+['"]@\/lib\/service\/(?!(?:services|service-set\.port|files\/|chat\/|projects\/))/;
 
     it('注册表的消费方全部在守卫清单内', () => {
         const consumers = collectFiles(SRC)
-            .filter(full => !/^src\/(lib\/service|runtime)\//.test(toRepoRel(full)))
+            // lib/service 是注册表本体；lib/components/app 是装配簇（novel-master-context
+            // 在这里 provide Repositories/Services，是注册表的生产方不是消费方）。
+            .filter(full => !/^src\/(lib\/service|lib\/components\/app)\//.test(toRepoRel(full)))
             .filter(full => /Services\.get\(/.test(readFileSync(full, 'utf8')))
             .map(full => toRepoRel(full).replace(/^src\//, ''))
             .sort();

@@ -28,7 +28,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {background: '#000'},
         mode: 'dark',
@@ -37,9 +37,9 @@ jest.mock('@/theme/ThemeProvider', () => ({
 
 // 真实 AppHeader 调 useHeaderContext，无 Provider 即 throw（先例：
 // composer-fullscreen.test.tsx:254）。
-jest.mock('@/shell/navigation/AppHeader', () => ({AppHeader: () => null}));
+jest.mock('@/lib/components/chrome/AppHeader', () => ({AppHeader: () => null}));
 
-import {StackScreenLayout} from '@/navigation/StackScreenLayout';
+import {StackScreenLayout} from '@/shell/navigation/StackScreenLayout';
 
 describe('导航转场白闪 fix-E 防线（flash/G-1）', () => {
     // T-PF9：屏根底色（#24）——转场 alpha 混合若剥到屏根，露的是主题色而非窗口浅色。
@@ -65,7 +65,7 @@ describe('导航转场白闪 fix-E 防线（flash/G-1）', () => {
     // 两处均为 JS-only 改动，渲染面需要整棵导航树（本测试不搭），源码断言锁形态。
     it('T-PF10：RootNavigator 源码含 navHost 外衬与 navigationTheme 对齐', () => {
         const src = readFileSync(
-            join(__dirname, '../src/navigation/RootNavigator.tsx'),
+            join(__dirname, '../src/shell/navigation/RootNavigator.tsx'),
             'utf8',
         );
         // #22：NavigationContainer 外包 navHost View，底色走 tokens.background

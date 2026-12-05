@@ -25,10 +25,9 @@ jest.mock('@/lib/service/services', () => ({
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockShowToast = jest.fn();
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 const mockNavigate = jest.fn();
@@ -45,7 +44,7 @@ jest.mock('@react-navigation/native', () => ({
 
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / showMenu / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
@@ -64,7 +63,7 @@ function capsuleNode(root: TestRenderer.ReactTestRenderer, testID: string): Test
 
 const capsuleItem = (root: TestRenderer.ReactTestRenderer, testID: string) => root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function')[0]!;
 
-import {SmartSortRulesScreen} from '@/screens/stack/SmartSortRulesScreen';
+import {SmartSortRulesScreen} from '@/lib/screens/smart-sort/SmartSortRulesScreen';
 
 const rule = (ruleId: string, patch: Partial<SmartSortRule> = {}) => ({ruleId, name: ruleId, pattern: '(\\d+)', flags: '', captureKind: 'smart', description: '', enabled: true, sortOrder: 0, createdAtMs: 0, updatedAtMs: 0, ...patch}) as SmartSortRule;
 

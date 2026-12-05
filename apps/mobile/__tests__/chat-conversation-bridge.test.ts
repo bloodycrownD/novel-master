@@ -15,12 +15,12 @@
  * 3. **坏 JSON 宽容**：坏信封返回 `malformed`，宿主静默丢弃、绝不 throw 到渲染树。
  */
 import {describe, expect, it} from '@jest/globals';
-import {CONVERSATION_BRIDGE_V, CONVERSATION_READY_VERSION, CONVERSATION_THEME_KEYS, type ConversationHostMessage, ChatConversationBridge} from '@/components/chat/ChatConversationBridge'
+import {CONVERSATION_BRIDGE_V, CONVERSATION_READY_VERSION, CONVERSATION_THEME_KEYS, type ConversationHostMessage, ChatConversationBridge} from '@/lib/components/chat/ChatConversationBridge'
 // ready 的 t2 标识与转录域能力清单真源（web 独立入口 / RN 桥同源常量）
 import {TRANSCRIPT_READY_VERSION, TRANSCRIPT_CAPABILITIES, TRANSCRIPT_CAPABILITY_STREAM_BLOCK_COMMIT, TRANSCRIPT_CAPABILITY_STREAM_PROJECTION, TranscriptCapabilities} from '@/web/chat-transcript/transcript-capabilities'
 // 主题键集的唯一真源（web 侧 shared/host-theme；RN 与 web 两侧清单都从它派生）
 import {HOST_THEME_KEYS} from '@/web/shared/host-theme';
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/services/chat-transcript-scroll-cache';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/service/chat/chat-transcript-scroll-cache';
 
 /**
  * RN 侧 `ConversationHostMessage` 的全量 type 名（运行时投影）。

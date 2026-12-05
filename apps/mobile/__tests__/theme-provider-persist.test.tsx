@@ -20,7 +20,7 @@ const mockAppUi = {
 let ctx: ThemeContextValue | undefined;
 let mockRuntimeStatus = 'ready';
 
-jest.mock('@/runtime/novel-master-context', () => ({
+jest.mock('@/lib/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({status: mockRuntimeStatus}),
 }));
 

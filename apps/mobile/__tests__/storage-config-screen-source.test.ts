@@ -18,7 +18,7 @@ import {readFileSync} from 'fs';
 import {join} from 'path';
 
 const source = readFileSync(
-    join(__dirname, '../src/screens/stack/StorageConfigScreen.tsx'),
+    join(__dirname, '../src/lib/screens/storage/StorageConfigScreen.tsx'),
     'utf8',
 );
 

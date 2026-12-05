@@ -5,7 +5,7 @@
  *   （2026-09-19 修复：超长回退曾把 fm-card HTML 按文本透出，阈值放宽后该
  *   回退面也大幅收窄）。
  */
-import {RICH_CONTENT_MAX_CHARS, RICH_DOCUMENT_WEBVIEW_MAX_CHARS, RichContentLimits} from '@/components/rich-content/rich-content-limits';
+import {RICH_CONTENT_MAX_CHARS, RICH_DOCUMENT_WEBVIEW_MAX_CHARS, RichContentLimits} from '@/ui/rich-content/rich-content-limits';
 
 describe('rich-content-limits', () => {
     it('RN 兜底引擎 12k：临界值不超、+1 超限', () => {

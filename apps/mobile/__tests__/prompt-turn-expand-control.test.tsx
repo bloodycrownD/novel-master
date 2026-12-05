@@ -13,9 +13,9 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {View} from 'react-native';
 import type {PromptPreviewTurn} from '@novel-master/core/prompt';
-import {RealPromptScreen} from '@/screens/stack/RealPromptScreen';
-import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
-import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
+import {RealPromptScreen} from '@/lib/screens/chat/RealPromptScreen';
+import {PromptTurnCard} from '@/lib/components/prompt/PromptTurnCard';
+import {promptTurnDetailSlot} from '@/lib/components/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
 const mockBuildTurns = jest.fn(async () => [] as unknown[]);
@@ -50,11 +50,11 @@ jest.mock('@react-navigation/native', () => {
 
 // ⚠️ 必须返回**稳定引用**：runtime 一变，屏内 load 的 useCallback 依赖就变，
 // useEffect 跟着重跑 → setState → 重渲染 → 又是新 runtime，死循环直到 OOM。
-jest.mock('@/hooks/useRuntime', () => ({
+jest.mock('@/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-jest.mock('@/services/prompt-preview.service', () => {
+jest.mock('@/lib/service/chat/prompt-preview.service', () => {
     const legacy = {
     buildRealPromptPreviewTurnsAdapter: (...args: unknown[]) =>
         mockBuildTurns(...(args as [])),
@@ -80,7 +80,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('@/theme/ThemeProvider', () => ({
+jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#fff',

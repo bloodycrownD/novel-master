@@ -1,6 +1,6 @@
 import {Text} from '@novel-master/core/common';
-import {LiteralHtmlEntities} from '@/components/rich-content/decode-literal-html-entities';
-import {TranscriptRichHtml} from '@/components/rich-content/prepare-transcript-rich-html';
+import {LiteralHtmlEntities} from '@/ui/rich-content/decode-literal-html-entities';
+import {TranscriptRichHtml} from '@/ui/rich-content/prepare-transcript-rich-html';
 
 describe('Text.decodeHtmlEntities', () => {
     it('decodes &quot; and double-encoded &amp;quot;', () => {

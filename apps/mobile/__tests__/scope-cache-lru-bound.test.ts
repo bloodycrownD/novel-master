@@ -6,9 +6,9 @@
  * LRU 上限由共用的 `createScopeKeyCache` 承担，故本文件只覆盖仍有生产读写的
  * v2 transcript 缓存与 session view 缓存。
  */
-import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/components/chat/ChatTranscriptBridge';
-import {ChatTranscriptScrollCache} from '@/services/chat-transcript-scroll-cache';
-import {SessionViewCache} from '@/services/chat-session-view-cache';
+import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/components/chat/ChatTranscriptBridge';
+import {ChatTranscriptScrollCache} from '@/lib/service/chat/chat-transcript-scroll-cache';
+import {SessionViewCache} from '@/lib/service/chat/chat-session-view-cache';
 const transcriptKey = ChatTranscriptScrollCache.key;
 
 const CAP = 500;

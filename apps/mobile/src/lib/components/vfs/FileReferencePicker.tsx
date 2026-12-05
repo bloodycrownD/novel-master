@@ -8,12 +8,12 @@ import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 're
 import type {WorkplaceListRow} from '@novel-master/core/workplace';
 import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {FormatError} from '@/lib/errors/format-error';
-import {useRuntime} from '@/hooks/useRuntime';
-import {VfsRowMapper, parentLogicalPath} from '@/lib/vfs/vfs-row-mapper';
-import {VfsMovePath} from '@/lib/vfs/vfs-move-path';
-import {composerAtPath} from './composer-at-path';
+import {useRuntime} from '@/lib/components/app/useRuntime';
+import {VfsRowMapper, parentLogicalPath} from '@/lib/common/vfs-row-mapper';
+import {VfsMovePath} from '@/lib/manager/vfs-move-path';
+import {composerAtPath} from '@/lib/components/chat/composer-at-path';
 
 type AtRefPickerProps = {
     visible: boolean;

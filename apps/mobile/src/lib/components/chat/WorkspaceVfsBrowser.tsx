@@ -10,7 +10,7 @@ import type {VfsService} from '@novel-master/core/vfs';
 import type {WorkplaceService} from '@novel-master/core/workplace';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
-import {VfsFileManager} from '@/ui/vfs-file-manager/VfsFileManager';
+import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
 
 type Props = {
     projectId: string;

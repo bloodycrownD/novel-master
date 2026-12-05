@@ -39,7 +39,7 @@ jest.mock('../src/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: mockTokens}),
 }))
 
-jest.mock('../src/theme/ThemeProvider', () => ({
+jest.mock('../src/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: mockTokens}),
 }));
 
@@ -57,7 +57,7 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: () => undefined,
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -103,7 +103,7 @@ jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
     },
 }));
 
-jest.mock('../src/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
+jest.mock('../src/lib/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
@@ -158,7 +158,7 @@ jest.mock('../src/ui/dialog/ChoiceDialog', () => ({
 /** 批量移动目标目录选择器：捕获 onConfirmDir（包装自 FileReferencePicker）。 */
 let capturedMovePicker: {onConfirmDir: (targetDir: string) => void} | undefined;
 
-jest.mock('../src/components/chat/FileReferencePicker', () => ({
+jest.mock('../src/lib/components/vfs/FileReferencePicker', () => ({
     FileReferencePicker: ({visible, onConfirmDir}: {visible: boolean; onConfirmDir: (targetDir: string) => void}) => {
         if (visible) {
             capturedMovePicker = {onConfirmDir};
@@ -182,7 +182,7 @@ const mockRuntime = {
     },
 };
 
-jest.mock('../src/hooks/useRuntime', () => ({
+jest.mock('../src/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -191,7 +191,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
 }));
 
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
-import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
+import {VfsFileManager} from '../src/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';

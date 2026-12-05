@@ -44,7 +44,7 @@ jest.mock('../src/ui/theme/ThemeContext', () => ({
     }),
 }))
 
-jest.mock('../src/theme/ThemeProvider', () => ({
+jest.mock('../src/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
         tokens: {
             background: '#000',
@@ -79,7 +79,7 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     },
 }));
 
-jest.mock('@/shell/providers/ToastHost', () => ({
+jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
@@ -146,7 +146,7 @@ jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
     },
 }));
 
-jest.mock('../src/ui/vfs-file-manager/DirectoryRuleSheet', () => ({
+jest.mock('../src/lib/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: ({
         visible,
         onSave,
@@ -202,7 +202,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => {
 });
 
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository'
-import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
+import {VfsFileManager} from '../src/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {coreT} from '@/i18n/core';
 import {AppError} from '@novel-master/core/errors';
@@ -282,7 +282,7 @@ const mockRuntime = {
     },
 };
 
-jest.mock('../src/hooks/useRuntime', () => ({
+jest.mock('../src/lib/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

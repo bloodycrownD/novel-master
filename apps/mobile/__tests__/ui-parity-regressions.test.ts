@@ -15,7 +15,7 @@ import {join} from 'node:path';
 const read = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
 
 describe('TextPromptModal 双变体间距（regression: center 标题贴死 / bottom actions 24）', () => {
-    const src = read('src/components/ui/TextPromptModal.tsx');
+    const src = read('src/ui/dialog/TextPromptModal.tsx');
 
     it('titleCenter 含 marginBottom:12（旧居中版值），bottom 的 title 无 marginBottom', () => {
         expect(src).toMatch(/titleCenter:\s*\{[^}]*marginBottom:\s*12,?\s*\}/);
@@ -40,7 +40,7 @@ describe('TextPromptModal 双变体间距（regression: center 标题贴死 / bo
 
 describe('弹窗遮罩还原（4ba1c73 等价）', () => {
     it('AnnotatePickModal 遮罩 0.45（ModalShell 默认 0.4 会变浅）', () => {
-        expect(read('src/components/vfs/AnnotatePickModal.tsx')).toMatch(
+        expect(read('src/ui/vfs-file-manager/AnnotatePickModal.tsx')).toMatch(
             /backdropOpacity=\{0\.45\}/,
         );
     });
@@ -48,7 +48,7 @@ describe('弹窗遮罩还原（4ba1c73 等价）', () => {
 
 describe('SkillPicker 面板观感还原', () => {
     it('sheetOverride：maxHeight 80% + 圆角 16', () => {
-        const src = read('src/components/skills/SkillPicker.tsx');
+        const src = read('src/lib/components/skills/SkillPicker.tsx');
         expect(src).toMatch(/maxHeight:\s*'80%'/);
         expect(src).toMatch(/borderTopLeftRadius:\s*16/);
         expect(src).toMatch(/cancelColor=\{tokens\.text\}/);
@@ -63,10 +63,10 @@ describe('SkillPicker 面板观感还原', () => {
 
 describe('EditorScreenShell 标题字号', () => {
     it('shell 默认 13，文件屏显式还原 14', () => {
-        expect(read('src/components/chrome/EditorScreenShell.tsx')).toMatch(
+        expect(read('src/ui/editor-shell/EditorScreenShell.tsx')).toMatch(
             /titleFontSize = 13/,
         );
-        expect(read('src/screens/stack/FileEditorScreen.tsx')).toMatch(
+        expect(read('src/lib/screens/files/FileEditorScreen.tsx')).toMatch(
             /titleFontSize=\{14\}/,
         );
     });

@@ -8,9 +8,9 @@
  */
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {ChatAgentMeta} from '@/services/chat-agent-meta';
+import {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 
 type Props = {
     /** 未加载（undefined）按锁定/占位渲染，不出「已删待重选」语义。 */

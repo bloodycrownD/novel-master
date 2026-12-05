@@ -13,7 +13,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const src = readFileSync(
-    join(__dirname, '..', 'src', 'components', 'skills', 'NewSkillModal.tsx'),
+    join(__dirname, '..', 'src', 'lib', 'components', 'skills', 'NewSkillModal.tsx'),
     'utf8',
 );
 

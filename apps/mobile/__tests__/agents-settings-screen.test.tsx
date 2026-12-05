@@ -19,7 +19,7 @@ import {coreT} from '@/i18n/core';
 import {UiHost, openPopoverMenu, popoverItemLabels} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
-jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
 const mockListAgentIds = jest.fn();
@@ -32,7 +32,6 @@ const mockShowToast = jest.fn();
 jest.mock('@novel-master/core', () => ({BuiltinTools: {register: jest.fn()}, ToolRegistry: class { list() { return ['read']; } }}));
 // core 主入口被替身盖住后，真实的 toast 文案格式化拿不到错误类；换成「标题：原因」的简版。
 jest.mock('@/lib/errors/toast-message', () => ({ToastMessage: {toast: (title: string, error: unknown) => `${title}：${String(error)}`}}));
-jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@react-navigation/native', () => {
@@ -47,10 +46,10 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverl
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/navigation/HeaderContext', () => ({
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
-jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: () => null}));
+jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 jest.mock('@/ui/dialog/AppModal', () => {
     const mockReact = require('react');
     return {AppModal: ({children, visible}: {children?: React.ReactNode; visible?: boolean}) => (visible ? mockReact.createElement('View', null, children) : null)};
@@ -62,8 +61,8 @@ const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}),
 const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents, providers: mockProviders, providerModels: mockProviderModels})}}));
 
-import {AgentsSettingsScreen} from '@/screens/stack/AgentsSettingsScreen';
-import {AgentEditorForm} from '@/components/agent/AgentEditorForm';
+import {AgentsSettingsScreen} from '@/lib/screens/agents/AgentsSettingsScreen';
+import {AgentEditorForm} from '@/lib/components/agents/AgentEditorForm';
 
 const wireById: Record<string, unknown> = {
     // general 是真实文件条目（listAgentIds 固定首位，Step 15 / 变更点 38）。

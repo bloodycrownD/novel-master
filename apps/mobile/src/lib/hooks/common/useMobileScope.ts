@@ -1,7 +1,7 @@
 /**
  * Workspace project/session scope synced with {@link PersistentState}.
  */
-import {useNovelMaster} from '@/runtime/novel-master-context';
+import {useNovelMaster} from '@/lib/components/app/novel-master-context';
 import type {MobileScopeSnapshot} from '@/lib/manager/mobile-scope.manager';
 
 export function useMobileScope(): MobileScopeSnapshot & {

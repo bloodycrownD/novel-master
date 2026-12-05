@@ -17,12 +17,12 @@
  * core 写路径的业务失败（create / rename 撞名、KKV 写失败）在本边界转 throw
  * 冒出、由 UI 收口（core 的 SearchConfigStore 写路径同款口径）。
  *
- * @module runtime/mcp-slice
+ * @module lib/components/app/mcp-slice
  */
 import {Result, type AppError} from '@novel-master/core/errors';
 import {LogFactory} from '@novel-master/core/log';
 import {McpConfigStoreFactory, McpConnectionManagerFactory, McpOAuthFactory, McpServerRename, MCP_DEFAULT_TIMEOUT_MS, type McpHttpRequest, type McpHttpResponse, type McpRequestFn, type McpServerConfig} from '@novel-master/core/mcp';
-import type {McpRuntimeFactoryDeps, McpRuntimeSlice} from '@/lib/service/mcp/mcp-runtime.port';
+import type {McpRuntimeFactoryDeps, McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
 
 const log = LogFactory.create('mcp.config');
 

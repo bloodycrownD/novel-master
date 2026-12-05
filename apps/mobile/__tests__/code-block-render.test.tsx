@@ -21,11 +21,11 @@ jest.mock('sanitize-html', () => {
 import React from 'react';
 import {create, act} from 'react-test-renderer';
 import {Text} from 'react-native';
-import {TranscriptRichHtml} from '@/components/rich-content/prepare-transcript-rich-html';
-import {RichContentBody} from '@/components/rich-content/RichContentBody';
-import {RICH_CONTENT_MAX_CHARS} from '@/components/rich-content/rich-content-limits';
+import {TranscriptRichHtml} from '@/ui/rich-content/prepare-transcript-rich-html';
+import {RichContentBody} from '@/ui/rich-content/RichContentBody';
+import {RICH_CONTENT_MAX_CHARS} from '@/ui/rich-content/rich-content-limits';
 import {RichContentStyles} from '@/web/shared/rich-content-styles';
-import {LANG_ALIAS, HighlightCode} from '@/components/rich-content/highlight-code';
+import {LANG_ALIAS, HighlightCode} from '@/ui/rich-content/highlight-code';
 
 /** 双端统一验收样例（与 desktop test/code-block-render.test.tsx 保持同文）。 */
 const UNIFIED_SAMPLE = [

@@ -10,13 +10,13 @@ import {AppError, Result} from '@novel-master/core/errors';
 import React, {useCallback} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import type {EffectiveSkill} from '@novel-master/core/skills';
-import {SkillUi} from '@/components/skills/skill-ui';
+import {SkillUi} from './skill-ui';
 import {
     PickerListModal,
     type PickerListLoadResult,
 } from '@/ui/dialog/PickerListModal';
 import {Services} from '@/lib/service/services';
-import {useTheme} from '@/theme/ThemeProvider';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 
 type SkillPickerProps = {

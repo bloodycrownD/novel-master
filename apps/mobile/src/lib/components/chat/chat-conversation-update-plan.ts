@@ -12,7 +12,7 @@
  */
 import {type ChatMessageData} from '@novel-master/core/chat';
 import type {TranscriptScrollIntent} from './ChatTranscriptBridge';
-import type {ChatTranscriptTelemetryEvent} from '@/services/chat-transcript-telemetry';
+import type {ChatTranscriptTelemetryEvent} from '@/lib/service/chat/chat-transcript-telemetry';
 import {MessageBlocks} from './message-blocks';
 
 /** planner 只关心位置，不关心 schemaVersion（版本校验已在 parse 阶段做完）。 */

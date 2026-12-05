@@ -3,7 +3,7 @@
  * @ typeahead / $ typeahead）与空格补齐边界；statusOnlyComposerAttachments
  * 锁定「draft 只保留状态 chip」的过滤口径。
  */
-import {ComposerTokenInsert} from '@/components/chat/composer-token-insert'
+import {ComposerTokenInsert} from '@/lib/components/chat/composer-token-insert'
 import type {MessageAttachment} from '@novel-master/core/chat';
 
 describe('buildTokenInsertion', () => {
