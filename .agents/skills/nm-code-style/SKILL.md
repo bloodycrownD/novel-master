@@ -292,13 +292,13 @@ nm-style gate bare                             # bare-exports 基线门禁（新
 
 **汇总行记法**：`nm-style: PASS|FINDINGS（signatures=N hygiene=N bare-exports=INFO(N)|N dup=… oop=INFO(N)|N）`。`INFO(N)` 表示该段只计数不阻断——bare-exports 在非增量模式（`--all`/指定目录）恒 `INFO(N)`，`--range`/`--since` 下 bare 段恒 INFO（增量按 hunk 语义不可判）；`|` 右侧是阻断数。hygiene 一个数并入旧 inline/methods/exports 三段的阻断合计。
 
-**bare-exports 全域口径**（`gate bare` / `list bare` / `check` 该段一致）：`packages/*/src` + `apps/(desktop|mobile)/src`、排除 `apps/cli` 与 `.d.ts`、未跟踪文件计入、同名重载去重保留首行；`nm-style: keep-bare` 豁免看符号上方 3 行内的注释。
+**bare-exports 全域口径**（`gate bare` / `list bare` / `check` 该段一致）：`packages/*/src` + `apps/(desktop|mobile)/src`、排除 `.d.ts`、未跟踪文件计入、同名重载去重保留首行；`nm-style: keep-bare` 豁免看符号上方 3 行内的注释。
 
 脚本自测：`cd tools/nm-style && node --test --test-concurrency=1 "test/*.test.mjs"`（glob 必须带引号、并发钉死串行——bootstrap 用例有约 2s 的坏文件窗口，并发会连累邻居假红）。
 
 工具是按标识符/import 计数的启发式：barrel 转发、同名遮蔽、动态引用需人工复核（同名多定义已收敛为 `AMBIGUOUS` 档，不再按名判死）。**不要用脚本自动改文件**——报告只给位置，改动按本 skill 的语义判断。
 
-**已知假阳性清单**：`tools/nm-style/known-false-positives.json` 登记「报出但不该改」的条目（跨类同名、接口实现、序列化钩子、导出 API 等），命中清单的从阻断降为 `INFO`。新增条目必须附理由与判定依据；确认已不触发的条目移入文件尾部 `retired` 段留档（不参与匹配）；`suppressPrefixes` 里的路径整体跳过（`apps/cli/` 已停止维护）。
+**已知假阳性清单**：`tools/nm-style/known-false-positives.json` 登记「报出但不该改」的条目（跨类同名、接口实现、序列化钩子、导出 API 等），命中清单的从阻断降为 `INFO`。新增条目必须附理由与判定依据；确认已不触发的条目移入文件尾部 `retired` 段留档（不参与匹配）；`suppressPrefixes` 里的路径整体跳过。
 
 ### 8.1 hygiene 段导出面的数字不是假阳性
 

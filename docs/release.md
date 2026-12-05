@@ -6,7 +6,7 @@
 
 ## 内部包：锁 0.0.0，不发版
 
-`packages/*` 下的所有包，以及 `apps/cli`，都属于内部包。它们的 `version` 字段统一锁在 `0.0.0`，private，不会单独发布到任何 registry。
+`packages/*` 下的所有包，都属于内部包。它们的 `version` 字段统一锁在 `0.0.0`，private，不会单独发布到任何 registry。
 
 之所以能这么做，是因为内部包之间的引用靠 npm workspaces 解析。依赖声明里直接写包名（例如 `"@novel-master/core": "*"`），npm 在 install 时会把它指向 workspace 里的本地源码，版本号根本不参与解析。既然版本号没有实际作用，统一锁 `0.0.0` 反而最干净——既明确表达「这一层不发版」，又避免内部包之间因为版本号不同步产生噪音。
 
@@ -16,7 +16,6 @@
 
 - `apps/desktop` —— Electron 桌面应用，通过 electron-builder 打包分发，保留独立 semver（见各自 `package.json` 的 `version`）。
 - `apps/mobile` —— React Native 安卓应用，保留独立 semver。
-- `apps/cli` —— 当 CLI 作为对外分发的可执行产物时，按需打 tag 发版；作为内部 workspace 成员时，它和其他内部包一样锁 `0.0.0`。
 
 端产品的版本号各自维护，按各自的产品节奏迭代。版本语义只在外部可见的产物上才有意义。
 

@@ -6,7 +6,6 @@
 |------|------|------|
 | `packages/core` | `@novel-master/core` | TDBC、SqlTemplateParser、**VFS**（`VfsService`） |
 | `packages/tdbc-driver-*` | 各 driver | better-sqlite3、RN 等（RN App 用 `@novel-master/tdbc-driver-rn/native`） |
-| `apps/cli` | `@novel-master/cli` | CLI：`novel-master` / **`nm`**（`npm link`） |
 | `apps/mobile` | `@novel-master/mobile` | RN **Android 产品 App**（3 Tab、VFS、Chat、配置中心）；Dev 页在「我的 → 开发调试」 |
 | `scripts/vfs-test-sync` | `@novel-master/vfs-test-sync` | dev-only：VFS ↔ 本地目录 force 同步 |
 
@@ -16,7 +15,6 @@
 |------|------|
 | `npm run build` | 各 workspace 构建 |
 | `npm run test` | 各 workspace 测试 |
-| `npm run link:cli` | build + `npm link` CLI（全局 `nm` / `novel-master`） |
 | `npm run vfs:watch` | watch 同步，默认镜像 `./tmp/mirror` |
 | `npm run vfs:push` / `vfs:pull` | force 全量 push/pull |
 | `npm run vfs:sync -- …` | 自定义参数：`push` / `pull` / `watch` |
@@ -28,29 +26,6 @@
 - **DB 默认**：`./.novel-master/novel.db`（已 `.gitignore`，不进仓库）
 - **镜像目录**：`./tmp/mirror`（已 `.gitignore`）
 - **Node**：`.nvmrc` 为 `22.22.0`（与 Cursor / `better-sqlite3` 预编译一致）；`nvm use` 后 `npm rebuild better-sqlite3`
-- **CLI**（全局 VFS 仅 `/template/…` 逻辑路径）：
-  ```bash
-  npm run link:cli
-  nm vfs write /template/foo.md --text "hello"
-  nm vfs read /template/foo.md
-  nm project create --name "My Project"          # sets current project in novel.db (persistent state)
-  nm session create --title "main"               # uses current project; sets current session
-  nm project use --project <projectId>           # or: --name <name>
-  nm project current                             # prints: id<TAB>name
-  nm session use --session <sessionId>           # or: --title <title> (alias: --name)
-  nm session current                             # prints: id<TAB>title
-  nm message append --role user --content "hi"   # uses current session when flags omitted
-  nm preferences get session-fs.versionCheck     # default true when unset
-  nm preferences set session-fs.versionCheck false
-  nm preferences list                            # preferences in novel.db (nm-preferences)
-  nm project vfs list /template                  # uses current project when --project omitted
-  nm session vfs list /                          # uses current project + session
-  nm vfs worktree list                           # global worktree TSV (template paths)
-  nm project worktree dir /template --head 2     # directory rules under /template
-  nm project worktree file /template/a.md --mode show
-  nm session worktree display                    # <file> blocks for visible files
-  nm session template pull                       # overwrite session from project; clears session-fs
-  ```
 - **同步脚本**：`npm run vfs:watch`（stderr 会打印 `watch started`）
 
 ## 技术栈
