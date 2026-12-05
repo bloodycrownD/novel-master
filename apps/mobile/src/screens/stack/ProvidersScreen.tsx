@@ -1,7 +1,7 @@
 /**
  * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；长按行进入多选（顶栏换成「已选 N 项」+ 删除）。
  */
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -12,16 +12,14 @@ import {ApiKeyStatusTag} from '@/components/provider/ApiKeyStatusTag';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
-import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
-import {BatchHeaderActions} from '@/ui/batch/BatchHeaderActions';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -48,24 +46,6 @@ export function ProvidersScreen() {
     }, []);
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
-    useBatchBackExit(batch.active, batch.exit);
-
-    // 顶栏与页面同底色，「新建」放在顶栏右侧、与标题同一行；多选态标题换成「已选 N 项」、返回键退出多选、
-    // 动作位是删除（与会话列表等三处列表的多选表头同一套，不在顶栏下另起一行）。
-    const setStackOverride = useStackOverrideSetter();
-    useEffect(() => {
-        setStackOverride({
-            blendWithPage: true,
-            title: batch.active ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}}) : undefined,
-            onBack: batch.active ? batch.exit : undefined,
-            action: batch.active ? (
-                <BatchHeaderActions selectedCount={batch.selectedCount} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} testID="providers-batch-actions" />
-            ) : (
-                <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('ProviderCreate')} accessibilityLabel={coreT({key: "ui.nav.provider_create"})} testID="providers-add" />
-            ),
-        });
-        return () => setStackOverride(undefined);
-    }, [setStackOverride, batch.active, batch.selectedCount, batch.exit, navigation]);
 
     // rows/loading/reload + 聚焦重载走共用 hook；fetcher 抛错进 error 态（配重试）。
     const {rows, loading, error, reload} = useFocusListReload({
@@ -128,6 +108,19 @@ export function ProvidersScreen() {
         },
     });
 
+    // 顶栏与多选态整套（普通态：灰底 + 「新建」；多选态：顶栏「已选 N 项」+ 全选，操作在底部胶囊）。
+    const batchMode = (
+        <BatchMode
+            selection={batch}
+            header={{action: <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('ProviderCreate')} accessibilityLabel={coreT({key: "ui.nav.provider_create"})} testID="providers-add" />}}
+            allIds={rows.map(row => row.id)}
+            actions={[{key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => confirmBatchDelete(Array.from(batch.selectedIds))}]}
+            testIDPrefix="providers-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(batch.active);
+
     const handleDelete = (providerId: string) => {
         Alert.alert(coreT({key: "ui.provider.delete_title"}), coreT({key: "ui.provider.delete_confirm_msg"}), [
             {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
@@ -187,8 +180,10 @@ export function ProvidersScreen() {
     }
 
     return (
+        <>
         <SettingsPage
             testID="providers"
+            bottomInset={batchInset}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             {body}
@@ -208,6 +203,8 @@ export function ProvidersScreen() {
                 }}
             />
         </SettingsPage>
+        {batchMode}
+        </>
     );
 }
 

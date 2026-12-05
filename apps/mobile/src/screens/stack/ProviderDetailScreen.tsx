@@ -1,9 +1,9 @@
 /**
  * 服务商详情：两个页签——「服务商配置」（每行确定即保存）与「模型管理」（已保存模型列表 + 拉取 / 添加 / 批量删除）。
  */
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
-import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
+import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
 import {SavedModelDisplayName, SavedModelSettings, type EditProviderPatch, type LlmProvider} from '@novel-master/core/provider';
@@ -12,11 +12,9 @@ import {FetchModelsSheet} from '@/components/provider/FetchModelsSheet';
 import {ProviderForm, ProviderFormMapper, type ProviderFormField, type ProviderFormValues} from '@/components/provider/ProviderForm';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
-import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -25,7 +23,7 @@ import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/i18n/core';
 import {ModelKey} from '@/utils/model-key';
 import {IconButton} from '@/ui/button/IconButton';
-import {BatchHeaderActions} from '@/ui/batch/BatchHeaderActions';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -55,8 +53,6 @@ export function ProviderDetailScreen() {
     // 页签译文在渲染期求值（ui-copy/i18n-1：不在模块 import 期冻结）。
     const tabOptions = useMemo<Array<{value: 'config' | 'models'; label: string}>>(() => [{value: 'config', label: coreT({key: "ui.nav.providers"})}, {value: 'models', label: coreT({key: "ui.nav.model_management"})}], []);
     const providerId = route.params?.providerId;
-    // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
-    const setStackOverride = useStackOverrideSetter();
 
     // 默认「服务商配置」（create 后直接可编辑），与「模型管理」页签并列。
     const [activeTab, setActiveTab] = useState<'config' | 'models'>('config');
@@ -69,7 +65,9 @@ export function ProviderDetailScreen() {
     const [renameModelName, setRenameModelName] = useState('');
     const [renameVisible, setRenameVisible] = useState(false);
     const batch = useBatchSelection();
-    useBatchBackExit(batch.active, batch.exit);
+    // 多选只在「模型管理」页签存在；BatchMode 按 hooks 规则必须每次渲染无条件调用，
+    // 不在模型页签时把 selection 换成一个永不激活的替代。
+    const idleBatch = useRef(useBatchSelection()).current;
 
     const dismissAllOverlays = useCallback(() => {
         setAddVisible(false);
@@ -111,15 +109,9 @@ export function ProviderDetailScreen() {
                     subtitle: [duplicate ? model.vendorModelId : undefined, hasSampling ? coreT({key: "ui.provider.sampling_badge"}) : undefined].filter(Boolean).join(' · '),
                 };
             });
-        }, [providerId, setStackOverride]),
+        }, [providerId]),
         fallbackValue: EMPTY_ROWS,
     });
-
-    // 失焦时清掉栈顶标题覆盖（重载本身已交给 useFocusListReload）。
-    const onScreenBlur = useCallback(() => {
-        return () => setStackOverride(undefined);
-    }, [setStackOverride]);
-    useFocusEffect(onScreenBlur);
 
     useEffect(() => {
         if (!providerId) {
@@ -205,52 +197,35 @@ export function ProviderDetailScreen() {
     }, []);
 
     const modelsTabActive = activeTab === 'models';
-    // 栈顶标题跟着服务商名走；两个页签的顶栏都与页面同底色（表单页签也不例外），「新建」在模型页签的动作位，
-    // 点开是浮窗菜单：远程拉取 / 自定义。多选态标题换成「已选 N 项」、返回键退出多选、动作位是删除 + 全选。
-    useEffect(() => {
-        if (!providerName) {
-            return;
-        }
-        const allSelectedNow = rows.length > 0 && batch.selectedCount === rows.length;
-        const batching = modelsTabActive && batch.active;
-        let action: React.ReactNode;
-        if (batching) {
-            action = (
-                <BatchHeaderActions
-                    selectedCount={batch.selectedCount}
-                    onSelectAll={() => batch.selectRange(allSelectedNow ? [] : rows.map(row => row.savedModelId))}
-                    allSelected={allSelectedNow}
-                    onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))}
-                    testID="provider-detail-batch-actions"
-                />
-            );
-        } else if (!modelsTabActive) {
-            action = undefined;
-        } else {
-            action = (
-                <PopoverMenu
-                    visible={addMenuVisible}
-                    onClose={() => setAddMenuVisible(false)}
-                    items={[
-                        {label: coreT({key: "ui.provider.add_model_remote"}), line: 'download', onPress: () => openFromAddMenu(() => setFetchVisible(true)), testID: 'provider-models-fetch'},
-                        {label: coreT({key: "ui.provider.add_model_custom"}), line: 'edit', onPress: () => openFromAddMenu(() => setAddVisible(true)), testID: 'provider-models-add'},
-                    ]}
-                    testID="provider-models-add-menu"
-                >
-                    <IconButton line="plus-square" tone="primary" onPress={() => setAddMenuVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add-entry" />
-                </PopoverMenu>
-            );
-        }
-        setStackOverride({
-            title: batching ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}}) : providerName,
-            blendWithPage: true,
-            onBack: batching ? batch.exit : undefined,
-            action,
-        });
-    }, [providerName, modelsTabActive, batch.active, batch.selectedCount, batch.exit, batch.selectRange, rows, addMenuVisible, openFromAddMenu, setStackOverride]);
+    // 顶栏与多选态整套交给 BatchMode：标题恒为服务商名；「新建」在模型页签的动作位，点开是
+    // 浮窗菜单（远程拉取 / 自定义），服务商配置页签没有动作位。多选态（只在模型页签）顶栏换
+    // 「已选 N 项」+ 全选、返回键退出，操作收进底部的删除胶囊。
+    const addMenu = (
+        <PopoverMenu
+            visible={addMenuVisible}
+            onClose={() => setAddMenuVisible(false)}
+            items={[
+                {label: coreT({key: "ui.provider.add_model_remote"}), line: 'download', onPress: () => openFromAddMenu(() => setFetchVisible(true)), testID: 'provider-models-fetch'},
+                {label: coreT({key: "ui.provider.add_model_custom"}), line: 'edit', onPress: () => openFromAddMenu(() => setAddVisible(true)), testID: 'provider-models-add'},
+            ]}
+            testID="provider-models-add-menu"
+        >
+            <IconButton line="plus-square" tone="primary" onPress={() => setAddMenuVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add-entry" />
+        </PopoverMenu>
+    );
+    const batchMode = (
+        <BatchMode
+            selection={modelsTabActive ? batch : idleBatch}
+            header={{title: providerName, action: modelsTabActive ? addMenu : undefined}}
+            allIds={rows.map(row => row.savedModelId)}
+            actions={[{key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => confirmBatchDelete(Array.from(batch.selectedIds))}]}
+            testIDPrefix="provider-detail-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(modelsTabActive && batch.active);
 
     const menuRow = rows.find(r => r.savedModelId === menuSavedModelId);
-    const allSelected = rows.length > 0 && batch.selectedCount === rows.length;
 
     // 模型列表区：首载转圈 / 失败给重试 / 空态 / 就绪渲染已保存模型列表
     let modelsBody: React.ReactNode;
@@ -295,12 +270,15 @@ export function ProviderDetailScreen() {
     const configBody = providerId ? <ProviderConfigTab providerId={providerId} onEdited={handleEdited} /> : <ListStateView kind="error" message={coreT({key: "ui.provider.provider_id_missing"})} testID="provider-config-state" />;
 
     return (
+        <>
         <SettingsPage
             testID="provider-detail"
+            bottomInset={batchInset}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             <View testID="provider-detail-tabs" style={styles.tabRow}>
-                <Tabs options={tabOptions} value={activeTab} onChange={value => { setActiveTab(value); batch.exit(); }} variant="card" testIDPrefix="provider-detail-tab" />
+                {/* 多选只在模型页签存在，页签行在多选态禁用（退出多选走顶栏返回键 / 底部胶囊动作完成后的 batch.exit） */}
+                <Tabs options={tabOptions} value={activeTab} disabled={batch.active} onChange={value => { setActiveTab(value); batch.exit(); }} variant="card" testIDPrefix="provider-detail-tab" />
             </View>
             {modelsTabActive ? modelsBody : configBody}
             {modelsTabActive ? (
@@ -354,6 +332,8 @@ export function ProviderDetailScreen() {
                 </>
             ) : null}
         </SettingsPage>
+        {batchMode}
+        </>
     );
 }
 

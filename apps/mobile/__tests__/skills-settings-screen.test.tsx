@@ -1,11 +1,13 @@
 /**
  * 设置·技能管理页（ui 组件层版）行为测试：
  * 全局 / 项目页签切换与项目分组、空态新建入口、长按进入的批量态、失效技能行的 error 徽标。
- * 行组件（ListCard / Tabs）不 mock，断言走 testID 与行组件的 props / 徽标节点；多选态顶栏动作组直接读 override.action 的 props。
+ * 行组件（ListCard / Tabs）不 mock，断言走 testID 与行组件的 props / 徽标节点；多选态顶栏覆盖读
+ * headerOverrides（动作位是 BatchMode 写的全选开关），底部胶囊直接读 BatchActionCapsule 的操作项 props。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Alert} from 'react-native';
 import type {SkillListItem} from '@novel-master/core/skills';
 import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
@@ -169,7 +171,8 @@ describe('SkillsSettingsScreen 空态与批量', () => {
         expect(newSkillModalProps[0]!.domain).toBe('global');
     });
 
-    it('长按行进入批量态：顶栏标题换已选计数、动作位换批量动作组、行尾「更多」让位给勾选框；退出后恢复', async () => {
+    it('长按行进入批量态：顶栏标题换已选计数、返回键退出、动作位换全选开关、底部胶囊出删除；退出后恢复', async () => {
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
         mockListSkills.mockResolvedValue(completed([skill('polish')]));
         const renderer = await render();
 
@@ -181,14 +184,22 @@ describe('SkillsSettingsScreen 空态与批量', () => {
             tappable(renderer.root, 'skills-settings-row-polish').props.onLongPress();
         });
 
-        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位换成批量动作组（「新建」让位）。
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位是全选开关（「新建」让位）。
         expect(has(renderer.root, 'skills-settings-header-action')).toBe(false);
-        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
+        expect(headerOverrides.at(-1)?.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '1'}}));
         expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
-        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-batch-actions', selectedCount: 1}});
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-batch-select-all'}});
         // 行尾的「更多」按钮让位给勾选框
         expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(false);
         expect(has(renderer.root, 'skills-settings-row-polish-check')).toBe(true);
+        // 底部胶囊只有删除一颗：勾着 1 行，可点，按下走确认弹窗。
+        const deleteItem = renderer.root.findAll(n => n.props && n.props.testID === 'skills-settings-batch-delete' && typeof n.props.onPress === 'function')[0]!;
+        expect(deleteItem.props.accessibilityLabel).toBe(coreT({key: 'ui.common.delete'}));
+        expect(deleteItem.props.accessibilityState).toEqual({disabled: false});
+        await act(async () => {
+            deleteItem.props.onPress();
+        });
+        expect(alertSpy).toHaveBeenCalledTimes(1);
 
         // 退出批量走顶栏返回键（override.onBack）。
         await act(async () => {
@@ -198,6 +209,7 @@ describe('SkillsSettingsScreen 空态与批量', () => {
         expect(headerOverrides.at(-1)?.title).toBeUndefined();
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-new'}});
         expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(true);
+        expect(has(renderer.root, 'skills-settings-batch-capsule')).toBe(false);
     });
 
     it('失效技能行带 error 徽标；同时被覆盖时徽标只放失效、被覆盖文案进小字', async () => {

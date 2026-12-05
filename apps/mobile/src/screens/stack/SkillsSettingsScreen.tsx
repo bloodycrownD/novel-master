@@ -11,14 +11,14 @@
  * - D5：全局 tab「被项目副本覆盖」按「任意项目存在同名副本」判定；
  *   tab hint 注明该全局版仅对无副本的项目生效。
  */
-import React, {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
+import React, {useCallback, useMemo, useState, type ReactNode} from 'react';
 import {RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillDomain, SkillListItem} from '@novel-master/core/skills';
 import type {VfsScope} from '@novel-master/core/vfs';
-import {BatchHeaderActions} from '@/ui/batch/BatchHeaderActions';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
 import {Badge, type BadgeTone} from '@/ui/badge/Badge';
@@ -32,9 +32,7 @@ import {SkillInfoEditModal, type SkillInfoTarget} from '@/components/skills/Skil
 import {Services} from '@/lib/service/services';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
-import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -95,8 +93,6 @@ export function SkillsSettingsScreen() {
     const [zipBusy, setZipBusy] = useState(false);
     const [infoEdit, setInfoEdit] = useState<SkillInfoTarget | undefined>(undefined);
     const [infoEditDescription, setInfoEditDescription] = useState<string | null>(null);
-
-    useBatchBackExit(batch.active, batch.exit);
 
     // loading/reload + 聚焦重载走共用 hook；本屏要同时维护三份列表，
     // fetcher 返回打包后的 payload；加载失败 toast（保持原语义，rows 不动）。
@@ -204,26 +200,19 @@ export function SkillsSettingsScreen() {
         },
     });
 
-    // 顶栏与页面同底色：「新建」在动作位（打开新建弹窗）；多选态标题换成「已选 N 项」、
-    // 返回键退出多选、动作位是删除（与会话列表等三处列表的多选表头同一套，不在顶栏下另起一行）。
-    const setStackOverride = useStackOverrideSetter();
-    useEffect(() => {
-        setStackOverride({
-            blendWithPage: true,
-            title: batch.active ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}}) : undefined,
-            onBack: batch.active ? batch.exit : undefined,
-            action: batch.active ? (
-                <BatchHeaderActions
-                    selectedCount={batch.selectedCount}
-                    onDelete={() => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))}
-                    testID="skills-settings-batch-actions"
-                />
-            ) : (
-                <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />
-            ),
-        });
-        return () => setStackOverride(undefined);
-    }, [setStackOverride, batch.active, batch.selectedCount, batch.exit, rows, confirmDeleteRows]);
+    // 顶栏与多选态整套交给 BatchMode：普通态灰底 + 「新建」（打开新建弹窗）；多选态顶栏换
+    // 「已选 N 项」+ 全选、返回键退出，底部胶囊只有删除（勾选集按 rowKey 映回行，删除文案按全局 / 项目分化）。
+    const batchMode = (
+        <BatchMode
+            selection={batch}
+            header={{action: <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />}}
+            allIds={rows.map(row => rowKey(row))}
+            actions={[{key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))}]}
+            testIDPrefix="skills-settings-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(batch.active);
 
     const zipScopeFor = (skill: SkillRow): VfsScope => (skill.domain === 'global' ? {kind: 'global-meta'} : {kind: 'project-meta', projectId: skill.projectId!});
 
@@ -359,6 +348,7 @@ export function SkillsSettingsScreen() {
         <>
             <SettingsPage
                 testID="skills-settings"
+                bottomInset={batchInset}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
             >
                 <View>
@@ -367,6 +357,7 @@ export function SkillsSettingsScreen() {
                 </View>
                 {content}
             </SettingsPage>
+            {batchMode}
             <BottomSheetMenu visible={menuTarget != null} title={menuTarget ? coreT({key: "ui.skills.skill_aria", params: {name: menuTarget.name}}) : undefined} items={menuItems} onSelect={handleMenuSelect} onClose={() => setMenuTarget(undefined)} />
             <NewSkillModal
                 visible={createOpen}

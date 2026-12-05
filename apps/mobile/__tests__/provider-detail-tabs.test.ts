@@ -43,10 +43,13 @@ describe('ProviderDetailScreen (mobile) — T-T1', () => {
         expect(detailSource).toMatch(/setAddVisible\(true\)/);
     });
 
-    it('删模型批量模式接入全选（onSelectAll + allSelected，全选后可清空）', () => {
-        expect(detailSource).toMatch(/onSelectAll=\{/);
-        expect(detailSource).toMatch(/allSelected=\{/);
-        expect(detailSource).toMatch(/rows\.map\(row => row\.savedModelId\)/);
+    it('删模型批量模式接入统一多选布局（BatchMode：顶栏全选 + 底部删除胶囊，allIds 走 savedModelId）', () => {
+        expect(detailSource).toMatch(/<BatchMode/);
+        expect(detailSource).toMatch(/allIds=\{rows\.map\(row => row\.savedModelId\)\}/);
+        expect(detailSource).toMatch(/testIDPrefix="provider-detail-batch"/);
+        expect(detailSource).toMatch(/top="stack-header"/);
+        // 页面不再自己拼多选态顶栏（BatchHeaderActions 退役，操作全在底部胶囊）。
+        expect(detailSource).not.toMatch(/BatchHeaderActions/);
     });
 
     it('ProviderEdit 路由已删除（无 import / navigate ProviderEdit）', () => {

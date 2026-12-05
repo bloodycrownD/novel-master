@@ -34,6 +34,15 @@ jest.mock('react-native-reanimated', () => {
     return actual;
 });
 
+// BatchMode（多选顶栏/胶囊，内部含 useStackOverrideSetter 与 useBatchBackExit）：
+// 测试树没有 HeaderProvider 与导航容器，两个导航侧依赖都桩掉。
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => () => undefined,
+}));
+jest.mock('@react-navigation/native', () => ({
+    useFocusEffect: () => undefined,
+}));
+
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];
 

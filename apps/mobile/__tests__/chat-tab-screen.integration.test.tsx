@@ -272,6 +272,8 @@ jest.mock('@/lib/hooks/common/useMobileScope', () => ({
 
 jest.mock('../src/navigation/HeaderContext', () => ({
     useHeaderContext: () => ({setChat: jest.fn()}),
+    // BatchMode（会话批量顶栏/胶囊）经 useStackOverrideSetter 取栈顶栏定制位：桩一个空 setter。
+    useStackOverrideSetter: () => () => undefined,
 }));
 
 jest.mock('@/ui/toast/toast-context', () => ({
@@ -473,14 +475,14 @@ function sessionRowMenu(sessionId = 's1'): any {
 /**
  * 当前屏上的会话列表面板（RN 会话列表本体）。
  *
- * 按独有 props 面认领（`onEnterBatch` + `onOpenConversation` 只有会话列表有）。
+ * 按独有 props 面认领（`onBatchLongPress` + `onOpenConversation` 只有会话列表有）。
  */
 function sessionListPanel(
     root: TestRenderer.ReactTestInstance,
 ): TestRenderer.ReactTestInstance {
     const found = root.findAll(
         n =>
-            typeof n.props?.onEnterBatch === 'function' &&
+            typeof n.props?.onBatchLongPress === 'function' &&
             typeof n.props?.onOpenConversation === 'function',
         {deep: true},
     );
@@ -913,8 +915,7 @@ describe('ChatTabScreen integration', () => {
         expect(panel.props.selectedCount).toBe(0);
         expect(tree!.root.findAllByProps({testID: 'chat-session-batch-capsule'})).toHaveLength(0);
 
-        // 进批量 + 勾上 s1、s2：批量真源在 sessionActions（面板只渲染）。
-        // 列表只有 s1 一行（mock 数据），再勾一条 batch 头才有计数文案。
+        // 长按 s1 进批量并勾上（useBatchSelection.longPress）；列表里再补一行 s2 供勾选。
         mockRuntime.sessions.listByProject.mockImplementation(async () => ({
             ok: true,
             value: [
@@ -923,11 +924,20 @@ describe('ChatTabScreen integration', () => {
             ],
         }));
         await act(async () => {
-            panel.props.onEnterBatch();
+            panel.props.onBatchLongPress('s1');
         });
-        // 没选中任何一项：胶囊出现但删除 / 复制置灰（处理器卸掉，点不动）。
+        // 胶囊出现且勾上的那一项让删除 / 复制可点。
         const capsuleNode = () => tree!.root.findByProps({testID: 'chat-session-batch-capsule'});
         expect(capsuleNode()).toBeDefined();
+        for (const key of ['delete', 'copy']) {
+            const action = tree!.root.findByProps({testID: `chat-session-batch-${key}`});
+            expect(action.props.accessibilityState.disabled).toBe(false);
+            expect(typeof action.props.onPress).toBe('function');
+        }
+        // 再取消勾选到 0：删除 / 复制置灰（处理器卸掉，点不动）。
+        await act(async () => {
+            sessionListPanel(tree!.root).props.onToggleSelect('s1');
+        });
         for (const key of ['delete', 'copy']) {
             const action = tree!.root.findByProps({testID: `chat-session-batch-${key}`});
             expect(action.props.accessibilityState.disabled).toBe(true);
@@ -941,7 +951,9 @@ describe('ChatTabScreen integration', () => {
         });
         const batched = sessionListPanel(tree!.root);
         expect(batched.props.batchActive).toBe(true);
-        expect(tree!.root.findByType(ChatSubrow).props.selectedCount).toBe(2);
+        // 批量真源在 sessionActions：顶栏行元素（BatchMode top 插槽）经宿主转交给 ChatSubrow，
+        // 已选数也随它走。
+        expect(tree!.root.findByType(ChatSubrow).props.batchTop.props.selectedCount).toBe(2);
         expect(batched.props.isSelected('s1')).toBe(true);
         // 选中后操作项解禁。
         expect(tree!.root.findByProps({testID: 'chat-session-batch-delete'}).props.onPress).toBeDefined();
@@ -965,7 +977,7 @@ describe('ChatTabScreen integration', () => {
         expect(mockRuntime.sessions.delete).toHaveBeenCalledWith(['s1', 's2']);
         // 删除成功后批选自动退出（confirmDelete 内 batch.exit）：操作胶囊随之消失。
         expect(sessionListPanel(tree!.root).props.batchActive).toBe(false);
-        expect(tree!.root.findByType(ChatSubrow).props.selectedCount).toBe(0);
+        expect(tree!.root.findByType(ChatSubrow).props.batchTop).toBeNull();
         expect(tree!.root.findAllByProps({testID: 'chat-session-batch-capsule'})).toHaveLength(0);
     });
 
@@ -1079,12 +1091,14 @@ describe('ChatTabScreen integration', () => {
         });
         // WorkspaceVfsBrowser 挂载即送状态镜像：hasBrowser = 快照已送达（浏览器已挂载）。
         expect(mockChatSubrowProps.fileToolbar.hasBrowser).toBe(true);
-        expect(mockChatSubrowProps.fileBatch.active).toBe(false);
+        // 非批量态：两路多选的顶栏行都没有（batchTop 为空），底部没有操作胶囊。
+        expect(mockChatSubrowProps.batchTop).toBeNull();
         expect(mockChatSubrowProps.batchActive).toBe(false);
         expect(tree!.root.findAllByProps({testID: 'chat-workspace-batch-capsule'})).toHaveLength(0);
 
-        // 文件批量态快照（batch.active=true）→ batchActive 合成为 true，
-        // 底部出现工作区操作胶囊：没选中时删除 / 移动置灰，「更多」照常可点（不依赖选中项）。
+        // 文件批量态快照（batch.active=true）→ 工作区 BatchMode 挂载：batchActive 合成为 true，
+        // 顶栏行元素（top 插槽产物）经 BatchTopRelay 转交 ChatSubrow，底部出现工作区操作胶囊：
+        // 没选中时删除 / 移动置灰，「更多」照常可点（不依赖选中项）。
         mockVfsBatchModel = {...mockVfsBatchModel, active: true, count: 0, canMove: false};
         mockVfsToolbar.moreMenu = {open: jest.fn(), close: jest.fn(), onSelect: jest.fn(), visible: false, items: []};
         await act(async () => {
@@ -1092,7 +1106,8 @@ describe('ChatTabScreen integration', () => {
             await Promise.resolve();
         });
         expect(mockChatSubrowProps.batchActive).toBe(true);
-        expect(mockChatSubrowProps.fileBatch.active).toBe(true);
+        expect(mockChatSubrowProps.batchTop).not.toBeNull();
+        expect(mockChatSubrowProps.batchTop.props.selectedCount).toBe(0);
         for (const key of ['delete', 'move']) {
             const action = tree!.root.findByProps({testID: `chat-workspace-batch-${key}`});
             expect(action.props.accessibilityState.disabled).toBe(true);

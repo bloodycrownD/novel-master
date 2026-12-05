@@ -4,9 +4,10 @@
  *   批量态不消失，只禁用变淡。
  * - slot="actions"（第二行）：左侧标题位，右侧按钮组（主题色）。普通态右上角只剩新建一颗
  *   按钮：会话标签 = 新建会话；项目工作区 = 新建文件 / 新建目录（浮层菜单，动作经宿主
- *   转发给文件浏览器句柄），浏览器未挂载（无项目）不渲染。批量态整段由 BatchHeader
- *   接管：✕ + 已选数 + 全选开关；批量操作（删除 / 移动 / 复制 / 更多）在底部的
- *   BatchActionCapsule（宿主渲染）。
+ *   转发给文件浏览器句柄），浏览器未挂载（无项目）不渲染。批量态整行让给批量顶栏：
+ *   batchTop（BatchMode 的 top 插槽元素经宿主转交，✕ + 已选数 + 全选在其中；会话与
+ *   文件两路多选共用这一槽位，宿主只转交当前可见的那一路）。
+ *   批量操作（删除 / 移动 / 复制 / 更多）都在底部的操作胶囊。
  * 标题位：传了 crumbs（项目工作区且浏览器已挂载）时渲染面包屑「项目名 / 一级 / 当前级」，
  * 点某一级跳回该目录；否则是纯标题。
  * 进入会话后整个内容面切换，本行随宿主不再渲染。
@@ -16,7 +17,6 @@ import React, {type ReactNode} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {VfsCrumbs} from '@/ui/vfs-file-manager/VfsCrumbs';
 import {type VfsCrumb} from '@/lib/hooks/vfs/types';
-import {BatchHeader} from '@/ui/batch/BatchHeader';
 import {IconButton} from '@/ui/button/IconButton';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {coreT} from '@/i18n/core';
@@ -30,15 +30,6 @@ type FileToolbarProps = {
     createMenu: {visible: boolean; open: () => void; onClose: () => void; items: ReadonlyArray<PopoverMenuItem>};
 };
 
-/** 文件域批量头部模型（handle.batch 的镜像）；批量操作在底部胶囊，头部只剩全选与退出。 */
-type FileBatchProps = {
-    active: boolean;
-    count: number;
-    allSelected: boolean;
-    onSelectAll: () => void;
-    onExit: () => void;
-};
-
 type Props = {
     /** 渲染哪一行：tabs = 标签行，actions = 标题行；不传 = 整行（标签在左、按钮在右）。 */
     slot?: 'tabs' | 'actions' | 'whole';
@@ -49,28 +40,20 @@ type Props = {
     onGoTo?: (path: string) => void;
     value: 'sessions' | 'projects';
     onChange: (value: 'sessions' | 'projects') => void;
-    /** 合成布尔：会话批量 ‖ 文件批量；批量态下不渲染 Tabs。 */
+    /** 本页任一路多选激活（会话批量 ‖ 文件批量）；批量态下不渲染 Tabs。 */
     batchActive: boolean;
     /** 无项目时新建禁用，标签仍可切。 */
     hasProject: boolean;
     onCreateSession: () => void;
-    selectedCount: number;
-    allSelected: boolean;
-    onExitBatch: () => void;
-    onSelectAll: () => void;
+    /** 多选态的顶栏行元素（BatchMode top 插槽经宿主 BatchTopRelay 转交）；批量态整段替换标题与按钮。 */
+    batchTop?: ReactNode;
     /** 项目工作区标签的文件域按钮组。 */
     fileToolbar: FileToolbarProps;
-    /** 文件域批量头部（文件批量态替换会话批量头部）。 */
-    fileBatch: FileBatchProps;
 };
 
-/** Tabs 的 testID 按 option value 拼接；spec 的第二个 testID 是 chat-tabs-workspace，内部映射，props 面保持面板分支值。 */
 type SubrowTab = 'sessions' | 'workspace';
 
-export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, onChange, batchActive, hasProject, onCreateSession, selectedCount, allSelected, onExitBatch, onSelectAll, fileToolbar, fileBatch}: Props) {
-    const fileBatchShown = fileBatch.active;
-    const sessionBatchShown = batchActive && !fileBatchShown;
-    const batching = fileBatchShown || sessionBatchShown;
+export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, onChange, batchActive, hasProject, onCreateSession, batchTop, fileToolbar}: Props) {
     const tab: SubrowTab = value === 'projects' ? 'workspace' : 'sessions';
     // 标签开关常驻左侧：批量态不消失，只变淡禁用（否则那一行空落落的）。
     const tabs = (
@@ -84,7 +67,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
                 onChange={next => onChange(next === 'workspace' ? 'projects' : 'sessions')}
                 testIDPrefix="chat-tabs"
                 variant="card"
-                disabled={batching}
+                disabled={batchActive}
             />
         </View>
     );
@@ -93,20 +76,11 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
         return <View style={styles.tabsRow}>{tabs}</View>;
     }
 
-    if (batching) {
+    if (batchActive) {
         return (
             <View style={slot === 'actions' ? styles.titleRow : styles.row}>
                 {slot === 'whole' ? tabs : null}
-                <BatchHeader
-                    batching
-                    selectedCount={fileBatchShown ? fileBatch.count : selectedCount}
-                    allSelected={fileBatchShown ? fileBatch.allSelected : allSelected}
-                    onExit={fileBatchShown ? fileBatch.onExit : onExitBatch}
-                    onSelectAll={fileBatchShown ? fileBatch.onSelectAll : onSelectAll}
-                    exitTestID={fileBatchShown ? 'chat-file-batch-exit' : 'chat-session-batch-exit'}
-                    countTestID="chat-batch-count"
-                    selectAllTestID={fileBatchShown ? 'chat-file-batch-select-all' : 'chat-session-batch-select-all'}
-                />
+                {batchTop}
             </View>
         );
     }

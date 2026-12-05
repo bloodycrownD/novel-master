@@ -3,12 +3,12 @@
  * (spec smart-filename-sort Step 13; 调序走行菜单按钮——上移/下移/置顶/
  * 置底，拖拽方案已按设计定案 D8 移除).
  */
-import React, {useCallback, useEffect, useState, type ReactNode} from 'react';
+import React, {useCallback, useState, type ReactNode} from 'react';
 import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
-import {BatchHeaderActions} from '@/ui/batch/BatchHeaderActions';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
 import {LineIcon} from '@/ui/icons/line-icons';
@@ -19,10 +19,8 @@ import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
-import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
-import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -42,8 +40,6 @@ export function SmartSortRulesScreen() {
     const [menuRule, setMenuRule] = useState<SmartSortRule | null>(null);
     /** 顶栏「更多」菜单（导入/导出/恢复默认）。 */
     const [moreMenuVisible, setMoreMenuVisible] = useState(false);
-
-    useBatchBackExit(batch.active, batch.exit);
 
     const {rows, loading, reload, setRows} = useFocusListReload<SmartSortRule[]>({
         fetcher: useCallback(async () => {
@@ -177,36 +173,28 @@ export function SmartSortRulesScreen() {
         [batch.selectedIds, reload, showToast],
     );
 
-    // 顶栏与页面同底色：「新建」在动作位、导入/导出/恢复默认收进顶栏菜单（dots）。
-    // 多选态标题换成「已选 N 项」、返回键退出多选，动作位是删除 + 全选，「启用 / 停用」收进行尾「更多」浮窗。
-    const setStackOverride = useStackOverrideSetter();
-    useEffect(() => {
-        const allSelected = rows.length > 0 && batch.selectedCount === rows.length;
-        setStackOverride({
-            blendWithPage: true,
-            title: batch.active ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}}) : undefined,
-            onBack: batch.active ? batch.exit : undefined,
-            showMenu: !batch.active,
-            menuIcon: <LineIcon name="dots" color={tokens.primary} size={22} />,
-            onMenu: () => setMoreMenuVisible(true),
-            action: batch.active ? (
-                <BatchHeaderActions
-                    selectedCount={batch.selectedCount}
-                    onSelectAll={rows.length > 0 ? () => batch.selectRange(rows.map(r => r.ruleId)) : undefined}
-                    allSelected={allSelected}
-                    onDelete={runBatchDelete}
-                    more={[
-                        {label: coreT({key: 'ui.common.enable'}), line: 'check', onPress: () => runBatchSetEnabled(true)},
-                        {label: coreT({key: 'ui.common.disable'}), line: 'x', onPress: () => runBatchSetEnabled(false)},
-                    ]}
-                    testID="smart-sort-batch-actions"
-                />
-            ) : (
-                <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('SmartSortRuleEditor', {})} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />
-            ),
-        });
-        return () => setStackOverride(undefined);
-    }, [setStackOverride, batch.active, batch.selectedCount, batch.exit, batch.selectRange, rows, runBatchDelete, runBatchSetEnabled, navigation, tokens.text]);
+    // 顶栏与多选态整套交给 BatchMode：普通态灰底 + 「新建」、导入/导出/恢复默认收进顶栏菜单（dots）；
+    // 多选态顶栏换「已选 N 项」+ 全选、返回键退出，操作在底部胶囊：删除 / 启用 / 停用三颗直接摆（不收「更多」）。
+    const batchMode = (
+        <BatchMode
+            selection={batch}
+            header={{
+                showMenu: true,
+                menuIcon: <LineIcon name="dots" color={tokens.primary} size={22} />,
+                onMenu: () => setMoreMenuVisible(true),
+                action: <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('SmartSortRuleEditor', {})} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />,
+            }}
+            allIds={rows.map(r => r.ruleId)}
+            actions={[
+                {key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: runBatchDelete},
+                {key: 'enable', label: coreT({key: 'ui.common.enable'}), line: 'check', onPress: () => runBatchSetEnabled(true)},
+                {key: 'disable', label: coreT({key: 'ui.common.disable'}), line: 'x', onPress: () => runBatchSetEnabled(false)},
+            ]}
+            testIDPrefix="smart-sort-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(batch.active);
 
     // ---- YAML 导入导出 / 恢复默认 ----
 
@@ -341,10 +329,12 @@ export function SmartSortRulesScreen() {
         <>
             <SettingsPage
                 testID="smart-sort-rules"
+                bottomInset={batchInset}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
             >
                 {content}
             </SettingsPage>
+            {batchMode}
             <BottomSheetMenu visible={menuRule != null} title={menuRule?.name} items={rowMenuItems} onSelect={handleRowMenuSelect} onClose={() => setMenuRule(null)} />
             <BottomSheetMenu
                 visible={moreMenuVisible}

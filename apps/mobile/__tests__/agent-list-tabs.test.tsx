@@ -1,10 +1,10 @@
 /**
  * AgentList 双 tab（主智能体 / 子智能体）行为测试（T-M1/T-M2/T-M3）。
  *
- * 列表迁到 SettingsPage + Tabs + ListCard 后走真实组件渲染（照 mcp-server-detail-screen.test.tsx 的
+ * 列表迁到 SettingsPage + Tabs + ListCard + BatchMode 后走真实组件渲染（照 mcp-server-detail-screen.test.tsx 的
  * TestRenderer 直测风格）：行 testID 是 `agent-row-<id>`，页签是 `agents-tab-<tab>`，
- * 批量态靠长按行进入；多选态顶栏标题换成「已选 N 项」、动作位是批量动作组
- * （header override 的 action 是 `agents-batch-actions` 的 BatchHeaderActions），不再另起 BatchBar。
+ * 批量态靠长按行进入；多选态顶栏标题换成「已选 N 项」、返回键退出、动作位是全选开关
+ * （header override 的 action 是 `agents-batch-select-all`），删除入口在底部操作胶囊，不再另起 BatchBar。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -167,22 +167,32 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         expect(rowText('general')).toContain(coreT({key: 'ui.common.builtin'}));
     });
 
-    it('T-M1 批量靠长按进入；批量态中切 tab 自动退出批量：顶栏恢复原标题与「新建」', async () => {
+    it('T-M1 批量靠长按进入；批量态动作位是全选开关、底部胶囊出删除；批量态页签禁用、返回键退出批量：顶栏恢复原标题与「新建」', async () => {
         const onCreate = jest.fn();
         const {root} = await renderAgentList(onCreate);
 
         expect(headerOverrides.at(-1)?.title).toBeUndefined();
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-new'}});
         await longPress(root, 'agent-row-agent-primary');
-        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位换成批量动作组（「新建」让位）。
-        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位是全选开关（「新建」让位）。
+        expect(headerOverrides.at(-1)?.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '1'}}));
         expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
-        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-batch-actions', selectedCount: 1}});
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-batch-select-all'}});
+        // 底部胶囊只有删除一颗；勾着 1 行，可点。
+        const deleteItem = root.findAll(node => node.props?.testID === 'agents-batch-delete' && typeof node.props.onPress === 'function')[0]!;
+        expect(deleteItem.props.accessibilityLabel).toBe(coreT({key: 'ui.common.delete'}));
+        expect(deleteItem.props.accessibilityState).toEqual({disabled: false});
 
-        await press(root, 'agents-tab-subagent');
-        // 退出批量后顶栏标题与「新建」都回来（新建带了当前 tab）。
+        // 批量态页签禁用（不能悄悄切走），只能经返回键退出多选。
+        expect(root.findByProps({testID: 'agents-tab-subagent'}).props.accessibilityState).toEqual(expect.objectContaining({disabled: true}));
+        act(() => {
+            headerOverrides.at(-1)?.onBack?.();
+        });
+        // 退出批量后顶栏标题与「新建」都回来（新建带了当前 tab）、胶囊收起、页签恢复可点。
         expect(headerOverrides.at(-1)?.title).toBeUndefined();
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-new'}});
+        expect(root.findByProps({testID: 'agents-tab-subagent'}).props.accessibilityState).toEqual(expect.objectContaining({disabled: false}));
+        expect(has(root, 'agents-batch-capsule')).toBe(false);
     });
 
     it('T-M1 没传 onCreate 时顶栏动作位为空，且没有「管理」按钮', async () => {

@@ -336,9 +336,6 @@ jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => {
 jest.mock('@/ui/vfs-file-manager/VfsFileManager', () => ({
     VfsFileManager: () => null,
 }));
-jest.mock('@/components/batch/BatchCheckbox', () => ({
-    BatchCheckbox: () => null,
-}));
 jest.mock('@/components/ui/SegmentedControl', () => ({
     SegmentedControl: () => null,
 }));

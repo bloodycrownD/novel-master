@@ -49,6 +49,7 @@ jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: ({visible}
 jest.mock('@/ui/sheet/BottomSheetMenu', () => ({BottomSheetMenu: () => null}));
 
 import {ProviderDetailScreen} from '@/screens/stack/ProviderDetailScreen';
+import {coreT} from '@/i18n/core';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 function host(renderer: TestRenderer.ReactTestRenderer, testID: string) {
@@ -126,8 +127,8 @@ describe('ProviderDetailScreen', () => {
         await editRow(renderer, 'provider-form-name', '新名称');
         expect(mockEdit).toHaveBeenCalledTimes(1);
         expect(mockEdit).toHaveBeenCalledWith('p1', {displayName: '新名称'});
-        // 配置页签的栈顶覆盖只带标题：与页面同底色（blendWithPage）、没有动作位、未进多选（onBack 空）
-        expect(mockSetStackOverride).toHaveBeenLastCalledWith({title: '新名称', blendWithPage: true, onBack: undefined, action: undefined});
+        // BatchMode 的普通态覆盖只带标题：与页面同底色（blendWithPage）、配置页签没有动作位、未进多选（无 onBack 键）
+        expect(mockSetStackOverride).toHaveBeenLastCalledWith({title: '新名称', action: undefined, blendWithPage: true});
     });
 
     it('③ Headers 非法 JSON 时提示错误且不调 edit；合法时只提交 {headers}', async () => {
@@ -189,21 +190,38 @@ describe('ProviderDetailScreen', () => {
         expect(host(renderer, 'add-prompt')).toBeDefined();
     });
 
-    it('⑥ 模型页签长按一行进入多选并勾上它：顶栏标题换已选计数、动作位换批量动作组、行尾变勾选框', async () => {
+    it('⑥ 模型页签长按一行进入多选：顶栏标题换已选计数、返回键退出、动作位换全选开关、底部胶囊出删除', async () => {
         const renderer = await renderScreen();
         await press(renderer, 'provider-detail-tab-models');
         // 普通态：标题是服务商名、没有多选返回键、动作位是「新建」浮窗菜单。
-        expect(mockSetStackOverride).toHaveBeenLastCalledWith(expect.objectContaining({title: '网关', onBack: undefined}));
+        const normal = mockSetStackOverride.mock.calls.at(-1)![0] as {title?: string; onBack?: () => void};
+        expect(normal.title).toBe('网关');
+        expect(normal.onBack).toBeUndefined();
         expect(headerAction()!.props.visible).toBe(false);
 
         await act(async () => {
             renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1' && typeof node.props.onLongPress === 'function')[0].props.onLongPress();
         });
-        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位换成批量动作组。
-        expect(mockSetStackOverride).toHaveBeenLastCalledWith(expect.objectContaining({title: '已选 1 项', onBack: expect.any(Function)}));
-        expect(headerAction()!.props).toMatchObject({testID: 'provider-detail-batch-actions', selectedCount: 1});
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位换成全选开关。
+        const batching = mockSetStackOverride.mock.calls.at(-1)![0] as {title: string; onBack: () => void; action: React.ReactElement<{testID: string}>};
+        expect(batching.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '1'}}));
+        expect(typeof batching.onBack).toBe('function');
+        expect(batching.action.props).toMatchObject({testID: 'provider-detail-batch-select-all'});
+        // 底部胶囊：删除项可点（已勾上 1 行），accessibilityLabel 是删除文案。
+        const deleteItem = renderer.root.findAll(node => node.props.testID === 'provider-detail-batch-delete' && typeof node.props.onPress === 'function')[0];
+        expect(deleteItem.props.accessibilityLabel).toBe(coreT({key: 'ui.common.delete'}));
+        expect(deleteItem.props.accessibilityState).toEqual({disabled: false});
         expect(renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1-check' && node.props.status != null)[0].props.status).toBe('checked');
         expect(host(renderer, 'provider-model-menu-m1')).toBeUndefined();
+
+        // 退出多选走顶栏返回键：标题回到服务商名、没有返回键、胶囊收起。
+        await act(async () => {
+            batching.onBack();
+        });
+        const exited = mockSetStackOverride.mock.calls.at(-1)![0] as {title?: string; onBack?: () => void};
+        expect(exited.title).toBe('网关');
+        expect(exited.onBack).toBeUndefined();
+        expect(renderer.root.findAll(node => node.props.testID === 'provider-detail-batch-capsule')).toHaveLength(0);
     });
 });
 

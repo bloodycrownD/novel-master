@@ -44,14 +44,8 @@ export function useProjectDrawer({
 }: ProjectDrawerParams) {
     const {showToast} = useToast();
     const batch = useBatchSelection();
-    const {
-        exit: exitBatch,
-        enter: enterBatch,
-        toggle,
-        selectRange,
-        isSelected,
-        selectedIds,
-    } = batch;
+    // 全选开关与勾选集合的展示逻辑在 BatchMode（按 allIds 计算）；这里只留退出与复制要用的两件。
+    const {exit: exitBatch, selectedIds} = batch;
     const [menuProjectId, setMenuProjectId] = useState<string | undefined>(
         undefined,
     );
@@ -71,12 +65,6 @@ export function useProjectDrawer({
         setMenuProjectId(undefined);
         setDeleteIds(null);
     }, [visible, exitBatch]);
-
-    const allSelected = projects.length > 0 && projects.every(project => isSelected(project.id));
-    const selectAll = useCallback(
-        () => selectRange(allSelected ? [] : projects.map(project => project.id)),
-        [allSelected, projects, selectRange],
-    );
 
     /** 单项目复制：正在复制的不再发第二次请求（service 的登记是锁的真源）；复制期间登记提示。 */
     const copyOne = useCallback((projectId: string) => {
@@ -158,12 +146,6 @@ export function useProjectDrawer({
     // 返回对象整体 memo：内部引用稳定后，ProjectDrawer 的 renderItem useCallback 才能命中。
     return useMemo(() => ({
         batch,
-        enterBatch,
-        toggle,
-        isSelected,
-        selectedIds,
-        allSelected,
-        selectAll,
         copySelected,
         menuProjectId,
         setMenuProjectId,
@@ -177,5 +159,5 @@ export function useProjectDrawer({
         submitName,
         confirmDelete,
         selectMenuAction,
-    }), [batch, enterBatch, toggle, isSelected, selectedIds, allSelected, selectAll, copySelected, menuProjectId, namePrompt, deleteIds, mergedCopyingIds, submitting, submitName, confirmDelete, selectMenuAction]);
+    }), [batch, copySelected, menuProjectId, namePrompt, deleteIds, mergedCopyingIds, submitting, submitName, confirmDelete, selectMenuAction]);
 }

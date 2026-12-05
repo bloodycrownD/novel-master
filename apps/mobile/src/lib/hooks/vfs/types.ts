@@ -64,6 +64,8 @@ export type VfsCrumb = {readonly label: string; readonly path: string};
 export type VfsModelStateSnapshot = {
     readonly toolbar: VfsToolbarModel;
     readonly batch: VfsBatchModel;
+    /** 当前目录全部可勾选的行 id（行路径）：宿主多选全选的范围（BatchMode 的 allIds）。 */
+    readonly rowIds: readonly string[];
     /** 当前目录的面包屑（根目录为空数组）；宿主标题行按它渲染路径。 */
     readonly crumbs: readonly VfsCrumb[];
     /** 跳到某一级目录（面包屑点击）。 */

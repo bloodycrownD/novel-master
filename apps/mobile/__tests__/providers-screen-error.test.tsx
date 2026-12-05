@@ -61,6 +61,7 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {ProvidersScreen} from '@/screens/stack/ProvidersScreen';
+import {coreT} from '@/i18n/core';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 /** 状态视图（ListStateView）节点；没有渲染出来时返回 undefined。 */
@@ -124,7 +125,7 @@ describe('ProvidersScreen 列表加载错误态', () => {
         expect(stateOf(renderer)).toBeUndefined();
     });
 
-    it('长按一行进入多选并勾上它：顶栏标题换成已选计数、动作位换成批量动作组、行首变勾选框', async () => {
+    it('长按一行进入多选并勾上它：顶栏标题换成已选计数、返回键退出、动作位换全选开关、行首变勾选框、底部胶囊出删除', async () => {
         const {renderer} = await renderScreen();
         // 普通态：顶栏动作位是「新建」，标题不带计数。
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'providers-add'}});
@@ -132,21 +133,25 @@ describe('ProvidersScreen 列表加载错误态', () => {
         await act(async () => {
             renderer.root.findByProps({testID: 'provider-row-p1'}).props.onLongPress();
         });
-        // 多选态：顶栏标题换成「已选 1 项」、返回键退出多选、动作位换成批量动作组（「新建」让位）。
-        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
+        // 多选态：顶栏标题换成「已选 1 项」、返回键退出多选、动作位是全选开关（「新建」让位）。
+        expect(headerOverrides.at(-1)?.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '1'}}));
         expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
-        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'providers-batch-actions', selectedCount: 1}});
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'providers-batch-select-all'}});
+        // 底部胶囊的删除项可点（已勾上 1 行）。
+        const deleteItem = renderer.root.findAll(node => node.props.testID === 'providers-batch-delete' && typeof node.props.onPress === 'function')[0];
+        expect(deleteItem.props.accessibilityLabel).toBe(coreT({key: 'ui.common.delete'}));
+        expect(deleteItem.props.accessibilityState).toEqual({disabled: false});
         // testID 落在勾选框组件与其下的宿主节点上，取带勾选状态的那个。
         expect(renderer.root.findAll(node => node.props.testID === 'provider-row-p1-check' && node.props.status != null)[0].props.status).toBe('checked');
         // 多选态长按不再响应：这一行仍勾着（长按后点行才是取消勾选）。
         await act(async () => {
             renderer.root.findByProps({testID: 'provider-row-p1'}).props.onLongPress();
         });
-        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
-        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {selectedCount: 1}});
+        expect(headerOverrides.at(-1)?.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '1'}}));
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'providers-batch-select-all'}});
     });
 
-    it('普通态点行进详情；多选态点行只切换勾选，不进详情', async () => {
+    it('普通态点行进详情；多选态点行只切换勾选，不进详情；没选中时胶囊置灰', async () => {
         const nav = jest.requireMock('@react-navigation/native').useNavigation();
         const {renderer} = await renderScreen();
         await act(async () => {
@@ -160,7 +165,11 @@ describe('ProvidersScreen 列表加载错误态', () => {
             renderer.root.findByProps({testID: 'provider-row-p1'}).props.onPress();
         });
         expect(nav.navigate).toHaveBeenCalledTimes(1);
-        expect(headerOverrides.at(-1)?.title).toBe('已选 0 项');
-        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'providers-batch-actions', selectedCount: 0}});
+        expect(headerOverrides.at(-1)?.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '0'}}));
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'providers-batch-select-all'}});
+        // 勾选集空了：删除项置灰（卸掉 onPress，禁用态不能靠调用方自觉）。
+        const deleteItem = renderer.root.findAll(node => node.props.testID === 'providers-batch-delete')[0];
+        expect(deleteItem.props.accessibilityState).toEqual({disabled: true});
+        expect(deleteItem.props.onPress).toBeUndefined();
     });
 });
