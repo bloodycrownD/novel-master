@@ -88,7 +88,6 @@ jest.mock('@/ui/icons/TabIcons', () => {
     const Icon = () => mockReact.createElement('Icon');
     return {
         BackIcon: Icon,
-        MenuIcon: Icon,
     };
 });
 

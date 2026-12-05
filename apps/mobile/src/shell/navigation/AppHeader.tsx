@@ -5,7 +5,8 @@ import React, {useMemo} from 'react';
 import type {ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {BackIcon, MenuIcon} from '@/ui/icons/TabIcons';
+import {BackIcon} from '@/ui/icons/TabIcons';
+import {LineIcon} from '@/ui/icons/line-icons';
 import {PAGE_HEADER_CONFIG} from './header-config';
 import {useHeaderContext} from '@/navigation/HeaderContext';
 import {useChatTabNavigationOptional} from '@/navigation/ChatTabNavContext';
@@ -86,7 +87,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
     const sub = subrow as React.ReactElement<Record<string, unknown>>;
     const menuBtn = resolved.showMenu ? (
         <Pressable onPress={resolved.onMenu} style={styles.iconBtn} accessibilityLabel={menuLabel}>
-            {resolved.menuIcon ?? <MenuIcon color={split ? tokens.primary : tokens.text} />}
+            {resolved.menuIcon ?? <LineIcon name="panel-left" color={split ? tokens.primary : tokens.text} size={22} />}
         </Pressable>
     ) : (
         <View style={styles.iconPlaceholder} />

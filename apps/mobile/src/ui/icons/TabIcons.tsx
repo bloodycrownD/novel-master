@@ -46,18 +46,7 @@ export function ProfileTabIcon({color, size = 24}: IconProps) {
     );
 }
 
-/** Header menu icon. */
-export function MenuIcon({color, size = 22}: IconProps) {
-    return (
-        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-            <Line x1={3} y1={6} x2={21} y2={6} stroke={color} strokeWidth={2} />
-            <Line x1={3} y1={12} x2={21} y2={12} stroke={color} strokeWidth={2} />
-            <Line x1={3} y1={18} x2={21} y2={18} stroke={color} strokeWidth={2} />
-        </Svg>
-    );
-}
-
-/** 帮助（问号圆圈）：标题栏帮助入口，区别于菜单汉堡。 */
+/** 帮助（问号圆圈）：标题栏帮助入口。 */
 export function HelpIcon({color, size = 22}: IconProps) {
     return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
