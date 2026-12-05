@@ -3,11 +3,11 @@
  * 胶囊同一位置、同一外形（几何对齐 MainTabBarMetrics，占用期间主导航整条让位，
  * 见 lib/manager/bottom-capsule-occupancy），内容换成「图标在上、文字在下」的操作项。
  * 依赖选中项的操作在没选中时置灰（disabled 卸掉 onPress，禁用态不能靠调用方自觉）。
- * 带 menu 的操作项点开的是锚定在这颗操作项上的浮层菜单（与行尾菜单同款），不用 onPress。
+ * 带 menu 的操作项点开的是升在这颗胶囊正上方、与胶囊同宽的浮层卡片（风格稿 batch-more 方案 1）。
  */
 import React, {useState} from 'react';
-import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
-import {IconButton as PaperIconButton, Menu} from 'react-native-paper';
+import {Modal, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Icon} from 'react-native-paper';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -46,6 +46,8 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
     const {tokens} = useTheme();
     // 当前弹着菜单的操作项 key；null = 没有菜单开着。
     const [openKey, setOpenKey] = useState<string | null>(null);
+    const openAction = actions.find(action => action.key === openKey) ?? null;
+    const closeMenu = () => setOpenKey(null);
     return (
         <View
             testID={`${testIDPrefix}-capsule`}
@@ -70,15 +72,16 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
                             action.onPress();
                         }
                     };
-                    const button = (
+                    return (
                         <Pressable
+                            key={action.key}
                             testID={`${testIDPrefix}-${action.key}`}
                             role="button"
                             accessibilityLabel={action.label}
                             accessibilityState={{disabled}}
                             disabled={disabled}
                             onPress={disabled ? undefined : press}
-                            style={action.menu ? styles.anchoredAction : styles.action}
+                            style={styles.action}
                         >
                             <LineIcon name={action.line} color={color} size={20} />
                             <Text style={[styles.label, {color}]} maxFontSizeMultiplier={1.3}>
@@ -86,46 +89,47 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
                             </Text>
                         </Pressable>
                     );
-                    if (action.menu == null) {
-                        return <React.Fragment key={action.key}>{button}</React.Fragment>;
-                    }
-                    return (
-                        // Menu 会把 anchor 包进自己的一层容器，那层不参与胶囊的等分；外面再包一层等分的槽位，操作项才和别的项一样宽。
-                        <View key={action.key} style={styles.actionSlot}>
-                            <Menu
-                                visible={openKey === action.key}
-                                onDismiss={() => setOpenKey(null)}
-                                anchor={button}
-                                contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
-                            >
-                                {action.menu.map(item => (
-                                    <Menu.Item
+                })}
+            </View>
+            {openAction ? (
+                <Modal transparent visible animationType="fade" statusBarTranslucent onRequestClose={closeMenu}>
+                    <Pressable style={styles.scrim} onPress={closeMenu} accessibilityLabel={openAction.label}>
+                        <View style={[styles.sheet, {backgroundColor: tokens.surfaceElevated, bottom: MainTabBarMetrics.barHeight(insetsBottom) + SHEET_GAP}]}>
+                            {openAction.menu?.map(item => {
+                                const itemColor = item.disabled ? tokens.textTertiary : tokens.text;
+                                return (
+                                    <Pressable
                                         key={item.label}
-                                        dense
-                                        // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
-                                        leadingIcon={() => <PaperIconButton icon={item.icon} iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
+                                        testID={`${testIDPrefix}-${openAction.key}-item-${item.label}`}
+                                        role="button"
+                                        accessibilityLabel={item.label}
+                                        accessibilityState={{disabled: item.disabled ?? false}}
                                         disabled={item.disabled}
                                         onPress={() => {
                                             if (!item.keepOpenOnPress) {
-                                                setOpenKey(null);
+                                                closeMenu();
                                             }
                                             item.onPress();
                                         }}
-                                        title={item.label}
-                                        titleStyle={{color: tokens.text}}
-                                    />
-                                ))}
-                            </Menu>
+                                        style={styles.sheetItem}
+                                    >
+                                        <Icon source={item.icon} size={22} color={itemColor} />
+                                        <Text style={[styles.sheetItemLabel, {color: itemColor}]}>{item.label}</Text>
+                                    </Pressable>
+                                );
+                            })}
                         </View>
-                    );
-                })}
-            </View>
+                    </Pressable>
+                </Modal>
+            ) : null}
         </View>
     );
 }
 
 /** 单颗操作项的高度 = 胶囊本体 48 减上下内衬 4。 */
 const ACTION_HEIGHT = 40;
+/** 「更多」浮层与胶囊上沿之间的间距。 */
+const SHEET_GAP = 8;
 
 const styles = StyleSheet.create({
     // 与 MainTabBar 的容器同几何：绝对定位贴底、上方留 TOP_PADDING、水平 16（dock 档胶囊的通栏边距）。
@@ -158,15 +162,21 @@ const styles = StyleSheet.create({
         height: ACTION_HEIGHT,
         borderRadius: 20,
     },
-    // 菜单锚点项：它被 Menu 包在一层纵向容器里，不能用 flex 撑宽撑高（纵向里 flex 会把高度压成 0），写死宽高。
-    anchoredAction: {
-        width: '100%',
-        height: ACTION_HEIGHT,
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 2,
-    },
-    actionSlot: {flex: 1, alignItems: 'stretch', justifyContent: 'center'},
     label: {fontSize: 12},
-    menuIcon: {margin: 0},
+    // 「更多」浮层：半透明遮罩盖住整屏，点遮罩或按返回键收起。
+    scrim: {flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.18)'},
+    // 浮层卡片：与胶囊同宽（左右各 16）、圆角、投影，贴在胶囊正上方。
+    sheet: {
+        position: 'absolute',
+        left: 16,
+        right: 16,
+        borderRadius: 20,
+        paddingVertical: 6,
+        ...Platform.select({
+            android: {elevation: 8},
+            ios: {shadowColor: 'black', shadowOffset: {width: 0, height: 10}, shadowOpacity: 0.16, shadowRadius: 30},
+        }),
+    },
+    sheetItem: {height: 50, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14},
+    sheetItemLabel: {fontSize: 15},
 });

@@ -1118,8 +1118,9 @@ describe('ChatTabScreen integration', () => {
         await act(async () => {
             tree!.root.findByProps({testID: 'chat-workspace-batch-more'}).props.onPress();
         });
-        const menuItems = () => tree!.root.findAll(node => typeof node.props.onPress === 'function' && ['导入', '导出', '目录规则'].includes(node.props.title));
-        expect(menuItems().map(node => node.props.title)).toEqual(['导入', '导出', '目录规则']);
+        // 浮层里的条目：testID 形如 chat-workspace-batch-more-item-导出。
+        const menuItems = () => tree!.root.findAll(node => typeof node.props.onPress === 'function' && ['导入', '导出', '目录规则'].includes(node.props.accessibilityLabel));
+        expect(menuItems().map(node => node.props.accessibilityLabel)).toEqual(['导入', '导出', '目录规则']);
         expect(menuItems()[2].props.disabled).toBe(true);
         // 普通项：先收菜单再派发动作；「导入」只展开导入形式子列表，父菜单不收。
         await act(async () => {
