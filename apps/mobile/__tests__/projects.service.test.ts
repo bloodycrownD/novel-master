@@ -30,7 +30,6 @@ function makeDeps(): Deps {
             create: jest.fn(),
             rename: jest.fn(),
             delete: jest.fn(async () => ({ok: true, value: undefined})),
-            purgeDeleted: jest.fn(async () => ({ok: true, value: 0})),
             copy: jest.fn(async () => ({
                 ok: true,
                 value: {id: 'copy', name: 'P (copy)'},
@@ -51,7 +50,8 @@ function makeDeps(): Deps {
             })),
         },
         forgetSession: jest.fn(),
-    } as Deps;
+        schedulePurge: jest.fn(),
+    } as unknown as Deps;
 }
 
 type Deps = {
@@ -61,12 +61,13 @@ type Deps = {
         | 'create'
         | 'rename'
         | 'delete'
-        | 'purgeDeleted'
         | 'copy',
         jest.Mock
     >;
     sessions: Record<'listByProject' | 'listByParentSession', jest.Mock>;
     forgetSession: jest.Mock;
+    /** 删除标记成功后安排 maintenance 的 purge-deleted 任务（取代旧 purgeDeleted 端口）。 */
+    schedulePurge: jest.Mock;
 };
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -175,12 +176,12 @@ describe('ProjectsService deleteMany（T-D1）', () => {
 
         pending.resolve({ok: true, value: undefined});
         expect(await flow).toEqual({kind: 'deleted'});
-        // 标记一完成 deleteMany 就返回：清内存还没跑完（一个会话都没遗忘、purge 没触发）。
+        // 标记一完成 deleteMany 就返回：清内存还没跑完（一个会话都没遗忘、purge 没安排）。
         expect(deps.forgetSession).not.toHaveBeenCalled();
-        expect(deps.projects.purgeDeleted).not.toHaveBeenCalled();
+        expect(deps.schedulePurge).not.toHaveBeenCalled();
 
         gate.resolve();
-        await waitFor(() => deps.projects.purgeDeleted.mock.calls.length === 1);
+        await waitFor(() => deps.schedulePurge.mock.calls.length === 1);
 
         expect(
             deps.forgetSession.mock.calls
@@ -198,7 +199,7 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         expect(
             SessionViewCache.get(SessionViewCache.key('p2', 'p2s1')),
         ).toBeUndefined();
-        expect(deps.projects.purgeDeleted).toHaveBeenCalledTimes(1);
+        expect(deps.schedulePurge).toHaveBeenCalledTimes(1);
     });
 
     it('忙碌：返回 busy，界面状态一个都不动（不遗忘、不清缓存、不触发清理）', async () => {
@@ -232,7 +233,7 @@ describe('ProjectsService deleteMany（T-D1）', () => {
                 ChatTranscriptScrollCache.key('p1', 'p1s1'),
             ),
         ).toBeDefined();
-        expect(deps.projects.purgeDeleted).not.toHaveBeenCalled();
+        expect(deps.schedulePurge).not.toHaveBeenCalled();
     });
 
     it('标记完成前重复触发被忽略：core.delete 只调一次', async () => {
@@ -249,7 +250,7 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         expect(await first).toEqual({kind: 'deleted'});
     });
 
-    it('其他失败：原样带回 failed；后台清理本身抛错也不影响删除结果', async () => {
+    it('其他失败：原样带回 failed；标记成功后仍安排后台清理', async () => {
         const deps = makeDeps();
         const service = createProjectsService(deps);
         deps.projects.delete.mockImplementation(async () => ({
@@ -258,15 +259,14 @@ describe('ProjectsService deleteMany（T-D1）', () => {
         }));
         const verdict = await service.deleteMany(['ghost']);
         expect(verdict).toEqual({kind: 'failed', error: expect.any(AppError)});
+        expect(deps.schedulePurge).not.toHaveBeenCalled();
 
         deps.projects.delete.mockImplementation(async () => ({
             ok: true,
             value: undefined,
         }));
-        deps.projects.purgeDeleted.mockImplementation(async () => {
-            throw new Error('db closed');
-        });
         expect(await service.deleteMany(['p1'])).toEqual({kind: 'deleted'});
         await flush();
+        expect(deps.schedulePurge).toHaveBeenCalledTimes(1);
     });
 });

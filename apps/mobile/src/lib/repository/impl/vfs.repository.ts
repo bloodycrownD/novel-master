@@ -1,11 +1,11 @@
 /**
  * VFS / workplace 的 core 访问收口，只留带加工的四个口：deleteEntry（透传
- * recursive 与 ruleScope）、createFile / createDirectory（core 的 VfsEntryOps
+ * recursive 与 cleanupRules）、createFile / createDirectory（core 的 VfsEntryOps
  * 失败靠 throw，这里是把它们收进 Result 的错误边界）、refreshRuleSnapshot（参数
  * 聚合）。1:1 的纯转发已删，调用方直接用 core 服务对象。每个函数只收它封装的
  * 那几个 core 服务对象，不持 runtime。
  */
-import {VfsEntryOps, type VfsScope, type VfsService} from '@novel-master/core/vfs';
+import {VfsEntryOps, type VfsService} from '@novel-master/core/vfs';
 import {RuleSnapshot, type WorkplaceService} from '@novel-master/core/workplace';
 import {Result, type AppError} from '@novel-master/core/errors';
 import type {SessionKkvService} from '@novel-master/core/session-kkv';
@@ -20,11 +20,11 @@ type RefreshRuleSnapshotParams = {
 
 export const VfsRepository: VfsPort = {
     /**
-   * VFS 删除；options.ruleScope 传入时 workplace 规则清理与删除落在 core 同一
-   * 事务（一起成功或一起失败，session 域规则 key 按 ruleScope 取）。
+   * VFS 删除；options.cleanupRules 传入时 workplace 规则清理与删除落在 core 同一
+   * 事务（一起成功或一起失败，规则行与 VFS 行同一绝对路径坐标系，清理前缀即被删路径）。
    */
     // nm-style: keep-public — 仓储契约（port）成员，消费方经接口调用，单点调用是分层的代价
-    async deleteEntry(vfs: VfsService, path: string, options: {recursive?: boolean; ruleScope?: VfsScope} = {}): Promise<Result<void, unknown>> {
+    async deleteEntry(vfs: VfsService, path: string, options: {recursive?: boolean; cleanupRules?: boolean} = {}): Promise<Result<void, unknown>> {
         // 错误通道迁移四期：vfs.delete 失败沿 Result 接力，不再静默吞掉
         // （core 的 deleteVfsEntry 是 void 包装不检查返回值，这里必须自判）。
         const deleted = await vfs.delete(path, options);

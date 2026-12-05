@@ -9,6 +9,9 @@
  * 故用 `list(parent)` 单层列举比对 basename——父目录不存在时 list 走
  * `Result.err`，一律按不存在处理。仅 `kind === 'file'` 命中（目录目标 no-op）。
  *
+ * 统一路径模型：识别出的工作区相对路径先探会话 workplace 前缀、再探项目
+ * workplace 前缀（定序不变），命中返回拼好前缀的树内绝对路径。
+ *
  * @module lib/chat-link-nav
  */
 
@@ -29,11 +32,11 @@ export const ChatLinkNav = {
    * 解析链接点击意图。
    *
    * 顺序：http(s) 直接外跳；其余交 core 单源识别（mailto 及非法形态 → none）；
-   * 识别出的逻辑路径先探 session 工作区、再探 project 工作区（spec 定序），
-   * 命中文件返回打开意图；双未命中返回 not-found（调用方弹「路径不存在」
-   * 提示——用户拍板，不再静默无动作）。
+   * 识别出的相对路径先探会话 workplace 前缀、再探项目 workplace 前缀（spec 定序），
+   * 命中文件返回打开意图（path 已是树内绝对路径）；双未命中返回 not-found
+   * （调用方弹「路径不存在」提示——用户拍板，不再静默无动作）。
    */
-    resolveChatLinkIntent: async (href: string, deps: {sessionVfs: ChatLinkProbeVfs | null; projectVfs: ChatLinkProbeVfs | null}): Promise<ChatLinkOpenIntent> => {
+    resolveChatLinkIntent: async (href: string, deps: {vfs: ChatLinkProbeVfs | null; sessionRoot: string | null; projectRoot: string | null}): Promise<ChatLinkOpenIntent> => {
         const trimmed = href.trim();
         if (ChatLinkResolver.isHttp(trimmed)) {
             return {kind: 'external', url: trimmed};
@@ -43,27 +46,27 @@ export const ChatLinkNav = {
         if (target == null) {
             return {kind: 'none'};
         }
-        if (await ChatLinkNav.probeFileIn(deps.sessionVfs, target)) {
-            return {kind: 'file', scope: 'session', path: target};
+        if (deps.sessionRoot != null && (await ChatLinkNav.probeFileIn(deps.vfs, `${deps.sessionRoot}${target}`))) {
+            return {kind: 'file', scope: 'session', path: `${deps.sessionRoot}${target}`};
         }
-        if (await ChatLinkNav.probeFileIn(deps.projectVfs, target)) {
-            return {kind: 'file', scope: 'project', path: target};
+        if (deps.projectRoot != null && (await ChatLinkNav.probeFileIn(deps.vfs, `${deps.projectRoot}${target}`))) {
+            return {kind: 'file', scope: 'project', path: `${deps.projectRoot}${target}`};
         }
         return {kind: 'not-found', path: target};
     },
 
-    /** 在单个工作区探测归一化路径是否为已存在的文件（目录不算命中）。 */
-    probeFileIn: async (vfs: ChatLinkProbeVfs | null, normalizedPath: string): Promise<boolean> => {
+    /** 在单树服务上探测绝对路径是否为已存在的文件（目录不算命中）。 */
+    probeFileIn: async (vfs: ChatLinkProbeVfs | null, absolutePath: string): Promise<boolean> => {
         if (vfs == null) {
             return false;
         }
-        const slash = normalizedPath.lastIndexOf('/');
-        const parentDir = slash <= 0 ? '/' : normalizedPath.slice(0, slash);
+        const slash = absolutePath.lastIndexOf('/');
+        const parentDir = slash <= 0 ? '/' : absolutePath.slice(0, slash);
         const listed = await vfs.list(parentDir);
         if (!listed.ok) {
             // 父目录 NOT_FOUND 及一切探测失败按不存在处理
             return false;
         }
-        return listed.value.some(entry => entry.path === normalizedPath && entry.kind === 'file');
+        return listed.value.some(entry => entry.path === absolutePath && entry.kind === 'file');
     },
 } as const;

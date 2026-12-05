@@ -22,11 +22,13 @@ export type SessionEvictContext = {
 
 export namespace SessionLifecycleManager {
     /**
-   * 标记成功后立即返回；清内存与后台清理在后台自己跑。忙碌（mobile 侧运行态命中
-   * 或 core delete 守卫拒绝，`SESSION_BUSY`）与失败原样带回，由调用方决定提示与界面状态。
+   * 标记成功后立即返回；清内存与后台清理在后台自己跑（清理经 schedulePurge 安排
+   * maintenance 的 purge-deleted 任务，core 调度器同名去重 + 事务提交后执行）。
+   * 忙碌（mobile 侧运行态命中或 core delete 守卫拒绝，`SESSION_BUSY`）与失败原样
+   * 带回，由调用方决定提示与界面状态。
    */
     // nm-style: keep-public — manager 层对外入口（删除流编排：忙碌守卫 + 标记 + 后台清理），单点是消费 hook 的正常形态
-    export async function deleteFlow(repo: SessionPort, evictSession: (sessionId: string) => void, ids: readonly string[], activeIds: ReadonlySet<string>): Promise<Result<void, AppError>> {
+    export async function deleteFlow(repo: SessionPort, schedulePurge: () => void, evictSession: (sessionId: string) => void, ids: readonly string[], activeIds: ReadonlySet<string>): Promise<Result<void, AppError>> {
         const busyId = ids.find(id => activeIds.has(id));
         if (busyId != null) {
             return Result.err(new AppError('SESSION_BUSY', {id: busyId}));
@@ -40,10 +42,7 @@ export namespace SessionLifecycleManager {
             for (const sessionId of ids) {
                 evictSession(sessionId);
             }
-            const purged = await repo.purgeDeleted();
-            if (!purged.ok) {
-                log.warn('session purge failed', {error: purged.error});
-            }
+            schedulePurge();
         })()
             .catch(error => {
                 log.warn('session evict failed', {error});

@@ -72,6 +72,8 @@ import {AgentsSettingsScreen} from '@/screens/stack/AgentsSettingsScreen';
 import {AgentEditorForm} from '@/components/agent/AgentEditorForm';
 
 const wireById: Record<string, unknown> = {
+    // general 是真实文件条目（listAgentIds 固定首位，Step 15 / 变更点 38）。
+    general: {schemaVersion: 1, name: DEFAULT_SUBAGENT_DEFINITION.name, mode: 'subagent', prompts: {system: 'hi', persist: {}, dynamic: {}}},
     'agent-primary': {schemaVersion: 1, name: '主用体', mode: 'primary', prompts: {system: 'hi', persist: {}, dynamic: {}}},
     'agent-sub': {schemaVersion: 1, name: '子委派', mode: 'subagent', prompts: {system: 'hi', persist: {}, dynamic: {}}},
     // assess 判 invalid 的形态（无 name / 无合法 prompts 布局）。
@@ -92,7 +94,7 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
 }
 
 async function renderScreen() {
-    mockListAgentIds.mockResolvedValue(Object.keys(wireById));
+    mockListAgentIds.mockResolvedValue(['general', ...Object.keys(wireById).filter(id => id !== 'general')]);
     mockGetRawWire.mockImplementation((id: string) => Promise.resolve(wireById[id] ?? null));
     mockCreateBlank.mockResolvedValue({ok: true, value: 'agent-new'});
     let renderer!: TestRenderer.ReactTestRenderer;
@@ -116,7 +118,7 @@ describe('AgentsSettingsScreen', () => {
         jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     });
 
-    it('① 主 / 子页签各自只显示对应行；子页签首行是内置 general，批量态下不可勾选', async () => {
+    it('① 主 / 子页签各自只显示对应行；子页签首行是真实 general 条目，批量态照普通条目可勾选', async () => {
         const {root} = await renderScreen();
 
         expect(has(root, 'agents-settings')).toBe(true);
@@ -131,9 +133,9 @@ describe('AgentsSettingsScreen', () => {
         expect(rows[0].props.testID).toBe('agent-row-general');
         expect(root.findAll(node => node.props?.testID === 'agent-row-general').at(-1)!.findAll(node => node.type === 'Text').map(node => node.children.join('')).join('')).toContain(DEFAULT_SUBAGENT_DEFINITION.name);
 
-        // 批量态：general 行没有勾选框，普通子智能体行有。
+        // 批量态：general 真实条目照普通条目可勾选（哨兵「不可勾选」随合成行退役）。
         await press(root, 'agents-manage');
-        expect(has(root, 'agent-row-general-check')).toBe(false);
+        expect(has(root, 'agent-row-general-check')).toBe(true);
         expect(has(root, 'agent-row-agent-sub-check')).toBe(true);
     });
 
@@ -210,7 +212,7 @@ describe('AgentsSettingsScreen', () => {
         expect(capturedMenuItems?.[0].danger).toBe(true);
     });
 
-    it('⑤ AgentEditor 只读形态（内置 general）：没有保存栏，表单里的行与控件全部禁用', async () => {
+    it('⑤ AgentEditorForm 只读形态：没有保存栏，表单里的行与控件全部禁用（通用能力，生产链不再对 general 使用）', async () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
@@ -237,7 +239,7 @@ describe('AgentsSettingsScreen', () => {
         for (const control of controls.filter(node => typeof node.type === 'string')) {
             expect(control.props.onPress).toBeUndefined();
         }
-        // sentinel 不走 registry 拉取（出厂定义直填）。
+        // 直填形态不走 registry 拉取（initialDefinition 已给定）。
         expect(mockGetRawWire).not.toHaveBeenCalled();
     });
 });

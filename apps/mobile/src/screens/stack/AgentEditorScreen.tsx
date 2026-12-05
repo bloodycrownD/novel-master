@@ -1,12 +1,15 @@
 /**
  * Full-screen agent editor (stack route).
+ *
+ * general 是真实文件（/meta/agents/general.yaml）：与普通智能体同一条
+ * registry 拉取/保存链路（内容可编辑，「内容不设防」拍板见 §3.4）；删除由
+ * core registry 的不可删门拒绝（仅拒 valid general），列表入口不设 UI 门。
  */
 import React, {useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {useRoute} from '@react-navigation/native';
 import {coreT} from '@/i18n/core';
 import type {RouteProp} from '@react-navigation/native';
-import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
 import {AgentEditorForm} from '@/components/agent/AgentEditorForm';
 import {useUnsavedGuard} from '@/hooks/useUnsavedGuard';
 import type {RootStackParamList} from '@/navigation/types';
@@ -30,21 +33,6 @@ export function AgentEditorScreen() {
                 <Text style={{color: tokens.textSecondary, padding: 16}}>
                     {coreT({key: 'ui.agent.agent_id_missing'})}
                 </Text>
-            </View>
-        );
-    }
-
-    // 内置 general sentinel：registry 无此实体（不落库），渲染与其他 agent 同构的
-    // 完整编辑器表单，但整体只读——数据由出厂定义常量直填（不走 registry 拉取），
-    // 全部控件禁用灰显、无保存栏；dirty 恒为 false，不触发未保存守卫。
-    if (agentId === 'general') {
-        return (
-            <View style={[styles.root, {backgroundColor: tokens.background}]}>
-                <AgentEditorForm
-                    agentId={agentId}
-                    readOnly
-                    initialDefinition={DEFAULT_SUBAGENT_DEFINITION}
-                />
             </View>
         );
     }

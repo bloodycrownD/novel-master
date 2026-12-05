@@ -9,8 +9,9 @@ function mockRuntime(sessionAgentConfig: {agentId: string; modelId?: string}) {
         },
         registry: {
             listAgentIds: jest.fn(async () => ['agent-a', 'workspace-agent']),
-            // 错误通道迁移后 registry.get 走 Result 通道（生产侧 `def.ok` 判定）。
-            get: jest.fn(async (id: string) => ({
+            // 错误通道迁移后 registry.get 走 Result 通道（生产侧 `def.ok` 判定）；
+            // vfs 统一路径重构后签名是 get(projectId, agentId)，picker 传 undefined 只查全局层。
+            get: jest.fn(async (_projectId: string | undefined, id: string) => ({
                 ok: true as const,
                 value: {name: `显示名-${id}`},
             })),

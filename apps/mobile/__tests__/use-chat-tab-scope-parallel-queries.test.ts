@@ -112,9 +112,8 @@ function buildRuntime() {
             stop: jest.fn(() => true),
             forgetSession: jest.fn(),
         },
-        sessionVfs: jest.fn(() => ({})),
+        vfs: jest.fn(() => ({})),
         workplace: jest.fn(() => ({})),
-        projectVfs: jest.fn(() => ({})),
     };
     return {runtime, pendingProjectGet, pendingSessionsList, pendingModelId};
 }

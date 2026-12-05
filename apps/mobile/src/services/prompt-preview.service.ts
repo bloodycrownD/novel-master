@@ -48,6 +48,7 @@ export namespace PromptPreviewService {
             .filter(s => s.effective)
             .map(s => ({
                 name: s.name,
+                displayName: s.displayName ?? s.name,
                 description: s.description ?? '',
                 domain: s.domain,
             }));

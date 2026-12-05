@@ -68,7 +68,7 @@ type WorkplaceStatus = 'full' | 'header' | 'filename';
  *   与 `evaluateRuleView` 的 displayState、`file_cache` 预取键（`{status}:{path}`）
  *   三处同源——档位写错的话 assemble 的 `prefixPaths`/`visiblePaths` 分家就跟着错。
  * @param options.messages 覆盖 `listBySession` 的返回（缺省一条无附件消息）。
- * @param options.vfsBodies `sessionVfs().read` 的正文表（缺省按 path 现编）。
+ * @param options.vfsBodies `vfs().read` 的正文表（缺省按 path 现编）。
  *   prepare 侧 attach 附件 hydrate 走「file_cache miss → 读 vfs」这条路。
  */
 function makeStubRuntime(options?: {
@@ -121,7 +121,7 @@ function makeStubRuntime(options?: {
         // 只搭 read：prepare 侧 attach hydrate 需要它。刻意**不**给
         // findContentSize —— 真实 VFS 缺该方法时读侧降级回 vfs.read，
         // 这里保持同款降级路径。
-        sessionVfs: jest.fn(() => ({
+        vfs: jest.fn(() => ({
             read: jest.fn(async (path: string) => ({
                 ok: true as const,
                 value: {
@@ -210,7 +210,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         const observed = {
             listBySession: () => (runtime.messages.listBySession as jest.Mock).mock.calls.length,
             workplace: () => (runtime.workplace as jest.Mock).mock.calls.length,
-            sessionVfs: () => (runtime.sessionVfs as jest.Mock).mock.calls.length,
+            vfs: () => (runtime.vfs as jest.Mock).mock.calls.length,
             skills: () => (runtime.skills as jest.Mock).mock.calls.length,
             // 组装段的 file_cache 批量预取次数（> 0 即证明组装真跑进了文件循环）。
             prefetch: () =>
@@ -275,7 +275,7 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         const r = await promise;
         expect(r.ok && r.value === null).toBe(true);
         expect(observed.workplace()).toBe(1);
-        expect(observed.sessionVfs()).toBe(1);
+        expect(observed.vfs()).toBe(1);
         // 前提：组装真跑进了文件循环（否则这道「组装后」的段界是空的）。
         expect(observed.prefetch()).toBe(1);
         // prepare 的入参（含 skills()）整段未求值

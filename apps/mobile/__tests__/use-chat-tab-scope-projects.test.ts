@@ -134,9 +134,8 @@ const mockRuntime = {
         stop: jest.fn(() => true),
         forgetSession: jest.fn(),
     },
-    sessionVfs: jest.fn(() => ({})),
+    vfs: jest.fn(() => ({})),
     workplace: jest.fn(() => ({})),
-    projectVfs: jest.fn(() => ({})),
 };
 
 const mockShowToast = jest.fn();

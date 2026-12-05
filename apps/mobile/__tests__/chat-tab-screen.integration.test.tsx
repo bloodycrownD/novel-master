@@ -175,8 +175,7 @@ const mockRuntime: any = {
     })),
     // composer controller 的 `$` 技能候选源窄口。
     skills: jest.fn(() => ({effectiveSkills: jest.fn(async () => [])})),
-    sessionVfs: jest.fn(() => ({})),
-    projectVfs: jest.fn(() => ({})),
+    vfs: jest.fn(() => ({})),
 };
 
 // Step 6 平移：harness 直接消费真实 manager（SessionStreamUnitManager），
@@ -240,6 +239,8 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('@novel-master/core', () => ({
     TextBlocks: {of: (text: string) => ({blocks: [{type: 'text', text}]})},
+    // 删除流经它安排 purge-deleted 任务（后台维护收敛 Step 7）；集成测试只锁接线。
+    Maintenance: {schedule: jest.fn()},
 }));
 
 jest.mock('../src/hooks/useRuntime', () => ({

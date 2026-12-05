@@ -33,6 +33,11 @@ export {WorkplaceEval} from '../../../packages/core/dist/domain/workplace/logic/
 export {DEFAULT_WORKPLACE_DIR_RULE} from '../../../packages/core/dist/domain/workplace/logic/default-dir-rule.js';
 export type {WorkplaceDirRule, WorkplaceListRow} from '../../../packages/core/dist/domain/workplace/model/workplace-types.js';
 export {TextBlocks} from '../../../packages/core/dist/domain/chat/content/text-blocks.js';
+// 维护任务调度口（后台维护收敛 Step 7）：useChatTabScope 的删除流经它安排
+// purge-deleted 任务。shim 给 no-op stub——dist 窗口（workplace/agent 域暂红挡
+// build）收口后可切真实 re-export（maintenance-registry.js 窄文件），测试只关心
+// 「删除动作会触发调度」这一接线，不关心调度体。
+export const Maintenance = {schedule: (_conn: unknown, ..._ids: readonly string[]) => undefined} as const;
 export {ToolRegistry} from '../../../packages/core/dist/domain/tool/logic/tool-registry.js';
 export {ToolResultBlock} from '../../../packages/core/dist/domain/tool/logic/build-tool-result-block.js';
 export {BuiltinTools} from '../../../packages/core/dist/domain/tool/builtin/register-builtin-tools.js';

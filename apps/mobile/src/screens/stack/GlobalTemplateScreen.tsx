@@ -1,6 +1,7 @@
 /**
- * 全局文件浏览器（profile 入口）：只读物理树视图。
- * 数据源为跨域拼接的 physicalVfs（根 `/`），不提供任何写操作。
+ * 全部文件（profile 入口）：通用文件浏览器。
+ * 统一路径模型后全库只有一棵树，本页挂单树 VfsService 从根 `/` 浏览全库，
+ * 能力与其它文件浏览器一致（导航/新建/改名/删除/导入导出）。
  * 头部返回键直接退出本页；跨级跳转靠列表上方的路径卡片（VfsPathCard）；
  * 系统返回（硬件返回键 / 侧滑）在子目录时逐级上翻，根目录才退出。
  * 头部与页面同底色，只有卡片是白的。
@@ -26,17 +27,18 @@ export function GlobalTemplateScreen() {
     const runtime = useRuntime();
     const fileRef = useRef<VfsFileManagerHandle>(null);
     const fm = useVfsFileManager({
-        // 只读模式下 scope 不参与任何写调用，仅满足形状。
-        scope: {kind: 'global'},
-        vfs: runtime.physicalVfs(),
+        // 通用浏览器：单树服务从根浏览全库，无会话身份（userVfsTurn 写通道不接）。
+        vfs: runtime.vfs(),
         rootPath: '/',
-        readOnly: true,
         onOpenFile: useCallback(
             (path: string) => {
-                navigation.navigate('FileEditor', {
-                    path,
-                    scopeKind: 'physical',
-                });
+                navigation.navigate('FileEditor', {path});
+            },
+            [navigation],
+        ),
+        onOpenFileHistory: useCallback(
+            (path: string) => {
+                navigation.navigate('FileHistory', {path});
             },
             [navigation],
         ),

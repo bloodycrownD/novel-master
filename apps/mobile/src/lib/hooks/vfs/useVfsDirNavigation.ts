@@ -4,7 +4,7 @@
  * useVfsFileManager 内调用。
  */
 import {useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction} from 'react';
-import {type PhysicalVfsService, type VfsScope, type VfsService} from '@novel-master/core/vfs';
+import {type VfsService} from '@novel-master/core/vfs';
 import {type WorkplaceService} from '@novel-master/core/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -13,14 +13,13 @@ import {VfsListManager} from '@/lib/manager/vfs-list.manager';
 import {parentLogicalPath, type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 
-/** {@link useVfsDirNavigation} 的参数：scope 对应的服务对象由壳传入。 */
+/** {@link useVfsDirNavigation} 的参数：单树服务与浏览边界根由壳传入。 */
 export type UseVfsDirNavigationParams = {
-    readonly scope: VfsScope;
-    readonly vfs: VfsService | PhysicalVfsService;
+    readonly vfs: VfsService;
     readonly workplace?: WorkplaceService;
     readonly runtime: MobileNovelMasterRuntime;
     readonly root: string;
-    /** 会话域才有：refreshSnapshotQuiet 只在 session 域刷新规则快照。 */
+    /** 会话子树才有：refreshSnapshotQuiet 只在会话子树刷新规则快照。 */
     readonly sessionId?: string;
     readonly showToast: (message: string) => void;
     readonly onDirectoryChange?: () => void;
@@ -47,7 +46,7 @@ export type VfsDirNavigation = {
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：currentPath/rows/loading 与 labelByPath 缓存 ref、reload 序号 ref 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigation {
-    const {scope, vfs, workplace, runtime, root, sessionId, showToast, onDirectoryChange} = p;
+    const {vfs, workplace, runtime, root, sessionId, showToast, onDirectoryChange} = p;
     const [currentPath, setCurrentPath] = useState(root);
     const [rows, setRows] = useState<MappedVfsRow[]>([]);
     const [loading, setLoading] = useState(true);
@@ -56,7 +55,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
     const reloadSeqRef = useRef(0);
     // 面包屑名字缓存：无 workplace 宿主每次 list 的合成目录行携带 label（项目名/
     // 会话名），逐段累积，供顶栏路径展示替换 UUID；只影响展示，不参与导航。
-    // 有 workplace 的逻辑 scope 走 listDir 不带 label，路径展示用路径末段。
+    // 有 workplace 的工作区子树走 listDir 不带 label，路径展示用路径末段。
     const labelByPathRef = useRef(new Map<string, string>());
     vfsRef.current = vfs;
     workplaceRef.current = workplace;

@@ -29,8 +29,8 @@ export namespace ProjectLifecycleManager {
 
     // nm-style: keep-public — spec：删除流程（标记 → 清内存 → 图标 → 后台清理）定在 manager，
     // 唯一调用方是 service.deleteMany；内联等于让 service 持有流程。
-    /** 标记后立即返回；清内存与后台清理在后台自己跑。忙碌与失败原样带回，由调用方决定提示与界面状态。 */
-    export async function deleteFlow(repo: ProjectPort, ctx: ProjectEvictContext, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
+    /** 标记后立即返回；清内存与后台清理在后台自己跑（清理经 schedulePurge 安排 maintenance 的 purge-deleted 任务）。忙碌与失败原样带回，由调用方决定提示与界面状态。 */
+    export async function deleteFlow(repo: ProjectPort, schedulePurge: () => void, ctx: ProjectEvictContext, ids: readonly string[]): Promise<ProjectDeleteVerdict> {
         if (ids.some(id => deletingIds.has(id))) {
             return {kind: 'ignored'};
         }
@@ -81,15 +81,9 @@ export namespace ProjectLifecycleManager {
                 log.warn('project evict failed', {error});
             })
             .then(() =>
-                // 后台清理（不等待）：业务失败沿 Result、意外抛错兜成 Result.err，都只记录。
-                // 清了几个项目无关紧要，core 侧结束时无条件跑 GC。
-                repo.purgeDeleted()
-                    .catch((error: unknown) => Result.err(error))
-                    .then(purged => {
-                        if (!purged.ok) {
-                            log.warn('project purge failed', {error: purged.error});
-                        }
-                    }),
+                // 后台清理（不等待）：安排 maintenance 的 purge-deleted 任务，core 调度器
+                // 同名去重、任务逐项小事务、失败项保留软删标记下次启动重试。
+                schedulePurge(),
             );
         return {kind: 'deleted'};
     }

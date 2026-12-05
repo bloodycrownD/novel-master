@@ -19,6 +19,8 @@ export type ProjectsServiceDeps = {
     sessions: Pick<SessionService, 'listByProject' | 'listByParentSession'>;
     /** 会话流管理的遗忘口；由宿主注入，service 不自己取 runtime。 */
     forgetSession: ProjectEvictContext['forgetSession'];
+    /** 删除标记成功后安排 maintenance 的 purge-deleted 任务（runtime.conn 上的调度口）。 */
+    schedulePurge: () => void;
 };
 
 export interface ProjectsService {
@@ -53,7 +55,7 @@ export function createProjectsService(deps: ProjectsServiceDeps): ProjectsServic
         // nm-style: keep-public — repo 与 evictCtx 是本工厂的私有装配：内联进宿主回调等于
         // 让 hook 直接触发 manager 并自建清缓存上下文，绕过 service 分层。
         deleteMany: ids =>
-            ProjectLifecycleManager.deleteFlow(repo, evictCtx, ids),
+            ProjectLifecycleManager.deleteFlow(repo, deps.schedulePurge, evictCtx, ids),
         async copy(id) {
             if (copyLocks.copyingIds.has(id)) {
                 return Result.ok('ignored');

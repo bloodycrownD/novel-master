@@ -30,7 +30,7 @@
  */
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
 import {Platform, StyleSheet, Text, View} from 'react-native';
-import {type VfsScope, type VfsService} from '@novel-master/core/vfs';
+import {type VfsService} from '@novel-master/core/vfs';
 import {type WorkplaceService} from '@novel-master/core/workplace';
 import {AttachmentChip} from '@novel-master/core/chat';
 import {AgentPickerModal} from '@/components/agent/AgentPickerModal';
@@ -79,31 +79,33 @@ type ChatConversationPanelProps = {
  * 切会话以新 VFS list 旧目录 → 误弹「文件不存在或已被删除」（10-02 修复曾因
  * 未合入 main 丢失，v1.5.30~33 连续带病，勿再冲掉）。 */
 type SessionVfsBrowserProps = {
-    readonly scope: VfsScope;
     readonly vfs: VfsService;
     readonly workplace: WorkplaceService;
+    readonly rootPath: string;
     readonly sessionId: string;
     readonly onOpenFile: (path: string) => void;
     readonly onDirectoryChange: () => void;
     readonly onPulled: () => void;
     readonly onPushed: () => void;
+    readonly onOpenFileHistory: (path: string) => void;
 };
 
 const SessionVfsBrowser = forwardRef<VfsFileManagerHandle, SessionVfsBrowserProps>(function SessionVfsBrowser(props, ref) {
     const fm = useVfsFileManager({
-        scope: props.scope,
         vfs: props.vfs,
         workplace: props.workplace,
-        rootPath: '/',
+        rootPath: props.rootPath,
+        sessionId: props.sessionId,
         pullFromParent: {
-            scope: {kind: 'session', sessionId: props.sessionId},
+            sessionId: props.sessionId,
             onPulled: props.onPulled,
         },
         pushToParent: {
-            scope: {kind: 'session', sessionId: props.sessionId},
+            sessionId: props.sessionId,
             onPushed: props.onPushed,
         },
         onOpenFile: props.onOpenFile,
+        onOpenFileHistory: props.onOpenFileHistory,
         onDirectoryChange: props.onDirectoryChange,
     });
     useImperativeHandle(ref, () => fm.handle, [fm.handle]);
@@ -330,7 +332,7 @@ export function ChatConversationPanel({
         sessionId,
         agentMeta,
         unitView,
-        sessionVfs,
+        vfs,
         sessionWorktree,
         sessionDrawerOpen,
         setSessionDrawerOpen,
@@ -345,18 +347,18 @@ export function ChatConversationPanel({
         onOpenFileEditor,
         onRefreshChatMeta,
         workspaceVfsRef,
+        navigation,
     } = ctx;
 
     // 当前会话 run 是否活跃（单元投影派生：starting|running）。
     const status = unitView?.status;
     const unitActive = status === 'starting' || status === 'running';
 
-    const sessionVfsScope = useMemo((): VfsScope | null => {
-        if (projectId == null || sessionId == null) {
-            return null;
-        }
-        return {kind: 'session', projectId, sessionId};
-    }, [projectId, sessionId]);
+    // 会话工作区根（统一路径模型）；projectId/sessionId 非空即浏览器可挂。
+    const sessionWorktreeRoot = useMemo(
+        () => (projectId != null && sessionId != null ? `/projects/${projectId}/sessions/${sessionId}/workplace` : null),
+        [projectId, sessionId],
+    );
 
     const emitWorkspaceBackState = useCallback(() => {
         if (setWorkspaceBackState == null) {
@@ -445,10 +447,10 @@ export function ChatConversationPanel({
     );
     const chatBody = surfaceReady ? chatSurface : null;
 
-    // 工作区只在「确有选中会话」时存在：sessionVfsScope 非空即已保证 projectId/sessionId
+    // 工作区只在「确有选中会话」时存在：sessionWorktreeRoot 非空即已保证 projectId/sessionId
     // 皆非空，守卫里显式判空收窄类型；无会话但工作区开着给占位提示。
     let workspaceNode: React.ReactNode = null;
-    if (sessionVfs && sessionWorktree && sessionVfsScope != null && sessionId != null) {
+    if (vfs && sessionWorktree && sessionWorktreeRoot != null && sessionId != null) {
         workspaceNode = (
             <View
                 style={[
@@ -460,11 +462,12 @@ export function ChatConversationPanel({
                 <SessionVfsBrowser
                     ref={workspaceVfsRef}
                     key={`session-vfs-${sessionId}-${vfsRefreshKey}`}
-                    scope={sessionVfsScope}
-                    vfs={sessionVfs}
+                    vfs={vfs}
                     workplace={sessionWorktree}
+                    rootPath={sessionWorktreeRoot}
                     sessionId={sessionId}
                     onOpenFile={path => onOpenFileEditor(path, 'session')}
+                    onOpenFileHistory={path => navigation.navigate('FileHistory', {path})}
                     onDirectoryChange={emitWorkspaceBackState}
                     onPulled={bumpWorktreeUiToken}
                     onPushed={bumpWorktreeUiToken}

@@ -13,8 +13,8 @@ import {coreT} from '@/i18n/core';
 
 export namespace FormatError {
     /** core VfsErrorForUser.format（descriptor）→ 中文 string。 */
-    export function formatVfsForUser(error: unknown, scope?: Parameters<typeof VfsErrorForUser.format>[1]): string {
-        return coreT(VfsErrorForUser.format(error, scope));
+    export function formatVfsForUser(error: unknown): string {
+        return coreT(VfsErrorForUser.format(error));
     }
 
     function read(error: Error): unknown {

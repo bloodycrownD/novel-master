@@ -98,7 +98,7 @@ describe('DirectoryRuleSheet (mobile) — 排序方式分段按钮', () => {
             renderer.root.findByProps({testID: 'dir-rule-save'}).props.onPress();
         });
         expect(onSave).toHaveBeenCalledWith({
-            logicalPath: 'novel://project-x/原著',
+            dirPath: 'novel://project-x/原著',
             sortField: 'smart',
             sortOrder: 'asc',
             headCount: 0,

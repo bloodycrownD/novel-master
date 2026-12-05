@@ -13,12 +13,14 @@ import type {MobileNovelMasterRuntime} from '@/runtime/types';
 /** {@link useVfsTemplateSync} 的参数：宿主注入的回调随配置对象透传。 */
 export type UseVfsTemplateSyncParams = {
     readonly runtime: MobileNovelMasterRuntime;
+    /** 会话工作区的拉取入口：sessionId 即复制链的寻址键（spec §3.6 同树前缀复制）。 */
     readonly pullFromParent?: {
-        scope: {kind: 'session'; sessionId: string};
+        sessionId: string;
         onPulled?: () => void;
     };
+    /** 推送到项目工作区：与 pullFromParent 对称，工具栏并排渲染。 */
     readonly pushToParent?: {
-        scope: {kind: 'session'; sessionId: string};
+        sessionId: string;
         onPushed?: () => void;
     };
     readonly readOnly: boolean;
@@ -50,7 +52,7 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
         }
         setPullBusy(true);
         try {
-            const pulled = await runtime.sessions.pullSessionTemplate(pullFromParent.scope.sessionId);
+            const pulled = await runtime.sessions.pullSessionTemplate(pullFromParent.sessionId);
             if (!pulled.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.sync_failed"}), pulled.error));
                 return;
@@ -86,7 +88,7 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
         }
         setPushBusy(true);
         try {
-            const pushed = await runtime.sessions.pushSessionTemplate(pushToParent.scope.sessionId);
+            const pushed = await runtime.sessions.pushSessionTemplate(pushToParent.sessionId);
             if (!pushed.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.push_failed"}), pushed.error));
                 return;

@@ -73,30 +73,33 @@ jest.mock('@/hooks/useRuntime', () => {
     };
 });
 
+// at-ref 的工作区根是会话子树绝对路径（统一路径模型），fixture 行路径同口径。
+const ROOT = '/projects/p1/sessions/s1/workplace';
+
 const fixtureRows: WorkplaceListRow[] = [
-    {kind: 'dir', path: '/', ruleState: 'rule_on'},
-    {kind: 'dir', path: '/notes', ruleState: 'rule_on'},
+    {kind: 'dir', path: ROOT, ruleState: 'rule_on'},
+    {kind: 'dir', path: `${ROOT}/notes`, ruleState: 'rule_on'},
     {
         kind: 'file',
-        path: '/a.md',
+        path: `${ROOT}/a.md`,
         inclusionMode: 'show',
         displayState: 'full',
     },
     {
         kind: 'file',
-        path: '/notes/b.md',
+        path: `${ROOT}/notes/b.md`,
         inclusionMode: 'show',
         displayState: 'full',
     },
     {
         kind: 'file',
-        path: '/notes/c.md',
+        path: `${ROOT}/notes/c.md`,
         inclusionMode: 'show',
         displayState: 'full',
     },
     {
         kind: 'file',
-        path: '/hidden.md',
+        path: `${ROOT}/hidden.md`,
         inclusionMode: 'hide',
         displayState: 'hidden',
     },
@@ -108,20 +111,20 @@ function findByTestId(root: TestRenderer.ReactTestInstance, testID: string) {
 
 describe('listPickerChildRows / atPathTokensFromPickerSelection', () => {
     it('只列出 cwd 直子（含隐藏文件，不含 cwd 自身）', () => {
-        const atRoot = PickerRows.listPickerChildRows(fixtureRows, '/');
-        expect(atRoot.map(r => r.path)).toEqual(['/notes', '/a.md', '/hidden.md']);
+        const atRoot = PickerRows.listPickerChildRows(fixtureRows, ROOT);
+        expect(atRoot.map(r => r.path)).toEqual([`${ROOT}/notes`, `${ROOT}/a.md`, `${ROOT}/hidden.md`]);
 
-        const inNotes = PickerRows.listPickerChildRows(fixtureRows, '/notes');
-        expect(inNotes.map(r => r.path)).toEqual(['/notes/b.md', '/notes/c.md']);
+        const inNotes = PickerRows.listPickerChildRows(fixtureRows, `${ROOT}/notes`);
+        expect(inNotes.map(r => r.path)).toEqual([`${ROOT}/notes/b.md`, `${ROOT}/notes/c.md`]);
     });
 
     it('目录多选 + 文件多选同确认产出 @path token', () => {
         const tokens = composerAtPath.tokensFromPickerSelection(
-            ['/notes', '/'],
-            ['/a.md', '/notes/b.md'],
+            [`${ROOT}/notes`, ROOT],
+            [`${ROOT}/a.md`, `${ROOT}/notes/b.md`],
         );
         if (!tokens.ok) throw tokens.error;
-        expect(tokens.value).toEqual(['@/notes/', '@/', '@/a.md', '@/notes/b.md']);
+        expect(tokens.value).toEqual([`@${ROOT}/notes/`, `@${ROOT}/`, `@${ROOT}/a.md`, `@${ROOT}/notes/b.md`]);
     });
 });
 
@@ -147,28 +150,28 @@ describe('FileReferencePicker', () => {
             );
         });
 
-        expect(findByTestId(tree!.root, 'file-ref-cwd').props.children).toBe('/');
+        expect(findByTestId(tree!.root, 'file-ref-cwd').props.children).toBe(ROOT);
 
         await act(async () => {
-            findByTestId(tree!.root, 'file-ref-dir-enter-/notes').props.onPress();
+            findByTestId(tree!.root, `file-ref-dir-enter-${ROOT}/notes`).props.onPress();
         });
         expect(findByTestId(tree!.root, 'file-ref-cwd').props.children).toBe(
-            '/notes',
+            `${ROOT}/notes`,
         );
 
         await act(async () => {
             findByTestId(tree!.root, 'file-ref-go-up').props.onPress();
         });
-        expect(findByTestId(tree!.root, 'file-ref-cwd').props.children).toBe('/');
+        expect(findByTestId(tree!.root, 'file-ref-cwd').props.children).toBe(ROOT);
 
         await act(async () => {
-            findByTestId(tree!.root, 'file-ref-dir-check-/notes').props.onPress();
+            findByTestId(tree!.root, `file-ref-dir-check-${ROOT}/notes`).props.onPress();
         });
         await act(async () => {
             findByTestId(tree!.root, 'file-ref-confirm').props.onPress();
         });
 
-        expect(onConfirm).toHaveBeenCalledWith(['@/notes/']);
+        expect(onConfirm).toHaveBeenCalledWith([`@${ROOT}/notes/`]);
         expect(onClose).toHaveBeenCalled();
     });
 
@@ -188,20 +191,20 @@ describe('FileReferencePicker', () => {
         });
 
         await act(async () => {
-            findByTestId(tree!.root, 'file-ref-dir-enter-/notes').props.onPress();
+            findByTestId(tree!.root, `file-ref-dir-enter-${ROOT}/notes`).props.onPress();
         });
         await act(async () => {
-            findByTestId(tree!.root, 'file-ref-file-/notes/b.md').props.onPress();
-            findByTestId(tree!.root, 'file-ref-file-/notes/c.md').props.onPress();
+            findByTestId(tree!.root, `file-ref-file-${ROOT}/notes/b.md`).props.onPress();
+            findByTestId(tree!.root, `file-ref-file-${ROOT}/notes/c.md`).props.onPress();
         });
         await act(async () => {
             findByTestId(tree!.root, 'file-ref-confirm').props.onPress();
         });
 
-        expect(onConfirm).toHaveBeenCalledWith(['@/notes/b.md', '@/notes/c.md']);
+        expect(onConfirm).toHaveBeenCalledWith([`@${ROOT}/notes/b.md`, `@${ROOT}/notes/c.md`]);
     });
 
-    it('选择当前文件夹可选根目录 /', async () => {
+    it('选择当前文件夹可选工作区根', async () => {
         const onConfirm = jest.fn();
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -223,7 +226,7 @@ describe('FileReferencePicker', () => {
             findByTestId(tree!.root, 'file-ref-confirm').props.onPress();
         });
 
-        expect(onConfirm).toHaveBeenCalledWith(['@/']);
+        expect(onConfirm).toHaveBeenCalledWith([`@${ROOT}/`]);
     });
 
     it('隐藏文件可见；勾选目录与文件不互斥', async () => {
@@ -242,25 +245,27 @@ describe('FileReferencePicker', () => {
         });
 
         // 根列表含隐藏文件
-        expect(findByTestId(tree!.root, 'file-ref-file-/hidden.md')).toBeTruthy();
+        expect(findByTestId(tree!.root, `file-ref-file-${ROOT}/hidden.md`)).toBeTruthy();
 
         await act(async () => {
-            findByTestId(tree!.root, 'file-ref-dir-check-/notes').props.onPress();
-            findByTestId(tree!.root, 'file-ref-file-/a.md').props.onPress();
-            findByTestId(tree!.root, 'file-ref-file-/hidden.md').props.onPress();
+            findByTestId(tree!.root, `file-ref-dir-check-${ROOT}/notes`).props.onPress();
+            findByTestId(tree!.root, `file-ref-file-${ROOT}/a.md`).props.onPress();
+            findByTestId(tree!.root, `file-ref-file-${ROOT}/hidden.md`).props.onPress();
         });
         await act(async () => {
             findByTestId(tree!.root, 'file-ref-confirm').props.onPress();
         });
 
         expect(onConfirm).toHaveBeenCalledWith([
-            '@/notes/',
-            '@/a.md',
-            '@/hidden.md',
+            `@${ROOT}/notes/`,
+            `@${ROOT}/a.md`,
+            `@${ROOT}/hidden.md`,
         ]);
     });
 
     it('pick-directory：确认当前 cwd；隐藏文件行；拦截源自身', async () => {
+        // pick-directory 的浏览根由调用方注入（本用例注入 "/"），行数据独立给。
+        mockBuildListRows.mockResolvedValue({ok: true, value: [{kind: 'dir', path: '/notes', ruleState: 'rule_on'}]});
         const onConfirmDir = jest.fn();
         const onClose = jest.fn();
         let tree: TestRenderer.ReactTestRenderer;
@@ -269,7 +274,7 @@ describe('FileReferencePicker', () => {
                 <FileReferencePicker
                     visible
                     mode="pick-directory"
-                    scope={{kind: 'session', projectId: 'p1', sessionId: 's1'}}
+                    rootPath="/"
                     blockedSourcePaths={['/notes']}
                     onClose={onClose}
                     onConfirmDir={onConfirmDir}
@@ -299,6 +304,7 @@ describe('FileReferencePicker', () => {
     });
 
     it('pick-directory：选择当前文件夹直接确认', async () => {
+        mockBuildListRows.mockResolvedValue({ok: true, value: []});
         const onConfirmDir = jest.fn();
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -306,7 +312,7 @@ describe('FileReferencePicker', () => {
                 <FileReferencePicker
                     visible
                     mode="pick-directory"
-                    scope={{kind: 'project', projectId: 'p1'}}
+                    rootPath="/"
                     onClose={jest.fn()}
                     onConfirmDir={onConfirmDir}
                 />,

@@ -107,6 +107,7 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
     } else {
         entityMenuItems = [
             ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy}] : []),
+            ...(fm.onOpenFileHistory != null ? [{label: coreT({key: "ui.vfs.menu_file_history"}), action: 'file-history'}] : []),
             {label: coreT({key: "ui.common.rename"}), action: 'rename'},
             {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
         ];
@@ -207,7 +208,7 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
 
             <VfsMoveDirPicker
                 visible={fm.batch.movePickerOpen}
-                scope={fm.scope}
+                rootPath={fm.rootPath}
                 blockedSourcePaths={fm.movePickerBlockedPaths}
                 onClose={fm.actions.onMovePickerClose}
                 onConfirmDir={fm.actions.onMovePickerConfirm}

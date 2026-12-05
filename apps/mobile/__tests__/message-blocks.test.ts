@@ -679,7 +679,7 @@ describe('message-blocks', () => {
         ).toBeUndefined();
     });
 
-    it('vfsToolFilePath normalizes relative paths', () => {
+    it('vfsToolFilePath 相对路径不再宽容补 /（spec §3.6 文件工具只收绝对路径）', () => {
         expect(
             MessageBlocks.vfsToolFilePath({
                 toolUseId: 't3',
@@ -687,7 +687,7 @@ describe('message-blocks', () => {
                 input: {path: 'chapter.md'},
                 status: 'success',
             }),
-        ).toBe('/chapter.md');
+        ).toBeUndefined();
         expect(
             MessageBlocks.vfsToolFilePath({
                 toolUseId: 't4',
@@ -695,11 +695,12 @@ describe('message-blocks', () => {
                 input: {path: 'notes/a.md'},
                 status: 'success',
             }),
-        ).toBe('/notes/a.md');
+        ).toBeUndefined();
     });
 
     it('Bug1: vfsToolFilePath 兼容 file_path 字段名（透传到 core 兑底）', () => {
         // 某些 LLM 会用 file_path 而非标准的 path，core VfsToolFilePath.resolve 已加兼容。
+        // 相对值同样不宽容（VFS 工具口径只收绝对路径）。
         expect(
             MessageBlocks.vfsToolFilePath({
                 toolUseId: 't5',
@@ -707,7 +708,7 @@ describe('message-blocks', () => {
                 input: {file_path: 'chapter.md'},
                 status: 'success',
             }),
-        ).toBe('/chapter.md');
+        ).toBeUndefined();
         expect(
             MessageBlocks.vfsToolFilePath({
                 toolUseId: 't6',
@@ -721,7 +722,7 @@ describe('message-blocks', () => {
             MessageBlocks.vfsToolFilePath({
                 toolUseId: 't7',
                 name: 'write',
-                input: {path: 'a.md', file_path: 'b.md'},
+                input: {path: '/a.md', file_path: '/b.md'},
                 status: 'success',
             }),
         ).toBe('/a.md');

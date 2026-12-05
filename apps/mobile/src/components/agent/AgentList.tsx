@@ -1,13 +1,14 @@
 /**
  * Agent registry list with context menu (rename, duplicate, delete).
- * 双 tab（主智能体 / 子智能体）：过滤口径统一走 core 的 agentModeMatchesTab；
- * 内置 general 子智能体在子 tab 以只读合成行展示（不可勾选、不可增删）。
+ * 双 tab（主智能体 / 子智能体）：过滤口径统一走 core 的 agentModeMatchesTab。
+ * general 是真实文件（/meta/agents/general.yaml，listAgentIds 固定首位），
+ * 与普通条目同循环渲染，「内置」徽标按 id 判定；valid general 的删除由
+ * core registry 的不可删门拒绝（改展示名/复制不受限，§3.4 拍板）。
  */
 import React, {useCallback, useMemo, useState} from 'react';
 import {Alert, RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
 import type {AgentDefinition} from '@novel-master/core/agent';
 import {Result, AppError} from '@novel-master/core/errors';
 import {AgentModeTab, type AgentSettingsTab} from '@/config-forms/agent';
@@ -34,29 +35,16 @@ import {coreT} from '@/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
+/** 内置 general 的真实文件身份（文件名即 id，registry.listAgentIds 固定首位）。 */
+const GENERAL_AGENT_ID = 'general';
+
 interface AgentRow {
     id: string;
     name: string;
     def?: AgentDefinition;
     configInvalid?: boolean;
-    /** 内置 general 合成行：只读展示，不参与批量勾选与增删改。 */
-    builtin?: boolean;
     meta: string;
 }
-
-/**
- * 子 tab 头部合成的内置 general 行：运行时虚拟注入（registry 中无实体），
- * 点击进入只读详情（AgentEditor 的 general sentinel 分支）。
- */
-const GENERAL_ROW: AgentRow = {
-    id: 'general',
-    name: DEFAULT_SUBAGENT_DEFINITION.name,
-    def: DEFAULT_SUBAGENT_DEFINITION,
-    builtin: true,
-    // 双端文案对齐：desktop SettingsViews 合成行同款短文案；
-    // 完整 description 留给编辑器详情页（initialDefinition）展示。
-    meta: coreT({key: "ui.agent.general_note"}),
-};
 
 const TAB_OPTIONS: ReadonlyArray<{value: AgentSettingsTab; label: string}> = [
     {value: 'primary', label: coreT({key: "ui.agent.primary_tab"})},
@@ -128,7 +116,7 @@ export function AgentList({onCreate}: Props) {
                 const raw = await registry.getRawWire(id);
                 // 空值防御：getRawWire 只在「行已进 listIds、逐条读之前被并发删掉」的
                 // 窗口里返回空；直接访问 raw.name 会崩（列表页白屏），跳过该行避免
-                // 渲染半截行。注：内置 general 走 GENERAL_ROW 合成、不经本循环。
+                // 渲染半截行。
                 if (raw == null) {
                     continue;
                 }
@@ -152,7 +140,8 @@ export function AgentList({onCreate}: Props) {
                         id,
                         name: def.name?.trim() || id,
                         def,
-                        meta,
+                        // 内置 general 行短文案（对齐原合成行）：完整 description 在编辑器详情展示。
+                        ...(id === GENERAL_AGENT_ID ? {meta: coreT({key: "ui.agent.general_note"})} : {meta}),
                     });
                 } else {
                     enriched.push({
@@ -182,14 +171,10 @@ export function AgentList({onCreate}: Props) {
     }, [reload, showToast]);
     useFocusEffect(onScreenFocus);
 
-    // 全量加载后前端过滤（不重载）；invalid 行读不到 mode，按 all 双边显示。
-    // 子 tab 头部合成内置 general 行（GENERAL_ROW def.mode 为 subagent，
-    // 天然只落在子侧）。
+    // 全量加载后前端过滤（不重合）；invalid 行读不到 mode，按 all 双边显示。
+    // general 真实条目 mode 为 subagent（出厂定义），自然落在子 tab。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
-    const visibleRows = useMemo(() => {
-        const filtered = rows.filter(row => AgentModeTab.agentModeMatchesTab(row.def?.mode, tab));
-        return tab === 'subagent' ? [GENERAL_ROW, ...filtered] : filtered;
-    }, [rows, tab]);
+    const visibleRows = useMemo(() => rows.filter(row => AgentModeTab.agentModeMatchesTab(row.def?.mode, tab)), [rows, tab]);
 
     // nm-style: keep-local — 批量删除确认收口「勾选集快照 → 逐个删 → 退批选 → 刷新」，
     // 22 行生命周期内联进 BatchBar 的 prop 会把共享的批选状态拆散。
@@ -269,19 +254,18 @@ export function AgentList({onCreate}: Props) {
             {listState == null ? (
                 <PreferenceGroup>
                     {visibleRows.map(item => {
-                        // 失效徽标优先（只有一个徽标位）；内置行挂「内置」；mode 归一后为 all（显式/缺省）挂「全部」。
+                        // 失效徽标优先（只有一个徽标位）；general 挂「内置」；mode 归一后为 all（显式/缺省）挂「全部」。
                         let badge: string | undefined;
                         let badgeTone: BadgeTone = 'neutral';
                         if (item.configInvalid) {
                             badge = coreT(storedConfig.AGENT_LIST_LABELS.configInvalid);
                             badgeTone = 'warning';
-                        } else if (item.builtin) {
+                        } else if (item.id === GENERAL_AGENT_ID) {
                             badge = coreT({key: "ui.common.builtin"});
                             badgeTone = 'primary';
                         } else if ((item.def?.mode ?? 'all') === 'all') {
                             badge = coreT({key: "ui.common.all"});
                         }
-                        const batchMode = batch.active && !item.builtin;
                         return (
                             <ListRow
                                 key={item.id}
@@ -293,19 +277,17 @@ export function AgentList({onCreate}: Props) {
                                 help={item.meta}
                                 badge={badge}
                                 badgeTone={badgeTone}
-                                batchMode={batchMode}
-                                selected={batchMode && batch.isSelected(item.id)}
+                                batchMode={batch.active}
+                                selected={batch.active && batch.isSelected(item.id)}
                                 onToggleSelect={() => batch.toggle(item.id)}
                                 onPress={() => {
-                                    // 内置 general 行不可进入批量勾选：批量态下点击不响应。
-                                    if (batchMode) {
+                                    if (batch.active) {
                                         batch.toggle(item.id);
-                                    } else if (!batch.active) {
+                                    } else {
                                         navigation.navigate('AgentEditor', {agentId: item.id});
                                     }
                                 }}
-                                disabled={batch.active && !batchMode}
-                                trailing={!batch.active && !item.builtin ? <IconButton line="dots" accessibilityLabel={coreT({key: "ui.common.more"})} onPress={() => setMenuAgentId(item.id)} testID={`agent-menu-${item.id}`} /> : undefined}
+                                trailing={!batch.active ? <IconButton line="dots" accessibilityLabel={coreT({key: "ui.common.more"})} onPress={() => setMenuAgentId(item.id)} testID={`agent-menu-${item.id}`} /> : undefined}
                             />
                         );
                     })}
@@ -330,7 +312,7 @@ export function AgentList({onCreate}: Props) {
                     } else if (action === 'duplicate') {
                         void (async () => {
                             const {registry} = Services.get().agents;
-                            const def = await registry.get(id);
+                            const def = await registry.get(undefined, id);
                             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
                             if (!def.ok) throw def.error;
                             const copyId = `agent-${Date.now()}`;
@@ -377,7 +359,7 @@ export function AgentList({onCreate}: Props) {
                         const trimmed = values[0].trim();
                         if (trimmed !== '') {
                             const {registry} = Services.get().agents;
-                            const def = await registry.get(prompt.agentId);
+                            const def = await registry.get(undefined, prompt.agentId);
                             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交上层 catch（React 回调，调用方改不动）
                             if (!def.ok) throw def.error;
                             await registry.upsert(prompt.agentId, {

@@ -318,13 +318,14 @@ function ChatTabScreenContent() {
                 onStopSession={actions.stopSession}
             />
             <View style={[styles.fill, !projectsTabVisible && styles.hidden]} pointerEvents={projectsTabVisible ? 'auto' : 'none'}>
-                {scope.projectVfs != null && scope.projectWorktree != null && ctx.projectId != null ? (
+                {scope.vfs != null && scope.projectWorktree != null && ctx.projectId != null ? (
                     <WorkspacePanel
                         projectId={ctx.projectId}
-                        vfs={scope.projectVfs}
+                        vfs={scope.vfs}
                         workplace={scope.projectWorktree}
                         vfsRefreshKey={ctx.vfsRefreshKey}
                         onOpenFile={path => ctx.onOpenFileEditor(path, 'project')}
+                        onOpenFileHistory={path => navigation.navigate('FileHistory', {path})}
                         handleRef={projectVfsRef}
                         onDirectoryChange={emitProjectsWorkspaceBackState}
                         onModelState={setProjectVfsState}

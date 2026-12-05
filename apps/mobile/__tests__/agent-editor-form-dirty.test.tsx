@@ -273,7 +273,7 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
     });
 });
 
-describe('AgentEditor general sentinel 只读表单（内置智能体详情）', () => {
+describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockRouteParams.agentId = 'general';
@@ -281,7 +281,12 @@ describe('AgentEditor general sentinel 只读表单（内置智能体详情）',
         promptEditorOnSavedSlot.take();
     });
 
-    it('以出厂定义直填全禁用编辑器：只读横幅在、无保存栏、不拉 registry、不误报未保存', async () => {
+    it('按真实 id 走 registry 拉取：getRawWire 被调、保存栏在、控件可用（内容可编辑，§3.4 内容不设防）', async () => {
+        mockGetRawWire.mockResolvedValue({
+            schemaVersion: 1,
+            name: DEFAULT_SUBAGENT_DEFINITION.name,
+            prompts: {system: longSystem, persist: {}, dynamic: {}},
+        });
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = TestRenderer.create(
@@ -294,34 +299,20 @@ describe('AgentEditor general sentinel 只读表单（内置智能体详情）',
         });
         const root = tree.root;
 
-        // 顶部只读横幅（替代原 BuiltinAgentDetail 独立卡片）。
+        // 无只读横幅（哨兵分支已删，general 与普通智能体同一条拉取链）。
         const readonlyBanner = root.findAll(node => typeof node.children?.[0] === 'string').filter(node => String(node.children[0]).includes('内置智能体，不可编辑'));
-        expect(readonlyBanner).toHaveLength(1);
+        expect(readonlyBanner).toHaveLength(0);
 
-        // 不误报「有未保存的更改」（savedBaseline 恒 null + 无输入通路）。
-        expect(findBanner(root)).toHaveLength(0);
+        // 走 registry 拉取（不再以出厂定义直填）。
+        expect(mockGetRawWire).toHaveBeenCalledWith('general');
 
-        // 保存栏不渲染（readOnly 免 SettingsFooter）。
-        expect(root.findAllByProps({testID: 'agent-editor-save-primary'})).toHaveLength(0);
+        // 保存栏渲染（可编辑形态）。
+        expect(root.findAllByProps({testID: 'agent-editor-save-primary'}).length).toBeGreaterThan(0);
 
-        // sentinel 不走 registry 拉取（出厂定义直填）。
-        expect(mockGetRawWire).not.toHaveBeenCalled();
-
-        // 名称行以出厂 name 直填（草稿值）且整行禁用（readOnly 通路到达偏好行）。
+        // 名称行以真实文件内容直填且可用。
         const nameRow = root.findAll(node => node.props?.testID === 'agent-editor-name')[0];
         expect(nameRow.props.preference.value).toBe(DEFAULT_SUBAGENT_DEFINITION.name);
-        expect(nameRow.props.disabled).toBe(true);
-
-        // 表单里全部带禁用态的控件都是禁用的（行、开关、块操作、全屏编辑按钮）。
-        const disabledControls = root.findAll(node => node.props?.testID != null && typeof node.props.disabled === 'boolean' && typeof node.props.testID === 'string' && node.props.testID.startsWith('agent-editor-'));
-        expect(disabledControls.length).toBeGreaterThan(10);
-        for (const control of disabledControls) {
-            expect(control.props.disabled).toBe(true);
-        }
-        const fullscreenBtns = root.findAllByProps({accessibilityLabel: '全屏编辑'}).filter(node => typeof node.props.onPress === 'function');
-        for (const btn of fullscreenBtns) {
-            expect(btn.props.disabled).toBe(true);
-        }
+        expect(nameRow.props.disabled).toBe(false);
 
         await act(async () => {
             tree.unmount();

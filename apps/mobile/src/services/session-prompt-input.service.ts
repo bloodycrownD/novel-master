@@ -78,13 +78,8 @@ export namespace SessionPromptInputService {
         if (__DEV__) {
             console.log(`[nm-chip-build] messages(n=${visibleMessages.length}) +${Date.now() - diagT0}ms`);
         }
-        const wtScope = {
-            kind: 'session' as const,
-            projectId: scope.projectId,
-            sessionId: scope.sessionId,
-        };
-        const wt = runtime.workplace(wtScope);
-        const vfs = runtime.sessionVfs(scope.projectId, scope.sessionId);
+        const wt = runtime.workplace(`/projects/${scope.projectId}/sessions/${scope.sessionId}/workplace`);
+        const vfs = runtime.vfs();
         // assemble → prepare(S0)，与 agent-runner 同源。workplace 段内部按文件粒度
         // 挂分段弃权判据（2026-09-30「16s 原子组装段」治本的同款下沉）：run 起步后
         // 本刷新在第一个文件边界就死；错误通道迁移二期起中止沿 Outcome.cancelled/
@@ -92,7 +87,7 @@ export namespace SessionPromptInputService {
         // fingerprint 透传给 ctx——token 估算读数的记忆缓存靠它免掉重复序列化/计数。
         const workplaceContext = {sessionKkv: runtime.sessionKkv, workplace: wt, vfs, layout: resolved.prompts};
         const stopOptions = {checkpoint: (): Interrupt | null => AbortScopeFactory.bailedInterrupt(shouldBail)};
-        const assembled = await WorkplaceDisplayAssembler.assemble(wtScope, workplaceContext, stopOptions);
+        const assembled = await WorkplaceDisplayAssembler.assemble(scope.sessionId, workplaceContext, stopOptions);
         if (assembled.kind === 'failed') {
             // 组装内的已知失败（如路径解析）：沿 Result 通道接力，不吞成弃权。
             return Result.err(assembled.error);

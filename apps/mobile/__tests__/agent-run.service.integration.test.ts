@@ -51,7 +51,7 @@ function baseRuntime(overrides: Partial<any> = {}) {
             listBySessionTail: async () => ({kind: 'completed' as const, value: []}),
             append: jest.fn(async () => undefined),
         },
-        sessionVfs: () => ({}),
+        vfs: () => ({}),
         sessionFs: {},
         eventBus: {
             publish: jest.fn(),

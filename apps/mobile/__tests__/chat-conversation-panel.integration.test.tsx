@@ -292,7 +292,7 @@ function makeMockContext(
         onMessagesChanged: jest.fn(),
         canResumeWithoutInput: false,
         lastMessageIsPlainUserText: false,
-        sessionVfs: {} as any,
+        vfs: {} as any,
         sessionWorktree: {} as any,
         vfsRefreshKey: 0,
         hasWorkspaceModel: false,

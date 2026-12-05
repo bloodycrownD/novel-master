@@ -3,10 +3,10 @@
  * key 变化即整体重挂、currentPath 回到根（key 组成照抄原 ChatSessionListPanel
  * 的 project-template-*；v1.5.30~33 的教训）。
  */
-import React, {useEffect, useMemo, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
-import type {VfsScope, VfsService} from '@novel-master/core/vfs';
+import type {VfsService} from '@novel-master/core/vfs';
 import type {WorkplaceService} from '@novel-master/core/workplace';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
@@ -17,6 +17,8 @@ type Props = {
     vfs: VfsService;
     workplace: WorkplaceService;
     onOpenFile: (path: string) => void;
+    /** 文件历史屏入口：文件行菜单「历史」项的回调（宿主导航）。 */
+    onOpenFileHistory: (path: string) => void;
     /** Android 返回键逐级退目录的句柄落点：项目工作区的句柄 ref（宿主 ChatTabScreen 的 projectVfsRef）。 */
     handleRef: React.RefObject<VfsFileManagerHandle | null>;
     /** 目录变化通知（宿主同步系统返回状态）；不可见时宿主自行置空。 */
@@ -25,10 +27,10 @@ type Props = {
     onModelState?: (snapshot: VfsModelStateSnapshot | null) => void;
 };
 
-export function WorkspaceVfsBrowser({projectId, vfs, workplace, onOpenFile, handleRef, onDirectoryChange, onModelState}: Props) {
+export function WorkspaceVfsBrowser({projectId, vfs, workplace, onOpenFile, onOpenFileHistory, handleRef, onDirectoryChange, onModelState}: Props) {
     const insets = useSafeAreaInsets();
-    const scope = useMemo<VfsScope>(() => ({kind: 'project', projectId}), [projectId]);
-    const fm = useVfsFileManager({scope, vfs, workplace, onOpenFile, rootPath: '/', onDirectoryChange});
+    const rootPath = `/projects/${projectId}/workplace`;
+    const fm = useVfsFileManager({vfs, workplace, rootPath, onOpenFile, onOpenFileHistory, onDirectoryChange});
 
     // 句柄落到宿主 ref：系统返回键按它逐级退目录；卸载时同步清掉，避免悬句柄。
     const handle = fm.handle;

@@ -5,7 +5,7 @@
  */
 import type {UserVfsTurnOp} from '@novel-master/core/chat';
 import {AppError} from '@novel-master/core/errors';
-import type {VfsListEntry, VfsScope, VfsService} from '@novel-master/core/vfs';
+import type {VfsListEntry, VfsService} from '@novel-master/core/vfs';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 
 export type FakeEntry = {path: string; kind: 'file' | 'directory'};
@@ -24,8 +24,8 @@ export class FakeVfs {
     mkdirCalls: string[] = [];
     /** 注入 delete 失败的路径（模拟批量删除中某项失联）。 */
     failDelete = new Set<string>();
-    /** delete 调用记录（含 options：断言 ruleScope 是否随删除传进 core）。 */
-    deleteCalls: {path: string; options?: {recursive?: boolean; ruleScope?: unknown}}[] = [];
+    /** delete 调用记录（含 options：断言 cleanupRules 是否随删除传进 core）。 */
+    deleteCalls: {path: string; options?: {recursive?: boolean; cleanupRules?: unknown}}[] = [];
 
     async read(path: string) {
         const content = this.files.get(path);
@@ -82,7 +82,7 @@ export class FakeVfs {
         return {ok: true as const, value: {version: 1}};
     }
 
-    async delete(path: string, options?: {recursive?: boolean; ruleScope?: unknown}) {
+    async delete(path: string, options?: {recursive?: boolean; cleanupRules?: unknown}) {
         this.deleteCalls.push({path, options});
         if (this.failDelete.has(path)) {
             return {ok: false as const, error: notFound(path)};
@@ -139,7 +139,7 @@ export class FakeVfs {
 
 export function makeRuntime(options?: {deleteRulesFails?: boolean}) {
     const executedOps: {sessionId: string; op: UserVfsTurnOp}[] = [];
-    const deleteRulesCalls: {scope: VfsScope; path: string}[] = [];
+    const deleteRulesCalls: {rootPath: string; path: string}[] = [];
     const runtime = {
         userVfsTurn: {
             executeOp: async (sessionId: string, op: UserVfsTurnOp) => {
@@ -147,9 +147,9 @@ export function makeRuntime(options?: {deleteRulesFails?: boolean}) {
                 return {ok: true as const};
             },
         },
-        workplace: (scope: VfsScope) => ({
+        workplace: (rootPath: string) => ({
             deleteRules: async (path: string) => {
-                deleteRulesCalls.push({scope, path});
+                deleteRulesCalls.push({rootPath, path});
                 if (options?.deleteRulesFails) {
                     return {ok: false as const, error: new AppError('WORKPLACE_INVALID_RULE_ROW', {detail: '规则清理失败'})};
                 }

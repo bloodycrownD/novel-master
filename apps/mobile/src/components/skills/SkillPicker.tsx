@@ -57,7 +57,8 @@ export function SkillPicker({
                             style={{color: tokens.text, fontSize: 15, fontWeight: '600'}}
                             numberOfLines={1}
                         >
-                            {item.name}
+                            {/* 展示名贯通（M1-38）：displayName 缺省回落 name。 */}
+                            {item.displayName ?? item.name}
                         </Text>
                         <Text
                             style={[
@@ -70,6 +71,12 @@ export function SkillPicker({
                         >
                             {SkillUi.domainBadgeLabel(item.domain, item.overridden)}
                         </Text>
+                        {/* 展示名 ≠ name 时副位带身份 name（`$` 引用与负清单按它对账）。 */}
+                        {item.displayName != null && item.displayName !== item.name ? (
+                            <Text style={{color: tokens.textSecondary, fontSize: 12}} numberOfLines={1}>
+                                {item.name}
+                            </Text>
+                        ) : null}
                         {item.disabled ? (
                             <Text
                                 style={[

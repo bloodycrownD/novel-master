@@ -12,11 +12,11 @@ module.exports = {
   // dom-serializer/domelementtype/entities 全家同为 ESM，须一并纳入 babel transform；
   // 嵌套路径 node_modules/sanitize-html/node_modules/htmlparser2 的每层 node_modules
   // 都要能命中白名单，否则该层仍会被忽略并按 CJS require 报错。
-  // fossil-delta@2 纯 ESM（type: module，无 exports map）：core pack-codec 依赖它，
-  // 而经 moduleNameMapper 直连 dist/public/vfs.js 的 vfs 服务链路
-  // （createVfsService → content store → pack-codec）会拉到 fossil-delta，
-  // 在 Jest 里炸 ESM 语法，须纳入 babel transform（vfs-content-pack Step 11
-  // 接线时补；主入口 core-shim 不经此链路，别按 shim 口径排查）。
+  // fossil-delta@2 纯 ESM（type: module，无 exports map）：迁移体
+  // vfs-unified-path-v1 的 legacy-pack-codec（步骤 7/9 打包抽回）依赖它，
+  // bootstrap 链路会拉到，在 Jest 里炸 ESM 语法，须纳入 babel transform
+  // （vfs-content-pack Step 11 接线时补，统一路径重做后依赖方换成迁移体；
+  // 主入口 core-shim 不经此链路，别按 shim 口径排查）。
   // jose@6 纯 ESM（exports 只有 default 条件、无 require 产物）：官方 MCP client
   // 经 core/mcp barrel 以动态 import 引它（privateKeyJwt 签名时才加载），
   // 防御性纳入 transform——不转译则任何触到动态 import 的路径必炸。
@@ -142,6 +142,12 @@ module.exports = {
     '^@novel-master/core/compaction$': path.join(
       repoRoot,
       'packages/core/dist/public/compaction.js',
+    ),
+    // 偏好键常量公共出口（vfs.versionRetentionLimit，Step 17）：同其它 core
+    // 子路径直连 dist 真实文件。
+    '^@novel-master/core/preferences$': path.join(
+      repoRoot,
+      'packages/core/dist/public/preferences.js',
     ),
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@novel-master/core/workplace$': path.join(

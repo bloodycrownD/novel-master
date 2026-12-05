@@ -112,6 +112,22 @@ const DEAD_PATH_TOKENS = [
     'services/db-maintenance.service',
     'services/db-maintenance-busy',
     'services/log-export',
+    // vfs-unified-path-rework Step 15（phase-surface-mobile）：scope 维度整体退役。
+    // 五域工厂调用面（runtime.sessionVfs(...) 等）、scope 枚举与 physicalVfs 拼接树
+    // 不再存在，全库只有一棵单树服务（runtime.vfs()）。
+    'scopeKind',
+    'VfsScope',
+    'PhysicalVfsService',
+    'VfsServiceFactory',
+    'runtime.sessionVfs(',
+    'runtime.projectVfs(',
+    'runtime.globalVfs(',
+    'runtime.physicalVfs(',
+    'runtime.globalMetaVfs',
+    'runtime.projectMetaVfs',
+    // general 哨兵合成行与删除选项 ruleScope 随同批退役（变更点 38/40）。
+    'GENERAL_ROW',
+    'ruleScope',
 ] as const;
 
 /** 历次迁移后必须不存在的老位置。 */

@@ -54,8 +54,8 @@ interface FileMarkdownPreviewProps {
     /** Tab selection: 'txt' shows raw source; 'markdown' runs the preview pipeline. */
     renderKind?: PreviewRenderKind;
     /**
-   * 划词批注入口。仅 FileEditorScreen 在 previewMode && scopeKind==="session" 时打开。
-   * project/global/编辑态必须为 false。plain Tab 即使为 true 也不挂 Recogito。
+   * 划词批注入口。仅 FileEditorScreen 在预览态且带会话身份（sessionId）时打开。
+   * 非会话文件 / 编辑态必须为 false。plain Tab 即使为 true 也不挂 Recogito。
    */
     annotateEnabled?: boolean;
     /** annotateEnabled 时必填：写入 core 批注草稿 store 会话 Map。 */

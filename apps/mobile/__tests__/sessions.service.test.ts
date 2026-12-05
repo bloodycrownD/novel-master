@@ -35,7 +35,6 @@ function makeDeps() {
         rename: jest.fn(async () => ({ok: true as const, value: makeSession()})),
         delete: jest.fn(async () => ({ok: true as const, value: undefined})),
         copy: jest.fn(async () => ({ok: true as const, value: makeSession({id: 'copy-1', copyStatus: 'copying' as const, copySourceSessionId: 's1'})})),
-        purgeDeleted: jest.fn(async () => ({ok: true as const, value: 0})),
         resumeCopies: jest.fn(async () => ({ok: true as const, value: undefined})),
     };
     const deps: SessionsServiceDeps = {
@@ -45,6 +44,7 @@ function makeDeps() {
         subscribe: jest.fn(() => () => undefined),
         stop: jest.fn(() => true),
         evict: jest.fn(),
+        schedulePurge: jest.fn(),
     };
     return {deps, sessions};
 }

@@ -1,12 +1,13 @@
 import {describe, expect, it} from '@jest/globals';
 import {FileAnnotateGate} from '@/components/vfs/file-annotate-gate'
 
+// 统一路径模型（Step 15）：门闩不再认 scope 枚举，会话身份由宿主以
+// sessionId 传入（路由参数或会话 workplace 路径前缀反解后的产物）。
 describe('shouldEnableFileAnnotate (P1-D2 / T-MAN1 gate)', () => {
-    it('仅 previewMode + scopeKind=session + sessionId 为真', () => {
+    it('仅 previewMode + 会话身份为真', () => {
         expect(
             FileAnnotateGate.shouldEnable({
                 previewMode: true,
-                scopeKind: 'session',
                 sessionId: 's1',
             }),
         ).toBe(true);
@@ -16,40 +17,20 @@ describe('shouldEnableFileAnnotate (P1-D2 / T-MAN1 gate)', () => {
         expect(
             FileAnnotateGate.shouldEnable({
                 previewMode: false,
-                scopeKind: 'session',
                 sessionId: 's1',
             }),
         ).toBe(false);
     });
 
-    it('project / global 无入口', () => {
+    it('非会话文件（无会话身份）无入口', () => {
         expect(
             FileAnnotateGate.shouldEnable({
                 previewMode: true,
-                scopeKind: 'project',
-                sessionId: 's1',
             }),
         ).toBe(false);
         expect(
             FileAnnotateGate.shouldEnable({
                 previewMode: true,
-                scopeKind: 'global',
-                sessionId: 's1',
-            }),
-        ).toBe(false);
-    });
-
-    it('缺 sessionId 无入口', () => {
-        expect(
-            FileAnnotateGate.shouldEnable({
-                previewMode: true,
-                scopeKind: 'session',
-            }),
-        ).toBe(false);
-        expect(
-            FileAnnotateGate.shouldEnable({
-                previewMode: true,
-                scopeKind: 'session',
                 sessionId: '',
             }),
         ).toBe(false);

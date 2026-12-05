@@ -6,7 +6,7 @@
 import {useCallback, useState} from 'react';
 import {Alert} from 'react-native';
 import {Path} from '@novel-master/core/common';
-import {type VfsScope, type VfsService} from '@novel-master/core/vfs';
+import {type VfsService} from '@novel-master/core/vfs';
 import {type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {FormatError} from '@/lib/errors/format-error';
@@ -21,13 +21,14 @@ import type {MobileNovelMasterRuntime} from '@/runtime/types';
 /** {@link useVfsEntryActions} 的参数：导航与批量状态由壳从其它子 hook 传入。 */
 export type UseVfsEntryActionsParams = {
     readonly runtime: MobileNovelMasterRuntime;
-    readonly scope: VfsScope;
-    /** 写路径用的 VfsService（壳已把物理树收窄成此类型；readOnly 下写入口全隐藏）。 */
+    /** 写路径用的单树 VfsService（readOnly 下写入口全隐藏）。 */
     readonly vfs: VfsService;
     readonly workplace?: WorkplaceService;
     readonly sessionId?: string;
     readonly useUserVfsTurn: boolean;
     readonly root: string;
+    /** 文件历史屏入口：传入时文件行菜单出现「历史」项（回调收被点文件的绝对路径）。 */
+    readonly onOpenFileHistory?: (path: string) => void;
     readonly showToast: (message: string) => void;
     readonly isProtectedPath?: (path: string) => string | null;
     readonly currentPath: string;
@@ -41,7 +42,8 @@ export type UseVfsEntryActionsParams = {
     readonly refreshSnapshotQuiet: () => Promise<void>;
     readonly batch: VfsBatchState;
     readonly openImportSheet: (target: string) => void;
-    readonly runExport: (kind: 'zip' | 'file', targetPath: string) => void;
+    /** batchPaths 非空时按选中项集合打 zip（多选导出），否则按 kind 单路径导出。 */
+    readonly runExport: (kind: 'zip' | 'file', targetPath: string, batchPaths?: readonly string[]) => void;
 };
 
 /** 条目动作与弹窗状态：编排壳组装 Controller 的原料。 */
@@ -69,7 +71,7 @@ export type VfsEntryActions = {
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：菜单/弹窗/prompt 五个 useState 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions {
-    const {runtime, scope, vfs, workplace, sessionId, useUserVfsTurn, root, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadQuiet, reloadVfsListOnly, reloadAfterRuleChange, refreshSnapshotQuiet, batch, openImportSheet, runExport} = p;
+    const {runtime, vfs, workplace, sessionId, useUserVfsTurn, root, onOpenFileHistory, showToast, isProtectedPath, currentPath, setCurrentPath, rows, setRows, reload, reloadQuiet, reloadVfsListOnly, reloadAfterRuleChange, refreshSnapshotQuiet, batch, openImportSheet, runExport} = p;
     const [menuPath, setMenuPath] = useState<string | null>(null);
     const [moreOpen, setMoreOpen] = useState(false);
     const [dirRuleOpen, setDirRuleOpen] = useState(false);
@@ -117,7 +119,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                     (async () => {
                         try {
                             for (const path of paths) {
-                                const deleted = await VfsEntryManager.deleteEntry({runtime, scope, vfs, path, recursive: true, useUserVfsTurn, sessionId});
+                                const deleted = await VfsEntryManager.deleteEntry({runtime, vfs, path, recursive: true, useUserVfsTurn, sessionId, rootPath: root});
                                 if (!deleted.ok) {
                                     showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
                                     return;
@@ -132,7 +134,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                 },
             },
         ]);
-    }, [batch, vfs, reloadVfsListOnly, showToast, runtime, scope, useUserVfsTurn, sessionId, isProtectedPath]);
+    }, [batch, vfs, reloadVfsListOnly, showToast, runtime, useUserVfsTurn, sessionId, root, isProtectedPath]);
 
     const runBatchMove = useCallback(async (targetDir: string) => {
         const paths = [...batch.selectedIds];
@@ -141,7 +143,6 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         }
         const moveParams: MoveBatchParams = {
             runtime,
-            scope,
             vfs,
             workplace,
             sessionId,
@@ -167,7 +168,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } else if (result.moved > 0) {
             showToast(coreT({key: "ui.vfs.moved_count", params: {count: result.moved}}));
         }
-    }, [batch, rows, useUserVfsTurn, runtime, scope, sessionId, vfs, workplace, currentPath, reloadVfsListOnly, showToast, isProtectedPath, setCurrentPath]);
+    }, [batch, rows, useUserVfsTurn, runtime, sessionId, vfs, workplace, currentPath, reloadVfsListOnly, showToast, isProtectedPath, setCurrentPath]);
 
     // 行菜单目标行：rows 即当前目录全集（listDir / vfs.list 直接子项），行菜单只对列表行打开。
     const menuRow = menuPath != null ? rows.find(row => row.path === menuPath) : undefined;
@@ -257,7 +258,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         onPress: () => {
                             // Alert onPress 内定义即调的 async 体：Result 失败进 toast，异常走 catch 收尾。
                             (async () => {
-                                const deleted = await VfsEntryManager.deleteEntry({runtime, scope, vfs, path: menuPath, recursive: true, useUserVfsTurn, sessionId, notify: showToast});
+                                const deleted = await VfsEntryManager.deleteEntry({runtime, vfs, path: menuPath, recursive: true, useUserVfsTurn, sessionId, rootPath: root, notify: showToast});
                                 if (!deleted.ok) {
                                     showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
                                     return;
@@ -267,6 +268,11 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         },
                     },
                 ]);
+                return;
+            }
+            if (action === 'file-history') {
+                // 文件历史屏入口（变更点 38）：仅文件行挂菜单项，回调由宿主注入导航。
+                onOpenFileHistory?.(menuPath);
                 return;
             }
             if (action === 'export') {
@@ -281,7 +287,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
         }
-    }, [menuPath, menuRow, isProtectedPath, showToast, workplace, refreshSnapshotQuiet, currentPath, openPrompt, runtime, vfs, sessionId, useUserVfsTurn, root, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows]);
+    }, [menuPath, menuRow, isProtectedPath, showToast, workplace, refreshSnapshotQuiet, currentPath, openPrompt, runtime, vfs, sessionId, useUserVfsTurn, root, onOpenFileHistory, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows]);
 
     const handleMoreAction = useCallback((action: string) => {
         if (action === 'create-file') {
@@ -362,10 +368,22 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
             return;
         }
         if (action === 'export') {
-            // more 菜单只出现在目录列表里，目标恒为当前目录 → ZIP 导出。
-            runExport('zip', currentPath);
+            // 多选导出（MEXP）按选中内容分流：没选 → 当前目录整包 zip（现状）；
+            // 恰好一个文件 → 单文件导出（与行菜单一致）；其余（多项 / 含目录）→
+            // 选中项集合打成一个 zip，包内相对路径按当前目录去前缀。
+            const selected = [...batch.selectedIds];
+            if (selected.length === 0) {
+                runExport('zip', currentPath);
+                return;
+            }
+            const onlyKind = selected.length === 1 ? rows.find(row => row.path === selected[0])?.kind : undefined;
+            if (onlyKind === 'file') {
+                runExport('file', selected[0]);
+                return;
+            }
+            runExport('zip', currentPath, selected);
         }
-    }, [openPrompt, currentPath, runtime, vfs, sessionId, useUserVfsTurn, showToast, reloadVfsListOnly, workplace, reloadAfterRuleChange, root, runExport, openImportSheet]);
+    }, [openPrompt, currentPath, runtime, vfs, sessionId, useUserVfsTurn, showToast, reloadVfsListOnly, workplace, reloadAfterRuleChange, root, runExport, openImportSheet, batch, rows]);
 
     /** 目录规则 sheet 保存：写规则 → 记初值 → 刷新 + 规则快照；失败 toast 后返回 false（面板保持打开）。 */
     const saveDirRule = useCallback(async (input: SetDirRuleInput): Promise<boolean> => {

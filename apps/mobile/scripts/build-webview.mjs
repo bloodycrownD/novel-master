@@ -168,10 +168,11 @@ const WEBVIEW_CORE_ALLOWLIST = {
     // chat-transcript 从合成包拆回独立入口后，runtime 闭包里新实测到的依赖
     // （构建期 metafile 实测：合成包时代这批经 dock/typeahead 路径进包，
     // 独立入口不再带 dock，但下列 5 条仍被转录侧传递闭包拉进）。
-    // 删了会怎样：@路径附件 chip 判定、重复路径提示、历史版本打包内容
-    // 解码与路径映射在 webview 侧失效。
+    // 删了会怎样：@路径附件 chip 判定、重复路径提示在 webview 侧失效。
     // ⚠️ `composer-at-path.js` 刻意**不**在本组——它是 dock/typeahead 的
     // @ 查询纯函数，仅合成包（含 dock）的闭包消费，独立入口实测未拉入。
+    // （原 `pack-codec.js` / `vfs-path-mapper.js` 两条已随统一路径重做退役：
+    // webview 不再解码 pack 内容、路径映射消失，白名单死条目删除。）
     'common/file.js',
     'domain/chat/logic/attachment/prompt-path-seen.js',
     'domain/chat/logic/attachment/attachment-scanner.js',
@@ -179,8 +180,6 @@ const WEBVIEW_CORE_ALLOWLIST = {
     'domain/chat/logic/attachment/attachment-xml-codec.js',
     'common/coerce.js',
     'common/xml.js',
-    'domain/vfs/content-store/logic/pack-codec.js',
-    'domain/vfs/logic/vfs-path-mapper.js',
   ],
   // 实测 0 个 core 模块（annotorious 是 node_modules，不算）。
   'rich-document': [],

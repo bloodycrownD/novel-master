@@ -55,9 +55,8 @@ const mockRuntime: any = {
         delete: jest.fn(),
     },
     state: {getCurrentModelId: jest.fn(async () => 'openai/gpt-4o-mini')},
-    sessionVfs: jest.fn(() => ({})),
+    vfs: jest.fn(() => ({})),
     workplace: jest.fn(() => ({})),
-    projectVfs: jest.fn(() => ({})),
     sessionStreamUnitManager: {
         activeSessionIds: jest.fn((): string[] => []),
         interruptedSessionIds: jest.fn(() => new Set<string>()),
@@ -102,13 +101,11 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
         });
 
         await act(async () => {
-            api!.openFileEditor('/sessions/s1/a.md', 'session');
+            api!.openFileEditor('/projects/p1/sessions/s1/a.md', 'session');
         });
 
         expect(navigation.navigate).toHaveBeenCalledWith('FileEditor', {
-            path: '/sessions/s1/a.md',
-            scopeKind: 'session',
-            projectId: 'p1',
+            path: '/projects/p1/sessions/s1/a.md',
             sessionId: 's1',
         });
         expect(typeof cbAtNavigateTime).toBe('function');
@@ -137,13 +134,11 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
         });
 
         await act(async () => {
-            api!.openFileEditor('/projects/p1/tpl/a.md', 'project');
+            api!.openFileEditor('/projects/p1/workplace/a.md', 'project');
         });
 
         expect(navigation.navigate).toHaveBeenCalledWith('FileEditor', {
-            path: '/projects/p1/tpl/a.md',
-            scopeKind: 'project',
-            projectId: 'p1',
+            path: '/projects/p1/workplace/a.md',
         });
         // project 域不写回调：避免上一次 session 打开的回调被误消费
         expect(fileEditorOnSessionVfsSavedSlot.take()).toBeNull();

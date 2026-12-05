@@ -72,7 +72,8 @@ export interface StreamTokenModelHintRuntime {
     };
     readonly agentRegistry: {
         // 五期门⑦：registry 读口已知失败走 Result（结构同 ResultWire）。
-        get(agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
+        // 变更点 31 两层化：projectId 缺省（undefined）只解析全局层。
+        get(projectId: string | undefined, agentId: string): Promise<ResultWire<{model?: string | undefined}>>;
     };
     readonly providerModels: {
         // 五期门⑦：getSavedById 已知失败走 Result（结构同 ResultWire）。
@@ -144,7 +145,7 @@ export namespace StreamTokenEstimator {
             }
             let savedModelId = sessionConfig.value.modelId;
             if (savedModelId == null || savedModelId.length === 0) {
-                const definition = await runtime.agentRegistry.get(sessionConfig.value.agentId);
+                const definition = await runtime.agentRegistry.get(undefined, sessionConfig.value.agentId);
                 // registry 读失败（已知失败）与旧 catch 同款兜底：回落 modelId 缺省路径。
                 savedModelId = definition.ok ? definition.value.model : undefined;
             }

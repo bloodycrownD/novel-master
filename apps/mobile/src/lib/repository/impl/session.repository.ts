@@ -3,6 +3,7 @@ import type {AppError, Result} from '@novel-master/core/errors';
 import type {SessionPort} from '../port/session.port';
 
 // nm-style: keep-bare: 工厂+类型族(skill 5.3 例外)
+// nm-style: keep-public — SessionPort 端口适配器工厂：把 core SessionService 组装成 mobile 端口形态，经 repository-factory 供给消费方（调用方不 import impl 是仓储工厂的分层目的）。
 /** core 会话服务的唯一触点；只收它封装的会话服务对象，不持整个 runtime。 */
 export function createSessionRepository(sessions: SessionService): SessionPort {
     return {
@@ -13,7 +14,6 @@ export function createSessionRepository(sessions: SessionService): SessionPort {
         copy: (id: string): Promise<Result<ChatSession, AppError>> => sessions.copy(id),
         /** 只做标记，不清理数据；会话正在生成 → `SESSION_BUSY`。 */
         markDeleted: (ids: readonly string[]): Promise<Result<void, AppError>> => sessions.delete(ids),
-        purgeDeleted: (): Promise<Result<number, AppError>> => sessions.purgeDeleted(),
         /** 续做/清理上次没做完的复制占位；只处理 `copying`，不自动重试 `failed`。 */
         resumeCopies: (): Promise<Result<void, AppError>> => sessions.resumeCopies(),
     };

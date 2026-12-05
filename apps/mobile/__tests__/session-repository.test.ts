@@ -30,7 +30,6 @@ function makeSessions() {
         rename: jest.fn(async () => ({ok: true as const, value: makeSession()})),
         copy: jest.fn(async () => ({ok: true as const, value: makeSession()})),
         delete: jest.fn(async () => ({ok: true as const, value: undefined})),
-        purgeDeleted: jest.fn(async () => ({ok: true as const, value: 0})),
         resumeCopies: jest.fn(async () => ({ok: true as const, value: undefined})),
     };
 }

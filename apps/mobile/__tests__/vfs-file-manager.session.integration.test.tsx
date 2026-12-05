@@ -263,7 +263,7 @@ const setDirRule = jest.fn(async () => ({ok: true as const, value: undefined}));
 const setFileRule = jest.fn(async () => ({ok: true as const, value: undefined}));
 
 const mockRuntime = {
-    vfsIo: {} as Record<string, never>,
+    vfsIo: () => ({}) as Record<string, never>,
     workplace: jest.fn(),
     sessionKkv: {
         clearSession: jest.fn(async () => undefined),
@@ -295,18 +295,19 @@ async function waitFor(
     throw new Error('waitFor: condition not met');
 }
 
-const SESSION_SCOPE = {kind: 'session', projectId: 'p1', sessionId: 's1'} as const;
 const OPEN_FILE = jest.fn();
 // fake workplace / vfs 必须是模块级稳定引用：reload 的依赖数组含 workplace，
 // 渲染期新建对象会让 reload effect 每轮重跑成死循环。
 const FAKE_WORKPLACE = {listDir, getDirRule, setDirRule, setFileRule};
 const FAKE_VFS = {list};
+// 会话工作区根（统一路径模型）；sessionId 与 pull/push 判定用它。
+const SESSION_ROOT = '/projects/p1/sessions/s1/workplace';
 
 function Host({rootPath = '/', withWorkplace = true}: {rootPath?: string; withWorkplace?: boolean}) {
     const fm = useVfsFileManager({
-        scope: SESSION_SCOPE,
         vfs: FAKE_VFS as any,
         workplace: withWorkplace ? FAKE_WORKPLACE as any : undefined,
+        sessionId: 's1',
         onOpenFile: OPEN_FILE,
         rootPath,
     });
@@ -379,7 +380,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
             await flushPromises();
         });
 
-        expect(setFileRule).toHaveBeenCalledWith({logicalPath: '/note.md', inclusionMode: 'show'});
+        expect(setFileRule).toHaveBeenCalledWith({path: '/note.md', inclusionMode: 'show'});
         // 规则写成功后直接重调 listDir 刷新，仍不触碰 vfs.list。
         expect(listDir).toHaveBeenCalledTimes(2);
         expect(listDir).toHaveBeenLastCalledWith('/');
@@ -424,7 +425,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
 
         await act(async () => {
             await capturedDirRuleOnSave!({
-                logicalPath: '/',
+                dirPath: '/',
                 ruleEnabled: true,
                 sortField: 'name',
                 sortOrder: 'asc',
@@ -451,7 +452,7 @@ describe('VfsFileManager session list (no BlockStore capture)', () => {
             await flushPromises();
         });
 
-        expect(setFileRule).toHaveBeenCalledWith({logicalPath: '/note.md', inclusionMode: 'show'});
+        expect(setFileRule).toHaveBeenCalledWith({path: '/note.md', inclusionMode: 'show'});
     });
 });
 
@@ -579,8 +580,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         });
 
         expect(mockFn(VfsIoRepository.exportBytes)).toHaveBeenCalledWith(expect.objectContaining({
-            io: mockRuntime.vfsIo,
-            projects: mockRuntime.projects,
+            io: mockRuntime.vfsIo(),
             format: 'file',
             path: '/note.md',
         }));
@@ -605,7 +605,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         });
 
         expect(mockFn(VfsIoRepository.exportBytes)).toHaveBeenCalledWith(expect.objectContaining({
-            io: mockRuntime.vfsIo,
+            io: mockRuntime.vfsIo(),
             format: 'zip',
             path: '/sub',
         }));
@@ -652,7 +652,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         });
         expect(mockFn(VfsIoRepository.pickImportBytes)).toHaveBeenCalledWith('zip');
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenCalledTimes(1);
-        expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({io: mockRuntime.vfsIo, format: 'zip', targetDir: '/', bytes: zipBytes, confirmed: false}));
+        expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({io: mockRuntime.vfsIo(), format: 'zip', targetDir: '/', bytes: zipBytes, confirmed: false}));
         expect(alertSpy).toHaveBeenCalledTimes(1);
         const [zipTitle, zipMessage] = alertSpy.mock.calls[0] as [string, string];
         expect(zipTitle).toBe('导入 ZIP');

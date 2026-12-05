@@ -17,7 +17,7 @@ describe('DirRuleForm.toForm', () => {
     it('maps historical full fill to hidden in form', () => {
         // 历史遗留值 `full` 不在现行 FillPolicy 联合里：模拟旧持久化行的边界断言。
         const form = DirRuleForm.toForm({
-            logicalPath: '/docs',
+            dirPath: '/docs',
             sortField: 'name',
             sortOrder: 'asc',
             headCount: 1,
@@ -26,6 +26,8 @@ describe('DirRuleForm.toForm', () => {
             ruleEnabled: true,
         } as WorkplaceDirRule);
         expect(form.fillPolicy).toBe('hidden');
+        // 新键形（Step 12）：dirPath 原样回填进表单初值。
+        expect(form.dirPath).toBe('/docs');
     });
 });
 

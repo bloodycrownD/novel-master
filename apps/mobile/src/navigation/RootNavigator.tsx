@@ -39,6 +39,7 @@ import {GlobalTemplateScreen} from '../screens/stack/GlobalTemplateScreen';
 import {SmartSortRulesScreen} from '../screens/stack/SmartSortRulesScreen';
 import {SmartSortRuleEditorScreen} from '../screens/stack/SmartSortRuleEditorScreen';
 import {FileEditorScreen} from '../screens/stack/FileEditorScreen';
+import {FileHistoryScreen} from '../screens/stack/FileHistoryScreen';
 import {SessionDetailScreen} from '../screens/stack/SessionDetailScreen';
 import {SubagentSessionScreen} from '../screens/stack/SubagentSessionScreen';
 import {SkillPanelScreen} from '../screens/stack/SkillPanelScreen';
@@ -119,6 +120,7 @@ const GlobalTemplateStackScreen = withStackLayout('GlobalTemplate', GlobalTempla
 const SmartSortRulesStackScreen = withStackLayout('SmartSortRules', SmartSortRulesScreen);
 const SmartSortRuleEditorStackScreen = withStackLayout('SmartSortRuleEditor', SmartSortRuleEditorScreen);
 const FileEditorStackScreen = withStackLayout('FileEditor', FileEditorScreen);
+const FileHistoryStackScreen = withStackLayout('FileHistory', FileHistoryScreen);
 const SessionDetailStackScreen = withStackLayout('SessionDetail', SessionDetailScreen);
 const SubagentSessionStackScreen = withStackLayout('SubagentSessionView', SubagentSessionScreen);
 const SkillPanelStackScreen = withStackLayout('SkillPanel', SkillPanelScreen);
@@ -178,6 +180,7 @@ export function RootNavigator() {
                         <Stack.Screen name="SmartSortRules" component={SmartSortRulesStackScreen} />
                         <Stack.Screen name="SmartSortRuleEditor" component={SmartSortRuleEditorStackScreen} />
                         <Stack.Screen name="FileEditor" component={FileEditorStackScreen} />
+                        <Stack.Screen name="FileHistory" component={FileHistoryStackScreen} />
                         <Stack.Screen name="SessionDetail" component={SessionDetailStackScreen} />
                         <Stack.Screen name="SubagentSessionView" component={SubagentSessionStackScreen} />
                         <Stack.Screen name="SkillPanel" component={SkillPanelStackScreen} />

@@ -1,5 +1,6 @@
 import type {CompactionConditionsStore} from '@novel-master/core/compaction';
 import type {PersistentPreferences} from '@novel-master/core';
+import {PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT} from '@novel-master/core/preferences';
 import {UiPrefRepository} from '@/lib/repository/impl/ui-pref.repository';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
 import {createChatConfigService} from '@/lib/service/chat-config/chat-config.service';
@@ -17,9 +18,24 @@ function storeWith(raw: Record<string, string | undefined>): UiPrefStore {
     };
 }
 
+/** core raw 偏好口的内存替身：versionRetentionLimit 的读写只经过 getPreference / setPreference。 */
+function prefsWith(raw: Record<string, string | undefined>): PersistentPreferences {
+    return {
+        getPreference: jest.fn(async (key: string) => ({ok: true as const, value: raw[key]})),
+        setPreference: jest.fn(async (key: string, value: string) => {
+            raw[key] = value;
+        }),
+    } as unknown as PersistentPreferences;
+}
+
 /** 只造聊天配置服务要的两个 core 服务口；本文件只测富文本 / 消息通知两组读写。 */
 function serviceWith(store: UiPrefStore) {
     return createChatConfigService({preferences: {} as PersistentPreferences, compaction: {} as CompactionConditionsStore, store});
+}
+
+/** 版本保留上限用例专用：preferences 是真实数据源，store 恒空。 */
+function serviceWithPrefs(preferences: PersistentPreferences) {
+    return createChatConfigService({preferences, compaction: {} as CompactionConditionsStore, store: storeWith({})});
 }
 
 describe('chat-rich-text-pref', () => {
@@ -88,5 +104,49 @@ describe('message-notification-pref', () => {
         const saved = await serviceWith(store).notifications.write(true);
         expect(saved.ok).toBe(false);
         jest.restoreAllMocks();
+    });
+});
+
+// vfs-unified-path-rework Step 17（变更点 41 / T-GC2 设置入口）：版本保留上限
+// 经 core raw 偏好口读写，键常量与回落口径走 @novel-master/core/preferences。
+describe('version-retention-limit-pref', () => {
+    it('未配置时默认 20', async () => {
+        await expect(serviceWithPrefs(prefsWith({})).versionRetentionLimit.read()).resolves.toBe(VFS_VERSION_RETENTION_DEFAULT);
+    });
+
+    it('写入 5 后读回 5（改设置生效）', async () => {
+        const raw: Record<string, string | undefined> = {};
+        const prefs = prefsWith(raw);
+        const service = serviceWithPrefs(prefs);
+        const saved = await service.versionRetentionLimit.write(5);
+        expect(saved.ok).toBe(true);
+        await expect(service.versionRetentionLimit.read()).resolves.toBe(5);
+    });
+
+    it('写入按字符串持久化，键为 core 常量', async () => {
+        const prefs = prefsWith({});
+        await serviceWithPrefs(prefs).versionRetentionLimit.write(7);
+        expect(prefs.setPreference).toHaveBeenCalledWith(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, '7');
+    });
+
+    it('存储脏值（非整数 / 0 / 负数）读侧回落默认 20', async () => {
+        for (const dirty of ['abc', '0', '-3']) {
+            await expect(serviceWithPrefs(prefsWith({[PREF_KEY_VFS_VERSION_RETENTION_LIMIT]: dirty})).versionRetentionLimit.read()).resolves.toBe(VFS_VERSION_RETENTION_DEFAULT);
+        }
+    });
+
+    it('读失败走回落默认 20', async () => {
+        const prefs = {
+            getPreference: jest.fn(async () => ({ok: false as const, error: new Error('kkv down')})),
+            setPreference: jest.fn(async () => undefined),
+        } as unknown as PersistentPreferences;
+        await expect(serviceWithPrefs(prefs).versionRetentionLimit.read()).resolves.toBe(VFS_VERSION_RETENTION_DEFAULT);
+    });
+
+    it('写失败沿 Result.err 回传', async () => {
+        const prefs = prefsWith({});
+        (prefs.setPreference as jest.Mock).mockRejectedValue(new Error('disk full'));
+        const saved = await serviceWithPrefs(prefs).versionRetentionLimit.write(5);
+        expect(saved.ok).toBe(false);
     });
 });

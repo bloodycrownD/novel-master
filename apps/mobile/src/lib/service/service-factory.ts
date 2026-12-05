@@ -33,7 +33,7 @@ export namespace ServiceFactory {
             providers: createProvidersService({providers: runtime.providers, providerModels: runtime.providerModels, state: runtime.state, savedModelRepo: runtime.savedModelRepo, sessions: runtime.sessions}),
             search: runtime.searchConfig,
             mcp: createMcpService({mcp: runtime.mcp, secretStore: runtime.secretStore}),
-            skills: createSkillsService({skills: runtime.skills, globalMetaVfs: runtime.globalMetaVfs, projectMetaVfs: runtime.projectMetaVfs, projects: runtime.projects, vfsIo: runtime.vfsIo}),
+            skills: createSkillsService({skills: runtime.skills, vfs: runtime.vfs.bind(runtime), vfsIo: runtime.vfsIo(), projects: runtime.projects}),
             notifications: AgentFinishedNotification,
         };
     }

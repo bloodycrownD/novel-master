@@ -106,6 +106,10 @@ const mockRuntime = {
         })),
     },
     mcp: {connectionManager: {closeAll: jest.fn(async () => undefined)}},
+    // vfs 统一路径重构后 ServiceFactory 构造期解引用 runtime.vfs / runtime.vfsIo()（skills 服务装配），
+    // 缺成员会在 bootstrap 里抛 TypeError → status 永远到不了 ready；本测试不读其行为，给最小 stub。
+    vfs: () => ({}),
+    vfsIo: () => ({}),
 } as unknown as MobileNovelMasterRuntime;
 
 type Ctx = {status: string; scope: {sessionId: string | undefined}};

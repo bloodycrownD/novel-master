@@ -127,16 +127,7 @@ adb logcat *:S ReactNative:V ReactNativeJS:V
 2. Tap **Open VFS dev screen** for list / read / write / replace / delete / glob.
 3. Use VFS paths starting with `/` (e.g. `/dev/note.md`).
 
-Device DB name: `novel_master_vfs` (app-private storage). The op-sqlite driver probes the legacy quick-sqlite layout (`files/default/novel_master_vfs`) first and opens the existing DB file in place, so upgrades keep the same file. This is **not** the CLI file `.novel-master/novel.db`. VFS runtime registers the driver via `@novel-master/tdbc-driver-op-sqlite/native`.
-
-### CLI 对照 (same semantics, different DB)
-
-```bash
-npm run build -w @novel-master/core -w @novel-master/cli
-nm vfs write /dev/note.md --text "hello" --no-version-check
-nm vfs read /dev/note.md
-nm vfs list / -r
-```
+Device DB name: `novel_master_vfs` (app-private storage). The op-sqlite driver probes the legacy quick-sqlite layout (`files/default/novel_master_vfs`) first and opens the existing DB file in place, so upgrades keep the same file. This is **not** the legacy `.novel-master/novel.db`. VFS runtime registers the driver via `@novel-master/tdbc-driver-op-sqlite/native`.
 
 ## Rich text (chat + `.md` preview)
 

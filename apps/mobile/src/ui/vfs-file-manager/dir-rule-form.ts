@@ -22,7 +22,7 @@ export namespace DirRuleForm {
     // nm-style: keep-public — fill-policy-mobile.test.ts 直接 import 断言（fillPolicy 归一化口径），测试锁名
     export function toForm(rule: WorkplaceDirRule): SetDirRuleInput {
         return {
-            logicalPath: rule.logicalPath,
+            dirPath: rule.dirPath,
             sortField: rule.sortField,
             sortOrder: rule.sortOrder,
             headCount: rule.headCount,
@@ -33,9 +33,9 @@ export namespace DirRuleForm {
     }
 
     /** Default form values for new directory creation (Core merge semantics). */
-    export function defaults(logicalPath: string) {
+    export function defaults(dirPath: string) {
         return {
-            logicalPath,
+            dirPath,
             sortField: DEFAULT_WORKPLACE_DIR_RULE.sortField,
             sortOrder: DEFAULT_WORKPLACE_DIR_RULE.sortOrder,
             headCount: DEFAULT_WORKPLACE_DIR_RULE.headCount,
@@ -46,9 +46,9 @@ export namespace DirRuleForm {
     }
 
     /** 无持久化规则记录时弹窗展示的表单初值（规则关闭，其余字段同 Core 默认）。 */
-    export function empty(logicalPath: string) {
+    export function empty(dirPath: string) {
         return {
-            logicalPath,
+            dirPath,
             sortField: DEFAULT_WORKPLACE_DIR_RULE.sortField,
             sortOrder: DEFAULT_WORKPLACE_DIR_RULE.sortOrder,
             headCount: DEFAULT_WORKPLACE_DIR_RULE.headCount,

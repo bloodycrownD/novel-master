@@ -144,9 +144,9 @@ jest.mock('../src/components/chat/FileReferencePicker', () => ({
 }));
 
 const mockRuntime = {
-    vfsIo: {} as Record<string, never>,
-    // userVfsTurn 通道（会话域）删除后的规则清理走 runtime.workplace(scope)；
-    // global 域删除的规则清理已并入 core 删除事务（ruleScope），不经这里。stub 保留空清理口。
+    vfsIo: () => ({}) as Record<string, never>,
+    // userVfsTurn 通道（会话子树）删除后的规则清理走 runtime.workplace(rootPath)；
+    // 非会话子树删除的规则清理已并入 core 删除事务（cleanupRules），不经这里。stub 保留空清理口。
     workplace: jest.fn(() => ({deleteRules: async () => ({ok: true as const, value: undefined})})),
     sessions: {
         pullSessionTemplate: jest.fn(async () => ({ok: true as const, value: undefined})),
@@ -199,7 +199,7 @@ const fakeVfs = {
         }
         return {ok: false as const, error: new AppError('VFS_NOT_FOUND', {path})};
     }),
-    delete: jest.fn(async (_path: string, _options?: {recursive?: boolean; ruleScope?: unknown}): Promise<Result<void, AppError>> => Result.ok(undefined)),
+    delete: jest.fn(async (_path: string, _options?: {recursive?: boolean; cleanupRules?: unknown}): Promise<Result<void, AppError>> => Result.ok(undefined)),
     renamePath: jest.fn(async (_from: string, _to: string) => ({ok: true as const, value: undefined})),
     renamePrefix: jest.fn(async (_from: string, _to: string) => ({ok: true as const, value: undefined})),
 };
@@ -220,7 +220,6 @@ const fakeProjectWorkplace = {listDir: jest.fn(async () => ({ok: true as const, 
 
 function Host({project}: {project?: boolean} = {}) {
     const fm = useVfsFileManager({
-        scope: project ? {kind: 'project', projectId: 'p1'} : {kind: 'global'},
         vfs: fakeVfs as never,
         workplace: project ? (fakeProjectWorkplace as never) : undefined,
         rootPath: '/',
@@ -320,7 +319,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         const listImpl = fakeVfs.list.getMockImplementation()!;
         let releaseSub: (value: {ok: true; value: typeof listByPath[string]}) => void = () => undefined;
         function HandleHost() {
-            const fm = useVfsFileManager({scope: {kind: 'global'}, vfs: fakeVfs as never, rootPath: '/', onOpenFile: jest.fn()});
+            const fm = useVfsFileManager({vfs: fakeVfs as never, rootPath: '/', onOpenFile: jest.fn()});
             capturedHandle = fm.handle;
             return <VfsFileManager fm={fm} />;
         }
@@ -373,7 +372,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         pressAlertButton(alertSpy, '删除');
         await settle(tree!);
 
-        expect(fakeVfs.delete).toHaveBeenCalledWith('/note.md', {recursive: true, ruleScope: {kind: 'global'}});
+        expect(fakeVfs.delete).toHaveBeenCalledWith('/note.md', {recursive: true, cleanupRules: true});
         // 删除后批量态退出、列表刷新（list 再次以根目录调用）。
         expect(tree!.root.findAllByProps({accessibilityLabel: '删除'}).length).toBe(0);
         expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
@@ -382,7 +381,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
     it('T-M10：删除失败时提示且列表不变（不 reload）', async () => {
         const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
         const originalDelete = fakeVfs.delete.getMockImplementation();
-        fakeVfs.delete.mockImplementation(async (path: string, _options?: {recursive?: boolean; ruleScope?: unknown}) =>
+        fakeVfs.delete.mockImplementation(async (path: string, _options?: {recursive?: boolean; cleanupRules?: unknown}) =>
             path === '/note.md' ? Result.err(new AppError('VFS_NOT_FOUND', {path})) : Result.ok(undefined));
 
         await renderHost();
@@ -544,7 +543,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
     it('handle：canGoUp / goUp / reload 可供宿主 imperative 调用', async () => {
         let capturedHandle: VfsFileManagerHandle | undefined;
         function HandleHost() {
-            const fm = useVfsFileManager({scope: {kind: 'global'}, vfs: fakeVfs as never, rootPath: '/', onOpenFile: jest.fn()});
+            const fm = useVfsFileManager({vfs: fakeVfs as never, rootPath: '/', onOpenFile: jest.fn()});
             capturedHandle = fm.handle;
             return <VfsFileManager fm={fm} />;
         }
@@ -570,7 +569,7 @@ describe('T-M5：批量状态机与行内表现', () => {
     let fmCapture: VfsFileManagerController | undefined;
 
     function BatchHost({readOnly}: {readOnly?: boolean}) {
-        fmCapture = useVfsFileManager({scope: {kind: 'global'}, vfs: fakeVfs as never, rootPath: '/', readOnly, onOpenFile: jest.fn()});
+        fmCapture = useVfsFileManager({vfs: fakeVfs as never, rootPath: '/', readOnly, onOpenFile: jest.fn()});
         return <VfsFileManager fm={fmCapture} />;
     }
 
@@ -733,7 +732,7 @@ describe('T-M3：无 workplace 宿主（vfs.list + orphan 排序）', () => {
                 : {ok: true as const, value: []});
 
         function TreeHost() {
-            const fm = useVfsFileManager({scope: {kind: 'global'}, vfs: fakeVfs as never, rootPath: '/', onOpenFile: jest.fn()});
+            const fm = useVfsFileManager({vfs: fakeVfs as never, rootPath: '/', onOpenFile: jest.fn()});
             return <VfsFileManager fm={fm} />;
         }
         await act(async () => {
@@ -768,7 +767,6 @@ describe('T-M3：无 workplace 宿主（vfs.list + orphan 排序）', () => {
 describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
     function MenuHost({readOnly, project}: {readOnly?: boolean; project?: boolean}) {
         fmCapture = useVfsFileManager({
-            scope: project ? {kind: 'project', projectId: 'p1'} : {kind: 'global'},
             vfs: fakeVfs as never,
             workplace: project ? (fakeProjectWorkplace as never) : undefined,
             rootPath: '/',
@@ -904,12 +902,11 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
     /** 会话工作区形态（模板拉取入口）；project 时带 workplace（导入导出菜单入口）。 */
     function TransferHost({project, pull}: {project?: boolean; pull?: boolean} = {}) {
         fmCapture = useVfsFileManager({
-            scope: pull ? {kind: 'session', projectId: 'p1', sessionId: 's1'} : project ? {kind: 'project', projectId: 'p1'} : {kind: 'global'},
             vfs: fakeVfs as never,
             workplace: project ? (fakeProjectWorkplace as never) : undefined,
             rootPath: '/',
+            ...(pull ? {sessionId: 's1', pullFromParent: {sessionId: 's1'}} : {}),
             onOpenFile: jest.fn(),
-            ...(pull ? {pullFromParent: {scope: {kind: 'session' as const, sessionId: 's1'}}} : {}),
         });
         return <VfsFileManager fm={fmCapture} />;
     }
@@ -1044,6 +1041,51 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         expect(mockShowToast).toHaveBeenCalledWith('同步完成');
     });
 
+    it('T-SF4：pull/push 复制链在新键形下往返一致（sessionId 直传 + 会话服务按 sessionId 寻址）', async () => {
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const onPulled = jest.fn();
+        const onPushed = jest.fn();
+        function SyncHost(): null {
+            fmCapture = useVfsFileManager({
+                vfs: fakeVfs as never,
+                workplace: fakeProjectWorkplace as never,
+                rootPath: '/projects/p1/sessions/s1/workplace',
+                sessionId: 's1',
+                pullFromParent: {sessionId: 's1', onPulled},
+                pushToParent: {sessionId: 's1', onPushed},
+                onOpenFile: jest.fn(),
+            });
+            return null;
+        }
+        await act(async () => {
+            tree = TestRenderer.create(<SyncHost />);
+            await flushPromises();
+        });
+        expect(fmCapture!.pull).not.toBeNull();
+        expect(fmCapture!.push).not.toBeNull();
+
+        // pull：确认 → sessions.pullSessionTemplate(sessionId) → onPulled 回调 + 成功 toast。
+        await act(async () => {
+            fmCapture!.pull!.onPress();
+            await flushPromises();
+        });
+        pressAlertButton(alertSpy, '同步');
+        await settle(tree!);
+        expect(mockFn(mockRuntime.sessions.pullSessionTemplate)).toHaveBeenCalledWith('s1');
+        expect(onPulled).toHaveBeenCalledTimes(1);
+        expect(mockShowToast).toHaveBeenCalledWith('同步完成');
+
+        // push：与 pull 对称（pushSessionTemplate(sessionId) → onPushed）。
+        await act(async () => {
+            fmCapture!.push!.onPress();
+            await flushPromises();
+        });
+        pressAlertButton(alertSpy, '推送');
+        await settle(tree!);
+        expect(mockFn(mockRuntime.sessions.pushSessionTemplate)).toHaveBeenCalledWith('s1');
+        expect(onPushed).toHaveBeenCalledTimes(1);
+    });
+
     it('T-M9：导出进行中横幅出现、连点两次只触发一次；失败弹失败 toast', async () => {
         let release!: (v: {ok: false; error: AppError}) => void;
         const gate = new Promise<{ok: false; error: AppError}>(resolve => {
@@ -1129,13 +1171,12 @@ describe('toolbar / batch 引用稳定（快照推送链回归锁）', () => {
     let batchRefs: VfsBatchState[];
     let toolbarRefs: VfsToolbarModel[];
 
-    // 生产宿主（WorkspaceVfsBrowser）以 useMemo 系住 scope；transfer / entry 的
-    // useCallback 依赖 scope，内联字面量会让 toolbar 每渲染换引用。
-    const probeScope = {kind: 'project', projectId: 'p1'} as const;
+    // 生产宿主（WorkspaceVfsBrowser）以 useMemo 系住 rootPath 等入参；transfer / entry 的
+    // useCallback 依赖它们，内联字面量会让 toolbar 每渲染换引用。
     const probeOnOpenFile = jest.fn();
 
     function RefHost(): null {
-        fmCapture = useVfsFileManager({scope: probeScope as never, vfs: fakeVfs as never, workplace: fakeProjectWorkplace as never, rootPath: '/', onOpenFile: probeOnOpenFile});
+        fmCapture = useVfsFileManager({vfs: fakeVfs as never, workplace: fakeProjectWorkplace as never, rootPath: '/', onOpenFile: probeOnOpenFile});
         batchRefs.push(fmCapture.batch);
         toolbarRefs.push(fmCapture.toolbar);
         return null;

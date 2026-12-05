@@ -17,7 +17,6 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillDomain, SkillListItem} from '@novel-master/core/skills';
-import type {VfsScope} from '@novel-master/core/vfs';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {IconButton} from '@/ui/button/IconButton';
 import {ListRow} from '@/ui/list-card/ListRow';
@@ -92,6 +91,7 @@ export function SkillsSettingsScreen() {
     const [zipBusy, setZipBusy] = useState(false);
     const [infoEdit, setInfoEdit] = useState<SkillInfoTarget | undefined>(undefined);
     const [infoEditDescription, setInfoEditDescription] = useState<string | null>(null);
+    const [infoEditDisplayName, setInfoEditDisplayName] = useState<string | null>(null);
 
     // loading/reload + 聚焦重载走共用 hook；本屏要同时维护三份列表，
     // fetcher 返回打包后的 payload；加载失败 toast（保持原语义，rows 不动）。
@@ -199,16 +199,15 @@ export function SkillsSettingsScreen() {
         },
     });
 
-    const zipScopeFor = (skill: SkillRow): VfsScope => (skill.domain === 'global' ? {kind: 'global-meta'} : {kind: 'project-meta', projectId: skill.projectId!});
-
     const runSkillZipExport = async (skill: SkillRow) => {
         if (zipBusy) {
             return;
         }
         setZipBusy(true);
         try {
-            const exportOptions = {directoryPath: `/meta/skills/${skill.name}`, fileName: `${skill.name}.zip`};
-            const exported = await Services.get().skills.exportZip(zipScopeFor(skill), exportOptions);
+            // 技能目录的树内绝对路径：global /meta/skills/{name}，project 前拼项目段。
+            const directoryPath = skill.domain === 'global' ? `/meta/skills/${skill.name}` : `/projects/${skill.projectId!}/meta/skills/${skill.name}`;
+            const exported = await Services.get().skills.exportZip(directoryPath, {fileName: `${skill.name}.zip`});
             if (!exported.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error));
                 return;
@@ -250,6 +249,7 @@ export function SkillsSettingsScreen() {
         switch (action) {
             case 'edit-info':
                 setInfoEditDescription(target.item.description);
+                setInfoEditDisplayName(target.item.displayName ?? null);
                 setInfoEdit({
                     domain: target.domain,
                     name: target.name,
@@ -289,8 +289,9 @@ export function SkillsSettingsScreen() {
                 accessibilityLabel={coreT({key: "ui.skills.skill_aria", params: {name: row.name}})}
                 line="doc"
                 tintByName={row.name}
-                title={row.name}
-                help={helpParts.filter(part => part != null).join(' · ') || undefined}
+                // 展示名贯通（M1-38）：frontmatter displayName 缺省回落 name；副标题带身份 name（迁移后为随机编号，用户要能对回目录）。
+                title={row.item.displayName ?? row.name}
+                help={[...(row.item.displayName != null ? [row.name] : []), ...helpParts].filter(part => part != null).join(' · ') || undefined}
                 badge={badge}
                 badgeTone={badgeTone}
                 batchMode={batch.active}
@@ -365,6 +366,7 @@ export function SkillsSettingsScreen() {
                 visible={infoEdit != null}
                 target={infoEdit ?? {domain: 'global', name: ''}}
                 currentDescription={infoEditDescription}
+                currentDisplayName={infoEditDisplayName}
                 onClose={() => setInfoEdit(undefined)}
                 onSaved={() => {
                     showToast(coreT({key: "ui.skills.info_saved"}));

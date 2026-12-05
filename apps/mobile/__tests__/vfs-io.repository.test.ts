@@ -23,7 +23,6 @@ const mockReadFile = jest.fn();
 const mockExists = jest.fn();
 const mockStat = jest.fn();
 const mockUnlink = jest.fn();
-const mockProjectsGet = jest.fn();
 const mockIoImport = jest.fn();
 const mockIoExport = jest.fn();
 
@@ -76,9 +75,7 @@ const FILE_BYTES_BASE64 = globalThis.btoa('hi');
 const FILE_BYTES = new Uint8Array([0x68, 0x69]);
 
 describe('VfsIoRepository', () => {
-    const scope = {kind: 'session', projectId: 'p', sessionId: 's'} as const;
     const io = {import: mockIoImport, export: mockIoExport} as never as VfsIoService;
-    const projects = {get: mockProjectsGet};
 
     /** keepLocalCopy 成功 + 读出指定 base64 的默认桩。 */
     function stubPickedRead(base64: string, localUri = 'file:///cache/import.bin'): void {
@@ -98,8 +95,6 @@ describe('VfsIoRepository', () => {
         mockUnlink.mockReset();
         mockIoImport.mockReset();
         mockIoExport.mockReset();
-        // 错误通道迁移二期后 projects.get 走 Result（服务侧 `!ok` 即回退 workspace.zip）。
-        mockProjectsGet.mockReset().mockResolvedValue({ok: true, value: {id: 'p', name: '我的项目'}});
         mockIoImport.mockResolvedValue({ok: true, value: {kind: 'done', written: 1, skipped: 0}});
         mockIoExport.mockResolvedValue({ok: true, value: VALID_ZIP_BYTES});
         mockSaveDocuments.mockResolvedValue([{uri: 'content://saved', name: 'x', error: null}]);
@@ -202,20 +197,20 @@ describe('VfsIoRepository', () => {
     });
 
     describe('importBytes', () => {
-        it('打包成 core 请求：scope / format / targetDir / bytes / fileName / overwriteConfirmed 逐项透传（两段式的字节同源基础）', async () => {
+        it('打包成 core 请求：format / targetDir / bytes / fileName / overwriteConfirmed 逐项透传（两段式的字节同源基础）', async () => {
             const bytes = VALID_ZIP_BYTES;
-            const firstCall = await VfsIoRepository.importBytes({io, scope, format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', confirmed: false});
+            const firstCall = await VfsIoRepository.importBytes({io, format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', confirmed: false});
             expect(firstCall).toEqual({ok: true, value: {kind: 'done', written: 1, skipped: 0}});
-            expect(mockIoImport).toHaveBeenCalledWith(scope, {format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', overwriteConfirmed: false});
+            expect(mockIoImport).toHaveBeenCalledWith({format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', overwriteConfirmed: false});
             // 用户确认后的二次调用：同一份字节引用 + overwriteConfirmed: true。
-            await VfsIoRepository.importBytes({io, scope, format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', confirmed: true});
-            expect(mockIoImport).toHaveBeenLastCalledWith(scope, {format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', overwriteConfirmed: true});
+            await VfsIoRepository.importBytes({io, format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', confirmed: true});
+            expect(mockIoImport).toHaveBeenLastCalledWith({format: 'zip', targetDir: '/角色', bytes, fileName: 'x.zip', overwriteConfirmed: true});
         });
 
         it('core err 原样透传、不 throw', async () => {
             const cardErr = new AppError('VFS_CHARACTER_CARD_UNRECOGNIZED', {detail: '无法识别为角色卡'});
             mockIoImport.mockResolvedValue({ok: false as const, error: cardErr});
-            const imported = await VfsIoRepository.importBytes({io, scope, format: 'character-card', targetDir: '/', bytes: new Uint8Array(1), fileName: 'card.json', confirmed: true});
+            const imported = await VfsIoRepository.importBytes({io, format: 'character-card', targetDir: '/', bytes: new Uint8Array(1), fileName: 'card.json', confirmed: true});
             expect(imported.ok).toBe(false);
             if (!imported.ok) {
                 expect(imported.error).toBe(cardErr);
@@ -224,66 +219,58 @@ describe('VfsIoRepository', () => {
     });
 
     describe('exportBytes（zip）', () => {
-        it('io.export 取字节 → 写缓存 base64 → saveDocuments（默认名 = 项目名.zip）→ unlink 临时文件', async () => {
-            const exported = await VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '/'});
-            expect(mockIoExport).toHaveBeenCalledWith(scope, {format: 'zip', path: '/'});
+        it('io.export 取字节 → 写缓存 base64 → saveDocuments（默认名 = 子目录末段.zip）→ unlink 临时文件', async () => {
+            const exported = await VfsIoRepository.exportBytes({io, format: 'zip', path: '/projects/p/workplace'});
+            expect(mockIoExport).toHaveBeenCalledWith({format: 'zip', path: '/projects/p/workplace'});
             expect(exported).toEqual({ok: true, value: 'saved'});
-            expect(mockWriteFile).toHaveBeenCalledWith('/cache/我的项目.zip', expect.any(String), 'base64');
+            expect(mockWriteFile).toHaveBeenCalledWith('/cache/workplace.zip', expect.any(String), 'base64');
             expect(mockSaveDocuments).toHaveBeenCalledWith(expect.objectContaining({
-                sourceUris: ['file:///cache/我的项目.zip'],
+                sourceUris: ['file:///cache/workplace.zip'],
                 mimeType: 'application/zip',
-                fileName: '我的项目.zip',
+                fileName: 'workplace.zip',
                 copy: true,
             }));
-            expect(mockUnlink).toHaveBeenCalledWith('/cache/我的项目.zip');
+            expect(mockUnlink).toHaveBeenCalledWith('/cache/workplace.zip');
         });
 
-        it('默认名取子目录末段（与 Desktop 同规则），不依赖项目解析', async () => {
-            await VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '/a/b'});
+        it('默认名取子目录末段（与 Desktop 同规则）', async () => {
+            await VfsIoRepository.exportBytes({io, format: 'zip', path: '/a/b'});
             expect(mockWriteFile).toHaveBeenCalledWith('/cache/b.zip', expect.any(String), 'base64');
-            expect(mockProjectsGet).not.toHaveBeenCalled();
         });
 
-        it('fileName 覆盖优先于路径与项目名推导', async () => {
-            await VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '/a/b', fileName: '技能包.zip'});
+        it('fileName 覆盖优先于路径推导', async () => {
+            await VfsIoRepository.exportBytes({io, format: 'zip', path: '/a/b', fileName: '技能包.zip'});
             expect(mockSaveDocuments).toHaveBeenCalledWith(expect.objectContaining({fileName: '技能包.zip'}));
             expect(mockWriteFile).toHaveBeenCalledWith('/cache/技能包.zip', expect.any(String), 'base64');
         });
 
-        it('根目录导出项目解析失败回退 workspace.zip', async () => {
-            mockProjectsGet.mockRejectedValue(new Error('project not found'));
-            await VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '/'});
-            expect(mockSaveDocuments).toHaveBeenCalledWith(expect.objectContaining({fileName: 'workspace.zip'}));
-        });
-
-        it('无 projectId 域的根目录导出回退 workspace.zip', async () => {
-            await VfsIoRepository.exportBytes({io, projects, scope: {kind: 'global-meta'} as const, format: 'zip', path: '/'});
-            expect(mockProjectsGet).not.toHaveBeenCalled();
+        it('根目录（全树）导出回退 workspace.zip（统一路径模型：`/` 无项目归属可解析）', async () => {
+            await VfsIoRepository.exportBytes({io, format: 'zip', path: '/'});
             expect(mockSaveDocuments).toHaveBeenCalledWith(expect.objectContaining({fileName: 'workspace.zip'}));
         });
 
         it('用户取消保存返回 cancelled', async () => {
             mockSaveDocuments.mockRejectedValue({code: 'OPERATION_CANCELED'});
-            const exported = await VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '/'});
+            const exported = await VfsIoRepository.exportBytes({io, format: 'zip', path: '/'});
             expect(exported).toEqual({ok: true, value: 'cancelled'});
         });
 
         it('zip 目录路径先归一再交给 core：空白→根、尾斜杠去掉', async () => {
-            await VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '  '});
-            await VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '/a/b/'});
-            expect(mockIoExport.mock.calls[0]![1]).toEqual({format: 'zip', path: '/'});
-            expect(mockIoExport.mock.calls[1]![1]).toEqual({format: 'zip', path: '/a/b'});
+            await VfsIoRepository.exportBytes({io, format: 'zip', path: '  '});
+            await VfsIoRepository.exportBytes({io, format: 'zip', path: '/a/b/'});
+            expect(mockIoExport.mock.calls[0]![0]).toEqual({format: 'zip', path: '/'});
+            expect(mockIoExport.mock.calls[1]![0]).toEqual({format: 'zip', path: '/a/b'});
         });
 
         it('zip 目录路径非法（越过根）：回 VFS_INVALID_PATH，不触达 core', async () => {
-            const exported = await VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '/..'});
+            const exported = await VfsIoRepository.exportBytes({io, format: 'zip', path: '/..'});
             expect(exported.ok).toBe(false);
             expect(mockIoExport).not.toHaveBeenCalled();
         });
 
         it('io.export err 透传、不写盘', async () => {
             mockIoExport.mockResolvedValue({ok: false as const, error: new AppError('VFS_NOT_FOUND', {path: '/missing'})});
-            const exported = await VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '/missing'});
+            const exported = await VfsIoRepository.exportBytes({io, format: 'zip', path: '/missing'});
             expect(exported.ok).toBe(false);
             expect(mockWriteFile).not.toHaveBeenCalled();
             expect(mockSaveDocuments).not.toHaveBeenCalled();
@@ -291,7 +278,7 @@ describe('VfsIoRepository', () => {
 
         it('io.export reject（非 Result 失败）原样上抛不被吞', async () => {
             mockIoExport.mockRejectedValue(Object.assign(new Error('external storage not supported'), {name: 'VfsZipError', code: 'EXTERNAL_NOT_SUPPORTED'}));
-            await expect(VfsIoRepository.exportBytes({io, projects, scope, format: 'zip', path: '/'})).rejects.toThrow('external storage not supported');
+            await expect(VfsIoRepository.exportBytes({io, format: 'zip', path: '/'})).rejects.toThrow('external storage not supported');
         });
     });
 
@@ -305,8 +292,8 @@ describe('VfsIoRepository', () => {
 
         it('字节直写缓存（base64）→ saveDocuments：fileName=basename、MIME 兜底 text/plain', async () => {
             stubFileExport();
-            const exported = await VfsIoRepository.exportBytes({io, projects, scope, format: 'file', path: '/角色/资料.md'});
-            expect(mockIoExport).toHaveBeenCalledWith(scope, {format: 'file', path: '/角色/资料.md'});
+            const exported = await VfsIoRepository.exportBytes({io, format: 'file', path: '/角色/资料.md'});
+            expect(mockIoExport).toHaveBeenCalledWith({format: 'file', path: '/角色/资料.md'});
             expect(exported).toEqual({ok: true, value: 'saved'});
             expect(mockWriteFile).toHaveBeenCalledWith('/cache/资料.md', Encoding.bytesToBase64(fileBytes), 'base64');
             expect(mockSaveDocuments).toHaveBeenCalledWith(expect.objectContaining({
@@ -318,7 +305,7 @@ describe('VfsIoRepository', () => {
 
         it('io.export err（误传目录 → core 的 TARGET_INVALID）透传、不写盘', async () => {
             mockIoExport.mockResolvedValue({ok: false as const, error: new AppError('VFS_SINGLE_FILE_EXPORT_TARGET_INVALID', {logicalPath: '/角色'})});
-            const exported = await VfsIoRepository.exportBytes({io, projects, scope, format: 'file', path: '/角色'});
+            const exported = await VfsIoRepository.exportBytes({io, format: 'file', path: '/角色'});
             expect(exported.ok).toBe(false);
             const failure = exported.ok ? undefined : exported.error;
             expect(AppErrorOps.is(failure, 'VFS_SINGLE_FILE_EXPORT_TARGET_INVALID')).toBe(true);
@@ -329,7 +316,7 @@ describe('VfsIoRepository', () => {
         it('用户取消保存返回 cancelled', async () => {
             stubFileExport();
             mockSaveDocuments.mockRejectedValue({code: 'OPERATION_CANCELED'});
-            const exported = await VfsIoRepository.exportBytes({io, projects, scope, format: 'file', path: '/角色/资料.md'});
+            const exported = await VfsIoRepository.exportBytes({io, format: 'file', path: '/角色/资料.md'});
             expect(exported).toEqual({ok: true, value: 'cancelled'});
         });
     });

@@ -3,11 +3,11 @@
  */
 import React from 'react';
 import {FileReferencePicker} from '@/components/chat/FileReferencePicker';
-import type {VfsScope} from '@novel-master/core/vfs';
 
 type Props = {
     visible: boolean;
-    scope: VfsScope;
+    /** 被移动项所在的工作区根绝对路径（浏览边界）。 */
+    rootPath: string;
     /** 被移动的源路径集合：自身/祖先目录不可作为目标。 */
     blockedSourcePaths: string[];
     onClose: () => void;
@@ -16,7 +16,7 @@ type Props = {
 
 export function VfsMoveDirPicker({
     visible,
-    scope,
+    rootPath,
     blockedSourcePaths,
     onClose,
     onConfirmDir,
@@ -25,7 +25,7 @@ export function VfsMoveDirPicker({
         <FileReferencePicker
             visible={visible}
             mode="pick-directory"
-            scope={scope}
+            rootPath={rootPath}
             blockedSourcePaths={blockedSourcePaths}
             onClose={onClose}
             onConfirmDir={onConfirmDir}

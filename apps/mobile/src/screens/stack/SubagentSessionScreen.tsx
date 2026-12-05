@@ -188,14 +188,9 @@ export function SubagentSessionScreen() {
             // 显式写 no-op：保存后的刷新对象是主会话的工作区，由主会话侧重进时补齐。
             // 刻意不为该屏新建列表 state（那是产品级口径，不在本条范围）。
             fileEditorOnSessionVfsSavedSlot.set(() => {});
-            navigation.navigate('FileEditor', {
-                path,
-                scopeKind: 'session',
-                projectId,
-                sessionId: parentSessionId,
-            });
+            navigation.navigate('FileEditor', {path, sessionId: parentSessionId});
         },
-        [navigation, projectId, parentSessionId],
+        [navigation, parentSessionId],
     );
 
     // markdown 链接点击：识别与探测在 chat-link-nav 纯函数完成，这里只执行意图。
@@ -203,9 +198,11 @@ export function SubagentSessionScreen() {
     // onOpenToolFile 同口径）；http(s) 外跳，失败静默兜底。
     const onLinkClick = useCallback(
         (href: string) => {
-            const sessionVfs = runtime.sessionVfs(projectId, parentSessionId);
-            const projectVfs = runtime.projectVfs(projectId);
-            void ChatLinkNav.resolveChatLinkIntent(href, {sessionVfs, projectVfs}).then(
+            void ChatLinkNav.resolveChatLinkIntent(href, {
+                vfs: runtime.vfs(),
+                sessionRoot: `/projects/${projectId}/sessions/${parentSessionId}/workplace`,
+                projectRoot: `/projects/${projectId}/workplace`,
+            }).then(
                 intent => {
                     if (intent.kind === 'external') {
                         void Linking.openURL(intent.url).catch(() => undefined);
@@ -220,18 +217,9 @@ export function SubagentSessionScreen() {
                         if (intent.scope === 'session') {
                             // 同 onOpenToolFile：子会话屏无工作区列表，回调写 no-op。
                             fileEditorOnSessionVfsSavedSlot.set(() => {});
-                            navigation.navigate('FileEditor', {
-                                path: intent.path,
-                                scopeKind: 'session',
-                                projectId,
-                                sessionId: parentSessionId,
-                            });
+                            navigation.navigate('FileEditor', {path: intent.path, sessionId: parentSessionId});
                         } else {
-                            navigation.navigate('FileEditor', {
-                                path: intent.path,
-                                scopeKind: 'project',
-                                projectId,
-                            });
+                            navigation.navigate('FileEditor', {path: intent.path});
                         }
                     }
                 },

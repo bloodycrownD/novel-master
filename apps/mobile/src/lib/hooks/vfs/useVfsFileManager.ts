@@ -11,7 +11,6 @@
 import {useCallback, useEffect, useMemo} from 'react';
 import {type VfsService} from '@novel-master/core/vfs';
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
-import {WorkplaceScope} from '@novel-master/core/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {useRuntime} from '@/hooks/useRuntime';
@@ -28,31 +27,27 @@ import {type MenuModel, type VfsBatchModel, type VfsFileManagerController, type 
 export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/hooks/vfs/types';
 
 export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerController {
-    const {scope, vfs, workplace, onOpenFile, rootPath, pullFromParent, pushToParent, readOnly, onDirectoryChange, isProtectedPath, pathLabel} = params;
+    const {rootPath, vfs, workplace, sessionId, onOpenFile, pullFromParent, pushToParent, onOpenFileHistory, readOnly, onDirectoryChange, isProtectedPath, pathLabel} = params;
     const {showToast} = useToast();
     const runtime = useRuntime();
-    // readOnly 模式下全部写入口已隐藏，此转换仅供写路径调用
-    // （物理树类型层面无写方法，运行时不可能被写入）。
-    const writableVfs = vfs as VfsService;
-    const root = rootPath ?? WorkplaceScope.rootLogicalPath(scope);
-    const sessionId = scope.kind === 'session' ? scope.sessionId : undefined;
+    const root = rootPath;
     const useUserVfsTurn = sessionId != null && userVfsUnifiedToolTurnFlag.isEnabled();
-    const nav = useVfsDirNavigation({scope, vfs, workplace, runtime, root, sessionId, showToast, onDirectoryChange});
+    const nav = useVfsDirNavigation({vfs, workplace, runtime, root, sessionId, showToast, onDirectoryChange});
     // 全选范围与 canSelect 都来自当前目录状态：rows 是全选的行集合，只读不进批量。
     // rowPaths 必须用 useMemo 系在 nav.rows 上：渲染体内直接 map 每轮生成新数组，
     // 经 selectAll → batch → batchModel → handle 一路失效到快照推送，宿主以
     // setState 反馈快照时（WorkspaceVfsBrowser 的 onModelState）就是挂载即死循环。
     const rowPaths = useMemo(() => nav.rows.map(row => row.path), [nav.rows]);
     const batch = useVfsBatch({rowPaths, canSelect: !(readOnly ?? false)});
-    const transfer = useVfsTransfer({runtime, scope, reloadVfsListOnly: nav.reloadVfsListOnly, showToast});
+    const transfer = useVfsTransfer({runtime, reloadVfsListOnly: nav.reloadVfsListOnly, showToast});
     const entry = useVfsEntryActions({
         runtime,
-        scope,
-        vfs: writableVfs,
+        vfs,
         workplace,
         sessionId,
         useUserVfsTurn,
         root,
+        onOpenFileHistory,
         showToast,
         isProtectedPath,
         currentPath: nav.currentPath,
@@ -182,19 +177,19 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         rows: nav.rows,
         loading: nav.loading,
         currentPath: nav.currentPath,
-        rootPath: root,
         pathText: pathLabel ? pathLabel(nav.currentPath) : VfsRowMapper.pathWithLabels(nav.currentPath, nav.labelByPath),
         crumbs,
         goTo: nav.setCurrentPath,
         canGoUp: nav.canGoUp,
         readOnly: readOnly ?? false,
         hasWorkplace: workplace != null,
-        scope,
+        rootPath: root,
         batch,
         toolbar,
         transfer: transfer.task,
         menuPath: entry.menuPath,
         menuRow: entry.menuRow,
+        onOpenFileHistory: onOpenFileHistory ?? null,
         importSheetTarget: transfer.importSheetTarget,
         dirRuleOpen: entry.dirRuleOpen,
         dirRuleInitial: entry.dirRuleInitial,

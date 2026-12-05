@@ -96,6 +96,8 @@ const mockRichTextRead = jest.fn();
 const mockRichTextWrite = jest.fn();
 const mockNotificationsRead = jest.fn();
 const mockNotificationsWrite = jest.fn();
+const mockRetentionRead = jest.fn();
+const mockRetentionWrite = jest.fn();
 const mockSetResidentEnabled = jest.fn();
 const mockEnsurePermission = jest.fn();
 const mockGetPermissionStatus = jest.fn();
@@ -106,7 +108,7 @@ jest.mock('@/lib/service/services', () => ({
         get: () => ({
             providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabel: mockModelLabel},
             agents: {currentDisplayLabel: mockCurrentDisplayLabel},
-            chatConfig: {richText: {read: mockRichTextRead, write: mockRichTextWrite}, notifications: {read: mockNotificationsRead, write: mockNotificationsWrite}},
+            chatConfig: {richText: {read: mockRichTextRead, write: mockRichTextWrite}, notifications: {read: mockNotificationsRead, write: mockNotificationsWrite}, versionRetentionLimit: {read: mockRetentionRead, write: mockRetentionWrite}},
             notifications: {setResidentEnabled: mockSetResidentEnabled, ensurePermission: mockEnsurePermission, getPermissionStatus: mockGetPermissionStatus, requestPermissionManually: mockRequestPermissionManually},
         }),
     },
@@ -116,7 +118,7 @@ import {ProfileTabScreen} from '@/screens/tabs/ProfileTabScreen';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 import {coreT} from '@/i18n/core';
 
-const ROW_IDS = ['profile-file-browser', 'profile-current-model', 'profile-providers', 'profile-current-agent', 'profile-agents', 'profile-mcp', 'profile-search', 'profile-skills', 'profile-storage', 'profile-cloud-sync', 'profile-token-stats', 'profile-chat-config', 'profile-smart-sort', 'profile-theme-mode', 'profile-follow-system', 'profile-theme-seed', 'profile-rich-text', 'profile-notifications', 'profile-about'];
+const ROW_IDS = ['profile-file-browser', 'profile-current-model', 'profile-providers', 'profile-current-agent', 'profile-agents', 'profile-mcp', 'profile-search', 'profile-skills', 'profile-storage', 'profile-cloud-sync', 'profile-token-stats', 'profile-version-retention', 'profile-chat-config', 'profile-smart-sort', 'profile-theme-mode', 'profile-follow-system', 'profile-theme-seed', 'profile-rich-text', 'profile-notifications', 'profile-about'];
 const ROUTES: Record<string, string> = {
     'profile-file-browser': 'GlobalTemplate',
     'profile-providers': 'Providers',
@@ -161,6 +163,13 @@ function findRow(root: TestRenderer.ReactTestInstance, testID: string): TestRend
     return hits[0];
 }
 
+/** 步进器加减按钮（onPressIn/onPressOut 形态），节点有合成层与宿主层两份，取第一份。 */
+function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const hits = root.findAll(node => node.props.testID === testID && typeof node.props.onPressIn === 'function');
+    expect(hits.length).toBeGreaterThan(0);
+    return hits[0];
+}
+
 function findTab(root: TestRenderer.ReactTestInstance, value: string): TestRenderer.ReactTestInstance {
     const hits = root.findAll(node => node.props.testID === `profile-theme-mode-segment-${value}` && node.props.accessibilityRole === 'tab');
     expect(hits.length).toBeGreaterThan(0);
@@ -184,6 +193,8 @@ beforeEach(() => {
     mockRichTextWrite.mockResolvedValue({ok: true, value: undefined});
     mockNotificationsRead.mockResolvedValue(false);
     mockNotificationsWrite.mockResolvedValue({ok: true, value: undefined});
+    mockRetentionRead.mockResolvedValue(20);
+    mockRetentionWrite.mockResolvedValue({ok: true, value: undefined});
     mockSetResidentEnabled.mockResolvedValue(undefined);
     mockEnsurePermission.mockResolvedValue(true);
     mockGetPermissionStatus.mockResolvedValue('authorized');
@@ -203,7 +214,7 @@ describe('ProfileTabScreen 分卡与行', () => {
         expect(orderedIds).toEqual(ROW_IDS);
         // 图标块：IconTile 的 40×40 View。
         const tiles = renderer.root.findAll(node => node.type === 'View' && Array.isArray(node.props.style) && node.props.style[0]?.width === 40 && node.props.style[0]?.height === 40);
-        expect(tiles.length).toBe(19);
+        expect(tiles.length).toBe(20);
         expect(tiles.some(tile => EMOJI.test(treeText(tile)))).toBe(false);
         expect(treeText(renderer.root)).not.toMatch(EMOJI);
     });
@@ -246,7 +257,7 @@ describe('ProfileTabScreen 分卡与行', () => {
         expect(mockNavigate).toHaveBeenCalledWith('ThemePicker');
     });
 
-    it('三条新键的分组标题卡：按行 testID 断言分组（模型卡 2 行、智能体卡 2 行、数据卡 3 行、对话偏好卡 2 行、界面卡 5 行（iOS））', async () => {
+    it('三条新键的分组标题卡：按行 testID 断言分组（模型卡 2 行、智能体卡 2 行、数据卡 4 行、对话偏好卡 2 行、界面卡 5 行（iOS））', async () => {
         const renderer = await renderScreen();
         // 分组卡片：PreferenceGroup 的卡片宿主 View；往上两层（Fragment → 分组 View）是分组，有小标题时第一个子节点是标题 Text。
         const cards = renderer.root.findAll(node => node.type === 'View' && Array.isArray(node.props.style) && node.props.style[1]?.shadowColor != null);
@@ -256,10 +267,33 @@ describe('ProfileTabScreen 分卡与行', () => {
         expect(titled).toEqual([
             {title: title('ui.common.model'), rows: ['profile-current-model', 'profile-providers']},
             {title: title('ui.nav.profile_agents'), rows: ['profile-current-agent', 'profile-agents']},
-            {title: title('ui.nav.settings_data'), rows: ['profile-storage', 'profile-cloud-sync', 'profile-token-stats']},
+            {title: title('ui.nav.settings_data'), rows: ['profile-storage', 'profile-cloud-sync', 'profile-token-stats', 'profile-version-retention']},
             {title: title('ui.nav.profile_chat'), rows: ['profile-chat-config', 'profile-smart-sort']},
             {title: title('ui.nav.profile_appearance'), rows: ['profile-theme-mode', 'profile-follow-system', 'profile-theme-seed', 'profile-rich-text', 'profile-notifications']},
         ]);
+    });
+});
+
+describe('ProfileTabScreen 版本保留上限行', () => {
+    it('数据卡步进器 +1 提交走 versionRetentionLimit.write（20 → 21）', async () => {
+        const renderer = await renderScreen();
+        await act(async () => {
+            tappable(renderer.root, 'profile-version-retention-stepper-inc').props.onPressIn();
+            tappable(renderer.root, 'profile-version-retention-stepper-inc').props.onPressOut();
+        });
+        await flushAsync();
+        expect(mockRetentionWrite).toHaveBeenCalledWith(21);
+    });
+
+    it('步进器不低于下限 1：值为 1 时再减不发起写入', async () => {
+        mockRetentionRead.mockResolvedValue(1);
+        const renderer = await renderScreen();
+        await act(async () => {
+            tappable(renderer.root, 'profile-version-retention-stepper-dec').props.onPressIn();
+            tappable(renderer.root, 'profile-version-retention-stepper-dec').props.onPressOut();
+        });
+        await flushAsync();
+        expect(mockRetentionWrite).not.toHaveBeenCalled();
     });
 });
 

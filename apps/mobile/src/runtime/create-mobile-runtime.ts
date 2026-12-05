@@ -16,7 +16,7 @@ import {ProviderServiceFactory, type ProviderModelService} from '@novel-master/c
 import {SmartSortRuleServiceFactory} from '@novel-master/core/smart-sort-rule';
 import {MessageCheckpointFactory} from '@novel-master/core/message-checkpoint';
 import {SessionFsServiceFactory} from '@novel-master/core/session-fs';
-import {VfsServiceFactory, type VfsScope} from '@novel-master/core/vfs';
+import {RevisionAwareVfsService, DefaultVfsService, DefaultVfsIoService, SqliteVfsEntryRepository} from '@novel-master/core/vfs';
 import {WorkplaceServiceFactory} from '@novel-master/core/workplace';
 import {createKkvService} from '@novel-master/core/kkv';
 import {SessionKkvServiceFactory} from '@novel-master/core/session-kkv';
@@ -173,14 +173,11 @@ export const MobileRuntimeFactory = {
             }),
             messageCheckpoint: MessageCheckpointFactory.create(conn),
             sessionKkv,
-            globalVfs: () => VfsServiceFactory.createScoped(conn, {kind: 'global'}),
-            projectVfs: projectId => VfsServiceFactory.createScoped(conn, {kind: 'project', projectId}),
-            sessionVfs: (projectId, sessionId) => VfsServiceFactory.createScoped(conn, {kind: 'session', projectId, sessionId}),
-            globalMetaVfs: () => VfsServiceFactory.createScoped(conn, {kind: 'global-meta'}),
-            projectMetaVfs: projectId => VfsServiceFactory.createScoped(conn, {kind: 'project-meta', projectId}),
-            physicalVfs: () => VfsServiceFactory.createPhysical(conn),
-            vfsIo: VfsServiceFactory.createIo(conn),
-            workplace: (scope: VfsScope) => WorkplaceServiceFactory.create(conn, scope),
+            // 单树服务（统一路径模型）：revision 装饰层带版本链（写路径发号、删除
+            // 发墓碑），与 desktop runtime 同款装配。
+            vfs: () => new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn))),
+            vfsIo: () => new DefaultVfsIoService(conn, new SqliteVfsEntryRepository(conn), {sessionKkv}),
+            workplace: (rootPath: string) => WorkplaceServiceFactory.create(conn, rootPath),
             skills: () => SkillsServiceFactory.create(conn),
             secretStore,
             providers: providerBundle.providers,

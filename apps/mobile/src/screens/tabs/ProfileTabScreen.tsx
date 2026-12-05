@@ -22,6 +22,7 @@ import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
+import {PreferenceStepperRow} from '@/ui/preference-row/PreferenceStepperRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {usePreferenceSource} from '@/ui/preference-row/usePreferenceSource';
@@ -30,6 +31,9 @@ import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
+
+// 版本保留上限步进器的控件上界（纯防误操作边界；清理侧不设上限，读侧回落由 core 口径负责）。
+const RETENTION_LIMIT_MAX = 200;
 
 // 明暗分段两档：value 跟手选值（manualMode）而非仲裁后的 mode，跟随系统时控件整体禁用（明暗由系统决定）。
 const THEME_MODE_OPTIONS: PreferenceOption<ThemeMode>[] = [
@@ -76,6 +80,13 @@ export function ProfileTabScreen() {
             }
             return Result.ok(undefined);
         }, [showToast]),
+    );
+    const {reload: reloadRetentionLimit, preference: retentionPreference} = usePreferenceSource(
+        useCallback(async () => Result.ok(await Services.get().chatConfig.versionRetentionLimit.read()), []),
+        useCallback(async next => {
+            const saved = await Services.get().chatConfig.versionRetentionLimit.write(next);
+            return saved.ok ? Result.ok(undefined) : Result.err(saved.error instanceof Error ? saved.error : new Error(String(saved.error)));
+        }, []),
     );
 
     const dismissAllOverlays = useCallback(() => {
@@ -131,8 +142,9 @@ export function ProfileTabScreen() {
         refreshAgentLabel().catch(() => setAgentLabel('—'));
         reloadRichText();
         reloadNotifications();
+        reloadRetentionLimit();
         refreshNotificationPermission().catch(() => undefined);
-    }, [refreshModelLabel, refreshAgentLabel, reloadRichText, reloadNotifications, refreshNotificationPermission]);
+    }, [refreshModelLabel, refreshAgentLabel, reloadRichText, reloadNotifications, reloadRetentionLimit, refreshNotificationPermission]);
     useFocusEffect(onScreenFocus);
 
     const navigateTo = (route: keyof RootStackParamList) => {
@@ -215,6 +227,15 @@ export function ProfileTabScreen() {
                     <PreferenceLinkRow testID="profile-storage" accessibilityLabel={coreT({key: "ui.nav.storage"})} title={coreT({key: "ui.nav.storage"})} icon="database" onPress={() => navigateTo('StorageConfig')} />
                     <PreferenceLinkRow testID="profile-cloud-sync" accessibilityLabel={coreT({key: "ui.nav.cloud_sync"})} title={coreT({key: "ui.nav.cloud_sync"})} icon="cloud" onPress={() => navigateTo('CloudSyncStorage')} />
                     <PreferenceLinkRow testID="profile-token-stats" accessibilityLabel={coreT({key: "ui.nav.token_stats"})} title={coreT({key: "ui.nav.token_stats"})} icon="chart" onPress={() => navigateTo('TokenUsageStats')} />
+                    <PreferenceStepperRow
+                        testID="profile-version-retention"
+                        accessibilityLabel={coreT({key: "ui.chat_config.version_retention_limit"})}
+                        title={coreT({key: "ui.chat_config.version_retention_limit"})}
+                        icon="layers"
+                        min={1}
+                        max={RETENTION_LIMIT_MAX}
+                        preference={retentionPreference}
+                    />
                 </PreferenceGroup>
                 <PreferenceGroup title={coreT({key: "ui.nav.profile_chat"})}>
                     <PreferenceLinkRow testID="profile-chat-config" accessibilityLabel={coreT({key: "ui.chat_config.title"})} title={coreT({key: "ui.chat_config.title"})} icon="chat" onPress={() => navigateTo('ChatConfig')} />

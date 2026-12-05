@@ -24,7 +24,7 @@ describe('vfs-row-mapper', () => {
         kind: 'dir',
         path: '/shared',
         mtimeMs: 0,
-        rule: {logicalPath: '/shared', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'},
+        rule: {dirPath: '/shared', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'},
         fileCount: 3,
     };
 

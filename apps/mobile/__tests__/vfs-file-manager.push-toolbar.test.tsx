@@ -97,15 +97,16 @@ function flushPromises(): Promise<void> {
 
 function Host({readOnly}: {readOnly?: boolean}) {
     const fm = useVfsFileManager({
-        scope: {kind: 'session', projectId: 'p1', sessionId: 's1'},
+        rootPath: '/',
+        sessionId: 's1',
         vfs: {list: jest.fn(async () => [])} as never,
         onOpenFile: () => {},
         pullFromParent: {
-            scope: {kind: 'session', sessionId: 's1'},
+            sessionId: 's1',
             onPulled: () => {},
         },
         pushToParent: {
-            scope: {kind: 'session', sessionId: 's1'},
+            sessionId: 's1',
             onPushed: () => {},
         },
         readOnly,

@@ -12,18 +12,18 @@
  */
 import {useCallback, useRef, useState} from 'react';
 import {Alert} from 'react-native';
-import {type VfsImportFormat, type VfsScope} from '@novel-master/core/vfs';
+import {type VfsImportFormat} from '@novel-master/core/vfs';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {Repositories} from '@/lib/repository/repositories';
 import {VfsImportCopy} from '@/lib/manager/vfs-import-copy';
+import {type ExportBytesParams} from '@/lib/repository/port/vfs-io.port';
 import {type VfsTransferTask} from '@/lib/hooks/vfs/types';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 
 /** {@link useVfsTransfer} 的参数。 */
 export type UseVfsTransferParams = {
     readonly runtime: MobileNovelMasterRuntime;
-    readonly scope: VfsScope;
     readonly reloadVfsListOnly: () => Promise<void>;
     readonly showToast: (message: string) => void;
 };
@@ -35,7 +35,8 @@ export type VfsTransfer = {
     readonly openImportSheet: (target: string) => void;
     readonly closeImportSheet: () => void;
     readonly runImportForm: (form: string) => void;
-    readonly runExport: (kind: 'zip' | 'file', targetPath: string) => void;
+    /** batchPaths 非空时按选中项集合打 zip（多选导出），否则按 kind 单路径导出。 */
+    readonly runExport: (kind: 'zip' | 'file', targetPath: string, batchPaths?: readonly string[]) => void;
     /** 进行中的传输任务；null = 空闲。横幅显示与 toolbar.busy 同源。 */
     readonly task: VfsTransferTask | null;
     /** 全部传输写入口共用的互斥：占用成功返回 true，已有任务在跑返回 false。 */
@@ -46,7 +47,7 @@ export type VfsTransfer = {
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：importSheetTarget/task 状态与 inFlight 互斥 ref 各自成状态边界（连点拦截依赖 ref 不走 state），壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
-    const {runtime, scope, reloadVfsListOnly, showToast} = p;
+    const {runtime, reloadVfsListOnly, showToast} = p;
     /**
    * 导入形式选择 sheet 的目标目录；null = sheet 关闭。
    * 记的是「目标路径」而不是来源标记：行菜单来源取 menuPath，more 菜单来源取
@@ -113,7 +114,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
                 onPress: () => {
                     (async () => {
                         try {
-                            const applied = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: true});
+                            const applied = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo(), format, targetDir: targetPath, bytes, fileName, confirmed: true});
                             if (!applied.ok) {
                                 showImportFailed(applied.error);
                                 return;
@@ -133,7 +134,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
                 },
             },
         ]);
-    }, [end, importConfirmCopy, importSuccessCopy, reloadVfsListOnly, runtime.vfsIo, scope, showImportFailed, showToast]);
+    }, [end, importConfirmCopy, importSuccessCopy, reloadVfsListOnly, runtime, showImportFailed, showToast]);
 
     /** 两段式导入主体：首调探测冲突（zip / 角色卡恒 needs-confirm 且不解析字节）→ 分派确认或收尾。 */
     const runImport = useCallback(async (format: VfsImportFormat, targetPath: string) => {
@@ -150,7 +151,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
                 return;
             }
             const {bytes, fileName} = picked.value;
-            const first = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: false});
+            const first = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo(), format, targetDir: targetPath, bytes, fileName, confirmed: false});
             if (!first.ok) {
                 showImportFailed(first.error);
                 end();
@@ -167,7 +168,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
             showImportFailed(err);
             end();
         }
-    }, [confirmImport, end, importSuccessCopy, reloadVfsListOnly, runtime.vfsIo, scope, showImportFailed, showToast]);
+    }, [confirmImport, end, importSuccessCopy, reloadVfsListOnly, runtime, showImportFailed, showToast]);
 
     /** 导入形式 sheet 的分派：三项各自走对应链路；in-flight 时忽略（守卫在 begin）。 */
     const runImportForm = useCallback((form: string) => {
@@ -183,13 +184,14 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
 
     /**
    * 导出的统一编排：begin 守卫 → 经 Repositories.get().vfsIo.exportBytes 落盘 → toast → 收尾。
-   * ZIP 与单文件两条分支共用同一把守卫与横幅。
+   * ZIP 与单文件两条分支共用同一把守卫与横幅；batchPaths 非空时按选中项集合打 zip（MEXP）。
    */
-    const runExport = useCallback((kind: 'zip' | 'file', targetPath: string) => {
+    const runExport = useCallback((kind: 'zip' | 'file', targetPath: string, batchPaths?: readonly string[]) => {
         if (!begin({kind: 'export'})) {
             return;
         }
-        Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, projects: runtime.projects, scope, format: kind, path: targetPath})
+        const params: ExportBytesParams = batchPaths != null && batchPaths.length > 0 ? {io: runtime.vfsIo(), format: kind, path: targetPath, paths: batchPaths} : {io: runtime.vfsIo(), format: kind, path: targetPath};
+        Repositories.get().vfsIo.exportBytes(params)
             .then(result => {
                 if (!result.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), result.error));
@@ -201,7 +203,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
             })
             .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), err)))
             .finally(() => end());
-    }, [begin, end, runtime, scope, showToast]);
+    }, [begin, end, runtime, showToast]);
 
     return {
         importSheetTarget,

@@ -39,6 +39,7 @@ export const PAGE_HEADER_CONFIG: Record<HeaderPageKey, PageHeaderConfig> = {
     SmartSortRules: {title: coreT({key: "ui.nav.smart_sort_rules"}), showBack: true, showNav: false},
     SmartSortRuleEditor: {title: coreT({key: "ui.nav.rule_editor"}), showBack: true, showNav: false},
     FileEditor: {title: coreT({key: "ui.nav.file_editor"}), showBack: true, showNav: false},
+    FileHistory: {title: coreT({key: "ui.vfs.menu_file_history"}), showBack: true, showNav: false},
     SessionDetail: {title: coreT({key: "ui.nav.session_detail"}), showBack: true, showNav: false},
     SkillPanel: {title: coreT({key: "ui.nav.skills"}), showBack: true, showNav: false},
     PromptEditor: {title: coreT({key: "ui.nav.prompt_editor"}), showBack: true, showNav: false},

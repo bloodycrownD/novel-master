@@ -4,6 +4,10 @@
  * 列表迁到 SettingsPage + Tabs + ListRow 后走真实组件渲染（照 mcp-server-detail-screen.test.tsx 的
  * TestRenderer 直测风格）：行 testID 是 `agent-row-<id>`，页签是 `agents-tab-<tab>`，
  * 批量态头部是 BatchBar（testID `agents-batch-bar`）。
+ *
+ * 统一路径模型（Step 15 / 变更点 38）：general 是真实文件（listAgentIds 固定首位），
+ * 与普通条目同循环渲染、「内置」徽标按 id 判定；「合成行 / 只读哨兵」语义退役，
+ * 删除由 core registry 的不可删门拒绝（界面不设 UI 门）。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -57,7 +61,9 @@ import {AgentList} from '@/components/agent/AgentList';
 import {createAgentsService} from '@/lib/service/agents/agents.service';
 
 // mode 三档 + 缺省 + invalid 各一条：invalid 行无 def → 双边显示。
+// general 是真实文件条目（出厂定义 mode=subagent），listAgentIds 固定首位。
 const wireById: Record<string, unknown> = {
+    general: {schemaVersion: 1, name: DEFAULT_SUBAGENT_DEFINITION.name, mode: 'subagent', prompts: {system: 'hi', persist: {}, dynamic: {}}, runtime: {maxSteps: 5}},
     'agent-primary': {schemaVersion: 1, name: '主用体', mode: 'primary', prompts: {system: 'hi', persist: {}, dynamic: {}}, runtime: {maxSteps: 5}},
     'agent-sub': {schemaVersion: 1, name: '子委派', mode: 'subagent', prompts: {system: 'hi', persist: {}, dynamic: {}}, runtime: {maxSteps: 5}},
     'agent-all': {schemaVersion: 1, name: '全可用', mode: 'all', prompts: {system: 'hi', persist: {}, dynamic: {}}, runtime: {maxSteps: 5}},
@@ -65,7 +71,7 @@ const wireById: Record<string, unknown> = {
     // assess 判 invalid 的形态（无 name / 无合法 prompts 布局）。
     'agent-bad': {schemaVersion: 1, name: '   ', prompts: {blocks: {}}},
 };
-const allIds = Object.keys(wireById);
+const allIds = ['general', ...Object.keys(wireById).filter(id => id !== 'general')];
 
 const has = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(node => node.props?.testID === testID).length > 0;
 /** 带 testID 且挂了按压回调的最外层节点（行、页签、图标按钮）。 */
@@ -173,7 +179,7 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         expect(onCreate).toHaveBeenCalledWith('subagent');
     });
 
-    it('T-M3 general 合成行仅子 tab 可见、无行菜单、批量态不可勾选，点击进只读编辑器详情', async () => {
+    it('T-M3 general 真实条目仅子 tab 可见（mode=subagent），行菜单与批量勾选照普通条目，点击进编辑器', async () => {
         const {root} = await renderAgentList();
 
         expect(has(root, 'agent-row-general')).toBe(false);
@@ -185,25 +191,20 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         expect(generalRowText).toContain(coreT({key: 'ui.agent.general_note'}));
         expect(generalRowText).not.toContain('读写文件');
 
-        // 行内没有「更多」菜单按钮（无删除/重命名/复制入口）。
-        expect(has(root, 'agent-menu-general')).toBe(false);
-        expect(has(root, 'bottom-sheet-menu')).toBe(false);
+        // 真实条目有行菜单（重命名/复制/删除入口在；valid general 的删除由 core 不可删门拒绝）。
+        expect(has(root, 'agent-menu-general')).toBe(true);
 
-        // 批量态：内置行不出勾选框，整行禁用。
+        // 批量态：general 照普通条目可勾选（哨兵「不可勾选」语义随合成行退役）。
         await press(root, 'agents-manage');
-        expect(has(root, 'agent-row-general-check')).toBe(false);
+        expect(has(root, 'agent-row-general-check')).toBe(true);
         expect(has(root, 'agent-row-agent-sub-check')).toBe(true);
-        // 禁用态的最外层节点是宿主 View（Pressable 禁用时不挂 onPress）：它不响应点击，也不出无障碍的「可点击」。
-        const batchRow = root.findAll(node => node.props?.testID === 'agent-row-general').at(-1)!;
-        expect(batchRow.findAll(node => typeof node.props.onPress === 'function' && node.props.accessibilityLabel === DEFAULT_SUBAGENT_DEFINITION.name)).toHaveLength(0);
         const cancel = root.findAll(node => node.props?.testID === 'agents-batch-bar')[0].findAll(node => node.props?.accessibilityLabel === coreT({key: 'ui.common.cancel'}) && typeof node.props.onPress === 'function')[0];
         await act(async () => {
             cancel.props.onPress();
         });
         expect(has(root, 'agents-batch-bar')).toBe(false);
 
-        // 行点击 → AgentEditor 的 general sentinel（进入全禁用只读编辑器详情，
-        // AgentEditorScreen 以出厂定义直填 AgentEditorForm readOnly 渲染）。
+        // 行点击 → AgentEditor 按真实 id 拉取（general.yaml 真实文件，无哨兵分支）。
         mockNavigate.mockClear();
         await press(root, 'agent-row-general');
         expect(mockNavigate).toHaveBeenCalledWith('AgentEditor', {agentId: 'general'});

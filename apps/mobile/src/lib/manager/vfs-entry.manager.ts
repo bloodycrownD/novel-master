@@ -5,8 +5,8 @@
  * 以参数注入，本模块不持 runtime。
  */
 import {AppError, AppErrorOps, Result} from '@novel-master/core/errors';
-import {UserVfsTurnOps, VfsMove, type VfsScope, type VfsService} from '@novel-master/core/vfs';
-import {WorkplaceScope, type InclusionMode, type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
+import {UserVfsTurnOps, VfsMove, type VfsService} from '@novel-master/core/vfs';
+import {type InclusionMode, type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -18,13 +18,14 @@ import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vf
 /** {@link VfsEntryManager.deleteEntry} 的参数。 */
 type DeleteEntryParams = {
     readonly runtime: MobileNovelMasterRuntime;
-    readonly scope: VfsScope;
     readonly vfs: VfsService;
     readonly path: string;
     readonly recursive?: boolean;
     readonly useUserVfsTurn: boolean;
-    /** 传入且 useUserVfsTurn 时走会话 userVfsTurn 删除通道。 */
+    /** 传入且 useUserVfsTurn 时走会话 userVfsTurn 删除通道；规则清理按它构造 workplace。 */
     readonly sessionId?: string;
+    /** 所在浏览器子树的根（规则清理的 workplace 构造形参；缺省退化为 path 自身）。 */
+    readonly rootPath?: string;
     /** toast 出口：规则清理失败（删除已成功、不能报删除失败）时提示，弹 toast 归 hook。 */
     readonly notify?: (message: string) => void;
 };
@@ -59,7 +60,6 @@ type CreateEntryParams = {
 /** {@link VfsEntryManager.moveBatch} 的参数。 */
 export type MoveBatchParams = {
     readonly runtime: MobileNovelMasterRuntime;
-    readonly scope: VfsScope;
     readonly vfs: VfsService;
     readonly workplace?: WorkplaceService | null;
     readonly sessionId?: string;
@@ -78,22 +78,22 @@ export type MoveBatchParams = {
 
 export namespace VfsEntryManager {
     /**
-   * 删除。project/global 域把 scope 作为 ruleScope 传进 core：规则清理与删除落在
-   * 同一事务，清理失败整个事务回滚（删除失败 → 调用方既有失败提示，列表不变）。
-   * userVfsTurn 写入通道不经 VfsService.delete 事务，规则清理仍在删除后执行，
-   * 改为检查 Result、失败提示（删除已生效，不能报删除失败）。
+   * 删除。非会话通道把 cleanupRules 传进 core：规则清理与删除落在同一事务，清理
+   * 失败整个事务回滚（删除失败 → 调用方既有失败提示，列表不变）。userVfsTurn 写入
+   * 通道不经 VfsService.delete 事务，规则清理仍在删除后执行，改为检查 Result、
+   * 失败提示（删除已生效，不能报删除失败）。
    */
     export async function deleteEntry(p: DeleteEntryParams): Promise<Result<void, unknown>> {
-        const {runtime, scope, vfs, path} = p;
+        const {runtime, vfs, path} = p;
         const recursive = p.recursive ?? true;
         if (p.useUserVfsTurn && p.sessionId != null) {
             const deleted = await UserVfsTurnManager.executeSessionOp(runtime, p.sessionId, UserVfsTurnOps.buildDelete(path, recursive));
             if (!deleted.ok) return deleted;
-            const cleared = await runtime.workplace(scope).deleteRules(path);
+            const cleared = await runtime.workplace(p.rootPath ?? path).deleteRules(path);
             if (!cleared.ok) p.notify?.(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), cleared.error));
             return Result.ok(undefined);
         }
-        return Repositories.get().vfs.deleteEntry(vfs, path, {recursive, ruleScope: scope});
+        return Repositories.get().vfs.deleteEntry(vfs, path, {recursive, cleanupRules: true});
     }
 
     /**
@@ -147,21 +147,21 @@ export namespace VfsEntryManager {
 
     /** Cycle file inclusion auto → show → hide；规则写失败沿 Result 上行，由调用方提示。 */
     // nm-style: keep-public — vfs-file.manager 集成测试以行为断言（fake workplace），锁名
-    export async function cycleFileInclusion(workplace: WorkplaceService, logicalPath: string, currentMode: InclusionMode): Promise<Result<InclusionMode, AppError>> {
+    export async function cycleFileInclusion(workplace: WorkplaceService, path: string, currentMode: InclusionMode): Promise<Result<InclusionMode, AppError>> {
         const next = VfsInclusionCycle.cycledFrom(currentMode);
-        const saved = await workplace.setFileRule({logicalPath, inclusionMode: next});
+        const saved = await workplace.setFileRule({path, inclusionMode: next});
         if (!saved.ok) return Result.err(saved.error);
         return Result.ok(next);
     }
 
     /** Toggle directory rule on/off; root directory cannot be disabled（根目录锁定守卫沿 Result.err 上行）. */
     // nm-style: keep-public — manager 层对外入口，单点是消费 hook 的正常形态
-    export async function toggleDirRuleEnabled(workplace: WorkplaceService, logicalPath: string, currentlyEnabled: boolean): Promise<Result<boolean, AppError>> {
+    export async function toggleDirRuleEnabled(workplace: WorkplaceService, dirPath: string, currentlyEnabled: boolean): Promise<Result<boolean, AppError>> {
         const nextEnabled = !currentlyEnabled;
-        if (!nextEnabled && logicalPath === WorkplaceScope.rootLogicalPath(workplace.scope)) {
+        if (!nextEnabled && dirPath === workplace.rootPath) {
             return Result.err(new AppError('WORKPLACE_ROOT_RULE_LOCKED', {detail: coreT({key: 'ui.vfs.root_rule_locked'})}));
         }
-        const ruled = await workplace.setDirRule({logicalPath, ruleEnabled: nextEnabled});
+        const ruled = await workplace.setDirRule({dirPath, ruleEnabled: nextEnabled});
         if (!ruled.ok) return Result.err(ruled.error);
         return Result.ok(nextEnabled);
     }

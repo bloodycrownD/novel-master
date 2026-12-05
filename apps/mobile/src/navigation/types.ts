@@ -55,20 +55,18 @@ export type RootStackParamList = {
     SmartSortRuleEditor: {ruleId?: string} | undefined;
     FileEditor: {
         path: string;
-        /** physical = 全局文件浏览器的只读物理路径（保存禁用，仅预览）。 */
-        scopeKind: 'global' | 'project' | 'session' | 'skill' | 'physical';
-        projectId?: string;
+        /**
+     * 会话工作区文件才传：session 写入通道（userVfsTurn，锚点 diff）与划词批注
+     * 按它判定。缺省时屏内按路径前缀 `/projects/{pid}/sessions/{sid}/workplace`
+     * 反解（统一路径模型：路径即身份，不再有 scope 枚举）。
+     */
         sessionId?: string;
-        /** skill 域引用：按域取 globalMetaVfs/projectMetaVfs，路由 path 为 /meta/skills/{name}/{rel}。 */
-        skillRef?: {
-            domain: 'global' | 'project';
-            name: string;
-            projectId?: string;
-        };
         // 「session 域保存成功后刷新工作区列表」的回调**不走路由参数**
         // （不可序列化），由 file-editor-saved-callback 模块级存取。同一份文件里
         // PromptEditor 的注释即是这条范式的出处。
     };
+    /** 文件历史屏：按绝对路径列版本序列与单文件还原（变更点 38）。 */
+    FileHistory: {path: string};
     /** 会话技能面板：当前项目合并视图 + 启停开关（写项目负清单）。 */
     SkillPanel: {projectId: string};
     /** 全屏编辑页：智能体配置的提示词字段与 chat 输入框全屏共用同一套编辑屏。

@@ -4,7 +4,6 @@ import {AppError} from '@novel-master/core/errors';
 import {ChatAgentMeta} from '@/services/chat-agent-meta';
 
 const globalDefinition = DefaultAgentDefinition.build('全局助手');
-const sessionAgentDefinition = DefaultAgentDefinition.build('会话引用助手');
 
 // core 移除 workspace 回退层后，SessionAgentConfig = { agentId, modelId? }。
 const DEFAULT_SESSION_CONFIG = {agentId: 'default'};
@@ -12,7 +11,6 @@ const DEFAULT_SESSION_CONFIG = {agentId: 'default'};
 function mockRuntime(overrides: {
     agentConfig?: {
         mode: 'follow' | 'custom';
-        definition?: typeof projectDefinition;
     };
     currentAgentId?: string;
     currentModelId?: string;
@@ -24,7 +22,7 @@ function mockRuntime(overrides: {
         currentAgentId = 'default',
         currentModelId = 'openai:gpt-4',
         sessionAgentConfig = DEFAULT_SESSION_CONFIG,
-        sessionAgentDefinition = sessionAgentDefinition,
+        sessionAgentDefinition = DefaultAgentDefinition.build('会话引用助手'),
     } = overrides;
     return {
         state: {
@@ -34,8 +32,9 @@ function mockRuntime(overrides: {
         agentRegistry: {
             listAgentIds: jest.fn(async () => [currentAgentId]),
             // core 解析链用 sessionConfig.agentId 直接取 registry（错误通道迁移后走
-            // Result 通道），这里统一兜底包成 ok。
-            get: jest.fn(async (id: string) => ({
+            // Result 通道），这里统一兜底包成 ok；vfs 统一路径重构后签名是
+            // get(projectId, agentId)（项目层覆盖全局层），解析链显式传 projectId。
+            get: jest.fn(async (_projectId: string | undefined, id: string) => ({
                 ok: true as const,
                 value: id === 'session-agent-x' ? sessionAgentDefinition : globalDefinition,
             })),

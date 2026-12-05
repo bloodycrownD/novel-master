@@ -51,7 +51,7 @@ export function createAgentsService(deps: AgentsServiceDeps) {
         const ids = await registry.listAgentIds();
         const slots = [];
         for (const id of ids) {
-            const def = await registry.get(id);
+            const def = await registry.get(undefined, id);
             slots.push(def.ok ? {id, name: def.value.name} : {id, name: id});
         }
         const name = AllocateAgentDisplayName.allocate(slots);
@@ -66,7 +66,7 @@ export function createAgentsService(deps: AgentsServiceDeps) {
         const rows: AgentPickerRow[] = [];
         for (const agentId of ids) {
             let label = agentId;
-            const def = await registry.get(agentId);
+            const def = await registry.get(undefined, agentId);
             if (def.ok) {
                 if (def.value.mode === 'subagent') {
                     continue;
@@ -137,7 +137,7 @@ export function createAgentsService(deps: AgentsServiceDeps) {
         if (agentId == null || agentId === '') {
             return '—';
         }
-        const def = await registry.get(agentId);
+        const def = await registry.get(undefined, agentId);
         if (!def.ok) {
             return agentId;
         }
@@ -148,7 +148,7 @@ export function createAgentsService(deps: AgentsServiceDeps) {
     /** 失败沿 Result 接力（与 importYaml 同口径）：registry 已知失败与选择器 / 写文件的平台异常都归一成带「YAML」前缀的错误。 */
     async function exportYaml(agentId: string): Promise<Result<'saved' | 'cancelled', Error>> {
         try {
-            const def = await registry.get(agentId);
+            const def = await registry.get(undefined, agentId);
             if (!def.ok) {
                 return Result.err(Errors.normalizeYaml(def.error, {key: 'error.agent.yaml_export_failed'}));
             }

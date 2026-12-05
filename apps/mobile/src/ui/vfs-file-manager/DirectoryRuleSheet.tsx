@@ -19,6 +19,7 @@ import {coreT} from '../../i18n/core';
 
 type Props = {
     visible: boolean;
+    /** 规则目录的树内绝对路径（SetDirRuleInput.dirPath 键）。 */
     logicalPath: string;
     initial?: Partial<SetDirRuleInput>;
     /** When true, rule must stay enabled (scope root). */
@@ -85,7 +86,7 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
         setSaving(true);
         try {
             if (await onSave({
-                logicalPath,
+                dirPath: logicalPath,
                 sortField,
                 sortOrder,
                 headCount: clampCount(headCount),

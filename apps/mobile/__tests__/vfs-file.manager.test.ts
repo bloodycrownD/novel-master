@@ -1,13 +1,12 @@
 /**
  * tests/G-5：vfs-list.manager / vfs-entry.manager / vfs.repository 真实单测（自
  * vfs-file.manager 拆分）。纯 VFS 的 move/rename/create 断言走 core 服务与
- * VfsRepository，删除编排断言走 VfsEntryManager.deleteEntry；会话 scope 的
+ * VfsRepository，删除编排断言走 VfsEntryManager.deleteEntry；会话域的
  * userVfsTurn 编排在 user-vfs-turn.manager.test.ts。
  */
 import {AppError} from '@novel-master/core/errors';
 import {VfsMove} from '@novel-master/core/vfs';
-import {type WorkplaceDirEntry, WorkplaceScope} from '@novel-master/core/workplace';
-import type {VfsScope} from '@novel-master/core/vfs';
+import {type WorkplaceDirEntry} from '@novel-master/core/workplace';
 import {VfsRepository} from '@/lib/repository/impl/vfs.repository';
 import {VfsListManager} from '@/lib/manager/vfs-list.manager';
 import {VfsEntryManager} from '@/lib/manager/vfs-entry.manager';
@@ -76,25 +75,15 @@ describe('vfs 改名成功路径与路径边界', () => {
         await VfsRepository.createDirectory(asVfs(vfs), 'dir/');
         expect(vfs.mkdirCalls).toEqual(['dir']);
     });
-
-    it('WorkplaceScope.rootLogicalPath 对各域返回统一逻辑根', () => {
-        expect(WorkplaceScope.rootLogicalPath({kind: 'global'})).toBe('/');
-        expect(WorkplaceScope.rootLogicalPath({kind: 'session', projectId: 'p1', sessionId: 's1'})).toBe('/');
-    });
 });
 
-describe('vfs-entry.manager 批量删除部分失败（ruleScope 同事务清理）', () => {
+describe('vfs-entry.manager 批量删除部分失败（cleanupRules 同事务清理）', () => {
     it('第二项删除失败：首项已生效、错误沿 Result 上行、剩余项未动', async () => {
         const vfs = seededVfs();
         vfs.files.set('/x.md', 'x');
         vfs.files.set('/y.md', 'y');
         vfs.failDelete.add('/y.md');
         const {runtime} = makeRuntime();
-        const scope = {
-            kind: 'session',
-            projectId: 'p1',
-            sessionId: 's1',
-        } as VfsScope;
 
         const batch = ['/x.md', '/y.md', '/a.md'];
         let failure: {ok: false; error: unknown} | undefined;
@@ -102,7 +91,7 @@ describe('vfs-entry.manager 批量删除部分失败（ruleScope 同事务清理
             // 模拟文件管理器批量删除循环（fail-fast，失败中断批次；错误通道迁移
             // 四期后失败沿 Result 接力，不再 throw）。
             // eslint-disable-next-line no-await-in-loop
-            const outcome = await VfsEntryManager.deleteEntry({runtime, scope, vfs: asVfs(vfs), path, useUserVfsTurn: false});
+            const outcome = await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path, useUserVfsTurn: false});
             if (!outcome.ok) {
                 failure = outcome;
                 break;
@@ -116,11 +105,11 @@ describe('vfs-entry.manager 批量删除部分失败（ruleScope 同事务清理
         expect(vfs.files.has('/x.md')).toBe(false);
         expect(vfs.files.get('/a.md')).toBe('content-a');
         expect(vfs.files.get('/y.md')).toBe('y');
-        // project/global 域删除把 scope 作为 ruleScope 传进 core（规则清理与删除
-        // 同事务；fake vfs 只记录调用形态，事务回滚语义在 core 的 T-C5 锁）。
+        // 删除把 cleanupRules 传进 core（规则行与 VFS 行同一绝对路径坐标系，
+        // 清理前缀即被删路径；fake vfs 只记录调用形态，事务回滚语义在 core 的 T-C5 锁）。
         expect(vfs.deleteCalls).toEqual([
-            {path: '/x.md', options: {recursive: true, ruleScope: scope}},
-            {path: '/y.md', options: {recursive: true, ruleScope: scope}},
+            {path: '/x.md', options: {recursive: true, cleanupRules: true}},
+            {path: '/y.md', options: {recursive: true, cleanupRules: true}},
         ]);
     });
 
@@ -128,35 +117,25 @@ describe('vfs-entry.manager 批量删除部分失败（ruleScope 同事务清理
         const vfs = seededVfs();
         vfs.failDelete.add('/a.md');
         const {runtime} = makeRuntime();
-        const scope = {
-            kind: 'session',
-            projectId: 'p1',
-            sessionId: 's1',
-        } as VfsScope;
 
-        const denied = await VfsEntryManager.deleteEntry({runtime, scope, vfs: asVfs(vfs), path: '/a.md', useUserVfsTurn: false});
+        const denied = await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path: '/a.md', useUserVfsTurn: false});
         // 错误通道迁移后失败载荷沿 Result 接力（AppError：name=key、code=段号数字）。
         expect(denied.ok).toBe(false);
         if (!denied.ok) {
             expect(denied.error).toMatchObject({name: 'VFS_NOT_FOUND'});
         }
-        // 失败路径同样携带 ruleScope（core 事务内规则清理随删除一起回滚）。
-        expect(vfs.deleteCalls).toEqual([{path: '/a.md', options: {recursive: true, ruleScope: scope}}]);
+        // 失败路径同样携带 cleanupRules（core 事务内规则清理随删除一起回滚）。
+        expect(vfs.deleteCalls).toEqual([{path: '/a.md', options: {recursive: true, cleanupRules: true}}]);
 
-        await VfsEntryManager.deleteEntry({runtime, scope, vfs: asVfs(vfs), path: '/b.md', useUserVfsTurn: false});
-        expect(vfs.deleteCalls[1]).toEqual({path: '/b.md', options: {recursive: true, ruleScope: scope}});
+        await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path: '/b.md', useUserVfsTurn: false});
+        expect(vfs.deleteCalls[1]).toEqual({path: '/b.md', options: {recursive: true, cleanupRules: true}});
     });
 
     it('useUserVfsTurn 时经 executeOp 发 rm 操作，成功后仍清 worktree 规则', async () => {
         const vfs = seededVfs();
         const {runtime, executedOps, deleteRulesCalls} = makeRuntime();
-        const scope = {
-            kind: 'session',
-            projectId: 'p1',
-            sessionId: 's1',
-        } as VfsScope;
 
-        await VfsEntryManager.deleteEntry({runtime, scope, vfs: asVfs(vfs), path: '/old', useUserVfsTurn: true, sessionId: 's1', recursive: false});
+        await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path: '/old', useUserVfsTurn: true, sessionId: 's1', rootPath: '/projects/p1/sessions/s1/workplace', recursive: false});
 
         expect(executedOps).toHaveLength(1);
         expect(executedOps[0]!.sessionId).toBe('s1');
@@ -167,7 +146,7 @@ describe('vfs-entry.manager 批量删除部分失败（ruleScope 同事务清理
                 input: {action: 'rm', path: '/old', recursive: false},
             },
         ]);
-        expect(deleteRulesCalls).toEqual([{scope, path: '/old'}]);
+        expect(deleteRulesCalls).toEqual([{rootPath: '/projects/p1/sessions/s1/workplace', path: '/old'}]);
     });
 });
 
@@ -178,7 +157,7 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
         const buildListRows = jest.fn(async () => ({ok: true as const, value: []}));
         const getDirRule = jest.fn(async () => ({ok: true as const, value: null}));
         const workplace = {
-            scope: {kind: 'session', projectId: 'p1', sessionId: 's1'},
+            rootPath: '/projects/p1/sessions/s1/workplace',
             listDir,
             buildListRows,
             getDirRule,
@@ -203,7 +182,7 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
 
     it('行映射：listDir 顺序即行序，dir 行带文件数副标题与规则徽标，file 行带纳入 subtitle', async () => {
         const {workplace} = makeWorkplace([
-            {kind: 'dir', path: '/a', mtimeMs: 0, rule: {logicalPath: '/a', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'}, fileCount: 5},
+            {kind: 'dir', path: '/a', mtimeMs: 0, rule: {dirPath: '/a', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'}, fileCount: 5},
             {kind: 'file', path: '/b.md', mtimeMs: 0, inclusionMode: 'hide', displayState: 'filename'},
         ]);
         const loaded = await VfsListManager.reloadRows({vfs: {} as never, workplace, path: '/', labelByPath: new Map()});
@@ -222,7 +201,7 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
 
     it('listDir 失败沿 Result 上行，不产出行', async () => {
         const workplace = {
-            scope: {kind: 'session', projectId: 'p1', sessionId: 's1'},
+            rootPath: '/projects/p1/sessions/s1/workplace',
             listDir: async () => ({ok: false as const, error: new AppError('VFS_NOT_FOUND', {path: '/missing'})}),
         } as never;
         const loaded = await VfsListManager.reloadRows({vfs: {} as never, workplace, path: '/missing', labelByPath: new Map()});
@@ -263,12 +242,12 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
 });
 
 describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示）', () => {
-    /** Fake workplace：setDirRule / renameRules 与 scope；renameRules 可注入失败。 */
+    /** Fake workplace：rootPath / setDirRule / renameRules；renameRules 可注入失败。 */
     function makeWorkplace(options?: {renameRulesFails?: boolean}) {
         const setDirRuleCalls: unknown[] = [];
         const renameCalls: {oldDir: string; newDir: string}[] = [];
         const workplace = {
-            scope: {kind: 'session', projectId: 'p1', sessionId: 's1'} as VfsScope,
+            rootPath: '/',
             setDirRule: async (input: unknown) => {
                 setDirRuleCalls.push(input);
                 return {ok: true as const, value: undefined};
@@ -296,7 +275,7 @@ describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示�
         const toggled = await VfsEntryManager.toggleDirRuleEnabled(workplace, '/docs', false);
         expect(toggled.ok).toBe(true);
         expect(toggled.ok && toggled.value).toBe(true);
-        expect(setDirRuleCalls).toEqual([{logicalPath: '/docs', ruleEnabled: true}]);
+        expect(setDirRuleCalls).toEqual([{dirPath: '/docs', ruleEnabled: true}]);
     });
 
     it('renameEntry 目录改名迁移规则前缀（单条 UPDATE 口径）', async () => {
@@ -332,9 +311,8 @@ describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示�
     it('T-M10：userVfsTurn 删除后规则清理失败时提示、删除仍成功', async () => {
         const vfs = seededVfs();
         const {runtime} = makeRuntime({deleteRulesFails: true});
-        const scope = {kind: 'session', projectId: 'p1', sessionId: 's1'} as VfsScope;
         const notified: string[] = [];
-        const deleted = await VfsEntryManager.deleteEntry({runtime, scope, vfs: asVfs(vfs), path: '/old', useUserVfsTurn: true, sessionId: 's1', notify: message => notified.push(message)});
+        const deleted = await VfsEntryManager.deleteEntry({runtime, vfs: asVfs(vfs), path: '/old', useUserVfsTurn: true, sessionId: 's1', rootPath: '/projects/p1/sessions/s1/workplace', notify: message => notified.push(message)});
         // userVfsTurn 写入通道不经 VfsService.delete 事务：删除已生效，规则清理
         // 失败降级为提示（不报删除失败）。
         expect(deleted.ok).toBe(true);

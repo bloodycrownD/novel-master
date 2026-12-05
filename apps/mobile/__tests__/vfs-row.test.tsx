@@ -45,7 +45,7 @@ afterEach(async () => {
     });
 });
 
-const dirRule = (ruleEnabled: boolean) => ({scopeKey: 'project:p1', logicalPath: '/sub', ruleEnabled, sortField: 'name' as const, sortOrder: 'asc' as const, headCount: 0, tailCount: 1000, fillPolicy: 'header' as const});
+const dirRule = (ruleEnabled: boolean) => ({dirPath: '/sub', ruleEnabled, sortField: 'name' as const, sortOrder: 'asc' as const, headCount: 0, tailCount: 1000, fillPolicy: 'header' as const});
 
 const dirEntryOn: WorkplaceDirEntry = {kind: 'dir', path: '/sub', mtimeMs: 0, rule: dirRule(true), fileCount: 3};
 const dirEntryOffEmpty: WorkplaceDirEntry = {kind: 'dir', path: '/sub', mtimeMs: 0, rule: dirRule(false), fileCount: 0};

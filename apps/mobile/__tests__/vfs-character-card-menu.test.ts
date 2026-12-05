@@ -105,21 +105,21 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(transfer).toContain(`coreT({key: "ui.vfs.card_import_done"})`);
         // 首调未确认探测冲突，确认后同一份字节二次调用（confirmed: true）。
         expect(flatTransfer).toContain(
-            'const first = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: false});',
+            'const first = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo(), format, targetDir: targetPath, bytes, fileName, confirmed: false});',
         );
         expect(flatTransfer).toContain(
-            'const applied = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo, scope, format, targetDir: targetPath, bytes, fileName, confirmed: true});',
+            'const applied = await Repositories.get().vfsIo.importBytes({io: runtime.vfsIo(), format, targetDir: targetPath, bytes, fileName, confirmed: true});',
         );
     });
 
-    it('T-MM2/T-MM5：导出收敛为单一 runExport(kind, targetPath)，守卫与 toast 骨架共用', () => {
+    it('T-MM2/T-MM5：导出收敛为单一 runExport(kind, targetPath, batchPaths?)，守卫与 toast 骨架共用', () => {
         const transfer = readSrc(TRANSFER_SRC);
         const flatTransfer = flatSrc(TRANSFER_SRC);
-        // 旧的两份复制已退役，只剩单一 runExport(kind: 'zip' | 'file', targetPath)。
+        // 旧的两份复制已退役，只剩单一 runExport 入口；MEXP 多选导出以可选第三参 batchPaths 承接。
         expect(transfer).not.toContain('runExportZip');
         expect(transfer).not.toContain('runExportFile');
         expect(transfer).toContain(
-            "const runExport = useCallback((kind: 'zip' | 'file', targetPath: string) => {",
+            "const runExport = useCallback((kind: 'zip' | 'file', targetPath: string, batchPaths?: readonly string[]) => {",
         );
         // 行菜单（entryActions）：按行类型选 kind（file 行单文件，其余 ZIP），路径恒为 menuPath。
         expect(flatSrc(ENTRY_SRC)).toContain(
@@ -131,10 +131,9 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(transfer).not.toContain('exportingZip');
         expect(transfer).not.toContain('const [exporting');
         expect(flatTransfer.match(/if \(!begin\(\{kind: 'export'\}\)\) \{ return; \}/g)?.length).toBe(1);
-        // 服务调用与成功文案：经 VfsIoRepository.exportBytes（Step 12 收口）。
-        expect(flatTransfer).toContain(
-            'Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, projects: runtime.projects, scope, format: kind, path: targetPath})',
-        );
+        // 服务调用与成功文案：经 VfsIoRepository.exportBytes（统一路径模型：无 scope / projects
+        // 形参）；batchPaths 非空带 paths 走多选 zip（MEXP），收参分流由 vfs-more-export-batch 运行时断言覆盖。
+        expect(flatTransfer).toContain('Repositories.get().vfsIo.exportBytes(params)');
         expect(transfer).not.toContain('VfsSingleFileService.exportFile(runtime, scope, logicalPath)');
         expect(transfer).toContain(`coreT({key: "ui.vfs.file_saved_location"})`);
         expect(transfer).toContain(`coreT({key: "ui.common.zip_saved"})`);

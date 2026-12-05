@@ -2,7 +2,7 @@
  * 文件浏览器控制器 hook 的对外类型：宿主句柄、hook 入参、渲染给纯组件的控制器。
  * 类型单收一处，hook 实现文件只放行为（spec D 节目录树）。
  */
-import {type PhysicalVfsService, type VfsScope, type VfsService} from '@novel-master/core/vfs';
+import {type VfsService} from '@novel-master/core/vfs';
 import {type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
 import {type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
@@ -68,29 +68,30 @@ export type VfsFileManagerHandle = {
 
 /** hook 的入参：与原 VfsFileManager 组件 props 同形（除 ref）。 */
 export type VfsFileManagerParams = {
-    scope: VfsScope;
+    /** 浏览边界：单树服务上的一棵子树根（列表导航、面包屑与「上翻到根」的止点）。 */
+    rootPath: string;
+    /** 单树 VFS 服务（统一路径模型唯一服务，全部方法收绝对路径）。 */
+    vfs: VfsService;
     /**
-   * 列表数据源：单 scope VFS，或只读物理树（配合 readOnly 使用）。
-   * 物理树只有 list/read，写操作入口由 readOnly 分支整体隐藏。
-   */
-    vfs: VfsService | PhysicalVfsService;
-    /**
-   * 工作区服务（纳入状态/目录规则/排序元数据）。可选：非工作区域（如技能目录）
+   * 工作区服务（纳入状态/目录规则/排序元数据）。可选：非工作区子树（如技能目录）
    * 不传，列表退化为纯 VFS 排序，纳入/目录规则相关菜单自动隐藏。
    */
     workplace?: WorkplaceService;
+    /** 会话子树才有：session 域写通道（userVfsTurn）与规则快照刷新按它判定。 */
+    sessionId?: string;
     onOpenFile: (path: string) => void;
-    rootPath?: string;
-    /** 会话域：从项目工作区拉取模板（仅 session 域，project 域 pull 已拆除）。 */
+    /** 会话工作区：从项目工作区拉取模板（仅会话子树，项目侧 pull 已拆除）。 */
     pullFromParent?: {
-        scope: {kind: 'session'; sessionId: string};
+        sessionId: string;
         onPulled?: () => void;
     };
     /** 推送到项目工作区：与 pullFromParent 对称，工具栏并排渲染。 */
     pushToParent?: {
-        scope: {kind: 'session'; sessionId: string};
+        sessionId: string;
         onPushed?: () => void;
     };
+    /** 文件历史屏入口：传入时文件行菜单出现「历史」项，回调收被点文件的绝对路径。 */
+    onOpenFileHistory?: (path: string) => void;
     /** 当前目录变化时通知父组件（用于同步系统返回状态）。 */
     onDirectoryChange?: () => void;
     /**
@@ -115,7 +116,6 @@ export type VfsFileManagerController = {
     readonly rows: readonly MappedVfsRow[];
     readonly loading: boolean;
     readonly currentPath: string;
-    readonly rootPath: string;
     readonly pathText: string;
     readonly crumbs: readonly VfsCrumb[];
     /** 跳到某一级目录（面包屑点击）。 */
@@ -123,7 +123,7 @@ export type VfsFileManagerController = {
     readonly canGoUp: boolean;
     readonly readOnly: boolean;
     readonly hasWorkplace: boolean;
-    readonly scope: VfsScope;
+    readonly rootPath: string;
     readonly batch: VfsBatchState;
     /** 标签行工具栏（多选入口 + 新建 / 更多菜单模型）；组件与句柄共享同一对象。 */
     readonly toolbar: VfsToolbarModel;
@@ -131,6 +131,8 @@ export type VfsFileManagerController = {
     readonly transfer: VfsTransferTask | null;
     readonly menuPath: string | null;
     readonly menuRow: MappedVfsRow | undefined;
+    /** 文件历史屏入口；缺省 = 宿主未接历史屏，文件行菜单不挂「历史」项。 */
+    readonly onOpenFileHistory: ((path: string) => void) | null;
     /** 导入形式子菜单的目标目录；null = 关闭。行菜单 / more 菜单的导入项都以它判显隐。 */
     readonly importSheetTarget: string | null;
     readonly dirRuleOpen: boolean;

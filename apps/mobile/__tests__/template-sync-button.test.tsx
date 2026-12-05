@@ -91,11 +91,12 @@ function flushPromises(): Promise<void> {
 
 function Host({onPushed}: {onPushed?: () => void}) {
     const fm = useVfsFileManager({
-        scope: {kind: 'session', projectId: 'p-1', sessionId: 's-1'},
+        rootPath: '/',
+        sessionId: 's-1',
         vfs: {list} as never,
         onOpenFile: () => {},
         pushToParent: {
-            scope: {kind: 'session', sessionId: 's-1'},
+            sessionId: 's-1',
             onPushed,
         },
     });

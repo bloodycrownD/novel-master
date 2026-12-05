@@ -107,7 +107,8 @@ type ChatTabContextValue = {
     readonly canResumeWithoutInput: boolean;
     readonly lastMessageIsPlainUserText: boolean;
     readonly draftRestoreToken: number;
-    readonly sessionVfs: VfsService | null;
+    /** 单树 VFS（统一路径模型）：会话/项目两域共用同一实例。 */
+    readonly vfs: VfsService | null;
     readonly sessionWorktree: WorkplaceService | null;
     readonly vfsRefreshKey: number;
     readonly hasWorkspaceModel: boolean;
@@ -156,7 +157,7 @@ type ChatTabContextValue = {
     readonly onLoadOlderMessages: () => void;
     readonly onOpenFileEditor: (
         path: string,
-        scopeKind: 'project' | 'session',
+        kind: 'project' | 'session',
     ) => void;
     readonly onNeedModel: () => void;
     readonly onRefreshChatMeta: () => void;
@@ -453,7 +454,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
             canResumeWithoutInput: composerSendState.canResumeWithoutInput,
             lastMessageIsPlainUserText: composerSendState.lastMessageIsPlainUserText,
             draftRestoreToken: messages.draftRestoreToken,
-            sessionVfs: scope.sessionVfs,
+            vfs: scope.vfs,
             sessionWorktree: scope.sessionWorktree,
             vfsRefreshKey: scope.vfsRefreshKey,
             hasWorkspaceModel: scope.hasWorkspaceModel,

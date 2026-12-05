@@ -17,19 +17,15 @@ const mockRead = jest.fn(async () => ({
 const mockWrite = jest.fn(async () => ({ok: true as const, value: {version: 1}}));
 
 const mockRuntime = {
-    globalVfs: () => ({read: mockRead, write: mockWrite}),
-    projectVfs: () => ({read: mockRead, write: mockWrite}),
-    sessionVfs: () => ({read: mockRead, write: mockWrite}),
-    physicalVfs: () => ({read: mockRead}),
+    vfs: () => ({read: mockRead, write: mockWrite}),
 };
 
-// 路由参数可变：默认 global，physical 用例自行覆盖。
+// 路由参数可变：默认根路径文件（无会话身份），会话工作区用例自行覆盖。
 const mockRouteParams: {
     path: string;
-    scopeKind: 'global' | 'project' | 'session' | 'skill' | 'physical';
+    sessionId?: string;
 } = {
     path: '/notes/readme.md',
-    scopeKind: 'global',
 };
 
 jest.mock('@react-navigation/native', () => ({
@@ -289,7 +285,7 @@ describe('FileEditorScreen', () => {
         mockWrite.mockClear();
         mockCodeEditorBlur.mockClear();
         mockRouteParams.path = '/notes/readme.md';
-        mockRouteParams.scopeKind = 'global';
+        delete (mockRouteParams as Record<string, unknown>).sessionId;
         mockRead.mockResolvedValue({
             ok: true,
             value: {
@@ -476,26 +472,22 @@ describe('FileEditorScreen', () => {
         expect(mockShowToast).toHaveBeenCalledWith('已保存');
     });
 
-    it('T-PB3: physical 只读分支——经 physicalVfs().read 读取，保存禁用且无编辑切换', async () => {
-        mockRouteParams.path = '/projects/p1/template/note.md';
-        mockRouteParams.scopeKind = 'physical';
+    it('T-PB3 翻修（统一路径）：全部文件页打开（无会话身份）——单树服务读取，可写可切编辑', async () => {
+        mockRouteParams.path = '/projects/p1/workplace/note.md';
         const tree = await renderLoadedScreen();
 
-        // 数据源：只读物理树（无 write 方法）。
-        expect(mockRead).toHaveBeenCalledWith('/projects/p1/template/note.md');
-        expect(mockWrite).not.toHaveBeenCalled();
+        // 数据源：单树服务（统一路径模型唯一服务）。
+        expect(mockRead).toHaveBeenCalledWith('/projects/p1/workplace/note.md');
 
-        // 保存按钮禁用（既有只读样式：置灰 + disabled）。
+        // 通用浏览器打开的文件可写：保存按钮在有改动前禁用（dirty 门），编辑切换可用。
         const saveBtn = tree.root.findByProps({testID: 'file-editor-save'});
         expect(saveBtn.props.disabled).toBe(true);
-
-        // 不提供编辑切换（纯只读预览）。
         const editBtn = tree.root.findAll(
             node => isHostType(node, 'Text') && node.props.children === '编辑',
         );
-        expect(editBtn).toHaveLength(0);
+        expect(editBtn).toHaveLength(1);
 
-        // 预览主体仍正常渲染（只读分支延迟挂重预览：等交互空闲，轮询等待）。
+        // 预览主体正常渲染（延迟挂重预览：等交互空闲，轮询等待）。
         let previewNode = null;
         for (let i = 0; i < 20 && previewNode == null; i++) {
             previewNode = findOptionalByTestId(tree.root, 'file-markdown-preview');
@@ -509,17 +501,11 @@ describe('FileEditorScreen', () => {
             }
         }
         expect(previewNode).toBeTruthy();
-        expect(
-            findOptionalByTestId(tree.root, 'file-editor-input'),
-        ).toBeUndefined();
     });
 
     it('T-FEPar-2: 重渲染之后 session 域保存成功，回调仍被调用一次', async () => {
-        // session 域 + 统一工具回合开关打开（否则走 vfs.write 另一支，不触发回调）。
-        mockRouteParams.path = '/sessions/s1/notes/a.md';
-        mockRouteParams.scopeKind = 'session';
-        (mockRouteParams as Record<string, unknown>).projectId = 'p1';
-        (mockRouteParams as Record<string, unknown>).sessionId = 's1';
+        // 会话工作区文件（路径前缀反解会话身份）+ 统一工具回合开关打开（否则走 vfs.write 另一支，不触发回调）。
+        mockRouteParams.path = '/projects/p1/sessions/s1/workplace/notes/a.md';
         const featureFlags = jest.requireMock(
             '@novel-master/core/feature-flags',
         ) as {userVfsUnifiedToolTurnFlag: {isEnabled: jest.Mock}};

@@ -12,7 +12,6 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import type {ChatProject} from '@novel-master/core/chat';
 import {NewSkillDoc, SkillName, SkillZip, type SkillDomain, type SkillZipPreview} from '@novel-master/core/skills';
-import {type VfsScope} from '@novel-master/core/vfs';
 import {Button} from '@/ui/button/Button';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
@@ -170,9 +169,9 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
                 await Services.get().skills.service().assertSkillNameNotReservedForCreate(domain, name, domain === 'project' ? projectId : undefined);
                 // 导入创建：zip 内全部文件落入新技能目录（目录新建为空，无覆盖风险），
                 // 表单值与 zip 元数据不一致时重写 SKILL.md front matter（保留正文）。
-                // 技能已重定位到独立 meta 域，导入 scope 取 meta 域。
-                const scope: VfsScope = domain === 'global' ? {kind: 'global-meta'} : {kind: 'project-meta', projectId: projectId!};
-                const zipImport = await Services.get().skills.vfsIo.import(scope, {format: 'zip', targetDir: `/meta/skills/${name}`, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
+                // 技能目录的树内绝对路径：global /meta/skills/{name}，project 前拼项目段。
+                const skillDir = domain === 'global' ? `/meta/skills/${name}` : `/projects/${projectId!}/meta/skills/${name}`;
+                const zipImport = await Services.get().skills.vfsIo.import({format: 'zip', targetDir: skillDir, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
                 if (!zipImport.ok) {
                     setError(zipImport.error.message);
                     return;

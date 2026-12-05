@@ -126,8 +126,7 @@ const mockRuntime: Record<string, any> = {
         unregister: jest.fn(),
     },
     workplace: jest.fn(() => ({})),
-    sessionVfs: jest.fn(() => ({})),
-    projectVfs: jest.fn(() => ({})),
+    vfs: jest.fn(() => ({})),
 };
 
 let mockHarnessManager: SessionStreamUnitManager | undefined;

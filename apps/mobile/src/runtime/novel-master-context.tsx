@@ -241,7 +241,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             const repositories = RepositoryFactory.create(runtime);
             Repositories.provide(repositories);
             Services.provide(ServiceFactory.create(runtime, ui));
-            StartupCleanupManager.run(repositories.project, repositories.session, ui, repositories.fileIo).catch(() => undefined);
+            StartupCleanupManager.run(repositories.session, ui, repositories.fileIo).catch(() => undefined);
             setStatus('ready');
             RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime});
         })();

@@ -1,29 +1,23 @@
 /**
- * Mobile 划词批注入口门闩（P1-D2）：仅预览态 + 聊天会话工作区。
+ * Mobile 划词批注入口门闩（P1-D2）：仅预览态 + 会话工作区文件。
+ *
+ * 统一路径模型下不再有 scope 枚举：会话身份由 FileEditorScreen 以路由参数
+ * （或路径前缀反解）得出后传入，这里只判「有会话身份」。
  */
-
-type FileAnnotateScopeKind =
-    | 'global'
-    | 'project'
-    | 'session'
-    | 'skill'
-    | 'physical';
 
 export namespace FileAnnotateGate {
     /**
    * 是否挂载划词批注入口。
    * - 仅 `previewMode === true`
-   * - 仅 `scopeKind === "session"` 且有 sessionId
-   * - project / global / skill / physical / 编辑态 → false
+   * - 仅带会话身份（sessionId 非空）
+   * - 全部文件页 / 技能子树等非会话文件 / 编辑态 → false
    */
     export function shouldEnable(input: {
         readonly previewMode: boolean;
-        readonly scopeKind: FileAnnotateScopeKind;
         readonly sessionId?: string;
     }): boolean {
         return (
             input.previewMode === true &&
-            input.scopeKind === 'session' &&
             typeof input.sessionId === 'string' &&
             input.sessionId.length > 0
         );

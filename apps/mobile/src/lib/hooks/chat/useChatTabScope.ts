@@ -9,6 +9,7 @@ import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillToolRef} from '@novel-master/core/chat';
 import type {SessionService} from '@novel-master/core/chat';
 import {ABORT_KEY} from '@novel-master/core/abort';
+import {Maintenance} from '@novel-master/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {ChatAgentMeta as ChatAgentMetaService} from '@/services/chat-agent-meta';
 import type {ChatAgentMeta} from '@/services/chat-agent-meta';
@@ -115,6 +116,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
                         forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id),
                         sessions: coreSessions,
                     }),
+                schedulePurge: () => Maintenance.schedule(runtime.conn, 'purge-deleted'),
             }),
         [coreSessions, runtime],
     );
@@ -529,7 +531,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
     const backFromConversation = useCallback(() => setSubview('sessions'), []);
 
     const projectsService = useMemo(
-        () => createProjectsService({projects: runtime.projects, sessions: coreSessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id)}),
+        () => createProjectsService({projects: runtime.projects, sessions: coreSessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id), schedulePurge: () => Maintenance.schedule(runtime.conn, 'purge-deleted')}),
         [runtime, coreSessions],
     );
 
@@ -608,30 +610,22 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
 
     const bumpWorktreeUiToken = useCallback(() => setVfsKey(k => k + 1), []);
 
+    // FileEditor 的会话身份由路由参数携带；project 域文件（项目工作区）不带。
     const openFileEditor = useCallback(
-        (path: string, scopeKind: 'project' | 'session') => {
+        (path: string, kind: 'project' | 'session') => {
             if (projectId == null) {
                 return;
             }
-            if (scopeKind === 'session') {
+            if (kind === 'session') {
                 if (sessionId == null) {
                     return;
                 }
                 // 「保存成功后刷新工作区列表」的回调必须在 navigate **之前**写入：
                 // 回调不可序列化，不能进路由 params（见 file-editor-saved-callback）。
                 fileEditorOnSessionVfsSavedSlot.set(bumpWorktreeUiToken);
-                navigation.navigate('FileEditor', {
-                    path,
-                    scopeKind: 'session',
-                    projectId,
-                    sessionId,
-                });
+                navigation.navigate('FileEditor', {path, sessionId});
             } else {
-                navigation.navigate('FileEditor', {
-                    path,
-                    scopeKind: 'project',
-                    projectId,
-                });
+                navigation.navigate('FileEditor', {path});
             }
         },
         [navigation, projectId, sessionId, bumpWorktreeUiToken],
@@ -703,19 +697,17 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
         [navigation],
     );
 
-    const sessionVfs = useMemo(() => (projectId != null && sessionId != null ? runtime.sessionVfs(projectId, sessionId) : null), [runtime, projectId, sessionId]);
+    // 单树服务（统一路径模型）：会话/项目两域共用同一棵树，链接探测按两个
+    // workplace 前缀各自拼绝对路径（chat-link-nav 定序不变）。
+    const sharedVfs = useMemo(() => runtime.vfs(), [runtime]);
     const sessionWorktree = useMemo(
         () =>
             projectId != null && sessionId != null
-                ? runtime.workplace({
-                        kind: 'session',
-                        projectId,
-                        sessionId,
-                    })
+                ? runtime.workplace(`/projects/${projectId}/sessions/${sessionId}/workplace`)
                 : null,
         [runtime, projectId, sessionId],
     );
-    const projectVfs = useMemo(() => (projectId != null ? runtime.projectVfs(projectId) : null), [runtime, projectId]);
+    const projectVfs = sharedVfs;
 
     // 聊天 markdown 链接点击（webview 上抛 linkClick）：只做意图执行。
     // 识别与探测在 chat-link-nav 纯函数内完成（session 先、project 后，仅文件命中）；
@@ -724,8 +716,9 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
     const openChatLink = useCallback(
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
-                sessionVfs,
-                projectVfs,
+                vfs: sharedVfs,
+                sessionRoot: projectId != null && sessionId != null ? `/projects/${projectId}/sessions/${sessionId}/workplace` : null,
+                projectRoot: projectId != null ? `/projects/${projectId}/workplace` : null,
             }).then(intent => {
                 if (intent.kind === 'external') {
                     void Linking.openURL(intent.url).catch(() => undefined);
@@ -741,9 +734,9 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
                 }
             });
         },
-        [sessionVfs, projectVfs, openFileEditor],
+        [sharedVfs, projectId, sessionId, openFileEditor],
     );
-    const projectWorktree = useMemo(() => (projectId != null ? runtime.workplace({kind: 'project', projectId}) : null), [runtime, projectId]);
+    const projectWorktree = useMemo(() => (projectId != null ? runtime.workplace(`/projects/${projectId}/workplace`) : null), [runtime, projectId]);
 
     return {
         agentMeta,
@@ -783,9 +776,9 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
         openSubagentSession,
         openSkillDetail,
         openToolResult,
-        sessionVfs,
+        // 单树服务：会话/项目两域共用同一实例（统一路径模型，字段名不再按域分）。
+        vfs: sharedVfs,
         sessionWorktree,
-        projectVfs,
         projectWorktree,
     };
 }

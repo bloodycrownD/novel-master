@@ -18,7 +18,6 @@ import {
     type VfsImportFormat,
     type VfsImportOutcome,
     type VfsIoService,
-    type VfsScope,
 } from '@novel-master/core/vfs';
 import {DocumentIo} from '@/lib/repository/impl/document-io.repository';
 import type {PickAndReadOptions} from '../port/document-io.port';
@@ -26,7 +25,7 @@ import type {ExportBytesParams, ImportBytesParams, PickedImportBytes, VfsIoPort}
 import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 import {coreT} from '@/i18n/core';
 
-/** 根目录导出的备用名：项目已删除或域无 projectId 时使用。 */
+/** 根目录导出的备用名（`/` 导出全树，无项目归属可解析）。 */
 const WORKSPACE_FALLBACK_ZIP_NAME = 'workspace.zip';
 
 /** 单文件导入的读取上限（32MB 量级，与 zip 解压闸同量级）：整包读进 JS 堆前的 stat 预检。 */
@@ -171,7 +170,7 @@ export const VfsIoRepository: VfsIoPort = {
    * 同一份字节确认写入）由调用方（useVfsTransfer）持有，确认协议在 core。
    */
     async importBytes(p: ImportBytesParams): Promise<Result<VfsImportOutcome, AppError>> {
-        return p.io.import(p.scope, {format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, overwriteConfirmed: p.confirmed});
+        return p.io.import({format: p.format, targetDir: p.targetDir, bytes: p.bytes, fileName: p.fileName, overwriteConfirmed: p.confirmed});
     },
 
     /** 统一导出入口：core 取字节 → zip 另存（归档检查 + 名字回退）或单文件另存（MIME 推导）。 */
@@ -179,31 +178,18 @@ export const VfsIoRepository: VfsIoPort = {
         // zip 的目录路径在此归一：空白→根、去尾斜杠、非法路径拦下（单文件路径由 core 的批量导出校验）。
         const dirPath: Result<string, AppError> = p.format === 'zip' ? VfsZipPath.resolveDirectoryPath(p.path) : Result.ok(p.path);
         if (!dirPath.ok) return Result.err(dirPath.error);
-        const exported = await p.io.export(p.scope, {format: p.format, path: dirPath.value} satisfies VfsExportRequest);
+        // 多选导出（MEXP）：paths 非空时走 core 的多路径入口，包内相对路径按当前目录去前缀。
+        const batchPaths = p.paths != null && p.paths.length > 0 ? p.paths : null;
+        const exported = batchPaths != null ? await p.io.exportZipOfPaths({baseDirectory: dirPath.value, paths: batchPaths}) : await p.io.export({format: p.format, path: dirPath.value} satisfies VfsExportRequest);
         if (!exported.ok) return Result.err(exported.error);
         const bytes = exported.value;
         if (p.format === 'zip') {
             const archiveCheck = VfsZipArchive.assert(bytes, 'complete');
             if (!archiveCheck.ok) return Result.err(archiveCheck.error);
-            // zip 名四级回退：覆盖名 > 子目录末段 > 项目名 > 备用名；项目名解析失败不阻断导出。
+            // zip 名两级回退：覆盖名 > 子目录末段 > 备用名（统一路径模型下导出
+            // 目标是子树根，末段即自然名；`/` 全树导出无项目归属 → 备用名）。
             const base = VfsZipPath.baseNameFromPath(dirPath.value);
-            let zipName: string;
-            if (p.fileName != null) {
-                zipName = p.fileName;
-            } else if (base != null) {
-                zipName = `${base}.zip`;
-            } else {
-                zipName = WORKSPACE_FALLBACK_ZIP_NAME;
-                const projectId = (p.scope as {projectId?: string}).projectId;
-                if (projectId != null && p.projects != null) {
-                    try {
-                        const project = await p.projects.get(projectId);
-                        if (project.ok) zipName = `${project.value.name}.zip`;
-                    } catch {
-                        // 解析失败回退备用名。
-                    }
-                }
-            }
+            const zipName = p.fileName ?? (base != null ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
             return Result.ok(await DocumentIo.exportBytes({fileName: zipName, mimeType: 'application/zip', write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
         }
         // 单文件另存：名字取路径末段；MIME 按扩展名查系统已知表，无扩展名或未知的兜底 text/plain（saveDocuments 必填）。

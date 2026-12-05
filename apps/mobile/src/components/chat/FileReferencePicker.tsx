@@ -1,12 +1,11 @@
 /**
  * 只读文件/目录选择器：
  * - at-ref（默认）：层级浏览 + 多选文件与目录，产出 @path token（ChatComposer）
- * - pick-directory：注入 VfsScope，单选目标目录（批量移动）
+ * - pick-directory：注入工作区根，单选目标目录（批量移动）
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {WorkplaceListRow} from '@novel-master/core/workplace';
-import type {VfsScope} from '@novel-master/core/vfs';
 import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/theme/ThemeProvider';
@@ -30,8 +29,8 @@ type AtRefPickerProps = {
 type PickDirectoryPickerProps = {
     visible: boolean;
     mode: 'pick-directory';
-    /** 与 VfsFileManager 相同的 scope（global / project / session） */
-    scope: VfsScope;
+    /** 浏览边界：工作区根绝对路径（与 VfsFileManager 相同的子树） */
+    rootPath: string;
     /** 禁止作为目标的源路径（自身及其子树） */
     blockedSourcePaths?: readonly string[];
     onClose: () => void;
@@ -79,14 +78,14 @@ export function FileReferencePicker(props: FileReferencePickerProps) {
     const [error, setError] = useState<string | undefined>();
     const [loading, setLoading] = useState(false);
 
-    const workplaceScope: VfsScope = props.mode === 'pick-directory' ? props.scope : {kind: 'session', projectId: props.projectId, sessionId: props.sessionId};
-    const scopeKey = useMemo(() => JSON.stringify(workplaceScope), [workplaceScope]);
+    // 会话 at-ref 的工作区根；pick-directory 由调用方注入（批量移动目标子树）。
+    const workplaceRoot: string = props.mode === 'pick-directory' ? props.rootPath : `/projects/${props.projectId}/sessions/${props.sessionId}/workplace`;
 
     const load = useCallback(async () => {
         setLoading(true);
         setError(undefined);
         try {
-            const wt = runtime.workplace(workplaceScope);
+            const wt = runtime.workplace(workplaceRoot);
             const built = await wt.buildListRows();
             // 已知失败走 Result 收口（错误通道迁移四期）；未知异常仍走异常通道。
             if (built.ok) {
@@ -101,24 +100,25 @@ export function FileReferencePicker(props: FileReferencePickerProps) {
         } finally {
             setLoading(false);
         }
-    }, [runtime, workplaceScope]);
+    }, [runtime, workplaceRoot]);
 
     useEffect(() => {
         if (!visible) {
             return;
         }
-        // 打开时重置 cwd 与选中集；仅依赖 visible/scope，避免 load 引用抖动导致死循环
-        setCurrentPath('/');
+        // 打开时重置 cwd（工作区根）与选中集；仅依赖 visible/根，避免 load 引用抖动导致死循环
+        setCurrentPath(workplaceRoot);
         setSelectedFiles(new Set());
         setSelectedDirs(new Set());
         void load();
         // eslint-disable-next-line react-hooks/exhaustive-deps -- 打开瞬时拉一次列表
-    }, [visible, scopeKey]);
+    }, [visible, workplaceRoot]);
 
     const visibleRows = useMemo(() => (isPickDirectory ? PickerRows.listPickerDirectoryChildRows(rows, currentPath) : PickerRows.listPickerChildRows(rows, currentPath)), [rows, currentPath, isPickDirectory]);
 
     const parentPath = parentLogicalPath(currentPath);
-    const canGoUp = parentPath != null;
+    // 上翻止点：parent 是工作区根自身或其子路径才允许（不越出浏览边界子树）。
+    const canGoUp = parentPath != null && parentPath.startsWith(workplaceRoot);
     const cwdBlocked = isPickDirectory ? VfsMovePath.isBlockedMoveTarget(currentPath, blockedSourcePaths) : false;
     const canConfirmAtRef = selectedFiles.size > 0 || selectedDirs.size > 0;
     const canConfirmPickDir = !cwdBlocked;

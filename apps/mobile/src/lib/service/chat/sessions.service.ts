@@ -29,6 +29,8 @@ export type SessionsServiceDeps = {
     stop: (key: string) => boolean;
     /** 删除标记成功后的集中清内存；projectId 由 remove 的调用方传入。 */
     evict: (sessionId: string, projectId: string) => void;
+    /** 删除标记成功后安排 maintenance 的 purge-deleted 任务（runtime.conn 上的调度口）。 */
+    schedulePurge: () => void;
 };
 
 export interface SessionsService {
@@ -71,7 +73,7 @@ export function createSessionsService(deps: SessionsServiceDeps): SessionsServic
         // nm-style: keep-public — deleteFlow 的 evict 与判活集合是 service 的私有装配；
         // 内联会让 hook 直接编排 manager 并自建清内存闭包，绕过分层。
         remove: (ids, projectId) =>
-            SessionLifecycleManager.deleteFlow(repo, sessionId => deps.evict(sessionId, projectId), ids, new Set(deps.activeSessionIds())),
+            SessionLifecycleManager.deleteFlow(repo, deps.schedulePurge, sessionId => deps.evict(sessionId, projectId), ids, new Set(deps.activeSessionIds())),
         async copy(id) {
             if (copyLocks.pendingCopyIds.has(id)) {
                 return Result.err(new AppError('SESSION_COPYING'));

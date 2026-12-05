@@ -1,12 +1,12 @@
 /**
- * Full-screen file editor: read VFS, save via scoped vfs.write (no checkpoint).
+ * Full-screen file editor: read/write via the unified-path VfsService（无 checkpoint）。
  */
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '../../navigation/types';
-import type {VfsService} from '@novel-master/core/vfs';
-import {Path} from '@novel-master/core/common';
+import {Path, Number} from '@novel-master/core/common';
+import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {useRuntime} from '../../hooks/useRuntime';
 import {useUnsavedGuard} from '../../hooks/useUnsavedGuard';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -15,12 +15,10 @@ import {useTheme} from '../../theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {FilesService} from '@/lib/service/files/files.service';
 import {fileEditorOnSessionVfsSavedSlot} from '../../components/agent/file-editor-saved-callback';
-import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {FileMarkdownPreview, MarkdownPreview} from '../../components/vfs/FileMarkdownPreview';
 import {FileAnnotateGate} from '../../components/vfs/file-annotate-gate';
 import {CodeEditorWebView, type CodeEditorWebViewHandle} from '../../components/vfs/CodeEditorWebView';
 import {EditorScreenShell} from '../../components/chrome/EditorScreenShell';
-import {Number} from '@novel-master/core/common';
 
 type FileEditorRoute = RouteProp<RootStackParamList, 'FileEditor'>;
 
@@ -40,7 +38,12 @@ export function FileEditorScreen() {
     const {showToast} = useToast();
     const runtime = useRuntime();
     const route = useRoute<FileEditorRoute>();
-    const {path, scopeKind, projectId, sessionId, skillRef} = route.params;
+    const {path, sessionId: routeSessionId} = route.params;
+    // 会话身份：路由显式携带优先，缺省按路径前缀反解（§3.6：从全部文件页打开会话
+    // workplace 文件时无路由参数也能走会话写入通道，
+    // `/projects/{pid}/sessions/{sid}/workplace/…` → sid）。
+    const sessionMatch = /^\/projects\/[^/]+\/sessions\/([^/]+)\/workplace\//.exec(path);
+    const sessionId = routeSessionId ?? sessionMatch?.[1] ?? undefined;
 
     // 「session 域保存成功后刷新工作区列表」的回调走模块级单例（不可序列化，
     // 不能进路由 params）。⚠️ 必须 useRef 惰性初始化：**不能**把 take 裸写在
@@ -62,11 +65,8 @@ export function FileEditorScreen() {
     const isDirty = content !== savedContent;
     useUnsavedGuard(isDirty);
 
-    // physical = 全局文件浏览器只读分支：保存入口禁用，也不提供编辑切换。
-    const isReadOnly = scopeKind === 'physical';
-
-    // 所有 scope 统一延迟挂重预览：推屏转场窗口内同步挂 WebView，Android 上
-    // 初始化/首帧合成可能被转场动画延迟或丢弃——physical 大文件冷启动卡转场
+    // 延迟挂重预览：推屏转场窗口内同步挂 WebView，Android 上
+    // 初始化/首帧合成可能被转场动画延迟或丢弃——大文件冷启动卡转场
     // 与会话入口 markdown 预览首进空白（切文本 tab 再切回=重挂才能恢复）同因。
     const [heavyPreviewReady, setHeavyPreviewReady] = useState(false);
     useEffect(() => {
@@ -78,52 +78,15 @@ export function FileEditorScreen() {
         return () => clearTimeout(timer);
     }, [heavyPreviewReady]);
 
-    const resolveVfs = useCallback(() => {
-        switch (scopeKind) {
-            case 'physical':
-                // 全局文件浏览器：跨域拼接的只读物理树（无任何写方法）。
-                return runtime.physicalVfs();
-            case 'global':
-                return runtime.globalVfs();
-            case 'project':
-                if (!projectId) {
-                    // nm-throw: keep — UI 回调解包边界：缺路由参数转 throw 交加载/保存 effect 的 catch toast
-                    throw new Error(coreT({key: 'ui.vfs.project_id_missing'}));
-                }
-                return runtime.projectVfs(projectId);
-            case 'session':
-                if (!projectId || !sessionId) {
-                    // nm-throw: keep — UI 回调解包边界：同上，交 effect catch toast
-                    throw new Error(coreT({key: 'ui.vfs.project_session_id_missing'}));
-                }
-                return runtime.sessionVfs(projectId, sessionId);
-            case 'skill':
-                // 技能已重定位到独立 meta 域，路由 path 仍锚定 /meta/skills/{name}/ 前缀
-                if (!skillRef) {
-                    // nm-throw: keep — UI 回调解包边界：同上，交 effect catch toast
-                    throw new Error(coreT({key: 'ui.vfs.skill_ref_missing'}));
-                }
-                if (skillRef.domain === 'global') {
-                    return runtime.globalMetaVfs();
-                }
-                if (!skillRef.projectId) {
-                    // nm-throw: keep — UI 回调解包边界：同上，交 effect catch toast
-                    throw new Error(coreT({key: 'ui.vfs.project_skill_id_missing'}));
-                }
-                return runtime.projectMetaVfs(skillRef.projectId);
-        }
-    }, [runtime, scopeKind, projectId, sessionId, skillRef]);
-
-    // 保存路径专用：physical 分支类型层面无写方法且保存已禁用，
-    // 其余分支均为单 scope 可写 VFS，收窄仅为满足写接口签名。
-    const resolveWritableVfs = useCallback(() => resolveVfs() as VfsService, [resolveVfs]);
+    // vfs 工厂每次调用返回新实例：memo 系在 runtime 上，避免 read/save effect
+    // 的 vfs 依赖随渲染轮换引用而无限重跑（浏览器宿主走 ref 模式无此问题）。
+    const vfs = useMemo(() => runtime.vfs(), [runtime]);
 
     useEffect(() => {
         let cancelled = false;
         (async () => {
             setLoading(true);
             try {
-                const vfs = resolveVfs();
                 const result = await vfs.read(path);
                 if (!result.ok) {
                     if (!cancelled) {
@@ -150,7 +113,7 @@ export function FileEditorScreen() {
         return () => {
             cancelled = true;
         };
-    }, [path, resolveVfs, showToast]);
+    }, [path, vfs, showToast]);
 
     // Reset preview tab default when opening a different file.
     useEffect(() => {
@@ -159,9 +122,6 @@ export function FileEditorScreen() {
 
     // 技能辅助文件在详情页被删除时踢回，避免停留在已不存在的文件上
     const handleSave = async () => {
-        if (isReadOnly) {
-            return;
-        }
         // 保存前先收口 web 侧合帧：change 上行是 rAF 合帧的，工具栏按压与
         // contenteditable blur 的先后无保证——不同步 flush 的话，下面读到的
         // `content` 可能还是滞后一帧的镜像（web/C-orch 收口点）。
@@ -169,8 +129,7 @@ export function FileEditorScreen() {
         codeEditorRef.current?.blur();
         setSaving(true);
         try {
-            const vfs = resolveWritableVfs();
-            if (scopeKind === 'session' && sessionId && userVfsUnifiedToolTurnFlag.isEnabled()) {
+            if (sessionId != null && userVfsUnifiedToolTurnFlag.isEnabled()) {
                 const saved = await FilesService.sessionSaveFile({runtime, sessionId, vfs, path, content, lastKnownContent: savedContent});
                 if (!saved.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
@@ -226,7 +185,6 @@ export function FileEditorScreen() {
 
     const annotateEnabled = FileAnnotateGate.shouldEnable({
         previewMode,
-        scopeKind,
         sessionId,
     });
 
@@ -267,14 +225,14 @@ export function FileEditorScreen() {
             save={{
                 testID: 'file-editor-save',
                 label: saving ? coreT({key: "ui.common.saving"}) : coreT({key: "ui.common.save"}),
-                disabled: saving || !isDirty || previewMode || isReadOnly,
+                disabled: saving || !isDirty || previewMode,
                 onPress: () => handleSave().catch(() => undefined),
             }}
             title={isDirty ? coreT({key: "ui.common.unsaved_title"}) : Path.basename(path)}
             titleDanger={isDirty}
             titleFontSize={14}
             titlePress={editorFocused && !previewMode ? {testID: 'file-editor-dismiss-toolbar', onPress: dismissEditor} : undefined}
-            toggle={isReadOnly ? undefined : {previewMode, onPress: togglePreview}}
+            toggle={{previewMode, onPress: togglePreview}}
             toolbarExtra={statsRow}
             segmented={{
                 options: [

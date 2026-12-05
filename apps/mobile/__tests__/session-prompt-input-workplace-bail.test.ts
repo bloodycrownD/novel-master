@@ -49,7 +49,7 @@ function makeStubRuntime(): MobileNovelMasterRuntime {
         },
         state: {},
         workplace: jest.fn(() => ({})),
-        sessionVfs: jest.fn(() => ({})),
+        vfs: jest.fn(() => ({})),
         skills: jest.fn(() => ({})),
         sessionKkv: {
             get: jest.fn(async () => null),
