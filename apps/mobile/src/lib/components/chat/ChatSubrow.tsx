@@ -122,7 +122,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
                 <IconButton icon="folder-move-outline" tone="primary" onPress={fileBatch.onMove} disabled={!fileBatch.canMove} accessibilityLabel={coreT({key: 'ui.common.move'})} testID="chat-file-batch-move" />
                 <IconButton icon="delete-outline" tone="primary" onPress={fileBatch.onRemove} disabled={!fileBatch.canMove} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID="chat-file-batch-delete" />
                 <IconButton
-                    icon={fileBatch.allSelected ? 'checkbox-multiple-marked-outline' : 'checkbox-multiple-blank-outline'}
+                    icon={fileBatch.allSelected ? 'checkbox-multiple-marked-circle' : 'checkbox-multiple-marked-circle-outline'}
                     tone="primary"
                     onPress={fileBatch.onSelectAll}
                     accessibilityLabel={fileBatch.allSelected ? coreT({key: 'ui.common.select_none'}) : coreT({key: 'ui.common.select_all'})}

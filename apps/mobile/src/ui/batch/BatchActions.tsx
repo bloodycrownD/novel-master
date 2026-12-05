@@ -6,6 +6,7 @@
  */
 import React, {type ReactNode} from 'react';
 import {StyleSheet, View} from 'react-native';
+import type {IconSource} from 'react-native-paper/lib/typescript/components/Icon';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 
@@ -24,6 +25,8 @@ type ActionsProps = {
     deleteTestID?: string;
     /** 非批量态的常规操作（如新建）。 */
     children?: ReactNode;
+    /** 非批量态多选开关的图标（默认是带勾的圆形双选框）。 */
+    manageIcon?: IconSource;
 };
 
 export function BatchActions({
@@ -38,14 +41,16 @@ export function BatchActions({
     selectAllTestID = 'batch-select-all',
     deleteTestID = 'batch-delete',
     children,
+    manageIcon = 'checkbox-multiple-marked-circle-outline',
 }: ActionsProps) {
     return (
         <View style={styles.row}>
             {batchActive ? (
                 <>
                     <IconButton icon="delete-outline" tone="primary" onPress={onDelete} disabled={selectedCount === 0} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID={deleteTestID} />
+                    {/* 全选开关：没全选是线框，已全选填实。 */}
                     <IconButton
-                        icon={allSelected ? 'checkbox-multiple-marked-outline' : 'checkbox-multiple-blank-outline'}
+                        icon={allSelected ? 'checkbox-multiple-marked-circle' : 'checkbox-multiple-marked-circle-outline'}
                         tone="primary"
                         onPress={onSelectAll}
                         accessibilityLabel={allSelected ? coreT({key: 'ui.common.select_none'}) : coreT({key: 'ui.common.select_all'})}
@@ -56,7 +61,7 @@ export function BatchActions({
                 <>
                     {children}
                     {/* 与批量态的全选开关同一个位置：进入批量态时它原地变成全选，不跳。 */}
-                    <IconButton icon="checkbox-multiple-marked-circle-outline" tone="primary" onPress={onEnterBatch} accessibilityLabel={manageLabel} testID={manageTestID} />
+                    <IconButton icon={manageIcon} tone="primary" onPress={onEnterBatch} accessibilityLabel={manageLabel} testID={manageTestID} />
                 </>
             )}
         </View>

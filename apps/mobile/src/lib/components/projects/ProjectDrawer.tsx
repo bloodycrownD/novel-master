@@ -85,6 +85,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                             selectedCount={batch.selectedCount}
                             allSelected={drawer.allSelected}
                             manageLabel={coreT({key: 'ui.common.manage'})}
+                            manageIcon="checkbox-multiple-blank-outline"
                             onEnterBatch={drawer.enterBatch}
                             onSelectAll={drawer.selectAll}
                             onDelete={() => drawer.askDelete([...batch.selectedIds])}

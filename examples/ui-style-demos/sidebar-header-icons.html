@@ -101,8 +101,8 @@
     };
     // mdi：字体字形（codepoint）；line：应用自带单线图标（LINE 里的键，标「可自绘」的是新画的候选，需要加进 line-icons）
     const manage = [
-        {id: 'M1', name: 'checkbox-multiple-blank-outline', mdi: 0xf0137, cur: true},
-        {id: 'M2', name: 'checkbox-multiple-marked-circle-outline', mdi: 0xf063e},
+        {id: 'M1', name: 'checkbox-multiple-blank-outline', mdi: 0xf0137},
+        {id: 'M2', name: 'checkbox-multiple-marked-circle-outline', mdi: 0xf063e, cur: true},
         {id: 'M3', name: 'format-list-checks', mdi: 0xf0756},
         {id: 'M4', name: 'playlist-check', mdi: 0xf05c7},
         {id: 'M5', name: 'playlist-edit', mdi: 0xf0900},
@@ -119,7 +119,7 @@
         {id: 'M16', name: 'select-rows（单线，可自绘）', line: 'select-rows'},
     ];
     const create = [
-        {id: 'N1', name: 'plus-circle-outline', mdi: 0xf0419, cur: true},
+        {id: 'N1', name: 'plus-circle-outline', mdi: 0xf0419},
         {id: 'N2', name: 'plus', mdi: 0xf0415},
         {id: 'N3', name: 'plus-box-outline', mdi: 0xf0704},
         {id: 'N4', name: 'folder-plus-outline', mdi: 0xf0b9d},
@@ -131,7 +131,7 @@
         {id: 'N10', name: 'book-plus-multiple-outline', mdi: 0xf0ade},
         {id: 'N11', name: 'clipboard-plus-outline', mdi: 0xf131f},
         {id: 'N12', name: 'plus（单线，已有）', line: 'plus'},
-        {id: 'N13', name: 'plus-square（单线，可自绘）', line: 'plus-square'},
+        {id: 'N13', name: 'plus-square（单线）', line: 'plus-square', cur: true},
         {id: 'N14', name: 'folder-plus（单线，可自绘）', line: 'folder-plus'},
     ];
     function render(item, size) {
