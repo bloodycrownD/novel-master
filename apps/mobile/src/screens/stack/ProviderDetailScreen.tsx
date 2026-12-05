@@ -12,6 +12,7 @@ import {FetchModelsSheet} from '@/components/provider/FetchModelsSheet';
 import {ProviderForm, ProviderFormMapper, type ProviderFormField, type ProviderFormValues} from '@/components/provider/ProviderForm';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
+import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
@@ -25,9 +26,9 @@ import {coreT} from '@/i18n/core';
 import {ModelKey} from '@/utils/model-key';
 import {IconButton} from '@/ui/button/IconButton';
 import {BatchBar} from '@/ui/batch/BatchBar';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
@@ -66,6 +67,7 @@ export function ProviderDetailScreen() {
     const [renameModelName, setRenameModelName] = useState('');
     const [renameVisible, setRenameVisible] = useState(false);
     const batch = useBatchSelection();
+    useBatchBackExit(batch.active, batch.exit);
 
     const dismissAllOverlays = useCallback(() => {
         setAddVisible(false);
@@ -87,7 +89,6 @@ export function ProviderDetailScreen() {
             // nm-throw: keep — fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（配重试）
             if (!got.ok) throw got.error;
             const provider = got.value;
-            setStackOverride({title: provider.displayName});
             setProviderName(provider.displayName);
             const saved = await Services.get().providers.providerModels.savedList(providerId);
             // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
@@ -191,11 +192,29 @@ export function ProviderDetailScreen() {
     // 配置页签改名后：栈顶标题与模型行的「服务商/模型」前缀跟着改。
     const handleEdited = useCallback(
         (edited: LlmProvider) => {
-            setStackOverride({title: edited.displayName});
             setProviderName(edited.displayName);
         },
-        [setStackOverride],
+        [setProviderName],
     );
+
+    const modelsTabActive = activeTab === 'models';
+    // 栈顶标题跟着服务商名走；模型页签下顶栏与页面同底色，「新建模型」「拉取远程模型」在顶栏动作位（多选态让位）。
+    useEffect(() => {
+        if (!providerName) {
+            return;
+        }
+        setStackOverride({
+            title: providerName,
+            blendWithPage: modelsTabActive,
+            action:
+                !modelsTabActive || batch.active ? undefined : (
+                    <View style={styles.headerActions}>
+                        <IconButton line="plus-square" tone="primary" onPress={() => setAddVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add" />
+                        <IconButton line="cloud-download" onPress={() => setFetchVisible(true)} accessibilityLabel={coreT({key: "ui.provider.remote_tag"})} testID="provider-models-fetch" />
+                    </View>
+                ),
+        });
+    }, [providerName, modelsTabActive, batch.active, setStackOverride]);
 
     const menuRow = rows.find(r => r.savedModelId === menuSavedModelId);
     const allSelected = rows.length > 0 && batch.selectedCount === rows.length;
@@ -210,46 +229,42 @@ export function ProviderDetailScreen() {
         modelsBody = <ListStateView kind="empty" message={coreT({key: "ui.provider.empty_saved_models"})} testID="provider-detail-state" />;
     } else {
         modelsBody = (
-            <PreferenceGroup title={coreT({key: "ui.nav.model_management"})} testID="provider-models-group">
+            // 每个已保存模型一张独立卡片（与服务商列表同款）；分组标题由页签「模型管理」承担，不再另写。
+            <View testID="provider-models-group">
                 {rows.map(item => {
                     const label = SavedModelDisplayName.format(providerName ?? '', item.modelName);
                     return (
-                        <ListRow
+                        <ListCard
                             key={item.savedModelId}
                             testID={`provider-model-row-${item.savedModelId}`}
                             accessibilityLabel={label}
                             line="cpu"
                             tintByName={label}
                             title={label}
-                            help={item.subtitle || undefined}
-                            batchMode={batch.active}
-                            selected={batch.isSelected(item.savedModelId)}
-                            onToggleSelect={() => batch.toggle(item.savedModelId)}
+                            subtitle={item.subtitle || undefined}
+                            selected={batch.active && batch.isSelected(item.savedModelId)}
                             onPress={() => (batch.active ? batch.toggle(item.savedModelId) : navigation.navigate('ModelSampling', {savedModelId: item.savedModelId}))}
-                            trailing={batch.active ? null : <IconButton line="dots" onPress={() => setMenuSavedModelId(item.savedModelId)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-model-menu-${item.savedModelId}`} />}
+                            onLongPress={() => batch.longPress(item.savedModelId)}
+                            trailing={
+                                batch.active ? (
+                                    <BatchCheckbox checked={batch.isSelected(item.savedModelId)} onToggle={() => batch.toggle(item.savedModelId)} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-check`} />
+                                ) : (
+                                    <IconButton line="dots" onPress={() => setMenuSavedModelId(item.savedModelId)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-model-menu-${item.savedModelId}`} />
+                                )
+                            }
                         />
                     );
                 })}
-            </PreferenceGroup>
+            </View>
         );
     }
 
-    const modelsTabActive = activeTab === 'models';
     const configBody = providerId ? <ProviderConfigTab providerId={providerId} onEdited={handleEdited} /> : <ListStateView kind="error" message={coreT({key: "ui.provider.provider_id_missing"})} testID="provider-config-state" />;
 
     return (
         <SettingsPage
             testID="provider-detail"
             topBar={modelsTabActive && batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onSelectAll={() => batch.selectRange(allSelected ? [] : rows.map(row => row.savedModelId))} allSelected={allSelected} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} hint={coreT({key: "ui.provider.delete_select_hint"})} testID="provider-detail-batch-bar" /> : undefined}
-            headerAction={
-                modelsTabActive && !batch.active ? (
-                    <>
-                        <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="provider-models-manage" />
-                        <IconButton line="plus" tone="primary" onPress={() => setAddVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add" />
-                        <IconButton line="cloud-download" onPress={() => setFetchVisible(true)} accessibilityLabel={coreT({key: "ui.provider.remote_tag"})} testID="provider-models-fetch" />
-                    </>
-                ) : undefined
-            }
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             <View testID="provider-detail-tabs" style={styles.tabRow}>
@@ -403,4 +418,5 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
 
 const styles = StyleSheet.create({
     tabRow: {paddingBottom: 12},
+    headerActions: {flexDirection: 'row', alignItems: 'center', gap: 2},
 });

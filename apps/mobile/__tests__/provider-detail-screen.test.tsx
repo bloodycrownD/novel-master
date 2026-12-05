@@ -27,6 +27,7 @@ jest.mock('@react-navigation/native', () => ({
 
 const mockSetStackOverride = jest.fn();
 jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
 
 const provider = {id: 'p1', displayName: '网关', protocol: 'openai', baseUrl: 'https://api.example.com/v1', headers: {}, bodyParams: {}, isBuiltin: false};
@@ -125,7 +126,8 @@ describe('ProviderDetailScreen', () => {
         await editRow(renderer, 'provider-form-name', '新名称');
         expect(mockEdit).toHaveBeenCalledTimes(1);
         expect(mockEdit).toHaveBeenCalledWith('p1', {displayName: '新名称'});
-        expect(mockSetStackOverride).toHaveBeenCalledWith({title: '新名称'});
+        // 配置页签的栈顶覆盖只带标题（不与页面同底色、没有动作位）
+        expect(mockSetStackOverride).toHaveBeenLastCalledWith({title: '新名称', blendWithPage: false, action: undefined});
     });
 
     it('③ Headers 非法 JSON 时提示错误且不调 edit；合法时只提交 {headers}', async () => {
@@ -163,14 +165,40 @@ describe('ProviderDetailScreen', () => {
         expect(mockEdit).toHaveBeenCalledWith('p1', {protocol: 'anthropic'});
     });
 
-    it('⑤ 模型页签点拉取 / 新建打开对应弹层，模型页签才有这两个入口', async () => {
+    it('⑤ 模型页签：没有「管理」按钮，「新建」「拉取远程模型」在顶栏动作位（配置页签没有），点了打开对应弹层', async () => {
         const renderer = await renderScreen();
-        expect(host(renderer, 'provider-models-add')).toBeUndefined();
+        expect(host(renderer, 'provider-models-manage')).toBeUndefined();
+        expect(headerActionButton('provider-models-add')).toBeUndefined();
 
         await press(renderer, 'provider-detail-tab-models');
-        await press(renderer, 'provider-models-fetch');
+        expect(mockSetStackOverride).toHaveBeenLastCalledWith(expect.objectContaining({blendWithPage: true}));
+        await act(async () => {
+            headerActionButton('provider-models-fetch')!.props.onPress();
+        });
         expect(host(renderer, 'fetch-sheet')).toBeDefined();
-        await press(renderer, 'provider-models-add');
+        await act(async () => {
+            headerActionButton('provider-models-add')!.props.onPress();
+        });
         expect(host(renderer, 'add-prompt')).toBeDefined();
     });
+
+    it('⑥ 模型页签长按一行进入多选并勾上它：出现批量条、行尾变勾选框、顶栏动作位让位', async () => {
+        const renderer = await renderScreen();
+        await press(renderer, 'provider-detail-tab-models');
+        expect(host(renderer, 'provider-detail-batch-bar')).toBeUndefined();
+
+        await act(async () => {
+            renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1' && typeof node.props.onLongPress === 'function')[0].props.onLongPress();
+        });
+        expect(treeText(host(renderer, 'provider-detail-batch-bar'))).toContain('已选 1 项');
+        expect(renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1-check' && node.props.status != null)[0].props.status).toBe('checked');
+        expect(host(renderer, 'provider-model-menu-m1')).toBeUndefined();
+        expect(mockSetStackOverride).toHaveBeenLastCalledWith(expect.objectContaining({action: undefined}));
+    });
 });
+
+/** 栈顶覆盖里的动作位是调用方给的 React 元素（顶栏由它渲染）；这里在元素树里按 testID 取按钮。 */
+function headerActionButton(testID: string): {props: {onPress: () => void}} | undefined {
+    const action = mockSetStackOverride.mock.calls.at(-1)?.[0]?.action;
+    return React.Children.toArray(action?.props.children).find(child => child.props.testID === testID);
+}
