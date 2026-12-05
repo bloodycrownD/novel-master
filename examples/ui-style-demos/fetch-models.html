@@ -95,14 +95,14 @@
   .hint { font-size: 12px; color: var(--text-3); margin: 6px 2px 0; }
   .hint.err { color: var(--danger); }
 
-  /* 多选态：顶栏「返回 · 已选 N 项 · 全选」+ 底部操作胶囊，与全应用多选一致 */
+  /* 多选态：顶栏「返回 · 标题 · 全选」+ 底部操作胶囊，与全应用多选一致 */
   .appbar.batch .title { font-size: 17px; }
   .appbar .sel svg { width: 26px; height: 26px; }
   .capsule .act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex: 1; font-size: 12px; }
   .capsule .act svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
   .capsule .act.add { color: var(--primary); font-weight: 600; font-size: 15px; flex-direction: row; gap: 7px; }
   .capsule .act.add svg { width: 20px; height: 20px; }
-  .capsule .act.add.off { color: #B9C0CB; }
+  .capsule .act.add.off, .capsule .act.off { color: #B9C0CB; }
 
   .note { margin-top: 26px; background: #fff; border-radius: 14px; padding: 18px 20px; font-size: 14px; line-height: 1.8; color: #374151; max-width: 1100px; }
   .note h2 { font-size: 15px; margin: 0 0 8px; color: #1B1D21; }
@@ -113,33 +113,33 @@
 <body>
 <div class="page">
   <h1>模型管理 · 远程拉取 / 自定义模型</h1>
-  <p class="lead">远程拉取从底部大面板改成一个独立的二级页面，多选直接用全应用统一的那套：平时点一张卡添加一个，长按进入多选（顶栏「已选 N 项」+ 底部操作胶囊）。「自定义模型」改成通用的居中弹窗表单，两个输入框上下排。</p>
+  <p class="lead">远程拉取从底部大面板改成一个独立的二级页面，整个页面就是多选态，直接用全应用统一的那套（返回 · 全选在顶栏，行尾勾选框，操作在底部胶囊）。「自定义模型」改成通用的居中弹窗表单，两个输入框上下排。</p>
 
   <div class="phones">
 
-    <!-- 屏 1：远程拉取 · 平时 -->
+    <!-- 屏 1：远程拉取 · 什么都还没选 -->
     <div class="col">
       <div class="phone">
         <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
-        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">远程拉取</span><span class="btn"></span></div>
-        <div class="body">
+        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">远程拉取</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
+        <div class="body" style="padding-bottom:120px">
           <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>搜索模型</span></div>
           <div class="item done"><div class="main"><div class="t">GLM-5.3</div></div><span class="tag">已添加</span></div>
-          <div class="item"><div class="main"><div class="t">GLM-5.4</div></div></div>
-          <div class="item"><div class="main"><div class="t">GLM-5.4 Air</div></div></div>
-          <div class="item"><div class="main"><div class="t">GLM-5.3 Flash</div></div></div>
-          <div class="item"><div class="main"><div class="t">GLM-4.6</div></div></div>
-          <div class="item"><div class="main"><div class="t">GLM-4.5 Air</div></div></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.4</div></div><span class="ck"></span></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.4 Air</div></div><span class="ck"></span></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.3 Flash</div></div><span class="ck"></span></div>
+          <div class="item"><div class="main"><div class="t">GLM-4.6</div></div><span class="ck"></span></div>
         </div>
+        <div class="capsule one"><span class="act add off"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 (0)</span></div>
       </div>
-      <div class="cap"><b>屏 1 · 平时</b>没有勾选框、底部没有按钮，界面是干净的。点一张卡直接添加这一个模型；长按一张卡进入多选。打开页面时自动开始拉取。</div>
+      <div class="cap"><b>屏 1 · 打开就是多选态</b>顶栏「返回 · 远程拉取 · 全选」，行尾一直有勾选框，底部一直有胶囊；没选中时「添加」置灰。按返回键直接离开页面。打开页面时自动开始拉取。</div>
     </div>
 
-    <!-- 屏 2：远程拉取 · 多选态 -->
+    <!-- 屏 2：搜索过滤 + 勾选 -->
     <div class="col">
       <div class="phone">
         <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
-        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">已选 2 项</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
+        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">远程拉取</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
         <div class="body" style="padding-bottom:120px">
           <div class="search focus"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="q">glm-5</span><span class="x">×</span></div>
           <div class="item on"><div class="main"><div class="t">GLM-5.4</div></div><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></span></div>
@@ -149,24 +149,7 @@
         </div>
         <div class="capsule one"><span class="act add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 (2)</span></div>
       </div>
-      <div class="cap"><b>屏 2 · 多选态</b>和全应用的多选一个样子：顶栏换成「返回箭头 · 已选 N 项 · 全选」，行尾出现勾选框，操作在底部胶囊里。右上角全选只勾当前搜出来的；已添加的行不能再勾。</div>
-    </div>
-
-    <!-- 屏 2b：多选态 · 一个都没选 -->
-    <div class="col">
-      <div class="phone">
-        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
-        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">已选 0 项</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
-        <div class="body" style="padding-bottom:120px">
-          <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>搜索模型</span></div>
-          <div class="item"><div class="main"><div class="t">GLM-5.4</div></div><span class="ck"></span></div>
-          <div class="item"><div class="main"><div class="t">GLM-5.4 Air</div></div><span class="ck"></span></div>
-          <div class="item"><div class="main"><div class="t">GLM-5.3 Flash</div></div><span class="ck"></span></div>
-          <div class="item done"><div class="main"><div class="t">GLM-5.3</div></div><span class="tag">已添加</span></div>
-        </div>
-        <div class="capsule one"><span class="act add off"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 (0)</span></div>
-      </div>
-      <div class="cap"><b>屏 2b · 一个都没选</b>胶囊里的「添加」置灰。此时按返回键是退出多选、回到平时的列表；再按一次才离开页面。</div>
+      <div class="cap"><b>屏 2 · 搜索 + 勾选</b>点卡片即勾选，勾上的卡描主题色边。右上角全选只勾当前搜出来的；已经在模型列表里的行整卡变灰、行尾写「已添加」，不能再勾。</div>
     </div>
 
     <!-- 屏 3：加载 / 失败 -->
@@ -247,11 +230,11 @@
     <h2>说明</h2>
     <p><b>为什么改成独立页面。</b>现在远程拉取是个底部大面板：标题加一句说明小字、旧的描边搜索框、通栏列表、底部「完成 / 添加」两颗并排的文字按钮。它本质是一个「搜索 + 勾选 + 批量添加」的列表，和设置页其它列表一个性质，所以改成二级页面：灰底顶栏只留返回和标题，页面更安静，列表也更长。</p>
     <p><b>和现有规范的对应。</b>搜索框用设置页弹窗那套填充式输入框；模型一条一张分开的卡，和模型管理列表本身一致；勾选框在行尾右侧，勾上描主题色边，这两条沿用多选框架的规则。</p>
-    <p><b>平时：点一张卡添加一个。</b>没有勾选框、底部没有按钮，界面是干净的。点一张卡立刻添加这一个模型，卡片随即变灰写「已添加」；长按一张卡进入多选，用来一次添加好几个。</p>
-    <p><b>多选态：和全应用的多选完全一样。</b>顶栏换成「返回箭头 · 已选 N 项 · 全选」，行尾出现勾选框，操作在底部胶囊里——这里只有一颗「添加 (N)」，没选中时置灰。此时按返回键是先退出多选回到平时的列表，再按一次才离开页面。添加完成后自动退出多选。</p>
+    <p><b>整个页面就是多选态，没有平时状态。</b>打开即是：顶栏「返回 · 远程拉取 · 全选」，行尾一直有勾选框，底部一直有胶囊里的「添加 (N)」，没选中时置灰。点一张卡是勾选，不是直接添加；按返回键直接离开页面，已添加的模型会立刻出现在模型列表里，不需要再确认一次。添加完不退出页面，添加过的卡变灰写「已添加」，可以接着挑下一批。</p>
     <p><b>已经添加过的模型。</b>整卡变灰、行尾写「已添加」，搜索还能搜到但不能再勾；「全选」会跳过它们。</p>
     <p><b>自定义模型。</b>从底部面板改成通用的居中弹窗表单，两个输入框上下排、各带一行小字标签；「显示名称」是可选项，留空就和模型 ID 一样。以后别的地方要「弹窗里填两三项」也用这个组件。</p>
-    <p><b>待你定。</b>① 平时点一张卡是「直接添加这一个」还是「只查看」——我画的是直接添加，这样添加单个模型只要一下点击。② 搜索框放在页面里是常驻的，还是列表长了才出现——我画的是常驻。③ 拉取要不要在下拉刷新时重拉——demo 里没画下拉。</p>
+    <p><b>和别的列表多选只有一处不同。</b>别的列表顶栏标题在多选时换成「已选 N 项」，因为这个页面从头到尾都是多选，标题保留页面名「远程拉取」，数量放在底部按钮「添加 (N)」上——不然一进来顶着「已选 0 项」，看不出自己在哪。</p>
+    <p><b>待你定。</b>① 搜索框放在页面里是常驻的，还是列表长了才出现——我画的是常驻。② 拉取要不要在下拉刷新时重拉——demo 里没画下拉。</p>
   </div>
 </div>
 </body>
