@@ -25,6 +25,8 @@ type Props = {
     loading?: boolean;
     /** 密码类字段：输入遮挡（行上不回显明文，只在弹窗里改）。 */
     secureTextEntry?: boolean;
+    /** 打开即聚焦输入框（新建 / 重命名文件这类「弹出来就是为了打字」的场景）。 */
+    autoFocus?: boolean;
     /** 返回错误文案即拒绝提交；不传则不校验。 */
     validate?: (value: string) => string | undefined;
     onSubmit: (value: string) => void;
@@ -44,7 +46,7 @@ type BodyProps = Omit<Props, 'visible'>;
 
 // nm-style: keep-local — React rules of hooks：useState 不能挂在早退 return 之后；visible=false
 // 时整个卸载 Body 以重置草稿 state，内联会把 useState 变成条件调用。
-function TextInputDialogBody({title, label, placeholder, keyboardType = 'default', autoCapitalize, autoCorrect, initialValue = '', confirmLabel = coreT({key: 'ui.common.confirm'}), loading = false, secureTextEntry = false, validate, onSubmit, onCancel, testID}: BodyProps) {
+function TextInputDialogBody({title, label, placeholder, keyboardType = 'default', autoCapitalize, autoCorrect, initialValue = '', confirmLabel = coreT({key: 'ui.common.confirm'}), loading = false, secureTextEntry = false, autoFocus = false, validate, onSubmit, onCancel, testID}: BodyProps) {
     const {tokens} = useTheme();
     const [value, setValue] = useState(initialValue);
     const [focused, setFocused] = useState(false);
@@ -79,6 +81,7 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
                     autoCapitalize={autoCapitalize}
                     autoCorrect={autoCorrect}
                     secureTextEntry={secureTextEntry}
+                    autoFocus={autoFocus}
                     onFocus={() => setFocused(true)}
                     onBlur={() => setFocused(false)}
                     onSubmitEditing={submit}
@@ -91,10 +94,10 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
                 <Text style={[styles.hint, {color: tokens.danger}]}>{error}</Text>
             ) : null}
             <View style={styles.actions}>
-                <AppButton mode="text" tone="neutral" onPress={onCancel}>
+                <AppButton mode="text" tone="neutral" foreground={tokens.textTertiary} onPress={onCancel}>
                     {coreT({key: 'ui.common.cancel'})}
                 </AppButton>
-                <AppButton mode="contained" tone="primary" loading={loading} disabled={error != null} onPress={submit}>
+                <AppButton mode="contained" tone="primary" foreground={tokens.alwaysWhite} loading={loading} disabled={error != null} onPress={submit}>
                     {confirmLabel}
                 </AppButton>
             </View>

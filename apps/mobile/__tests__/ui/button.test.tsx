@@ -46,11 +46,15 @@ describe('Button', () => {
     it('contained 危险色与中性色各自映射', () => {
         const danger = render(<Button tone="danger" onPress={() => {}}>删除</Button>);
         expect(danger.props.buttonColor).toBe(UI_TOKENS.danger);
-        expect(danger.props.textColor).toBe(UI_TOKENS.onPrimary);
+        expect(danger.props.textColor).toBe(UI_TOKENS.alwaysWhite);
 
         const neutral = render(<Button tone="neutral" onPress={() => {}}>取消</Button>);
         expect(neutral.props.buttonColor).toBe(UI_TOKENS.surfaceVariant);
         expect(neutral.props.textColor).toBe(UI_TOKENS.onSurfaceVariant);
+    });
+
+    it('foreground：指定后覆盖按色调算出的字色', () => {
+        expect(render(<Button mode="text" tone="neutral" foreground={UI_TOKENS.textTertiary} onPress={() => {}}>取消</Button>).props.textColor).toBe(UI_TOKENS.textTertiary);
     });
 
     it('text / outlined 模式没有底色，字色跟色调；中性时用 text', () => {

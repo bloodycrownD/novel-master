@@ -119,12 +119,14 @@ describe('ConfirmDialog', () => {
     it('配色取 token：确认键是主色或 danger 实心钮，取消键是文字钮，卡片 surfaceElevated', () => {
         const plain = setup({confirmLabel: '确定', cancelLabel: '取消'}).renderer;
         expect(findByText(plain, '确定')?.props.buttonColor).toBe(UI_TOKENS.primary);
+        expect(findByText(plain, '确定')?.props.textColor).toBe(UI_TOKENS.alwaysWhite);
         expect(findByText(plain, '确定')?.props.mode).toBe('contained');
         expect(findByText(plain, '取消')?.props.mode).toBe('text');
-        expect(findByText(plain, '取消')?.props.textColor).toBe(UI_TOKENS.text);
+        expect(findByText(plain, '取消')?.props.textColor).toBe(UI_TOKENS.textTertiary);
 
         const danger = setup({confirmLabel: '确定', cancelLabel: '取消', danger: true}).renderer;
         expect(findByText(danger, '确定')?.props.buttonColor).toBe(UI_TOKENS.danger);
+        expect(findByText(danger, '确定')?.props.textColor).toBe(UI_TOKENS.alwaysWhite);
         expect(cardStyleOf(plain, 'confirm').backgroundColor).toBe(UI_TOKENS.surfaceElevated);
     });
 });
