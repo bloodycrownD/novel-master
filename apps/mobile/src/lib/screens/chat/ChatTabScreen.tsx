@@ -97,7 +97,9 @@ function ChatTabScreenContent() {
         agentPickerOpen: ctx.agentPickerOpen,
         sessionRenameOpen: actions.renamePrompt != null,
         projectDrawerOpen: scope.projectDrawerOpen,
+        // 会话列表与项目工作区两个面板的多选态，返回键都是先退出多选。
         sessionBatchActive: nav.state.sessionBatchActive,
+        workspaceBatchActive: () => projectVfsRef.current?.batch.active ?? false,
         workspaceCanGoUp: nav.state.workspaceCanGoUp,
         workspaceGoUp: nav.actions.workspaceGoUp,
     };
@@ -113,6 +115,7 @@ function ChatTabScreenContent() {
         closeSessionRename: nav.actions.closeSessionRename,
         closeProjectDrawer: nav.actions.closeProjectDrawer,
         exitSessionBatch: nav.actions.exitSessionBatch,
+        exitWorkspaceBatch: () => projectVfsRef.current?.batch.exit(),
         showSessionsPanel: nav.actions.showSessionsPanel,
     };
     useAndroidChatBackHandler(backState, backActions);

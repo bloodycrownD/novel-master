@@ -201,6 +201,26 @@ describe('useAndroidChatBackHandler', () => {
         expect(showSessionsPanel).not.toHaveBeenCalled();
     });
 
+    it('T-B5c: project workspace batch mode is exited by back before leaving the tab', () => {
+        const exitWorkspaceBatch = jest.fn();
+        const workspaceGoUp = jest.fn();
+        const showSessionsPanel = jest.fn();
+        const handler = mountAndGetHandler(
+            defaultState({
+                sessionListPanel: 'projects',
+                workspaceBatchActive: () => true,
+                workspaceCanGoUp: () => true,
+                workspaceGoUp,
+            }),
+            defaultActions({exitWorkspaceBatch, showSessionsPanel}),
+        );
+
+        expect(handler()).toBe(true);
+        expect(exitWorkspaceBatch).toHaveBeenCalledTimes(1);
+        expect(workspaceGoUp).not.toHaveBeenCalled();
+        expect(showSessionsPanel).not.toHaveBeenCalled();
+    });
+
     it('T-B4: agent picker closes first without leaving conversation', () => {
         const backFromConversation = jest.fn();
         const closeAgentPicker = jest.fn();

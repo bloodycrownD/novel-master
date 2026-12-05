@@ -22,6 +22,8 @@ export type AndroidChatBackState = {
     sessionRenameOpen: boolean;
     projectDrawerOpen: boolean;
     sessionBatchActive: boolean;
+    /** 项目工作区的多选态是否激活（取函数：宿主的状态快照声明在本 hook 调用之后）。 */
+    workspaceBatchActive?: () => boolean;
     /** 工作区是否可返回上级目录（根目录时为 false）。 */
     workspaceCanGoUp?: () => boolean;
     /** 工作区返回上级目录。 */
@@ -41,6 +43,7 @@ export type AndroidChatBackActions = {
     closeSessionRename: () => void;
     closeProjectDrawer: () => void;
     exitSessionBatch: () => void;
+    exitWorkspaceBatch?: () => void;
     showSessionsPanel: () => void;
 };
 
@@ -59,9 +62,11 @@ export function useAndroidChatBackHandler(state: AndroidChatBackState, actions: 
         sessionRenameOpen,
         projectDrawerOpen,
         sessionBatchActive,
+        workspaceBatchActive,
         workspaceCanGoUp,
         workspaceGoUp,
     } = state;
+    const {exitWorkspaceBatch} = actions;
 
     const {
         backFromConversation,
@@ -132,6 +137,10 @@ export function useAndroidChatBackHandler(state: AndroidChatBackState, actions: 
             exitSessionBatch();
             return true;
         }
+        if (workspaceBatchActive?.()) {
+            exitWorkspaceBatch?.();
+            return true;
+        }
         if (sessionListPanel === 'projects') {
             // 项目工作区同聊天工作区：先逐级退目录，根目录才切回会话列表
             if (workspaceCanGoUp?.() && workspaceGoUp) {
@@ -155,9 +164,12 @@ export function useAndroidChatBackHandler(state: AndroidChatBackState, actions: 
         conversationPanel,
         projectDrawerOpen,
         sessionBatchActive,
+        workspaceBatchActive,
+        exitWorkspaceBatch,
         sessionListPanel,
         workspaceCanGoUp,
         workspaceGoUp,
+        exitWorkspaceBatch,
         backFromConversation,
         showChatPanel,
         closeSessionDrawer,
