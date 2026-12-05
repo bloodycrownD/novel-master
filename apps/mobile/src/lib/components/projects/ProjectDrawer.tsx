@@ -91,7 +91,7 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                             manageTestID="project-drawer-manage"
                         >
                             <IconButton
-                                icon="plus-circle-outline"
+                                line="plus-square"
                                 tone="primary"
                                 onPress={drawer.openCreate}
                                 accessibilityLabel={coreT({key: 'ui.common.new'})}
