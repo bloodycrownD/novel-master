@@ -16,6 +16,13 @@ import {coreT} from '@/i18n/core';
 /** 顶栏内容区高度：48 minHeight + 10 paddingBottom */
 export const APP_HEADER_CONTENT_HEIGHT = 58;
 
+/** 保留白底顶栏的页面：主框架三个 + 对话转录类（正文不是卡片，灰底顶栏会突兀）。其余栈内页面默认与页面同灰底、不画分隔线。 */
+const HEADER_NOT_BLENDED: ReadonlySet<string> = new Set(['MainTabs', 'chat', 'profile', 'SessionDetail', 'SubagentSessionView']);
+
+function defaultBlendWithPage(pageKey: string): boolean {
+    return !HEADER_NOT_BLENDED.has(pageKey);
+}
+
 type Props = {
     pageKey: keyof typeof PAGE_HEADER_CONFIG;
     onBack?: () => void;
@@ -42,7 +49,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
         if (stackOverride != null && pageKey !== 'chat') {
             return {
                 title: stackOverride.title ?? base.title,
-                blendWithPage: stackOverride.blendWithPage ?? false,
+                blendWithPage: stackOverride.blendWithPage ?? defaultBlendWithPage(pageKey),
                 showBack: stackOverride.showBack ?? base.showBack,
                 showMenu: stackOverride.showMenu ?? false,
                 menuIcon: stackOverride.menuIcon,
@@ -73,7 +80,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
         }
         return {
             title: base.title,
-            blendWithPage: false,
+            blendWithPage: defaultBlendWithPage(pageKey),
             showBack: base.showBack,
             showMenu: false,
             menuIcon: undefined,
