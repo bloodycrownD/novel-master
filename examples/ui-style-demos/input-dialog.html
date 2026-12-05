@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>风格稿：单行输入弹窗（新建项目 / 重命名）</title>
+<style>
+    :root {
+        --primary: #3A87FD; --primary-container: #E4EFFF; --on-primary-container: #1F5FD0;
+        --bg: #F2F2F7; --surface: #FFFFFF; --surface-2: #F5F5F8;
+        --text: #1C1E21; --text-2: #6B7280; --text-3: #B4B8C0; --border: #E3E5EA;
+        --danger: #E5484D;
+        --shadow: 0 4px 16px rgba(28, 30, 33, 0.10);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; background: #E8E9EE; color: var(--text); display: flex; flex-wrap: wrap; gap: 36px 28px; padding: 36px; }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .stage h2 { font-size: 14px; font-weight: 600; color: #5B5E66; }
+    .rec { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
+    .stage p { max-width: 330px; font-size: 12px; line-height: 1.6; color: #7A7E87; text-align: center; }
+    .state { font-size: 12px; color: var(--primary); cursor: pointer; user-select: none; }
+
+    .phone { position: relative; width: 360px; height: 640px; background: var(--bg); border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 8px #16181C, 0 18px 40px rgba(0,0,0,.28); cursor: pointer; }
+    /* 底图：侧边栏的项目列表，表示弹窗盖在它上面 */
+    .side { position: absolute; left: 0; top: 0; bottom: 0; width: 300px; background: var(--bg); padding: 48px 14px 0; display: flex; flex-direction: column; gap: 8px; }
+    .side .ttl { display: inline-block; align-self: flex-start; padding: 3px 12px; margin: 0 0 6px 8px; border-radius: 999px; background: var(--primary-container); color: var(--on-primary-container); font-size: 15px; font-weight: 600; }
+    .side .row { height: 58px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; display: flex; align-items: center; gap: 10px; padding: 0 12px; font-size: 14px; }
+    .side .row i { width: 30px; height: 30px; border-radius: 9px; background: #DCEFE6; flex: none; }
+    .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.32); opacity: 0; transition: opacity .18s; }
+    .phone.open .scrim { opacity: 1; }
+
+    svg.line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* 弹窗公共：输入框 */
+    .field { height: 46px; border-radius: 12px; background: var(--surface-2); border: 1.5px solid transparent; display: flex; align-items: center; padding: 0 14px; font-size: 15px; color: var(--text-3); transition: all .15s; }
+    .phone.typing .field, .phone.error .field { color: var(--text); }
+    .phone.typing .field { border-color: var(--primary); background: #F1F6FF; }
+    .phone.typing .field::after { content: ""; width: 2px; height: 20px; background: var(--primary); margin-left: 1px; }
+    .phone.error .field { border-color: var(--danger); }
+    .hint { display: none; font-size: 12px; color: var(--danger); margin-top: 6px; }
+    .phone.error .hint { display: block; }
+    .btn { height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; transition: opacity .15s; }
+    .btn.primary { background: var(--primary); color: #fff; }
+    .phone:not(.typing) .btn.primary { opacity: .4; }
+    .btn.ghost { color: var(--text-2); font-weight: 500; }
+
+    /* 方案 1：居中小卡片，标题 17，填充输入框，底部「取消」文字钮 + 「创建」主色胶囊 */
+    .d1 { position: absolute; left: 28px; right: 28px; top: 150px; background: var(--surface); border-radius: 20px; padding: 22px 18px 14px; box-shadow: 0 14px 40px rgba(0,0,0,.20); opacity: 0; transform: translateY(10px) scale(.98); transition: all .18s; }
+    .phone.open .d1 { opacity: 1; transform: none; }
+    .d1 h3 { font-size: 17px; font-weight: 600; margin-bottom: 14px; }
+    .d1 .acts { display: flex; gap: 4px; margin-top: 14px; }
+    .d1 .acts .btn { flex: none; padding: 0 18px; }
+    .d1 .acts .spacer { flex: 1; }
+
+    /* 方案 2：底部贴边大圆角卡片，两颗等宽按钮并排（取消浅底 / 创建主色） */
+    .d2 { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 18px 24px; background: var(--surface); border-radius: 26px 26px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.14); opacity: 0; transform: translateY(100%); transition: all .22s; }
+    .phone.open .d2 { opacity: 1; transform: none; }
+    .d2::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto 16px; }
+    .d2 h3 { font-size: 19px; font-weight: 600; margin-bottom: 14px; }
+    .d2 .acts { display: flex; gap: 10px; margin-top: 18px; }
+    .d2 .acts .btn { flex: 1; background: var(--surface-2); color: var(--text); }
+    .d2 .acts .btn.primary { background: var(--primary); color: #fff; }
+    .phone:not(.typing) .d2 .acts .btn.primary { opacity: 1; }
+
+    /* 方案 3：极简一行——左「✕」、中间输入即标题位、右「→」主色圆钮 */
+    .d3 { position: absolute; left: 20px; right: 20px; top: 190px; height: 60px; background: var(--surface); border-radius: 20px; box-shadow: 0 14px 40px rgba(0,0,0,.20); display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; opacity: 0; transform: translateY(10px); transition: all .18s; }
+    .phone.open .d3 { opacity: 1; transform: none; }
+    .d3 .cap { font-size: 13px; color: var(--text-2); flex: none; }
+    .d3 .in { flex: 1; font-size: 16px; color: var(--text-3); min-width: 0; white-space: nowrap; overflow: hidden; padding-right: 6px; }
+    .phone.typing .d3 .in { color: var(--text); }
+    .d3 .in b { font-weight: 400; }
+    .d3 .x { width: 28px; height: 28px; display: grid; place-items: center; color: var(--text-2); flex: none; }
+    .d3 .go { width: 44px; height: 44px; border-radius: 22px; background: var(--primary); color: #fff; display: grid; place-items: center; flex: none; opacity: .35; }
+    .phone.typing .d3 .go { opacity: 1; }
+    .d3wrap .hint { position: absolute; left: 34px; top: 256px; }
+    .d3wrap { position: absolute; inset: 0; opacity: 0; transition: opacity .18s; pointer-events: none; }
+    .phone.open .d3wrap { opacity: 1; }
+
+    /* 状态说明角标 */
+    .tag { position: absolute; right: 14px; top: 44px; padding: 2px 9px; border-radius: 999px; background: rgba(28,30,33,.75); color: #fff; font-size: 11px; }
+</style>
+</head>
+<body>
+    <!-- 底图（三个方案共用一份结构） -->
+    <template id="side">
+        <div class="side"><span class="ttl">项目</span>
+            <div class="row"><i style="background:#D6E9F8"></i>商人</div>
+            <div class="row"><i></i>被玩坏的少女</div>
+            <div class="row"><i style="background:#F3E2D9"></i>长夜</div>
+            <div class="row"><i style="background:#E6DDF5"></i>短篇集</div>
+        </div>
+        <div class="scrim"></div>
+    </template>
+
+    <div class="stage">
+        <h2>方案 1：居中小卡片<span class="rec">推荐</span></h2>
+        <div class="phone" id="p1">
+            <span class="tag">空</span>
+            <div class="d1">
+                <h3>新建项目</h3>
+                <div class="field">项目名称</div>
+                <div class="hint">项目名称不能为空</div>
+                <div class="acts"><span class="spacer"></span><span class="btn ghost">取消</span><span class="btn primary">创建</span></div>
+            </div>
+        </div>
+        <p>标题 17 号、输入框是填充式圆角框（浅灰底，聚焦时描主色边、底色微蓝），右下角「取消」文字钮 + 「创建」主色胶囊；没输入时「创建」置灰。整体和设置页的输入行、偏好行是一套。</p>
+        <span class="state">点手机切换：空 → 输入中 → 出错</span>
+    </div>
+
+    <div class="stage">
+        <h2>方案 2：底部卡片</h2>
+        <div class="phone" id="p2">
+            <span class="tag">空</span>
+            <div class="d2">
+                <h3>新建项目</h3>
+                <div class="field">项目名称</div>
+                <div class="hint">项目名称不能为空</div>
+                <div class="acts"><span class="btn">取消</span><span class="btn primary">创建</span></div>
+            </div>
+        </div>
+        <p>从屏幕底部升起的大圆角卡片（和底部菜单同一形态），两颗等宽按钮并排。键盘弹出时整张卡片会被顶上来，离手指近、单手好够；但它比居中卡片占地方，只放一个输入框显得有点空。</p>
+        <span class="state">点手机切换：空 → 输入中 → 出错</span>
+    </div>
+
+    <div class="stage">
+        <h2>方案 3：极简一行</h2>
+        <div class="phone" id="p3">
+            <span class="tag">空</span>
+            <div class="d3wrap"><div class="hint">项目名称不能为空</div></div>
+            <div class="d3">
+                <span class="x"><svg class="line" width="20" height="20" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+                <span class="cap">新建项目</span>
+                <span class="in"><b>项目名称</b></span>
+                <span class="go"><svg class="line" width="22" height="22" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+            </div>
+        </div>
+        <p>没有标题行和按钮行：左边「✕」关闭，中间直接输入，右边一颗「→」提交。最轻，但「→ 是创建」不如写「创建」直白，出错提示也没地方放（只能浮在下面），而且重命名这类场景同样适用。</p>
+        <span class="state">点手机切换：空 → 输入中 → 出错</span>
+    </div>
+
+<script>
+    // 三个手机先都插底图、再进入「弹窗打开」态
+    for (const id of ["p1", "p2", "p3"]) {
+        const p = document.getElementById(id);
+        p.prepend(document.getElementById("side").content.cloneNode(true));
+        requestAnimationFrame(() => p.classList.add("open"));
+    }
+    const states = [["空", ""], ["输入中", "typing"], ["出错", "error"]];
+    for (const id of ["p1", "p2", "p3"]) {
+        const p = document.getElementById(id);
+        let i = 0;
+        p.addEventListener("click", () => {
+            i = (i + 1) % states.length;
+            p.classList.remove("typing", "error");
+            if (states[i][1]) p.classList.add(states[i][1]);
+            p.querySelector(".tag").textContent = states[i][0];
+            const f = p.querySelector(".field, .in");
+            if (f) f.textContent = i === 0 ? (f.classList.contains("in") ? "项目名称" : "项目名称") : "星落之城";
+        });
+    }
+</script>
+</body>
+</html>
