@@ -135,14 +135,11 @@ export function ProviderFetchModelsScreen() {
                                             toggle(item.vendorModelId);
                                         }
                                     }}
-                                    body={
-                                        <View style={styles.row}>
-                                            <Text numberOfLines={1} style={[styles.rowTitle, {color: added ? tokens.textTertiary : tokens.text}]}>
-                                                {label}
-                                            </Text>
-                                            {added ? <Text style={[styles.addedTag, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.added"})}</Text> : <BatchCheckbox checked={isSelected(item.vendorModelId)} onToggle={() => toggle(item.vendorModelId)} accessibilityLabel={label} disabled={saving} testID={`fetch-model-row-${item.vendorModelId}-check`} />}
-                                        </View>
-                                    }
+                                    // 与模型管理列表的行同一个图标块（cpu 单线图标、按名称取色），两边看起来是同一批东西。
+                                    line="cpu"
+                                    tintByName={label}
+                                    title={label}
+                                    trailing={added ? <Text style={[styles.addedTag, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.added"})}</Text> : <BatchCheckbox checked={isSelected(item.vendorModelId)} onToggle={() => toggle(item.vendorModelId)} accessibilityLabel={label} disabled={saving} testID={`fetch-model-row-${item.vendorModelId}-check`} />}
                                 />
                             );
                         })}
@@ -165,7 +162,8 @@ export function ProviderFetchModelsScreen() {
             allIds={selectableIds}
             actions={[{
                 key: 'add',
-                label: saving ? coreT({key: "ui.common.adding"}) : coreT({key: "ui.provider.add_count_confirm", params: {count: selected.size}}),
+                // 数量已经在顶栏「已选 N 项」上，按钮只写「添加」。
+                label: saving ? coreT({key: "ui.common.adding"}) : coreT({key: "ui.common.add"}),
                 line: 'plus-square',
                 disabled: saving || selected.size === 0,
                 onPress: () => {
@@ -211,8 +209,6 @@ export function ProviderFetchModelsScreen() {
 
 const styles = StyleSheet.create({
     searchWrap: {paddingBottom: 10},
-    row: {flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10},
-    rowTitle: {flex: 1, fontSize: 15, fontWeight: '600'},
     addedTag: {fontSize: 12, flexShrink: 0},
     saveError: {fontSize: 12, lineHeight: 16, textAlign: 'center', marginTop: 8},
 });

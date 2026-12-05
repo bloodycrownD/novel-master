@@ -1,6 +1,6 @@
 /**
  * ProviderFetchModelsScreen（远程拉取独立页，照旧 FetchModelsSheet 行为平移）：
- * - 打开即多选态：顶栏「已选 0 项 · 全选」、底部胶囊「添加 (0)」置灰；返回键直接离开页面
+ * - 打开即多选态：顶栏「已选 0 项 · 全选」、底部胶囊「添加」置灰（数量只在顶栏）；返回键直接离开页面
  * - 点卡勾选/取消；已添加卡不可勾
  * - 全选只作用于当前过滤结果内未添加的行
  * - 添加成功：逐个保存、卡片标「已添加」、勾选清空、不退出页面
@@ -62,9 +62,14 @@ function lastOverride() {
     return mockSetStackOverride.mock.calls.at(-1)![0] as {title: string; onBack: () => void; action: React.ReactElement<{onPress: () => void}>};
 }
 
-/** 底部胶囊「添加」操作项。 */
+/** 底部胶囊「添加」操作项（文案恒为「添加」，不带数量）。 */
 function addItem(renderer: TestRenderer.ReactTestRenderer) {
     return renderer.root.findAllByProps({testID: 'provider-fetch-models-add'})[0];
+}
+
+/** 顶栏「已选 N 项」：选中数量只在这里体现。 */
+function expectSelectedCount(count: number) {
+    expect(lastOverride().title).toBe(coreT({key: 'ui.common.selected_count', params: {count: String(count)}}));
 }
 
 function rowOf(renderer: TestRenderer.ReactTestRenderer, vendorModelId: string) {
@@ -81,7 +86,7 @@ describe('ProviderFetchModelsScreen', () => {
         mockSave.mockReset().mockResolvedValue(Result.ok(undefined));
     });
 
-    it('打开即多选态：顶栏「已选 0 项 · 全选」、返回键直接离开页面、胶囊「添加 (0)」置灰', async () => {
+    it('打开即多选态：顶栏「已选 0 项 · 全选」、返回键直接离开页面、胶囊「添加」置灰', async () => {
         const renderer = await renderScreen();
         expect(treeText(renderer.root)).toContain('GPT-4o 对话');
         const override = lastOverride();
@@ -92,28 +97,28 @@ describe('ProviderFetchModelsScreen', () => {
         });
         expect(mockGoBack).toHaveBeenCalledTimes(1);
         expect(renderer.root.findAllByProps({testID: 'provider-fetch-models-capsule'}).length).toBeGreaterThan(0);
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (0)');
+        expect(addItem(renderer).props.accessibilityLabel).toBe('添加');
         expect(addItem(renderer).props.accessibilityState).toEqual({disabled: true});
     });
 
-    it('点卡勾选/取消，胶囊文案与置灰跟着变；已添加卡不可勾', async () => {
+    it('点卡勾选/取消，顶栏已选数与胶囊置灰跟着变；已添加卡不可勾', async () => {
         const renderer = await renderScreen();
         // 已添加的 gpt-4o：行尾「已添加」，点了不勾
         expect(treeText(renderer.root)).toContain('已添加');
         await act(async () => {
             rowOf(renderer, 'gpt-4o').props.onPress();
         });
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (0)');
-        // 点 claude 勾上 → 添加 (1) 可点；再点取消
+        expectSelectedCount(0);
+        // 点 claude 勾上 → 已选 1、添加可点；再点取消
         await act(async () => {
             rowOf(renderer, 'claude-3-sonnet').props.onPress();
         });
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (1)');
+        expectSelectedCount(1);
         expect(addItem(renderer).props.accessibilityState).toEqual({disabled: false});
         await act(async () => {
             rowOf(renderer, 'claude-3-sonnet').props.onPress();
         });
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (0)');
+        expectSelectedCount(0);
         expect(addItem(renderer).props.accessibilityState).toEqual({disabled: true});
     });
 
@@ -123,7 +128,7 @@ describe('ProviderFetchModelsScreen', () => {
         await act(async () => {
             lastOverride().action.props.onPress();
         });
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (2)');
+        expectSelectedCount(2);
         // 过滤到 claude 后全选：只勾 claude 一行
         await act(async () => {
             renderer.root.findAllByType(TextInput)[0].props.onChangeText('claude');
@@ -131,12 +136,12 @@ describe('ProviderFetchModelsScreen', () => {
         await act(async () => {
             lastOverride().action.props.onPress();
         });
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (1)');
-        // 清空过滤：ernie 没被勾上（旧勾选已被重置语义清掉），仍是 添加 (1)
+        expectSelectedCount(1);
+        // 清空过滤：ernie 没被勾上（旧勾选已被重置语义清掉），仍是已选 1
         await act(async () => {
             renderer.root.findAllByType(TextInput)[0].props.onChangeText('');
         });
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (1)');
+        expectSelectedCount(1);
     });
 
     it('添加成功：逐个保存、卡片标「已添加」、勾选清空、不退出页面', async () => {
@@ -150,7 +155,7 @@ describe('ProviderFetchModelsScreen', () => {
         expect(mockSave).toHaveBeenCalledTimes(1);
         expect(mockSave).toHaveBeenCalledWith('p1', 'claude-3-sonnet', 'Claude 3 Sonnet');
         expect(treeText(renderer.root)).toContain('已添加');
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (0)');
+        expectSelectedCount(0);
         expect(mockGoBack).not.toHaveBeenCalled();
     });
 
@@ -160,14 +165,14 @@ describe('ProviderFetchModelsScreen', () => {
         await act(async () => {
             lastOverride().action.props.onPress();
         });
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (2)');
+        expectSelectedCount(2);
         await act(async () => {
             addItem(renderer).props.onPress();
         });
         // claude 成功、ernie 失败即停：第二次保存失败，ernie 没保存
         expect(mockSave).toHaveBeenCalledTimes(2);
         expect(treeText(renderer.root)).toContain('boom');
-        expect(addItem(renderer).props.accessibilityLabel).toBe('添加 (1)');
+        expectSelectedCount(1);
         expect(addItem(renderer).props.accessibilityState).toEqual({disabled: false});
     });
 
