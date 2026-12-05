@@ -131,13 +131,14 @@ describe('ProvidersScreen 列表加载错误态', () => {
             renderer.root.findByProps({testID: 'provider-row-p1'}).props.onLongPress();
         });
         expect(treeText(renderer.root.findByProps({testID: 'providers-batch-bar'}))).toContain('已选 1 项');
-        expect(renderer.root.findByProps({testID: 'provider-row-p1-check'}).props.accessibilityState.checked).toBe(true);
+        // testID 落在勾选框组件与其下的宿主节点上，取带勾选状态的那个。
+        expect(renderer.root.findAll(node => node.props.testID === 'provider-row-p1-check' && node.props.status != null)[0].props.status).toBe('checked');
         expect(headerOverrides.at(-1)?.action).toBeUndefined();
-        // 多选态长按不再响应：勾选集合不变。
+        // 多选态长按不再响应：这一行仍勾着（长按后点行才是取消勾选）。
         await act(async () => {
-            renderer.root.findByProps({testID: 'provider-row-p1-check'}).props.onPress();
+            renderer.root.findByProps({testID: 'provider-row-p1'}).props.onLongPress();
         });
-        expect(treeText(renderer.root.findByProps({testID: 'providers-batch-bar'}))).toContain('已选 0 项');
+        expect(treeText(renderer.root.findByProps({testID: 'providers-batch-bar'}))).toContain('已选 1 项');
     });
 
     it('普通态点行进详情；多选态点行只切换勾选，不进详情', async () => {

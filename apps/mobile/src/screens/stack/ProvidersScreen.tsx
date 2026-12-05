@@ -2,7 +2,7 @@
  * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；长按行进入多选（顶部 BatchBar）。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Alert, RefreshControl} from 'react-native';
+import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ProviderListItem} from '@novel-master/core/provider';
@@ -22,9 +22,9 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
 import {BatchBar} from '@/ui/batch/BatchBar';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 
@@ -151,31 +151,31 @@ export function ProvidersScreen() {
         body = <ListStateView kind="empty" message={coreT({key: "ui.provider.empty_hint"})} testID="providers-state" />;
     } else {
         body = (
-            <PreferenceGroup testID="providers-group">
+            // 每家服务商一张独立卡片（与会话 / 项目工作区的列表同款），不并成一张大卡。
+            <View style={styles.list} testID="providers-group">
                 {rows.map(item => (
-                    <ListRow
+                    <ListCard
                         key={item.id}
                         testID={`provider-row-${item.id}`}
                         accessibilityLabel={item.displayName}
                         line="plug"
                         tintByName={item.displayName}
                         title={item.displayName}
-                        help={coreT({key: "ui.provider.models_saved_meta", params: {count: item.savedCount}})}
-                        batchMode={batch.active}
-                        selected={batch.isSelected(item.id)}
-                        onToggleSelect={() => batch.toggle(item.id)}
+                        subtitle={coreT({key: "ui.provider.models_saved_meta", params: {count: item.savedCount}})}
+                        selected={batch.active && batch.isSelected(item.id)}
                         onPress={() => (batch.active ? batch.toggle(item.id) : navigation.navigate('ProviderDetail', {providerId: item.id}))}
                         onLongPress={() => batch.longPress(item.id)}
-
                         trailing={
-                            <>
-                                <ApiKeyStatusTag status={item.apiKeyStatus} />
-                                {batch.active ? null : <IconButton line="dots" onPress={() => setMenuProviderId(item.id)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-menu-${item.id}`} />}
-                            </>
+                            batch.active ? (
+                                <BatchCheckbox checked={batch.isSelected(item.id)} onToggle={() => batch.toggle(item.id)} accessibilityLabel={item.displayName} testID={`provider-row-${item.id}-check`} />
+                            ) : (
+                                <IconButton line="dots" onPress={() => setMenuProviderId(item.id)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-menu-${item.id}`} />
+                            )
                         }
+                        badges={<ApiKeyStatusTag status={item.apiKeyStatus} />}
                     />
                 ))}
-            </PreferenceGroup>
+            </View>
         );
     }
 
@@ -204,3 +204,8 @@ export function ProvidersScreen() {
         </SettingsPage>
     );
 }
+
+const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
+});

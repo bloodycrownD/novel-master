@@ -5,6 +5,7 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {IconTile} from '@/ui/icon-tile/IconTile';
+import type {LineIconName} from '@/ui/icons/line-icons';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 type Props = {
@@ -14,8 +15,10 @@ type Props = {
     onPress: () => void;
     onLongPress?: () => void;
     selected?: boolean;
+    /** 单线图标名（新界面优先给这个，自动染强调色）；与 icon 至少给一个。 */
+    line?: LineIconName;
     /** 图标块内容：paper 图标名（Material Community Icons，自动染主题色）或自定义节点（如 emoji）。 */
-    icon: string | React.ReactNode;
+    icon?: string | React.ReactNode;
     /** 传了就把图标块染色改为「按这个名称稳定取色」（会话 / 项目行用），不传仍是主题色。 */
     tintByName?: string;
     title: string;
@@ -27,7 +30,7 @@ type Props = {
     trailing?: React.ReactNode;
 };
 
-export function ListCard({testID, accessibilityLabel, onPress, onLongPress, selected = false, icon, tintByName, title, subtitle, badges, trailing}: Props) {
+export function ListCard({testID, accessibilityLabel, onPress, onLongPress, selected = false, line, icon, tintByName, title, subtitle, badges, trailing}: Props) {
     const {tokens} = useTheme();
 
     return (
@@ -39,7 +42,7 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, sele
             onLongPress={onLongPress}
             style={[styles.card, selected ? styles.cardSelected : null, {borderColor: selected ? tokens.primary : tokens.borderLight, backgroundColor: tokens.surface}]}
         >
-            <IconTile icon={icon} tintByName={tintByName} />
+            <IconTile line={line} icon={icon} tintByName={tintByName} />
             <View style={styles.main}>
                 <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1}>
                     {title}
