@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>风格稿：列表的批量模式（参考系统文件管理）</title>
+<style>
+    @font-face {
+        font-family: "Material Design Icons";
+        src: url("../../node_modules/@react-native-vector-icons/material-design-icons/fonts/MaterialDesignIcons.ttf") format("truetype");
+    }
+    :root {
+        --primary: #3A87FD;
+        --primary-container: #E4EFFF;
+        --on-primary-container: #1F5FD0;
+        --bg: #F2F2F7;
+        --surface: #FFFFFF;
+        --surface-2: #F7F7FA;
+        --text: #1C1E21;
+        --text-2: #6B7280;
+        --text-3: #9AA0A6;
+        --border: #E3E5EA;
+        --danger: #E5484D;
+        --shadow: 0 4px 16px rgba(28, 30, 33, 0.10);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    .hide { display: none !important; }
+    body {
+        font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+        background: #E8E9EE; color: var(--text); display: flex; flex-wrap: wrap; gap: 36px 28px; justify-content: center; align-items: flex-start;
+        padding: 28px 20px 48px; -webkit-font-smoothing: antialiased;
+    }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .stage h2 { font-size: 14px; font-weight: 600; color: #5B5E66; }
+    .stage p { max-width: 320px; font-size: 12px; line-height: 1.6; color: #7A7E87; text-align: center; }
+    .rec { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
+    .tip { font-size: 12px; color: var(--primary); cursor: pointer; user-select: none; }
+
+    .phone { position: relative; width: 360px; height: 680px; background: var(--bg); border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 8px #16181C, 0 18px 40px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; }
+    .statusbar { height: 34px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; }
+    .row1 { flex: none; height: 52px; padding: 0 12px 0 14px; display: flex; align-items: center; justify-content: space-between; }
+    .tabs { height: 40px; padding: 4px; background: var(--surface); border-radius: 20px; box-shadow: 0 1px 3px rgba(28,30,33,.06); display: flex; align-items: center; }
+    .tabs span { padding: 0 16px; height: 32px; display: inline-flex; align-items: center; border-radius: 16px; font-size: 14px; color: var(--text-2); }
+    .tabs span.on { background: var(--primary); color: #fff; font-weight: 600; }
+    .row2 { flex: none; height: 52px; padding: 0 14px; display: flex; align-items: center; gap: 8px; }
+    .row2 .crumb { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; flex: 1; }
+    .row2 .crumb svg { width: 20px; height: 20px; color: var(--primary); }
+    .row2 .sel { font-size: 20px; font-weight: 600; flex: 1; padding-left: 2px; }
+    .ib { width: 40px; height: 40px; display: grid; place-items: center; color: var(--primary); font-size: 24px; line-height: 1; cursor: pointer; border-radius: 20px; flex: none; }
+    .ib:hover { background: rgba(0, 0, 0, .05); }
+    .ib.dark { color: var(--text); }
+    .mdi { font-family: "Material Design Icons"; font-style: normal; }
+    svg.line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .ib svg.line { width: 24px; height: 24px; }
+
+    .list { flex: 1; overflow: hidden; padding: 6px 12px 110px; display: flex; flex-direction: column; gap: 8px; }
+    .item { position: relative; height: 70px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; display: flex; align-items: center; gap: 12px; padding: 0 14px; cursor: pointer; transition: border-color .12s, background .12s; }
+    .item:hover { background: #FAFBFD; }
+    .item.on { border-color: var(--primary); background: #F3F8FF; }
+    .item.on::after { content: ""; position: absolute; inset: -1px; border: 2px solid var(--primary); border-radius: 16px; pointer-events: none; }
+    .tile { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; color: #2A9FD6; }
+    .tile svg.line { width: 22px; height: 22px; }
+    .c1 { background: #DFF5E6; color: #34A853; } .c2 { background: #EFE2FA; color: #A262D8; } .c3 { background: #F6EBD6; color: #C0902E; } .c4 { background: #D9F1F0; color: #2A9D9A; }
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .main b { font-size: 15px; font-weight: 400; }
+    .main i { font-size: 13px; font-style: normal; color: var(--text-3); }
+    .cur { padding: 1px 8px; border-radius: 999px; background: #E6E7EC; color: var(--text-2); font-size: 12px; }
+    .more { width: 24px; height: 24px; display: grid; place-items: center; color: var(--primary); }
+    .more svg { width: 20px; height: 20px; }
+    .check { width: 24px; height: 24px; border-radius: 7px; border: 2px solid #C6C8CE; flex: none; display: grid; place-items: center; background: #fff; }
+    .item.on .check { background: var(--primary); border-color: var(--primary); }
+    .check svg { width: 16px; height: 16px; stroke: #fff; stroke-width: 3; opacity: 0; }
+    .item.on .check svg { opacity: 1; }
+    .item .more.hide, .item .check.hide { display: none; }
+
+    /* 底部：普通态 = 悬浮的切换胶囊 */
+    .tabbar { position: absolute; left: 16px; right: 16px; bottom: 22px; height: 60px; background: var(--surface); border-radius: 30px; box-shadow: var(--shadow); display: flex; align-items: center; padding: 4px; }
+    .tabbar span { flex: 1; height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 26px; font-size: 15px; color: var(--text-2); cursor: pointer; }
+    .tabbar span.on { background: var(--primary); color: #fff; font-weight: 600; }
+    .tabbar svg { width: 22px; height: 22px; }
+
+    /* 批量态方案 A：同一位置的悬浮胶囊，内容换成操作按钮 */
+    .actbar { position: absolute; left: 16px; right: 16px; bottom: 22px; height: 64px; background: var(--surface); border-radius: 32px; box-shadow: var(--shadow); display: flex; align-items: center; padding: 4px; }
+    .act { flex: 1; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 28px; font-size: 11px; color: var(--text); cursor: pointer; }
+    .act:hover { background: var(--surface-2); }
+    .act svg, .act .mdi { width: 24px; height: 24px; font-size: 22px; line-height: 24px; color: var(--text); }
+    .act.danger svg { color: var(--danger); }
+    .act.danger { color: var(--danger); }
+    .act.off { opacity: .35; pointer-events: none; }
+    .act.sep { position: relative; }
+    .act.sep::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 1px; background: var(--border); }
+
+    /* 批量态方案 B：贴底的通栏操作条（文件管理器的做法） */
+    .actbar.full { left: 0; right: 0; bottom: 0; height: 92px; border-radius: 0; padding: 10px 0 26px; box-shadow: 0 -1px 0 var(--border); }
+    .actbar.full .act { height: 56px; border-radius: 0; }
+    .actbar.full .act:hover { background: transparent; }
+</style>
+</head>
+<body>
+<template id="phone-tpl">
+    <div class="statusbar"><span>10:19</span><span>5G&nbsp;&nbsp;100</span></div>
+    <div class="row1">
+        <span class="tabs"><span>会话</span><span class="on">项目工作区</span></span>
+        <span class="ib" title="项目侧边栏"><svg class="line" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></span>
+    </div>
+    <div class="row2">
+        <span class="lead">
+            <span class="crumb"><svg class="line" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>商人与女奴</span>
+        </span>
+        <span class="ib dark exit hide" title="退出多选"><svg class="line" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
+        <span class="sel hide"></span>
+        <span class="ib toggle" title="新建 / 全选"></span>
+    </div>
+    <div class="list">
+        <div class="item"><span class="tile c1"><svg class="line" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4z"/></svg></span><span class="main"><b>平行世界线</b><i>2026-12-04 22:18</i></span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg></span><span class="check hide"><svg class="line" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+        <div class="item"><span class="tile c2"><svg class="line" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4z"/></svg></span><span class="main"><b>原著</b><i>2026-12-03 09:02</i></span><span class="cur">当前</span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg></span><span class="check hide"><svg class="line" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+        <div class="item"><span class="tile c3"><svg class="line" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4z"/></svg></span><span class="main"><b>创作规则.md</b><i>2026-11-28 14:40</i></span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg></span><span class="check hide"><svg class="line" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+        <div class="item"><span class="tile c4"><svg class="line" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4z"/></svg></span><span class="main"><b>大纲.md</b><i>2026-11-20 20:05</i></span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg></span><span class="check hide"><svg class="line" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+        <div class="item"><span class="tile c1"><svg class="line" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4z"/></svg></span><span class="main"><b>人物设定.md</b><i>2026-10-12 11:30</i></span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg></span><span class="check hide"><svg class="line" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
+    </div>
+    <div class="tabbar"><span class="on"><svg class="line" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4z"/></svg>对话</span><span><svg class="line" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/></svg>我的</span></div>
+    <div class="actbar hide"></div>
+</template>
+
+<div class="stage" id="s-normal"><h2>普通状态</h2><div class="phone"></div><p>右上角只剩「新建」一个按钮，多选按钮不再常驻。</p><span class="tip">▲ 点这里模拟长按一条，进入多选</span></div>
+<div class="stage" id="s-a"><h2>多选状态 · 方案 A<span class="rec">推荐</span></h2><div class="phone"></div><p>底部切换胶囊原地换成操作胶囊：删除 / 复制 / 移动 / 更多，形状位置不变，手指不用重新找。</p><span class="tip">▲ 退出多选</span></div>
+<div class="stage" id="s-b"><h2>多选状态 · 方案 B</h2><div class="phone"></div><p>系统文件管理器的做法：贴底的通栏操作条，图标加文字，更高、更像系统应用，但和悬浮胶囊的风格断开。</p><span class="tip">▲ 退出多选</span></div>
+
+<script>
+    const ICONS = {
+        plusSquare: '<svg class="line" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>',
+        selectNone: '<span class="mdi" style="font-size:24px">\u{F063E}</span>',
+        selectAll: '<span class="mdi" style="font-size:24px">\u{F063D}</span>',
+        trash: '<svg class="line" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>',
+        copy: '<svg class="line" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5h10"/></svg>',
+        move: '<svg class="line" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3M3 7v9a2 2 0 0 0 2 2h7M14 17h7M18 14l3 3-3 3"/></svg>',
+        more: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg>',
+    };
+    const ACTIONS = [
+        {key: 'delete', label: '删除', icon: ICONS.trash, cls: 'danger'},
+        {key: 'copy', label: '复制', icon: ICONS.copy, cls: ''},
+        {key: 'move', label: '移动', icon: ICONS.move, cls: ''},
+        {key: 'more', label: '更多', icon: ICONS.more, cls: 'sep'},
+    ];
+    // 给一台手机装上交互：batch=false 是普通态；batchMode 给了就进入多选并按它渲染底部。
+    function setup(stageId, batchMode) {
+        const stage = document.getElementById(stageId);
+        const phone = stage.querySelector('.phone');
+        phone.appendChild(document.getElementById('phone-tpl').content.cloneNode(true));
+        const $ = s => phone.querySelector(s);
+        const items = [...phone.querySelectorAll('.item')];
+        const toggle = $('.toggle');
+        const actbar = $('.actbar');
+        if (batchMode === 'full') actbar.classList.add('full');
+        actbar.innerHTML = ACTIONS.map(a => `<span class="act ${a.cls}">${a.icon}${a.label}</span>`).join('');
+        let batch = false;
+        let selected = new Set();
+        function render() {
+            const n = selected.size;
+            const all = n === items.length;
+            for (const el of phone.querySelectorAll('.lead, .exit, .sel, .more, .check')) el.classList.add('hide');
+            phone.querySelector('.tabbar').classList.toggle('hide', batch);
+            actbar.classList.toggle('hide', !batch);
+            if (!batch) {
+                $('.lead').classList.remove('hide');
+                toggle.innerHTML = ICONS.plusSquare;
+                toggle.title = '新建';
+                for (const it of items) { it.classList.remove('on'); it.querySelector('.more').classList.remove('hide'); }
+                return;
+            }
+            $('.exit').classList.remove('hide');
+            $('.sel').classList.remove('hide');
+            $('.sel').textContent = n === 0 ? '选择项目' : `已选 ${n} 项`;
+            toggle.innerHTML = all ? ICONS.selectNone : ICONS.selectAll;
+            toggle.title = all ? '取消全选' : '全选';
+            for (const it of items) {
+                it.classList.toggle('on', selected.has(it));
+                it.querySelector('.check').classList.remove('hide');
+            }
+            for (const a of actbar.querySelectorAll('.act')) a.classList.toggle('off', n === 0);
+        }
+        for (const it of items) it.onclick = () => {
+            if (!batch) return;
+            selected.has(it) ? selected.delete(it) : selected.add(it);
+            render();
+        };
+        toggle.onclick = () => {
+            if (!batch) return;
+            selected = selected.size === items.length ? new Set() : new Set(items);
+            render();
+        };
+        const exit = () => { batch = false; selected = new Set(); render(); };
+        $('.exit').onclick = exit;
+        stage.querySelector('.tip').onclick = () => {
+            if (batch) { exit(); return; }
+            batch = true; selected = new Set([items[0]]); render();
+        };
+        render();
+        if (batchMode != null) { batch = true; selected = new Set([items[0]]); render(); }
+    }
+    setup('s-normal', null);
+    setup('s-a', 'capsule');
+    setup('s-b', 'full');
+</script>
+</body>
+</html>
