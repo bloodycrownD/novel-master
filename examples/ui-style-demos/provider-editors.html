@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>服务商配置 · 请求头 / 自定义参数独立页（第 3 版）</title>
+<style>
+  :root {
+    --primary: #4AA3FF;
+    --primary-soft: #EAF4FF;
+    --bg: #F3F4F8;
+    --card: #fff;
+    --nested: #F3F5F9;
+    --text: #1B1D21;
+    --text-2: #8A8F99;
+    --text-3: #B5BAC4;
+    --line: #EEF0F4;
+    --danger: #F5484D;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif; background: #E9EBF0; color: #333; }
+  .page { max-width: 1900px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 20px; font-weight: 600; color: #1B1D21; margin: 0 0 6px; }
+  .lead { font-size: 14px; color: #6b7280; line-height: 1.7; margin: 0 0 20px; max-width: 1100px; }
+  .phones { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .cap { font-size: 13px; color: #555; text-align: center; line-height: 1.5; max-width: 330px; }
+  .cap b { color: #1B1D21; font-weight: 600; display: block; }
+  .phone { width: 340px; height: 720px; background: var(--bg); border-radius: 34px; overflow: hidden; position: relative; box-shadow: 0 12px 34px rgba(20,30,60,.22), 0 0 0 10px #14161a; display: flex; flex-direction: column; }
+  .status { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 26px; font-size: 12px; color: var(--text); flex: none; }
+  .status .icons { display: flex; gap: 5px; }
+  .status .icons i { display: inline-block; width: 14px; height: 14px; border: 1.6px solid var(--text); border-radius: 3px; }
+  .appbar { height: 52px; display: flex; align-items: center; padding: 0 10px 10px 16px; flex: none; }
+  .appbar .btn { width: 40px; height: 40px; display: grid; place-items: center; }
+  .appbar svg { width: 24px; height: 24px; stroke: var(--primary); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .appbar .title { flex: 1; text-align: center; font-size: 18px; font-weight: 600; color: var(--text); }
+  .body { flex: 1; overflow: hidden; padding: 4px 16px; }
+
+  .tabs { display: inline-flex; background: var(--card); border-radius: 999px; padding: 3px; margin-bottom: 14px; }
+  .tabs span { font-size: 13px; padding: 6px 14px; border-radius: 999px; color: var(--text-2); }
+  .tabs span.on { background: var(--primary); color: #fff; font-weight: 600; }
+  .group { background: var(--card); border-radius: 18px; padding: 4px 0 6px; margin-bottom: 12px; overflow: hidden; }
+  .ghead { padding: 14px 18px 8px; font-size: 15px; font-weight: 600; color: var(--text); display: flex; justify-content: space-between; }
+  .ghead .s { font-size: 12px; color: var(--text-3); font-weight: 400; }
+  .row { display: flex; align-items: center; min-height: 50px; padding: 0 18px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
+  .row.hl { background: var(--primary-soft); }
+  .row .k { width: 92px; flex: none; }
+  .row .v { flex: 1; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .v.filled { color: var(--text); }
+  .row .chev { width: 18px; height: 18px; flex: none; margin-left: 6px; }
+  .row .chev svg { width: 18px; height: 18px; stroke: var(--text-3); stroke-width: 2; fill: none; }
+
+  /* 表格（请求头页） */
+  .card { background: var(--card); border-radius: 18px; padding: 4px 0; }
+  .thead { display: flex; padding: 12px 14px 8px 16px; font-size: 12px; color: var(--text-3); }
+  .thead .c1 { flex: 0 0 40%; padding-right: 6px; }
+  .thead .c2 { flex: 1; padding: 0 6px; }
+  .thead .c3 { width: 30px; }
+  .trow { display: flex; align-items: center; padding: 6px 10px 6px 16px; border-top: 1px solid var(--line); }
+  .cell { height: 36px; background: var(--nested); border-radius: 10px; border: 1.5px solid transparent; display: flex; align-items: center; padding: 0 10px; }
+  .cell:focus-within { border-color: var(--primary); background: #fff; }
+  .cell.err { border-color: var(--danger); }
+  .cell.name { flex: 0 0 40%; margin-right: 6px; }
+  .cell.value { flex: 1; margin-right: 4px; }
+  .cell input { width: 100%; border: 0; outline: 0; background: transparent; font: 13px/18px ui-monospace, Menlo, Consolas, monospace; color: var(--text); }
+  .cell input::placeholder { color: var(--text-3); }
+  .del { width: 30px; height: 30px; display: grid; place-items: center; }
+  .del svg { width: 18px; height: 18px; stroke: var(--text-3); stroke-width: 1.8; fill: none; stroke-linecap: round; }
+  .addbar { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 14px 6px; height: 42px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); font-size: 13px; font-weight: 600; }
+  .addbar svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; }
+  .note-row { font-size: 12px; color: var(--text-3); padding: 10px 18px 0; line-height: 1.5; }
+  .note-row.err { color: var(--danger); }
+
+  /* 嵌套卡片（自定义参数页） */
+  .nrow { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 16px; border-top: 1px solid var(--line); }
+  .nrow .k, .nrow .v { height: 36px; background: var(--nested); border-radius: 10px; border: 1.5px solid transparent; display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+  .nrow .k:focus-within, .nrow .v:focus-within { border-color: var(--primary); background: #fff; }
+  .nrow .k { flex: 0 0 38%; }
+  .nrow .v { flex: 1; }
+  .nrow input { width: 100%; border: 0; outline: 0; background: transparent; font: 13px/18px ui-monospace, Menlo, Consolas, monospace; color: var(--text); }
+  .nrow input::placeholder { color: var(--text-3); }
+  .type { flex: none; display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--text-2); }
+  .type svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2.4; fill: none; stroke-linecap: round; }
+  .switch { flex: none; width: 40px; height: 24px; border-radius: 999px; background: var(--primary); position: relative; }
+  .switch::after { content: ""; position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+  .switch.off { background: #D5D9E0; }
+  .switch.off::after { right: auto; left: 3px; }
+  .objrow { padding: 8px 14px 10px 16px; border-top: 1px solid var(--line); }
+  .objrow .ohead { display: flex; align-items: center; justify-content: space-between; padding: 6px 2px; font-size: 13px; color: var(--text); }
+  .objrow .ohead .n { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .objrow .ohead .m { font-size: 12px; color: var(--text-3); display: flex; align-items: center; gap: 4px; }
+  .objrow .ohead .m svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; }
+  .nested { background: var(--nested); border-radius: 14px; padding: 2px 0; }
+  .nested .nrow { padding: 4px 10px; border-color: #E6E9EF; }
+  .nested .nrow .k, .nested .nrow .v { background: #fff; }
+  .nested .nested .nrow .k, .nested .nested .nrow .v { background: var(--nested); }
+  .nested .addbar { margin: 8px 10px 6px; height: 36px; background: #fff; }
+  .nested .objrow { padding: 6px 10px 8px; border-color: #E6E9EF; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips span { display: inline-flex; align-items: center; gap: 5px; background: #fff; border-radius: 8px; padding: 4px 8px; font: 12px/18px ui-monospace, Menlo, Consolas, monospace; color: var(--text); }
+  .chips svg { width: 12px; height: 12px; stroke: var(--text-3); stroke-width: 2; fill: none; }
+
+  /* 类型菜单浮层 */
+  .scrim { position: absolute; inset: 0; background: rgba(17,24,39,.16); }
+  .menu { position: absolute; width: 132px; background: var(--card); border-radius: 14px; padding: 6px; box-shadow: 0 10px 30px rgba(10,20,50,.22); }
+  .menu .mi { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-radius: 10px; font-size: 14px; color: var(--text); }
+  .menu .mi.on { color: var(--primary); font-weight: 600; }
+  .menu .mi svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .menu .mi .monogram { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--text-3); }
+
+  /* 对话框 */
+  .dialog-scrim { position: absolute; inset: 0; background: rgba(17,24,39,.32); display: flex; align-items: center; justify-content: center; padding: 0 28px; }
+  .dialog { width: 100%; background: var(--card); border-radius: 20px; padding: 22px 20px 14px; }
+  .dialog h3 { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); }
+  .dialog p { margin: 6px 0 0; font-size: 13px; color: var(--text-2); line-height: 1.6; }
+  .dialog .btns { display: flex; align-items: center; justify-content: flex-end; gap: 18px; padding: 16px 6px 4px; font-size: 14px; }
+  .dialog .btns .cancel { color: var(--text); padding: 8px 10px; }
+  .dialog .btns .ok { color: #fff; background: var(--primary); padding: 8px 22px; border-radius: 999px; }
+
+  .note { margin-top: 26px; background: #fff; border-radius: 14px; padding: 18px 20px; font-size: 14px; line-height: 1.8; color: #374151; max-width: 1100px; }
+  .note h2 { font-size: 15px; margin: 0 0 8px; color: #1B1D21; }
+  .note p { margin: 0 0 8px; }
+  .note b { color: #1B1D21; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>服务商配置 · 请求头 / 自定义参数独立页（第 3 版）</h1>
+  <p class="lead">这两项从弹窗改成独立页面。表单上的两行点进去是一个带返回箭头的整页，空间够了，表格和嵌套卡片才展得开。</p>
+
+  <div class="phones">
+
+    <!-- 屏 1：表单 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">智普</span><span class="btn"></span></div>
+        <div class="body">
+          <div class="tabs"><span class="on">服务商配置</span><span>模型管理</span></div>
+          <div class="group">
+            <div class="ghead"><span>连接</span></div>
+            <div class="row"><span class="k">名称</span><span class="v filled">智普</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">协议</span><span class="v">openai</span></div>
+            <div class="row"><span class="k">接口地址</span><span class="v filled">https://open.bigmodel.cn/api/…</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span>认证</span><span class="s">● 已连接</span></div>
+            <div class="row"><span class="k">API Key</span><span class="v filled">a1f3••••••••••9021</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span>高级</span><span class="s">可选</span></div>
+            <div class="row hl"><span class="k">请求头</span><span class="v filled">3 项</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row hl"><span class="k">自定义参数</span><span class="v filled">5 项</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 1 · 表单</b>这两行点进去是整页，行尾显示「N 项」</div>
+    </div>
+
+    <!-- 屏 2：请求头页 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">请求头</span><span class="btn"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></span></div>
+        <div class="body">
+          <div class="card">
+            <div class="thead"><span class="c1">名称</span><span class="c2">值</span><span class="c3"></span></div>
+            <div class="trow">
+              <label class="cell name"><input value="HTTP-Referer" spellcheck="false" /></label>
+              <label class="cell value"><input value="https://novel-master.local" spellcheck="false" /></label>
+              <span class="del"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+            </div>
+            <div class="trow">
+              <label class="cell name"><input value="X-Title" spellcheck="false" /></label>
+              <label class="cell value"><input value="novel-master" spellcheck="false" /></label>
+              <span class="del"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+            </div>
+            <div class="trow">
+              <label class="cell name"><input value="Authorization" spellcheck="false" /></label>
+              <label class="cell value err"><input value="" placeholder="值" spellcheck="false" /></label>
+              <span class="del"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+            </div>
+            <div class="addbar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加一项</div>
+          </div>
+          <div class="note-row err">第 3 行还没有填值</div>
+          <div class="note-row">随每次请求一起发送。名称重复的只保留后一个。右上角菜单里可以「恢复默认」。</div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 2 · 请求头</b>一张通栏表格卡：列头 + 一行一对 + 添加栏，输入框比弹窗里宽一倍</div>
+    </div>
+
+    <!-- 屏 3：自定义参数页（嵌套卡片） -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">自定义参数</span><span class="btn"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></span></div>
+        <div class="body">
+          <div class="card">
+            <div class="nrow" style="border-top:0">
+              <label class="k"><input value="temperature" spellcheck="false" /></label>
+              <label class="v"><input value="0.7" spellcheck="false" /><span class="type">数字<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></label>
+            </div>
+            <div class="nrow">
+              <label class="k"><input value="max_tokens" spellcheck="false" /></label>
+              <label class="v"><input value="4096" spellcheck="false" /><span class="type">数字<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></label>
+            </div>
+            <div class="nrow">
+              <label class="k"><input value="stream" spellcheck="false" /></label>
+              <label class="v"><input value="" spellcheck="false" style="display:none" /><span class="type" style="flex:1">开关</span><span class="switch"></span></label>
+            </div>
+            <div class="nrow">
+              <label class="k"><input value="stop" spellcheck="false" /></label>
+              <label class="v"><span class="type">列表</span><span class="chips" style="flex:1"><span>"。"<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>"！"<svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span></span></label>
+            </div>
+            <!-- 值是对象：展开成内层卡 -->
+            <div class="objrow">
+              <div class="ohead"><span class="n">thinking</span><span class="m">对象 · 1 项<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></div>
+              <div class="nested">
+                <div class="nrow" style="border-top:0">
+                  <label class="k"><input value="type" spellcheck="false" /></label>
+                  <label class="v"><input value="enabled" spellcheck="false" /><span class="type">文本<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></label>
+                </div>
+                <div class="addbar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加一项</div>
+              </div>
+            </div>
+            <div class="nrow">
+              <label class="k"><input value="tools" spellcheck="false" /></label>
+              <label class="v"><input value="" spellcheck="false" /><span class="type">文本<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></label>
+            </div>
+            <div class="addbar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加一项</div>
+          </div>
+          <div class="note-row">合并进每次请求的参数。值是对象的会展开成内层卡片，可以继续往下嵌。</div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 3 · 自定义参数</b>一层参数一张卡；值是对象的，卡里再套一张卡</div>
+    </div>
+
+    <!-- 屏 4：类型菜单 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">自定义参数</span><span class="btn"></span></div>
+        <div class="body">
+          <div class="card">
+            <div class="nrow" style="border-top:0">
+              <label class="k"><input value="temperature" spellcheck="false" /></label>
+              <label class="v"><input value="0.7" spellcheck="false" /><span class="type">数字<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></label>
+            </div>
+            <div class="nrow">
+              <label class="k"><input value="response_format" spellcheck="false" /></label>
+              <label class="v"><input value="" placeholder="值" spellcheck="false" /><span class="type" style="color:var(--primary)">文本<svg viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg></span></label>
+            </div>
+          </div>
+          <div class="note-row">点值右边的类型标签，选这个值是什么类型。</div>
+        </div>
+        <div class="scrim"></div>
+        <div class="menu" style="right:22px;top:214px">
+          <div class="mi on">文本<span class="monogram">" "</span></div>
+          <div class="mi">数字<span class="monogram">1</span></div>
+          <div class="mi">开关<span class="monogram">true</span></div>
+          <div class="mi">列表<span class="monogram">[ ]</span></div>
+          <div class="mi">对象<span class="monogram">{ }</span></div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 4 · 类型菜单</b>值右边的小标签就是它的类型，点开选；选「对象」这一行就展开成内层卡</div>
+    </div>
+
+    <!-- 屏 5：返回时的保存询问 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">请求头</span><span class="btn"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></span></div>
+        <div class="body">
+          <div class="card">
+            <div class="thead"><span class="c1">名称</span><span class="c2">值</span><span class="c3"></span></div>
+            <div class="trow">
+              <label class="cell name"><input value="HTTP-Referer" spellcheck="false" /></label>
+              <label class="cell value"><input value="https://novel-master.local" spellcheck="false" /></label>
+              <span class="del"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+            </div>
+            <div class="addbar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加一项</div>
+          </div>
+        </div>
+        <div class="dialog-scrim">
+          <div class="dialog">
+            <h3>保留这次的修改？</h3>
+            <p>请求头有 1 处改动还没保存</p>
+            <div class="btns"><span class="cancel">放弃</span><span class="cancel">继续编辑</span><span class="ok">保存</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 5 · 按返回时</b>有改动才问，没改动直接回；整页没有保存按钮</div>
+    </div>
+
+  </div>
+
+  <div class="note">
+    <h2>第 3 版改了什么</h2>
+    <p><b>请求头、自定义参数改成独立页面。</b>表单上这两行点进去是整页，带返回箭头和标题。弹窗只有半屏高，表格被挤得简陋；整页以后列头、输入框、添加栏都放得开。</p>
+    <p><b>请求头页是表格。</b>一张通栏卡片，卡内第一行是列头「名称 / 值」，下面一行一对，行尾删除，底部「添加一项」。名称列固定约四成宽、值列占其余，值再长也在框里横向滚动。哪行没填完就地标红。</p>
+    <p><b>自定义参数页是嵌套卡片。</b>一层参数一张卡，每行左边是参数名、右边是值。值右边有个小标签写着它的类型（文本、数字、开关、列表、对象），点开可以换。值是「对象」时，这一行下面展开一张内层卡片，里面又是一层「参数名 / 值」，可以一直往下嵌——这就是你说的智能体配置那种嵌套卡片的感觉。值是「列表」时显示成几个可以单个删掉的小标签。整个过程不用手写一个花括号。</p>
+    <p><b>没有保存按钮。</b>在这两页里的改动先记着；按返回时如果有改动，弹一个小窗问「保存 / 放弃 / 继续编辑」，没改动就直接回去。和其它行的「确定才保存」是一个意思，只是把「确定」放到了离开的时候。</p>
+    <p><b>旧数据兼容。</b>已存的 JSON 读进来按结构拆成行和卡片；老的值里如果出现列表里套对象、或者很深的嵌套，这种行还是会原样显示成 JSON 文本，不会丢。</p>
+    <p><b>关于现成组件。</b>React Native 里没有能直接用的可编辑表格或嵌套卡片编辑器，需要自己写。好处是样式能完全贴着现在的卡片风格走；工作量主要在嵌套卡片的数据 <-> 界面转换这一块。</p>
+  </div>
+</div>
+</body>
+</html>
