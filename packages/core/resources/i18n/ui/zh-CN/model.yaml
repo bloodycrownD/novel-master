@@ -4,13 +4,9 @@
     name_placeholder: 例如 智谱
     protocol_label: 协议
     auth_section: 认证
-    status_label: 当前状态
     api_key_status_prefix: API Key 状态：
     api_key_keep_hint: 留空则不修改
-    api_key_required_hint: 必填，写入 SKSP 安全存储
-    custom_params_optional: 可选，JSON 对象
     custom_params_label: 自定义参数
-    custom_params_hint: JSON 对象，原样合并进请求体顶层（可覆盖标准字段）；清空保存即移除
     custom_params_hint_desktop: 自定义参数（JSON 对象，原样合并进请求体顶层，可覆盖标准字段）
     custom_params_placeholder: "{\"tool_stream\": true}，清空并保存即移除全部自定义参数"
     create_done: "已创建服务商：{name}"
@@ -66,14 +62,10 @@
     entry_name_duplicate: 已存在同名项
     entries_delete_confirm: "确定删除选中的 {count} 项？"
     entries_deleted_done: "已删除 {count} 项"
-    # —— 波 3-2a 补键：表单校验与缺参守卫（ProviderForm throw 校验 + 详情页缺 providerId） ——
+    # —— 波 3-2a 补键：表单校验与缺参守卫（ProviderConfigForm 草稿/行内校验 + 详情页缺 providerId） ——
     name_baseurl_required: 请填写服务商名称与 baseUrl
     api_key_required: 请填写 API Key
     provider_id_missing: 缺少 providerId
-    # —— mobile ProviderForm 自定义 Headers / 参数校验（throw 校验，经 coreT 现取） ——
-    headers_not_object: Headers 必须是 JSON 对象
-    header_value_not_string: "Header {name} 必须是字符串"
-    body_params_not_object: 自定义参数必须是 JSON 对象
     # —— 波 3c-a 补键：波 3-2 MISS 收尾（M2 表单守卫/分区标题、D3 服务商表单与失效守卫/已保存模型标题） ——
     connect_section: 连接
     change_required: 请至少修改一项
@@ -93,6 +85,8 @@
     delete_confirm_msg_named: "删除服务商「{name}」？"
     delete_model_confirm_msg_named: "删除模型「{name}」？"
     custom_engine_create_title: 新建自定义引擎
+    # —— ui-tuning 改版：ProviderConfigForm 两模式共用的行标签（API Key 行复用 api_key_label） ——
+    base_url_label: 接口地址
   # —— sampling：采样配置（mobile ModelSamplingScreen + desktop ModelSamplingView·SamplingForm） ——
   sampling:
     model_name_hint: 用于列表与选择器展示；派生 displayName 为 服务商/模型名称。

@@ -2,7 +2,8 @@
  * ProviderConfigForm（服务商配置表单，风格稿 provider-form 第 2 版 / provider-editors 屏 1）：
  * 分组方案 1（组名进卡：连接 / 认证 / 高级），组名行右侧状态（认证组「已连接」、高级组「可选」），
  * 行摘要（名称：值、请求头/自定义参数「N 项」、API Key 首尾打码），接口地址弹窗（多行 + 粘贴），
- * API Key 弹窗（默认遮挡 + 眼睛切换），逐行 commit。
+ * API Key 弹窗（默认遮挡 + 眼睛切换），逐行 commit；草稿模式（新建页）只渲染连接 / 认证两组，
+ * 值受控回传单字段 patch、不落盘。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -40,7 +41,7 @@ const provider = {
 const mockCommit = jest.fn();
 
 function formProps() {
-    return {provider, apiKeyStatus: 'set' as const, apiKeyInput: '', commit: mockCommit as (patch: ProviderConfigPatch) => Promise<Result<void, Error>>, isBuiltin: false, onOpenHeaders: jest.fn(), onOpenBodyParams: jest.fn()};
+    return {mode: 'commit' as const, provider, apiKeyStatus: 'set' as const, apiKeyInput: '', commit: mockCommit as (patch: ProviderConfigPatch) => Promise<Result<void, Error>>, isBuiltin: false, onOpenHeaders: jest.fn(), onOpenBodyParams: jest.fn()};
 }
 
 function rowText(renderer: TestRenderer.ReactTestRenderer, testID: string): string {
@@ -186,5 +187,66 @@ describe('ProviderConfigForm 组名行状态色', () => {
         expect(statusTexts.length).toBeGreaterThan(0);
         const style = statusTexts[0].props.style.find((s: {color?: string} | null) => s?.color != null);
         expect(style.color).toBe(UI_TOKENS.success);
+    });
+});
+
+describe('ProviderConfigForm 草稿模式（新建页共用同一组件）', () => {
+    const draftValue = (apiKey = '') => ({displayName: '网关', protocol: 'openai' as const, baseUrl: 'https://api.example.com/v1', apiKey});
+
+    async function renderDraft(value: ReturnType<typeof draftValue>, onChange: (patch: ProviderConfigPatch) => void) {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(<UiHost><ProviderConfigForm mode="draft" value={value} onChange={onChange} /></UiHost>);
+        });
+        return renderer;
+    }
+
+    beforeEach(() => {
+        mockCommit.mockReset().mockResolvedValue(Result.ok(undefined));
+        mockShowToast.mockClear();
+    });
+
+    it('只渲染连接 / 认证两组；高级组（请求头 / 自定义参数）不出现', async () => {
+        const renderer = await renderDraft(draftValue(), jest.fn());
+        expect(headerTitles(renderer)).toEqual(['连接', '认证']);
+        expect(renderer.root.findAll(node => node.props.testID === 'provider-form-advanced')).toEqual([]);
+        expect(renderer.root.findAll(node => node.props.testID === 'provider-form-headers')).toEqual([]);
+        expect(renderer.root.findAll(node => node.props.testID === 'provider-form-body-params')).toEqual([]);
+    });
+
+    it('认证组状态是「未连接」；没输入过密钥时 API Key 行显示「未设置」，草稿里有值则首尾打码', async () => {
+        let renderer = await renderDraft(draftValue(), jest.fn());
+        expect(rowText(renderer, 'provider-form-auth-card')).toContain('未连接');
+        expect(rowText(renderer, 'provider-form-api-key')).toContain('未设置');
+
+        renderer = await renderDraft(draftValue('a1f3c9d2e7b64f08a9c1d3e5f7b9021'), jest.fn());
+        expect(rowText(renderer, 'provider-form-api-key')).toContain('a1f3');
+        expect(rowText(renderer, 'provider-form-api-key')).toContain('9021');
+    });
+
+    it('受控值回传：改名称 / 接口地址 / API Key 都只 onChange 单字段 patch；不落盘（commit 不被调、无 toast）', async () => {
+        const onChange = jest.fn();
+        const renderer = await renderDraft(draftValue(), onChange);
+        await press(renderer, 'provider-form-name');
+        await typeAndConfirm(renderer, '新网关');
+        await press(renderer, 'provider-form-base-url');
+        await typeAndConfirm(renderer, 'https://api.example.com/v2');
+        await press(renderer, 'provider-form-api-key');
+        await typeAndConfirm(renderer, 'sk-new');
+
+        expect(onChange).toHaveBeenCalledTimes(3);
+        expect(onChange).toHaveBeenNthCalledWith(1, {displayName: '新网关'});
+        expect(onChange).toHaveBeenNthCalledWith(2, {baseUrl: 'https://api.example.com/v2'});
+        expect(onChange).toHaveBeenNthCalledWith(3, {apiKey: 'sk-new'});
+        expect(mockCommit).not.toHaveBeenCalled();
+        expect(mockShowToast).not.toHaveBeenCalled();
+    });
+
+    it('协议分段：点「anthropic」onChange 只带 {protocol}', async () => {
+        const onChange = jest.fn();
+        const renderer = await renderDraft(draftValue(), onChange);
+        await press(renderer, 'provider-form-protocol-segment-anthropic');
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith({protocol: 'anthropic'});
     });
 });

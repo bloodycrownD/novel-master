@@ -1,10 +1,11 @@
 /**
- * 新建自定义服务商 + SKSP api key（§14 M6）：草稿表单，点底部「新建」一起提交。
+ * 新建自定义服务商：草稿模式的 ProviderConfigForm（连接 / 认证两组四个字段；高级组的请求头 /
+ * 自定义参数要 providerId，创建完成后进详情页再设置）+ 底部「创建」主按钮，四项必填齐了才可点。
  */
 import React, {useState} from 'react';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {ProviderForm, ProviderFormMapper, EMPTY_PROVIDER_FORM, type ProviderFormValues} from '@/components/provider/ProviderForm';
+import {ProviderConfigForm, EMPTY_PROVIDER_DRAFT, type ProviderCreateDraft} from '@/components/provider/ProviderConfigForm';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -18,30 +19,32 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 export function ProviderCreateScreen() {
     const {showToast} = useToast();
     const navigation = useNavigation<Nav>();
-    const [values, setValues] = useState<ProviderFormValues>(EMPTY_PROVIDER_FORM);
+    const [values, setValues] = useState<ProviderCreateDraft>(EMPTY_PROVIDER_DRAFT);
     const [saving, setSaving] = useState(false);
+    // 协议是分段按钮恒合法；名称 / 接口地址 / API Key trim 后非空才可点「创建」（与旧 ProviderForm 的行内校验同规则）。
+    const canCreate = Boolean(values.displayName.trim() && values.baseUrl.trim() && values.apiKey.trim());
 
     return (
         <SettingsPage
             testID="provider-create"
             footer={
                 <SettingsFooter
-                    label={coreT({key: "ui.common.create"})}
+                    label={coreT({key: 'ui.common.create'})}
                     loading={saving}
-                    disabled={!(values.displayName.trim() && values.baseUrl.trim() && values.apiKey.trim())}
+                    disabled={!canCreate}
                     onPress={async () => {
                         setSaving(true);
                         try {
-                            const input = ProviderFormMapper.toCreateInput(values);
-                            const created = await Services.get().providers.providers.create(input);
+                            // 通道与旧 ProviderForm.toCreateInput 一致：四字段 trim 后 create；headers / bodyParams 缺省（core 落 {}）。
+                            const created = await Services.get().providers.providers.create({protocol: values.protocol, baseUrl: values.baseUrl.trim(), displayName: values.displayName.trim(), apiKey: values.apiKey.trim()});
                             if (!created.ok) {
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error), {kind: 'error'});
+                                showToast(ToastMessage.toast(coreT({key: 'ui.common.create_failed'}), created.error), {kind: 'error'});
                                 return;
                             }
-                            showToast(coreT({key: "ui.provider.create_done", params: {name: created.value.displayName}}), {kind: 'success'});
+                            showToast(coreT({key: 'ui.provider.create_done', params: {name: created.value.displayName}}), {kind: 'success'});
                             navigation.replace('ProviderDetail', {providerId: created.value.id});
                         } catch (err) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), err), {kind: 'error'});
+                            showToast(ToastMessage.toast(coreT({key: 'ui.common.create_failed'}), err), {kind: 'error'});
                         } finally {
                             setSaving(false);
                         }
@@ -50,7 +53,7 @@ export function ProviderCreateScreen() {
                 />
             }
         >
-            <ProviderForm mode="create" values={values} onChange={patch => setValues(prev => ({...prev, ...patch}))} />
+            <ProviderConfigForm mode="draft" value={values} onChange={patch => setValues(prev => ({...prev, ...patch}))} />
         </SettingsPage>
     );
 }

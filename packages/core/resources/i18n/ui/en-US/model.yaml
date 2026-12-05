@@ -4,13 +4,9 @@
     name_placeholder: e.g. Zhipu
     protocol_label: Protocol
     auth_section: Authentication
-    status_label: Current status
     api_key_status_prefix: "API key status:"
     api_key_keep_hint: Leave empty to keep unchanged
-    api_key_required_hint: Required; stored encrypted via SKSP
-    custom_params_optional: Optional; JSON object
     custom_params_label: Custom parameters
-    custom_params_hint: JSON object merged as-is into the request body top level (can override standard fields); clearing and saving removes it
     custom_params_hint_desktop: Custom parameters (JSON object merged as-is into the request body top level; can override standard fields)
     custom_params_placeholder: "{\"tool_stream\": true}; clearing and saving removes all custom parameters"
     create_done: "Provider created: {name}"
@@ -66,14 +62,10 @@
     entry_name_duplicate: An entry with this name already exists
     entries_delete_confirm: "Delete the selected {count} entries?"
     entries_deleted_done: "Deleted {count} entries"
-    # p27 R6 wave 3-2a: form validations and missing-param guards (ProviderForm throw validations + missing providerId)
+    # p27 R6 wave 3-2a: form validations and missing-param guards (ProviderConfigForm draft/inline validations + missing providerId)
     name_baseurl_required: Provider name and baseUrl are required
     api_key_required: API Key is required
     provider_id_missing: providerId is missing
-    # mobile ProviderForm custom headers / params validations (throw validations via coreT)
-    headers_not_object: Headers must be a JSON object
-    header_value_not_string: "Header {name} must be a string"
-    body_params_not_object: Custom parameters must be a JSON object
     # p27 wave 3c-a: wave 3-2 MISS backfill (M2 form guards / section titles, D3 provider form + invalid-config guards / saved-models title)
     connect_section: Connection
     change_required: Change at least one item
@@ -93,6 +85,8 @@
     delete_confirm_msg_named: 'Delete provider "{name}"?'
     delete_model_confirm_msg_named: 'Delete model "{name}"?'
     custom_engine_create_title: New Custom Engine
+    # —— ui-tuning restyle: row labels shared by ProviderConfigForm in both modes (API Key row reuses api_key_label) ——
+    base_url_label: Base URL
   sampling:
     model_name_hint: Shown in lists and pickers; the derived displayName is Provider/Model name.
     vendor_id_line: "Vendor ID: {id}"

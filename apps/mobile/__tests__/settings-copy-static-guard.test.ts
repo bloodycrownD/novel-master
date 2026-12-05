@@ -93,7 +93,7 @@ describe('设置域源码注释之外不出现中日韩文字', () => {
         }
         const files = scanSources().map(toMobileRel);
         expect(files.length).toBeGreaterThan(150);
-        for (const expected of ['src/ui/preference-row/PreferenceRow.tsx', 'src/ui/icons/line-icons.tsx', 'src/screens/tabs/ProfileTabScreen.tsx', 'src/screens/stack/ProvidersScreen.tsx', 'src/screens/stack/AboutScreen.tsx', 'src/lib/screens/appearance/ThemePickerScreen.tsx', 'src/components/provider/ProviderForm.tsx']) {
+        for (const expected of ['src/ui/preference-row/PreferenceRow.tsx', 'src/ui/icons/line-icons.tsx', 'src/screens/tabs/ProfileTabScreen.tsx', 'src/screens/stack/ProvidersScreen.tsx', 'src/screens/stack/AboutScreen.tsx', 'src/lib/screens/appearance/ThemePickerScreen.tsx', 'src/components/provider/ProviderConfigForm.tsx']) {
             expect(files).toContain(expected);
         }
     });

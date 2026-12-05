@@ -400,6 +400,7 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
 
     return (
         <ProviderConfigForm
+            mode="commit"
             provider={provider}
             apiKeyStatus={apiKeyStatus}
             apiKeyInput={apiKeyInput}

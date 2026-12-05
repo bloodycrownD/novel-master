@@ -249,6 +249,14 @@
       "category": "detector-limitation",
       "reason": "单线图标按名称字符串查表使用（line=\"plus\" 等），faceOf 按标识符计数看不到；47 个成员均有生产使用方。",
       "basis": "line-icons.tsx:12 LINE_ICON_PATHS 表（Record<LineIconName, ...>）唯一的读取点是 LineIcon 里的 LINE_ICON_PATHS[name](color)（:162），name 来自 IconButton / IconTile / ListRow / PreferenceRow / PreferencePickerItem / BottomSheetMenu 的 line / icon 属性；symbol-index 不处理元素访问，faceOf 把 object 容器成员一律按导出面用 globalRefs 计数，成员恒为 0 引用。登记范围是整文件（symbol=null），同文件的 LineIcon 组件本身生产消费正常。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/provider/ProviderConfigForm.tsx",
+      "symbol": "ProviderConfigForm.onCommit",
+      "category": "callback-prop",
+      "reason": "Preference API 的 onCommit 回调槽位：preference-value.ts 的 CommitPreference 契约要求调用点在对象字面量里传 onCommit 箭头（PreferenceTextRow / PreferenceSegmentRow 经 usePreferenceCommit 消费），属性本身就是终值而非待内联的单点函数；内联无从谈起（回调的调用方在偏好行基座里，不在本文件）。",
+      "basis": "ProviderConfigForm.tsx commit 分支 textPreference / protocolPreference 两处 `onCommit: next => commitPatch(singleFieldPatch(field, next))`；形态同既有 callback-prop 条目（connection.ts get.deflate、shell-menu.ts onAbout）。"
     }
   ],
   "suppressPrefixes": [

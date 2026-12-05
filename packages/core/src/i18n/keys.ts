@@ -972,19 +972,15 @@ const UI_MESSAGE_KEYS = [
     "ui.agent.primary_scope_hint",
     "ui.agent.subagent_scope_hint",
 
-    // provider（服务商/模型管理（mobile Providers*·ProviderForm·FetchModelsSheet·ModelPickerModal + desktop SettingsViews·AddModelModal·FetchModelsModal·settings-ui））
+    // provider（服务商/模型管理（mobile Providers*·ProviderConfigForm·FetchModelsSheet·ModelPickerModal + desktop SettingsViews·AddModelModal·FetchModelsModal·settings-ui））
     "ui.provider.title",
     "ui.provider.name_label",
     "ui.provider.name_placeholder",
     "ui.provider.protocol_label",
     "ui.provider.auth_section",
-    "ui.provider.status_label",
     "ui.provider.api_key_status_prefix",
     "ui.provider.api_key_keep_hint",
-    "ui.provider.api_key_required_hint",
-    "ui.provider.custom_params_optional",
     "ui.provider.custom_params_label",
-    "ui.provider.custom_params_hint",
     "ui.provider.custom_params_hint_desktop",
     "ui.provider.custom_params_placeholder",
     "ui.provider.create_done",
@@ -1042,13 +1038,10 @@ const UI_MESSAGE_KEYS = [
     "ui.provider.entries_delete_confirm",
     "ui.provider.entries_deleted_done",
 
-    // provider：表单校验与缺参守卫（波 3-2a 补键：ProviderForm throw 校验 + 详情页缺 providerId）
+    // provider：表单校验与缺参守卫（波 3-2a 补键：ProviderConfigForm 草稿/行内校验 + 详情页缺 providerId）
     "ui.provider.name_baseurl_required",
     "ui.provider.api_key_required",
     "ui.provider.provider_id_missing",
-    "ui.provider.headers_not_object",
-    "ui.provider.header_value_not_string",
-    "ui.provider.body_params_not_object",
 
     // provider：波 3c-a 补键（波 3-2 MISS 收尾：M2 表单守卫/分区标题、D3 服务商表单与失效守卫/已保存模型标题）
     "ui.provider.connect_section",
@@ -1072,6 +1065,9 @@ const UI_MESSAGE_KEYS = [
 
     // provider：波 4a 补键（desktop SettingsOverlay 自定义搜索引擎新建标题）
     "ui.provider.custom_engine_create_title",
+
+    // provider：ui-tuning 改版（ProviderConfigForm 两模式共用的行标签；API Key 行复用 ui.provider.api_key_label）
+    "ui.provider.base_url_label",
 
     // sampling（采样配置（mobile ModelSamplingScreen + desktop ModelSamplingView·SamplingForm））
     "ui.sampling.model_name_hint",
