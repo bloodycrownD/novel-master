@@ -31,15 +31,15 @@ type Props = {
 export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuDisabled = false}: Props) {
     const insets = useSafeAreaInsets();
     const {tokens} = useTheme();
-    const {stackOverride} = useHeaderContext();
+    const {stackOverrideFor} = useHeaderContext();
     const chatNav = useChatTabNavigationOptional();
 
     const resolved = useMemo(() => {
         const base = PAGE_HEADER_CONFIG[pageKey];
         // ownerRouteKey 过滤：转场动画期间两个屏的 header 同时可见，
-        // override 只在归属屏应用，避免「?」/标题闪烁到相邻屏。
-        const owned = stackOverride != null && (stackOverride.ownerRouteKey == null || stackOverride.ownerRouteKey === ownerRouteKey);
-        if (owned && pageKey !== 'chat') {
+        // override 只取本屏自己那份，避免「?」/标题闪烁到相邻屏。
+        const stackOverride = ownerRouteKey == null ? stackOverrideFor() : stackOverrideFor(ownerRouteKey);
+        if (stackOverride != null && pageKey !== 'chat') {
             return {
                 title: stackOverride.title ?? base.title,
                 blendWithPage: stackOverride.blendWithPage ?? false,
@@ -81,7 +81,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
             onMenu,
             action: undefined,
         };
-    }, [pageKey, chatNav, stackOverride, onBack, onMenu, ownerRouteKey]);
+    }, [pageKey, chatNav, stackOverrideFor, ownerRouteKey, onBack, onMenu]);
 
     const menuLabel = pageKey === 'chat' && chatNav != null && chatNav.state.chatSubview === 'conversation' ? coreT({key: "ui.nav.session_actions"}) : coreT({key: "ui.nav.project_list_menu"});
 

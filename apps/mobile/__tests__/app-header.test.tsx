@@ -318,5 +318,51 @@ describe('AppHeader', () => {
             });
             expect(latestOverride).toBeUndefined();
         });
+
+        it('栈里每屏各存一份：列表屏设了覆盖后进详情屏（详情屏自己设、再卸载清空），列表屏的覆盖还在', () => {
+            /** 模拟一屏：挂载时写入自己（owner）的覆盖，卸载时清掉（与屏组件里 useEffect 的写法一致；route key 直接种进覆盖里）。 */
+            function Screen({owner, value}: {owner: string; value: HeaderOverride | undefined}) {
+                const {setStackOverride} = useHeaderContext();
+                useEffect(() => {
+                    setStackOverride(value == null ? undefined : {...value, ownerRouteKey: owner});
+                    return () => setStackOverride(undefined);
+                }, [setStackOverride, owner, value]);
+                return null;
+            }
+            let tree!: TestRenderer.ReactTestRenderer;
+            act(() => {
+                tree = TestRenderer.create(
+                    <HeaderProvider>
+                        <Screen owner="route-Providers" value={{title: '服务商配置', blendWithPage: true}} />
+                        <AppHeader pageKey="SmartSortRuleEditor" ownerRouteKey="route-Providers" />
+                    </HeaderProvider>,
+                );
+            });
+            expect(headerTitle(tree.root)).toBe('服务商配置');
+
+            // 详情屏压栈：它自己写一份标题；两屏的顶栏各取各的。
+            act(() => {
+                tree.update(
+                    <HeaderProvider>
+                        <Screen owner="route-Providers" value={{title: '服务商配置', blendWithPage: true}} />
+                        <Screen owner="route-ProviderDetail" value={{title: 'OpenAI'}} />
+                        <AppHeader pageKey="SmartSortRuleEditor" ownerRouteKey="route-Providers" />
+                        <AppHeader pageKey="SmartSortRuleEditor" ownerRouteKey="route-ProviderDetail" />
+                    </HeaderProvider>,
+                );
+            });
+            expect(tree.root.findAll(node => node.type === 'Text' && node.props.accessibilityRole === 'header').map(node => String(node.props.children))).toEqual(['服务商配置', 'OpenAI']);
+
+            // 详情屏退栈卸载（它的清空只清自己那份）：列表屏的覆盖不受影响。
+            act(() => {
+                tree.update(
+                    <HeaderProvider>
+                        <Screen owner="route-Providers" value={{title: '服务商配置', blendWithPage: true}} />
+                        <AppHeader pageKey="SmartSortRuleEditor" ownerRouteKey="route-Providers" />
+                    </HeaderProvider>,
+                );
+            });
+            expect(headerTitle(tree.root)).toBe('服务商配置');
+        });
     });
 });
