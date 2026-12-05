@@ -68,15 +68,18 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                 >
                     <View style={[styles.header, !batch.active && styles.headerIndent]}>
                         {batch.active ? <BatchExit onExit={batch.exit} testID="project-batch-exit" /> : null}
-                        <Text
-                            variant="titleLarge"
-                            style={[styles.title, {color: tokens.text}]}
-                            testID={batch.active ? 'project-batch-count' : undefined}
-                        >
-                            {batch.active
-                                ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}})
-                                : coreT({key: 'ui.project.title'})}
-                        </Text>
+                        <View style={[styles.titleTag, {backgroundColor: tokens.primaryContainer}]}>
+                            <Text
+                                variant="titleMedium"
+                                style={{color: tokens.onPrimaryContainer, fontWeight: '600'}}
+                                testID={batch.active ? 'project-batch-count' : undefined}
+                            >
+                                {batch.active
+                                    ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}})
+                                    : coreT({key: 'ui.project.title'})}
+                            </Text>
+                        </View>
+                        <View style={styles.grow} />
                         <BatchActions
                             batchActive={batch.active}
                             selectedCount={batch.selectedCount}
@@ -166,11 +169,17 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
     },
-    // 非批量态左侧没有 ❌，标题要和原来一样留出左边距。
+    // 非批量态左侧没有 ❌，标签要和原来一样留出左边距。
     headerIndent: {
-        paddingLeft: 24,
+        paddingLeft: 16,
     },
-    title: {
+    // 标题是主色浅底的标签胶囊，宽度随文字。
+    titleTag: {
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 20,
+    },
+    grow: {
         flex: 1,
     },
     listContent: {
