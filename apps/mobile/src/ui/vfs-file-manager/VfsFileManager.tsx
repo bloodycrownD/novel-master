@@ -107,13 +107,13 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
         entityMenuItems = [];
     } else if (fm.menuRow.kind === 'dir') {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, rowImportItem, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy, line: 'check' as LineIconName}] : []),
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, rowImportItem, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy, line: 'toggle' as LineIconName}] : []),
             RENAME_MENU_ITEM,
             DELETE_MENU_ITEM,
         ];
     } else {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy, line: 'check' as LineIconName}] : []),
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy, line: 'toggle' as LineIconName}] : []),
             RENAME_MENU_ITEM,
             DELETE_MENU_ITEM,
         ];
