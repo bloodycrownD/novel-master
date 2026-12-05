@@ -22,20 +22,17 @@ type Props = {
     allSelected?: boolean;
     /** 不传则不渲染删除按钮；没有选中项时置灰。 */
     onDelete?: () => void;
-    /** 栏下一行提示小字，不传不渲染。 */
-    hint?: string;
     /** 删除按钮后的文字按钮；没有选中项时置灰。 */
     actions?: ReadonlyArray<BatchAction>;
     testID?: string;
 };
 
-export function BatchBar({selectedCount, onCancel, onMove, onSelectAll, allSelected = false, onDelete, hint, actions, testID}: Props) {
+export function BatchBar({selectedCount, onCancel, onMove, onSelectAll, allSelected = false, onDelete, actions, testID}: Props) {
     const {tokens} = useTheme();
     const none = selectedCount === 0;
 
     return (
-        <View testID={testID}>
-            <View style={[styles.bar, hint ? styles.barWithHint : null, {borderBottomColor: tokens.borderLight}]}>
+        <View style={[styles.bar, {borderBottomColor: tokens.borderLight}]} testID={testID}>
                 <IconButton line="x" onPress={onCancel} accessibilityLabel={coreT({key: 'ui.common.cancel'})} />
                 <Text variant="titleMedium" style={[styles.count, {color: tokens.text}]} numberOfLines={1}>
                     {coreT({key: 'ui.common.selected_count', params: {count: String(selectedCount)}})}
@@ -60,8 +57,6 @@ export function BatchBar({selectedCount, onCancel, onMove, onSelectAll, allSelec
                     </Button>
                 ))}
             </View>
-            {hint ? <Text style={[styles.hint, {color: tokens.textSecondary, borderBottomColor: tokens.borderLight}]}>{hint}</Text> : null}
-        </View>
     );
 }
 
@@ -77,6 +72,4 @@ const styles = StyleSheet.create({
         flex: 1,
         marginLeft: 12,
     },
-    barWithHint: {borderBottomWidth: 0},
-    hint: {fontSize: 12, lineHeight: 18, paddingHorizontal: 16, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth},
 });

@@ -279,7 +279,7 @@ export function ProviderDetailScreen() {
     return (
         <SettingsPage
             testID="provider-detail"
-            topBar={modelsTabActive && batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onSelectAll={() => batch.selectRange(allSelected ? [] : rows.map(row => row.savedModelId))} allSelected={allSelected} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} hint={coreT({key: "ui.provider.delete_select_hint"})} testID="provider-detail-batch-bar" /> : undefined}
+            topBar={modelsTabActive && batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onSelectAll={() => batch.selectRange(allSelected ? [] : rows.map(row => row.savedModelId))} allSelected={allSelected} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} testID="provider-detail-batch-bar" /> : undefined}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             <View testID="provider-detail-tabs" style={styles.tabRow}>

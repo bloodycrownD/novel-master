@@ -348,7 +348,7 @@ export function SkillsSettingsScreen() {
         <>
             <SettingsPage
                 testID="skills-settings"
-                topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))} hint={coreT({key: "ui.skills.select_delete_title"})} /> : undefined}
+                topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))} /> : undefined}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
             >
                 <View>

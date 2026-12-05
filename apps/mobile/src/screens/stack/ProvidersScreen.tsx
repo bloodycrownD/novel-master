@@ -182,7 +182,7 @@ export function ProvidersScreen() {
     return (
         <SettingsPage
             testID="providers"
-            topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} hint={coreT({key: "ui.provider.delete_select_hint_mobile"})} testID="providers-batch-bar" /> : undefined}
+            topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} testID="providers-batch-bar" /> : undefined}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             {body}

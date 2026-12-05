@@ -190,9 +190,9 @@ describe('SkillsSettingsScreen 空态与批量', () => {
 
         expect(has(renderer.root, 'skills-settings-header-action')).toBe(false);
         expect(headerOverrides.at(-1)?.action).toBeUndefined();
-        // BatchBar 下的批量提示小字
+        // BatchBar 下不再有批量提示小字（标题「已选 N 项」+ 删除按钮已经说明用途）
         const batchHint = coreT({key: 'ui.skills.select_delete_title'});
-        expect(renderer.root.findAll(n => n.type === 'Text' && (n.children ?? []).includes(batchHint)).length).toBeGreaterThan(0);
+        expect(renderer.root.findAll(n => n.type === 'Text' && (n.children ?? []).includes(batchHint)).length).toBe(0);
         // 行尾的「更多」按钮让位给勾选框
         expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(false);
         expect(has(renderer.root, 'skills-settings-row-polish-check')).toBe(true);

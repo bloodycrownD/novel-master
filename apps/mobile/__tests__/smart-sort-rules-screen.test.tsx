@@ -227,7 +227,6 @@ describe('SmartSortRulesScreen 开关与批量', () => {
 
         const bar = batchBarProps[0]!;
         expect(bar.selectedCount).toBe(2);
-        expect(bar.hint).toBe(coreT({key: 'ui.smart_sort.batch_select_hint'}));
         expect(bar.actions?.map(action => action.label)).toEqual([coreT({key: 'ui.common.enable'}), coreT({key: 'ui.common.disable'})]);
 
         await act(async () => {

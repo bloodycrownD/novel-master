@@ -258,7 +258,7 @@ export function AgentList({onCreate}: Props) {
         <>
         <SettingsPage
             testID="agents-settings"
-            topBar={batch.active ? <BatchBar testID="agents-batch-bar" selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={confirmBatchDelete} hint={coreT({key: "ui.agent.delete_select_title"})} /> : undefined}
+            topBar={batch.active ? <BatchBar testID="agents-batch-bar" selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={confirmBatchDelete} /> : undefined}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
         >
             <View>

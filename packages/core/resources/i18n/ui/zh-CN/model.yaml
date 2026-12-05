@@ -36,10 +36,8 @@
     rename_model_title: 重命名模型
     sampling_badge: 已配采样
     remote_tag: 远程
-    delete_select_hint: 选择要删除的模型（批量模式下不会进入采样配置）
     delete_models_select_title: 选择要删除的模型
     delete_select_title: 选择要删除的服务商
-    delete_select_hint_mobile: 选择要删除的服务商（将同时移除其下所有已保存模型）
     delete_title: 删除服务商
     delete_confirm_msg: 将同时移除其下所有已保存模型与采样配置，确定继续？
     delete_batch_confirm: "将同时移除其下所有已保存模型，确定删除选中的 {count} 个服务商？"
@@ -181,7 +179,6 @@
     builtin_delete_block_mobile: 内置规则不可删除，请取消勾选后再删除
     builtin_delete_block_desktop: 内置规则不可删除，仅可禁用
     builtin_delete_block_desktop2: 内置规则仅可禁用不可删除
-    batch_select_hint: 选择要操作的规则；内置规则不可删除
     empty: 暂无规则，点击「新建」创建。
     builtin_prefix: "内置 · "
     disabled_tag: 已禁用

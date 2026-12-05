@@ -39,7 +39,7 @@ describe('ProviderDetailScreen (mobile) — T-T1', () => {
 
     it('模型管理 tab 保留模型列表（点击进 ModelSampling）与拉取 / 新建入口', () => {
         expect(detailSource).toMatch(/navigation\.navigate\('ModelSampling'/);
-        expect(detailSource).toMatch(/line="cloud-download"/);
+        expect(detailSource).toMatch(/ui\.provider\.add_model_remote/);
         expect(detailSource).toMatch(/setAddVisible\(true\)/);
     });
 

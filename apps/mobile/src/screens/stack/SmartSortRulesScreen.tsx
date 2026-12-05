@@ -335,7 +335,6 @@ export function SmartSortRulesScreen() {
                             {label: coreT({key: "ui.common.enable"}), onPress: () => runBatchSetEnabled(true)},
                             {label: coreT({key: "ui.common.disable"}), onPress: () => runBatchSetEnabled(false)},
                         ]}
-                        hint={coreT({key: "ui.smart_sort.batch_select_hint"})}
                     />
                 ) : undefined}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
