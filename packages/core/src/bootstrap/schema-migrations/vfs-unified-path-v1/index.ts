@@ -37,9 +37,9 @@ import { LegacyReader } from "./legacy-reader.js";
 import { LegacyTableRebuild } from "./legacy-table-rebuild.js";
 import { DROP_REV_MAP_TABLE_SQL, DROP_SKILL_DISABLED_SCOPE_INDEX_SQL } from "./migration-ddl.js";
 import { MigrationStats } from "./migration-stats.js";
-import { MigrationTestHooks } from "./migration-test-hooks.js";
 import { SkillRenamer } from "./skill-renamer.js";
 import { VfsUnifiedPathMigrationSql } from "@/infra/sql-template/generated/vfs_unified_path_migration.mapper.generated.js";
+import type {SchemaMigrationHooks} from "../schema-migration.types.js";
 
 const log = LogFactory.create("bootstrap.migration.vfs-unified-path-v1");
 
@@ -47,7 +47,7 @@ const log = LogFactory.create("bootstrap.migration.vfs-unified-path-v1");
 export const VfsUnifiedPathV1: SchemaMigration = {
     id: "vfs-unified-path-v1",
     // nm-style: keep-public — SchemaMigration 注册表契约方法：迁移框架按注册表统一调度 up，单点生产调用是注册表结构使然，不是可内联的薄包装。
-    async up(tx: TdbcConnection): Promise<void> {
+    async up(tx: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
         const parser = new SqlTemplateParser();
         // 前置自检：无 scope_key 列 = 新装库 / 已迁移（重跑），no-op 直接返回（可重入）。
         const scopeKeyCols = await LegacyReader.countBy(tx, parser, VfsUnifiedPathMigrationSql.countScopeKeyColumns);
@@ -55,54 +55,56 @@ export const VfsUnifiedPathV1: SchemaMigration = {
             log.error("自检：vfs_entry 无 scope_key 列（新装库或已迁移）→ no-op");
             return;
         }
+        // 步骤通知：只供测试注入（hooks 由 bootstrap 调用方传入），生产为 no-op。
+        const notifyStep = hooks?.onStep;
         const stats = MigrationStats.empty();
         const contentStore = new SqliteVfsContentStore(tx);
         log.error("开始执行统一路径迁移（旧五域形态已探明）");
 
         // 步骤 1 + 2：前置断言（content 死列全空）→ 基线计数 → rev_map 构建。
-        MigrationTestHooks.notify("1");
+        notifyStep?.("1");
         const { revMap } = await LegacyReader.read(tx, parser, stats);
 
         // 步骤 3：重建 vfs_revision（全局 PK + path 列 + idx_vfs_revision_path）。
-        MigrationTestHooks.notify("3");
+        notifyStep?.("3");
         await LegacyTableRebuild.rebuildRevisions(tx, parser);
 
         // 步骤 4：重建 vfs_entry（绝对路径 + 目录补种 + head 换号 + 三索引 + 三触发器）。
-        MigrationTestHooks.notify("4");
+        notifyStep?.("4");
         await LegacyTableRebuild.rebuildEntries(tx, parser, revMap, stats);
 
         // 步骤 5：重建检查点（锚点表 + payload + 删指针表）。
-        MigrationTestHooks.notify("5");
+        notifyStep?.("5");
         const anchorStats = await LegacyTableRebuild.rebuildCheckpoints(tx, parser, revMap, stats);
 
         // 步骤 6：重建规则表。
-        MigrationTestHooks.notify("6");
+        notifyStep?.("6");
         await LegacyTableRebuild.rebuildRules(tx, parser, stats);
 
         // 步骤 7：技能名迁移（随机 name + displayName + 前缀改名 + 负清单改写）。
-        MigrationTestHooks.notify("7");
+        notifyStep?.("7");
         await SkillRenamer.migrate(tx, parser, stats);
 
         // 步骤 8：智能体定义文件化（tools 清洗 → YAML → 统一写入口 → DROP 表）。
-        MigrationTestHooks.notify("8");
+        notifyStep?.("8");
         await AgentMaterializer.materialize(tx, parser, stats);
 
         // 步骤 9：打包抽回（T-MIG3 的注入点——hook 在本步开头抛错验证事务回滚）。
-        MigrationTestHooks.notify("9");
+        notifyStep?.("9");
         await ContentReconciler.unpackPacks(tx, parser, contentStore, stats);
 
         // 步骤 10：blob 计数重算与无引用 blob 清理。
-        MigrationTestHooks.notify("10");
+        notifyStep?.("10");
         await ContentReconciler.reconcileBlobs(tx, parser, stats);
 
         // 步骤 11：清缓存与杂项（file_cache 键含旧相对路径，重建成本为一次重读自愈；
         // skill_disabled_rule 不重建，冗余索引必须显式 DROP）。
-        MigrationTestHooks.notify("11");
+        notifyStep?.("11");
         await TdbcTemplate.execute(tx, parser, VfsUnifiedPathMigrationSql.clearFileCacheRows, {});
         await TdbcTemplate.execute(tx, parser, DROP_SKILL_DISABLED_SCOPE_INDEX_SQL, {});
 
         // 步骤 12：事务内一致性校验（差额可解释制），收尾删 rev_map 临时表。
-        MigrationTestHooks.notify("12");
+        notifyStep?.("12");
         await ConsistencyVerifier.verify(tx, parser, stats, anchorStats);
         await TdbcTemplate.execute(tx, parser, DROP_REV_MAP_TABLE_SQL, {});
         log.error(MigrationStats.summarize(stats));

@@ -49,6 +49,7 @@ import { BuiltinGeneralAgent } from "./agent/seed-general-agent.js";
 import { Maintenance } from "@/domain/maintenance/index.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
+import type { SchemaMigrationHooks } from "./schema-migrations/schema-migration.types.js";
 import { decodedContentCache } from "@/infra/content-cache/logic/decoded-content-cache.js";
 
 const log = LogFactory.create("bootstrap");
@@ -354,9 +355,10 @@ export const NovelMasterBootstrap = {
    * 内容池按内容哈希索引、本身免清（同 hash 必同明文），一起清是为了守住
    * 「派生缓存与库同寿命」这条一句话能讲清的纪律。
    *
-   * @param conn - 已打开的 TDBC 连接
-   */
-    async bootstrap(conn: TdbcConnection): Promise<void> {
+     * @param conn - 已打开的 TDBC 连接
+     * @param hooks - 只供测试注入的迁移期回调（步骤通知），生产不传
+     */
+    async bootstrap(conn: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
         decodedContentCache.clear();
         const parser = new SqlTemplateParser();
         // 必须在事务外、快路径提前返回之前：事务内切 WAL 会报错；busy_timeout 是
@@ -368,7 +370,7 @@ export const NovelMasterBootstrap = {
             if (Number(bootRows[0]?.user_version ?? 0) >= SCHEMA_BOOT_VERSION) {
                 // 快路径：表结构已与当前 DDL/列对齐合同一致，跳过数十次 CREATE/PRAGMA。
                 TdbcTransaction.unwrapOrRollback(await NovelMasterBootstrap.assertMinimumBaseline(tx));
-                await SchemaMigrations.runPending(tx);
+                await SchemaMigrations.runPending(tx, hooks);
                 await NovelMasterBootstrap.seedRootEntry(tx);
                 await BuiltinProviders.seed(tx);
                 await BuiltinSmartSortRules.seed(tx);
@@ -383,7 +385,7 @@ export const NovelMasterBootstrap = {
             for (const sql of NOVEL_MASTER_SCHEMA_STATEMENTS) {
                 await tx.execute(sql);
             }
-            await SchemaMigrations.runPending(tx);
+            await SchemaMigrations.runPending(tx, hooks);
             await SchemaColumnAlign.align(tx);
             // parent_session_id 索引不能放在 DDL 里——老库升级路径下 DDL 阶段该列还没被
             // ALIGN 加上，CREATE INDEX 会炸。这里在 ALIGN 之后幂等建一次，保证新老库都有。

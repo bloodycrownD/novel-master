@@ -7,7 +7,7 @@
 import { assert } from "@/common/assert.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { LogFactory } from "@/infra/log/logger.js";
-import type { SchemaMigration } from "./schema-migration.types.js";
+import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
 import { SchemaMigrationsTable } from "./schema-migrations-table.js";
 import { VfsUnifiedPathV1 } from "./vfs-unified-path-v1/index.js";
 
@@ -57,7 +57,7 @@ export const SchemaMigrations = {
    *
    * 须在 bootstrap 事务内、DDL 之后、SchemaColumnAlign.align 之前调用。
    */
-    async runPending(tx: TdbcConnection): Promise<void> {
+    async runPending(tx: TdbcConnection, hooks?: SchemaMigrationHooks): Promise<void> {
         await SchemaMigrationsTable.ensure(tx);
         const applied = await SchemaMigrationsTable.listAppliedIds(tx);
 
@@ -71,7 +71,7 @@ export const SchemaMigrations = {
             }
 
             log.error(`migration run: ${migration.id}`);
-            await migration.up(tx);
+            await migration.up(tx, hooks);
             await SchemaMigrationsTable.markApplied(tx, migration.id, Date.now());
             applied.add(migration.id);
             log.error(`migration applied: ${migration.id}`);
@@ -79,5 +79,5 @@ export const SchemaMigrations = {
     },
 } as const;
 
-export type { SchemaMigration } from "./schema-migration.types.js";
+export type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
 export { SchemaMigrationsTable } from "./schema-migrations-table.js";

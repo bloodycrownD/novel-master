@@ -11,7 +11,6 @@ import { SqliteVfsContentStore } from "../../src/domain/vfs/content-store/impl/s
 import { DEFAULT_SUBAGENT_DEFINITION } from "../../src/service/agent/default-subagent-definition.js";
 import { NovelMasterBootstrap } from "../../src/bootstrap/novel-master-bootstrap.js";
 import { SchemaMigrationsTable } from "../../src/bootstrap/schema-migrations/schema-migrations-table.js";
-import { MigrationTestHooks } from "../../src/bootstrap/schema-migrations/vfs-unified-path-v1/migration-test-hooks.js";
 import {
     execLegacyVfsEntryTable,
     execFiveDomainLegacyDdl,
@@ -472,12 +471,14 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
     it("T-MIG3：步骤 9 注入失败 → bootstrap 事务回滚、夹具与迁移前逐表一致；重新执行成功", async () => {
         const conn = await openLegacyFiveDomainConn();
         const before = await snapshotDb(conn);
-        // 失败注入钩子走 AsyncLocalStorage 上下文（模块顶层无可变变量），随 bootstrap
-        // 调用链自动传播到迁移体步骤 9 的 notifyMigrationStep("9")。
+        // 失败注入走 bootstrap 的显式 hooks 参数（核心层同一份代码要在手机端打包，不能用 node:async_hooks），
+        // 调用链把它一路传到迁移体步骤 9 的步骤通知。
         await assert.rejects(
-            () => MigrationTestHooks.runWith((step) => {
-                if (step === "9") throw new Error("injected-step9-failure");
-            }, () => NovelMasterBootstrap.bootstrap(conn)),
+            () => NovelMasterBootstrap.bootstrap(conn, {
+                onStep: (step) => {
+                    if (step === "9") throw new Error("injected-step9-failure");
+                },
+            }),
             (error: unknown) => error instanceof Error && error.message.includes("injected-step9-failure"),
             "注入的步骤 9 失败沿 bootstrap 冒泡",
         );

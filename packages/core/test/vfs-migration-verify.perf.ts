@@ -26,7 +26,6 @@ import { TdbcOpen } from "@/infra/tdbc/index.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { NovelMasterBootstrap } from "@/bootstrap/novel-master-bootstrap.js";
-import { MigrationTestHooks } from "@/bootstrap/schema-migrations/vfs-unified-path-v1/migration-test-hooks.js";
 import { MessageCheckpointFactory } from "@/service/message-checkpoint/message-checkpoint-factory.js";
 import { CheckpointPayload } from "@/domain/message-checkpoint/logic/checkpoint-payload.js";
 import { SessionFiles } from "@/domain/message-checkpoint/logic/list-session-files.js";
@@ -412,11 +411,13 @@ async function runMigration(conn: TdbcConnection): Promise<{ totalMs: number; st
     const stepMarks: [string, number][] = [];
     let last = performance.now();
     const t0 = last;
-    await MigrationTestHooks.runWith((step) => {
-        const now = performance.now();
-        stepMarks.push([step, now - last]);
-        last = now;
-    }, () => NovelMasterBootstrap.bootstrap(conn));
+    await NovelMasterBootstrap.bootstrap(conn, {
+        onStep: (step) => {
+            const now = performance.now();
+            stepMarks.push([step, now - last]);
+            last = now;
+        },
+    });
     return { totalMs: performance.now() - t0, stepMs: stepMarks };
 }
 
@@ -993,7 +994,7 @@ async function verifyEmptyDb(results: CheckResult[]): Promise<void> {
     // 迁移体步骤通知在自检 no-op 分支之前 return——收到任何 step 通知即说明没走 no-op。
     const seenSteps: string[] = [];
     const t = performance.now();
-    await MigrationTestHooks.runWith((step) => seenSteps.push(step), () => NovelMasterBootstrap.bootstrap(conn));
+    await NovelMasterBootstrap.bootstrap(conn, {onStep: (step) => seenSteps.push(step)});
     const ms = performance.now() - t;
     const uv = num((await q<Row>(conn, "PRAGMA user_version"))[0]?.user_version);
     const scopeCols = num((await q<Row>(conn, "SELECT COUNT(*) AS n FROM pragma_table_info('vfs_entry') WHERE name='scope_key'"))[0]?.n);
@@ -1015,12 +1016,14 @@ async function main(): Promise<void> {
         const dbPath = process.argv[3]!;
         const step = process.argv[4]!;
         const conn = await openDb(dbPath);
-        await MigrationTestHooks.runWith((s) => {
-            if (s === step) {
-                console.error(`[crash] 迁移步骤 ${s} 强制杀进程（SIGKILL）`);
-                process.kill(process.pid, "SIGKILL");
-            }
-        }, () => NovelMasterBootstrap.bootstrap(conn));
+        await NovelMasterBootstrap.bootstrap(conn, {
+            onStep: (s) => {
+                if (s === step) {
+                    console.error(`[crash] 迁移步骤 ${s} 强制杀进程（SIGKILL）`);
+                    process.kill(process.pid, "SIGKILL");
+                }
+            },
+        });
         console.error("[crash] bootstrap 完成（钩子步骤号不匹配，未触发中断）");
         await conn.close();
         return;
