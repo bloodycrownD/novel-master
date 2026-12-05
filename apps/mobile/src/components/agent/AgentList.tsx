@@ -4,7 +4,7 @@
  * 内置 general 子智能体在子 tab 以只读合成行展示（不可勾选、不可增删）。
  * 长按行进入多选；「新建」在顶栏动作位（多选态让位）。
  */
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Alert, RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -19,7 +19,7 @@ import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {IconButton} from '@/ui/button/IconButton';
-import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchHeaderActions} from '@/ui/batch/BatchHeaderActions';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {TextPromptModal} from '../ui/TextPromptModal';
@@ -107,15 +107,6 @@ export function AgentList({onCreate}: Props) {
     useDismissOverlaysOnBlur(dismissAllOverlays);
     useBatchBackExit(batch.active, batch.exit);
 
-    // 顶栏与页面同底色：「新建」在动作位（宿主给了 onCreate 才有），多选态让位（只剩返回）。
-    const setStackOverride = useStackOverrideSetter();
-    useEffect(() => {
-        setStackOverride({
-            blendWithPage: true,
-            action: batch.active || !onCreate ? undefined : <IconButton line="plus-square" tone="primary" accessibilityLabel={coreT({key: "ui.common.new"})} onPress={() => onCreate(tab)} testID="agents-new" />,
-        });
-        return () => setStackOverride(undefined);
-    }, [setStackOverride, batch.active, onCreate, tab]);
 
     // nm-style: keep-local — 列表装载与工作区模型解析的状态链，内联回 useCallback 会让调用参数跨行
     const reloadAgentList = async (): Promise<Result<void, AppError>> => {
@@ -206,7 +197,7 @@ export function AgentList({onCreate}: Props) {
     }, [rows, tab]);
 
     // nm-style: keep-local — 批量删除确认收口「勾选集快照 → 逐个删 → 退批选 → 刷新」，
-    // 22 行生命周期内联进 BatchBar 的 prop 会把共享的批选状态拆散。
+    // 22 行生命周期内联进顶栏动作的 prop 会把共享的批选状态拆散。
     const confirmBatchDelete = () => {
         const ids = Array.from(batch.selectedIds);
         if (ids.length === 0) {
@@ -233,6 +224,30 @@ export function AgentList({onCreate}: Props) {
         ]);
     };
 
+    // 顶栏与页面同底色：「新建」在动作位（宿主给了 onCreate 才有）。多选态标题换成「已选 N 项」、
+    // 返回键退出多选、动作位是删除（与会话列表等三处列表的多选表头同一套，不在顶栏下另起一行）。
+    // confirmBatchDelete 每次渲染都是新函数，经 ref 转交，顶栏定制只随多选状态变化重写。
+    const confirmBatchDeleteRef = useRef(confirmBatchDelete);
+    confirmBatchDeleteRef.current = confirmBatchDelete;
+    const setStackOverride = useStackOverrideSetter();
+    useEffect(() => {
+        let action: React.ReactNode;
+        if (batch.active) {
+            action = <BatchHeaderActions selectedCount={batch.selectedCount} onDelete={() => confirmBatchDeleteRef.current()} testID="agents-batch-actions" />;
+        } else if (onCreate) {
+            action = <IconButton line="plus-square" tone="primary" accessibilityLabel={coreT({key: 'ui.common.new'})} onPress={() => onCreate(tab)} testID="agents-new" />;
+        } else {
+            action = undefined;
+        }
+        setStackOverride({
+            blendWithPage: true,
+            title: batch.active ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}}) : undefined,
+            onBack: batch.active ? batch.exit : undefined,
+            action,
+        });
+        return () => setStackOverride(undefined);
+    }, [setStackOverride, batch.active, batch.selectedCount, batch.exit, onCreate, tab]);
+
     // 失效配置行仅允许删除，避免 strict get() 在重命名/复制时失败
     let menuItems: SheetMenuItem[];
     if (!menuAgentId) {
@@ -258,7 +273,6 @@ export function AgentList({onCreate}: Props) {
         <>
         <SettingsPage
             testID="agents-settings"
-            topBar={batch.active ? <BatchBar testID="agents-batch-bar" selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={confirmBatchDelete} /> : undefined}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
         >
             <View>

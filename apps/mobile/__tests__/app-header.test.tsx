@@ -1,5 +1,5 @@
 import React, {useEffect} from 'react';
-import {Text, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -192,9 +192,12 @@ describe('AppHeader', () => {
             },
         });
         expect(menuButtonPresent(tree.root)).toBe(true);
-        // 动作位包在与菜单按钮并排的组里（横向 View），菜单按钮在同一个组内。
+        // 动作位先包一层抵消外边距的槽（动作按钮自带 6 的外边距，不抵消的话顶栏有没有动作位高度会差 6），
+        // 再与菜单按钮并排成横向组，菜单按钮在同一个组内。
         const probe = tree.root.findByProps({testID: 'header-action-probe'});
-        const group = probe.parent!;
+        const slot = probe.parent!;
+        expect(StyleSheet.flatten(slot.props.style)).toEqual(expect.objectContaining({margin: -6}));
+        const group = slot.parent!.parent!;
         expect(group.props.style).toEqual(expect.objectContaining({flexDirection: 'row'}));
         expect(group.findAll(node => node.props?.accessibilityLabel === '项目列表').length).toBeGreaterThan(0);
     });

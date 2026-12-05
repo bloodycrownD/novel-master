@@ -25,7 +25,7 @@ import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/i18n/core';
 import {ModelKey} from '@/utils/model-key';
 import {IconButton} from '@/ui/button/IconButton';
-import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchHeaderActions} from '@/ui/batch/BatchHeaderActions';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -205,31 +205,49 @@ export function ProviderDetailScreen() {
     }, []);
 
     const modelsTabActive = activeTab === 'models';
-    // 栈顶标题跟着服务商名走；模型页签下顶栏与页面同底色，「新建」在顶栏动作位（多选态让位），
-    // 点开是浮窗菜单：远程拉取 / 自定义。
+    // 栈顶标题跟着服务商名走；两个页签的顶栏都与页面同底色（表单页签也不例外），「新建」在模型页签的动作位，
+    // 点开是浮窗菜单：远程拉取 / 自定义。多选态标题换成「已选 N 项」、返回键退出多选、动作位是删除 + 全选。
     useEffect(() => {
         if (!providerName) {
             return;
         }
+        const allSelectedNow = rows.length > 0 && batch.selectedCount === rows.length;
+        const batching = modelsTabActive && batch.active;
+        let action: React.ReactNode;
+        if (batching) {
+            action = (
+                <BatchHeaderActions
+                    selectedCount={batch.selectedCount}
+                    onSelectAll={() => batch.selectRange(allSelectedNow ? [] : rows.map(row => row.savedModelId))}
+                    allSelected={allSelectedNow}
+                    onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))}
+                    testID="provider-detail-batch-actions"
+                />
+            );
+        } else if (!modelsTabActive) {
+            action = undefined;
+        } else {
+            action = (
+                <PopoverMenu
+                    visible={addMenuVisible}
+                    onClose={() => setAddMenuVisible(false)}
+                    items={[
+                        {label: coreT({key: "ui.provider.add_model_remote"}), line: 'download', onPress: () => openFromAddMenu(() => setFetchVisible(true)), testID: 'provider-models-fetch'},
+                        {label: coreT({key: "ui.provider.add_model_custom"}), line: 'edit', onPress: () => openFromAddMenu(() => setAddVisible(true)), testID: 'provider-models-add'},
+                    ]}
+                    testID="provider-models-add-menu"
+                >
+                    <IconButton line="plus-square" tone="primary" onPress={() => setAddMenuVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add-entry" />
+                </PopoverMenu>
+            );
+        }
         setStackOverride({
-            title: providerName,
-            blendWithPage: modelsTabActive,
-            action:
-                !modelsTabActive || batch.active ? undefined : (
-                    <PopoverMenu
-                        visible={addMenuVisible}
-                        onClose={() => setAddMenuVisible(false)}
-                        items={[
-                            {label: coreT({key: "ui.provider.add_model_remote"}), line: 'download', onPress: () => openFromAddMenu(() => setFetchVisible(true)), testID: 'provider-models-fetch'},
-                            {label: coreT({key: "ui.provider.add_model_custom"}), line: 'edit', onPress: () => openFromAddMenu(() => setAddVisible(true)), testID: 'provider-models-add'},
-                        ]}
-                        testID="provider-models-add-menu"
-                    >
-                        <IconButton line="plus-square" tone="primary" onPress={() => setAddMenuVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add-entry" />
-                    </PopoverMenu>
-                ),
+            title: batching ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}}) : providerName,
+            blendWithPage: true,
+            onBack: batching ? batch.exit : undefined,
+            action,
         });
-    }, [providerName, modelsTabActive, batch.active, addMenuVisible, openFromAddMenu, setStackOverride]);
+    }, [providerName, modelsTabActive, batch.active, batch.selectedCount, batch.exit, batch.selectRange, rows, addMenuVisible, openFromAddMenu, setStackOverride]);
 
     const menuRow = rows.find(r => r.savedModelId === menuSavedModelId);
     const allSelected = rows.length > 0 && batch.selectedCount === rows.length;
@@ -279,7 +297,6 @@ export function ProviderDetailScreen() {
     return (
         <SettingsPage
             testID="provider-detail"
-            topBar={modelsTabActive && batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onSelectAll={() => batch.selectRange(allSelected ? [] : rows.map(row => row.savedModelId))} allSelected={allSelected} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} testID="provider-detail-batch-bar" /> : undefined}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             <View testID="provider-detail-tabs" style={styles.tabRow}>

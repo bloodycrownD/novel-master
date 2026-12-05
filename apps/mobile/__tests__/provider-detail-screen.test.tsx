@@ -126,8 +126,8 @@ describe('ProviderDetailScreen', () => {
         await editRow(renderer, 'provider-form-name', '新名称');
         expect(mockEdit).toHaveBeenCalledTimes(1);
         expect(mockEdit).toHaveBeenCalledWith('p1', {displayName: '新名称'});
-        // 配置页签的栈顶覆盖只带标题（不与页面同底色、没有动作位）
-        expect(mockSetStackOverride).toHaveBeenLastCalledWith({title: '新名称', blendWithPage: false, action: undefined});
+        // 配置页签的栈顶覆盖只带标题：与页面同底色（blendWithPage）、没有动作位、未进多选（onBack 空）
+        expect(mockSetStackOverride).toHaveBeenLastCalledWith({title: '新名称', blendWithPage: true, onBack: undefined, action: undefined});
     });
 
     it('③ Headers 非法 JSON 时提示错误且不调 edit；合法时只提交 {headers}', async () => {
@@ -189,18 +189,21 @@ describe('ProviderDetailScreen', () => {
         expect(host(renderer, 'add-prompt')).toBeDefined();
     });
 
-    it('⑥ 模型页签长按一行进入多选并勾上它：出现批量条、行尾变勾选框、顶栏动作位让位', async () => {
+    it('⑥ 模型页签长按一行进入多选并勾上它：顶栏标题换已选计数、动作位换批量动作组、行尾变勾选框', async () => {
         const renderer = await renderScreen();
         await press(renderer, 'provider-detail-tab-models');
-        expect(host(renderer, 'provider-detail-batch-bar')).toBeUndefined();
+        // 普通态：标题是服务商名、没有多选返回键、动作位是「新建」浮窗菜单。
+        expect(mockSetStackOverride).toHaveBeenLastCalledWith(expect.objectContaining({title: '网关', onBack: undefined}));
+        expect(headerAction()!.props.visible).toBe(false);
 
         await act(async () => {
             renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1' && typeof node.props.onLongPress === 'function')[0].props.onLongPress();
         });
-        expect(treeText(host(renderer, 'provider-detail-batch-bar'))).toContain('已选 1 项');
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位换成批量动作组。
+        expect(mockSetStackOverride).toHaveBeenLastCalledWith(expect.objectContaining({title: '已选 1 项', onBack: expect.any(Function)}));
+        expect(headerAction()!.props).toMatchObject({testID: 'provider-detail-batch-actions', selectedCount: 1});
         expect(renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1-check' && node.props.status != null)[0].props.status).toBe('checked');
         expect(host(renderer, 'provider-model-menu-m1')).toBeUndefined();
-        expect(mockSetStackOverride).toHaveBeenLastCalledWith(expect.objectContaining({action: undefined}));
     });
 });
 

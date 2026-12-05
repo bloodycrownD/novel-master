@@ -1,5 +1,5 @@
 /**
- * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；长按行进入多选（顶部 BatchBar）。
+ * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；长按行进入多选（顶栏换成「已选 N 项」+ 删除）。
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
@@ -21,7 +21,7 @@ import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
-import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchHeaderActions} from '@/ui/batch/BatchHeaderActions';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -50,15 +50,22 @@ export function ProvidersScreen() {
     useDismissOverlaysOnBlur(dismissAllOverlays);
     useBatchBackExit(batch.active, batch.exit);
 
-    // 顶栏与页面同底色，「新建」放在顶栏右侧、与标题同一行；多选态让位（只剩返回）。
+    // 顶栏与页面同底色，「新建」放在顶栏右侧、与标题同一行；多选态标题换成「已选 N 项」、返回键退出多选、
+    // 动作位是删除（与会话列表等三处列表的多选表头同一套，不在顶栏下另起一行）。
     const setStackOverride = useStackOverrideSetter();
     useEffect(() => {
         setStackOverride({
             blendWithPage: true,
-            action: batch.active ? undefined : <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('ProviderCreate')} accessibilityLabel={coreT({key: "ui.nav.provider_create"})} testID="providers-add" />,
+            title: batch.active ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}}) : undefined,
+            onBack: batch.active ? batch.exit : undefined,
+            action: batch.active ? (
+                <BatchHeaderActions selectedCount={batch.selectedCount} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} testID="providers-batch-actions" />
+            ) : (
+                <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('ProviderCreate')} accessibilityLabel={coreT({key: "ui.nav.provider_create"})} testID="providers-add" />
+            ),
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, batch.active, navigation]);
+    }, [setStackOverride, batch.active, batch.selectedCount, batch.exit, navigation]);
 
     // rows/loading/reload + 聚焦重载走共用 hook；fetcher 抛错进 error 态（配重试）。
     const {rows, loading, error, reload} = useFocusListReload({
@@ -182,7 +189,6 @@ export function ProvidersScreen() {
     return (
         <SettingsPage
             testID="providers"
-            topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} testID="providers-batch-bar" /> : undefined}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             {body}

@@ -1,8 +1,9 @@
 /**
- * 智能体设置页（AgentsSettingsScreen → AgentList）迁到 SettingsPage + Tabs + ListCard + BatchBar 后的页面级行为：
+ * 智能体设置页（AgentsSettingsScreen → AgentList）迁到 SettingsPage + Tabs + ListCard + 顶栏批量动作组后的页面级行为：
  * ① 主 / 子页签各自只显示对应行，子页签首行是内置 general 且不可勾选；
  * ② 「新建」在顶栏动作位（header override 的 action），把当前页签对应的 mode 传给 createBlank；
- * ③ 批量态靠长按行进入（「管理」按钮已退役）：顶栏「新建」让位、BatchBar 出现，选两行删除调两次 registry.delete；
+ * ③ 批量态靠长按行进入（「管理」按钮已退役）：顶栏标题换「已选 N 项」、动作位换批量动作组（BatchHeaderActions），
+ *    选两行删除调两次 registry.delete；
  * ④ 失效行菜单只有删除且徽标是 warning 档；
  * ⑤ AgentEditor 只读形态（内置 general）没有保存栏且所有行禁用。
  * 照 mcp-server-detail-screen.test.tsx 的 TestRenderer 直测风格，行组件不 mock。
@@ -190,26 +191,29 @@ describe('AgentsSettingsScreen', () => {
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 
-    it('③ 长按进批量：顶栏「新建」让位、BatchBar 出现；选两行删除调两次 registry.delete 后退出批量', async () => {
+    it('③ 长按进批量：顶栏标题换已选计数、动作位换批量动作组；选两行删除调两次 registry.delete 后退出批量', async () => {
         const {root} = await renderScreen();
         mockDelete.mockResolvedValue(undefined);
 
         // 「管理」按钮退役：长按普通行进入批量。
         expect(has(root, 'agents-manage')).toBe(false);
         await longPress(root, 'agent-row-agent-primary');
-        expect(headerOverrides.at(-1)?.action).toBeUndefined();
-        expect(has(root, 'agents-new')).toBe(false);
-        expect(has(root, 'agents-batch-bar')).toBe(true);
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位换成批量动作组（「新建」让位）。
+        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
+        expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-batch-actions', selectedCount: 1}});
+        expect(headerOverrides.at(-1)?.action).not.toMatchObject({props: {testID: 'agents-new'}});
 
         // 长按已勾上 primary，再点 bad 行的勾选框；两行都呈勾选态。
         await press(root, 'agent-row-agent-bad-check');
         expect(checkboxOf(root, 'agent-row-agent-primary-check').props.status).toBe('checked');
         expect(checkboxOf(root, 'agent-row-agent-bad-check').props.status).toBe('checked');
 
-        const batchBar = root.findAll(node => node.props?.testID === 'agents-batch-bar')[0];
-        const deleteButton = batchBar.findAll(node => node.props?.accessibilityLabel === coreT({key: 'ui.common.delete'}) && typeof node.props.onPress === 'function')[0];
+        // 删除入口在顶栏动作组上（override.action 的 BatchHeaderActions.onDelete）。
+        const deleteAction = headerOverrides.at(-1)?.action as React.ReactElement<{onDelete: () => void; selectedCount: number}>;
+        expect(deleteAction.props.selectedCount).toBe(2);
         await act(async () => {
-            deleteButton.props.onPress();
+            deleteAction.props.onDelete();
         });
         expect(Alert.alert).toHaveBeenCalledTimes(1);
         const buttons = (Alert.alert as unknown as jest.Mock).mock.calls[0][2] as Array<{style?: string; onPress?: () => void}>;
@@ -223,8 +227,8 @@ describe('AgentsSettingsScreen', () => {
         expect(mockDelete).toHaveBeenCalledTimes(2);
         expect(mockDelete).toHaveBeenCalledWith('agent-primary');
         expect(mockDelete).toHaveBeenCalledWith('agent-bad');
-        expect(has(root, 'agents-batch-bar')).toBe(false);
-        // 退出批量后顶栏「新建」回来。
+        // 退出批量后顶栏标题与「新建」回来。
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-new'}});
     });
 

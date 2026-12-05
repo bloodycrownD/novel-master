@@ -124,21 +124,26 @@ describe('ProvidersScreen 列表加载错误态', () => {
         expect(stateOf(renderer)).toBeUndefined();
     });
 
-    it('长按一行进入多选并勾上它：出现批量条、行首变勾选框、顶栏「新建」让位', async () => {
+    it('长按一行进入多选并勾上它：顶栏标题换成已选计数、动作位换成批量动作组、行首变勾选框', async () => {
         const {renderer} = await renderScreen();
-        expect(renderer.root.findAllByProps({testID: 'providers-batch-bar'})).toHaveLength(0);
+        // 普通态：顶栏动作位是「新建」，标题不带计数。
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'providers-add'}});
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
         await act(async () => {
             renderer.root.findByProps({testID: 'provider-row-p1'}).props.onLongPress();
         });
-        expect(treeText(renderer.root.findByProps({testID: 'providers-batch-bar'}))).toContain('已选 1 项');
+        // 多选态：顶栏标题换成「已选 1 项」、返回键退出多选、动作位换成批量动作组（「新建」让位）。
+        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
+        expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'providers-batch-actions', selectedCount: 1}});
         // testID 落在勾选框组件与其下的宿主节点上，取带勾选状态的那个。
         expect(renderer.root.findAll(node => node.props.testID === 'provider-row-p1-check' && node.props.status != null)[0].props.status).toBe('checked');
-        expect(headerOverrides.at(-1)?.action).toBeUndefined();
         // 多选态长按不再响应：这一行仍勾着（长按后点行才是取消勾选）。
         await act(async () => {
             renderer.root.findByProps({testID: 'provider-row-p1'}).props.onLongPress();
         });
-        expect(treeText(renderer.root.findByProps({testID: 'providers-batch-bar'}))).toContain('已选 1 项');
+        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {selectedCount: 1}});
     });
 
     it('普通态点行进详情；多选态点行只切换勾选，不进详情', async () => {
@@ -155,6 +160,7 @@ describe('ProvidersScreen 列表加载错误态', () => {
             renderer.root.findByProps({testID: 'provider-row-p1'}).props.onPress();
         });
         expect(nav.navigate).toHaveBeenCalledTimes(1);
-        expect(treeText(renderer.root.findByProps({testID: 'providers-batch-bar'}))).toContain('已选 0 项');
+        expect(headerOverrides.at(-1)?.title).toBe('已选 0 项');
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'providers-batch-actions', selectedCount: 0}});
     });
 });

@@ -3,8 +3,8 @@
  *
  * 列表迁到 SettingsPage + Tabs + ListCard 后走真实组件渲染（照 mcp-server-detail-screen.test.tsx 的
  * TestRenderer 直测风格）：行 testID 是 `agent-row-<id>`，页签是 `agents-tab-<tab>`，
- * 批量态靠长按行进入（「管理」按钮已退役）、头部是 BatchBar（testID `agents-batch-bar`），
- * 「新建」在顶栏动作位（header override 的 action）。
+ * 批量态靠长按行进入；多选态顶栏标题换成「已选 N 项」、动作位是批量动作组
+ * （header override 的 action 是 `agents-batch-actions` 的 BatchHeaderActions），不再另起 BatchBar。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -167,20 +167,21 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         expect(rowText('general')).toContain(coreT({key: 'ui.common.builtin'}));
     });
 
-    it('T-M1 批量靠长按进入；批量态中切 tab 自动退出批量：BatchBar 消失、顶栏「新建」回来', async () => {
+    it('T-M1 批量靠长按进入；批量态中切 tab 自动退出批量：顶栏恢复原标题与「新建」', async () => {
         const onCreate = jest.fn();
         const {root} = await renderAgentList(onCreate);
 
-        expect(has(root, 'agents-batch-bar')).toBe(false);
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-new'}});
         await longPress(root, 'agent-row-agent-primary');
-        expect(has(root, 'agents-batch-bar')).toBe(true);
-        // 多选态顶栏「新建」让位。
-        expect(headerOverrides.at(-1)?.action).toBeUndefined();
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位换成批量动作组（「新建」让位）。
+        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
+        expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-batch-actions', selectedCount: 1}});
 
         await press(root, 'agents-tab-subagent');
-        expect(has(root, 'agents-batch-bar')).toBe(false);
-        // 退出批量后顶栏「新建」回来（带了当前 tab）。
+        // 退出批量后顶栏标题与「新建」都回来（新建带了当前 tab）。
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-new'}});
     });
 
@@ -230,11 +231,12 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         mockNavigate.mockClear();
         await press(root, 'agent-row-general');
         expect(mockNavigate).not.toHaveBeenCalled();
-        const cancel = root.findAll(node => node.props?.testID === 'agents-batch-bar')[0].findAll(node => node.props?.accessibilityLabel === coreT({key: 'ui.common.cancel'}) && typeof node.props.onPress === 'function')[0];
+        // 退出批量走顶栏返回键（override.onBack）。
         await act(async () => {
-            cancel.props.onPress();
+            (headerOverrides.at(-1)!.onBack as () => void)();
         });
-        expect(has(root, 'agents-batch-bar')).toBe(false);
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
+        expect(headerOverrides.at(-1)?.onBack).toBeUndefined();
 
         // 行点击 → AgentEditor 的 general sentinel（进入全禁用只读编辑器详情，
         // AgentEditorScreen 以出厂定义直填 AgentEditorForm readOnly 渲染）。

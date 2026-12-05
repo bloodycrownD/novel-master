@@ -112,7 +112,10 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
     );
     // 顶栏有动作位（「新建」）且同时有菜单按钮（MCP / 搜索引擎的「?」）时，两者并排成一组；
     // 没有动作位时这一槽就是菜单按钮本身。
-    const actionWithMenu = resolved.action != null ? <View style={styles.actionGroup}>{resolved.action}{menuBtn}</View> : menuBtn;
+    // 动作位里的图标按钮自带 6 的外边距：抵消掉，顶栏这一行有没有动作位高度、宽度都不变
+    // （否则切页签时动作位出现 / 消失，标题会上下左右各跳 6）。
+    const actionSlot = resolved.action != null ? <View style={styles.actionSlot}>{resolved.action}</View> : null;
+    const actionWithMenu = actionSlot != null ? <View style={styles.actionGroup}>{actionSlot}{menuBtn}</View> : menuBtn;
 
     return (
         <View
@@ -150,7 +153,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
                     </Text>
                     {/* 没有菜单按钮时右侧是 40 宽的空占位，有动作位就用它顶替占位，标题仍居中；
                         有菜单按钮时动作位与菜单按钮并排（横向组）。 */}
-                    {resolved.showMenu ? actionWithMenu : (resolved.action ?? menuBtn)}
+                    {resolved.showMenu ? actionWithMenu : (actionSlot ?? menuBtn)}
                 </View>
             )}
             {split ? null : subrow}
@@ -180,4 +183,5 @@ const styles = StyleSheet.create({
     iconPlaceholder: {width: 40},
     // 动作位（「新建」）与菜单按钮（「?」）并排时的间距。
     actionGroup: {flexDirection: 'row', alignItems: 'center', gap: 2},
+    actionSlot: {margin: -6},
 });

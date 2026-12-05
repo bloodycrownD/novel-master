@@ -1,7 +1,7 @@
 /**
  * 设置·技能管理页（ui 组件层版）行为测试：
  * 全局 / 项目页签切换与项目分组、空态新建入口、长按进入的批量态、失效技能行的 error 徽标。
- * 行组件（ListCard / Tabs / BatchBar）不 mock，断言走 testID 与行组件的 props / 徽标节点。
+ * 行组件（ListCard / Tabs）不 mock，断言走 testID 与行组件的 props / 徽标节点；多选态顶栏动作组直接读 override.action 的 props。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -70,13 +70,6 @@ function has(root: TestRenderer.ReactTestInstance, testID: string) {
 /** 最外层带该 testID 且挂了 onPress 回调的节点。 */
 function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
     const nodes = root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function');
-    expect(nodes.length).toBeGreaterThanOrEqual(1);
-    return nodes[0];
-}
-
-/** 带 accessibilityLabel 的图标按钮（BatchBar 里的取消没有 testID）。 */
-function pressByLabel(root: TestRenderer.ReactTestInstance, label: string) {
-    const nodes = root.findAll(n => n.props && n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
     expect(nodes.length).toBeGreaterThanOrEqual(1);
     return nodes[0];
 }
@@ -176,7 +169,7 @@ describe('SkillsSettingsScreen 空态与批量', () => {
         expect(newSkillModalProps[0]!.domain).toBe('global');
     });
 
-    it('长按行进入批量态：BatchBar 出现、顶栏「新建」让位、行尾「更多」让位给勾选框；退出后恢复', async () => {
+    it('长按行进入批量态：顶栏标题换已选计数、动作位换批量动作组、行尾「更多」让位给勾选框；退出后恢复', async () => {
         mockListSkills.mockResolvedValue(completed([skill('polish')]));
         const renderer = await render();
 
@@ -188,19 +181,21 @@ describe('SkillsSettingsScreen 空态与批量', () => {
             tappable(renderer.root, 'skills-settings-row-polish').props.onLongPress();
         });
 
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位换成批量动作组（「新建」让位）。
         expect(has(renderer.root, 'skills-settings-header-action')).toBe(false);
-        expect(headerOverrides.at(-1)?.action).toBeUndefined();
-        // BatchBar 下不再有批量提示小字（标题「已选 N 项」+ 删除按钮已经说明用途）
-        const batchHint = coreT({key: 'ui.skills.select_delete_title'});
-        expect(renderer.root.findAll(n => n.type === 'Text' && (n.children ?? []).includes(batchHint)).length).toBe(0);
+        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
+        expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-batch-actions', selectedCount: 1}});
         // 行尾的「更多」按钮让位给勾选框
         expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(false);
         expect(has(renderer.root, 'skills-settings-row-polish-check')).toBe(true);
 
+        // 退出批量走顶栏返回键（override.onBack）。
         await act(async () => {
-            pressByLabel(renderer.root, coreT({key: 'ui.common.cancel'})).props.onPress();
+            (headerOverrides.at(-1)!.onBack as () => void)();
         });
 
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-new'}});
         expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(true);
     });

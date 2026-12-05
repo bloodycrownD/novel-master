@@ -18,7 +18,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillDomain, SkillListItem} from '@novel-master/core/skills';
 import type {VfsScope} from '@novel-master/core/vfs';
-import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchHeaderActions} from '@/ui/batch/BatchHeaderActions';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
 import {Badge, type BadgeTone} from '@/ui/badge/Badge';
@@ -97,16 +97,6 @@ export function SkillsSettingsScreen() {
     const [infoEditDescription, setInfoEditDescription] = useState<string | null>(null);
 
     useBatchBackExit(batch.active, batch.exit);
-
-    // 顶栏与页面同底色：「新建」在动作位（打开新建弹窗），多选态让位（只剩返回）。
-    const setStackOverride = useStackOverrideSetter();
-    useEffect(() => {
-        setStackOverride({
-            blendWithPage: true,
-            action: batch.active ? undefined : <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />,
-        });
-        return () => setStackOverride(undefined);
-    }, [setStackOverride, batch.active]);
 
     // loading/reload + 聚焦重载走共用 hook；本屏要同时维护三份列表，
     // fetcher 返回打包后的 payload；加载失败 toast（保持原语义，rows 不动）。
@@ -213,6 +203,27 @@ export function SkillsSettingsScreen() {
             await reload();
         },
     });
+
+    // 顶栏与页面同底色：「新建」在动作位（打开新建弹窗）；多选态标题换成「已选 N 项」、
+    // 返回键退出多选、动作位是删除（与会话列表等三处列表的多选表头同一套，不在顶栏下另起一行）。
+    const setStackOverride = useStackOverrideSetter();
+    useEffect(() => {
+        setStackOverride({
+            blendWithPage: true,
+            title: batch.active ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}}) : undefined,
+            onBack: batch.active ? batch.exit : undefined,
+            action: batch.active ? (
+                <BatchHeaderActions
+                    selectedCount={batch.selectedCount}
+                    onDelete={() => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))}
+                    testID="skills-settings-batch-actions"
+                />
+            ) : (
+                <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />
+            ),
+        });
+        return () => setStackOverride(undefined);
+    }, [setStackOverride, batch.active, batch.selectedCount, batch.exit, rows, confirmDeleteRows]);
 
     const zipScopeFor = (skill: SkillRow): VfsScope => (skill.domain === 'global' ? {kind: 'global-meta'} : {kind: 'project-meta', projectId: skill.projectId!});
 
@@ -348,7 +359,6 @@ export function SkillsSettingsScreen() {
         <>
             <SettingsPage
                 testID="skills-settings"
-                topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))} /> : undefined}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
             >
                 <View>

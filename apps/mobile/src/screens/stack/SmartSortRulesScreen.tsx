@@ -8,7 +8,7 @@ import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
-import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchHeaderActions} from '@/ui/batch/BatchHeaderActions';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
 import {LineIcon} from '@/ui/icons/line-icons';
@@ -44,20 +44,6 @@ export function SmartSortRulesScreen() {
     const [moreMenuVisible, setMoreMenuVisible] = useState(false);
 
     useBatchBackExit(batch.active, batch.exit);
-
-    // 顶栏与页面同底色：「新建」在动作位、导入/导出/恢复默认收进顶栏菜单（dots）；
-    // 多选态「新建」让位（只剩返回与菜单）。
-    const setStackOverride = useStackOverrideSetter();
-    useEffect(() => {
-        setStackOverride({
-            blendWithPage: true,
-            showMenu: true,
-            menuIcon: <LineIcon name="dots" color={tokens.primary} size={22} />,
-            onMenu: () => setMoreMenuVisible(true),
-            action: batch.active ? undefined : <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('SmartSortRuleEditor', {})} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />,
-        });
-        return () => setStackOverride(undefined);
-    }, [setStackOverride, batch.active, navigation, tokens.text]);
 
     const {rows, loading, reload, setRows} = useFocusListReload<SmartSortRule[]>({
         fetcher: useCallback(async () => {
@@ -190,6 +176,37 @@ export function SmartSortRulesScreen() {
         },
         [batch.selectedIds, reload, showToast],
     );
+
+    // 顶栏与页面同底色：「新建」在动作位、导入/导出/恢复默认收进顶栏菜单（dots）。
+    // 多选态标题换成「已选 N 项」、返回键退出多选，动作位是删除 + 全选，「启用 / 停用」收进行尾「更多」浮窗。
+    const setStackOverride = useStackOverrideSetter();
+    useEffect(() => {
+        const allSelected = rows.length > 0 && batch.selectedCount === rows.length;
+        setStackOverride({
+            blendWithPage: true,
+            title: batch.active ? coreT({key: 'ui.common.selected_count', params: {count: String(batch.selectedCount)}}) : undefined,
+            onBack: batch.active ? batch.exit : undefined,
+            showMenu: !batch.active,
+            menuIcon: <LineIcon name="dots" color={tokens.primary} size={22} />,
+            onMenu: () => setMoreMenuVisible(true),
+            action: batch.active ? (
+                <BatchHeaderActions
+                    selectedCount={batch.selectedCount}
+                    onSelectAll={rows.length > 0 ? () => batch.selectRange(rows.map(r => r.ruleId)) : undefined}
+                    allSelected={allSelected}
+                    onDelete={runBatchDelete}
+                    more={[
+                        {label: coreT({key: 'ui.common.enable'}), line: 'check', onPress: () => runBatchSetEnabled(true)},
+                        {label: coreT({key: 'ui.common.disable'}), line: 'x', onPress: () => runBatchSetEnabled(false)},
+                    ]}
+                    testID="smart-sort-batch-actions"
+                />
+            ) : (
+                <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('SmartSortRuleEditor', {})} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />
+            ),
+        });
+        return () => setStackOverride(undefined);
+    }, [setStackOverride, batch.active, batch.selectedCount, batch.exit, batch.selectRange, rows, runBatchDelete, runBatchSetEnabled, navigation, tokens.text]);
 
     // ---- YAML 导入导出 / 恢复默认 ----
 
@@ -324,19 +341,6 @@ export function SmartSortRulesScreen() {
         <>
             <SettingsPage
                 testID="smart-sort-rules"
-                topBar={batch.active ? (
-                    <BatchBar
-                        selectedCount={batch.selectedCount}
-                        onCancel={batch.exit}
-                        onSelectAll={rows.length > 0 ? () => batch.selectRange(rows.map(r => r.ruleId)) : undefined}
-                        allSelected={rows.length > 0 && batch.selectedCount === rows.length}
-                        onDelete={runBatchDelete}
-                        actions={[
-                            {label: coreT({key: "ui.common.enable"}), onPress: () => runBatchSetEnabled(true)},
-                            {label: coreT({key: "ui.common.disable"}), onPress: () => runBatchSetEnabled(false)},
-                        ]}
-                    />
-                ) : undefined}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
             >
                 {content}

@@ -1,15 +1,15 @@
 /**
  * 智能排序规则列表页（ui 组件层版）行为测试：批量启用 / 禁用、内置规则行菜单没有删除、
- * 行内开关失败回滚并提示。多选入口是长按行（「管理」按钮已退役），「新建」在顶栏动作位、
- * 导入/导出/恢复默认收进顶栏菜单。行组件（ListCard / PreferenceSwitch）不 mock；
- * 底部菜单与 BatchBar 只记 props，断言走 items / actions 与 onSelect / onPress。
+ * 行内开关失败回滚并提示。多选入口是长按行（「管理」按钮已退役）；多选态顶栏标题换成
+ * 「已选 N 项」、动作位是批量动作组（删除 + 全选，「启用 / 禁用」收进「更多」浮窗），
+ * 「新建」在顶栏动作位、导入/导出/恢复默认收进顶栏菜单。行组件（ListCard / PreferenceSwitch）不 mock；
+ * 底部菜单只记 props，断言走 items 与 onSelect；顶栏批量动作组直接读 override.action 的 props。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SmartSortRule} from '@novel-master/core/smart-sort-rule';
 import {coreT} from '@/i18n/core';
-import type {BatchAction} from '@/ui/batch/BatchBar';
 import type {SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 
 const mockListRules = jest.fn();
@@ -59,13 +59,15 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     },
 }));
 
-const batchBarProps: {selectedCount: number; onCancel: () => void; actions?: ReadonlyArray<BatchAction>; hint?: string}[] = [];
-jest.mock('@/ui/batch/BatchBar', () => ({
-    BatchBar: (props: {selectedCount: number; onCancel: () => void; actions?: ReadonlyArray<BatchAction>; hint?: string}) => {
-        batchBarProps[0] = props;
-        return null;
-    },
-}));
+/** 多选态顶栏动作组（override.action）的 props 形状：BatchHeaderActions 的元素。 */
+type BatchActionsElement = React.ReactElement<{
+    testID: string;
+    selectedCount: number;
+    onDelete?: () => void;
+    onSelectAll?: () => void;
+    allSelected?: boolean;
+    more?: ReadonlyArray<{label: string; onPress: () => void}>;
+}>;
 
 import {SmartSortRulesScreen} from '@/screens/stack/SmartSortRulesScreen';
 
@@ -116,7 +118,6 @@ const visibleSheet = () => sheetProps.filter(props => props.visible).at(-1)!;
 beforeEach(() => {
     jest.clearAllMocks();
     sheetProps.length = 0;
-    batchBarProps.length = 0;
     headerOverrides.length = 0;
     mockSetEnabled.mockResolvedValue(undefined);
     mockSetEnabledBatch.mockResolvedValue(undefined);
@@ -207,7 +208,7 @@ describe('SmartSortRulesScreen 开关与批量', () => {
         expect(mockShowToast.mock.calls[0]![0]).toContain('db locked');
     });
 
-    it('长按行进入多选：批量条出现、顶栏「新建」让位；启用 / 禁用各调一次 setEnabledBatch，带提示小字与全选', async () => {
+    it('长按行进入多选：顶栏标题换已选计数、动作位换批量动作组（含全选，「启用 / 禁用」收进「更多」）；各调一次 setEnabledBatch', async () => {
         mockListRules.mockResolvedValue([rule('rule-a'), rule('rule-b')]);
         const renderer = await render();
 
@@ -217,23 +218,30 @@ describe('SmartSortRulesScreen 开关与批量', () => {
         });
         await flush();
         expect(has(renderer.root, 'smart-sort-rules-header-action')).toBe(false);
-        expect(headerOverrides.at(-1)?.action).toBeUndefined();
-        expect(batchBarProps[0]!.selectedCount).toBe(1);
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、顶栏菜单收起、动作位换成批量动作组（「新建」让位）。
+        expect(headerOverrides.at(-1)?.title).toBe('已选 1 项');
+        expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
+        expect(headerOverrides.at(-1)?.showMenu).toBe(false);
+        expect((headerOverrides.at(-1)?.action as BatchActionsElement).props).toMatchObject({testID: 'smart-sort-batch-actions', selectedCount: 1});
 
         // 批量态点行即勾选：长按已勾上 rule-a，再点 rule-b 行把第二行勾上。
         await press(renderer.root, 'smart-sort-rule-rule-b');
         await flush();
         expect(renderer.root.findAll(n => n.props && n.props.testID === 'smart-sort-rule-rule-b-check' && n.props.status != null)[0]!.props.status).toBe('checked');
 
-        const bar = batchBarProps[0]!;
-        expect(bar.selectedCount).toBe(2);
-        expect(bar.actions?.map(action => action.label)).toEqual([coreT({key: 'ui.common.enable'}), coreT({key: 'ui.common.disable'})]);
+        const actions = (headerOverrides.at(-1)?.action as BatchActionsElement).props;
+        // 两行全勾：计数 2、呈已全选态、全选入口在。
+        expect(actions.selectedCount).toBe(2);
+        expect(actions.allSelected).toBe(true);
+        expect(typeof actions.onSelectAll).toBe('function');
+        // 「启用 / 禁用」收进「更多」浮窗菜单（more）。
+        expect(actions.more?.map(item => item.label)).toEqual([coreT({key: 'ui.common.enable'}), coreT({key: 'ui.common.disable'})]);
 
         await act(async () => {
-            bar.actions![0]!.onPress();
+            actions.more![0]!.onPress();
         });
         await act(async () => {
-            bar.actions![1]!.onPress();
+            actions.more![1]!.onPress();
         });
         expect(mockSetEnabledBatch).toHaveBeenCalledTimes(2);
         expect(mockSetEnabledBatch).toHaveBeenNthCalledWith(1, ['rule-a', 'rule-b'], true);
