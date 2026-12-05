@@ -95,7 +95,7 @@
   .hint { font-size: 12px; color: var(--text-3); margin: 6px 2px 0; }
   .hint.err { color: var(--danger); }
 
-  /* 多选态：顶栏「返回 · 标题 · 全选」+ 底部操作胶囊，与全应用多选一致 */
+  /* 多选态：顶栏「返回 · 已选 N 项 · 全选」+ 底部操作胶囊，与全应用多选一致 */
   .appbar.batch .title { font-size: 17px; }
   .appbar .sel svg { width: 26px; height: 26px; }
   .capsule .act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex: 1; font-size: 12px; }
@@ -121,7 +121,7 @@
     <div class="col">
       <div class="phone">
         <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
-        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">远程拉取</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
+        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">已选 0 项</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
         <div class="body" style="padding-bottom:120px">
           <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>搜索模型</span></div>
           <div class="item done"><div class="main"><div class="t">GLM-5.3</div></div><span class="tag">已添加</span></div>
@@ -132,14 +132,14 @@
         </div>
         <div class="capsule one"><span class="act add off"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 (0)</span></div>
       </div>
-      <div class="cap"><b>屏 1 · 打开就是多选态</b>顶栏「返回 · 远程拉取 · 全选」，行尾一直有勾选框，底部一直有胶囊；没选中时「添加」置灰。按返回键直接离开页面。打开页面时自动开始拉取。</div>
+      <div class="cap"><b>屏 1 · 打开就是多选态</b>顶栏「返回 · 已选 N 项 · 全选」，和全应用的列表多选一个样子，不做特殊处理。行尾一直有勾选框，底部一直有胶囊；没选中时「添加」置灰。按返回键直接离开页面。打开页面时自动开始拉取。</div>
     </div>
 
     <!-- 屏 2：搜索过滤 + 勾选 -->
     <div class="col">
       <div class="phone">
         <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
-        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">远程拉取</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
+        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">已选 2 项</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
         <div class="body" style="padding-bottom:120px">
           <div class="search focus"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="q">glm-5</span><span class="x">×</span></div>
           <div class="item on"><div class="main"><div class="t">GLM-5.4</div></div><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></span></div>
@@ -156,16 +156,17 @@
     <div class="col">
       <div class="phone">
         <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
-        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">远程拉取</span><span class="btn"></span></div>
-        <div class="body" style="padding-top:40px">
+        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">已选 0 项</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
+        <div class="body" style="padding-top:40px; padding-bottom:120px">
           <div class="state"><div class="spin"></div><div>正在拉取模型列表…</div></div>
           <div class="state" style="height:auto; padding: 0 20px 20px; border-top:1px dashed #D5D9E0">
             <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#C9CED8" stroke-width="1.8" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
             <div class="msg">拉取失败：接口地址无法连接（401）</div><span class="retry">重试</span>
           </div>
         </div>
+        <div class="capsule one"><span class="act add off"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 (0)</span></div>
       </div>
-      <div class="cap"><b>屏 3 · 两种中间态</b>上：拉取中只转圈。下：失败给一句原因和一个「重试」，不挡住返回。平时状态底部没有按钮。</div>
+      <div class="cap"><b>屏 3 · 两种中间态</b>上：拉取中只转圈。下：失败给一句原因和一个「重试」，不挡住返回。两种状态下「添加」都是置灰的。</div>
     </div>
 
     <!-- 屏 4：自定义模型弹窗 -->
@@ -230,10 +231,10 @@
     <h2>说明</h2>
     <p><b>为什么改成独立页面。</b>现在远程拉取是个底部大面板：标题加一句说明小字、旧的描边搜索框、通栏列表、底部「完成 / 添加」两颗并排的文字按钮。它本质是一个「搜索 + 勾选 + 批量添加」的列表，和设置页其它列表一个性质，所以改成二级页面：灰底顶栏只留返回和标题，页面更安静，列表也更长。</p>
     <p><b>和现有规范的对应。</b>搜索框用设置页弹窗那套填充式输入框；模型一条一张分开的卡，和模型管理列表本身一致；勾选框在行尾右侧，勾上描主题色边，这两条沿用多选框架的规则。</p>
-    <p><b>整个页面就是多选态，没有平时状态。</b>打开即是：顶栏「返回 · 远程拉取 · 全选」，行尾一直有勾选框，底部一直有胶囊里的「添加 (N)」，没选中时置灰。点一张卡是勾选，不是直接添加；按返回键直接离开页面，已添加的模型会立刻出现在模型列表里，不需要再确认一次。添加完不退出页面，添加过的卡变灰写「已添加」，可以接着挑下一批。</p>
+    <p><b>整个页面就是多选态，没有平时状态。</b>打开即是：顶栏「返回 · 已选 N 项 · 全选」，行尾一直有勾选框，底部一直有胶囊里的「添加 (N)」，没选中时置灰。点一张卡是勾选，不是直接添加；按返回键直接离开页面，已添加的模型会立刻出现在模型列表里，不需要再确认一次。添加完不退出页面，添加过的卡变灰写「已添加」，可以接着挑下一批。</p>
     <p><b>已经添加过的模型。</b>整卡变灰、行尾写「已添加」，搜索还能搜到但不能再勾；「全选」会跳过它们。</p>
     <p><b>自定义模型。</b>从底部面板改成通用的居中弹窗表单，两个输入框上下排、各带一行小字标签；「显示名称」是可选项，留空就和模型 ID 一样。以后别的地方要「弹窗里填两三项」也用这个组件。</p>
-    <p><b>和别的列表多选只有一处不同。</b>别的列表顶栏标题在多选时换成「已选 N 项」，因为这个页面从头到尾都是多选，标题保留页面名「远程拉取」，数量放在底部按钮「添加 (N)」上——不然一进来顶着「已选 0 项」，看不出自己在哪。</p>
+    <p><b>顶栏和别的列表多选完全一样。</b>标题在多选时就是「已选 N 项」，不保留页面名——从哪进来的自己清楚，不需要标题提醒。</p>
     <p><b>待你定。</b>① 搜索框放在页面里是常驻的，还是列表长了才出现——我画的是常驻。② 拉取要不要在下拉刷新时重拉——demo 里没画下拉。</p>
   </div>
 </div>
