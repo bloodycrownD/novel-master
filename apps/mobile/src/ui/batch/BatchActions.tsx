@@ -45,7 +45,7 @@ export function BatchActions({
                 <>
                     <IconButton icon="delete-outline" tone="primary" onPress={onDelete} disabled={selectedCount === 0} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID={deleteTestID} />
                     <IconButton
-                        line={allSelected ? 'checklist-blank' : 'checklist'}
+                        icon={allSelected ? 'checkbox-multiple-marked-outline' : 'checkbox-multiple-blank-outline'}
                         tone="primary"
                         onPress={onSelectAll}
                         accessibilityLabel={allSelected ? coreT({key: 'ui.common.select_none'}) : coreT({key: 'ui.common.select_all'})}
@@ -55,8 +55,8 @@ export function BatchActions({
             ) : (
                 <>
                     {children}
-                    {/* 与批量态的全选开关同一个图标、同一个位置：进入批量态时它原地变成全选，不跳。 */}
-                    <IconButton line="checklist" tone="primary" onPress={onEnterBatch} accessibilityLabel={manageLabel} testID={manageTestID} />
+                    {/* 与批量态的全选开关同一个位置：进入批量态时它原地变成全选，不跳。 */}
+                    <IconButton icon="checkbox-multiple-marked-circle-outline" tone="primary" onPress={onEnterBatch} accessibilityLabel={manageLabel} testID={manageTestID} />
                 </>
             )}
         </View>
