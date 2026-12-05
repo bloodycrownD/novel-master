@@ -5,7 +5,8 @@ import React, {useMemo} from 'react';
 import type {ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {BackIcon, MenuIcon} from '@/ui/icons/TabIcons';
+import {BackIcon} from '@/ui/icons/TabIcons';
+import {LineIcon} from '@/ui/icons/line-icons';
 import {PAGE_HEADER_CONFIG} from './header-config';
 import {useHeaderContext} from '@/navigation/HeaderContext';
 import {useChatTabNavigationOptional} from '@/navigation/ChatTabNavContext';
@@ -15,6 +16,13 @@ import {coreT} from '@/i18n/core';
 /** 顶栏内容区高度：48 minHeight + 10 paddingBottom */
 export const APP_HEADER_CONTENT_HEIGHT = 58;
 
+/** 保留白底顶栏的页面：主框架三个 + 对话转录类（正文不是卡片，灰底顶栏会突兀）。其余栈内页面默认与页面同灰底、不画分隔线。 */
+const HEADER_NOT_BLENDED: ReadonlySet<string> = new Set(['MainTabs', 'chat', 'profile', 'SessionDetail', 'SubagentSessionView']);
+
+function defaultBlendWithPage(pageKey: string): boolean {
+    return !HEADER_NOT_BLENDED.has(pageKey);
+}
+
 type Props = {
     pageKey: keyof typeof PAGE_HEADER_CONFIG;
     onBack?: () => void;
@@ -23,28 +31,31 @@ type Props = {
     ownerRouteKey?: string;
     /** 标题行下方的附属行（对话页头部的标签 + 按钮；列表态拆成两行、与标题行对调）；不参与 APP_HEADER_CONTENT_HEIGHT，toast 仍按标题行定位。 */
     subrow?: ReactNode;
+    /** 右侧菜单按钮置灰不可点（如列表多选态下不许打开侧边栏）。 */
+    menuDisabled?: boolean;
 };
 
-export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Props) {
+export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuDisabled = false}: Props) {
     const insets = useSafeAreaInsets();
     const {tokens} = useTheme();
-    const {stackOverride} = useHeaderContext();
+    const {stackOverrideFor} = useHeaderContext();
     const chatNav = useChatTabNavigationOptional();
 
     const resolved = useMemo(() => {
         const base = PAGE_HEADER_CONFIG[pageKey];
         // ownerRouteKey 过滤：转场动画期间两个屏的 header 同时可见，
-        // override 只在归属屏应用，避免「?」/标题闪烁到相邻屏。
-        const owned = stackOverride != null && (stackOverride.ownerRouteKey == null || stackOverride.ownerRouteKey === ownerRouteKey);
-        if (owned && pageKey !== 'chat') {
+        // override 只取本屏自己那份，避免「?」/标题闪烁到相邻屏。
+        const stackOverride = ownerRouteKey == null ? stackOverrideFor() : stackOverrideFor(ownerRouteKey);
+        if (stackOverride != null && pageKey !== 'chat') {
             return {
                 title: stackOverride.title ?? base.title,
-                blendWithPage: stackOverride.blendWithPage ?? false,
+                blendWithPage: stackOverride.blendWithPage ?? defaultBlendWithPage(pageKey),
                 showBack: stackOverride.showBack ?? base.showBack,
                 showMenu: stackOverride.showMenu ?? false,
                 menuIcon: stackOverride.menuIcon,
                 onBack: stackOverride.onBack ?? onBack,
                 onMenu: stackOverride.onMenu ?? onMenu,
+                action: stackOverride.action,
             };
         }
         if (pageKey === 'chat' && chatNav != null) {
@@ -69,14 +80,15 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
         }
         return {
             title: base.title,
-            blendWithPage: false,
+            blendWithPage: defaultBlendWithPage(pageKey),
             showBack: base.showBack,
             showMenu: false,
             menuIcon: undefined,
             onBack,
             onMenu,
+            action: undefined,
         };
-    }, [pageKey, chatNav, stackOverride, onBack, onMenu, ownerRouteKey]);
+    }, [pageKey, chatNav, stackOverrideFor, ownerRouteKey, onBack, onMenu]);
 
     const menuLabel = pageKey === 'chat' && chatNav != null && chatNav.state.chatSubview === 'conversation' ? coreT({key: "ui.nav.session_actions"}) : coreT({key: "ui.nav.project_list_menu"});
 
@@ -84,13 +96,33 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
     // 标题交给 subrow 的 actions 行（项目工作区时是面包屑路径），顶栏不再自己画标题；图标取主题色。
     const split = subrow != null && !resolved.showBack;
     const sub = subrow as React.ReactElement<Record<string, unknown>>;
+    // 侧边栏按钮的颜色：多选态置灰；列表态（标签行在上）取主题色；其余取正文色。
+    let menuIconColor = tokens.text;
+    if (menuDisabled) {
+        menuIconColor = tokens.textTertiary;
+    } else if (split) {
+        menuIconColor = tokens.primary;
+    }
     const menuBtn = resolved.showMenu ? (
-        <Pressable onPress={resolved.onMenu} style={styles.iconBtn} accessibilityLabel={menuLabel}>
-            {resolved.menuIcon ?? <MenuIcon color={split ? tokens.primary : tokens.text} />}
+        <Pressable
+            onPress={resolved.onMenu}
+            style={styles.iconBtn}
+            accessibilityLabel={menuLabel}
+            accessibilityState={{disabled: menuDisabled}}
+            disabled={menuDisabled}
+            testID="app-header-menu"
+        >
+            {resolved.menuIcon ?? <LineIcon name="panel-left" color={menuIconColor} size={22} />}
         </Pressable>
     ) : (
         <View style={styles.iconPlaceholder} />
     );
+    // 顶栏有动作位（「新建」）且同时有菜单按钮（MCP / 搜索引擎的「?」）时，两者并排成一组；
+    // 没有动作位时这一槽就是菜单按钮本身。
+    // 动作位里的图标按钮自带 6 的外边距：抵消掉，顶栏这一行有没有动作位高度、宽度都不变
+    // （否则切页签时动作位出现 / 消失，标题会上下左右各跳 6）。
+    const actionSlot = resolved.action != null ? <View style={styles.actionSlot}>{resolved.action}</View> : null;
+    const actionWithMenu = actionSlot != null ? <View style={styles.actionGroup}>{actionSlot}{menuBtn}</View> : menuBtn;
 
     return (
         <View
@@ -126,7 +158,9 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow}: Prop
                     <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
                         {resolved.title}
                     </Text>
-                    {menuBtn}
+                    {/* 没有菜单按钮时右侧是 40 宽的空占位，有动作位就用它顶替占位，标题仍居中；
+                        有菜单按钮时动作位与菜单按钮并排（横向组）。 */}
+                    {resolved.showMenu ? actionWithMenu : (actionSlot ?? menuBtn)}
                 </View>
             )}
             {split ? null : subrow}
@@ -154,4 +188,7 @@ const styles = StyleSheet.create({
         borderRadius: 10,
     },
     iconPlaceholder: {width: 40},
+    // 动作位（「新建」）与菜单按钮（「?」）并排时的间距。
+    actionGroup: {flexDirection: 'row', alignItems: 'center', gap: 2},
+    actionSlot: {margin: -6},
 });

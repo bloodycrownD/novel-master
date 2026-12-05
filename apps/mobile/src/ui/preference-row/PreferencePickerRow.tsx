@@ -87,7 +87,7 @@ export function PreferencePickerRow<T extends string>({testID, accessibilityLabe
                 tintByName={tintByName}
                 value={shownLabel}
                 valueEmpty={selectedLabel === undefined}
-                chevron
+                trailingIcon="chevron"
                 disabled={disabled || value === undefined}
                 onPress={value !== undefined && !disabled ? () => setOpen(true) : undefined}
             />

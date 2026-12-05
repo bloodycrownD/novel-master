@@ -220,7 +220,7 @@ describe('AgentPickerModal 错误处理', () => {
             findClickableByText(renderer.root, 'Writer')!.props.onPress();
         });
 
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：写入炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：写入炸了', {kind: 'error'});
         expect(onSelected).not.toHaveBeenCalled();
         expect(onClose).not.toHaveBeenCalled();
     });

@@ -53,7 +53,7 @@ export function usePreferenceCommit<T>(preference: Preference<T> | undefined): {
         const failCommit = (caught: unknown) => {
             const error = caught instanceof Error ? caught : new Error(String(caught));
             failed = true;
-            showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.set_failed'}), error), {kind: 'error'});
             if (preferenceRef.current?.mode === 'commit') {
                 preferenceRef.current.onFailed?.(error);
             }

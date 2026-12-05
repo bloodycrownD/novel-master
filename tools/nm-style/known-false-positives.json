@@ -393,6 +393,22 @@
       "category": "port-impl",
       "reason": "WorkplaceRepository 端口方法实现（目录 rename 的规则前缀迁移口）：消费方经 port 接口（desktop vfs handler 与 mobile migrateWorkplaceDirRename 按规则迁移语义调用），端口契约方法不能内联进调用方。",
       "basis": "workplace.port.ts:57 声明；测试直引对拍前缀迁移（test 1c）。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/provider/ProviderConfigForm.tsx",
+      "symbol": "ProviderConfigForm.onCommit",
+      "category": "callback-prop",
+      "reason": "Preference API 的 onCommit 回调槽位：preference-value.ts 的 CommitPreference 契约要求调用点在对象字面量里传 onCommit 箭头（PreferenceTextRow / PreferenceSegmentRow 经 usePreferenceCommit 消费），属性本身就是终值而非待内联的单点函数；内联无从谈起（回调的调用方在偏好行基座里，不在本文件）。",
+      "basis": "ProviderConfigForm.tsx commit 分支 textPreference / protocolPreference 两处 `onCommit: next => commitPatch(singleFieldPatch(field, next))`；形态同既有 callback-prop 条目（connection.ts get.deflate、shell-menu.ts onAbout）。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx",
+      "symbol": "workspaceSelection.exit",
+      "category": "port-adapter",
+      "reason": "BatchSelectionView 适配器成员：VfsFileManagerHandle.batch 挂在 projectVfsRef（ref 不触发渲染），exit 只能在调用时经 ref 解引用转发，无法直引；lambda 转手是适配的本质（不做包装策略、只对齐 BatchMode 的 selection 接口），现场注释明示「适配器身份只随快照换，exit 不随勾选抖动」。与 project.repository 的端口适配器条目同类。",
+      "basis": "ChatTabScreen.tsx workspaceSelection 的 useMemo 适配器 → 消费方 BatchMode（selection.exit 供返回键与退出按钮）；isPassThroughShape 对 ref 转发形态判 pass-through 且该判定先于 keep 指令。"
     }
   ],
   "suppressPrefixes": [],

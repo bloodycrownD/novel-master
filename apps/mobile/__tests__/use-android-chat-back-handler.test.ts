@@ -201,6 +201,10 @@ describe('useAndroidChatBackHandler', () => {
         expect(showSessionsPanel).not.toHaveBeenCalled();
     });
 
+    // T-B5c（旧「工作区批量态由返回键先退出」）已退役：工作区文件多选迁 BatchMode 后，
+    // 返回键退出多选由 BatchMode 自带的 useBatchBackExit 注册（后注册先触发，事件到不了本 hook），
+    // 本 hook 不再有 workspaceBatchActive / exitWorkspaceBatch 拦截分支。
+
     it('T-B4: agent picker closes first without leaving conversation', () => {
         const backFromConversation = jest.fn();
         const closeAgentPicker = jest.fn();

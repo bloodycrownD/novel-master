@@ -5,22 +5,18 @@
  * 开关状态由 hook 持有（menuOpen / menuItems 由宿主按 menuPath 给当前行）。
  */
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
-import {IconButton as PaperIconButton, Menu} from 'react-native-paper';
+import {View} from 'react-native';
 import {IconButton} from '@/ui/button/IconButton';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
 
 /** 行徽标 tone → Badge tone（纳入/跟随/中性三态，soft 容器色对）。 */
 const BADGE_TONES: Record<'in' | 'follow' | 'muted', BadgeTone> = {in: 'primary', follow: 'warning', muted: 'neutral'};
-
-/** 行菜单各项的图标（按动作键）。 */
-const ROW_MENU_ICONS: Record<string, string> = {export: 'upload-outline', import: 'download-outline', 'toggle-include': 'toggle-switch-outline', rename: 'pencil-outline', delete: 'delete-outline'};
 
 type Props = {
     row: MappedVfsRow;
@@ -41,40 +37,34 @@ type Props = {
 };
 
 export function VfsRow({row, batchActive, selected, onPress, onLongPress, onMenu, menuOpen = false, menuItems = [], onMenuSelect, onMenuClose}: Props) {
-    const {tokens} = useTheme();
     let trailing: React.ReactNode = null;
     if (batchActive) {
         trailing = <BatchCheckbox checked={selected} onToggle={onPress} accessibilityLabel={row.name} />;
     } else if (onMenu) {
         trailing = (
-            <Menu
+            <PopoverMenu
                 visible={menuOpen}
-                onDismiss={onMenuClose}
-                contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
-                anchor={<IconButton icon="dots-vertical" tone="primary" onPress={onMenu} accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} testID={`vfs-row-menu-${row.name}`} />}
+                onClose={() => onMenuClose?.()}
+                items={menuItems.map(item => ({
+                    label: item.label,
+                    line: item.line ?? 'dots',
+                    danger: item.danger,
+                    disabled: item.disabled,
+                    testID: `vfs-row-menu-item-${item.action}`,
+                    // 普通项选中即收起菜单；带 subMenu 的项（导入形式）不收：子列表盖在上面，可见性按「本行菜单还开着」判定，收起时连本菜单一起关。
+                    keepOpen: item.subMenu != null,
+                    onPress: () => {
+                        if (item.subMenu) {
+                            item.subMenu.open();
+                            return;
+                        }
+                        onMenuSelect?.(item.action);
+                    },
+                }))}
+                testID={`vfs-row-menu-content-${row.name}`}
             >
-                {menuItems.map(item => (
-                    <Menu.Item
-                        key={item.action}
-                        dense
-                        // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
-                        leadingIcon={() => <PaperIconButton icon={ROW_MENU_ICONS[item.action] ?? 'help-circle-outline'} iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                        disabled={item.disabled}
-                        // 带 subMenu 的项（导入形式）不关父菜单：子列表的 sheet 盖在上面，收起时连父菜单一起关（宿主的 onImportSheetClose）。
-                        onPress={() => {
-                            if (item.subMenu) {
-                                item.subMenu.open();
-                                return;
-                            }
-                            // 普通项：先收菜单再派发动作（受控的 Menu 不会自己收，动作弹出的对话框关掉后菜单会露出来）。
-                            onMenuClose?.();
-                            onMenuSelect?.(item.action);
-                        }}
-                        title={item.label}
-                        titleStyle={{color: item.danger ? tokens.danger : tokens.text}}
-                    />
-                ))}
-            </Menu>
+                <IconButton line="dots" tone="primary" onPress={onMenu} accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} testID={`vfs-row-menu-${row.name}`} />
+            </PopoverMenu>
         );
     }
 
@@ -96,7 +86,3 @@ export function VfsRow({row, batchActive, selected, onPress, onLongPress, onMenu
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    menuIcon: {margin: 0, width: 28},
-});

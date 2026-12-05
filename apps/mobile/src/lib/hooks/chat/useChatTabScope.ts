@@ -11,6 +11,7 @@ import type {SessionService} from '@novel-master/core/chat';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {Maintenance} from '@novel-master/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {ChatAgentMeta as ChatAgentMetaService} from '@/services/chat-agent-meta';
 import type {ChatAgentMeta} from '@/services/chat-agent-meta';
 import * as promptTokens from '@/services/chat-prompt-tokens.service';
@@ -70,7 +71,7 @@ type UseChatTabScopeParams = {
     setCurrentProject: (projectId: string) => Promise<void>;
     setCurrentSession: (sessionId: string) => Promise<void>;
     refreshScope: () => Promise<void>;
-    showToast: (message: string) => void;
+    showToast: (message: string, options?: ToastOptions) => void;
     navigation: Nav;
 };
 
@@ -454,7 +455,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
                 // 终端：保持未加载（锁定）态并提示错误，绝不冒充「已删待重选」。
                 if (!meta.ok) {
                     setAgentMeta(undefined);
-                    showToastRef.current(ToastMessage.toast(coreT({key: "ui.session.agent_info_load_failed"}), meta.error));
+                    showToastRef.current(ToastMessage.toast(coreT({key: "ui.session.agent_info_load_failed"}), meta.error), {kind: 'error'});
                     return;
                 }
                 setAgentMeta(prev => ({
@@ -472,7 +473,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
                     return;
                 }
                 setAgentMeta(undefined);
-                showToastRef.current(ToastMessage.toast(coreT({key: "ui.session.agent_info_load_failed"}), error));
+                showToastRef.current(ToastMessage.toast(coreT({key: "ui.session.agent_info_load_failed"}), error), {kind: 'error'});
             }
         })();
         refreshChatMetaInflightRef.current = {key, round, promise};
@@ -539,7 +540,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
         async (name: string): Promise<boolean> => {
             const created = await projectsService.create(name);
             if (!created.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error), {kind: 'error'});
                 return false;
             }
             await setCurrentProject(created.value.id);
@@ -547,7 +548,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
             const lr = await reloadLists();
             if (!lr.ok) {
                 // 动作本身已成功，这里只是重拉列表失败：不报「创建失败」。
-                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error), {kind: 'error'});
             }
             return true;
         },
@@ -558,13 +559,13 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
         async (targetProjectId: string, name: string): Promise<boolean> => {
             const renamed = await projectsService.rename(targetProjectId, name);
             if (!renamed.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), renamed.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), renamed.error), {kind: 'error'});
                 return false;
             }
             const lr = await reloadLists();
             if (!lr.ok) {
                 // 动作本身已成功，这里只是重拉列表失败：不报「改名失败」。
-                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error), {kind: 'error'});
             }
             return true;
         },
@@ -576,13 +577,13 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
         async (targetProjectId: string): Promise<boolean> => {
             const copied = await projectsService.copy(targetProjectId);
             if (!copied.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.copy_failed"}), copied.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.copy_failed"}), copied.error), {kind: 'error'});
                 return false;
             }
             const lr = await reloadLists();
             if (!lr.ok) {
                 // 动作本身已成功，这里只是重拉列表失败：不报「复制失败」。
-                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error), {kind: 'error'});
             }
             return true;
         },
@@ -597,7 +598,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
             return false;
         }
         if (verdict.kind === 'failed') {
-            showToast(ToastMessage.toast(coreT({key: 'ui.common.delete_failed'}), verdict.error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.delete_failed'}), verdict.error), {kind: 'error'});
             return false;
         }
         if (verdict.kind === 'ignored') {

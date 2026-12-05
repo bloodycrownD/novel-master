@@ -6,6 +6,7 @@
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {type AppError, Result} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {APP_UI_KEY_UPDATES_AUTO_CHECK, APP_UI_KEY_UPDATES_DISMISSED_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_AT, APP_UI_KEY_UPDATES_LAST_CHECK_REMOTE_VERSION, APP_UI_KEY_UPDATES_LAST_CHECK_STATUS, APP_UI_KEY_UPDATES_SNOOZE_UNTIL} from '@/lib/repository/app-ui-keys';
 import {Repositories} from '@/lib/repository/repositories';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
@@ -19,7 +20,7 @@ export type UpdateCheckResultKind = 'up-to-date' | 'error';
 
 export type UpdateCheckSideEffects = {
     /** toast 通道（带「查看」动作按钮的场景）。 */
-    readonly showToast: (message: string, options?: {actionLabel: string; onAction: () => void}) => void;
+    readonly showToast: (message: string, options?: ToastOptions) => void;
     /** 展示版本详情（Alert + 外跳下载页），onLater 为「稍后」回调。 */
     readonly showUpdateDetail: (data: UpdateCheckData, onLater: () => void) => void;
     /** 首屏结果弹窗（已最新 / 检查失败）。 */

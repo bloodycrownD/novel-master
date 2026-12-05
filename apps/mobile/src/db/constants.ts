@@ -1,5 +1,5 @@
 /**
- * Device-local VFS DB identity (separate from CLI `.novel-master/novel.db`).
+ * 手机端 SQLite 库的标识（库名、连接地址；VFS 与密钥存储共用这一个库，与 CLI 的 `.novel-master/novel.db` 无关）。
  */
 
 /** quick-sqlite logical database name in app private storage. */

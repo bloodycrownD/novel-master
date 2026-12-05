@@ -288,7 +288,7 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
         });
 
         expect(mockRunCompaction).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('已压缩');
+        expect(mockShowToast).toHaveBeenCalledWith('已压缩', {kind: 'success'});
         expect(mockShowToast.mock.calls.some(([message]) => message === '已取消压缩')).toBe(false);
         const {DeviceEventEmitter} = require('react-native') as {DeviceEventEmitter: {emit: jest.Mock}};
         expect(DeviceEventEmitter.emit).toHaveBeenCalledWith('session-transcript-changed', {sessionId: 's1'});

@@ -6,7 +6,25 @@ import {type VfsService} from '@novel-master/core/vfs';
 import {type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
 import {type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
-import {type VfsPromptState} from '@/ui/vfs-file-manager/VfsPromptModal';
+
+/** 命名弹窗（新建文件 / 新建目录 / 重命名）的状态：由 ui/dialog/TextInputDialog 渲染（VfsFileManager 装配）。 */
+export type VfsPromptState = {
+    title: string;
+    placeholder: string;
+    defaultValue: string;
+    onSubmit: (value: string) => Promise<void>;
+};
+
+/** 确认请求：删除 / 覆盖类操作共用的 ConfirmDialog 数据形状（VfsFileManager 装配）。 */
+export type VfsConfirmRequest = {
+    readonly title: string;
+    readonly message?: string;
+    readonly confirmLabel?: string;
+    readonly danger?: boolean;
+    readonly onConfirm: () => void;
+    /** 遮罩 / 返回键 / 取消按钮的落点；不传 = 仅关闭。 */
+    readonly onCancel?: () => void;
+};
 
 /** 菜单项：key 是动作分派键；subMenu 只支持一层（导入形式选择）。disabled 置灰传输项（导入/导出/规则）。 */
 export type MenuItem = {readonly key: string; readonly label: string; readonly disabled?: boolean; readonly subMenu?: MenuModel};
@@ -20,11 +38,9 @@ export type MenuModel = {
     readonly onSelect: (key: string) => void;
 };
 
-/** 标签行工具栏模型：多选入口 + 更多菜单（含新建目录 / 新建文件）；只读场景菜单为 null 且不可多选。 */
+/** 标签行工具栏模型：传输 busy 与「更多」菜单（导入 / 导出 / 目录规则等）；只读场景菜单为 null。 */
 export type VfsToolbarModel = {
     readonly busy: boolean;
-    readonly canSelect: boolean;
-    readonly enterBatch: () => void;
     readonly moreMenu: MenuModel | null;
 };
 
@@ -48,6 +64,8 @@ export type VfsCrumb = {readonly label: string; readonly path: string};
 export type VfsModelStateSnapshot = {
     readonly toolbar: VfsToolbarModel;
     readonly batch: VfsBatchModel;
+    /** 当前目录全部可勾选的行 id（行路径）：宿主多选全选的范围（BatchMode 的 allIds）。 */
+    readonly rowIds: readonly string[];
     /** 当前目录的面包屑（根目录为空数组）；宿主标题行按它渲染路径。 */
     readonly crumbs: readonly VfsCrumb[];
     /** 跳到某一级目录（面包屑点击）。 */
@@ -138,6 +156,8 @@ export type VfsFileManagerController = {
     readonly dirRuleOpen: boolean;
     readonly dirRuleInitial: Partial<SetDirRuleInput> | undefined;
     readonly prompt: VfsPromptState | null;
+    /** 待确认的确认请求；null = 关闭（ConfirmDialog 的数据源）。 */
+    readonly confirm: VfsConfirmRequest | null;
     readonly movePickerBlockedPaths: string[];
     readonly pull: {readonly busy: boolean; readonly onPress: () => void} | null;
     readonly push: {readonly busy: boolean; readonly onPress: () => void} | null;
@@ -161,6 +181,10 @@ export type VfsFileManagerController = {
         readonly onDirRuleSave: (input: SetDirRuleInput) => Promise<boolean>;
         readonly onPromptCancel: () => void;
         readonly onPromptSubmit: (value: string) => void;
+        /** 接受确认请求：先清空请求再执行 onConfirm。 */
+        readonly onConfirmAccept: () => void;
+        /** 取消确认请求（遮罩 / 返回键同此）：先清空请求再执行 onCancel。 */
+        readonly onConfirmCancel: () => void;
         readonly onMenuClose: () => void;
         readonly onImportSheetClose: () => void;
     };

@@ -1,18 +1,24 @@
 /**
  * VFS 文件浏览器纯组件：顶栏 + 卡片列表（VfsRow）+ 菜单装配。只收控制器 hook
  * （lib/hooks/vfs/useVfsFileManager）给出的状态与动作，不持有业务状态、不碰
- * service / runtime。actionsInHost 为 true 时（项目工作区标签）新建 / 更多按钮与
- * 批量条由宿主标签行承接，导航条只剩返回与路径。
+ * service / runtime。actionsInHost 为 true 时（项目工作区标签）右上角只剩宿主的
+ * 新建按钮（plus-square → 浮层菜单），批量条与「更多」由宿主的批量头部 / 底部
+ * 操作胶囊承接，自己的导航条只剩返回与路径，「更多」仍由本组件的底部 sheet 承接。
  */
 import React, {useEffect, useRef} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
+import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
+import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {DirectoryRuleSheet} from '@/ui/vfs-file-manager/DirectoryRuleSheet';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {coreT} from '@/i18n/core';
+import {EntryNameValidator} from '@novel-master/core/vfs';
 import {WorkplaceLabels} from '@novel-master/core/workplace';
 import {VfsInclusionCycle} from '@/lib/vfs/vfs-inclusion-cycle';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type MenuItem} from '@/lib/hooks/vfs/types';
 import {type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
@@ -20,19 +26,20 @@ import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from './VfsIcons';
 import {VfsRow} from './VfsRow';
 import {VfsTransferBanner} from './VfsTransferBanner';
 import {TemplateSyncButton} from './TemplateSyncButton';
-import {VfsPromptModal} from './VfsPromptModal';
 import {VfsMoveDirPicker} from './VfsMoveDirPicker';
 
-/** 导入/导出菜单同源常量：一份 items 两处引用（行菜单 / more 菜单），分派侧各自接线。 */
-const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import'};
-const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export'};
+/** 导入/导出/改名/删除菜单项：一份定义多处引用（行菜单 / more 菜单），分派侧各自接线；图标是单线图标名。 */
+const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import', line: 'import'};
+const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export', line: 'export'};
+const RENAME_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.rename"}), action: 'rename', line: 'edit'};
+const DELETE_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'};
 
-/** 导入形式子菜单的标题与三项（spec D5 mobile 形态；行菜单 / more 菜单的导入项共用）。 */
+/** 「导入形式」的标题与三项（行菜单 / 「更多」菜单的导入项共用）；图标是单线图标名。 */
 const IMPORT_FORM_SHEET_TITLE = coreT({key: "ui.common.import"});
-const IMPORT_FORM_SHEET_ITEMS: SheetMenuItem[] = [
-    {label: coreT({key: "ui.vfs.import_kind_file"}), action: 'file'},
-    {label: coreT({key: "ui.vfs.import_kind_zip"}), action: 'zip'},
-    {label: coreT({key: "ui.vfs.import_kind_card"}), action: 'character-card'},
+const IMPORT_FORM_CHOICES: ReadonlyArray<{form: string; label: string; line: LineIconName}> = [
+    {form: 'file', label: coreT({key: "ui.vfs.import_kind_file"}), line: 'doc'},
+    {form: 'zip', label: coreT({key: "ui.vfs.import_kind_zip"}), line: 'package'},
+    {form: 'character-card', label: coreT({key: "ui.vfs.import_kind_card"}), line: 'user'},
 ];
 
 // nm-style: keep-public — 自递归（subMenu 一层嵌套），内联不了
@@ -87,7 +94,7 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
         subMenu: {
             title: IMPORT_FORM_SHEET_TITLE,
             visible: fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget,
-            items: fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS,
+            items: fm.readOnly ? [] : toSheetItems(IMPORT_FORM_CHOICES.map(choice => ({key: choice.form, label: choice.label}))),
             open: () => fm.actions.onImportSheetOpen(rowImportTarget),
             onSelect: fm.actions.onImportFormSelect,
             onClose: fm.actions.onImportSheetClose,
@@ -100,16 +107,16 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
         entityMenuItems = [];
     } else if (fm.menuRow.kind === 'dir') {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, rowImportItem, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy}] : []),
-            {label: coreT({key: "ui.common.rename"}), action: 'rename'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, rowImportItem, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy, line: 'toggle' as LineIconName}] : []),
+            RENAME_MENU_ITEM,
+            DELETE_MENU_ITEM,
         ];
     } else {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy}] : []),
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy, line: 'toggle' as LineIconName}] : []),
             ...(fm.onOpenFileHistory != null ? [{label: coreT({key: "ui.vfs.menu_file_history"}), action: 'file-history'}] : []),
-            {label: coreT({key: "ui.common.rename"}), action: 'rename'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
+            RENAME_MENU_ITEM,
+            DELETE_MENU_ITEM,
         ];
     }
 
@@ -139,6 +146,8 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
     };
 
     const moreMenu = fm.toolbar.moreMenu;
+    // 独立形态的「更多」整张单由底部 sheet 承接；宿主形态（actionsInHost）见批量胶囊的「更多」浮层菜单。
+    const moreSheetItems = moreMenu != null ? toSheetItems(moreMenu.items) : [];
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
@@ -191,10 +200,18 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
                 renderItem={renderItem}
             />
 
-            {/* 行菜单本身是锚定在行尾 ⋯ 上的浮层菜单（VfsRow 渲染）；这张 sheet 只承接它的「导入形式」子列表。 */}
-            <BottomSheetMenu visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
-            {/* actionsInHost：父列表由宿主的浮层菜单渲染，这张 sheet 只在导入形式子列表打开时出现。 */}
-            {moreMenu != null ? <BottomSheetMenu visible={moreMenu.visible && (!actionsInHost || fm.importSheetTarget != null)} items={toSheetItems(moreMenu.items)} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
+            {/* 行菜单本身是锚定行尾 ⋯ 的浮层菜单（VfsRow 渲染）；它的「导入形式」三选是屏幕底部升起的选项卡片。 */}
+            {/* 「导入形式」三选：居中的选项弹窗（行菜单的「导入」与宿主「更多」里的「导入」共用，按目标路径区分来源）。
+                选某项 = 开始导入；点遮罩 / 返回键 = 整体取消，没有「返回上一级」。 */}
+            <ChoiceDialog
+                visible={fm.importSheetTarget != null && (fm.importSheetTarget === rowImportTarget || (actionsInHost && fm.importSheetTarget === fm.currentPath))}
+                title={IMPORT_FORM_SHEET_TITLE}
+                items={fm.readOnly ? [] : IMPORT_FORM_CHOICES.map(choice => ({label: choice.label, line: choice.line, testID: `vfs-import-form-${choice.form}`, onPress: () => fm.actions.onImportFormSelect(choice.form)}))}
+                onDismiss={fm.actions.onImportSheetClose}
+                testID="vfs-import-form"
+            />
+            {/* more 菜单：独立形态（技能目录等）由这张 sheet 承接；宿主形态由批量胶囊的「更多」浮层菜单承接。 */}
+            {moreMenu != null && !actionsInHost ? <BottomSheetMenu visible={moreMenu.visible} items={moreSheetItems} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
             <DirectoryRuleSheet
                 visible={fm.dirRuleOpen}
                 logicalPath={fm.currentPath}
@@ -204,7 +221,33 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
                 onSave={fm.actions.onDirRuleSave}
             />
 
-            {fm.prompt ? <VfsPromptModal state={fm.prompt} onCancel={fm.actions.onPromptCancel} onSubmit={fm.actions.onPromptSubmit} /> : null}
+            {/* 命名弹窗（新建文件/目录、重命名）：通用 TextInputDialog；条目名校验（与 core
+                服务层同规则）内联成红字，不再 toast。 */}
+            <TextInputDialog
+                visible={fm.prompt != null}
+                title={fm.prompt?.title ?? ''}
+                placeholder={fm.prompt?.placeholder}
+                initialValue={fm.prompt?.defaultValue}
+                autoFocus
+                validate={value => {
+                    const check = EntryNameValidator.validate(value);
+                    return check.ok ? undefined : coreT(check.reason);
+                }}
+                onSubmit={fm.actions.onPromptSubmit}
+                onCancel={fm.actions.onPromptCancel}
+                testID="vfs-prompt"
+            />
+            {/* 确认弹窗（批量/单个删除、拉取/推送、导入覆盖确认）：请求由编排壳持有。 */}
+            <ConfirmDialog
+                visible={fm.confirm != null}
+                title={fm.confirm?.title ?? ''}
+                message={fm.confirm?.message}
+                confirmLabel={fm.confirm?.confirmLabel}
+                danger={fm.confirm?.danger}
+                onConfirm={fm.actions.onConfirmAccept}
+                onCancel={fm.actions.onConfirmCancel}
+                testID="vfs-confirm"
+            />
 
             <VfsMoveDirPicker
                 visible={fm.batch.movePickerOpen}

@@ -112,7 +112,7 @@ describe('MEXP：多选态「更多 → 导出」分流', () => {
         const params = lastExportCall();
         expect(params).toEqual(expect.objectContaining({format: 'zip', path: '/'}));
         expect('paths' in params).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith('ZIP 已保存到所选位置');
+        expect(mockShowToast).toHaveBeenCalledWith('ZIP 已保存到所选位置', {kind: 'success'});
     });
 
     it('(b) 恰好选了一个文件：单文件导出（与行菜单一致）', async () => {
@@ -126,7 +126,7 @@ describe('MEXP：多选态「更多 → 导出」分流', () => {
         const params = lastExportCall();
         expect(params).toEqual(expect.objectContaining({format: 'file', path: '/note.md'}));
         expect('paths' in params).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith('文件已保存到所选位置');
+        expect(mockShowToast).toHaveBeenCalledWith('文件已保存到所选位置', {kind: 'success'});
     });
 
     it('(c1) 多项：选中项集合打成一个 zip，paths 透传（基准目录为当前目录）', async () => {

@@ -391,8 +391,6 @@ const LABEL_MESSAGE_KEYS = [
     "label.provider.token_counter.tiktoken",
     "label.provider.token_counter.claude",
     "label.provider.token_counter.gemma",
-    "label.provider.token_counter.llama3",
-    "label.provider.token_counter.mistral",
     // smart_sort：排序元组哨兵显示
     "label.smart_sort.pinned_min",
     "label.smart_sort.pinned_max",
@@ -472,6 +470,7 @@ const UI_MESSAGE_KEYS = [
     "ui.common.add",
     "ui.common.adding",
     "ui.common.added",
+    "ui.common.optional",
     "ui.common.new",
     "ui.common.retry",
     // common：波 4a mobile 补键（FormSelectField 缺省 placeholder/空态）
@@ -495,6 +494,8 @@ const UI_MESSAGE_KEYS = [
     "ui.common.deleted",
     "ui.common.remove",
     "ui.common.clear",
+    "ui.common.show",
+    "ui.common.hide",
     "ui.common.done",
     "ui.common.understood",
     "ui.common.current",
@@ -535,6 +536,7 @@ const UI_MESSAGE_KEYS = [
     "ui.common.restoring",
     "ui.common.reset_default",
     "ui.common.restore",
+    "ui.common.empty_with_create",
     "ui.common.name",
     "ui.common.description",
     "ui.common.content",
@@ -549,6 +551,7 @@ const UI_MESSAGE_KEYS = [
     "ui.common.field_saved",
     "ui.common.empty_file",
     "ui.common.empty_note",
+    "ui.common.input_required",
     "ui.common.picker_empty",
     "ui.common.zip_saved",
     "ui.common.updated_at",
@@ -969,19 +972,15 @@ const UI_MESSAGE_KEYS = [
     "ui.agent.primary_scope_hint",
     "ui.agent.subagent_scope_hint",
 
-    // provider（服务商/模型管理（mobile Providers*·ProviderForm·FetchModelsSheet·ModelPickerModal + desktop SettingsViews·AddModelModal·FetchModelsModal·settings-ui））
+    // provider（服务商/模型管理（mobile Providers*·ProviderConfigForm·FetchModelsSheet·ModelPickerModal + desktop SettingsViews·AddModelModal·FetchModelsModal·settings-ui））
     "ui.provider.title",
     "ui.provider.name_label",
     "ui.provider.name_placeholder",
     "ui.provider.protocol_label",
     "ui.provider.auth_section",
-    "ui.provider.status_label",
     "ui.provider.api_key_status_prefix",
     "ui.provider.api_key_keep_hint",
-    "ui.provider.api_key_required_hint",
-    "ui.provider.custom_params_optional",
     "ui.provider.custom_params_label",
-    "ui.provider.custom_params_hint",
     "ui.provider.custom_params_hint_desktop",
     "ui.provider.custom_params_placeholder",
     "ui.provider.create_done",
@@ -991,10 +990,13 @@ const UI_MESSAGE_KEYS = [
     "ui.provider.vendor_model_id_placeholder",
     "ui.provider.model_name_optional_label",
     "ui.provider.model_name_keep_hint",
+    "ui.provider.add_model_remote",
+    "ui.provider.add_model_custom",
     "ui.provider.fetch_models_title",
     "ui.provider.fetch_models_hint",
     "ui.provider.fetching",
     "ui.provider.filter_models_placeholder",
+    "ui.provider.search_models_placeholder",
     "ui.provider.no_models_fetched",
     "ui.provider.no_matching_models",
     "ui.provider.add_count_confirm",
@@ -1005,10 +1007,8 @@ const UI_MESSAGE_KEYS = [
     "ui.provider.rename_model_title",
     "ui.provider.sampling_badge",
     "ui.provider.remote_tag",
-    "ui.provider.delete_select_hint",
     "ui.provider.delete_models_select_title",
     "ui.provider.delete_select_title",
-    "ui.provider.delete_select_hint_mobile",
     "ui.provider.delete_title",
     "ui.provider.delete_confirm_msg",
     "ui.provider.delete_batch_confirm",
@@ -1028,13 +1028,21 @@ const UI_MESSAGE_KEYS = [
     "ui.provider.not_connected",
     "ui.provider.needs_fix",
 
-    // provider：表单校验与缺参守卫（波 3-2a 补键：ProviderForm throw 校验 + 详情页缺 providerId）
+    // provider：风格稿 provider-editors/provider-form 改版（分组状态、行摘要、键值列表页）
+    "ui.provider.headers_label",
+    "ui.provider.optional",
+    "ui.provider.entries_count",
+    "ui.provider.not_set",
+    "ui.provider.entry_value_label",
+    "ui.provider.entry_value_title",
+    "ui.provider.entry_name_duplicate",
+    "ui.provider.entries_delete_confirm",
+    "ui.provider.entries_deleted_done",
+
+    // provider：表单校验与缺参守卫（波 3-2a 补键：ProviderConfigForm 草稿/行内校验 + 详情页缺 providerId）
     "ui.provider.name_baseurl_required",
     "ui.provider.api_key_required",
     "ui.provider.provider_id_missing",
-    "ui.provider.headers_not_object",
-    "ui.provider.header_value_not_string",
-    "ui.provider.body_params_not_object",
 
     // provider：波 3c-a 补键（波 3-2 MISS 收尾：M2 表单守卫/分区标题、D3 服务商表单与失效守卫/已保存模型标题）
     "ui.provider.connect_section",
@@ -1059,6 +1067,9 @@ const UI_MESSAGE_KEYS = [
     // provider：波 4a 补键（desktop SettingsOverlay 自定义搜索引擎新建标题）
     "ui.provider.custom_engine_create_title",
 
+    // provider：ui-tuning 改版（ProviderConfigForm 两模式共用的行标签；API Key 行复用 ui.provider.api_key_label）
+    "ui.provider.base_url_label",
+
     // sampling（采样配置（mobile ModelSamplingScreen + desktop ModelSamplingView·SamplingForm））
     "ui.sampling.model_name_hint",
     "ui.sampling.vendor_id_line",
@@ -1076,6 +1087,11 @@ const UI_MESSAGE_KEYS = [
     "ui.sampling.temperature_label",
     "ui.sampling.max_output_label",
     "ui.sampling.section_hint_plain",
+    // sampling：风格稿 sampling-config 改版（厂商 ID 行标签、组名右侧状态小字）
+    "ui.sampling.vendor_id_label",
+    "ui.sampling.status_local_count_only",
+    "ui.sampling.status_protocol_default",
+    "ui.sampling.status_customized",
 
     // sampling：表单校验与缺参守卫（波 3-2a 补键：ModelSamplingScreen 校验 + 缺模型缺 savedModelId）
     "ui.sampling.name_required",
@@ -1275,7 +1291,6 @@ const UI_MESSAGE_KEYS = [
     "ui.smart_sort.builtin_delete_block_mobile",
     "ui.smart_sort.builtin_delete_block_desktop",
     "ui.smart_sort.builtin_delete_block_desktop2",
-    "ui.smart_sort.batch_select_hint",
     "ui.smart_sort.empty",
     "ui.smart_sort.builtin_prefix",
     "ui.smart_sort.disabled_tag",

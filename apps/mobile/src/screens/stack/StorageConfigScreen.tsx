@@ -118,15 +118,15 @@ export function StorageConfigScreen() {
                                     Services.get().storage.maintenance.run()
                                         .then(result => {
                                             if (!result.ok) {
-                                                showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), result.error));
+                                                showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), result.error), {kind: 'error'});
                                                 return;
                                             }
                                             const before = formatStorageBytes(result.value.beforeBytes);
                                             const after = formatStorageBytes(result.value.afterBytes);
-                                            showToast(coreT({key: "ui.storage.cleanup_done", params: {before, after}}));
+                                            showToast(coreT({key: "ui.storage.cleanup_done", params: {before, after}}), {kind: 'success'});
                                             refreshMaintenanceStats().catch(() => undefined);
                                         })
-                                        .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), err)))
+                                        .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), err), {kind: 'error'}))
                                         .finally(() => setDbBusy(false));
                                 },
                             },
@@ -149,7 +149,7 @@ export function StorageConfigScreen() {
                         Services.get().storage.backup.exportViaPicker()
                             .then(result => {
                                 if (result.ok && result.value === 'saved') {
-                                    showToast(coreT({key: "ui.storage.export_db_done"}));
+                                    showToast(coreT({key: "ui.storage.export_db_done"}), {kind: 'success'});
                                 }
                             })
                             .catch(err => {
@@ -157,7 +157,7 @@ export function StorageConfigScreen() {
                                 if (RequestAbort.isAbortLikeError(err)) {
                                     return;
                                 }
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), err));
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), err), {kind: 'error'});
                             })
                             .finally(() => {
                                 setBackupBusy(null);
@@ -180,10 +180,10 @@ export function StorageConfigScreen() {
                         Services.get().storage.logExport.export()
                             .then(result => {
                                 if (result === 'saved') {
-                                    showToast(coreT({key: "ui.storage.logs_exported"}));
+                                    showToast(coreT({key: "ui.storage.logs_exported"}), {kind: 'success'});
                                 }
                             })
-                            .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), err)))
+                            .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), err), {kind: 'error'}))
                             .finally(() => setDbBusy(false));
                     }}
                 />
@@ -208,7 +208,7 @@ export function StorageConfigScreen() {
                                     Services.get().storage.backup.importViaPicker(retry)
                                         .then(result => {
                                             if (!result.ok) {
-                                                showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), result.error));
+                                                showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), result.error), {kind: 'error'});
                                                 return;
                                             }
                                             // 选择器取消是用户退出：库未换、不弹任何提示。
@@ -221,7 +221,7 @@ export function StorageConfigScreen() {
                                             if (RequestAbort.isAbortLikeError(err)) {
                                                 return;
                                             }
-                                            showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), err));
+                                            showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), err), {kind: 'error'});
                                         })
                                         .finally(() => {
                                             setBackupBusy(null);

@@ -1,20 +1,33 @@
 /**
- * VfsPromptModal 宽度契约（regression: 新建文件/文件夹弹窗宽度塌成内容宽）。
- * 背景：ModalShell center 容器带 alignItems:'center'（子元素收缩包裹），
- * VfsPromptModal 的 promptBox 迁移时未声明宽度，弹窗缩到与 placeholder 同宽。
- * 旧实现（VfsFileManager 内联版）的容器无 alignItems，交叉轴默认 stretch 撑宽。
+ * 命名弹窗（新建文件/目录、重命名）接线契约（regression: 弹窗宽度塌陷的替代保障）。
+ * 背景：旧 VfsPromptModal（ModalShell center）迁移时未声明宽度，弹窗缩到与 placeholder
+ * 同宽。该组件已退役，统一换成 ui/dialog/TextInputDialog（AppDialog 承载）：
+ * 宽度由 AppDialog 卡片的显式 `width: '100%' + maxWidth: 420` 保障，不再依赖调用方面板。
  * 注：与 modal-shell-variant 同款源码契约手法（渲染链含懒加载模块，TestRenderer 不稳）。
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-const src = readFileSync(
-    join(__dirname, '../src/ui/vfs-file-manager/VfsPromptModal.tsx'),
+const fmSrc = readFileSync(
+    join(__dirname, '../src/ui/vfs-file-manager/VfsFileManager.tsx'),
     'utf8',
 );
 
-describe('VfsPromptModal 宽度契约（regression: 弹窗宽度塌陷）', () => {
-    it('promptBox 显式声明 width，防止 center 容器 alignItems 收缩包裹', () => {
-        expect(src).toMatch(/promptBox:\s*\{[^}]*width:\s*'100%'/);
+describe('命名弹窗换 TextInputDialog（旧 VfsPromptModal 已退役）', () => {
+    it('VfsFileManager 渲染通用 TextInputDialog：visible 系 prompt、autoFocus、validate 内联校验、testID vfs-prompt', () => {
+        expect(fmSrc).toContain('<TextInputDialog');
+        expect(fmSrc).toContain('visible={fm.prompt != null}');
+        expect(fmSrc).toContain('initialValue={fm.prompt?.defaultValue}');
+        expect(fmSrc).toContain('validate={value =>');
+        expect(fmSrc).toContain('EntryNameValidator.validate(value)');
+        expect(fmSrc).toContain('testID="vfs-prompt"');
+        // 旧组件零残留。
+        expect(fmSrc).not.toContain('VfsPromptModal');
+    });
+
+    it('旧宽度回归由 AppDialog 卡片接管：显式 width 100% + maxWidth，center 收缩包裹不再塌宽', () => {
+        const appDialogSrc = readFileSync(join(__dirname, '../src/ui/dialog/AppDialog.tsx'), 'utf8');
+        expect(appDialogSrc).toMatch(/maxWidth:\s*420/);
+        expect(appDialogSrc).toMatch(/width:\s*'100%'/);
     });
 });

@@ -1,7 +1,7 @@
 /**
  * MCP 服务器列表页（spec mcp-support Step 14）：全部已配置服务器按
- * `mcp.servers()` 动态渲染 + 行内启用开关 + 行菜单（删除）+ 标题下「新建」
- * 图标按钮；点击行进详情页。
+ * `mcp.servers()` 动态渲染 + 行内启用开关 + 行菜单（删除）+ 顶栏「新建」
+ * 动作位；点击行进详情页。
  *
  * 状态标签读连接管理器的 `serverStatuses()`（spec §五：server 级状态唯一读取
  * 面），有已连接 / 连接中 / 已断开 / 未连接四态；server 带失败时副标题直显
@@ -15,18 +15,17 @@ import {RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {HelpSection} from '@/components/common/HelpSection';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {Badge} from '@/ui/badge/Badge';
 import {Button} from '@/ui/button/Button';
 import {IconButton} from '@/ui/button/IconButton';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
@@ -91,17 +90,20 @@ export function McpServersScreen() {
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
 
-    // 标题栏 override 带「?」帮助按钮（照 SearchEnginesScreen：useFocusEffect 重设，
-    // 详情页返回时列表页重新聚焦须重挂，否则「?」按钮丢失）。
+    // 标题栏 override：顶栏与页面同底色，「新建」在顶栏动作位、右侧与「?」帮助按钮并排
+    // （照 SearchEnginesScreen：useFocusEffect 重设，详情页返回时列表页重新聚焦须重挂，
+    // 否则「?」按钮与「新建」丢失）。
     const syncHeaderOverride = useCallback(() => {
         setStackOverride({
             title: coreT({key: 'ui.nav.mcp_servers'}),
+            blendWithPage: true,
             showMenu: true,
-            menuIcon: <HelpIcon color={tokens.text} />,
+            menuIcon: <HelpIcon color={tokens.primary} />,
             onMenu: () => setHelpVisible(true),
+            action: <IconButton line="plus-square" tone="primary" testID="mcp-servers-create" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.create_action'})} onPress={() => navigation.navigate('McpServerDetail', undefined)} />,
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, tokens.text]);
+    }, [setStackOverride, tokens.text, navigation]);
     useFocusEffect(syncHeaderOverride);
 
     const {rows, loading, error, reload, setRows} = useFocusListReload({
@@ -160,7 +162,6 @@ export function McpServersScreen() {
         void done.finally(syncRow);
     };
 
-    const menuRow = rows.find(row => row.config.id === menuServerId);
     const deleteRow = rows.find(row => row.config.id === pendingDelete);
     // 删除确认文案提前拼好：模板串含 CJK 长文案，内联进 JSX 会被 prettier 拆行。
     let deleteNotice = '';
@@ -178,7 +179,8 @@ export function McpServersScreen() {
         bodyNode = <ListStateView kind="empty" message={settingsTranslator({key: 'settings.mcp.list.empty'})} testID="mcp-servers-state" />;
     } else {
         bodyNode = (
-            <PreferenceGroup testID="mcp-servers-group">
+            // 每台服务器一张独立卡片（与服务商列表同款）；状态标签放徽标位，开关与行菜单并排进行尾槽。
+            <View style={styles.list} testID="mcp-servers-group">
                 {rows.map(item => {
                     // 开关本身已表达启停态，副标题给描述（选填，可为空）；有失败时直显 failure.detail 原文（core 事实提示，不自写文案）。
                     const description = item.config.description.trim();
@@ -186,7 +188,7 @@ export function McpServersScreen() {
                     const subtitle = [description.length > 0 ? description : null, failureText].filter(part => part != null).join(' · ');
                     const statusLabel = settingsTranslator({key: statusLabelKey(item.status)});
                     return (
-                        <ListRow
+                        <ListCard
                             key={item.config.id}
                             testID={`mcp-server-row-${item.config.id}`}
                             accessibilityLabel={item.config.id}
@@ -194,13 +196,16 @@ export function McpServersScreen() {
                             line="plug"
                             tintByName={item.config.id}
                             title={item.config.id}
-                            help={subtitle}
+                            subtitle={subtitle}
+                            badges={
+                                // 已连接用主题色档，其余中性档（徽标没有成功色档）；失败原文进副标题与详情页。
+                                <Badge tone={item.status.state === 'ready' ? 'primary' : 'neutral'} variant="soft" testID={`mcp-server-status-${item.config.id}`}>
+                                    {statusLabel}
+                                </Badge>
+                            }
+                            badgesOnSubtitle
                             trailing={
                                 <View style={styles.rowMeta}>
-                                    {/* 已连接用主题色档，其余中性档（徽标没有成功色档）；失败原文进副标题与详情页。 */}
-                                    <Badge tone={item.status.state === 'ready' ? 'primary' : 'neutral'} variant="soft" testID={`mcp-server-status-${item.config.id}`}>
-                                        {statusLabel}
-                                    </Badge>
                                     <PreferenceSwitch
                                         testID={`mcp-server-switch-${item.config.id}`}
                                         accessibilityLabel={item.config.id}
@@ -218,41 +223,32 @@ export function McpServersScreen() {
                                                 if (next) connectRow(item.config.id);
                                             } catch (cause) {
                                                 setRows(current => current.map(row => (row.config.id === item.config.id ? {config: {...row.config, enabled: !next}, status: row.status} : row)));
-                                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.toggle_failed.mobile'}), cause));
+                                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.toggle_failed.mobile'}), cause), {kind: 'error'});
                                             } finally {
                                                 setToggling(undefined);
                                             }
                                         }}
                                     />
-                                    <IconButton line="dots" testID={`mcp-server-menu-${item.config.id}`} accessibilityLabel={coreT({key: 'ui.common.more'})} onPress={() => setMenuServerId(item.config.id)} />
+                                    <PopoverMenu
+                                        visible={menuServerId === item.config.id}
+                                        onClose={() => setMenuServerId(undefined)}
+                                        testID={`mcp-server-menu-content-${item.config.id}`}
+                                        items={[{label: settingsTranslator({key: 'settings.mcp.list.menu.delete'}), line: 'trash', danger: true, disabled: deleting, onPress: () => setPendingDelete(item.config.id)}]}
+                                    >
+                                        <IconButton line="dots" testID={`mcp-server-menu-${item.config.id}`} accessibilityLabel={coreT({key: 'ui.common.more'})} onPress={() => setMenuServerId(item.config.id)} />
+                                    </PopoverMenu>
                                 </View>
                             }
                         />
                     );
                 })}
-            </PreferenceGroup>
+            </View>
         );
     }
 
     return (
-        <SettingsPage testID="mcp-servers" headerAction={<IconButton line="plus" tone="primary" testID="mcp-servers-create" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.create_action'})} onPress={() => navigation.navigate('McpServerDetail', undefined)} />} refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} />}>
+        <SettingsPage testID="mcp-servers" refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} />}>
             {bodyNode}
-            <BottomSheetMenu
-                visible={menuServerId != null}
-                title={menuRow?.config.id}
-                items={[{label: settingsTranslator({key: 'settings.mcp.list.menu.delete'}), action: 'delete', danger: true, line: 'trash', disabled: deleting}]}
-                onClose={() => setMenuServerId(undefined)}
-                onSelect={action => {
-                    const serverId = menuServerId;
-                    setMenuServerId(undefined);
-                    if (serverId == null) {
-                        return;
-                    }
-                    if (action === 'delete') {
-                        setPendingDelete(serverId);
-                    }
-                }}
-            />
             {/* 删除确认：配置与 SKSP 密钥（bearer / headers / oauth）一并清除，不可撤销。 */}
             <ModalShell visible={pendingDelete != null} onClose={() => setPendingDelete(undefined)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
                 <Text style={[styles.helpTitle, {color: tokens.text}]}>{settingsTranslator({key: 'settings.mcp.delete_title'})}</Text>
@@ -269,11 +265,11 @@ export function McpServersScreen() {
                         void (async () => {
                             try {
                                 await mcp.remove(pendingDelete);
-                                showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}));
+                                showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
                                 setPendingDelete(undefined);
                                 await reload({silent: true});
                             } catch (cause) {
-                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause));
+                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause), {kind: 'error'});
                             } finally {
                                 setDeleting(false);
                             }
@@ -297,6 +293,8 @@ export function McpServersScreen() {
 }
 
 const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
     rowMeta: {flexDirection: 'row', alignItems: 'center', gap: 8},
     helpPanel: {
         borderRadius: 16,

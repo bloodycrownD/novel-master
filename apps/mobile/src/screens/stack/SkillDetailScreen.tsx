@@ -82,7 +82,7 @@ export function SkillDetailScreen() {
                 return;
             }
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), error), {kind: 'error'});
         } finally {
             setLoading(false);
         }

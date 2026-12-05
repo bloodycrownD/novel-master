@@ -17,6 +17,7 @@ import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
 } from '../test-utils/react-native-webview-mock';
+import {openPopoverMenu} from './helpers/ui-test-utils';
 
 // 消息体需带 content.blocks，deriveComposerSendState 会读 message.content.blocks。
 const mockTailMessage = {
@@ -237,6 +238,20 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 
+// paper 的 Menu 自带原生测量与 Modal：换成 visible 时直接渲染子项的简单宿主，与 vfs-row.test 同款。
+jest.mock('react-native-paper', () => {
+    const actual = jest.requireActual('react-native-paper') as {Menu: {Item: unknown}} & Record<string, unknown>;
+    const {View} = require('react-native') as typeof import('react-native');
+    const Menu = (props: {visible: boolean; anchor?: React.ReactNode; children?: React.ReactNode; testID?: string}) => (
+        <View testID={props.testID}>
+            {props.anchor}
+            {props.visible ? props.children : null}
+        </View>
+    );
+    Menu.Item = actual.Menu.Item;
+    return {...actual, Menu};
+});
+
 jest.mock('@novel-master/core', () => ({
     TextBlocks: {of: (text: string) => ({blocks: [{type: 'text', text}]})},
     // 删除流经它安排 purge-deleted 任务（后台维护收敛 Step 7）；集成测试只锁接线。
@@ -259,6 +274,8 @@ jest.mock('@/lib/hooks/common/useMobileScope', () => ({
 
 jest.mock('../src/navigation/HeaderContext', () => ({
     useHeaderContext: () => ({setChat: jest.fn()}),
+    // BatchMode（会话批量顶栏/胶囊）经 useStackOverrideSetter 取栈顶栏定制位：桩一个空 setter。
+    useStackOverrideSetter: () => () => undefined,
 }));
 
 jest.mock('@/ui/toast/toast-context', () => ({
@@ -395,10 +412,17 @@ jest.mock('../src/components/provider/ModelPickerModal', () => ({
 // useVfsFileManager mock 的稳定句柄：canGoUp 是 jest.fn，用例可改写返回值，
 // 断言「返回状态注册」读到了项目工作区的句柄。toolbar / batch 模型是模块级
 // 可换引用的对象（getter 读取）：用例换对象引用即可驱动 onModelState 快照流动。
-const mockVfsToolbar = {busy: false, canSelect: true, enterBatch: jest.fn(), moreMenu: null};
+const mockVfsToolbar = {busy: false, moreMenu: null as {open: jest.fn} | null};
 let mockVfsBatchModel: {active: boolean; count: number; canMove: boolean; allSelected: boolean; move: jest.fn; remove: jest.fn; selectAll: jest.fn; exit: jest.fn} = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
 const mockVfsHandle = {
     canGoUp: jest.fn(() => false),
+    // 句柄上的工具栏 / 批量模型与 hook 返回的是同一份（宿主经 ref 读「更多」菜单项与批量态）。
+    get toolbar() {
+        return mockVfsToolbar;
+    },
+    get batch() {
+        return mockVfsBatchModel;
+    },
     goUp: () => undefined,
     reload: async () => undefined,
     get toolbar() {
@@ -409,7 +433,7 @@ const mockVfsHandle = {
     },
 };
 jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
-    useVfsFileManager: () => ({handle: mockVfsHandle, toolbar: mockVfsToolbar, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', crumbs: [], goTo: () => undefined, canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, importSheetTarget: null, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onEntityMenuSelect: () => undefined, onImportSheetOpen: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onMenuClose: () => undefined, onImportSheetClose: () => undefined}}),
+    useVfsFileManager: () => ({handle: mockVfsHandle, toolbar: mockVfsToolbar, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', crumbs: [], goTo: () => undefined, canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, importSheetTarget: null, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, confirm: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onEntityMenuSelect: () => undefined, onImportSheetOpen: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onConfirmAccept: () => undefined, onConfirmCancel: () => undefined, onMenuClose: () => undefined, onImportSheetClose: () => undefined}}),
 }));
 jest.mock('../src/ui/vfs-file-manager/VfsFileManager', () => ({
     VfsFileManager: () => null,
@@ -453,14 +477,14 @@ function sessionRowMenu(sessionId = 's1'): any {
 /**
  * 当前屏上的会话列表面板（RN 会话列表本体）。
  *
- * 按独有 props 面认领（`onEnterBatch` + `onOpenConversation` 只有会话列表有）。
+ * 按独有 props 面认领（`onBatchLongPress` + `onOpenConversation` 只有会话列表有）。
  */
 function sessionListPanel(
     root: TestRenderer.ReactTestInstance,
 ): TestRenderer.ReactTestInstance {
     const found = root.findAll(
         n =>
-            typeof n.props?.onEnterBatch === 'function' &&
+            typeof n.props?.onBatchLongPress === 'function' &&
             typeof n.props?.onOpenConversation === 'function',
         {deep: true},
     );
@@ -503,7 +527,7 @@ describe('ChatTabScreen integration', () => {
         mockChatSubrowProps = null;
         mockShowToast = jest.fn();
         mockVfsHandle.canGoUp.mockReset().mockImplementation(() => false);
-        mockVfsToolbar.enterBatch.mockClear();
+        mockVfsToolbar.moreMenu = null;
         mockVfsBatchModel = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
         mockLoadTail.mockClear();
         mockLoadPage.mockClear();
@@ -881,19 +905,19 @@ describe('ChatTabScreen integration', () => {
         expect(mockBackHandlerState.chatSubview).toBe('conversation');
     });
 
-    it('批量头接线：进批量 → 批量删除停在确认弹窗，确认后整批标记并退出批选', async () => {
+    it('批量胶囊接线：进批量 → 底部操作胶囊替换主导航 → 批量删除停在确认弹窗，确认后整批标记并退出批选', async () => {
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
         });
         const panel = sessionListPanel(tree!.root);
 
-        // 非批量态：面板交出的批量计数为 0
+        // 非批量态：面板交出的批量计数为 0，底部没有操作胶囊。
         expect(panel.props.batchActive).toBe(false);
         expect(panel.props.selectedCount).toBe(0);
+        expect(tree!.root.findAllByProps({testID: 'chat-session-batch-capsule'})).toHaveLength(0);
 
-        // 进批量 + 勾上 s1、s2：批量真源在 sessionActions（面板只渲染）。
-        // 列表只有 s1 一行（mock 数据），再勾一条 batch 头才有计数文案。
+        // 长按 s1 进批量并勾上（useBatchSelection.longPress）；列表里再补一行 s2 供勾选。
         mockRuntime.sessions.listByProject.mockImplementation(async () => ({
             ok: true,
             value: [
@@ -902,21 +926,44 @@ describe('ChatTabScreen integration', () => {
             ],
         }));
         await act(async () => {
-            tree!.root.findByType(ChatSubrow).props.onEnterBatch();
-            panel.props.onToggleSelect('s1');
+            panel.props.onBatchLongPress('s1');
+        });
+        // 胶囊出现且勾上的那一项让删除 / 复制可点。
+        const capsuleNode = () => tree!.root.findByProps({testID: 'chat-session-batch-capsule'});
+        expect(capsuleNode()).toBeDefined();
+        for (const key of ['delete', 'copy']) {
+            const action = tree!.root.findByProps({testID: `chat-session-batch-${key}`});
+            expect(action.props.accessibilityState.disabled).toBe(false);
+            expect(typeof action.props.onPress).toBe('function');
+        }
+        // 再取消勾选到 0：删除 / 复制置灰（处理器卸掉，点不动）。
+        await act(async () => {
+            sessionListPanel(tree!.root).props.onToggleSelect('s1');
+        });
+        for (const key of ['delete', 'copy']) {
+            const action = tree!.root.findByProps({testID: `chat-session-batch-${key}`});
+            expect(action.props.accessibilityState.disabled).toBe(true);
+            expect(action.props.onPress).toBeUndefined();
+        }
+        await act(async () => {
+            sessionListPanel(tree!.root).props.onToggleSelect('s1');
         });
         await act(async () => {
             sessionListPanel(tree!.root).props.onToggleSelect('s2');
         });
         const batched = sessionListPanel(tree!.root);
         expect(batched.props.batchActive).toBe(true);
-        expect(tree!.root.findByType(ChatSubrow).props.selectedCount).toBe(2);
+        // 批量真源在 sessionActions：顶栏行元素（BatchMode top 插槽）经宿主转交给 ChatSubrow，
+        // 已选数也随它走。
+        expect(tree!.root.findByType(ChatSubrow).props.batchTop.props.selectedCount).toBe(2);
         expect(batched.props.isSelected('s1')).toBe(true);
+        // 选中后操作项解禁。
+        expect(tree!.root.findByProps({testID: 'chat-session-batch-delete'}).props.onPress).toBeDefined();
 
-        // 批量头点「删除」→ 停在确认弹窗（ConfirmDialog），**不**直删
+        // 批量胶囊点「删除」→ 停在确认弹窗（ConfirmDialog），**不**直删
         mockRuntime.sessions.delete.mockClear();
         await act(async () => {
-            tree!.root.findByType(ChatSubrow).props.onBatchDeleteRequest();
+            tree!.root.findByProps({testID: 'chat-session-batch-delete'}).props.onPress();
         });
         expect(mockConfirmProps?.visible).toBe(true);
         expect(mockConfirmProps?.message).toBe('确定删除选中的 2 个会话？');
@@ -930,9 +977,10 @@ describe('ChatTabScreen integration', () => {
             }
         });
         expect(mockRuntime.sessions.delete).toHaveBeenCalledWith(['s1', 's2']);
-        // 删除成功后批选自动退出（confirmDelete 内 batch.exit）。
+        // 删除成功后批选自动退出（confirmDelete 内 batch.exit）：操作胶囊随之消失。
         expect(sessionListPanel(tree!.root).props.batchActive).toBe(false);
-        expect(tree!.root.findByType(ChatSubrow).props.selectedCount).toBe(0);
+        expect(tree!.root.findByType(ChatSubrow).props.batchTop).toBeNull();
+        expect(tree!.root.findAllByProps({testID: 'chat-session-batch-capsule'})).toHaveLength(0);
     });
 
     it('子视图切换：sessions 视图下 ChatConversationPanel 不渲染，进会话后才渲染', async () => {
@@ -1037,45 +1085,104 @@ describe('ChatTabScreen integration', () => {
         expect(hidden(workspaceHost)).toBe(true);
     });
 
-    it('T-M6：文件域快照经 onModelState 送达标签行；批量互斥双向接线', async () => {
+    it('T-M6：文件域快照经 onModelState 送达标签行；批量态底部操作胶囊删除 / 移动 / 更多', async () => {
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
             await Promise.resolve();
         });
-        // WorkspaceVfsBrowser 挂载即送状态镜像：canSelect 进标签行、批量态为 false；
-        // hasBrowser = 快照已送达（浏览器已挂载），驱动文件域按钮组的显隐。
-        expect(mockChatSubrowProps.fileToolbar.canSelect).toBe(true);
+        // WorkspaceVfsBrowser 挂载即送状态镜像：hasBrowser = 快照已送达（浏览器已挂载）。
         expect(mockChatSubrowProps.fileToolbar.hasBrowser).toBe(true);
-        expect(mockChatSubrowProps.fileBatch.active).toBe(false);
+        // 非批量态：两路多选的顶栏行都没有（batchTop 为空），底部没有操作胶囊。
+        expect(mockChatSubrowProps.batchTop).toBeNull();
         expect(mockChatSubrowProps.batchActive).toBe(false);
+        expect(tree!.root.findAllByProps({testID: 'chat-workspace-batch-capsule'})).toHaveLength(0);
 
-        // 互斥正向：会话批量激活时先经 ref 退出文件批量（exit 第 1 次），再进文件批量。
-        await act(async () => {
-            mockChatSubrowProps.onEnterBatch();
-        });
-        expect(mockVfsBatchModel.exit).toHaveBeenCalledTimes(1);
-        expect(sessionListPanel(tree!.root).props.batchActive).toBe(true);
-        await act(async () => {
-            mockChatSubrowProps.fileToolbar.onEnterBatch();
-        });
-        expect(mockVfsToolbar.enterBatch).toHaveBeenCalledTimes(1);
-        expect(sessionListPanel(tree!.root).props.batchActive).toBe(false);
-
-        // 互斥反向：文件批量态快照（batch.active=true）→ batchActive 合成为 true，
-        // 进会话批量时文件批量经 ref 退出（exit 第 2 次）。
-        mockVfsBatchModel = {...mockVfsBatchModel, active: true, count: 2, canMove: true};
+        // 文件批量态快照（batch.active=true）→ 工作区 BatchMode 挂载：batchActive 合成为 true，
+        // 顶栏行元素（top 插槽产物）经 BatchTopRelay 转交 ChatSubrow，底部出现工作区操作胶囊：
+        // 没选中时删除 / 移动置灰，「更多」照常可点（不依赖选中项）。
+        mockVfsBatchModel = {...mockVfsBatchModel, active: true, count: 0, canMove: false};
+        mockVfsToolbar.moreMenu = {open: jest.fn(), close: jest.fn(), onSelect: jest.fn(), visible: false, items: []};
         await act(async () => {
             mockChatSubrowProps.onChange('projects');
             await Promise.resolve();
         });
         expect(mockChatSubrowProps.batchActive).toBe(true);
-        expect(mockChatSubrowProps.fileBatch.active).toBe(true);
-        expect(mockChatSubrowProps.fileBatch.count).toBe(2);
+        expect(mockChatSubrowProps.batchTop).not.toBeNull();
+        expect(mockChatSubrowProps.batchTop.props.selectedCount).toBe(0);
+        for (const key of ['delete', 'move']) {
+            const action = tree!.root.findByProps({testID: `chat-workspace-batch-${key}`});
+            expect(action.props.accessibilityState.disabled).toBe(true);
+            expect(action.props.onPress).toBeUndefined();
+        }
+        // 点「更多」弹的是锚定浮层菜单（PopoverMenu，锚在这颗操作项上从上方弹出）：列出导入 / 导出 / 目录规则。
+        const importOpen = jest.fn();
+        const zipImportSelect = jest.fn();
+        mockVfsToolbar.moreMenu!.items = [
+            {
+                key: 'import',
+                label: '导入',
+                subMenu: {visible: false, items: [{key: 'zip', label: 'ZIP 包'}], open: importOpen, close: jest.fn(), onSelect: zipImportSelect},
+            },
+            {key: 'create-file', label: '新建文件'},
+            {key: 'export', label: '导出'},
+            {key: 'directory-rule', label: '目录规则', disabled: true},
+        ];
+        // 菜单项在渲染期从句柄读取：来回切一次标签让宿主重新渲染。
         await act(async () => {
-            mockChatSubrowProps.onEnterBatch();
+            mockChatSubrowProps.onChange('sessions');
+            await Promise.resolve();
         });
-        expect(mockVfsBatchModel.exit).toHaveBeenCalledTimes(2);
+        await act(async () => {
+            mockChatSubrowProps.onChange('projects');
+            await Promise.resolve();
+        });
+        // PopoverMenu 要量测替身 + 手动 onLayout 才出卡片（openPopoverMenu 一站式驱动）；
+        // 本套件默认 fake timers，openPopoverMenu 的 setImmediate 等待要在真实定时器下跑。
+        jest.useRealTimers();
+        await openPopoverMenu(tree!.root, 'chat-workspace-batch-more', 'chat-workspace-batch-more-menu');
+        // 浮层里的条目：testID 形如 chat-workspace-batch-more-item-导出。
+        const menuItems = () => tree!.root.findAll(node => typeof node.props.onPress === 'function' && typeof node.props.testID === 'string' && node.props.testID.includes('-item-') && ['导入', '导出', '目录规则'].includes(node.props.accessibilityLabel));
+        expect(menuItems().map(node => node.props.accessibilityLabel)).toEqual(['导入', '导出', '目录规则']);
+        expect(menuItems()[2].props.disabled).toBe(true);
+        // 普通项：先收菜单再派发动作；「导入」收起菜单并打开居中的导入形式弹窗。
+        await act(async () => {
+            menuItems()[1].props.onPress();
+        });
+        expect(menuItems()).toHaveLength(0);
+        expect(mockVfsToolbar.moreMenu!.onSelect).toHaveBeenCalledWith('export');
+        await openPopoverMenu(tree!.root, 'chat-workspace-batch-more', 'chat-workspace-batch-more-menu');
+        await act(async () => {
+            menuItems()[0].props.onPress();
+        });
+        expect(importOpen).toHaveBeenCalledTimes(1);
+        expect(mockVfsToolbar.moreMenu!.open).not.toHaveBeenCalled();
+        // 「导入」收起「更多」卡片后只交给子菜单模型（open 记下目标目录）；导入形式是居中的选项弹窗，
+        // 由 VfsFileManager 渲染（use-vfs-file-manager 测试覆盖），这里不再在卡片里展开第二级。
+        expect(importOpen).toHaveBeenCalledTimes(1);
+        expect(mockVfsToolbar.moreMenu!.open).not.toHaveBeenCalled();
+        expect(menuItems()).toHaveLength(0);
+        expect(zipImportSelect).not.toHaveBeenCalled();
+
+        // 勾选后（canMove=true）删除 / 移动解禁并转发句柄：remove / move 各调一次。
+        // 快照只在浏览器重渲染时重推（mock 的 hook 不触发）：面板先切回会话、再切回
+        // 工作区（两个 act，净零变化会被 React bailout 掉），WorkspaceVfsBrowser 重渲染
+        // 时重新解构句柄，effect 按新 batch 引用重算签名后重推。
+        mockVfsBatchModel = {...mockVfsBatchModel, count: 2, canMove: true};
+        await act(async () => {
+            mockChatSubrowProps.onChange('sessions');
+            await Promise.resolve();
+        });
+        await act(async () => {
+            mockChatSubrowProps.onChange('projects');
+            await Promise.resolve();
+        });
+        await act(async () => {
+            tree!.root.findAllByProps({testID: 'chat-workspace-batch-delete'}).find(n => typeof n.props.onPress === 'function')!.props.onPress();
+            tree!.root.findAllByProps({testID: 'chat-workspace-batch-move'}).find(n => typeof n.props.onPress === 'function')!.props.onPress();
+        });
+        expect(mockVfsBatchModel.remove).toHaveBeenCalledTimes(1);
+        expect(mockVfsBatchModel.move).toHaveBeenCalledTimes(1);
     });
 
     it('settled 单元宽限销毁后消息面不回退（最终 assistant 回复仍在，消息数不减）', async () => {

@@ -8,6 +8,7 @@ import React from 'react';
 import {StyleSheet, View, type ViewStyle} from 'react-native';
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 import {coreT} from '@/i18n/core';
+import {useBottomCapsuleOccupied} from '@/lib/hooks/common/use-bottom-capsule-occupancy';
 import {ChatTabIcon, ProfileTabIcon} from '@/ui/icons/TabIcons';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
 import type {MainTabParamList} from '@/navigation/types';
@@ -22,8 +23,10 @@ export function MainTabBar({state, descriptors, navigation, insets}: BottomTabBa
         {value: 'Chat', label: coreT({key: "ui.nav.tab_chat"})},
         {value: 'Profile', label: coreT({key: "ui.nav.tab_profile"})},
     ];
-    // 宿主用 tabBarStyle 控制显隐（对话态 display none）；其中的 height: 0 是报给导航库的，不能落到本容器上。
-    const hidden = (StyleSheet.flatten(descriptors[current.key].options.tabBarStyle) as ViewStyle | undefined)?.display === 'none';
+    // 宿主用 tabBarStyle 控制显隐（对话态 display none），批量操作胶囊占用时整条让位；
+    // 其中的 height: 0 是报给导航库的，不能落到本容器上。
+    const occupied = useBottomCapsuleOccupied();
+    const hidden = (StyleSheet.flatten(descriptors[current.key].options.tabBarStyle) as ViewStyle | undefined)?.display === 'none' || occupied;
     return (
         <View testID="main-tab-bar" style={[styles.wrap, {height: MainTabBarMetrics.barHeight(insets.bottom), paddingBottom: Math.max(MainTabBarMetrics.MIN_BOTTOM_PADDING, insets.bottom)}, hidden && styles.hidden]}>
             <Tabs

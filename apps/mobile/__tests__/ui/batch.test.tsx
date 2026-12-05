@@ -1,5 +1,6 @@
 /**
- * ui/batch：批量头部的计数、全选切换、删除禁用；复选框的状态与无障碍。
+ * ui/batch：批量头部的计数、全选切换、删除禁用；复选框的状态与无障碍；
+ * 通用框架零件 BatchHeader（顶部两态组合件）与 BatchActionCapsule（底部操作胶囊）。
  */
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
@@ -8,6 +9,8 @@ import {Button as PaperButton, Checkbox as PaperCheckbox, IconButton as PaperIco
 import {View} from 'react-native';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
+import {BatchHeader} from '@/ui/batch/BatchHeader';
+import {BatchActionCapsule} from '@/ui/batch/BatchActionCapsule';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
@@ -143,6 +146,109 @@ describe('BatchCheckbox', () => {
         const root = renderCheckbox({disabled: true});
         expect(root.findByType(PaperCheckbox).props.disabled).toBe(true);
         expect(labeledBox(root).props.accessibilityState).toEqual({checked: true, disabled: true});
+    });
+});
+
+describe('BatchHeader（顶部两态组合件）', () => {
+    type HeaderProps = React.ComponentProps<typeof BatchHeader>;
+
+    function setup(props: HeaderProps) {
+        const onExit = jest.fn();
+        const onSelectAll = jest.fn();
+        let renderer!: TestRenderer.ReactTestRenderer;
+        const render = (p: HeaderProps) => (
+            <UiHost>
+                <BatchHeader onExit={onExit} onSelectAll={onSelectAll} {...p} />
+            </UiHost>
+        );
+        act(() => {
+            renderer = TestRenderer.create(render(props));
+        });
+        const update = (p: HeaderProps) => {
+            act(() => {
+                renderer.update(render(p));
+            });
+        };
+        return {renderer, onExit, onSelectAll, update};
+    }
+
+    it('普通态只渲染 children（右上角常驻按钮组），没有 ✕ / 已选数 / 全选开关', () => {
+        const {renderer} = setup({batching: false, selectedCount: 0, allSelected: false, children: <View testID="normal-create" />});
+        expect(renderer.root.findAllByProps({testID: 'normal-create'}).length).toBeGreaterThan(0);
+        expect(renderer.root.findAllByProps({testID: 'batch-exit'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'batch-select-all'})).toHaveLength(0);
+        expect(treeText(renderer.root)).not.toContain('已选');
+    });
+
+    it('批量态 = ✕ + 已选数 + 全选开关，children 不渲染；✕ 与开关各自触发回调', () => {
+        const {renderer, onExit, onSelectAll} = setup({batching: true, selectedCount: 2, allSelected: false, children: <View testID="normal-create" />});
+        expect(renderer.root.findAllByProps({testID: 'normal-create'})).toHaveLength(0);
+        expect(treeText(renderer.root)).toContain('已选 2 项');
+        const press = (testID: string) => renderer.root.findAllByProps({testID}).find(n => typeof n.props.onPress === 'function')!.props.onPress();
+        press('batch-exit');
+        press('batch-select-all');
+        expect(onExit).toHaveBeenCalledTimes(1);
+        expect(onSelectAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('全选开关随 allSelected 在线框 / 填实字体图标间切换（非全选为线框）', () => {
+        const {renderer, update} = setup({batching: true, selectedCount: 1, allSelected: false});
+        const toggleIcon = () => renderer.root.findAllByProps({testID: 'batch-select-all'}).find(n => typeof n.props.icon === 'string')!.props.icon as string;
+        // 未全选：线框；已全选：填实。朗读标签同步翻面。
+        expect(toggleIcon()).toBe('checkbox-multiple-marked-circle-outline');
+        update({batching: true, selectedCount: 3, allSelected: true});
+        expect(toggleIcon()).toBe('checkbox-multiple-marked-circle');
+    });
+});
+
+describe('BatchActionCapsule（底部操作胶囊）', () => {
+    const actions = [
+        {key: 'delete', label: '删除', line: 'trash' as const, danger: true, onPress: () => undefined},
+        {key: 'copy', label: '复制', line: 'copy' as const, onPress: () => undefined},
+        {key: 'move', label: '移动', line: 'folder-move' as const, disabled: true, onPress: () => undefined},
+    ];
+
+    function setup(items = actions) {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            renderer = TestRenderer.create(
+                <UiHost>
+                    <BatchActionCapsule actions={items} insetsBottom={0} testIDPrefix="probe" />
+                </UiHost>,
+            );
+        });
+        return renderer.root;
+    }
+
+    it('每项一颗按钮：图标在上文字在下，testID 为前缀加动作键，外层容器带 -capsule', () => {
+        const root = setup();
+        expect(root.findAllByProps({testID: 'probe-capsule'}).length).toBeGreaterThan(0);
+        expect(root.findByProps({testID: 'probe-delete'}).props.accessibilityLabel).toBe('删除');
+        expect(treeText(root)).toContain('删除');
+        expect(treeText(root)).toContain('复制');
+        expect(treeText(root)).toContain('移动');
+        // 单线图标按动作键渲染（图标在上的那颗 LineIcon）。
+        expect(root.findAllByProps({testID: 'line-icon-trash'}).length).toBeGreaterThan(0);
+        expect(root.findAllByProps({testID: 'line-icon-folder-move'}).length).toBeGreaterThan(0);
+    });
+
+    it('没选中（disabled）时置灰且点不动：处理器卸掉、无障碍状态标 disabled', () => {
+        const root = setup();
+        const disabled = root.findByProps({testID: 'probe-move'});
+        expect(disabled.props.accessibilityState.disabled).toBe(true);
+        expect(disabled.props.onPress).toBeUndefined();
+        const enabled = root.findByProps({testID: 'probe-copy'});
+        expect(enabled.props.accessibilityState.disabled).toBe(false);
+        expect(typeof enabled.props.onPress).toBe('function');
+    });
+
+    it('danger 项图标与文字取主题 danger 色；普通项取文字色', () => {
+        const root = setup();
+        // LineIcon 把颜色挂在 Svg 的 stroke 上（描边色由根继承）。
+        const dangerIcon = root.findAll(node => node.props.testID === 'line-icon-trash' && typeof node.props.stroke === 'string')[0]!;
+        expect(dangerIcon.props.stroke).toBe(UI_TOKENS.danger);
+        const copyIcon = root.findAll(node => node.props.testID === 'line-icon-copy' && typeof node.props.stroke === 'string')[0]!;
+        expect(copyIcon.props.stroke).toBe(UI_TOKENS.text);
     });
 });
 

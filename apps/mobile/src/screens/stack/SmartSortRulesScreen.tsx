@@ -4,23 +4,25 @@
  * 置底，拖拽方案已按设计定案 D8 移除).
  */
 import React, {useCallback, useState, type ReactNode} from 'react';
-import {Alert, RefreshControl} from 'react-native';
+import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
-import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {LineIcon} from '@/ui/icons/line-icons';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -31,6 +33,7 @@ const EMPTY_RULES: SmartSortRule[] = [];
 
 export function SmartSortRulesScreen() {
     const {showToast} = useToast();
+    const {tokens} = useTheme();
     const navigation = useNavigation<Nav>();
     const batch = useBatchSelection();
     /** 行 ⋮ 菜单锚定的规则。 */
@@ -46,15 +49,11 @@ export function SmartSortRulesScreen() {
         fallbackValue: EMPTY_RULES,
         onError: useCallback(
             (cause: unknown) => {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), cause));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), cause), {kind: 'error'});
             },
             [showToast],
         ),
     });
-
-    const createRule = () => {
-        navigation.navigate('SmartSortRuleEditor', {});
-    };
 
     // ---- 行内操作（⋮ 菜单） ----
 
@@ -64,7 +63,7 @@ export function SmartSortRulesScreen() {
                 await Services.get().smartSortRule.rule.moveRule(ruleId, to);
                 await reload({silent: true});
             } catch (error) {
-                showToast(ToastMessage.toast(coreT({key: "ui.smart_sort.adjust_failed"}), error));
+                showToast(ToastMessage.toast(coreT({key: "ui.smart_sort.adjust_failed"}), error), {kind: 'error'});
             }
         },
         [reload, showToast],
@@ -81,7 +80,7 @@ export function SmartSortRulesScreen() {
                         (async () => {
                             await Services.get().smartSortRule.rule.deleteRule(rule.ruleId);
                             await reload({silent: true});
-                        })().catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error)));
+                        })().catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'}));
                     },
                 },
             ]);
@@ -89,13 +88,9 @@ export function SmartSortRulesScreen() {
         [reload, showToast],
     );
 
-    const handleRowMenuSelect = useCallback(
-        (action: string) => {
-            const rule = menuRule;
-            setMenuRule(null);
-            if (!rule) {
-                return;
-            }
+    // 行菜单动作（显隐已由 PopoverMenu 收起；规则由行直接带上，不再读 menuRule）。
+    const handleRowMenuAction = useCallback(
+        (rule: SmartSortRule, action: string) => {
             switch (action) {
                 case 'edit':
                     navigation.navigate('SmartSortRuleEditor', {ruleId: rule.ruleId});
@@ -113,7 +108,7 @@ export function SmartSortRulesScreen() {
                     break;
             }
         },
-        [menuRule, navigation, moveRule, deleteRuleWithConfirm],
+        [navigation, moveRule, deleteRuleWithConfirm],
     );
 
     // ---- 行内启停（乐观更新，失败回滚） ----
@@ -123,7 +118,7 @@ export function SmartSortRulesScreen() {
             setRows(prev => prev.map(r => (r.ruleId === rule.ruleId ? {...r, enabled: next} : r)));
             Services.get().smartSortRule.rule.setEnabled(rule.ruleId, next).catch(error => {
                 setRows(prev => prev.map(r => (r.ruleId === rule.ruleId ? {...r, enabled: rule.enabled} : r)));
-                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error), {kind: 'error'});
             });
         },
         [setRows, showToast],
@@ -168,11 +163,49 @@ export function SmartSortRulesScreen() {
                     await reload({silent: true});
                 })
                 .catch(error => {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error), {kind: 'error'});
                 });
         },
         [batch.selectedIds, reload, showToast],
     );
+
+    // 顶栏与多选态整套交给 BatchMode：普通态灰底 + 「新建」、导入/导出/恢复默认收进顶栏菜单（dots）；
+    // 多选态顶栏换「已选 N 项」+ 全选、返回键退出，操作在底部胶囊：删除 / 启用 / 停用三颗直接摆（不收「更多」）。
+    const batchMode = (
+        <BatchMode
+            selection={batch}
+            header={{
+                showMenu: true,
+                // 顶栏「更多」（导入 / 导出 / 恢复默认）：AppHeader 的菜单按钮在外层按压，
+                // PopoverMenu 负责量锚与弹卡片（锚就是按钮里的 dots 图标）。
+                menuIcon: (
+                    <PopoverMenu
+                        visible={moreMenuVisible}
+                        onClose={() => setMoreMenuVisible(false)}
+                        testID="smart-sort-library-menu"
+                        items={[
+                            {label: coreT({key: "ui.agent.import_yaml"}), line: 'import', onPress: () => handleMoreSelect('import')},
+                            {label: coreT({key: "ui.agent.export_yaml"}), line: 'export', onPress: () => handleMoreSelect('export')},
+                            {label: coreT({key: "ui.common.reset_default"}), line: 'restore', onPress: () => handleMoreSelect('reset')},
+                        ]}
+                    >
+                        <LineIcon name="dots" color={tokens.primary} size={22} />
+                    </PopoverMenu>
+                ),
+                onMenu: () => setMoreMenuVisible(true),
+                action: <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('SmartSortRuleEditor', {})} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />,
+            }}
+            allIds={rows.map(r => r.ruleId)}
+            actions={[
+                {key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: runBatchDelete},
+                {key: 'enable', label: coreT({key: 'ui.common.enable'}), line: 'check', onPress: () => runBatchSetEnabled(true)},
+                {key: 'disable', label: coreT({key: 'ui.common.disable'}), line: 'x', onPress: () => runBatchSetEnabled(false)},
+            ]}
+            testIDPrefix="smart-sort-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(batch.active);
 
     // ---- YAML 导入导出 / 恢复默认 ----
 
@@ -193,16 +226,16 @@ export function SmartSortRulesScreen() {
                                 Services.get().smartSortRule.importRules()
                                     .then(async imported => {
                                         if (!imported.ok) {
-                                            showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), imported.error));
+                                            showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), imported.error), {kind: 'error'});
                                             return;
                                         }
                                         if (imported.value == null) {
                                             return;
                                         }
                                         await reload({silent: true});
-                                        showToast(coreT({key: "ui.smart_sort.imported_count", params: {count: imported.value}}));
+                                        showToast(coreT({key: "ui.smart_sort.imported_count", params: {count: imported.value}}), {kind: 'success'});
                                     })
-                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), error)));
+                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), error), {kind: 'error'}));
                             },
                         },
                     ]);
@@ -212,10 +245,10 @@ export function SmartSortRulesScreen() {
                     Services.get().smartSortRule.exportRules()
                         .then(result => {
                             if (result === 'saved') {
-                                showToast(coreT({key: "ui.smart_sort.exported"}));
+                                showToast(coreT({key: "ui.smart_sort.exported"}), {kind: 'success'});
                             }
                         })
-                        .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), error)));
+                        .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), error), {kind: 'error'}));
                     break;
                 case 'reset':
                     Alert.alert(coreT({key: "ui.common.reset_default"}), coreT({key: "ui.smart_sort.reset_confirm_mobile"}), [
@@ -227,9 +260,9 @@ export function SmartSortRulesScreen() {
                                     .resetDefaults()
                                     .then(async () => {
                                         await reload({silent: true});
-                                        showToast(coreT({key: "ui.smart_sort.reset_done"}));
+                                        showToast(coreT({key: "ui.smart_sort.reset_done"}), {kind: 'success'});
                                     })
-                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error)));
+                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error), {kind: 'error'}));
                             },
                         },
                     ]);
@@ -241,21 +274,6 @@ export function SmartSortRulesScreen() {
         [reload, showToast],
     );
 
-    let rowMenuItems: SheetMenuItem[] = [];
-    if (menuRule) {
-        rowMenuItems = [
-            {label: coreT({key: "ui.common.edit"}), action: 'edit', line: 'edit'},
-            {label: coreT({key: "ui.common.move_top"}), action: 'top'},
-            {label: coreT({key: "ui.common.move_up"}), action: 'up'},
-            {label: coreT({key: "ui.common.move_down"}), action: 'down'},
-            {label: coreT({key: "ui.common.move_bottom"}), action: 'bottom'},
-        ];
-        // 内置规则仅可禁用不可删除（spec D3）。
-        if (!SmartSortRule.isBuiltinId(menuRule.ruleId)) {
-            rowMenuItems.push({label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'});
-        }
-    }
-
     const emptyRows = rows.length === 0;
 
     let content: ReactNode;
@@ -265,79 +283,76 @@ export function SmartSortRulesScreen() {
         content = <ListStateView kind="empty" testID="smart-sort-rules-state" message={coreT({key: "ui.smart_sort.empty"})} />;
     } else {
         content = (
-            <PreferenceGroup>
-                {rows.map(item => (
-                    <ListRow
-                        key={item.ruleId}
-                        testID={`smart-sort-rule-${item.ruleId}`}
-                        accessibilityLabel={item.name}
-                        title={item.name}
-                        help={`${SmartSortRule.isBuiltinId(item.ruleId) ? coreT({key: "ui.smart_sort.builtin_prefix"}) : ''}${item.description ?? '—'}`}
-                        batchMode={batch.active}
-                        selected={batch.isSelected(item.ruleId)}
-                        onToggleSelect={() => batch.toggle(item.ruleId)}
-                        onPress={() => {
-                            if (batch.active) {
-                                batch.toggle(item.ruleId);
-                            } else {
-                                navigation.navigate('SmartSortRuleEditor', {ruleId: item.ruleId});
-                            }
-                        }}
-                        trailing={batch.active ? undefined : (
-                            <>
-                                <PreferenceSwitch value={item.enabled} onChange={next => toggleEnabled(item, next)} accessibilityLabel={item.name} testID={`smart-sort-rule-switch-${item.ruleId}`} />
-                                <IconButton line="dots" onPress={() => setMenuRule(item)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`smart-sort-rule-menu-${item.ruleId}`} />
-                            </>
-                        )}
-                    />
-                ))}
-            </PreferenceGroup>
+            // 每条规则一张独立卡片（与服务商列表同款）；多选态行尾是勾选框，普通态是开关 + ⋮ 菜单。
+            <View style={styles.list}>
+                {rows.map(item => {
+                    const rowTestID = `smart-sort-rule-${item.ruleId}`;
+                    return (
+                        <ListCard
+                            key={item.ruleId}
+                            testID={rowTestID}
+                            accessibilityLabel={item.name}
+                            line="sort"
+                            tintByName={item.name}
+                            title={item.name}
+                            subtitle={`${SmartSortRule.isBuiltinId(item.ruleId) ? coreT({key: "ui.smart_sort.builtin_prefix"}) : ''}${item.description ?? '—'}`}
+                            selected={batch.active && batch.isSelected(item.ruleId)}
+                            onPress={() => {
+                                if (batch.active) {
+                                    batch.toggle(item.ruleId);
+                                } else {
+                                    navigation.navigate('SmartSortRuleEditor', {ruleId: item.ruleId});
+                                }
+                            }}
+                            // 始终传回调：多选态下长按松手若回调消失，RN 手势会退回触发 onPress 把刚勾上的行点掉；batch.longPress 在多选态不响应。
+                            onLongPress={() => batch.longPress(item.ruleId)}
+                            trailing={batch.active ? (
+                                <BatchCheckbox checked={batch.isSelected(item.ruleId)} onToggle={() => batch.toggle(item.ruleId)} accessibilityLabel={item.name} testID={`${rowTestID}-check`} />
+                            ) : (
+                                <View style={styles.rowMeta}>
+                                    <PreferenceSwitch value={item.enabled} onChange={next => toggleEnabled(item, next)} accessibilityLabel={item.name} testID={`smart-sort-rule-switch-${item.ruleId}`} />
+                                    <PopoverMenu
+                                        visible={menuRule?.ruleId === item.ruleId}
+                                        onClose={() => setMenuRule(null)}
+                                        testID={`smart-sort-rule-menu-content-${item.ruleId}`}
+                                        items={[
+                                            {label: coreT({key: "ui.common.edit"}), line: 'edit', onPress: () => handleRowMenuAction(item, 'edit')},
+                                            {label: coreT({key: "ui.common.move_top"}), onPress: () => handleRowMenuAction(item, 'top')},
+                                            {label: coreT({key: "ui.common.move_up"}), onPress: () => handleRowMenuAction(item, 'up')},
+                                            {label: coreT({key: "ui.common.move_down"}), onPress: () => handleRowMenuAction(item, 'down')},
+                                            {label: coreT({key: "ui.common.move_bottom"}), onPress: () => handleRowMenuAction(item, 'bottom')},
+                                            // 内置规则仅可禁用不可删除（spec D3）。
+                                            ...(SmartSortRule.isBuiltinId(item.ruleId) ? [] : [{label: coreT({key: "ui.common.delete"}), line: 'trash' as const, danger: true as const, onPress: () => handleRowMenuAction(item, 'delete')}]),
+                                        ]}
+                                    >
+                                        <IconButton line="dots" onPress={() => setMenuRule(item)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`smart-sort-rule-menu-${item.ruleId}`} />
+                                    </PopoverMenu>
+                                </View>
+                            )}
+                        />
+                    );
+                })}
+            </View>
         );
     }
-
-    const headerAction = batch.active ? undefined : (
-        <>
-            <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="smart-sort-manage" />
-            <IconButton line="dots" onPress={() => setMoreMenuVisible(true)} accessibilityLabel={coreT({key: "ui.common.more"})} testID="smart-sort-more" />
-            <IconButton line="plus" tone="primary" onPress={createRule} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />
-        </>
-    );
 
     return (
         <>
             <SettingsPage
                 testID="smart-sort-rules"
-                headerAction={headerAction}
-                topBar={batch.active ? (
-                    <BatchBar
-                        selectedCount={batch.selectedCount}
-                        onCancel={batch.exit}
-                        onSelectAll={rows.length > 0 ? () => batch.selectRange(rows.map(r => r.ruleId)) : undefined}
-                        allSelected={rows.length > 0 && batch.selectedCount === rows.length}
-                        onDelete={runBatchDelete}
-                        actions={[
-                            {label: coreT({key: "ui.common.enable"}), onPress: () => runBatchSetEnabled(true)},
-                            {label: coreT({key: "ui.common.disable"}), onPress: () => runBatchSetEnabled(false)},
-                        ]}
-                        hint={coreT({key: "ui.smart_sort.batch_select_hint"})}
-                    />
-                ) : undefined}
+                bottomInset={batchInset}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
             >
                 {content}
             </SettingsPage>
-            <BottomSheetMenu visible={menuRule != null} title={menuRule?.name} items={rowMenuItems} onSelect={handleRowMenuSelect} onClose={() => setMenuRule(null)} />
-            <BottomSheetMenu
-                visible={moreMenuVisible}
-                title={coreT({key: "ui.smart_sort.library_title"})}
-                items={[
-                    {label: coreT({key: "ui.agent.import_yaml"}), action: 'import', line: 'import'},
-                    {label: coreT({key: "ui.agent.export_yaml"}), action: 'export', line: 'export'},
-                    {label: coreT({key: "ui.common.reset_default"}), action: 'reset', line: 'restore'},
-                ]}
-                onSelect={handleMoreSelect}
-                onClose={() => setMoreMenuVisible(false)}
-            />
+            {batchMode}
         </>
     );
 }
+
+const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
+    // 普通态行尾：启停开关 + 行菜单按钮并排。
+    rowMeta: {flexDirection: 'row', alignItems: 'center', gap: 8},
+});

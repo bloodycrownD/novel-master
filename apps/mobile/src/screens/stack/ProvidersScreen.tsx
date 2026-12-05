@@ -1,8 +1,8 @@
 /**
- * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；批量态用顶部 BatchBar。
+ * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；长按行进入多选（顶栏换成「已选 N 项」+ 删除）。
  */
 import React, {useCallback, useState} from 'react';
-import {Alert, RefreshControl} from 'react-native';
+import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ProviderListItem} from '@novel-master/core/provider';
@@ -19,12 +19,13 @@ import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
-import {BatchBar} from '@/ui/batch/BatchBar';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -39,10 +40,13 @@ export function ProvidersScreen() {
     const {showToast} = useToast();
     const navigation = useNavigation<Nav>();
     const [menuProviderId, setMenuProviderId] = useState<string | undefined>();
+    /** 行菜单「重命名」的目标（弹窗预填当前名称）。 */
+    const [renameTarget, setRenameTarget] = useState<{id: string; name: string} | undefined>();
     const batch = useBatchSelection();
 
     const dismissAllOverlays = useCallback(() => {
         setMenuProviderId(undefined);
+        setRenameTarget(undefined);
     }, []);
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
@@ -108,6 +112,19 @@ export function ProvidersScreen() {
         },
     });
 
+    // 顶栏与多选态整套（普通态：灰底 + 「新建」；多选态：顶栏「已选 N 项」+ 全选，操作在底部胶囊）。
+    const batchMode = (
+        <BatchMode
+            selection={batch}
+            header={{action: <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('ProviderCreate')} accessibilityLabel={coreT({key: "ui.nav.provider_create"})} testID="providers-add" />}}
+            allIds={rows.map(row => row.id)}
+            actions={[{key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => confirmBatchDelete(Array.from(batch.selectedIds))}]}
+            testIDPrefix="providers-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(batch.active);
+
     const handleDelete = (providerId: string) => {
         Alert.alert(coreT({key: "ui.provider.delete_title"}), coreT({key: "ui.provider.delete_confirm_msg"}), [
             {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
@@ -118,11 +135,11 @@ export function ProvidersScreen() {
                     (async () => {
                         const deleted = await deleteProviderOne(providerId);
                         if (!deleted.ok) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
                             return;
                         }
                         await reload();
-                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
+                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
                 },
             },
         ]);
@@ -138,62 +155,86 @@ export function ProvidersScreen() {
         body = <ListStateView kind="empty" message={coreT({key: "ui.provider.empty_hint"})} testID="providers-state" />;
     } else {
         body = (
-            <PreferenceGroup testID="providers-group">
+            // 每家服务商一张独立卡片（与会话 / 项目工作区的列表同款），不并成一张大卡。
+            <View style={styles.list} testID="providers-group">
                 {rows.map(item => (
-                    <ListRow
+                    <ListCard
                         key={item.id}
                         testID={`provider-row-${item.id}`}
                         accessibilityLabel={item.displayName}
                         line="plug"
                         tintByName={item.displayName}
                         title={item.displayName}
-                        help={coreT({key: "ui.provider.models_saved_meta", params: {count: item.savedCount}})}
-                        batchMode={batch.active}
-                        selected={batch.isSelected(item.id)}
-                        onToggleSelect={() => batch.toggle(item.id)}
+                        subtitle={coreT({key: "ui.provider.models_saved_meta", params: {count: item.savedCount}})}
+                        selected={batch.active && batch.isSelected(item.id)}
                         onPress={() => (batch.active ? batch.toggle(item.id) : navigation.navigate('ProviderDetail', {providerId: item.id}))}
+                        onLongPress={() => batch.longPress(item.id)}
                         trailing={
-                            <>
-                                <ApiKeyStatusTag status={item.apiKeyStatus} />
-                                {batch.active ? null : <IconButton line="dots" onPress={() => setMenuProviderId(item.id)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-menu-${item.id}`} />}
-                            </>
+                            batch.active ? (
+                                <BatchCheckbox checked={batch.isSelected(item.id)} onToggle={() => batch.toggle(item.id)} accessibilityLabel={item.displayName} testID={`provider-row-${item.id}-check`} />
+                            ) : (
+                                <PopoverMenu
+                                    visible={menuProviderId === item.id}
+                                    onClose={() => setMenuProviderId(undefined)}
+                                    testID={`provider-menu-content-${item.id}`}
+                                    items={[
+                                        {label: coreT({key: "ui.common.rename"}), line: 'edit', onPress: () => setRenameTarget({id: item.id, name: item.displayName})},
+                                        {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleDelete(item.id)},
+                                    ]}
+                                >
+                                    <IconButton line="dots" onPress={() => setMenuProviderId(item.id)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-menu-${item.id}`} />
+                                </PopoverMenu>
+                            )
                         }
+                        badges={<ApiKeyStatusTag status={item.apiKeyStatus} />}
                     />
                 ))}
-            </PreferenceGroup>
+            </View>
         );
     }
 
     return (
+        <>
         <SettingsPage
             testID="providers"
-            topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} hint={coreT({key: "ui.provider.delete_select_hint_mobile"})} testID="providers-batch-bar" /> : undefined}
-            headerAction={
-                batch.active ? undefined : (
-                    <>
-                        <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="providers-manage" />
-                        <IconButton line="plus" tone="primary" onPress={() => navigation.navigate('ProviderCreate')} accessibilityLabel={coreT({key: "ui.nav.provider_create"})} testID="providers-add" />
-                    </>
-                )
-            }
+            bottomInset={batchInset}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             {body}
-            <BottomSheetMenu
-                visible={menuProviderId != null}
-                items={[{label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'}]}
-                onClose={() => setMenuProviderId(undefined)}
-                onSelect={action => {
-                    const id = menuProviderId;
-                    setMenuProviderId(undefined);
-                    if (!id) {
+        </SettingsPage>
+        <TextInputDialog
+            visible={renameTarget != null}
+            title={coreT({key: "ui.provider.rename_title"})}
+            label={coreT({key: "ui.provider.name_label"})}
+            autoCapitalize="none"
+            autoCorrect={false}
+            initialValue={renameTarget?.name ?? ''}
+            validate={value => (value.trim() ? undefined : coreT({key: "ui.provider.name_required"}))}
+            testID="provider-rename-dialog"
+            onCancel={() => setRenameTarget(undefined)}
+            onSubmit={name => {
+                const target = renameTarget;
+                setRenameTarget(undefined);
+                if (!target) {
+                    return;
+                }
+                // 保存成功弹「已保存」并重载列表；失败转 toast，弹窗已收起不再阻断。
+                void Services.get().providers.providers.edit(target.id, {displayName: name.trim()}).then(async renamed => {
+                    if (!renamed.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), renamed.error), {kind: 'error'});
                         return;
                     }
-                    if (action === 'delete') {
-                        handleDelete(id);
-                    }
-                }}
-            />
-        </SettingsPage>
+                    showToast(coreT({key: "ui.common.field_saved", params: {name: coreT({key: "ui.provider.rename_title"})}}), {kind: 'success'});
+                    await reload();
+                });
+            }}
+        />
+        {batchMode}
+        </>
     );
 }
+
+const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
+});

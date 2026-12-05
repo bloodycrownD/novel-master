@@ -4,6 +4,7 @@
  * general 是真实文件（/meta/agents/general.yaml，listAgentIds 固定首位），
  * 与普通条目同循环渲染，「内置」徽标按 id 判定；valid general 的删除由
  * core registry 的不可删门拒绝（改展示名/复制不受限，§3.4 拍板）。
+ * 长按行进入多选；「新建」在顶栏动作位（多选态让位）。
  */
 import React, {useCallback, useMemo, useState} from 'react';
 import {Alert, RefreshControl, StyleSheet, Text, View} from 'react-native';
@@ -13,15 +14,15 @@ import type {AgentDefinition} from '@novel-master/core/agent';
 import {Result, AppError} from '@novel-master/core/errors';
 import {AgentModeTab, type AgentSettingsTab} from '@/config-forms/agent';
 import * as storedConfig from '@novel-master/core/stored-config-validity';
-import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {IconButton} from '@/ui/button/IconButton';
-import {BatchBar} from '@/ui/batch/BatchBar';
-import type {BadgeTone} from '@/ui/badge/Badge';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
+import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {TextPromptModal} from '../ui/TextPromptModal';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
@@ -90,6 +91,7 @@ export function AgentList({onCreate}: Props) {
     }, []);
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
+
 
     // nm-style: keep-local — 列表装载与工作区模型解析的状态链，内联回 useCallback 会让调用参数跨行
     const reloadAgentList = async (): Promise<Result<void, AppError>> => {
@@ -164,10 +166,10 @@ export function AgentList({onCreate}: Props) {
         reload()
             .then(r => {
                 if (!r.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.agent.list_load_failed"}), r.error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.agent.list_load_failed"}), r.error), {kind: 'error'});
                 }
             })
-            .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.agent.list_load_failed"}), err)));
+            .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.agent.list_load_failed"}), err), {kind: 'error'}));
     }, [reload, showToast]);
     useFocusEffect(onScreenFocus);
 
@@ -177,7 +179,7 @@ export function AgentList({onCreate}: Props) {
     const visibleRows = useMemo(() => rows.filter(row => AgentModeTab.agentModeMatchesTab(row.def?.mode, tab)), [rows, tab]);
 
     // nm-style: keep-local — 批量删除确认收口「勾选集快照 → 逐个删 → 退批选 → 刷新」，
-    // 22 行生命周期内联进 BatchBar 的 prop 会把共享的批选状态拆散。
+    // 22 行生命周期内联进胶囊操作项的 onPress 会把共享的批选状态拆散。
     const confirmBatchDelete = () => {
         const ids = Array.from(batch.selectedIds);
         if (ids.length === 0) {
@@ -196,27 +198,70 @@ export function AgentList({onCreate}: Props) {
                         batch.exit();
                         const lr = await reload();
                         if (!lr.ok) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
                         }
-                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
+                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
                 },
             },
         ]);
     };
 
-    // 失效配置行仅允许删除，避免 strict get() 在重命名/复制时失败
-    let menuItems: SheetMenuItem[];
-    if (!menuAgentId) {
-        menuItems = [];
-    } else if (rows.find(r => r.id === menuAgentId)?.configInvalid) {
-        menuItems = [{label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'}];
-    } else {
-        menuItems = [
-            {label: coreT({key: "ui.common.rename"}), action: 'rename', line: 'edit'},
-            {label: coreT({key: "ui.transcript.menu.copy"}), action: 'duplicate', line: 'copy'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'},
-        ];
-    }
+    // 行菜单动作（显隐已由 PopoverMenu 收起，这里只管派发；id 由行直接带上）。
+    const handleRowMenuAction = (agentId: string, action: 'rename' | 'duplicate' | 'delete') => {
+        if (action === 'rename') {
+            const row = rows.find(r => r.id === agentId);
+            if (row) {
+                setRenamePrompt({agentId, initialName: row.name});
+            }
+        } else if (action === 'duplicate') {
+            void (async () => {
+                const {registry} = Services.get().agents;
+                const def = await registry.get(undefined, agentId);
+                // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
+                if (!def.ok) throw def.error;
+                const copyId = `agent-${Date.now()}`;
+                await registry.upsert(copyId, {
+                    ...def.value,
+                    name: `${def.value.name}-copy`,
+                });
+                await reload();
+                navigation.navigate('AgentEditor', {agentId: copyId});
+            })().catch(() => undefined);
+        } else {
+            const displayName = rows.find(r => r.id === agentId)?.name ?? agentId;
+            Alert.alert(coreT({key: "ui.agent.delete_agent_title"}), coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName}}), [
+                {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
+                {
+                    text: coreT({key: "ui.common.delete"}),
+                    style: 'destructive',
+                    onPress: () => {
+                        void (async () => {
+                            await Services.get().agents.registry.delete(agentId);
+                            const lr = await reload();
+                            if (!lr.ok) {
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
+                            }
+                        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
+                    },
+                },
+            ]);
+        }
+    };
+
+    // 顶栏与多选态整套交给 BatchMode：普通态灰底 +「新建」（宿主给了 onCreate 才有）；多选态
+    // 顶栏换「已选 N 项」+ 全选、返回键退出，底部胶囊只有删除。general 真实条目照普通条目
+    // 参与勾选（valid general 的删除由 core registry 的不可删门拒绝）。
+    const batchMode = (
+        <BatchMode
+            selection={batch}
+            header={onCreate ? {action: <IconButton line="plus-square" tone="primary" accessibilityLabel={coreT({key: 'ui.common.new'})} onPress={() => onCreate(tab)} testID="agents-new" />} : undefined}
+            allIds={visibleRows.map(row => row.id)}
+            actions={[{key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: confirmBatchDelete}]}
+            testIDPrefix="agents-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(batch.active);
 
     // 列表区三选一：首载转圈 / 空态 / 行分组；前两种共用 agents-state。
     let listState: React.ReactNode = null;
@@ -225,34 +270,21 @@ export function AgentList({onCreate}: Props) {
     } else if (visibleRows.length === 0) {
         listState = <ListStateView kind="empty" message={EMPTY_TEXTS[tab]} testID="agents-state" />;
     }
-    let headerAction: React.ReactNode;
-    if (batch.active) {
-        headerAction = undefined;
-    } else {
-        headerAction = (
-            <>
-                {onCreate ? <IconButton line="plus" tone="primary" accessibilityLabel={coreT({key: "ui.common.new"})} onPress={() => onCreate(tab)} testID="agents-new" /> : null}
-                <IconButton line="checklist-blank" accessibilityLabel={coreT({key: "ui.common.manage"})} onPress={batch.enter} testID="agents-manage" />
-            </>
-        );
-    }
-
     return (
         <>
         <SettingsPage
             testID="agents-settings"
-            headerAction={headerAction}
-            topBar={batch.active ? <BatchBar testID="agents-batch-bar" selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={confirmBatchDelete} hint={coreT({key: "ui.agent.delete_select_title"})} /> : undefined}
+            bottomInset={batchInset}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
         >
             <View>
                 {/* 切 tab 退出批量模式（照技能管理页先例，两侧勾选集不互通） */}
-                <Tabs options={TAB_OPTIONS} value={tab} variant="card" testIDPrefix="agents-tab" onChange={next => { setTab(next); batch.exit(); }} />
+                <Tabs options={TAB_OPTIONS} value={tab} variant="card" testIDPrefix="agents-tab" disabled={batch.active} onChange={setTab} />
                 <Text style={[styles.tabHint, {color: tokens.textSecondary}]}>{TAB_HINTS[tab]}</Text>
             </View>
             {listState}
             {listState == null ? (
-                <PreferenceGroup>
+                <View style={styles.list}>
                     {visibleRows.map(item => {
                         // 失效徽标优先（只有一个徽标位）；general 挂「内置」；mode 归一后为 all（显式/缺省）挂「全部」。
                         let badge: string | undefined;
@@ -266,20 +298,36 @@ export function AgentList({onCreate}: Props) {
                         } else if ((item.def?.mode ?? 'all') === 'all') {
                             badge = coreT({key: "ui.common.all"});
                         }
+                        // 行尾槽只有一个节点：批量态是勾选框；普通态是 ⋮ 菜单（general 真实条目照普通条目）。
+                        let trailing: React.ReactNode;
+                        if (batch.active) {
+                            trailing = <BatchCheckbox checked={batch.isSelected(item.id)} onToggle={() => batch.toggle(item.id)} accessibilityLabel={item.name} testID={`agent-row-${item.id}-check`} />;
+                        } else {
+                            // 失效配置行仅允许删除（strict get() 在重命名 / 复制时会失败）。
+                            const rowItems: PopoverMenuItem[] = item.configInvalid
+                                ? [{label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleRowMenuAction(item.id, 'delete')}]
+                                : [
+                                      {label: coreT({key: "ui.common.rename"}), line: 'edit', onPress: () => handleRowMenuAction(item.id, 'rename')},
+                                      {label: coreT({key: "ui.transcript.menu.copy"}), line: 'copy', onPress: () => handleRowMenuAction(item.id, 'duplicate')},
+                                      {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleRowMenuAction(item.id, 'delete')},
+                                  ];
+                            trailing = (
+                                <PopoverMenu visible={menuAgentId === item.id} onClose={() => setMenuAgentId(undefined)} testID={`agent-menu-content-${item.id}`} items={rowItems}>
+                                    <IconButton line="dots" accessibilityLabel={coreT({key: "ui.common.more"})} onPress={() => setMenuAgentId(item.id)} testID={`agent-menu-${item.id}`} />
+                                </PopoverMenu>
+                            );
+                        }
                         return (
-                            <ListRow
+                            <ListCard
                                 key={item.id}
                                 testID={`agent-row-${item.id}`}
                                 accessibilityLabel={item.name}
                                 line="user"
                                 tintByName={item.name}
                                 title={item.name}
-                                help={item.meta}
-                                badge={badge}
-                                badgeTone={badgeTone}
-                                batchMode={batch.active}
+                                subtitle={item.meta}
                                 selected={batch.active && batch.isSelected(item.id)}
-                                onToggleSelect={() => batch.toggle(item.id)}
+                                badges={badge ? <Badge tone={badgeTone} variant="soft">{badge}</Badge> : undefined}
                                 onPress={() => {
                                     if (batch.active) {
                                         batch.toggle(item.id);
@@ -287,64 +335,17 @@ export function AgentList({onCreate}: Props) {
                                         navigation.navigate('AgentEditor', {agentId: item.id});
                                     }
                                 }}
-                                trailing={!batch.active ? <IconButton line="dots" accessibilityLabel={coreT({key: "ui.common.more"})} onPress={() => setMenuAgentId(item.id)} testID={`agent-menu-${item.id}`} /> : undefined}
+                                // 始终传回调；多选态下长按松手若回调消失，RN 手势会退回触发 onPress 把刚勾上的行点掉。
+                                onLongPress={() => batch.longPress(item.id)}
+                                trailing={trailing}
                             />
                         );
                     })}
-                </PreferenceGroup>
+                </View>
             ) : null}
         </SettingsPage>
-        <BottomSheetMenu
-                visible={menuAgentId != null}
-                items={menuItems}
-                onClose={() => setMenuAgentId(undefined)}
-                onSelect={action => {
-                    const id = menuAgentId;
-                    setMenuAgentId(undefined);
-                    if (!id) {
-                        return;
-                    }
-                    if (action === 'rename') {
-                        const row = rows.find(r => r.id === id);
-                        if (row) {
-                            setRenamePrompt({agentId: id, initialName: row.name});
-                        }
-                    } else if (action === 'duplicate') {
-                        void (async () => {
-                            const {registry} = Services.get().agents;
-                            const def = await registry.get(undefined, id);
-                            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 .catch 收口（React 回调，调用方改不动）
-                            if (!def.ok) throw def.error;
-                            const copyId = `agent-${Date.now()}`;
-                            await registry.upsert(copyId, {
-                                ...def.value,
-                                name: `${def.value.name}-copy`,
-                            });
-                            await reload();
-                            navigation.navigate('AgentEditor', {agentId: copyId});
-                        })().catch(() => undefined);
-                    } else if (action === 'delete') {
-                        const displayName = rows.find(r => r.id === id)?.name ?? id;
-                        Alert.alert(coreT({key: "ui.agent.delete_agent_title"}), coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName}}), [
-                            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                            {
-                                text: coreT({key: "ui.common.delete"}),
-                                style: 'destructive',
-                                onPress: () => {
-                                    void (async () => {
-                                        await Services.get().agents.registry.delete(id);
-                                        const lr = await reload();
-                                        if (!lr.ok) {
-                                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error));
-                                        }
-                                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
-                                },
-                            },
-                        ]);
-                    }
-                }}
-            />
-            <TextPromptModal
+        {batchMode}
+        <TextPromptModal
                 visible={renamePrompt != null}
                 title={coreT({key: "ui.agent.rename_title"})}
                 label={coreT({key: "ui.agent.display_name_label"})}
@@ -376,6 +377,8 @@ export function AgentList({onCreate}: Props) {
 }
 
 const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与页签、两侧的留白。
+    list: {paddingTop: 8},
     tabHint: {
         paddingHorizontal: 12,
         paddingTop: 6,

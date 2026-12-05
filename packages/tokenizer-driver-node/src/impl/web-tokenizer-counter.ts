@@ -1,5 +1,5 @@
 /**
- * Web tokenizer counter (@agnai/web-tokenizers) for Claude / Llama3 / Command / Qwen families.
+ * Web tokenizer counter (@agnai/web-tokenizers) for Claude / Qwen / DeepSeek / GLM families.
  *
  * @module impl/web-tokenizer-counter
  */

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>采样配置（第 1 版风格稿）</title>
+<style>
+  :root {
+    --primary: #4AA3FF;
+    --primary-soft: #EAF4FF;
+    --bg: #F3F4F8;
+    --card: #fff;
+    --text: #1B1D21;
+    --text-2: #8A8F99;
+    --text-3: #B5BAC4;
+    --line: #EEF0F4;
+    --field: #F3F5F9;
+    --danger: #F5484D;
+    --ok: #2BB673;
+    --r-card: 18px;
+    --r-field: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif; background: #E9EBF0; color: #333; }
+  .page { max-width: 1540px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 20px; font-weight: 600; color: #1B1D21; margin: 0 0 6px; }
+  .lead { font-size: 14px; color: #6b7280; line-height: 1.7; margin: 0 0 20px; max-width: 1100px; }
+  .phones { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .cap { font-size: 13px; color: #555; text-align: center; line-height: 1.5; max-width: 330px; }
+  .cap b { color: #1B1D21; font-weight: 600; display: block; }
+  .phone { width: 340px; height: 720px; background: var(--bg); border-radius: 34px; overflow: hidden; position: relative; box-shadow: 0 12px 34px rgba(20,30,60,.22), 0 0 0 10px #14161a; display: flex; flex-direction: column; }
+  .status { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 26px; font-size: 12px; color: var(--text); flex: none; }
+  .status .icons { display: flex; gap: 5px; }
+  .status .icons i { display: inline-block; width: 14px; height: 14px; border: 1.6px solid var(--text); border-radius: 3px; }
+  .appbar { height: 52px; display: flex; align-items: center; padding: 0 8px 8px 12px; flex: none; }
+  .appbar .btn { width: 40px; height: 40px; display: grid; place-items: center; }
+  .appbar svg { width: 24px; height: 24px; stroke: var(--primary); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .appbar .title { flex: 1; text-align: center; font-size: 18px; font-weight: 600; color: var(--text); }
+  .body { flex: 1; overflow: hidden; padding: 8px 16px; }
+
+  /* 方案 1：每组一张卡，组名是卡内第一行，右侧带状态 */
+  .group { background: var(--card); border-radius: var(--r-card); overflow: hidden; margin-bottom: 12px; }
+  .ghead { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 18px 8px; }
+  .ghead .t { font-size: 15px; font-weight: 600; color: var(--text); }
+  .ghead .s { font-size: 12px; color: var(--text-3); }
+  .ghead .s.ok { color: var(--ok); }
+  .ghead .s.on { color: var(--primary); }
+  .row { display: flex; align-items: center; min-height: 50px; padding: 0 18px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
+  .row .k { flex: none; width: 112px; }
+  .row .v { flex: 1; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .v.filled { color: var(--text); }
+  .row .chev { width: 18px; height: 18px; flex: none; margin-left: 6px; }
+  .row .chev svg { width: 18px; height: 18px; stroke: var(--text-3); stroke-width: 2; fill: none; }
+  .sub { font-size: 12px; color: var(--text-3); padding: 0 18px 10px 18px; margin-top: -4px; line-height: 1.5; }
+  .help { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
+  .colk { flex: none; width: 112px; display: flex; flex-direction: column; }
+  .row.red { color: var(--danger); }
+  .row.disabled .k, .row.disabled .v { color: var(--text-3); }
+
+  .segctl { display: inline-flex; background: #ECEFF4; border-radius: 999px; padding: 3px; }
+  .segctl span { font-size: 13px; padding: 4px 12px; border-radius: 999px; color: var(--text-2); }
+  .segctl span.on { background: var(--primary); color: #fff; }
+  .switch { flex: none; width: 40px; height: 24px; border-radius: 999px; background: var(--primary); position: relative; }
+  .switch::after { content: ""; position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+  .switch.off { background: #D5D9E0; }
+  .switch.off::after { right: auto; left: 3px; }
+
+  /* 步进器 */
+  .stepper { flex: none; display: flex; align-items: center; gap: 12px; }
+  .stepper .num { min-width: 58px; text-align: center; font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stepper .sbtn { width: 30px; height: 30px; border-radius: 50%; border: 1.6px solid var(--primary); display: grid; place-items: center; }
+  .stepper .sbtn svg { width: 16px; height: 16px; stroke: var(--primary); stroke-width: 2.2; fill: none; stroke-linecap: round; }
+  .row.off .stepper .sbtn { border-color: var(--text-3); }
+  .row.off .stepper .sbtn svg { stroke: var(--text-3); }
+  .row.off .stepper .num { color: var(--text-3); }
+  .row.off .k { color: var(--text-3); }
+  .tag { flex: none; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--field); color: var(--text-3); margin-right: 8px; }
+
+  /* 弹窗 */
+  .scrim { position: absolute; inset: 0; background: rgba(17,24,39,.32); display: flex; align-items: center; justify-content: center; padding: 0 28px; }
+  .dialog { width: 100%; background: var(--card); border-radius: 20px; padding: 22px 20px 14px; box-shadow: 0 18px 50px rgba(10,20,50,.25); }
+  .dialog h3 { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); }
+  .dialog .sub2 { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
+  .field { margin-top: 16px; background: var(--field); border-radius: var(--r-field); border: 1.5px solid var(--primary); display: flex; align-items: center; padding: 0 14px; height: 46px; }
+  .field input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .btns { display: flex; align-items: center; justify-content: flex-end; gap: 18px; padding: 14px 6px 4px; font-size: 14px; }
+  .btns .cancel { color: var(--text); padding: 8px 10px; }
+  .btns .ok { color: #fff; background: var(--primary); padding: 8px 22px; border-radius: 999px; }
+  .opt { display: flex; align-items: center; justify-content: space-between; min-height: 48px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
+  .opt svg { width: 18px; height: 18px; stroke: var(--primary); stroke-width: 2.4; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .opt .d { font-size: 12px; color: var(--text-3); margin-left: 8px; flex: 1; }
+
+  .note { margin-top: 26px; background: #fff; border-radius: 14px; padding: 18px 20px; font-size: 14px; line-height: 1.8; color: #374151; max-width: 1100px; }
+  .note h2 { font-size: 15px; margin: 0 0 8px; color: #1B1D21; }
+  .note p { margin: 0 0 8px; }
+  .note b { color: #1B1D21; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>采样配置 · 风格稿（第 1 版）</h1>
+  <p class="lead">和服务商配置同一套：灰底顶栏、每组一张卡、组名是卡内第一行并在右侧带状态、每一行点开弹窗改、步进器直接拨、没有保存按钮。</p>
+
+  <div class="phones">
+
+    <!-- 屏 1：默认态（自定义采样关） -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">采样配置</span><span class="btn"></span></div>
+        <div class="body">
+          <div class="group">
+            <div class="ghead"><span class="t">模型</span></div>
+            <div class="row"><span class="k">名称</span><span class="v filled">智普 / glm-5.4</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row disabled"><span class="k">厂商 ID</span><span class="v">glm-5.4</span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">内部预算</span><span class="s">只影响本地计数</span></div>
+            <div class="row"><span class="k">上下文上限</span><span class="v filled">256000</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">计数方式</span><span class="v filled">自动</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="sub">按模型名自动匹配分词器；改了就以这里为准。</div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">生成参数</span><span class="s">协议默认</span></div>
+            <div class="row"><span class="k">思考强度</span><span class="v"><span class="segctl"><span>关</span><span class="on">低</span><span>中</span><span>高</span></span></span></div>
+            <div class="row"><span class="k">自定义采样</span><span class="v"></span><span class="switch off"></span></div>
+            <div class="row off"><span class="k">温度</span><span class="v"></span><span class="stepper"><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><span class="num">1.0</span><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></span></div>
+            <div class="row off"><span class="k">Top P</span><span class="v"></span><span class="stepper"><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><span class="num">0.9</span><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></span></div>
+            <div class="row off"><span class="k">输出最大长度</span><span class="v"></span><span class="stepper"><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><span class="num">64000</span><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 1 · 默认态</b>自定义采样关着：步进器灰掉，显示的是协议默认值</div>
+    </div>
+
+    <!-- 屏 2：自定义采样开 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">采样配置</span><span class="btn"></span></div>
+        <div class="body">
+          <div class="group">
+            <div class="ghead"><span class="t">模型</span></div>
+            <div class="row"><span class="k">名称</span><span class="v filled">智普 / glm-5.4</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row disabled"><span class="k">厂商 ID</span><span class="v">glm-5.4</span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">内部预算</span><span class="s">只影响本地计数</span></div>
+            <div class="row"><span class="k">上下文上限</span><span class="v filled">256000</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">计数方式</span><span class="v filled">自动</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">生成参数</span><span class="s on">已自定义</span></div>
+            <div class="row"><span class="k">思考强度</span><span class="v"><span class="segctl"><span>关</span><span class="on">低</span><span>中</span><span>高</span></span></span></div>
+            <div class="row"><span class="k">自定义采样</span><span class="v"></span><span class="switch"></span></div>
+            <div class="row"><span class="k">温度</span><span class="v"></span><span class="stepper"><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><span class="num">0.7</span><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></span></div>
+            <div class="row"><span class="k">Top P</span><span class="v"></span><span class="stepper"><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><span class="num">0.9</span><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></span></div>
+            <div class="row"><span class="k">Top K</span><span class="v"></span><span class="stepper"><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><span class="num">40</span><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></span></div>
+            <div class="row"><span class="k">输出最大长度</span><span class="v"></span><span class="stepper"><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span><span class="num">64000</span><span class="sbtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></span></div>
+            <div class="row red"><span class="k">恢复默认</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 2 · 自定义采样开</b>组名右侧变「已自定义」；步进器亮起，「恢复默认」收进卡里最后一行</div>
+    </div>
+
+    <!-- 屏 3：点「上下文上限」的弹窗 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">采样配置</span><span class="btn"></span></div>
+        <div class="body">
+          <div class="group">
+            <div class="ghead"><span class="t">模型</span></div>
+            <div class="row"><span class="k">名称</span><span class="v filled">智普 / glm-5.4</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row disabled"><span class="k">厂商 ID</span><span class="v">glm-5.4</span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">内部预算</span><span class="s">只影响本地计数</span></div>
+            <div class="row"><span class="k">上下文上限</span><span class="v filled">256000</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">计数方式</span><span class="v filled">自动</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+        </div>
+        <div class="scrim">
+          <div class="dialog">
+            <h3>上下文上限</h3>
+            <div class="sub2">填 0 表示不限制</div>
+            <label class="field"><input value="256000" inputmode="numeric" /></label>
+            <div class="btns"><span class="cancel">取消</span><span class="ok">确定</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 3 · 改数字</b>点行弹数字键盘的小卡片，和其它设置项一样</div>
+    </div>
+
+    <!-- 屏 4：点「计数方式」的弹窗 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">采样配置</span><span class="btn"></span></div>
+        <div class="body">
+          <div class="group">
+            <div class="ghead"><span class="t">模型</span></div>
+            <div class="row"><span class="k">名称</span><span class="v filled">智普 / glm-5.4</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">内部预算</span><span class="s">只影响本地计数</span></div>
+            <div class="row"><span class="k">上下文上限</span><span class="v filled">256000</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">计数方式</span><span class="v filled">自动</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+        </div>
+        <div class="scrim">
+          <div class="dialog" style="padding-bottom:8px">
+            <h3>计数方式</h3>
+            <div style="margin-top:8px">
+              <div class="opt" style="border-top:0"><span>自动<span class="d">按模型名匹配</span></span><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></div>
+              <div class="opt"><span>cl100k</span></div>
+              <div class="opt"><span>o200k</span></div>
+              <div class="opt"><span>近似估算</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 4 · 选一项</b>点行弹选项列表卡片，当前项打勾</div>
+    </div>
+
+  </div>
+
+  <div class="note">
+    <h2>这套稿子沿用服务商配置的哪些规矩</h2>
+    <p><b>分组。</b>每组一张卡，组名是卡内第一行，不再有卡片外面的灰色小字。组名右侧带一个状态：生成参数那组在用协议默认值时写「协议默认」，自己调过以后写「已自定义」。</p>
+    <p><b>输入方式没变，只是收拢。</b>名称、上下文上限、计数方式还是点行弹窗；思考强度还是分段按钮；采样参数还是步进器直接拨、拨一下存一下。没有保存按钮。</p>
+    <p><b>说明文字挪进卡里。</b>原来卡片下面那段长说明（「展示协议推荐默认值；保存后以本页为准」这类）收进卡片底部，用小字，只留一句。</p>
+    <p><b>「恢复默认」收进卡里。</b>它原来是「生成参数」组下面单独的一行按钮，现在变成这张卡的最后一行，红字，只在自定义采样打开时出现。</p>
+    <p><b>默认态和自定义态的差别。</b>自定义采样关着时，下面几个步进器整体变灰，数字显示的是协议默认值；打开后亮起来，恢复默认那一行出现。</p>
+  </div>
+</div>
+</body>
+</html>

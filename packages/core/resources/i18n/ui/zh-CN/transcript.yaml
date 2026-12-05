@@ -139,6 +139,7 @@
     cancel: 取消
     confirm: 确定
     confirm_alt: 确认
+    input_required: 请输入内容
     delete: 删除
     save: 保存
     saving: 保存中…
@@ -153,6 +154,7 @@
     add: 添加
     adding: 添加中…
     added: 已添加
+    optional: 可选
     new: 新建
     retry: 重试
     select_placeholder: "请选择"
@@ -175,6 +177,8 @@
     deleted: 已删除
     remove: 移除
     clear: 清除
+    show: 显示
+    hide: 隐藏
     done: 完成
     understood: 知道了
     current: 当前
@@ -215,6 +219,7 @@
     restoring: 恢复中…
     reset_default: 恢复默认
     restore: 恢复
+    empty_with_create: 暂无内容，点击右上角「新建」添加
     name: 名称
     description: 描述
     content: 内容

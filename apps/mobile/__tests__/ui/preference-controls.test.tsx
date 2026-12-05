@@ -176,7 +176,7 @@ describe('PreferenceSwitchRow', () => {
         });
         await flush();
         expect(switchNode(renderer).props.accessibilityState.checked).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'));
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'), {kind: 'error'});
         expect(onFailed).toHaveBeenCalledTimes(1);
     });
 
@@ -241,7 +241,7 @@ describe('PreferenceSegmentRow', () => {
             resolve(err());
         });
         expect(selected(renderer)).toEqual([`${id}-segment-auto`]);
-        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'));
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'), {kind: 'error'});
     });
 
     it('45 连点不吞：未 resolve 时点第二、第三项，onCommit 依次收到两项，最终显示第三项', async () => {
@@ -458,7 +458,7 @@ describe('PreferencePickerRow', () => {
         await flush();
         expect(texts(renderer)).toContain('智普');
         expect(texts(renderer)).not.toContain('DeepSeek');
-        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'));
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'), {kind: 'error'});
     });
 
     it('57 值文字：有值 textSecondary；没值显示占位、textTertiary', () => {

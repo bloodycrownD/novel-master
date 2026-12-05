@@ -7,6 +7,7 @@ import {useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAc
 import {type VfsService} from '@novel-master/core/vfs';
 import {type WorkplaceService} from '@novel-master/core/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';
 import {Repositories} from '@/lib/repository/repositories';
 import {VfsListManager} from '@/lib/manager/vfs-list.manager';
@@ -21,7 +22,7 @@ export type UseVfsDirNavigationParams = {
     readonly root: string;
     /** 会话子树才有：refreshSnapshotQuiet 只在会话子树刷新规则快照。 */
     readonly sessionId?: string;
-    readonly showToast: (message: string) => void;
+    readonly showToast: (message: string, options?: ToastOptions) => void;
     readonly onDirectoryChange?: () => void;
 };
 
@@ -88,7 +89,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
                 return;
             }
             if (!loaded.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), loaded.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), loaded.error), {kind: 'error'});
                 return;
             }
             setRows(loaded.value);
@@ -111,7 +112,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
             return;
         }
         if (!loaded.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), loaded.error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), loaded.error), {kind: 'error'});
             return;
         }
         const nextByPath = new Map(loaded.value.map(row => [row.path, row]));

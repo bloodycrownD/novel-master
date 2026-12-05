@@ -62,19 +62,19 @@ export function SessionDetailScreen() {
         try {
             const session = await runtime.sessions.get(sessionId);
             if (!session.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), session.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), session.error), {kind: 'error'});
                 return;
             }
             setSessionTitle(session.value.title ?? '');
             const agentMeta = await ChatAgentMeta.load(runtime, projectId, sessionId);
             // 非 agent 解析类失败（Result.err，错误通道迁移四期）与未知异常同终端。
             if (!agentMeta.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), agentMeta.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), agentMeta.error), {kind: 'error'});
                 return;
             }
             setMeta(agentMeta.value);
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), error), {kind: 'error'});
         } finally {
             setLoading(false);
         }
@@ -103,9 +103,9 @@ export function SessionDetailScreen() {
                 setSessionTitle(next);
                 // 改名成功后广播，聊天页订阅 session-renamed 后刷新顶栏标题与列表。
                 DeviceEventEmitter.emit('session-renamed', {sessionId, title: next});
-                showToast(coreT({key: "ui.common.renamed"}));
+                showToast(coreT({key: "ui.common.renamed"}), {kind: 'success'});
             } catch (error) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), error), {kind: 'error'});
             }
         },
         [runtime, sessionId, sessionTitle, showToast],
@@ -161,14 +161,14 @@ export function SessionDetailScreen() {
                     // 路径）：toast 即回，聊天页自己收到转录变更后按常规两阶段刷 chip。
                     const compactionHooks: ManualCompactionHooks = {
                         onFailed: error => {
-                            showToast(error === undefined ? ToastMessage.toast(coreT({key: "ui.common.compact_failed"})) : ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error));
+                            showToast(error === undefined ? ToastMessage.toast(coreT({key: "ui.common.compact_failed"})) : ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
                         },
                         onSucceeded: async () => {
                             await ProjectComposerStatusService.refreshAfterFloorOrCompaction({
                                 projectId,
                                 sessionId,
                             });
-                            showToast(coreT({key: "ui.chat.compact_done"}));
+                            showToast(coreT({key: "ui.chat.compact_done"}), {kind: 'success'});
                             // 通知聊天页刷新消息列表（压缩后旧消息 hidden 已置 true，聊天页需
                             // reload 才能渲染降透明度；chip 顺带走常规两阶段刷新）。
                             DeviceEventEmitter.emit('session-transcript-changed', {
@@ -188,7 +188,7 @@ export function SessionDetailScreen() {
                             if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
                         })
                         .catch((error: unknown) => {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
                         })
                         .finally(() => {
                             setCompacting(false);

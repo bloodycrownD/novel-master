@@ -36,10 +36,13 @@ export interface ThemeTokens {
     tabBarActive: string;
     tabBarInactive: string;
     success: string;
+    /** success 容器色对：浅绿底配深绿字（toast 的成功卡片），固定值不随种子色变。 */
+    successContainer: string;
+    onSuccessContainer: string;
     warning: string;
     warningMuted: string;
     danger: string;
-    /** error 容器色对：实底柔和强调（Badge soft 等），与 danger 主色不同源、固定值不随种子色变。 */
+    /** error 容器色对：浅红底配深红字（Badge soft、toast 的失败卡片），与 danger 主色不同源、固定值不随种子色变。 */
     errorContainer: string;
     onErrorContainer: string;
     /** warning 容器色对：与 warning 主色同色相的浅底深字（M3 容器对做法），固定值不随种子色变。 */
@@ -49,6 +52,14 @@ export interface ThemeTokens {
     radiusFull: number;
     /** 菜单容器圆角（M3 shape corner-medium：12dp）。 */
     menuCornerRadius: number;
+    /** 居中弹窗卡片的圆角。 */
+    dialogCornerRadius: number;
+    /** 填充式输入框的圆角。 */
+    fieldCornerRadius: number;
+    /** 菜单类浮层（锚定浮窗、底部卡片）背后的遮罩色。 */
+    scrimMenu: string;
+    /** 居中对话框背后的遮罩色。 */
+    scrimDialog: string;
 }
 
 /** 默认种子色下的浅色 token（测试与无 Provider 的纯样式计算用）。 */

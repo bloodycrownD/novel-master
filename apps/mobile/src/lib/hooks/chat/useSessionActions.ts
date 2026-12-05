@@ -7,6 +7,7 @@ import {useCallback, useState} from 'react';
 import type {ChatSession} from '@novel-master/core/chat';
 import {Result, type AppError} from '@novel-master/core/errors';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {coreT} from '@/i18n/core';
 import type {SessionsService} from '@/lib/service/chat/sessions.service';
@@ -20,7 +21,7 @@ export type UseSessionActionsParams = {
     refreshScope: () => Promise<void>;
     /** 删除的 id 含当前会话时，成功后把子视图复位为 'sessions'。 */
     setChatSubview: (view: 'sessions' | 'conversation') => void;
-    showToast: (message: string) => void;
+    showToast: (message: string, options?: ToastOptions) => void;
 };
 
 /** 确认框的会话名兜底：未命名 / 查不到的会话给「当前会话」级的中性称呼。 */
@@ -46,12 +47,12 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
         }
         const created = await service.create(projectId);
         if (!created.ok) {
-            showToast(ToastMessage.toast(coreT({key: 'ui.common.create_failed'}), created.error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.create_failed'}), created.error), {kind: 'error'});
             return;
         }
         const reloaded = await reload();
         if (!reloaded.ok) {
-            showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error), {kind: 'error'});
         }
     }, [service, projectId, reload, showToast]);
 
@@ -70,13 +71,13 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
             }
             const renamed = await service.rename(renamePrompt.sessionId, title);
             if (!renamed.ok) {
-                showToast(ToastMessage.toast(coreT({key: 'ui.common.rename_failed'}), renamed.error));
+                showToast(ToastMessage.toast(coreT({key: 'ui.common.rename_failed'}), renamed.error), {kind: 'error'});
                 return;
             }
             setRenamePrompt(undefined);
             const reloaded = await reload();
             if (!reloaded.ok) {
-                showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error));
+                showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error), {kind: 'error'});
             }
         },
         [service, renamePrompt, reload, showToast],
@@ -93,15 +94,15 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
             }
             const copied = await service.copy(sessionId);
             if (!copied.ok) {
-                showToast(ToastMessage.toast(coreT({key: 'ui.common.copy_failed'}), copied.error));
+                showToast(ToastMessage.toast(coreT({key: 'ui.common.copy_failed'}), copied.error), {kind: 'error'});
                 return;
             }
             const reloaded = await reload();
             if (!reloaded.ok) {
-                showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error));
+                showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error), {kind: 'error'});
                 return;
             }
-            showToast(coreT({key: 'ui.chat.copy_session_done', params: {name: copied.value.title ?? copied.value.id}}));
+            showToast(coreT({key: 'ui.chat.copy_session_done', params: {name: copied.value.title ?? copied.value.id}}), {kind: 'success'});
         },
         [service, projectId, reload, showToast],
     );
@@ -129,7 +130,7 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
                 const busyId = typeof removed.error.details?.id === 'string' ? removed.error.details.id : undefined;
                 showToast(coreT({key: 'ui.chat.session_busy', params: {name: sessionLabel(sessions, busyId)}}));
             } else {
-                showToast(ToastMessage.toast(coreT({key: 'ui.common.delete_failed'}), removed.error));
+                showToast(ToastMessage.toast(coreT({key: 'ui.common.delete_failed'}), removed.error), {kind: 'error'});
             }
             return;
         }
@@ -142,10 +143,10 @@ export function useSessionActions({service, projectId, sessions, currentSessionI
         // 也不可与成功文案连发（ToastHost 单条覆盖，后者顶掉前者）。
         batch.exit();
         if (!reloaded.ok) {
-            showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.op_failed'}), reloaded.error), {kind: 'error'});
             return;
         }
-        showToast(coreT({key: 'ui.chat.delete_session_done'}));
+        showToast(coreT({key: 'ui.chat.delete_session_done'}), {kind: 'success'});
     }, [deleteIds, projectId, service, sessions, currentSessionId, setChatSubview, refreshScope, reload, showToast, batch]);
 
     let deleteConfirmMessage = '';

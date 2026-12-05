@@ -227,7 +227,7 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
 
         expect(mockRunCompaction).toHaveBeenCalledTimes(1);
         expect(mockReloadMessages).toHaveBeenCalledWith(true);
-        expect(mockShowToast).toHaveBeenCalledWith('已压缩');
+        expect(mockShowToast).toHaveBeenCalledWith('已压缩', {kind: 'success'});
         expect(toastCalls().some(([message]) => message === '已取消压缩')).toBe(false);
     });
 });

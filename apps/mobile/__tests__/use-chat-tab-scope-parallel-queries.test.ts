@@ -433,6 +433,7 @@ describe('useChatTabScope 查询并行化（T-C1）', () => {
             expect(scope.api().agentMeta).toBeUndefined();
             expect(harnessShowToast).toHaveBeenCalledWith(
                 '智能体信息加载失败：chat config broken',
+                {kind: 'error'},
             );
         });
     });

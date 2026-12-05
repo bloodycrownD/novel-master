@@ -7,7 +7,7 @@ import {AppError, Result} from '@novel-master/core/errors';
 import {OpSqliteNativeRegister} from '@novel-master/tdbc-driver-op-sqlite/native';
 import {SkspAndroidRegister} from '@novel-master/sksp-android';
 import {TokenizerRnRegister} from '@novel-master/tokenizer-driver-rn/native';
-import {MOBILE_TDBC_URL} from '../vfs/constants';
+import {MOBILE_TDBC_URL} from './constants';
 import {MobileDatabaseFilePath} from './db-file-path';
 
 /** 单例连接槽（模块内 holder，对象管理）：共享连接、初始化中的 Promise 与导入换库闸门。 */

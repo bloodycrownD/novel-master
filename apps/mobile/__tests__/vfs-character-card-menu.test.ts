@@ -4,9 +4,9 @@
  *
  * Step 13 起按新归属分散：菜单常量与 sheet 装配在 ui/vfs-file-manager 纯组件；
  * Step 7 拆壳后确认文案 builder 在 lib/manager/vfs-import-copy（VfsImportCopy），
- * Alert 编排按关注点拆进 lib/hooks/vfs 的子 hook（导入导出在
- * useVfsTransfer）。周事维度由 vfs-file-manager.* 系列 TestRenderer 测试覆盖，
- * 此处保留源码契约（tests/G-3 豁免）。
+ * 确认编排按关注点拆进 lib/hooks/vfs 的子 hook（导入导出在 useVfsTransfer，
+ * 经编排壳的 askConfirm 弹统一 ConfirmDialog）。周事维度由 vfs-file-manager.*
+ * 系列 TestRenderer 测试覆盖，此处保留源码契约（tests/G-3 豁免）。
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -34,12 +34,12 @@ const IMPORT_COPY_SRC = 'src/lib/manager/vfs-import-copy.ts';
 describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5）', () => {
     it('T-MM1：「导入」「导出」为模块级同源常量，旧三项字面量全部退役', () => {
         const src = readSrc(UI_SRC);
-        // 同源常量：一份 items，行菜单与 more 菜单各引用一次（i18n 后锁 coreT 形态+键名，文案由 catalog 保证）。
+        // 同源常量：一份 items，行菜单与 more 菜单各引用一次（i18n 后锁 coreT 形态+键名+单线图标名，文案由 catalog 保证）。
         expect(src).toContain(
-            `const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import'};`,
+            `const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import', line: 'import'};`,
         );
         expect(src).toContain(
-            `const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export'};`,
+            `const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export', line: 'export'};`,
         );
         // Step 11 起 more 菜单装配挪进 hook（useVfsFileManager），组件内只剩行菜单引用同源常量：
         // dir 行导出 + file 行导出各一次；导入项以 spread 带 subMenu。
@@ -57,18 +57,21 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
     it('T-MM4：导入形式三选（单文件 / ZIP 包 / 角色卡）是导入项的一层 subMenu', () => {
         const src = readSrc(UI_SRC);
         expect(src).toContain('const IMPORT_FORM_SHEET_TITLE = coreT({key: "ui.common.import"});');
-        expect(src).toContain('const IMPORT_FORM_SHEET_ITEMS: SheetMenuItem[] = [');
-        expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_file"}), action: 'file'}`);
-        expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_zip"}), action: 'zip'}`);
-        expect(src).toContain(`{label: coreT({key: "ui.vfs.import_kind_card"}), action: 'character-card'}`);
-        // 两张 sheet 同时在场：行菜单 + 标签行 moreMenu（新建已并入更多，没有独立的 newMenu sheet）。
-        expect(src.match(/<BottomSheetMenu/g)?.length).toBe(2);
+        expect(src).toContain(`{form: 'file', label: coreT({key: "ui.vfs.import_kind_file"}), line: 'doc'}`);
+        expect(src).toContain(`{form: 'zip', label: coreT({key: "ui.vfs.import_kind_zip"}), line: 'package'}`);
+        expect(src).toContain(`{form: 'character-card', label: coreT({key: "ui.vfs.import_kind_card"}), line: 'user'}`);
+        // 只剩独立形态的 moreMenu 一张 sheet（宿主形态的「更多」是批量胶囊的底部卡片，两种形态的
+        // 导入形式都是居中的选项弹窗，都不占 sheet）。
+        expect(src.match(/<BottomSheetMenu/g)?.length).toBe(1);
         // 行菜单的「导入」项以 subMenu 承接三选；显隐按目标路径精确匹配（传输中带 disabled 置灰）。
         const flat = flatSrc(UI_SRC);
         expect(flat).toContain('visible: fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget');
         expect(flat).toContain('const rowImportItem: SheetMenuItem = { ...IMPORT_MENU_ITEM, disabled: transferBusy, subMenu: {');
         // readOnly 下子菜单 items 必须为空（只读屏不留写入口）。
-        expect(flat).toContain('items: fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS');
+        expect(flat).toContain('items: fm.readOnly ? [] : toSheetItems(IMPORT_FORM_CHOICES.map(');
+        // 导入形式三选由居中的选项弹窗承接：行菜单（目标 = 行路径）与宿主「更多」（目标 = 当前目录）共用，收尾走 onImportSheetClose。
+        expect(flat).toContain('<ChoiceDialog visible={fm.importSheetTarget != null && (fm.importSheetTarget === rowImportTarget || (actionsInHost && fm.importSheetTarget === fm.currentPath))}');
+        expect(flat).toContain('onDismiss={fm.actions.onImportSheetClose}');
         // 新 state 进 dismissAllOverlays（壳组合子 hook 的关闭口 + batch.exit），切 Tab 不残留。
         expect(flatSrc(HOOK_SRC)).toContain('closeOverlays(); closeImportSheet(); exitBatch();');
     });
@@ -100,7 +103,10 @@ describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5�
         expect(flatTransfer).toContain(
             'return {title: coreT({key: "ui.vfs.import_single_title"}), copy: VfsImportCopy.singleFileImportConfirmCopy(conflicts.length)};',
         );
-        expect(transfer).toContain('Alert.alert(title, copy, [');
+        // 确认框走编排壳的 askConfirm（统一 ConfirmDialog）：Alert 已退役，取消收尾（end）保留。
+        expect(transfer).toContain('askConfirm({');
+        expect(transfer).toContain('onCancel: end');
+        expect(transfer).not.toMatch(/Alert[.]/);
         expect(transfer).toContain(`coreT({key: "ui.vfs.zip_import_done"})`);
         expect(transfer).toContain(`coreT({key: "ui.vfs.card_import_done"})`);
         // 首调未确认探测冲突，确认后同一份字节二次调用（confirmed: true）。

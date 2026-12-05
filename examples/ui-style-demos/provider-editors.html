@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>服务商配置 · 请求头 / 自定义参数（第 6 版）</title>
+<style>
+  :root {
+    --primary: #4AA3FF;
+    --primary-soft: #EAF4FF;
+    --bg: #F3F4F8;
+    --card: #fff;
+    --text: #1B1D21;
+    --text-2: #8A8F99;
+    --text-3: #B5BAC4;
+    --line: #EEF0F4;
+    --field: #F3F5F9;
+    --danger: #F5484D;
+    --r-card: 18px;
+    --r-field: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif; background: #E9EBF0; color: #333; }
+  .page { max-width: 1900px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 20px; font-weight: 600; color: #1B1D21; margin: 0 0 6px; }
+  .lead { font-size: 14px; color: #6b7280; line-height: 1.7; margin: 0 0 20px; max-width: 1100px; }
+  .phones { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .cap { font-size: 13px; color: #555; text-align: center; line-height: 1.5; max-width: 330px; }
+  .cap b { color: #1B1D21; font-weight: 600; display: block; }
+  .phone { width: 340px; height: 720px; background: var(--bg); border-radius: 34px; overflow: hidden; position: relative; box-shadow: 0 12px 34px rgba(20,30,60,.22), 0 0 0 10px #14161a; display: flex; flex-direction: column; }
+  .status { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 26px; font-size: 12px; color: var(--text); flex: none; }
+  .status .icons { display: flex; gap: 5px; }
+  .status .icons i { display: inline-block; width: 14px; height: 14px; border: 1.6px solid var(--text); border-radius: 3px; }
+  .appbar { height: 52px; display: flex; align-items: center; padding: 0 8px 8px 12px; flex: none; }
+  .appbar .btn { width: 40px; height: 40px; display: grid; place-items: center; }
+  .appbar svg { width: 24px; height: 24px; stroke: var(--primary); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .appbar .title { flex: 1; text-align: center; font-size: 18px; font-weight: 600; color: var(--text); }
+  .appbar .sel svg { width: 26px; height: 26px; }
+  .body { flex: 1; overflow: hidden; padding: 8px 16px; }
+
+  .tabs { display: inline-flex; background: var(--card); border-radius: 999px; padding: 3px; margin-bottom: 14px; }
+  .tabs span { font-size: 13px; padding: 6px 14px; border-radius: 999px; color: var(--text-2); }
+  .tabs span.on { background: var(--primary); color: #fff; font-weight: 600; }
+
+  /* 设置页的行：左标签、右当前值、行尾箭头；点一行弹窗输入 */
+  .group { background: var(--card); border-radius: var(--r-card); overflow: hidden; border: 1.6px solid transparent; }
+  .item { margin: -1px 0 9px; }
+  .item.selected { border-color: var(--primary); }
+  .ghead { padding: 14px 18px 8px; font-size: 15px; font-weight: 600; color: var(--text); display: flex; justify-content: space-between; }
+  .ghead .s { font-size: 12px; color: var(--text-3); font-weight: 400; }
+  .ghead .s.ok { color: #2BB673; }
+  .row { display: flex; align-items: center; min-height: 50px; padding: 0 18px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
+  .row .k { flex: none; width: 76px; }
+  .row .v { flex: 1; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .v.filled { color: var(--text); }
+  .row .v.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  .row .chev { width: 18px; height: 18px; flex: none; margin-left: 6px; }
+  .row .chev svg { width: 18px; height: 18px; stroke: var(--text-3); stroke-width: 2; fill: none; }
+  .segctl { display: inline-flex; background: #ECEFF4; border-radius: 999px; padding: 3px; }
+  .segctl span { font-size: 13px; padding: 4px 12px; border-radius: 999px; color: var(--text-2); }
+  .segctl span.on { background: var(--primary); color: #fff; }
+  .ro .row .v { color: var(--text-3); }
+  .ro.selected .row .v { color: var(--text); }
+  .ro .row .chev { visibility: hidden; }
+
+  /* 弹窗：沿用现有居中小卡片底座 */
+  .scrim { position: absolute; inset: 0; background: rgba(17,24,39,.32); display: flex; align-items: center; justify-content: center; padding: 0 28px; }
+  .dialog { width: 100%; background: var(--card); border-radius: 20px; padding: 22px 20px 14px; box-shadow: 0 18px 50px rgba(10,20,50,.25); }
+  .dialog h3 { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); display: flex; align-items: center; justify-content: space-between; }
+  .dialog h3 a { font-size: 12px; color: var(--primary); font-weight: 400; text-decoration: none; }
+  .dialog .sub { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
+  .dialog .btns { display: flex; align-items: center; justify-content: flex-end; gap: 18px; padding: 14px 6px 4px; font-size: 14px; }
+  .dialog .btns .cancel { color: var(--text); padding: 8px 10px; }
+  .dialog .btns .ok { color: #fff; background: var(--primary); padding: 8px 22px; border-radius: 999px; }
+  .dialog .btns .ok.disabled { background: #C9DEF5; }
+  .field { margin-top: 16px; background: var(--field); border-radius: var(--r-field); border: 1.5px solid transparent; display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; }
+  .field:focus-within { border-color: var(--primary); background: #fff; }
+  .field.err { border-color: var(--danger); }
+  .field textarea, .field input { flex: 1; border: 0; outline: 0; background: transparent; font: 13px/20px ui-monospace, Menlo, Consolas, monospace; color: var(--text); resize: none; padding: 4px 0; }
+  .field textarea { word-break: break-all; }
+  .field .tail { flex: none; height: 28px; min-width: 28px; display: grid; place-items: center; color: var(--text-2); }
+  .field .tail svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; fill: none; }
+  .hint { font-size: 12px; color: var(--text-3); margin-top: 8px; line-height: 1.5; }
+  .hint.err { color: var(--danger); }
+
+  .capsule { position: absolute; left: 16px; right: 16px; bottom: 18px; height: 74px; background: var(--card); border-radius: 999px; box-shadow: 0 8px 24px rgba(20,30,60,.18); display: flex; align-items: center; justify-content: center; }
+  .capsule .a { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; color: var(--danger); }
+  .capsule .a svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+  .note { margin-top: 26px; background: #fff; border-radius: 14px; padding: 18px 20px; font-size: 14px; line-height: 1.8; color: #374151; max-width: 1100px; }
+  .note h2 { font-size: 15px; margin: 0 0 8px; color: #1B1D21; }
+  .note p { margin: 0 0 8px; }
+  .note b { color: #1B1D21; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>服务商配置 · 请求头 / 自定义参数（第 6 版）</h1>
+  <p class="lead">回到设置页本来的输入方式：每一行都是「标签 · 当前值 · 箭头」，点一行弹窗输入，点确定才保存。请求头和自定义参数的每条记录是一张卡，卡里两行（名称、值）。</p>
+
+  <div class="phones">
+
+    <!-- 屏 1：表单 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">智普</span><span class="btn"></span></div>
+        <div class="body">
+          <div class="tabs"><span class="on">服务商配置</span><span>模型管理</span></div>
+          <div class="group">
+            <div class="ghead"><span>连接</span></div>
+            <div class="row"><span class="k">名称</span><span class="v filled">智普</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row" style="min-height:58px"><span class="k">协议</span><span class="v"><span class="segctl"><span class="on">openai</span><span>anthropic</span><span>gemini</span></span></span></div>
+            <div class="row"><span class="k">接口地址</span><span class="v filled">https://open.bigmodel.cn/api/…</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span>认证</span><span class="s ok">● 已连接</span></div>
+            <div class="row"><span class="k">API Key</span><span class="v filled">a1f3••••••••••9021</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span>高级</span><span class="s">可选</span></div>
+            <div class="row"><span class="k">请求头</span><span class="v filled">2 项</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">自定义参数</span><span class="v filled">3 项</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 1 · 表单</b>协议行是分段按钮，和现在的设置页一样</div>
+    </div>
+
+    <!-- 屏 2：请求头 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">请求头</span><span class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></div>
+        <div class="body">
+          <div class="group item">
+            <div class="row"><span class="k">名称</span><span class="v mono filled">HTTP-Referer</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">值</span><span class="v mono filled">https://novel-master.local</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group item">
+            <div class="row"><span class="k">名称</span><span class="v mono filled">X-Title</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">值</span><span class="v mono filled">novel-master</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 2 · 请求头</b>一条一张卡，卡里就是两行设置项；点哪行改哪行</div>
+    </div>
+
+    <!-- 屏 3：点「值」弹出的窗 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">请求头</span><span class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></div>
+        <div class="body">
+          <div class="group item">
+            <div class="row"><span class="k">名称</span><span class="v mono filled">HTTP-Referer</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">值</span><span class="v mono filled">https://novel-master.local</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group item">
+            <div class="row"><span class="k">名称</span><span class="v mono filled">X-Title</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">值</span><span class="v mono filled">novel-master</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+        </div>
+        <div class="scrim">
+          <div class="dialog">
+            <h3>HTTP-Referer 的值<a>粘贴</a></h3>
+            <label class="field"><textarea rows="2" spellcheck="false">https://novel-master.local</textarea><span class="tail"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span></label>
+            <div class="btns"><span class="cancel">取消</span><span class="ok">确定</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 3 · 点「值」这一行</b>和接口地址同一个弹窗：等宽字体、多行铺开、可粘贴</div>
+    </div>
+
+    <!-- 屏 4：请求头多选态 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">已选 1 项</span><span class="btn sel"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></span></div>
+        <div class="body">
+          <div class="group item selected ro">
+            <div class="row"><span class="k">名称</span><span class="v mono">HTTP-Referer</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">值</span><span class="v mono">https://novel-master.local</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group item ro">
+            <div class="row"><span class="k">名称</span><span class="v mono">X-Title</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">值</span><span class="v mono">novel-master</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+        </div>
+        <div class="capsule"><span class="a"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>删除</span></div>
+      </div>
+      <div class="cap"><b>屏 4 · 多选态</b>没有勾选框：选中是主题色边框，未选中文字变灰、箭头收起</div>
+    </div>
+
+    <!-- 屏 5：自定义参数 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">自定义参数</span><span class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></div>
+        <div class="body">
+          <div class="group item">
+            <div class="row"><span class="k">名称</span><span class="v mono filled">temperature</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">值</span><span class="v mono filled">0.7</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group item">
+            <div class="row"><span class="k">名称</span><span class="v mono filled">thinking</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">值</span><span class="v mono filled">{"type": "enabled"}</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group item">
+            <div class="row"><span class="k">名称</span><span class="v mono filled">presence_penalty</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">值</span><span class="v mono" style="color:var(--danger)">{oops</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 5 · 自定义参数</b>同一种卡；类型后台自动判断不显示，只有 JSON 写坏了标红</div>
+    </div>
+
+  </div>
+
+  <div class="note">
+    <h2>第 6 版改了什么</h2>
+    <p><b>回到弹窗输入。</b>和设置页其它项完全一样：每一行是「标签 · 当前值 · 箭头」，点一行弹出居中小卡片，点确定才保存。请求头、自定义参数的每条记录是一张卡，卡里就是两行——「名称」和「值」。没有行内输入框。</p>
+    <p><b>协议行是分段按钮。</b>和现在的设置页一样，三个选项直接在行里切。</p>
+    <p><b>弹窗按内容分两种样式。</b>名称是短的，普通单行输入；值可能是长地址或 JSON，所以用多行铺开、等宽字体、带「粘贴」和一键清空——和接口地址那个弹窗同一个样子。</p>
+    <p><b>多选态不变。</b>没有勾选框，选中是主题色边框；未选中的文字变灰、箭头收起，点卡片就是勾选。点「新建」是加一张空卡，名称和值都显示「未设置」。</p>
+  </div>
+</div>
+</body>
+</html>

@@ -1,11 +1,15 @@
 /**
- * ProviderCreateScreen（T-PI9）：草稿表单——点行弹输入框填值，底部「新建」在三项必填齐了才可点；
- * 创建成功用返回的 provider.id 导航、toast 用 displayName；失败 toast 带原因、不导航。
+ * ProviderCreateScreen（T-PI9 + ui-tuning 改版）：草稿模式的 ProviderConfigForm（连接 / 认证两组，
+ * 高级组不渲染）+ 底部「创建」——名称 / Base URL / API Key trim 后非空才可点；创建参数与旧
+ * ProviderForm.toCreateInput 一致（四字段 trim、无 id / headers / bodyParams）；成功用返回的
+ * provider.id 导航、toast 用 displayName；失败 toast 带原因、不导航。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Button as PaperButton, TextInput as PaperTextInput} from 'react-native-paper';
+import {Button as PaperButton} from 'react-native-paper';
+// 输入弹窗（ui/dialog）里的输入框是 RN TextInput，不再是 paper 的。
+import {TextInput as DialogInput} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
@@ -51,7 +55,7 @@ async function fillRow(renderer: TestRenderer.ReactTestRenderer, rowTestID: stri
         row.props.onPress();
     });
     await act(async () => {
-        renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText(text);
+        renderer.root.findAllByType(DialogInput)[0].props.onChangeText(text);
     });
     await act(async () => {
         renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.onPress?.();
@@ -60,6 +64,11 @@ async function fillRow(renderer: TestRenderer.ReactTestRenderer, rowTestID: stri
 
 function submitButton(renderer: TestRenderer.ReactTestRenderer) {
     return renderer.root.findAll(node => node.props.testID === 'provider-create-submit-primary' && typeof node.props.onPress === 'function')[0];
+}
+
+/** testID 会同时落在复合节点与宿主节点上，只数宿主。 */
+function rowsWithTestID(renderer: TestRenderer.ReactTestRenderer, testID: string) {
+    return renderer.root.findAll(node => typeof node.type === 'string' && node.props.testID === testID);
 }
 
 async function renderAndFill() {
@@ -81,7 +90,22 @@ describe('ProviderCreateScreen (T-PI9)', () => {
         mockCreate.mockResolvedValue(Result.ok(createdProvider));
     });
 
-    it('没填完名称 / Base URL / API Key 时「新建」不可点，填齐后可点', async () => {
+    it('新建页是草稿模式：只有连接 / 认证两组，请求头 / 自定义参数两行不可见', async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(<UiHost><ProviderCreateScreen /></UiHost>);
+        });
+        expect(rowsWithTestID(renderer, 'provider-form-advanced')).toEqual([]);
+        expect(rowsWithTestID(renderer, 'provider-form-headers')).toEqual([]);
+        expect(rowsWithTestID(renderer, 'provider-form-body-params')).toEqual([]);
+        // 连接 / 认证两组的四个字段行都在。
+        expect(rowsWithTestID(renderer, 'provider-form-name').length).toBe(1);
+        expect(rowsWithTestID(renderer, 'provider-form-protocol').length).toBe(1);
+        expect(rowsWithTestID(renderer, 'provider-form-base-url').length).toBe(1);
+        expect(rowsWithTestID(renderer, 'provider-form-api-key').length).toBe(1);
+    });
+
+    it('没填完名称 / Base URL / API Key 时「创建」不可点，纯空白也不算填过，填齐后可点', async () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(<UiHost><ProviderCreateScreen /></UiHost>);
@@ -91,8 +115,28 @@ describe('ProviderCreateScreen (T-PI9)', () => {
         expect(submitButton(renderer).props.disabled).toBe(true);
         await fillRow(renderer, 'provider-form-base-url', 'https://api.example.com/v1');
         expect(submitButton(renderer).props.disabled).toBe(true);
+        await fillRow(renderer, 'provider-form-name', '   ');
+        expect(submitButton(renderer).props.disabled).toBe(true);
+        await fillRow(renderer, 'provider-form-name', '智谱');
         await fillRow(renderer, 'provider-form-api-key', 'secret-key');
         expect(submitButton(renderer).props.disabled).toBe(false);
+    });
+
+    it('创建参数与旧实现一致：四字段 trim、协议默认 openai，无 id / headers / bodyParams', async () => {
+        const renderer = await renderAndFill();
+        await act(async () => {
+            submitButton(renderer).props.onPress();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+
+        expect(mockCreate).toHaveBeenCalledTimes(1);
+        expect(mockCreate.mock.calls[0]?.[0]).toEqual({
+            protocol: 'openai',
+            baseUrl: 'https://api.example.com/v1',
+            displayName: '智谱',
+            apiKey: 'secret-key',
+        });
     });
 
     it('创建成功后用返回的 provider.id 导航，toast 用 displayName', async () => {
@@ -103,15 +147,8 @@ describe('ProviderCreateScreen (T-PI9)', () => {
             await Promise.resolve();
         });
 
-        expect(mockCreate).toHaveBeenCalledWith(
-            expect.objectContaining({
-                displayName: '智谱',
-                baseUrl: 'https://api.example.com/v1',
-                apiKey: 'secret-key',
-            }),
-        );
         expect(mockCreate.mock.calls[0]?.[0]).not.toHaveProperty('id');
-        expect(mockShowToast).toHaveBeenCalledWith('已创建服务商：智谱');
+        expect(mockShowToast).toHaveBeenCalledWith('已创建服务商：智谱', {kind: 'success'});
         expect(mockReplace).toHaveBeenCalledWith('ProviderDetail', {
             providerId: createdProvider.id,
         });

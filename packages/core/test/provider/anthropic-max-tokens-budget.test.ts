@@ -1,8 +1,9 @@
 /**
- * C1-9：anthropic `max_tokens` 硬上限 4096 吃掉全部输出预算。
+ * C1-9：anthropic `max_tokens` 硬上限吃掉全部输出预算。
  *
- * 修复前两处 4096/16000 各写一份又互相不知道，叠加 `effectiveMax - 1` 的钳制公式
- * ⇒ 默认配置下 thinking 占 4095、可见正文只剩 1 token，且 low/medium/high 三档全同。
+ * 修复前两处上限各写一份又互相不知道（body 默认与 UI 默认 4096/16000 时代），
+ * 叠加 `effectiveMax - 1` 的钳制公式 ⇒ 默认配置下 thinking 占满、可见正文只剩
+ * 1 token，且 low/medium/high 三档全同。现两处同源 `ANTHROPIC_SAMPLING_DEFAULTS`。
  */
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
@@ -42,7 +43,7 @@ async function captureAnthropicBody(
 }
 
 describe("anthropic max_tokens / thinking budget", () => {
-    it("T-AMT1 默认配置 body.max_tokens=16000、high 档 budget=12800、余额≥3200", async () => {
+    it("T-AMT1 默认配置 body.max_tokens=64000、high 档 budget=12800、余额≥3200", async () => {
         const body = await captureAnthropicBody({
             sampling: { protocol: "anthropic", anthropic: {} },
             thinking: {
@@ -50,7 +51,7 @@ describe("anthropic max_tokens / thinking budget", () => {
                 anthropic: { type: "enabled", budget_tokens: 12800 },
             },
         });
-        assert.equal(body.max_tokens, 16000);
+        assert.equal(body.max_tokens, 64000);
         const thinking = body.thinking as { budget_tokens: number };
         assert.equal(thinking.budget_tokens, 12800);
         assert.ok(
@@ -98,6 +99,6 @@ describe("anthropic max_tokens / thinking budget", () => {
             ANTHROPIC_BODY_DEFAULT_MAX_TOKENS,
             ANTHROPIC_SAMPLING_DEFAULTS.max_tokens,
         );
-        assert.equal(ANTHROPIC_SAMPLING_DEFAULTS.max_tokens, 16_000);
+        assert.equal(ANTHROPIC_SAMPLING_DEFAULTS.max_tokens, 64_000);
     });
 });

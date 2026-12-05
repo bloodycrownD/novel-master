@@ -274,7 +274,7 @@ describe('ProfileTabScreen 明暗模式行', () => {
             findTab(renderer.root, 'dark').props.onPress();
         });
         await flushAsync();
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了', {kind: 'error'});
         expect(findTab(renderer.root, 'light').props.accessibilityState).toEqual({selected: true, disabled: false});
     });
 });

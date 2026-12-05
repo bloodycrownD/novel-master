@@ -92,7 +92,7 @@ function flushPromises(): Promise<void> {
 
 /** 快照的哑消费者：模拟 ChatTabScreen 读快照渲染标签行（不消费的话 state 更新会被裁掉）。 */
 function SnapshotProbe({snapshot}: {snapshot: VfsModelStateSnapshot | null}) {
-    return <Text>{snapshot == null ? 'none' : `${snapshot.toolbar.canSelect}/${snapshot.batch.active}`}</Text>;
+    return <Text>{snapshot == null ? 'none' : `${snapshot.toolbar.busy}/${snapshot.batch.active}`}</Text>;
 }
 
 /**
@@ -146,27 +146,31 @@ describe('WorkspaceVfsBrowser 快照通道（挂载收敛 / 卸载清镜像）',
         });
     }
 
-    it('挂载即收敛：快照 setState 反馈不形成死循环，reload 换 rows 引用后展示值相同不重复推送', async () => {
+    it('挂载即收敛：快照 setState 反馈不形成死循环；行集合到达后按 rowIds 变化补推一次', async () => {
         await renderProbe();
-        // 收敛且快照值正确（canSelect=true、批量态 false）。
-        expect(onSnapshot).toHaveBeenCalledTimes(1);
-        const snapshot = onSnapshot.mock.calls[0]![0]!;
-        expect(snapshot.toolbar.canSelect).toBe(true);
-        expect(snapshot.batch.active).toBe(false);
-        expect(tree!.root.findByType(SnapshotProbe).findByType(Text).props.children).toBe('true/false');
+        // 收敛且快照值正确（busy=false、批量态 false）。首推发生在 listDir 兑现前（rowIds 空），
+        // 行集合到达后 rowIds 变化 → 按新签名补推一次，恰好两次；判等兜底让引用噪音不再推送
+        // （死循环形态是数千次）。
+        expect(onSnapshot).toHaveBeenCalledTimes(2);
+        const first = onSnapshot.mock.calls[0]![0]!;
+        expect(first.toolbar.busy).toBe(false);
+        expect(first.batch.active).toBe(false);
+        expect(tree!.root.findByType(SnapshotProbe).findByType(Text).props.children).toBe('false/false');
 
-        // 稳定后强制重渲染：无新推送（引用链稳定 + 判等兜底，死循环形态是数千次）。
+        // 稳定后强制重渲染：无新推送（引用链稳定 + 判等兜底）。
         const pushes = onSnapshot.mock.calls.length;
         await act(async () => {
             tree!.update(<ProbeHost onSnapshot={onSnapshot} handleRef={handleRef} />);
             await flushPromises();
         });
         expect(onSnapshot).toHaveBeenCalledTimes(pushes);
+        // 最后一次推送带着当前目录全部行 id（宿主 BatchMode 的 allIds 数据源）。
+        expect(onSnapshot.mock.calls[pushes - 1]![0]!.rowIds).toEqual(['/sub', '/note.md']);
     });
 
     it('卸载时推送 null：宿主镜像被清掉（无项目旧快照不得驱动标签行按钮）', async () => {
         await renderProbe();
-        expect(onSnapshot).toHaveBeenCalledTimes(1);
+        expect(onSnapshot).toHaveBeenCalledTimes(2);
         act(() => {
             tree!.unmount();
         });

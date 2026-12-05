@@ -1,9 +1,10 @@
 /**
  * AgentList 双 tab（主智能体 / 子智能体）行为测试（T-M1/T-M2/T-M3）。
  *
- * 列表迁到 SettingsPage + Tabs + ListRow 后走真实组件渲染（照 mcp-server-detail-screen.test.tsx 的
+ * 列表迁到 SettingsPage + Tabs + ListCard + BatchMode 后走真实组件渲染（照 mcp-server-detail-screen.test.tsx 的
  * TestRenderer 直测风格）：行 testID 是 `agent-row-<id>`，页签是 `agents-tab-<tab>`，
- * 批量态头部是 BatchBar（testID `agents-batch-bar`）。
+ * 批量态靠长按行进入；多选态顶栏标题换成「已选 N 项」、返回键退出、动作位是全选开关
+ * （header override 的 action 是 `agents-batch-select-all`），删除入口在底部操作胶囊，不再另起 BatchBar。
  *
  * 统一路径模型（Step 15 / 变更点 38）：general 是真实文件（listAgentIds 固定首位），
  * 与普通条目同循环渲染、「内置」徽标按 id 判定；「合成行 / 只读哨兵」语义退役，
@@ -26,7 +27,6 @@ const mockListAgentIds = jest.fn();
 const mockGetRawWire = jest.fn();
 const mockNavigate = jest.fn();
 const mockShowToast = jest.fn();
-let capturedMenuItems: ReadonlyArray<{label: string; action: string}> | undefined;
 
 jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -39,23 +39,17 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
+// 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
+const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+}));
 jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: () => null}));
 
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabel: jest.fn().mockResolvedValue({ok: true, value: 'gpt-4'})}})},
 }));
-
-// 行菜单只留「当前条目 + 选择回调」两个观测点：菜单项渲染成可点节点。
-jest.mock('@/ui/sheet/BottomSheetMenu', () => {
-    const mockReact = require('react');
-    return {
-        BottomSheetMenu: ({visible, items, onSelect}: {visible: boolean; items: ReadonlyArray<{label: string; action: string}>; onSelect: (action: string) => void}) => {
-            if (!visible) return null;
-            capturedMenuItems = items;
-            return mockReact.createElement('View', {testID: 'bottom-sheet-menu'}, items.map(item => mockReact.createElement('Pressable', {key: item.action, testID: `menu-${item.action}`, onPress: () => onSelect(item.action)})));
-        },
-    };
-});
 
 import {AgentList} from '@/components/agent/AgentList';
 import {createAgentsService} from '@/lib/service/agents/agents.service';
@@ -85,6 +79,19 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
         tappable(root, testID).props.onPress();
     });
 }
+/** 长按一行进入多选并勾上它（「管理」按钮已退役）。 */
+async function longPress(root: TestRenderer.ReactTestInstance, testID: string) {
+    await act(async () => {
+        tappable(root, testID).props.onLongPress();
+    });
+}
+/** 顶栏动作位（「新建」）在 header override 的 action 上；经捕获的最新 override 触发。 */
+async function pressHeaderNew() {
+    const override = headerOverrides.at(-1)!;
+    await act(async () => {
+        (override.action as React.ReactElement<{onPress: () => void}>).props.onPress();
+    });
+}
 /** 收集子树里全部文本（宿主 Text 节点），用于整行文本断言。 */
 function collectRowText(row: TestRenderer.ReactTestInstance): string {
     return row.findAll(node => node.type === 'Text').flatMap(node => node.children ?? []).filter((child): child is string => typeof child === 'string').join('');
@@ -111,7 +118,7 @@ async function renderAgentList(onCreate?: (tab: 'primary' | 'subagent') => void)
 describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        capturedMenuItems = undefined;
+        headerOverrides.length = 0;
     });
 
     it('T-M1 默认主 tab 只见 primary/all/缺省行；切子 tab 只见 subagent/all/缺省行；general 仅子 tab 可见', async () => {
@@ -152,30 +159,51 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         expect(rowText('general')).toContain(coreT({key: 'ui.common.builtin'}));
     });
 
-    it('T-M1 批量模式中切 tab 自动退出批量：BatchBar 消失、顶部「管理」回来', async () => {
+    it('T-M1 批量靠长按进入；批量态动作位是全选开关、底部胶囊出删除；批量态页签禁用、返回键退出批量：顶栏恢复原标题与「新建」', async () => {
+        const onCreate = jest.fn();
+        const {root} = await renderAgentList(onCreate);
+
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-new'}});
+        await longPress(root, 'agent-row-agent-primary');
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位是全选开关（「新建」让位）。
+        expect(headerOverrides.at(-1)?.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '1'}}));
+        expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-batch-select-all'}});
+        // 底部胶囊只有删除一颗；勾着 1 行，可点。
+        const deleteItem = root.findAll(node => node.props?.testID === 'agents-batch-delete' && typeof node.props.onPress === 'function')[0]!;
+        expect(deleteItem.props.accessibilityLabel).toBe(coreT({key: 'ui.common.delete'}));
+        expect(deleteItem.props.accessibilityState).toEqual({disabled: false});
+
+        // 批量态页签禁用（不能悄悄切走），只能经返回键退出多选。
+        expect(root.findByProps({testID: 'agents-tab-subagent'}).props.accessibilityState).toEqual(expect.objectContaining({disabled: true}));
+        act(() => {
+            headerOverrides.at(-1)?.onBack?.();
+        });
+        // 退出批量后顶栏标题与「新建」都回来（新建带了当前 tab）、胶囊收起、页签恢复可点。
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-new'}});
+        expect(root.findByProps({testID: 'agents-tab-subagent'}).props.accessibilityState).toEqual(expect.objectContaining({disabled: false}));
+        expect(has(root, 'agents-batch-capsule')).toBe(false);
+    });
+
+    it('T-M1 没传 onCreate 时顶栏动作位为空，且没有「管理」按钮', async () => {
         const {root} = await renderAgentList();
 
-        expect(has(root, 'agents-batch-bar')).toBe(false);
-        await press(root, 'agents-manage');
-        expect(has(root, 'agents-batch-bar')).toBe(true);
         expect(has(root, 'agents-new')).toBe(false);
-
-        await press(root, 'agents-tab-subagent');
-        expect(has(root, 'agents-batch-bar')).toBe(false);
-        expect(has(root, 'agents-manage')).toBe(true);
-        // 没传 onCreate 的宿主不出「新建」，管理入口照常。
-        expect(has(root, 'agents-new')).toBe(false);
+        expect(has(root, 'agents-manage')).toBe(false);
+        expect(headerOverrides.at(-1)?.action).toBeUndefined();
     });
 
     it('T-M2 onCreate 按当前 tab 透传（主 tab → primary，子 tab → subagent）', async () => {
         const onCreate = jest.fn();
         const {root} = await renderAgentList(onCreate);
 
-        await press(root, 'agents-new');
+        await pressHeaderNew();
         expect(onCreate).toHaveBeenCalledWith('primary');
 
         await press(root, 'agents-tab-subagent');
-        await press(root, 'agents-new');
+        await pressHeaderNew();
         expect(onCreate).toHaveBeenCalledWith('subagent');
     });
 
@@ -194,15 +222,16 @@ describe('AgentList tabs (T-M1/T-M2/T-M3)', () => {
         // 真实条目有行菜单（重命名/复制/删除入口在；valid general 的删除由 core 不可删门拒绝）。
         expect(has(root, 'agent-menu-general')).toBe(true);
 
-        // 批量态：general 照普通条目可勾选（哨兵「不可勾选」语义随合成行退役）。
-        await press(root, 'agents-manage');
+        // 批量态（长按普通子智能体行进入）：general 照普通条目可勾选（哨兵「不可勾选」语义随合成行退役）。
+        await longPress(root, 'agent-row-agent-sub');
         expect(has(root, 'agent-row-general-check')).toBe(true);
         expect(has(root, 'agent-row-agent-sub-check')).toBe(true);
-        const cancel = root.findAll(node => node.props?.testID === 'agents-batch-bar')[0].findAll(node => node.props?.accessibilityLabel === coreT({key: 'ui.common.cancel'}) && typeof node.props.onPress === 'function')[0];
+        // 退出批量走顶栏返回键（override.onBack）。
         await act(async () => {
-            cancel.props.onPress();
+            (headerOverrides.at(-1)!.onBack as () => void)();
         });
-        expect(has(root, 'agents-batch-bar')).toBe(false);
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
+        expect(headerOverrides.at(-1)?.onBack).toBeUndefined();
 
         // 行点击 → AgentEditor 按真实 id 拉取（general.yaml 真实文件，无哨兵分支）。
         mockNavigate.mockClear();

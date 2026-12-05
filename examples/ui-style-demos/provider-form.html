@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>服务商配置表单 · 风格稿（第 2 版）</title>
+<style>
+  :root {
+    --primary: #4AA3FF;
+    --primary-soft: #EAF4FF;
+    --bg: #F3F4F8;
+    --card: #fff;
+    --text: #1B1D21;
+    --text-2: #8A8F99;
+    --text-3: #B5BAC4;
+    --line: #EEF0F4;
+    --field: #F3F5F9;
+    --danger: #F5484D;
+    --r-card: 18px;
+    --r-dialog: 20px;
+    --r-field: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif; background: #E9EBF0; color: #333; }
+  .page { max-width: 1600px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 20px; font-weight: 600; color: #1B1D21; margin: 0 0 6px; }
+  .lead { font-size: 14px; color: #6b7280; line-height: 1.7; margin: 0 0 20px; max-width: 1100px; }
+  .phones { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .cap { font-size: 13px; color: #555; text-align: center; line-height: 1.5; }
+  .cap b { color: #1B1D21; font-weight: 600; display: block; }
+  .phone { width: 340px; height: 720px; background: var(--bg); border-radius: 34px; overflow: hidden; position: relative; box-shadow: 0 12px 34px rgba(20,30,60,.22), 0 0 0 10px #14161a; display: flex; flex-direction: column; }
+  .status { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 26px; font-size: 12px; color: var(--text); flex: none; }
+  .status .icons { display: flex; gap: 5px; align-items: center; }
+  .status .icons i { display: inline-block; width: 14px; height: 14px; border: 1.6px solid var(--text); border-radius: 3px; }
+  .appbar { height: 52px; display: flex; align-items: center; padding: 0 8px 10px 16px; flex: none; }
+  .appbar .back { width: 40px; height: 40px; display: grid; place-items: center; }
+  .appbar .back svg { width: 24px; height: 24px; stroke: var(--primary); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .appbar .title { flex: 1; text-align: center; font-size: 18px; font-weight: 600; color: var(--text); margin-right: 40px; }
+  .body { flex: 1; overflow: hidden; padding: 4px 16px; }
+
+  .tabs { display: inline-flex; background: var(--card); border-radius: 999px; padding: 3px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(20,30,60,.05); }
+  .tabs span { font-size: 13px; padding: 6px 14px; border-radius: 999px; color: var(--text-2); }
+  .tabs span.on { background: var(--primary); color: #fff; font-weight: 600; }
+
+  /* 分组：组名是卡里的第一行 */
+  .group { background: var(--card); border-radius: var(--r-card); padding: 4px 0 6px; margin-bottom: 12px; }
+  .ghead { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 18px 8px; }
+  .ghead .t { font-size: 15px; font-weight: 600; color: var(--text); }
+  .ghead .s { font-size: 12px; color: var(--text-3); }
+  .ghead .s.ok { color: #2BB673; }
+  .row { display: flex; align-items: center; min-height: 50px; padding: 0 18px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
+  .row.dim { opacity: .45; }
+  .row .k { width: 92px; flex: none; }
+  .row .v { flex: 1; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .v.filled { color: var(--text); }
+  .row .v.mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; letter-spacing: .5px; }
+  .row .chev { width: 18px; height: 18px; flex: none; margin-left: 6px; }
+  .row .chev svg { width: 18px; height: 18px; stroke: var(--text-3); stroke-width: 2; fill: none; }
+  .segctl { display: inline-flex; background: #ECEFF4; border-radius: 999px; padding: 3px; }
+  .segctl span { font-size: 13px; padding: 4px 12px; border-radius: 999px; color: var(--text-2); }
+  .segctl span.on { background: var(--primary); color: #fff; }
+
+  /* 弹窗（沿用现有「居中小卡片」底座） */
+  .scrim { position: absolute; inset: 0; background: rgba(17,24,39,.32); display: flex; align-items: center; justify-content: center; padding: 0 28px; }
+  .dialog { width: 100%; background: var(--card); border-radius: var(--r-dialog); padding: 22px 20px 14px; box-shadow: 0 18px 50px rgba(10,20,50,.25); }
+  .dialog h3 { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); display: flex; align-items: center; justify-content: space-between; }
+  .dialog h3 a { font-size: 12px; color: var(--primary); font-weight: 400; text-decoration: none; }
+  .dialog .sub { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
+  .dialog .btns { display: flex; align-items: center; justify-content: flex-end; gap: 18px; padding: 14px 6px 4px; }
+  .dialog .btns .cancel { font-size: 14px; color: var(--text); padding: 8px 10px; }
+  .dialog .btns .ok { font-size: 14px; color: #fff; background: var(--primary); padding: 8px 22px; border-radius: 999px; }
+  .dialog .btns .ok.disabled { background: #C9DEF5; }
+
+  .field { margin-top: 16px; background: var(--field); border-radius: var(--r-field); border: 1.5px solid transparent; display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; }
+  .field:focus-within { border-color: var(--primary); background: #fff; }
+  .field.err { border-color: var(--danger); }
+  .field textarea, .field input { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; line-height: 22px; color: var(--text); resize: none; padding: 4px 0; }
+  .field.mono textarea, .field.mono input { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 20px; }
+  .field textarea { word-break: break-all; }
+  .field .tail { flex: none; height: 28px; min-width: 28px; display: grid; place-items: center; color: var(--text-2); font-size: 12px; border-radius: 8px; padding: 0 6px; }
+  .field .tail.blue { color: var(--primary); }
+  .field .tail svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; fill: none; }
+  .hint { font-size: 12px; color: var(--text-3); margin-top: 8px; line-height: 1.5; }
+  .hint.err { color: var(--danger); }
+
+  /* 键值对表格编辑 */
+  .kv { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .kv .kvrow { display: flex; align-items: center; gap: 8px; }
+  .kv .cell { flex: 1; min-width: 0; background: var(--field); border-radius: var(--r-field); border: 1.5px solid transparent; padding: 9px 12px; }
+  .kv .cell:focus-within { border-color: var(--primary); background: #fff; }
+  .kv .cell input { width: 100%; border: 0; outline: 0; background: transparent; font: 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--text); }
+  .kv .cell.name { flex: 0 0 38%; }
+  .kv .cell input::placeholder { color: var(--text-3); font-family: inherit; }
+  .kv .del { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--field); }
+  .kv .del svg { width: 16px; height: 16px; stroke: var(--text-2); stroke-width: 2; fill: none; stroke-linecap: round; }
+  .kv .add { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; border-radius: var(--r-field); background: var(--primary-soft); color: var(--primary); font-size: 13px; font-weight: 600; }
+  .kv .add svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; }
+  .kv .empty { text-align: center; font-size: 13px; color: var(--text-3); padding: 16px 0 4px; }
+
+  .kbd { display: flex; gap: 6px; margin-top: 10px; }
+  .kbd span { flex: 1; text-align: center; background: var(--field); border-radius: 8px; padding: 5px 0; font-size: 12px; color: var(--text-2); font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+  .note { margin-top: 26px; background: #fff; border-radius: 14px; padding: 18px 20px; font-size: 14px; line-height: 1.8; color: #374151; max-width: 1100px; }
+  .note h2 { font-size: 15px; margin: 0 0 8px; color: #1B1D21; }
+  .note p { margin: 0 0 8px; }
+  .note b { color: #1B1D21; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>服务商配置表单 · 风格稿（第 2 版）</h1>
+  <p class="lead">分组按方案 1。交互方式不变：仍然是「点一行 → 弹窗 → 点确定才保存」，表单没有保存按钮。这一版改的是弹窗本身——每一类输入的弹窗按它的内容来设计。</p>
+
+  <div class="phones">
+
+    <!-- 屏 1：表单 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">智普</span></div>
+        <div class="body">
+          <div class="tabs"><span class="on">服务商配置</span><span>模型管理</span></div>
+          <div class="group">
+            <div class="ghead"><span class="t">连接</span></div>
+            <div class="row"><span class="k">名称</span><span class="v filled">智普</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">协议</span><span class="v"><span class="segctl"><span class="on">openai</span><span>anthropic</span><span>gemini</span></span></span></div>
+            <div class="row"><span class="k">接口地址</span><span class="v filled">https://open.bigmodel.cn/api/…</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">认证</span><span class="s ok">● 已连接</span></div>
+            <div class="row"><span class="k">API Key</span><span class="v mono filled">a1f3••••••••••9021</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">高级</span><span class="s">可选</span></div>
+            <div class="row"><span class="k">请求头</span><span class="v filled">2 项</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+            <div class="row"><span class="k">自定义参数</span><span class="v filled">{"temperature": 0.7, …}</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 1 · 表单</b>组名进卡片，去掉外面的灰色小字；每行右侧显示当前值的摘要</div>
+    </div>
+
+    <!-- 屏 2：接口地址弹窗 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">智普</span></div>
+        <div class="body">
+          <div class="tabs"><span class="on">服务商配置</span><span>模型管理</span></div>
+          <div class="group">
+            <div class="ghead"><span class="t">连接</span></div>
+            <div class="row dim"><span class="k">名称</span><span class="v">智普</span></div>
+            <div class="row dim"><span class="k">协议</span><span class="v"><span class="segctl"><span class="on">openai</span><span>anthropic</span><span>gemini</span></span></span></div>
+            <div class="row"><span class="k">接口地址</span><span class="v filled">https://open.bigmodel.cn/api/…</span></div>
+          </div>
+        </div>
+        <div class="scrim">
+          <div class="dialog">
+            <h3>接口地址<a>粘贴</a></h3>
+            <div class="sub">OpenAI 兼容接口的根地址，不含 /chat/completions</div>
+            <label class="field mono">
+              <textarea rows="3" spellcheck="false">https://open.bigmodel.cn/api/coding/paas/v4</textarea>
+              <span class="tail"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+            </label>
+            <div class="hint">长地址自动换行铺开，光标可以直接点到要改的位置</div>
+            <div class="btns"><span class="cancel">取消</span><span class="ok">确定</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 2 · 接口地址</b>多行铺开 + 等宽字体 + 标题旁「粘贴」</div>
+    </div>
+
+    <!-- 屏 3：API Key 弹窗（错误态） -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">智普</span></div>
+        <div class="body">
+          <div class="tabs"><span class="on">服务商配置</span><span>模型管理</span></div>
+          <div class="group">
+            <div class="ghead"><span class="t">认证</span></div>
+            <div class="row"><span class="k">API Key</span><span class="v mono filled">a1f3••••••••••9021</span></div>
+          </div>
+        </div>
+        <div class="scrim">
+          <div class="dialog">
+            <h3>API Key<a>怎么获取？</a></h3>
+            <div class="sub">在服务商控制台创建，留空则不修改</div>
+            <label class="field mono">
+              <input type="password" value="a1f3c9d2e7b64f08a9c1d3e5f7b9021" />
+              <span class="tail blue"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></span>
+            </label>
+            <div class="hint">等宽字体方便核对；右侧眼睛图标切换显示</div>
+            <div class="btns"><span class="cancel">取消</span><span class="ok">确定</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 3 · API Key</b>等宽字体，默认打码，可切换显示</div>
+    </div>
+
+    <!-- 屏 4：请求头弹窗（键值对表格） -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">智普</span></div>
+        <div class="body">
+          <div class="tabs"><span class="on">服务商配置</span><span>模型管理</span></div>
+          <div class="group">
+            <div class="ghead"><span class="t">高级</span></div>
+            <div class="row"><span class="k">请求头</span><span class="v filled">2 项</span></div>
+            <div class="row dim"><span class="k">自定义参数</span><span class="v">{"temperature": 0.7, …}</span></div>
+          </div>
+        </div>
+        <div class="scrim">
+          <div class="dialog">
+            <h3>请求头</h3>
+            <div class="sub">随每次请求一起发送，一行一对</div>
+            <div class="kv">
+              <div class="kvrow">
+                <label class="cell name"><input value="HTTP-Referer" spellcheck="false" /></label>
+                <label class="cell"><input value="https://novel-master.local" spellcheck="false" /></label>
+                <span class="del"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+              </div>
+              <div class="kvrow">
+                <label class="cell name"><input value="X-Title" spellcheck="false" /></label>
+                <label class="cell"><input value="novel-master" spellcheck="false" /></label>
+                <span class="del"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+              </div>
+              <div class="kvrow">
+                <label class="cell name"><input value="Authorization" spellcheck="false" /></label>
+                <label class="cell" style="border-color:var(--danger)"><input value="" placeholder="值" spellcheck="false" /></label>
+                <span class="del"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
+              </div>
+              <div class="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加一项</div>
+            </div>
+            <div class="hint err">第 3 行还没有填值</div>
+            <div class="btns"><span class="cancel">取消</span><span class="ok disabled">确定</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 4 · 请求头</b>不再写 JSON：一行一对「名称 / 值」，加减都在表格里</div>
+    </div>
+
+    <!-- 屏 5：自定义参数弹窗（任意 JSON） -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="back"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">智普</span></div>
+        <div class="body">
+          <div class="tabs"><span class="on">服务商配置</span><span>模型管理</span></div>
+          <div class="group">
+            <div class="ghead"><span class="t">高级</span></div>
+            <div class="row dim"><span class="k">请求头</span><span class="v">2 项</span></div>
+            <div class="row"><span class="k">自定义参数</span><span class="v filled">{"temperature": 0.7, …}</span></div>
+          </div>
+        </div>
+        <div class="scrim" style="padding-top:40px">
+          <div class="dialog">
+            <h3>自定义参数<a>格式化</a></h3>
+            <div class="sub">合并进每次请求的参数，必须是 JSON 对象</div>
+            <label class="field mono">
+              <textarea rows="8" spellcheck="false" style="min-height:170px">{
+  "temperature": 0.7,
+  "max_tokens": 4096,
+  "thinking": {
+    "type": "enabled",
+  },
+}</textarea>
+            </label>
+            <div class="kbd"><span>{ }</span><span>" "</span><span>:</span><span>,</span><span>Tab</span></div>
+            <div class="hint err">第 5 行第 5 列：多余的逗号</div>
+            <div class="btns"><span class="cancel">取消</span><span class="ok disabled">确定</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 5 · 自定义参数</b>内容是任意结构，只能写 JSON：大输入区 + 符号快捷条 + 指到行列的报错</div>
+    </div>
+
+  </div>
+
+  <div class="note">
+    <h2>第 2 版改了什么</h2>
+    <p><b>交互不变。</b>每一行仍是「点一下弹窗，点确定才保存，取消就丢弃」，表单页没有保存按钮，也没有「退出时问要不要保留」。</p>
+    <p><b>分组用方案 1。</b>组名进了卡片，外面那行灰色小字没有了；组名右边可以放状态（「已连接」）或「可选」。</p>
+    <p><b>每行右侧显示当前值的摘要。</b>接口地址太长就截断，密钥打码，请求头显示「2 项」——不点进去也知道现在填的是什么。</p>
+    <p><b>接口地址的弹窗</b>：输入框改成多行铺开、等宽字体，长地址换行显示，光标能直接点到要改的位置；标题旁一个「粘贴」，地址基本都是复制来的。原来的单行输入框要左右拖才能改中间几个字符。</p>
+    <p><b>API Key 的弹窗</b>：等宽字体方便逐位核对，右侧眼睛切换显示。这两项都是同一个弹窗底座，只是输入框的样式不同。</p>
+    <p><b>请求头的弹窗</b>：不再让人写 JSON。请求头本来就只有「名称」和「值」两个字段，所以做成一行一对的表格：左边名称、右边值，行尾删除，底部「添加一项」；哪一行没填完就地标红、确定键置灰。保存时程序自己拼成 JSON，旧数据读进来拆成行，兼容。</p>
+    <p><b>自定义参数的弹窗</b>：这个的值可以是任意结构（嵌套对象、数组都有），用表格表达不了，所以还是写 JSON——但把输入区做大（占大半屏）、等宽字体，弹窗里加一排常用符号快捷条和「格式化」，出错时报到第几行第几列。</p>
+    <p><b>关于现成的 JSON 编辑组件</b>：React Native 生态里没有能直接用、又贴合这套样式的 JSON 格式化输入组件（多数是网页用的）；「格式化」按钮和按行列报错这两件事用现成的 JSON 解析库就能做，不需要专门的输入组件。真正让人头疼的其实是要手写 JSON 这件事本身，所以请求头那项改成了表格。</p>
+  </div>
+</div>
+</body>
+</html>

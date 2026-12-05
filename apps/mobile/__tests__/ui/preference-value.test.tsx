@@ -188,7 +188,7 @@ describe('usePreferenceCommit', () => {
         expect(latestCommit?.value).toBe(1);
         expect(mockShowToast).toHaveBeenCalledTimes(1);
         // 提示带原因：不再是光秃秃的标题，也不是整段错误对象。
-        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'));
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('ui.common.set_failed：'), {kind: 'error'});
         expect(typeof mockShowToast.mock.calls[0][0]).toBe('string');
         expect(mockShowToast.mock.calls[0][0]).not.toBe('ui.common.set_failed');
         expect(onFailed).toHaveBeenCalledTimes(1);
@@ -221,7 +221,7 @@ describe('usePreferenceCommit', () => {
             latestCommit?.apply(2 as never);
         });
         expect(latestCommit?.value).toBe(1);
-        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed：boom');
+        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed：boom', {kind: 'error'});
     });
 
     it('onCommit 抛非 Error 值：包成 Error 交给 onFailed，toast 带原因', async () => {
@@ -239,7 +239,7 @@ describe('usePreferenceCommit', () => {
         expect(onFailed).toHaveBeenCalledTimes(1);
         expect(onFailed.mock.calls[0][0]).toBeInstanceOf(Error);
         expect(onFailed.mock.calls[0][0].message).toBe('quota');
-        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed：quota');
+        expect(mockShowToast).toHaveBeenCalledWith('ui.common.set_failed：quota', {kind: 'error'});
     });
 
     it('next 等于当前值时不提交', () => {

@@ -373,7 +373,7 @@ describe('PromptEditorScreen (T-PE3 + R5 + R6)', () => {
         pressSave(tree);
         expect(onSaved).toHaveBeenCalledTimes(1);
         expect(onSaved).toHaveBeenCalledWith('改后的草稿');
-        expect(mockShowToast).toHaveBeenCalledWith('已保存');
+        expect(mockShowToast).toHaveBeenCalledWith('已保存', {kind: 'success'});
         expect(mockGoBack).not.toHaveBeenCalled();
         // dirty 已清除：保存按钮回到禁用态。
         expect(
@@ -410,7 +410,7 @@ describe('PromptEditorScreen (T-PE3 + R5 + R6)', () => {
             mockEditorProps[0]!.onChange('改后的草稿');
         });
         pressSave(tree);
-        expect(mockShowToast).toHaveBeenCalledWith('已保存');
+        expect(mockShowToast).toHaveBeenCalledWith('已保存', {kind: 'success'});
         expect(mockGoBack).not.toHaveBeenCalled();
     });
 
@@ -456,7 +456,7 @@ describe('PromptEditorScreen (T-PE3 + R5 + R6)', () => {
             });
             pressSave(tree);
             expect(onSaved).toHaveBeenCalledWith('安卓键盘下改稿');
-            expect(mockShowToast).toHaveBeenCalledWith('已保存');
+            expect(mockShowToast).toHaveBeenCalledWith('已保存', {kind: 'success'});
             expect(mockGoBack).not.toHaveBeenCalled();
         } finally {
             (Platform as {OS: string}).OS = originalOS;

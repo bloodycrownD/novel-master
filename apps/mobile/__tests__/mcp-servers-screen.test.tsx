@@ -1,15 +1,15 @@
 /**
- * McpServersScreen 列表屏（迁到 ui/list-card + ui/preference-row 后的屏幕侧行为）：
+ * McpServersScreen 列表屏（迁到 ui/list-card 的 ListCard 后的屏幕侧行为）：
  *
- * - 「新建」是 SettingsPage.headerAction 里的图标按钮，点击 navigate('McpServerDetail', undefined)；
- *  页面里不再有底部的创建条；
+ * - 顶栏与页面同底色（blendWithPage），「新建」在顶栏动作位上、与「?」帮助按钮并排，
+ *  点击 navigate('McpServerDetail', undefined)；SettingsPage 的 headerAction 行不再渲染；
  * - 首载失败显示重试，点重试重新读；
  * - 空态走 ListStateView（testID mcp-servers-state）并带空态文案；
  * - 状态徽标：已连接 primary 档、其余 neutral 档，文案四态；
  * - 行开关打开成功后对该行发起 connect；关闭不发 connect；
  * - 行点击进详情，行尾「更多」打开行菜单，菜单「删除」进删除确认。
  *
- * 行组件不 mock，断言走 testID 与树文本；照 mcp-servers-screen-connect-round.test.tsx 的 TestRenderer 直测风格。
+ * 行组件（ListCard）不 mock，断言走 testID 与树文本；照 mcp-servers-screen-connect-round.test.tsx 的 TestRenderer 直测风格。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -17,9 +17,9 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
 import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
 import {settingsTranslator} from '@/i18n/settings';
-import {UiHost, treeText} from './helpers/ui-test-utils';
+import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem, treeText} from './helpers/ui-test-utils';
 
-const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
+const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
@@ -27,7 +27,11 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 const mockShowToast = jest.fn();
 jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
+// 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / showMenu / action）。
+const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
 
 const mockNavigate = jest.fn();
@@ -40,15 +44,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-// 行菜单：visible 时输出各项 label 与禁用态，onSelect 挂 props。
-jest.mock('@/ui/sheet/BottomSheetMenu', () => {
-    const mockReact = require('react');
-    const {Text} = require('react-native');
-    return {
-        BottomSheetMenu: (props: {visible: boolean; items: Array<{label: string; action: string; disabled?: boolean}>; onSelect: (action: string) => void}) =>
-            props.visible ? mockReact.createElement(Text, {onSelect: props.onSelect}, ...props.items.map(item => mockReact.createElement(Text, {key: item.action, menuAction: item.action}, item.label))) : null,
-    };
-});
+// 行菜单已统一到 PopoverMenu（真实组件渲染）：入口 `mcp-server-menu-<id>`，卡片 `mcp-server-menu-content-<id>`。
 
 let mockServers: McpServerConfig[] = [];
 let mockStatuses: McpServerStatus[] = [];
@@ -110,6 +106,7 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    headerOverrides.length = 0;
     mockServers = [];
     mockStatuses = [];
     mockReload.mockImplementation(async () => Result.ok(mockServers));
@@ -119,14 +116,22 @@ beforeEach(() => {
 });
 
 describe('McpServersScreen 列表屏', () => {
-    it('「新建」在 headerAction 里：点击 navigate(\'McpServerDetail\', undefined)，页面没有底部创建条', async () => {
+    it('「新建」在顶栏动作位：顶栏与页面同底色、与「?」帮助按钮并存，点击 navigate(\'McpServerDetail\', undefined)；headerAction 行不再渲染', async () => {
         const renderer = await render();
-        expect(has(renderer.root, 'mcp-servers-header-action')).toBe(true);
-        // 创建入口挂在 headerAction 行里；页面不再有底部创建条（没有带文案的创建按钮）。
-        expect(renderer.root.find(n => n.props.testID === 'mcp-servers-header-action').findAll(n => n.props.testID === 'mcp-servers-create').length).toBeGreaterThan(0);
-        expect(renderer.root.findAll(n => typeof n.props.onPress === 'function' && treeText(n) === t('settings.mcp.list.create')).length).toBe(0);
-        await press(renderer.root, 'mcp-servers-create');
+        expect(has(renderer.root, 'mcp-servers-header-action')).toBe(false);
+        const override = headerOverrides.at(-1)!;
+        expect(override.blendWithPage).toBe(true);
+        expect(override.showMenu).toBe(true);
+        expect(override.action).toMatchObject({props: {testID: 'mcp-servers-create'}});
+        await act(async () => {
+            (override.action as React.ReactElement<{onPress: () => void}>).props.onPress();
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+        });
         expect(mockNavigate).toHaveBeenCalledWith('McpServerDetail', undefined);
+        // 页面里没有带文案的创建按钮（创建入口只剩顶栏动作位）。
+        expect(renderer.root.findAll(n => typeof n.props.onPress === 'function' && treeText(n) === t('settings.mcp.list.create')).length).toBe(0);
     });
 
     it('空态：显示 ListStateView 与空态文案，不渲染分组', async () => {
@@ -161,8 +166,8 @@ describe('McpServersScreen 列表屏', () => {
         expect(treeText(badgeOf('a'))).toBe(t('settings.mcp.list.connected'));
         expect(treeText(badgeOf('b'))).toBe(t('settings.mcp.detail.status_disconnected'));
         expect(treeText(badgeOf('c'))).toBe(t('settings.mcp.list.connecting'));
-        expect(tappable(renderer.root, 'mcp-server-row-b').props.help).toBe(`备用 · 握手超时`);
-        expect(tappable(renderer.root, 'mcp-server-row-a').props.help).toBe('');
+        expect(tappable(renderer.root, 'mcp-server-row-b').props.subtitle).toBe(`备用 · 握手超时`);
+        expect(tappable(renderer.root, 'mcp-server-row-a').props.subtitle).toBe('');
     });
 
     it('开关打开成功后对该行发起 connect；关闭不发 connect', async () => {
@@ -207,7 +212,7 @@ describe('McpServersScreen 列表屏', () => {
         });
 
         expect(sw().props.accessibilityState.checked).toBe(true);
-        expect(mockShowToast).toHaveBeenCalledWith(`${t('settings.mcp.toast.toggle_failed.mobile')}：盘炸了`);
+        expect(mockShowToast).toHaveBeenCalledWith(`${t('settings.mcp.toast.toggle_failed.mobile')}：盘炸了`, {kind: 'error'});
     });
 
     it('连接中的行开关禁用', async () => {
@@ -226,16 +231,19 @@ describe('McpServersScreen 列表屏', () => {
         await press(renderer.root, 'mcp-server-row-a');
         expect(mockNavigate).toHaveBeenCalledWith('McpServerDetail', {serverId: 'a'});
 
-        // 行菜单收起时树里没有菜单项；行尾「更多」打开后才有。
-        expect(renderer.root.findAll(n => n.props.menuAction === 'delete').length).toBe(0);
-        await press(renderer.root, 'mcp-server-menu-a');
+        // 行菜单收起时树里没有浮窗卡片（PopoverMenu 复合节点常驻，按带 onLayout 的卡片认）；打开后才有，卡片里是「删除」项。
+        const cardMounted = () => renderer.root.findAll(node => node.props?.testID === 'mcp-server-menu-content-a' && typeof node.props.onLayout === 'function').length > 0;
+        expect(cardMounted()).toBe(false);
+        const card = await openPopoverMenu(renderer.root, 'mcp-server-menu-a', 'mcp-server-menu-content-a');
+        expect(popoverItemLabels(card)).toEqual([t('settings.mcp.list.menu.delete')]);
         await act(async () => {
-            renderer.root.find(n => n.props.onSelect != null).props.onSelect('delete');
+            pressPopoverItem(card, t('settings.mcp.list.menu.delete'));
             for (let i = 0; i < 10; i++) {
                 await Promise.resolve();
             }
         });
-        expect(renderer.root.findAll(n => n.props.menuAction === 'delete').length).toBe(0);
+        // 选中即收起；「删除」进确认弹窗，不直接删。
+        expect(cardMounted()).toBe(false);
         expect(treeText(renderer.root)).toContain(t('settings.mcp.delete_title'));
         expect(has(renderer.root, 'mcp-servers-delete-confirm')).toBe(true);
         expect(mockRemove).not.toHaveBeenCalled();

@@ -1,7 +1,7 @@
 /**
  * 搜索配置列表页：全部已知引擎（六预置 + 自定义实例 + DDG）按
  * `readConfig().engines` 动态渲染 + 行内启用开关 + 行菜单（上移/下移/
- * 删除自定义实例）+ 标题下「新建自定义引擎」图标按钮；点击行进详情页。
+ * 删除自定义实例）+ 顶栏「新建自定义引擎」动作位；点击行进详情页。
  *
  * 读写经服务注册表的 search 成员（core `createSearchConfigStore`
  * 装配）：对外状态只读配置读模型，不回显 key 明文。列表页不留长说明文案，
@@ -15,17 +15,16 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {SearchConfigPublic} from '@novel-master/core';
 import {ApiKeyStatusTag} from '@/components/provider/ApiKeyStatusTag';
 import {BuiltinTag} from '@/components/provider/BuiltinTag';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {HelpSection} from '@/components/common/HelpSection';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {Button} from '@/ui/button/Button';
 import {IconButton} from '@/ui/button/IconButton';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {useStackOverrideSetter} from '@/navigation/HeaderContext';
@@ -70,19 +69,21 @@ export function SearchEnginesScreen() {
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
 
-    // 标题栏菜单位换「?」帮助按钮（AppHeader 经 stackOverride 消费
-    // menuIcon/onMenu，见 ProviderDetailScreen 标题 override 同一链路）。
-    // 用 useFocusEffect 而非 useEffect：进入详情页再返回时，详情页的 cleanup
-    // 会清空 header 覆盖，列表页须在重新聚焦时重设，否则「?」按钮丢失。
+    // 标题栏 override：顶栏与页面同底色，菜单位是「?」帮助按钮、「新建」动作位与它并排
+    // （AppHeader 经 stackOverride 消费 menuIcon/onMenu，见 ProviderDetailScreen 标题
+    // override 同一链路）。用 useFocusEffect 而非 useEffect：进入详情页再返回时，
+    // 详情页的 cleanup 会清空 header 覆盖，列表页须在重新聚焦时重设，否则「?」按钮与「新建」丢失。
     const syncHeaderOverride = useCallback(() => {
         setStackOverride({
             title: settingsTranslator({key: 'settings.search.list.title.mobile'}),
+            blendWithPage: true,
             showMenu: true,
-            menuIcon: <HelpIcon color={tokens.text} />,
+            menuIcon: <HelpIcon color={tokens.primary} />,
             onMenu: () => setHelpVisible(true),
+            action: <IconButton line="plus-square" tone="primary" testID="search-engines-create" accessibilityLabel={settingsTranslator({key: 'settings.search.list.create_custom'})} onPress={() => navigation.navigate('SearchEngineDetail')} />,
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, tokens.text]);
+    }, [setStackOverride, tokens.text, navigation]);
     useFocusEffect(syncHeaderOverride);
 
     const {rows, loading, error, reload, setRows} = useFocusListReload({
@@ -113,14 +114,12 @@ export function SearchEnginesScreen() {
             // 重读刷新：顺序与各引擎状态以库内新值为准。
             await reload({silent: true});
         } catch (cause) {
-            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.order_failed.mobile'}), cause));
+            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.order_failed.mobile'}), cause), {kind: 'error'});
         } finally {
             setMoving(false);
         }
     };
 
-    const menuRow = rows.find(row => row.id === menuEngineId);
-    const menuIndex = menuRow == null ? -1 : rows.indexOf(menuRow);
     const deleteRow = rows.find(row => row.id === pendingDelete);
     // 删除确认文案提前拼好：模板串含 CJK 长文案，内联进 JSX 会被 prettier 拆行。
     let deleteNotice = '';
@@ -138,7 +137,8 @@ export function SearchEnginesScreen() {
         bodyNode = <ListStateView kind="error" message={error} actionLabel={settingsTranslator({key: 'settings.search.list.retry.mobile'})} onAction={() => void reload()} testID="search-engines-state" />;
     } else {
         bodyNode = (
-            <PreferenceGroup testID="search-engines-group">
+            // 每个引擎一张独立卡片（与服务商列表同款）；状态标签放徽标位，开关与行菜单并排进行尾槽。
+            <View style={styles.list} testID="search-engines-group">
                 {rows.map(item => {
                     const hint = SearchEngineMeta.engineHint(item.id);
                     // 开关本身已表达启停态，副标题只说「还缺什么才能用」。
@@ -147,16 +147,16 @@ export function SearchEnginesScreen() {
                         ...(item.needsBaseUrl ? [settingsTranslator({key: 'settings.search.list.issue.base_url_missing.mobile'})] : []),
                     ];
                     // DDG 内置兜底出专属徽标；其余按缺什么凭据给状态标
-                    let trailingTag: React.ReactNode = null;
+                    let badges: React.ReactNode = null;
                     if (item.id === 'duckduckgo') {
-                        trailingTag = <BuiltinTag tokens={tokens} />;
+                        badges = <BuiltinTag tokens={tokens} />;
                     } else if (item.needsKey) {
-                        trailingTag = <ApiKeyStatusTag status={item.hasKey ? 'set' : 'not set'} />;
+                        badges = <ApiKeyStatusTag status={item.hasKey ? 'set' : 'not set'} />;
                     } else if (item.needsBaseUrl) {
-                        trailingTag = <ApiKeyStatusTag status={item.baseUrl == null ? 'not set' : 'set'} />;
+                        badges = <ApiKeyStatusTag status={item.baseUrl == null ? 'not set' : 'set'} />;
                     }
                     return (
-                        <ListRow
+                        <ListCard
                             key={item.id}
                             testID={`search-engine-row-${item.id}`}
                             accessibilityLabel={SearchEngineMeta.engineTitle(item.id, item.name)}
@@ -170,10 +170,11 @@ export function SearchEnginesScreen() {
                             line="globe"
                             tintByName={item.name}
                             title={SearchEngineMeta.engineTitle(item.id, item.name)}
-                            help={issues.length === 0 ? hint : `${hint} · ${issues.join(' · ')}`}
+                            subtitle={issues.length === 0 ? hint : `${hint} · ${issues.join(' · ')}`}
+                            badges={badges}
+                            badgesOnSubtitle
                             trailing={
                                 <View style={styles.rowMeta}>
-                                    {trailingTag}
                                     <PreferenceSwitch
                                         testID={`search-engine-switch-${item.id}`}
                                         accessibilityLabel={SearchEngineMeta.engineTitle(item.id, item.name)}
@@ -190,49 +191,36 @@ export function SearchEnginesScreen() {
                                                 await Services.get().search.setEnabled(item.id, next);
                                             } catch (cause) {
                                                 setRows(current => current.map(row => (row.id === item.id ? {...row, enabled: !next} : row)));
-                                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.toggle_failed.mobile'}), cause));
+                                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.toggle_failed.mobile'}), cause), {kind: 'error'});
                                             } finally {
                                                 togglingRef.current = undefined;
                                             }
                                         }}
                                     />
-                                    <IconButton line="dots" testID={`search-engine-menu-${item.id}`} accessibilityLabel={coreT({key: 'ui.common.more'})} onPress={() => setMenuEngineId(item.id)} />
+                                    <PopoverMenu
+                                        visible={menuEngineId === item.id}
+                                        onClose={() => setMenuEngineId(undefined)}
+                                        testID={`search-engine-menu-content-${item.id}`}
+                                        items={[
+                                            {label: settingsTranslator({key: 'settings.search.list.menu.move_up'}), disabled: rows.indexOf(item) <= 0 || moving, onPress: () => moveEngine(item.id, -1).catch(() => undefined)},
+                                            {label: settingsTranslator({key: 'settings.search.list.menu.move_down'}), disabled: rows.indexOf(item) >= rows.length - 1 || moving, onPress: () => moveEngine(item.id, 1).catch(() => undefined)},
+                                            ...(item.isCustom === true ? [{label: settingsTranslator({key: 'settings.search.list.menu.delete'}), line: 'trash' as const, danger: true, disabled: moving || deleting, onPress: () => setPendingDelete(item.id)}] : []),
+                                        ]}
+                                    >
+                                        <IconButton line="dots" testID={`search-engine-menu-${item.id}`} accessibilityLabel={coreT({key: 'ui.common.more'})} onPress={() => setMenuEngineId(item.id)} />
+                                    </PopoverMenu>
                                 </View>
                             }
                         />
                     );
                 })}
-            </PreferenceGroup>
+            </View>
         );
     }
 
     return (
-        <SettingsPage testID="search-engines" headerAction={<IconButton line="plus" tone="primary" testID="search-engines-create" accessibilityLabel={settingsTranslator({key: 'settings.search.list.create_custom'})} onPress={() => navigation.navigate('SearchEngineDetail')} />} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
+        <SettingsPage testID="search-engines" refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
             {bodyNode}
-            <BottomSheetMenu
-                visible={menuEngineId != null}
-                title={menuRow && SearchEngineMeta.engineTitle(menuRow.id, menuRow.name)}
-                items={[
-                    {label: settingsTranslator({key: 'settings.search.list.menu.move_up'}), action: 'up', disabled: menuIndex <= 0 || moving},
-                    {label: settingsTranslator({key: 'settings.search.list.menu.move_down'}), action: 'down', disabled: menuIndex < 0 || menuIndex >= rows.length - 1 || moving},
-                    ...(menuRow?.isCustom === true ? [{label: settingsTranslator({key: 'settings.search.list.menu.delete'}), action: 'delete', danger: true, line: 'trash' as const, disabled: moving || deleting}] : []),
-                ]}
-                onClose={() => setMenuEngineId(undefined)}
-                onSelect={action => {
-                    const engineId = menuEngineId;
-                    setMenuEngineId(undefined);
-                    if (engineId == null) {
-                        return;
-                    }
-                    if (action === 'up') {
-                        moveEngine(engineId, -1).catch(() => undefined);
-                    } else if (action === 'down') {
-                        moveEngine(engineId, 1).catch(() => undefined);
-                    } else if (action === 'delete') {
-                        setPendingDelete(engineId);
-                    }
-                }}
-            />
             {/* 删除确认：自定义实例的模板 / 密钥 / 排序项一并清除，不可撤销。 */}
             <ModalShell visible={pendingDelete != null} onClose={() => setPendingDelete(undefined)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
                 <Text style={[styles.helpTitle, {color: tokens.text}]}>{settingsTranslator({key: 'settings.search.detail.delete_title'})}</Text>
@@ -250,11 +238,11 @@ export function SearchEnginesScreen() {
                             try {
                                 // core 同步 prune orderV2 / enabledEngines / baseUrl / SKSP ref。
                                 await Services.get().search.deleteCustomEngine(pendingDelete);
-                                showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}));
+                                showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}), {kind: 'success'});
                                 setPendingDelete(undefined);
                                 await reload({silent: true});
                             } catch (cause) {
-                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.delete_failed.mobile'}), cause));
+                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.delete_failed.mobile'}), cause), {kind: 'error'});
                             } finally {
                                 setDeleting(false);
                             }
@@ -280,6 +268,8 @@ export function SearchEnginesScreen() {
 }
 
 const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
     rowMeta: {flexDirection: 'row', alignItems: 'center', gap: 8},
     helpPanel: {
         borderRadius: 16,

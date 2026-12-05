@@ -132,6 +132,7 @@ export function useAndroidChatBackHandler(state: AndroidChatBackState, actions: 
             exitSessionBatch();
             return true;
         }
+        // 项目工作区的多选返回退出由 BatchMode 自带的 useBatchBackExit 注册，这里不再重复拦。
         if (sessionListPanel === 'projects') {
             // 项目工作区同聊天工作区：先逐级退目录，根目录才切回会话列表
             if (workspaceCanGoUp?.() && workspaceGoUp) {

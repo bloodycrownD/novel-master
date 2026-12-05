@@ -46,9 +46,9 @@ import { OpenAiStyleMessageCount } from "./logic/count-openai-style-message.js";
 /** 与 `register.ts` 的 NODE_DRIVER_NAME 同值（L2 计数器身份段；import 会成环，故就地重复）。 */
 const DRIVER_NAME = "node";
 
-const WEB_FAMILIES: ReadonlySet<TokenizerFamily> = new Set(["claude", "llama3", "qwen2", "command-r", "command-a", "nemo", "deepseek", "glm"]);
+const WEB_FAMILIES: ReadonlySet<TokenizerFamily> = new Set(["claude", "qwen2", "deepseek", "glm"]);
 
-const SP_FAMILIES: ReadonlySet<TokenizerFamily> = new Set(["llama", "mistral", "yi", "gemma", "jamba"]);
+const SP_FAMILIES: ReadonlySet<TokenizerFamily> = new Set(["gemma"]);
 
 /** 最后一级降级用的字符折算计数器（仅在 cl100k 表建不起来时才会走到）。 */
 const charRatioCounter = new HeuristicTokenCounter();
@@ -145,7 +145,7 @@ export namespace PromptLlmInputCounter {
                 tokenCount = fallbackCount(serialized, scope);
                 counterKind = "heuristic";
                 estimated = true;
-            } else if (family === "tiktoken" || family === "gpt2") {
+            } else if (family === "tiktoken") {
                 const tiktokenModel = TokenizerFamilyResolver.mapVendorModelIdToTiktokenModel(vendorModelId);
                 // 编码表是**进程级单例**（encoding-cache）：不再每次 new + free，避免每次
                 // 刷新 meta bar 都重建一整张 BPE ranks 表。代价是取到的表是共享句柄，

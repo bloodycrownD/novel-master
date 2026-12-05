@@ -23,7 +23,8 @@ type Props = {
     selectedCount: number;
     isSelected: (id: string) => boolean;
     onToggleSelect: (id: string) => void;
-    onEnterBatch: () => void;
+    /** 长按一行进多选并勾上它（useBatchSelection.longPress：多选态不响应，回调仍照常传）。 */
+    onBatchLongPress: (sessionId: string) => void;
     menuSessionId: string | undefined;
     onOpenMenu: (sessionId: string) => void;
     onMenuDismiss: () => void;
@@ -44,7 +45,7 @@ export const SessionListPanel = React.memo(function Panel({
     selectedCount,
     isSelected,
     onToggleSelect,
-    onEnterBatch,
+    onBatchLongPress,
     menuSessionId,
     onOpenMenu,
     onMenuDismiss,
@@ -102,13 +103,7 @@ export const SessionListPanel = React.memo(function Panel({
                             onOpenConversation(item);
                         }
                     }}
-                    onLongPress={() => {
-                        if (batchActive) {
-                            return;
-                        }
-                        onEnterBatch();
-                        onToggleSelect(item.id);
-                    }}
+                    onLongPress={() => onBatchLongPress(item.id)}
                     menuVisible={menuSessionId === item.id}
                     menuRunning={isRunning}
                     menuCopyBlocked={item.copyStatus != null}
@@ -130,7 +125,7 @@ export const SessionListPanel = React.memo(function Panel({
                 />
             );
         },
-        [currentSessionId, activeIds, interruptedIds, batchActive, isSelected, onToggleSelect, onOpenConversation, onEnterBatch, menuSessionId, onOpenMenu, onMenuDismiss, onStopSession, onRenameRequest, onCopySession, onDeleteRequest],
+        [currentSessionId, activeIds, interruptedIds, batchActive, isSelected, onToggleSelect, onOpenConversation, onBatchLongPress, menuSessionId, onOpenMenu, onMenuDismiss, onStopSession, onRenameRequest, onCopySession, onDeleteRequest],
     );
 
     return (

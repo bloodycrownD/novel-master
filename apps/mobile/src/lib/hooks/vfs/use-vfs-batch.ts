@@ -20,8 +20,6 @@ export type VfsBatchState = {
     readonly toggle: (path: string) => void;
     /** 全选 / 取消全选切换：已全选时清空，否则勾选当前目录全部行。 */
     readonly selectAll: () => void;
-    /** 标签行多选按钮的入口：不勾任何行只进批量态；canSelect 为 false 时 no-op。 */
-    readonly enterBatch: () => void;
     /** 长按：进入多选并勾选该项（已在多选则仅切换勾选）；canSelect 为 false 时 no-op。 */
     readonly longPress: (path: string) => void;
     readonly isSelected: (path: string) => boolean;
@@ -45,13 +43,6 @@ export function useVfsBatch({rowPaths, canSelect}: {rowPaths: readonly string[];
         exitSelection();
         setMovePickerOpen(false);
     }, [exitSelection]);
-
-    const enterBatch = useCallback(() => {
-        if (!canSelect) {
-            return;
-        }
-        enter();
-    }, [canSelect, enter]);
 
     const longPress = useCallback((path: string) => {
         if (!canSelect) {
@@ -77,11 +68,10 @@ export function useVfsBatch({rowPaths, canSelect}: {rowPaths: readonly string[];
             exit,
             toggle,
             selectAll,
-            enterBatch,
             longPress,
             isSelected,
             setMovePickerOpen,
         }),
-        [active, selectedIds, allSelected, canSelect, movePickerOpen, exit, toggle, selectAll, enterBatch, longPress, isSelected],
+        [active, selectedIds, allSelected, canSelect, movePickerOpen, exit, toggle, selectAll, longPress, isSelected],
     );
 }

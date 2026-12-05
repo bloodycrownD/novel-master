@@ -1,5 +1,5 @@
 /**
- * 全屏弹窗窗口：透明 RN Modal。paper Dialog 不经 Portal 直接挂进来——
+ * 全屏弹窗窗口：透明 RN Modal，带系统 fade 进场。内容不经 Portal 直接挂进来——
  * Portal 会把内容送进最近宿主（如侧边栏面板内），窗格只有面板那么宽；
  * 独立 Modal 窗口不受宿主约束，弹窗相对整屏居中且盖过侧边栏。
  */
@@ -20,7 +20,7 @@ export function DialogWindow({visible, onRequestClose, testID, children}: Props)
     }
     // statusBarTranslucent：窗口盖满整屏（含状态栏），居中与遮罩都相对真个屏幕。
     return (
-        <Modal transparent visible statusBarTranslucent onRequestClose={onRequestClose} testID={testID}>
+        <Modal transparent visible animationType="fade" statusBarTranslucent onRequestClose={onRequestClose} testID={testID}>
             {children}
         </Modal>
     );

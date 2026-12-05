@@ -23,7 +23,8 @@ const ANTHROPIC_PRESET_BUDGET: Record<Exclude<ThinkingLevel, "off">, number> = {
  * Anthropic 的 `max_tokens` **含 thinking 占用** ⇒ budget 必须是它的一个真子集，
  * 留 20% 给可见正文。旧形态用 `effectiveMax - 1`：在 max=4096 时三档 preset
  * （4096/8192/16384）全被钳成 4095 ⇒ 可见正文只剩 1 token 且三档无差别。
- * 改比例后 max=16000 时三档分别是 4096 / 8192 / 12800。
+ * 默认 max=16000 时 high 档被钳到 12800；2026-12 默认提到 64000（上限 51200）
+ * 后三档按 preset 原值 4096 / 8192 / 16384 输出，钳制只约束更小的显式 max。
  */
 const ANTHROPIC_THINKING_BUDGET_RATIO = 0.8;
 

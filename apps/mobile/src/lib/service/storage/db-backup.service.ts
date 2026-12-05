@@ -21,7 +21,7 @@ import {Repositories} from '@/lib/repository/repositories';
 import {MobileDb} from '@/db/connection';
 import {MobileDatabaseFilePath} from '@/db/db-file-path';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {MOBILE_TDBC_URL} from '@/vfs/constants';
+import {MOBILE_TDBC_URL} from '@/db/constants';
 import {maintenanceBusy} from './db-maintenance-busy';
 import type {ExportViaPickerOptions} from '@/lib/repository/port/document-io.port';
 import {coreT} from '@/i18n/core';

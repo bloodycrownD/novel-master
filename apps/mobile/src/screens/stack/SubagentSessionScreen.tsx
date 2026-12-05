@@ -96,12 +96,12 @@ export function SubagentSessionScreen() {
                     // 必须回源，否则进屏先看到旧内容
                     const read = await manager.loadSessionTailMessages(sessionId, {force: true});
                     if (!read.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), read.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), read.error), {kind: 'error'});
                         return [];
                     }
                     return read.value ?? [];
                 } catch (error) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
                     return [];
                 }
             }
@@ -113,7 +113,7 @@ export function SubagentSessionScreen() {
                 if (read.kind !== 'completed') return [];
                 return read.value;
             } catch (error) {
-                showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error));
+                showToast(ToastMessage.toast(coreT({key: "ui.session.subsession_load_failed"}), error), {kind: 'error'});
                 return [];
             }
         })()

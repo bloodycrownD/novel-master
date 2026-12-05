@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型管理 · 远程拉取 / 自定义模型</title>
+<style>
+  :root {
+    --primary: #4AA3FF;
+    --primary-soft: #EAF4FF;
+    --bg: #F3F4F8;
+    --card: #fff;
+    --text: #1B1D21;
+    --text-2: #8A8F99;
+    --text-3: #B5BAC4;
+    --line: #EEF0F4;
+    --field: #F3F5F9;
+    --danger: #F5484D;
+    --r-card: 18px;
+    --r-field: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif; background: #E9EBF0; color: #333; }
+  .page { max-width: 1900px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 20px; font-weight: 600; color: #1B1D21; margin: 0 0 6px; }
+  .lead { font-size: 14px; color: #6b7280; line-height: 1.7; margin: 0 0 20px; max-width: 1100px; }
+  .phones { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .cap { font-size: 13px; color: #555; text-align: center; line-height: 1.5; max-width: 330px; }
+  .cap b { color: #1B1D21; font-weight: 600; display: block; }
+  .phone { width: 340px; height: 720px; background: var(--bg); border-radius: 34px; overflow: hidden; position: relative; box-shadow: 0 12px 34px rgba(20,30,60,.22), 0 0 0 10px #14161a; display: flex; flex-direction: column; }
+  .status { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 26px; font-size: 12px; color: var(--text); flex: none; }
+  .status .icons { display: flex; gap: 5px; }
+  .status .icons i { display: inline-block; width: 14px; height: 14px; border: 1.6px solid var(--text); border-radius: 3px; }
+  .appbar { height: 52px; display: flex; align-items: center; padding: 0 8px 8px 12px; flex: none; }
+  .appbar .btn { width: 40px; height: 40px; display: grid; place-items: center; }
+  .appbar svg { width: 24px; height: 24px; stroke: var(--primary); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .appbar .title { flex: 1; text-align: center; font-size: 18px; font-weight: 600; color: var(--text); }
+  .body { flex: 1; overflow: hidden; padding: 4px 16px 110px; }
+
+  /* 搜索框：与设置页弹窗的输入框同款（填充式圆角） */
+  .search { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: var(--r-field); height: 40px; padding: 0 12px; margin-bottom: 10px; }
+  .search.focus { box-shadow: 0 0 0 1.5px var(--primary); }
+  .search svg { width: 18px; height: 18px; stroke: var(--text-2); stroke-width: 2; fill: none; flex: none; }
+  .search span { flex: 1; font-size: 14px; color: var(--text-3); }
+  .search .q { color: var(--text); }
+  .search .x { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--text-3); color: #fff; font-size: 12px; display: grid; place-items: center; }
+
+  /* 计数条：左「全选」文字钮，右「已选 N」 */
+  .bar { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 6px; margin-bottom: 2px; }
+  .bar .all { font-size: 14px; color: var(--primary); }
+  .bar .n { font-size: 13px; color: var(--text-2); }
+
+  /* 模型卡：一条一张分开的卡；行尾是勾选框 */
+  .item { background: var(--card); border-radius: var(--r-card); min-height: 58px; display: flex; align-items: center; gap: 10px; padding: 9px 14px 9px 16px; margin-bottom: 9px; border: 1.6px solid transparent; }
+  .item .main { flex: 1; min-width: 0; }
+  .item .t { font-size: 15px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .ck { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.8px solid #C9CED8; display: grid; place-items: center; }
+  .item.on { border-color: var(--primary); background: #FBFDFF; }
+  .item.on .ck { background: var(--primary); border-color: var(--primary); }
+  .item.on .ck svg { width: 13px; height: 13px; stroke: #fff; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .item.done .t { color: var(--text-3); font-weight: 400; }
+  .item.done .tag { flex: none; font-size: 12px; color: var(--text-2); }
+
+  /* 状态页（加载 / 失败 / 空） */
+  .state { height: 380px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-3); font-size: 14px; }
+  .spin { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #DCE3EE; border-top-color: var(--primary); animation: sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .state .retry { color: var(--primary); padding: 8px 18px; background: var(--card); border-radius: 999px; }
+  .state .msg { color: var(--text-2); font-size: 13px; max-width: 240px; text-align: center; line-height: 1.6; }
+
+  /* 底部：白色胶囊里一颗通栏主按钮 */
+  .capsule { position: absolute; left: 16px; right: 16px; bottom: 18px; height: 74px; background: var(--card); border-radius: 999px; box-shadow: 0 8px 24px rgba(20,30,60,.18); padding: 12px 14px; display: flex; align-items: center; }
+  .capsule .go { flex: 1; height: 50px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 15px; font-weight: 600; display: grid; place-items: center; }
+  .capsule .go.off { background: #C9DEF5; }
+  .capsule .go.err { background: #FF6B6F; }
+
+  /* 弹窗：沿用现有居中小卡片底座 */
+  .scrim { position: absolute; inset: 0; background: rgba(17,24,39,.32); display: flex; align-items: center; justify-content: center; padding: 0 28px; }
+  .dialog { width: 100%; background: var(--card); border-radius: 20px; padding: 22px 20px 14px; box-shadow: 0 18px 50px rgba(10,20,50,.25); }
+  .dialog h3 { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); }
+  .dialog .btns { display: flex; align-items: center; justify-content: flex-end; gap: 18px; padding: 14px 6px 4px; font-size: 14px; }
+  .dialog .btns .cancel { color: var(--text); padding: 8px 10px; }
+  .dialog .btns .ok { color: #fff; background: var(--primary); padding: 8px 22px; border-radius: 999px; }
+  .dialog .btns .ok.disabled { background: #C9DEF5; }
+  .fl { margin-top: 14px; }
+  .fl label { display: block; font-size: 12px; color: var(--text-2); margin: 0 2px 6px; }
+  .fl label i { font-style: normal; color: var(--text-3); }
+  .field { background: var(--field); border-radius: var(--r-field); border: 1.5px solid transparent; display: flex; align-items: center; gap: 8px; padding: 11px 12px; }
+  .field.focus { border-color: var(--primary); background: #fff; }
+  .field.err { border-color: var(--danger); }
+  .field input { flex: 1; border: 0; outline: 0; background: transparent; font: 14px/20px ui-monospace, Menlo, Consolas, monospace; color: var(--text); padding: 0; }
+  .field.zh input { font-family: inherit; }
+  .field .tail { flex: none; height: 24px; min-width: 24px; display: grid; place-items: center; color: var(--text-2); font-size: 14px; }
+  .hint { font-size: 12px; color: var(--text-3); margin: 6px 2px 0; }
+  .hint.err { color: var(--danger); }
+
+  /* 多选态：顶栏「返回 · 已选 N 项 · 全选」+ 底部操作胶囊，与全应用多选一致 */
+  .appbar.batch .title { font-size: 17px; }
+  .appbar .sel svg { width: 26px; height: 26px; }
+  .capsule .act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex: 1; font-size: 12px; }
+  .capsule .act svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .capsule .act.add { color: var(--primary); font-weight: 600; font-size: 15px; flex-direction: row; gap: 7px; }
+  .capsule .act.add svg { width: 20px; height: 20px; }
+  .capsule .act.add.off, .capsule .act.off { color: #B9C0CB; }
+
+  .note { margin-top: 26px; background: #fff; border-radius: 14px; padding: 18px 20px; font-size: 14px; line-height: 1.8; color: #374151; max-width: 1100px; }
+  .note h2 { font-size: 15px; margin: 0 0 8px; color: #1B1D21; }
+  .note p { margin: 0 0 8px; }
+  .note b { color: #1B1D21; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>模型管理 · 远程拉取 / 自定义模型</h1>
+  <p class="lead">远程拉取从底部大面板改成一个独立的二级页面，整个页面就是多选态，直接用全应用统一的那套（返回 · 全选在顶栏，行尾勾选框，操作在底部胶囊）。「自定义模型」改成通用的居中弹窗表单，两个输入框上下排。</p>
+
+  <div class="phones">
+
+    <!-- 屏 1：远程拉取 · 什么都还没选 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">已选 0 项</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
+        <div class="body" style="padding-bottom:120px">
+          <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>搜索模型</span></div>
+          <div class="item done"><div class="main"><div class="t">GLM-5.3</div></div><span class="tag">已添加</span></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.4</div></div><span class="ck"></span></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.4 Air</div></div><span class="ck"></span></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.3 Flash</div></div><span class="ck"></span></div>
+          <div class="item"><div class="main"><div class="t">GLM-4.6</div></div><span class="ck"></span></div>
+        </div>
+        <div class="capsule one"><span class="act add off"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 (0)</span></div>
+      </div>
+      <div class="cap"><b>屏 1 · 打开就是多选态</b>顶栏「返回 · 已选 N 项 · 全选」，和全应用的列表多选一个样子，不做特殊处理。行尾一直有勾选框，底部一直有胶囊；没选中时「添加」置灰。按返回键直接离开页面。打开页面时自动开始拉取。</div>
+    </div>
+
+    <!-- 屏 2：搜索过滤 + 勾选 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">已选 2 项</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
+        <div class="body" style="padding-bottom:120px">
+          <div class="search focus"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="q">glm-5</span><span class="x">×</span></div>
+          <div class="item on"><div class="main"><div class="t">GLM-5.4</div></div><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></span></div>
+          <div class="item on"><div class="main"><div class="t">GLM-5.4 Air</div></div><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></span></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.3 Flash</div></div><span class="ck"></span></div>
+          <div class="item done"><div class="main"><div class="t">GLM-5.3</div></div><span class="tag">已添加</span></div>
+        </div>
+        <div class="capsule one"><span class="act add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 (2)</span></div>
+      </div>
+      <div class="cap"><b>屏 2 · 搜索 + 勾选</b>点卡片即勾选，勾上的卡描主题色边。右上角全选只勾当前搜出来的；已经在模型列表里的行整卡变灰、行尾写「已添加」，不能再勾。</div>
+    </div>
+
+    <!-- 屏 3：加载 / 失败 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar batch"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">已选 0 项</span><span class="btn sel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></span></div>
+        <div class="body" style="padding-top:40px; padding-bottom:120px">
+          <div class="state"><div class="spin"></div><div>正在拉取模型列表…</div></div>
+          <div class="state" style="height:auto; padding: 0 20px 20px; border-top:1px dashed #D5D9E0">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#C9CED8" stroke-width="1.8" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+            <div class="msg">拉取失败：接口地址无法连接（401）</div><span class="retry">重试</span>
+          </div>
+        </div>
+        <div class="capsule one"><span class="act add off"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 (0)</span></div>
+      </div>
+      <div class="cap"><b>屏 3 · 两种中间态</b>上：拉取中只转圈。下：失败给一句原因和一个「重试」，不挡住返回。两种状态下「添加」都是置灰的。</div>
+    </div>
+
+    <!-- 屏 4：自定义模型弹窗 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">智普</span><span class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></div>
+        <div class="body">
+          <div class="tabs" style="display:inline-flex;background:var(--card);border-radius:999px;padding:3px;margin:4px 0 14px"><span style="font-size:13px;padding:6px 14px;border-radius:999px;color:var(--text-2)">服务商配置</span><span style="font-size:13px;padding:6px 14px;border-radius:999px;background:var(--primary);color:#fff;font-weight:600">模型管理</span></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.3</div></div></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.3 Flash</div></div></div>
+        </div>
+        <div class="scrim">
+          <div class="dialog">
+            <h3>自定义模型</h3>
+            <div class="fl">
+              <label>模型 ID</label>
+              <div class="field focus"><input value="glm-5.4"></div>
+            </div>
+            <div class="fl">
+              <label>显示名称 <i>可选</i></label>
+              <div class="field zh"><input placeholder="留空则与模型 ID 相同"></div>
+            </div>
+            <div class="btns"><span class="cancel">取消</span><span class="ok">添加</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 4 · 自定义模型</b>用通用弹窗表单：居中小卡片，两个填充式输入框上下排，上面写小字标签。</div>
+    </div>
+
+    <!-- 屏 5：自定义模型校验 -->
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar"><span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span><span class="title">智普</span><span class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></div>
+        <div class="body">
+          <div class="item"><div class="main"><div class="t">GLM-5.3</div></div></div>
+          <div class="item"><div class="main"><div class="t">GLM-5.3 Flash</div></div></div>
+        </div>
+        <div class="scrim">
+          <div class="dialog">
+            <h3>自定义模型</h3>
+            <div class="fl">
+              <label>模型 ID</label>
+              <div class="field err"><input value="glm-5.3"></div>
+              <div class="hint err">这个模型已经在列表里了</div>
+            </div>
+            <div class="fl">
+              <label>显示名称 <i>可选</i></label>
+              <div class="field zh"><input placeholder="留空则与模型 ID 相同"></div>
+            </div>
+            <div class="btns"><span class="cancel">取消</span><span class="ok disabled">添加</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>屏 5 · 校验</b>ID 为空或重复时输入框描红、下面写原因，「添加」置灰。取消不保存。</div>
+    </div>
+
+  </div>
+
+  <div class="note">
+    <h2>说明</h2>
+    <p><b>为什么改成独立页面。</b>现在远程拉取是个底部大面板：标题加一句说明小字、旧的描边搜索框、通栏列表、底部「完成 / 添加」两颗并排的文字按钮。它本质是一个「搜索 + 勾选 + 批量添加」的列表，和设置页其它列表一个性质，所以改成二级页面：灰底顶栏只留返回和标题，页面更安静，列表也更长。</p>
+    <p><b>和现有规范的对应。</b>搜索框用设置页弹窗那套填充式输入框；模型一条一张分开的卡，和模型管理列表本身一致；勾选框在行尾右侧，勾上描主题色边，这两条沿用多选框架的规则。</p>
+    <p><b>整个页面就是多选态，没有平时状态。</b>打开即是：顶栏「返回 · 已选 N 项 · 全选」，行尾一直有勾选框，底部一直有胶囊里的「添加 (N)」，没选中时置灰。点一张卡是勾选，不是直接添加；按返回键直接离开页面，已添加的模型会立刻出现在模型列表里，不需要再确认一次。添加完不退出页面，添加过的卡变灰写「已添加」，可以接着挑下一批。</p>
+    <p><b>已经添加过的模型。</b>整卡变灰、行尾写「已添加」，搜索还能搜到但不能再勾；「全选」会跳过它们。</p>
+    <p><b>自定义模型。</b>从底部面板改成通用的居中弹窗表单，两个输入框上下排、各带一行小字标签；「显示名称」是可选项，留空就和模型 ID 一样。以后别的地方要「弹窗里填两三项」也用这个组件。</p>
+    <p><b>顶栏和别的列表多选完全一样。</b>标题在多选时就是「已选 N 项」，不保留页面名——从哪进来的自己清楚，不需要标题提醒。</p>
+    <p><b>待你定。</b>① 搜索框放在页面里是常驻的，还是列表长了才出现——我画的是常驻。② 拉取要不要在下拉刷新时重拉——demo 里没画下拉。</p>
+  </div>
+</div>
+</body>
+</html>

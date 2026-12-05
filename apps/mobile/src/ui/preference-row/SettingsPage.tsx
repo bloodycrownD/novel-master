@@ -25,15 +25,13 @@ type Props = {
     headerAction?: ReactNode;
     /** 底部动作栏内容（`<SettingsFooter …/>`），不传时内容区自己留出底部滚动余量。 */
     footer?: ReactNode;
-    /** 固定在滚动区上方的条（批量态的 BatchBar），不传不渲染。 */
-    topBar?: ReactNode;
     /** 原样交给内部 ScrollView 的 refreshControl（`<RefreshControl …/>`）。 */
     refreshControl?: ReactElement<RefreshControlProps>;
     /** 额外加到滚动区底部的留白（tab 页传底栏高度）。 */
     bottomInset?: number;
 };
 
-export function SettingsPage({children, testID, headerAction, footer, topBar, refreshControl, bottomInset = 0}: Props) {
+export function SettingsPage({children, testID, headerAction, footer, refreshControl, bottomInset = 0}: Props) {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     // 动作栏是绝对定位的，不在滚动区的文档流里：量出它的实际高度，滚动区底部留出「高度 + 24」，
@@ -63,7 +61,6 @@ export function SettingsPage({children, testID, headerAction, footer, topBar, re
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]} testID={testID}>
-            {topBar}
             {Platform.OS === 'ios' ? (
                 <KeyboardAvoidingView behavior="padding" style={styles.fill}>
                     {scroll}

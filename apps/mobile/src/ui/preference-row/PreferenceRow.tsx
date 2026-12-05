@@ -29,17 +29,20 @@ export type PreferenceRowProps = {
     valueEmpty?: boolean;
     badge?: string;
     badgeTone?: BadgeTone;
-    /** 右侧内联控件。 */
+    /** 右侧内联控件；传了它行尾就归控件，不再画行尾图标。 */
     control?: React.ReactNode;
-    /** 行尾箭头。 */
-    chevron?: boolean;
+    /**
+     * 行尾图标（单线图标名）。不传画一个同宽的空白占位——同一张卡里各行的值因此右对齐；
+     * 传 'chevron' 就是可点行右侧的箭头。占位与箭头同宽，行宽不随图标有无变化。
+     */
+    trailingIcon?: LineIconName;
     onPress?: () => void;
     /** 标题与图标块染 danger。 */
     danger?: boolean;
     disabled?: boolean;
 };
 
-export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, title, help, value, valueEmpty = false, badge, badgeTone = 'primary', control, chevron = false, onPress, danger = false, disabled = false}: PreferenceRowProps) {
+export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, title, help, value, valueEmpty = false, badge, badgeTone = 'primary', control, trailingIcon, onPress, danger = false, disabled = false}: PreferenceRowProps) {
     const {tokens} = useTheme();
     const line = typeof icon === 'string' ? icon : undefined;
 
@@ -62,12 +65,7 @@ export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, tit
                     {badge}
                 </Badge>
             ) : null}
-            {control}
-            {chevron ? (
-                <View style={styles.chevronBox}>
-                    <LineIcon name="chevron" size={18} color={tokens.textTertiary} />
-                </View>
-            ) : null}
+            {control ?? <PreferenceTrailingIcon name={trailingIcon} />}
         </>
     );
 
@@ -87,11 +85,19 @@ export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, tit
 }
 
 const styles = StyleSheet.create({
-    row: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingLeft: 16, paddingRight: 8, paddingVertical: 10},
+    row: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingLeft: 16, paddingRight: 18, paddingVertical: 10},
     rowDisabled: {opacity: 0.45},
     main: {flex: 1, minWidth: 0},
     val: {fontSize: 15, fontWeight: '600'},
     help: {fontSize: 12, lineHeight: 18, marginTop: 2},
-    valueText: {fontSize: 14},
-    chevronBox: {flexShrink: 0, width: 24, height: 24, alignItems: 'center', justifyContent: 'center'},
+    // 值文字必须可收缩且有上限：否则长值（接口地址）在收缩阶段会占满整行，flex:1 的标题被挤成 0 宽、整个消失。
+    valueText: {fontSize: 14, flexShrink: 1, maxWidth: '62%'},
+    // 槽与图标同宽（18），贴着值放（抵掉行 gap 12 里多出来的 6）：风格稿里值到箭头是 6、箭头到卡边是 18。
+    chevronBox: {flexShrink: 0, width: 18, height: 24, marginLeft: -6, alignItems: 'center', justifyContent: 'center'},
 });
+
+/** 行尾图标槽：与 PreferenceRow 同一行末尾、同一个 24 宽的格子，画指定图标或空白占位。分组头与行共用，右边缘才对得齐。 */
+export function PreferenceTrailingIcon({name}: {name?: LineIconName}) {
+    const {tokens} = useTheme();
+    return <View style={styles.chevronBox}>{name ? <LineIcon name={name} size={18} color={tokens.textTertiary} /> : null}</View>;
+}

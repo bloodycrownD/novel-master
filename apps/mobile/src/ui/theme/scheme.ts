@@ -76,8 +76,9 @@ function tokens(s: DynamicScheme): ThemeTokens {
     const onSurfaceVariant = neutral.textSecondary;
     const outline = neutral.border;
     const outlineVariant = neutral.borderLight;
-    // 提示色是固定字面量，不随种子色变。error 容器对取 M3 baseline；warning 容器对取与 warning 主色同色相的 tone 10/90 互换。
-    const status = s.isDark ? {success: '#30D158', warning: '#FF9F0A', warningMuted: 'rgba(255, 159, 10, 0.18)', danger: '#FF453A', errorContainer: '#8C1D18', onErrorContainer: '#F9DEDC', warningContainer: '#5B3A00', onWarningContainer: '#FFDDB0'} : {success: '#34C759', warning: '#FF9500', warningMuted: 'rgba(255, 149, 0, 0.12)', danger: '#FF3B30', errorContainer: '#F9DEDC', onErrorContainer: '#410E0B', warningContainer: '#FFDDB0', onWarningContainer: '#5B3A00'};
+    // 提示色是固定字面量，不随种子色变。error 容器对取 M3 baseline；warning 容器对取与 warning 主色同色相的 tone 10/90 互换；
+    // success 容器对与 success 主色同色相（toast 的成败卡片用）。
+    const status = s.isDark ? {success: '#30D158', successContainer: '#143D27', onSuccessContainer: '#8FE3B4', warning: '#FF9F0A', warningMuted: 'rgba(255, 159, 10, 0.18)', danger: '#FF453A', errorContainer: '#8C1D18', onErrorContainer: '#F9DEDC', warningContainer: '#5B3A00', onWarningContainer: '#FFDDB0'} : {success: '#34C759', successContainer: '#E4F6EB', onSuccessContainer: '#17663C', warning: '#FF9500', warningMuted: 'rgba(255, 149, 0, 0.12)', danger: '#FF3B30', errorContainer: '#FDECEC', onErrorContainer: '#9E1C22', warningContainer: '#FFDDB0', onWarningContainer: '#5B3A00'};
     return {
         background: neutral.background,
         bgSecondary: neutral.bgSecondary,
@@ -103,9 +104,14 @@ function tokens(s: DynamicScheme): ThemeTokens {
         tabBarActive: primary,
         tabBarInactive: onSurfaceVariant,
         ...status,
+        // 遮罩两档：菜单类（锚定浮窗、底部卡片）用浅的，还能看清底下的内容；对话框类（居中问询）用深的。
+        scrimMenu: s.isDark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(0, 0, 0, 0.16)',
+        scrimDialog: s.isDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.32)',
         // 圆角是形状不是颜色，不随种子色变。
         radiusFull: 999,
         menuCornerRadius: 12,
+        dialogCornerRadius: 20,
+        fieldCornerRadius: 12,
     };
 }
 

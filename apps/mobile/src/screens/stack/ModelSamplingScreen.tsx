@@ -1,5 +1,7 @@
 /**
- * 单模型设置：内部预算（上下文、计数）与生成参数（采样、思考）。每行确定即保存，没有保存按钮。
+ * 单模型设置：模型 / 内部预算（上下文、计数）/ 生成参数（思考、采样）三张卡，组名是卡内第一行、
+ * 右侧带状态小字（风格稿 sampling-config：每组一张卡、说明收进卡底、没有卡外小字）。
+ * 每行确定即保存，没有保存按钮。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNavigation, useRoute} from '@react-navigation/native';
@@ -16,6 +18,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
 import {PreferencePickerRow, type PreferencePickerItem} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
@@ -55,7 +58,7 @@ export function ModelSamplingScreen() {
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             if (got.value == null) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), coreT({key: "ui.sampling.model_missing"})));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), coreT({key: "ui.sampling.model_missing"})), {kind: 'error'});
                 return;
             }
             const gotProvider = await Services.get().providers.providers.get(got.value.providerId);
@@ -66,7 +69,7 @@ export function ModelSamplingScreen() {
             samplingRef.current = SavedModelSettings.sampling(got.value.settings);
             setSaved(got.value);
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error), {kind: 'error'});
         } finally {
             setLoading(false);
         }
@@ -78,7 +81,7 @@ export function ModelSamplingScreen() {
 
     useEffect(() => {
         if (!savedModelId) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.error"}), coreT({key: "ui.sampling.saved_model_id_missing"})));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.error"}), coreT({key: "ui.sampling.saved_model_id_missing"})), {kind: 'error'});
             navigation.goBack();
         }
     }, [savedModelId, navigation, showToast]);
@@ -136,9 +139,9 @@ export function ModelSamplingScreen() {
             savedRef.current = cleared.value;
             samplingRef.current = SavedModelSettings.sampling(cleared.value.settings);
             setSaved(cleared.value);
-            showToast(coreT({key: "ui.sampling.reset_done"}));
+            showToast(coreT({key: "ui.sampling.reset_done"}), {kind: 'success'});
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error), {kind: 'error'});
         } finally {
             setResetting(false);
         }
@@ -177,28 +180,33 @@ export function ModelSamplingScreen() {
 
     const vendorModelId = saved.vendorModelId;
     const sampling = SavedModelSettings.sampling(saved.settings);
+    // 「已自定义」= 采样打开且保存过显式参数（与 ProviderDetail 行徽标 hasSampling 同判据）；只有 enabled 没有 params 的记录按协议默认处理。
+    const samplingCustomized = Boolean(sampling.enabled && sampling.params);
 
     return (
         <SettingsPage testID="model-sampling">
-            <PreferenceGroup title={coreT({key: "ui.common.model"})}>
+            <PreferenceGroup testID="model-sampling-model">
+                <PreferenceGroupHeader title={coreT({key: "ui.common.model"})} />
                 <PreferenceTextRow
                     testID="model-sampling-name"
                     accessibilityLabel={modelNameLabel}
                     title={modelNameLabel}
-                    help={vendorModelId ? coreT({key: "ui.sampling.vendor_id_line", params: {id: vendorModelId}}) : undefined}
                     placeholder={modelNameLabel}
                     preference={{mode: 'commit', value: saved.modelName, onCommit: commitName}}
                     validate={value => (value.trim() ? undefined : coreT({key: "ui.sampling.name_required"}))}
                 />
+                {vendorModelId ? <PreferenceRow testID="model-sampling-vendor-id" accessibilityLabel={coreT({key: "ui.sampling.vendor_id_label"})} title={coreT({key: "ui.sampling.vendor_id_label"})} value={vendorModelId} disabled /> : null}
             </PreferenceGroup>
-            <PreferenceGroup title={coreT({key: "ui.sampling.internal_budget_section"})} hint={coreT({key: "ui.sampling.internal_budget_hint"})}>
+            <PreferenceGroup testID="model-sampling-budget">
+                <PreferenceGroupHeader title={coreT({key: "ui.sampling.internal_budget_section"})} status={coreT({key: "ui.sampling.status_local_count_only"})} testID="model-sampling-budget-header" />
                 <PreferenceTextRow testID="model-sampling-context" accessibilityLabel={contextLabel} title={contextLabel} keyboardType="number-pad" placeholder="0" preference={{mode: 'commit', value: String(SavedModelSettings.contextWindowTokens(saved.settings)), onCommit: next => commitSettings({contextWindowTokens: Number(next)})}} validate={value => (Number.isInteger(Number(value)) && Number(value) > 0 ? undefined : coreT({key: "ui.sampling.context_limit_positive"}))} />
-                <PreferencePickerRow testID="model-sampling-counter" accessibilityLabel={counterLabel} title={counterLabel} help={coreT({key: "ui.sampling.counter_autos_hint"})} items={tokenCounterItems} sheetTitle={coreT({key: "ui.sampling.token_counter_label"})} preference={{mode: 'commit', value: SavedModelSettings.tokenCounterMode(saved.settings), onCommit: next => commitSettings({tokenCounterMode: next})}} />
+                <PreferencePickerRow testID="model-sampling-counter" accessibilityLabel={counterLabel} title={counterLabel} items={tokenCounterItems} sheetTitle={coreT({key: "ui.sampling.token_counter_label"})} preference={{mode: 'commit', value: SavedModelSettings.tokenCounterMode(saved.settings), onCommit: next => commitSettings({tokenCounterMode: next})}} />
             </PreferenceGroup>
-            <PreferenceGroup title={coreT({key: "ui.sampling.generation_section"})} hint={coreT({key: "ui.sampling.section_hint_plain"})}>
-                <SamplingForm protocol={protocol} enabled={sampling.enabled} params={sampling.enabled ? sampling.params : undefined} onCommit={commitSampling} />
+            <PreferenceGroup testID="model-sampling-generation">
+                <PreferenceGroupHeader title={coreT({key: "ui.sampling.generation_section"})} status={samplingCustomized ? coreT({key: "ui.sampling.status_customized"}) : coreT({key: "ui.sampling.status_protocol_default"})} statusTone={samplingCustomized ? 'primary' : 'tertiary'} testID="model-sampling-generation-header" />
                 <PreferenceSegmentRow testID="model-sampling-thinking" accessibilityLabel={thinkingLabel} title={thinkingLabel} options={thinkingLevelOptions} preference={{mode: 'commit', value: SavedModelSettings.thinkingLevel(saved.settings), onCommit: next => commitSettings({thinkingLevel: next})}} />
-                <PreferenceRow testID="model-sampling-reset" accessibilityLabel={coreT({key: "ui.common.reset_default"})} title={resetting ? coreT({key: "ui.common.restoring"}) : coreT({key: "ui.common.reset_default"})} icon="restore" chevron onPress={() => void handleResetSamplingDefaults()} disabled={resetting} />
+                <SamplingForm protocol={protocol} enabled={sampling.enabled} params={sampling.enabled ? sampling.params : undefined} onCommit={commitSampling} />
+                {sampling.enabled ? <PreferenceRow testID="model-sampling-reset" accessibilityLabel={coreT({key: "ui.common.reset_default"})} title={resetting ? coreT({key: "ui.common.restoring"}) : coreT({key: "ui.common.reset_default"})} danger onPress={() => void handleResetSamplingDefaults()} disabled={resetting} /> : null}
             </PreferenceGroup>
         </SettingsPage>
     );

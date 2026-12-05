@@ -1,13 +1,14 @@
 /**
  * AgentList 单条删除确认（T-AC3-1, T-AC3-3）：行尾「更多」→ 删除 → Alert 文案用 definition.name；
  * name 为空时回退 agentId；失效配置行的菜单只有删除。
- * 列表迁到 ListRow 后走真实组件渲染：行菜单入口 testID 是 `agent-menu-<id>`。
+ * 行菜单统一到 PopoverMenu 后走真实组件渲染：入口 testID 仍是 `agent-menu-<id>`，
+ * 卡片是 `agent-menu-content-<id>`，按项的 accessibilityLabel（中文文案）断言。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Alert} from 'react-native';
-import {UiHost} from './helpers/ui-test-utils';
+import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/theme/ThemeProvider', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -16,8 +17,6 @@ jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}
 const mockListAgentIds = jest.fn();
 const mockGetRawWire = jest.fn();
 const mockShowToast = jest.fn();
-let capturedMenuItems: ReadonlyArray<{label: string; action: string}> | undefined;
-let capturedMenuOnSelect: ((action: string) => void) | undefined;
 
 jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -30,22 +29,12 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
+jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
 jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: () => null}));
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabel: jest.fn().mockResolvedValue({ok: true, value: 'gpt-4'})}})},
 }));
-// 行菜单只留「当前条目 + 选择回调」两个观测点。
-jest.mock('@/ui/sheet/BottomSheetMenu', () => {
-    const mockReact = require('react');
-    return {
-        BottomSheetMenu: ({visible, items, onSelect}: {visible: boolean; items: ReadonlyArray<{label: string; action: string}>; onSelect: (action: string) => void}) => {
-            if (!visible) return null;
-            capturedMenuItems = items;
-            capturedMenuOnSelect = onSelect;
-            return mockReact.createElement('View', {testID: 'bottom-sheet-menu'});
-        },
-    };
-});
 
 import {AgentList} from '@/components/agent/AgentList';
 
@@ -54,11 +43,10 @@ const agentName = '我的写作助手';
 const validWire = {schemaVersion: 1, name: agentName, prompts: {system: 'hi', persist: {}, dynamic: {}}, runtime: {maxSteps: 5}};
 const namelessWire = {schemaVersion: 1, name: '   ', prompts: {blocks: {}}};
 
+/** 渲染列表并点行尾 ⋮ 打开 PopoverMenu，返回浮窗卡片节点。 */
 async function openRowMenu(wire: unknown) {
     mockListAgentIds.mockResolvedValue([agentId]);
     mockGetRawWire.mockResolvedValue(wire);
-    capturedMenuItems = undefined;
-    capturedMenuOnSelect = undefined;
 
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
@@ -73,13 +61,7 @@ async function openRowMenu(wire: unknown) {
     });
     const root = renderer.root;
     expect(root.findAll(node => node.props?.testID === `agent-row-${agentId}`).length).toBeGreaterThan(0);
-    await act(async () => {
-        root.findAll(node => node.props?.testID === `agent-menu-${agentId}` && typeof node.props.onPress === 'function')[0].props.onPress();
-    });
-    expect(root.findAll(node => node.props?.testID === 'bottom-sheet-menu').length).toBeGreaterThan(0);
-    await act(async () => {
-        capturedMenuOnSelect?.('delete');
-    });
+    return openPopoverMenu(root, `agent-menu-${agentId}`, `agent-menu-content-${agentId}`);
 }
 
 describe('AgentList delete confirm (T-AC3-1, T-AC3-3)', () => {
@@ -89,21 +71,27 @@ describe('AgentList delete confirm (T-AC3-1, T-AC3-3)', () => {
     });
 
     it('单条删除确认展示 definition.name 而非裸 id', async () => {
-        await openRowMenu(validWire);
+        const card = await openRowMenu(validWire);
 
+        await act(async () => {
+            pressPopoverItem(card, '删除');
+        });
         expect(Alert.alert).toHaveBeenCalledWith('删除 Agent', `删除 Agent「${agentName}」？`, expect.any(Array));
     });
 
     it('name 为空时回退 agentId；失效配置行的菜单只有删除', async () => {
-        await openRowMenu(namelessWire);
+        const card = await openRowMenu(namelessWire);
 
-        expect(capturedMenuItems?.map(item => item.action)).toEqual(['delete']);
+        expect(popoverItemLabels(card)).toEqual(['删除']);
+        await act(async () => {
+            pressPopoverItem(card, '删除');
+        });
         expect(Alert.alert).toHaveBeenCalledWith('删除 Agent', `删除 Agent「${agentId}」？`, expect.any(Array));
     });
 
     it('有效配置行的菜单有重命名 / 复制 / 删除三项', async () => {
-        await openRowMenu(validWire);
+        const card = await openRowMenu(validWire);
 
-        expect(capturedMenuItems?.map(item => item.action)).toEqual(['rename', 'duplicate', 'delete']);
+        expect(popoverItemLabels(card)).toEqual(['重命名', '复制', '删除']);
     });
 });

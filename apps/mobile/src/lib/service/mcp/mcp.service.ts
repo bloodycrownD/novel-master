@@ -72,14 +72,14 @@ export function createMcpService(deps: McpServiceDeps) {
         }
         const result = await deps.mcp.oauth.handleCallback(serverId, {code: table.code, state: table.state, error: table.error});
         if (!result.ok) {
-            AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_failed.mobile', params: {reason: result.error.message}}));
+            AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_failed.mobile', params: {reason: result.error.message}}), 'error');
             return;
         }
         // 授权成功后旧连接可能还挂着过期令牌：显式动作作废缓存并立即重连（不等连接
         // 结果，连接失败经配置页状态呈现），与桌面端同口径。
         deps.mcp.connectionManager.invalidate(serverId);
         void deps.mcp.connectionManager.connect(serverId).catch(() => undefined);
-        AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}));
+        AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}), 'success');
     };
 
     return {

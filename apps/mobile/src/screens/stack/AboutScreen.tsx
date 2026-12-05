@@ -74,7 +74,7 @@ export function AboutScreen() {
             if (!checked.ok) {
                 await Services.get().updates.persistFailed();
                 setLastStatus('error');
-                showToast(ToastMessage.toast(coreT({key: "ui.common.check_failed"}), checked.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.check_failed"}), checked.error), {kind: 'error'});
                 return;
             }
             const data = checked.value;
@@ -91,7 +91,7 @@ export function AboutScreen() {
         } catch (err) {
             await Services.get().updates.persistFailed();
             setLastStatus('error');
-            showToast(ToastMessage.toast(coreT({key: "ui.common.check_failed"}), err));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.check_failed"}), err), {kind: 'error'});
         } finally {
             setChecking(false);
         }
@@ -99,7 +99,7 @@ export function AboutScreen() {
 
     const openLink = useCallback(
         (url: string) => {
-            void Linking.openURL(url).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.open_link_failed"}), err)));
+            void Linking.openURL(url).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.open_link_failed"}), err), {kind: 'error'}));
         },
         [showToast],
     );

@@ -4,13 +4,9 @@
     name_placeholder: 例如 智谱
     protocol_label: 协议
     auth_section: 认证
-    status_label: 当前状态
     api_key_status_prefix: API Key 状态：
     api_key_keep_hint: 留空则不修改
-    api_key_required_hint: 必填，写入 SKSP 安全存储
-    custom_params_optional: 可选，JSON 对象
     custom_params_label: 自定义参数
-    custom_params_hint: JSON 对象，原样合并进请求体顶层（可覆盖标准字段）；清空保存即移除
     custom_params_hint_desktop: 自定义参数（JSON 对象，原样合并进请求体顶层，可覆盖标准字段）
     custom_params_placeholder: "{\"tool_stream\": true}，清空并保存即移除全部自定义参数"
     create_done: "已创建服务商：{name}"
@@ -20,10 +16,13 @@
     vendor_model_id_placeholder: 如 gpt-4o
     model_name_optional_label: 模型名称（可选）
     model_name_keep_hint: 留空则使用厂商 ID
+    add_model_remote: 远程拉取
+    add_model_custom: 自定义
     fetch_models_title: 拉取模型
     fetch_models_hint: 从服务商获取可用模型，勾选后批量添加
     fetching: 拉取中…
     filter_models_placeholder: 过滤模型…
+    search_models_placeholder: 搜索模型
     no_models_fetched: 未拉取到可用模型，请检查 API Key 与 Base URL。
     no_matching_models: 无匹配模型
     add_count_confirm: "添加 ({count})"
@@ -34,10 +33,8 @@
     rename_model_title: 重命名模型
     sampling_badge: 已配采样
     remote_tag: 远程
-    delete_select_hint: 选择要删除的模型（批量模式下不会进入采样配置）
     delete_models_select_title: 选择要删除的模型
     delete_select_title: 选择要删除的服务商
-    delete_select_hint_mobile: 选择要删除的服务商（将同时移除其下所有已保存模型）
     delete_title: 删除服务商
     delete_confirm_msg: 将同时移除其下所有已保存模型与采样配置，确定继续？
     delete_batch_confirm: "将同时移除其下所有已保存模型，确定删除选中的 {count} 个服务商？"
@@ -56,14 +53,20 @@
     connected: 已连接
     not_connected: 未连接
     needs_fix: 需修复
-    # —— 波 3-2a 补键：表单校验与缺参守卫（ProviderForm throw 校验 + 详情页缺 providerId） ——
+    # —— 风格稿 provider-editors/provider-form 改版：分组状态、行摘要、键值列表页 ——
+    headers_label: 请求头
+    optional: 可选
+    entries_count: "{count} 项"
+    not_set: 未设置
+    entry_value_label: 值
+    entry_value_title: "{name} 的值"
+    entry_name_duplicate: 已存在同名项
+    entries_delete_confirm: "确定删除选中的 {count} 项？"
+    entries_deleted_done: "已删除 {count} 项"
+    # —— 波 3-2a 补键：表单校验与缺参守卫（ProviderConfigForm 草稿/行内校验 + 详情页缺 providerId） ——
     name_baseurl_required: 请填写服务商名称与 baseUrl
     api_key_required: 请填写 API Key
     provider_id_missing: 缺少 providerId
-    # —— mobile ProviderForm 自定义 Headers / 参数校验（throw 校验，经 coreT 现取） ——
-    headers_not_object: Headers 必须是 JSON 对象
-    header_value_not_string: "Header {name} 必须是字符串"
-    body_params_not_object: 自定义参数必须是 JSON 对象
     # —— 波 3c-a 补键：波 3-2 MISS 收尾（M2 表单守卫/分区标题、D3 服务商表单与失效守卫/已保存模型标题） ——
     connect_section: 连接
     change_required: 请至少修改一项
@@ -83,6 +86,8 @@
     delete_confirm_msg_named: "删除服务商「{name}」？"
     delete_model_confirm_msg_named: "删除模型「{name}」？"
     custom_engine_create_title: 新建自定义引擎
+    # —— ui-tuning 改版：ProviderConfigForm 两模式共用的行标签（API Key 行复用 api_key_label） ——
+    base_url_label: 接口地址
   # —— sampling：采样配置（mobile ModelSamplingScreen + desktop ModelSamplingView·SamplingForm） ——
   sampling:
     model_name_hint: 用于列表与选择器展示；派生 displayName 为 服务商/模型名称。
@@ -101,6 +106,11 @@
     temperature_label: 温度
     max_output_label: 输出最大长度
     section_hint_plain: 展示协议推荐默认值；保存后以本页为准。
+    # —— 风格稿 sampling-config 改版：厂商 ID 行标签、组名右侧状态小字 ——
+    vendor_id_label: 厂商 ID
+    status_local_count_only: 只影响本地计数
+    status_protocol_default: 协议默认
+    status_customized: 已自定义
     # —— 波 3-2a 补键：表单校验与缺参守卫（ModelSamplingScreen 校验 + 缺模型缺 savedModelId） ——
     name_required: 模型名称不能为空
     context_limit_positive: 上下文上限须为正整数
@@ -182,7 +192,6 @@
     builtin_delete_block_mobile: 内置规则不可删除，请取消勾选后再删除
     builtin_delete_block_desktop: 内置规则不可删除，仅可禁用
     builtin_delete_block_desktop2: 内置规则仅可禁用不可删除
-    batch_select_hint: 选择要操作的规则；内置规则不可删除
     empty: 暂无规则，点击「新建」创建。
     builtin_prefix: "内置 · "
     disabled_tag: 已禁用

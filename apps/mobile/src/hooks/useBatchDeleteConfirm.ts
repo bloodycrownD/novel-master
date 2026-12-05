@@ -45,12 +45,12 @@ export function useBatchDeleteConfirm<T>({
                             for (const item of items) {
                                 const outcome = await deleteOne(item);
                                 if (!outcome.ok) {
-                                    AppToast.show(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), outcome.error));
+                                    AppToast.show(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), outcome.error), 'error');
                                     return;
                                 }
                             }
                             await onDone();
-                        })().catch(err => AppToast.show(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
+                        })().catch(err => AppToast.show(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), 'error'));
                     },
                 },
             ]);

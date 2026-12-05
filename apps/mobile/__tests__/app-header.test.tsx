@@ -1,5 +1,5 @@
 import React, {useEffect} from 'react';
-import {Text, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -88,7 +88,6 @@ jest.mock('@/ui/icons/TabIcons', () => {
     const Icon = () => mockReact.createElement('Icon');
     return {
         BackIcon: Icon,
-        MenuIcon: Icon,
     };
 });
 
@@ -179,6 +178,28 @@ describe('AppHeader', () => {
     it('顶栏不再有主题切换按钮（明暗入口已迁到聊天配置页）', () => {
         const tree = renderHeader({pageKey: 'chat'});
         expect(tree.root.findAllByProps({accessibilityLabel: coreT({key: 'ui.nav.toggle_theme'})})).toHaveLength(0);
+    });
+
+    it('override 同时给 showMenu 与 action：右侧「新建」与菜单按钮并排成横向一组', () => {
+        const tree = renderHeader({
+            pageKey: 'SmartSortRuleEditor',
+            ownerRouteKey: 'route-A',
+            override: {
+                title: 'MCP 服务器',
+                showMenu: true,
+                ownerRouteKey: 'route-A',
+                action: <View testID="header-action-probe" />,
+            },
+        });
+        expect(menuButtonPresent(tree.root)).toBe(true);
+        // 动作位先包一层抵消外边距的槽（动作按钮自带 6 的外边距，不抵消的话顶栏有没有动作位高度会差 6），
+        // 再与菜单按钮并排成横向组，菜单按钮在同一个组内。
+        const probe = tree.root.findByProps({testID: 'header-action-probe'});
+        const slot = probe.parent!;
+        expect(StyleSheet.flatten(slot.props.style)).toEqual(expect.objectContaining({margin: -6}));
+        const group = slot.parent!.parent!;
+        expect(group.props.style).toEqual(expect.objectContaining({flexDirection: 'row'}));
+        expect(group.findAll(node => node.props?.accessibilityLabel === '项目列表').length).toBeGreaterThan(0);
     });
 
     describe('T-U2 subrow 插槽', () => {
@@ -318,6 +339,52 @@ describe('AppHeader', () => {
                 );
             });
             expect(latestOverride).toBeUndefined();
+        });
+
+        it('栈里每屏各存一份：列表屏设了覆盖后进详情屏（详情屏自己设、再卸载清空），列表屏的覆盖还在', () => {
+            /** 模拟一屏：挂载时写入自己（owner）的覆盖，卸载时清掉（与屏组件里 useEffect 的写法一致；route key 直接种进覆盖里）。 */
+            function Screen({owner, value}: {owner: string; value: HeaderOverride | undefined}) {
+                const {setStackOverride} = useHeaderContext();
+                useEffect(() => {
+                    setStackOverride(value == null ? undefined : {...value, ownerRouteKey: owner});
+                    return () => setStackOverride(undefined);
+                }, [setStackOverride, owner, value]);
+                return null;
+            }
+            let tree!: TestRenderer.ReactTestRenderer;
+            act(() => {
+                tree = TestRenderer.create(
+                    <HeaderProvider>
+                        <Screen owner="route-Providers" value={{title: '服务商配置', blendWithPage: true}} />
+                        <AppHeader pageKey="SmartSortRuleEditor" ownerRouteKey="route-Providers" />
+                    </HeaderProvider>,
+                );
+            });
+            expect(headerTitle(tree.root)).toBe('服务商配置');
+
+            // 详情屏压栈：它自己写一份标题；两屏的顶栏各取各的。
+            act(() => {
+                tree.update(
+                    <HeaderProvider>
+                        <Screen owner="route-Providers" value={{title: '服务商配置', blendWithPage: true}} />
+                        <Screen owner="route-ProviderDetail" value={{title: 'OpenAI'}} />
+                        <AppHeader pageKey="SmartSortRuleEditor" ownerRouteKey="route-Providers" />
+                        <AppHeader pageKey="SmartSortRuleEditor" ownerRouteKey="route-ProviderDetail" />
+                    </HeaderProvider>,
+                );
+            });
+            expect(tree.root.findAll(node => node.type === 'Text' && node.props.accessibilityRole === 'header').map(node => String(node.props.children))).toEqual(['服务商配置', 'OpenAI']);
+
+            // 详情屏退栈卸载（它的清空只清自己那份）：列表屏的覆盖不受影响。
+            act(() => {
+                tree.update(
+                    <HeaderProvider>
+                        <Screen owner="route-Providers" value={{title: '服务商配置', blendWithPage: true}} />
+                        <AppHeader pageKey="SmartSortRuleEditor" ownerRouteKey="route-Providers" />
+                    </HeaderProvider>,
+                );
+            });
+            expect(headerTitle(tree.root)).toBe('服务商配置');
         });
     });
 });

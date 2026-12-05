@@ -12,7 +12,7 @@
  * 本 hook 是「位移 + maxHeight 收缩」二合一，给底部高面板用。
  *
  * 两套渲染体系的接入方式相同——面板容器换成 Animated.View 后把返回样式挂上去：
- * - AppModal 体系（FetchModelsSheet / DirectoryRuleSheet / NewSkillModal）：
+ * - AppModal 体系（DirectoryRuleSheet / NewSkillModal）：
  *   iOS 外层已有 KeyboardAvoidingView padding 分支，保持 iosTranslateY 默认
  *   false（translateY 仅 Android 生效，避免与 KAV 双重避让），maxHeight 收缩
  *   两平台都生效。

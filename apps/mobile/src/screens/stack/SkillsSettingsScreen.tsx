@@ -17,13 +17,14 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillDomain, SkillListItem} from '@novel-master/core/skills';
-import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {Badge, type BadgeTone} from '@/ui/badge/Badge';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
+import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {NewSkillModal} from '@/components/skills/NewSkillModal';
 import {SkillInfoEditModal, type SkillInfoTarget} from '@/components/skills/SkillInfoEditModal';
@@ -48,8 +49,6 @@ type SkillRow = {
     projectName?: string;
     item: SkillListItem;
 };
-
-type MenuTarget = SkillRow | undefined;
 
 /** useFocusListReload 的行集：一个屏要同时维护三份列表，打包成一个 payload。 */
 interface SkillsPayload {
@@ -86,7 +85,8 @@ export function SkillsSettingsScreen() {
 
     const [tab, setTab] = useState<SkillTab>('global');
     const batch = useBatchSelection();
-    const [menuTarget, setMenuTarget] = useState<MenuTarget>(undefined);
+    /** 行 ⋮ 菜单当前指向的行（按 rowKey 记，避免重载后行对象换实例）。 */
+    const [menuKey, setMenuKey] = useState<string | undefined>();
     const [createOpen, setCreateOpen] = useState(false);
     const [zipBusy, setZipBusy] = useState(false);
     const [infoEdit, setInfoEdit] = useState<SkillInfoTarget | undefined>(undefined);
@@ -132,7 +132,7 @@ export function SkillsSettingsScreen() {
         fallbackValue: EMPTY_PAYLOAD,
         onError: useCallback(
             (cause: unknown) => {
-                showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), cause));
+                showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), cause), {kind: 'error'});
             },
             [showToast],
         ),
@@ -194,10 +194,24 @@ export function SkillsSettingsScreen() {
         ),
         onDone: async () => {
             batch.exit();
-            showToast(coreT({key: "ui.common.deleted"}));
+            showToast(coreT({key: "ui.common.deleted"}), {kind: 'success'});
             await reload();
         },
     });
+
+    // 顶栏与多选态整套交给 BatchMode：普通态灰底 + 「新建」（打开新建弹窗）；多选态顶栏换
+    // 「已选 N 项」+ 全选、返回键退出，底部胶囊只有删除（勾选集按 rowKey 映回行，删除文案按全局 / 项目分化）。
+    const batchMode = (
+        <BatchMode
+            selection={batch}
+            header={{action: <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />}}
+            allIds={rows.map(row => rowKey(row))}
+            actions={[{key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))}]}
+            testIDPrefix="skills-settings-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(batch.active);
 
     const runSkillZipExport = async (skill: SkillRow) => {
         if (zipBusy) {
@@ -209,43 +223,21 @@ export function SkillsSettingsScreen() {
             const directoryPath = skill.domain === 'global' ? `/meta/skills/${skill.name}` : `/projects/${skill.projectId!}/meta/skills/${skill.name}`;
             const exported = await Services.get().skills.exportZip(directoryPath, {fileName: `${skill.name}.zip`});
             if (!exported.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error), {kind: 'error'});
                 return;
             }
             if (exported.value === 'saved') {
-                showToast(coreT({key: "ui.common.zip_saved"}));
+                showToast(coreT({key: "ui.common.zip_saved"}), {kind: 'success'});
             }
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), error), {kind: 'error'});
         } finally {
             setZipBusy(false);
         }
     };
 
-    const menuItems: SheetMenuItem[] = useMemo(() => {
-        if (menuTarget == null) {
-            return [];
-        }
-        return [
-            {
-                label: coreT({key: "ui.skills.edit_info"}),
-                action: 'edit-info',
-                line: 'edit',
-                // invalid（front matter 不可解析）时置灰：改名链路会跳过
-                // front matter 重写，先修复 SKILL.md 再改信息
-                disabled: !menuTarget.item.valid,
-            },
-            {label: coreT({key: "ui.skills.export_zip"}), action: 'export-zip', line: 'export'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'},
-        ];
-    }, [menuTarget]);
-
-    const handleMenuSelect = (action: string) => {
-        const target = menuTarget;
-        setMenuTarget(undefined);
-        if (target == null) {
-            return;
-        }
+    // 行菜单动作（显隐已由 PopoverMenu 收起；目标行由行直接带上，不再读菜单状态）。
+    const handleMenuAction = (target: SkillRow, action: 'edit-info' | 'export-zip' | 'delete') => {
         switch (action) {
             case 'edit-info':
                 setInfoEditDescription(target.item.description);
@@ -262,20 +254,31 @@ export function SkillsSettingsScreen() {
             case 'delete':
                 confirmDeleteRows([target]);
                 break;
-            default:
-                break;
         }
     };
 
     const renderRow = (row: SkillRow) => {
         const key = rowKey(row);
+        const rowTestID = `skills-settings-row-${row.name}`;
+        const aria = coreT({key: "ui.skills.skill_aria", params: {name: row.name}});
         const overridden = row.domain === 'global' && overriddenGlobalNames.has(row.name);
         const overriddenLabel = coreT({key: "ui.skills.overridden_tag"});
         const helpParts = [overridden ? overriddenLabel : undefined, row.item.description || undefined];
         const invalid = !row.item.valid;
-        // ListRow 只有一个徽标位：失效与被覆盖同时出现时徽标放失效，被覆盖文案并进 help。
+        // 行 ⋮ 菜单（浮窗卡片）：编辑信息对 invalid 置灰（先修复 SKILL.md 再改信息）。
+        const rowMenuItems: PopoverMenuItem[] = [
+            {
+                label: coreT({key: "ui.skills.edit_info"}),
+                line: 'edit',
+                disabled: invalid,
+                onPress: () => handleMenuAction(row, 'edit-info'),
+            },
+            {label: coreT({key: "ui.skills.export_zip"}), line: 'export', onPress: () => handleMenuAction(row, 'export-zip')},
+            {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleMenuAction(row, 'delete')},
+        ];
+        // 徽标位只有一个：失效与被覆盖同时出现时徽标放失效，被覆盖文案并进副标题。
         let badge: string | undefined;
-        let badgeTone: 'error' | 'neutral' = 'neutral';
+        let badgeTone: BadgeTone = 'neutral';
         if (invalid) {
             badge = coreT({key: "ui.skills.invalid_tag", params: {reason: row.item.invalidReason != null ? coreT(row.item.invalidReason) : coreT({key: "ui.skills.invalid_default_reason"})}});
             badgeTone = 'error';
@@ -283,20 +286,16 @@ export function SkillsSettingsScreen() {
             badge = overriddenLabel;
         }
         return (
-            <ListRow
+            <ListCard
                 key={key}
-                testID={`skills-settings-row-${row.name}`}
-                accessibilityLabel={coreT({key: "ui.skills.skill_aria", params: {name: row.name}})}
+                testID={rowTestID}
+                accessibilityLabel={aria}
                 line="doc"
                 tintByName={row.name}
                 // 展示名贯通（M1-38）：frontmatter displayName 缺省回落 name；副标题带身份 name（迁移后为随机编号，用户要能对回目录）。
                 title={row.item.displayName ?? row.name}
-                help={[...(row.item.displayName != null ? [row.name] : []), ...helpParts].filter(part => part != null).join(' · ') || undefined}
-                badge={badge}
-                badgeTone={badgeTone}
-                batchMode={batch.active}
+                subtitle={[...(row.item.displayName != null ? [row.name] : []), ...helpParts].filter(part => part != null).join(' · ') || undefined}
                 selected={batch.isSelected(key)}
-                onToggleSelect={() => batch.toggle(key)}
                 onPress={() => {
                     if (batch.active) {
                         batch.toggle(key);
@@ -304,7 +303,14 @@ export function SkillsSettingsScreen() {
                         openDetail(row);
                     }
                 }}
-                trailing={batch.active ? undefined : <IconButton testID={`skills-settings-menu-${row.name}`} line="dots" onPress={() => setMenuTarget(row)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})} />}
+                // 始终传回调：多选态下长按松手若回调消失，RN 手势会退回触发 onPress 把刚勾上的行点掉；batch.longPress 在多选态不响应。
+                onLongPress={() => batch.longPress(key)}
+                badges={badge ? <Badge tone={badgeTone} variant="soft">{badge}</Badge> : undefined}
+                trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : (
+                    <PopoverMenu visible={menuKey === key} onClose={() => setMenuKey(undefined)} testID={`skills-settings-menu-content-${row.name}`} items={rowMenuItems}>
+                        <IconButton testID={`skills-settings-menu-${row.name}`} line="dots" onPress={() => setMenuKey(key)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})} />
+                    </PopoverMenu>
+                )}
             />
         );
     };
@@ -318,28 +324,22 @@ export function SkillsSettingsScreen() {
     } else if (emptyRows) {
         content = <ListStateView kind="empty" testID="skills-settings-state" message={EMPTY_MESSAGES[tab]} actionLabel={coreT({key: "ui.skills.new_title"})} onAction={() => setCreateOpen(true)} />;
     } else if (tab === 'project') {
+        // 项目 tab 按项目分组：组名是项目名的小字标签，下面每条技能一张独立卡片。
         content = projects.filter(project => projectSkills.some(row => row.projectId === project.id)).map(project => (
-            <PreferenceGroup key={project.id} title={project.name} testID={`skills-settings-group-${project.name}`}>
+            <View key={project.id} style={styles.groupBlock} testID={`skills-settings-group-${project.name}`}>
+                <Text style={[styles.groupLabel, {color: tokens.textSecondary}]}>{project.name}</Text>
                 {projectSkills.filter(row => row.projectId === project.id).map(renderRow)}
-            </PreferenceGroup>
+            </View>
         ));
     } else {
-        content = <PreferenceGroup>{globalRows.map(renderRow)}</PreferenceGroup>;
+        content = <View style={styles.list}>{globalRows.map(renderRow)}</View>;
     }
-
-    const headerAction = batch.active ? undefined : (
-        <>
-            <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="skills-settings-manage" />
-            <IconButton line="plus" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />
-        </>
-    );
 
     return (
         <>
             <SettingsPage
                 testID="skills-settings"
-                headerAction={headerAction}
-                topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))} hint={coreT({key: "ui.skills.select_delete_title"})} /> : undefined}
+                bottomInset={batchInset}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
             >
                 <View>
@@ -348,13 +348,13 @@ export function SkillsSettingsScreen() {
                 </View>
                 {content}
             </SettingsPage>
-            <BottomSheetMenu visible={menuTarget != null} title={menuTarget ? coreT({key: "ui.skills.skill_aria", params: {name: menuTarget.name}}) : undefined} items={menuItems} onSelect={handleMenuSelect} onClose={() => setMenuTarget(undefined)} />
+            {batchMode}
             <NewSkillModal
                 visible={createOpen}
                 domain={tab === 'global' ? 'global' : 'project'}
                 onClose={() => setCreateOpen(false)}
                 onCreated={target => {
-                    showToast(coreT({key: "ui.common.created"}));
+                    showToast(coreT({key: "ui.common.created"}), {kind: 'success'});
                     navigation.navigate('SkillDetail', {
                         domain: target.domain,
                         name: target.name,
@@ -369,7 +369,7 @@ export function SkillsSettingsScreen() {
                 currentDisplayName={infoEditDisplayName}
                 onClose={() => setInfoEdit(undefined)}
                 onSaved={() => {
-                    showToast(coreT({key: "ui.skills.info_saved"}));
+                    showToast(coreT({key: "ui.skills.info_saved"}), {kind: 'success'});
                     reload().catch(() => undefined);
                 }}
             />
@@ -378,6 +378,11 @@ export function SkillsSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
+    // 项目 tab 的分组块：组名小字 + 该组技能的独立卡片。
+    groupBlock: {paddingTop: 8},
+    groupLabel: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6, paddingBottom: 2},
     tabHint: {
         paddingHorizontal: 4,
         paddingTop: 6,

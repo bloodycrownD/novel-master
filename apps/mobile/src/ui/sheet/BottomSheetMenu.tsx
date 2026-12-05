@@ -67,7 +67,7 @@ export function BottomSheetMenu({
             variant="bottom"
             animationType="slide"
             statusBarTranslucent
-            backdropOpacity={0.55}
+            backdropColor={tokens.scrimMenu}
             panelStyle={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16)}]}
         >
             {activeTitle ? (

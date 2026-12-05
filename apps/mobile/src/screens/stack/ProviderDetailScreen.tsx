@@ -1,36 +1,34 @@
 /**
  * 服务商详情：两个页签——「服务商配置」（每行确定即保存）与「模型管理」（已保存模型列表 + 拉取 / 添加 / 批量删除）。
  */
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
-import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
+import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
 import {SavedModelDisplayName, SavedModelSettings, type EditProviderPatch, type LlmProvider} from '@novel-master/core/provider';
 import {Result} from '@novel-master/core/errors';
-import {FetchModelsSheet} from '@/components/provider/FetchModelsSheet';
-import {ProviderForm, ProviderFormMapper, type ProviderFormField, type ProviderFormValues} from '@/components/provider/ProviderForm';
+import {ProviderConfigForm, type ProviderConfigPatch} from '@/components/provider/ProviderConfigForm';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
-import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/i18n/core';
 import {ModelKey} from '@/utils/model-key';
 import {IconButton} from '@/ui/button/IconButton';
-import {BatchBar} from '@/ui/batch/BatchBar';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
+import {FormInputDialog} from '@/ui/dialog/FormInputDialog';
 import {TextPromptModal} from '@/components/ui/TextPromptModal';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -53,23 +51,23 @@ export function ProviderDetailScreen() {
     // 页签译文在渲染期求值（ui-copy/i18n-1：不在模块 import 期冻结）。
     const tabOptions = useMemo<Array<{value: 'config' | 'models'; label: string}>>(() => [{value: 'config', label: coreT({key: "ui.nav.providers"})}, {value: 'models', label: coreT({key: "ui.nav.model_management"})}], []);
     const providerId = route.params?.providerId;
-    // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
-    const setStackOverride = useStackOverrideSetter();
 
     // 默认「服务商配置」（create 后直接可编辑），与「模型管理」页签并列。
     const [activeTab, setActiveTab] = useState<'config' | 'models'>('config');
     const [providerName, setProviderName] = useState<string | undefined>();
 
     const [addVisible, setAddVisible] = useState(false);
-    const [fetchVisible, setFetchVisible] = useState(false);
+    const [addMenuVisible, setAddMenuVisible] = useState(false);
     const [menuSavedModelId, setMenuSavedModelId] = useState<string | undefined>();
     const [renameModelName, setRenameModelName] = useState('');
     const [renameVisible, setRenameVisible] = useState(false);
     const batch = useBatchSelection();
+    // 多选只在「模型管理」页签存在；BatchMode 按 hooks 规则必须每次渲染无条件调用，
+    // 不在模型页签时把 selection 换成一个永不激活的替代。
+    const idleBatch = useRef(useBatchSelection()).current;
 
     const dismissAllOverlays = useCallback(() => {
         setAddVisible(false);
-        setFetchVisible(false);
         setMenuSavedModelId(undefined);
         setRenameVisible(false);
     }, []);
@@ -87,7 +85,6 @@ export function ProviderDetailScreen() {
             // nm-throw: keep — fetcher 槽位契约：抛错由 useFocusListReload 收进 error 态（配重试）
             if (!got.ok) throw got.error;
             const provider = got.value;
-            setStackOverride({title: provider.displayName});
             setProviderName(provider.displayName);
             const saved = await Services.get().providers.providerModels.savedList(providerId);
             // nm-throw: keep — fetcher 槽位契约：同上，收进 hook error 态
@@ -108,19 +105,13 @@ export function ProviderDetailScreen() {
                     subtitle: [duplicate ? model.vendorModelId : undefined, hasSampling ? coreT({key: "ui.provider.sampling_badge"}) : undefined].filter(Boolean).join(' · '),
                 };
             });
-        }, [providerId, setStackOverride]),
+        }, [providerId]),
         fallbackValue: EMPTY_ROWS,
     });
 
-    // 失焦时清掉栈顶标题覆盖（重载本身已交给 useFocusListReload）。
-    const onScreenBlur = useCallback(() => {
-        return () => setStackOverride(undefined);
-    }, [setStackOverride]);
-    useFocusEffect(onScreenBlur);
-
     useEffect(() => {
         if (!providerId) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.error"}), coreT({key: "ui.provider.provider_id_missing"})));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.error"}), coreT({key: "ui.provider.provider_id_missing"})), {kind: 'error'});
             navigation.goBack();
         }
     }, [providerId, navigation, showToast]);
@@ -130,10 +121,10 @@ export function ProviderDetailScreen() {
             return;
         }
         const savedModel = await Services.get().providers.providerModels.save(providerId, vendorModelId, modelName);
-        // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 TextPromptModal onConfirm 回调链收口（React 回调，调用方改不动）
+        // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 FormInputDialog onSubmit 回调链收口（React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();
-        showToast(coreT({key: "ui.provider.models_added_done"}));
+        showToast(coreT({key: "ui.provider.models_added_done"}), {kind: 'success'});
     };
 
     const confirmBatchDelete = useBatchDeleteConfirm<string>({
@@ -164,7 +155,7 @@ export function ProviderDetailScreen() {
                         // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
                         if (!deleted.ok) throw deleted.error;
                         await reload();
-                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
+                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
                 },
             },
         ]);
@@ -179,10 +170,10 @@ export function ProviderDetailScreen() {
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
             if (!renamed.ok) throw renamed.error;
             await reload();
-            showToast(coreT({key: "ui.provider.model_renamed_done"}));
+            showToast(coreT({key: "ui.provider.model_renamed_done"}), {kind: 'success'});
             setMenuSavedModelId(undefined);
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), error), {kind: 'error'});
             // nm-throw: keep — 失败不关弹窗：这里 rethrow 是为了阻断 handleConfirm 的 onClose（让弹窗保持打开）；promise 由其调用点的 `.catch(() => undefined)` 静默收尾（TextPromptModal.tsx）。不是平台契约，但换成返回值要改 TextPromptModal 的确认协议
             throw error;
         }
@@ -191,14 +182,44 @@ export function ProviderDetailScreen() {
     // 配置页签改名后：栈顶标题与模型行的「服务商/模型」前缀跟着改。
     const handleEdited = useCallback(
         (edited: LlmProvider) => {
-            setStackOverride({title: edited.displayName});
             setProviderName(edited.displayName);
         },
-        [setStackOverride],
+        [setProviderName],
     );
+    // 浮窗菜单先收起再打开它对应的弹层（两层窗口叠着，返回键要按两次）。
+    const openFromAddMenu = useCallback((open: () => void) => {
+        setAddMenuVisible(false);
+        open();
+    }, []);
 
-    const menuRow = rows.find(r => r.savedModelId === menuSavedModelId);
-    const allSelected = rows.length > 0 && batch.selectedCount === rows.length;
+    const modelsTabActive = activeTab === 'models';
+    // 顶栏与多选态整套交给 BatchMode：标题恒为服务商名；「新建」在模型页签的动作位，点开是
+    // 浮窗菜单（远程拉取 / 自定义），服务商配置页签没有动作位。多选态（只在模型页签）顶栏换
+    // 「已选 N 项」+ 全选、返回键退出，操作收进底部的删除胶囊。
+    const addMenu = (
+        <PopoverMenu
+            visible={addMenuVisible}
+            onClose={() => setAddMenuVisible(false)}
+            items={[
+                {label: coreT({key: "ui.provider.add_model_remote"}), line: 'download', onPress: () => openFromAddMenu(() => { if (providerId) navigation.navigate('ProviderFetchModels', {providerId}); }), testID: 'provider-models-fetch'},
+                {label: coreT({key: "ui.provider.add_model_custom"}), line: 'edit', onPress: () => openFromAddMenu(() => setAddVisible(true)), testID: 'provider-models-add'},
+            ]}
+            testID="provider-models-add-menu"
+        >
+            <IconButton line="plus-square" tone="primary" onPress={() => setAddMenuVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add-entry" />
+        </PopoverMenu>
+    );
+    const batchMode = (
+        <BatchMode
+            selection={modelsTabActive ? batch : idleBatch}
+            header={{title: providerName, action: modelsTabActive ? addMenu : undefined}}
+            allIds={rows.map(row => row.savedModelId)}
+            actions={[{key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => confirmBatchDelete(Array.from(batch.selectedIds))}]}
+            testIDPrefix="provider-detail-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(modelsTabActive && batch.active);
 
     // 模型列表区：首载转圈 / 失败给重试 / 空态 / 就绪渲染已保存模型列表
     let modelsBody: React.ReactNode;
@@ -210,65 +231,84 @@ export function ProviderDetailScreen() {
         modelsBody = <ListStateView kind="empty" message={coreT({key: "ui.provider.empty_saved_models"})} testID="provider-detail-state" />;
     } else {
         modelsBody = (
-            <PreferenceGroup title={coreT({key: "ui.nav.model_management"})} testID="provider-models-group">
+            // 每个已保存模型一张独立卡片（与服务商列表同款）；分组标题由页签「模型管理」承担，不再另写。
+            <View testID="provider-models-group">
                 {rows.map(item => {
                     const label = SavedModelDisplayName.format(providerName ?? '', item.modelName);
                     return (
-                        <ListRow
+                        <ListCard
                             key={item.savedModelId}
                             testID={`provider-model-row-${item.savedModelId}`}
                             accessibilityLabel={label}
                             line="cpu"
                             tintByName={label}
                             title={label}
-                            help={item.subtitle || undefined}
-                            batchMode={batch.active}
-                            selected={batch.isSelected(item.savedModelId)}
-                            onToggleSelect={() => batch.toggle(item.savedModelId)}
+                            subtitle={item.subtitle || undefined}
+                            selected={batch.active && batch.isSelected(item.savedModelId)}
                             onPress={() => (batch.active ? batch.toggle(item.savedModelId) : navigation.navigate('ModelSampling', {savedModelId: item.savedModelId}))}
-                            trailing={batch.active ? null : <IconButton line="dots" onPress={() => setMenuSavedModelId(item.savedModelId)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-model-menu-${item.savedModelId}`} />}
+                            onLongPress={() => batch.longPress(item.savedModelId)}
+                            trailing={
+                                batch.active ? (
+                                    <BatchCheckbox checked={batch.isSelected(item.savedModelId)} onToggle={() => batch.toggle(item.savedModelId)} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-check`} />
+                                ) : (
+                                    <PopoverMenu
+                                        visible={menuSavedModelId === item.savedModelId}
+                                        onClose={() => setMenuSavedModelId(undefined)}
+                                        testID={`provider-model-menu-content-${item.savedModelId}`}
+                                        items={[
+                                            {
+                                                label: coreT({key: "ui.common.rename"}),
+                                                line: 'edit',
+                                                // 改名弹窗的目标行还由 menuSavedModelId 持有（弹窗收起时清），这里只回填初始名并开弹窗。
+                                                onPress: () => {
+                                                    setRenameModelName(item.modelName);
+                                                    setRenameVisible(true);
+                                                },
+                                            },
+                                            {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => void handleDelete(item)},
+                                        ]}
+                                    >
+                                        <IconButton line="dots" onPress={() => setMenuSavedModelId(item.savedModelId)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-model-menu-${item.savedModelId}`} />
+                                    </PopoverMenu>
+                                )
+                            }
                         />
                     );
                 })}
-            </PreferenceGroup>
+            </View>
         );
     }
 
-    const modelsTabActive = activeTab === 'models';
     const configBody = providerId ? <ProviderConfigTab providerId={providerId} onEdited={handleEdited} /> : <ListStateView kind="error" message={coreT({key: "ui.provider.provider_id_missing"})} testID="provider-config-state" />;
 
     return (
+        <>
         <SettingsPage
             testID="provider-detail"
-            topBar={modelsTabActive && batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onSelectAll={() => batch.selectRange(allSelected ? [] : rows.map(row => row.savedModelId))} allSelected={allSelected} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} hint={coreT({key: "ui.provider.delete_select_hint"})} testID="provider-detail-batch-bar" /> : undefined}
-            headerAction={
-                modelsTabActive && !batch.active ? (
-                    <>
-                        <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="provider-models-manage" />
-                        <IconButton line="plus" tone="primary" onPress={() => setAddVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add" />
-                        <IconButton line="cloud-download" onPress={() => setFetchVisible(true)} accessibilityLabel={coreT({key: "ui.provider.remote_tag"})} testID="provider-models-fetch" />
-                    </>
-                ) : undefined
-            }
+            bottomInset={batchInset}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             <View testID="provider-detail-tabs" style={styles.tabRow}>
-                <Tabs options={tabOptions} value={activeTab} onChange={value => { setActiveTab(value); batch.exit(); }} variant="card" testIDPrefix="provider-detail-tab" />
+                {/* 多选只在模型页签存在，页签行在多选态禁用（退出多选走顶栏返回键 / 底部胶囊动作完成后的 batch.exit） */}
+                <Tabs options={tabOptions} value={activeTab} disabled={batch.active} onChange={value => { setActiveTab(value); batch.exit(); }} variant="card" testIDPrefix="provider-detail-tab" />
             </View>
             {modelsTabActive ? modelsBody : configBody}
             {modelsTabActive ? (
                 <>
-                    <TextPromptModal
+                    <FormInputDialog
                         visible={addVisible}
-                        variant="bottom"
                         title={coreT({key: "ui.provider.add_model_title"})}
                         confirmLabel={coreT({key: "ui.common.add"})}
                         fields={[
-                            {label: coreT({key: "ui.provider.vendor_model_id_label"}), placeholder: coreT({key: "ui.provider.vendor_model_id_placeholder"}), autoCapitalize: 'none'},
-                            {label: coreT({key: "ui.provider.model_name_optional_label"}), placeholder: coreT({key: "ui.common.model_name"}), optional: true},
+                            {label: coreT({key: "ui.provider.vendor_model_id_label"}), placeholder: coreT({key: "ui.provider.vendor_model_id_placeholder"}), autoCapitalize: 'none', autoCorrect: false, monospace: true},
+                            {label: coreT({key: "ui.common.model_name"}), placeholder: coreT({key: "ui.provider.model_name_keep_hint"}), optional: true},
                         ]}
-                        onClose={() => setAddVisible(false)}
-                        onConfirm={values => handleAdd(values[0], values[1] || undefined)}
+                        testID="provider-add-model"
+                        onCancel={() => setAddVisible(false)}
+                        onSubmit={values => {
+                            // 成功才关弹窗（保存失败保持打开，沿用旧 TextPromptModal 的确认协议；失败已由 handleAdd throw，这里静默收尾）。
+                            void handleAdd(values[0], values[1] || undefined).then(() => setAddVisible(false)).catch(() => undefined);
+                        }}
                     />
                     <TextPromptModal
                         visible={renameVisible}
@@ -285,40 +325,25 @@ export function ProviderDetailScreen() {
                         }}
                         onConfirm={values => handleRename(values[0])}
                     />
-                    {providerId ? <FetchModelsSheet visible={fetchVisible} providerId={providerId} onClose={() => setFetchVisible(false)} onSaved={() => void reload()} /> : null}
-                    <BottomSheetMenu
-                        visible={menuSavedModelId != null}
-                        items={[
-                            {label: coreT({key: "ui.common.rename"}), action: 'rename', line: 'edit'},
-                            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'},
-                        ]}
-                        onClose={() => setMenuSavedModelId(undefined)}
-                        onSelect={action => {
-                            const row = menuRow;
-                            if (action === 'rename' && row) {
-                                setRenameModelName(row.modelName);
-                                setRenameVisible(true);
-                            } else if (action === 'delete' && row) {
-                                setMenuSavedModelId(undefined);
-                                handleDelete(row).catch(() => undefined);
-                            }
-                        }}
-                    />
                 </>
             ) : null}
         </SettingsPage>
+        {batchMode}
+        </>
     );
 }
 
 /**
  * 服务商配置页签：每行确定即提交自己的字段；成功后更新本地记录，不整页重载。
+ * 「请求头」「自定义参数」跳独立的键值列表页（ProviderHeaders / ProviderBodyParams）。
  */
 // nm-style: keep-local — React 组件：唯一的引用点是 ProviderDetailScreen 的 JSX，内联进去就是嵌套组件定义（每帧新类型、整块重挂载）
 function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited: (provider: LlmProvider) => void}) {
     const {showToast} = useToast();
+    const navigation = useNavigation<Nav>();
     const [provider, setProvider] = useState<LlmProvider | undefined>();
     const [apiKeyStatus, setApiKeyStatus] = useState<'set' | 'not set'>('not set');
-    /** 本次输入过的密钥（只用于行上显示圆点；已存密钥不回显）。 */
+    /** 本次输入过的密钥（只用于行上首尾打码；已存密钥不回显）。 */
     const [apiKeyInput, setApiKeyInput] = useState('');
     const [loading, setLoading] = useState(true);
 
@@ -334,7 +359,7 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
             setProvider(got.value);
             setApiKeyStatus(listed.value.find(p => p.id === providerId)?.apiKeyStatus ?? 'not set');
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error), {kind: 'error'});
         } finally {
             setLoading(false);
         }
@@ -344,19 +369,14 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
         load().catch(() => undefined);
     }, [load]);
 
-    const values: ProviderFormValues | undefined = provider && {displayName: provider.displayName, protocol: provider.protocol, baseUrl: provider.baseUrl, apiKey: apiKeyInput, headersJson: Object.keys(provider.headers).length > 0 ? JSON.stringify(provider.headers) : '', bodyParamsJson: Object.keys(provider.bodyParams ?? {}).length > 0 ? JSON.stringify(provider.bodyParams) : ''};
-
     const commit = useCallback(
-        async (patch: Partial<ProviderFormValues>): Promise<Result<void, Error>> => {
-            const {headersJson, bodyParamsJson, ...fields} = patch;
-            // 行内校验已经拦过空值与非法 JSON，这里只做 trim 与 JSON 转换；undefined 的字段不进 patch（保留原值）。
+        async (patch: ProviderConfigPatch): Promise<Result<void, Error>> => {
+            // 行内校验已经拦过空值，这里只做 trim；undefined 的字段不进 patch（保留原值）。
             const input: EditProviderPatch = {
-                ...fields,
-                ...(fields.displayName !== undefined ? {displayName: fields.displayName.trim()} : {}),
-                ...(fields.baseUrl !== undefined ? {baseUrl: fields.baseUrl.trim()} : {}),
-                ...(fields.apiKey !== undefined ? {apiKey: fields.apiKey.trim()} : {}),
-                ...(headersJson !== undefined ? {headers: ProviderFormMapper.parseHeadersJson(headersJson)} : {}),
-                ...(bodyParamsJson !== undefined ? {bodyParams: ProviderFormMapper.parseBodyParamsJson(bodyParamsJson)} : {}),
+                ...(patch.displayName !== undefined ? {displayName: patch.displayName.trim()} : {}),
+                ...(patch.baseUrl !== undefined ? {baseUrl: patch.baseUrl.trim()} : {}),
+                ...(patch.apiKey !== undefined ? {apiKey: patch.apiKey.trim()} : {}),
+                ...(patch.protocol !== undefined ? {protocol: patch.protocol} : {}),
             };
             const edited = await Services.get().providers.providers.edit(providerId, input);
             if (!edited.ok) {
@@ -364,8 +384,8 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
             }
             setProvider(edited.value);
             onEdited(edited.value);
-            if (fields.apiKey !== undefined) {
-                setApiKeyInput(fields.apiKey.trim());
+            if (patch.apiKey !== undefined) {
+                setApiKeyInput(patch.apiKey.trim());
                 setApiKeyStatus('set');
             }
             return Result.ok(undefined);
@@ -373,32 +393,23 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
         [providerId, onEdited],
     );
 
-    // nm-style: keep-local — 行内校验：headers / bodyParams 的失败文案来自解析函数抛出的 Error，要 catch 后转成返回值
-    const validate = (field: ProviderFormField, value: string): string | undefined => {
-        if (field === 'displayName' || field === 'baseUrl') {
-            return value.trim() ? undefined : coreT({key: "ui.provider.name_baseurl_required"});
-        }
-        if ((field === 'apiKey' || field === 'headersJson') && !value.trim()) {
-            return coreT({key: "ui.provider.change_required"});
-        }
-        try {
-            if (field === 'headersJson') {
-                ProviderFormMapper.parseHeadersJson(value);
-            } else if (field === 'bodyParamsJson') {
-                ProviderFormMapper.parseBodyParamsJson(value);
-            }
-            return undefined;
-        } catch (error) {
-            return FormatError.format(error);
-        }
-    };
-
     // 记录还没读到：加载中转圈，读取失败给重试。
-    if (values === undefined || provider === undefined) {
+    if (provider === undefined) {
         return loading ? <ListStateView kind="loading" testID="provider-config-state" /> : <ListStateView kind="error" message={coreT({key: "ui.common.load_failed"})} actionLabel={coreT({key: "ui.common.retry"})} onAction={() => void load()} testID="provider-config-state" />;
     }
 
-    return <ProviderForm mode="edit" values={values} commit={commit} validate={validate} isBuiltin={provider.isBuiltin} apiKeyStatus={apiKeyStatus} />;
+    return (
+        <ProviderConfigForm
+            mode="commit"
+            provider={provider}
+            apiKeyStatus={apiKeyStatus}
+            apiKeyInput={apiKeyInput}
+            commit={commit}
+            isBuiltin={provider.isBuiltin}
+            onOpenHeaders={() => navigation.navigate('ProviderHeaders', {providerId})}
+            onOpenBodyParams={() => navigation.navigate('ProviderBodyParams', {providerId})}
+        />
+    );
 }
 
 const styles = StyleSheet.create({

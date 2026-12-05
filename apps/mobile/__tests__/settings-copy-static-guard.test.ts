@@ -16,8 +16,8 @@ const CJK = /[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/;
 const JSX_COMMENT = /\{\/\*[\s\S]*?\*\/\}/g;
 const ts = require('../../../node_modules/typescript') as typeof import('typescript');
 
-/** 整目录直扫的根；components 只扫设置相关的子目录。 */
-const SCAN_DIRS = ['ui', 'lib', 'screens', 'components/agent', 'components/provider', 'components/skills', 'components/update', 'components/batch', 'components/form', 'components/chrome', 'components/ui', 'components/common', 'components/prompt', 'hooks', 'shell'];
+/** 整目录直扫的根；components 只扫设置相关的子目录（components/batch 已随 ui/batch 收口整目录退役删除）。 */
+const SCAN_DIRS = ['ui', 'lib', 'screens', 'components/agent', 'components/provider', 'components/skills', 'components/update', 'components/form', 'components/chrome', 'components/ui', 'components/common', 'components/prompt', 'hooks', 'shell'];
 
 type Hit = {line: number; text: string};
 
@@ -93,7 +93,7 @@ describe('设置域源码注释之外不出现中日韩文字', () => {
         }
         const files = scanSources().map(toMobileRel);
         expect(files.length).toBeGreaterThan(150);
-        for (const expected of ['src/ui/preference-row/PreferenceRow.tsx', 'src/ui/icons/line-icons.tsx', 'src/screens/tabs/ProfileTabScreen.tsx', 'src/screens/stack/ProvidersScreen.tsx', 'src/screens/stack/AboutScreen.tsx', 'src/lib/screens/appearance/ThemePickerScreen.tsx', 'src/components/provider/ProviderForm.tsx']) {
+        for (const expected of ['src/ui/preference-row/PreferenceRow.tsx', 'src/ui/icons/line-icons.tsx', 'src/screens/tabs/ProfileTabScreen.tsx', 'src/screens/stack/ProvidersScreen.tsx', 'src/screens/stack/AboutScreen.tsx', 'src/lib/screens/appearance/ThemePickerScreen.tsx', 'src/components/provider/ProviderConfigForm.tsx']) {
             expect(files).toContain(expected);
         }
     });

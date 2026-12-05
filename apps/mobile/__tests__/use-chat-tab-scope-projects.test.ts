@@ -312,7 +312,7 @@ describe('useChatTabScope 项目删除', () => {
         });
 
         expect(ok).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith('删除失败：db locked');
+        expect(mockShowToast).toHaveBeenCalledWith('删除失败：db locked', {kind: 'error'});
         expect(mockRuntime.projects.list.mock.calls.length).toBe(
             listCallsBefore,
         );
@@ -405,7 +405,7 @@ describe('useChatTabScope 新建 / 重命名 / 复制', () => {
         });
 
         expect(ok).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith('复制失败：disk full');
+        expect(mockShowToast).toHaveBeenCalledWith('复制失败：disk full', {kind: 'error'});
         expect(getApi().projects.map(project => project.id)).toEqual([
             'p1',
             'p2',
@@ -468,6 +468,6 @@ describe('useChatTabScope 新建 / 重命名 / 复制', () => {
             ok = await getApi().handleCreateProject('x');
         });
         expect(ok).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith('创建失败：db locked');
+        expect(mockShowToast).toHaveBeenCalledWith('创建失败：db locked', {kind: 'error'});
     });
 });

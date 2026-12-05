@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>项目侧边栏风格稿：顶部标题的六种处理</title>
+<style>
+    :root {
+        --primary: #3A87FD;
+        --primary-container: #E4EFFF;
+        --bg: #F2F2F7;
+        --surface: #FFFFFF;
+        --surface-variant: #E6E7EC;
+        --text: #1C1E21;
+        --text-2: #6B7280;
+        --text-3: #9AA0A6;
+        --border: #E3E5EA;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+        font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+        background: #E8E9EE; color: var(--text);
+        display: flex; flex-wrap: wrap; gap: 36px 28px; justify-content: center; align-items: flex-start;
+        padding: 28px 20px 48px; -webkit-font-smoothing: antialiased;
+    }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .stage h2 { font-size: 14px; font-weight: 600; color: #5B5E66; }
+    .stage p { max-width: 304px; font-size: 12px; line-height: 1.6; color: #7A7E87; text-align: center; }
+
+    .phone {
+        position: relative; width: 360px; height: 600px; background: #2A2C31; border-radius: 28px; overflow: hidden;
+        box-shadow: 0 0 0 8px #16181C, 0 18px 40px rgba(0, 0, 0, 0.28); display: flex;
+    }
+    /* 侧边栏面板：占屏宽约 84%，右侧露出被压暗的主界面 */
+    .panel { width: 304px; height: 100%; background: var(--bg); padding: 44px 0 0; display: flex; flex-direction: column; }
+    .side { flex: 1; opacity: 0.35; padding: 60px 8px; display: flex; flex-direction: column; gap: 10px; }
+    .side i { display: block; height: 64px; background: #fff; border-radius: 16px; }
+
+    .statusbar { position: absolute; top: 0; left: 0; right: 0; height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; font-size: 12px; font-weight: 600; color: #1C1E21; }
+
+    /* 公共零件 */
+    .head { flex: none; min-height: 56px; margin: 0 12px; display: flex; align-items: center; justify-content: space-between; }
+    .head .sp { flex: none; }
+    .t { font-size: 22px; font-weight: 600; letter-spacing: 0.2px; }
+    .iconbtn { width: 40px; height: 40px; display: grid; place-items: center; color: var(--primary); cursor: pointer; border-radius: 20px; flex: none; }
+    .iconbtn:hover { background: rgba(0, 0, 0, .05); }
+    svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .iconbtn svg { width: 24px; height: 24px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+    .badge { padding: 1px 8px; border-radius: 999px; background: var(--surface-variant); color: var(--text-2); font-size: 12px; font-weight: 500; }
+
+    /* 项目行 */
+    .list { flex: 1; overflow: hidden; padding: 6px 12px 0; display: flex; flex-direction: column; gap: 8px; }
+    .row { height: 70px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; display: flex; align-items: center; gap: 12px; padding: 0 14px; cursor: pointer; }
+    .row:hover { background: #FAFBFD; }
+    .tile { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+    .tile svg { width: 22px; height: 22px; }
+    .row .name { flex: 1; font-size: 15px; }
+    .row .cur { padding: 1px 8px; border-radius: 999px; background: var(--surface-variant); color: var(--text-2); font-size: 12px; }
+    .row .more { width: 24px; height: 24px; display: grid; place-items: center; color: var(--primary); }
+    .row .more svg { width: 20px; height: 20px; }
+    .c1 { background: #DFF3FB; color: #2A9FD6; } .c2 { background: #DFF5E6; color: #34A853; }
+    .c3 { background: #F7E3F5; color: #C86BC8; } .c4 { background: #ECE3F8; color: #8A63D2; } .c5 { background: #DFF5E6; color: #34A853; }
+
+    /* —— 方案 1：整行一张卡片，标题和按钮都在卡片里，与下面的项目行同宽 —— */
+    .v1 .head { margin: 0 12px; min-height: 64px; padding: 0 6px 0 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+    .v1 .t { font-size: 20px; }
+    .v1 .list { padding-top: 8px; }
+
+    /* —— 方案 2：标题是主题色浅底的标签胶囊，带项目数；按钮裸露在右 —— */
+    .v2 .head { padding-left: 6px; }
+    .v2 .pill { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; background: var(--primary-container); border-radius: 20px; cursor: pointer; }
+    .v2 .pill svg { width: 20px; height: 20px; color: var(--primary); }
+    .v2 .pill .t { font-size: 16px; font-weight: 600; color: #1F5FD0; }
+    .v2 .pill .n { font-size: 13px; color: #4C86E8; font-weight: 500; }
+
+    /* —— 方案 3：标题裸露，两个按钮装进一张白色小卡片（分段按钮组） —— */
+    .v3 .head { padding-left: 16px; }
+    .group { display: flex; padding: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 22px; flex: none; }
+    .v3 .group .iconbtn + .iconbtn { position: relative; }
+    .v3 .group .iconbtn + .iconbtn::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--border); }
+
+    /* —— 方案 4：标题卡片带文件夹图标和项目数，按钮裸露在右 —— */
+    .v4 .head { padding-left: 8px; }
+    .v4 .tc { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px 0 8px; }
+    .v4 .tc .tile { width: 30px; height: 30px; border-radius: 9px; background: #DFF3FB; }
+    .v4 .tc .tile svg { width: 18px; height: 18px; }
+    .v4 .tc .t { font-size: 17px; }
+    .v4 .tc .n { font-size: 13px; color: var(--text-3); }
+
+    /* —— 方案 5：整行卡片，但标题旁带项目数徽标，右侧按钮是图标 + 文字 —— */
+    .v5 .head { margin: 0 12px; min-height: 64px; padding: 0 10px 0 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+    .v5 .t { font-size: 20px; }
+    .v5 .gap { width: 6px; flex: none; }
+    .v5 .textbtn { height: 36px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 4px; color: var(--primary); font-size: 14px; font-weight: 500; border-radius: 18px; cursor: pointer; }
+    .v5 .textbtn:hover { background: rgba(58, 135, 253, .08); }
+    .v5 .textbtn svg { width: 20px; height: 20px; }
+    .v5 .list { padding-top: 8px; }
+
+    /* —— 方案 6：保持现在的裸标题，只把标题缩小降级成「分组标题」，与列表卡片对比更强 —— */
+    .v6 .head { min-height: 44px; padding-left: 22px; }
+    .v6 .t { font-size: 15px; font-weight: 500; color: var(--text-2); }
+    .v6 .n { font-size: 13px; color: var(--text-3); margin-left: 4px; }
+    .rec { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
+</style>
+</head>
+<body>
+<template id="tpl">
+    <div class="statusbar"><span>10:19</span><span>5G&nbsp;&nbsp;100</span></div>
+    <div class="panel">
+        <div class="head">
+            <span class="pill"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="t">项目</span><span class="n">5</span></span>
+            <span class="tc card"><span class="tile"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="t">项目</span><span class="n">5 个</span></span>
+            <span class="lt"><span class="t">项目</span><span class="n">5</span></span>
+            <span class="gap"></span>
+            <span class="sp"></span>
+            <span class="group">
+                <span class="iconbtn" title="新建"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></span>
+                <span class="iconbtn" title="管理"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>
+            </span>
+            <span class="tb">
+                <span class="textbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>新建</span>
+                <span class="textbtn"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>管理</span>
+            </span>
+        </div>
+        <div class="list">
+            <div class="row"><span class="tile c1"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="name">商人与女奴</span><span class="cur">当前</span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></svg></span></div>
+            <div class="row"><span class="tile c2"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="name">被玩疯的肉丝少女</span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></svg></span></div>
+            <div class="row"><span class="tile c3"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="name">大宋残梦</span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></svg></span></div>
+            <div class="row"><span class="tile c4"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="name">酒馆</span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></svg></span></div>
+            <div class="row"><span class="tile c5"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="name">异常管理局</span><span class="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></svg></span></div>
+        </div>
+    </div>
+    <div class="side"><i></i><i></i><i></i><i></i><i></i></div>
+</template>
+
+<div class="stage" data-v="1"><h2>方案 1：整行卡片<span class="rec">推荐</span></h2><div class="phone v1"></div><p>标题和两个按钮一起放进一张卡片，宽度与下面的项目行完全对齐。整个侧边栏从头到尾只有一种形状。</p></div>
+<div class="stage" data-v="2"><h2>方案 2：主题色标签</h2><div class="phone v2"></div><p>标题做成浅蓝底的胶囊，带文件夹图标和项目数，点它可以折叠列表。按钮保持原样裸露在右侧。</p></div>
+<div class="stage" data-v="3"><h2>方案 3：按钮组卡片</h2><div class="phone v3"></div><p>反过来：标题裸露，把两个按钮装进一张白色小卡片里做成按钮组。标题大而稳，操作收在一处。</p></div>
+<div class="stage" data-v="4"><h2>方案 4：标题卡片带图标</h2><div class="phone v4"></div><p>标题卡片里加文件夹图标和「5 个」，与项目行的「图标块 + 文字」形态呼应。按钮裸露在右。</p></div>
+<div class="stage" data-v="5"><h2>方案 5：整行卡片 + 文字按钮</h2><div class="phone v5"></div><p>同方案 1，但按钮改成图标加文字，功能一眼能认。代价是更占宽，标题需要缩短。</p></div>
+<div class="stage" data-v="6"><h2>方案 6：裸标题降级</h2><div class="phone v6"></div><p>不加任何卡片，只把标题缩小、变灰，当成列表的分组小标题。最克制，但「轻」的感觉也最弱。</p></div>
+
+<script>
+    // 每个方案从同一份模板里挑自己要的标题形态和按钮形态，其余隐藏。
+    const keep = {
+        1: ['.lt', '.group', '.sp'],
+        2: ['.pill', '.group'],
+        3: ['.lt', '.group'],
+        4: ['.tc', '.group'],
+        5: ['.lt', '.tb'],
+        6: ['.lt', '.group', '.sp'],
+    };
+    for (const stage of document.querySelectorAll('.stage')) {
+        const v = stage.dataset.v;
+        const phone = stage.querySelector('.phone');
+        phone.appendChild(document.getElementById('tpl').content.cloneNode(true));
+        for (const el of phone.querySelectorAll('.head > *')) {
+            if (!keep[v].includes([...el.classList].map(c => '.' + c).join(''))) el.remove();
+        }
+    }
+</script>
+</body>
+</html>

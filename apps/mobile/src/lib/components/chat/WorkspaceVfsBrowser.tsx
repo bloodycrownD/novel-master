@@ -3,7 +3,7 @@
  * key 变化即整体重挂、currentPath 回到根（key 组成照抄原 ChatSessionListPanel
  * 的 project-template-*；v1.5.30~33 的教训）。
  */
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useMemo, useRef} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import type {VfsService} from '@novel-master/core/vfs';
@@ -47,16 +47,18 @@ export function WorkspaceVfsBrowser({projectId, vfs, workplace, onOpenFile, onOp
     // 依赖时，值相同不重复触发宿主 setState（引用噪音在推送端吸收）。
     const {toolbar, batch} = handle;
     const {crumbs, goTo} = fm;
+    // 当前目录全部行 id（与壳 hook 的 rowPaths 同源同义）：随快照交给宿主当 BatchMode 的 allIds。
+    const rowIds = useMemo(() => fm.rows.map(row => row.path), [fm.rows]);
     const pushedSigRef = useRef('');
     useEffect(() => {
         const moreMenu = toolbar.moreMenu;
-        const sig = [toolbar.busy, toolbar.canSelect, batch.active, batch.count, batch.canMove, batch.allSelected, crumbs.map(crumb => crumb.path).join(','), moreMenu?.visible ?? false, moreMenu?.items.map(item => `${item.key}${item.disabled ? '!' : ''}`).join(',')].join('|');
+        const sig = [toolbar.busy, batch.active, batch.count, batch.canMove, batch.allSelected, rowIds.join(','), crumbs.map(crumb => crumb.path).join(','), moreMenu?.visible ?? false, moreMenu?.items.map(item => `${item.key}${item.disabled ? '!' : ''}`).join(',')].join('|');
         if (pushedSigRef.current === sig) {
             return;
         }
         pushedSigRef.current = sig;
-        onModelState?.({toolbar, batch, crumbs, goTo});
-    }, [toolbar, batch, crumbs, goTo, onModelState]);
+        onModelState?.({toolbar, batch, rowIds, crumbs, goTo});
+    }, [toolbar, batch, rowIds, crumbs, goTo, onModelState]);
 
     // 卸载时清掉宿主的快照镜像：浏览器不挂载后旧快照仍在，标签行会按旧快照渲染
     // 点了无反应的按钮。onModelState 经 ref 桥接，本 effect 只在卸载时跑清理。

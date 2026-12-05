@@ -79,9 +79,9 @@ export function useChatTabController() {
                     projectId: ctx.projectId!,
                     sessionId: ctx.sessionId!,
                 });
-                ctx.showToast(coreT({key: "ui.chat.reset_workplace_cache_done"}));
+                ctx.showToast(coreT({key: "ui.chat.reset_workplace_cache_done"}), {kind: 'success'});
             } catch {
-                ctx.showToast(coreT({key: "ui.chat.reset_workplace_cache_failed"}));
+                ctx.showToast(coreT({key: "ui.chat.reset_workplace_cache_failed"}), {kind: 'error'});
             }
         })();
     }, [ctx]);

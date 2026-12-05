@@ -469,7 +469,7 @@ describe('FileEditorScreen', () => {
         ).toBeLessThan(mockWrite.mock.invocationCallOrder[0]);
         // 写盘内容是含末字的完整全文（不是滞后一帧的镜像）。
         expect(mockWrite).toHaveBeenCalledWith('/notes/readme.md', typed);
-        expect(mockShowToast).toHaveBeenCalledWith('已保存');
+        expect(mockShowToast).toHaveBeenCalledWith('已保存', {kind: 'success'});
     });
 
     it('T-PB3 翻修（统一路径）：全部文件页打开（无会话身份）——单树服务读取，可写可切编辑', async () => {

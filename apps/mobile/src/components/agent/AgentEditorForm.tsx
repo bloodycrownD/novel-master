@@ -98,7 +98,7 @@ export function AgentEditorForm(props: Props) {
         if (readOnly) {
             return;
         }
-        loadAgent().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), err)));
+        loadAgent().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), err), {kind: 'error'}));
     }, [loadAgent, showToast, readOnly]);
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
@@ -120,7 +120,7 @@ export function AgentEditorForm(props: Props) {
                             await registry.delete(agentId);
                             navigation.goBack();
                         } catch (error) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'});
                         }
                     })();
                 },
@@ -151,9 +151,9 @@ export function AgentEditorForm(props: Props) {
                             });
                             await loadAgent();
                             await onSaved?.();
-                            showToast(coreT({key: "ui.agent.template_overwritten"}));
+                            showToast(coreT({key: "ui.agent.template_overwritten"}), {kind: 'success'});
                         } catch (error) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), error), {kind: 'error'});
                         } finally {
                             setRecovering(false);
                         }
@@ -168,13 +168,13 @@ export function AgentEditorForm(props: Props) {
     const handleSave = async () => {
         const built = AgentEditorState.buildAgentDefinitionFromForm(form);
         if (!built.ok) {
-            showToast(built.message);
+            showToast(built.message, {kind: 'error'});
             return;
         }
         let def = built.definition;
         if (form.modelEnabled) {
             if (!form.savedModelId) {
-                showToast(coreT({key: "ui.agent.select_dedicated_model"}));
+                showToast(coreT({key: "ui.agent.select_dedicated_model"}), {kind: 'error'});
                 return;
             }
             def = {...def, model: form.savedModelId};
@@ -188,9 +188,9 @@ export function AgentEditorForm(props: Props) {
             });
             setSavedBaseline(snapshot);
             await onSaved?.();
-            showToast(coreT({key: "ui.agent.saved_done"}));
+            showToast(coreT({key: "ui.agent.saved_done"}), {kind: 'success'});
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});
         } finally {
             setSaving(false);
         }
@@ -200,11 +200,11 @@ export function AgentEditorForm(props: Props) {
     const handleExportYaml = useCallback(async () => {
         const exported = await Services.get().agents.exportYaml(agentId);
         if (!exported.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.agent.export_yaml_failed"}), exported.error));
+            showToast(ToastMessage.toast(coreT({key: "ui.agent.export_yaml_failed"}), exported.error), {kind: 'error'});
             return;
         }
         if (exported.value === 'saved') {
-            showToast(coreT({key: "ui.agent.yaml_exported"}));
+            showToast(coreT({key: "ui.agent.yaml_exported"}), {kind: 'success'});
         }
     }, [agentId, showToast]);
 
@@ -219,13 +219,13 @@ export function AgentEditorForm(props: Props) {
                         try {
                             const imported = await Services.get().agents.importYaml(agentId);
                             if (!imported.ok) {
-                                showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), imported.error));
+                                showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), imported.error), {kind: 'error'});
                                 return;
                             }
                             await loadAgent();
-                            showToast(coreT({key: "ui.agent.yaml_imported"}));
+                            showToast(coreT({key: "ui.agent.yaml_imported"}), {kind: 'success'});
                         } catch (error) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), error), {kind: 'error'});
                         }
                     })();
                 },

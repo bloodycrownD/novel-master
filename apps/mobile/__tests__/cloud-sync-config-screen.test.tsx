@@ -118,7 +118,7 @@ describe('CloudSyncConfigScreen · 保存校验', () => {
         await press(renderer.root, 'cloud-sync-config-save-primary');
         expect(mockConfigSet).not.toHaveBeenCalled();
         expect(mockReadSecretKey).not.toHaveBeenCalled();
-        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.secret_required'}));
+        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.secret_required'}), {kind: 'error'});
     });
 
     it('页面根是 SettingsPage（testID cloud-sync-config），底部是「保存配置」动作栏，加载态不渲染表单行', async () => {
@@ -144,7 +144,7 @@ describe('CloudSyncConfigScreen · 测试连接', () => {
         await press(renderer.root, 'cloud-sync-config-test');
         expect(mockTestConnection).toHaveBeenCalledTimes(1);
         expect(mockTestConnection).toHaveBeenCalledWith({endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', secretAccessKey: 'sk-new', forcePathStyle: false, deviceLabel: 'phone'});
-        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.connected_done'}));
+        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.connected_done'}), {kind: 'success'});
     });
 
     it('失败 toast 带 ui.common.connect_failed 与原因', async () => {
@@ -173,7 +173,7 @@ describe('CloudSyncConfigScreen · 保存', () => {
         await press(renderer.root, 'cloud-sync-config-save-primary');
         expect(mockConfigSet).toHaveBeenCalledTimes(1);
         expect(mockConfigSet.mock.calls[0][0]).toMatchObject({secretAccessKey: 'sk-new', deviceLabel: 'phone'});
-        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.config_saved'}));
+        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.config_saved'}), {kind: 'success'});
         expect(rowOf(renderer.root, 'cloud-sync-config-secret-key').props.valueEmpty).toBe(true);
     });
 

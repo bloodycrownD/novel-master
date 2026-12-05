@@ -20,8 +20,9 @@
  * agent pin）→ saved model → `vendorModelId` → core 的
  * `TokenizerFamilyResolver.resolve` / `TokenizerFamilyResolver.mapVendorModelIdToTiktokenModel` +
  * js-tiktoken 的 `getEncodingNameForModel` → `o200k_base`（gpt-4o/o1/o3/o4/
- * gpt-4.1/gpt-4.5/gpt-5）否则 `cl100k_base`。
- * - **非 tiktoken 家族（claude/qwen/glm…）本轮也用 cl100k 估算**：这些模型
+ * gpt-4.1/gpt-4.5/gpt-5/gpt-6）否则 `cl100k_base`。
+ * - **仅实时速率链路适用**（本文件；上下文占用链路走驱动按家族真分词器）：
+ *   非 tiktoken 家族（claude/qwen/glm…）本轮也用 cl100k 估算——这些模型
  *   各有自己的 tokenizer，js-tiktoken 给不出真值，用 cl100k 只是**近似估算**
  *   （`tokenSource` 仍是 `'heuristic'`，联合类型与 DB 列语义不动）；
  * - 读取会话/模型是异步仓储，而单元创建是同步的：解析结果落**会话级提示

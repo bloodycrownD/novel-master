@@ -5,7 +5,7 @@
 import React from 'react';
 import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
 
-export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move';
+export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'eye' | 'eye-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle' | 'toggle';
 
 const CLOUD_PATH = 'M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17 18z';
 
@@ -99,6 +99,18 @@ const LINE_ICON_PATHS: Record<LineIconName, (color: string) => React.ReactNode> 
     shrink: () => <Path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4M9 12h6" />,
     layers: () => <Path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4" />,
     plus: () => <Path d="M12 5v14M5 12h14" />,
+    'plus-square': () => (
+        <>
+            <Rect x={4} y={4} width={16} height={16} rx={4} />
+            <Path d="M12 8.5v7M8.5 12h7" />
+        </>
+    ),
+    'panel-left': () => (
+        <>
+            <Rect x={3.5} y={4.5} width={17} height={15} rx={3} />
+            <Path d="M9.5 4.5v15" />
+        </>
+    ),
     edit: () => <Path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />,
     copy: () => (
         <>
@@ -132,10 +144,41 @@ const LINE_ICON_PATHS: Record<LineIconName, (color: string) => React.ReactNode> 
         </>
     ),
     check: () => <Path d="M5 12.5l4.5 4.5L19 7.5" />,
+    // 开关：胶囊轨道 + 靠右的圆钮（纳入状态的「开启 / 关闭 / 跟随」切换）。
+    toggle: () => (
+        <>
+            <Rect x={2.5} y={7} width={19} height={10} rx={5} />
+            <Circle cx={16} cy={12} r={2.75} />
+        </>
+    ),
+    'check-circle': () => (
+        <>
+            <Circle cx={12} cy={12} r={9} />
+            <Path d="M8 12.3l2.7 2.7 5.5-5.5" />
+        </>
+    ),
+    'alert-circle': () => (
+        <>
+            <Circle cx={12} cy={12} r={9} />
+            <Path d="M12 7.5v5.4M12 16.2v.2" />
+        </>
+    ),
     'key-off': () => (
         <>
             <Circle cx={8} cy={15} r={4} />
             <Path d="M11 12l2 2M4 4l16 16" />
+        </>
+    ),
+    eye: () => (
+        <>
+            <Path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+            <Circle cx={12} cy={12} r={3} />
+        </>
+    ),
+    'eye-off': () => (
+        <>
+            <Path d="M2 12s3.5-7 10-7c2 0 3.7.6 5.2 1.5M22 12s-3.5 7-10 7c-2 0-3.7-.6-5.2-1.5" />
+            <Path d="M4 4l16 16" />
         </>
     ),
     'arrow-up': () => <Path d="M12 19V5M6 11l6-6 6 6" />,
@@ -154,6 +197,18 @@ const LINE_ICON_PATHS: Record<LineIconName, (color: string) => React.ReactNode> 
         </>
     ),
     'folder-move': () => <Path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3M3 7v9a2 2 0 0 0 2 2h7M14 17h7M18 14l3 3-3 3" />,
+    'folder-plus': () => (
+        <>
+            <Path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            <Path d="M12 11v5M9.5 13.5h5" />
+        </>
+    ),
+    'file-plus': () => (
+        <>
+            <Path d="M7 3h7l4 4v14H7zM14 3v4h4" />
+            <Path d="M12 11v6M9 14h6" />
+        </>
+    ),
 };
 
 export function LineIcon({name, color, size = 20}: {name: LineIconName; color: string; size?: number}) {

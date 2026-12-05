@@ -13,7 +13,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SearchConfigPublic} from '@novel-master/core';
 import {settingsTranslator} from '@/i18n/settings';
-import {UiHost, treeText} from './helpers/ui-test-utils';
+import {UiHost, openPopoverMenu, popoverItemLabels, treeText} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -23,7 +23,11 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 const mockShowToast = jest.fn();
 jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
+// 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / showMenu / action）。
+const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
 
 const mockNavigate = jest.fn();
@@ -36,15 +40,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-// 行菜单：visible 时输出各项 label 与禁用态，onSelect 挂 props。
-jest.mock('@/ui/sheet/BottomSheetMenu', () => {
-    const mockReact = require('react');
-    const {Text} = require('react-native');
-    return {
-        BottomSheetMenu: (props: {visible: boolean; items: Array<{label: string; action: string; disabled?: boolean}>; onSelect: (action: string) => void}) =>
-            props.visible ? mockReact.createElement(Text, {onSelect: props.onSelect}, ...props.items.map(item => mockReact.createElement(Text, {key: item.action, menuAction: item.action}, item.label))) : null,
-    };
-});
+// 行菜单已统一到 PopoverMenu（真实组件渲染）：入口 `search-engine-menu-<id>`，卡片 `search-engine-menu-content-<id>`。
 
 const mockReadConfig = jest.fn();
 const mockSetEnabled = jest.fn();
@@ -120,6 +116,7 @@ function switchOf(root: TestRenderer.ReactTestInstance, engineId: string): TestR
 
 beforeEach(() => {
     jest.clearAllMocks();
+    headerOverrides.length = 0;
     mockReadConfig.mockImplementation(async () => ({ok: true, value: makeConfig()}));
     mockSetEnabled.mockResolvedValue(undefined);
 });
@@ -152,7 +149,7 @@ describe('SearchEnginesScreen 列表屏', () => {
 
         expect(mockSetEnabled).toHaveBeenCalledWith(CUSTOM_ID, true);
         expect(switchOf(renderer.root, CUSTOM_ID).props.accessibilityState.checked).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith(`${t('settings.search.toast.toggle_failed.mobile')}：盘炸了`);
+        expect(mockShowToast).toHaveBeenCalledWith(`${t('settings.search.toast.toggle_failed.mobile')}：盘炸了`, {kind: 'error'});
     });
 
     it('开关写入成功：保持新值，不 toast', async () => {
@@ -167,21 +164,27 @@ describe('SearchEnginesScreen 列表屏', () => {
 
     it('行菜单的「删除」只出现在自定义实例上', async () => {
         const renderer = await render();
-        // 合成层与宿主层各一份 props，按相邻去重。
-        const menuActions = () => renderer.root.findAll(n => n.props.menuAction != null).map(n => n.props.menuAction as string).filter((action, index, all) => all.indexOf(action) === index);
 
-        await press(renderer.root, `search-engine-menu-bocha`);
-        expect(menuActions()).toEqual(['up', 'down']);
+        const bochaCard = await openPopoverMenu(renderer.root, 'search-engine-menu-bocha', 'search-engine-menu-content-bocha');
+        expect(popoverItemLabels(bochaCard)).toEqual([t('settings.search.list.menu.move_up'), t('settings.search.list.menu.move_down')]);
 
-        await press(renderer.root, `search-engine-menu-${CUSTOM_ID}`);
-        expect(menuActions()).toEqual(['up', 'down', 'delete']);
-        expect(treeText(renderer.root)).toContain(t('settings.search.list.menu.delete'));
+        const customCard = await openPopoverMenu(renderer.root, `search-engine-menu-${CUSTOM_ID}`, `search-engine-menu-content-${CUSTOM_ID}`);
+        expect(popoverItemLabels(customCard)).toEqual([t('settings.search.list.menu.move_up'), t('settings.search.list.menu.move_down'), t('settings.search.list.menu.delete')]);
     });
 
-    it('「新建」在 headerAction 里：点击 navigate(\'SearchEngineDetail\')', async () => {
+    it('「新建」在顶栏动作位：顶栏与页面同底色、与「?」帮助按钮并存，点击 navigate(\'SearchEngineDetail\')；headerAction 行不再渲染', async () => {
         const renderer = await render();
-        expect(renderer.root.find(n => n.props.testID === 'search-engines-header-action').findAll(n => n.props.testID === 'search-engines-create').length).toBeGreaterThan(0);
-        await press(renderer.root, 'search-engines-create');
+        expect(has(renderer.root, 'search-engines-header-action')).toBe(false);
+        const override = headerOverrides.at(-1)!;
+        expect(override.blendWithPage).toBe(true);
+        expect(override.showMenu).toBe(true);
+        expect(override.action).toMatchObject({props: {testID: 'search-engines-create'}});
+        await act(async () => {
+            (override.action as React.ReactElement<{onPress: () => void}>).props.onPress();
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+        });
         expect(mockNavigate).toHaveBeenCalledWith('SearchEngineDetail');
     });
 

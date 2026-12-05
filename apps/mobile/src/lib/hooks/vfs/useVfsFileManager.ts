@@ -8,7 +8,7 @@
  * 组成照抄原 ChatConversationPanel 的 session-vfs 形态，v1.5.30~33 的教训）。
  * 全部子 hook 在本壳内调用，没有一个被提到宿主层。
  */
-import {useCallback, useEffect, useMemo} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {type VfsService} from '@novel-master/core/vfs';
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -22,7 +22,7 @@ import {useVfsDirNavigation} from '@/lib/hooks/vfs/useVfsDirNavigation';
 import {useVfsEntryActions} from '@/lib/hooks/vfs/useVfsEntryActions';
 import {useVfsTransfer} from '@/lib/hooks/vfs/useVfsTransfer';
 import {useVfsTemplateSync} from '@/lib/hooks/vfs/useVfsTemplateSync';
-import {type MenuModel, type VfsBatchModel, type VfsFileManagerController, type VfsFileManagerHandle, type VfsFileManagerParams, type VfsToolbarModel} from '@/lib/hooks/vfs/types';
+import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsFileManagerController, type VfsFileManagerHandle, type VfsFileManagerParams, type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 
 export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/hooks/vfs/types';
 
@@ -32,6 +32,19 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
     const runtime = useRuntime();
     const root = rootPath;
     const useUserVfsTurn = sessionId != null && userVfsUnifiedToolTurnFlag.isEnabled();
+    // 确认请求（五处删除/覆盖类确认共用一张 ConfirmDialog）：子 hook 经 askConfirm 入队，
+    // 接受/取消都先把请求清空再执行回调（回调里读到的互斥/刷新闭包与弹窗打开时一致）。
+    const [confirm, setConfirm] = useState<VfsConfirmRequest | null>(null);
+    const acceptConfirm = useCallback(() => {
+        const current = confirm;
+        setConfirm(null);
+        current?.onConfirm();
+    }, [confirm]);
+    const cancelConfirm = useCallback(() => {
+        const current = confirm;
+        setConfirm(null);
+        current?.onCancel?.();
+    }, [confirm]);
     const nav = useVfsDirNavigation({vfs, workplace, runtime, root, sessionId, showToast, onDirectoryChange});
     // 全选范围与 canSelect 都来自当前目录状态：rows 是全选的行集合，只读不进批量。
     // rowPaths 必须用 useMemo 系在 nav.rows 上：渲染体内直接 map 每轮生成新数组，
@@ -39,7 +52,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
     // setState 反馈快照时（WorkspaceVfsBrowser 的 onModelState）就是挂载即死循环。
     const rowPaths = useMemo(() => nav.rows.map(row => row.path), [nav.rows]);
     const batch = useVfsBatch({rowPaths, canSelect: !(readOnly ?? false)});
-    const transfer = useVfsTransfer({runtime, reloadVfsListOnly: nav.reloadVfsListOnly, showToast});
+    const transfer = useVfsTransfer({runtime, reloadVfsListOnly: nav.reloadVfsListOnly, showToast, askConfirm: setConfirm});
     const entry = useVfsEntryActions({
         runtime,
         vfs,
@@ -62,8 +75,9 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         batch,
         openImportSheet: transfer.openImportSheet,
         runExport: transfer.runExport,
+        askConfirm: setConfirm,
     });
-    const sync = useVfsTemplateSync({runtime, pullFromParent, pushToParent, readOnly: readOnly ?? false, showToast, begin: transfer.begin, end: transfer.end});
+    const sync = useVfsTemplateSync({runtime, pullFromParent, pushToParent, readOnly: readOnly ?? false, showToast, begin: transfer.begin, end: transfer.end, askConfirm: setConfirm});
 
     // 子 hook 的返回对象每轮换身份，方法先解出再进依赖：exhaustive-deps 对
     // `obj.method()` 调用形态只认根对象，而根对象进 effect 依赖会随勾选等状态
@@ -76,7 +90,9 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         closeOverlays();
         closeImportSheet();
         exitBatch();
-    }, [closeOverlays, closeImportSheet, exitBatch]);
+        // 确认弹窗在失焦时等同取消（取消回调照跑：如导入确认取消要 end() 收尾）。
+        cancelConfirm();
+    }, [closeOverlays, closeImportSheet, exitBatch, cancelConfirm]);
     useDismissOverlaysOnBlur(dismissAllOverlays);
 
     // 进目录即退出批量态（与旧壳一致：目录变化不保留跨目录勾选）。
@@ -93,7 +109,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
 
     const toolbar = useMemo<VfsToolbarModel>(() => {
         if (readOnly ?? false) {
-            return {busy: false, canSelect: false, enterBatch: () => undefined, moreMenu: null};
+            return {busy: false, moreMenu: null};
         }
         // busy 与横幅同源：transfer 任务在跑即 busy（模板同步也走同一把守卫置位）。
         const busy = transfer.task != null;
@@ -134,8 +150,8 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             close: () => setMoreOpen(false),
             onSelect: entry.handleMoreAction,
         };
-        return {busy, canSelect: true, enterBatch: batch.enterBatch, moreMenu};
-    }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, batch.enterBatch, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath]);
+        return {busy, moreMenu};
+    }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath]);
 
     const batchModel = useMemo<VfsBatchModel>(() => ({
         active: batch.active,
@@ -194,6 +210,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         dirRuleOpen: entry.dirRuleOpen,
         dirRuleInitial: entry.dirRuleInitial,
         prompt: entry.prompt,
+        confirm,
         movePickerBlockedPaths: [...batch.selectedIds],
         pull: sync.pull,
         push: sync.push,
@@ -206,7 +223,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             onRowLongPress: batch.longPress,
             onRowMenuOpen: openRowMenu,
             onEntityMenuSelect: action => {
-                entry.handleEntityAction(action).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
+                entry.handleEntityAction(action).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err), {kind: 'error'}));
             },
             onImportSheetOpen: transfer.openImportSheet,
             onImportFormSelect: transfer.runImportForm,
@@ -214,12 +231,14 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             onBatchMoveOpen: () => batch.setMovePickerOpen(true),
             onMovePickerClose: () => batch.setMovePickerOpen(false),
             onMovePickerConfirm: targetDir => {
-                entry.runBatchMove(targetDir).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
+                entry.runBatchMove(targetDir).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err), {kind: 'error'}));
             },
             onDirRuleClose: () => entry.setDirRuleOpen(false),
             onDirRuleSave: entry.saveDirRule,
             onPromptCancel: () => entry.setPrompt(null),
             onPromptSubmit: entry.submitPrompt,
+            onConfirmAccept: acceptConfirm,
+            onConfirmCancel: cancelConfirm,
             onMenuClose: () => entry.setMenuPath(null),
             // 行菜单的导入子列表收起时连行菜单一起关（行菜单是浮层，进子列表时仍开着）。
             onImportSheetClose: () => {

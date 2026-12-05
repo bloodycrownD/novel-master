@@ -102,23 +102,23 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
                 if (sessionId != null) {
                     const current = await Services.get().providers.sessions.getSessionAgentConfig(sessionId);
                     if (!current.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), current.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), current.error), {kind: 'error'});
                         return;
                     }
                     const updated = await Services.get().providers.sessions.updateSessionAgentConfig(sessionId, {agentId: current.value.agentId, modelId: savedModelId});
                     if (!updated.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;
                     }
                 } else {
                     const updated = await Services.get().providers.state.setCurrentModelId(savedModelId);
                     if (!updated.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), updated.error), {kind: 'error'});
                         return;
                     }
                 }
             } catch (cause) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause), {kind: 'error'});
                 return;
             }
             onSelected?.(savedModelId);

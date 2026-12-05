@@ -15,18 +15,10 @@ const VALID_FAMILIES: ReadonlySet<string> = new Set([
     "heuristic",
     "tiktoken",
     "claude",
-    "llama",
-    "llama3",
-    "mistral",
-    "yi",
     "gemma",
-    "jamba",
     "qwen2",
-    "command-r",
-    "command-a",
-    "nemo",
     "deepseek",
-    "gpt2",
+    "glm",
 ]);
 
 export const TokenCounterModePref = {

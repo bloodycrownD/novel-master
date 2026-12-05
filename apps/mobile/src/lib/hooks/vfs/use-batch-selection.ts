@@ -29,6 +29,18 @@ export function useBatchSelection() {
         });
     }, []);
 
+    /** 长按某一行进入多选并勾上它；已在多选态时不响应。 */
+    const longPress = useCallback(
+        (id: string) => {
+            if (active) {
+                return;
+            }
+            setActive(true);
+            setSelectedIds(new Set([id]));
+        },
+        [active],
+    );
+
     /** 重置并设置勾选集合（批量范围全选；传空集合即全不选）。 */
     const selectRange = useCallback((ids: Iterable<string>) => {
         setSelectedIds(new Set(ids));
@@ -47,9 +59,10 @@ export function useBatchSelection() {
             enter,
             exit,
             toggle,
+            longPress,
             selectRange,
             isSelected,
         }),
-        [active, selectedIds, enter, exit, toggle, selectRange, isSelected],
+        [active, selectedIds, enter, exit, toggle, longPress, selectRange, isSelected],
     );
 }

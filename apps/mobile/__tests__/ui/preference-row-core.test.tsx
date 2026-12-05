@@ -8,9 +8,11 @@ import {join} from 'path';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {StyleSheet} from 'react-native';
-import {Dialog, Icon as PaperIcon, IconButton as PaperIconButton} from 'react-native-paper';
+import {Icon as PaperIcon, IconButton as PaperIconButton} from 'react-native-paper';
+import {AppDialog} from '@/ui/dialog/AppDialog';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {Button as PaperButton} from 'react-native-paper';
@@ -24,7 +26,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 
 const HEX_LITERAL = /#[0-9a-fA-F]{3,8}\b/;
 const FUNC_LITERAL = /\brgba?\s*\(/;
-const SOURCES = ['preference-value.ts', 'usePreferenceCommit.ts', 'usePreferenceSource.ts', 'PreferenceRow.tsx', 'PreferenceGroup.tsx', 'PreferenceLinkRow.tsx', 'PreferenceDangerRow.tsx'].map(name => join(__dirname, `../../src/ui/preference-row/${name}`));
+const SOURCES = ['preference-value.ts', 'usePreferenceCommit.ts', 'usePreferenceSource.ts', 'PreferenceRow.tsx', 'PreferenceGroup.tsx', 'PreferenceGroupHeader.tsx', 'PreferenceLinkRow.tsx', 'PreferenceDangerRow.tsx'].map(name => join(__dirname, `../../src/ui/preference-row/${name}`));
 
 function styleOf(node: TestRenderer.ReactTestInstance | {props: {style?: unknown}}): Record<string, any> {
     const s = node.props.style;
@@ -58,7 +60,7 @@ describe('PreferenceRow', () => {
         const style = styleOf(row);
         expect(style.minHeight).toBe(60);
         expect(style.paddingLeft).toBe(16);
-        expect(style.paddingRight).toBe(8);
+        expect(style.paddingRight).toBe(18);
         expect(style.gap).toBe(12);
         const title = styleOf(titleOf(renderer, '模型')!);
         expect(title.fontSize).toBe(15);
@@ -104,15 +106,22 @@ describe('PreferenceRow', () => {
         expect(neutralStyle.color).toBe(UI_TOKENS.onSurfaceVariant);
     });
 
-    it('行尾箭头：24×24 盒子里一枚 18 的单线 chevron，描边 textTertiary；不传则没有', () => {
-        const withChevron = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't', chevron: true});
-        const box = hosts(withChevron, node => node.type === 'View' && styleOf(node).width === 24 && styleOf(node).height === 24)[0];
+    it('行尾图标：18 宽的槽里一枚 18 的单线图标，描边 textTertiary；不传是同宽的空白占位（为了各行右对齐），传了内联控件则槽位归控件', () => {
+        const withChevron = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't', trailingIcon: 'chevron'});
+        const box = hosts(withChevron, node => node.type === 'View' && styleOf(node).width === 18 && styleOf(node).height === 24)[0];
         const icon = box.findByProps({testID: 'line-icon-chevron'});
         expect(icon.props.stroke).toBe(UI_TOKENS.textTertiary);
         expect(icon.props.width).toBe(18);
         expect(icon.props.height).toBe(18);
 
+        const custom = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't', trailingIcon: 'user'});
+        expect(custom.root.findAllByProps({testID: 'line-icon-chevron'})).toHaveLength(0);
+        // 图标内部的子节点也带同一个 testID，所以只断言「有」。
+        expect(custom.root.findAllByProps({testID: 'line-icon-user'}).length).toBeGreaterThan(0);
+
+        // 不传：占位盒子还在（宽度不变），但里面没有图标。
         const without = renderRow({testID: 'row', accessibilityLabel: 'x', title: 't'});
+        expect(hosts(without, node => node.type === 'View' && styleOf(node).width === 18 && styleOf(node).height === 24)).toHaveLength(1);
         expect(without.root.findAllByType(PaperIcon)).toHaveLength(0);
     });
 
@@ -260,6 +269,41 @@ describe('PreferenceGroup', () => {
     });
 });
 
+describe('PreferenceGroupHeader', () => {
+    const renderHeader = (props: {title: string; status?: string; statusTone?: 'tertiary' | 'primary' | 'success'; testID?: string}) => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            renderer = TestRenderer.create(
+                <UiHost>
+                    <PreferenceGroupHeader {...props} />
+                </UiHost>,
+            );
+        });
+        return renderer;
+    };
+
+    it('组名 15 号 600、状态小字 12 号；tertiary 档取 textTertiary', () => {
+        const renderer = renderHeader({title: '生成参数', status: '协议默认', statusTone: 'tertiary', testID: 'h'});
+        const title = styleOf(titleOf(renderer, '生成参数')!);
+        expect(title.fontSize).toBe(15);
+        expect(title.fontWeight).toBe('600');
+        expect(title.color).toBe(UI_TOKENS.text);
+        const status = styleOf(titleOf(renderer, '协议默认')!);
+        expect(status.fontSize).toBe(12);
+        expect(status.color).toBe(UI_TOKENS.textTertiary);
+        expect(hostOf(renderer, 'h')).toBeDefined();
+    });
+
+    it('状态色三档：primary 取主色、success 取绿、不传 status 只渲染组名', () => {
+        let renderer = renderHeader({title: '生成参数', status: '已自定义', statusTone: 'primary'});
+        expect(styleOf(titleOf(renderer, '已自定义')!).color).toBe(UI_TOKENS.primary);
+        renderer = renderHeader({title: '认证', status: '已连接', statusTone: 'success'});
+        expect(styleOf(titleOf(renderer, '已连接')!).color).toBe(UI_TOKENS.success);
+        renderer = renderHeader({title: '模型'});
+        expect(textChildren(renderer)).toEqual(['模型']);
+    });
+});
+
 describe('PreferenceDangerRow', () => {
     const setup = (props: Partial<React.ComponentProps<typeof PreferenceDangerRow>> = {}) => {
         const onPress = jest.fn();
@@ -284,7 +328,7 @@ describe('PreferenceDangerRow', () => {
             pressableOf(renderer, 'danger').props.onPress();
         });
         expect(onPress).toHaveBeenCalledTimes(1);
-        expect(renderer.root.findAllByType(Dialog)).toHaveLength(0);
+        expect(renderer.root.findAllByType(AppDialog)).toHaveLength(0);
     });
 
     it('有 confirm：点行不执行，确认后执行一次并关闭', () => {
@@ -293,7 +337,7 @@ describe('PreferenceDangerRow', () => {
             pressableOf(renderer, 'danger').props.onPress();
         });
         expect(onPress).not.toHaveBeenCalled();
-        expect(renderer.root.findAll(node => node.props.testID === 'danger-confirm' && node.type === Dialog)).toHaveLength(1);
+        expect(renderer.root.findAll(node => node.props.testID === 'danger-confirm' && node.type === AppDialog)).toHaveLength(1);
         expect(treeText(renderer.root)).toContain('不可恢复');
 
         act(() => {
@@ -302,7 +346,7 @@ describe('PreferenceDangerRow', () => {
         expect(onPress).toHaveBeenCalledTimes(1);
         // ConfirmDialog 收起后自己返回 null（合成节点还在、props 仍带 testID），所以看的是宿主层与 Dialog 都没了。
         expect(hosts(renderer, node => node.props.testID === 'danger-confirm')).toHaveLength(0);
-        expect(renderer.root.findAllByType(Dialog)).toHaveLength(0);
+        expect(renderer.root.findAllByType(AppDialog)).toHaveLength(0);
     });
 
     it('有 confirm：点取消不执行，确认框消失；disabled 时行不可点', () => {
@@ -315,7 +359,7 @@ describe('PreferenceDangerRow', () => {
             findButton(renderer, '取消')?.props.onPress();
         });
         expect(onPress).not.toHaveBeenCalled();
-        expect(renderer.root.findAllByType(Dialog)).toHaveLength(0);
+        expect(renderer.root.findAllByType(AppDialog)).toHaveLength(0);
 
         const disabled = setup({disabled: true});
         expect(rowOf(disabled.renderer, 'danger').props.onPress).toBeUndefined();

@@ -203,13 +203,10 @@ describe('SettingsCard 与 PreferenceMetricCard', () => {
     });
 });
 
-describe('BatchBar 的 hint 与 actions', () => {
-    it('hint 在栏下一行 12 号 textSecondary；actions 是删除之后的文字按钮，没有选中项时禁用', () => {
+describe('BatchBar 的 actions', () => {
+    it('actions 是删除之后的文字按钮，没有选中项时禁用', () => {
         const onEnable = jest.fn();
-        const renderer = mount(<BatchBar selectedCount={0} onCancel={jest.fn()} onDelete={jest.fn()} hint="勾选要处理的规则" actions={[{label: '启用', onPress: onEnable}, {label: '停用', onPress: jest.fn(), tone: 'danger'}]} />);
-        const hint = renderer.root.findAllByType(Text).find(n => treeText(n) === '勾选要处理的规则')!;
-        expect(styleOf(hint).fontSize).toBe(12);
-        expect(styleOf(hint).color).toBe(UI_TOKENS.textSecondary);
+        const renderer = mount(<BatchBar selectedCount={0} onCancel={jest.fn()} onDelete={jest.fn()} actions={[{label: '启用', onPress: onEnable}, {label: '停用', onPress: jest.fn(), tone: 'danger'}]} />);
         const enable = buttonOf(renderer.root, '启用');
         expect(enable.props.mode).toBe('text');
         expect(paperOf(enable).props.disabled).toBe(true);

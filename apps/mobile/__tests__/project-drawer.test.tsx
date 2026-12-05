@@ -10,6 +10,7 @@ import {ProjectDrawer} from '@/lib/components/projects/ProjectDrawer';
 import type {ProjectsService} from '@/lib/service/projects/projects.service';
 import {ToastContext} from '@/ui/toast/toast-context';
 import type {ThemeTokens} from '@/ui/theme/tokens';
+import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -18,26 +19,6 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
         ).lightTheme,
     }),
 }));
-// paper 的 Menu 靠原生量测与动画时序挂载内容，Jest 下时序不稳；这里换成「visible 即渲染 children」的替身，只测菜单给了哪些项。
-jest.mock('react-native-paper', () => {
-    const actual = jest.requireActual('react-native-paper') as {
-        Menu: {Item: unknown};
-    } & Record<string, unknown>;
-    const {View} = require('react-native') as typeof import('react-native');
-    const Menu = (props: {
-        visible: boolean;
-        anchor?: ReactNode;
-        children?: ReactNode;
-        testID?: string;
-    }) => (
-        <View testID={props.testID}>
-            {props.anchor}
-            {props.visible ? props.children : null}
-        </View>
-    );
-    Menu.Item = actual.Menu.Item;
-    return {...actual, Menu};
-});
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
     SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
@@ -52,6 +33,15 @@ jest.mock('react-native-reanimated', () => {
     };
     return actual;
 });
+
+// BatchMode（多选顶栏/胶囊，内部含 useStackOverrideSetter 与 useBatchBackExit）：
+// 测试树没有 HeaderProvider 与导航容器，两个导航侧依赖都桩掉。
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => () => undefined,
+}));
+jest.mock('@react-navigation/native', () => ({
+    useFocusEffect: () => undefined,
+}));
 
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];
@@ -166,6 +156,13 @@ async function pressByLabel(
     });
 }
 
+/** 长按项目行进入多选并勾上这条（ListCard 的 onLongPress 直调）。 */
+async function longPressRow(renderer: TestRenderer.ReactTestRenderer, projectId: string) {
+    await act(async () => {
+        renderer.root.findByProps({testID: `project-row-${projectId}`}).props.onLongPress();
+    });
+}
+
 describe('ProjectDrawer T-S1', () => {
     it('每行只有图标、名称、「当前」标识和行尾菜单：没有「更新于」、没有会话数', async () => {
         const {renderer} = await mount();
@@ -191,46 +188,45 @@ describe('ProjectDrawer T-S1', () => {
         ).toHaveLength(0);
     });
 
-    it('头部「新建」「管理」是纯图标按钮：无可见文字标签，朗读文字正确', async () => {
+    it('普通态头部只有「新建」一颗图标按钮（无「管理」入口）：无可见文字标签，朗读文字正确', async () => {
         const {renderer} = await mount();
         expect(
             renderer.root.findByProps({testID: 'project-drawer-new'}).props
                 .accessibilityLabel,
         ).toBe('新建');
         expect(
-            renderer.root.findByProps({testID: 'project-drawer-manage'}).props
-                .accessibilityLabel,
-        ).toBe('管理');
+            renderer.root.findAllByProps({testID: 'project-drawer-manage'}),
+        ).toHaveLength(0);
         const all = texts(renderer).join('|');
         expect(all).toContain('项目');
         expect(all.split('|')).not.toContain('新建');
-        expect(all.split('|')).not.toContain('管理');
     });
 
     it('行尾菜单含重命名、复制项目、删除；选删除弹出带项目名的确认框', async () => {
         const {renderer} = await mount();
-        await press(renderer, 'project-menu-p1');
-        const titles = renderer.root
-            .findAll(node => typeof node.props.title === 'string')
-            .map(node => node.props.title);
-        expect(titles).toEqual(
+        // 行尾菜单是锚定浮窗菜单（PopoverMenu）：点锚点 → 量测 → 手动回填卡片高度，项以 accessibilityLabel（= 文案）断言。
+        const card = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
+        expect(popoverItemLabels(card)).toEqual(
             expect.arrayContaining(['重命名', '复制项目', '删除']),
         );
 
         await act(async () => {
-            renderer.root
-                .findAll(node => node.props.title === '删除')
-                .at(-1)!
-                .props.onPress();
+            pressPopoverItem(card, '删除');
         });
         expect(texts(renderer).join('|')).toContain('确定删除项目「星际漂流」');
     });
 
-    it('点「管理」进入批量态，全选后已选数等于项目数，再点一次全不选', async () => {
+    it('长按一行进入批量态并勾上这条；全选后已选数等于项目数，再点一次全不选', async () => {
         const {renderer} = await mount();
-        await press(renderer, 'project-drawer-manage');
+        await longPressRow(renderer, 'p1');
         renderer.root.findByProps({testID: 'project-check-p1'});
-        expect(texts(renderer).join('|')).toContain('已选 0 项');
+        expect(checkboxState(renderer, '星际漂流').checked).toBe(true);
+        expect(texts(renderer).join('|')).toContain('已选 1 项');
+        // 多选态头部：✕ 退出 + 已选数 + 全选开关（新建按钮让位）。
+        renderer.root.findByProps({testID: 'project-batch-exit'});
+        expect(
+            renderer.root.findAllByProps({testID: 'project-drawer-new'}),
+        ).toHaveLength(0);
         await pressByLabel(renderer, '全选');
         expect(texts(renderer).join('|')).toContain(
             `已选 ${projects.length} 项`,
@@ -242,9 +238,32 @@ describe('ProjectDrawer T-S1', () => {
         expect(texts(renderer).join('|')).toContain('已选 0 项');
     });
 
+    it('多选态底部操作胶囊：删除与复制；没选中时置灰（处理器卸掉）', async () => {
+        const {renderer} = await mount();
+        await longPressRow(renderer, 'p1');
+        for (const key of ['delete', 'copy']) {
+            const action = renderer.root.findByProps({
+                testID: `project-batch-${key}`,
+            });
+            // 刚长按勾上一条：操作项可点。
+            expect(action.props.accessibilityState.disabled).toBe(false);
+            expect(typeof action.props.onPress).toBe('function');
+        }
+        // 取消全选后没有任何选中项：删除 / 复制置灰。
+        await pressByLabel(renderer, '全选');
+        await pressByLabel(renderer, '全不选');
+        for (const key of ['delete', 'copy']) {
+            const action = renderer.root.findByProps({
+                testID: `project-batch-${key}`,
+            });
+            expect(action.props.accessibilityState.disabled).toBe(true);
+            expect(action.props.onPress).toBeUndefined();
+        }
+    });
+
     it('批量态下删除选中项：确认后才调 onDeleteProjects，参数是全部选中 id；成功后退出批量态', async () => {
         const {renderer, props} = await mount();
-        await press(renderer, 'project-drawer-manage');
+        await longPressRow(renderer, 'p1');
         await pressByLabel(renderer, '全选');
         await pressByLabel(renderer, '删除');
         expect(props.onDeleteProjects).not.toHaveBeenCalled();
@@ -262,7 +281,7 @@ describe('ProjectDrawer T-S1', () => {
         const {renderer} = await mount({
             onDeleteProjects: jest.fn(async () => false),
         });
-        await press(renderer, 'project-drawer-manage');
+        await longPressRow(renderer, 'p1');
         await pressByLabel(renderer, '全选');
         await pressByLabel(renderer, '删除');
         await pressByLabel(renderer, '确定');
@@ -275,6 +294,25 @@ describe('ProjectDrawer T-S1', () => {
                 node => node.props.testID === 'project-drawer-new',
             ),
         ).toHaveLength(0);
+    });
+
+    it('批量复制：胶囊「复制」逐条调 onCopyProject，正在复制的项目跳过', async () => {
+        const onCopyProject = jest.fn(async () => true);
+        const {renderer} = await mount({
+            onCopyProject,
+            service: makeService({copyingProjectIds: () => new Set(['p2'])}),
+        });
+        await longPressRow(renderer, 'p1');
+        await pressByLabel(renderer, '全选');
+        await act(async () => {
+            renderer.root.findByProps({testID: 'project-batch-copy'}).props.onPress();
+            for (let i = 0; i < 6; i++) {
+                await Promise.resolve();
+            }
+        });
+        // p2 已在 service 登记（复制中），批量复制只发 p1、p3。
+        expect(onCopyProject).toHaveBeenCalledTimes(2);
+        expect(onCopyProject.mock.calls.map(call => call[0])).toEqual(['p1', 'p3']);
     });
 
     it('新建：提交名称（去首尾空白）后调 onCreateProject，成功后列表多一项', async () => {
@@ -354,12 +392,9 @@ describe('ProjectDrawer T-S2 复制中', () => {
         const {renderer, props} = await mount({
             onCopyProject: jest.fn(async () => pending.then(() => true)),
         });
-        await press(renderer, 'project-menu-p1');
+        const card = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
         await act(async () => {
-            renderer.root
-                .findAll(node => node.props.title === '复制项目')
-                .at(-1)!
-                .props.onPress();
+            pressPopoverItem(card, '复制项目');
         });
         expect(props.onCopyProject).toHaveBeenCalledWith('p1');
         expect(renderer.root.findByProps({testID: 'project-row-p1'}).findAll(node => node.type === 'Text').map(node => String(node.props.children))).toContain('正在复制项目…');
@@ -382,12 +417,9 @@ describe('ProjectDrawer T-S2 复制中', () => {
             onCopyProject,
             service: makeService({copyingProjectIds: () => new Set(['p1'])}),
         });
-        await press(renderer, 'project-menu-p1');
+        const card = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
         await act(async () => {
-            renderer.root
-                .findAll(node => node.props.title === '复制项目')
-                .at(-1)!
-                .props.onPress();
+            pressPopoverItem(card, '复制项目');
         });
         expect(onCopyProject).not.toHaveBeenCalled();
     });

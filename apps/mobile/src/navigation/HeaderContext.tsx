@@ -15,21 +15,35 @@ export interface HeaderOverride {
     menuIcon?: ReactNode;
     onBack?: () => void;
     onMenu?: () => void;
+    /** 顶栏右侧的动作位（与标题同一行的「新建」按钮）；顶栏有菜单按钮时与它并排，多选态传 undefined 让位给空占位。 */
+    action?: ReactNode;
     /**
-   * 归属屏的 route key（useStackOverrideSetter 自动附加）：AppHeader 只在
-   * 自己屏的 key 匹配时应用 override。转场动画期间两个屏的 header 同时
-   * 可见，若不过滤会出现「问号/标题同时渲染在两个页面」的闪烁。
-   * 缺省（旧调用方）维持全局语义，不参与过滤。
-   */
+     * 归属屏的 route key（useStackOverrideSetter 自动附加）：顶栏只取本屏 key 对应的那份。
+     * 转场动画期间两个屏的 header 同时可见，若不区分会出现「?」/标题闪烁到另一个页面。
+     * 缺省（旧调用方）是全局一份，对所有屏生效。
+     */
     ownerRouteKey?: string;
 }
 
 interface HeaderContextValue {
     chat: ChatHeaderContext;
     setChat: (patch: Partial<ChatHeaderContext>) => void;
+    /** 最近一次写入的 override（不带归属信息，给探针 / 调试用）；顶栏取自己那份请用 stackOverrideFor。 */
     stackOverride: HeaderOverride | undefined;
     setStackOverride: (override: HeaderOverride | undefined) => void;
+    /**
+     * 取某一屏的 override。栈里每一屏各存一份、互不覆盖：从详情页退回列表页时，
+     * 详情页卸载只清掉它自己那份，列表页的（灰底顶栏 + 「新建」）还在。
+     * 本屏没有自己那份时退回「无归属」那份（不经 useStackOverrideSetter、直接写 context 的旧调用方，全局生效）。
+     */
+    stackOverrideFor: (ownerRouteKey?: string) => HeaderOverride | undefined;
 }
+
+const GLOBAL_OWNER = '';
+
+type OverrideStore = {entries: Record<string, HeaderOverride>; latest: HeaderOverride | undefined};
+
+const EMPTY_STORE: OverrideStore = {entries: {}, latest: undefined};
 
 const HeaderCtx = createContext<HeaderContextValue | undefined>(undefined);
 
@@ -38,13 +52,31 @@ export function HeaderProvider({children}: {children: ReactNode}) {
         chatSubview: 'sessions',
         sessionListPanel: 'sessions',
     });
-    const [stackOverride, setStackOverride] = useState<HeaderOverride>();
+    const [store, setStore] = useState<OverrideStore>(EMPTY_STORE);
 
     const setChat = useCallback((patch: Partial<ChatHeaderContext>) => {
         setChatState(prev => ({...prev, ...patch}));
     }, []);
 
-    const value = useMemo(() => ({chat, setChat, stackOverride, setStackOverride}), [chat, setChat, stackOverride]);
+    const setStackOverride = useCallback((override: HeaderOverride | undefined) => {
+        const key = override?.ownerRouteKey ?? GLOBAL_OWNER;
+        setStore(prev => {
+            if (prev.entries[key] === override && prev.latest === override) {
+                return prev;
+            }
+            const entries = {...prev.entries};
+            if (override == null) {
+                delete entries[key];
+            } else {
+                entries[key] = override;
+            }
+            return {entries, latest: override};
+        });
+    }, []);
+
+    const stackOverrideFor = useCallback((ownerRouteKey?: string) => store.entries[ownerRouteKey ?? GLOBAL_OWNER] ?? store.entries[GLOBAL_OWNER], [store]);
+
+    const value = useMemo(() => ({chat, setChat, stackOverride: store.latest, setStackOverride, stackOverrideFor}), [chat, setChat, store, setStackOverride, stackOverrideFor]);
 
     return <HeaderCtx.Provider value={value}>{children}</HeaderCtx.Provider>;
 }

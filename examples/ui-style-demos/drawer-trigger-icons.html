@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>风格稿：打开项目侧边栏的按钮图标</title>
+<style>
+    /* 字体直接取应用在用的 Material Design Icons，字形与真机一致。 */
+    @font-face {
+        font-family: "Material Design Icons";
+        src: url("../../node_modules/@react-native-vector-icons/material-design-icons/fonts/MaterialDesignIcons.ttf") format("truetype");
+    }
+    :root {
+        --primary: #3A87FD;
+        --primary-container: #E4EFFF;
+        --bg: #F2F2F7;
+        --surface: #FFFFFF;
+        --text: #1C1E21;
+        --text-2: #6B7280;
+        --text-3: #9AA0A6;
+        --border: #E3E5EA;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+        font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+        background: #E8E9EE; color: var(--text); padding: 28px 24px 48px; -webkit-font-smoothing: antialiased;
+    }
+    h1 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+    .lead { font-size: 13px; line-height: 1.7; color: var(--text-2); margin-bottom: 20px; max-width: 900px; }
+
+    .preview { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 24px; }
+    .phone { width: 360px; height: 360px; background: var(--bg); border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 0 0 8px #16181C, 0 18px 40px rgba(0, 0, 0, 0.28); }
+    .statusbar { height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; font-size: 12px; font-weight: 600; }
+    .head { height: 52px; padding: 0 12px 0 14px; display: flex; align-items: center; justify-content: space-between; }
+    .tabs { height: 40px; padding: 4px; background: var(--surface); border-radius: 20px; box-shadow: 0 1px 3px rgba(28, 30, 33, 0.06); display: flex; align-items: center; }
+    .tabs span { padding: 0 16px; height: 32px; display: inline-flex; align-items: center; border-radius: 16px; font-size: 14px; color: var(--text-2); }
+    .tabs span.on { background: var(--primary); color: #fff; font-weight: 600; }
+    .ib { width: 40px; height: 40px; display: grid; place-items: center; color: var(--primary); font-size: 24px; line-height: 1; cursor: pointer; border-radius: 20px; }
+    .ib:hover { background: rgba(0, 0, 0, .05); }
+    .mdi { font-family: "Material Design Icons"; font-style: normal; }
+    svg.line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .ib svg.line { width: 24px; height: 24px; }
+    .crumb { margin: 12px 14px 0; display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--text); }
+    .crumb .mdi { color: var(--primary); font-size: 18px; }
+    .picked { max-width: 320px; font-size: 13px; line-height: 1.9; color: var(--text-2); }
+    .picked code { display: inline-block; min-width: 26px; padding: 0 7px; border-radius: 6px; background: #fff; border: 1px solid var(--border); color: var(--primary); font-weight: 600; text-align: center; }
+
+    h2 { font-size: 15px; font-weight: 600; margin: 6px 0 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, 104px); gap: 10px; }
+    .cell { position: relative; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 8px 10px; display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: pointer; transition: border-color .12s, box-shadow .12s; }
+    .cell:hover { border-color: var(--primary); }
+    .cell.on { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(58, 135, 253, .22); }
+    .ic { color: var(--primary); font-size: 28px; line-height: 1; height: 28px; display: grid; place-items: center; }
+    .ic svg.line { width: 28px; height: 28px; }
+    .cell .id { font-size: 13px; font-weight: 600; color: var(--primary); }
+    .cell .nm { font-size: 10.5px; color: var(--text-3); text-align: center; line-height: 1.35; word-break: break-all; min-height: 28px; }
+    .cur { position: absolute; top: 6px; right: 6px; padding: 0 6px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 10px; font-weight: 600; }
+    .group-note { font-size: 12px; color: var(--text-3); margin: 14px 0 8px; }
+</style>
+</head>
+<body>
+<h1>打开项目侧边栏的按钮图标</h1>
+<p class="lead">上面是首页标题行的真实样子：左边是「会话 / 项目工作区」分段胶囊，右边这个按钮点开项目侧边栏。在下面点一个图标，它会立刻换到标题行上。图标下的编号就是 id，告诉我「换成 S7」就行。</p>
+
+<div class="preview">
+    <div class="phone">
+        <div class="statusbar"><span>10:19</span><span>5G&nbsp;&nbsp;100</span></div>
+        <div class="head">
+            <span class="tabs"><span>会话</span><span class="on">项目工作区</span></span>
+            <span class="ib" id="slot"></span>
+        </div>
+        <div class="crumb"><svg class="line" viewBox="0 0 24 24" width="18" height="18"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>商人与女奴</div>
+    </div>
+    <div class="picked">当前选择：<br><code id="pick">S1</code> <span id="name">menu（当前，三横线）</span></div>
+</div>
+
+<div class="group-note">含义「侧边栏 / 面板」：图形本身在说「旁边还有一块」</div>
+<div class="grid" id="g1"></div>
+<div class="group-note">含义「项目」：和侧边栏里项目行的文件夹图标呼应</div>
+<div class="grid" id="g2"></div>
+<div class="group-note">含义「列表 / 多项」：从一堆里挑一个</div>
+<div class="grid" id="g3"></div>
+
+<script>
+    const LINE = {
+        // 应用自带单线图标
+        folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+        layers: '<path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/>',
+        checklist: '<path d="M3.5 6l1.3 1.3L7 5M3.5 12l1.3 1.3L7 11M3.5 18l1.3 1.3L7 17M10 6h11M10 12h11M10 18h11"/>',
+        // 新画的候选，选中后加进 line-icons
+        'panel-left': '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>',
+        'panel-left-arrow': '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>',
+        'book-stack': '<path d="M4 19V7a2 2 0 0 1 2-2h5v14H6a2 2 0 0 0-2 2zM20 19V7a2 2 0 0 0-2-2h-5v14h5a2 2 0 0 1 2 2z"/>',
+    };
+    const groups = [
+        {grid: 'g1', items: [
+            {id: 'S1', name: 'menu（当前，三横线）', mdi: 0xf035c, cur: true},
+            {id: 'S2', name: 'page-layout-sidebar-left', mdi: 0xf06fd},
+            {id: 'S3', name: 'dock-left', mdi: 0xf10aa},
+            {id: 'S4', name: 'view-column-outline', mdi: 0xf1487},
+            {id: 'S5', name: 'table-column', mdi: 0xf0835},
+            {id: 'S6', name: 'panel-left（单线，可自绘）', line: 'panel-left'},
+        ]},
+        {grid: 'g2', items: [
+            {id: 'S7', name: 'folder-outline', mdi: 0xf0256},
+            {id: 'S8', name: 'folder-multiple-outline', mdi: 0xf0255},
+            {id: 'S9', name: 'folder-open-outline', mdi: 0xf0dcf},
+            {id: 'S10', name: 'folder（单线，已有）', line: 'folder'},
+            {id: 'S11', name: 'layers（单线，已有）', line: 'layers'},
+        ]},
+        {grid: 'g3', items: [
+            {id: 'S12', name: 'view-list-outline', mdi: 0xf148b},
+            {id: 'S13', name: 'card-multiple-outline', mdi: 0xf17f2},
+            {id: 'S14', name: 'view-agenda-outline', mdi: 0xf11d8},
+            {id: 'S15', name: 'book-multiple-outline', mdi: 0xf0436},
+            {id: 'S16', name: 'bookshelf', mdi: 0xf125f},
+            {id: 'S17', name: 'checklist（单线，已有）', line: 'checklist'},
+        ]},
+    ];
+    function render(item, size) {
+        if (item.mdi != null) return `<span class="mdi" style="font-size:${size}px">${String.fromCodePoint(item.mdi)}</span>`;
+        return `<svg class="line" viewBox="0 0 24 24" width="${size}" height="${size}">${LINE[item.line]}</svg>`;
+    }
+    const slot = document.getElementById('slot');
+    const pick = document.getElementById('pick');
+    const nameEl = document.getElementById('name');
+    const all = [];
+    for (const g of groups) {
+        const grid = document.getElementById(g.grid);
+        for (const item of g.items) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.id = item.id;
+            cell.innerHTML = `${render(item, 28)}<span class="id">${item.id}</span><span class="nm">${item.name}</span>${item.cur ? '<span class="cur">当前</span>' : ''}`;
+            cell.onclick = () => {
+                slot.innerHTML = render(item, 24);
+                pick.textContent = item.id;
+                nameEl.textContent = item.name;
+                for (const c of all) c.classList.toggle('on', c.dataset.id === item.id);
+            };
+            grid.appendChild(cell);
+            all.push(cell);
+        }
+    }
+    all[0].click();
+</script>
+</body>
+</html>

@@ -127,7 +127,7 @@ describe('useBatchDeleteConfirm', () => {
         expect(deleteOne).not.toHaveBeenCalledWith('c');
         expect(onDone).not.toHaveBeenCalled();
         expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('删除失败');
+        expect(mockShowToast).toHaveBeenCalledWith('删除失败', 'error');
     });
 
     it('空集不弹确认框', () => {

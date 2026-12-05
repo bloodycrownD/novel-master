@@ -44,14 +44,8 @@ export function useProjectDrawer({
 }: ProjectDrawerParams) {
     const {showToast} = useToast();
     const batch = useBatchSelection();
-    const {
-        exit: exitBatch,
-        enter: enterBatch,
-        toggle,
-        selectRange,
-        isSelected,
-        selectedIds,
-    } = batch;
+    // 全选开关与勾选集合的展示逻辑在 BatchMode（按 allIds 计算）；这里只留退出与复制要用的两件。
+    const {exit: exitBatch, selectedIds} = batch;
     const [menuProjectId, setMenuProjectId] = useState<string | undefined>(
         undefined,
     );
@@ -72,11 +66,22 @@ export function useProjectDrawer({
         setDeleteIds(null);
     }, [visible, exitBatch]);
 
-    const allSelected = projects.length > 0 && projects.every(project => isSelected(project.id));
-    const selectAll = useCallback(
-        () => selectRange(allSelected ? [] : projects.map(project => project.id)),
-        [allSelected, projects, selectRange],
-    );
+    /** 单项目复制：正在复制的不再发第二次请求（service 的登记是锁的真源）；复制期间登记提示。 */
+    const copyOne = useCallback((projectId: string) => {
+        if (service.copyingProjectIds().has(projectId)) {
+            return Promise.resolve(false);
+        }
+        setCopyingIds(prev => new Set(prev).add(projectId));
+        return onCopyProject(projectId)
+            .catch(() => false)
+            .finally(() =>
+                setCopyingIds(prev => {
+                    const next = new Set(prev);
+                    next.delete(projectId);
+                    return next;
+                }),
+            );
+    }, [service, onCopyProject]);
 
     const submitName = useCallback(async (rawName: string) => {
         if (namePrompt == null || submitting) {
@@ -116,23 +121,21 @@ export function useProjectDrawer({
                     '',
             });
         } else if (action === 'copy') {
-            // service 的登记是锁的真源：正在复制的项目不再发第二次请求。
-            if (!service.copyingProjectIds().has(projectId)) {
-                setCopyingIds(prev => new Set(prev).add(projectId));
-                onCopyProject(projectId)
-                    .catch(() => undefined)
-                    .finally(() =>
-                        setCopyingIds(prev => {
-                            const next = new Set(prev);
-                            next.delete(projectId);
-                            return next;
-                        }),
-                    );
-            }
+            copyOne(projectId);
         } else if (action === 'delete') {
             setDeleteIds([projectId]);
         }
-    }, [projects, service, onCopyProject]);
+    }, [projects, copyOne]);
+
+    // 批量复制：对勾选项逐条走单项目复制链（登记为锁、复制中提示、行尾菜单同源）；
+    // 正在复制的项目跳过（service 的登记是锁的真源），串行执行避免并发互相踩。
+    const copySelected = useCallback(() => {
+        void (async () => {
+            for (const projectId of selectedIds) {
+                await copyOne(projectId);
+            }
+        })().catch(() => undefined);
+    }, [selectedIds, copyOne]);
 
     // service 的登记是锁的真源（别的入口发起的复制也要在界面上看得到），本地 state 负责让它触发重渲染。
     const mergedCopyingIds = useMemo(
@@ -143,12 +146,7 @@ export function useProjectDrawer({
     // 返回对象整体 memo：内部引用稳定后，ProjectDrawer 的 renderItem useCallback 才能命中。
     return useMemo(() => ({
         batch,
-        enterBatch,
-        toggle,
-        isSelected,
-        selectedIds,
-        allSelected,
-        selectAll,
+        copySelected,
         menuProjectId,
         setMenuProjectId,
         namePrompt,
@@ -161,5 +159,5 @@ export function useProjectDrawer({
         submitName,
         confirmDelete,
         selectMenuAction,
-    }), [batch, enterBatch, toggle, isSelected, selectedIds, allSelected, selectAll, menuProjectId, namePrompt, deleteIds, mergedCopyingIds, submitting, submitName, confirmDelete, selectMenuAction]);
+    }), [batch, copySelected, menuProjectId, namePrompt, deleteIds, mergedCopyingIds, submitting, submitName, confirmDelete, selectMenuAction]);
 }

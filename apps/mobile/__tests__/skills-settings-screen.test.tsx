@@ -1,12 +1,15 @@
 /**
  * 设置·技能管理页（ui 组件层版）行为测试：
- * 全局 / 项目页签切换与项目分组、空态新建入口、批量态进出、失效技能行的 error 徽标。
- * 行组件（ListRow / Tabs / BatchBar）不 mock，断言走 testID 与行组件的 props。
+ * 全局 / 项目页签切换与项目分组、空态新建入口、长按进入的批量态、失效技能行的 error 徽标。
+ * 行组件（ListCard / Tabs）不 mock，断言走 testID 与行组件的 props / 徽标节点；多选态顶栏覆盖读
+ * headerOverrides（动作位是 BatchMode 写的全选开关），底部胶囊直接读 BatchActionCapsule 的操作项 props。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Alert} from 'react-native';
 import type {SkillListItem} from '@novel-master/core/skills';
+import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
 
 const mockListSkills = jest.fn();
@@ -39,6 +42,13 @@ jest.mock('@react-navigation/native', () => ({
         }, []),
 }));
 
+// 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
+const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
+
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
@@ -62,13 +72,6 @@ function has(root: TestRenderer.ReactTestInstance, testID: string) {
 /** 最外层带该 testID 且挂了 onPress 回调的节点。 */
 function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
     const nodes = root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function');
-    expect(nodes.length).toBeGreaterThanOrEqual(1);
-    return nodes[0];
-}
-
-/** 带 accessibilityLabel 的图标按钮（BatchBar 里的取消没有 testID）。 */
-function pressByLabel(root: TestRenderer.ReactTestInstance, label: string) {
-    const nodes = root.findAll(n => n.props && n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
     expect(nodes.length).toBeGreaterThanOrEqual(1);
     return nodes[0];
 }
@@ -101,9 +104,16 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
 
 const rowProps = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID)[0]!.props;
 
+/** 带该 testID 的行节点（ListCard 根 Pressable），供在行子树里找徽标。 */
+const rowOf = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID)[0]!;
+
+/** 行子树里的徽标节点（ListCard 的 badges 槽位）。 */
+const badgesOf = (root: TestRenderer.ReactTestInstance, testID: string) => rowOf(root, testID).findAll(node => node.type === Badge);
+
 beforeEach(() => {
     jest.clearAllMocks();
     newSkillModalProps.length = 0;
+    headerOverrides.length = 0;
     mockListProjects.mockResolvedValue([]);
     mockListSkills.mockResolvedValue(completed([]));
 });
@@ -125,8 +135,10 @@ describe('SkillsSettingsScreen 页签与分组', () => {
         expect(has(renderer.root, 'skills-settings-row-outline')).toBe(true);
         expect(has(renderer.root, 'skills-settings-row-polish')).toBe(true);
         // 全局技能被项目副本覆盖：徽标是被覆盖文案（neutral 档）
-        expect(rowProps(renderer.root, 'skills-settings-row-outline').badge).toBe(coreT({key: 'ui.skills.overridden_tag'}));
-        expect(rowProps(renderer.root, 'skills-settings-row-outline').badgeTone).toBe('neutral');
+        const outlineBadges = badgesOf(renderer.root, 'skills-settings-row-outline');
+        expect(outlineBadges).toHaveLength(1);
+        expect(outlineBadges[0]!.props.tone).toBe('neutral');
+        expect(outlineBadges[0]!.props.children).toBe(coreT({key: 'ui.skills.overridden_tag'}));
 
         await press(renderer.root, 'skills-settings-tab-project');
 
@@ -134,7 +146,7 @@ describe('SkillsSettingsScreen 页签与分组', () => {
         // 没有技能的项目不出分组卡
         expect(has(renderer.root, 'skills-settings-group-随笔乙')).toBe(false);
         expect(has(renderer.root, 'skills-settings-row-polish')).toBe(false);
-        expect(rowProps(renderer.root, 'skills-settings-row-outline').help).toContain('项目内大纲');
+        expect(rowProps(renderer.root, 'skills-settings-row-outline').subtitle).toContain('项目内大纲');
     });
 
     it('点行进技能详情；行尾菜单按钮存在', async () => {
@@ -159,27 +171,45 @@ describe('SkillsSettingsScreen 空态与批量', () => {
         expect(newSkillModalProps[0]!.domain).toBe('global');
     });
 
-    it('进入批量态出现 BatchBar、顶部按钮行消失；退出后恢复', async () => {
+    it('长按行进入批量态：顶栏标题换已选计数、返回键退出、动作位换全选开关、底部胶囊出删除；退出后恢复', async () => {
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
         mockListSkills.mockResolvedValue(completed([skill('polish')]));
         const renderer = await render();
 
-        expect(has(renderer.root, 'skills-settings-new')).toBe(true);
-        await press(renderer.root, 'skills-settings-manage');
+        // 「新建」在顶栏动作位（与页面同底色）；「管理」按钮退役，长按行进入批量。
+        expect(has(renderer.root, 'skills-settings-manage')).toBe(false);
+        expect(headerOverrides.at(-1)?.blendWithPage).toBe(true);
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-new'}});
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-polish').props.onLongPress();
+        });
 
+        // 多选态：标题换成「已选 1 项」、返回键退出多选、动作位是全选开关（「新建」让位）。
         expect(has(renderer.root, 'skills-settings-header-action')).toBe(false);
-        // BatchBar 下的批量提示小字
-        const batchHint = coreT({key: 'ui.skills.select_delete_title'});
-        expect(renderer.root.findAll(n => n.type === 'Text' && (n.children ?? []).includes(batchHint)).length).toBeGreaterThan(0);
+        expect(headerOverrides.at(-1)?.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '1'}}));
+        expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-batch-select-all'}});
         // 行尾的「更多」按钮让位给勾选框
         expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(false);
         expect(has(renderer.root, 'skills-settings-row-polish-check')).toBe(true);
-
+        // 底部胶囊只有删除一颗：勾着 1 行，可点，按下走确认弹窗。
+        const deleteItem = renderer.root.findAll(n => n.props && n.props.testID === 'skills-settings-batch-delete' && typeof n.props.onPress === 'function')[0]!;
+        expect(deleteItem.props.accessibilityLabel).toBe(coreT({key: 'ui.common.delete'}));
+        expect(deleteItem.props.accessibilityState).toEqual({disabled: false});
         await act(async () => {
-            pressByLabel(renderer.root, coreT({key: 'ui.common.cancel'})).props.onPress();
+            deleteItem.props.onPress();
+        });
+        expect(alertSpy).toHaveBeenCalledTimes(1);
+
+        // 退出批量走顶栏返回键（override.onBack）。
+        await act(async () => {
+            (headerOverrides.at(-1)!.onBack as () => void)();
         });
 
-        expect(has(renderer.root, 'skills-settings-header-action')).toBe(true);
+        expect(headerOverrides.at(-1)?.title).toBeUndefined();
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-new'}});
         expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(true);
+        expect(has(renderer.root, 'skills-settings-batch-capsule')).toBe(false);
     });
 
     it('失效技能行带 error 徽标；同时被覆盖时徽标只放失效、被覆盖文案进小字', async () => {
@@ -187,9 +217,10 @@ describe('SkillsSettingsScreen 空态与批量', () => {
         mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([skill('broken', {valid: false})]) : completed([skill('broken')])));
         const renderer = await render();
 
-        const row = rowProps(renderer.root, 'skills-settings-row-broken');
-        expect(row.badgeTone).toBe('error');
-        expect(row.badge).toContain(coreT({key: 'ui.skills.invalid_default_reason'}));
-        expect(row.help).toContain(coreT({key: 'ui.skills.overridden_tag'}));
+        const brokenBadges = badgesOf(renderer.root, 'skills-settings-row-broken');
+        expect(brokenBadges).toHaveLength(1);
+        expect(brokenBadges[0]!.props.tone).toBe('error');
+        expect(String(brokenBadges[0]!.props.children)).toContain(coreT({key: 'ui.skills.invalid_default_reason'}));
+        expect(rowProps(renderer.root, 'skills-settings-row-broken').subtitle).toContain(coreT({key: 'ui.skills.overridden_tag'}));
     });
 });

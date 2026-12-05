@@ -90,7 +90,7 @@ export function FileEditorScreen() {
                 const result = await vfs.read(path);
                 if (!result.ok) {
                     if (!cancelled) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.read_failed"}), result.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.read_failed"}), result.error), {kind: 'error'});
                     }
                     return;
                 }
@@ -102,7 +102,7 @@ export function FileEditorScreen() {
                 setMtimeMs(result.value.mtimeMs);
             } catch (error) {
                 if (!cancelled) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.read_failed"}), error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.read_failed"}), error), {kind: 'error'});
                 }
             } finally {
                 if (!cancelled) {
@@ -132,18 +132,18 @@ export function FileEditorScreen() {
             if (sessionId != null && userVfsUnifiedToolTurnFlag.isEnabled()) {
                 const saved = await FilesService.sessionSaveFile({runtime, sessionId, vfs, path, content, lastKnownContent: savedContent});
                 if (!saved.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
                     return;
                 }
                 setSavedContent(content);
                 const refreshed = await vfs.read(path);
                 if (!refreshed.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), refreshed.error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), refreshed.error), {kind: 'error'});
                     return;
                 }
                 setMtimeMs(refreshed.value.mtimeMs);
                 onSessionVfsSavedRef.current?.();
-                showToast(coreT({key: "ui.common.saved"}));
+                showToast(coreT({key: "ui.common.saved"}), {kind: 'success'});
                 return;
             }
 
@@ -151,13 +151,13 @@ export function FileEditorScreen() {
             setSavedContent(content);
             const refreshed = await vfs.read(path);
             if (!refreshed.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), refreshed.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), refreshed.error), {kind: 'error'});
                 return;
             }
             setMtimeMs(refreshed.value.mtimeMs);
-            showToast(coreT({key: "ui.common.saved"}));
+            showToast(coreT({key: "ui.common.saved"}), {kind: 'success'});
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});
         } finally {
             setSaving(false);
         }
