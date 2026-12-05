@@ -9,9 +9,10 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {AppError, Result} from '@novel-master/core/errors';
-import {Modal, Platform, StyleSheet, Text as RNText} from 'react-native';
-import {Button as PaperButton, Dialog, TextInput as PaperTextInput} from 'react-native-paper';
+import {Modal, Platform, StyleSheet, Text as RNText, TextInput as RNTextInput} from 'react-native';
+import {Button as PaperButton} from 'react-native-paper';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
+import {AppDialog} from '@/ui/dialog/AppDialog';
 import {LineIcon} from '@/ui/icons/line-icons';
 import {BackIcon} from '@/ui/icons/TabIcons';
 import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
@@ -140,7 +141,7 @@ describe('PreferenceTextRow · 交互', () => {
         };
         const input = (text: string) => {
             act(() => {
-                view.renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText(text);
+                view.renderer.root.findAllByType(RNTextInput)[0].props.onChangeText(text);
             });
         };
         const confirm = () => {
@@ -151,14 +152,14 @@ describe('PreferenceTextRow · 交互', () => {
         return {...view, onChange, open, input, confirm};
     };
 
-    it('点行弹出 paper Dialog；输入后点确定 → onChange，Dialog 消失；草稿模式不 toast', () => {
+    it('点行弹出居中弹窗卡片；输入后点确定 → onChange，弹窗消失；草稿模式不 toast', () => {
         const {renderer, onChange, open, input, confirm} = setup();
         open();
-        expect(renderer.root.findAllByType(Dialog).map(n => n.props.testID)).toContain('row-dialog');
+        expect(renderer.root.findAllByType(AppDialog).map(n => n.props.testID)).toContain('row-dialog');
         input('open.bigmodel.cn');
         confirm();
         expect(onChange).toHaveBeenCalledWith('open.bigmodel.cn');
-        expect(renderer.root.findAllByType(Dialog)).toHaveLength(0);
+        expect(renderer.root.findAllByType(AppDialog)).toHaveLength(0);
         expect(mockShowToast).not.toHaveBeenCalled();
     });
 
@@ -179,33 +180,33 @@ describe('PreferenceTextRow · 交互', () => {
             renderer.root.findAllByType(PaperButton).find(n => treeText(n) === 'ui.common.cancel')?.props.onPress?.();
         });
         expect(onChange).not.toHaveBeenCalled();
-        expect(renderer.root.findAllByType(Dialog)).toHaveLength(0);
+        expect(renderer.root.findAllByType(AppDialog)).toHaveLength(0);
     });
 
     it('secure：弹窗里的 TextInput 遮挡输入', () => {
         const {renderer, open} = setup({secure: true}, 'sk-1');
         open();
-        expect(renderer.root.findAllByType(PaperTextInput)[0].props.secureTextEntry).toBe(true);
+        expect(renderer.root.findAllByType(RNTextInput)[0].props.secureTextEntry).toBe(true);
     });
 
     it('keyboardType：透传给弹窗输入框；不传是 default', () => {
         const numeric = setup({keyboardType: 'number-pad'}, '6');
         numeric.open();
-        expect(numeric.renderer.root.findAllByType(PaperTextInput)[0].props.keyboardType).toBe('number-pad');
+        expect(numeric.renderer.root.findAllByType(RNTextInput)[0].props.keyboardType).toBe('number-pad');
         const plain = setup({}, '文本');
         plain.open();
-        expect(plain.renderer.root.findAllByType(PaperTextInput)[0].props.keyboardType).toBe('default');
+        expect(plain.renderer.root.findAllByType(RNTextInput)[0].props.keyboardType).toBe('default');
     });
 
     it('autoCapitalize / autoCorrect：透传给弹窗输入框（ID、地址类字段关掉自动大写与更正）；不传是 undefined（用 paper 默认）', () => {
         const raw = setup({autoCapitalize: 'none', autoCorrect: false}, 'my_server');
         raw.open();
-        const input = raw.renderer.root.findAllByType(PaperTextInput)[0].props;
+        const input = raw.renderer.root.findAllByType(RNTextInput)[0].props;
         expect(input.autoCapitalize).toBe('none');
         expect(input.autoCorrect).toBe(false);
         const plain = setup();
         plain.open();
-        const defaults = plain.renderer.root.findAllByType(PaperTextInput)[0].props;
+        const defaults = plain.renderer.root.findAllByType(RNTextInput)[0].props;
         expect(defaults.autoCapitalize).toBeUndefined();
         expect(defaults.autoCorrect).toBeUndefined();
     });
@@ -229,7 +230,7 @@ describe('PreferenceTextRow · 立即生效', () => {
             rowPressable(renderer).props.onPress();
         });
         act(() => {
-            renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText('新');
+            renderer.root.findAllByType(RNTextInput)[0].props.onChangeText('新');
         });
         act(() => {
             renderer.root.findAllByType(PaperButton).find(n => treeText(n) === 'ui.common.confirm')?.props.onPress?.();
@@ -252,7 +253,7 @@ describe('PreferenceTextRow · 立即生效', () => {
             rowPressable(renderer).props.onPress();
         });
         act(() => {
-            renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText('新');
+            renderer.root.findAllByType(RNTextInput)[0].props.onChangeText('新');
         });
         act(() => {
             renderer.root.findAllByType(PaperButton).find(n => treeText(n) === 'ui.common.confirm')?.props.onPress?.();

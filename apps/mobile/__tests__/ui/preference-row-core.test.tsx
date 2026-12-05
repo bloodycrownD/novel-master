@@ -8,7 +8,8 @@ import {join} from 'path';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {StyleSheet} from 'react-native';
-import {Dialog, Icon as PaperIcon, IconButton as PaperIconButton} from 'react-native-paper';
+import {Icon as PaperIcon, IconButton as PaperIconButton} from 'react-native-paper';
+import {AppDialog} from '@/ui/dialog/AppDialog';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
@@ -284,7 +285,7 @@ describe('PreferenceDangerRow', () => {
             pressableOf(renderer, 'danger').props.onPress();
         });
         expect(onPress).toHaveBeenCalledTimes(1);
-        expect(renderer.root.findAllByType(Dialog)).toHaveLength(0);
+        expect(renderer.root.findAllByType(AppDialog)).toHaveLength(0);
     });
 
     it('有 confirm：点行不执行，确认后执行一次并关闭', () => {
@@ -293,7 +294,7 @@ describe('PreferenceDangerRow', () => {
             pressableOf(renderer, 'danger').props.onPress();
         });
         expect(onPress).not.toHaveBeenCalled();
-        expect(renderer.root.findAll(node => node.props.testID === 'danger-confirm' && node.type === Dialog)).toHaveLength(1);
+        expect(renderer.root.findAll(node => node.props.testID === 'danger-confirm' && node.type === AppDialog)).toHaveLength(1);
         expect(treeText(renderer.root)).toContain('不可恢复');
 
         act(() => {
@@ -302,7 +303,7 @@ describe('PreferenceDangerRow', () => {
         expect(onPress).toHaveBeenCalledTimes(1);
         // ConfirmDialog 收起后自己返回 null（合成节点还在、props 仍带 testID），所以看的是宿主层与 Dialog 都没了。
         expect(hosts(renderer, node => node.props.testID === 'danger-confirm')).toHaveLength(0);
-        expect(renderer.root.findAllByType(Dialog)).toHaveLength(0);
+        expect(renderer.root.findAllByType(AppDialog)).toHaveLength(0);
     });
 
     it('有 confirm：点取消不执行，确认框消失；disabled 时行不可点', () => {
@@ -315,7 +316,7 @@ describe('PreferenceDangerRow', () => {
             findButton(renderer, '取消')?.props.onPress();
         });
         expect(onPress).not.toHaveBeenCalled();
-        expect(renderer.root.findAllByType(Dialog)).toHaveLength(0);
+        expect(renderer.root.findAllByType(AppDialog)).toHaveLength(0);
 
         const disabled = setup({disabled: true});
         expect(rowOf(disabled.renderer, 'danger').props.onPress).toBeUndefined();

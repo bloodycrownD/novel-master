@@ -1,13 +1,13 @@
 /**
- * 文本输入弹窗（DialogWindow + Dialog）。visible 为 false 时整个卸载，输入值随之清空。
+ * 文本输入弹窗（AppDialog + 填充式输入框）。visible 为 false 时整个卸载，输入值随之清空。
  */
 import React, {useState} from 'react';
-import type {KeyboardTypeOptions} from 'react-native';
-import {Dialog, Text, TextInput} from 'react-native-paper';
+import {StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type NativeSyntheticEvent, type TextInputFocusEventData} from 'react-native';
+import {Scheme} from '@/ui/theme/scheme';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {Button as AppButton} from '@/ui/button/Button';
-import {DialogWindow} from './DialogWindow';
+import {AppDialog} from './AppDialog';
 
 type Props = {
     visible: boolean;
@@ -16,9 +16,9 @@ type Props = {
     placeholder?: string;
     /** 输入框键盘类型，默认 default。 */
     keyboardType?: KeyboardTypeOptions;
-    /** 自动大写策略；ID、地址这类字段传 'none'。不传用 paper 默认。 */
+    /** 自动大写策略；ID、地址这类字段传 'none'。不传用系统默认。 */
     autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
-    /** 是否自动更正；ID、地址这类字段传 false。不传用 paper 默认。 */
+    /** 是否自动更正；ID、地址这类字段传 false。不传用系统默认。 */
     autoCorrect?: boolean;
     initialValue?: string;
     confirmLabel?: string;
@@ -47,6 +47,7 @@ type BodyProps = Omit<Props, 'visible'>;
 function TextInputDialogBody({title, label, placeholder, keyboardType = 'default', autoCapitalize, autoCorrect, initialValue = '', confirmLabel = coreT({key: 'ui.common.confirm'}), loading = false, secureTextEntry = false, validate, onSubmit, onCancel, testID}: BodyProps) {
     const {tokens} = useTheme();
     const [value, setValue] = useState(initialValue);
+    const [focused, setFocused] = useState(false);
     const error = validate?.(value);
 
     const submit = () => {
@@ -55,27 +56,55 @@ function TextInputDialogBody({title, label, placeholder, keyboardType = 'default
         }
     };
 
+    // 填充式输入框：浅底圆角，聚焦时描主色边、底色微带主色；出错描 danger 边、文字变 danger。
+    let borderColor = 'transparent';
+    let fieldBackground = tokens.surfaceVariant;
+    if (error != null) {
+        borderColor = tokens.danger;
+    } else if (focused) {
+        borderColor = tokens.primary;
+        fieldBackground = Scheme.withAlpha(tokens.primary, 0.06);
+    }
+
     return (
-        <DialogWindow visible={true} onRequestClose={onCancel}>
-            <Dialog visible dismissable dismissableBackButton onDismiss={onCancel} style={{backgroundColor: tokens.surfaceElevated}} testID={testID}>
-                <Dialog.Title style={{color: tokens.text}}>{title}</Dialog.Title>
-                <Dialog.Content>
-                    <TextInput label={label} placeholder={placeholder} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} value={value} error={error != null} onChangeText={setValue} secureTextEntry={secureTextEntry} textColor={tokens.text} activeOutlineColor={tokens.primary} outlineColor={tokens.outline} onSubmitEditing={submit} returnKeyType="done" />
-                    {error ? (
-                        <Text variant="bodySmall" style={{color: tokens.danger}}>
-                            {error}
-                        </Text>
-                    ) : null}
-                </Dialog.Content>
-                <Dialog.Actions>
-                    <AppButton mode="text" tone="neutral" onPress={onCancel}>
-                        {coreT({key: 'ui.common.cancel'})}
-                    </AppButton>
-                    <AppButton mode="text" tone="primary" loading={loading} disabled={error != null} onPress={submit}>
-                        {confirmLabel}
-                    </AppButton>
-                </Dialog.Actions>
-            </Dialog>
-        </DialogWindow>
+        <AppDialog visible title={title} onDismiss={onCancel} testID={testID}>
+            <View testID={testID == null ? undefined : `${testID}-field`} style={[styles.field, {borderColor, backgroundColor: fieldBackground, borderRadius: tokens.fieldCornerRadius}]}>
+                <TextInput
+                    value={value}
+                    onChangeText={setValue}
+                    placeholder={placeholder}
+                    placeholderTextColor={tokens.textTertiary}
+                    accessibilityLabel={label}
+                    keyboardType={keyboardType}
+                    autoCapitalize={autoCapitalize}
+                    autoCorrect={autoCorrect}
+                    secureTextEntry={secureTextEntry}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    onSubmitEditing={submit}
+                    returnKeyType="done"
+                    selectionColor={tokens.primary}
+                    style={[styles.input, {color: error != null ? tokens.danger : tokens.text}]}
+                />
+            </View>
+            {error ? (
+                <Text style={[styles.hint, {color: tokens.danger}]}>{error}</Text>
+            ) : null}
+            <View style={styles.actions}>
+                <AppButton mode="text" tone="neutral" onPress={onCancel}>
+                    {coreT({key: 'ui.common.cancel'})}
+                </AppButton>
+                <AppButton mode="contained" tone="primary" loading={loading} disabled={error != null} onPress={submit}>
+                    {confirmLabel}
+                </AppButton>
+            </View>
+        </AppDialog>
     );
 }
+
+const styles = StyleSheet.create({
+    field: {height: 46, borderWidth: 1.5, justifyContent: 'center'},
+    input: {fontSize: 15, paddingVertical: 0, paddingHorizontal: 14},
+    hint: {fontSize: 12, marginTop: 6, marginLeft: 4},
+    actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 14},
+});

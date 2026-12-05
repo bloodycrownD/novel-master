@@ -48,7 +48,7 @@ function renderSubrow(overrides: SubrowOverrides = {}) {
     const onSelectAll = jest.fn();
     const fileToolbar = {
         hasBrowser: true,
-        onCreateEntry: jest.fn(),
+        createMenu: {visible: false, open: jest.fn(), onClose: jest.fn(), items: []},
         ...overrides.fileToolbar,
     };
     const fileBatch = {
@@ -157,7 +157,7 @@ describe('T-M6：ChatSubrow 项目工作区分支', () => {
         expect(renderer.root.findAllByProps({testID: 'chat-more-actions'})).toHaveLength(0);
         expect(renderer.root.findAllByProps({testID: 'chat-new-entry'}).length).toBeGreaterThan(0);
         pressByTestId(renderer, 'chat-new-entry');
-        expect(fileToolbar.onCreateEntry).toHaveBeenCalledTimes(1);
+        expect(fileToolbar.createMenu.open).toHaveBeenCalledTimes(1);
     });
 
     it('浏览器未挂载（快照 null，无项目）：新建不渲染，Tabs 保留可切', () => {

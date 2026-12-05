@@ -49,6 +49,10 @@ export interface ThemeTokens {
     radiusFull: number;
     /** 菜单容器圆角（M3 shape corner-medium：12dp）。 */
     menuCornerRadius: number;
+    /** 居中弹窗卡片的圆角。 */
+    dialogCornerRadius: number;
+    /** 填充式输入框的圆角。 */
+    fieldCornerRadius: number;
 }
 
 /** 默认种子色下的浅色 token（测试与无 Provider 的纯样式计算用）。 */

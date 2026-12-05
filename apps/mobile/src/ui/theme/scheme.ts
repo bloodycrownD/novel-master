@@ -106,6 +106,8 @@ function tokens(s: DynamicScheme): ThemeTokens {
         // 圆角是形状不是颜色，不随种子色变。
         radiusFull: 999,
         menuCornerRadius: 12,
+        dialogCornerRadius: 20,
+        fieldCornerRadius: 12,
     };
 }
 
