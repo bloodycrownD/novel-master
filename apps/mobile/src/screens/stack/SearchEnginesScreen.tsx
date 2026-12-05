@@ -207,7 +207,7 @@ export function SearchEnginesScreen() {
     }
 
     return (
-        <SettingsPage testID="search-engines" headerAction={<IconButton line="plus" tone="primary" testID="search-engines-create" accessibilityLabel={settingsTranslator({key: 'settings.search.list.create_custom'})} onPress={() => navigation.navigate('SearchEngineDetail')} />} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
+        <SettingsPage testID="search-engines" headerAction={<IconButton line="plus-square" tone="primary" testID="search-engines-create" accessibilityLabel={settingsTranslator({key: 'settings.search.list.create_custom'})} onPress={() => navigation.navigate('SearchEngineDetail')} />} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
             {bodyNode}
             <BottomSheetMenu
                 visible={menuEngineId != null}

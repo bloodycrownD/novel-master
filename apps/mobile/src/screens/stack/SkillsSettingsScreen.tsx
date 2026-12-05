@@ -329,7 +329,7 @@ export function SkillsSettingsScreen() {
     const headerAction = batch.active ? undefined : (
         <>
             <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="skills-settings-manage" />
-            <IconButton line="plus" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />
+            <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />
         </>
     );
 

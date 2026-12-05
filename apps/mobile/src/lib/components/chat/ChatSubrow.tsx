@@ -208,7 +208,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
                 manageTestID="chat-manage-sessions"
             >
                 <IconButton
-                    icon="chat-plus-outline"
+                    line="plus-square"
                     tone="primary"
                     onPress={onCreateSession}
                     disabled={!hasProject}

@@ -107,7 +107,7 @@ describe('ProvidersScreen 列表加载错误态', () => {
 
     it('就绪时顶部有「新建」与「管理」两个图标按钮，没有状态视图', async () => {
         const {renderer} = await renderScreen();
-        expect(renderer.root.findAll(node => node.props.testID === 'line-icon-plus').length).toBeGreaterThan(0);
+        expect(renderer.root.findAll(node => node.props.testID === 'line-icon-plus-square').length).toBeGreaterThan(0);
         expect(renderer.root.findByProps({testID: 'providers-manage'}).findAll(node => node.props.testID === 'line-icon-checklist-blank').length).toBeGreaterThan(0);
         expect(stateOf(renderer)).toBeUndefined();
     });

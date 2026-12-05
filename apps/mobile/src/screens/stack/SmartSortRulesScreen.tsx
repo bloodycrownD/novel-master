@@ -299,7 +299,7 @@ export function SmartSortRulesScreen() {
         <>
             <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="smart-sort-manage" />
             <IconButton line="dots" onPress={() => setMoreMenuVisible(true)} accessibilityLabel={coreT({key: "ui.common.more"})} testID="smart-sort-more" />
-            <IconButton line="plus" tone="primary" onPress={createRule} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />
+            <IconButton line="plus-square" tone="primary" onPress={createRule} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />
         </>
     );
 

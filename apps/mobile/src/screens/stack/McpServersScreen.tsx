@@ -235,7 +235,7 @@ export function McpServersScreen() {
     }
 
     return (
-        <SettingsPage testID="mcp-servers" headerAction={<IconButton line="plus" tone="primary" testID="mcp-servers-create" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.create_action'})} onPress={() => navigation.navigate('McpServerDetail', undefined)} />} refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} />}>
+        <SettingsPage testID="mcp-servers" headerAction={<IconButton line="plus-square" tone="primary" testID="mcp-servers-create" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.create_action'})} onPress={() => navigation.navigate('McpServerDetail', undefined)} />} refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} />}>
             {bodyNode}
             <BottomSheetMenu
                 visible={menuServerId != null}

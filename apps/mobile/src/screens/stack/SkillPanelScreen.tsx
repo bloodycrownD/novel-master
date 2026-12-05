@@ -141,7 +141,7 @@ export function SkillPanelScreen() {
 
     return (
         <>
-            <SettingsPage testID="skill-panel" headerAction={<IconButton line="plus" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skill-panel-new" />} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
+            <SettingsPage testID="skill-panel" headerAction={<IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skill-panel-new" />} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
                 {content}
             </SettingsPage>
             <NewSkillModal

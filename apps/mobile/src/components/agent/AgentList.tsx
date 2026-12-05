@@ -246,7 +246,7 @@ export function AgentList({onCreate}: Props) {
     } else {
         headerAction = (
             <>
-                {onCreate ? <IconButton line="plus" tone="primary" accessibilityLabel={coreT({key: "ui.common.new"})} onPress={() => onCreate(tab)} testID="agents-new" /> : null}
+                {onCreate ? <IconButton line="plus-square" tone="primary" accessibilityLabel={coreT({key: "ui.common.new"})} onPress={() => onCreate(tab)} testID="agents-new" /> : null}
                 <IconButton line="checklist-blank" accessibilityLabel={coreT({key: "ui.common.manage"})} onPress={batch.enter} testID="agents-manage" />
             </>
         );
