@@ -47,8 +47,7 @@ export function MonthRangePickerSheet({
     const [start, setStart] = useState<Date | undefined>();
     const [end, setEnd] = useState<Date | undefined>();
 
-    // 每次打开重置：视图回到当前月，清空已选区间（照 FetchModelsSheet 的
-    // 「关闭再打开重置」惯例）。
+    // 每次打开重置：视图回到当前月，清空已选区间（「关闭再打开重置」惯例）。
     useEffect(() => {
         if (visible) {
             const current = new Date();

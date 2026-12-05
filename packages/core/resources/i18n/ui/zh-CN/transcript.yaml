@@ -154,6 +154,7 @@
     add: 添加
     adding: 添加中…
     added: 已添加
+    optional: 可选
     new: 新建
     retry: 重试
     select_placeholder: "请选择"

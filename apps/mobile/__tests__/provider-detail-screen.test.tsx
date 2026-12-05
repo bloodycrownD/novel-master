@@ -21,6 +21,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: (cb: () => void | (() => void)) => {
         require('react').useEffect(cb, []);
     },
+    useIsFocused: () => true,
     useNavigation: () => ({navigate: mockNavigate, goBack: jest.fn()}),
     useRoute: () => ({params: {providerId: 'p1'}}),
 }));
@@ -36,17 +37,15 @@ const mockGet = jest.fn();
 const mockList = jest.fn();
 const mockSavedList = jest.fn();
 const mockEdit = jest.fn();
-const mockRuntime = {providers: {get: mockGet, list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList, deleteSaved: jest.fn()}};
+const mockSave = jest.fn();
+const mockRuntime = {providers: {get: mockGet, list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList, deleteSaved: jest.fn(), save: mockSave}};
 
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: mockRuntime})}}));
 jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 const mockShowToast = jest.fn();
 
-// 拉取模型弹层与「添加模型」弹窗只在可见时渲染一个带 testID 的占位。
-jest.mock('@/components/provider/FetchModelsSheet', () => ({FetchModelsSheet: ({visible}: {visible: boolean}) => (visible ? require('react').createElement('View', {testID: 'fetch-sheet'}) : null)}));
-jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: ({visible}: {visible: boolean}) => (visible ? require('react').createElement('View', {testID: 'add-prompt'}) : null)}));
-// 行菜单已是真实 PopoverMenu（收起时不渲染卡片，无需 mock）。
+// 自定义模型 / 重命名走真实弹窗组件（FormInputDialog / TextPromptModal）；行菜单是真实 PopoverMenu。
 
 import {ProviderDetailScreen} from '@/screens/stack/ProviderDetailScreen';
 import {coreT} from '@/i18n/core';
@@ -95,6 +94,7 @@ describe('ProviderDetailScreen', () => {
         mockList.mockReset().mockResolvedValue(Result.ok([{...provider, apiKeyStatus: 'set'}]));
         mockSavedList.mockReset().mockResolvedValue(Result.ok([savedModel]));
         mockEdit.mockReset().mockImplementation(async (_id: string, patch: object) => Result.ok({...provider, ...patch}));
+        mockSave.mockReset().mockResolvedValue(Result.ok(savedModel));
     });
 
     it('① 默认在配置页签；切到模型页签后表单消失、模型行出现', async () => {
@@ -153,7 +153,7 @@ describe('ProviderDetailScreen', () => {
         expect(mockEdit).toHaveBeenCalledWith('p1', {protocol: 'anthropic'});
     });
 
-    it('⑤ 模型页签：没有「管理」按钮，顶栏只有一个「新建」；点开是浮窗菜单（远程拉取 / 自定义），各项打开对应弹层', async () => {
+    it('⑤ 模型页签：没有「管理」按钮，顶栏只有一个「新建」；点开是浮窗菜单——远程拉取跳独立页面、自定义打开 FormInputDialog', async () => {
         const renderer = await renderScreen();
         expect(host(renderer, 'provider-models-manage')).toBeUndefined();
         expect(headerAction()).toBeUndefined();
@@ -167,14 +167,65 @@ describe('ProviderDetailScreen', () => {
         });
         expect(headerAction()!.props.visible).toBe(true);
         const [remote, custom] = headerAction()!.props.items;
+
+        // 远程拉取：不再开底部 sheet，跳独立二级页面（带 providerId）
         await act(async () => {
             remote.onPress();
         });
-        expect(host(renderer, 'fetch-sheet')).toBeDefined();
+        expect(mockNavigate).toHaveBeenCalledWith('ProviderFetchModels', {providerId: 'p1'});
+
+        // 自定义模型：FormInputDialog 两个字段（模型 ID 必填 + 名称可选），提交走 handleAdd
         await act(async () => {
             custom.onPress();
         });
-        expect(host(renderer, 'add-prompt')).toBeDefined();
+        const inputs = renderer.root.findAllByType(DialogInput);
+        expect(inputs).toHaveLength(2);
+        await act(async () => {
+            inputs[0].props.onChangeText('  glm-new  ');
+        });
+        await act(async () => {
+            inputs[1].props.onChangeText(' 新名字 ');
+        });
+        const submit = () => renderer.root.findAllByProps({testID: 'provider-add-model-submit'})[0];
+        expect(submit().props.disabled).toBe(false);
+        await act(async () => {
+            submit().props.onPress();
+        });
+        expect(mockSave).toHaveBeenCalledTimes(1);
+        expect(mockSave).toHaveBeenCalledWith('p1', 'glm-new', '新名字');
+        // 保存成功后弹窗关闭、toast 报成功
+        expect(renderer.root.findAllByProps({testID: 'provider-add-model-submit'})).toHaveLength(0);
+        expect(mockShowToast).toHaveBeenCalled();
+    });
+
+    it('⑤b 自定义模型：模型 ID 必填——空 ID 时确认不可点不提交；名称留空提交为 undefined', async () => {
+        const renderer = await renderScreen();
+        await press(renderer, 'provider-detail-tab-models');
+        await act(async () => {
+            headerActionEntry()!.props.onPress();
+        });
+        const [, custom] = headerAction()!.props.items;
+        await act(async () => {
+            custom.onPress();
+        });
+        // ID 没填：确认不可点（paper 禁用态不触发 onPress）
+        expect(renderer.root.findAllByProps({testID: 'provider-add-model-submit'})[0].props.disabled).toBe(true);
+        expect(mockSave).not.toHaveBeenCalled();
+        // 只填 ID：可选名称留空 → save 第三参 undefined；空白 ID 仍拦
+        const inputs = renderer.root.findAllByType(DialogInput);
+        await act(async () => {
+            inputs[0].props.onChangeText('   ');
+        });
+        expect(renderer.root.findAllByProps({testID: 'provider-add-model-submit'})[0].props.disabled).toBe(true);
+        await act(async () => {
+            inputs[0].props.onChangeText('glm-x');
+        });
+        const submit = renderer.root.findAllByProps({testID: 'provider-add-model-submit'})[0];
+        expect(submit.props.disabled).toBe(false);
+        await act(async () => {
+            submit.props.onPress();
+        });
+        expect(mockSave).toHaveBeenCalledWith('p1', 'glm-x', undefined);
     });
 
     it('⑥ 模型页签长按一行进入多选：顶栏标题换已选计数、返回键退出、动作位换全选开关、底部胶囊出删除', async () => {

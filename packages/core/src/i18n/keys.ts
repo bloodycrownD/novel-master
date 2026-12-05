@@ -472,6 +472,7 @@ const UI_MESSAGE_KEYS = [
     "ui.common.add",
     "ui.common.adding",
     "ui.common.added",
+    "ui.common.optional",
     "ui.common.new",
     "ui.common.retry",
     // common：波 4a mobile 补键（FormSelectField 缺省 placeholder/空态）
@@ -996,6 +997,7 @@ const UI_MESSAGE_KEYS = [
     "ui.provider.fetch_models_hint",
     "ui.provider.fetching",
     "ui.provider.filter_models_placeholder",
+    "ui.provider.search_models_placeholder",
     "ui.provider.no_models_fetched",
     "ui.provider.no_matching_models",
     "ui.provider.add_count_confirm",

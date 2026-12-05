@@ -22,6 +22,7 @@
     fetch_models_hint: Fetch available models from the provider and add the checked ones in bulk
     fetching: Fetching…
     filter_models_placeholder: Filter models…
+    search_models_placeholder: Search models
     no_models_fetched: No models fetched. Check the API key and Base URL.
     no_matching_models: No matching models
     add_count_confirm: "Add ({count})"

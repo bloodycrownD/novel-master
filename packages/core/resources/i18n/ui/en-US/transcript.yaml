@@ -148,6 +148,7 @@
     add: Add
     adding: Adding…
     added: Added
+    optional: Optional
     new: New
     retry: Retry
     select_placeholder: "Select…"

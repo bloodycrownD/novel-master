@@ -33,6 +33,8 @@ export type RootStackParamList = {
     ProviderHeaders: {providerId: string};
     /** 服务商「自定义参数」键值列表页（服务商配置页签「自定义参数」行的落点）。 */
     ProviderBodyParams: {providerId: string};
+    /** 服务商「远程拉取模型」页（详情页「新建 → 远程拉取」的落点，整页即多选态）。 */
+    ProviderFetchModels: {providerId: string};
 
     StorageConfig: undefined;
     CloudSyncProgress: {

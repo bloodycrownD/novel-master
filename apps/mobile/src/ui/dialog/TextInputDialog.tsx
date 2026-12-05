@@ -6,7 +6,7 @@
  * 给一键清空，secureToggle 给眼睛图标切换遮挡。
  */
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type NativeSyntheticEvent, type TextInputFocusEventData} from 'react-native';
+import {Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type StyleProp, type ViewStyle} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {Scheme} from '@/ui/theme/scheme';
 import {coreT} from '@/i18n/core';
@@ -69,35 +69,20 @@ type BodyProps = Omit<Props, 'visible'>;
 
 // nm-style: keep-local — React rules of hooks：useState 不能挂在早退 return 之后；visible=false
 // 时整个卸载 Body 以重置草稿 state，内联会把 useState 变成条件调用。
-function TextInputDialogBody({title, subtitle, label, placeholder, keyboardType = 'default', autoCapitalize, autoCorrect, initialValue = '', confirmLabel = coreT({key: 'ui.common.confirm'}), loading = false, secureTextEntry = false, secureToggle = false, multiline = false, rows = 3, monospace = false, paste = false, clearable = false, autoFocus = false, validate, onSubmit, onCancel, testID}: BodyProps) {
+function TextInputDialogBody({title, subtitle, label, placeholder, keyboardType, autoCapitalize, autoCorrect, initialValue = '', confirmLabel = coreT({key: 'ui.common.confirm'}), loading = false, secureTextEntry = false, secureToggle = false, multiline = false, rows = 3, monospace = false, paste = false, clearable = false, autoFocus = false, validate, onSubmit, onCancel, testID}: BodyProps) {
     const {tokens} = useTheme();
     const [value, setValue] = useState(initialValue);
-    const [focused, setFocused] = useState(false);
-    const [revealed, setRevealed] = useState(false);
     // 用户动过输入才算「填错了」：刚打开时空着只是不能提交，不描红、不出红字。
     const [touched, setTouched] = useState(false);
     // 空输入的提示：调用方的 validate 对空值有说法就用它的（更具体），否则用通用的「请输入内容」。
     const problem = validate?.(value) ?? (value.trim() ? undefined : coreT({key: 'ui.common.input_required'}));
     const error = touched ? problem : undefined;
-    const secure = secureToggle ? !revealed : secureTextEntry;
 
     const submit = () => {
         if (problem == null && !loading) {
             onSubmit(value);
         }
     };
-
-    // 填充式输入框：浅底圆角，聚焦时描主色边、底色微带主色；出错描 danger 边、文字变 danger。
-    let borderColor = 'transparent';
-    let fieldBackground = tokens.surfaceVariant;
-    if (error != null) {
-        borderColor = tokens.danger;
-    } else if (focused) {
-        borderColor = tokens.primary;
-        fieldBackground = Scheme.withAlpha(tokens.primary, 0.06);
-    }
-
-    const fieldTestID = testID == null ? undefined : `${testID}-field`;
 
     return (
         <AppDialog
@@ -125,13 +110,101 @@ function TextInputDialogBody({title, subtitle, label, placeholder, keyboardType 
                     {subtitle}
                 </Text>
             ) : null}
-            <View testID={fieldTestID} style={[styles.field, multiline && styles.fieldMultiline, {borderColor, backgroundColor: fieldBackground, borderRadius: tokens.fieldCornerRadius}]}>
+            <DialogField
+                testID={testID}
+                value={value}
+                onChangeText={next => {
+                    setValue(next);
+                    setTouched(true);
+                }}
+                error={error}
+                placeholder={placeholder}
+                label={label}
+                keyboardType={keyboardType}
+                autoCapitalize={autoCapitalize}
+                autoCorrect={autoCorrect}
+                secureTextEntry={secureTextEntry}
+                secureToggle={secureToggle}
+                autoFocus={autoFocus}
+                multiline={multiline}
+                rows={rows}
+                monospace={monospace}
+                clearable={clearable}
+                onSubmitEditing={submit}
+            />
+            <View style={styles.actions}>
+                <AppButton mode="text" tone="neutral" testID={testID == null ? undefined : `${testID}-cancel`} onPress={onCancel}>
+                    {coreT({key: 'ui.common.cancel'})}
+                </AppButton>
+                <AppButton mode="contained" tone="primary" foreground={tokens.alwaysWhite} testID={testID == null ? undefined : `${testID}-submit`} loading={loading} disabled={problem != null} onPress={submit}>
+                    {confirmLabel}
+                </AppButton>
+            </View>
+        </AppDialog>
+    );
+}
+
+export type DialogFieldProps = {
+    value: string;
+    onChangeText: (next: string) => void;
+    /** 出错文案：非空时输入框描 danger 边、文字变 danger，输入框下方渲染这行红字。 */
+    error?: string;
+    placeholder?: string;
+    /** 输入框的无障碍标签。 */
+    label?: string;
+    /** 输入框键盘类型，默认 default。 */
+    keyboardType?: KeyboardTypeOptions;
+    /** 自动大写策略；ID、地址这类字段传 'none'。不传用系统默认。 */
+    autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+    /** 是否自动更正；ID、地址这类字段传 false。不传用系统默认。 */
+    autoCorrect?: boolean;
+    /** 常态遮挡输入（密钥类）。 */
+    secureTextEntry?: boolean;
+    /** 行尾眼睛图标：默认遮挡，点一下切明文（隐含遮挡输入）。 */
+    secureToggle?: boolean;
+    /** 挂载即聚焦输入框。 */
+    autoFocus?: boolean;
+    /** 多行铺开的输入区，rows 给行数（默认 3）。 */
+    multiline?: boolean;
+    /** 多行输入区的行数。 */
+    rows?: number;
+    /** 等宽字体（地址 / JSON / 密钥逐位核对）。 */
+    monospace?: boolean;
+    /** 行尾「×」一键清空。 */
+    clearable?: boolean;
+    /** 键盘「完成」键的落点（单行弹窗接提交）。 */
+    onSubmitEditing?: () => void;
+    /** 行内各节点的 testID 前缀：`${testID}-field` / `${testID}-input` / `${testID}-clear` / `${testID}-reveal`。 */
+    testID?: string;
+    /** 追加到输入框容器上的样式（放在灰底页面里用，例如改成白底）。 */
+    style?: StyleProp<ViewStyle>;
+};
+
+/**
+ * 填充式输入框（TextInputDialog 与 FormInputDialog 共用的输入框体）：
+ * 浅底圆角，聚焦时描主色边、底色微带主色；出错描 danger 边、文字变 danger，红字原因在框下方。
+ */
+export function DialogField({value, onChangeText, error, placeholder, label, keyboardType = 'default', autoCapitalize, autoCorrect, secureTextEntry = false, secureToggle = false, autoFocus = false, multiline = false, rows = 3, monospace = false, clearable = false, onSubmitEditing, testID, style}: DialogFieldProps) {
+    const {tokens} = useTheme();
+    const [focused, setFocused] = useState(false);
+    const [revealed, setRevealed] = useState(false);
+    const secure = secureToggle ? !revealed : secureTextEntry;
+
+    let borderColor = 'transparent';
+    let fieldBackground = tokens.surfaceVariant;
+    if (error != null) {
+        borderColor = tokens.danger;
+    } else if (focused) {
+        borderColor = tokens.primary;
+        fieldBackground = Scheme.withAlpha(tokens.primary, 0.06);
+    }
+
+    return (
+        <>
+            <View testID={testID == null ? undefined : `${testID}-field`} style={[styles.field, multiline && styles.fieldMultiline, {borderColor, backgroundColor: fieldBackground, borderRadius: tokens.fieldCornerRadius}, style]}>
                 <TextInput
                     value={value}
-                    onChangeText={next => {
-                        setValue(next);
-                        setTouched(true);
-                    }}
+                    onChangeText={onChangeText}
                     placeholder={placeholder}
                     placeholderTextColor={tokens.textTertiary}
                     accessibilityLabel={label}
@@ -146,16 +219,13 @@ function TextInputDialogBody({title, subtitle, label, placeholder, keyboardType 
                     testID={testID == null ? undefined : `${testID}-input`}
                     onFocus={() => setFocused(true)}
                     onBlur={() => setFocused(false)}
-                    onSubmitEditing={submit}
+                    onSubmitEditing={onSubmitEditing}
                     returnKeyType={multiline ? 'default' : 'done'}
                     selectionColor={tokens.primary}
                     style={[styles.input, multiline && styles.inputMultiline, monospace && styles.mono, {color: error != null ? tokens.danger : tokens.text}]}
                 />
                 {clearable && value !== '' ? (
-                    <Pressable testID={testID == null ? undefined : `${testID}-clear`} role="button" accessibilityLabel={coreT({key: 'ui.common.clear'})} onPress={() => {
-                        setValue('');
-                        setTouched(true);
-                    }} style={styles.tail} hitSlop={6}>
+                    <Pressable testID={testID == null ? undefined : `${testID}-clear`} role="button" accessibilityLabel={coreT({key: 'ui.common.clear'})} onPress={() => onChangeText('')} style={styles.tail} hitSlop={6}>
                         <LineIcon name="x" size={18} color={tokens.textSecondary} />
                     </Pressable>
                 ) : null}
@@ -168,15 +238,7 @@ function TextInputDialogBody({title, subtitle, label, placeholder, keyboardType 
             {error ? (
                 <Text style={[styles.hint, {color: tokens.danger}]}>{error}</Text>
             ) : null}
-            <View style={styles.actions}>
-                <AppButton mode="text" tone="neutral" testID={testID == null ? undefined : `${testID}-cancel`} onPress={onCancel}>
-                    {coreT({key: 'ui.common.cancel'})}
-                </AppButton>
-                <AppButton mode="contained" tone="primary" foreground={tokens.alwaysWhite} testID={testID == null ? undefined : `${testID}-submit`} loading={loading} disabled={problem != null} onPress={submit}>
-                    {confirmLabel}
-                </AppButton>
-            </View>
-        </AppDialog>
+        </>
     );
 }
 

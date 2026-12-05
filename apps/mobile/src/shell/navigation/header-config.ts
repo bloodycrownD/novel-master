@@ -26,6 +26,7 @@ export const PAGE_HEADER_CONFIG: Record<HeaderPageKey, PageHeaderConfig> = {
     ModelSampling: {title: coreT({key: "ui.nav.sampling"}), showBack: true, showNav: false},
     ProviderHeaders: {title: coreT({key: "ui.provider.headers_label"}), showBack: true, showNav: false},
     ProviderBodyParams: {title: coreT({key: "ui.provider.custom_params_label"}), showBack: true, showNav: false},
+    ProviderFetchModels: {title: coreT({key: "ui.provider.fetch_models_title"}), showBack: true, showNav: false},
 
     StorageConfig: {title: coreT({key: "ui.nav.storage"}), showBack: true, showNav: false},
     CloudSyncProgress: {title: coreT({key: "ui.nav.cloud_sync"}), showBack: true, showNav: false},

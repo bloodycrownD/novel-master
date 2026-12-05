@@ -26,6 +26,7 @@ import {ProviderDetailScreen} from '../screens/stack/ProviderDetailScreen';
 import {ModelSamplingScreen} from '../screens/stack/ModelSamplingScreen';
 import {ProviderHeadersScreen} from '../screens/stack/ProviderHeadersScreen';
 import {ProviderBodyParamsScreen} from '../screens/stack/ProviderBodyParamsScreen';
+import {ProviderFetchModelsScreen} from '../screens/stack/ProviderFetchModelsScreen';
 
 import {CloudSyncConfigScreen} from '../screens/stack/CloudSyncConfigScreen';
 import {CloudSyncStorageScreen} from '../screens/stack/CloudSyncStorageScreen';
@@ -108,6 +109,7 @@ const ProviderDetailStackScreen = withStackLayout('ProviderDetail', ProviderDeta
 const ModelSamplingStackScreen = withStackLayout('ModelSampling', ModelSamplingScreen);
 const ProviderHeadersStackScreen = withStackLayout('ProviderHeaders', ProviderHeadersScreen);
 const ProviderBodyParamsStackScreen = withStackLayout('ProviderBodyParams', ProviderBodyParamsScreen);
+const ProviderFetchModelsStackScreen = withStackLayout('ProviderFetchModels', ProviderFetchModelsScreen);
 
 const StorageConfigStackScreen = withStackLayout('StorageConfig', StorageConfigScreen);
 const CloudSyncProgressStackScreen = withStackLayout('CloudSyncProgress', CloudSyncProgressScreen);
@@ -169,6 +171,7 @@ export function RootNavigator() {
                         <Stack.Screen name="ModelSampling" component={ModelSamplingStackScreen} />
                         <Stack.Screen name="ProviderHeaders" component={ProviderHeadersStackScreen} />
                         <Stack.Screen name="ProviderBodyParams" component={ProviderBodyParamsStackScreen} />
+                        <Stack.Screen name="ProviderFetchModels" component={ProviderFetchModelsStackScreen} />
 
                         <Stack.Screen name="StorageConfig" component={StorageConfigStackScreen} />
                         <Stack.Screen name="CloudSyncProgress" component={CloudSyncProgressStackScreen} options={{gestureEnabled: false}} />

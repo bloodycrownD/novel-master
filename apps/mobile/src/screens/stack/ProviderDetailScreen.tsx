@@ -8,7 +8,6 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
 import {SavedModelDisplayName, SavedModelSettings, type EditProviderPatch, type LlmProvider} from '@novel-master/core/provider';
 import {Result} from '@novel-master/core/errors';
-import {FetchModelsSheet} from '@/components/provider/FetchModelsSheet';
 import {ProviderConfigForm, type ProviderConfigPatch} from '@/components/provider/ProviderConfigForm';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
@@ -29,6 +28,7 @@ import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
+import {FormInputDialog} from '@/ui/dialog/FormInputDialog';
 import {TextPromptModal} from '@/components/ui/TextPromptModal';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -58,7 +58,6 @@ export function ProviderDetailScreen() {
 
     const [addVisible, setAddVisible] = useState(false);
     const [addMenuVisible, setAddMenuVisible] = useState(false);
-    const [fetchVisible, setFetchVisible] = useState(false);
     const [menuSavedModelId, setMenuSavedModelId] = useState<string | undefined>();
     const [renameModelName, setRenameModelName] = useState('');
     const [renameVisible, setRenameVisible] = useState(false);
@@ -69,7 +68,6 @@ export function ProviderDetailScreen() {
 
     const dismissAllOverlays = useCallback(() => {
         setAddVisible(false);
-        setFetchVisible(false);
         setMenuSavedModelId(undefined);
         setRenameVisible(false);
     }, []);
@@ -123,7 +121,7 @@ export function ProviderDetailScreen() {
             return;
         }
         const savedModel = await Services.get().providers.providerModels.save(providerId, vendorModelId, modelName);
-        // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 TextPromptModal onConfirm 回调链收口（React 回调，调用方改不动）
+        // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 FormInputDialog onSubmit 回调链收口（React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();
         showToast(coreT({key: "ui.provider.models_added_done"}), {kind: 'success'});
@@ -203,7 +201,7 @@ export function ProviderDetailScreen() {
             visible={addMenuVisible}
             onClose={() => setAddMenuVisible(false)}
             items={[
-                {label: coreT({key: "ui.provider.add_model_remote"}), line: 'download', onPress: () => openFromAddMenu(() => setFetchVisible(true)), testID: 'provider-models-fetch'},
+                {label: coreT({key: "ui.provider.add_model_remote"}), line: 'download', onPress: () => openFromAddMenu(() => { if (providerId) navigation.navigate('ProviderFetchModels', {providerId}); }), testID: 'provider-models-fetch'},
                 {label: coreT({key: "ui.provider.add_model_custom"}), line: 'edit', onPress: () => openFromAddMenu(() => setAddVisible(true)), testID: 'provider-models-add'},
             ]}
             testID="provider-models-add-menu"
@@ -297,17 +295,20 @@ export function ProviderDetailScreen() {
             {modelsTabActive ? modelsBody : configBody}
             {modelsTabActive ? (
                 <>
-                    <TextPromptModal
+                    <FormInputDialog
                         visible={addVisible}
-                        variant="bottom"
                         title={coreT({key: "ui.provider.add_model_title"})}
                         confirmLabel={coreT({key: "ui.common.add"})}
                         fields={[
-                            {label: coreT({key: "ui.provider.vendor_model_id_label"}), placeholder: coreT({key: "ui.provider.vendor_model_id_placeholder"}), autoCapitalize: 'none'},
-                            {label: coreT({key: "ui.provider.model_name_optional_label"}), placeholder: coreT({key: "ui.common.model_name"}), optional: true},
+                            {label: coreT({key: "ui.provider.vendor_model_id_label"}), placeholder: coreT({key: "ui.provider.vendor_model_id_placeholder"}), autoCapitalize: 'none', autoCorrect: false, monospace: true},
+                            {label: coreT({key: "ui.common.model_name"}), placeholder: coreT({key: "ui.provider.model_name_keep_hint"}), optional: true},
                         ]}
-                        onClose={() => setAddVisible(false)}
-                        onConfirm={values => handleAdd(values[0], values[1] || undefined)}
+                        testID="provider-add-model"
+                        onCancel={() => setAddVisible(false)}
+                        onSubmit={values => {
+                            // 成功才关弹窗（保存失败保持打开，沿用旧 TextPromptModal 的确认协议；失败已由 handleAdd throw，这里静默收尾）。
+                            void handleAdd(values[0], values[1] || undefined).then(() => setAddVisible(false)).catch(() => undefined);
+                        }}
                     />
                     <TextPromptModal
                         visible={renameVisible}
@@ -324,7 +325,6 @@ export function ProviderDetailScreen() {
                         }}
                         onConfirm={values => handleRename(values[0])}
                     />
-                    {providerId ? <FetchModelsSheet visible={fetchVisible} providerId={providerId} onClose={() => setFetchVisible(false)} onSaved={() => void reload()} /> : null}
                 </>
             ) : null}
         </SettingsPage>

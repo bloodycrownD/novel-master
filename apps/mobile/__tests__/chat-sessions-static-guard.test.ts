@@ -459,11 +459,12 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
         'screens/stack/CloudSyncConfigScreen.tsx', 'screens/stack/CloudSyncProgressScreen.tsx', 'screens/stack/CloudSyncStorageScreen.tsx',
         'screens/stack/McpServerDetailScreen.tsx', 'screens/stack/McpServersScreen.tsx', 'screens/stack/ModelSamplingScreen.tsx',
         'screens/stack/ProviderCreateScreen.tsx', 'screens/stack/ProviderDetailScreen.tsx', 'screens/stack/ProvidersScreen.tsx',
+        'screens/stack/ProviderFetchModelsScreen.tsx',
         'screens/stack/SearchEngineDetailScreen.tsx', 'screens/stack/SearchEnginesScreen.tsx', 'screens/stack/SkillDetailScreen.tsx',
         'screens/stack/SkillPanelScreen.tsx', 'screens/stack/SkillsSettingsScreen.tsx', 'screens/stack/SmartSortRuleEditorScreen.tsx',
         'screens/stack/SmartSortRulesScreen.tsx', 'screens/stack/StorageConfigScreen.tsx', 'screens/stack/TokenUsageStatsScreen.tsx',
         'components/agent/AgentEditorForm.tsx', 'components/agent/AgentList.tsx',
-        'components/agent/AgentPickerModal.tsx', 'components/provider/FetchModelsSheet.tsx', 'components/provider/ModelPickerModal.tsx',
+        'components/agent/AgentPickerModal.tsx', 'components/provider/ModelPickerModal.tsx',
         'components/sheet/MetricDetailSheet.tsx', 'components/skills/NewSkillModal.tsx', 'components/skills/SkillInfoEditModal.tsx',
         'components/skills/SkillPicker.tsx',
     ];

@@ -22,6 +22,7 @@
     fetch_models_hint: 从服务商获取可用模型，勾选后批量添加
     fetching: 拉取中…
     filter_models_placeholder: 过滤模型…
+    search_models_placeholder: 搜索模型
     no_models_fetched: 未拉取到可用模型，请检查 API Key 与 Base URL。
     no_matching_models: 无匹配模型
     add_count_confirm: "添加 ({count})"
