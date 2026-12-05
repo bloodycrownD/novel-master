@@ -37,11 +37,6 @@ type Props = {
 
 export function ListCard({testID, accessibilityLabel, onPress, onLongPress, selected = false, line, icon, tintByName, title, subtitle, badges, badgesOnSubtitle = false, trailing}: Props) {
     const {tokens} = useTheme();
-    const sub = subtitle ? (
-        <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
-            {subtitle}
-        </Text>
-    ) : null;
 
     return (
         <Pressable
@@ -58,13 +53,19 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, sele
                     {title}
                 </Text>
                 {badgesOnSubtitle && badges ? (
+                    // 徽标自己撑起这一行：没有副标题时文字为空，行高留给徽标。
                     <View style={styles.subRow}>
                         {badges}
-                        {sub}
+                        <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
+                            {subtitle}
+                        </Text>
                     </View>
-                ) : (
-                    sub
-                )}
+                ) : null}
+                {!(badgesOnSubtitle && badges) && subtitle ? (
+                    <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
+                        {subtitle}
+                    </Text>
+                ) : null}
             </View>
             {badgesOnSubtitle ? null : badges}
             <View style={styles.slot}>{trailing}</View>
