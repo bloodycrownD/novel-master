@@ -28,9 +28,11 @@ import {VfsTransferBanner} from './VfsTransferBanner';
 import {TemplateSyncButton} from './TemplateSyncButton';
 import {VfsMoveDirPicker} from './VfsMoveDirPicker';
 
-/** 导入/导出菜单同源常量：一份 items 两处引用（行菜单 / more 菜单），分派侧各自接线。 */
-const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import'};
-const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export'};
+/** 导入/导出/改名/删除菜单项：一份定义多处引用（行菜单 / more 菜单），分派侧各自接线；图标是单线图标名。 */
+const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import', line: 'import'};
+const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export', line: 'export'};
+const RENAME_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.rename"}), action: 'rename', line: 'edit'};
+const DELETE_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true, line: 'trash'};
 
 /** 「导入形式」的标题与三项（行菜单 / 「更多」菜单的导入项共用）；图标是单线图标名。 */
 const IMPORT_FORM_SHEET_TITLE = coreT({key: "ui.common.import"});
@@ -105,15 +107,15 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
         entityMenuItems = [];
     } else if (fm.menuRow.kind === 'dir') {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, rowImportItem, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy}] : []),
-            {label: coreT({key: "ui.common.rename"}), action: 'rename'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, rowImportItem, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy, line: 'check' as LineIconName}] : []),
+            RENAME_MENU_ITEM,
+            DELETE_MENU_ITEM,
         ];
     } else {
         entityMenuItems = [
-            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy}] : []),
-            {label: coreT({key: "ui.common.rename"}), action: 'rename'},
-            {label: coreT({key: "ui.common.delete"}), action: 'delete', danger: true},
+            ...(fm.hasWorkplace ? [{...EXPORT_MENU_ITEM, disabled: transferBusy}, {label: toggleInclusionLabel, action: 'toggle-include', disabled: transferBusy, line: 'check' as LineIconName}] : []),
+            RENAME_MENU_ITEM,
+            DELETE_MENU_ITEM,
         ];
     }
 

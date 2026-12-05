@@ -34,7 +34,7 @@ export function BottomCard({visible, onClose, items, bottom, testID}: Props) {
     }
     return (
         <Modal transparent visible animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-            <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button">
+            <Pressable style={[styles.scrim, {backgroundColor: tokens.scrimMenu}]} onPress={onClose} accessibilityRole="button">
                 <View testID={testID} style={[styles.card, {backgroundColor: tokens.surfaceElevated, bottom}]}>
                     {items.map(item => {
                         const color = item.disabled ? tokens.textTertiary : tokens.text;
@@ -64,7 +64,7 @@ export function BottomCard({visible, onClose, items, bottom, testID}: Props) {
 }
 
 const styles = StyleSheet.create({
-    scrim: {flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.18)'},
+    scrim: {flex: 1},
     card: {
         position: 'absolute',
         left: 16,

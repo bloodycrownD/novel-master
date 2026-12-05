@@ -10,29 +10,16 @@ import {type WorkplaceDirEntry} from '@novel-master/core/workplace';
 import {VfsRowMapper, type MappedVfsRow} from '@/lib/vfs/vfs-row-mapper';
 import {VfsRow} from '@/ui/vfs-file-manager/VfsRow';
 import type {ThemeTokens} from '@/ui/theme/tokens';
+import {fakeMeasureAnchorViews, popoverItemLabels, revealPopoverCard} from './helpers/ui-test-utils';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: (jest.requireActual('@/ui/theme/tokens') as {lightTheme: ThemeTokens}).lightTheme}),
 }));
 
-// paper 的 Menu 靠原生量测与动画时序挂载内容且依赖 safe-area；换成「visible 即渲染
-// children」的替身（同 session-row.test.tsx），菜单项以 Menu.Item 的 title 断言。
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
     SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
 }));
-jest.mock('react-native-paper', () => {
-    const actual = jest.requireActual('react-native-paper') as {Menu: {Item: unknown}} & Record<string, unknown>;
-    const {View} = require('react-native') as typeof import('react-native');
-    const Menu = (props: {visible: boolean; anchor?: React.ReactNode; children?: React.ReactNode; testID?: string}) => (
-        <View testID={props.testID}>
-            {props.anchor}
-            {props.visible ? props.children : null}
-        </View>
-    );
-    Menu.Item = actual.Menu.Item;
-    return {...actual, Menu};
-});
 
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];
@@ -53,10 +40,16 @@ const fileEntryShow: WorkplaceDirEntry = {kind: 'file', path: '/note.md', mtimeM
 const fileEntryHide: WorkplaceDirEntry = {kind: 'file', path: '/secret.md', mtimeMs: 0, inclusionMode: 'hide', displayState: 'hidden'};
 const fileEntryFollow: WorkplaceDirEntry = {kind: 'file', path: '/draft.md', mtimeMs: 0, inclusionMode: 'auto', displayState: 'full'};
 
-function renderRow(row: MappedVfsRow, overrides: {batchActive?: boolean; onMenu?: () => void; menuOpen?: boolean; menuItems?: readonly {label: string; action: string}[]} = {}) {
+type RowOverrides = {batchActive?: boolean; onMenu?: () => void; menuOpen?: boolean; menuItems?: readonly {label: string; action: string}[]};
+
+function rowElement(row: MappedVfsRow, overrides: RowOverrides = {}) {
+    return <VfsRow row={row} batchActive={overrides.batchActive ?? false} selected={false} onPress={() => undefined} onMenu={overrides.onMenu} menuOpen={overrides.menuOpen} menuItems={overrides.menuItems} />;
+}
+
+function renderRow(row: MappedVfsRow, overrides: RowOverrides = {}) {
     let renderer!: TestRenderer.ReactTestRenderer;
     act(() => {
-        renderer = TestRenderer.create(<VfsRow row={row} batchActive={overrides.batchActive ?? false} selected={false} onPress={() => undefined} onMenu={overrides.onMenu} menuOpen={overrides.menuOpen} menuItems={overrides.menuItems} />);
+        renderer = TestRenderer.create(rowElement(row, overrides));
     });
     mounted.push(renderer);
     return renderer;
@@ -97,16 +90,20 @@ describe('VfsRow 卡片行（T-M4）', () => {
         expect(textCount(follow, '跟随')).toBeGreaterThan(0);
     });
 
-    it('行尾槽：常态 ⋯ 浮层菜单由 onMenu 决定渲染（菜单项是 Menu.Item），批量态换成勾选框；卡片与 e2e 锚 testID 各就各位', () => {
+    it('行尾槽：常态 ⋯ 浮层菜单由 onMenu 决定渲染（打开是锚定浮窗卡片，项以 accessibilityLabel 断言），批量态换成勾选框；卡片与 e2e 锚 testID 各就各位', async () => {
         const row = VfsRowMapper.mapDirEntry(fileEntryShow);
         const withMenu = renderRow(row, {onMenu: () => undefined});
         // paper IconButton 会把 testID 透传给多个内部节点，断言到「可点击的那一个」为止。
         expect(withMenu.root.findAll(node => node.props.testID === 'vfs-row-menu-note.md' && node.props.onPress != null).length).toBeGreaterThan(0);
-        // 菜单开着时菜单项以 Menu.Item（title=文案）渲染在锚点旁；收起时不渲染。
-        const opened = renderRow(row, {onMenu: () => undefined, menuOpen: true, menuItems: [{label: '重命名', action: 'rename'}]});
-        const anchor = opened.root.findByProps({testID: 'vfs-row-menu-note.md'});
-        expect(anchor.parent!.findAll(node => node.props.title === '重命名').length).toBeGreaterThan(0);
-        expect(opened.root.findAll(node => node.props.title === '删除')).toEqual([]);
+        // 菜单开着时菜单项渲染在本行的浮窗卡片里；显隐是受控的（hook 给），先换量测替身再翻到开着。
+        const opened = renderRow(row, {onMenu: () => undefined, menuItems: [{label: '重命名', action: 'rename'}]});
+        fakeMeasureAnchorViews(opened.root);
+        act(() => {
+            opened.update(rowElement(row, {onMenu: () => undefined, menuOpen: true, menuItems: [{label: '重命名', action: 'rename'}]}));
+        });
+        const card = await revealPopoverCard(opened.root, 'vfs-row-menu-content-note.md');
+        expect(popoverItemLabels(card)).toEqual(['重命名']);
+        expect(opened.root.findAll(node => node.props.accessibilityLabel === '删除' && typeof node.props.onPress === 'function')).toEqual([]);
         const withoutMenu = renderRow(row);
         expect(withoutMenu.root.findAllByProps({testID: 'vfs-row-menu-note.md'})).toEqual([]);
         const batch = renderRow(row, {batchActive: true});

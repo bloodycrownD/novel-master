@@ -1,9 +1,7 @@
 import React from 'react';
-import {StyleSheet} from 'react-native';
-import {IconButton as PaperIconButton, Menu} from 'react-native-paper';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import type {ProjectMenuAction} from '@/lib/hooks/projects/use-project-drawer';
 
 type Props = {
@@ -24,54 +22,19 @@ export function ProjectRowMenu({
     onDismiss,
     onSelect,
 }: Props) {
-    const {tokens} = useTheme();
-    const itemStyle = {color: tokens.text};
-
     return (
-        <Menu
+        <PopoverMenu
             visible={visible}
-            onDismiss={onDismiss}
-            // 圆角取 token：paper 默认用 theme.roundness（4，视觉上接近直角），contentStyle 里显式给。
-            contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
+            onClose={onDismiss}
             testID={`project-menu-content-${projectId}`}
-            anchor={
-                <IconButton
-                    icon="dots-vertical"
-                    tone="primary"
-                    onPress={onOpen}
-                    disabled={copying}
-                    accessibilityLabel={coreT({key: 'ui.common.more'})}
-                    testID={`project-menu-${projectId}`}
-                />
-            }
+            items={[
+                // 选中即收起菜单（受控的显隐由宿主持有）。
+                {label: coreT({key: 'ui.common.rename'}), line: 'edit', onPress: () => onSelect('rename')},
+                {label: coreT({key: 'ui.project.copy'}), line: 'copy', onPress: () => onSelect('copy')},
+                {label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => onSelect('delete')},
+            ]}
         >
-            <Menu.Item
-                dense
-                // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
-                leadingIcon={() => <PaperIconButton icon="pencil-outline" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                onPress={() => onSelect('rename')}
-                title={coreT({key: 'ui.common.rename'})}
-                titleStyle={itemStyle}
-            />
-            <Menu.Item
-                dense
-                // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
-                leadingIcon={() => <PaperIconButton icon="content-copy" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                onPress={() => onSelect('copy')}
-                title={coreT({key: 'ui.project.copy'})}
-                titleStyle={itemStyle}
-            />
-            <Menu.Item
-                dense
-                leadingIcon={() => <PaperIconButton icon="delete-outline" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                onPress={() => onSelect('delete')}
-                title={coreT({key: 'ui.common.delete'})}
-                titleStyle={{color: tokens.danger}}
-            />
-        </Menu>
+            <IconButton line="dots" tone="primary" onPress={onOpen} disabled={copying} accessibilityLabel={coreT({key: 'ui.common.more'})} testID={`project-menu-${projectId}`} />
+        </PopoverMenu>
     );
 }
-
-const styles = StyleSheet.create({
-    menuIcon: {margin: 0, width: 28},
-});

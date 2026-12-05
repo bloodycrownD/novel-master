@@ -61,24 +61,11 @@ jest.mock('@/shell/providers/ToastHost', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-// paper 的 Menu 靠原生量测与动画时序挂载内容且依赖 safe-area；换成「visible 即渲染
-// children」的替身（同 session-row.test.tsx），行菜单项以 Menu.Item 的 title 断言。
+// 行菜单项的断言落在真实渲染结果上（锚定浮窗菜单），不需要 paper 的 Menu 替身。
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
     SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
 }));
-jest.mock('react-native-paper', () => {
-    const actual = jest.requireActual('react-native-paper') as {Menu: {Item: unknown}} & Record<string, unknown>;
-    const {View} = require('react-native') as typeof import('react-native');
-    const Menu = (props: {visible: boolean; anchor?: React.ReactNode; children?: React.ReactNode; testID?: string}) => (
-        <View testID={props.testID}>
-            {props.anchor}
-            {props.visible ? props.children : null}
-        </View>
-    );
-    Menu.Item = actual.Menu.Item;
-    return {...actual, Menu};
-});
 
 type CapturedSheet = {
     onSelect: (action: string) => void;
@@ -210,6 +197,7 @@ import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 import {coreT} from '@/i18n/core';
 import {AppError, Result} from '@novel-master/core/errors';
+import {openPopoverMenu, popoverCard} from './helpers/ui-test-utils';
 
 /**
  * fake Vfs：list 按目录返回固定行；delete / renamePath 记录调用（global 域写路径
@@ -309,19 +297,15 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         });
     }
 
-    /** 点行尾 ⋯ 打开本行的浮层菜单（行菜单已是锚定 Menu，不再有 sheet 捕获）。 */
+    /** 点行尾 ⋯ 打开本行的浮窗菜单（PopoverMenu：点锚点 → 量测替身 → 手动回填卡片高度）。 */
     async function openRowMenu(name: string): Promise<void> {
-        const btn = tree!.root.findByProps({testID: `vfs-row-menu-${name}`});
-        await act(async () => {
-            btn.props.onPress();
-            await flushPromises();
-        });
+        await openPopoverMenu(tree!.root, `vfs-row-menu-${name}`, `vfs-row-menu-content-${name}`);
     }
 
-    /** 本行浮层菜单里标题为 label 的 Menu.Item（findByProps 浅停止：锚点复合节点的 parent 即 Menu 替身容器）。 */
+    /** 本行浮窗菜单里 accessibilityLabel（= 项文案）为 label 的项（项是带 onPress 的 Pressable）。 */
     function rowMenuItem(name: string, label: string): TestRenderer.ReactTestInstance {
-        const menuHost = tree!.root.findByProps({testID: `vfs-row-menu-${name}`}).parent!;
-        const item = menuHost.findAll(node => node.props.title === label).at(-1);
+        const card = popoverCard(tree!.root, `vfs-row-menu-content-${name}`);
+        const item = card.findAll(node => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').at(-1);
         expect(item).toBeDefined();
         return item!;
     }

@@ -34,12 +34,12 @@ const IMPORT_COPY_SRC = 'src/lib/manager/vfs-import-copy.ts';
 describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5）', () => {
     it('T-MM1：「导入」「导出」为模块级同源常量，旧三项字面量全部退役', () => {
         const src = readSrc(UI_SRC);
-        // 同源常量：一份 items，行菜单与 more 菜单各引用一次（i18n 后锁 coreT 形态+键名，文案由 catalog 保证）。
+        // 同源常量：一份 items，行菜单与 more 菜单各引用一次（i18n 后锁 coreT 形态+键名+单线图标名，文案由 catalog 保证）。
         expect(src).toContain(
-            `const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import'};`,
+            `const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import', line: 'import'};`,
         );
         expect(src).toContain(
-            `const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export'};`,
+            `const EXPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.export"}), action: 'export', line: 'export'};`,
         );
         // Step 11 起 more 菜单装配挪进 hook（useVfsFileManager），组件内只剩行菜单引用同源常量：
         // dir 行导出 + file 行导出各一次；导入项以 spread 带 subMenu。

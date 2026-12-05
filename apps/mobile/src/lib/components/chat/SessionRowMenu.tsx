@@ -3,11 +3,9 @@
  * 复制中 / 失败的会话不能作为复制来源（core 会拒），「复制」项置灰。
  */
 import React from 'react';
-import {StyleSheet} from 'react-native';
-import {IconButton as PaperIconButton, Menu} from 'react-native-paper';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import type {SessionMenuAction} from '@/lib/service/chat/types';
 
 type Props = {
@@ -22,63 +20,21 @@ type Props = {
 };
 
 export function SessionRowMenu({sessionId, visible, running, copyBlocked, onOpen, onDismiss, onSelect}: Props) {
-    const {tokens} = useTheme();
-    const itemStyle = {color: tokens.text};
-
+    const items: PopoverMenuItem[] = [
+        // 选中即收起菜单（受控的显隐由宿主持有）。
+        {label: coreT({key: 'ui.common.rename'}), line: 'edit', onPress: () => onSelect('rename')},
+        {label: coreT({key: 'ui.transcript.menu.copy'}), line: 'copy', disabled: copyBlocked, onPress: () => onSelect('copy')},
+        {label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => onSelect('delete')},
+    ];
     return (
-        <Menu
+        <PopoverMenu
             visible={visible}
-            onDismiss={onDismiss}
-            // 圆角取 token：paper 默认用 theme.roundness（4，视觉上接近直角），contentStyle 里显式给。
-            contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
+            onClose={onDismiss}
             testID={`session-menu-content-${sessionId}`}
-            anchor={
-                <IconButton
-                    icon="dots-vertical"
-                    tone="primary"
-                    onPress={onOpen}
-                    accessibilityLabel={coreT({key: 'ui.common.more'})}
-                    testID={`session-row-menu-${sessionId}`}
-                />
-            }
+            // 「停止生成」只在运行中出现在最前面。
+            items={running ? [{label: coreT({key: 'ui.chat.stop_generating'}), line: 'zap', onPress: () => onSelect('stop')}, ...items] : items}
         >
-            {running ? (
-                <Menu.Item
-                    dense
-                    // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
-                    leadingIcon={() => <PaperIconButton icon="stop-circle" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                    onPress={() => onSelect('stop')}
-                    title={coreT({key: 'ui.chat.stop_generating'})}
-                    titleStyle={itemStyle}
-                />
-            ) : null}
-            <Menu.Item
-                dense
-                // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
-                leadingIcon={() => <PaperIconButton icon="pencil-outline" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                onPress={() => onSelect('rename')}
-                title={coreT({key: 'ui.common.rename'})}
-                titleStyle={itemStyle}
-            />
-            <Menu.Item
-                dense
-                leadingIcon={() => <PaperIconButton icon="content-copy" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                disabled={copyBlocked}
-                onPress={() => onSelect('copy')}
-                title={coreT({key: 'ui.transcript.menu.copy'})}
-                titleStyle={itemStyle}
-            />
-            <Menu.Item
-                dense
-                leadingIcon={() => <PaperIconButton icon="delete-outline" iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                onPress={() => onSelect('delete')}
-                title={coreT({key: 'ui.common.delete'})}
-                titleStyle={{color: tokens.danger}}
-            />
-        </Menu>
+            <IconButton line="dots" tone="primary" onPress={onOpen} accessibilityLabel={coreT({key: 'ui.common.more'})} testID={`session-row-menu-${sessionId}`} />
+        </PopoverMenu>
     );
 }
-
-const styles = StyleSheet.create({
-    menuIcon: {margin: 0, width: 28},
-});

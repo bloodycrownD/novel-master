@@ -105,28 +105,15 @@ function mockFn(fn: unknown) {
     return fn as jest.Mock<(...args: any[]) => any>;
 }
 
-// paper 的 Menu 靠原生量测与动画时序挂载内容且依赖 safe-area；换成「visible 即渲染
-// children」的替身（同 session-row.test.tsx），行菜单项以 Menu.Item 的 title 断言。
+// 行菜单项的断言落在真实渲染结果上（锚定浮窗菜单），不需要 paper 的 Menu 替身。
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
     SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
 }));
-jest.mock('react-native-paper', () => {
-    const actual = jest.requireActual('react-native-paper') as {Menu: {Item: unknown}} & Record<string, unknown>;
-    const {View} = require('react-native') as typeof import('react-native');
-    const Menu = (props: {visible: boolean; anchor?: React.ReactNode; children?: React.ReactNode; testID?: string}) => (
-        <View testID={props.testID}>
-            {props.anchor}
-            {props.visible ? props.children : null}
-        </View>
-    );
-    Menu.Item = actual.Menu.Item;
-    return {...actual, Menu};
-});
 
 let capturedMoreMenuOnSelect: ((action: string) => void) | undefined;
 let capturedDirRuleOnSave: ((input: unknown) => Promise<void>) | undefined;
-/** more 菜单 / 其「导入形式」子列表的 items 与 onSelect（行菜单是 Menu、导入形式走 ChoiceDialog，都不经 sheet 捕获）。 */
+/** more 菜单 / 其「导入形式」子列表的 items 与 onSelect（行菜单是浮窗卡片、导入形式走 ChoiceDialog，都不经 sheet 捕获）。 */
 let capturedMoreMenu: CapturedSheet | undefined;
 let capturedImportSheet: CapturedSheet | undefined;
 
@@ -219,35 +206,31 @@ import {VfsFileManager} from '../src/ui/vfs-file-manager/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {coreT} from '@/i18n/core';
 import {AppError} from '@novel-master/core/errors';
+import {openPopoverMenu, popoverCard, popoverItemLabels} from './helpers/ui-test-utils';
 
 /**
- * 行菜单已是锚定在行尾 ⋯ 上的浮层 Menu（VfsRow 渲染）：点 ⋯ 打开，菜单项以
- * Menu.Item（title=coreT 文案）渲染在锚点旁（paper Menu 替身容器）。findByProps
- * 浅停止命中的是最外层复合节点，其 parent 即替身容器，菜单项在容器内按 title 找。
+ * 行菜单是锚定在行尾 ⋯ 上的浮窗菜单（VfsRow 渲染 PopoverMenu）：点 ⋯ 打开，菜单项
+ * 是卡片里带 onPress 的 Pressable，文案在 accessibilityLabel 上（= coreT 文案）。
  */
 async function openRowMenu(root: TestRenderer.ReactTestInstance, name: string): Promise<void> {
-    const btn = root.findByProps({testID: `vfs-row-menu-${name}`});
-    await act(async () => {
-        btn.props.onPress();
-        await flushPromises();
-    });
+    await openPopoverMenu(root, `vfs-row-menu-${name}`, `vfs-row-menu-content-${name}`);
 }
 
-/** 本行浮层菜单的替身容器（Menu.Item 全在这棵子树里）。 */
+/** 本行浮窗菜单卡片（菜单项全在这棵子树里；findByProps 浅命中会撞上同 testID 的 PopoverMenu 复合节点，按 onLayout 取真卡片）。 */
 function rowMenuHost(root: TestRenderer.ReactTestInstance, name: string): TestRenderer.ReactTestInstance {
-    return root.findByProps({testID: `vfs-row-menu-${name}`}).parent!;
+    return popoverCard(root, `vfs-row-menu-content-${name}`);
 }
 
-/** 本行浮层菜单里标题为 label 的 Menu.Item。 */
+/** 本行浮窗菜单里 accessibilityLabel（= 文案）为 label 的菜单项。 */
 function rowMenuItem(root: TestRenderer.ReactTestInstance, name: string, label: string): TestRenderer.ReactTestInstance {
-    const item = rowMenuHost(root, name).findAll(node => node.props.title === label).at(-1);
+    const item = rowMenuHost(root, name).findAll(node => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').at(-1);
     expect(item).toBeDefined();
     return item!;
 }
 
-/** 本行浮层菜单的 Menu.Item 标题列表（保持菜单装配顺序）。 */
+/** 本行浮窗菜单的菜单项文案列表（保持装配顺序）。 */
 function rowMenuTitles(root: TestRenderer.ReactTestInstance, name: string): string[] {
-    return rowMenuHost(root, name).findAll(node => typeof node.props.title === 'string').map(node => node.props.title);
+    return popoverItemLabels(rowMenuHost(root, name));
 }
 
 // listDir 的默认返回：/note.md 文件行（含纳入元数据，toggle-include 用例依赖）。
@@ -553,7 +536,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         await renderAndSettle(<Host />);
 
         await openRowMenu(tree!.root, 'sub');
-        // 行菜单是锚定 Menu：菜单项以 Menu.Item（title=文案）断言，顺序 = 装配顺序。
+        // 行菜单是锚定浮窗菜单：菜单项以 accessibilityLabel（= 文案）断言，顺序 = 装配顺序。
         const dirTitles = rowMenuTitles(tree!.root, 'sub');
         expect(dirTitles).toEqual([
             coreT({key: 'ui.common.export'}),

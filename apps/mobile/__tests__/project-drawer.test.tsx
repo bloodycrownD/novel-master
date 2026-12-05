@@ -10,6 +10,7 @@ import {ProjectDrawer} from '@/lib/components/projects/ProjectDrawer';
 import type {ProjectsService} from '@/lib/service/projects/projects.service';
 import {ToastContext} from '@/ui/toast/toast-context';
 import type {ThemeTokens} from '@/ui/theme/tokens';
+import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -18,26 +19,6 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
         ).lightTheme,
     }),
 }));
-// paper 的 Menu 靠原生量测与动画时序挂载内容，Jest 下时序不稳；这里换成「visible 即渲染 children」的替身，只测菜单给了哪些项。
-jest.mock('react-native-paper', () => {
-    const actual = jest.requireActual('react-native-paper') as {
-        Menu: {Item: unknown};
-    } & Record<string, unknown>;
-    const {View} = require('react-native') as typeof import('react-native');
-    const Menu = (props: {
-        visible: boolean;
-        anchor?: ReactNode;
-        children?: ReactNode;
-        testID?: string;
-    }) => (
-        <View testID={props.testID}>
-            {props.anchor}
-            {props.visible ? props.children : null}
-        </View>
-    );
-    Menu.Item = actual.Menu.Item;
-    return {...actual, Menu};
-});
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
     SafeAreaProvider: ({children}: {children: React.ReactNode}) => children,
@@ -214,19 +195,14 @@ describe('ProjectDrawer T-S1', () => {
 
     it('行尾菜单含重命名、复制项目、删除；选删除弹出带项目名的确认框', async () => {
         const {renderer} = await mount();
-        await press(renderer, 'project-menu-p1');
-        const titles = renderer.root
-            .findAll(node => typeof node.props.title === 'string')
-            .map(node => node.props.title);
-        expect(titles).toEqual(
+        // 行尾菜单是锚定浮窗菜单（PopoverMenu）：点锚点 → 量测 → 手动回填卡片高度，项以 accessibilityLabel（= 文案）断言。
+        const card = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
+        expect(popoverItemLabels(card)).toEqual(
             expect.arrayContaining(['重命名', '复制项目', '删除']),
         );
 
         await act(async () => {
-            renderer.root
-                .findAll(node => node.props.title === '删除')
-                .at(-1)!
-                .props.onPress();
+            pressPopoverItem(card, '删除');
         });
         expect(texts(renderer).join('|')).toContain('确定删除项目「星际漂流」');
     });
@@ -407,12 +383,9 @@ describe('ProjectDrawer T-S2 复制中', () => {
         const {renderer, props} = await mount({
             onCopyProject: jest.fn(async () => pending.then(() => true)),
         });
-        await press(renderer, 'project-menu-p1');
+        const card = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
         await act(async () => {
-            renderer.root
-                .findAll(node => node.props.title === '复制项目')
-                .at(-1)!
-                .props.onPress();
+            pressPopoverItem(card, '复制项目');
         });
         expect(props.onCopyProject).toHaveBeenCalledWith('p1');
         expect(renderer.root.findByProps({testID: 'project-row-p1'}).findAll(node => node.type === 'Text').map(node => String(node.props.children))).toContain('正在复制项目…');
@@ -435,12 +408,9 @@ describe('ProjectDrawer T-S2 复制中', () => {
             onCopyProject,
             service: makeService({copyingProjectIds: () => new Set(['p1'])}),
         });
-        await press(renderer, 'project-menu-p1');
+        const card = await openPopoverMenu(renderer.root, 'project-menu-p1', 'project-menu-content-p1');
         await act(async () => {
-            renderer.root
-                .findAll(node => node.props.title === '复制项目')
-                .at(-1)!
-                .props.onPress();
+            pressPopoverItem(card, '复制项目');
         });
         expect(onCopyProject).not.toHaveBeenCalled();
     });

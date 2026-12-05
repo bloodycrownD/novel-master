@@ -54,7 +54,7 @@ export function AppDialog({visible, title, onDismiss, testID, children}: Props) 
     return (
         <DialogWindow visible onRequestClose={onDismiss}>
             <Animated.View style={[styles.fill, {paddingBottom: keyboardPadding}]}>
-                <Pressable style={[styles.fill, styles.scrim]} onPress={onDismiss} accessibilityRole="button" accessibilityLabel={title}>
+                <Pressable style={[styles.fill, styles.scrim, {backgroundColor: tokens.scrimDialog}]} onPress={onDismiss} accessibilityRole="button" accessibilityLabel={title}>
                     <Animated.View
                         testID={testID}
                         style={[
@@ -80,7 +80,7 @@ export function AppDialog({visible, title, onDismiss, testID, children}: Props) 
 
 const styles = StyleSheet.create({
     fill: {flex: 1},
-    scrim: {backgroundColor: 'rgba(0, 0, 0, 0.32)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28},
+    scrim: {alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28},
     card: {
         alignSelf: 'stretch',
         paddingVertical: 22,

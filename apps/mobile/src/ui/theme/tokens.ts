@@ -56,6 +56,10 @@ export interface ThemeTokens {
     dialogCornerRadius: number;
     /** 填充式输入框的圆角。 */
     fieldCornerRadius: number;
+    /** 菜单类浮层（锚定浮窗、底部卡片）背后的遮罩色。 */
+    scrimMenu: string;
+    /** 居中对话框背后的遮罩色。 */
+    scrimDialog: string;
 }
 
 /** 默认种子色下的浅色 token（测试与无 Provider 的纯样式计算用）。 */

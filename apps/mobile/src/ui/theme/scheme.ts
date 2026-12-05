@@ -104,6 +104,9 @@ function tokens(s: DynamicScheme): ThemeTokens {
         tabBarActive: primary,
         tabBarInactive: onSurfaceVariant,
         ...status,
+        // 遮罩两档：菜单类（锚定浮窗、底部卡片）用浅的，还能看清底下的内容；对话框类（居中问询）用深的。
+        scrimMenu: s.isDark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(0, 0, 0, 0.16)',
+        scrimDialog: s.isDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.32)',
         // 圆角是形状不是颜色，不随种子色变。
         radiusFull: 999,
         menuCornerRadius: 12,

@@ -9,6 +9,7 @@ import {Button as PaperButton} from 'react-native-paper';
 import {AppDialog} from '@/ui/dialog/AppDialog';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
+import {coreT} from '@/i18n/core';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
@@ -231,11 +232,12 @@ describe('TextInputDialog', () => {
             );
         });
         expect(findByText(renderer, '创建')?.props.disabled).toBe(true);
-        expect(treeText(renderer.root)).not.toContain('ui.common.input_required');
+        // 报错文案走 core i18n catalog（coreT 解析后的中文），断言随同一份 catalog 解析。
+        expect(treeText(renderer.root)).not.toContain(coreT({key: 'ui.common.input_required'}));
         act(() => {
             inputOf(renderer).props.onChangeText('  ');
         });
-        expect(treeText(renderer.root)).toContain('ui.common.input_required');
+        expect(treeText(renderer.root)).toContain(coreT({key: 'ui.common.input_required'}));
         act(() => {
             inputOf(renderer).props.onChangeText('我的项目');
         });
