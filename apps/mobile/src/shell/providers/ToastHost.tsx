@@ -134,6 +134,7 @@ const styles = StyleSheet.create({
         // 圆角 16 是 toast 卡片自己的档位（比弹窗的 20 小一级），与列表卡片同值。
         borderRadius: 16,
         borderWidth: 1,
+        flexDirection: 'row',
         paddingHorizontal: 16,
         paddingVertical: 13,
         alignItems: 'center',
