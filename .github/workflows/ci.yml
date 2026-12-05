@@ -77,7 +77,7 @@ jobs:
         continue-on-error: true
         run: npm run lint --workspaces --if-present
 
-      # X1：desktop / core / 驱动包 / apps/cli 的 lint 转 blocking。
+      # X1：desktop / core / 驱动包的 lint 转 blocking。
       # 与上面那条全 workspace Lint 并存：那条还带着 mobile 的 27 条存量 error，
       # 在 mobile 清账前保留 continue-on-error；这里的 workspace 名写全、不带
       # --if-present，任一包红即本步红。删这条前请先确认 mobile 已收口。
@@ -86,7 +86,6 @@ jobs:
           npm run lint
           -w @novel-master/desktop
           -w @novel-master/core
-          -w @novel-master/cli
           -w @novel-master/llm-sse-native
           -w @novel-master/sksp-android
           -w @novel-master/sksp-linux

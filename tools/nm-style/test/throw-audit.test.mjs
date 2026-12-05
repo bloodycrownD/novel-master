@@ -168,7 +168,7 @@ function runCli(args, cwd) {
 
 const REPO_SRC = {
   "packages/core/src/ok.ts": "function clean(): number { return 1; }\n",
-  "apps/cli/src/skip.ts": "function cliThrow(): number { throw new Error('cli 不在扫描面'); }\n",
+  "apps/desktop/dist/skip.ts": "function distThrow(): number { throw new Error('dist 不在扫描面'); }\n",
   "packages/core/test/x.test.ts": "function testThrow(): void { throw new Error('test 默认不扫'); }\n",
   "packages/core/src/throw.ts": "function leaky(x: unknown): number { if (!x.ok) throw x.error; return x; }\n",
 };
@@ -180,7 +180,7 @@ test("T-TA5 CLI：write-baseline → gate 全绿；新增未登记 VIOLATION →
   const baselinePath = path.join(repo, "scripts", "throw-audit-baseline.json");
   const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
   const keys = Object.keys(baseline.sites);
-  assert.equal(keys.length, 1, "只收 packages+apps+tools 的 src 面（cli 与 test 排除）");
+  assert.equal(keys.length, 1, "只收 packages+apps+tools 的 src 面（dist 与 test 排除）");
   assert.ok(keys[0].startsWith("packages/core/src/throw.ts#"));
   // 人工定性：leaky 改 UNTRIAGED → gate PASS 但显 UNTRIAGED=1。
   assert.equal(baseline.sites[keys[0]].disposition, "UNTRIAGED");

@@ -3,9 +3,9 @@
  * test:collect-guard 的共用实现（wave-e H6 钩子⑥ · CR-F12）。
  *
  * 为什么要有这一份：H6 的立论是「N-P0-02 那类假绿**只在 Windows 出现**（单引号 + shell:true
- * ⇒ Linux 绿 / Windows 静默空跑），所以必须在两种 shell 上各跑一遍」。落地时只有 apps/cli
- * 暴露了 `test:collect-guard`，`npm run test:collect-guard --workspaces --if-present` 在
- * windows-latest 那一格只验证了 cli 的 fs 递归（一个**不经过 shell**的收集器），
+ * ⇒ Linux 绿 / Windows 静默空跑），所以必须在两种 shell 上各跑一遍」。落地时只有当时的
+ * CLI 包暴露了 `test:collect-guard`，`npm run test:collect-guard --workspaces --if-present` 在
+ * windows-latest 那一格只验证了它的 fs 递归（一个**不经过 shell**的收集器），
  * 而病灶本体 apps/desktop 与主战场 packages/core 被 --if-present 静默跳过。
  *
  * 用途：只跑「收集」这一步并断言非零（不起全量测试），跨 shell 验证收集逻辑；

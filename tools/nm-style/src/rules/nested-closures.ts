@@ -292,11 +292,10 @@ function buildClosure(rel: string, sourceFile: ts.SourceFile, name: string, fn: 
     };
 }
 
-/** 扫描文件集（同 throw-audit 口径：packages+apps+tools，排除 cli/dist/.d.ts）。 */
+/** 扫描文件集（同 throw-audit 口径：packages+apps+tools，排除 dist/.d.ts）。 */
 export function nestedClosureFiles(includeTests = false): string[] {
     return [...gitLines("git ls-files packages apps tools"), ...gitLines("git ls-files --others --exclude-standard packages apps tools")]
         .filter((rel) => (rel.endsWith(".ts") || rel.endsWith(".tsx")) && !rel.endsWith(".d.ts"))
-        .filter((rel) => !rel.startsWith("apps/cli/"))
         .filter((rel) => !rel.split("/").some((seg) => seg === "dist" || seg === "node_modules"))
         .filter((rel) => includeTests || !isTestPath(rel))
         .sort();

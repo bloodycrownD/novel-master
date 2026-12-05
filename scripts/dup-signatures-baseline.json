@@ -1,18 +1,18 @@
 {
   "note": "签名重复基线 v2。新增重复组会让 gate 打红；存量允许保留（刻意重复：双端镜像对、测试 helper、接口实现）。judged 段=人工裁决的有意保留组，键消失时由下次 write 警告丢弃。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-03T17:45:09.286Z",
-  "namedGroups": 95,
-  "shapedGroups": 147,
+  "generatedAt": "2026-12-05T15:53:59.438Z",
+  "namedGroups": 94,
+  "shapedGroups": 139,
   "named": {
     "list": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:55",
+      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:30",
       "apps/desktop/src/main/ipc/handlers/messages.ts:75",
       "apps/desktop/src/main/ipc/handlers/skills.ts:38",
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:40"
     ],
     "get": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:101",
+      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:64",
       "apps/desktop/src/main/runtime/connection.ts:39",
       "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts:26",
       "apps/desktop/src/main/services/cloud-sync.service.ts:501",
@@ -25,28 +25,28 @@
       "packages/tokenizer-driver-rn/src/impl/encoding-cache.ts:65"
     ],
     "update": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:140",
+      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:103",
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:69"
     ],
     "remove": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:158",
+      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:121",
       "apps/desktop/src/main/ipc/handlers/messages.ts:184",
       "apps/desktop/src/main/ipc/handlers/sessions.ts:85",
-      "apps/desktop/src/main/ipc/handlers/skills.ts:129",
+      "apps/desktop/src/main/ipc/handlers/skills.ts:131",
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:80",
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:217"
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:215"
     ],
     "createBlank": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:172",
+      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:135",
       "apps/mobile/src/lib/service/agents/agents.service.ts:50"
     ],
     "exportYaml": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:211",
+      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:169",
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:172",
       "apps/mobile/src/lib/service/agents/agents.service.ts:149"
     ],
     "importYaml": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:229",
+      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:187",
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:185",
       "apps/mobile/src/lib/service/agents/agents.service.ts:166"
     ],
@@ -55,7 +55,7 @@
       "apps/desktop/src/main/services/agent-run.service.ts:54",
       "apps/desktop/src/main/services/db-maintenance.service.ts:41",
       "apps/desktop/src/main/services/update-check.service.ts:12",
-      "apps/mobile/src/lib/manager/startup-cleanup.manager.ts:22",
+      "apps/mobile/src/lib/manager/startup-cleanup.manager.ts:21",
       "apps/mobile/src/lib/service/storage/storage.service.ts:66",
       "apps/mobile/src/lib/service/updates/updates.service.ts:76",
       "apps/mobile/src/screens/stack/CloudSyncProgressScreen.tsx:108",
@@ -140,7 +140,7 @@
       "apps/mobile/src/services/session-stream-webview-adapter.ts:27",
       "apps/mobile/src/services/snapshot-complete-signal.ts:33",
       "apps/mobile/src/services/stream-apply-buffer.ts:107",
-      "apps/mobile/src/services/stream-token-estimator.ts:125",
+      "apps/mobile/src/services/stream-token-estimator.ts:126",
       "apps/mobile/src/services/yield-quantum.ts:21",
       "apps/mobile/src/shims/aws-rn-s3-client.ts:31",
       "apps/mobile/src/web/composer-input/webview/runtime/factory.ts:67",
@@ -154,17 +154,19 @@
     ],
     "rename": [
       "apps/desktop/src/main/ipc/handlers/sessions.ts:75",
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:252"
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:244"
     ],
     "read": [
-      "apps/desktop/src/main/ipc/handlers/skills.ts:92",
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:121",
+      "apps/desktop/src/main/ipc/handlers/skills.ts:94",
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:135",
       "apps/mobile/src/lib/errors/format-error.ts:20"
     ],
     "write": [
-      "apps/desktop/src/main/ipc/handlers/skills.ts:109",
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:146",
-      "apps/mobile/src/lib/repository/impl/appearance-pref.repository.ts:20"
+      "apps/desktop/src/main/ipc/handlers/skills.ts:111",
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:155",
+      "apps/mobile/src/lib/repository/impl/appearance-pref.repository.ts:20",
+      "apps/mobile/src/screens/stack/ChatConfigScreen.tsx:68",
+      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:92"
     ],
     "match": [
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:161",
@@ -175,12 +177,8 @@
       "apps/desktop/src/main/ipc/ipc-result.ts:33",
       "apps/desktop/src/main/ipc/ipc-result.ts:34"
     ],
-    "close": [
-      "apps/desktop/src/main/runtime/connection.ts:92",
-      "apps/mobile/src/components/form/FormSelectField.tsx:38"
-    ],
     "checkpoint": [
-      "apps/desktop/src/main/runtime/connection.ts:99",
+      "apps/desktop/src/main/runtime/connection.ts:89",
       "packages/core/src/domain/abort/logic/create-abort-scope.ts:236"
     ],
     "resetForTest": [
@@ -198,11 +196,11 @@
     ],
     "scheduleTrailing": [
       "apps/desktop/src/main/services/chat-prompt-tokens.service.ts:483",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:315"
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:317"
     ],
     "settle": [
       "apps/desktop/src/main/services/chat-prompt-tokens.service.ts:500",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:338",
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:340",
       "apps/mobile/src/screens/stack/ChatConfigScreen.tsx:27",
       "apps/mobile/src/services/llm-native-fetch-shim.ts:164"
     ],
@@ -225,13 +223,13 @@
     "exportWithDialog": [
       "apps/desktop/src/main/services/db-backup.service.ts:292",
       "apps/desktop/src/main/services/yaml-shared.ts:22",
-      "apps/mobile/src/lib/manager/yaml-document.manager.ts:26"
+      "apps/mobile/src/lib/manager/yaml-document.manager.ts:27"
     ],
     "importWithDialog": [
       "apps/desktop/src/main/services/db-backup.service.ts:302",
-      "apps/desktop/src/main/services/vfs-character-card.service.ts:23",
+      "apps/desktop/src/main/services/vfs-character-card.service.ts:24",
       "apps/desktop/src/main/services/yaml-shared.ts:47",
-      "apps/mobile/src/lib/manager/yaml-document.manager.ts:47"
+      "apps/mobile/src/lib/manager/yaml-document.manager.ts:48"
     ],
     "getStats": [
       "apps/desktop/src/main/services/db-maintenance.service.ts:18",
@@ -242,18 +240,18 @@
       "apps/mobile/src/services/project-composer-status.service.ts:13"
     ],
     "executeSessionOp": [
-      "apps/desktop/src/main/services/user-vfs-turn-execute.service.ts:26",
+      "apps/desktop/src/main/services/user-vfs-turn-execute.service.ts:22",
       "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:50"
     ],
     "handleSave": [
       "apps/mobile/src/components/agent/AgentEditorForm.tsx:168",
-      "apps/mobile/src/components/skills/SkillInfoEditModal.tsx:69",
+      "apps/mobile/src/components/skills/SkillInfoEditModal.tsx:76",
       "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:105",
-      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:161",
+      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:124",
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:297",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:240",
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:232",
       "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:217",
-      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:84"
+      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:85"
     ],
     "BatchCheckbox": [
       "apps/mobile/src/components/batch/BatchCheckbox.tsx:16",
@@ -265,7 +263,7 @@
     ],
     "sync": [
       "apps/mobile/src/components/chat/ChatStreamMetricsBarLive.tsx:79",
-      "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:254",
+      "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:255",
       "apps/mobile/src/screens/stack/SubagentSessionScreen.tsx:78"
     ],
     "createComposerHandle": [
@@ -294,7 +292,7 @@
     ],
     "deleteFlow": [
       "apps/mobile/src/lib/manager/project-lifecycle.manager.ts:33",
-      "apps/mobile/src/lib/manager/session-lifecycle.manager.ts:29"
+      "apps/mobile/src/lib/manager/session-lifecycle.manager.ts:31"
     ],
     "sessionSaveFile": [
       "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:90",
@@ -314,20 +312,20 @@
       "packages/tokenizer-driver-node/src/node-tokenizer-loader.ts:41"
     ],
     "map": [
-      "apps/mobile/src/lib/service/cloud-sync/map-cloud-sync-sdk-error.ts:27",
+      "apps/mobile/src/lib/service/cloud-sync/map-cloud-sync-sdk-error.ts:23",
       "packages/tdbc-driver-better-sqlite3/src/row-mapper.ts:31"
     ],
     "runWrite": [
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:203",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:360"
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:352"
     ],
     "patchDraft": [
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:324",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:398",
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:390",
       "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:140"
     ],
     "handleDelete": [
-      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:158",
+      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:155",
       "apps/mobile/src/screens/stack/ProvidersScreen.tsx:111"
     ],
     "openDetail": [
@@ -494,8 +492,8 @@
   },
   "shaped": {
     "()": [
-      "apps/desktop/src/main/ipc/event-forwarder.ts:41",
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:55",
+      "apps/desktop/src/main/ipc/event-forwarder.ts:45",
+      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:30",
       "apps/desktop/src/main/ipc/handlers/agent.ts:121",
       "apps/desktop/src/main/ipc/handlers/agent.ts:155",
       "apps/desktop/src/main/ipc/handlers/agent.ts:322",
@@ -517,13 +515,13 @@
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:172",
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:185",
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:40",
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:380",
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:435",
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:97",
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:114",
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:368",
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:417",
       "apps/desktop/src/main/main.ts:149",
       "apps/desktop/src/main/main.ts:44",
       "apps/desktop/src/main/runtime/connection.ts:39",
-      "apps/desktop/src/main/runtime/connection.ts:92",
+      "apps/desktop/src/main/runtime/connection.ts:82",
       "apps/desktop/src/main/runtime/create-desktop-runtime.ts:41",
       "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts:26",
       "apps/desktop/src/main/runtime/desktop-runtime-singleton.ts:42",
@@ -546,15 +544,15 @@
       "apps/desktop/src/main/services/cloud-sync.service.ts:90",
       "apps/desktop/src/main/services/db-maintenance.service.ts:18",
       "apps/desktop/src/main/services/update-check.service.ts:12",
-      "apps/desktop/src/main/services/vfs-batch.service.ts:117",
+      "apps/desktop/src/main/services/vfs-batch.service.ts:113",
+      "apps/desktop/src/main/services/vfs-batch.service.ts:58",
       "apps/desktop/src/main/services/vfs-batch.service.ts:62",
-      "apps/desktop/src/main/services/vfs-batch.service.ts:66",
-      "apps/desktop/src/main/services/vfs-batch.service.ts:86",
+      "apps/desktop/src/main/services/vfs-batch.service.ts:82",
       "apps/mobile/src/App.tsx:19",
       "apps/mobile/src/App.tsx:68",
       "apps/mobile/src/components/agent/AgentEditorForm.tsx:168",
-      "apps/mobile/src/components/agent/AgentList.tsx:107",
-      "apps/mobile/src/components/agent/AgentList.tsx:196",
+      "apps/mobile/src/components/agent/AgentList.tsx:181",
+      "apps/mobile/src/components/agent/AgentList.tsx:95",
       "apps/mobile/src/components/agent/ToolPolicyPicker.tsx:38",
       "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:270",
       "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:303",
@@ -575,13 +573,12 @@
       "apps/mobile/src/components/chat/enrich-transcript-rows.ts:37",
       "apps/mobile/src/components/chat/useChatComposerController.ts:503",
       "apps/mobile/src/components/form/FormOverlayHost.tsx:61",
-      "apps/mobile/src/components/form/FormSelectField.tsx:38",
       "apps/mobile/src/components/prompt/PromptTurnCard.tsx:60",
       "apps/mobile/src/components/provider/FetchModelsSheet.tsx:101",
       "apps/mobile/src/components/rich-content/highlight-code.ts:52",
-      "apps/mobile/src/components/skills/NewSkillModal.tsx:109",
-      "apps/mobile/src/components/skills/NewSkillModal.tsx:145",
-      "apps/mobile/src/components/skills/SkillInfoEditModal.tsx:69",
+      "apps/mobile/src/components/skills/NewSkillModal.tsx:108",
+      "apps/mobile/src/components/skills/NewSkillModal.tsx:144",
+      "apps/mobile/src/components/skills/SkillInfoEditModal.tsx:76",
       "apps/mobile/src/components/ui/CollapsibleCard.tsx:63",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:101",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:66",
@@ -594,20 +591,20 @@
       "apps/mobile/src/debug/run-timing.ts:42",
       "apps/mobile/src/hooks/useRuntime.ts:8",
       "apps/mobile/src/lib/components/chat/ChatTabNavigationProvider.tsx:88",
-      "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:178",
-      "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:254",
+      "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:179",
+      "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:255",
       "apps/mobile/src/lib/hooks/chat/useChatTabController.ts:22",
       "apps/mobile/src/lib/hooks/chat/useChatTabMessageActions.ts:220",
       "apps/mobile/src/lib/hooks/chat/useChatTabMessageActions.ts:376",
       "apps/mobile/src/lib/hooks/chat/useChatTabMessageActions.ts:95",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:187",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:288",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:315",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:327",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:338",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:406",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:414",
-      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:479",
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:189",
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:290",
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:317",
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:329",
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:340",
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:408",
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:416",
+      "apps/mobile/src/lib/hooks/chat/useChatTabScope.ts:481",
       "apps/mobile/src/lib/hooks/common/useMobileScope.ts:7",
       "apps/mobile/src/lib/hooks/vfs/use-batch-selection.ts:6",
       "apps/mobile/src/lib/manager/agent-finished-notification.manager.ts:149",
@@ -627,7 +624,7 @@
       "apps/mobile/src/lib/repository/repository-factory.ts:18",
       "apps/mobile/src/lib/screens/appearance/ThemePickerScreen.tsx:17",
       "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:36",
-      "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:370",
+      "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:371",
       "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx:61",
       "apps/mobile/src/lib/service/agents/agents.service.ts:131",
       "apps/mobile/src/lib/service/agents/agents.service.ts:64",
@@ -649,16 +646,17 @@
       "apps/mobile/src/lib/service/updates/updates.service.ts:54",
       "apps/mobile/src/navigation/ChatTabNavContext.tsx:44",
       "apps/mobile/src/navigation/ChatTabNavContext.tsx:53",
-      "apps/mobile/src/navigation/HeaderContext.tsx:50",
-      "apps/mobile/src/navigation/HeaderContext.tsx:63",
-      "apps/mobile/src/navigation/RootNavigator.tsx:131",
-      "apps/mobile/src/navigation/RootNavigator.tsx:55",
+      "apps/mobile/src/navigation/HeaderContext.tsx:52",
+      "apps/mobile/src/navigation/HeaderContext.tsx:65",
+      "apps/mobile/src/navigation/RootNavigator.tsx:133",
+      "apps/mobile/src/navigation/RootNavigator.tsx:56",
       "apps/mobile/src/runtime/mcp-slice.ts:42",
       "apps/mobile/src/runtime/novel-master-context.tsx:391",
       "apps/mobile/src/screens/stack/AboutScreen.tsx:43",
-      "apps/mobile/src/screens/stack/AgentEditorScreen.tsx:17",
+      "apps/mobile/src/screens/stack/AgentEditorScreen.tsx:20",
       "apps/mobile/src/screens/stack/AgentsSettingsScreen.tsx:16",
       "apps/mobile/src/screens/stack/ChatConfigScreen.tsx:45",
+      "apps/mobile/src/screens/stack/ChatConfigScreen.tsx:68",
       "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:105",
       "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:31",
       "apps/mobile/src/screens/stack/CloudSyncConfigScreen.tsx:75",
@@ -669,31 +667,32 @@
       "apps/mobile/src/screens/stack/CloudSyncStorageScreen.tsx:129",
       "apps/mobile/src/screens/stack/CloudSyncStorageScreen.tsx:21",
       "apps/mobile/src/screens/stack/CloudSyncStorageScreen.tsx:99",
-      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:161",
-      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:213",
-      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:38",
-      "apps/mobile/src/screens/stack/GlobalTemplateScreen.tsx:41",
+      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:124",
+      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:172",
+      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:36",
+      "apps/mobile/src/screens/stack/GlobalTemplateScreen.tsx:24",
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:222",
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:268",
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:297",
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:89",
       "apps/mobile/src/screens/stack/McpServersScreen.tsx:151",
       "apps/mobile/src/screens/stack/McpServersScreen.tsx:69",
-      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:30",
-      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:93",
+      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:124",
+      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:27",
+      "apps/mobile/src/screens/stack/ModelSamplingScreen.tsx:92",
       "apps/mobile/src/screens/stack/PromptEditorScreen.tsx:62",
       "apps/mobile/src/screens/stack/PromptTurnDetailScreen.tsx:30",
       "apps/mobile/src/screens/stack/ProviderCreateScreen.tsx:18",
-      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:53",
+      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:48",
       "apps/mobile/src/screens/stack/ProvidersScreen.tsx:37",
       "apps/mobile/src/screens/stack/RealPromptScreen.tsx:27",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:105",
-      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:240",
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:232",
+      "apps/mobile/src/screens/stack/SearchEngineDetailScreen.tsx:97",
       "apps/mobile/src/screens/stack/SearchEnginesScreen.tsx:46",
       "apps/mobile/src/screens/stack/SessionDetailScreen.tsx:41",
-      "apps/mobile/src/screens/stack/SkillDetailScreen.tsx:55",
+      "apps/mobile/src/screens/stack/SkillDetailScreen.tsx:54",
       "apps/mobile/src/screens/stack/SkillPanelScreen.tsx:35",
-      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:83",
+      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:82",
       "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:100",
       "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:174",
       "apps/mobile/src/screens/stack/SmartSortRuleEditorScreen.tsx:217",
@@ -703,7 +702,7 @@
       "apps/mobile/src/screens/stack/SubagentSessionScreen.tsx:58",
       "apps/mobile/src/screens/stack/SubagentSessionScreen.tsx:78",
       "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx:54",
-      "apps/mobile/src/screens/tabs/ProfileTabScreen.tsx:40",
+      "apps/mobile/src/screens/tabs/ProfileTabScreen.tsx:44",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:69",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:74",
       "apps/mobile/src/services/llm-native-fetch-shim.ts:149",
@@ -754,7 +753,7 @@
       "apps/mobile/src/ui/dialog/TextInputDialog.tsx:52",
       "apps/mobile/src/ui/theme/ThemeContext.tsx:33",
       "apps/mobile/src/ui/toast/toast-context.tsx:17",
-      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:84",
+      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:85",
       "apps/mobile/src/ui/vfs-file-manager/VfsPromptModal.tsx:37",
       "apps/mobile/src/web/chat-transcript/webview/main.ts:58",
       "apps/mobile/src/web/chat-transcript/webview/runtime/render/snapshot.ts:425",
@@ -803,8 +802,6 @@
       "packages/core/src/domain/abort/logic/create-abort-scope.ts:37",
       "packages/core/src/domain/abort/logic/create-abort-scope.ts:60",
       "packages/core/src/domain/agent/logic/doom-loop.ts:106",
-      "packages/core/src/domain/agent/repositories/impl/sqlite-agent-definition.repository.ts:25",
-      "packages/core/src/domain/agent/repositories/impl/sqlite-agent-definition.repository.ts:61",
       "packages/core/src/domain/agent/session/impl/in-memory-agent-session.ts:24",
       "packages/core/src/domain/agent/session/impl/in-memory-agent-session.ts:79",
       "packages/core/src/domain/chat/logic/chat-annotate-draft-store.ts:155",
@@ -818,7 +815,11 @@
       "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:37",
       "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:79",
       "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:80",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:86",
       "packages/core/src/domain/feature-flags/user-vfs-unified-tool-turn.ts:28",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:150",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:156",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:171",
       "packages/core/src/domain/provider/repositories/impl/sqlite-provider.repository.ts:55",
       "packages/core/src/domain/smart-sort-rule/repositories/impl/sqlite-smart-sort-rule.repository.ts:105",
       "packages/core/src/domain/smart-sort-rule/repositories/impl/sqlite-smart-sort-rule.repository.ts:110",
@@ -826,12 +827,15 @@
       "packages/core/src/domain/tool/builtin/curl-tool.ts:300",
       "packages/core/src/domain/tool/builtin/search/engines/duckduckgo.ts:104",
       "packages/core/src/domain/tool/builtin/search/engines/template-engine.ts:196",
-      "packages/core/src/domain/tool/builtin/subagent-tool.ts:99",
+      "packages/core/src/domain/tool/builtin/subagent-tool.ts:101",
       "packages/core/src/domain/tool/logic/tool-registry.ts:44",
       "packages/core/src/domain/tool/logic/tool-registry.ts:52",
-      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:275",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:334",
-      "packages/core/src/errors/app-error.ts:208",
+      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:199",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:336",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:377",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:163",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:72",
+      "packages/core/src/errors/app-error.ts:209",
       "packages/core/src/errors/either.ts:122",
       "packages/core/src/errors/either.ts:54",
       "packages/core/src/infra/cloud-sync/impl/cloud-sync-coordinator.ts:428",
@@ -876,18 +880,14 @@
       "packages/core/src/infra/mcp/impl/official-mcp-client.ts:94",
       "packages/core/src/infra/mcp/logic/parse-sse-frames.ts:42",
       "packages/core/src/infra/tokenizer/logic/incremental-token-counter.ts:229",
-      "packages/core/src/service/agent/impl/agent-registry.service.ts:65",
-      "packages/core/src/service/agent/impl/agent-registry.service.ts:69",
       "packages/core/src/service/agent/impl/chat-agent-session.ts:39",
       "packages/core/src/service/agent/impl/ephemeral-overlay-agent-session.ts:49",
       "packages/core/src/service/agent/logic/agent-activity-tracker.ts:25",
       "packages/core/src/service/agent/logic/agent-activity-tracker.ts:34",
       "packages/core/src/service/agent/logic/agent-activity-tracker.ts:54",
-      "packages/core/src/service/chat/impl/project.service.ts:134",
-      "packages/core/src/service/chat/impl/project.service.ts:62",
-      "packages/core/src/service/chat/impl/session.service.ts:298",
+      "packages/core/src/service/chat/impl/project.service.ts:46",
+      "packages/core/src/service/chat/impl/session.service.ts:402",
       "packages/core/src/service/chat/impl/session.service.ts:462",
-      "packages/core/src/service/chat/impl/session.service.ts:520",
       "packages/core/src/service/chat/impl/usage-stats.service.ts:223",
       "packages/core/src/service/compaction-conditions/impl/compaction-conditions-store.service.ts:37",
       "packages/core/src/service/compaction-conditions/impl/compaction-conditions-store.service.ts:96",
@@ -922,17 +922,17 @@
       "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:314",
       "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:401",
       "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:85",
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:353",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:100",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:143",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:154",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:162",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:172",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:178",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:230",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:236",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:252",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:304",
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:76",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:130",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:141",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:149",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:159",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:165",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:215",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:221",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:237",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:289",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:99",
       "packages/llm-sse-native/src/native.ts:38",
       "packages/llm-sse-native/src/native.ts:48",
       "packages/llm-sse-native/src/native.ts:78",
@@ -973,25 +973,16 @@
       "packages/tokenizer-driver-rn/src/impl/encoding-cache.ts:73",
       "packages/tokenizer-driver-rn/src/register.ts:15"
     ],
-    "(: TdbcConnection, : string)": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:32",
-      "packages/core/src/service/chat/impl/project.service.ts:41"
-    ],
-    "(: unknown, : string)": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:42",
-      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:121",
-      "apps/mobile/src/web/chat-transcript/webview/ui/labels.ts:74",
-      "apps/mobile/src/web/rich-document/webview/ui/labels.ts:33",
-      "packages/core/src/common/assert.ts:16"
-    ],
     "(: string)": [
-      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:239",
+      "apps/desktop/src/main/ipc/handlers/agent-registry.ts:197",
       "apps/desktop/src/main/ipc/handlers/smart-sort-rule.ts:194",
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:68",
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:78",
       "apps/desktop/src/main/services/chat-prompt-tokens.service.ts:567",
       "apps/desktop/src/main/services/db-backup.service.ts:215",
       "apps/desktop/src/main/services/db-backup.service.ts:91",
       "apps/desktop/src/main/services/project-composer-status.service.ts:17",
-      "apps/desktop/src/main/services/vfs-batch.service.ts:92",
+      "apps/desktop/src/main/services/vfs-batch.service.ts:88",
       "apps/mobile/src/components/agent/prompt-macro-input.ts:49",
       "apps/mobile/src/components/agent/prompt-macro-input.ts:80",
       "apps/mobile/src/components/chat/ChatConversationWebView.tsx:723",
@@ -1002,7 +993,6 @@
       "apps/mobile/src/components/chat/native-composer/token-ranges.ts:211",
       "apps/mobile/src/components/chat/native-composer/token-ranges.ts:58",
       "apps/mobile/src/components/common/html.ts:10",
-      "apps/mobile/src/components/form/FormSelectField.tsx:40",
       "apps/mobile/src/components/provider/ProviderForm.tsx:56",
       "apps/mobile/src/components/provider/ProviderForm.tsx:81",
       "apps/mobile/src/components/rich-content/decode-literal-html-entities.ts:18",
@@ -1025,7 +1015,7 @@
       "apps/mobile/src/lib/service/agents/agents.service.ts:149",
       "apps/mobile/src/lib/service/agents/agents.service.ts:166",
       "apps/mobile/src/lib/service/agents/agents.service.ts:95",
-      "apps/mobile/src/lib/service/chat-config/chat-config.service.ts:24",
+      "apps/mobile/src/lib/service/chat-config/chat-config.service.ts:26",
       "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts:75",
       "apps/mobile/src/lib/service/cloud-sync/cloud-sync-coordinator.ts:80",
       "apps/mobile/src/lib/service/cloud-sync/cloud-sync-progress-log.ts:60",
@@ -1036,9 +1026,9 @@
       "apps/mobile/src/runtime/mcp-slice.ts:61",
       "apps/mobile/src/screens/stack/McpServerDetailScreen.tsx:291",
       "apps/mobile/src/screens/stack/McpServersScreen.tsx:150",
-      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:176",
+      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:173",
       "apps/mobile/src/screens/stack/ProvidersScreen.tsx:111",
-      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:244",
+      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:243",
       "apps/mobile/src/screens/stack/TokenUsageStatsScreen.tsx:331",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:34",
       "apps/mobile/src/services/chat-transcript-scroll-cache.ts:46",
@@ -1056,7 +1046,7 @@
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:978",
       "apps/mobile/src/services/session-stream-unit.ts:1108",
       "apps/mobile/src/services/session-stream-unit.ts:536",
-      "apps/mobile/src/services/stream-token-estimator.ts:85",
+      "apps/mobile/src/services/stream-token-estimator.ts:86",
       "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:36",
       "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:49",
       "apps/mobile/src/web/chat-transcript/stream/block-split.ts:101",
@@ -1075,11 +1065,7 @@
       "packages/core/src/common/release.ts:68",
       "packages/core/src/common/token-format.ts:58",
       "packages/core/src/common/update-check.ts:58",
-      "packages/core/src/domain/agent/repositories/impl/sqlite-agent-definition.repository.ts:30",
-      "packages/core/src/domain/agent/repositories/impl/sqlite-agent-definition.repository.ts:38",
-      "packages/core/src/domain/agent/repositories/impl/sqlite-agent-definition.repository.ts:44",
-      "packages/core/src/domain/agent/repositories/impl/sqlite-agent-definition.repository.ts:57",
-      "packages/core/src/domain/chat/logic/prompt/attachment-hydrator.ts:123",
+      "packages/core/src/domain/chat/logic/prompt/attachment-hydrator.ts:125",
       "packages/core/src/domain/chat/repositories/impl/base-sqlite-chat-repository.ts:42",
       "packages/core/src/domain/chat/repositories/impl/base-sqlite-chat-repository.ts:53",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:233",
@@ -1089,23 +1075,21 @@
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:352",
       "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:48",
       "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:67",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:109",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:113",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:126",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:104",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:115",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:119",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:132",
       "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:44",
       "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:49",
       "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:54",
       "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:60",
       "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:70",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:98",
       "packages/core/src/domain/kkv/repositories/impl/sqlite-kkv.repository.ts:22",
       "packages/core/src/domain/mcp/logic/classify-mcp-failure.ts:39",
       "packages/core/src/domain/mcp/logic/to-nm-tool.ts:60",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:223",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:232",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:238",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:289",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:92",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:141",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:188",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:52",
       "packages/core/src/domain/provider/repositories/impl/kkv-model-suggestion.repository.ts:23",
       "packages/core/src/domain/provider/repositories/impl/kkv-model-suggestion.repository.ts:64",
       "packages/core/src/domain/provider/repositories/impl/kkv-model-suggestion.repository.ts:71",
@@ -1127,20 +1111,29 @@
       "packages/core/src/domain/smart-sort-rule/repositories/impl/sqlite-smart-sort-rule.repository.ts:100",
       "packages/core/src/domain/smart-sort-rule/repositories/impl/sqlite-smart-sort-rule.repository.ts:42",
       "packages/core/src/domain/tool/builtin/search/curl-import.ts:51",
-      "packages/core/src/domain/tool/builtin/search/types.ts:168",
-      "packages/core/src/domain/tool/builtin/skill-tool.ts:160",
+      "packages/core/src/domain/tool/builtin/search/types.ts:169",
       "packages/core/src/domain/tool/logic/tool-registry.ts:34",
       "packages/core/src/domain/tool/logic/tool-registry.ts:39",
-      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:295",
       "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:44",
-      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:88",
+      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:68",
+      "packages/core/src/domain/vfs/logic/ensure-parent-dirs.ts:16",
       "packages/core/src/domain/vfs/logic/vfs-move.ts:17",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:32",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:364",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:409",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:119",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:124",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:129",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:114",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:163",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:219",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:316",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:341",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:348",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:357",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:367",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:386",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:89",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:129",
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:103",
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:108",
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:117",
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:145",
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:98",
       "packages/core/src/infra/content-cache/logic/decoded-content-cache.ts:132",
       "packages/core/src/infra/content-cache/logic/decoded-content-cache.ts:96",
       "packages/core/src/infra/llm-protocol/logic/anthropic-sse-parser.ts:211",
@@ -1162,29 +1155,29 @@
       "packages/core/src/infra/sql-template/parser.ts:341",
       "packages/core/src/infra/tokenizer/impl/heuristic-token-counter.ts:21",
       "packages/core/src/infra/tokenizer/logic/prompt-whole-cache.ts:100",
-      "packages/core/src/service/agent/impl/agent-registry.service.ts:138",
-      "packages/core/src/service/agent/impl/agent-registry.service.ts:80",
-      "packages/core/src/service/agent/impl/agent-registry.service.ts:84",
-      "packages/core/src/service/agent/impl/agent-runner.ts:229",
-      "packages/core/src/service/chat/impl/message.service.ts:101",
-      "packages/core/src/service/chat/impl/message.service.ts:121",
-      "packages/core/src/service/chat/impl/message.service.ts:199",
+      "packages/core/src/service/agent/impl/agent-registry.service.ts:107",
+      "packages/core/src/service/agent/impl/agent-registry.service.ts:73",
+      "packages/core/src/service/agent/impl/agent-registry.service.ts:86",
+      "packages/core/src/service/agent/impl/agent-runner.ts:226",
+      "packages/core/src/service/chat/impl/message.service.ts:118",
+      "packages/core/src/service/chat/impl/message.service.ts:196",
       "packages/core/src/service/chat/impl/message.service.ts:351",
       "packages/core/src/service/chat/impl/message.service.ts:364",
-      "packages/core/src/service/chat/impl/message.service.ts:72",
-      "packages/core/src/service/chat/impl/message.service.ts:89",
-      "packages/core/src/service/chat/impl/project.service.ts:217",
-      "packages/core/src/service/chat/impl/project.service.ts:264",
-      "packages/core/src/service/chat/impl/project.service.ts:66",
-      "packages/core/src/service/chat/impl/project.service.ts:74",
-      "packages/core/src/service/chat/impl/session.service.ts:100",
-      "packages/core/src/service/chat/impl/session.service.ts:107",
-      "packages/core/src/service/chat/impl/session.service.ts:334",
-      "packages/core/src/service/chat/impl/session.service.ts:339",
-      "packages/core/src/service/chat/impl/session.service.ts:343",
+      "packages/core/src/service/chat/impl/message.service.ts:69",
+      "packages/core/src/service/chat/impl/message.service.ts:86",
+      "packages/core/src/service/chat/impl/message.service.ts:98",
+      "packages/core/src/service/chat/impl/project.service.ts:121",
+      "packages/core/src/service/chat/impl/project.service.ts:168",
+      "packages/core/src/service/chat/impl/project.service.ts:50",
+      "packages/core/src/service/chat/impl/project.service.ts:58",
+      "packages/core/src/service/chat/impl/session.service.ts:104",
+      "packages/core/src/service/chat/impl/session.service.ts:272",
+      "packages/core/src/service/chat/impl/session.service.ts:277",
+      "packages/core/src/service/chat/impl/session.service.ts:281",
+      "packages/core/src/service/chat/impl/session.service.ts:293",
       "packages/core/src/service/chat/impl/session.service.ts:355",
-      "packages/core/src/service/chat/impl/session.service.ts:417",
-      "packages/core/src/service/chat/impl/session.service.ts:92",
+      "packages/core/src/service/chat/impl/session.service.ts:89",
+      "packages/core/src/service/chat/impl/session.service.ts:97",
       "packages/core/src/service/chat/impl/usage-stats.service.ts:230",
       "packages/core/src/service/kkv/impl/kkv.service.ts:18",
       "packages/core/src/service/persistent-preferences/impl/persistent-preferences.service.ts:98",
@@ -1193,8 +1186,8 @@
       "packages/core/src/service/persistent-state/impl/persistent-state.service.ts:67",
       "packages/core/src/service/persistent-state/impl/persistent-state.service.ts:79",
       "packages/core/src/service/persistent-state/impl/persistent-state.service.ts:94",
-      "packages/core/src/service/prompt/render-prompt.ts:423",
-      "packages/core/src/service/prompt/render-prompt.ts:498",
+      "packages/core/src/service/prompt/render-prompt.ts:424",
+      "packages/core/src/service/prompt/render-prompt.ts:499",
       "packages/core/src/service/provider/impl/model-retry-policy.service.ts:19",
       "packages/core/src/service/provider/impl/provider-model.service.ts:118",
       "packages/core/src/service/provider/impl/provider-model.service.ts:150",
@@ -1205,23 +1198,23 @@
       "packages/core/src/service/provider/impl/provider-model.service.ts:55",
       "packages/core/src/service/provider/impl/provider.service.ts:209",
       "packages/core/src/service/provider/impl/provider.service.ts:58",
-      "packages/core/src/service/skills/impl/skills.service.ts:250",
-      "packages/core/src/service/skills/impl/skills.service.ts:90",
-      "packages/core/src/service/skills/impl/skills.service.ts:95",
+      "packages/core/src/service/skills/impl/skills.service.ts:267",
+      "packages/core/src/service/skills/impl/skills.service.ts:89",
+      "packages/core/src/service/skills/impl/skills.service.ts:94",
       "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:152",
       "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:415",
       "packages/core/src/service/template/impl/template-pull.service.ts:28",
-      "packages/core/src/service/template/impl/template-pull.service.ts:52",
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:168",
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:214",
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:75",
-      "packages/core/src/service/vfs/impl/scoped-vfs.service.ts:42",
-      "packages/core/src/service/vfs/impl/scoped-vfs.service.ts:51",
-      "packages/core/src/service/vfs/impl/scoped-vfs.service.ts:60",
-      "packages/core/src/service/vfs/logic/ensure-import-dir-rules.ts:112",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:115",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:185",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:89",
+      "packages/core/src/service/template/impl/template-pull.service.ts:55",
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:84",
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:88",
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:92",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:100",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:48",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:83",
+      "packages/core/src/service/vfs/logic/ensure-import-dir-rules.ts:106",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:111",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:172",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:90",
       "packages/tokenizer-driver-node/src/impl/encoding-cache.ts:107",
       "packages/tokenizer-driver-node/src/impl/sentencepiece-token-counter.ts:105",
       "packages/tokenizer-driver-node/src/impl/sentencepiece-token-counter.ts:39",
@@ -1253,9 +1246,8 @@
       "apps/mobile/src/components/rich-content/highlight-code.ts:85",
       "apps/mobile/src/lib/icons/app-image-paths.ts:33",
       "apps/mobile/src/lib/icons/app-image-paths.ts:43",
-      "apps/mobile/src/lib/manager/yaml-document.manager.ts:26",
+      "apps/mobile/src/lib/manager/yaml-document.manager.ts:27",
       "apps/mobile/src/lib/service/agents/agents.service.ts:120",
-      "apps/mobile/src/lib/service/cloud-sync/map-cloud-sync-sdk-error.ts:17",
       "apps/mobile/src/lib/vfs/vfs-move-path.ts:21",
       "apps/mobile/src/lib/vfs/vfs-move-path.ts:7",
       "apps/mobile/src/lib/vfs/vfs-row-mapper.ts:37",
@@ -1274,50 +1266,36 @@
       "packages/core/src/domain/chat/logic/chat-annotate-draft-store.ts:122",
       "packages/core/src/domain/kkv/repositories/impl/sqlite-kkv.repository.ts:27",
       "packages/core/src/domain/kkv/repositories/impl/sqlite-kkv.repository.ts:40",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:180",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:192",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:86",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:100",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:46",
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:211",
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:229",
       "packages/core/src/domain/skills/repositories/impl/sqlite-skill-disabled-rule.repository.ts:25",
       "packages/core/src/domain/skills/repositories/impl/sqlite-skill-disabled-rule.repository.ts:29",
       "packages/core/src/domain/skills/repositories/impl/sqlite-skill-disabled-rule.repository.ts:53",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:117",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:166",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:241",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:345",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:369",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:377",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:387",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:398",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:417",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:93",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:155",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:167",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:134",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:145",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:184",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:194",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:199",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:142",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:157",
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:125",
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:152",
       "packages/core/src/infra/content-cache/logic/decoded-content-cache.ts:108",
       "packages/core/src/infra/llm-protocol/logic/debug-fetch.ts:18",
       "packages/core/src/infra/sksp/impl/base-sqlite-secret-store.ts:52",
-      "packages/core/src/service/chat/impl/project.service.ts:90",
-      "packages/core/src/service/chat/impl/session.service.ts:190",
+      "packages/core/src/service/agent/impl/agent-registry.service.ts:111",
+      "packages/core/src/service/chat/impl/project.service.ts:74",
+      "packages/core/src/service/chat/impl/session.service.ts:187",
       "packages/core/src/service/kkv/impl/kkv.service.ts:22",
       "packages/core/src/service/kkv/impl/kkv.service.ts:34",
-      "packages/core/src/service/message-checkpoint/impl/message-checkpoint.service.ts:130",
+      "packages/core/src/service/message-checkpoint/impl/message-checkpoint.service.ts:123",
+      "packages/core/src/service/message-checkpoint/impl/message-rollback.service.ts:286",
       "packages/core/src/service/persistent-preferences/impl/persistent-preferences.service.ts:109",
       "packages/core/src/service/provider/impl/provider-model.service.ts:114",
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:272",
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:394",
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:69",
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:73",
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:77",
-      "packages/core/src/service/vfs/impl/scoped-vfs.service.ts:157",
-      "packages/core/src/service/vfs/impl/scoped-vfs.service.ts:69",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:107",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:52",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:90",
-      "packages/core/src/service/workplace/impl/workplace.service.ts:126",
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:309",
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:96",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:104",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:192",
+      "packages/core/src/service/workplace/impl/workplace.service.ts:119",
       "packages/sksp-windows/src/dpapi.ts:29",
       "packages/tokenizer-driver-node/src/count-prompt-llm-input.ts:98",
       "packages/tokenizer-driver-rn/src/count-prompt-llm-input.ts:240"
@@ -1343,7 +1321,7 @@
     ],
     "(: AbortScope)": [
       "apps/desktop/src/main/ipc/handlers/cloud-sync.ts:126",
-      "packages/core/src/service/agent/logic/run-agent-turn.ts:300"
+      "packages/core/src/service/agent/logic/run-agent-turn.ts:297"
     ],
     "(: ChatMessageData)": [
       "apps/desktop/src/main/ipc/handlers/messages.ts:39",
@@ -1353,24 +1331,39 @@
       "apps/mobile/src/components/chat/message-blocks.ts:91",
       "apps/mobile/src/components/chat/message-edit.ts:10",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:36",
-      "packages/core/src/service/prompt/render-prompt.ts:595"
+      "packages/core/src/service/prompt/render-prompt.ts:596"
     ],
     "(: ProviderModelsSavedListRequest)": [
       "apps/desktop/src/main/ipc/handlers/provider-models.ts:101",
       "apps/desktop/src/main/ipc/handlers/provider-models.ts:48"
     ],
+    "(: readonly string[])": [
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:119",
+      "apps/mobile/src/web/shared/rich-content-styles.ts:8",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:62",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:65",
+      "packages/core/src/domain/session-run-state/repositories/impl/sqlite-session-run-state.repository.ts:82",
+      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:96",
+      "packages/core/src/service/chat/impl/project.service.ts:89",
+      "packages/core/src/service/chat/impl/session.service.ts:209",
+      "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:163",
+      "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:266",
+      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:410",
+      "packages/core/src/service/vfs/impl/vfs-io.service.ts:158"
+    ],
     "(: VfsZipRequest)": [
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:299",
-      "apps/desktop/src/main/ipc/handlers/vfs.ts:350"
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:295",
+      "apps/desktop/src/main/ipc/handlers/vfs.ts:346"
     ],
     "(: unknown)": [
       "apps/desktop/src/main/ipc/ipc-result.ts:34",
       "apps/mobile/src/components/chat/ChatConversationBridge.ts:223",
       "apps/mobile/src/components/chat/ComposerInputWebView.tsx:97",
+      "apps/mobile/src/lib/errors/format-error.ts:16",
       "apps/mobile/src/lib/errors/format-error.ts:25",
       "apps/mobile/src/lib/hooks/chat/useChatTabMessageActions.ts:253",
       "apps/mobile/src/lib/manager/vfs-entry.manager.ts:182",
-      "apps/mobile/src/lib/service/cloud-sync/map-cloud-sync-sdk-error.ts:27",
+      "apps/mobile/src/lib/service/cloud-sync/map-cloud-sync-sdk-error.ts:23",
       "apps/mobile/src/lib/service/storage/db-backup.service.ts:185",
       "apps/mobile/src/lib/service/storage/db-backup.service.ts:54",
       "apps/mobile/src/runtime/novel-master-context.tsx:60",
@@ -1393,9 +1386,9 @@
       "packages/core/src/domain/tool/logic/tool-runner.ts:54",
       "packages/core/src/infra/mcp/impl/mcp-oauth-provider.ts:197",
       "packages/core/src/infra/mcp/impl/mcp-oauth-provider.ts:198",
-      "packages/core/src/service/agent/impl/agent-runner.ts:242",
-      "packages/core/src/service/agent/logic/run-agent-turn.ts:550",
-      "packages/core/src/service/agent/logic/run-agent-turn.ts:592",
+      "packages/core/src/service/agent/impl/agent-runner.ts:239",
+      "packages/core/src/service/agent/logic/run-agent-turn.ts:521",
+      "packages/core/src/service/agent/logic/run-agent-turn.ts:563",
       "packages/core/src/service/provider/impl/model-request.service.ts:63",
       "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:288",
       "packages/llm-sse-native/src/transport.ts:226",
@@ -1412,7 +1405,7 @@
       "packages/tokenizer-driver-rn/src/impl/encoding-cache.ts:59"
     ],
     "(: TdbcConnection)": [
-      "apps/desktop/src/main/runtime/connection.ts:99",
+      "apps/desktop/src/main/runtime/connection.ts:89",
       "packages/core/src/service/kkv/create-kkv-service.ts:19",
       "packages/core/src/service/persistent-preferences/create-persistent-preferences.ts:19",
       "packages/core/src/service/session-run-state/create-session-run-state-service.ts:21",
@@ -1452,25 +1445,25 @@
       "apps/mobile/src/components/charts/PieChart.tsx:54",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:108",
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:84",
-      "apps/mobile/src/lib/components/chat/ChatSubrow.tsx:78",
+      "apps/mobile/src/lib/components/chat/ChatSubrow.tsx:80",
       "apps/mobile/src/lib/components/chat/SessionListPanel.tsx:87",
       "apps/mobile/src/lib/manager/agent-finished-notification.manager.ts:247",
       "apps/mobile/src/lib/manager/vfs-import-copy.ts:27",
       "apps/mobile/src/lib/manager/vfs-import-copy.ts:33",
-      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:28",
+      "apps/mobile/src/screens/stack/FileEditorScreen.tsx:26",
       "apps/mobile/src/services/scope-key-cache.ts:76",
       "apps/mobile/src/services/session-stream-unit.ts:727",
       "apps/mobile/src/services/session-stream-unit.ts:768",
       "apps/mobile/src/ui/theme/paper-theme.ts:16",
       "apps/mobile/src/ui/theme/scheme.ts:34",
       "apps/mobile/src/ui/theme/scheme.ts:35",
-      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:208",
+      "apps/mobile/src/ui/vfs-file-manager/DirectoryRuleSheet.tsx:209",
       "apps/mobile/src/web/chat-transcript/stream/block-split.ts:123",
       "apps/mobile/src/web/shared/post.ts:38",
       "packages/core/src/common/text.ts:21",
       "packages/core/src/common/token-format.ts:54",
       "packages/core/src/domain/chat/logic/attachment/attach-budget.ts:52",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:44"
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:92"
     ],
     "(: Uint8Array)": [
       "apps/desktop/src/main/services/db-backup.service.ts:251",
@@ -1490,7 +1483,13 @@
     "(: AgentDefinition)": [
       "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:220",
       "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:90",
-      "packages/core/src/service/agent/impl/agent-registry.service.ts:33"
+      "packages/core/src/service/agent/impl/agent-registry.service.ts:41"
+    ],
+    "(: unknown, : string)": [
+      "apps/mobile/src/components/agent/agent-editor/useAgentEditorFormState.ts:121",
+      "apps/mobile/src/web/chat-transcript/webview/ui/labels.ts:74",
+      "apps/mobile/src/web/rich-document/webview/ui/labels.ts:33",
+      "packages/core/src/common/assert.ts:16"
     ],
     "(: ThemeTokens)": [
       "apps/mobile/src/components/charts/PieChart.tsx:49",
@@ -1502,22 +1501,21 @@
     "(: MessageAttachment)": [
       "apps/mobile/src/components/chat/AttachmentDraftChips.tsx:28",
       "apps/mobile/src/components/chat/message-blocks.ts:68",
-      "packages/core/src/domain/chat/logic/prompt/attachment-hydrator.ts:173",
-      "packages/core/src/domain/chat/logic/prompt/attachment-hydrator.ts:228",
-      "packages/core/src/domain/chat/logic/prompt/attachment-hydrator.ts:54"
+      "packages/core/src/domain/chat/logic/prompt/attachment-hydrator.ts:176",
+      "packages/core/src/domain/chat/logic/prompt/attachment-hydrator.ts:231",
+      "packages/core/src/domain/chat/logic/prompt/attachment-hydrator.ts:56"
     ],
     "(: Record<string, unknown>)": [
       "apps/mobile/src/components/chat/ChatConversationBridge.ts:254",
       "apps/mobile/src/components/chat/ChatConversationWebView.tsx:1257",
       "apps/mobile/src/components/chat/ChatConversationWebView.tsx:1316",
-      "packages/core/src/domain/tool/builtin/agent-tool.ts:102",
       "packages/core/src/service/compaction-conditions/impl/compaction-conditions-store.service.ts:19",
       "packages/tdbc-driver-better-sqlite3/src/row-mapper.ts:31",
       "packages/tdbc-driver-op-sqlite/src/row-mapper.ts:38"
     ],
     "(: readonly WorkplaceListRow[], : string)": [
-      "apps/mobile/src/components/chat/FileReferencePicker.tsx:49",
-      "apps/mobile/src/components/chat/FileReferencePicker.tsx:54"
+      "apps/mobile/src/components/chat/FileReferencePicker.tsx:48",
+      "apps/mobile/src/components/chat/FileReferencePicker.tsx:53"
     ],
     "(: readonly ChatMessageData[])": [
       "apps/mobile/src/components/chat/composer-send-state.ts:15",
@@ -1540,7 +1538,7 @@
     ],
     "(: string, : boolean)": [
       "apps/mobile/src/components/chat/prepare-stream-tail-html.ts:6",
-      "apps/mobile/src/lib/service/chat-config/chat-config.service.ts:25",
+      "apps/mobile/src/lib/service/chat-config/chat-config.service.ts:27",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:366",
       "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:186"
     ],
@@ -1550,8 +1548,8 @@
     ],
     "({children}: {: ReactNode})": [
       "apps/mobile/src/components/form/FormOverlayHost.tsx:22",
-      "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:187",
-      "apps/mobile/src/navigation/HeaderContext.tsx:34",
+      "apps/mobile/src/lib/components/chat/ChatTabProvider.tsx:188",
+      "apps/mobile/src/navigation/HeaderContext.tsx:36",
       "apps/mobile/src/runtime/novel-master-context.tsx:94",
       "apps/mobile/src/shell/providers/PaperThemeBridge.tsx:9",
       "apps/mobile/src/shell/providers/ThemeProvider.tsx:14",
@@ -1560,7 +1558,7 @@
     "(: string | null | undefined)": [
       "apps/mobile/src/components/rich-content/highlight-code.ts:70",
       "apps/mobile/src/lib/repository/impl/vfs-io.repository.ts:96",
-      "apps/mobile/src/services/stream-token-estimator.ts:102",
+      "apps/mobile/src/services/stream-token-estimator.ts:103",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:368",
       "packages/core/src/infra/tokenizer/logic/prompt-whole-cache.ts:125",
       "packages/tokenizer-driver-rn/src/android-native-bridge.ts:178"
@@ -1569,19 +1567,12 @@
       "apps/mobile/src/components/sheet/MetricDetailSheet.tsx:140",
       "apps/mobile/src/components/sheet/MetricDetailSheet.tsx:165"
     ],
-    "({ label, onPress, tokens, disabled, fullWidth, }: BtnProps)": [
-      "apps/mobile/src/components/ui/Buttons.tsx:16",
-      "apps/mobile/src/components/ui/Buttons.tsx:58"
-    ],
     "(: number, : number)": [
       "apps/mobile/src/components/ui/MonthRangePickerSheet.tsx:34",
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:418",
       "apps/mobile/src/web/shared/clamp-index.ts:8",
       "packages/core/src/domain/agent/session/impl/in-memory-agent-session.ts:51",
       "packages/core/src/domain/vfs/logic/user-vfs-save-mapping.ts:66",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:66",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:80",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:85",
       "packages/core/src/service/agent/impl/chat-agent-session.ts:60",
       "packages/core/src/service/agent/impl/ephemeral-overlay-agent-session.ts:74"
     ],
@@ -1589,7 +1580,7 @@
       "apps/mobile/src/lib/hooks/common/useDismissOverlaysOnBlur.ts:5",
       "apps/mobile/src/lib/service/storage/db-backup.service.ts:270",
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:990",
-      "packages/core/src/service/agent/impl/agent-runner.ts:971",
+      "packages/core/src/service/agent/impl/agent-runner.ts:962",
       "packages/llm-sse-native/src/transport.ts:160"
     ],
     "(: string, : string, : string)": [
@@ -1600,18 +1591,11 @@
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:199",
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:242",
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:37",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:216",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:221",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:195",
       "packages/core/src/infra/tokenizer/logic/prompt-whole-cache.ts:95",
-      "packages/core/src/service/chat/impl/message-transcript-effects.service.ts:48",
+      "packages/core/src/service/chat/impl/message-transcript-effects.service.ts:47",
       "packages/core/src/service/kkv/impl/kkv.service.ts:30",
-      "packages/core/src/service/message-checkpoint/impl/message-checkpoint.service.ts:31",
-      "packages/core/src/service/message-checkpoint/impl/message-rollback.service.ts:314",
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:300",
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:81",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:111",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:198"
+      "packages/core/src/service/message-checkpoint/impl/message-checkpoint.service.ts:33",
+      "packages/core/src/service/message-checkpoint/impl/message-rollback.service.ts:307"
     ],
     "(: MobileNovelMasterRuntime, : string, : string)": [
       "apps/mobile/src/lib/manager/user-vfs-turn.manager.ts:76",
@@ -1622,7 +1606,7 @@
       "apps/mobile/src/lib/manager/vfs-entry.manager.ts:132"
     ],
     "(: SessionService)": [
-      "apps/mobile/src/lib/repository/impl/session.repository.ts:7",
+      "apps/mobile/src/lib/repository/impl/session.repository.ts:8",
       "apps/mobile/src/lib/repository/repository-factory.ts:47"
     ],
     "(: CloudSyncServiceDeps)": [
@@ -1634,14 +1618,13 @@
       "apps/mobile/src/utils/entity-icon.ts:3"
     ],
     "(: string, modelName?: string)": [
-      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:131",
+      "apps/mobile/src/screens/stack/ProviderDetailScreen.tsx:128",
       "packages/core/src/service/provider/impl/provider-model.service.ts:126"
     ],
     "(: SkillRow)": [
       "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:159",
       "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:161",
       "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:202",
-      "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:204",
       "apps/mobile/src/screens/stack/SkillsSettingsScreen.tsx:270"
     ],
     "(: SmartSortRule)": [
@@ -1661,11 +1644,20 @@
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:259",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:356",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:361",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:140",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:217",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:146",
+      "packages/core/src/domain/message-checkpoint/logic/restore-path.ts:36",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:135",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:106",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:98",
       "packages/core/src/infra/mcp/impl/create-mcp-connection-manager.ts:118",
-      "packages/core/src/service/prompt/render-prompt.ts:619",
-      "packages/core/src/service/vfs/impl/scoped-vfs.service.ts:125"
+      "packages/core/src/service/chat/impl/message-transcript-effects.service.ts:35",
+      "packages/core/src/service/prompt/render-prompt.ts:620",
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:193",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:175"
+    ],
+    "(: string, projectId?: string)": [
+      "apps/mobile/src/services/session-stream-unit-manager.service.ts:1088",
+      "packages/core/src/service/agent/impl/agent-registry.service.ts:154"
     ],
     "(: string, : SessionStreamUnit)": [
       "apps/mobile/src/services/session-stream-unit-manager.service.ts:1712",
@@ -1704,9 +1696,9 @@
       "apps/mobile/src/services/stream-apply-buffer.ts:56"
     ],
     "(: StreamTokenModelHintRuntime, : string)": [
-      "apps/mobile/src/services/stream-token-estimator.ts:138",
-      "apps/mobile/src/services/stream-token-estimator.ts:170",
-      "apps/mobile/src/services/stream-token-estimator.ts:213"
+      "apps/mobile/src/services/stream-token-estimator.ts:139",
+      "apps/mobile/src/services/stream-token-estimator.ts:171",
+      "apps/mobile/src/services/stream-token-estimator.ts:214"
     ],
     "(: S3StorageConfig)": [
       "apps/mobile/src/shims/aws-rn-s3-client.ts:16",
@@ -1719,14 +1711,18 @@
     "({color, size = 24}: IconProps)": [
       "apps/mobile/src/ui/icons/TabIcons.tsx:12",
       "apps/mobile/src/ui/icons/TabIcons.tsx:26",
+      "apps/mobile/src/ui/icons/TabIcons.tsx:93",
       "apps/mobile/src/ui/vfs-file-manager/VfsIcons.tsx:14"
     ],
     "({color, size = 22}: IconProps)": [
       "apps/mobile/src/ui/icons/TabIcons.tsx:50",
       "apps/mobile/src/ui/icons/TabIcons.tsx:61",
-      "apps/mobile/src/ui/icons/TabIcons.tsx:93",
       "apps/mobile/src/ui/vfs-file-manager/VfsIcons.tsx:29",
       "apps/mobile/src/ui/vfs-file-manager/VfsIcons.tsx:46"
+    ],
+    "({title, hint, children, testID}: Props)": [
+      "apps/mobile/src/ui/preference-row/PreferenceGroup.tsx:19",
+      "apps/mobile/src/ui/preference-row/SettingsCard.tsx:18"
     ],
     "(: T)": [
       "apps/mobile/src/ui/preference-row/usePreferenceCommit.ts:47",
@@ -1736,12 +1732,7 @@
     ],
     "(: WorkplaceDirRule)": [
       "apps/mobile/src/ui/vfs-file-manager/dir-rule-form.ts:23",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:52"
-    ],
-    "(: number, : number, : number)": [
-      "apps/mobile/src/web/chat-transcript/webview/runtime/render/row-windowing.ts:48",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:192",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:250"
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:51"
     ],
     "(: string, : ComposerMode)": [
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:120",
@@ -1750,7 +1741,7 @@
     ],
     "(: string, : string, : boolean)": [
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:183",
-      "packages/core/src/service/skills/impl/skills.service.ts:369"
+      "packages/core/src/service/skills/impl/skills.service.ts:360"
     ],
     "(: unknown, : number)": [
       "apps/mobile/src/web/composer-input/webview/runtime/editor.ts:209",
@@ -1774,17 +1765,6 @@
       "apps/mobile/src/web/shared/mermaid-fullscreen/MermaidViewerOverlay.tsx:258",
       "apps/mobile/src/web/shared/mermaid-fullscreen/MermaidViewerOverlay.tsx:284",
       "apps/mobile/src/web/shared/mermaid-fullscreen/MermaidViewerOverlay.tsx:316"
-    ],
-    "(: readonly string[])": [
-      "apps/mobile/src/web/shared/rich-content-styles.ts:8",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:62",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:65",
-      "packages/core/src/domain/session-run-state/repositories/impl/sqlite-session-run-state.repository.ts:82",
-      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:130",
-      "packages/core/src/service/chat/impl/project.service.ts:105",
-      "packages/core/src/service/chat/impl/session.service.ts:212",
-      "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:163",
-      "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts:266"
     ],
     "(: string | undefined)": [
       "packages/cloud-sync-driver-s3/src/create-s3-object-storage.ts:23",
@@ -1811,49 +1791,49 @@
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:70",
       "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:16",
       "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:16",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:21",
       "packages/core/src/domain/provider/repositories/impl/sqlite-provider.repository.ts:25",
       "packages/core/src/domain/provider/repositories/impl/sqlite-saved-model.repository.ts:19",
       "packages/core/src/domain/session-run-state/repositories/impl/sqlite-session-run-state.repository.ts:16",
       "packages/core/src/domain/smart-sort-rule/repositories/impl/sqlite-smart-sort-rule.repository.ts:15",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:20",
-      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:33"
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:23",
+      "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts:35"
     ],
     "(: string, options?: { includeHidden?: boolean }, hooks?: LongTaskHooks)": [
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:201",
-      "packages/core/src/service/chat/impl/message.service.ts:97"
+      "packages/core/src/service/chat/impl/message.service.ts:94"
     ],
     "(: string, : number, hooks?: LongTaskHooks)": [
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:210",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:216",
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:268",
-      "packages/core/src/service/chat/impl/message.service.ts:105"
+      "packages/core/src/service/chat/impl/message.service.ts:102"
     ],
     "(: string, : MessageContent)": [
       "packages/core/src/domain/chat/repositories/impl/sqlite-message.repository.ts:286",
-      "packages/core/src/service/chat/impl/message.service.ts:232"
+      "packages/core/src/service/chat/impl/message.service.ts:231"
     ],
     "(: string, : string, : number)": [
       "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:43",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:104",
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:176",
-      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:46",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:181"
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:110",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:209",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:243",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:248",
+      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:48"
     ],
     "(: string, : string | null, : number)": [
       "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:56",
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:134"
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:140"
     ],
     "(: readonly string[], : number)": [
       "packages/core/src/domain/chat/repositories/impl/sqlite-project.repository.ts:73",
       "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:75",
-      "packages/core/src/domain/tool/builtin/search/search-tool.ts:94"
+      "packages/core/src/domain/tool/builtin/search/search-tool.ts:95"
     ],
     "(: string, : string | null)": [
-      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:121",
-      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:249",
+      "packages/core/src/domain/chat/repositories/impl/sqlite-session.repository.ts:127",
+      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:173",
       "packages/core/src/service/chat/impl/message.service.ts:404",
-      "packages/core/src/service/chat/impl/session.service.ts:349"
+      "packages/core/src/service/chat/impl/session.service.ts:287"
     ],
     "(: AgentSession, : CompactionEvaluationContext)": [
       "packages/core/src/domain/compaction-conditions/triggers/composite-trigger.ts:16",
@@ -1861,16 +1841,16 @@
       "packages/core/src/domain/compaction-conditions/triggers/visible-floor.trigger.ts:16"
     ],
     "(: ReadonlyArray<string>)": [
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:41",
-      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:220"
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:31",
+      "packages/core/src/domain/vfs/content-store/impl/sqlite-vfs-content-store.ts:144",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:129",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:421",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:460"
     ],
     "(: string, : ReadonlyArray<string>)": [
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:247",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:262",
-      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:98",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:132",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:496",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:537"
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:118",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:176",
+      "packages/core/src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.ts:58"
     ],
     "(: LlmProvider)": [
       "packages/core/src/domain/provider/repositories/impl/sqlite-provider.repository.ts:72",
@@ -1888,22 +1868,13 @@
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:171",
       "packages/core/src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.ts:252"
     ],
-    "(: string, : string, : string, : number)": [
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:231",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:266",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:271"
+    "(pathPrefix?: string)": [
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:397",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:406"
     ],
-    "(: string, pathPrefix?: string)": [
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:436",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:459"
-    ],
-    "(: TdbcConnection, : string, : string, : string)": [
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:595",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:611"
-    ],
-    "(: ReadonlyArray<{ readonly : number; readonly : number }>)": [
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:112",
-      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts:94"
+    "(: TdbcConnection, : string, : string)": [
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:516",
+      "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts:532"
     ],
     "(: (: T) => U)": [
       "packages/core/src/errors/either.ts:135",
@@ -1956,10 +1927,6 @@
       "packages/core/src/infra/llm-protocol/impl/gemini.adapter.ts:88",
       "packages/core/src/infra/llm-protocol/impl/openai.adapter.ts:40"
     ],
-    "(: Promise<T>)": [
-      "packages/core/src/infra/mcp/impl/create-mcp-connection-manager.ts:125",
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:65"
-    ],
     "(: JSONRPCMessage, options?: TransportSendOptions)": [
       "packages/core/src/infra/mcp/impl/http-mcp-transport.ts:64",
       "packages/core/src/infra/mcp/impl/official-mcp-client.ts:98"
@@ -1976,13 +1943,9 @@
       "packages/core/src/service/chat/impl/message.service.ts:377",
       "packages/core/src/service/chat/impl/message.service.ts:390"
     ],
-    "(: TdbcConnection, : ChatSession)": [
-      "packages/core/src/service/chat/impl/session.service.ts:269",
-      "packages/core/src/service/chat/impl/session.service.ts:281"
-    ],
     "(: SessionRepository)": [
-      "packages/core/src/service/chat/impl/session.service.ts:511",
-      "packages/core/src/service/chat/impl/session.service.ts:515"
+      "packages/core/src/service/chat/impl/session.service.ts:453",
+      "packages/core/src/service/chat/impl/session.service.ts:457"
     ],
     "(: UsageStatsFilter)": [
       "packages/core/src/service/chat/impl/usage-stats.service.ts:135",
@@ -1990,7 +1953,7 @@
       "packages/core/src/service/chat/impl/usage-stats.service.ts:88"
     ],
     "(: string, : string, : string, options?: RollbackOptions)": [
-      "packages/core/src/service/message-checkpoint/impl/message-rollback.service.ts:116",
+      "packages/core/src/service/message-checkpoint/impl/message-rollback.service.ts:114",
       "packages/core/src/service/session-fs/impl/session-fs.service.ts:25"
     ],
     "(: BooleanPrefName)": [
@@ -2002,75 +1965,63 @@
       "packages/core/src/service/persistent-state/impl/persistent-state.service.ts:125"
     ],
     "(: AgentPromptLayout, : PromptRenderContext, options?: PromptAssemblyOptions)": [
-      "packages/core/src/service/prompt/render-prompt.ts:119",
-      "packages/core/src/service/prompt/render-prompt.ts:232",
-      "packages/core/src/service/prompt/render-prompt.ts:270",
-      "packages/core/src/service/prompt/render-prompt.ts:284",
-      "packages/core/src/service/prompt/render-prompt.ts:676"
+      "packages/core/src/service/prompt/render-prompt.ts:120",
+      "packages/core/src/service/prompt/render-prompt.ts:233",
+      "packages/core/src/service/prompt/render-prompt.ts:271",
+      "packages/core/src/service/prompt/render-prompt.ts:285",
+      "packages/core/src/service/prompt/render-prompt.ts:677"
     ],
     "(: ModelRetryPolicy)": [
       "packages/core/src/service/provider/impl/model-retry-policy.service.ts:21",
       "packages/core/src/service/provider/impl/model-retry-policy.service.ts:74"
     ],
-    "(: string, : string | undefined)": [
-      "packages/core/src/service/skills/impl/skills.service.ts:60",
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:367"
+    "(: SkillDomain, projectId?: string)": [
+      "packages/core/src/service/skills/impl/skills.service.ts:125",
+      "packages/core/src/service/skills/impl/skills.service.ts:72"
     ],
-    "(: SkillLocation)": [
-      "packages/core/src/service/skills/impl/skills.service.ts:381",
-      "packages/core/src/service/skills/impl/skills.service.ts:73"
+    "(: string, options?: { recursive?: boolean; maxDepth?: number })": [
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:80",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:30"
     ],
-    "(: SqliteVfsEntryRepository, : string, : string)": [
-      "packages/core/src/service/skills/impl/skills.service.ts:563",
-      "packages/core/src/service/skills/impl/skills.service.ts:569"
+    "(: string, : string, : string, options?: { replaceAll?: boolean })": [
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:108",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:124"
     ],
-    "(: VfsScope, : string)": [
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:287",
-      "packages/core/src/service/vfs/impl/physical-vfs.service.ts:319"
+    "(: string, options?: { cwd?: string })": [
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:120",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:136"
     ],
-    "(: string, : string, options?: { recursive?: boolean; maxDepth?: number })": [
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:65",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:31"
+    "(: string, options?: VfsGrepOptions)": [
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:124",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:150"
     ],
-    "(: VfsReplaceParams)": [
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:89",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:131"
+    "(: string, options?: { recursive?: boolean })": [
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:233",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:159",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:181"
     ],
-    "(: string, : string, options?: { cwd?: string })": [
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:102",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:144"
+    "(: string, : string, _options?: { overwrite?: boolean })": [
+      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:264",
+      "packages/core/src/service/vfs/impl/vfs.service.ts:186"
     ],
-    "(: string, : string, options?: VfsGrepOptions)": [
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:106",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:159"
-    ],
-    "(: string, : string, options?: { recursive?: boolean })": [
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:229",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:168",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:187"
-    ],
-    "(: string, : string, : string, _options?: { overwrite?: boolean })": [
-      "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts:274",
-      "packages/core/src/service/vfs/impl/vfs.service.ts:192"
-    ],
-    "(: VfsScope, : string, : readonly BatchIngestRawEntry[])": [
-      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:83",
-      "packages/core/src/service/vfs/impl/vfs-io.service.ts:142"
-    ],
-    "(: VfsScope, : string, : BatchIngestPlan, : BatchApplyOptions)": [
-      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:175",
+    "(: string, : readonly BatchIngestRawEntry[])": [
+      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:85",
       "packages/core/src/service/vfs/impl/vfs-io.service.ts:146"
     ],
-    "(: BatchApplyWithWriterParams)": [
-      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:300",
+    "(: string, : BatchIngestPlan, : BatchApplyOptions)": [
+      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:175",
       "packages/core/src/service/vfs/impl/vfs-io.service.ts:150"
     ],
-    "(: VfsScope, : readonly string[])": [
-      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:388",
+    "(: BatchApplyWithWriterParams)": [
+      "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts:318",
       "packages/core/src/service/vfs/impl/vfs-io.service.ts:154"
     ],
-    "(: VfsEntryRepository, : VfsScope, : string)": [
-      "packages/core/src/service/vfs/impl/vfs-zip-io.service.ts:47",
+    "(: VfsExportZipOfPathsRequest)": [
+      "packages/core/src/service/vfs/impl/vfs-io.service.ts:142",
+      "packages/core/src/service/vfs/impl/vfs-zip-io.service.ts:119"
+    ],
+    "(: VfsEntryRepository, : string)": [
+      "packages/core/src/service/vfs/impl/vfs-zip-io.service.ts:48",
       "packages/core/src/service/vfs/impl/vfs-zip-io.service.ts:65"
     ],
     "(: string, params?: SqlParams)": [
@@ -2157,7 +2108,6 @@
       "write": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "match": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "from": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
-      "close": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "resetForTest": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "resolve": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
       "load": "p25 裸函数收口：各域 namespace 化后通用动词成员跨域同名（各域独立语义面，合并无意义），判定保留。",
@@ -2193,16 +2143,13 @@
       "(: StateKey)": "C3 配置表产物：get/set/resetPointer 三个方法同签名，同上。",
       "(: {readonly : string; readonly : string})": "十八期 C7 按 R1 组4 的方法删掉 refreshComposerStatusAfter* / projectComposerStatusForSession 的死首参（双端 `_rt`/`_runtime` 都没用过），签名统一成 scope 对象 `{projectId, sessionId}` 后同文件两个触发点与 mobile 镜像变成同形态。desktop notify-composer-status-after-kkv-clear.ts:28（推空条）/ :40（推实际 attachments）是两个不同触发点，mobile project-composer-status.service.ts:21 是双端镜像；三个函数体都只剩「调 forwarder / 取 attachments」两行，无可抽公共体。",
       "(: AbortSignal)": "mcp-support：create-abort-scope 与 official-mcp-client 的同形方法分属取消域和 MCP SDK 适配层，领域不同。",
-      "(: Promise<T>)": "mcp-connect-model：settlePromise 与 vfs 的 wrapResult 捕获异常后的行为不同（前者只看是否 settled，后者转 Result），不能合并。",
       "(: JSONRPCMessage, options?: TransportSendOptions)": "mcp-support：http-mcp-transport 与 official-mcp-client 的 send 都在实现 MCP SDK 的 Transport 接口，签名由 SDK 规定。",
       "(: readonly string[], : number)": "sqlite-project / sqlite-session 两个仓储各自的 markDeleted 端口方法（表与 SQL 不同，天然成对）；search-tool 的 buildChainErrorMessage 只是形态撞车，判定保留。",
-      "(: TdbcConnection, : ChatSession)": "DefaultSessionService 有意拆成两层：purgeSessionCompletely（清数据 + 删行）调用 purgeSessionData（只清数据，供 resumeCopies 幂等复用），语义不同，判定保留。",
       "(: SessionRepository)": "SessionService 复制事务的两个复查谓词（来源仍在用 vs 占位仍在 copying），按传入仓储参数化是为了事务外绑根连接、事务内绑 tx，判定保留。",
       "(: WorkplaceDirRule)": "mobile 的表单映射 dirRuleToForm 与 core 仓储的行映射各归各层，判定保留。",
       "(: CreateEntryParams)": "VfsEntryManager 的 createFile / createDirectory 共用同一入参形态（路径 + 作用域），是两个不同动作，判定保留。",
-      "(: VfsScope, : string, : readonly BatchIngestRawEntry[])": "VfsIoService 是对外统一门面，成员签名必须与协作对象 VfsBatchIoService 的对应方法一致（门面转发，不是改名复制），判定保留。",
       "(: BatchApplyWithWriterParams)": "VfsIoService 是对外统一门面，成员签名必须与协作对象 VfsBatchIoService 的对应方法一致（门面转发，不是改名复制），判定保留。",
-      "(: VfsScope, : readonly string[])": "VfsIoService 是对外统一门面，成员签名必须与协作对象 VfsBatchIoService 的对应方法一致（门面转发，不是改名复制），判定保留。"
+      "(: VfsExportZipOfPathsRequest)": "VFS 统一入口门面与内部协作实现同形态：DefaultVfsIoService.exportZipOfPaths 是 vfs-io.port 的端口实现（mobile 等消费方经端口调用），单行委托 DefaultVfsZipIoService.exportZipOfPaths 真实实现（内部协作对象，注释明示不再直接对外）；与上一条 BatchApplyWithWriterParams 同类的门面转发，判定保留。"
     }
   }
 }

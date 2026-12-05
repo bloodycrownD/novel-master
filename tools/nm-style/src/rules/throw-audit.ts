@@ -34,7 +34,7 @@
  * VIOLATION/VIOLATION-B/BOUNDARY 且键不在 baseline → exit 1；baseline 里的存量（含 UNTRIAGED）
  * 不拦——UNTRIAGED 是显式欠账，靠报告显数压着往下还。
  *
- * 扫描面：packages + apps + tools 全量（含 renderer——throw 不分 UI 与逻辑），排除 apps/cli、
+ * 扫描面：packages + apps + tools 全量（含 renderer——throw 不分 UI 与逻辑），排除
  * dist、node_modules、.d.ts、test 路径（--include-tests 才收）。走 git ls-files + others：
  * 未跟踪新文件必须可见（gate 防回归的前提），gitignored 的 tmp 夹具天然不可见。
  */
@@ -250,7 +250,9 @@ function isTransactionCallbackArgument(node: ts.Node): boolean {
         const args: readonly ts.Node[] = parent.arguments;
         if (!args.includes(current)) continue;
         const callee = parent.expression;
-        const name = ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.name) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : null;
+        let name: string | null = null;
+        if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.name)) name = callee.name.text;
+        else if (ts.isIdentifier(callee)) name = callee.text;
         if (name === "transaction") return true;
     }
     return false;
@@ -469,11 +471,10 @@ function collectNeverThrowCallSites(node: ts.Node, sites: ThrowSite[], file: str
     ts.forEachChild(node, (child) => collectNeverThrowCallSites(child, sites, file, helpers));
 }
 
-/** 扫描文件集（packages+apps+tools，git 口径含未跟踪；排除 cli/dist/test/.d.ts）。 */
+/** 扫描文件集（packages+apps+tools，git 口径含未跟踪；排除 dist/test/.d.ts）。 */
 export function throwAuditFiles(includeTests = false): string[] {
     return [...gitLines("git ls-files packages apps tools"), ...gitLines("git ls-files --others --exclude-standard packages apps tools")]
         .filter((rel) => (rel.endsWith(".ts") || rel.endsWith(".tsx")) && !rel.endsWith(".d.ts"))
-        .filter((rel) => !rel.startsWith("apps/cli/"))
         .filter((rel) => !rel.split("/").some((seg) => seg === "dist" || seg === "node_modules"))
         .filter((rel) => includeTests || !isTestPath(rel))
         .sort();

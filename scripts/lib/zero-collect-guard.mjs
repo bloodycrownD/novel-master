@@ -16,7 +16,7 @@
  * ⚠️ 退出而非抛错：这些脚本的失败形态就是「命令红」，抛错在 spawnSync 的
  * 父进程里未必变成非零退出码（尤其是被包在 shell 里跑的时候）。
  *
- * 用法见 `apps/desktop/scripts/run-tests.mjs` 与 `apps/cli/scripts/run-tests.mjs`。
+ * 用法见 `apps/desktop/scripts/run-tests.mjs` 与 `packages/core/scripts/run-tests.mjs`。
  */
 
 /**

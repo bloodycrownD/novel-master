@@ -17,7 +17,6 @@
     "packages/tdbc-conformance": { "entry": ["src/index.ts"] },
     "packages/tokenizer-driver-node": { "entry": ["src/index.ts"] },
     "packages/tokenizer-driver-rn": { "entry": ["src/index.ts"] },
-    "apps/cli": { "entry": ["src/index.ts"] },
     "apps/desktop": {
       "entry": [
         "src/main/main.ts",

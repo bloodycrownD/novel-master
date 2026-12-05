@@ -20,7 +20,6 @@
  *
  * 收集范围：顶层 function、顶层 const/let 箭头函数与函数表达式、class 方法、
  * class 箭头函数属性。不含 getter/setter / constructor / interface 签名。
- * `apps/cli/` 已停止维护，一律排除。
  */
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -48,8 +47,7 @@ const files = raw
   .split("\n")
   .map((f) => f.trim())
   .filter((f) => (f.endsWith(".ts") || f.endsWith(".tsx")) && !f.endsWith(".d.ts"))
-  .filter((f) => f.includes("/src/"))
-  .filter((f) => !f.startsWith("apps/cli/"));
+  .filter((f) => f.includes("/src/"));
 
 const hasMod = (node, kind) => (node.modifiers ?? []).some((m) => m.kind === kind);
 const isExported = (node) => hasMod(node, ts.SyntaxKind.ExportKeyword);

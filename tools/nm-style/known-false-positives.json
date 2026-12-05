@@ -249,11 +249,153 @@
       "category": "detector-limitation",
       "reason": "单线图标按名称字符串查表使用（line=\"plus\" 等），faceOf 按标识符计数看不到；47 个成员均有生产使用方。",
       "basis": "line-icons.tsx:12 LINE_ICON_PATHS 表（Record<LineIconName, ...>）唯一的读取点是 LineIcon 里的 LINE_ICON_PATHS[name](color)（:162），name 来自 IconButton / IconTile / ListRow / PreferenceRow / PreferencePickerItem / BottomSheetMenu 的 line / icon 属性；symbol-index 不处理元素访问，faceOf 把 object 容器成员一律按导出面用 globalRefs 计数，成员恒为 0 引用。登记范围是整文件（symbol=null），同文件的 LineIcon 组件本身生产消费正常。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/desktop/renderer/components/ui/Tooltip.tsx",
+      "symbol": "child.onMouseEnter",
+      "category": "callback-prop",
+      "reason": "cloneElement(children, {...}) 的 props 回调属性：先 show() 再透传 children 自身的 onMouseEnter，按 React 契约传入子元素，属性本身就是终值而非待内联的独立函数。INLINE_CANDIDATE 判据（成员单点调用）不适用于回调传值属性。",
+      "basis": "Tooltip.tsx:138 cloneElement props 字面量成员；同类先例 connection.ts get.deflate / shell-menu.ts menu.onAbout。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/desktop/renderer/components/ui/Tooltip.tsx",
+      "symbol": "child.onMouseLeave",
+      "category": "callback-prop",
+      "reason": "同 child.onMouseEnter：cloneElement 的 props 回调属性（hide() + 透传），传值即目的。",
+      "basis": "Tooltip.tsx:142。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/desktop/renderer/components/ui/Tooltip.tsx",
+      "symbol": "child.onFocus",
+      "category": "callback-prop",
+      "reason": "同 child.onMouseEnter：cloneElement 的 props 回调属性（show() + 透传），传值即目的。",
+      "basis": "Tooltip.tsx:146。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/desktop/renderer/components/ui/Tooltip.tsx",
+      "symbol": "child.onBlur",
+      "category": "callback-prop",
+      "reason": "同 child.onMouseEnter：cloneElement 的 props 回调属性（hide() + 透传），传值即目的。",
+      "basis": "Tooltip.tsx:150。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/bootstrap/schema-migrations/vfs-unified-path-v1/migration-test-hooks.ts",
+      "symbol": "MigrationTestHooks.runWith",
+      "category": "rule-conflict",
+      "reason": "AsyncLocalStorage 上下文协议的唯一入口：storage 是模块私有实例、不导出，删除这层转手测试就无法进入协议（bootstrap 全链路必须在 hook 上下文上执行，T-MIG3 注入点）；storage.run(hook, fn) 的参数一一对应转发是 AsyncLocalStorage.run 协议本身的形态，isPassThroughShape 把协议转手判 pass-through 且该判定先于 keep 指令，指令救不了。",
+      "basis": "migration-test-hooks.ts:18（storage 私有）、runWith 成员（storage.run 转发）；hygiene.ts judgeSymbol ③ pass-through 分支先于 ④ keep 裁决；生产路径 notify 无上下文 no-op、零开销（模块头注释）。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts",
+      "symbol": "SqliteVfsEntryRepository.findContentHashesByPaths",
+      "category": "port-impl",
+      "reason": "VfsEntryRepository 端口方法实现（批量读 content_hash）：真实消费方经 port 接口（message-rollback.service 经 entryRepo.findContentHashesByPaths 调用），check-methods 只数实现内的直接调用点，数不到经接口的消费者；删除即 implements 不符编译失败。",
+      "basis": "vfs-entry.port.ts:49 声明；消费例 message-rollback.service.ts:460；测试夹具 workplace-view-cache.test.ts:36 经端口替换注入。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.ts",
+      "symbol": "SqliteVfsEntryRepository.reviveEntryAtVersion",
+      "category": "port-impl",
+      "reason": "VfsEntryRepository 端口方法实现（按路径原位复活）：消费方经 port 接口（revive-deleted-entry 恢复链），按名计数看不到接口层消费；端口契约方法不能内联进调用方，否则 port 抽象失效。",
+      "basis": "vfs-entry.port.ts:78 声明；消费例 revive-deleted-entry.ts:97；单测 sqlite-vfs-entry.repository.test.ts:388 直引对拍语句派生行为。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts",
+      "symbol": "SqliteVfsRevisionRepository.deleteByVersions",
+      "category": "port-impl",
+      "reason": "VfsRevisionRepository 端口方法实现（version 单键引用现算删除口）：生产消费方 version-cleanup 经 repo 实例调用，10 处测试直引对拍 blob 触发器递减与风险 4 双保险拒删语义；端口契约方法不能内联。",
+      "basis": "vfs-revision.port.ts:121 声明；生产消费 version-cleanup.ts:101；测试 vfs-gc-trigger.test.ts:133 / vfs-revision.repository.test.ts:147-209 直引。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.ts",
+      "symbol": "SqliteVfsRevisionRepository.findByVersion",
+      "category": "port-impl",
+      "reason": "VfsRevisionRepository 端口方法实现（version 单键点查）：生产链当前按 path+version 双键（findByPathAndVersion）寻址、version 单键口暂未接线，但端口契约声明要求实现存在，删除即 implements 不符编译失败；单测钉死墓碑形状往返语义。",
+      "basis": "vfs-revision.port.ts:78 声明；测试 vfs-revision.repository.test.ts:68-80 直引对拍；与 KFP in-memory-agent-session.truncateAfterMessage（interface-impl）同类。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/repository/impl/project.repository.ts",
+      "symbol": "createProjectRepository.listSessions",
+      "category": "port-adapter",
+      "reason": "ProjectPort 端口适配器成员：createProjectRepository 把 core SessionService 组装成 mobile 端口形态，成员「同签名转发」正是端口适配的本质（适配器不做包装策略、只对齐签名与文档）；isPassThroughShape 判 pass-through 且该分支先于 keep 指令。删除适配器等于消费方直依赖 core 服务，端口抽象失效。",
+      "basis": "project.repository.ts:27 成员（sessions.listByProject 转发）；端口声明 lib/repository/port/project.port.ts；工厂经 repository-factory.ts:42 供给消费方（其 keep-public 注释明示分层目的）。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/repository/impl/project.repository.ts",
+      "symbol": "createProjectRepository.listChildSessions",
+      "category": "port-adapter",
+      "reason": "同 createProjectRepository.listSessions：端口适配器成员的签名对齐转发（sessions.listByParentSession → port 成员），pass-through 形态判定不读指令。",
+      "basis": "project.repository.ts:28；端口声明 lib/repository/port/project.port.ts。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/infra/sql-template/generated/vfs_entry.mapper.generated.ts",
+      "symbol": "VfsEntrySqlFragments",
+      "category": "generated-fixture",
+      "reason": "gen:sql-mapper 生成器的固定副产品段：xml 里被 renamePrefix 语句 <include> 引用的片段在生成期内联进语句后，生成器把片段原文一并导出（模板注释「供 base repository 的结构化拼装等非语句消费」）；当前无消费方是片段用例使然，手删 generated 文件会在下次 gen:sql-mapper 复原，从 xml 删片段会让 renamePrefix 失去 include 源。",
+      "basis": "generated 文件 :108-112（生成器 scripts/gen-sql-mapper.mjs:173-176 对 fragments.size>0 的 mapper 固定输出该段）；片段 renamedPath 被 renamePrefix 语句生成期引用。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/infra/sql-template/generated/vfs_unified_path_migration.mapper.generated.ts",
+      "symbol": "VfsUnifiedPathMigrationSqlParams",
+      "category": "generated-fixture",
+      "reason": "gen:sql-mapper 生成器对每个 mapper 固定导出的参数名清单段（「按出现序，供调用处对参与测试断言」）：同构段在其它 mapper 上有测试消费（unified-schema-mapper-smoke.test），本 mapper 的清单暂无断言用例是测试覆盖进度使然；手删会在下次生成复原。",
+      "basis": "generated 文件 :134 起的固定段；生成器模板对所有 mapper 同构输出（gen-sql-mapper.mjs）。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/domain/agent/repositories/impl/file-based-agent-definition.repository.ts",
+      "symbol": "FileAgentDefinitionRepository.existsAt",
+      "category": "port-impl",
+      "reason": "AgentDefinitionRepository 端口方法实现：真实消费方经 port 接口（registry/seed 链按 repo.existsAt 调用），check-methods 只数实现内的直接调用点，数不到经接口的消费者；删除即 implements 不符编译失败。",
+      "basis": "agent-definition.port.ts:39 声明；端口契约方法不能内联进调用方，否则 port 抽象失效。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/domain/agent/repositories/impl/file-based-agent-definition.repository.ts",
+      "symbol": "FileAgentDefinitionRepository.getRawWireAt",
+      "category": "port-impl",
+      "reason": "AgentDefinitionRepository 端口方法实现（raw wire 读取口）：消费方经 port 接口（registry.getRawWire 转发链），按名计数看不到接口层消费；端口契约方法不能内联。",
+      "basis": "agent-definition.port.ts:41 声明；测试直引对拍 wire 原文（test 2c）。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/domain/agent/repositories/impl/file-based-agent-definition.repository.ts",
+      "symbol": "FileAgentDefinitionRepository.writeGlobal",
+      "category": "port-impl",
+      "reason": "AgentDefinitionRepository 端口方法实现（全局层写入口）：消费方经 port 接口的 save/persist 链，删除即 implements 不符编译失败。",
+      "basis": "agent-definition.port.ts:43 声明。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/domain/agent/repositories/impl/file-based-agent-definition.repository.ts",
+      "symbol": "FileAgentDefinitionRepository.deleteAt",
+      "category": "port-impl",
+      "reason": "AgentDefinitionRepository 端口方法实现（删除口）：消费方经 port 接口的 registry delete 链，删除即 implements 不符编译失败。",
+      "basis": "agent-definition.port.ts:45 声明。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/domain/workplace/repositories/impl/sqlite-workplace.repository.ts",
+      "symbol": "SqliteWorkplaceRepository.renameRulesUnderPrefix",
+      "category": "port-impl",
+      "reason": "WorkplaceRepository 端口方法实现（目录 rename 的规则前缀迁移口）：消费方经 port 接口（desktop vfs handler 与 mobile migrateWorkplaceDirRename 按规则迁移语义调用），端口契约方法不能内联进调用方。",
+      "basis": "workplace.port.ts:57 声明；测试直引对拍前缀迁移（test 1c）。"
     }
   ],
-  "suppressPrefixes": [
-    "apps/cli/"
-  ],
+  "suppressPrefixes": [],
   "retired": [
     {
       "rule": "hygiene",

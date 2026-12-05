@@ -808,6 +808,12 @@
       "disposition": "KEEP",
       "reason": "缺理由：nm-throw: keep 注释未带理由，须补"
     },
+    "packages/core/src/domain/maintenance/tasks/version-cleanup.ts#throw files.error;": {
+      "form": "T1",
+      "line": 52,
+      "disposition": "KEEP",
+      "reason": "version-cleanup 候选读失败必须按任务失败收场：吞掉会按「无当前版本」续跑、把全部 live head 当成可清理候选（误删）；失败交 schedule/runAllAtStartup 的吞错通道兜住，幂等重跑（Step 7 存量，首轮登记）"
+    },
     "packages/core/src/domain/message-checkpoint/logic/truncate-tail-in-transaction.ts#throw tailRead.error;": {
       "form": "T1",
       "line": 60,

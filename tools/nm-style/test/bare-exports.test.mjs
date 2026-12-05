@@ -96,11 +96,11 @@ test("豁免链：.tsx PascalCase 组件、use* 钩子、keep-bare 前 3 行窗�
   assert.deepEqual(bareExportsOf(within, false).map((f) => f.name), ["beyond"], "keep-bare 豁免前 3 行窗口内的导出（within 与紧随其后的 adjacent 都在窗口内），隔了 4 行的 beyond 仍报");
 });
 
-test("域过滤：packages/<包>/src 与 apps/(desktop|mobile)/src 在域内，apps/cli、.d.ts、dist、test 不在", () => {
+test("域过滤：packages/<包>/src 与 apps/(desktop|mobile)/src 在域内，apps/ 其它端、.d.ts、dist、test 不在", () => {
   assert.equal(isInBareDomain("packages/core/src/a/b.ts"), true);
   assert.equal(isInBareDomain("apps/mobile/src/web/view.tsx"), true);
   assert.equal(isInBareDomain("apps/desktop/src/main/x.ts"), true);
-  assert.equal(isInBareDomain("apps/cli/src/run.ts"), false);
+  assert.equal(isInBareDomain("apps/tooling/src/run.ts"), false);
   assert.equal(isInBareDomain("apps/mobile/e2e/x.ts"), false);
   assert.equal(isInBareDomain("packages/core/src/types.d.ts"), false);
   assert.equal(isInBareDomain("packages/core/dist/out.js"), false);

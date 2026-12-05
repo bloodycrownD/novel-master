@@ -86,15 +86,13 @@ const ALLOW_FILES = [
 ];
 
 // 文件集 = packages/apps 下一层包的 src/*.ts。不用 `src/**/*.ts` glob——
-// git wildmatch 下它不匹配 src 直接子文件（apps/cli/src/main.ts:74/209
+// git wildmatch 下它不匹配 src 直接子文件（历史上的 CLI 包 src/main.ts
 // 曾因此漏报），改列全量 tracked 再按路径过滤，口径只宽不窄。
 const files = cp
   .execSync("git ls-files packages apps", { encoding: "utf8", cwd: REPO_ROOT })
   .split("\n")
   .filter(Boolean)
   .filter((f) => /^(?:packages|apps)\/[^/]+\/src\/.+\.ts$/.test(f))
-  // apps/cli 停止维护（#276）：与 nm-style suppressPrefixes 口径一致，整体排除。
-  .filter((f) => !f.startsWith("apps/cli/"))
   .filter((f) => fs.existsSync(path.join(REPO_ROOT, f)) && !ALLOW_FILES.some((re) => re.test(f)));
 
 // `throw x.error;` 与同行 if 形态（`if (!x.ok) throw x.error;`）一并抓取；

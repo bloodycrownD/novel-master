@@ -5,7 +5,7 @@
  * HEAD 同名导出兜底（HEAD 已有的名不算新增，防跨 hunk 移动/行尾重写误报）。
  * 全域口径以 worktree scripts/list-bare-exports.mjs（基线生成器）为权威（spec §3.5.3）：
  *   扫描域 = git ls-files packages apps（含 --others 未跟踪）∩ packages/<包>/src +
- *   apps/(desktop|mobile)/src，排除 apps/cli（域正则天然不含）、.d.ts、dist/node_modules 与
+ *   apps/(desktop|mobile)/src，排除 .d.ts、dist/node_modules 与
  *   test 目录（--include-tests 才收）；同名重载去重保留首行。
  * 豁免唯一通道是源码内 `nm-style: keep-bare` 注释——不吃 KFP/suppress（spec §3.3），gate 新增即红。
  */
@@ -22,7 +22,7 @@ const KEEP_BARE_MARK = "nm-style: keep-bare";
 /** 顶层裸 export function 必须直接进 namespace；确需裸导出加 nm-style: keep-bare 注释。 */
 const BARE_EXPORT_DETAIL = "p24 期间新增顶层 export function 必须直接进 namespace；确需裸导出加 nm-style: keep-bare 注释";
 
-/** bare-exports 全域：packages/<包>/src 与 apps/(desktop|mobile)/src 下的 .ts/.tsx（排除 .d.ts、dist、node_modules）；apps/cli 不在域内。 */
+/** bare-exports 全域：packages/<包>/src 与 apps/(desktop|mobile)/src 下的 .ts/.tsx（排除 .d.ts、dist、node_modules）。 */
 export function isInBareDomain(rel: string): boolean {
     const posix = toPosix(rel);
     if (!(posix.endsWith(".ts") || posix.endsWith(".tsx")) || posix.endsWith(".d.ts")) return false;

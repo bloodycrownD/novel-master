@@ -10,7 +10,7 @@
  * judged:{named, shaped} }——judged 段由 baseline write 时从同路径旧文件抢救（judgedAfterP17/
  * judgedAfterP18/旧 v2 judged 三层都认，后写覆盖；键不在当前扫描的落 console.error 警告）。
  * 扫描域 = git ls-files packages apps（旧 --all 口径：tracked，不含 --others）∩ 含 /src/、
- * 排除 .d.ts 与 apps/cli/；测试目录天然不在 /src/ 下，无需另滤。
+ * 排除 .d.ts；测试目录天然不在 /src/ 下，无需另滤。
  */
 
 import { readFileSync } from "node:fs";
@@ -109,12 +109,11 @@ export function dupRecordsOfText(file: string, text: string): DupRecord[] {
     return records;
 }
 
-/** dup 扫描文件集（旧 list-dup-signatures --all 口径）：tracked 的 packages/apps 下含 /src/ 的 .ts/.tsx，排除 .d.ts 与 apps/cli。 */
+/** dup 扫描文件集（旧 list-dup-signatures --all 口径）：tracked 的 packages/apps 下含 /src/ 的 .ts/.tsx，排除 .d.ts。 */
 export function dupScanFiles(): string[] {
     return gitLines("git ls-files packages apps")
         .filter((f) => (f.endsWith(".ts") || f.endsWith(".tsx")) && !f.endsWith(".d.ts"))
         .filter((f) => f.includes("/src/"))
-        .filter((f) => !f.startsWith("apps/cli/"))
         .sort();
 }
 

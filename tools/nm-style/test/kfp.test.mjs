@@ -21,12 +21,12 @@ function captureErrors(fn) {
   }
 }
 
-test("加载包根真实 KFP：entries 30 条零警告（29 hygiene + 1 signatures 防御性保留；11 条 burn-in + 19 条 p25 波5 desktop）+ 尾部 retired 段 22 条留档", () => {
+test("加载包根真实 KFP：entries 31 条零警告（30 hygiene + 1 signatures 防御性保留）+ 尾部 retired 段 22 条留档", () => {
   const { result: manifest, errors } = captureErrors(() => loadKfp());
   assert.equal(errors.length, 0);
-  assert.equal(manifest.entries.length, 30);
-  assert.deepEqual(manifest.suppressPrefixes, ["apps/cli/"]);
-  assert.equal(manifest.entries.filter((entry) => entry.rule === "hygiene").length, 29);
+  assert.equal(manifest.entries.length, 31);
+  assert.deepEqual(manifest.suppressPrefixes, []);
+  assert.equal(manifest.entries.filter((entry) => entry.rule === "hygiene").length, 30);
   assert.equal(manifest.entries.filter((entry) => entry.rule === "signatures").length, 1);
   for (const entry of manifest.entries) {
     assert.equal(typeof entry.file, "string");
@@ -52,7 +52,7 @@ const FIXTURE = {
     { rule: "signatures", file: "packages/core/src/domain/abort/logic/create-abort-scope.ts", symbol: "raceWithCancel", reason: "r" },
     { rule: "hygiene", file: "packages/core/src/domain/abort/logic/create-abort-scope.ts", symbol: "race", line: 202, reason: "r" },
   ],
-  suppressPrefixes: ["apps/cli/"],
+  suppressPrefixes: ["legacy-app/"],
 };
 
 test("T-KF1 symbol 精确匹配；file 或 rule 不一致不命中", () => {
@@ -73,9 +73,9 @@ test("T-KF2 symbol:null 整文件命中；Class.member 后缀匹配；entry.line
 });
 
 test("T-KF3 suppressPrefixes：前缀与目录本身命中，其他路径不命中", () => {
-  assert.equal(isSuppressed("apps/cli/src/main.ts", FIXTURE), true);
-  assert.equal(isSuppressed("apps/cli", FIXTURE), true);
-  assert.equal(isSuppressed("apps/cli2/src/main.ts", FIXTURE), false);
+  assert.equal(isSuppressed("legacy-app/src/main.ts", FIXTURE), true);
+  assert.equal(isSuppressed("legacy-app", FIXTURE), true);
+  assert.equal(isSuppressed("legacy-app2/src/main.ts", FIXTURE), false);
   assert.equal(isSuppressed("packages/core/src/errors/guards.ts", FIXTURE), false);
 });
 
@@ -94,7 +94,7 @@ test("加载器：显式路径 + 值域外条目告警剔除 + line 0 不比行 
       { rule: "hygiene", file: "a.ts", symbol: "fn", line: 0, reason: "line 0 → 不比行" },
       { file: "b.ts", symbol: "x", reason: "缺 rule" },
     ],
-    suppressPrefixes: ["apps/cli/"],
+    suppressPrefixes: ["legacy-app/"],
   };
   fs.writeFileSync(file, JSON.stringify(raw));
   try {
@@ -103,7 +103,7 @@ test("加载器：显式路径 + 值域外条目告警剔除 + line 0 不比行 
     assert.equal(manifest.entries[0].symbol, "fn");
     assert.equal(manifest.entries[0].line, 0);
     assert.equal(errors.length, 2); // 值域外 + 缺 rule 各告警一条
-    assert.equal(isSuppressed("apps/cli/src/main.ts", manifest), true);
+    assert.equal(isSuppressed("legacy-app/src/main.ts", manifest), true);
     assert.ok(matchEntry({ rule: "hygiene", file: "a.ts", line: 999, symbol: "fn" }, manifest) != null);
   } finally {
     fs.rmSync(file, { force: true });
