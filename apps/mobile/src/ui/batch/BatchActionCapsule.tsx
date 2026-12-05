@@ -3,12 +3,24 @@
  * 胶囊同一位置、同一外形（几何对齐 MainTabBarMetrics，占用期间主导航整条让位，
  * 见 lib/manager/bottom-capsule-occupancy），内容换成「图标在上、文字在下」的操作项。
  * 依赖选中项的操作在没选中时置灰（disabled 卸掉 onPress，禁用态不能靠调用方自觉）。
+ * 带 menu 的操作项点开的是锚定在这颗操作项上的浮层菜单（与行尾菜单同款），不用 onPress。
  */
-import React from 'react';
+import React, {useState} from 'react';
 import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {IconButton as PaperIconButton, Menu} from 'react-native-paper';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 import {useTheme} from '@/ui/theme/ThemeContext';
+
+export type BatchCapsuleMenuItem = {
+    label: string;
+    /** Material 字体图标名。 */
+    icon: string;
+    onPress: () => void;
+    disabled?: boolean;
+    /** 点了只展开二级列表、父菜单不收（如「导入」的导入形式）。 */
+    keepOpenOnPress?: boolean;
+};
 
 export type BatchCapsuleAction = {
     key: string;
@@ -18,6 +30,8 @@ export type BatchCapsuleAction = {
     /** 删除类操作：图标与文字都取主题 danger 色。 */
     danger?: boolean;
     disabled?: boolean;
+    /** 点这颗操作项弹出的浮层菜单；传了就不需要 onPress。 */
+    menu?: ReadonlyArray<BatchCapsuleMenuItem>;
 };
 
 type Props = {
@@ -30,6 +44,8 @@ type Props = {
 
 export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props) {
     const {tokens} = useTheme();
+    // 当前弹着菜单的操作项 key；null = 没有菜单开着。
+    const [openKey, setOpenKey] = useState<string | null>(null);
     return (
         <View
             testID={`${testIDPrefix}-capsule`}
@@ -47,15 +63,21 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
                     } else {
                         color = tokens.text;
                     }
-                    return (
+                    const press = () => {
+                        if (action.menu) {
+                            setOpenKey(action.key);
+                        } else {
+                            action.onPress();
+                        }
+                    };
+                    const button = (
                         <Pressable
-                            key={action.key}
                             testID={`${testIDPrefix}-${action.key}`}
                             role="button"
                             accessibilityLabel={action.label}
                             accessibilityState={{disabled}}
                             disabled={disabled}
-                            onPress={disabled ? undefined : action.onPress}
+                            onPress={disabled ? undefined : press}
                             style={styles.action}
                         >
                             <LineIcon name={action.line} color={color} size={20} />
@@ -63,6 +85,36 @@ export function BatchActionCapsule({actions, insetsBottom, testIDPrefix}: Props)
                                 {action.label}
                             </Text>
                         </Pressable>
+                    );
+                    if (action.menu == null) {
+                        return <React.Fragment key={action.key}>{button}</React.Fragment>;
+                    }
+                    return (
+                        <Menu
+                            key={action.key}
+                            visible={openKey === action.key}
+                            onDismiss={() => setOpenKey(null)}
+                            anchor={button}
+                            contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
+                        >
+                            {action.menu.map(item => (
+                                <Menu.Item
+                                    key={item.label}
+                                    dense
+                                    // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
+                                    leadingIcon={() => <PaperIconButton icon={item.icon} iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
+                                    disabled={item.disabled}
+                                    onPress={() => {
+                                        if (!item.keepOpenOnPress) {
+                                            setOpenKey(null);
+                                        }
+                                        item.onPress();
+                                    }}
+                                    title={item.label}
+                                    titleStyle={{color: tokens.text}}
+                                />
+                            ))}
+                        </Menu>
                     );
                 })}
             </View>
@@ -102,4 +154,5 @@ const styles = StyleSheet.create({
         borderRadius: 20,
     },
     label: {fontSize: 12},
+    menuIcon: {margin: 0},
 });

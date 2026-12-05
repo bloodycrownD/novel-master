@@ -238,6 +238,20 @@ jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 
+// paper 的 Menu 自带原生测量与 Modal：换成 visible 时直接渲染子项的简单宿主，与 vfs-row.test 同款。
+jest.mock('react-native-paper', () => {
+    const actual = jest.requireActual('react-native-paper') as {Menu: {Item: unknown}} & Record<string, unknown>;
+    const {View} = require('react-native') as typeof import('react-native');
+    const Menu = (props: {visible: boolean; anchor?: React.ReactNode; children?: React.ReactNode; testID?: string}) => (
+        <View testID={props.testID}>
+            {props.anchor}
+            {props.visible ? props.children : null}
+        </View>
+    );
+    Menu.Item = actual.Menu.Item;
+    return {...actual, Menu};
+});
+
 jest.mock('@novel-master/core', () => ({
     TextBlocks: {of: (text: string) => ({blocks: [{type: 'text', text}]})},
 }));
@@ -398,6 +412,13 @@ const mockVfsToolbar = {busy: false, moreMenu: null as {open: jest.fn} | null};
 let mockVfsBatchModel: {active: boolean; count: number; canMove: boolean; allSelected: boolean; move: jest.fn; remove: jest.fn; selectAll: jest.fn; exit: jest.fn} = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
 const mockVfsHandle = {
     canGoUp: jest.fn(() => false),
+    // 句柄上的工具栏 / 批量模型与 hook 返回的是同一份（宿主经 ref 读「更多」菜单项与批量态）。
+    get toolbar() {
+        return mockVfsToolbar;
+    },
+    get batch() {
+        return mockVfsBatchModel;
+    },
     goUp: () => undefined,
     reload: async () => undefined,
     get toolbar() {
@@ -1077,10 +1098,44 @@ describe('ChatTabScreen integration', () => {
             expect(action.props.accessibilityState.disabled).toBe(true);
             expect(action.props.onPress).toBeUndefined();
         }
+        // 点「更多」弹的是锚定浮层菜单（不再走 moreMenu.open 的底部 sheet）：列出导入 / 导出 / 目录规则。
+        const importOpen = jest.fn();
+        mockVfsToolbar.moreMenu!.items = [
+            {key: 'import', label: '导入', subMenu: {visible: false, items: [], open: importOpen, close: jest.fn(), onSelect: jest.fn()}},
+            {key: 'create-file', label: '新建文件'},
+            {key: 'export', label: '导出'},
+            {key: 'directory-rule', label: '目录规则', disabled: true},
+        ];
+        // 菜单项在渲染期从句柄读取：来回切一次标签让宿主重新渲染。
+        await act(async () => {
+            mockChatSubrowProps.onChange('sessions');
+            await Promise.resolve();
+        });
+        await act(async () => {
+            mockChatSubrowProps.onChange('projects');
+            await Promise.resolve();
+        });
         await act(async () => {
             tree!.root.findByProps({testID: 'chat-workspace-batch-more'}).props.onPress();
         });
-        expect(mockVfsToolbar.moreMenu!.open).toHaveBeenCalledTimes(1);
+        const menuItems = () => tree!.root.findAll(node => typeof node.props.onPress === 'function' && ['导入', '导出', '目录规则'].includes(node.props.title));
+        expect(menuItems().map(node => node.props.title)).toEqual(['导入', '导出', '目录规则']);
+        expect(menuItems()[2].props.disabled).toBe(true);
+        // 普通项：先收菜单再派发动作；「导入」只展开导入形式子列表，父菜单不收。
+        await act(async () => {
+            menuItems()[1].props.onPress();
+        });
+        expect(menuItems()).toHaveLength(0);
+        expect(mockVfsToolbar.moreMenu!.onSelect).toHaveBeenCalledWith('export');
+        await act(async () => {
+            tree!.root.findByProps({testID: 'chat-workspace-batch-more'}).props.onPress();
+        });
+        await act(async () => {
+            menuItems()[0].props.onPress();
+        });
+        expect(importOpen).toHaveBeenCalledTimes(1);
+        expect(menuItems()).toHaveLength(3);
+        expect(mockVfsToolbar.moreMenu!.open).not.toHaveBeenCalled();
 
         // 勾选后（canMove=true）删除 / 移动解禁并转发句柄：remove / move 各调一次。
         // 快照只在浏览器重渲染时重推（mock 的 hook 不触发）：面板先切回会话、再切回

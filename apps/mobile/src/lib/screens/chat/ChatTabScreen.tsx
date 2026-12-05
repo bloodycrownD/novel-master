@@ -36,6 +36,9 @@ import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
 
+/** 工作区批量胶囊「更多」浮层菜单各项的图标，按 more 菜单的动作键取（与行尾菜单同一套字体图标）。 */
+const TOOLBAR_MORE_ICONS: Record<string, string> = {export: 'upload-outline', import: 'download-outline', 'directory-rule': 'folder-cog-outline'};
+
 // nm-style: keep-public — 导航壳与内容面分两层：内容面 300 多行，单独成函数便于定位
 function ChatTabScreenInner() {
     const ctx = useChatTabContext();
@@ -194,8 +197,30 @@ function ChatTabScreenContent() {
     const workspaceCapsuleActions: ReadonlyArray<BatchCapsuleAction> = [
         {key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, disabled: !canOperate, onPress: () => projectVfsRef.current?.batch.remove()},
         {key: 'move', label: coreT({key: 'ui.common.move'}), line: 'folder-move', disabled: !canOperate, onPress: () => projectVfsRef.current?.batch.move()},
-        // 「更多」承接原顶部 more 菜单的非批量项（导入 / 导出 / 目录规则）；不依赖选中项，传输 busy 时整颗置灰。
-        {key: 'more', label: coreT({key: 'ui.common.more'}), line: 'dots', disabled: projectVfsState?.toolbar.busy ?? false, onPress: () => projectVfsRef.current?.toolbar.moreMenu?.open()},
+        // 「更多」承接原顶部 more 菜单的非批量项（导入 / 导出 / 目录规则）：锚定在这颗操作项上的浮层菜单；
+        // 不依赖选中项，传输 busy 时整颗置灰。「导入」只展开导入形式子列表，父菜单不收。
+        {
+            key: 'more',
+            label: coreT({key: 'ui.common.more'}),
+            line: 'dots',
+            disabled: projectVfsState?.toolbar.busy ?? false,
+            onPress: () => undefined,
+            menu: (projectVfsRef.current?.toolbar.moreMenu?.items ?? [])
+                .filter(item => item.key !== 'create-directory' && item.key !== 'create-file')
+                .map(item => ({
+                    label: item.label,
+                    icon: TOOLBAR_MORE_ICONS[item.key] ?? 'help-circle-outline',
+                    disabled: item.disabled,
+                    keepOpenOnPress: item.subMenu != null,
+                    onPress: () => {
+                        if (item.subMenu) {
+                            item.subMenu.open();
+                            return;
+                        }
+                        projectVfsRef.current?.toolbar.moreMenu?.onSelect(item.key);
+                    },
+                })),
+        },
     ];
     // 工作区普通态右上角新建按钮的浮层菜单：二选一后走 more 菜单同一条动作链（命名弹窗在浏览器内）。
     const [createSheetOpen, setCreateSheetOpen] = useState(false);

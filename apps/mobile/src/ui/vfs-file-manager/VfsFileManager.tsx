@@ -139,10 +139,8 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
     };
 
     const moreMenu = fm.toolbar.moreMenu;
-    // 「更多」整张单由底部 sheet 承接（宿主形态的顶部只剩新建按钮，不再有 ⋯）。
-    // 宿主形态不含新建两项：新建收在宿主右上角的新建按钮里（浮层菜单二选一），
-    // 批量胶囊的「更多」只承接导入 / 导出 / 目录规则；独立形态照旧含新建。
-    const moreSheetItems = moreMenu != null ? toSheetItems(actionsInHost ? moreMenu.items.filter(item => item.key !== 'create-directory' && item.key !== 'create-file') : moreMenu.items) : [];
+    // 独立形态的「更多」整张单由底部 sheet 承接；宿主形态（actionsInHost）见批量胶囊的「更多」浮层菜单。
+    const moreSheetItems = moreMenu != null ? toSheetItems(moreMenu.items) : [];
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
@@ -197,8 +195,18 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
 
             {/* 行菜单本身是锚定在行尾 ⋯ 上的浮层菜单（VfsRow 渲染）；这张 sheet 只承接它的「导入形式」子列表。 */}
             <BottomSheetMenu visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
-            {/* more 菜单：宿主与独立两种形态都由这张 sheet 承接（宿主顶部不再有 ⋯）。 */}
-            {moreMenu != null ? <BottomSheetMenu visible={moreMenu.visible} items={moreSheetItems} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
+            {/* 宿主形态：「更多」浮层菜单里的「导入」点开后，导入形式子列表由这张 sheet 承接（目标路径 = 当前目录）。 */}
+            {actionsInHost ? (
+                <BottomSheetMenu
+                    visible={fm.importSheetTarget != null && fm.importSheetTarget === fm.currentPath}
+                    title={IMPORT_FORM_SHEET_TITLE}
+                    items={fm.readOnly ? [] : IMPORT_FORM_SHEET_ITEMS}
+                    onSelect={fm.actions.onImportFormSelect}
+                    onClose={fm.actions.onImportSheetClose}
+                />
+            ) : null}
+            {/* more 菜单：独立形态（技能目录等）由这张 sheet 承接；宿主形态由批量胶囊的「更多」浮层菜单承接。 */}
+            {moreMenu != null && !actionsInHost ? <BottomSheetMenu visible={moreMenu.visible} items={moreSheetItems} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
             <DirectoryRuleSheet
                 visible={fm.dirRuleOpen}
                 logicalPath={fm.currentPath}
