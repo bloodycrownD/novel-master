@@ -113,7 +113,7 @@ export function SmartSortRuleEditorScreen() {
     const onScreenFocus = useCallback(() => {
         setStackOverride({
             showMenu: true,
-            menuIcon: <HelpIcon color={tokens.text} />,
+            menuIcon: <HelpIcon color={tokens.primary} />,
             onMenu: () => setHelpVisible(true),
         });
         return () => {

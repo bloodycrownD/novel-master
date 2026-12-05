@@ -46,7 +46,7 @@ export function ChoiceDialog({visible, title, items, onDismiss, testID}: Props) 
                     }}
                     style={styles.item}
                 >
-                    <LineIcon name={item.line} color={tokens.text} size={20} />
+                    <LineIcon name={item.line} color={tokens.primary} size={20} />
                     <Text style={[styles.label, {color: tokens.text}]}>{item.label}</Text>
                 </Pressable>
             ))}

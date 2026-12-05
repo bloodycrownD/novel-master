@@ -52,7 +52,7 @@ export function SmartSortRulesScreen() {
         setStackOverride({
             blendWithPage: true,
             showMenu: true,
-            menuIcon: <LineIcon name="dots" color={tokens.text} size={22} />,
+            menuIcon: <LineIcon name="dots" color={tokens.primary} size={22} />,
             onMenu: () => setMoreMenuVisible(true),
             action: batch.active ? undefined : <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('SmartSortRuleEditor', {})} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />,
         });

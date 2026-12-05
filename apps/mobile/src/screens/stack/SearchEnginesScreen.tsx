@@ -78,7 +78,7 @@ export function SearchEnginesScreen() {
             title: settingsTranslator({key: 'settings.search.list.title.mobile'}),
             blendWithPage: true,
             showMenu: true,
-            menuIcon: <HelpIcon color={tokens.text} />,
+            menuIcon: <HelpIcon color={tokens.primary} />,
             onMenu: () => setHelpVisible(true),
             action: <IconButton line="plus-square" tone="primary" testID="search-engines-create" accessibilityLabel={settingsTranslator({key: 'settings.search.list.create_custom'})} onPress={() => navigation.navigate('SearchEngineDetail')} />,
         });

@@ -98,7 +98,7 @@ export function McpServersScreen() {
             title: coreT({key: 'ui.nav.mcp_servers'}),
             blendWithPage: true,
             showMenu: true,
-            menuIcon: <HelpIcon color={tokens.text} />,
+            menuIcon: <HelpIcon color={tokens.primary} />,
             onMenu: () => setHelpVisible(true),
             action: <IconButton line="plus-square" tone="primary" testID="mcp-servers-create" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.create_action'})} onPress={() => navigation.navigate('McpServerDetail', undefined)} />,
         });
