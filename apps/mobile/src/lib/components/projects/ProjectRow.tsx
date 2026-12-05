@@ -17,19 +17,22 @@ type Props = {
     copying: boolean;
     menuOpen: boolean;
     onPress: () => void;
+    /** 长按进多选（与文件行 / 会话行同款）；批量态下长按不响应。 */
+    onLongPress?: () => void;
     onToggle: () => void;
     onOpenMenu: () => void;
     onMenuDismiss: () => void;
     onMenuSelect: (action: ProjectMenuAction) => void;
 };
 
-export function ProjectRow({project, isCurrent, batchActive, selected, copying, menuOpen, onPress, onToggle, onOpenMenu, onMenuDismiss, onMenuSelect}: Props) {
+export function ProjectRow({project, isCurrent, batchActive, selected, copying, menuOpen, onPress, onLongPress, onToggle, onOpenMenu, onMenuDismiss, onMenuSelect}: Props) {
     const selectLabel = coreT({key: 'ui.common.select'}) + ' ' + project.name;
     return (
         <ListCard
             testID={`project-row-${project.id}`}
             accessibilityLabel={project.name}
             onPress={batchActive ? onToggle : onPress}
+            onLongPress={onLongPress}
             selected={selected}
             icon="folder-outline"
             tintByName={project.name}

@@ -3,15 +3,19 @@
  */
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
+import {useFocusEffect, useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {ChatSession} from '@novel-master/core/chat';
 import {AppHeader} from '@/shell/navigation/AppHeader';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
+import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
+import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
 import {useAndroidChatBackHandler} from '@/hooks/useAndroidChatBackHandler';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
+import {useClaimBottomCapsule} from '@/lib/hooks/common/use-bottom-capsule-occupancy';
 import {useTheme} from '@/theme/ThemeProvider';
 import type {MainTabParamList, RootStackParamList} from '@/navigation/types';
 import {promptEditorOnSavedSlot} from '@/components/agent/prompt-editor-callback';
@@ -143,8 +147,56 @@ function ChatTabScreenContent() {
     // effect 依赖没变不会重写，项目工作区的返回键就永远拿不到句柄。
     const projectVfsRef = useRef<VfsFileManagerHandle | null>(null);
     // 项目浏览器的 toolbar / batch 状态镜像：ref 不触发渲染，标签行读这份快照渲染
-    // 按钮与批量头部，动作仍经 ref 调句柄。
+    // 新建按钮与批量头部，动作仍经 ref 调句柄。
     const [projectVfsState, setProjectVfsState] = useState<VfsModelStateSnapshot | null>(null);
+
+    const insets = useSafeAreaInsets();
+    // 底部主导航「对话 / 我的」胶囊平时照常显示；只有本页进入多选（会话 / 项目工作区）
+    // 时才让位给同位置的批量操作胶囊，退出多选立即恢复。切到「我的」（失焦）先释放，
+    // 主导航在别的 tab 照常出现；回焦再按当时的批量态重新占用。
+    const [tabFocused, setTabFocused] = useState(true);
+    useFocusEffect(
+        useCallback(() => {
+            setTabFocused(true);
+            return () => setTabFocused(false);
+        }, []),
+    );
+    const sessionBatchShown = tabFocused && listVisible && listPanel === 'sessions' && batch.active;
+    const workspaceBatchShown = tabFocused && projectsTabVisible && (projectVfsState?.batch.active ?? false);
+    let capsuleOwner: string | null = null;
+    if (tabFocused && sessionBatchShown) {
+        capsuleOwner = 'chat-session-batch';
+    } else if (tabFocused && workspaceBatchShown) {
+        capsuleOwner = 'chat-workspace-batch';
+    }
+    useClaimBottomCapsule(capsuleOwner);
+
+    // 会话批量复制：逐条走既有单会话复制链（占位 / 徽标 / toast 同款）；串行执行，
+    // 避免并发重拉互相踩。没有任何选中项时按钮已置灰，这里不再拦。
+    const copySelectedSessions = useCallback(() => {
+        void (async () => {
+            for (const sessionId of batch.selectedIds) {
+                await actions.copySession(sessionId);
+            }
+        })().catch(() => undefined);
+    }, [actions, batch.selectedIds]);
+
+    const noneSelected = batch.selectedCount === 0;
+    const sessionCapsuleActions: ReadonlyArray<BatchCapsuleAction> = [
+        {key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, disabled: noneSelected, onPress: () => actions.requestDelete([...batch.selectedIds])},
+        {key: 'copy', label: coreT({key: 'ui.common.copy'}), line: 'copy', disabled: noneSelected, onPress: copySelectedSessions},
+    ];
+    const workspaceBatch = projectVfsState?.batch;
+    const canOperate = workspaceBatch?.canMove ?? false;
+    const workspaceCapsuleActions: ReadonlyArray<BatchCapsuleAction> = [
+        {key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, disabled: !canOperate, onPress: () => projectVfsRef.current?.batch.remove()},
+        {key: 'move', label: coreT({key: 'ui.common.move'}), line: 'folder-move', disabled: !canOperate, onPress: () => projectVfsRef.current?.batch.move()},
+        // 「更多」承接原顶部 more 菜单的非批量项（导入 / 导出 / 目录规则）；不依赖选中项，传输 busy 时整颗置灰。
+        {key: 'more', label: coreT({key: 'ui.common.more'}), line: 'dots', disabled: projectVfsState?.toolbar.busy ?? false, onPress: () => projectVfsRef.current?.toolbar.moreMenu?.open()},
+    ];
+    // 工作区普通态右上角新建按钮的浮层菜单：二选一后走 more 菜单同一条动作链（命名弹窗在浏览器内）。
+    const [createSheetOpen, setCreateSheetOpen] = useState(false);
+
     const emitProjectsWorkspaceBackState = useCallback(() => {
         if (setWorkspaceBackState == null) {
             return;
@@ -259,34 +311,17 @@ function ChatTabScreenContent() {
                                 }}
                                 selectedCount={batch.selectedCount}
                                 allSelected={scope.sessions.length > 0 && batch.selectedCount === scope.sessions.length}
-                                // 会话批量与文件批量互斥：进会话批量先经 ref 退出文件批量。
-                                onEnterBatch={() => {
-                                    projectVfsRef.current?.batch.exit();
-                                    batch.enter();
-                                }}
                                 onExitBatch={batch.exit}
                                 onSelectAll={() => batch.selectRange(batch.selectedCount === scope.sessions.length ? [] : scope.sessions.map(session => session.id))}
-                                onBatchDeleteRequest={() => actions.requestDelete([...batch.selectedIds])}
                                 fileToolbar={{
-                                    // 快照为 null = 浏览器未挂载（无项目）：ref 恒 null，
-                                    // 三个按钮都隐藏（与多选的 canSelect 门控同形态）。
+                                    // 快照为 null = 浏览器未挂载（无项目）：新建整体隐藏（ref 恒 null）。
                                     hasBrowser: projectVfsState != null,
-                                    canSelect: projectVfsState?.toolbar.canSelect ?? false,
-                                    busy: projectVfsState?.toolbar.busy ?? false,
-                                    // 进文件批量先退出会话批量；动作经 ref 调句柄，快照只管展示。
-                                    onEnterBatch: () => {
-                                        actions.batch.exit();
-                                        projectVfsRef.current?.toolbar.enterBatch();
-                                    },
-                                    moreMenu: projectVfsState?.toolbar.moreMenu ?? null,
+                                    onCreateEntry: () => setCreateSheetOpen(true),
                                 }}
                                 fileBatch={{
                                     active: projectVfsState?.batch.active ?? false,
                                     count: projectVfsState?.batch.count ?? 0,
-                                    canMove: projectVfsState?.batch.canMove ?? false,
                                     allSelected: projectVfsState?.batch.allSelected ?? false,
-                                    onMove: () => projectVfsRef.current?.batch.move(),
-                                    onRemove: () => projectVfsRef.current?.batch.remove(),
                                     onSelectAll: () => projectVfsRef.current?.batch.selectAll(),
                                     onExit: () => projectVfsRef.current?.batch.exit(),
                                 }}
@@ -336,6 +371,23 @@ function ChatTabScreenContent() {
                     </View>
                 )}
             </View>
+            {sessionBatchShown ? <BatchActionCapsule testIDPrefix="chat-session-batch" insetsBottom={insets.bottom} actions={sessionCapsuleActions} /> : null}
+            {workspaceBatchShown ? <BatchActionCapsule testIDPrefix="chat-workspace-batch" insetsBottom={insets.bottom} actions={workspaceCapsuleActions} /> : null}
+            {/* 工作区普通态右上角新建按钮的浮层菜单：二选一后走 more 菜单同一条动作链。 */}
+            {projectsTabVisible ? (
+                <BottomSheetMenu
+                    visible={createSheetOpen}
+                    items={[
+                        {label: coreT({key: 'ui.vfs.menu_create_directory'}), action: 'create-directory', line: 'folder-plus'},
+                        {label: coreT({key: 'ui.vfs.create_file'}), action: 'create-file', line: 'file-plus'},
+                    ]}
+                    onSelect={key => {
+                        setCreateSheetOpen(false);
+                        projectVfsRef.current?.toolbar.moreMenu?.onSelect(key);
+                    }}
+                    onClose={() => setCreateSheetOpen(false)}
+                />
+            ) : null}
             {sessionRenameModal}
             <ConfirmDialog
                 visible={actions.deleteIds != null}

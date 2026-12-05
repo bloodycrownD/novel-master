@@ -98,7 +98,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
 
     const toolbar = useMemo<VfsToolbarModel>(() => {
         if (readOnly ?? false) {
-            return {busy: false, canSelect: false, enterBatch: () => undefined, moreMenu: null};
+            return {busy: false, moreMenu: null};
         }
         // busy 与横幅同源：transfer 任务在跑即 busy（模板同步也走同一把守卫置位）。
         const busy = transfer.task != null;
@@ -139,8 +139,8 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             close: () => setMoreOpen(false),
             onSelect: entry.handleMoreAction,
         };
-        return {busy, canSelect: true, enterBatch: batch.enterBatch, moreMenu};
-    }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, batch.enterBatch, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath]);
+        return {busy, moreMenu};
+    }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath]);
 
     const batchModel = useMemo<VfsBatchModel>(() => ({
         active: batch.active,

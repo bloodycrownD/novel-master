@@ -858,10 +858,11 @@ describe('T-M7：标签行菜单模型与 actionsInHost 渲染', () => {
         expect(fmCapture!.toolbar.moreMenu!.items.map(item => item.key)).toEqual(['create-directory', 'create-file']);
     });
 
-    it('只读场景：两菜单为 null、canSelect=false、不渲染更多按钮', async () => {
+    it('只读场景：两菜单为 null、批量态关闭（canSelect=false）、不渲染更多按钮', async () => {
         await renderMenuHost({readOnly: true});
         expect(fmCapture!.toolbar.moreMenu).toBeNull();
-        expect(fmCapture!.toolbar.canSelect).toBe(false);
+        expect(fmCapture!.batch.canSelect).toBe(false);
+        expect(fmCapture!.batch.active).toBe(false);
         expect(tree!.root.findAllByProps({testID: 'vfs-more-action'})).toEqual([]);
     });
 

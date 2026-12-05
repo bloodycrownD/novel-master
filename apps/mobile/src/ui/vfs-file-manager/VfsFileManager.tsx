@@ -1,8 +1,9 @@
 /**
  * VFS 文件浏览器纯组件：顶栏 + 卡片列表（VfsRow）+ 菜单装配。只收控制器 hook
  * （lib/hooks/vfs/useVfsFileManager）给出的状态与动作，不持有业务状态、不碰
- * service / runtime。actionsInHost 为 true 时（项目工作区标签）新建 / 更多按钮与
- * 批量条由宿主标签行承接，导航条只剩返回与路径。
+ * service / runtime。actionsInHost 为 true 时（项目工作区标签）右上角只剩宿主的
+ * 新建按钮（plus-square → 浮层菜单），批量条与「更多」由宿主的批量头部 / 底部
+ * 操作胶囊承接，自己的导航条只剩返回与路径，「更多」仍由本组件的底部 sheet 承接。
  */
 import React, {useEffect, useRef} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
@@ -138,6 +139,10 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
     };
 
     const moreMenu = fm.toolbar.moreMenu;
+    // 「更多」整张单由底部 sheet 承接（宿主形态的顶部只剩新建按钮，不再有 ⋯）。
+    // 宿主形态不含新建两项：新建收在宿主右上角的新建按钮里（浮层菜单二选一），
+    // 批量胶囊的「更多」只承接导入 / 导出 / 目录规则；独立形态照旧含新建。
+    const moreSheetItems = moreMenu != null ? toSheetItems(actionsInHost ? moreMenu.items.filter(item => item.key !== 'create-directory' && item.key !== 'create-file') : moreMenu.items) : [];
 
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
@@ -192,8 +197,8 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
 
             {/* 行菜单本身是锚定在行尾 ⋯ 上的浮层菜单（VfsRow 渲染）；这张 sheet 只承接它的「导入形式」子列表。 */}
             <BottomSheetMenu visible={fm.importSheetTarget != null && fm.importSheetTarget === rowImportTarget} items={entityMenuItems} onSelect={fm.actions.onEntityMenuSelect} onClose={fm.actions.onMenuClose} />
-            {/* actionsInHost：父列表由宿主的浮层菜单渲染，这张 sheet 只在导入形式子列表打开时出现。 */}
-            {moreMenu != null ? <BottomSheetMenu visible={moreMenu.visible && (!actionsInHost || fm.importSheetTarget != null)} items={toSheetItems(moreMenu.items)} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
+            {/* more 菜单：宿主与独立两种形态都由这张 sheet 承接（宿主顶部不再有 ⋯）。 */}
+            {moreMenu != null ? <BottomSheetMenu visible={moreMenu.visible} items={moreSheetItems} onSelect={moreMenu.onSelect} onClose={moreMenu.close} /> : null}
             <DirectoryRuleSheet
                 visible={fm.dirRuleOpen}
                 logicalPath={fm.currentPath}

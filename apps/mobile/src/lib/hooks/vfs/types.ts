@@ -20,11 +20,9 @@ export type MenuModel = {
     readonly onSelect: (key: string) => void;
 };
 
-/** 标签行工具栏模型：多选入口 + 更多菜单（含新建目录 / 新建文件）；只读场景菜单为 null 且不可多选。 */
+/** 标签行工具栏模型：传输 busy 与「更多」菜单（导入 / 导出 / 目录规则等）；只读场景菜单为 null。 */
 export type VfsToolbarModel = {
     readonly busy: boolean;
-    readonly canSelect: boolean;
-    readonly enterBatch: () => void;
     readonly moreMenu: MenuModel | null;
 };
 

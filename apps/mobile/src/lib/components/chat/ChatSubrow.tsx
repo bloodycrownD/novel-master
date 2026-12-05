@@ -1,48 +1,39 @@
 /**
  * 对话页头部两行的内容，按 slot 分两次渲染（AppHeader 各放一处）：
- * - slot="tabs"（第一行）：胶囊标签切换器；右侧紧跟着 AppHeader 自己的主题 / 侧边栏按钮。批量态不渲染（批量时不该切标签）。
- * - slot="actions"（第二行）：左侧标题位，右侧按钮组（主题色）；会话标签 = 新建会话 + 多选，
- *   项目工作区 = 多选 + 更多（更多里含新建目录 / 新建文件；动作经宿主 ref 转发给文件浏览器句柄）；
- *   批量 = ❌ + 已选数 + 删除 / 移动 + 全选。
- * 标题位：传了 crumbs（项目工作区且浏览器已挂载）时渲染面包屑「项目名 / 一级 / 当前级」，点某一级跳回该目录；
- * 否则是纯标题。无项目时浏览器未挂载，文件域按钮组整体不渲染。
+ * - slot="tabs"（第一行）：胶囊标签切换器；右侧紧跟着 AppHeader 自己的主题 / 侧边栏按钮。
+ *   批量态不消失，只禁用变淡。
+ * - slot="actions"（第二行）：左侧标题位，右侧按钮组（主题色）。普通态右上角只剩新建一颗
+ *   按钮：会话标签 = 新建会话；项目工作区 = 新建文件 / 新建目录（浮层菜单，动作经宿主
+ *   转发给文件浏览器句柄），浏览器未挂载（无项目）不渲染。批量态整段由 BatchHeader
+ *   接管：✕ + 已选数 + 全选开关；批量操作（删除 / 移动 / 复制 / 更多）在底部的
+ *   BatchActionCapsule（宿主渲染）。
+ * 标题位：传了 crumbs（项目工作区且浏览器已挂载）时渲染面包屑「项目名 / 一级 / 当前级」，
+ * 点某一级跳回该目录；否则是纯标题。
  * 进入会话后整个内容面切换，本行随宿主不再渲染。
  */
 import React, {type ReactNode} from 'react';
 
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import {VfsCrumbs} from '@/ui/vfs-file-manager/VfsCrumbs';
-import {IconButton as PaperIconButton, Menu} from 'react-native-paper';
 import {type VfsCrumb} from '@/lib/hooks/vfs/types';
-import {type MenuModel} from '@/lib/hooks/vfs/types';
-import {BatchActions, BatchExit} from '@/ui/batch/BatchActions';
-import {useTheme} from '@/ui/theme/ThemeContext';
-import {coreT} from '@/i18n/core';
+import {BatchHeader} from '@/ui/batch/BatchHeader';
 import {IconButton} from '@/ui/button/IconButton';
+import {coreT} from '@/i18n/core';
 import {Tabs} from '@/ui/tabs/Tabs';
 
-/** 文件域标签行按钮组：浏览器未挂载（hasBrowser=false）三按钮整体不渲染（无项目时 ref 为 null，点了只会静默无反应）；canSelect=false 只隐藏多选；busy 置灰三按钮（传输互斥）；动作由宿主经 ref 调文件浏览器句柄。 */
+/** 文件域标签行按钮组：浏览器未挂载（hasBrowser=false）新建整体不渲染（无项目时 ref 为 null，点了只会静默无反应）。 */
 type FileToolbarProps = {
     /** 文件浏览器已挂载且快照已送达（宿主的 projectVfsState != null）。 */
     hasBrowser: boolean;
-    canSelect: boolean;
-    busy: boolean;
-    onEnterBatch: () => void;
-    /** 「更多」菜单模型（hook 持有开关状态）；null = 浏览器只读或未挂载，不渲染 ⋯。 */
-    moreMenu: MenuModel | null;
+    /** 打开「新建文件 / 新建目录」浮层菜单（菜单与动作归宿主）。 */
+    onCreateEntry: () => void;
 };
 
-/** 「更多」各项的图标（按动作键）；和行尾菜单同一套线框图标。 */
-const MORE_MENU_ICONS: Record<string, string> = {'create-directory': 'folder-plus-outline', 'create-file': 'file-plus-outline', import: 'download-outline', export: 'upload-outline', 'directory-rule': 'tune-variant'};
-
-/** 文件域批量头部模型（handle.batch 的镜像）：move / remove 在无勾选时置灰（canMove=false）。 */
+/** 文件域批量头部模型（handle.batch 的镜像）；批量操作在底部胶囊，头部只剩全选与退出。 */
 type FileBatchProps = {
     active: boolean;
     count: number;
-    canMove: boolean;
     allSelected: boolean;
-    onMove: () => void;
-    onRemove: () => void;
     onSelectAll: () => void;
     onExit: () => void;
 };
@@ -64,11 +55,9 @@ type Props = {
     onCreateSession: () => void;
     selectedCount: number;
     allSelected: boolean;
-    onEnterBatch: () => void;
     onExitBatch: () => void;
     onSelectAll: () => void;
-    onBatchDeleteRequest: () => void;
-    /** 项目工作区标签的文件域按钮组（两个按钮都是主题色）。 */
+    /** 项目工作区标签的文件域按钮组。 */
     fileToolbar: FileToolbarProps;
     /** 文件域批量头部（文件批量态替换会话批量头部）。 */
     fileBatch: FileBatchProps;
@@ -77,21 +66,12 @@ type Props = {
 /** Tabs 的 testID 按 option value 拼接；spec 的第二个 testID 是 chat-tabs-workspace，内部映射，props 面保持面板分支值。 */
 type SubrowTab = 'sessions' | 'workspace';
 
-function selectedCountText(count: number): string {
-    return coreT({key: 'ui.common.selected_count', params: {count: String(count)}});
-}
-
-export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, onChange, batchActive, hasProject, onCreateSession, selectedCount, allSelected, onEnterBatch, onExitBatch, onSelectAll, onBatchDeleteRequest, fileToolbar, fileBatch}: Props) {
-    const {tokens} = useTheme();
-    const moreModel = fileToolbar.moreMenu;
-    const tab: SubrowTab = value === 'projects' ? 'workspace' : 'sessions';
+export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, onChange, batchActive, hasProject, onCreateSession, selectedCount, allSelected, onExitBatch, onSelectAll, fileToolbar, fileBatch}: Props) {
     const fileBatchShown = fileBatch.active;
     const sessionBatchShown = batchActive && !fileBatchShown;
-
-    let left: ReactNode;
-    let lead: ReactNode = null;
-    let right: ReactNode;
-    // 标签开关常驻左侧：批量态不消失，只变淡禁用（否则那一行空落落的）；退出的 ❌ 与已选数挪到右侧。
+    const batching = fileBatchShown || sessionBatchShown;
+    const tab: SubrowTab = value === 'projects' ? 'workspace' : 'sessions';
+    // 标签开关常驻左侧：批量态不消失，只变淡禁用（否则那一行空落落的）。
     const tabs = (
         <View style={styles.tabs}>
             <Tabs<SubrowTab>
@@ -103,140 +83,60 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
                 onChange={next => onChange(next === 'workspace' ? 'projects' : 'sessions')}
                 testIDPrefix="chat-tabs"
                 variant="card"
-                disabled={fileBatchShown || sessionBatchShown}
+                disabled={batching}
             />
         </View>
     );
-    if (fileBatchShown) {
-        left = tabs;
-        lead = (
-            <>
-                <BatchExit onExit={fileBatch.onExit} testID="chat-file-batch-exit" />
-                <Text style={[styles.count, {color: tokens.text}]} testID="chat-batch-count">
-                    {selectedCountText(fileBatch.count)}
-                </Text>
-            </>
-        );
-        right = (
-            <View style={styles.actions}>
-                <IconButton icon="folder-move-outline" tone="primary" onPress={fileBatch.onMove} disabled={!fileBatch.canMove} accessibilityLabel={coreT({key: 'ui.common.move'})} testID="chat-file-batch-move" />
-                <IconButton icon="delete-outline" tone="primary" onPress={fileBatch.onRemove} disabled={!fileBatch.canMove} accessibilityLabel={coreT({key: 'ui.common.delete'})} testID="chat-file-batch-delete" />
-                <IconButton
-                    icon={fileBatch.allSelected ? 'checkbox-multiple-marked-circle' : 'checkbox-multiple-marked-circle-outline'}
-                    tone="primary"
-                    onPress={fileBatch.onSelectAll}
-                    accessibilityLabel={fileBatch.allSelected ? coreT({key: 'ui.common.select_none'}) : coreT({key: 'ui.common.select_all'})}
-                    testID="chat-file-batch-select-all"
+
+    if (slot === 'tabs') {
+        return <View style={styles.tabsRow}>{tabs}</View>;
+    }
+
+    if (batching) {
+        return (
+            <View style={slot === 'actions' ? styles.titleRow : styles.row}>
+                {slot === 'whole' ? tabs : null}
+                <BatchHeader
+                    batching
+                    selectedCount={fileBatchShown ? fileBatch.count : selectedCount}
+                    allSelected={fileBatchShown ? fileBatch.allSelected : allSelected}
+                    onExit={fileBatchShown ? fileBatch.onExit : onExitBatch}
+                    onSelectAll={fileBatchShown ? fileBatch.onSelectAll : onSelectAll}
+                    exitTestID={fileBatchShown ? 'chat-file-batch-exit' : 'chat-session-batch-exit'}
+                    countTestID="chat-batch-count"
+                    selectAllTestID={fileBatchShown ? 'chat-file-batch-select-all' : 'chat-session-batch-select-all'}
                 />
             </View>
-        );
-    } else if (sessionBatchShown) {
-        left = tabs;
-        lead = (
-            <>
-                <BatchExit onExit={onExitBatch} />
-                <Text style={[styles.count, {color: tokens.text}]} testID="chat-batch-count">
-                    {selectedCountText(selectedCount)}
-                </Text>
-            </>
-        );
-        right = (
-            <BatchActions
-                batchActive
-                selectedCount={selectedCount}
-                allSelected={allSelected}
-                manageLabel={coreT({key: 'ui.common.manage'})}
-                onEnterBatch={onEnterBatch}
-                onSelectAll={onSelectAll}
-                onDelete={onBatchDeleteRequest}
-                manageTestID="chat-manage-sessions"
-            />
-        );
-    } else if (value === 'projects') {
-        left = tabs;
-        right = fileToolbar.hasBrowser ? (
-            <View style={styles.actions}>
-                {fileToolbar.canSelect ? (
-                    <IconButton icon="checkbox-multiple-marked-circle-outline" tone="primary" onPress={fileToolbar.onEnterBatch} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.common.manage'})} testID="chat-manage-files" />
-                ) : null}
-                {moreModel ? (
-                    // 锚定浮层菜单（与行尾菜单同款）；paper 的 Menu 会给锚点上下各垫 6，外层限高 40 行高才不跳。
-                    <View style={styles.moreSlot}>
-                        <Menu
-                            visible={moreModel.visible}
-                            onDismiss={moreModel.close}
-                            contentStyle={{backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius}}
-                            anchor={<IconButton icon="dots-vertical" tone="primary" onPress={moreModel.open} disabled={fileToolbar.busy} accessibilityLabel={coreT({key: 'ui.vfs.more_actions_aria'})} testID="chat-more-actions" />}
-                        >
-                            {moreModel.items.map(item => (
-                                <Menu.Item
-                                    key={item.key}
-                                    dense
-                                    // MD2 主题下 Menu.Item 的图标色写死为文字色的淡化，传节点才能取主题色。
-                                    leadingIcon={() => <PaperIconButton icon={MORE_MENU_ICONS[item.key] ?? 'help-circle-outline'} iconColor={tokens.primary} size={20} style={styles.menuIcon} />}
-                                    disabled={item.disabled}
-                                    // 带 subMenu 的项（导入形式）不关父菜单：子列表的 sheet 盖在上面，收起时连父菜单一起关（hook 的 close）。
-                                    onPress={() => {
-                                        if (item.subMenu) {
-                                            item.subMenu.open();
-                                            return;
-                                        }
-                                        // 普通项：先收菜单再派发动作（受控的 Menu 不会自己收，动作弹出的对话框关掉后菜单会露出来）。
-                                        moreModel.close();
-                                        moreModel.onSelect(item.key);
-                                    }}
-                                    title={item.label}
-                                    titleStyle={{color: tokens.text}}
-                                />
-                            ))}
-                        </Menu>
-                    </View>
-                ) : null}
-            </View>
-        ) : null;
-    } else {
-        left = tabs;
-        right = (
-            <BatchActions
-                batchActive={false}
-                selectedCount={selectedCount}
-                allSelected={allSelected}
-                manageLabel={coreT({key: 'ui.common.manage'})}
-                onEnterBatch={onEnterBatch}
-                onSelectAll={onSelectAll}
-                onDelete={onBatchDeleteRequest}
-                manageTestID="chat-manage-sessions"
-            >
-                <IconButton
-                    line="plus-square"
-                    tone="primary"
-                    onPress={onCreateSession}
-                    disabled={!hasProject}
-                    accessibilityLabel={coreT({key: 'ui.project.new_session'})}
-                    testID="chat-new-session"
-                />
-            </BatchActions>
         );
     }
 
-    // 标题位（非批量）：有面包屑渲染「📁 项目名 / 一级 / 当前级」（项目名与中间各级可点，当前级高亮），否则纯标题。
-    // 整条路径是一个 Text：嵌套段各自可点，超长时在中间省略。
-    let heading: ReactNode;
-    if (fileBatchShown || sessionBatchShown) {
-        heading = left;
+    // 标题位：有面包屑渲染「📁 项目名 / 一级 / 当前级」（项目名与中间各级可点，当前级高亮），
+    // 否则是纯标题。整条路径是一个 Text：嵌套段各自可点，超长时在中间省略。
+    // 普通态右上角只剩新建一颗：会话标签 = 新建会话；项目工作区 = 新建文件 / 目录（浮层菜单）。
+    let right: ReactNode;
+    if (value === 'projects') {
+        right = fileToolbar.hasBrowser ? (
+            <IconButton line="plus-square" tone="primary" onPress={fileToolbar.onCreateEntry} accessibilityLabel={coreT({key: 'ui.common.new'})} testID="chat-new-entry" />
+        ) : null;
     } else {
-        heading = <VfsCrumbs title={title} crumbs={crumbs ?? []} onGoTo={onGoTo} />;
-    }
-    // 批量态：标签开关照常占左上（已禁用变淡），标题让位给 ❌ + 已选数。
-    const batching = fileBatchShown || sessionBatchShown;
-    if (slot === 'tabs') {
-        return <View style={styles.tabsRow}>{left}</View>;
+        right = (
+            <IconButton
+                line="plus-square"
+                tone="primary"
+                onPress={onCreateSession}
+                disabled={!hasProject}
+                accessibilityLabel={coreT({key: 'ui.project.new_session'})}
+                testID="chat-new-session"
+            />
+        );
     }
 
     return (
         <View style={slot === 'actions' ? styles.titleRow : styles.row}>
-            {slot === 'whole' ? left : null}
-            {batching ? lead : <View style={styles.heading}>{heading}</View>}
+            {slot === 'whole' ? tabs : null}
+            <View style={styles.heading}>
+                <VfsCrumbs title={title} crumbs={crumbs ?? []} onGoTo={onGoTo} />
+            </View>
             {right}
         </View>
     );
@@ -262,17 +162,9 @@ const styles = StyleSheet.create({
         paddingTop: 14,
         minHeight: 64,
     },
-    title: {flex: 1, fontSize: 15, fontWeight: '600'},
     // 标题位吃掉按钮组以外的全部宽度：按钮组才贴右；路径在位内超长时中间省略。
     heading: {flex: 1, minWidth: 0},
     // 不写 flex: 1：它的 flexBasis 是 0，放进纵向容器（标签槽）时高度会塌成 0，胶囊就被钉到零高盒子的顶边、比右侧图标低半格；
     // 只给 grow / shrink、basis 保持 auto，横向（整行）纵向（标签槽）两种父容器里都按内容定尺寸。
     tabs: {flexGrow: 1, flexShrink: 1},
-    count: {flex: 1, marginLeft: 12, fontSize: 15, fontWeight: '600'},
-    actions: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    moreSlot: {height: 40, justifyContent: 'center'},
-    menuIcon: {margin: 0, width: 28},
 });

@@ -48,7 +48,7 @@ export function WorkspaceVfsBrowser({projectId, vfs, workplace, onOpenFile, hand
     const pushedSigRef = useRef('');
     useEffect(() => {
         const moreMenu = toolbar.moreMenu;
-        const sig = [toolbar.busy, toolbar.canSelect, batch.active, batch.count, batch.canMove, batch.allSelected, crumbs.map(crumb => crumb.path).join(','), moreMenu?.visible ?? false, moreMenu?.items.map(item => `${item.key}${item.disabled ? '!' : ''}`).join(',')].join('|');
+        const sig = [toolbar.busy, batch.active, batch.count, batch.canMove, batch.allSelected, crumbs.map(crumb => crumb.path).join(','), moreMenu?.visible ?? false, moreMenu?.items.map(item => `${item.key}${item.disabled ? '!' : ''}`).join(',')].join('|');
         if (pushedSigRef.current === sig) {
             return;
         }

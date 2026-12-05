@@ -394,7 +394,7 @@ jest.mock('../src/components/provider/ModelPickerModal', () => ({
 // useVfsFileManager mock 的稳定句柄：canGoUp 是 jest.fn，用例可改写返回值，
 // 断言「返回状态注册」读到了项目工作区的句柄。toolbar / batch 模型是模块级
 // 可换引用的对象（getter 读取）：用例换对象引用即可驱动 onModelState 快照流动。
-const mockVfsToolbar = {busy: false, canSelect: true, enterBatch: jest.fn(), moreMenu: null};
+const mockVfsToolbar = {busy: false, moreMenu: null as {open: jest.fn} | null};
 let mockVfsBatchModel: {active: boolean; count: number; canMove: boolean; allSelected: boolean; move: jest.fn; remove: jest.fn; selectAll: jest.fn; exit: jest.fn} = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
 const mockVfsHandle = {
     canGoUp: jest.fn(() => false),
@@ -502,7 +502,7 @@ describe('ChatTabScreen integration', () => {
         mockChatSubrowProps = null;
         mockShowToast = jest.fn();
         mockVfsHandle.canGoUp.mockReset().mockImplementation(() => false);
-        mockVfsToolbar.enterBatch.mockClear();
+        mockVfsToolbar.moreMenu = null;
         mockVfsBatchModel = {active: false, count: 0, canMove: false, allSelected: false, move: jest.fn(), remove: jest.fn(), selectAll: jest.fn(), exit: jest.fn()};
         mockLoadTail.mockClear();
         mockLoadPage.mockClear();
@@ -880,16 +880,17 @@ describe('ChatTabScreen integration', () => {
         expect(mockBackHandlerState.chatSubview).toBe('conversation');
     });
 
-    it('批量头接线：进批量 → 批量删除停在确认弹窗，确认后整批标记并退出批选', async () => {
+    it('批量胶囊接线：进批量 → 底部操作胶囊替换主导航 → 批量删除停在确认弹窗，确认后整批标记并退出批选', async () => {
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
         });
         const panel = sessionListPanel(tree!.root);
 
-        // 非批量态：面板交出的批量计数为 0
+        // 非批量态：面板交出的批量计数为 0，底部没有操作胶囊。
         expect(panel.props.batchActive).toBe(false);
         expect(panel.props.selectedCount).toBe(0);
+        expect(tree!.root.findAllByProps({testID: 'chat-session-batch-capsule'})).toHaveLength(0);
 
         // 进批量 + 勾上 s1、s2：批量真源在 sessionActions（面板只渲染）。
         // 列表只有 s1 一行（mock 数据），再勾一条 batch 头才有计数文案。
@@ -901,8 +902,18 @@ describe('ChatTabScreen integration', () => {
             ],
         }));
         await act(async () => {
-            tree!.root.findByType(ChatSubrow).props.onEnterBatch();
-            panel.props.onToggleSelect('s1');
+            panel.props.onEnterBatch();
+        });
+        // 没选中任何一项：胶囊出现但删除 / 复制置灰（处理器卸掉，点不动）。
+        const capsuleNode = () => tree!.root.findByProps({testID: 'chat-session-batch-capsule'});
+        expect(capsuleNode()).toBeDefined();
+        for (const key of ['delete', 'copy']) {
+            const action = tree!.root.findByProps({testID: `chat-session-batch-${key}`});
+            expect(action.props.accessibilityState.disabled).toBe(true);
+            expect(action.props.onPress).toBeUndefined();
+        }
+        await act(async () => {
+            sessionListPanel(tree!.root).props.onToggleSelect('s1');
         });
         await act(async () => {
             sessionListPanel(tree!.root).props.onToggleSelect('s2');
@@ -911,11 +922,13 @@ describe('ChatTabScreen integration', () => {
         expect(batched.props.batchActive).toBe(true);
         expect(tree!.root.findByType(ChatSubrow).props.selectedCount).toBe(2);
         expect(batched.props.isSelected('s1')).toBe(true);
+        // 选中后操作项解禁。
+        expect(tree!.root.findByProps({testID: 'chat-session-batch-delete'}).props.onPress).toBeDefined();
 
-        // 批量头点「删除」→ 停在确认弹窗（ConfirmDialog），**不**直删
+        // 批量胶囊点「删除」→ 停在确认弹窗（ConfirmDialog），**不**直删
         mockRuntime.sessions.delete.mockClear();
         await act(async () => {
-            tree!.root.findByType(ChatSubrow).props.onBatchDeleteRequest();
+            tree!.root.findByProps({testID: 'chat-session-batch-delete'}).props.onPress();
         });
         expect(mockConfirmProps?.visible).toBe(true);
         expect(mockConfirmProps?.message).toBe('确定删除选中的 2 个会话？');
@@ -929,9 +942,10 @@ describe('ChatTabScreen integration', () => {
             }
         });
         expect(mockRuntime.sessions.delete).toHaveBeenCalledWith(['s1', 's2']);
-        // 删除成功后批选自动退出（confirmDelete 内 batch.exit）。
+        // 删除成功后批选自动退出（confirmDelete 内 batch.exit）：操作胶囊随之消失。
         expect(sessionListPanel(tree!.root).props.batchActive).toBe(false);
         expect(tree!.root.findByType(ChatSubrow).props.selectedCount).toBe(0);
+        expect(tree!.root.findAllByProps({testID: 'chat-session-batch-capsule'})).toHaveLength(0);
     });
 
     it('子视图切换：sessions 视图下 ChatConversationPanel 不渲染，进会话后才渲染', async () => {
@@ -1036,45 +1050,57 @@ describe('ChatTabScreen integration', () => {
         expect(hidden(workspaceHost)).toBe(true);
     });
 
-    it('T-M6：文件域快照经 onModelState 送达标签行；批量互斥双向接线', async () => {
+    it('T-M6：文件域快照经 onModelState 送达标签行；批量态底部操作胶囊删除 / 移动 / 更多', async () => {
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
             await Promise.resolve();
         });
-        // WorkspaceVfsBrowser 挂载即送状态镜像：canSelect 进标签行、批量态为 false；
-        // hasBrowser = 快照已送达（浏览器已挂载），驱动文件域按钮组的显隐。
-        expect(mockChatSubrowProps.fileToolbar.canSelect).toBe(true);
+        // WorkspaceVfsBrowser 挂载即送状态镜像：hasBrowser = 快照已送达（浏览器已挂载）。
         expect(mockChatSubrowProps.fileToolbar.hasBrowser).toBe(true);
         expect(mockChatSubrowProps.fileBatch.active).toBe(false);
         expect(mockChatSubrowProps.batchActive).toBe(false);
+        expect(tree!.root.findAllByProps({testID: 'chat-workspace-batch-capsule'})).toHaveLength(0);
 
-        // 互斥正向：会话批量激活时先经 ref 退出文件批量（exit 第 1 次），再进文件批量。
-        await act(async () => {
-            mockChatSubrowProps.onEnterBatch();
-        });
-        expect(mockVfsBatchModel.exit).toHaveBeenCalledTimes(1);
-        expect(sessionListPanel(tree!.root).props.batchActive).toBe(true);
-        await act(async () => {
-            mockChatSubrowProps.fileToolbar.onEnterBatch();
-        });
-        expect(mockVfsToolbar.enterBatch).toHaveBeenCalledTimes(1);
-        expect(sessionListPanel(tree!.root).props.batchActive).toBe(false);
-
-        // 互斥反向：文件批量态快照（batch.active=true）→ batchActive 合成为 true，
-        // 进会话批量时文件批量经 ref 退出（exit 第 2 次）。
-        mockVfsBatchModel = {...mockVfsBatchModel, active: true, count: 2, canMove: true};
+        // 文件批量态快照（batch.active=true）→ batchActive 合成为 true，
+        // 底部出现工作区操作胶囊：没选中时删除 / 移动置灰，「更多」照常可点（不依赖选中项）。
+        mockVfsBatchModel = {...mockVfsBatchModel, active: true, count: 0, canMove: false};
+        mockVfsToolbar.moreMenu = {open: jest.fn(), close: jest.fn(), onSelect: jest.fn(), visible: false, items: []};
         await act(async () => {
             mockChatSubrowProps.onChange('projects');
             await Promise.resolve();
         });
         expect(mockChatSubrowProps.batchActive).toBe(true);
         expect(mockChatSubrowProps.fileBatch.active).toBe(true);
-        expect(mockChatSubrowProps.fileBatch.count).toBe(2);
+        for (const key of ['delete', 'move']) {
+            const action = tree!.root.findByProps({testID: `chat-workspace-batch-${key}`});
+            expect(action.props.accessibilityState.disabled).toBe(true);
+            expect(action.props.onPress).toBeUndefined();
+        }
         await act(async () => {
-            mockChatSubrowProps.onEnterBatch();
+            tree!.root.findByProps({testID: 'chat-workspace-batch-more'}).props.onPress();
         });
-        expect(mockVfsBatchModel.exit).toHaveBeenCalledTimes(2);
+        expect(mockVfsToolbar.moreMenu!.open).toHaveBeenCalledTimes(1);
+
+        // 勾选后（canMove=true）删除 / 移动解禁并转发句柄：remove / move 各调一次。
+        // 快照只在浏览器重渲染时重推（mock 的 hook 不触发）：面板先切回会话、再切回
+        // 工作区（两个 act，净零变化会被 React bailout 掉），WorkspaceVfsBrowser 重渲染
+        // 时重新解构句柄，effect 按新 batch 引用重算签名后重推。
+        mockVfsBatchModel = {...mockVfsBatchModel, count: 2, canMove: true};
+        await act(async () => {
+            mockChatSubrowProps.onChange('sessions');
+            await Promise.resolve();
+        });
+        await act(async () => {
+            mockChatSubrowProps.onChange('projects');
+            await Promise.resolve();
+        });
+        await act(async () => {
+            tree!.root.findAllByProps({testID: 'chat-workspace-batch-delete'}).find(n => typeof n.props.onPress === 'function')!.props.onPress();
+            tree!.root.findAllByProps({testID: 'chat-workspace-batch-move'}).find(n => typeof n.props.onPress === 'function')!.props.onPress();
+        });
+        expect(mockVfsBatchModel.remove).toHaveBeenCalledTimes(1);
+        expect(mockVfsBatchModel.move).toHaveBeenCalledTimes(1);
     });
 
     it('settled 单元宽限销毁后消息面不回退（最终 assistant 回复仍在，消息数不减）', async () => {

@@ -92,7 +92,7 @@ function flushPromises(): Promise<void> {
 
 /** 快照的哑消费者：模拟 ChatTabScreen 读快照渲染标签行（不消费的话 state 更新会被裁掉）。 */
 function SnapshotProbe({snapshot}: {snapshot: VfsModelStateSnapshot | null}) {
-    return <Text>{snapshot == null ? 'none' : `${snapshot.toolbar.canSelect}/${snapshot.batch.active}`}</Text>;
+    return <Text>{snapshot == null ? 'none' : `${snapshot.toolbar.busy}/${snapshot.batch.active}`}</Text>;
 }
 
 /**
@@ -148,12 +148,12 @@ describe('WorkspaceVfsBrowser 快照通道（挂载收敛 / 卸载清镜像）',
 
     it('挂载即收敛：快照 setState 反馈不形成死循环，reload 换 rows 引用后展示值相同不重复推送', async () => {
         await renderProbe();
-        // 收敛且快照值正确（canSelect=true、批量态 false）。
+        // 收敛且快照值正确（busy=false、批量态 false）。
         expect(onSnapshot).toHaveBeenCalledTimes(1);
         const snapshot = onSnapshot.mock.calls[0]![0]!;
-        expect(snapshot.toolbar.canSelect).toBe(true);
+        expect(snapshot.toolbar.busy).toBe(false);
         expect(snapshot.batch.active).toBe(false);
-        expect(tree!.root.findByType(SnapshotProbe).findByType(Text).props.children).toBe('true/false');
+        expect(tree!.root.findByType(SnapshotProbe).findByType(Text).props.children).toBe('false/false');
 
         // 稳定后强制重渲染：无新推送（引用链稳定 + 判等兜底，死循环形态是数千次）。
         const pushes = onSnapshot.mock.calls.length;

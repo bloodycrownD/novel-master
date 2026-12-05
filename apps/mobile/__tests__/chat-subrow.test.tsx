@@ -1,8 +1,10 @@
 /**
  * T-U1（Step 11 的 ChatSubrow 部分）：顶栏 subrow 的标签与新建按钮——
- * 批量态下新建按钮不渲染、无项目时新建 disabled、testID 按 spec 命名。
- * T-M6（Step 11）：项目工作区标签渲染多选 / 新建 / 更多、会话标签渲染新建会话 /
- * 多选；batchActive 为合成布尔，文件批量态下不渲染 Tabs；文件批量头部绑定 handle.batch。
+ * 普通态右上角只剩新建一颗（会话 = 新建会话、项目工作区 = 新建文件/目录）、
+ * 无项目时新建 disabled、testID 按 spec 命名。
+ * T-M6（Step 11）：项目工作区标签渲染新建（不再有顶部「更多」与多选入口）；
+ * batchActive 为合成布尔，批量态头部 = ✕ + 已选数 + 全选开关（BatchHeader 接管，
+ * 会话 / 文件两套镜像按激活方取值）；批量操作在宿主的底部胶囊，头部不再有删除 / 移动。
  */
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
@@ -33,28 +35,26 @@ type SubrowOverrides = {
     batchActive?: boolean;
     hasProject?: boolean;
     selectedCount?: number;
+    allSelected?: boolean;
     value?: 'sessions' | 'projects';
-    fileToolbar?: Partial<{hasBrowser: boolean; canSelect: boolean; onEnterBatch: () => void; moreMenu: unknown}>;
-    fileBatch?: Partial<{active: boolean; count: number; canMove: boolean; allSelected: boolean; onMove: () => void; onRemove: () => void; onSelectAll: () => void; onExit: () => void}>;
+    fileToolbar?: Partial<{hasBrowser: boolean; onCreateEntry: () => void}>;
+    fileBatch?: Partial<{active: boolean; count: number; allSelected: boolean; onSelectAll: () => void; onExit: () => void}>;
 };
 
 function renderSubrow(overrides: SubrowOverrides = {}) {
     const onChange = jest.fn();
     const onCreateSession = jest.fn();
+    const onExitBatch = jest.fn();
+    const onSelectAll = jest.fn();
     const fileToolbar = {
         hasBrowser: true,
-        canSelect: true,
-        onEnterBatch: jest.fn(),
-        moreMenu: {visible: false, items: [], open: jest.fn(), close: jest.fn(), onSelect: jest.fn()},
+        onCreateEntry: jest.fn(),
         ...overrides.fileToolbar,
     };
     const fileBatch = {
         active: false,
         count: 0,
-        canMove: false,
         allSelected: false,
-        onMove: jest.fn(),
-        onRemove: jest.fn(),
         onSelectAll: jest.fn(),
         onExit: jest.fn(),
         ...overrides.fileBatch,
@@ -69,18 +69,16 @@ function renderSubrow(overrides: SubrowOverrides = {}) {
                 hasProject={overrides.hasProject ?? true}
                 onCreateSession={onCreateSession}
                 selectedCount={overrides.selectedCount ?? 0}
-                allSelected={false}
-                onEnterBatch={() => undefined}
-                onExitBatch={() => undefined}
-                onSelectAll={() => undefined}
-                onBatchDeleteRequest={() => undefined}
+                allSelected={overrides.allSelected ?? false}
+                onExitBatch={onExitBatch}
+                onSelectAll={onSelectAll}
                 fileToolbar={fileToolbar}
                 fileBatch={fileBatch}
             />,
         );
     });
     mounted.push(renderer);
-    return {renderer, onChange, onCreateSession, fileToolbar, fileBatch};
+    return {renderer, onChange, onCreateSession, onExitBatch, onSelectAll, fileToolbar, fileBatch};
 }
 
 /** testID 透传多层（组件实例节点不带 onPress），按「onPress 是函数」的节点按下。 */
@@ -93,30 +91,39 @@ function pressByTestId(renderer: TestRenderer.ReactTestRenderer, testID: string)
 }
 
 describe('ChatSubrow（T-U1）', () => {
-    it('批量态：标签变淡禁用不消失、右侧 ❌ 退出、右侧删除（没选中时置灰且不挂回调）+ 全选开关', () => {
+    it('会话批量态：头部 = ✕ + 已选数 + 全选开关，没有新建 / 管理入口；标签变淡禁用不消失', () => {
         const {renderer} = renderSubrow({batchActive: true, selectedCount: 0});
         expect(renderer.root.findAllByProps({testID: 'chat-new-session'})).toHaveLength(0);
-        // paper 层实例 disabled=true 且 onPress 被卸掉——缺哪一条本断言都会红。
-        const deletes = renderer.root.findAllByProps({testID: 'batch-delete'});
-        expect(deletes.length).toBeGreaterThan(1);
-        expect(deletes.some(instance => instance.props.disabled === true && instance.props.onPress === undefined)).toBe(true);
-        expect(renderer.root.findAllByProps({testID: 'batch-select-all'}).length).toBeGreaterThan(0);
-        expect(renderer.root.findAllByProps({testID: 'batch-exit'}).length).toBeGreaterThan(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-manage-sessions'})).toHaveLength(0);
+        // 全选开关与退出都在（删除 / 移动等操作已挪到底部胶囊，头部没有删除按钮）。
+        expect(renderer.root.findAllByProps({testID: 'chat-session-batch-select-all'}).length).toBeGreaterThan(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-session-batch-exit'}).length).toBeGreaterThan(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-batch-count'}).length).toBeGreaterThan(0);
         // 标签开关常驻但禁用：不能再切标签。
         const tab = renderer.root.findAllByProps({testID: 'chat-tabs-sessions'}).find(instance => instance.props.accessibilityState != null)!;
         expect(tab.props.accessibilityState.disabled).toBe(true);
     });
 
-    it('非批量态：没有全选 / 删除 / ❌，多选开关在', () => {
-        const {renderer} = renderSubrow();
-        expect(renderer.root.findAllByProps({testID: 'batch-select-all'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'batch-delete'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'batch-exit'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-manage-sessions'}).length).toBeGreaterThan(0);
+    it('会话批量态：全选开关触发 onSelectAll，✕ 触发 onExitBatch；已全选时开关换填实图标', () => {
+        const {renderer, onSelectAll, onExitBatch} = renderSubrow({batchActive: true, selectedCount: 2, allSelected: true});
+        pressByTestId(renderer, 'chat-session-batch-select-all');
+        pressByTestId(renderer, 'chat-session-batch-exit');
+        expect(onSelectAll).toHaveBeenCalledTimes(1);
+        expect(onExitBatch).toHaveBeenCalledTimes(1);
+        // 已全选 → 填实图标（paper 图标名），朗读标签翻到「全不选」。
+        const toggle = renderer.root.findAllByProps({testID: 'chat-session-batch-select-all'}).find(n => typeof n.props.icon === 'string')!;
+        expect(toggle.props.icon).toBe('checkbox-multiple-marked-circle');
+        expect(toggle.props.accessibilityLabel).toBe('全不选');
     });
 
-    it('无项目时新建按钮 disabled', () => {
+    it('会话普通态：右上角只有新建会话一颗，没有全选 / ✕ / 管理入口', () => {
+        const {renderer} = renderSubrow();
+        expect(renderer.root.findAllByProps({testID: 'chat-session-batch-select-all'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-session-batch-exit'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-batch-count'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-new-session'}).length).toBeGreaterThan(0);
+    });
+
+    it('无项目时会话新建 disabled', () => {
         const {renderer} = renderSubrow({hasProject: false});
         const instances = renderer.root.findAllByProps({testID: 'chat-new-session'});
         expect(instances[0]!.props.disabled).toBe(true);
@@ -141,80 +148,50 @@ describe('ChatSubrow（T-U1）', () => {
     });
 });
 
-describe('T-M6：ChatSubrow 按标签渲染文件域按钮与文件批量头部', () => {
-    it('项目工作区标签：多选 / 更多两个主题色按钮（新建收进更多），动作转发 fileToolbar；无新建会话', () => {
+describe('T-M6：ChatSubrow 项目工作区分支', () => {
+    it('普通态右上角只有新建一颗（plus-square 入口，浮层菜单归宿主），不再有「更多」与多选入口', () => {
         const {renderer, fileToolbar} = renderSubrow({value: 'projects'});
         expect(renderer.root.findAllByProps({testID: 'chat-new-session'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-manage-files'})).toHaveLength(0);
         expect(renderer.root.findAllByProps({testID: 'chat-manage-sessions'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-new-entry'})).toHaveLength(0);
-        // paper 层实例带 iconColor：两枚都是主题色（tokens.primary 由测试 theme 给定）。
-        const iconColorOf = (testID: string) => renderer.root.findAll(node => node.props.testID === testID && typeof node.props.iconColor === 'string')[0]!.props.iconColor as string;
-        expect(iconColorOf('chat-manage-files')).toBe(iconColorOf('chat-more-actions'));
-        pressByTestId(renderer, 'chat-manage-files');
-        pressByTestId(renderer, 'chat-more-actions');
-        expect(fileToolbar.onEnterBatch).toHaveBeenCalledTimes(1);
-        expect((fileToolbar.moreMenu as {open: jest.Mock}).open).toHaveBeenCalledTimes(1);
+        expect(renderer.root.findAllByProps({testID: 'chat-more-actions'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-new-entry'}).length).toBeGreaterThan(0);
+        pressByTestId(renderer, 'chat-new-entry');
+        expect(fileToolbar.onCreateEntry).toHaveBeenCalledTimes(1);
     });
 
-    it('浏览器未挂载（快照 null，无项目）：文件域按钮组整体不渲染，Tabs 保留可切', () => {
-        // 无项目时 projectVfsRef 恒 null，按钮留着就是点了静默无反应的死按钮——
-        // 与多选的 canSelect 门控同形态整体隐藏。
-        const {renderer, fileToolbar} = renderSubrow({value: 'projects', fileToolbar: {hasBrowser: false, canSelect: false}});
-        expect(renderer.root.findAllByProps({testID: 'chat-manage-files'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-more-actions'})).toHaveLength(0);
-        // 标签切换器仍在：无项目也能切标签（ChatSubrow 注释的既有语义）。
+    it('浏览器未挂载（快照 null，无项目）：新建不渲染，Tabs 保留可切', () => {
+        // 无项目时 projectVfsRef 恒 null，新建按钮留着就是点了静默无反应的死按钮。
+        const {renderer} = renderSubrow({value: 'projects', fileToolbar: {hasBrowser: false}});
+        expect(renderer.root.findAllByProps({testID: 'chat-new-entry'})).toHaveLength(0);
         expect(renderer.root.findAllByProps({testID: 'chat-tabs-workspace'}).length).toBeGreaterThan(0);
     });
 
-    it('会话标签：新建会话 / 多选，无文件域按钮', () => {
-        const {renderer, fileToolbar} = renderSubrow({value: 'sessions'});
-        expect(renderer.root.findAllByProps({testID: 'chat-manage-files'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-more-actions'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-new-session'}).length).toBeGreaterThan(0);
-        pressByTestId(renderer, 'chat-manage-sessions');
-        expect(fileToolbar.onEnterBatch).not.toHaveBeenCalled();
-    });
-
-    it('文件批量态：Tabs 禁用不消失，头部 ❌ / 已选数 / 移动 / 删除 / 全选绑定文件批量镜像', () => {
-        const onMove = jest.fn();
-        const onRemove = jest.fn();
-        const onSelectAll = jest.fn();
-        const onExit = jest.fn();
-        const {renderer} = renderSubrow({
+    it('文件批量态：Tabs 禁用不消失，头部 ✕ / 已选数 / 全选绑定文件批量镜像', () => {
+        const {renderer, fileBatch} = renderSubrow({
             value: 'projects',
             batchActive: true,
-            fileBatch: {active: true, count: 3, canMove: true, onMove, onRemove, onSelectAll, onExit},
+            fileBatch: {active: true, count: 3, allSelected: true},
         });
         // 批量态标签开关常驻但禁用（会话与文件批量都不该切标签）。
         const tabState = (testID: string) => renderer.root.findAllByProps({testID}).find(instance => instance.props.accessibilityState != null)!.props.accessibilityState;
         expect(tabState('chat-tabs-sessions').disabled).toBe(true);
         expect(tabState('chat-tabs-workspace').disabled).toBe(true);
-        // 头部计数来自文件批量快照而非会话批量。
+        // 头部计数与开关来自文件批量快照而非会话批量。
         expect(renderer.root.findByProps({testID: 'chat-batch-count'}).props.children).toBe('已选 3 项');
         pressByTestId(renderer, 'chat-file-batch-exit');
-        pressByTestId(renderer, 'chat-file-batch-move');
-        pressByTestId(renderer, 'chat-file-batch-delete');
         pressByTestId(renderer, 'chat-file-batch-select-all');
-        expect(onExit).toHaveBeenCalledTimes(1);
-        expect(onMove).toHaveBeenCalledTimes(1);
-        expect(onRemove).toHaveBeenCalledTimes(1);
-        expect(onSelectAll).toHaveBeenCalledTimes(1);
-    });
-
-    it('文件批量头部无勾选时移动 / 删除置灰（canMove=false 与 remove 同条件）', () => {
-        const {renderer} = renderSubrow({value: 'projects', batchActive: true, fileBatch: {active: true, count: 0, canMove: false}});
-        // IconButton 层实例 disabled=true 且 onPress 被卸掉（与 T-U1 批量删除同判据）。
-        const moveNodes = renderer.root.findAllByProps({testID: 'chat-file-batch-move'});
-        expect(moveNodes.some(n => n.props.disabled === true && n.props.onPress === undefined)).toBe(true);
-        const removeNodes = renderer.root.findAllByProps({testID: 'chat-file-batch-delete'});
-        expect(removeNodes.some(n => n.props.disabled === true && n.props.onPress === undefined)).toBe(true);
-    });
-
-    it('会话批量态（文件批量未激活）仍是会话批量头部：无移动按钮', () => {
-        const {renderer} = renderSubrow({batchActive: true, selectedCount: 2});
+        expect(fileBatch.onExit).toHaveBeenCalledTimes(1);
+        expect(fileBatch.onSelectAll).toHaveBeenCalledTimes(1);
+        // 头部没有删除 / 移动（在底部操作胶囊里，宿主渲染）。
+        expect(renderer.root.findAllByProps({testID: 'chat-file-batch-delete'})).toHaveLength(0);
         expect(renderer.root.findAllByProps({testID: 'chat-file-batch-move'})).toHaveLength(0);
-        expect(renderer.root.findAllByProps({testID: 'chat-file-batch-exit'})).toHaveLength(0);
-        expect(renderer.root.findByProps({testID: 'chat-batch-count'}).props.children).toBe('已选 2 项');
-        expect(renderer.root.findAllByProps({testID: 'batch-exit'}).length).toBeGreaterThan(0);
+    });
+
+    it('文件批量态头部不渲染面包屑与新建；会话批量镜像让位给文件批量', () => {
+        const {renderer} = renderSubrow({value: 'projects', batchActive: true, selectedCount: 9, fileBatch: {active: true, count: 1}});
+        expect(renderer.root.findByProps({testID: 'chat-batch-count'}).props.children).toBe('已选 1 项');
+        expect(renderer.root.findAllByProps({testID: 'chat-new-entry'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'chat-session-batch-select-all'})).toHaveLength(0);
     });
 });
