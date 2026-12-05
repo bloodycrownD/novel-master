@@ -5,7 +5,7 @@
 import React from 'react';
 import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
 
-export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus';
+export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle';
 
 const CLOUD_PATH = 'M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17 18z';
 
@@ -144,6 +144,18 @@ const LINE_ICON_PATHS: Record<LineIconName, (color: string) => React.ReactNode> 
         </>
     ),
     check: () => <Path d="M5 12.5l4.5 4.5L19 7.5" />,
+    'check-circle': () => (
+        <>
+            <Circle cx={12} cy={12} r={9} />
+            <Path d="M8 12.3l2.7 2.7 5.5-5.5" />
+        </>
+    ),
+    'alert-circle': () => (
+        <>
+            <Circle cx={12} cy={12} r={9} />
+            <Path d="M12 7.5v5.4M12 16.2v.2" />
+        </>
+    ),
     'key-off': () => (
         <>
             <Circle cx={8} cy={15} r={4} />

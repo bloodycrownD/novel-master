@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>风格稿：toast 提示</title>
+<style>
+    :root {
+        --primary: #3A87FD; --primary-container: #E4EFFF; --on-primary-container: #1F5FD0;
+        --bg: #F2F2F7; --surface: #FFFFFF; --surface-2: #F7F7FA;
+        --text: #1C1E21; --text-2: #6B7280; --text-3: #9AA0A6; --border: #E3E5EA;
+        --danger: #E5484D; --success: #2FA66A;
+        --shadow: 0 4px 16px rgba(28, 30, 33, 0.10);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; background: #E8E9EE; color: var(--text); display: flex; flex-wrap: wrap; justify-content: center; gap: 28px 20px; padding: 28px 16px 48px; }
+    .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .stage h2 { font-size: 14px; font-weight: 600; color: #5B5E66; text-align: center; }
+    .rec { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
+    .stage p { max-width: 320px; font-size: 12px; line-height: 1.6; color: #7A7E87; text-align: center; }
+    .chips { display: flex; gap: 6px; }
+    .chip { padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border); background: #fff; font-size: 12px; color: var(--text-2); cursor: pointer; user-select: none; }
+    .chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    .phone { position: relative; width: 360px; height: 600px; background: var(--bg); border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 8px #16181C, 0 18px 40px rgba(0,0,0,.28); display: flex; flex-direction: column; cursor: pointer; }
+    .statusbar { height: 34px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 12px; font-weight: 600; }
+    .row1 { flex: none; height: 52px; padding: 0 12px 0 14px; display: flex; align-items: center; justify-content: space-between; }
+    .tabs { height: 40px; padding: 4px; background: var(--surface); border-radius: 20px; box-shadow: 0 1px 3px rgba(28,30,33,.06); display: flex; align-items: center; opacity: .5; }
+    .tabs span { padding: 0 16px; height: 32px; display: inline-flex; align-items: center; border-radius: 16px; font-size: 14px; color: var(--text-2); }
+    .tabs span.on { background: var(--primary); color: #fff; font-weight: 600; }
+    .ib { width: 40px; height: 40px; display: grid; place-items: center; color: var(--primary); font-size: 24px; line-height: 1; border-radius: 20px; flex: none; }
+    .row2 { flex: none; height: 52px; padding: 0 14px; display: flex; align-items: center; gap: 8px; }
+    .row2 .ib { color: var(--text); }
+    .row2 b { flex: 1; font-size: 20px; font-weight: 600; }
+    svg.line { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    svg.sm { width: 18px; height: 18px; }
+    svg.bold { stroke-width: 2.4; }
+
+    .list { flex: 1; padding: 6px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .item { height: 64px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; display: flex; align-items: center; gap: 12px; padding: 0 14px; }
+    .tile { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; color: #3A87FD; background: #E4EFFF; }
+    .item b { flex: 1; font-size: 15px; font-weight: 400; }
+    .dots { display: inline-flex; flex-direction: column; gap: 3px; } .dots i { width: 4px; height: 4px; border-radius: 2px; background: var(--primary); }
+    .tabbar { position: absolute; left: 16px; right: 16px; bottom: 22px; height: 64px; background: var(--surface); border-radius: 32px; box-shadow: var(--shadow); display: flex; padding: 4px; }
+    .tabbar span { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 28px; font-size: 16px; color: var(--text-2); }
+    .tabbar span.on { background: var(--primary); color: #fff; font-weight: 600; }
+    .tabbar svg { width: 22px; height: 22px; }
+
+    /* ===== toast 通用：出现动画 ===== */
+    .toast { position: absolute; left: 16px; right: 16px; z-index: 5; display: flex; align-items: center; gap: 10px; opacity: 0; transform: translateY(-10px) scale(.97); pointer-events: none; transition: opacity .18s ease-out, transform .22s cubic-bezier(.2,.8,.2,1); }
+    .phone.show .toast { opacity: 1; transform: none; }
+    .toast .msg { flex: 1; min-width: 0; font-size: 14px; line-height: 1.45; }
+    .toast .act { flex: none; font-size: 14px; font-weight: 600; color: var(--primary); padding: 6px 4px; margin: -6px -4px -6px 0; }
+    .toast svg { flex: none; }
+    .top { top: 98px; }
+    .bottom { bottom: 100px; }
+
+    /* A 顶部深色胶囊（系统通知同款） */
+    .a { border-radius: 22px; padding: 13px 18px; background: #2A2C31; color: #F3F4F6; box-shadow: 0 8px 24px rgba(0,0,0,.26); }
+    .a .msg { text-align: left; } .a .act { color: #8DBBFF; } .a svg { color: #C9CDD4; }
+    .a.ok svg { color: #5BD495; } .a.bad svg { color: #FF8A8E; }
+    /* 短文案时收成胶囊 */
+    .a.short { justify-content: center; border-radius: 999px; padding: 11px 20px; } .a.short .msg { flex: none; text-align: center; }
+
+    /* B 顶部白卡（与弹窗卡片同族） */
+    .b { border-radius: 16px; padding: 13px 16px; background: var(--surface); border: 1px solid var(--border); color: var(--text); box-shadow: var(--shadow); }
+    .b .msg { text-align: left; } .b svg { color: var(--text-2); } .b.ok svg { color: var(--success); } .b.bad svg { color: var(--danger); }
+
+    /* C 底部深色胶囊（贴在主导航上方） */
+    .c { border-radius: 16px; padding: 13px 18px; background: #2A2C31; color: #F3F4F6; box-shadow: 0 8px 24px rgba(0,0,0,.26); }
+    .c .msg { text-align: left; } .c .act { color: #8DBBFF; } .c svg { color: #C9CDD4; } .c.ok svg { color: #5BD495; } .c.bad svg { color: #FF8A8E; }
+
+    /* D 主色浅底信息条（随主题色走） */
+    .d { border-radius: 16px; padding: 13px 16px; background: var(--primary-container); color: var(--on-primary-container); box-shadow: 0 2px 8px rgba(58,135,253,.14); }
+    .d .msg { text-align: left; } .d svg { color: var(--on-primary-container); } .d .act { color: var(--primary); font-weight: 600; }
+    .d.ok svg { color: var(--success); } .d.bad { background: #FDECEC; color: #B4232A; box-shadow: 0 2px 8px rgba(229,72,77,.14); } .d.bad svg { color: var(--danger); } .d.bad .act { color: var(--danger); }
+
+    /* E 居中小灰字（无卡片、无图标，最克制） */
+    .e { left: 0; right: 0; justify-content: center; }
+    .e .box { max-width: 300px; border-radius: 14px; padding: 11px 18px; background: rgba(42,44,49,.86); color: #F3F4F6; backdrop-filter: blur(6px); display: flex; align-items: center; gap: 10px; }
+    .e .msg { flex: none; text-align: center; font-size: 13.5px; } .e .act { color: #8DBBFF; }
+    .e svg { width: 16px; height: 16px; color: #C9CDD4; } .e.ok svg { color: #5BD495; } .e.bad svg { color: #FF8A8E; }
+    .hint { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-size: 12px; color: var(--primary); pointer-events: none; }
+</style>
+</head>
+<body>
+
+<!-- 图标模板 -->
+<svg width="0" height="0" style="position:absolute">
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7L16.2 9.5"/></symbol>
+    <symbol id="i-bad" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.4M12 16.2v.2"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 19.4c.9-3.2 3.8-5 7.2-5s6.3 1.8 7.2 5"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M9.5 5v14"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5v4h4"/></symbol>
+</svg>
+
+<!-- ============ 方案 A ============ -->
+<div class="stage">
+    <h2>方案 A<span class="rec">推荐</span>顶部深色胶囊</h2>
+    <div class="phone" data-kind="a" onclick="play(this)">
+        <div class="statusbar"><span>1:20</span><span>5G ▮ 100</span></div>
+        <div class="row1"><div class="tabs"><span class="on">会话</span><span>项目工作区</span></div><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="row2"><div class="ib"><svg class="line"><use href="#i-doc"/></svg></div><b>商人与女奴</b><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="list"></div>
+        <div class="tabbar"><span class="on"><svg class="line"><use href="#i-chat"/></svg>对话</span><span><svg class="line"><use href="#i-user"/></svg>我的</span></div>
+        <div class="toast top a"><svg class="line sm"><use href="#i-info"/></svg><div class="msg"></div><div class="act"></div></div>
+    </div>
+    <div class="chips" data-kind="a"></div>
+    <p>系统通知的同款语言：深底白字，压在浅色页面上最醒目，也不和页面里的白卡片打架。短文案收成胶囊，长文案自动变圆角卡。不随主题色变，任何种子色下都稳。</p>
+</div>
+
+<!-- ============ 方案 B ============ -->
+<div class="stage">
+    <h2>方案 B 顶部白卡（现状的精修）</h2>
+    <div class="phone" data-kind="b" onclick="play(this)">
+        <div class="statusbar"><span>1:20</span><span>5G ▮ 100</span></div>
+        <div class="row1"><div class="tabs"><span class="on">会话</span><span>项目工作区</span></div><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="row2"><div class="ib"><svg class="line"><use href="#i-doc"/></svg></div><b>商人与女奴</b><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="list"></div>
+        <div class="tabbar"><span class="on"><svg class="line"><use href="#i-chat"/></svg>对话</span><span><svg class="line"><use href="#i-user"/></svg>我的</span></div>
+        <div class="toast top b"><svg class="line sm"><use href="#i-info"/></svg><div class="msg"></div><div class="act"></div></div>
+    </div>
+    <div class="chips" data-kind="b"></div>
+    <p>和现在的 toast 最接近：白底细边、位置不变，只是圆角加大、改成图标加左对齐文字。和弹窗、菜单是同一族白卡。缺点是页面里白卡片多的时候不够醒目，容易被当成页面的一部分。</p>
+</div>
+
+<!-- ============ 方案 C ============ -->
+<div class="stage">
+    <h2>方案 C 底部深色条</h2>
+    <div class="phone" data-kind="c" onclick="play(this)">
+        <div class="statusbar"><span>1:20</span><span>5G ▮ 100</span></div>
+        <div class="row1"><div class="tabs"><span class="on">会话</span><span>项目工作区</span></div><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="row2"><div class="ib"><svg class="line"><use href="#i-doc"/></svg></div><b>商人与女奴</b><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="list"></div>
+        <div class="tabbar"><span class="on"><svg class="line"><use href="#i-chat"/></svg>对话</span><span><svg class="line"><use href="#i-user"/></svg>我的</span></div>
+        <div class="toast bottom c"><svg class="line sm"><use href="#i-info"/></svg><div class="msg"></div><div class="act"></div></div>
+    </div>
+    <div class="chips" data-kind="c"></div>
+    <p>安卓系统的 Snackbar 位置：浮在底部主导航的正上方，带操作按钮时拇指够得着。缺点是要和底部的多选操作胶囊、键盘抢位置，出现规则会变复杂；也不符合现在「提示在上方」的习惯。</p>
+</div>
+
+<!-- ============ 方案 D ============ -->
+<div class="stage">
+    <h2>方案 D 主色浅底信息条</h2>
+    <div class="phone" data-kind="d" onclick="play(this)">
+        <div class="statusbar"><span>1:20</span><span>5G ▮ 100</span></div>
+        <div class="row1"><div class="tabs"><span class="on">会话</span><span>项目工作区</span></div><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="row2"><div class="ib"><svg class="line"><use href="#i-doc"/></svg></div><b>商人与女奴</b><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="list"></div>
+        <div class="tabbar"><span class="on"><svg class="line"><use href="#i-chat"/></svg>对话</span><span><svg class="line"><use href="#i-user"/></svg>我的</span></div>
+        <div class="toast top d"><svg class="line sm"><use href="#i-info"/></svg><div class="msg"></div><div class="act"></div></div>
+    </div>
+    <div class="chips" data-kind="d"></div>
+    <p>跟主题色走：普通提示是主色浅底，成功绿、失败红各用各的浅底。和设置页里按名称取色的图标块是一个思路，换主题色会一起变。缺点是存在感强，频繁弹会显得吵；长文案时整条色块比较压屏。</p>
+</div>
+
+<!-- ============ 方案 E ============ -->
+<div class="stage">
+    <h2>方案 E 居中小灰条（最克制）</h2>
+    <div class="phone" data-kind="e" onclick="play(this)">
+        <div class="statusbar"><span>1:20</span><span>5G ▮ 100</span></div>
+        <div class="row1"><div class="tabs"><span class="on">会话</span><span>项目工作区</span></div><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="row2"><div class="ib"><svg class="line"><use href="#i-doc"/></svg></div><b>商人与女奴</b><div class="ib"><svg class="line"><use href="#i-panel"/></svg></div></div>
+        <div class="list"></div>
+        <div class="tabbar"><span class="on"><svg class="line"><use href="#i-chat"/></svg>对话</span><span><svg class="line"><use href="#i-user"/></svg>我的</span></div>
+        <div class="toast top e"><div class="box"><svg class="line"><use href="#i-info"/></svg><div class="msg"></div><div class="act"></div></div></div>
+    </div>
+    <div class="chips" data-kind="e"></div>
+    <p>宽度随文字收缩、居中、字号小一号，像 iOS 那种轻提示。最不打扰，但失败提示不够醒目，长文案会撑成好几行，带操作按钮时显得挤。</p>
+</div>
+
+<script>
+    // 列表内容（五台手机共用）
+    const rows = ["创作规则.md", "大纲.md", "平行世界线", "原著", "第一章 初遇.md", "人物设定.md"];
+    for (const list of document.querySelectorAll(".list")) {
+        list.innerHTML = rows.map(name => {
+            const isDir = name === "平行世界线" || name === "原著";
+            const icon = isDir ? "#i-panel" : "#i-doc";
+            const sub = isDir ? "开启" : (name.endsWith(".md") && name.includes("规则") ? "隐藏" : "展示");
+            return `<div class="item"><div class="tile"><svg class="line"><use href="${icon}"/></svg></div><b>${name}</b><span style="font-size:12px;color:var(--text-3)">${sub}</span><span class="dots"><i></i><i></i><i></i></span></div>`;
+        }).join("");
+    }
+
+    // 四种内容状态
+    const states = {
+        plain: { label: "普通", icon: "info", cls: "", short: true, msg: "已导出 大纲.md", act: "" },
+        ok:    { label: "成功", icon: "ok",   cls: "ok", short: true, msg: "已保存", act: "" },
+        bad:   { label: "失败", icon: "bad",  cls: "bad", short: false, msg: "导出失败：存储空间不足，请清理后重试", act: "重试" },
+        action:{ label: "带操作", icon: "info", cls: "", short: false, msg: "已删除「大纲.md」", act: "撤销" },
+    };
+    const picked = { a: "plain", b: "plain", c: "plain", d: "plain", e: "plain" };
+    const timers = {};
+
+    function render(phone) {
+        const kind = phone.dataset.kind;
+        const s = states[picked[kind]];
+        const t = phone.querySelector(".toast");
+        t.className = `toast ${kind === "c" ? "bottom" : "top"} ${kind} ${s.cls} ${s.short ? "short" : ""}`;
+        t.querySelector("use").setAttribute("href", "#i-" + s.icon);
+        t.querySelector(".msg").textContent = s.msg;
+        t.querySelector(".act").textContent = s.act;
+    }
+    function play(phone) {
+        render(phone);
+        phone.classList.remove("show");
+        void phone.offsetWidth; // 重新触发过渡
+        requestAnimationFrame(() => phone.classList.add("show"));
+        clearTimeout(timers[phone.dataset.kind]);
+        timers[phone.dataset.kind] = setTimeout(() => phone.classList.remove("show"), 2600);
+    }
+    for (const chips of document.querySelectorAll(".chips")) {
+        const kind = chips.dataset.kind;
+        chips.innerHTML = Object.entries(states).map(([k, s]) => `<span class="chip" data-k="${k}">${s.label}</span>`).join("");
+        chips.addEventListener("click", e => {
+            const chip = e.target.closest(".chip"); if (!chip) return;
+            picked[kind] = chip.dataset.k;
+            for (const c of chips.children) c.classList.toggle("on", c === chip);
+            play(document.querySelector(`.phone[data-kind="${kind}"]`));
+        });
+        chips.children[0].classList.add("on");
+    }
+    // 打开页面时五台依次各演示一次
+    document.querySelectorAll(".phone").forEach((p, i) => setTimeout(() => play(p), 200 + i * 160));
+</script>
+</body>
+</html>

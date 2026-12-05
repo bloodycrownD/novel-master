@@ -11,7 +11,9 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Button as PaperButton, TextInput as PaperTextInput} from 'react-native-paper';
+import {Button as PaperButton} from 'react-native-paper';
+// 输入弹窗（ui/dialog）里的输入框是 RN TextInput，不再是 paper 的。
+import {TextInput as DialogInput} from 'react-native';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
@@ -171,7 +173,7 @@ function openTextDialog(renderer: TestRenderer.ReactTestRenderer, testID: string
     return {
         input: (text: string) => {
             act(() => {
-                renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText(text);
+                renderer.root.findAllByType(DialogInput)[0].props.onChangeText(text);
             });
         },
         errorText: () => treeText(renderer.root.findByProps({testID: `${testID}-dialog`})),

@@ -5,7 +5,9 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Button as PaperButton, TextInput as PaperTextInput} from 'react-native-paper';
+import {Button as PaperButton} from 'react-native-paper';
+// 输入弹窗（ui/dialog）里的输入框是 RN TextInput，不再是 paper 的。
+import {TextInput as DialogInput} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
@@ -74,7 +76,7 @@ describe('ModelSamplingScreen', () => {
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-context');
         await act(async () => {
-            renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText('90000');
+            renderer.root.findAllByType(DialogInput)[0].props.onChangeText('90000');
         });
         await act(async () => {
             renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.onPress?.();
@@ -88,7 +90,7 @@ describe('ModelSamplingScreen', () => {
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-context');
         await act(async () => {
-            renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText('0');
+            renderer.root.findAllByType(DialogInput)[0].props.onChangeText('0');
         });
         expect(renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.disabled).toBe(true);
         expect(mockUpdateSettings).not.toHaveBeenCalled();
@@ -99,7 +101,7 @@ describe('ModelSamplingScreen', () => {
         expect(treeText(renderer.root.findByProps({testID: 'model-sampling-name'}))).toContain('vendor-gpt-4o');
         await press(renderer, 'model-sampling-name');
         await act(async () => {
-            renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText('   ');
+            renderer.root.findAllByType(DialogInput)[0].props.onChangeText('   ');
         });
         expect(renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.disabled).toBe(true);
         expect(mockEditSaved).not.toHaveBeenCalled();
@@ -109,7 +111,7 @@ describe('ModelSamplingScreen', () => {
         const renderer = await renderScreen();
         await press(renderer, 'model-sampling-name');
         await act(async () => {
-            renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText(' 快速模型 ');
+            renderer.root.findAllByType(DialogInput)[0].props.onChangeText(' 快速模型 ');
         });
         await act(async () => {
             renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.onPress?.();

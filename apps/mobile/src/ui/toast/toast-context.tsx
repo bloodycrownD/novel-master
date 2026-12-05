@@ -3,7 +3,16 @@
  */
 import {createContext, useContext} from 'react';
 
+/**
+ * 提示的种类，决定卡片配色（风格稿 toast-color.html 方案 2）：
+ * info 白卡（没有成败之分的通知）；success 浅绿底；error 浅红底。
+ * 判定口径看这条提示在告诉用户什么，而不是它从哪段代码发出：catch 分支里「操作没成」是 error，
+ * 「没找到 / 不支持 / 已取消」这类中性结果仍是 info。
+ */
+export type ToastKind = 'info' | 'success' | 'error';
+
 export type ToastOptions = {
+    kind?: ToastKind;
     actionLabel?: string;
     onAction?: () => void;
 };

@@ -32,6 +32,8 @@ const SENTINEL = {
     warningContainer: 'sentinel/warningContainer',
     onWarningContainer: 'sentinel/onWarningContainer',
     danger: 'sentinel/danger',
+    successContainer: 'sentinel/successContainer',
+    onSuccessContainer: 'sentinel/onSuccessContainer',
     errorContainer: 'sentinel/errorContainer',
     onErrorContainer: 'sentinel/onErrorContainer',
 };
@@ -272,11 +274,13 @@ describe('T-U1 Step 8 新增 token 落在 scheme', () => {
         expect(Scheme.tokensFor('#007AFF', 'dark').radiusFull).toBe(999);
     });
 
-    it.each(['light', 'dark'] as const)('%s 模式的 error / warning 容器色对为 spec 固定值，且不随种子色变', mode => {
+    it.each(['light', 'dark'] as const)('%s 模式的 success / error / warning 容器色对为 spec 固定值，且不随种子色变', mode => {
         for (const seed of ['#007AFF', '#FF0000', '#29FF00']) {
             const t = Scheme.tokensFor(seed, mode);
-            expect(t.errorContainer).toBe(mode === 'dark' ? '#8C1D18' : '#F9DEDC');
-            expect(t.onErrorContainer).toBe(mode === 'dark' ? '#F9DEDC' : '#410E0B');
+            expect(t.successContainer).toBe(mode === 'dark' ? '#143D27' : '#E4F6EB');
+            expect(t.onSuccessContainer).toBe(mode === 'dark' ? '#8FE3B4' : '#17663C');
+            expect(t.errorContainer).toBe(mode === 'dark' ? '#8C1D18' : '#FDECEC');
+            expect(t.onErrorContainer).toBe(mode === 'dark' ? '#F9DEDC' : '#9E1C22');
             expect(t.warningContainer).toBe(mode === 'dark' ? '#5B3A00' : '#FFDDB0');
             expect(t.onWarningContainer).toBe(mode === 'dark' ? '#FFDDB0' : '#5B3A00');
         }

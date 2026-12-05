@@ -5,7 +5,9 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Button as PaperButton, TextInput as PaperTextInput} from 'react-native-paper';
+import {Button as PaperButton} from 'react-native-paper';
+// 输入弹窗（ui/dialog）里的输入框是 RN TextInput，不再是 paper 的。
+import {TextInput as DialogInput} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
@@ -67,7 +69,7 @@ async function press(renderer: TestRenderer.ReactTestRenderer, testID: string) {
 async function editRow(renderer: TestRenderer.ReactTestRenderer, rowTestID: string, text: string) {
     await press(renderer, rowTestID);
     await act(async () => {
-        renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText(text);
+        renderer.root.findAllByType(DialogInput)[0].props.onChangeText(text);
     });
     await act(async () => {
         renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.onPress?.();
@@ -142,7 +144,7 @@ describe('ProviderDetailScreen', () => {
         const renderer = await renderScreen();
         await press(renderer, 'provider-form-name');
         await act(async () => {
-            renderer.root.findAllByType(PaperTextInput)[0].props.onChangeText('   ');
+            renderer.root.findAllByType(DialogInput)[0].props.onChangeText('   ');
         });
         expect(renderer.root.findAllByType(PaperButton).find(node => treeText(node) === '确定')?.props.disabled).toBe(true);
         expect(mockEdit).not.toHaveBeenCalled();

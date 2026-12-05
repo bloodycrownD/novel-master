@@ -36,10 +36,13 @@ export interface ThemeTokens {
     tabBarActive: string;
     tabBarInactive: string;
     success: string;
+    /** success 容器色对：浅绿底配深绿字（toast 的成功卡片），固定值不随种子色变。 */
+    successContainer: string;
+    onSuccessContainer: string;
     warning: string;
     warningMuted: string;
     danger: string;
-    /** error 容器色对：实底柔和强调（Badge soft 等），与 danger 主色不同源、固定值不随种子色变。 */
+    /** error 容器色对：浅红底配深红字（Badge soft、toast 的失败卡片），与 danger 主色不同源、固定值不随种子色变。 */
     errorContainer: string;
     onErrorContainer: string;
     /** warning 容器色对：与 warning 主色同色相的浅底深字（M3 容器对做法），固定值不随种子色变。 */
