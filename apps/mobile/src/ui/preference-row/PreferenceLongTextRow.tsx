@@ -7,7 +7,7 @@ import type {Preference} from '@/ui/preference-row/preference-value';
 import type {PreferenceRowProps} from '@/ui/preference-row/PreferenceRow';
 import {useToast} from '@/ui/toast/toast-context';
 
-type Props = Omit<PreferenceRowProps, 'value' | 'valueEmpty' | 'control' | 'chevron' | 'danger'> & {
+type Props = Omit<PreferenceRowProps, 'value' | 'valueEmpty' | 'control' | 'trailingIcon' | 'danger'> & {
     preference: Preference<string> | undefined;
     /** 编辑页标题，默认与 title 相同。 */
     editorTitle?: string;
@@ -36,7 +36,7 @@ export function PreferenceLongTextRow({testID, accessibilityLabel, title, help, 
 
     return (
         <>
-            <PreferenceRow testID={testID} accessibilityLabel={accessibilityLabel} title={title} help={hasValue ? undefined : help} icon={icon} tintByName={tintByName} value={shown} valueEmpty={!hasValue} chevron onPress={value !== undefined && !disabled ? () => setOpen(true) : undefined} disabled={disabled || value === undefined} />
+            <PreferenceRow testID={testID} accessibilityLabel={accessibilityLabel} title={title} help={hasValue ? undefined : help} icon={icon} tintByName={tintByName} value={shown} valueEmpty={!hasValue} trailingIcon="chevron" onPress={value !== undefined && !disabled ? () => setOpen(true) : undefined} disabled={disabled || value === undefined} />
             <PreferenceTextEditorScreen visible={open} title={editorTitle ?? title} placeholder={placeholder} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} initialValue={value ?? ''} onRequestClose={() => setOpen(false)} onSubmit={next => { const error = validate?.(next); if (error != null) { showToast(error, {kind: 'error'}); return; } setOpen(false); if (next !== value) { commit.apply(next); if (preference?.mode === 'commit') showToast(coreT({key: 'ui.common.field_saved', params: {name: editorTitle ?? title}}), {kind: 'success'}); } }} testID={`${testID}-editor`} />
         </>
     );

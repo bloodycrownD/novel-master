@@ -7,6 +7,8 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {PreferenceTrailingIcon} from './PreferenceRow';
+import type {LineIconName} from '@/ui/icons/line-icons';
 
 export type PreferenceGroupHeaderTone = 'tertiary' | 'primary' | 'success';
 
@@ -18,10 +20,12 @@ type Props = {
     /** 组名右侧的状态小字；不传只渲染组名。 */
     status?: string;
     statusTone?: PreferenceGroupHeaderTone;
+    /** 行尾图标（与行的 trailingIcon 同一个槽）；不传是空白占位，状态小字因此与各行右对齐的值对齐。 */
+    trailingIcon?: LineIconName;
     testID?: string;
 };
 
-export function PreferenceGroupHeader({title, status, statusTone = 'tertiary', testID}: Props) {
+export function PreferenceGroupHeader({title, status, statusTone = 'tertiary', trailingIcon, testID}: Props) {
     const {tokens} = useTheme();
     return (
         <View style={styles.header} testID={testID}>
@@ -29,12 +33,14 @@ export function PreferenceGroupHeader({title, status, statusTone = 'tertiary', t
                 {title}
             </Text>
             {status ? <Text style={[styles.status, {color: tokens[STATUS_TOKEN_KEY[statusTone]]}]}>{status}</Text> : null}
+            <PreferenceTrailingIcon name={trailingIcon} />
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    header: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingLeft: 16, paddingRight: 18},
-    title: {fontSize: 15, fontWeight: '600'},
+    // 组名撑满剩余宽度，状态小字被推到右侧、紧贴行尾图标槽；间距与左右内边距都和 PreferenceRow.row 一致，状态小字才和各行的值右对齐。
+    header: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingLeft: 16, paddingRight: 8},
+    title: {flex: 1, fontSize: 15, fontWeight: '600'},
     status: {fontSize: 12},
 });

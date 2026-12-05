@@ -4,8 +4,8 @@
 import React from 'react';
 import {PreferenceRow, type PreferenceRowProps} from './PreferenceRow';
 
-export type PreferenceLinkRowProps = Omit<PreferenceRowProps, 'chevron' | 'valueEmpty' | 'control'> & {onPress: () => void};
+export type PreferenceLinkRowProps = Omit<PreferenceRowProps, 'trailingIcon' | 'valueEmpty' | 'control'> & {onPress: () => void};
 
 export function PreferenceLinkRow({onPress, ...rest}: PreferenceLinkRowProps) {
-    return <PreferenceRow {...rest} chevron onPress={onPress} />;
+    return <PreferenceRow {...rest} trailingIcon="chevron" onPress={onPress} />;
 }

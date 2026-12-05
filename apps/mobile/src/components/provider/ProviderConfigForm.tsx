@@ -128,13 +128,13 @@ export function ProviderConfigForm(props: ProviderConfigFormProps) {
             </PreferenceGroup>
             <PreferenceGroup testID="provider-form-auth">
                 <PreferenceGroupHeader title={coreT({key: 'ui.provider.auth_section'})} status={apiKeyStatus === 'set' ? coreT({key: 'ui.provider.connected'}) : coreT({key: 'ui.provider.not_connected'})} statusTone={apiKeyStatus === 'set' ? 'success' : 'tertiary'} />
-                <PreferenceRow testID="provider-form-api-key" accessibilityLabel={coreT({key: 'ui.provider.api_key_label'})} title={coreT({key: 'ui.provider.api_key_label'})} value={apiKeyShown} valueEmpty={!apiKeyInput && apiKeyStatus !== 'set'} chevron onPress={() => setApiKeyDialogOpen(true)} />
+                <PreferenceRow testID="provider-form-api-key" accessibilityLabel={coreT({key: 'ui.provider.api_key_label'})} title={coreT({key: 'ui.provider.api_key_label'})} value={apiKeyShown} valueEmpty={!apiKeyInput && apiKeyStatus !== 'set'} trailingIcon="chevron" onPress={() => setApiKeyDialogOpen(true)} />
             </PreferenceGroup>
             {props.mode === 'commit' ? (
                 <PreferenceGroup testID="provider-form-advanced">
                     <PreferenceGroupHeader title={coreT({key: 'ui.nav.settings_advanced'})} status={coreT({key: 'ui.provider.optional'})} />
-                    <PreferenceRow testID="provider-form-headers" accessibilityLabel={coreT({key: 'ui.provider.headers_label'})} title={coreT({key: 'ui.provider.headers_label'})} value={coreT({key: 'ui.provider.entries_count', params: {count: String(headersCount)}})} valueEmpty={headersCount === 0} chevron onPress={props.onOpenHeaders} />
-                    <PreferenceRow testID="provider-form-body-params" accessibilityLabel={coreT({key: 'ui.provider.custom_params_label'})} title={coreT({key: 'ui.provider.custom_params_label'})} value={coreT({key: 'ui.provider.entries_count', params: {count: String(bodyParamsCount)}})} valueEmpty={bodyParamsCount === 0} chevron onPress={props.onOpenBodyParams} />
+                    <PreferenceRow testID="provider-form-headers" accessibilityLabel={coreT({key: 'ui.provider.headers_label'})} title={coreT({key: 'ui.provider.headers_label'})} value={coreT({key: 'ui.provider.entries_count', params: {count: String(headersCount)}})} valueEmpty={headersCount === 0} trailingIcon="chevron" onPress={props.onOpenHeaders} />
+                    <PreferenceRow testID="provider-form-body-params" accessibilityLabel={coreT({key: 'ui.provider.custom_params_label'})} title={coreT({key: 'ui.provider.custom_params_label'})} value={coreT({key: 'ui.provider.entries_count', params: {count: String(bodyParamsCount)}})} valueEmpty={bodyParamsCount === 0} trailingIcon="chevron" onPress={props.onOpenBodyParams} />
                 </PreferenceGroup>
             ) : null}
             <TextInputDialog

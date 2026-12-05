@@ -195,7 +195,7 @@ export function ModelSamplingScreen() {
                     preference={{mode: 'commit', value: saved.modelName, onCommit: commitName}}
                     validate={value => (value.trim() ? undefined : coreT({key: "ui.sampling.name_required"}))}
                 />
-                {vendorModelId ? <PreferenceRow testID="model-sampling-vendor-id" accessibilityLabel={coreT({key: "ui.sampling.vendor_id_label"})} title={coreT({key: "ui.sampling.vendor_id_label"})} value={vendorModelId} chevron="hidden" disabled /> : null}
+                {vendorModelId ? <PreferenceRow testID="model-sampling-vendor-id" accessibilityLabel={coreT({key: "ui.sampling.vendor_id_label"})} title={coreT({key: "ui.sampling.vendor_id_label"})} value={vendorModelId} disabled /> : null}
             </PreferenceGroup>
             <PreferenceGroup testID="model-sampling-budget">
                 <PreferenceGroupHeader title={coreT({key: "ui.sampling.internal_budget_section"})} status={coreT({key: "ui.sampling.status_local_count_only"})} testID="model-sampling-budget-header" />

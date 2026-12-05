@@ -8,7 +8,7 @@ import {usePreferenceCommit} from '@/ui/preference-row/usePreferenceCommit';
 import type {Preference} from '@/ui/preference-row/preference-value';
 import {useToast} from '@/ui/toast/toast-context';
 
-type Props = Omit<PreferenceRowProps, 'value' | 'valueEmpty' | 'control' | 'chevron' | 'danger'> & {
+type Props = Omit<PreferenceRowProps, 'value' | 'valueEmpty' | 'control' | 'trailingIcon' | 'danger'> & {
     /** 两种模式共用；undefined（还没读到）时行禁用、显示「未填」、不可点。 */
     preference: Preference<string> | undefined;
     /** 弹窗标题，默认与 title 相同。 */
@@ -54,7 +54,7 @@ export function PreferenceTextRow({testID, accessibilityLabel, title, help, icon
 
     return (
         <>
-            <PreferenceRow testID={testID} accessibilityLabel={accessibilityLabel} title={title} help={hasValue && helpWhenSet ? helpWhenSet : help} icon={icon} tintByName={tintByName} value={shown} valueEmpty={!hasValue} chevron onPress={value !== undefined && !disabled ? () => setOpen(true) : undefined} disabled={disabled || value === undefined} />
+            <PreferenceRow testID={testID} accessibilityLabel={accessibilityLabel} title={title} help={hasValue && helpWhenSet ? helpWhenSet : help} icon={icon} tintByName={tintByName} value={shown} valueEmpty={!hasValue} trailingIcon="chevron" onPress={value !== undefined && !disabled ? () => setOpen(true) : undefined} disabled={disabled || value === undefined} />
             <TextInputDialog visible={open} title={dialogTitle ?? title} subtitle={dialogOptions?.subtitle} placeholder={placeholder} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} initialValue={value ?? ''} secureTextEntry={secure} multiline={dialogOptions?.multiline} rows={dialogOptions?.rows} monospace={dialogOptions?.monospace} paste={dialogOptions?.paste} clearable={dialogOptions?.clearable} secureToggle={dialogOptions?.secureToggle} validate={validate} testID={`${testID}-dialog`} onCancel={() => setOpen(false)} onSubmit={next => { setOpen(false); if (next !== value) { commit.apply(next); if (preference?.mode === 'commit') showToast(coreT({key: 'ui.common.field_saved', params: {name: dialogTitle ?? title}}), {kind: 'success'}); } }} />
         </>
     );

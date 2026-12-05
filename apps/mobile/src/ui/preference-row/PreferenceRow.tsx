@@ -29,17 +29,20 @@ export type PreferenceRowProps = {
     valueEmpty?: boolean;
     badge?: string;
     badgeTone?: BadgeTone;
-    /** 右侧内联控件。 */
+    /** 右侧内联控件；传了它行尾就归控件，不再画行尾图标。 */
     control?: React.ReactNode;
-    /** 行尾箭头；'hidden' 画一个同宽的透明占位——同一张卡里有带箭头和不带箭头的行时，右对齐的值才能对齐。 */
-    chevron?: boolean | 'hidden';
+    /**
+     * 行尾图标（单线图标名）。不传画一个同宽的空白占位——同一张卡里各行的值因此右对齐；
+     * 传 'chevron' 就是可点行右侧的箭头。占位与箭头同宽，行宽不随图标有无变化。
+     */
+    trailingIcon?: LineIconName;
     onPress?: () => void;
     /** 标题与图标块染 danger。 */
     danger?: boolean;
     disabled?: boolean;
 };
 
-export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, title, help, value, valueEmpty = false, badge, badgeTone = 'primary', control, chevron = false, onPress, danger = false, disabled = false}: PreferenceRowProps) {
+export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, title, help, value, valueEmpty = false, badge, badgeTone = 'primary', control, trailingIcon, onPress, danger = false, disabled = false}: PreferenceRowProps) {
     const {tokens} = useTheme();
     const line = typeof icon === 'string' ? icon : undefined;
 
@@ -62,12 +65,7 @@ export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, tit
                     {badge}
                 </Badge>
             ) : null}
-            {control}
-            {chevron ? (
-                <View style={styles.chevronBox}>
-                    {chevron === true ? <LineIcon name="chevron" size={18} color={tokens.textTertiary} /> : null}
-                </View>
-            ) : null}
+            {control ?? <PreferenceTrailingIcon name={trailingIcon} />}
         </>
     );
 
@@ -96,3 +94,9 @@ const styles = StyleSheet.create({
     valueText: {fontSize: 14, flexShrink: 1, maxWidth: '62%'},
     chevronBox: {flexShrink: 0, width: 24, height: 24, alignItems: 'center', justifyContent: 'center'},
 });
+
+/** 行尾图标槽：与 PreferenceRow 同一行末尾、同一个 24 宽的格子，画指定图标或空白占位。分组头与行共用，右边缘才对得齐。 */
+export function PreferenceTrailingIcon({name}: {name?: LineIconName}) {
+    const {tokens} = useTheme();
+    return <View style={styles.chevronBox}>{name ? <LineIcon name={name} size={18} color={tokens.textTertiary} /> : null}</View>;
+}
