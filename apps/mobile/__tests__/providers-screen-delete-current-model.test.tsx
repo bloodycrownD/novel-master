@@ -37,6 +37,12 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => () => undefined,
+}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({
+    useBatchBackExit: () => undefined,
+}));
 
 // 底部菜单展开时渲染一个「删除」按钮，驱动 onSelect('delete')；行尾「更多」按钮是真实的 IconButton（testID `provider-menu-<id>`）。
 jest.mock('@/ui/sheet/BottomSheetMenu', () => {

@@ -48,6 +48,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
                 menuIcon: stackOverride.menuIcon,
                 onBack: stackOverride.onBack ?? onBack,
                 onMenu: stackOverride.onMenu ?? onMenu,
+                action: stackOverride.action,
             };
         }
         if (pageKey === 'chat' && chatNav != null) {
@@ -78,6 +79,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
             menuIcon: undefined,
             onBack,
             onMenu,
+            action: undefined,
         };
     }, [pageKey, chatNav, stackOverride, onBack, onMenu, ownerRouteKey]);
 
@@ -143,7 +145,8 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
                     <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
                         {resolved.title}
                     </Text>
-                    {menuBtn}
+                    {/* 没有菜单按钮时右侧是 40 宽的空占位；有动作位（「新建」）就用它顶替占位，标题仍居中。 */}
+                    {resolved.showMenu ? menuBtn : (resolved.action ?? menuBtn)}
                 </View>
             )}
             {split ? null : subrow}

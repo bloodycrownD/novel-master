@@ -15,6 +15,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};
 });
+const mockNav = {navigate: jest.fn()};
 
 jest.mock('@react-navigation/native', () => {
     const mockReact = require('react');
@@ -23,7 +24,7 @@ jest.mock('@react-navigation/native', () => {
         useFocusEffect: (cb: () => void | (() => void)) => {
             mockReact.useEffect(cb, []);
         },
-        useNavigation: () => ({navigate: jest.fn()}),
+        useNavigation: () => mockNav,
     };
 });
 
@@ -32,6 +33,14 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
 }));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
+}));
+// 顶栏覆盖：这里不包 HeaderProvider，记下页面写出的覆盖内容供断言。
+const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({
+    useBatchBackExit: jest.fn(),
 }));
 
 jest.mock('@/shell/providers/ToastHost', () => ({
@@ -105,10 +114,46 @@ describe('ProvidersScreen 列表加载错误态', () => {
         expect(text).not.toContain('重试');
     });
 
-    it('就绪时顶部有「新建」与「管理」两个图标按钮，没有状态视图', async () => {
+    it('就绪时没有「管理」按钮；顶栏与页面同底色，「新建」在顶栏动作位上、与标题同一行；没有状态视图', async () => {
         const {renderer} = await renderScreen();
-        expect(renderer.root.findAll(node => node.props.testID === 'line-icon-plus-square').length).toBeGreaterThan(0);
-        expect(renderer.root.findByProps({testID: 'providers-manage'}).findAll(node => node.props.testID === 'line-icon-checklist-blank').length).toBeGreaterThan(0);
+        expect(renderer.root.findAll(node => node.props.testID === 'providers-manage')).toHaveLength(0);
+        expect(renderer.root.findAll(node => node.props.testID === 'providers-header-action')).toHaveLength(0);
+        const last = headerOverrides.at(-1);
+        expect(last?.blendWithPage).toBe(true);
+        expect(last?.action).toMatchObject({props: {testID: 'providers-add'}});
         expect(stateOf(renderer)).toBeUndefined();
+    });
+
+    it('长按一行进入多选并勾上它：出现批量条、行首变勾选框、顶栏「新建」让位', async () => {
+        const {renderer} = await renderScreen();
+        expect(renderer.root.findAllByProps({testID: 'providers-batch-bar'})).toHaveLength(0);
+        await act(async () => {
+            renderer.root.findByProps({testID: 'provider-row-p1'}).props.onLongPress();
+        });
+        expect(treeText(renderer.root.findByProps({testID: 'providers-batch-bar'}))).toContain('已选 1 项');
+        expect(renderer.root.findByProps({testID: 'provider-row-p1-check'}).props.accessibilityState.checked).toBe(true);
+        expect(headerOverrides.at(-1)?.action).toBeUndefined();
+        // 多选态长按不再响应：勾选集合不变。
+        await act(async () => {
+            renderer.root.findByProps({testID: 'provider-row-p1-check'}).props.onPress();
+        });
+        expect(treeText(renderer.root.findByProps({testID: 'providers-batch-bar'}))).toContain('已选 0 项');
+    });
+
+    it('普通态点行进详情；多选态点行只切换勾选，不进详情', async () => {
+        const nav = jest.requireMock('@react-navigation/native').useNavigation();
+        const {renderer} = await renderScreen();
+        await act(async () => {
+            renderer.root.findByProps({testID: 'provider-row-p1'}).props.onPress();
+        });
+        expect(nav.navigate).toHaveBeenCalledWith('ProviderDetail', {providerId: 'p1'});
+        await act(async () => {
+            renderer.root.findByProps({testID: 'provider-row-p1'}).props.onLongPress();
+        });
+        await act(async () => {
+            renderer.root.findByProps({testID: 'provider-row-p1'}).props.onPress();
+        });
+        expect(nav.navigate).toHaveBeenCalledTimes(1);
+        expect(treeText(renderer.root.findByProps({testID: 'providers-batch-bar'}))).toContain('已选 0 项');
     });
 });

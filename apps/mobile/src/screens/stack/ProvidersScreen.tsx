@@ -1,7 +1,7 @@
 /**
- * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；批量态用顶部 BatchBar。
+ * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；长按行进入多选（顶部 BatchBar）。
  */
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {Alert, RefreshControl} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -12,7 +12,9 @@ import {ApiKeyStatusTag} from '@/components/provider/ApiKeyStatusTag';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
+import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
+import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -46,6 +48,17 @@ export function ProvidersScreen() {
     }, []);
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
+    useBatchBackExit(batch.active, batch.exit);
+
+    // 顶栏与页面同底色，「新建」放在顶栏右侧、与标题同一行；多选态让位（只剩返回）。
+    const setStackOverride = useStackOverrideSetter();
+    useEffect(() => {
+        setStackOverride({
+            blendWithPage: true,
+            action: batch.active ? undefined : <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('ProviderCreate')} accessibilityLabel={coreT({key: "ui.nav.provider_create"})} testID="providers-add" />,
+        });
+        return () => setStackOverride(undefined);
+    }, [setStackOverride, batch.active, navigation]);
 
     // rows/loading/reload + 聚焦重载走共用 hook；fetcher 抛错进 error 态（配重试）。
     const {rows, loading, error, reload} = useFocusListReload({
@@ -152,6 +165,8 @@ export function ProvidersScreen() {
                         selected={batch.isSelected(item.id)}
                         onToggleSelect={() => batch.toggle(item.id)}
                         onPress={() => (batch.active ? batch.toggle(item.id) : navigation.navigate('ProviderDetail', {providerId: item.id}))}
+                        onLongPress={() => batch.longPress(item.id)}
+
                         trailing={
                             <>
                                 <ApiKeyStatusTag status={item.apiKeyStatus} />
@@ -168,14 +183,6 @@ export function ProvidersScreen() {
         <SettingsPage
             testID="providers"
             topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmBatchDelete(Array.from(batch.selectedIds))} hint={coreT({key: "ui.provider.delete_select_hint_mobile"})} testID="providers-batch-bar" /> : undefined}
-            headerAction={
-                batch.active ? undefined : (
-                    <>
-                        <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="providers-manage" />
-                        <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('ProviderCreate')} accessibilityLabel={coreT({key: "ui.nav.provider_create"})} testID="providers-add" />
-                    </>
-                )
-            }
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} tintColor={tokens.primary} />}
         >
             {body}
