@@ -1,8 +1,8 @@
 /**
- * 智能体设置页（AgentsSettingsScreen → AgentList）迁到 SettingsPage + Tabs + ListRow + BatchBar 后的页面级行为：
+ * 智能体设置页（AgentsSettingsScreen → AgentList）迁到 SettingsPage + Tabs + ListCard + BatchBar 后的页面级行为：
  * ① 主 / 子页签各自只显示对应行，子页签首行是内置 general 且不可勾选；
- * ② 「新建」把当前页签对应的 mode 传给 createBlank；
- * ③ 批量态：顶部按钮消失、BatchBar 出现，选两行删除调两次 registry.delete；
+ * ② 「新建」在顶栏动作位（header override 的 action），把当前页签对应的 mode 传给 createBlank；
+ * ③ 批量态靠长按行进入（「管理」按钮已退役）：顶栏「新建」让位、BatchBar 出现，选两行删除调两次 registry.delete；
  * ④ 失效行菜单只有删除且徽标是 warning 档；
  * ⑤ AgentEditor 只读形态（内置 general）没有保存栏且所有行禁用。
  * 照 mcp-server-detail-screen.test.tsx 的 TestRenderer 直测风格，行组件不 mock。
@@ -44,6 +44,12 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
+// 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
+const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+}));
 jest.mock('@/components/ui/TextPromptModal', () => ({TextPromptModal: () => null}));
 jest.mock('@/ui/dialog/AppModal', () => {
     const mockReact = require('react');
@@ -91,6 +97,28 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
     });
 }
 
+/** 长按一行进入多选并勾上它（「管理」按钮已退役）。 */
+async function longPress(root: TestRenderer.ReactTestInstance, testID: string) {
+    await act(async () => {
+        tappable(root, testID).props.onLongPress();
+    });
+}
+
+/** 顶栏动作位（「新建」）在 header override 的 action 上；经捕获的最新 override 触发。 */
+async function pressHeaderNew() {
+    const override = headerOverrides.at(-1)!;
+    await act(async () => {
+        (override.action as React.ReactElement<{onPress: () => void}>).props.onPress();
+    });
+}
+
+/** 带该 testID 且挂了勾选状态（PaperCheckbox 的 status）的节点。 */
+function checkboxOf(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(node => node.props?.testID === testID && node.props.status != null);
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+
 async function renderScreen() {
     mockListAgentIds.mockResolvedValue(Object.keys(wireById));
     mockGetRawWire.mockImplementation((id: string) => Promise.resolve(wireById[id] ?? null));
@@ -113,13 +141,15 @@ describe('AgentsSettingsScreen', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         capturedMenuItems = undefined;
+        headerOverrides.length = 0;
         jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     });
 
-    it('① 主 / 子页签各自只显示对应行；子页签首行是内置 general，批量态下不可勾选', async () => {
+    it('① 顶栏与页面同底色；主 / 子页签各自只显示对应行；子页签首行是内置 general，批量态下不可勾选', async () => {
         const {root} = await renderScreen();
 
         expect(has(root, 'agents-settings')).toBe(true);
+        expect(headerOverrides.at(-1)?.blendWithPage).toBe(true);
         expect(has(root, 'agent-row-agent-primary')).toBe(true);
         expect(has(root, 'agent-row-agent-sub')).toBe(false);
         expect(has(root, 'agent-row-general')).toBe(false);
@@ -131,22 +161,22 @@ describe('AgentsSettingsScreen', () => {
         expect(rows[0].props.testID).toBe('agent-row-general');
         expect(root.findAll(node => node.props?.testID === 'agent-row-general').at(-1)!.findAll(node => node.type === 'Text').map(node => node.children.join('')).join('')).toContain(DEFAULT_SUBAGENT_DEFINITION.name);
 
-        // 批量态：general 行没有勾选框，普通子智能体行有。
-        await press(root, 'agents-manage');
+        // 批量态（长按普通行进入）：general 行没有勾选框，普通子智能体行有。
+        await longPress(root, 'agent-row-agent-sub');
         expect(has(root, 'agent-row-general-check')).toBe(false);
         expect(has(root, 'agent-row-agent-sub-check')).toBe(true);
     });
 
-    it('② 「新建」把当前页签对应的 mode 传给 createBlank，成功后进编辑器', async () => {
+    it('② 「新建」在顶栏动作位：把当前页签对应的 mode 传给 createBlank，成功后进编辑器', async () => {
         const {root} = await renderScreen();
 
-        await press(root, 'agents-new');
+        await pressHeaderNew();
         expect(mockCreateBlank).toHaveBeenCalledTimes(1);
         expect(mockCreateBlank).toHaveBeenCalledWith('primary');
         expect(mockNavigate).toHaveBeenCalledWith('AgentEditor', {agentId: 'agent-new'});
 
         await press(root, 'agents-tab-subagent');
-        await press(root, 'agents-new');
+        await pressHeaderNew();
         expect(mockCreateBlank).toHaveBeenLastCalledWith('subagent');
     });
 
@@ -154,26 +184,27 @@ describe('AgentsSettingsScreen', () => {
         const {root} = await renderScreen();
         mockCreateBlank.mockResolvedValue({ok: false, error: new Error('写不进去')});
 
-        await press(root, 'agents-new');
+        await pressHeaderNew();
         expect(mockShowToast).toHaveBeenCalledTimes(1);
         expect(String(mockShowToast.mock.calls[0][0])).toContain(coreT({key: 'ui.common.create_failed'}));
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 
-    it('③ 批量态：顶部按钮消失、BatchBar 出现；选两行删除调两次 registry.delete 后退出批量', async () => {
+    it('③ 长按进批量：顶栏「新建」让位、BatchBar 出现；选两行删除调两次 registry.delete 后退出批量', async () => {
         const {root} = await renderScreen();
         mockDelete.mockResolvedValue(undefined);
 
-        await press(root, 'agents-manage');
-        expect(has(root, 'agents-new')).toBe(false);
+        // 「管理」按钮退役：长按普通行进入批量。
         expect(has(root, 'agents-manage')).toBe(false);
+        await longPress(root, 'agent-row-agent-primary');
+        expect(headerOverrides.at(-1)?.action).toBeUndefined();
+        expect(has(root, 'agents-new')).toBe(false);
         expect(has(root, 'agents-batch-bar')).toBe(true);
 
-        await press(root, 'agent-row-agent-primary-check');
+        // 长按已勾上 primary，再点 bad 行的勾选框；两行都呈勾选态。
         await press(root, 'agent-row-agent-bad-check');
-        expect(root.findAll(node => node.props?.testID === 'agent-row-agent-primary-check' && node.props.role === 'checkbox')[0].props.accessibilityState.checked).toBe(true);
-        // 没选的行保持未勾选。
-        expect(root.findAll(node => node.props?.testID === 'agent-row-agent-bad-check' && node.props.role === 'checkbox')[0].props.accessibilityState.checked).toBe(true);
+        expect(checkboxOf(root, 'agent-row-agent-primary-check').props.status).toBe('checked');
+        expect(checkboxOf(root, 'agent-row-agent-bad-check').props.status).toBe('checked');
 
         const batchBar = root.findAll(node => node.props?.testID === 'agents-batch-bar')[0];
         const deleteButton = batchBar.findAll(node => node.props?.accessibilityLabel === coreT({key: 'ui.common.delete'}) && typeof node.props.onPress === 'function')[0];
@@ -193,7 +224,8 @@ describe('AgentsSettingsScreen', () => {
         expect(mockDelete).toHaveBeenCalledWith('agent-primary');
         expect(mockDelete).toHaveBeenCalledWith('agent-bad');
         expect(has(root, 'agents-batch-bar')).toBe(false);
-        expect(has(root, 'agents-new')).toBe(true);
+        // 退出批量后顶栏「新建」回来。
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'agents-new'}});
     });
 
     it('④ 失效行：徽标是 warning 档的「配置失效」，行菜单只有删除', async () => {

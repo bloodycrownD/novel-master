@@ -180,6 +180,25 @@ describe('AppHeader', () => {
         expect(tree.root.findAllByProps({accessibilityLabel: coreT({key: 'ui.nav.toggle_theme'})})).toHaveLength(0);
     });
 
+    it('override 同时给 showMenu 与 action：右侧「新建」与菜单按钮并排成横向一组', () => {
+        const tree = renderHeader({
+            pageKey: 'SmartSortRuleEditor',
+            ownerRouteKey: 'route-A',
+            override: {
+                title: 'MCP 服务器',
+                showMenu: true,
+                ownerRouteKey: 'route-A',
+                action: <View testID="header-action-probe" />,
+            },
+        });
+        expect(menuButtonPresent(tree.root)).toBe(true);
+        // 动作位包在与菜单按钮并排的组里（横向 View），菜单按钮在同一个组内。
+        const probe = tree.root.findByProps({testID: 'header-action-probe'});
+        const group = probe.parent!;
+        expect(group.props.style).toEqual(expect.objectContaining({flexDirection: 'row'}));
+        expect(group.findAll(node => node.props?.accessibilityLabel === '项目列表').length).toBeGreaterThan(0);
+    });
+
     describe('T-U2 subrow 插槽', () => {
         function titleInstance(renderer: TestRenderer.ReactTestRenderer): TestRenderer.ReactTestInstance {
             return renderer.root.find(node => node.props.accessibilityRole === 'header');

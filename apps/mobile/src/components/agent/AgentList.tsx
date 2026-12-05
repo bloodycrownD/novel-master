@@ -2,8 +2,9 @@
  * Agent registry list with context menu (rename, duplicate, delete).
  * 双 tab（主智能体 / 子智能体）：过滤口径统一走 core 的 agentModeMatchesTab；
  * 内置 general 子智能体在子 tab 以只读合成行展示（不可勾选、不可增删）。
+ * 长按行进入多选；「新建」在顶栏动作位（多选态让位）。
  */
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Alert, RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -15,15 +16,17 @@ import * as storedConfig from '@novel-master/core/stored-config-validity';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {IconButton} from '@/ui/button/IconButton';
 import {BatchBar} from '@/ui/batch/BatchBar';
-import type {BadgeTone} from '@/ui/badge/Badge';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
+import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {TextPromptModal} from '../ui/TextPromptModal';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
+import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
+import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '../../navigation/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -102,6 +105,17 @@ export function AgentList({onCreate}: Props) {
     }, []);
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
+    useBatchBackExit(batch.active, batch.exit);
+
+    // 顶栏与页面同底色：「新建」在动作位（宿主给了 onCreate 才有），多选态让位（只剩返回）。
+    const setStackOverride = useStackOverrideSetter();
+    useEffect(() => {
+        setStackOverride({
+            blendWithPage: true,
+            action: batch.active || !onCreate ? undefined : <IconButton line="plus-square" tone="primary" accessibilityLabel={coreT({key: "ui.common.new"})} onPress={() => onCreate(tab)} testID="agents-new" />,
+        });
+        return () => setStackOverride(undefined);
+    }, [setStackOverride, batch.active, onCreate, tab]);
 
     // nm-style: keep-local — 列表装载与工作区模型解析的状态链，内联回 useCallback 会让调用参数跨行
     const reloadAgentList = async (): Promise<Result<void, AppError>> => {
@@ -240,23 +254,10 @@ export function AgentList({onCreate}: Props) {
     } else if (visibleRows.length === 0) {
         listState = <ListStateView kind="empty" message={EMPTY_TEXTS[tab]} testID="agents-state" />;
     }
-    let headerAction: React.ReactNode;
-    if (batch.active) {
-        headerAction = undefined;
-    } else {
-        headerAction = (
-            <>
-                {onCreate ? <IconButton line="plus-square" tone="primary" accessibilityLabel={coreT({key: "ui.common.new"})} onPress={() => onCreate(tab)} testID="agents-new" /> : null}
-                <IconButton line="checklist-blank" accessibilityLabel={coreT({key: "ui.common.manage"})} onPress={batch.enter} testID="agents-manage" />
-            </>
-        );
-    }
-
     return (
         <>
         <SettingsPage
             testID="agents-settings"
-            headerAction={headerAction}
             topBar={batch.active ? <BatchBar testID="agents-batch-bar" selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={confirmBatchDelete} hint={coreT({key: "ui.agent.delete_select_title"})} /> : undefined}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
         >
@@ -267,7 +268,7 @@ export function AgentList({onCreate}: Props) {
             </View>
             {listState}
             {listState == null ? (
-                <PreferenceGroup>
+                <View style={styles.list}>
                     {visibleRows.map(item => {
                         // 失效徽标优先（只有一个徽标位）；内置行挂「内置」；mode 归一后为 all（显式/缺省）挂「全部」。
                         let badge: string | undefined;
@@ -282,20 +283,26 @@ export function AgentList({onCreate}: Props) {
                             badge = coreT({key: "ui.common.all"});
                         }
                         const batchMode = batch.active && !item.builtin;
+                        // 行尾槽只有一个节点：批量态是勾选框；普通态非内置行是 ⋮ 菜单；内置行在两个态都没有行尾。
+                        let trailing: React.ReactNode;
+                        if (batchMode) {
+                            trailing = <BatchCheckbox checked={batch.isSelected(item.id)} onToggle={() => batch.toggle(item.id)} accessibilityLabel={item.name} testID={`agent-row-${item.id}-check`} />;
+                        } else if (!batch.active && !item.builtin) {
+                            trailing = <IconButton line="dots" accessibilityLabel={coreT({key: "ui.common.more"})} onPress={() => setMenuAgentId(item.id)} testID={`agent-menu-${item.id}`} />;
+                        } else {
+                            trailing = undefined;
+                        }
                         return (
-                            <ListRow
+                            <ListCard
                                 key={item.id}
                                 testID={`agent-row-${item.id}`}
                                 accessibilityLabel={item.name}
                                 line="user"
                                 tintByName={item.name}
                                 title={item.name}
-                                help={item.meta}
-                                badge={badge}
-                                badgeTone={badgeTone}
-                                batchMode={batchMode}
+                                subtitle={item.meta}
                                 selected={batchMode && batch.isSelected(item.id)}
-                                onToggleSelect={() => batch.toggle(item.id)}
+                                badges={badge ? <Badge tone={badgeTone} variant="soft">{badge}</Badge> : undefined}
                                 onPress={() => {
                                     // 内置 general 行不可进入批量勾选：批量态下点击不响应。
                                     if (batchMode) {
@@ -304,12 +311,13 @@ export function AgentList({onCreate}: Props) {
                                         navigation.navigate('AgentEditor', {agentId: item.id});
                                     }
                                 }}
-                                disabled={batch.active && !batchMode}
-                                trailing={!batch.active && !item.builtin ? <IconButton line="dots" accessibilityLabel={coreT({key: "ui.common.more"})} onPress={() => setMenuAgentId(item.id)} testID={`agent-menu-${item.id}`} /> : undefined}
+                                // 始终传回调（内置行除外，它不参与批量）；多选态下回调消失会让 RN 手势退回触发 onPress 把刚勾上的行点掉。
+                                onLongPress={item.builtin ? undefined : () => batch.longPress(item.id)}
+                                trailing={trailing}
                             />
                         );
                     })}
-                </PreferenceGroup>
+                </View>
             ) : null}
         </SettingsPage>
         <BottomSheetMenu
@@ -394,6 +402,8 @@ export function AgentList({onCreate}: Props) {
 }
 
 const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与页签、两侧的留白。
+    list: {paddingTop: 8},
     tabHint: {
         paddingHorizontal: 12,
         paddingTop: 6,

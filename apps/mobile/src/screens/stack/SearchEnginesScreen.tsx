@@ -1,7 +1,7 @@
 /**
  * 搜索配置列表页：全部已知引擎（六预置 + 自定义实例 + DDG）按
  * `readConfig().engines` 动态渲染 + 行内启用开关 + 行菜单（上移/下移/
- * 删除自定义实例）+ 标题下「新建自定义引擎」图标按钮；点击行进详情页。
+ * 删除自定义实例）+ 顶栏「新建自定义引擎」动作位；点击行进详情页。
  *
  * 读写经服务注册表的 search 成员（core `createSearchConfigStore`
  * 装配）：对外状态只读配置读模型，不回显 key 明文。列表页不留长说明文案，
@@ -21,9 +21,8 @@ import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {Button} from '@/ui/button/Button';
 import {IconButton} from '@/ui/button/IconButton';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
@@ -70,19 +69,21 @@ export function SearchEnginesScreen() {
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
 
-    // 标题栏菜单位换「?」帮助按钮（AppHeader 经 stackOverride 消费
-    // menuIcon/onMenu，见 ProviderDetailScreen 标题 override 同一链路）。
-    // 用 useFocusEffect 而非 useEffect：进入详情页再返回时，详情页的 cleanup
-    // 会清空 header 覆盖，列表页须在重新聚焦时重设，否则「?」按钮丢失。
+    // 标题栏 override：顶栏与页面同底色，菜单位是「?」帮助按钮、「新建」动作位与它并排
+    // （AppHeader 经 stackOverride 消费 menuIcon/onMenu，见 ProviderDetailScreen 标题
+    // override 同一链路）。用 useFocusEffect 而非 useEffect：进入详情页再返回时，
+    // 详情页的 cleanup 会清空 header 覆盖，列表页须在重新聚焦时重设，否则「?」按钮与「新建」丢失。
     const syncHeaderOverride = useCallback(() => {
         setStackOverride({
             title: settingsTranslator({key: 'settings.search.list.title.mobile'}),
+            blendWithPage: true,
             showMenu: true,
             menuIcon: <HelpIcon color={tokens.text} />,
             onMenu: () => setHelpVisible(true),
+            action: <IconButton line="plus-square" tone="primary" testID="search-engines-create" accessibilityLabel={settingsTranslator({key: 'settings.search.list.create_custom'})} onPress={() => navigation.navigate('SearchEngineDetail')} />,
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, tokens.text]);
+    }, [setStackOverride, tokens.text, navigation]);
     useFocusEffect(syncHeaderOverride);
 
     const {rows, loading, error, reload, setRows} = useFocusListReload({
@@ -138,7 +139,8 @@ export function SearchEnginesScreen() {
         bodyNode = <ListStateView kind="error" message={error} actionLabel={settingsTranslator({key: 'settings.search.list.retry.mobile'})} onAction={() => void reload()} testID="search-engines-state" />;
     } else {
         bodyNode = (
-            <PreferenceGroup testID="search-engines-group">
+            // 每个引擎一张独立卡片（与服务商列表同款）；状态标签放徽标位，开关与行菜单并排进行尾槽。
+            <View style={styles.list} testID="search-engines-group">
                 {rows.map(item => {
                     const hint = SearchEngineMeta.engineHint(item.id);
                     // 开关本身已表达启停态，副标题只说「还缺什么才能用」。
@@ -147,16 +149,16 @@ export function SearchEnginesScreen() {
                         ...(item.needsBaseUrl ? [settingsTranslator({key: 'settings.search.list.issue.base_url_missing.mobile'})] : []),
                     ];
                     // DDG 内置兜底出专属徽标；其余按缺什么凭据给状态标
-                    let trailingTag: React.ReactNode = null;
+                    let badges: React.ReactNode = null;
                     if (item.id === 'duckduckgo') {
-                        trailingTag = <BuiltinTag tokens={tokens} />;
+                        badges = <BuiltinTag tokens={tokens} />;
                     } else if (item.needsKey) {
-                        trailingTag = <ApiKeyStatusTag status={item.hasKey ? 'set' : 'not set'} />;
+                        badges = <ApiKeyStatusTag status={item.hasKey ? 'set' : 'not set'} />;
                     } else if (item.needsBaseUrl) {
-                        trailingTag = <ApiKeyStatusTag status={item.baseUrl == null ? 'not set' : 'set'} />;
+                        badges = <ApiKeyStatusTag status={item.baseUrl == null ? 'not set' : 'set'} />;
                     }
                     return (
-                        <ListRow
+                        <ListCard
                             key={item.id}
                             testID={`search-engine-row-${item.id}`}
                             accessibilityLabel={SearchEngineMeta.engineTitle(item.id, item.name)}
@@ -170,10 +172,11 @@ export function SearchEnginesScreen() {
                             line="globe"
                             tintByName={item.name}
                             title={SearchEngineMeta.engineTitle(item.id, item.name)}
-                            help={issues.length === 0 ? hint : `${hint} · ${issues.join(' · ')}`}
+                            subtitle={issues.length === 0 ? hint : `${hint} · ${issues.join(' · ')}`}
+                            badges={badges}
+                            badgesOnSubtitle
                             trailing={
                                 <View style={styles.rowMeta}>
-                                    {trailingTag}
                                     <PreferenceSwitch
                                         testID={`search-engine-switch-${item.id}`}
                                         accessibilityLabel={SearchEngineMeta.engineTitle(item.id, item.name)}
@@ -202,12 +205,12 @@ export function SearchEnginesScreen() {
                         />
                     );
                 })}
-            </PreferenceGroup>
+            </View>
         );
     }
 
     return (
-        <SettingsPage testID="search-engines" headerAction={<IconButton line="plus-square" tone="primary" testID="search-engines-create" accessibilityLabel={settingsTranslator({key: 'settings.search.list.create_custom'})} onPress={() => navigation.navigate('SearchEngineDetail')} />} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
+        <SettingsPage testID="search-engines" refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
             {bodyNode}
             <BottomSheetMenu
                 visible={menuEngineId != null}
@@ -280,6 +283,8 @@ export function SearchEnginesScreen() {
 }
 
 const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
     rowMeta: {flexDirection: 'row', alignItems: 'center', gap: 8},
     helpPanel: {
         borderRadius: 16,

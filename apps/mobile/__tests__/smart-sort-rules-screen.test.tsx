@@ -1,6 +1,7 @@
 /**
  * 智能排序规则列表页（ui 组件层版）行为测试：批量启用 / 禁用、内置规则行菜单没有删除、
- * 行内开关失败回滚并提示。行组件（ListRow / PreferenceSwitch）不 mock；
+ * 行内开关失败回滚并提示。多选入口是长按行（「管理」按钮已退役），「新建」在顶栏动作位、
+ * 导入/导出/恢复默认收进顶栏菜单。行组件（ListCard / PreferenceSwitch）不 mock；
  * 底部菜单与 BatchBar 只记 props，断言走 items / actions 与 onSelect / onPress。
  */
 import React from 'react';
@@ -38,6 +39,13 @@ jest.mock('@react-navigation/native', () => ({
             cb();
         }, []),
 }));
+
+// 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / showMenu / action）。
+const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
@@ -109,24 +117,36 @@ beforeEach(() => {
     jest.clearAllMocks();
     sheetProps.length = 0;
     batchBarProps.length = 0;
+    headerOverrides.length = 0;
     mockSetEnabled.mockResolvedValue(undefined);
     mockSetEnabledBatch.mockResolvedValue(undefined);
 });
 
 describe('SmartSortRulesScreen 列表与行菜单', () => {
-    it('空态显示空提示；顶部有新建 / 更多 / 管理按钮，新建跳编辑器', async () => {
+    it('空态显示空提示；「新建」在顶栏动作位（与页面同底色）、没有「管理」按钮；导入/导出/恢复默认收进顶栏菜单；新建跳编辑器', async () => {
         mockListRules.mockResolvedValue([]);
         const renderer = await render();
 
         expect(has(renderer.root, 'smart-sort-rules-state')).toBe(true);
-        expect(has(renderer.root, 'smart-sort-new')).toBe(true);
-        expect(has(renderer.root, 'smart-sort-more')).toBe(true);
-        expect(has(renderer.root, 'smart-sort-manage')).toBe(true);
+        // 「管理」按钮退役（长按行进多选）、独立「更多」按钮退役（收进顶栏菜单）；headerAction 行不再渲染。
+        expect(has(renderer.root, 'smart-sort-manage')).toBe(false);
+        expect(has(renderer.root, 'smart-sort-more')).toBe(false);
+        expect(has(renderer.root, 'smart-sort-rules-header-action')).toBe(false);
+        const override = headerOverrides.at(-1)!;
+        expect(override.blendWithPage).toBe(true);
+        expect(override.showMenu).toBe(true);
+        expect(override.action).toMatchObject({props: {testID: 'smart-sort-new'}});
 
-        await press(renderer.root, 'smart-sort-new');
+        await act(async () => {
+            (override.action as React.ReactElement<{onPress: () => void}>).props.onPress();
+        });
         expect(mockNavigate).toHaveBeenCalledWith('SmartSortRuleEditor', {});
 
-        await press(renderer.root, 'smart-sort-more');
+        // 导入 / 导出 / 恢复默认从顶栏菜单（override.onMenu）打开。
+        await act(async () => {
+            (override.onMenu as () => void)();
+        });
+        await flush();
         const more = visibleSheet()!;
         expect(more.items.map(item => item.action)).toEqual(['import', 'export', 'reset']);
         expect(more.items.map(item => item.line)).toEqual(['import', 'export', 'restore']);
@@ -156,7 +176,7 @@ describe('SmartSortRulesScreen 列表与行菜单', () => {
         const renderer = await render();
 
         const row = renderer.root.findAll(n => n.props && n.props.testID === 'smart-sort-rule-builtin-chapter')[0]!;
-        expect(row.props.help).toBe(`${coreT({key: 'ui.smart_sort.builtin_prefix'})}第X章`);
+        expect(row.props.subtitle).toBe(`${coreT({key: 'ui.smart_sort.builtin_prefix'})}第X章`);
         await press(renderer.root, 'smart-sort-rule-builtin-chapter');
         expect(mockNavigate).toHaveBeenCalledWith('SmartSortRuleEditor', {ruleId: 'builtin-chapter'});
     });
@@ -187,15 +207,23 @@ describe('SmartSortRulesScreen 开关与批量', () => {
         expect(mockShowToast.mock.calls[0]![0]).toContain('db locked');
     });
 
-    it('批量态启用 / 禁用各调一次 setEnabledBatch，带提示小字与全选', async () => {
+    it('长按行进入多选：批量条出现、顶栏「新建」让位；启用 / 禁用各调一次 setEnabledBatch，带提示小字与全选', async () => {
         mockListRules.mockResolvedValue([rule('rule-a'), rule('rule-b')]);
         const renderer = await render();
 
-        await press(renderer.root, 'smart-sort-manage');
+        // 长按一行进入多选并勾上按中的行（「管理」按钮已退役）。
+        await act(async () => {
+            tappable(renderer.root, 'smart-sort-rule-rule-a').props.onLongPress();
+        });
+        await flush();
         expect(has(renderer.root, 'smart-sort-rules-header-action')).toBe(false);
-        // 批量态点行即勾选
-        await press(renderer.root, 'smart-sort-rule-rule-a');
-        await press(renderer.root, 'smart-sort-rule-rule-b-check');
+        expect(headerOverrides.at(-1)?.action).toBeUndefined();
+        expect(batchBarProps[0]!.selectedCount).toBe(1);
+
+        // 批量态点行即勾选：长按已勾上 rule-a，再点 rule-b 行把第二行勾上。
+        await press(renderer.root, 'smart-sort-rule-rule-b');
+        await flush();
+        expect(renderer.root.findAll(n => n.props && n.props.testID === 'smart-sort-rule-rule-b-check' && n.props.status != null)[0]!.props.status).toBe('checked');
 
         const bar = batchBarProps[0]!;
         expect(bar.selectedCount).toBe(2);

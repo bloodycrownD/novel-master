@@ -3,10 +3,11 @@
  *
  * - 列表行：技能名 + 域徽标三态 + 无效原因（进小字）+ 描述 + 启用开关；
  *   开关写当前项目的负清单（关闭只影响当前项目）。
- * - 点行（开关区域外）进技能详情页；关闭态或失效行整体弱化。
+ * - 点行（开关区域外）进技能详情页；关闭态或失效行点击不进详情（失效行的
+ *   开关本身禁用）；「新建」在顶栏动作位。
  */
-import React, {useCallback, useRef, useState, type ReactNode} from 'react';
-import {RefreshControl} from 'react-native';
+import React, {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
+import {RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
@@ -15,12 +16,13 @@ import {AppErrorOps} from '@novel-master/core/errors';
 import {NewSkillModal} from '@/components/skills/NewSkillModal';
 import {SkillUi} from '@/components/skills/skill-ui';
 import {IconButton} from '@/ui/button/IconButton';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {Badge} from '@/ui/badge/Badge';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
+import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/navigation/types';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -71,6 +73,16 @@ export function SkillPanelScreen() {
     const togglingRef = useRef(false);
     const [createOpen, setCreateOpen] = useState(false);
 
+    // 顶栏与页面同底色：「新建」在动作位（打开新建弹窗）。
+    const setStackOverride = useStackOverrideSetter();
+    useEffect(() => {
+        setStackOverride({
+            blendWithPage: true,
+            action: <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skill-panel-new" />,
+        });
+        return () => setStackOverride(undefined);
+    }, [setStackOverride]);
+
     const toggleDisabled = useCallback(
         async (skill: EffectiveSkill, nextEnabled: boolean) => {
             if (togglingRef.current) {
@@ -113,35 +125,40 @@ export function SkillPanelScreen() {
         content = <ListStateView kind="empty" testID="skill-panel-state" message={coreT({key: "ui.skills.panel_empty_mobile"})} actionLabel={coreT({key: "ui.skills.new_title"})} onAction={() => setCreateOpen(true)} />;
     } else {
         content = (
-            <PreferenceGroup>
+            // 每条技能一张独立卡片（与服务商列表同款）；域标签放徽标位，行尾是启停开关。
+            <View style={styles.list}>
                 {skills.map(item => {
                     // 失效原因并进小字，徽标位留给域标签。
                     const helpParts = [item.description || undefined, item.valid ? undefined : coreT({key: "ui.skills.invalid_tag", params: {reason: item.invalidReason != null ? coreT(item.invalidReason) : coreT({key: "ui.skills.invalid_default_reason"})}})];
                     const label = coreT({key: "ui.skills.skill_aria", params: {name: item.name}});
                     return (
-                        <ListRow
+                        <ListCard
                             key={`${item.domain}:${item.name}`}
                             testID={`skill-panel-row-${item.name}`}
                             accessibilityLabel={label}
                             line="doc"
                             tintByName={item.name}
                             title={item.name}
-                            help={helpParts.filter(part => part != null).join(' · ') || undefined}
-                            badge={SkillUi.domainBadgeLabel(item.domain, item.overridden)}
-                            badgeTone="primary"
-                            disabled={item.disabled || !item.valid}
-                            onPress={() => openDetail(item)}
+                            subtitle={helpParts.filter(part => part != null).join(' · ') || undefined}
+                            badges={<Badge tone="primary" variant="soft">{SkillUi.domainBadgeLabel(item.domain, item.overridden)}</Badge>}
+                            // 关闭 / 失效行不进详情（与原 ListRow 整行禁用同一语义；开关自身的禁用态不受影响）。
+                            onPress={() => {
+                                if (item.disabled || !item.valid) {
+                                    return;
+                                }
+                                openDetail(item);
+                            }}
                             trailing={<PreferenceSwitch value={!item.disabled} onChange={next => toggleDisabled(item, next).catch(() => undefined)} disabled={!item.valid} accessibilityLabel={label} testID={`skill-panel-switch-${item.name}`} />}
                         />
                     );
                 })}
-            </PreferenceGroup>
+            </View>
         );
     }
 
     return (
         <>
-            <SettingsPage testID="skill-panel" headerAction={<IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skill-panel-new" />} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
+            <SettingsPage testID="skill-panel" refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
                 {content}
             </SettingsPage>
             <NewSkillModal
@@ -161,3 +178,8 @@ export function SkillPanelScreen() {
         </>
     );
 }
+
+const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
+});

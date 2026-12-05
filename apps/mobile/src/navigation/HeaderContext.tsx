@@ -15,7 +15,7 @@ export interface HeaderOverride {
     menuIcon?: ReactNode;
     onBack?: () => void;
     onMenu?: () => void;
-    /** 顶栏右侧的动作位（与标题同一行的「新建」按钮）；只在顶栏没有菜单按钮时显示，多选态传 undefined 让位给空占位。 */
+    /** 顶栏右侧的动作位（与标题同一行的「新建」按钮）；顶栏有菜单按钮时与它并排，多选态传 undefined 让位给空占位。 */
     action?: ReactNode;
     /**
      * 归属屏的 route key（useStackOverrideSetter 自动附加）：顶栏只取本屏 key 对应的那份。

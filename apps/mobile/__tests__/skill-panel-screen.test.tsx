@@ -53,6 +53,12 @@ jest.mock('@react-navigation/native', () => ({
 // SettingsPage 读底部安全区给滚动留白；测试里没有 SafeAreaProvider，给固定 insets。
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
+// 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
+const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+}));
+
 const modalProps: {visible: boolean}[] = [];
 jest.mock('@/components/skills/NewSkillModal', () => ({
     NewSkillModal: (props: {visible: boolean}) => {
@@ -99,6 +105,7 @@ const skill = (name: string, patch: Partial<EffectiveSkill> = {}) => ({name, dom
 beforeEach(() => {
     jest.clearAllMocks();
     modalProps.length = 0;
+    headerOverrides.length = 0;
     mockSetDisabled.mockResolvedValue(undefined);
 });
 
@@ -142,6 +149,17 @@ describe('SkillPanelScreen 空态容错', () => {
     });
 });
 
+describe('SkillPanelScreen 顶栏', () => {
+    it('顶栏与页面同底色，「新建」在顶栏动作位上；headerAction 行不再渲染', async () => {
+        mockEffectiveSkills.mockResolvedValue(Result.ok([]));
+        const renderer = await render();
+
+        expect(has(renderer.root, 'skill-panel-header-action')).toBe(false);
+        expect(headerOverrides.at(-1)?.blendWithPage).toBe(true);
+        expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skill-panel-new'}});
+    });
+});
+
 describe('SkillPanelScreen 行', () => {
     it('开关乐观翻转，写入失败回滚并提示', async () => {
         mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {description: '整理章节'})]));
@@ -166,13 +184,16 @@ describe('SkillPanelScreen 行', () => {
         expect(mockShowToast.mock.calls[0]![0]).toContain(coreT({key: 'ui.skills.disable_failed'}));
     });
 
-    it('失效行整体禁用，失效原因进小字', async () => {
+    it('失效行点击不进详情，失效原因进小字', async () => {
         mockEffectiveSkills.mockResolvedValue(Result.ok([skill('broken', {valid: false})]));
         const renderer = await render();
 
         const row = renderer.root.findAll(n => n.props && n.props.testID === 'skill-panel-row-broken')[0]!;
-        expect(row.props.disabled).toBe(true);
-        expect(row.props.help).toContain('无效');
+        expect(String(row.props.subtitle)).toContain('无效');
+        await act(async () => {
+            tappable(renderer.root, 'skill-panel-row-broken').props.onPress();
+        });
+        expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it('点行跳技能详情', async () => {

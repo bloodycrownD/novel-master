@@ -11,7 +11,7 @@
  * - D5：全局 tab「被项目副本覆盖」按「任意项目存在同名副本」判定；
  *   tab hint 注明该全局版仅对无副本的项目生效。
  */
-import React, {useCallback, useMemo, useState, type ReactNode} from 'react';
+import React, {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
 import {RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -19,10 +19,11 @@ import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillDomain, SkillListItem} from '@novel-master/core/skills';
 import type {VfsScope} from '@novel-master/core/vfs';
 import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {Badge, type BadgeTone} from '@/ui/badge/Badge';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
@@ -31,7 +32,9 @@ import {SkillInfoEditModal, type SkillInfoTarget} from '@/components/skills/Skil
 import {Services} from '@/lib/service/services';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
+import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
+import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
 import {useTheme} from '@/theme/ThemeProvider';
 import {useToast} from '@/shell/providers/ToastHost';
@@ -92,6 +95,18 @@ export function SkillsSettingsScreen() {
     const [zipBusy, setZipBusy] = useState(false);
     const [infoEdit, setInfoEdit] = useState<SkillInfoTarget | undefined>(undefined);
     const [infoEditDescription, setInfoEditDescription] = useState<string | null>(null);
+
+    useBatchBackExit(batch.active, batch.exit);
+
+    // 顶栏与页面同底色：「新建」在动作位（打开新建弹窗），多选态让位（只剩返回）。
+    const setStackOverride = useStackOverrideSetter();
+    useEffect(() => {
+        setStackOverride({
+            blendWithPage: true,
+            action: batch.active ? undefined : <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />,
+        });
+        return () => setStackOverride(undefined);
+    }, [setStackOverride, batch.active]);
 
     // loading/reload + 聚焦重载走共用 hook；本屏要同时维护三份列表，
     // fetcher 返回打包后的 payload；加载失败 toast（保持原语义，rows 不动）。
@@ -269,13 +284,15 @@ export function SkillsSettingsScreen() {
 
     const renderRow = (row: SkillRow) => {
         const key = rowKey(row);
+        const rowTestID = `skills-settings-row-${row.name}`;
+        const aria = coreT({key: "ui.skills.skill_aria", params: {name: row.name}});
         const overridden = row.domain === 'global' && overriddenGlobalNames.has(row.name);
         const overriddenLabel = coreT({key: "ui.skills.overridden_tag"});
         const helpParts = [overridden ? overriddenLabel : undefined, row.item.description || undefined];
         const invalid = !row.item.valid;
-        // ListRow 只有一个徽标位：失效与被覆盖同时出现时徽标放失效，被覆盖文案并进 help。
+        // 徽标位只有一个：失效与被覆盖同时出现时徽标放失效，被覆盖文案并进副标题。
         let badge: string | undefined;
-        let badgeTone: 'error' | 'neutral' = 'neutral';
+        let badgeTone: BadgeTone = 'neutral';
         if (invalid) {
             badge = coreT({key: "ui.skills.invalid_tag", params: {reason: row.item.invalidReason != null ? coreT(row.item.invalidReason) : coreT({key: "ui.skills.invalid_default_reason"})}});
             badgeTone = 'error';
@@ -283,19 +300,15 @@ export function SkillsSettingsScreen() {
             badge = overriddenLabel;
         }
         return (
-            <ListRow
+            <ListCard
                 key={key}
-                testID={`skills-settings-row-${row.name}`}
-                accessibilityLabel={coreT({key: "ui.skills.skill_aria", params: {name: row.name}})}
+                testID={rowTestID}
+                accessibilityLabel={aria}
                 line="doc"
                 tintByName={row.name}
                 title={row.name}
-                help={helpParts.filter(part => part != null).join(' · ') || undefined}
-                badge={badge}
-                badgeTone={badgeTone}
-                batchMode={batch.active}
+                subtitle={helpParts.filter(part => part != null).join(' · ') || undefined}
                 selected={batch.isSelected(key)}
-                onToggleSelect={() => batch.toggle(key)}
                 onPress={() => {
                     if (batch.active) {
                         batch.toggle(key);
@@ -303,7 +316,10 @@ export function SkillsSettingsScreen() {
                         openDetail(row);
                     }
                 }}
-                trailing={batch.active ? undefined : <IconButton testID={`skills-settings-menu-${row.name}`} line="dots" onPress={() => setMenuTarget(row)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})} />}
+                // 始终传回调：多选态下长按松手若回调消失，RN 手势会退回触发 onPress 把刚勾上的行点掉；batch.longPress 在多选态不响应。
+                onLongPress={() => batch.longPress(key)}
+                badges={badge ? <Badge tone={badgeTone} variant="soft">{badge}</Badge> : undefined}
+                trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : <IconButton testID={`skills-settings-menu-${row.name}`} line="dots" onPress={() => setMenuTarget(row)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})} />}
             />
         );
     };
@@ -317,27 +333,21 @@ export function SkillsSettingsScreen() {
     } else if (emptyRows) {
         content = <ListStateView kind="empty" testID="skills-settings-state" message={EMPTY_MESSAGES[tab]} actionLabel={coreT({key: "ui.skills.new_title"})} onAction={() => setCreateOpen(true)} />;
     } else if (tab === 'project') {
+        // 项目 tab 按项目分组：组名是项目名的小字标签，下面每条技能一张独立卡片。
         content = projects.filter(project => projectSkills.some(row => row.projectId === project.id)).map(project => (
-            <PreferenceGroup key={project.id} title={project.name} testID={`skills-settings-group-${project.name}`}>
+            <View key={project.id} style={styles.groupBlock} testID={`skills-settings-group-${project.name}`}>
+                <Text style={[styles.groupLabel, {color: tokens.textSecondary}]}>{project.name}</Text>
                 {projectSkills.filter(row => row.projectId === project.id).map(renderRow)}
-            </PreferenceGroup>
+            </View>
         ));
     } else {
-        content = <PreferenceGroup>{globalRows.map(renderRow)}</PreferenceGroup>;
+        content = <View style={styles.list}>{globalRows.map(renderRow)}</View>;
     }
-
-    const headerAction = batch.active ? undefined : (
-        <>
-            <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="skills-settings-manage" />
-            <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />
-        </>
-    );
 
     return (
         <>
             <SettingsPage
                 testID="skills-settings"
-                headerAction={headerAction}
                 topBar={batch.active ? <BatchBar selectedCount={batch.selectedCount} onCancel={batch.exit} onDelete={() => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))} hint={coreT({key: "ui.skills.select_delete_title"})} /> : undefined}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
             >
@@ -376,6 +386,11 @@ export function SkillsSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
+    // 项目 tab 的分组块：组名小字 + 该组技能的独立卡片。
+    groupBlock: {paddingTop: 8},
+    groupLabel: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6, paddingBottom: 2},
     tabHint: {
         paddingHorizontal: 4,
         paddingTop: 6,

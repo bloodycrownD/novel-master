@@ -110,6 +110,9 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
     ) : (
         <View style={styles.iconPlaceholder} />
     );
+    // 顶栏有动作位（「新建」）且同时有菜单按钮（MCP / 搜索引擎的「?」）时，两者并排成一组；
+    // 没有动作位时这一槽就是菜单按钮本身。
+    const actionWithMenu = resolved.action != null ? <View style={styles.actionGroup}>{resolved.action}{menuBtn}</View> : menuBtn;
 
     return (
         <View
@@ -145,8 +148,9 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
                     <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
                         {resolved.title}
                     </Text>
-                    {/* 没有菜单按钮时右侧是 40 宽的空占位；有动作位（「新建」）就用它顶替占位，标题仍居中。 */}
-                    {resolved.showMenu ? menuBtn : (resolved.action ?? menuBtn)}
+                    {/* 没有菜单按钮时右侧是 40 宽的空占位，有动作位就用它顶替占位，标题仍居中；
+                        有菜单按钮时动作位与菜单按钮并排（横向组）。 */}
+                    {resolved.showMenu ? actionWithMenu : (resolved.action ?? menuBtn)}
                 </View>
             )}
             {split ? null : subrow}
@@ -174,4 +178,6 @@ const styles = StyleSheet.create({
         borderRadius: 10,
     },
     iconPlaceholder: {width: 40},
+    // 动作位（「新建」）与菜单按钮（「?」）并排时的间距。
+    actionGroup: {flexDirection: 'row', alignItems: 'center', gap: 2},
 });

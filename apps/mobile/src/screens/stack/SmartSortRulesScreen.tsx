@@ -3,24 +3,28 @@
  * (spec smart-filename-sort Step 13; 调序走行菜单按钮——上移/下移/置顶/
  * 置底，拖拽方案已按设计定案 D8 移除).
  */
-import React, {useCallback, useState, type ReactNode} from 'react';
-import {Alert, RefreshControl} from 'react-native';
+import React, {useCallback, useEffect, useState, type ReactNode} from 'react';
+import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
 import {BatchBar} from '@/ui/batch/BatchBar';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
-import {ListRow} from '@/ui/list-card/ListRow';
+import {LineIcon} from '@/ui/icons/line-icons';
+import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {useBatchDeleteConfirm} from '@/hooks/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
+import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useFocusListReload} from '@/hooks/useFocusListReload';
 import {Services} from '@/lib/service/services';
+import {useStackOverrideSetter} from '@/navigation/HeaderContext';
 import type {RootStackParamList} from '@/navigation/types';
+import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/shell/providers/ToastHost';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -31,12 +35,29 @@ const EMPTY_RULES: SmartSortRule[] = [];
 
 export function SmartSortRulesScreen() {
     const {showToast} = useToast();
+    const {tokens} = useTheme();
     const navigation = useNavigation<Nav>();
     const batch = useBatchSelection();
     /** 行 ⋮ 菜单锚定的规则。 */
     const [menuRule, setMenuRule] = useState<SmartSortRule | null>(null);
     /** 顶栏「更多」菜单（导入/导出/恢复默认）。 */
     const [moreMenuVisible, setMoreMenuVisible] = useState(false);
+
+    useBatchBackExit(batch.active, batch.exit);
+
+    // 顶栏与页面同底色：「新建」在动作位、导入/导出/恢复默认收进顶栏菜单（dots）；
+    // 多选态「新建」让位（只剩返回与菜单）。
+    const setStackOverride = useStackOverrideSetter();
+    useEffect(() => {
+        setStackOverride({
+            blendWithPage: true,
+            showMenu: true,
+            menuIcon: <LineIcon name="dots" color={tokens.text} size={22} />,
+            onMenu: () => setMoreMenuVisible(true),
+            action: batch.active ? undefined : <IconButton line="plus-square" tone="primary" onPress={() => navigation.navigate('SmartSortRuleEditor', {})} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />,
+        });
+        return () => setStackOverride(undefined);
+    }, [setStackOverride, batch.active, navigation, tokens.text]);
 
     const {rows, loading, reload, setRows} = useFocusListReload<SmartSortRule[]>({
         fetcher: useCallback(async () => {
@@ -51,10 +72,6 @@ export function SmartSortRulesScreen() {
             [showToast],
         ),
     });
-
-    const createRule = () => {
-        navigation.navigate('SmartSortRuleEditor', {});
-    };
 
     // ---- 行内操作（⋮ 菜单） ----
 
@@ -265,49 +282,48 @@ export function SmartSortRulesScreen() {
         content = <ListStateView kind="empty" testID="smart-sort-rules-state" message={coreT({key: "ui.smart_sort.empty"})} />;
     } else {
         content = (
-            <PreferenceGroup>
-                {rows.map(item => (
-                    <ListRow
-                        key={item.ruleId}
-                        testID={`smart-sort-rule-${item.ruleId}`}
-                        accessibilityLabel={item.name}
-                        title={item.name}
-                        help={`${SmartSortRule.isBuiltinId(item.ruleId) ? coreT({key: "ui.smart_sort.builtin_prefix"}) : ''}${item.description ?? '—'}`}
-                        batchMode={batch.active}
-                        selected={batch.isSelected(item.ruleId)}
-                        onToggleSelect={() => batch.toggle(item.ruleId)}
-                        onPress={() => {
-                            if (batch.active) {
-                                batch.toggle(item.ruleId);
-                            } else {
-                                navigation.navigate('SmartSortRuleEditor', {ruleId: item.ruleId});
-                            }
-                        }}
-                        trailing={batch.active ? undefined : (
-                            <>
-                                <PreferenceSwitch value={item.enabled} onChange={next => toggleEnabled(item, next)} accessibilityLabel={item.name} testID={`smart-sort-rule-switch-${item.ruleId}`} />
-                                <IconButton line="dots" onPress={() => setMenuRule(item)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`smart-sort-rule-menu-${item.ruleId}`} />
-                            </>
-                        )}
-                    />
-                ))}
-            </PreferenceGroup>
+            // 每条规则一张独立卡片（与服务商列表同款）；多选态行尾是勾选框，普通态是开关 + ⋮ 菜单。
+            <View style={styles.list}>
+                {rows.map(item => {
+                    const rowTestID = `smart-sort-rule-${item.ruleId}`;
+                    return (
+                        <ListCard
+                            key={item.ruleId}
+                            testID={rowTestID}
+                            accessibilityLabel={item.name}
+                            line="sort"
+                            tintByName={item.name}
+                            title={item.name}
+                            subtitle={`${SmartSortRule.isBuiltinId(item.ruleId) ? coreT({key: "ui.smart_sort.builtin_prefix"}) : ''}${item.description ?? '—'}`}
+                            selected={batch.active && batch.isSelected(item.ruleId)}
+                            onPress={() => {
+                                if (batch.active) {
+                                    batch.toggle(item.ruleId);
+                                } else {
+                                    navigation.navigate('SmartSortRuleEditor', {ruleId: item.ruleId});
+                                }
+                            }}
+                            // 始终传回调：多选态下长按松手若回调消失，RN 手势会退回触发 onPress 把刚勾上的行点掉；batch.longPress 在多选态不响应。
+                            onLongPress={() => batch.longPress(item.ruleId)}
+                            trailing={batch.active ? (
+                                <BatchCheckbox checked={batch.isSelected(item.ruleId)} onToggle={() => batch.toggle(item.ruleId)} accessibilityLabel={item.name} testID={`${rowTestID}-check`} />
+                            ) : (
+                                <View style={styles.rowMeta}>
+                                    <PreferenceSwitch value={item.enabled} onChange={next => toggleEnabled(item, next)} accessibilityLabel={item.name} testID={`smart-sort-rule-switch-${item.ruleId}`} />
+                                    <IconButton line="dots" onPress={() => setMenuRule(item)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`smart-sort-rule-menu-${item.ruleId}`} />
+                                </View>
+                            )}
+                        />
+                    );
+                })}
+            </View>
         );
     }
-
-    const headerAction = batch.active ? undefined : (
-        <>
-            <IconButton line="checklist-blank" onPress={batch.enter} accessibilityLabel={coreT({key: "ui.common.manage"})} testID="smart-sort-manage" />
-            <IconButton line="dots" onPress={() => setMoreMenuVisible(true)} accessibilityLabel={coreT({key: "ui.common.more"})} testID="smart-sort-more" />
-            <IconButton line="plus-square" tone="primary" onPress={createRule} accessibilityLabel={coreT({key: "ui.common.new"})} testID="smart-sort-new" />
-        </>
-    );
 
     return (
         <>
             <SettingsPage
                 testID="smart-sort-rules"
-                headerAction={headerAction}
                 topBar={batch.active ? (
                     <BatchBar
                         selectedCount={batch.selectedCount}
@@ -341,3 +357,10 @@ export function SmartSortRulesScreen() {
         </>
     );
 }
+
+const styles = StyleSheet.create({
+    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
+    list: {paddingTop: 8},
+    // 普通态行尾：启停开关 + 行菜单按钮并排。
+    rowMeta: {flexDirection: 'row', alignItems: 'center', gap: 8},
+});

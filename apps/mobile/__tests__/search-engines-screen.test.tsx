@@ -23,7 +23,11 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 const mockShowToast = jest.fn();
 jest.mock('@/shell/providers/ToastHost', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
-jest.mock('@/navigation/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
+// 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / showMenu / action）。
+const headerOverrides: Array<Record<string, unknown> | undefined> = [];
+jest.mock('@/navigation/HeaderContext', () => ({
+    useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
+}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
 
 const mockNavigate = jest.fn();
@@ -120,6 +124,7 @@ function switchOf(root: TestRenderer.ReactTestInstance, engineId: string): TestR
 
 beforeEach(() => {
     jest.clearAllMocks();
+    headerOverrides.length = 0;
     mockReadConfig.mockImplementation(async () => ({ok: true, value: makeConfig()}));
     mockSetEnabled.mockResolvedValue(undefined);
 });
@@ -178,10 +183,19 @@ describe('SearchEnginesScreen 列表屏', () => {
         expect(treeText(renderer.root)).toContain(t('settings.search.list.menu.delete'));
     });
 
-    it('「新建」在 headerAction 里：点击 navigate(\'SearchEngineDetail\')', async () => {
+    it('「新建」在顶栏动作位：顶栏与页面同底色、与「?」帮助按钮并存，点击 navigate(\'SearchEngineDetail\')；headerAction 行不再渲染', async () => {
         const renderer = await render();
-        expect(renderer.root.find(n => n.props.testID === 'search-engines-header-action').findAll(n => n.props.testID === 'search-engines-create').length).toBeGreaterThan(0);
-        await press(renderer.root, 'search-engines-create');
+        expect(has(renderer.root, 'search-engines-header-action')).toBe(false);
+        const override = headerOverrides.at(-1)!;
+        expect(override.blendWithPage).toBe(true);
+        expect(override.showMenu).toBe(true);
+        expect(override.action).toMatchObject({props: {testID: 'search-engines-create'}});
+        await act(async () => {
+            (override.action as React.ReactElement<{onPress: () => void}>).props.onPress();
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+        });
         expect(mockNavigate).toHaveBeenCalledWith('SearchEngineDetail');
     });
 
