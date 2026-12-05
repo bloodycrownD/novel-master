@@ -8,11 +8,12 @@ import {Alert, Linking} from 'react-native';
 import {useToast} from '@/shell/providers/ToastHost';
 import {useAutoUpdateCheck} from '../../hooks/useAutoUpdateCheck';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '../../i18n/core';
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {UpdateCheckResultModal} from './UpdateCheckResultModal';
 
-function showUpdateDetailAlert(data: UpdateCheckData, onLater: () => void, showToast: (message: string) => void): void {
+function showUpdateDetailAlert(data: UpdateCheckData, onLater: () => void, showToast: (message: string, options?: ToastOptions) => void): void {
     const openSuffix = coreT({key: "ui.update.open_releases_suffix"});
     let message: string;
     if (data.releaseNotesExcerpt) {
@@ -28,7 +29,7 @@ function showUpdateDetailAlert(data: UpdateCheckData, onLater: () => void, showT
             text: coreT({key: "ui.update.go_download"}),
             onPress: () => {
                 // 对齐 AboutScreen openLink：外跳失败（无浏览器可处理等）toast 而非裸 rejection。
-                void Linking.openURL(data.releaseUrl).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.open_link_failed"}), err)));
+                void Linking.openURL(data.releaseUrl).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.open_link_failed"}), err), {kind: 'error'}));
             },
         },
     ]);

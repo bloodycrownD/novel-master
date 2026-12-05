@@ -205,7 +205,7 @@ export function SearchEngineDetailScreen() {
                 setApiKeyDraft('');
             } catch (cause) {
                 if (!silent) {
-                    showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.load_failed.mobile'}), cause));
+                    showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.load_failed.mobile'}), cause), {kind: 'error'});
                 }
             } finally {
                 setLoading(false);
@@ -260,7 +260,7 @@ export function SearchEngineDetailScreen() {
             const params = invalidKey ? {reason: err.message} : err.messageParams;
             // prettier-ignore
             const key = invalidKey ? 'error.tool.search_template_invalid' : err.messageKey;
-            showToast(coreT({key, params}));
+            showToast(coreT({key, params}), {kind: 'error'});
             return;
         }
         const template = validated.value;
@@ -282,7 +282,7 @@ export function SearchEngineDetailScreen() {
                     ...(keyDraft.length > 0 ? {apiKey: keyDraft} : {}),
                     ...(draftNeedsBaseUrl && baseUrl.length > 0 ? {baseUrl} : {}),
                 });
-                showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_created.mobile'}));
+                showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_created.mobile'}), {kind: 'success'});
                 navigation.goBack();
                 return;
             }
@@ -294,7 +294,7 @@ export function SearchEngineDetailScreen() {
                 });
             } else {
                 if (draftNeedsKey && keyDraft.length === 0 && entry?.hasKey !== true) {
-                    showToast(settingsTranslator({key: 'settings.search.validation.api_key_required'}));
+                    showToast(settingsTranslator({key: 'settings.search.validation.api_key_required'}), {kind: 'error'});
                     return;
                 }
                 // 预置覆盖按差异提交：只写入与出厂模板不同的字段，未改字段保留既有覆盖
@@ -336,10 +336,10 @@ export function SearchEngineDetailScreen() {
                     await Services.get().search.setEngineBaseUrl(engineId, baseUrl);
                 }
             }
-            showToast(settingsTranslator({key: 'settings.search.toast.config_saved.mobile'}));
+            showToast(settingsTranslator({key: 'settings.search.toast.config_saved.mobile'}), {kind: 'success'});
             await load({silent: true});
         } catch (cause) {
-            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.save_failed.mobile'}), cause));
+            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.save_failed.mobile'}), cause), {kind: 'error'});
             // 回读让状态标签立即反映已生效部分（与列表页同一兜底口径）；静默回读
             // 不闪全屏 loading（FIX-24），失败时保存失败的 toast 已在，不再叠加。
             await load({silent: true});
@@ -364,7 +364,7 @@ export function SearchEngineDetailScreen() {
                 reset: 'settings.search.toast.reset_failed.mobile',
                 delete: 'settings.search.toast.delete_failed.mobile',
             };
-            showToast(ToastMessage.toast(settingsTranslator({key: failKeys[op]}), cause));
+            showToast(ToastMessage.toast(settingsTranslator({key: failKeys[op]}), cause), {kind: 'error'});
         } finally {
             setWriteOp(null);
         }
@@ -415,7 +415,7 @@ export function SearchEngineDetailScreen() {
                         onPress={() => {
                             void runWrite('clear', async id => {
                                 await Services.get().search.clearEngineKey(id);
-                                showToast(t('settings.search.toast.key_cleared.mobile', {name: title}));
+                                showToast(t('settings.search.toast.key_cleared.mobile', {name: title}), {kind: 'success'});
                                 await load({silent: true});
                             });
                         }}
@@ -443,7 +443,7 @@ export function SearchEngineDetailScreen() {
                         onPress={() => {
                             void runWrite('reset', async id => {
                                 await Services.get().search.resetPresetOverride(id);
-                                showToast(t('settings.search.toast.reset_done.mobile'));
+                                showToast(t('settings.search.toast.reset_done.mobile'), {kind: 'success'});
                                 await load({silent: true});
                             });
                         }}
@@ -472,7 +472,7 @@ export function SearchEngineDetailScreen() {
                         onPress={() => {
                             void runWrite('delete', async id => {
                                 await Services.get().search.deleteCustomEngine(id);
-                                showToast(t('settings.search.toast.custom_engine_deleted.mobile'));
+                                showToast(t('settings.search.toast.custom_engine_deleted.mobile'), {kind: 'success'});
                                 navigation.goBack();
                             });
                         }}

@@ -14,6 +14,7 @@ import {FormatError} from '@/lib/errors/format-error';
 import {chatTranslator} from '@/i18n/chat';
 import {coreT} from '@/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {MessageEdit} from '@/components/chat/message-edit';
 import {RollbackErrorGuards} from '@novel-master/core/message-checkpoint';
 import {chatAnnotateDraftStore} from '@novel-master/core/chat';
@@ -40,7 +41,7 @@ type UseChatTabMessageActionsParams = {
     agentRunning: boolean;
     resetStreamingDisplay: () => void;
     /** Toast 宿主支持可选行动按钮：手动压缩在途的「取消压缩」入口靠它承载。 */
-    showToast: (message: string, options?: {actionLabel?: string; onAction?: () => void}) => void;
+    showToast: (message: string, options?: ToastOptions) => void;
     refreshChatTokenLabel: () => Promise<void>;
     /**
    * 快照完成信号（rollback-large-jank Step 5）：回滚链的 token 全量重算
@@ -122,10 +123,10 @@ export function useChatTabMessageActions({
                             if (error === undefined) {
                                 void reloadMessages(true);
                                 void refreshChatTokenLabel();
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"})));
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"})), {kind: 'error'});
                                 return;
                             }
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
                         },
                         onSucceeded: async () => {
                             await reloadMessages(true);
@@ -134,7 +135,7 @@ export function useChatTabMessageActions({
                                 projectId,
                                 sessionId,
                             });
-                            showToast(coreT({key: "ui.chat.compact_done"}));
+                            showToast(coreT({key: "ui.chat.compact_done"}), {kind: 'success'});
                         },
                     };
                     // 取消走返回值（Outcome.cancelled/replaced）：只留「已取消压缩」提示
@@ -146,7 +147,7 @@ export function useChatTabMessageActions({
                             if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
                         })
                         .catch((error: unknown) => {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
                         })
                         .finally(() => {
                             compactionInFlightRef.current = false;
@@ -170,22 +171,22 @@ export function useChatTabMessageActions({
                 // 中断沿返回值上行（Outcome 通道）：取消/替换静默（控制流不是失败，与桌面 IPC_ABORTED 同口径）。
                 if (forked.kind === 'cancelled' || forked.kind === 'replaced') return;
                 if (forked.kind === 'failed') {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.fork_failed"}), forked.error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.fork_failed"}), forked.error), {kind: 'error'});
                     return;
                 }
                 const lr = await reloadLists();
                 if (!lr.ok) {
                     // fork 本身已成功，这里只是重拉列表失败：不报「分叉失败」。
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), lr.error), {kind: 'error'});
                     return;
                 }
                 await setCurrentSession(forked.value.id);
                 setChatSubview('conversation');
                 setConversationPanel('chat');
                 resetStreamingDisplay();
-                showToast(coreT({key: "ui.chat.fork_done", params: {name: forked.value.title ?? forked.value.id}}));
+                showToast(coreT({key: "ui.chat.fork_done", params: {name: forked.value.title ?? forked.value.id}}), {kind: 'success'});
             } catch (error) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.fork_failed"}), error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.fork_failed"}), error), {kind: 'error'});
             }
         },
         [sessionId, agentRunning, runtime, reloadLists, setCurrentSession, setChatSubview, setConversationPanel, resetStreamingDisplay, showToast],
@@ -205,7 +206,7 @@ export function useChatTabMessageActions({
 
             const target = chatMessages.find(m => m.id === messageId);
             if (target == null) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), coreT({key: "ui.chat.message_missing"})));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), coreT({key: "ui.chat.message_missing"})), {kind: 'error'});
                 return;
             }
 
@@ -262,7 +263,7 @@ export function useChatTabMessageActions({
                                     void runRollback(targetMessageId, {
                                         revisionHeadBackfill: true,
                                     }).catch(err => {
-                                        showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err));
+                                        showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
                                     });
                                 },
                             },
@@ -281,14 +282,14 @@ export function useChatTabMessageActions({
                                     void runRollback(targetMessageId, {
                                         skipVfsReconcile: true,
                                     }).catch(err => {
-                                        showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err));
+                                        showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
                                     });
                                 },
                             },
                         ]);
                         return;
                     }
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), error), {kind: 'error'});
                 };
                 try {
                     // 回滚链分段打点（rollback-large-jank Step 1）：t0 定在确认回滚、
@@ -329,7 +330,7 @@ export function useChatTabMessageActions({
                     rollbackTimingLog(Array.isArray(reloaded) ? `tail reload done (rows=${reloaded.length})` : 'tail reload done');
                     await applyComposerRestore();
                     rollbackTimingLog('composer restore done');
-                    showToast(options?.skipVfsReconcile ? coreT({key: "ui.chat.rollback_truncated"}) : coreT({key: "ui.chat.rollback_success"}));
+                    showToast(options?.skipVfsReconcile ? coreT({key: "ui.chat.rollback_truncated"}) : coreT({key: "ui.chat.rollback_success"}), options?.skipVfsReconcile ? {kind: 'info'} : {kind: 'success'});
                     rollbackTimingLog('toast shown');
                     // token 刷新错峰（rollback-large-jank Step 5）：等「reloadMessages
                     // 触发的快照末片 post + deferred actions 排空」信号之后再发起
@@ -354,7 +355,7 @@ export function useChatTabMessageActions({
                     style: 'destructive',
                     onPress: () => {
                         void runRollback(messageId).catch(err => {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
                         });
                     },
                 },
@@ -378,7 +379,7 @@ export function useChatTabMessageActions({
                     // clear rule_snapshot + file_cache 由 Core setMessageFloorAtMessage 完成
                     const result = await runtime.messageTranscriptEffects.setMessageFloorAtMessage(projectId, sessionId, messageId);
                     if (!result.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_floor_failed"}), result.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.set_floor_failed"}), result.error), {kind: 'error'});
                         return;
                     }
                     await reloadMessages(true);
@@ -389,9 +390,9 @@ export function useChatTabMessageActions({
                         sessionId,
                     });
                     const changed = result.value.hiddenCount + result.value.shownCount;
-                    showToast(changed > 0 ? coreT({key: "ui.chat.set_floor_done"}) : coreT({key: "ui.chat.context_up_to_date"}));
+                    showToast(changed > 0 ? coreT({key: "ui.chat.set_floor_done"}) : coreT({key: "ui.chat.context_up_to_date"}), changed > 0 ? {kind: 'success'} : {kind: 'info'});
                 } catch (error) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.set_floor_failed"}), error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.set_floor_failed"}), error), {kind: 'error'});
                 }
             };
 
@@ -428,7 +429,7 @@ export function useChatTabMessageActions({
                     return;
                 }
                 Clipboard.setString(text);
-                showToast(coreT({key: "ui.common.copied"}));
+                showToast(coreT({key: "ui.common.copied"}), {kind: 'success'});
             } else if (action === 'fork') {
                 handleForkFromMessage(target.id).catch(() => undefined);
             } else if (action === 'set-floor') {
@@ -444,19 +445,19 @@ export function useChatTabMessageActions({
         async (messageId: string, text: string) => {
             const trimmed = text.trim();
             if (trimmed === '') {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_save"}), coreT({key: "ui.chat.message_content_required"})));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_save"}), coreT({key: "ui.chat.message_content_required"})), {kind: 'error'});
                 return;
             }
             const original = chatMessages.find(m => m.id === messageId);
             if (original == null) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), coreT({key: "ui.chat.message_missing"})));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), coreT({key: "ui.chat.message_missing"})), {kind: 'error'});
                 return;
             }
             try {
                 await runtime.messages.updateContent(messageId, MessageEdit.applyTextEditToMessage(original, trimmed));
                 await reloadMessages(true);
             } catch (error) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});
             }
         },
         [runtime, chatMessages, reloadMessages, showToast],

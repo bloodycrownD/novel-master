@@ -256,7 +256,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         await tapSave(renderer.root);
 
         expect(mockSaveEngineKey).toHaveBeenCalledWith('bocha', 'sk-bocha-1');
-        expect(mockShowToast).toHaveBeenCalledWith('保存失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('保存失败：盘炸了', {kind: 'error'});
         expect(mockReadConfig.mock.calls.length).toBeGreaterThan(readsBefore);
     });
 
@@ -266,7 +266,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         await tapSave(renderer.root);
 
         expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('配置已保存');
+        expect(mockShowToast).toHaveBeenCalledWith('配置已保存', {kind: 'success'});
     });
 
     it('留空保存：拦截并提示，不触碰密钥库、不回读', async () => {
@@ -276,7 +276,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
 
         expect(mockSaveEngineKey).not.toHaveBeenCalled();
         expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('请输入 API Key（留空不会修改已保存的密钥）');
+        expect(mockShowToast).toHaveBeenCalledWith('请输入 API Key（留空不会修改已保存的密钥）', {kind: 'error'});
         // 拦截早退：无成功链路的回读（readConfig 调用数不变）。
         expect(mockReadConfig.mock.calls.length).toBe(readsBefore);
     });
@@ -376,7 +376,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
 
             expect(mockResetPresetOverride).toHaveBeenCalledTimes(1);
             expect(mockResetPresetOverride).toHaveBeenCalledWith('bocha');
-            expect(mockShowToast).toHaveBeenCalledWith('已恢复默认模板');
+            expect(mockShowToast).toHaveBeenCalledWith('已恢复默认模板', {kind: 'success'});
             // 回读让覆盖区按钮随 presetOverrides 复位消失（写成功后的静默 reload）。
             expect(mockReadConfig.mock.calls.length).toBeGreaterThan(readsBefore);
         });
@@ -392,7 +392,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
 
             await press(renderer.root, 'search-engine-reset');
 
-            expect(mockShowToast).toHaveBeenCalledWith('恢复默认失败：盘炸了');
+            expect(mockShowToast).toHaveBeenCalledWith('恢复默认失败：盘炸了', {kind: 'error'});
             // 失败路径无回读（runWrite catch 只 toast）。
             expect(mockReadConfig.mock.calls.length).toBe(readsBefore);
         });
@@ -425,7 +425,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
 
             expect(mockClearEngineKey).toHaveBeenCalledTimes(1);
             expect(mockClearEngineKey).toHaveBeenCalledWith('bocha');
-            expect(mockShowToast).toHaveBeenCalledWith('已清除 博查搜索 API Key');
+            expect(mockShowToast).toHaveBeenCalledWith('已清除 博查搜索 API Key', {kind: 'success'});
             expect(mockReadConfig.mock.calls.length).toBeGreaterThan(readsBefore);
         });
 
@@ -453,7 +453,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
 
             await press(renderer.root, 'search-engine-clear-key');
 
-            expect(mockShowToast).toHaveBeenCalledWith('清除失败：盘炸了');
+            expect(mockShowToast).toHaveBeenCalledWith('清除失败：盘炸了', {kind: 'error'});
             expect(mockReadConfig.mock.calls.length).toBe(readsBefore);
         });
     });
@@ -495,7 +495,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             // key / baseUrl 拆分：key 草稿进 apiKey；模板未引用 {{baseUrl}} 时无 baseUrl 键。
             expect(payload.apiKey).toBe('sk-create-1');
             expect('baseUrl' in payload).toBe(false);
-            expect(mockShowToast).toHaveBeenCalledWith('已创建自定义引擎');
+            expect(mockShowToast).toHaveBeenCalledWith('已创建自定义引擎', {kind: 'success'});
             expect(mockGoBack).toHaveBeenCalledTimes(1);
         });
 
@@ -581,7 +581,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         });
 
         expect(mockDeleteCustomEngine).toHaveBeenCalledWith('custom:abc12345');
-        expect(mockShowToast).toHaveBeenCalledWith('已删除自定义引擎');
+        expect(mockShowToast).toHaveBeenCalledWith('已删除自定义引擎', {kind: 'success'});
         expect(mockGoBack).toHaveBeenCalledTimes(1);
     });
 });

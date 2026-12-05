@@ -207,7 +207,7 @@ describe('推送确认流（T-WP8，hook → repository）', () => {
 
         expect(mockPushTemplate).toHaveBeenCalledTimes(1);
         expect(mockPushTemplate).toHaveBeenCalledWith('s-1');
-        expect(mockShowToast).toHaveBeenCalledWith('推送完成');
+        expect(mockShowToast).toHaveBeenCalledWith('推送完成', {kind: 'success'});
         expect(onPushed).toHaveBeenCalledTimes(1);
     });
 });

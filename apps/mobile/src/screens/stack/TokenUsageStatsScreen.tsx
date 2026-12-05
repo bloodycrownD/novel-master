@@ -124,7 +124,7 @@ export function TokenUsageStatsScreen() {
                 }
                 const message = ToastMessage.toast(coreT({key: "ui.stats.load_failed"}), err);
                 setLoadError(message);
-                showToast(message);
+                showToast(message, {kind: 'error'});
             };
             if (!nextSummary.ok) {
                 failLoad(nextSummary.error);
@@ -159,7 +159,7 @@ export function TokenUsageStatsScreen() {
             }
             const message = ToastMessage.toast(coreT({key: "ui.stats.load_failed"}), err);
             setLoadError(message);
-            showToast(message);
+            showToast(message, {kind: 'error'});
         } finally {
             if (seq === reloadSeqRef.current) {
                 setLoading(false);
@@ -189,7 +189,7 @@ export function TokenUsageStatsScreen() {
                         // 失败也要清脏标记：否则 reqLoading 复位会再次触发 effect，
                         // 条件仍满足导致无限重试；重试交给用户切页签/改筛选触发（MF-1）。
                         reqDirtyRef.current = false;
-                        showToast(ToastMessage.toast(coreT({key: "ui.stats.requests_load_failed"}), result.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.stats.requests_load_failed"}), result.error), {kind: 'error'});
                     }
                     return;
                 }
@@ -205,7 +205,7 @@ export function TokenUsageStatsScreen() {
                     // 失败也要清脏标记：否则 reqLoading 复位会再次触发 effect，
                     // 条件仍满足导致无限重试；重试交给用户切页签/改筛选触发（MF-1）。
                     reqDirtyRef.current = false;
-                    showToast(ToastMessage.toast(coreT({key: "ui.stats.requests_load_failed"}), err));
+                    showToast(ToastMessage.toast(coreT({key: "ui.stats.requests_load_failed"}), err), {kind: 'error'});
                 }
             } finally {
                 if (seq === reqSeqRef.current) {
@@ -292,13 +292,13 @@ export function TokenUsageStatsScreen() {
                     if (buckets.ok) {
                         setHourlyBuckets(buckets.value);
                     } else {
-                        showToast(ToastMessage.toast(coreT({key: "ui.stats.hourly_load_failed"}), buckets.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.stats.hourly_load_failed"}), buckets.error), {kind: 'error'});
                     }
                 }
             })
             .catch(err => {
                 if (!cancelled) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.stats.hourly_load_failed"}), err));
+                    showToast(ToastMessage.toast(coreT({key: "ui.stats.hourly_load_failed"}), err), {kind: 'error'});
                 }
             });
         return () => {
@@ -319,7 +319,7 @@ export function TokenUsageStatsScreen() {
         // 跨度不设上限（PRD 明确不与查询成本耦合）；仅保 from ≤ to 兑底护栏
         //（sheet 点选自动排序，正常路径恒满足）。
         if (!UsageStats.isCustomRangeValid(from, to)) {
-            showToast(coreT({key: "ui.stats.range_start_after_end"}));
+            showToast(coreT({key: "ui.stats.range_start_after_end"}), {kind: 'error'});
             return;
         }
         setCustomFrom(from);

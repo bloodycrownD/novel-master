@@ -62,7 +62,7 @@ export function SkillPanelScreen() {
         focusSilent: true,
         onError: useCallback(
             (cause: unknown) => {
-                showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), cause));
+                showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), cause), {kind: 'error'});
             },
             [showToast],
         ),
@@ -89,7 +89,7 @@ export function SkillPanelScreen() {
                 await Services.get().skills.service().setDisabled(projectId, skill.name, !nextEnabled);
             } catch (error) {
                 flip(!nextEnabled);
-                showToast(ToastMessage.toast(nextEnabled ? coreT({key: "ui.skills.enable_failed"}) : coreT({key: "ui.skills.disable_failed"}), error));
+                showToast(ToastMessage.toast(nextEnabled ? coreT({key: "ui.skills.enable_failed"}) : coreT({key: "ui.skills.disable_failed"}), error), {kind: 'error'});
             } finally {
                 togglingRef.current = false;
             }
@@ -150,7 +150,7 @@ export function SkillPanelScreen() {
                 defaultProjectId={projectId}
                 onClose={() => setCreateOpen(false)}
                 onCreated={target => {
-                    showToast(coreT({key: "ui.common.created"}));
+                    showToast(coreT({key: "ui.common.created"}), {kind: 'success'});
                     navigation.navigate('SkillDetail', {
                         domain: target.domain,
                         name: target.name,

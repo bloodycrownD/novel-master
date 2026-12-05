@@ -35,13 +35,13 @@ export function ProviderCreateScreen() {
                             const input = ProviderFormMapper.toCreateInput(values);
                             const created = await Services.get().providers.providers.create(input);
                             if (!created.ok) {
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error));
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), created.error), {kind: 'error'});
                                 return;
                             }
-                            showToast(coreT({key: "ui.provider.create_done", params: {name: created.value.displayName}}));
+                            showToast(coreT({key: "ui.provider.create_done", params: {name: created.value.displayName}}), {kind: 'success'});
                             navigation.replace('ProviderDetail', {providerId: created.value.id});
                         } catch (err) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), err));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.create_failed"}), err), {kind: 'error'});
                         } finally {
                             setSaving(false);
                         }

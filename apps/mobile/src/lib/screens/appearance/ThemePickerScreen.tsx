@@ -40,7 +40,7 @@ export function ThemePickerScreen() {
         pendingPreview.current = undefined;
         const saved = await persistSeedColor(hex);
         if (!saved.ok) {
-            showToast(ToastMessage.toast(coreT({key: 'ui.common.save_failed'}), saved.error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.save_failed'}), saved.error), {kind: 'error'});
         }
     }, [persistSeedColor, showToast]);
 
@@ -49,7 +49,7 @@ export function ThemePickerScreen() {
         setPanelColor(Scheme.DEFAULT_SEED_COLOR);
         const saved = await clearSeedColor();
         if (!saved.ok) {
-            showToast(ToastMessage.toast(coreT({key: 'ui.common.save_failed'}), saved.error));
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.save_failed'}), saved.error), {kind: 'error'});
         }
     }, [clearSeedColor, showToast]);
 

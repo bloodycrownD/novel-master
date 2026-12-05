@@ -297,7 +297,7 @@ describe('useAutoUpdateCheck', () => {
             await modalProps?.onSnoozeToday?.();
         });
 
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：write fail');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：write fail', {kind: 'error'});
         expect(modalProps?.visible).toBe(true);
     });
 
@@ -339,6 +339,6 @@ describe('useAutoUpdateCheck', () => {
         });
 
         expect(Linking.openURL).toHaveBeenCalledWith('https://example.com');
-        expect(mockShowToast).toHaveBeenCalledWith('无法打开链接：no browser');
+        expect(mockShowToast).toHaveBeenCalledWith('无法打开链接：no browser', {kind: 'error'});
     });
 });

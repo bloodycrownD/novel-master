@@ -113,7 +113,7 @@ describe('ProviderCreateScreen (T-PI9)', () => {
             }),
         );
         expect(mockCreate.mock.calls[0]?.[0]).not.toHaveProperty('id');
-        expect(mockShowToast).toHaveBeenCalledWith('已创建服务商：智谱');
+        expect(mockShowToast).toHaveBeenCalledWith('已创建服务商：智谱', {kind: 'success'});
         expect(mockReplace).toHaveBeenCalledWith('ProviderDetail', {
             providerId: createdProvider.id,
         });

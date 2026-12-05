@@ -132,7 +132,7 @@ export function SkillsSettingsScreen() {
         fallbackValue: EMPTY_PAYLOAD,
         onError: useCallback(
             (cause: unknown) => {
-                showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), cause));
+                showToast(ToastMessage.toast(coreT({key: "ui.skills.load_failed"}), cause), {kind: 'error'});
             },
             [showToast],
         ),
@@ -194,7 +194,7 @@ export function SkillsSettingsScreen() {
         ),
         onDone: async () => {
             batch.exit();
-            showToast(coreT({key: "ui.common.deleted"}));
+            showToast(coreT({key: "ui.common.deleted"}), {kind: 'success'});
             await reload();
         },
     });
@@ -210,14 +210,14 @@ export function SkillsSettingsScreen() {
             const exportOptions = {directoryPath: `/meta/skills/${skill.name}`, fileName: `${skill.name}.zip`};
             const exported = await Services.get().skills.exportZip(zipScopeFor(skill), exportOptions);
             if (!exported.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error), {kind: 'error'});
                 return;
             }
             if (exported.value === 'saved') {
-                showToast(coreT({key: "ui.common.zip_saved"}));
+                showToast(coreT({key: "ui.common.zip_saved"}), {kind: 'success'});
             }
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), error), {kind: 'error'});
         } finally {
             setZipBusy(false);
         }
@@ -353,7 +353,7 @@ export function SkillsSettingsScreen() {
                 domain={tab === 'global' ? 'global' : 'project'}
                 onClose={() => setCreateOpen(false)}
                 onCreated={target => {
-                    showToast(coreT({key: "ui.common.created"}));
+                    showToast(coreT({key: "ui.common.created"}), {kind: 'success'});
                     navigation.navigate('SkillDetail', {
                         domain: target.domain,
                         name: target.name,
@@ -367,7 +367,7 @@ export function SkillsSettingsScreen() {
                 currentDescription={infoEditDescription}
                 onClose={() => setInfoEdit(undefined)}
                 onSaved={() => {
-                    showToast(coreT({key: "ui.skills.info_saved"}));
+                    showToast(coreT({key: "ui.skills.info_saved"}), {kind: 'success'});
                     reload().catch(() => undefined);
                 }}
             />

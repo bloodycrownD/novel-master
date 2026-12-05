@@ -161,7 +161,7 @@ describe('McpServerDetailScreen · 连接组', () => {
         expect(mockSave).toHaveBeenCalledTimes(1);
         expect(mockSave.mock.calls[0][0]).toMatchObject({id: 'demo', transport: {type: 'sse', url: 'https://example.com/mcp'}, timeoutMs: 125_000, auth: {type: 'none'}});
         expect(mockConnect).toHaveBeenCalledWith('demo');
-        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.saved'));
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.saved'), {kind: 'success'});
     });
 
     it('步进器不低于下限 1 秒（120 减一档是 115）', async () => {
@@ -184,7 +184,7 @@ describe('McpServerDetailScreen · 新建模式', () => {
         expect(renderer.root.findAll(n => n.type === 'Text' && n.children[0] === t('settings.mcp.detail.create_action')).length).toBeGreaterThan(0);
         await press(renderer.root, 'mcp-server-detail-save-primary');
         expect(mockCreate).not.toHaveBeenCalled();
-        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.validation.id_required'));
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.validation.id_required'), {kind: 'error'});
     });
 });
 
@@ -198,7 +198,7 @@ describe('McpServerDetailScreen · 认证组', () => {
         expect(keyRow.props.secure).toBe(true);
         await press(renderer.root, 'mcp-server-clear-key');
         expect(mockDeleteSecret).toHaveBeenCalledWith('mcp/demo/bearer');
-        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.key_cleared'));
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.key_cleared'), {kind: 'success'});
         // 清除后「已保存」提示换成「留空不改」的入库提示，清除行消失
         expect(rowOf(renderer.root, 'mcp-server-api-key').props.help).toBe(t('settings.mcp.detail.api_key_store_hint'));
         expect(has(renderer.root, 'mcp-server-clear-key')).toBe(false);
@@ -254,7 +254,7 @@ describe('McpServerDetailScreen · 工具组', () => {
         await press(renderer.root, 'mcp-server-tool-a');
         const sw = () => renderer.root.find(n => n.props.testID === 'mcp-server-tool-a-switch' && n.props.accessibilityState != null);
         expect(sw().props.accessibilityState.checked).toBe(true);
-        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.toggle_failed.mobile'));
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.toggle_failed.mobile'), {kind: 'error'});
     });
 
     it('测试连接：先保存再连接', async () => {

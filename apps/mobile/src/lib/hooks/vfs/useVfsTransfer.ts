@@ -13,6 +13,7 @@
 import {useCallback, useRef, useState} from 'react';
 import {type VfsImportFormat, type VfsScope} from '@novel-master/core/vfs';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';
 import {Repositories} from '@/lib/repository/repositories';
 import {VfsImportCopy} from '@/lib/manager/vfs-import-copy';
@@ -24,7 +25,7 @@ export type UseVfsTransferParams = {
     readonly runtime: MobileNovelMasterRuntime;
     readonly scope: VfsScope;
     readonly reloadVfsListOnly: () => Promise<void>;
-    readonly showToast: (message: string) => void;
+    readonly showToast: (message: string, options?: ToastOptions) => void;
     /** 确认请求入队（编排壳持有 confirm 状态）：导入覆盖确认走这里弹 ConfirmDialog。 */
     readonly askConfirm: (request: VfsConfirmRequest) => void;
 };
@@ -100,7 +101,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
 
     /** 导入失败的统一提示。 */
     const showImportFailed = useCallback((err: unknown) => {
-        showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), err));
+        showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), err), {kind: 'error'});
     }, [showToast]);
 
     /** 弹确认框 → 用户确认后用同一份字节 confirmed:true 写入 → 刷新 + toast；取消只收尾不写入。 */
@@ -124,7 +125,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
                             return;
                         }
                         await reloadVfsListOnly();
-                        showToast(importSuccessCopy(format, applied.value.skipped));
+                        showToast(importSuccessCopy(format, applied.value.skipped), {kind: 'success'});
                     } catch (err) {
                         showImportFailed(err);
                     } finally {
@@ -162,7 +163,7 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
                 return;
             }
             await reloadVfsListOnly();
-            showToast(importSuccessCopy(format, first.value.skipped));
+            showToast(importSuccessCopy(format, first.value.skipped), {kind: 'success'});
             end();
         } catch (err) {
             showImportFailed(err);
@@ -193,14 +194,14 @@ export function useVfsTransfer(p: UseVfsTransferParams): VfsTransfer {
         Repositories.get().vfsIo.exportBytes({io: runtime.vfsIo, projects: runtime.projects, scope, format: kind, path: targetPath})
             .then(result => {
                 if (!result.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), result.error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), result.error), {kind: 'error'});
                     return;
                 }
                 if (result.value === 'saved') {
-                    showToast(kind === 'zip' ? coreT({key: "ui.common.zip_saved"}) : coreT({key: "ui.vfs.file_saved_location"}));
+                    showToast(kind === 'zip' ? coreT({key: "ui.common.zip_saved"}) : coreT({key: "ui.vfs.file_saved_location"}), {kind: 'success'});
                 }
             })
-            .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), err)))
+            .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), err), {kind: 'error'}))
             .finally(() => end());
     }, [begin, end, runtime, scope, showToast]);
 

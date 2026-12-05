@@ -453,7 +453,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         await settle(tree!);
 
         // 失败提示 + 不刷新（列表停在删除前的行）。
-        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('删除失败'));
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('删除失败'), {kind: 'error'});
         expect(mockFn(fakeVfs.list).mock.calls.length).toBe(listCallsAfterMount);
         expect(tree!.root.findByProps({testID: 'vfs-row-item-note.md'})).toBeDefined();
         fakeVfs.delete.mockImplementation(originalDelete!);
@@ -483,7 +483,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         expect(fakeVfs.renamePath).toHaveBeenCalledWith('/note.md', '/archive/note.md');
         // 移动后批量态退出并刷新源目录（list 再以源目录调用）。
         expect(mockFn(fakeVfs.list).mock.calls.at(-1)?.[0]).toBe('/');
-        expect(mockShowToast).toHaveBeenCalledWith('已移动 2 项');
+        expect(mockShowToast).toHaveBeenCalledWith('已移动 2 项', {kind: 'success'});
     });
 
     it('改名：行菜单 → 命名弹窗（TextInputDialog）→ rename 到同目录新名', async () => {
@@ -587,7 +587,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         // 确认后同一份字节二次调用（confirmed:true）。
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenCalledTimes(2);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'file', confirmed: true, bytes: pickedBytes}));
-        expect(mockShowToast).toHaveBeenCalledWith('已导入单文件');
+        expect(mockShowToast).toHaveBeenCalledWith('已导入单文件', {kind: 'success'});
     });
 
     it('角色卡导入失败：二次调用返回 err 弹 import_failed，不 reload 不出成功 toast', async () => {
@@ -619,7 +619,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         await settle(tree!);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenCalledTimes(2);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'character-card', confirmed: true}));
-        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('导入失败'));
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('导入失败'), {kind: 'error'});
         expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('已导入角色卡'));
     });
 
@@ -1106,7 +1106,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         expect(tree!.root.findAllByProps({testID: 'vfs-transfer-banner'})).toEqual([]);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenCalledTimes(1);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'zip', targetDir: '/', confirmed: false}));
-        expect(mockShowToast).toHaveBeenCalledWith('ZIP 导入完成');
+        expect(mockShowToast).toHaveBeenCalledWith('ZIP 导入完成', {kind: 'success'});
     });
 
     it('T-M8：模板拉取进行中被同一把守卫占用：拉取中再次触发忽略，结束后 toast', async () => {
@@ -1151,7 +1151,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         await settle(tree!);
         expect(fmCapture!.transfer).toBeNull();
         expect(fmCapture!.toolbar.busy).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith('同步完成');
+        expect(mockShowToast).toHaveBeenCalledWith('同步完成', {kind: 'success'});
     });
 
     it('模板推送确认：ConfirmDialog（danger）确认后 runPush 完成 toast', async () => {
@@ -1169,7 +1169,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         await pressTransferConfirm();
         await settle(tree!);
         expect(mockFn(mockRuntime.sessions.pushSessionTemplate)).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.push_done'}));
+        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.push_done'}), {kind: 'success'});
         expect(fmCapture!.transfer).toBeNull();
     });
 
@@ -1206,7 +1206,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         // 失败放行 → 失败 toast + 归零（横幅消失）。
         release({ok: false, error: new AppError('VFS_NOT_FOUND', {path: '/missing'})});
         await settle(tree!);
-        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('导出失败'));
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('导出失败'), {kind: 'error'});
         expect(fmCapture!.transfer).toBeNull();
         expect(tree!.root.findAllByProps({testID: 'vfs-transfer-banner'})).toEqual([]);
     });
@@ -1243,7 +1243,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         await pressTransferConfirm();
         await settle(tree!);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'zip', targetDir: '/', bytes: zipBytes, confirmed: true}));
-        expect(mockShowToast).toHaveBeenCalledWith('ZIP 导入完成');
+        expect(mockShowToast).toHaveBeenCalledWith('ZIP 导入完成', {kind: 'success'});
     });
 });
 

@@ -37,7 +37,7 @@ export function PreferenceLongTextRow({testID, accessibilityLabel, title, help, 
     return (
         <>
             <PreferenceRow testID={testID} accessibilityLabel={accessibilityLabel} title={title} help={hasValue ? undefined : help} icon={icon} tintByName={tintByName} value={shown} valueEmpty={!hasValue} chevron onPress={value !== undefined && !disabled ? () => setOpen(true) : undefined} disabled={disabled || value === undefined} />
-            <PreferenceTextEditorScreen visible={open} title={editorTitle ?? title} placeholder={placeholder} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} initialValue={value ?? ''} onRequestClose={() => setOpen(false)} onSubmit={next => { const error = validate?.(next); if (error != null) { showToast(error); return; } setOpen(false); if (next !== value) { commit.apply(next); if (preference?.mode === 'commit') showToast(coreT({key: 'ui.common.field_saved', params: {name: editorTitle ?? title}})); } }} testID={`${testID}-editor`} />
+            <PreferenceTextEditorScreen visible={open} title={editorTitle ?? title} placeholder={placeholder} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} initialValue={value ?? ''} onRequestClose={() => setOpen(false)} onSubmit={next => { const error = validate?.(next); if (error != null) { showToast(error, {kind: 'error'}); return; } setOpen(false); if (next !== value) { commit.apply(next); if (preference?.mode === 'commit') showToast(coreT({key: 'ui.common.field_saved', params: {name: editorTitle ?? title}}), {kind: 'success'}); } }} testID={`${testID}-editor`} />
         </>
     );
 }

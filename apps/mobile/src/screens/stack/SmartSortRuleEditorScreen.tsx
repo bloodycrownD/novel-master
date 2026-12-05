@@ -161,7 +161,7 @@ export function SmartSortRuleEditorScreen() {
             setDraft(loaded);
             setBaseline(JSON.stringify(loaded));
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error), {kind: 'error'});
         } finally {
             setLoading(false);
         }
@@ -173,11 +173,11 @@ export function SmartSortRuleEditorScreen() {
 
     const collectFields = (): DraftFields | null => {
         if (!draft.name.trim()) {
-            showToast(coreT({key: "ui.smart_sort.name_required"}));
+            showToast(coreT({key: "ui.smart_sort.name_required"}), {kind: 'error'});
             return null;
         }
         if (!draft.patternInput.trim()) {
-            showToast(coreT({key: "ui.smart_sort.regex_required"}));
+            showToast(coreT({key: "ui.smart_sort.regex_required"}), {kind: 'error'});
             return null;
         }
         // 保存前以 trim 后的输入重新解析（避免尾随空白把字面量拆成裸 pattern）。
@@ -228,7 +228,7 @@ export function SmartSortRuleEditorScreen() {
             captureKind: fields.captureKind,
         });
         if (!draftCheck.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_save"}), draftCheck.error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_save"}), draftCheck.error), {kind: 'error'});
             return;
         }
         setSaving(true);
@@ -247,11 +247,11 @@ export function SmartSortRuleEditorScreen() {
                 await Services.get().smartSortRule.rule.createRule(payload);
             }
             setBaseline(snapshot);
-            showToast(coreT({key: "ui.smart_sort.saved_done"}));
+            showToast(coreT({key: "ui.smart_sort.saved_done"}), {kind: 'success'});
             allowLeaveWithoutPrompt();
             navigation.goBack();
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});
         } finally {
             setSaving(false);
         }

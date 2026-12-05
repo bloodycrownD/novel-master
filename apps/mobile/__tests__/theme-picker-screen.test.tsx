@@ -205,7 +205,7 @@ describe('ThemePickerScreen T-T6', () => {
         await act(async () => {
             mounted.picker().props.onCompleteJS({hex: '#ff0000'});
         });
-        expect(mockShowToast).toHaveBeenCalledWith('保存失败：kv busy');
+        expect(mockShowToast).toHaveBeenCalledWith('保存失败：kv busy', {kind: 'error'});
         expect(mounted.ctx().seedColor).toBe('#FF0000');
         mounted.unmount();
         jest.restoreAllMocks();

@@ -120,7 +120,7 @@ describe('useChatTabMessageActions set-floor', () => {
         expect(mockSetMessageFloorAtMessage).toHaveBeenCalledWith('p1', 's1', 'm1');
         expect(mockReloadMessages).toHaveBeenCalledWith(true);
         expect(mockBumpWorktreeUiToken).toHaveBeenCalled();
-        expect(mockShowToast).toHaveBeenCalledWith('已置位');
+        expect(mockShowToast).toHaveBeenCalledWith('已置位', {kind: 'success'});
 
         const order = [
             mockSetMessageFloorAtMessage.mock.invocationCallOrder[0],

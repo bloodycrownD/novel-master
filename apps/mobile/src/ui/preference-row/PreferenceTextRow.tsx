@@ -53,7 +53,7 @@ export function PreferenceTextRow({testID, accessibilityLabel, title, help, icon
     return (
         <>
             <PreferenceRow testID={testID} accessibilityLabel={accessibilityLabel} title={title} help={hasValue && helpWhenSet ? helpWhenSet : help} icon={icon} tintByName={tintByName} value={shown} valueEmpty={!hasValue} chevron onPress={value !== undefined && !disabled ? () => setOpen(true) : undefined} disabled={disabled || value === undefined} />
-            <TextInputDialog visible={open} title={dialogTitle ?? title} placeholder={placeholder} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} initialValue={value ?? ''} secureTextEntry={secure} validate={validate} testID={`${testID}-dialog`} onCancel={() => setOpen(false)} onSubmit={next => { setOpen(false); if (next !== value) { commit.apply(next); if (preference?.mode === 'commit') showToast(coreT({key: 'ui.common.field_saved', params: {name: dialogTitle ?? title}})); } }} />
+            <TextInputDialog visible={open} title={dialogTitle ?? title} placeholder={placeholder} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} initialValue={value ?? ''} secureTextEntry={secure} validate={validate} testID={`${testID}-dialog`} onCancel={() => setOpen(false)} onSubmit={next => { setOpen(false); if (next !== value) { commit.apply(next); if (preference?.mode === 'commit') showToast(coreT({key: 'ui.common.field_saved', params: {name: dialogTitle ?? title}}), {kind: 'success'}); } }} />
         </>
     );
 }

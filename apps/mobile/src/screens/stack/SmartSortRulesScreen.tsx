@@ -46,7 +46,7 @@ export function SmartSortRulesScreen() {
         fallbackValue: EMPTY_RULES,
         onError: useCallback(
             (cause: unknown) => {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), cause));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), cause), {kind: 'error'});
             },
             [showToast],
         ),
@@ -64,7 +64,7 @@ export function SmartSortRulesScreen() {
                 await Services.get().smartSortRule.rule.moveRule(ruleId, to);
                 await reload({silent: true});
             } catch (error) {
-                showToast(ToastMessage.toast(coreT({key: "ui.smart_sort.adjust_failed"}), error));
+                showToast(ToastMessage.toast(coreT({key: "ui.smart_sort.adjust_failed"}), error), {kind: 'error'});
             }
         },
         [reload, showToast],
@@ -81,7 +81,7 @@ export function SmartSortRulesScreen() {
                         (async () => {
                             await Services.get().smartSortRule.rule.deleteRule(rule.ruleId);
                             await reload({silent: true});
-                        })().catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error)));
+                        })().catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'}));
                     },
                 },
             ]);
@@ -123,7 +123,7 @@ export function SmartSortRulesScreen() {
             setRows(prev => prev.map(r => (r.ruleId === rule.ruleId ? {...r, enabled: next} : r)));
             Services.get().smartSortRule.rule.setEnabled(rule.ruleId, next).catch(error => {
                 setRows(prev => prev.map(r => (r.ruleId === rule.ruleId ? {...r, enabled: rule.enabled} : r)));
-                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error), {kind: 'error'});
             });
         },
         [setRows, showToast],
@@ -168,7 +168,7 @@ export function SmartSortRulesScreen() {
                     await reload({silent: true});
                 })
                 .catch(error => {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error), {kind: 'error'});
                 });
         },
         [batch.selectedIds, reload, showToast],
@@ -193,16 +193,16 @@ export function SmartSortRulesScreen() {
                                 Services.get().smartSortRule.importRules()
                                     .then(async imported => {
                                         if (!imported.ok) {
-                                            showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), imported.error));
+                                            showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), imported.error), {kind: 'error'});
                                             return;
                                         }
                                         if (imported.value == null) {
                                             return;
                                         }
                                         await reload({silent: true});
-                                        showToast(coreT({key: "ui.smart_sort.imported_count", params: {count: imported.value}}));
+                                        showToast(coreT({key: "ui.smart_sort.imported_count", params: {count: imported.value}}), {kind: 'success'});
                                     })
-                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), error)));
+                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), error), {kind: 'error'}));
                             },
                         },
                     ]);
@@ -212,10 +212,10 @@ export function SmartSortRulesScreen() {
                     Services.get().smartSortRule.exportRules()
                         .then(result => {
                             if (result === 'saved') {
-                                showToast(coreT({key: "ui.smart_sort.exported"}));
+                                showToast(coreT({key: "ui.smart_sort.exported"}), {kind: 'success'});
                             }
                         })
-                        .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), error)));
+                        .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), error), {kind: 'error'}));
                     break;
                 case 'reset':
                     Alert.alert(coreT({key: "ui.common.reset_default"}), coreT({key: "ui.smart_sort.reset_confirm_mobile"}), [
@@ -227,9 +227,9 @@ export function SmartSortRulesScreen() {
                                     .resetDefaults()
                                     .then(async () => {
                                         await reload({silent: true});
-                                        showToast(coreT({key: "ui.smart_sort.reset_done"}));
+                                        showToast(coreT({key: "ui.smart_sort.reset_done"}), {kind: 'success'});
                                     })
-                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error)));
+                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error), {kind: 'error'}));
                             },
                         },
                     ]);

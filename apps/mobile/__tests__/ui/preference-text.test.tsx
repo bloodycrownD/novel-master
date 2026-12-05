@@ -236,7 +236,7 @@ describe('PreferenceTextRow · 立即生效', () => {
             renderer.root.findAllByType(PaperButton).find(n => treeText(n) === 'ui.common.confirm')?.props.onPress?.();
         });
         expect(onCommit).toHaveBeenCalledWith('新');
-        expect(mockShowToast).toHaveBeenLastCalledWith('ui.common.field_saved|名称');
+        expect(mockShowToast).toHaveBeenLastCalledWith('ui.common.field_saved|名称', {kind: 'success'});
         expect(styleOf(rowOf(renderer)).opacity).not.toBe(0.45);
         await act(async () => {
             resolve(Result.ok(undefined));
@@ -262,8 +262,8 @@ describe('PreferenceTextRow · 立即生效', () => {
         await flush();
         expect(textNode(renderer, '旧')).toBeDefined();
         expect(textNode(renderer, '新')).toBeUndefined();
-        expect(mockShowToast).toHaveBeenNthCalledWith(1, 'ui.common.field_saved|名称');
-        expect(mockShowToast).toHaveBeenNthCalledWith(2, expect.stringContaining('ui.common.set_failed'));
+        expect(mockShowToast).toHaveBeenNthCalledWith(1, 'ui.common.field_saved|名称', {kind: 'success'});
+        expect(mockShowToast).toHaveBeenNthCalledWith(2, expect.stringContaining('ui.common.set_failed'), {kind: 'error'});
     });
 });
 
@@ -351,7 +351,7 @@ describe('PreferenceLongTextRow · 渲染与交互', () => {
             renderer.root.findByProps({testID: 'row-editor-input'}).props.onChangeText('ab');
         });
         done();
-        expect(mockShowToast).toHaveBeenCalledWith('至少三个字');
+        expect(mockShowToast).toHaveBeenCalledWith('至少三个字', {kind: 'error'});
         expect(onChange).not.toHaveBeenCalled();
         expect(renderer.root.findByProps({testID: 'row-editor-input'})).toBeDefined();
     });
@@ -371,7 +371,7 @@ describe('PreferenceLongTextRow · 立即生效', () => {
             renderer.root.findAllByType(PaperButton).find(n => n.props.testID === 'row-editor-done')?.props.onPress?.();
         });
         expect(onCommit).toHaveBeenCalledWith('新');
-        expect(mockShowToast).toHaveBeenLastCalledWith('ui.common.field_saved|说明');
+        expect(mockShowToast).toHaveBeenLastCalledWith('ui.common.field_saved|说明', {kind: 'success'});
         await flush();
     });
 });

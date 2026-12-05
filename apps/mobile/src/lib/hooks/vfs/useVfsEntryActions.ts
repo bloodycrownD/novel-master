@@ -8,6 +8,7 @@ import {Path} from '@novel-master/core/common';
 import {type VfsScope, type VfsService} from '@novel-master/core/vfs';
 import {type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/i18n/core';
 import {VfsEntryManager, type MoveBatchParams} from '@/lib/manager/vfs-entry.manager';
@@ -27,7 +28,7 @@ export type UseVfsEntryActionsParams = {
     readonly sessionId?: string;
     readonly useUserVfsTurn: boolean;
     readonly root: string;
-    readonly showToast: (message: string) => void;
+    readonly showToast: (message: string, options?: ToastOptions) => void;
     readonly isProtectedPath?: (path: string) => string | null;
     readonly currentPath: string;
     readonly setCurrentPath: (path: string) => void;
@@ -96,7 +97,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         }
         setPrompt(null);
         const submitPromise = current.onSubmit(value);
-        submitPromise.then(() => reloadVfsListOnly()).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), err)));
+        submitPromise.then(() => reloadVfsListOnly()).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), err), {kind: 'error'}));
     }, [prompt, reloadVfsListOnly, showToast]);
 
     const confirmBatchDelete = useCallback(() => {
@@ -120,14 +121,14 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         for (const path of paths) {
                             const deleted = await VfsEntryManager.deleteEntry({runtime, scope, vfs, path, recursive: true, useUserVfsTurn, sessionId});
                             if (!deleted.ok) {
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
                                 return;
                             }
                         }
                         batch.exit();
                         await reloadVfsListOnly();
                     } catch (err) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'});
                     }
                 })();
             },
@@ -165,7 +166,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         if (result.moved > 0 && result.skipped > 0) {
             showToast(coreT({key: "ui.vfs.moved_skipped", params: {moved: result.moved, skipped: result.skipped}}));
         } else if (result.moved > 0) {
-            showToast(coreT({key: "ui.vfs.moved_count", params: {count: result.moved}}));
+            showToast(coreT({key: "ui.vfs.moved_count", params: {count: result.moved}}), {kind: 'success'});
         }
     }, [batch, rows, useUserVfsTurn, runtime, scope, sessionId, vfs, workplace, currentPath, reloadVfsListOnly, showToast, isProtectedPath, setCurrentPath]);
 
@@ -195,7 +196,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                     // 纳入状态切换：规则写失败先提示，成功后静默重取一次列表——只替换本行（徽标 / 副标题），不闪整表。
                     const cycled = await VfsEntryManager.cycleFileInclusion(workplace, menuPath, menuRow.inclusionMode);
                     if (!cycled.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), cycled.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), cycled.error), {kind: 'error'});
                         return;
                     }
                     await reloadQuiet();
@@ -206,11 +207,11 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                     // 目录规则开关只影响该目录子树内部，当前列表里只有本行徽标变化。
                     const nextEnabledResult = await VfsEntryManager.toggleDirRuleEnabled(workplace, menuPath, menuRow.ruleEnabled);
                     if (!nextEnabledResult.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), nextEnabledResult.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), nextEnabledResult.error), {kind: 'error'});
                         return;
                     }
                     const nextEnabled = nextEnabledResult.value;
-                    showToast(nextEnabled ? coreT({key: "ui.vfs.rule_enabled_done"}) : coreT({key: "ui.vfs.rule_disabled_done"}));
+                    showToast(nextEnabled ? coreT({key: "ui.vfs.rule_enabled_done"}) : coreT({key: "ui.vfs.rule_disabled_done"}), {kind: 'success'});
                     setRows(prev => prev.map(row => (row.path === menuPath ? VfsRowMapper.patchDirRuleRow(row, nextEnabled) : row)));
                     await refreshSnapshotQuiet();
                     return;
@@ -234,7 +235,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                                 // WHY: 重命名失败的文案统一走 core formatVfsErrorForUser
                                 // 的 code 文案表（ALREADY_EXISTS → 名称不能重复），与
                                 // desktop 收敛到同一份映射，不再本地分支。
-                                showToast(FormatError.formatVfsForUser(renamed.error));
+                                showToast(FormatError.formatVfsForUser(renamed.error), {kind: 'error'});
                                 return;
                             }
                             if (menuRow.kind === 'dir' && (currentPath === menuPath || currentPath.startsWith(`${menuPath}/`))) {
@@ -242,7 +243,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                             }
                             await reloadVfsListOnly();
                         } catch (err) {
-                            showToast(FormatError.formatVfsForUser(err));
+                            showToast(FormatError.formatVfsForUser(err), {kind: 'error'});
                         }
                     },
                 });
@@ -259,11 +260,11 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                         (async () => {
                             const deleted = await VfsEntryManager.deleteEntry({runtime, scope, vfs, path: menuPath, recursive: true, useUserVfsTurn, sessionId, notify: showToast});
                             if (!deleted.ok) {
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
                                 return;
                             }
                             await reloadVfsListOnly();
-                        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
+                        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
                     },
                 });
                 return;
@@ -278,7 +279,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                 openImportSheet(menuPath);
             }
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), error), {kind: 'error'});
         }
     }, [menuPath, menuRow, isProtectedPath, showToast, workplace, refreshSnapshotQuiet, currentPath, openPrompt, runtime, vfs, sessionId, useUserVfsTurn, root, reload, reloadQuiet, reloadVfsListOnly, runExport, openImportSheet, setCurrentPath, setRows, askConfirm]);
 
@@ -296,7 +297,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                     const path = currentPath === '/' ? `/${trimmed}` : `${currentPath}/${trimmed}`;
                     const created = await VfsEntryManager.createFile({runtime, vfs, sessionId, useUserVfsTurn, path});
                     if (!created.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), created.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), created.error), {kind: 'error'});
                         return;
                     }
                     await reloadVfsListOnly();
@@ -317,7 +318,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                     const path = currentPath === '/' ? `/${trimmed}` : `${currentPath}/${trimmed}`;
                     const created = await VfsEntryManager.createDirectory({runtime, vfs, workplace, sessionId, useUserVfsTurn, path, dirRule: workplace != null ? DirRuleForm.defaults(path) : undefined});
                     if (!created.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), created.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.failed"}), created.error), {kind: 'error'});
                         return;
                     }
                     if (workplace != null) {
@@ -337,7 +338,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                 try {
                     const existingRule = await workplace.getDirRule(currentPath);
                     if (!existingRule.ok) {
-                        showToast(ToastMessage.toast(coreT({key: "ui.vfs.rule_load_failed"}), existingRule.error));
+                        showToast(ToastMessage.toast(coreT({key: "ui.vfs.rule_load_failed"}), existingRule.error), {kind: 'error'});
                         return;
                     }
                     const existing = existingRule.value;
@@ -351,7 +352,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
                     setDirRuleInitial(initialForm);
                     setDirRuleOpen(true);
                 } catch (error) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.vfs.rule_load_failed"}), error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.vfs.rule_load_failed"}), error), {kind: 'error'});
                 }
             })();
             return;
@@ -373,7 +374,7 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         }
         const saved = await workplace.setDirRule(input);
         if (!saved.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), saved.error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), saved.error), {kind: 'error'});
             return false;
         }
         setDirRuleInitial(input);

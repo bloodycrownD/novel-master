@@ -63,7 +63,7 @@ export function AgentPickerModal({
                     await picker.selectWorkspace(agentId);
                 }
             } catch (cause) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause), {kind: 'error'});
                 return;
             }
             onSelected?.(agentId);

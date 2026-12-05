@@ -236,7 +236,7 @@ describe('SmartSortRuleEditorScreen 加载失败 dirty 链路（mobile/B-1）', 
 
         expect(mockListRules).toHaveBeenCalledTimes(1);
         // toastMessage mock 为 String(err)：「加载失败」标题拼错误串。
-        expect(mockShowToast).toHaveBeenCalledWith('Error: boom');
+        expect(mockShowToast).toHaveBeenCalledWith('Error: boom', {kind: 'error'});
         // 加载失败停 DEFAULT_DRAFT，baseline 已对齐：不产生伪 dirty。
         expect(hasText(tree.root, '未保存的更改')).toBe(false);
 

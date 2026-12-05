@@ -152,7 +152,7 @@ describe('SearchEnginesScreen 列表屏', () => {
 
         expect(mockSetEnabled).toHaveBeenCalledWith(CUSTOM_ID, true);
         expect(switchOf(renderer.root, CUSTOM_ID).props.accessibilityState.checked).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith(`${t('settings.search.toast.toggle_failed.mobile')}：盘炸了`);
+        expect(mockShowToast).toHaveBeenCalledWith(`${t('settings.search.toast.toggle_failed.mobile')}：盘炸了`, {kind: 'error'});
     });
 
     it('开关写入成功：保持新值，不 toast', async () => {

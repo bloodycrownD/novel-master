@@ -66,12 +66,12 @@ export function ProfileTabScreen() {
             // 存储已持久化，通知模块的进程级副作用失败只 toast 不回滚
             //（不易回滚，下次启动按存储态收敛）。
             Services.get().notifications.setResidentEnabled(next).catch(cause => {
-                showToast(ToastMessage.toast(coreT({key: "ui.chat_config.keepalive_toggle_failed"}), cause));
+                showToast(ToastMessage.toast(coreT({key: "ui.chat_config.keepalive_toggle_failed"}), cause), {kind: 'error'});
             });
             if (next) {
                 // 关→开：权限申请前移到开关切换（拒绝过一次后不再自动弹）。
                 Services.get().notifications.ensurePermission().catch(cause => {
-                    showToast(ToastMessage.toast(coreT({key: "ui.chat_config.permission_request_failed"}), cause));
+                    showToast(ToastMessage.toast(coreT({key: "ui.chat_config.permission_request_failed"}), cause), {kind: 'error'});
                 });
             }
             return Result.ok(undefined);

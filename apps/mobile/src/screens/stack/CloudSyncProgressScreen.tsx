@@ -127,7 +127,7 @@ export function CloudSyncProgressScreen() {
                     handleNeedPullFirst();
                     return;
                 }
-                showToast(ToastMessage.toast(op === 'pull' ? coreT({key: "ui.common.pull_failed"}) : coreT({key: "ui.common.push_failed"}), error));
+                showToast(ToastMessage.toast(op === 'pull' ? coreT({key: "ui.common.pull_failed"}) : coreT({key: "ui.common.push_failed"}), error), {kind: 'error'});
                 runningRef.current = false;
                 navigation.goBack();
             };
@@ -173,7 +173,7 @@ export function CloudSyncProgressScreen() {
                     if (!active) {
                         return;
                     }
-                    showToast(coreT({key: "ui.cloud_sync.push_done"}));
+                    showToast(coreT({key: "ui.cloud_sync.push_done"}), {kind: 'success'});
                 }
                 runningRef.current = false;
                 navigation.goBack();

@@ -614,7 +614,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
             format: 'file',
             path: '/note.md',
         }));
-        expect(mockShowToast).toHaveBeenCalledWith('文件已保存到所选位置');
+        expect(mockShowToast).toHaveBeenCalledWith('文件已保存到所选位置', {kind: 'success'});
     });
 
     it('T-MM2：dir 行「导出」走 exportBytes（format: zip，path=目录路径）', async () => {
@@ -639,7 +639,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
             format: 'zip',
             path: '/sub',
         }));
-        expect(mockShowToast).toHaveBeenCalledWith('ZIP 已保存到所选位置');
+        expect(mockShowToast).toHaveBeenCalledWith('ZIP 已保存到所选位置', {kind: 'success'});
     });
 
     it('T-MM4：「导入」开第三张 sheet（单文件 / ZIP 包 / 角色卡）', async () => {
@@ -694,7 +694,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         // 确认后用同一份字节二次调用（overwriteConfirmed: true）。
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenCalledTimes(2);
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'zip', targetDir: '/', bytes: zipBytes, confirmed: true}));
-        expect(mockShowToast).toHaveBeenCalledWith('ZIP 导入完成');
+        expect(mockShowToast).toHaveBeenCalledWith('ZIP 导入完成', {kind: 'success'});
 
         // 角色卡：标题与正文都与 ZIP 不同（独立文案）。
         mockFn(VfsIoRepository.pickImportBytes).mockReset().mockResolvedValue({ok: true as const, value: {bytes: zipBytes, fileName: 'card.json'}});
@@ -712,7 +712,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
             await flushPromises();
         });
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'character-card', confirmed: true}));
-        expect(mockShowToast).toHaveBeenCalledWith('已导入角色卡');
+        expect(mockShowToast).toHaveBeenCalledWith('已导入角色卡', {kind: 'success'});
     });
 
     it('T-MM4：dir 行「导入」→ ChoiceDialog 选 file 走两段式；同名冲突先确认再落库', async () => {
@@ -765,6 +765,7 @@ describe('VfsFileManager 导入导出菜单（Step 5）', () => {
         expect(mockFn(VfsIoRepository.importBytes)).toHaveBeenLastCalledWith(expect.objectContaining({format: 'file', targetDir: '/sub', bytes: fileBytes, confirmed: true}));
         expect(mockShowToast).toHaveBeenCalledWith(
             '已导入单文件，跳过 1 个非 UTF-8 文件',
+            {kind: 'success'},
         );
     });
 

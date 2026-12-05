@@ -55,7 +55,7 @@ export function ModelSamplingScreen() {
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
             if (!got.ok) throw got.error;
             if (got.value == null) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), coreT({key: "ui.sampling.model_missing"})));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), coreT({key: "ui.sampling.model_missing"})), {kind: 'error'});
                 return;
             }
             const gotProvider = await Services.get().providers.providers.get(got.value.providerId);
@@ -66,7 +66,7 @@ export function ModelSamplingScreen() {
             samplingRef.current = SavedModelSettings.sampling(got.value.settings);
             setSaved(got.value);
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error), {kind: 'error'});
         } finally {
             setLoading(false);
         }
@@ -78,7 +78,7 @@ export function ModelSamplingScreen() {
 
     useEffect(() => {
         if (!savedModelId) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.error"}), coreT({key: "ui.sampling.saved_model_id_missing"})));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.error"}), coreT({key: "ui.sampling.saved_model_id_missing"})), {kind: 'error'});
             navigation.goBack();
         }
     }, [savedModelId, navigation, showToast]);
@@ -136,9 +136,9 @@ export function ModelSamplingScreen() {
             savedRef.current = cleared.value;
             samplingRef.current = SavedModelSettings.sampling(cleared.value.settings);
             setSaved(cleared.value);
-            showToast(coreT({key: "ui.sampling.reset_done"}));
+            showToast(coreT({key: "ui.sampling.reset_done"}), {kind: 'success'});
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error), {kind: 'error'});
         } finally {
             setResetting(false);
         }

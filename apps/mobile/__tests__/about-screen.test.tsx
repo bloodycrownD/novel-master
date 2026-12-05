@@ -122,7 +122,7 @@ describe('AboutScreen', () => {
         expect(switchNode.props.accessibilityState.checked).toBe(true);
         expect(mockShowToast).toHaveBeenCalledTimes(1);
         // 行的失败提示带原因（usePreferenceCommit）。
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了', {kind: 'error'});
     });
 
     it('项目链接三行：点击分别打开仓库 / 发行版 / 许可证地址', async () => {

@@ -5,6 +5,7 @@
  */
 import {useCallback, useState} from 'react';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/hooks/vfs/types';
 import type {MobileNovelMasterRuntime} from '@/runtime/types';
@@ -21,7 +22,7 @@ export type UseVfsTemplateSyncParams = {
         onPushed?: () => void;
     };
     readonly readOnly: boolean;
-    readonly showToast: (message: string) => void;
+    readonly showToast: (message: string, options?: ToastOptions) => void;
     /** 传输互斥（useVfsTransfer 持有）：拉取/推送与导入导出共用一把 in-flight 守卫。 */
     readonly begin: (kind: VfsTransferTask) => boolean;
     readonly end: () => void;
@@ -53,13 +54,13 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
         try {
             const pulled = await runtime.sessions.pullSessionTemplate(pullFromParent.scope.sessionId);
             if (!pulled.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.sync_failed"}), pulled.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.sync_failed"}), pulled.error), {kind: 'error'});
                 return;
             }
             pullFromParent.onPulled?.();
-            showToast(coreT({key: "ui.vfs.sync_done"}));
+            showToast(coreT({key: "ui.vfs.sync_done"}), {kind: 'success'});
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.sync_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.sync_failed"}), error), {kind: 'error'});
         } finally {
             setPullBusy(false);
             end();
@@ -90,13 +91,13 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
         try {
             const pushed = await runtime.sessions.pushSessionTemplate(pushToParent.scope.sessionId);
             if (!pushed.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.push_failed"}), pushed.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.push_failed"}), pushed.error), {kind: 'error'});
                 return;
             }
             pushToParent.onPushed?.();
-            showToast(coreT({key: "ui.cloud_sync.push_done"}));
+            showToast(coreT({key: "ui.cloud_sync.push_done"}), {kind: 'success'});
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.push_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.push_failed"}), error), {kind: 'error'});
         } finally {
             setPushBusy(false);
             end();

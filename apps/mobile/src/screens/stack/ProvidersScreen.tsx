@@ -118,11 +118,11 @@ export function ProvidersScreen() {
                     (async () => {
                         const deleted = await deleteProviderOne(providerId);
                         if (!deleted.ok) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
                             return;
                         }
                         await reload();
-                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
+                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
                 },
             },
         ]);

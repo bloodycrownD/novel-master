@@ -207,7 +207,7 @@ describe('McpServersScreen 列表屏', () => {
         });
 
         expect(sw().props.accessibilityState.checked).toBe(true);
-        expect(mockShowToast).toHaveBeenCalledWith(`${t('settings.mcp.toast.toggle_failed.mobile')}：盘炸了`);
+        expect(mockShowToast).toHaveBeenCalledWith(`${t('settings.mcp.toast.toggle_failed.mobile')}：盘炸了`, {kind: 'error'});
     });
 
     it('连接中的行开关禁用', async () => {

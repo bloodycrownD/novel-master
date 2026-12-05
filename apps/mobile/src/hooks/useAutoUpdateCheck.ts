@@ -41,7 +41,7 @@ export function useAutoUpdateCheck(ui: AutoUpdateCheckUi): AutoUpdateCheckContro
             await Services.get().updates.snoozeToday();
             setResultModal(null);
         } catch (cause) {
-            uiRef.current.showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause));
+            uiRef.current.showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), cause), {kind: 'error'});
         }
     }, []);
 

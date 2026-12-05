@@ -120,7 +120,7 @@ export function ProviderDetailScreen() {
 
     useEffect(() => {
         if (!providerId) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.error"}), coreT({key: "ui.provider.provider_id_missing"})));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.error"}), coreT({key: "ui.provider.provider_id_missing"})), {kind: 'error'});
             navigation.goBack();
         }
     }, [providerId, navigation, showToast]);
@@ -133,7 +133,7 @@ export function ProviderDetailScreen() {
         // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 TextPromptModal onConfirm 回调链收口（React 回调，调用方改不动）
         if (!savedModel.ok) throw savedModel.error;
         await reload();
-        showToast(coreT({key: "ui.provider.models_added_done"}));
+        showToast(coreT({key: "ui.provider.models_added_done"}), {kind: 'success'});
     };
 
     const confirmBatchDelete = useBatchDeleteConfirm<string>({
@@ -164,7 +164,7 @@ export function ProviderDetailScreen() {
                         // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
                         if (!deleted.ok) throw deleted.error;
                         await reload();
-                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
+                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
                 },
             },
         ]);
@@ -179,10 +179,10 @@ export function ProviderDetailScreen() {
             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
             if (!renamed.ok) throw renamed.error;
             await reload();
-            showToast(coreT({key: "ui.provider.model_renamed_done"}));
+            showToast(coreT({key: "ui.provider.model_renamed_done"}), {kind: 'success'});
             setMenuSavedModelId(undefined);
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), error), {kind: 'error'});
             // nm-throw: keep — 失败不关弹窗：这里 rethrow 是为了阻断 handleConfirm 的 onClose（让弹窗保持打开）；promise 由其调用点的 `.catch(() => undefined)` 静默收尾（TextPromptModal.tsx）。不是平台契约，但换成返回值要改 TextPromptModal 的确认协议
             throw error;
         }
@@ -334,7 +334,7 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
             setProvider(got.value);
             setApiKeyStatus(listed.value.find(p => p.id === providerId)?.apiKeyStatus ?? 'not set');
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error), {kind: 'error'});
         } finally {
             setLoading(false);
         }

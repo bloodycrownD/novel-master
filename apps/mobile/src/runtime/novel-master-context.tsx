@@ -273,7 +273,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             return;
         }
         const manager = runtime.sessionStreamUnitManager;
-        manager.setUiBridge({onError: message => AppToast.show(message)});
+        manager.setUiBridge({onError: message => AppToast.show(message, 'error')});
         // 消息通知总开关：完成通知与常驻保活一体启停。
         manager.setPrefBridge({isNotificationEnabled: Services.get().chatConfig.notifications.read});
         manager.setScopeBridge({

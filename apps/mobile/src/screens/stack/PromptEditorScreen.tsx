@@ -253,7 +253,7 @@ export function PromptEditorScreen() {
         }
         onSavedRef.current?.(draft);
         setSavedDraft(draft);
-showToast(coreT({key: "ui.common.saved"}));
+showToast(coreT({key: "ui.common.saved"}), {kind: 'success'});
     }, [previewMode, isDirty, draft, showToast]);
 
     // composer 变体不传 title：页内 toolbar 整行不渲染——导航栏已经有「编辑消息」

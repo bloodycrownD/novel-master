@@ -228,7 +228,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             onRowLongPress: batch.longPress,
             onRowMenuOpen: openRowMenu,
             onEntityMenuSelect: action => {
-                entry.handleEntityAction(action).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
+                entry.handleEntityAction(action).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err), {kind: 'error'}));
             },
             onImportSheetOpen: transfer.openImportSheet,
             onImportFormSelect: transfer.runImportForm,
@@ -236,7 +236,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             onBatchMoveOpen: () => batch.setMovePickerOpen(true),
             onMovePickerClose: () => batch.setMovePickerOpen(false),
             onMovePickerConfirm: targetDir => {
-                entry.runBatchMove(targetDir).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
+                entry.runBatchMove(targetDir).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err), {kind: 'error'}));
             },
             onDirRuleClose: () => entry.setDirRuleOpen(false),
             onDirRuleSave: entry.saveDirRule,

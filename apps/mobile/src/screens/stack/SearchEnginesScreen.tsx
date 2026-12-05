@@ -113,7 +113,7 @@ export function SearchEnginesScreen() {
             // 重读刷新：顺序与各引擎状态以库内新值为准。
             await reload({silent: true});
         } catch (cause) {
-            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.order_failed.mobile'}), cause));
+            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.order_failed.mobile'}), cause), {kind: 'error'});
         } finally {
             setMoving(false);
         }
@@ -190,7 +190,7 @@ export function SearchEnginesScreen() {
                                                 await Services.get().search.setEnabled(item.id, next);
                                             } catch (cause) {
                                                 setRows(current => current.map(row => (row.id === item.id ? {...row, enabled: !next} : row)));
-                                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.toggle_failed.mobile'}), cause));
+                                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.toggle_failed.mobile'}), cause), {kind: 'error'});
                                             } finally {
                                                 togglingRef.current = undefined;
                                             }
@@ -250,11 +250,11 @@ export function SearchEnginesScreen() {
                             try {
                                 // core 同步 prune orderV2 / enabledEngines / baseUrl / SKSP ref。
                                 await Services.get().search.deleteCustomEngine(pendingDelete);
-                                showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}));
+                                showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}), {kind: 'success'});
                                 setPendingDelete(undefined);
                                 await reload({silent: true});
                             } catch (cause) {
-                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.delete_failed.mobile'}), cause));
+                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.delete_failed.mobile'}), cause), {kind: 'error'});
                             } finally {
                                 setDeleting(false);
                             }

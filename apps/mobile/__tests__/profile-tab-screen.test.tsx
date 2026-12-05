@@ -301,7 +301,7 @@ describe('ProfileTabScreen 界面卡', () => {
         await flushAsync();
         expect(findTab(fresh.root, 'light').props.accessibilityState).toEqual({selected: true, disabled: false});
         expect(findTab(fresh.root, 'dark').props.accessibilityState).toEqual({selected: false, disabled: false});
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了', {kind: 'error'});
     });
 
     it('跟随系统开关提交到 setFollowSystem', async () => {
@@ -336,7 +336,7 @@ describe('ProfileTabScreen 界面卡', () => {
         await flushAsync();
         expect(mockRichTextWrite).toHaveBeenLastCalledWith(true);
         expect(toggle().props.accessibilityState.checked).toBe(false);
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：写不进');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：写不进', {kind: 'error'});
     });
 
     it('通知开关成功后调 setResidentEnabled(true) 与 ensurePermission()', async () => {

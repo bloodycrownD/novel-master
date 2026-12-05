@@ -439,6 +439,6 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         await openMenu(renderer.root, CUSTOM_ID);
         await selectMenuAction(renderer.root, 'up');
 
-        expect(mockShowToast).toHaveBeenCalledWith('调整顺序失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('调整顺序失败：盘炸了', {kind: 'error'});
     });
 });

@@ -210,7 +210,7 @@ export function McpServerDetailScreen() {
             return true;
         } catch (cause) {
             const failKeys: Record<WriteOp, SettingsMessageKey> = {save: 'settings.mcp.toast.save_failed.mobile', clear_key: 'settings.mcp.toast.clear_key_failed.mobile'};
-            showToast(ToastMessage.toast(settingsTranslator({key: failKeys[op]}), cause));
+            showToast(ToastMessage.toast(settingsTranslator({key: failKeys[op]}), cause), {kind: 'error'});
             await load({silent: true});
             return false;
         } finally {
@@ -227,20 +227,20 @@ export function McpServerDetailScreen() {
         const description = draft.description.trim();
         const url = draft.url.trim();
         if (id === '') {
-            showToast(settingsTranslator({key: 'settings.mcp.validation.id_required'}));
+            showToast(settingsTranslator({key: 'settings.mcp.validation.id_required'}), {kind: 'error'});
             return null;
         }
         if (!McpServerConfigOps.isValidId(id)) {
-            showToast(settingsTranslator({key: 'settings.mcp.validation.id_invalid'}));
+            showToast(settingsTranslator({key: 'settings.mcp.validation.id_invalid'}), {kind: 'error'});
             return null;
         }
         // 换 ID / 新建撞已有 ID 拦在 UI（镜像同步读）；镜像层的 create / rename 再兜底
         if (id !== serverId && mcp.servers().some(candidate => candidate.id === id)) {
-            showToast(settingsTranslator({key: 'settings.mcp.validation.id_exists'}));
+            showToast(settingsTranslator({key: 'settings.mcp.validation.id_exists'}), {kind: 'error'});
             return null;
         }
         if (url === '') {
-            showToast(settingsTranslator({key: 'settings.mcp.validation.url_required'}));
+            showToast(settingsTranslator({key: 'settings.mcp.validation.url_required'}), {kind: 'error'});
             return null;
         }
         const timeoutSeconds = Number.parseInt(draft.timeoutSeconds.trim(), 10);
@@ -299,7 +299,7 @@ export function McpServerDetailScreen() {
         if (id == null) {
             return;
         }
-        showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}));
+        showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
         if (isCreate || id !== serverId) {
             navigation.goBack();
             return;
@@ -394,7 +394,7 @@ export function McpServerDetailScreen() {
                                         }
                                         await Services.get().mcp.secretStore.delete(McpSecretRefs.bearer(serverId));
                                         setHasBearerKey(false);
-                                        showToast(settingsTranslator({key: 'settings.mcp.toast.key_cleared'}));
+                                        showToast(settingsTranslator({key: 'settings.mcp.toast.key_cleared'}), {kind: 'success'});
                                     });
                                 }}
                             />
@@ -417,7 +417,7 @@ export function McpServerDetailScreen() {
                                 void (async () => {
                                     const started = await Services.get().mcp.oauth.start(serverId);
                                     if (!started.ok) {
-                                        showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.oauth_start_failed.mobile'}), started.error));
+                                        showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.oauth_start_failed.mobile'}), started.error), {kind: 'error'});
                                         return;
                                     }
                                     showToast(settingsTranslator({key: 'settings.mcp.toast.oauth_started'}));
@@ -448,7 +448,7 @@ export function McpServerDetailScreen() {
                                 }
                                 if (id !== serverId) {
                                     // 测试途中改了 ID：页面上的 serverId 已失效，按保存处理回列表。
-                                    showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}));
+                                    showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
                                     navigation.goBack();
                                     return;
                                 }
@@ -475,7 +475,7 @@ export function McpServerDetailScreen() {
                                 setDisabledTools(next ? previous.filter(name => name !== tool.toolName) : [...previous, tool.toolName]);
                                 mcp.setToolDisabled(serverId!, tool.toolName, !next).catch(() => {
                                     setDisabledTools(previous);
-                                    showToast(settingsTranslator({key: 'settings.mcp.toast.toggle_failed.mobile'}));
+                                    showToast(settingsTranslator({key: 'settings.mcp.toast.toggle_failed.mobile'}), {kind: 'error'});
                                 });
                             }}}
                         />

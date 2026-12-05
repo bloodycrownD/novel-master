@@ -218,7 +218,7 @@ export function McpServersScreen() {
                                                 if (next) connectRow(item.config.id);
                                             } catch (cause) {
                                                 setRows(current => current.map(row => (row.config.id === item.config.id ? {config: {...row.config, enabled: !next}, status: row.status} : row)));
-                                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.toggle_failed.mobile'}), cause));
+                                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.toggle_failed.mobile'}), cause), {kind: 'error'});
                                             } finally {
                                                 setToggling(undefined);
                                             }
@@ -269,11 +269,11 @@ export function McpServersScreen() {
                         void (async () => {
                             try {
                                 await mcp.remove(pendingDelete);
-                                showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}));
+                                showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
                                 setPendingDelete(undefined);
                                 await reload({silent: true});
                             } catch (cause) {
-                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause));
+                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause), {kind: 'error'});
                             } finally {
                                 setDeleting(false);
                             }

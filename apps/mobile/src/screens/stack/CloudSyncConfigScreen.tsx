@@ -63,7 +63,7 @@ export function CloudSyncConfigScreen() {
                 deviceLabel: config.value.deviceLabel ?? '',
             });
         } else {
-            showToast(ToastMessage.toast(coreT({key: "ui.cloud_sync.load_config_failed"}), config.error));
+            showToast(ToastMessage.toast(coreT({key: "ui.cloud_sync.load_config_failed"}), config.error), {kind: 'error'});
         }
         setLoading(false);
     }, [showToast]);
@@ -91,12 +91,12 @@ export function CloudSyncConfigScreen() {
         try {
             const tested = await Services.get().cloudSync.testConnection(toInput());
             if (!tested.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.connect_failed"}), tested.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.connect_failed"}), tested.error), {kind: 'error'});
                 return;
             }
-            showToast(coreT({key: "ui.cloud_sync.connected_done"}));
+            showToast(coreT({key: "ui.cloud_sync.connected_done"}), {kind: 'success'});
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.connect_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.connect_failed"}), error), {kind: 'error'});
         } finally {
             setTesting(false);
         }
@@ -107,7 +107,7 @@ export function CloudSyncConfigScreen() {
             return;
         }
         if (!form.secretAccessKey.trim() && !secretKeySet) {
-            showToast(coreT({key: "ui.cloud_sync.secret_required"}));
+            showToast(coreT({key: "ui.cloud_sync.secret_required"}), {kind: 'error'});
             return;
         }
         setSaving(true);
@@ -116,21 +116,21 @@ export function CloudSyncConfigScreen() {
             if (!input.secretAccessKey?.trim() && secretKeySet) {
                 const existing = await Services.get().cloudSync.config.readSecretKey();
                 if (!existing) {
-                    showToast(coreT({key: "ui.cloud_sync.secret_required"}));
+                    showToast(coreT({key: "ui.cloud_sync.secret_required"}), {kind: 'error'});
                     return;
                 }
                 input.secretAccessKey = existing;
             }
             const saved = await Services.get().cloudSync.config.set(input);
             if (!saved.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error));
+                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
                 return;
             }
             setSecretKeySet(true);
                 setForm(prev => ({...prev, secretAccessKey: ''}));
-            showToast(coreT({key: "ui.cloud_sync.config_saved"}));
+            showToast(coreT({key: "ui.cloud_sync.config_saved"}), {kind: 'success'});
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error));
+            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});
         } finally {
             setSaving(false);
         }

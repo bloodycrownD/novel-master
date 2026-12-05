@@ -175,10 +175,10 @@ export function AgentList({onCreate}: Props) {
         reload()
             .then(r => {
                 if (!r.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.agent.list_load_failed"}), r.error));
+                    showToast(ToastMessage.toast(coreT({key: "ui.agent.list_load_failed"}), r.error), {kind: 'error'});
                 }
             })
-            .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.agent.list_load_failed"}), err)));
+            .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.agent.list_load_failed"}), err), {kind: 'error'}));
     }, [reload, showToast]);
     useFocusEffect(onScreenFocus);
 
@@ -211,9 +211,9 @@ export function AgentList({onCreate}: Props) {
                         batch.exit();
                         const lr = await reload();
                         if (!lr.ok) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error));
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
                         }
-                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
+                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
                 },
             },
         ]);
@@ -353,9 +353,9 @@ export function AgentList({onCreate}: Props) {
                                         await Services.get().agents.registry.delete(id);
                                         const lr = await reload();
                                         if (!lr.ok) {
-                                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error));
+                                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
                                         }
-                                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err)));
+                                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
                                 },
                             },
                         ]);

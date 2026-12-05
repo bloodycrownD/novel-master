@@ -213,7 +213,7 @@ describe('ChatConfigScreen 开关持久化失败回滚', () => {
         // reject 落定后回滚到原值
         await flushPersist();
         expectSwitch(renderer, ROW.streamParent, false);
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了', {kind: 'error'});
     });
 
     it('B-3: 思考提示词写入失败回滚并 toast', async () => {
@@ -222,7 +222,7 @@ describe('ChatConfigScreen 开关持久化失败回滚', () => {
 
         await toggleSwitchAsync(renderer.root, ROW.thinkingPrompt);
         expectSwitch(renderer, ROW.thinkingPrompt, false);
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了', {kind: 'error'});
     });
 
     it('T-M1: 子会话流式写入失败回滚并 toast', async () => {
@@ -236,7 +236,7 @@ describe('ChatConfigScreen 开关持久化失败回滚', () => {
         // reject 落定后回滚到原值
         await flushPersist();
         expectSwitch(renderer, ROW.streamSub, true);
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了', {kind: 'error'});
     });
 
     it('T-M1: 子会话流式写入成功保持新值且不 toast', async () => {
@@ -392,7 +392,7 @@ describe('ChatConfigScreen 压缩配置即时保存', () => {
         await flushPersist();
 
         expect(mockSetConditions).not.toHaveBeenCalled();
-        expect(mockShowToast).toHaveBeenCalledWith(`设置失败：${coreT({key: 'ui.chat_config.token_ratio_required'})}`);
+        expect(mockShowToast).toHaveBeenCalledWith(`设置失败：${coreT({key: 'ui.chat_config.token_ratio_required'})}`, {kind: 'error'});
         expectSwitch(renderer, ROW.compactionEnabled, false);
     });
 
@@ -405,7 +405,7 @@ describe('ChatConfigScreen 压缩配置即时保存', () => {
         });
         await flushPersist();
 
-        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了');
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了', {kind: 'error'});
         expectSwitch(renderer, ROW.compactionEnabled, false);
     });
 
@@ -420,7 +420,7 @@ describe('ChatConfigScreen 压缩配置即时保存', () => {
         expect(findRow(renderer.root, ROW.compactionTokenRatio).props.value).toBe('0.5');
         await flushPersist();
 
-        expect(mockShowToast).toHaveBeenLastCalledWith('设置失败：盘炸了');
+        expect(mockShowToast).toHaveBeenLastCalledWith('设置失败：盘炸了', {kind: 'error'});
         expect(findRow(renderer.root, ROW.compactionTokenRatio).props.value).toBe('0.8');
     });
 

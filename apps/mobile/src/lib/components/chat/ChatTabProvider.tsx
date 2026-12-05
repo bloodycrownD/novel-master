@@ -51,7 +51,7 @@ import type {ChatAgentMeta} from '@/services/chat-agent-meta';
 import type {SessionStreamUnitView} from '@/services/session-stream-unit';
 import {SessionStreamWebviewAdapter} from '@/services/session-stream-webview-adapter';
 import {ComposerSendState} from '@/components/chat/composer-send-state';
-import {useToast} from '@/ui/toast/toast-context';
+import {useToast, type ToastOptions} from '@/ui/toast/toast-context';
 import {useRuntime} from '@/hooks/useRuntime';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
@@ -165,7 +165,7 @@ type ChatTabContextValue = {
     readonly scope: ReturnType<typeof useChatTabScope>;
     readonly messages: ReturnType<typeof useChatTabMessages>;
     readonly navigation: Nav;
-    readonly showToast: (message: string) => void;
+    readonly showToast: (message: string, options?: ToastOptions) => void;
     readonly runtime: ReturnType<typeof useRuntime>;
     readonly setCurrentSession: (sessionId: string) => Promise<void>;
     readonly closeMessageMenu: () => void;
