@@ -310,6 +310,14 @@ describe('ProviderDetailScreen', () => {
         expect(renderer.root.findAllByProps({testID: 'provider-model-row-m1-switch'})).toHaveLength(0);
         expect(renderer.root.findAllByProps({testID: 'provider-model-row-m1-check'}).length).toBeGreaterThan(0);
     });
+
+    it('⑧ 模型行没有「更多」菜单：行尾只有启用开关（改名与单个删除在采样配置页）', async () => {
+        const renderer = await renderScreen();
+        await press(renderer, 'provider-detail-tab-models');
+        expect(host(renderer, 'provider-model-menu-m1')).toBeUndefined();
+        expect(renderer.root.findAll(node => node.props.accessibilityLabel === '更多')).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'provider-model-row-m1-switch'}).length).toBeGreaterThan(0);
+    });
 });
 
 /** 栈顶覆盖里的动作位是调用方给的 React 元素（顶栏由它渲染）；模型页签下它是包着「新建」按钮的浮窗菜单。 */

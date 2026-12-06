@@ -1,10 +1,11 @@
 /**
  * 单模型设置：模型 / 内部预算（上下文、计数）/ 生成参数（思考、采样）三张卡，组名是卡内第一行、
  * 右侧带状态小字（风格稿 sampling-config：每组一张卡、说明收进卡底、没有卡外小字）。
- * 每行确定即保存，没有保存按钮。
+ * 每行确定即保存，没有保存按钮。顶栏带「删除」：单个模型在这里删（模型管理页的行尾只留启用开关），
+ * 改名走「模型名称」行。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useNavigation, useRoute} from '@react-navigation/native';
+import {useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import {SavedModelSettings, THINKING_LEVEL_SELECT_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS, type ModelSamplingParams, type SavedModel, type SavedModelSettingsPatch} from '@novel-master/core/provider';
 import {type LlmProtocolKind} from '@novel-master/core/llm-protocol';
@@ -12,6 +13,9 @@ import {type TokenizerOverride} from '@novel-master/core/tokenizer';
 import {Result} from '@novel-master/core/errors';
 import {SamplingForm} from '@/lib/components/provider/SamplingForm';
 import {Services} from '@/lib/service/services';
+import {AppConfirm} from '@/lib/app-confirm';
+import {useStackOverrideSetter} from '@/lib/hooks/common/HeaderContext';
+import {IconButton} from '@/ui/button/IconButton';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -164,6 +168,31 @@ export function ModelSamplingScreen() {
         },
         [savedModelId],
     );
+
+    /** 删除当前模型：确认后删库并退回上一页（来源页聚焦时自行重载列表）；失败留在本页并提示。 */
+    const handleDelete = useCallback(async () => {
+        if (savedModelId === undefined || saved === undefined) {
+            return;
+        }
+        const picked = await AppConfirm.confirm({title: coreT({key: "ui.provider.delete_model_title"}), message: coreT({key: "ui.common.delete_named_confirm", params: {name: saved.modelName}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}});
+        if (picked !== 'confirm') {
+            return;
+        }
+        const deleted = await Services.get().providers.providerModels.deleteSaved(savedModelId);
+        if (!deleted.ok) {
+            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
+            return;
+        }
+        navigation.goBack();
+    }, [savedModelId, saved, navigation, showToast]);
+
+    // 顶栏右侧给「删除」（记录读到后才出现）；标题沿用导航配置里的默认值。
+    const setStackOverride = useStackOverrideSetter();
+    const syncHeader = useCallback(() => {
+        setStackOverride({action: saved ? <IconButton line="trash" tone="danger" accessibilityLabel={coreT({key: "ui.common.delete"})} testID="model-sampling-delete" onPress={() => void handleDelete()} /> : undefined});
+        return () => setStackOverride(undefined);
+    }, [setStackOverride, saved, handleDelete]);
+    useFocusEffect(syncHeader);
 
     const modelNameLabel = coreT({key: "ui.common.model_name"});
     const contextLabel = coreT({key: "ui.sampling.context_limit_label"});

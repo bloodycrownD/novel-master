@@ -19,8 +19,15 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockGoBack = jest.fn();
-jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack}), useRoute: () => ({params: {savedModelId: 'm1'}}), useIsFocused: () => true}));
+jest.mock('@react-navigation/native', () => ({useFocusEffect: (cb: () => void | (() => void)) => require('react').useEffect(cb, [cb]), useNavigation: () => ({goBack: mockGoBack}), useRoute: () => ({params: {savedModelId: 'm1'}}), useIsFocused: () => true}));
 
+/** 顶栏覆盖的写入序列：取最后一个非 undefined 的 action 就是当前顶栏动作。 */
+const mockHeaderOverrides: Array<{action?: React.ReactNode} | undefined> = [];
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => mockHeaderOverrides.push(override)}));
+const mockConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (request: unknown) => mockConfirm(request)}}));
+
+const currentHeaderAction = () => mockHeaderOverrides.filter(entry => entry != null).at(-1)?.action;
 const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'vendor-gpt-4o', enabled: true, settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
 /** 自定义采样已打开并保存过显式参数的记录（生成参数组「已自定义」、恢复默认行出现的形态）。 */
 const customSamplingModel = {...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: {enabled: true, params: {protocol: 'openai', openai: {temperature: 1, top_p: 1, max_tokens: 16000}}}}}};
@@ -29,7 +36,8 @@ const mockProviderGet = jest.fn();
 const mockEditSaved = jest.fn();
 const mockUpdateSettings = jest.fn();
 const mockReset = jest.fn();
-const mockRuntime = {providers: {get: mockProviderGet}, providerModels: {getSavedById: mockGetSavedById, editSaved: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset}};
+const mockDeleteSaved = jest.fn();
+const mockRuntime = {providers: {get: mockProviderGet}, providerModels: {getSavedById: mockGetSavedById, editSaved: mockEditSaved, updateSettings: mockUpdateSettings, resetContextWindowToDefault: mockReset, deleteSaved: mockDeleteSaved}};
 
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: mockRuntime})}}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -68,6 +76,9 @@ describe('ModelSamplingScreen', () => {
     beforeEach(() => {
         mockGoBack.mockClear();
         mockShowToast.mockClear();
+        mockHeaderOverrides.length = 0;
+        mockConfirm.mockReset().mockResolvedValue('cancel');
+        mockDeleteSaved.mockReset().mockResolvedValue(Result.ok(undefined));
         mockGetSavedById.mockReset().mockResolvedValue(Result.ok(savedModel));
         mockProviderGet.mockReset().mockResolvedValue(Result.ok({id: 'p1', displayName: '网关', protocol: 'openai'}));
         mockEditSaved.mockReset().mockResolvedValue(Result.ok(savedModel));
@@ -250,5 +261,43 @@ describe('ModelSamplingScreen', () => {
         mockGetSavedById.mockReset().mockResolvedValue(Result.ok({...savedModel, enabled: false}));
         const closed = await renderScreen();
         expect(findText(closed.root, 'model-sampling-model-header')).toContain('已关闭');
+    });
+
+    it('⑥ 顶栏带「删除」：确认后调 deleteSaved(m1) 并退回上一页；取消不删不退', async () => {
+        const renderer = await renderScreen();
+        const deleteButton = currentHeaderAction();
+        expect(deleteButton).toBeTruthy();
+
+        await act(async () => {
+            deleteButton!.props.onPress();
+        });
+        expect(mockConfirm).toHaveBeenCalledTimes(1);
+        expect(mockConfirm.mock.calls[0][0].message).toContain('gpt-4o');
+        expect(deleteButton!.props.accessibilityLabel).toBe('删除');
+        expect(mockDeleteSaved).not.toHaveBeenCalled();
+        expect(mockGoBack).not.toHaveBeenCalled();
+
+        mockConfirm.mockResolvedValue('confirm');
+        await act(async () => {
+            deleteButton!.props.onPress();
+        });
+        expect(mockDeleteSaved).toHaveBeenCalledTimes(1);
+        expect(mockDeleteSaved.mock.calls[0][0]).toBe('m1');
+        expect(mockGoBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('⑥b 删除失败：留在本页并弹错误提示；记录没读到时顶栏没有删除按钮', async () => {
+        mockDeleteSaved.mockResolvedValue(Result.err(new Error('db locked')));
+        const renderer = await renderScreen();
+        mockConfirm.mockResolvedValue('confirm');
+        await act(async () => {
+            currentHeaderAction()!.props.onPress();
+        });
+        expect(mockGoBack).not.toHaveBeenCalled();
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('删除失败'), {kind: 'error'});
+
+        mockGetSavedById.mockReset().mockResolvedValue(new Promise(() => undefined));
+        await renderScreen();
+        expect(currentHeaderAction()).toBeUndefined();
     });
 });

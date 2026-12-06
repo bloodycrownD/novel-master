@@ -1,5 +1,6 @@
 /**
- * 服务商详情：两个页签——「服务商配置」（每行确定即保存）与「模型管理」（已保存模型列表 + 拉取 / 添加 / 批量删除）。
+ * 服务商详情：两个页签——「服务商配置」（每行确定即保存）与「模型管理」（已保存模型列表 + 拉取 / 添加 / 批量删除；
+ * 单个模型的改名与删除在它的采样配置页）。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {RefreshControl, StyleSheet, View} from 'react-native';
@@ -14,7 +15,6 @@ import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
 import {Services} from '@/lib/service/services';
-import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
@@ -32,7 +32,6 @@ import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {FormInputDialog} from '@/ui/dialog/FormInputDialog';
-import {TextPromptModal} from '@/ui/dialog/TextPromptModal';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'ProviderDetail'>;
@@ -62,9 +61,6 @@ export function ProviderDetailScreen() {
 
     const [addVisible, setAddVisible] = useState(false);
     const [addMenuVisible, setAddMenuVisible] = useState(false);
-    const [menuSavedModelId, setMenuSavedModelId] = useState<string | undefined>();
-    const [renameModelName, setRenameModelName] = useState('');
-    const [renameVisible, setRenameVisible] = useState(false);
     const batch = useBatchSelection();
     // 多选只在「模型管理」页签存在；BatchMode 按 hooks 规则必须每次渲染无条件调用，
     // 不在模型页签时把 selection 换成一个永不激活的替代。
@@ -72,8 +68,6 @@ export function ProviderDetailScreen() {
 
     const dismissAllOverlays = useCallback(() => {
         setAddVisible(false);
-        setMenuSavedModelId(undefined);
-        setRenameVisible(false);
     }, []);
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
@@ -148,37 +142,7 @@ export function ProviderDetailScreen() {
         },
     });
 
-    const handleDelete = async (row: ModelRow) => {
-        const picked = await AppConfirm.confirm({title: coreT({key: "ui.provider.delete_model_title"}), message: coreT({key: "ui.common.delete_named_confirm", params: {name: SavedModelDisplayName.format(providerName ?? '', row.modelName)}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}});
-        if (picked !== 'confirm') {
-            return;
-        }
-        (async () => {
-            const deleted = await Services.get().providers.providerModels.deleteSaved(row.savedModelId);
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
-            if (!deleted.ok) throw deleted.error;
-            await reload();
-        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
-    };
-
-    const handleRename = async (modelName: string) => {
-        if (!menuSavedModelId) {
-            return;
-        }
-        try {
-            const renamed = await Services.get().providers.providerModels.editSaved(menuSavedModelId, modelName);
-            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
-            if (!renamed.ok) throw renamed.error;
-            await reload();
-            showToast(coreT({key: "ui.provider.model_renamed_done"}), {kind: 'success'});
-            setMenuSavedModelId(undefined);
-        } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), error), {kind: 'error'});
-            // nm-throw: keep — 失败不关弹窗：这里 rethrow 是为了阻断 handleConfirm 的 onClose（让弹窗保持打开）；promise 由其调用点的 `.catch(() => undefined)` 静默收尾（TextPromptModal.tsx）。不是平台契约，但换成返回值要改 TextPromptModal 的确认协议
-            throw error;
-        }
-    };
-
+    // 模型行不放行菜单：改名在采样配置页的名称行，单个删除在采样配置页顶栏。
     // 配置页签改名后：栈顶标题与模型行的「服务商/模型」前缀跟着改。
     const handleEdited = useCallback(
         (edited: LlmProvider) => {
@@ -242,8 +206,7 @@ export function ProviderDetailScreen() {
             <View testID="provider-models-group">
                 {rows.map(item => {
                     const label = SavedModelDisplayName.format(providerName ?? '', item.modelName);
-                    // 「已关闭」徽标放 badgesOnSubtitle（行尾已有开关 + ⋮ 菜单，标题行让位）；
-                    // 不用 body 槽——ListCard 的 body 与默认布局互斥，会吞掉徽标和行尾槽。
+                    // 「已关闭」徽标放副标题行（标题行让给行尾开关）；不用 body 槽——ListCard 的 body 与默认布局互斥。
                     const closedBadge = item.enabled ? undefined : <Badge tone="warning" variant="soft">{coreT({key: "ui.provider.disabled_tag"})}</Badge>;
                     return (
                         <ListCard
@@ -263,38 +226,16 @@ export function ProviderDetailScreen() {
                                 batch.active ? (
                                     <BatchCheckbox checked={batch.isSelected(item.savedModelId)} onToggle={() => batch.toggle(item.savedModelId)} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-check`} />
                                 ) : (
-                                    // 槽自带 gap：开关与 ⋮ 菜单并排；多选态开关随菜单一起让位给 checkbox。
-                                    <>
-                                        {/* 启用 / 关闭开关（管理路径）：拨动调 setEnabled，成功后整表重载带出新状态；
-                                            关闭的模型留在列表里（savedList 不过滤），可重新打开。 */}
-                                        <PreferenceSwitch value={item.enabled} onChange={next => {
-                                            (async () => {
-                                                const updated = await Services.get().providers.providerModels.setEnabled(item.savedModelId, next);
-                                                // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
-                                                if (!updated.ok) throw updated.error;
-                                                await reload();
-                                            })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), err), {kind: 'error'}));
-                                        }} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-switch`} />
-                                        <PopoverMenu
-                                            visible={menuSavedModelId === item.savedModelId}
-                                            onClose={() => setMenuSavedModelId(undefined)}
-                                            testID={`provider-model-menu-content-${item.savedModelId}`}
-                                            items={[
-                                                {
-                                                    label: coreT({key: "ui.common.rename"}),
-                                                    line: 'edit',
-                                                    // 改名弹窗的目标行还由 menuSavedModelId 持有（弹窗收起时清），这里只回填初始名并开弹窗。
-                                                    onPress: () => {
-                                                        setRenameModelName(item.modelName);
-                                                        setRenameVisible(true);
-                                                    },
-                                                },
-                                                {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => void handleDelete(item)},
-                                            ]}
-                                        >
-                                            <IconButton line="dots" onPress={() => setMenuSavedModelId(item.savedModelId)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-model-menu-${item.savedModelId}`} />
-                                        </PopoverMenu>
-                                    </>
+                                    // 启用 / 关闭开关：拨动调 setEnabled，成功后整表重载带出新状态；
+                                    // 关闭的模型留在列表里（savedList 不过滤），可重新打开。
+                                    <PreferenceSwitch value={item.enabled} onChange={next => {
+                                        (async () => {
+                                            const updated = await Services.get().providers.providerModels.setEnabled(item.savedModelId, next);
+                                            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
+                                            if (!updated.ok) throw updated.error;
+                                            await reload();
+                                        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), err), {kind: 'error'}));
+                                    }} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-switch`} />
                                 )
                             }
                         />
@@ -331,21 +272,6 @@ export function ProviderDetailScreen() {
                             // 成功才关弹窗（保存失败保持打开，沿用旧 TextPromptModal 的确认协议；失败已由 handleAdd throw，这里静默收尾）。
                             void handleAdd(values[0], values[1] || undefined).then(() => setAddVisible(false)).catch(() => undefined);
                         }}
-                    />
-                    <TextPromptModal
-                        visible={renameVisible}
-                        variant="bottom"
-                        title={coreT({key: "ui.provider.rename_model_title"})}
-                        label={coreT({key: "ui.common.model_name"})}
-                        placeholder={coreT({key: "ui.common.model_name"})}
-                        initialValue={renameModelName}
-                        autoCapitalize="none"
-                        confirmLabel={coreT({key: "ui.common.save"})}
-                        onClose={() => {
-                            setRenameVisible(false);
-                            setMenuSavedModelId(undefined);
-                        }}
-                        onConfirm={values => handleRename(values[0])}
                     />
                 </>
             ) : null}
