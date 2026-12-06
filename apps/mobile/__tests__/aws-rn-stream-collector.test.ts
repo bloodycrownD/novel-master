@@ -9,10 +9,7 @@ jest.mock('fast-text-encoding', () => ({}));
 require('@/polyfills');
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const {
-    collectResponseBytes,
-    toSdkResponseBody,
-} = require('@/lib/infra/aws/aws-rn-stream-collector');
+const {collectResponseBytes, toSdkResponseBody} = require('@/lib/infra/aws/aws-rn-stream-collector').AwsRnStreamCollector as typeof import('@/lib/infra/aws/aws-rn-stream-collector').AwsRnStreamCollector;
 
 describe('aws-rn-stream-collector', () => {
     it('collectResponseBytes 读取 Blob 文本', async () => {
