@@ -1,7 +1,8 @@
 /**
  * MCP 服务器列表页（spec mcp-support Step 14）：全部已配置服务器按
- * `mcp.servers()` 动态渲染 + 行内启用开关 + 行菜单（删除）+ 顶栏「新建」
- * 动作位；点击行进详情页。
+ * `mcp.servers()` 动态渲染 + 行内启用开关；点击行进详情页，长按行进入多选
+ * （顶栏「已选 N 项」+ 全选，删除在底部胶囊）；顶栏右侧「新建」与「?」帮助。
+ * 单个服务器的删除入口在详情页顶栏。
  *
  * 状态标签读连接管理器的 `serverStatuses()`（spec §五：server 级状态唯一读取
  * 面），有已连接 / 连接中 / 已断开 / 未连接四态；server 带失败时副标题直显
@@ -19,17 +20,19 @@ import {HelpSection} from '@/ui/help-section/HelpSection';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {Badge} from '@/ui/badge/Badge';
+import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {Button} from '@/ui/button/Button';
 import {IconButton} from '@/ui/button/IconButton';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
+import {McpDeleteConfirmDialog} from '@/lib/components/mcp/McpDeleteConfirmDialog';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
+import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {Services} from '@/lib/service/services';
-import {useStackOverrideSetter} from '@/lib/hooks/common/HeaderContext';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
@@ -70,41 +73,25 @@ export function McpServersScreen() {
     const {showToast} = useToast();
     const mcp = Services.get().mcp.mcp;
     const navigation = useNavigation<Nav>();
-    const setStackOverride = useStackOverrideSetter();
-    /** 行菜单当前指向的 server（undefined = 收起）。 */
-    const [menuServerId, setMenuServerId] = useState<string | undefined>();
     /** 行开关写库进行中的 server id（互斥连点；在途时禁用全部行开关，与 deleting 同口径）。 */
     const [toggling, setToggling] = useState<string | undefined>();
-    /** 待确认删除的 server（undefined = 弹窗收起）。 */
-    const [pendingDelete, setPendingDelete] = useState<string | undefined>();
+    /** 待确认删除的 server（空数组 = 弹窗收起）。 */
+    const [pendingDeleteIds, setPendingDeleteIds] = useState<readonly string[]>([]);
     /** 删除写库进行中。 */
     const [deleting, setDeleting] = useState(false);
     /** 使用说明弹窗开关（标题栏「?」按钮）。 */
     const [helpVisible, setHelpVisible] = useState(false);
+    const batch = useBatchSelection();
 
     const dismissAllOverlays = useCallback(() => {
-        setMenuServerId(undefined);
-        setPendingDelete(undefined);
         setHelpVisible(false);
+        setPendingDeleteIds([]);
     }, []);
 
     useDismissOverlaysOnBlur(dismissAllOverlays);
 
-    // 标题栏 override：顶栏与页面同底色，「新建」在顶栏动作位、右侧与「?」帮助按钮并排
-    // （照 SearchEnginesScreen：useFocusEffect 重设，详情页返回时列表页重新聚焦须重挂，
-    // 否则「?」按钮与「新建」丢失）。
-    const syncHeaderOverride = useCallback(() => {
-        setStackOverride({
-            title: coreT({key: 'ui.nav.mcp_servers'}),
-            blendWithPage: true,
-            showMenu: true,
-            menuIcon: <HelpIcon color={tokens.primary} />,
-            onMenu: () => setHelpVisible(true),
-            action: <IconButton line="plus-square" tone="primary" testID="mcp-servers-create" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.create_action'})} onPress={() => navigation.navigate('McpServerDetail', undefined)} />,
-        });
-        return () => setStackOverride(undefined);
-    }, [setStackOverride, tokens.text, navigation]);
-    useFocusEffect(syncHeaderOverride);
+    // 顶栏与多选态整套交给 BatchMode：普通态灰底 + 右侧「新建」与「?」帮助并排；
+    // 多选态顶栏换「已选 N 项」+ 全选、返回键退出，删除在底部胶囊。
 
     const {rows, loading, error, reload, setRows} = useFocusListReload({
         fetcher: useCallback(async () => {
@@ -162,12 +149,22 @@ export function McpServersScreen() {
         void done.finally(syncRow);
     };
 
-    const deleteRow = rows.find(row => row.config.id === pendingDelete);
-    // 删除确认文案提前拼好：模板串含 CJK 长文案，内联进 JSX 会被 prettier 拆行。
-    let deleteNotice = '';
-    if (deleteRow != null) {
-        deleteNotice = settingsTranslator({key: 'settings.mcp.delete_notice', params: {id: deleteRow.config.id}});
-    }
+    const batchMode = (
+        <BatchMode
+            selection={batch}
+            header={{
+                showMenu: true,
+                menuIcon: <HelpIcon color={tokens.primary} />,
+                onMenu: () => setHelpVisible(true),
+                action: <IconButton line="plus-square" tone="primary" testID="mcp-servers-create" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.create_action'})} onPress={() => navigation.navigate('McpServerDetail', undefined)} />,
+            }}
+            allIds={rows.map(row => row.config.id)}
+            actions={[{key: 'delete', label: settingsTranslator({key: 'settings.mcp.list.menu.delete'}), line: 'trash', danger: true, onPress: () => setPendingDeleteIds(Array.from(batch.selectedIds))}]}
+            testIDPrefix="mcp-servers-batch"
+            top="stack-header"
+        />
+    );
+    const batchInset = useBatchModeBottomInset(batch.active);
 
     // 首载转圈 / 失败给重试 / 空态文案 / 就绪渲染列表
     let bodyNode: React.ReactNode;
@@ -179,7 +176,7 @@ export function McpServersScreen() {
         bodyNode = <ListStateView kind="empty" message={settingsTranslator({key: 'settings.mcp.list.empty'})} testID="mcp-servers-state" />;
     } else {
         bodyNode = (
-            // 每台服务器一张独立卡片（与服务商列表同款）；状态标签放徽标位，开关与行菜单并排进行尾槽。
+            // 每台服务器一张独立卡片（与服务商列表同款）；状态标签放徽标位，开关进行尾槽；多选态行尾换勾选框。
             <View style={styles.list} testID="mcp-servers-group">
                 {rows.map(item => {
                     // 开关本身已表达启停态，副标题给描述（选填，可为空）；有失败时直显 failure.detail 原文（core 事实提示，不自写文案）。
@@ -192,7 +189,9 @@ export function McpServersScreen() {
                             key={item.config.id}
                             testID={`mcp-server-row-${item.config.id}`}
                             accessibilityLabel={item.config.id}
-                            onPress={() => navigation.navigate('McpServerDetail', {serverId: item.config.id})}
+                            selected={batch.active && batch.isSelected(item.config.id)}
+                            onPress={() => (batch.active ? batch.toggle(item.config.id) : navigation.navigate('McpServerDetail', {serverId: item.config.id}))}
+                            onLongPress={() => batch.longPress(item.config.id)}
                             line="plug"
                             tintByName={item.config.id}
                             title={item.config.id}
@@ -205,7 +204,9 @@ export function McpServersScreen() {
                             }
                             badgesOnSubtitle
                             trailing={
-                                <View style={styles.rowMeta}>
+                                batch.active ? (
+                                    <BatchCheckbox checked={batch.isSelected(item.config.id)} onToggle={() => batch.toggle(item.config.id)} accessibilityLabel={item.config.id} testID={`mcp-server-check-${item.config.id}`} />
+                                ) : (
                                     <PreferenceSwitch
                                         testID={`mcp-server-switch-${item.config.id}`}
                                         accessibilityLabel={item.config.id}
@@ -229,15 +230,7 @@ export function McpServersScreen() {
                                             }
                                         }}
                                     />
-                                    <PopoverMenu
-                                        visible={menuServerId === item.config.id}
-                                        onClose={() => setMenuServerId(undefined)}
-                                        testID={`mcp-server-menu-content-${item.config.id}`}
-                                        items={[{label: settingsTranslator({key: 'settings.mcp.list.menu.delete'}), line: 'trash', danger: true, disabled: deleting, onPress: () => setPendingDelete(item.config.id)}]}
-                                    >
-                                        <IconButton line="dots" testID={`mcp-server-menu-${item.config.id}`} accessibilityLabel={coreT({key: 'ui.common.more'})} onPress={() => setMenuServerId(item.config.id)} />
-                                    </PopoverMenu>
-                                </View>
+                                )
                             }
                         />
                     );
@@ -247,55 +240,55 @@ export function McpServersScreen() {
     }
 
     return (
-        <SettingsPage testID="mcp-servers" refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} />}>
+        <>
+        <SettingsPage testID="mcp-servers" bottomInset={batchInset} refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} />}>
             {bodyNode}
-            {/* 删除确认：配置与 SKSP 密钥（bearer / headers / oauth）一并清除，不可撤销。 */}
-            <ModalShell visible={pendingDelete != null} onClose={() => setPendingDelete(undefined)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
-                <Text style={[styles.helpTitle, {color: tokens.text}]}>{settingsTranslator({key: 'settings.mcp.delete_title'})}</Text>
-                <Text style={[styles.confirmBody, {color: tokens.textSecondary}]}>{deleteNotice}</Text>
-                <View style={styles.confirmActions}>
-                    <Button mode="text" tone="neutral" onPress={() => setPendingDelete(undefined)} disabled={deleting} testID="mcp-servers-delete-cancel">
-                        {settingsTranslator({key: 'settings.mcp.list.cancel'})}
-                    </Button>
-                    <Button mode="text" tone="danger" loading={deleting} onPress={() => {
-                        if (pendingDelete == null || deleting) {
-                            return;
-                        }
-                        setDeleting(true);
-                        void (async () => {
-                            try {
-                                await mcp.remove(pendingDelete);
-                                showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
-                                setPendingDelete(undefined);
-                                await reload({silent: true});
-                            } catch (cause) {
-                                showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause), {kind: 'error'});
-                            } finally {
-                                setDeleting(false);
+            {/* 删除确认：配置与 SKSP 密钥（bearer / headers / oauth）一并清除，不可撤销；逐个删除，中途失败即停（已删的不回滚），结束后退出多选并重读。 */}
+            <McpDeleteConfirmDialog
+                ids={pendingDeleteIds}
+                deleting={deleting}
+                onCancel={() => setPendingDeleteIds([])}
+                testIDPrefix="mcp-servers-delete"
+                onConfirm={() => {
+                    if (pendingDeleteIds.length === 0 || deleting) {
+                        return;
+                    }
+                    setDeleting(true);
+                    void (async () => {
+                        try {
+                            for (const id of pendingDeleteIds) {
+                                await mcp.remove(id);
                             }
-                        })();
-                    }} testID="mcp-servers-delete-confirm">
-                        {settingsTranslator({key: 'settings.mcp.list.menu.delete'})}
-                    </Button>
-                </View>
-            </ModalShell>
+                            showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
+                            batch.exit();
+                        } catch (cause) {
+                            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause), {kind: 'error'});
+                        } finally {
+                            setPendingDeleteIds([]);
+                            setDeleting(false);
+                            await reload({silent: true});
+                        }
+                    })();
+                }}
+            />
             {/* 使用说明弹窗：开关 / 认证（只讲事实的两段；失败原文已由状态位置直显，不再收录入口说明），无输入不避键盘。 */}
             <ModalShell visible={helpVisible} onClose={() => setHelpVisible(false)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
                 <Text style={[styles.helpTitle, {color: tokens.text}]}>{coreT({key: 'ui.nav.mcp_servers'})}</Text>
                 <HelpSection tokens={tokens} title={settingsTranslator({key: 'settings.mcp.help.toggle.title'})} body={settingsTranslator({key: 'settings.mcp.help.toggle.body'})} />
                 <HelpSection tokens={tokens} title={settingsTranslator({key: 'settings.mcp.help.auth.title'})} body={settingsTranslator({key: 'settings.mcp.help.auth.body'})} />
                 <Button mode="text" onPress={() => setHelpVisible(false)} testID="mcp-servers-help-dismiss">
-                    {settingsTranslator({key: 'settings.mcp.help.dismiss'})}
-                </Button>
+                {settingsTranslator({key: 'settings.mcp.help.dismiss'})}
+            </Button>
             </ModalShell>
         </SettingsPage>
+        {batchMode}
+        </>
     );
 }
 
 const styles = StyleSheet.create({
     // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
     list: {paddingTop: 8},
-    rowMeta: {flexDirection: 'row', alignItems: 'center', gap: 8},
     helpPanel: {
         borderRadius: 16,
         width: '100%',
@@ -304,6 +297,4 @@ const styles = StyleSheet.create({
         paddingBottom: 8,
     },
     helpTitle: {fontSize: 17, fontWeight: '600', marginBottom: 14},
-    confirmBody: {fontSize: 14, lineHeight: 21, marginBottom: 8},
-    confirmActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 4},
 });

@@ -180,6 +180,26 @@ describe('AppHeader', () => {
         expect(tree.root.findAllByProps({accessibilityLabel: coreT({key: 'ui.nav.toggle_theme'})})).toHaveLength(0);
     });
 
+    it('override 同时给 showMenu 与 action：右侧比返回键宽出的部分在左侧补齐，标题居中', () => {
+        const tree = renderHeader({
+            pageKey: 'SmartSortRuleEditor',
+            ownerRouteKey: 'route-A',
+            override: {title: 'MCP 服务器', showMenu: true, ownerRouteKey: 'route-A', action: <View testID="header-action-probe" />},
+        });
+        // 右侧「动作 + 菜单」组的宽度由布局量出（真机上 36 + 2 + 40）；测试里手动报一个宽度。
+        const probe = tree.root.findByProps({testID: 'header-action-probe'});
+        const group = probe.parent!.parent!;
+        const measurable = tree.root.findAll(node => node.props.testID == null && typeof node.props.onLayout === 'function' && StyleSheet.flatten(node.props.style)?.flexDirection === 'row')[0];
+        const spacerWidth = () => StyleSheet.flatten(tree.root.findByProps({testID: 'app-header-centering-spacer'}).props.style).width;
+        expect(spacerWidth()).toBe(0);
+        // 组节点在 slot 之上再包一层带 onLayout 的 View（RN 0.85 的 View 把 onLayout 收在实例上）。
+        expect(measurable).toBeDefined();
+        act(() => {
+            measurable.props.onLayout({nativeEvent: {layout: {width: 78, height: 40}}});
+        });
+        expect(spacerWidth()).toBe(38);
+    });
+
     it('override 同时给 showMenu 与 action：右侧「新建」与菜单按钮并排成横向一组', () => {
         const tree = renderHeader({
             pageKey: 'SmartSortRuleEditor',

@@ -31,7 +31,8 @@ jest.mock('@react-navigation/native', () => {
         useRoute: () => ({params: mockServerId == null ? undefined : {serverId: mockServerId}}),
     };
 });
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
+const mockHeaderOverrides: {action?: React.ReactNode}[] = [];
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => mockHeaderOverrides.push(override ?? {})}));
 
 const HTTP_CONFIG: McpServerConfig = {id: 'demo', description: '演示服务器', enabled: true, transport: {type: 'http', url: 'https://example.com/mcp'}, timeoutMs: 120_000, auth: {type: 'none'}};
 const TOOLS: readonly McpToolSnapshot[] = [{serverId: 'demo', toolName: 'a', toolDescription: '工具 A'}, {serverId: 'demo', toolName: 'b', toolDescription: ''}] as unknown as readonly McpToolSnapshot[];
@@ -47,6 +48,7 @@ const mockHasSecret = jest.fn();
 const mockDeleteSecret = jest.fn();
 const mockOauthAuthorized = jest.fn();
 const mockOauthStart = jest.fn();
+const mockRemove = jest.fn();
 
 // 页面把 Services.get().mcp.mcp 当稳定依赖（生产里服务对象只建一次）；mock 必须回同一个对象，否则每次渲染都重新加载。
 const mockMcp = {
@@ -58,6 +60,7 @@ const mockMcp = {
     save: (...args: unknown[]) => mockSave(...args),
     rename: (...args: unknown[]) => mockRename(...args),
     connect: (...args: unknown[]) => mockConnect(...args),
+    remove: (...args: unknown[]) => mockRemove(...args),
 };
 
 jest.mock('@/lib/service/services', () => ({
@@ -122,6 +125,7 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockHeaderOverrides.length = 0;
     mockServerId = 'demo';
     mockConfig = HTTP_CONFIG;
     mockCreate.mockResolvedValue(undefined);
@@ -261,5 +265,47 @@ describe('McpServerDetailScreen · 工具组', () => {
         await press(renderer.root, 'mcp-server-test-connection');
         expect(mockSave).toHaveBeenCalledTimes(1);
         expect(mockConnect).toHaveBeenCalledWith('demo');
+    });
+});
+
+describe('McpServerDetailScreen · 顶栏删除', () => {
+    /** 顶栏动作位里的按钮（顶栏本体不在本测试树里，从交给顶栏的配置上取）。 */
+    function headerDeleteButton(): {props: {onPress: () => void}} {
+        const action = mockHeaderOverrides.at(-1)?.action as React.ReactElement<{onPress: () => void}> | undefined;
+        expect(action?.props.testID).toBe('mcp-server-detail-delete');
+        return action as unknown as {props: {onPress: () => void}};
+    }
+
+    it('编辑模式顶栏有「删除」：点它进确认弹窗，确认后删除服务器并回列表', async () => {
+        mockRemove.mockResolvedValue(undefined);
+        const renderer = await render();
+        await act(async () => {
+            headerDeleteButton().props.onPress();
+        });
+        expect(has(renderer.root, 'mcp-server-detail-delete-confirm-confirm')).toBe(true);
+        expect(mockRemove).not.toHaveBeenCalled();
+        await press(renderer.root, 'mcp-server-detail-delete-confirm-confirm');
+        expect(mockRemove).toHaveBeenCalledWith('demo');
+        expect(mockGoBack).toHaveBeenCalledTimes(1);
+        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.deleted'), {kind: 'success'});
+    });
+
+    it('删除失败：留在本页并提示失败，不回列表', async () => {
+        mockRemove.mockRejectedValue(new Error('boom'));
+        const renderer = await render();
+        await act(async () => {
+            headerDeleteButton().props.onPress();
+        });
+        await press(renderer.root, 'mcp-server-detail-delete-confirm-confirm');
+        expect(mockGoBack).not.toHaveBeenCalled();
+        expect(has(renderer.root, 'mcp-server-detail-delete-confirm-confirm')).toBe(true);
+        expect(mockShowToast).toHaveBeenCalledWith(expect.any(String), {kind: 'error'});
+    });
+
+    it('新建模式顶栏没有「删除」', async () => {
+        mockServerId = undefined;
+        mockConfig = undefined;
+        await render();
+        expect(mockHeaderOverrides.at(-1)?.action).toBeUndefined();
     });
 });

@@ -7,7 +7,7 @@
  * - 空态走 ListStateView（testID mcp-servers-state）并带空态文案；
  * - 状态徽标：已连接 primary 档、其余 neutral 档，文案四态；
  * - 行开关打开成功后对该行发起 connect；关闭不发 connect；
- * - 行点击进详情，行尾「更多」打开行菜单，菜单「删除」进删除确认。
+ * - 行点击进详情；长按进多选（行尾开关换成勾选框），胶囊「删除」进删除确认。
  *
  * 行组件（ListCard）不 mock，断言走 testID 与树文本；照 mcp-servers-screen-connect-round.test.tsx 的 TestRenderer 直测风格。
  */
@@ -17,7 +17,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
 import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
 import {settingsTranslator} from '@/i18n/settings';
-import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem, treeText} from './helpers/ui-test-utils';
+import {UiHost, treeText} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -42,8 +42,6 @@ jest.mock('@react-navigation/native', () => {
         useNavigation: () => ({navigate: mockNavigate, goBack: jest.fn()}),
     };
 });
-
-// 行菜单已统一到 PopoverMenu（真实组件渲染）：入口 `mcp-server-menu-<id>`，卡片 `mcp-server-menu-content-<id>`。
 
 let mockServers: McpServerConfig[] = [];
 let mockStatuses: McpServerStatus[] = [];
@@ -222,29 +220,36 @@ describe('McpServersScreen 列表屏', () => {
         expect(sw.props.accessibilityState.disabled).toBe(true);
     });
 
-    it('行点击进详情；行尾「更多」打开菜单，菜单「删除」进删除确认', async () => {
-        mockServers = [serverConfig('a')];
-        mockStatuses = [{serverId: 'a', state: 'ready'}];
+    it('行点击进详情；长按进多选，行尾开关换成勾选框，胶囊「删除」进删除确认，确认后删除并退出多选', async () => {
+        mockServers = [serverConfig('a'), serverConfig('b')];
+        mockStatuses = [{serverId: 'a', state: 'ready'}, {serverId: 'b', state: 'ready'}];
         const renderer = await render();
+        expect(has(renderer.root, 'mcp-server-switch-a')).toBe(true);
+        expect(has(renderer.root, 'mcp-server-menu-a')).toBe(false);
 
         await press(renderer.root, 'mcp-server-row-a');
         expect(mockNavigate).toHaveBeenCalledWith('McpServerDetail', {serverId: 'a'});
 
-        // 行菜单收起时树里没有浮窗卡片（PopoverMenu 复合节点常驻，按带 onLayout 的卡片认）；打开后才有，卡片里是「删除」项。
-        const cardMounted = () => renderer.root.findAll(node => node.props?.testID === 'mcp-server-menu-content-a' && typeof node.props.onLayout === 'function').length > 0;
-        expect(cardMounted()).toBe(false);
-        const card = await openPopoverMenu(renderer.root, 'mcp-server-menu-a', 'mcp-server-menu-content-a');
-        expect(popoverItemLabels(card)).toEqual([t('settings.mcp.list.menu.delete')]);
+        // 长按进入多选：行尾开关让位给勾选框；点另一行是勾选而不是进详情。
         await act(async () => {
-            pressPopoverItem(card, t('settings.mcp.list.menu.delete'));
-            for (let i = 0; i < 10; i++) {
-                await Promise.resolve();
-            }
+            renderer.root.findByProps({testID: 'mcp-server-row-a'}).props.onLongPress();
         });
-        // 选中即收起；「删除」进确认弹窗，不直接删。
-        expect(cardMounted()).toBe(false);
+        expect(has(renderer.root, 'mcp-server-switch-a')).toBe(false);
+        expect(has(renderer.root, 'mcp-server-check-b')).toBe(true);
+        await press(renderer.root, 'mcp-server-row-b');
+        expect(mockNavigate).toHaveBeenCalledTimes(1);
+
+        // 胶囊「删除」进确认弹窗，不直接删；确认后两个都删掉并退出多选。
+        const deleteItem = renderer.root.findAll(node => node.props.testID === 'mcp-servers-batch-delete')[0];
+        await act(async () => {
+            deleteItem.props.onPress();
+        });
         expect(treeText(renderer.root)).toContain(t('settings.mcp.delete_title'));
         expect(has(renderer.root, 'mcp-servers-delete-confirm')).toBe(true);
         expect(mockRemove).not.toHaveBeenCalled();
+        await press(renderer.root, 'mcp-servers-delete-confirm');
+        expect(mockRemove.mock.calls.map(call => call[0]).sort()).toEqual(['a', 'b']);
+        expect(has(renderer.root, 'mcp-server-check-b')).toBe(false);
+        expect(has(renderer.root, 'mcp-server-switch-a')).toBe(true);
     });
 });

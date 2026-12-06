@@ -1,7 +1,7 @@
 /**
  * App chrome header: back, title, menu (☰).
  */
-import React, {useMemo} from 'react';
+import React, {useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -122,7 +122,10 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
     // 动作位里的图标按钮自带 6 的外边距：抵消掉，顶栏这一行有没有动作位高度、宽度都不变
     // （否则切页签时动作位出现 / 消失，标题会上下左右各跳 6）。
     const actionSlot = resolved.action != null ? <View style={styles.actionSlot}>{resolved.action}</View> : null;
-    const actionWithMenu = actionSlot != null ? <View style={styles.actionGroup}>{actionSlot}{menuBtn}</View> : menuBtn;
+    // 右侧是「动作 + 菜单」两个按钮时比左侧的返回键宽，标题会被挤偏；量出这组的宽度，
+    // 左侧补上同样的差值，标题回到屏幕正中。
+    const [sideGroupWidth, setSideGroupWidth] = useState(0);
+    const centeringSpacer = actionSlot != null ? <View testID="app-header-centering-spacer" style={{width: Math.max(0, sideGroupWidth - 40)}} /> : null;
 
     return (
         <View
@@ -155,12 +158,18 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
                     ) : (
                         <View style={styles.iconPlaceholder} />
                     )}
+                    {centeringSpacer}
                     <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
                         {resolved.title}
                     </Text>
                     {/* 没有菜单按钮时右侧是 40 宽的空占位，有动作位就用它顶替占位，标题仍居中；
                         有菜单按钮时动作位与菜单按钮并排（横向组）。 */}
-                    {resolved.showMenu ? actionWithMenu : (actionSlot ?? menuBtn)}
+                    {actionSlot != null && resolved.showMenu ? (
+                        <View style={styles.actionGroup} onLayout={event => setSideGroupWidth(event.nativeEvent.layout.width)}>
+                            {actionSlot}
+                            {menuBtn}
+                        </View>
+                    ) : (actionSlot ?? menuBtn)}
                 </View>
             )}
             {split ? null : subrow}
@@ -190,5 +199,6 @@ const styles = StyleSheet.create({
     iconPlaceholder: {width: 40},
     // 动作位（「新建」）与菜单按钮（「?」）并排时的间距。
     actionGroup: {flexDirection: 'row', alignItems: 'center', gap: 2},
+    // 左侧返回键（或占位）本身占 40，只补超出 40 的部分。
     actionSlot: {margin: -6},
 });

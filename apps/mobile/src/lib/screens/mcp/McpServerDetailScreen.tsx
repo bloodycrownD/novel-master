@@ -26,6 +26,8 @@ import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServerConf
 import type {SettingsMessageKey} from '@novel-master/core/settings';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {IconButton} from '@/ui/button/IconButton';
+import {McpDeleteConfirmDialog} from '@/lib/components/mcp/McpDeleteConfirmDialog';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
 import {DraftFields} from '@/ui/preference-row/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -123,12 +125,21 @@ export function McpServerDetailScreen() {
         title = savedConfig.current.id;
     }
 
-    // 详情页标题用服务器 ID（create 模式回「新建服务器」）。
+    // 顶栏：标题用服务器 ID；编辑已保存的服务器时右侧给「删除」（新建模式不给）。
     const syncHeader = useCallback(() => {
-        setStackOverride({title});
+        setStackOverride({
+            title,
+            action: isCreate ? undefined : (
+                <IconButton line="trash" tone="danger" accessibilityLabel={settingsTranslator({key: 'settings.mcp.list.menu.delete'})} testID="mcp-server-detail-delete" onPress={() => setDeleteConfirmOpen(true)} />
+            ),
+        });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, title]);
+    }, [setStackOverride, title, isCreate]);
     useFocusEffect(syncHeader);
+
+    /** 删除确认弹窗是否打开；删除写库进行中。 */
+    const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+    const [deleting, setDeleting] = useState(false);
 
     /** 从该 server 的工具缓存与状态面刷新工具卡数据（同步读，不置全屏 loading）；走不过滤的 serverTools，被关掉的工具留在卡上，开关才打得回来。 */
     const refreshTools = useCallback(() => {
@@ -482,6 +493,31 @@ export function McpServerDetailScreen() {
                     ))}
                 </PreferenceGroup>
             ) : null}
+            {/* 删除确认：配置与密钥一并清除，成功后回列表；失败留在本页并提示。 */}
+            <McpDeleteConfirmDialog
+                ids={deleteConfirmOpen && serverId != null ? [serverId] : []}
+                deleting={deleting}
+                onCancel={() => setDeleteConfirmOpen(false)}
+                testIDPrefix="mcp-server-detail-delete-confirm"
+                onConfirm={() => {
+                    if (serverId == null || deleting) {
+                        return;
+                    }
+                    setDeleting(true);
+                    void (async () => {
+                        try {
+                            await mcp.remove(serverId);
+                            showToast(settingsTranslator({key: 'settings.mcp.toast.deleted'}), {kind: 'success'});
+                            setDeleteConfirmOpen(false);
+                            navigation.goBack();
+                        } catch (cause) {
+                            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.delete_failed.mobile'}), cause), {kind: 'error'});
+                        } finally {
+                            setDeleting(false);
+                        }
+                    })();
+                }}
+            />
         </SettingsPage>
     );
 }
