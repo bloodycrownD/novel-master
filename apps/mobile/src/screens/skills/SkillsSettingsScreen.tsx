@@ -5,19 +5,22 @@
  *   卡头是表单分组头 PreferenceGroupHeader——项目名做分组标题（无图标、44 高）+
  *   右侧「N 个技能」小字，卡身每个技能一行，头行之间细线）。
  * - 批量：两个 tab 各自独立，切 tab 自动退出批量模式；删除文案区分「影响所有项目」/
- *   「仅该项目生效」。多选态卡头不动，技能行尾的「更多」换成勾选圈。
- * - 顶栏「新建」加号点开浮窗菜单两项：新建技能 / 导入 ZIP（导入先选 zip 再进表单页）；
- *   两者都导航到 SkillForm 表单页（风格稿 skill-forms 1C）。行 ⋮ 菜单：查看 /
- *   编辑信息（进 SkillForm 编辑模式，invalid 技能置灰）/ 导出 ZIP / 删除。
+ *   「仅该项目生效」。多选态卡头不动，行尾开关换成勾选圈。
+ * - 行交互：有效技能行点击进 SkillForm 编辑页，无效行整行不可点；行上常显
+ *   「有效 / 无效」徽标（无效行沿用「无效 · 原因」，被项目副本覆盖的行仍显示
+ *   覆盖档）；行尾启用开关正极性直读 item.enabled，写库成功只翻本行、不重拉
+ *   列表（失败 toast、开关保持原值），无效行的开关照常可拨（重新启用的唯一入口）。
+ * - 多选胶囊「删除 / 导出」两颗（删除在前）：导出仅在恰好选中 1 个有效技能时可用。
+ * - 顶栏「新建」加号点开浮窗菜单两项：新建技能 / 导入 ZIP（导入先选 zip 再进表单页）。
  * - D5：全局 tab「被项目副本覆盖」按「任意项目存在同名副本」判定；页签行尾的
  *   「?」说明按钮（AppConfirm 单按钮告知弹窗）承接原页签下的两行常驻解释文案。
  */
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
-import {SKILL_ENTRY_FILE, type SkillDomain, type SkillListItem} from '@novel-master/core/skills';
+import {type SkillDomain, type SkillListItem} from '@novel-master/core/skills';
 import {Path} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/vfs';
 import {AppConfirm} from '@/lib/app-confirm';
@@ -32,7 +35,8 @@ import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
-import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
+import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';
 import {useSkillZipPick} from '@/lib/hooks/skills/use-skill-zip-pick';
 import {skillImportSlot} from '@/lib/hooks/skills/skill-import-callback';
@@ -49,7 +53,7 @@ import {coreT} from '@/i18n/core';
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type SkillTab = 'global' | 'project';
 
-/** 行定位（⋮ 菜单 / 删除 / 跳详情 / 编辑信息共用）。 */
+/** 行定位（行开关 / 删除 / 进编辑页共用）。 */
 type SkillRow = {
     domain: SkillDomain;
     name: string;
@@ -88,12 +92,12 @@ export function SkillsSettingsScreen() {
 
     const [tab, setTab] = useState<SkillTab>('global');
     const batch = useBatchSelection();
-    /** 行 ⋮ 菜单当前指向的行（按 rowKey 记，避免重载后行对象换实例）。 */
-    const [menuKey, setMenuKey] = useState<string | undefined>();
     // 顶栏「新建」浮窗菜单的显隐（两项：新建技能 / 导入 ZIP）。
     const [createMenuOpen, setCreateMenuOpen] = useState(false);
     const [zipBusy, setZipBusy] = useState(false);
     const {pick: pickZip} = useSkillZipPick();
+    // 行开关写库防连点：不驱动渲染，避免开关灰态与 value 更新叠加造成抖动。
+    const togglingRef = useRef(false);
 
     // loading/reload + 聚焦重载走共用 hook；本屏要同时维护三份列表，
     // fetcher 返回打包后的 payload；加载失败 toast（保持原语义，rows 不动）。
@@ -101,6 +105,7 @@ export function SkillsSettingsScreen() {
         rows: payload,
         loading,
         reload,
+        setRows,
     } = useFocusListReload<SkillsPayload>({
         fetcher: useCallback(async () => {
             const [projectList, globalList] = await Promise.all([Services.get().skills.projects.list(), Services.get().skills.service().listSkills('global')]);
@@ -158,12 +163,36 @@ export function SkillsSettingsScreen() {
 
     const rowKey = (row: SkillRow) => (row.domain === 'global' ? `global:${row.name}` : `${row.projectId}:${row.name}`);
 
-    const openDetail = (row: SkillRow) => {
-        navigation.navigate('SkillDetail', {
+    /** 有效技能行点击进编辑页（无效行整行不可点，onPress 不进这里）。 */
+    const openEditor = (row: SkillRow) => {
+        navigation.navigate('SkillForm', {
+            mode: 'edit',
             domain: row.domain,
             name: row.name,
             ...(row.domain === 'project' && row.projectId != null ? {projectId: row.projectId} : {}),
         });
+    };
+
+    // 行尾启用开关（正极性：nextEnabled = 用户想让它变成的启用状态）：写库成功才翻
+    // 本行的 item.enabled，不调 reload（重载会拉起加载指示，被开关本身挡住）；失败
+    // toast「启用失败 / 关闭失败」，开关保持原值（受控组件，不做乐观翻转）。
+    const toggleLoad = async (row: SkillRow, nextEnabled: boolean) => {
+        if (togglingRef.current) {
+            return;
+        }
+        togglingRef.current = true;
+        try {
+            const scope = row.domain === 'global' ? ('global' as const) : ({projectId: row.projectId!} as const);
+            const r = await Services.get().skills.service().setDisabled(scope, row.name, !nextEnabled);
+            if (!r.ok) throw r.error; // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 catch toast（React 回调，调用方改不动）
+            setRows(prev => (row.domain === 'global'
+                ? {...prev, globalSkills: prev.globalSkills.map(s => (s.name === row.name ? {...s, enabled: nextEnabled} : s))}
+                : {...prev, projectSkills: prev.projectSkills.map(t => (t.projectId === row.projectId && t.name === row.name ? {...t, item: {...t.item, enabled: nextEnabled}} : t))}));
+        } catch (cause) {
+            showToast(ToastMessage.toast(coreT({key: nextEnabled ? 'ui.skills.enable_failed' : 'ui.skills.disable_failed'}), cause), {kind: 'error'});
+        } finally {
+            togglingRef.current = false;
+        }
     };
 
     const confirmDeleteRows = useBatchDeleteConfirm<SkillRow>({
@@ -211,7 +240,8 @@ export function SkillsSettingsScreen() {
 
     // 顶栏与多选态整套交给 BatchMode：普通态灰底 + 动作位「新建」加号（点开浮窗菜单：
     // 新建技能 / 导入 ZIP），菜单位「?」（排法同 MCP 配置页）；多选态顶栏换「已选 N 项」+
-    // 全选、返回键退出，底部胶囊只有删除（勾选集按 rowKey 映回行，删除文案按全局 / 项目分化）。
+    // 全选、返回键退出，底部胶囊「删除 / 导出」两颗（删除在前，danger 在前惯例；导出仅
+    // 恰好选中 1 个有效技能时可用，onPress 内再以 valid 过滤兜底）。
     const batchMode = (
         <BatchMode
             selection={batch}
@@ -248,7 +278,21 @@ export function SkillsSettingsScreen() {
                 ),
             }}
             allIds={rows.map(row => rowKey(row))}
-            actions={[{key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))}]}
+            actions={[
+                {key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))},
+                {
+                    key: 'export',
+                    label: coreT({key: 'ui.skills.export_zip'}),
+                    line: 'export',
+                    disabled: batch.selectedCount !== 1 || !rows.some(r => batch.isSelected(rowKey(r)) && r.item.valid),
+                    onPress: () => {
+                        const targets = rows.filter(r => batch.isSelected(rowKey(r)) && r.item.valid);
+                        if (targets.length === 1) {
+                            void runSkillZipExport(targets[0]!);
+                        }
+                    },
+                },
+            ]}
             testIDPrefix="skills-settings-batch"
             top="stack-header"
         />
@@ -282,57 +326,7 @@ export function SkillsSettingsScreen() {
         }
     };
 
-    // 行菜单动作（显隐已由 PopoverMenu 收起；目标行由行直接带上，不再读菜单状态）。
-    const handleMenuAction = (target: SkillRow, action: 'view' | 'edit-info' | 'export-zip' | 'delete') => {
-        switch (action) {
-            case 'view': {
-                // 「查看」：直接打开该技能的 SKILL.md（FileEditor，与详情页浏览器点开文件同一方式）；
-                // 技能根按业务编号经核心层取再 join，入口文件名取核心层 SKILL_ENTRY_FILE（单源）。
-                const skillDir = Path.join(VfsRoots.skillRoot(target.domain, target.projectId ?? undefined), target.name);
-                const entry = skillDir.ok ? Path.join(skillDir.value, SKILL_ENTRY_FILE) : skillDir;
-                if (!entry.ok) {
-                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), entry.error), {kind: 'error'});
-                    return;
-                }
-                navigation.navigate('FileEditor', {path: entry.value});
-                break;
-            }
-            case 'edit-info':
-                // 编辑信息进 SkillForm 表单页（编辑模式：范围只读，展示名/技能名称/描述可改）。
-                navigation.navigate('SkillForm', {
-                    mode: 'edit',
-                    domain: target.domain,
-                    name: target.name,
-                    ...(target.domain === 'project' && target.projectId != null ? {projectId: target.projectId} : {}),
-                });
-                break;
-            case 'export-zip':
-                runSkillZipExport(target).catch(() => undefined);
-                break;
-            case 'delete':
-                confirmDeleteRows([target]);
-                break;
-        }
-    };
-
-    const rowMenuItems = (row: SkillRow): PopoverMenuItem[] => {
-        const invalid = !row.item.valid;
-        // 行 ⋮ 菜单（浮窗卡片）：编辑信息对 invalid 置灰（先修复 SKILL.md 再改信息）；
-        // 查看对 invalid 也要可用（正好要进去修 SKILL.md）。
-        return [
-            {label: coreT({key: "ui.skills.view"}), line: 'doc', onPress: () => handleMenuAction(row, 'view')},
-            {
-                label: coreT({key: "ui.skills.edit_info"}),
-                line: 'edit',
-                disabled: invalid,
-                onPress: () => handleMenuAction(row, 'edit-info'),
-            },
-            {label: coreT({key: "ui.skills.export_zip"}), line: 'export', onPress: () => handleMenuAction(row, 'export-zip')},
-            {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => handleMenuAction(row, 'delete')},
-        ];
-    };
-
-    /** 行的失效 / 被覆盖装饰：徽标位只有一个，被覆盖文案并进小字。 */
+    /** 行的状态徽标（单徽标位收敛：失效档 > 被覆盖档 > 有效档；被覆盖文案并进小字）。 */
     const rowDecorations = (row: SkillRow): {badge?: string; badgeTone: BadgeTone; helpParts: (string | undefined)[]} => {
         const overridden = row.domain === 'global' && overriddenGlobalNames.has(row.name);
         const overriddenLabel = coreT({key: "ui.skills.overridden_tag"});
@@ -344,6 +338,9 @@ export function SkillsSettingsScreen() {
             badgeTone = 'error';
         } else if (overridden) {
             badge = overriddenLabel;
+        } else {
+            badge = coreT({key: 'ui.skills.valid_tag'});
+            badgeTone = 'primary';
         }
         return {badge, badgeTone, helpParts: [overridden ? overriddenLabel : undefined, row.item.description || undefined]};
     };
@@ -374,8 +371,8 @@ export function SkillsSettingsScreen() {
         // 项目 tab 按项目分卡：一个项目一张分组卡——卡头用表单分组头（PreferenceGroupHeader：
         // 项目名做分组标题，不带左侧图标，44 高；右侧「N 个技能」小字；右侧不带小图标——
         // 它在该组件里的语义是「当前值」（如认证方式），这里没有说得通的含义），卡身每个技能
-        // 一行（图标、名称、描述小字、行尾「更多」），头与首行之间细线由组画；
-        // 多选态卡头不动，行尾「更多」换勾选圈。
+        // 一行（图标、名称、描述小字、行尾启用开关），头与首行之间细线由组画；
+        // 多选态卡头不动，行尾开关换勾选圈。
         content = projects.filter(project => projectSkills.some(row => row.projectId === project.id)).map(project => {
             const projectRows = projectSkills.filter(row => row.projectId === project.id);
             return (
@@ -402,15 +399,20 @@ export function SkillsSettingsScreen() {
                                 badge={badge}
                                 badgeTone={badgeTone}
                                 trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : (
-                                    <PopoverMenu visible={menuKey === key} onClose={() => setMenuKey(undefined)} testID={`skills-settings-menu-content-${row.name}`} items={rowMenuItems(row)}>
-                                        <IconButton testID={`skills-settings-menu-${row.name}`} line="dots" onPress={() => setMenuKey(key)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})} />
-                                    </PopoverMenu>
+                                    // 行尾启用开关：正极性直读 item.enabled；无效行的开关照常可拨（重新启用的唯一入口）。
+                                    <PreferenceSwitch
+                                        value={row.item.enabled}
+                                        onChange={next => { void toggleLoad(row, next); }}
+                                        accessibilityLabel={coreT({key: row.domain === 'global' ? 'ui.skills.load_switch_aria_global' : 'ui.skills.load_switch_aria', params: {name: row.name}})}
+                                        testID={`${rowTestID}-switch`}
+                                    />
                                 )}
                                 onPress={() => {
                                     if (batch.active) {
                                         batch.toggle(key);
-                                    } else {
-                                        openDetail(row);
+                                    } else if (row.item.valid) {
+                                        // 有效行进编辑页；无效行整行不可点（onPress 落空，不进编辑页）。
+                                        openEditor(row);
                                     }
                                 }}
                                 onLongPress={() => batch.longPress(key)}
@@ -440,17 +442,22 @@ export function SkillsSettingsScreen() {
                     onPress={() => {
                         if (batch.active) {
                             batch.toggle(key);
-                        } else {
-                            openDetail(row);
+                        } else if (row.item.valid) {
+                            // 有效行进编辑页；无效行整行不可点（onPress 落空，不进编辑页）。
+                            openEditor(row);
                         }
                     }}
                     // 始终传回调：多选态下长按松手若回调消失，RN 手势会退回触发 onPress 把刚勾上的行点掉；batch.longPress 在多选态不响应。
                     onLongPress={() => batch.longPress(key)}
                     badges={badge ? <Badge tone={badgeTone} variant="soft">{badge}</Badge> : undefined}
                     trailing={batch.active ? <BatchCheckbox checked={batch.isSelected(key)} onToggle={() => batch.toggle(key)} accessibilityLabel={aria} testID={`${rowTestID}-check`} /> : (
-                        <PopoverMenu visible={menuKey === key} onClose={() => setMenuKey(undefined)} testID={`skills-settings-menu-content-${row.name}`} items={rowMenuItems(row)}>
-                            <IconButton testID={`skills-settings-menu-${row.name}`} line="dots" onPress={() => setMenuKey(key)} accessibilityLabel={coreT({key: "ui.skills.menu_aria", params: {name: row.name}})} />
-                        </PopoverMenu>
+                        // 行尾启用开关：正极性直读 item.enabled；无效行的开关照常可拨（重新启用的唯一入口）。
+                        <PreferenceSwitch
+                            value={row.item.enabled}
+                            onChange={next => { void toggleLoad(row, next); }}
+                            accessibilityLabel={coreT({key: row.domain === 'global' ? 'ui.skills.load_switch_aria_global' : 'ui.skills.load_switch_aria', params: {name: row.name}})}
+                            testID={`${rowTestID}-switch`}
+                        />
                     )}
                 />
             );

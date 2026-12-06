@@ -3,8 +3,11 @@
  *
  * - 列表行：技能名 + 域徽标三态 + 无效原因（进小字）+ 描述 + 启用开关；
  *   开关写当前项目的注册表行（关闭只影响当前项目）。
- * - 点行（开关区域外）进技能详情页；关闭态或失效行点击不进详情（失效行的
- *   开关本身禁用）；「新建」在顶栏动作位。
+ * - 开关禁用两档：失效行（valid:false）；「因全局关闭而关闭」的条目
+ *   （disabledByGlobal——全局技能被全局页签关闭后拨「开」只会写本项目行、
+ *   条目仍关闭，开关会弹回，故置不可拨；全局启停入口在管理页全局页签）。
+ * - 点行（开关区域外）进技能详情页；关闭态或失效行点击不进详情；
+ *   「新建」在顶栏动作位。
  */
 import React, {useCallback, useEffect, useRef, type ReactNode} from 'react';
 import {RefreshControl, StyleSheet, View} from 'react-native';
@@ -101,7 +104,10 @@ export function SkillPanelScreen() {
                 );
             flip(nextEnabled);
             try {
-                await Services.get().skills.service().setDisabled({projectId}, skill.name, !nextEnabled);
+                // 乐观翻转先行；写库失败回滚——业务失败（Result.err resolve）与 reject 都
+                // 进 catch（核心层失败分支不 throw，不解包就会乐观态滞留）。
+                const r = await Services.get().skills.service().setDisabled({projectId}, skill.name, !nextEnabled);
+                if (!r.ok) throw r.error; // nm-throw: keep — UI 回调解包边界：失败位转 throw 交 catch 回滚 + toast（React 回调，调用方改不动）
             } catch (error) {
                 flip(!nextEnabled);
                 showToast(ToastMessage.toast(nextEnabled ? coreT({key: "ui.skills.enable_failed"}) : coreT({key: "ui.skills.disable_failed"}), error), {kind: 'error'});
@@ -151,7 +157,9 @@ export function SkillPanelScreen() {
                                 }
                                 openDetail(item);
                             }}
-                            trailing={<PreferenceSwitch value={!item.disabled} onChange={next => toggleDisabled(item, next).catch(() => undefined)} disabled={!item.valid} accessibilityLabel={label} testID={`skill-panel-switch-${item.name}`} />}
+                            // 开关禁用两档：失效行；「因全局关闭而关闭」的条目（拨开也弹回，
+                            // 见文件头）。其余条目（含仅被本项目行关闭的）可拨，写当前项目行。
+                            trailing={<PreferenceSwitch value={!item.disabled} onChange={next => toggleDisabled(item, next).catch(() => undefined)} disabled={!item.valid || item.disabledByGlobal} accessibilityLabel={label} testID={`skill-panel-switch-${item.name}`} />}
                         />
                     );
                 })}

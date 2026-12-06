@@ -1192,7 +1192,6 @@ const UI_MESSAGE_KEYS = [
     "ui.skills.project_tab_hint_mobile",
     "ui.skills.edit_info",
     "ui.skills.export_zip",
-    "ui.skills.view",
     "ui.skills.help_title",
     "ui.skills.exported_zip",
     "ui.skills.delete_title",
@@ -1216,7 +1215,6 @@ const UI_MESSAGE_KEYS = [
     "ui.skills.empty_projects_desktop",
     "ui.skills.empty_project_desktop",
     "ui.skills.empty_project_mobile",
-    "ui.skills.menu_aria",
     "ui.skills.skill_aria",
     "ui.skills.info_saved",
     "ui.skills.file_saved",
@@ -1258,6 +1256,12 @@ const UI_MESSAGE_KEYS = [
     "ui.skills.path_relative_required",
     "ui.skills.path_no_dotdot",
     "ui.skills.file_exists",
+
+    // skills：技能列表交互重排补键（SkillsSettingsScreen 行开关/徽标 + SkillFormScreen 顶栏跳文件页）
+    "ui.skills.open_files",
+    "ui.skills.load_switch_aria",
+    "ui.skills.load_switch_aria_global",
+    "ui.skills.valid_tag",
 
     // skills：波 3c-a 补键（波 3-2 MISS 收尾：M2 加载失败/NewSkillModal 校验/删除确认 frame + D1/D2 辅助文件）
     "ui.skills.load_failed",

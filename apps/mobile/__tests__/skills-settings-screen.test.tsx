@@ -3,8 +3,10 @@
  * 全局 / 项目页签切换、项目技能按项目分卡（卡头是表单分组头：项目名分组标题（无图标）+
  * 「N 个技能」小字，卡身技能行）、
  * 空态新建入口（进 SkillForm 表单页）、顶栏加号浮窗菜单两项（新建技能 / 导入 ZIP）、
- * 长按进入的批量态（行尾「更多」换勾选圈、底部胶囊删除）、失效技能行的 error 徽标、
- * 页签行尾「?」说明弹窗、行菜单「查看」直达 SKILL.md、「编辑信息」进 SkillForm 编辑模式。
+ * 长按进入的批量态（行尾开关换勾选圈、底部胶囊删除 / 导出两颗：导出恰 1 个有效选中才可用）、
+ * 行交互（有效行点击进编辑页；无效行整行不可点、行上「有效 / 无效」徽标）、
+ * 行尾启用开关（正极性直读 item.enabled；写库成功只翻本行不重拉列表；失败 toast 保持原值）、
+ * 页签行尾「?」说明弹窗。
  * 行组件（ListCard / ListRow / Tabs）不 mock，断言走 testID 与行组件的 props / 徽标节点；
  * 多选态顶栏覆盖读 headerOverrides（动作位是 BatchMode 写的全选开关），底部胶囊直接读
  * BatchActionCapsule 的操作项 props。浮窗菜单走真实 PopoverMenu（helpers/ui-test-utils 驱动）。
@@ -16,11 +18,12 @@ import type {SkillListItem} from '@novel-master/core/skills';
 import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
 import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
-import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 const mockListSkills = jest.fn();
 const mockListProjects = jest.fn();
 const mockDeleteSkill = jest.fn();
+const mockSetDisabled = jest.fn();
+const mockExportZip = jest.fn();
 
 // 确认弹窗桥替身：本套件只断言「删除入口弹了确认」与「说明弹窗是单按钮告知」，不点确认（回填取消侧即可）。
 const mockAppConfirm = jest.fn();
@@ -35,7 +38,9 @@ jest.mock('@/lib/service/services', () => ({
         service: () => ({
             listSkills: (...args: unknown[]) => mockListSkills(...args),
             deleteSkill: (...args: unknown[]) => mockDeleteSkill(...args),
+            setDisabled: (...args: unknown[]) => mockSetDisabled(...args),
         }),
+        exportZip: (...args: unknown[]) => mockExportZip(...args),
     }})},
 }));
 
@@ -71,7 +76,7 @@ jest.mock('@/lib/hooks/skills/use-skill-zip-pick', () => ({useSkillZipPick: () =
 
 import {SkillsSettingsScreen} from '@/screens/skills/SkillsSettingsScreen';
 
-const skill = (name: string, patch: Partial<SkillListItem> = {}) => ({name, description: '', valid: true, ...patch}) as unknown as SkillListItem;
+const skill = (name: string, patch: Partial<SkillListItem> = {}) => ({name, description: '', valid: true, enabled: true, ...patch}) as unknown as SkillListItem;
 
 const importPayload = (): SkillImportPayload => ({bytes: new Uint8Array([1]), fileName: 'outline-skill.zip', preview: {name: 'outline', description: 'd', skillMd: '---\nname: "outline"\ndescription: "d"\n---\n', fileCount: 1, valid: true}});
 
@@ -120,10 +125,11 @@ const badgesOf = (root: TestRenderer.ReactTestInstance, testID: string) => rowOf
 /** 带该 testID 的行节点（行根 Pressable），供在行子树里找徽标。 */
 const rowOf = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID)[0]!;
 
-/** 打开技能行的 ⋮ 浮窗菜单（真实 PopoverMenu），返回卡片节点。 */
-async function openRowMenu(root: TestRenderer.ReactTestInstance, name: string) {
-    return openPopoverMenu(root, `skills-settings-menu-${name}`, `skills-settings-menu-content-${name}`);
-}
+/** 行尾开关的可访问性状态（PreferenceSwitch 的 checked = value、disabled）。 */
+const switchState = (root: TestRenderer.ReactTestInstance, testID: string) => root.findAll(n => n.props && n.props.testID === testID && n.props.accessibilityState != null)[0]!.props.accessibilityState;
+
+/** 多选胶囊操作项的可访问性状态（BatchActionCapsule 的 disabled）。 */
+const capsuleState = (root: TestRenderer.ReactTestInstance, key: string) => root.findAll(n => n.props && n.props.testID === `skills-settings-batch-${key}` && n.props.accessibilityState != null)[0]!.props.accessibilityState;
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -131,6 +137,8 @@ beforeEach(() => {
     skillImportSlot.take();
     mockAppConfirm.mockResolvedValue(null);
     mockDeleteSkill.mockResolvedValue({ok: true, value: undefined});
+    mockSetDisabled.mockResolvedValue({ok: true, value: undefined});
+    mockExportZip.mockResolvedValue({ok: true, value: 'saved'});
     mockListProjects.mockResolvedValue([]);
     mockListSkills.mockResolvedValue(completed([]));
 });
@@ -161,7 +169,7 @@ describe('SkillsSettingsScreen 页签与分组', () => {
         expect(has(renderer.root, 'skills-settings-tab-project')).toBe(true);
         expect(has(renderer.root, 'skills-settings-row-outline')).toBe(true);
         expect(has(renderer.root, 'skills-settings-row-polish')).toBe(true);
-        // 全局技能被项目副本覆盖：徽标是被覆盖文案（neutral 档）
+        // 全局技能被项目副本覆盖：徽标是被覆盖文案（覆盖档优先于有效档，neutral）
         const outlineBadges = badgesOf(renderer.root, 'skills-settings-row-outline');
         expect(outlineBadges).toHaveLength(1);
         expect(outlineBadges[0]!.props.tone).toBe('neutral');
@@ -175,46 +183,41 @@ describe('SkillsSettingsScreen 页签与分组', () => {
         const groupHeader = rowProps(renderer.root, 'skills-settings-group-header-小说甲');
         expect(groupHeader.title).toBe('小说甲');
         expect(groupHeader.status).toBe(coreT({key: 'ui.skills.skill_count', params: {count: '1'}}));
-        // 卡身技能行：描述进小字（ListRow 的 help），行尾「更多」菜单在。
+        // 卡身技能行：描述进小字（ListRow 的 help），行尾启用开关在。
         expect(has(renderer.root, 'skills-settings-row-outline')).toBe(true);
         expect(has(renderer.root, 'skills-settings-row-polish')).toBe(false);
         expect(rowProps(renderer.root, 'skills-settings-row-outline').help).toContain('项目内大纲');
-        expect(has(renderer.root, 'skills-settings-menu-outline')).toBe(true);
+        expect(has(renderer.root, 'skills-settings-row-outline-switch')).toBe(true);
     });
 
-    it('点行进技能详情；行尾菜单按钮存在', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('polish')]));
+    it('全局页签有效行点击进编辑页；行尾是启用开关（直读 item.enabled）、「有效」徽标常显，无更多菜单', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('polish', {enabled: false})]));
         const renderer = await render();
 
         await press(renderer.root, 'skills-settings-row-polish');
 
-        expect(mockNavigate).toHaveBeenCalledWith('SkillDetail', {domain: 'global', name: 'polish'});
-        expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(true);
+        expect(mockNavigate).toHaveBeenCalledWith('SkillForm', {mode: 'edit', domain: 'global', name: 'polish'});
+        expect(has(renderer.root, 'skills-settings-row-polish-switch')).toBe(true);
+        expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(false);
+        // 正极性：checked 等于 item.enabled，不取反。
+        expect(switchState(renderer.root, 'skills-settings-row-polish-switch')).toEqual({checked: false, disabled: false});
+        const badges = badgesOf(renderer.root, 'skills-settings-row-polish');
+        expect(badges).toHaveLength(1);
+        expect(badges[0]!.props.tone).toBe('primary');
+        expect(badges[0]!.props.children).toBe(coreT({key: 'ui.skills.valid_tag'}));
+    });
+
+    it('项目页签有效行点击进编辑页（带 projectId 定位）', async () => {
+        mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}]);
+        mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([]) : completed([skill('outline')])));
+        const renderer = await render();
+        await press(renderer.root, 'skills-settings-tab-project');
+
+        await press(renderer.root, 'skills-settings-row-outline');
+
+        expect(mockNavigate).toHaveBeenCalledWith('SkillForm', {mode: 'edit', domain: 'project', name: 'outline', projectId: 'p1'});
     });
 });
-
-/** 元素树直读工具（不开第二个 TestRenderer）：沿 props.children 找第一个命中的元素。 */
-type ReactElementLike = {type: unknown; props: {testID?: string; children?: unknown}};
-function findElementByTestID(el: unknown, testID: string): ReactElementLike | null {
-    if (el == null || typeof el !== 'object') {
-        return null;
-    }
-    const candidate = el as ReactElementLike;
-    if (candidate.props?.testID === testID) {
-        return candidate;
-    }
-    const children = candidate.props?.children;
-    if (Array.isArray(children)) {
-        for (const child of children) {
-            const found = findElementByTestID(child, testID);
-            if (found != null) {
-                return found;
-            }
-        }
-        return null;
-    }
-    return findElementByTestID(children, testID);
-}
 
 describe('SkillsSettingsScreen 空态与入口', () => {
     it('空态的「新建」文字按钮进 SkillForm 表单页（带来源页签）', async () => {
@@ -232,15 +235,13 @@ describe('SkillsSettingsScreen 空态与入口', () => {
         expect(action.action).toBeTruthy();
 
         // 顶栏动作位是 PopoverMenu 包着加号锚点：直接断言元素契约（锚点 testID + 两项文案），
-        // 并直调菜单项的 onPress（浮窗卡片本身的行为由 PopoverMenu 自己的套件与行菜单用例覆盖）。
+        // 并直调菜单项的 onPress（浮窗卡片本身的行为由 PopoverMenu 自己的套件覆盖）。
         const popover = action.action!;
         expect(popover.props.testID).toBe('skills-settings-create-menu');
-        expect(findElementByTestID(popover, 'skills-settings-new')).toBeTruthy();
-        const items = popover.props.items!;
-        expect(items.map(item => item.label)).toEqual([coreT({key: 'ui.skills.new_title'}), coreT({key: 'ui.skills.menu_import_zip'})]);
+        expect(popover.props.items!.map(item => item.label)).toEqual([coreT({key: 'ui.skills.new_title'}), coreT({key: 'ui.skills.menu_import_zip'})]);
 
         await act(async () => {
-            items[0]!.onPress();
+            popover.props.items![0]!.onPress();
         });
         await flush();
         expect(mockNavigate).toHaveBeenCalledWith('SkillForm', {mode: 'create', fromTab: 'global'});
@@ -276,8 +277,91 @@ describe('SkillsSettingsScreen 空态与入口', () => {
     });
 });
 
+describe('SkillsSettingsScreen 行开关', () => {
+    it('拨项目行开关：setDisabled({projectId}, name, true)；成功只翻本行、不重拉列表', async () => {
+        mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}]);
+        mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([]) : completed([skill('outline')])));
+        const renderer = await render();
+        await press(renderer.root, 'skills-settings-tab-project');
+        expect(switchState(renderer.root, 'skills-settings-row-outline-switch')).toEqual({checked: true, disabled: false});
+
+        const callsBefore = mockListSkills.mock.calls.length;
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-outline-switch').props.onPress();
+        });
+        await flush();
+
+        expect(mockSetDisabled).toHaveBeenCalledWith({projectId: 'p1'}, 'outline', true);
+        expect(switchState(renderer.root, 'skills-settings-row-outline-switch')).toEqual({checked: false, disabled: false});
+        expect(mockListSkills.mock.calls.length).toBe(callsBefore);
+    });
+
+    it('拨全局行开关：setDisabled(\'global\', name, true)；成功只翻本行', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('polish')]));
+        const renderer = await render();
+        expect(switchState(renderer.root, 'skills-settings-row-polish-switch')).toEqual({checked: true, disabled: false});
+
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-polish-switch').props.onPress();
+        });
+        await flush();
+
+        expect(mockSetDisabled).toHaveBeenCalledWith('global', 'polish', true);
+        expect(switchState(renderer.root, 'skills-settings-row-polish-switch')).toEqual({checked: false, disabled: false});
+    });
+
+    it('写库失败（关闭）：toast「关闭失败」、开关保持原值（不做乐观翻转）、无 reload', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('polish')]));
+        mockSetDisabled.mockResolvedValue({ok: false, error: new Error('disk full')});
+        const renderer = await render();
+
+        const callsBefore = mockListSkills.mock.calls.length;
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-polish-switch').props.onPress();
+        });
+        await flush();
+
+        expect(switchState(renderer.root, 'skills-settings-row-polish-switch')).toEqual({checked: true, disabled: false});
+        expect(mockListSkills.mock.calls.length).toBe(callsBefore);
+        expect(mockShowToast).toHaveBeenCalledTimes(1);
+        expect(String(mockShowToast.mock.calls[0]![0])).toContain(coreT({key: 'ui.skills.disable_failed'}));
+    });
+
+    it('写库失败（启用）：toast「启用失败」、开关保持原值', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('polish', {enabled: false})]));
+        mockSetDisabled.mockResolvedValue({ok: false, error: new Error('disk full')});
+        const renderer = await render();
+
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-polish-switch').props.onPress();
+        });
+        await flush();
+
+        expect(switchState(renderer.root, 'skills-settings-row-polish-switch')).toEqual({checked: false, disabled: false});
+        expect(String(mockShowToast.mock.calls[0]![0])).toContain(coreT({key: 'ui.skills.enable_failed'}));
+    });
+
+    it('失效行：整行不可点（无导航）、徽标「无效」、开关未设 disabled（可拨）、多选勾选圈可用', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('broken', {valid: false})]));
+        const renderer = await render();
+
+        await press(renderer.root, 'skills-settings-row-broken');
+        expect(mockNavigate).not.toHaveBeenCalled();
+        const badges = badgesOf(renderer.root, 'skills-settings-row-broken');
+        expect(badges[0]!.props.tone).toBe('error');
+        // 开关照常可拨（重新启用的唯一入口），不禁行级 disabled。
+        expect(switchState(renderer.root, 'skills-settings-row-broken-switch')).toEqual({checked: true, disabled: false});
+
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-broken').props.onLongPress();
+        });
+        expect(has(renderer.root, 'skills-settings-row-broken-check')).toBe(true);
+        expect(has(renderer.root, 'skills-settings-row-broken-switch')).toBe(false);
+    });
+});
+
 describe('SkillsSettingsScreen 批量态', () => {
-    it('长按行进入批量态：顶栏标题换已选计数、返回键退出、动作位换全选开关、底部胶囊出删除；退出后恢复', async () => {
+    it('长按行进入批量态：顶栏标题换已选计数、返回键退出、动作位换全选开关、行尾开关换勾选圈；退出后恢复', async () => {
         mockListSkills.mockResolvedValue(completed([skill('polish')]));
         const renderer = await render();
 
@@ -294,10 +378,10 @@ describe('SkillsSettingsScreen 批量态', () => {
         expect(headerOverrides.at(-1)?.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '1'}}));
         expect(typeof headerOverrides.at(-1)?.onBack).toBe('function');
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-batch-select-all'}});
-        // 行尾的「更多」按钮让位给勾选框
-        expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(false);
+        // 行尾的开关让位给勾选框
+        expect(has(renderer.root, 'skills-settings-row-polish-switch')).toBe(false);
         expect(has(renderer.root, 'skills-settings-row-polish-check')).toBe(true);
-        // 底部胶囊只有删除一颗：勾着 1 行，可点，按下走确认弹窗。
+        // 底部胶囊「删除 / 导出」两颗：删除可点，按下走确认弹窗。
         const deleteItem = renderer.root.findAll(n => n.props && n.props.testID === 'skills-settings-batch-delete' && typeof n.props.onPress === 'function')[0]!;
         expect(deleteItem.props.accessibilityLabel).toBe(coreT({key: 'ui.common.delete'}));
         expect(deleteItem.props.accessibilityState).toEqual({disabled: false});
@@ -317,7 +401,7 @@ describe('SkillsSettingsScreen 批量态', () => {
         expect(has(renderer.root, 'skills-settings-batch-capsule')).toBe(false);
     });
 
-    it('项目页签多选（4C）：卡头不动，技能行尾「更多」换勾选圈；长按进入', async () => {
+    it('项目页签多选（4C）：卡头不动，技能行尾开关换勾选圈；长按进入', async () => {
         mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}]);
         mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([]) : completed([skill('outline'), skill('polish')])));
         const renderer = await render();
@@ -331,7 +415,7 @@ describe('SkillsSettingsScreen 批量态', () => {
         // 卡头不受多选影响（没有勾选圈），行尾换勾选圈。
         expect(has(renderer.root, 'skills-settings-group-header-小说甲-check')).toBe(false);
         expect(has(renderer.root, 'skills-settings-row-outline-check')).toBe(true);
-        expect(has(renderer.root, 'skills-settings-menu-outline')).toBe(false);
+        expect(has(renderer.root, 'skills-settings-row-outline-switch')).toBe(false);
         expect(headerOverrides.at(-1)?.title).toBe(coreT({key: 'ui.common.selected_count', params: {count: '1'}}));
     });
 
@@ -346,9 +430,57 @@ describe('SkillsSettingsScreen 批量态', () => {
         expect(String(brokenBadges[0]!.props.children)).toContain(coreT({key: 'ui.skills.invalid_default_reason'}));
         expect(rowProps(renderer.root, 'skills-settings-row-broken').subtitle).toContain(coreT({key: 'ui.skills.overridden_tag'}));
     });
+
+    it('多选胶囊两颗：删除在前、导出在后；导出恰 1 个有效选中才可用（0 / 2 个、或唯一选中的是无效行都置灰）', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('alpha'), skill('beta'), skill('broken', {valid: false})]));
+        const renderer = await render();
+
+        // 长按进多选并勾上 alpha（有效）→ 导出可用。
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-alpha').props.onLongPress();
+        });
+        // 同一操作项在元素树里会因 Pressable 内部转发 accessibilityState 命中多个节点：按首次出现去重后断言顺序。
+        const order = [...new Set(renderer.root.findAll(n => n.props && (n.props.testID === 'skills-settings-batch-delete' || n.props.testID === 'skills-settings-batch-export') && n.props.accessibilityState != null).map(n => n.props.testID))];
+        expect(order).toEqual(['skills-settings-batch-delete', 'skills-settings-batch-export']);
+        expect(capsuleState(renderer.root, 'export')).toEqual({disabled: false});
+
+        // 勾上 beta（点行在多选态=勾选）→ 2 个选中 → 置灰。
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-beta').props.onPress();
+        });
+        await flush();
+        expect(capsuleState(renderer.root, 'export')).toEqual({disabled: true});
+
+        // 退回只勾 alpha，再换成勾无效行 → 置灰。
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-beta').props.onPress();
+            (headerOverrides.at(-1)!.onBack as () => void)();
+        });
+        await flush();
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-broken').props.onLongPress();
+        });
+        expect(capsuleState(renderer.root, 'export')).toEqual({disabled: true});
+    });
+
+    it('勾 1 个有效行点导出：走单技能导出（exportZip 收到技能目录与 zip 文件名）', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('alpha')]));
+        const renderer = await render();
+
+        await act(async () => {
+            tappable(renderer.root, 'skills-settings-row-alpha').props.onLongPress();
+        });
+        await act(async () => {
+            renderer.root.findAll(n => n.props && n.props.testID === 'skills-settings-batch-export' && typeof n.props.onPress === 'function')[0]!.props.onPress();
+        });
+        await flush();
+
+        expect(mockExportZip).toHaveBeenCalledWith('/meta/skills/alpha', {fileName: 'alpha.zip'});
+        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.common.zip_saved'}), {kind: 'success'});
+    });
 });
 
-describe('SkillsSettingsScreen 页签说明与行菜单「查看」', () => {
+describe('SkillsSettingsScreen 页签说明', () => {
     it('顶栏菜单位「?」弹单按钮说明弹窗：两条页签说明并入弹窗（先例：AppConfirm 省略 cancel）', async () => {
         const renderer = await render();
 
@@ -363,52 +495,5 @@ describe('SkillsSettingsScreen 页签说明与行菜单「查看」', () => {
         expect(request.message).toContain(coreT({key: 'ui.skills.project_tab_hint_mobile'}));
         expect(request.cancel).toBeUndefined();
         expect(request.confirm).toEqual({label: coreT({key: 'ui.common.understood'})});
-    });
-
-    it('行菜单顺序：查看 / 编辑信息 / 导出 ZIP / 删除', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('polish')]));
-        const renderer = await render();
-
-        const card = await openRowMenu(renderer.root, 'polish');
-
-        expect(popoverItemLabels(card)).toEqual([coreT({key: 'ui.skills.view'}), coreT({key: 'ui.skills.edit_info'}), coreT({key: 'ui.skills.export_zip'}), coreT({key: 'ui.common.delete'})]);
-    });
-
-    it('「查看」直接打开该技能的 SKILL.md（FileEditor；路径经核心层 VfsRoots + SKILL_ENTRY_FILE）', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('polish')]));
-        const renderer = await render();
-        const card = await openRowMenu(renderer.root, 'polish');
-
-        await act(async () => {
-            pressPopoverItem(card, coreT({key: 'ui.skills.view'}));
-        });
-
-        expect(mockNavigate).toHaveBeenCalledWith('FileEditor', {path: '/meta/skills/polish/SKILL.md'});
-    });
-
-    it('失效技能的「查看」仍可点（正好要进去修 SKILL.md），编辑信息置灰', async () => {
-        mockListSkills.mockResolvedValue(completed([skill('broken', {valid: false})]));
-        const renderer = await render();
-        const card = await openRowMenu(renderer.root, 'broken');
-
-        const items = card.findAll(node => typeof node.props.onPress === 'function' && typeof node.props.accessibilityLabel === 'string');
-        const view = items.find(node => node.props.accessibilityLabel === coreT({key: 'ui.skills.view'}));
-        const edit = items.find(node => node.props.accessibilityLabel === coreT({key: 'ui.skills.edit_info'}));
-        expect(view?.props.accessibilityState).toEqual({disabled: false});
-        expect(edit?.props.accessibilityState).toEqual({disabled: true});
-    });
-
-    it('「编辑信息」进 SkillForm 表单页（编辑模式，带目标技能定位）', async () => {
-        mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}]);
-        mockListSkills.mockImplementation(async (scope: unknown) => (scope === 'global' ? completed([skill('outline')]) : completed([])));
-        const renderer = await render();
-        const card = await openRowMenu(renderer.root, 'outline');
-
-        await act(async () => {
-            pressPopoverItem(card, coreT({key: 'ui.skills.edit_info'}));
-        });
-        await flush();
-
-        expect(mockNavigate).toHaveBeenCalledWith('SkillForm', {mode: 'edit', domain: 'global', name: 'outline'});
     });
 });

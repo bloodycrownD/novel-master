@@ -4,7 +4,8 @@
  * - CR D-1：zip 落盘前过保留名新建门（assertSkillNameNotReservedForCreate）。
  * - front matter 重写经 lib/logic/skills/skill-ui 再导出消费 core 单源。
  * - 技能名称（目录名）行可编辑：suggestSkillName 出建议值随展示名跟随
- *   （用户手改后不再跟随）；编辑模式改名走 updateSkillInfo 的 newName。
+ *   （用户手改后不再跟随）；edit 三行就地提交走 updateSkillInfo 单字段 commit
+ *   （改名走 newName），writeSkillFile 经 writeSkillDoc helper 解包 Result。
  *
  * 整屏组件依赖太重（runtime/keyboard/modal），按本仓惯例钉源码契约。
  *
@@ -34,12 +35,18 @@ describe('SkillFormScreen ZIP 导入源码契约（CR D-1）', () => {
         expect(src).toMatch(/assertSkillNameNotReservedForCreate\(\s*domainArg,/);
     });
 
-    it('重写分支存在 writeSkillFile 直写，无 readSkillFile / expectedVersion 残留', () => {
-        // 重写分支（表单值与 zip 元数据不一致时触发）：分支内走 writeSkillFile
+    it('重写分支经 writeSkillDoc helper 直写 writeSkillFile（解包 Result），无 readSkillFile / expectedVersion 残留', () => {
+        // 重写分支（表单值与 zip 元数据不一致时触发）：分支内走 writeSkillDoc（helper 体内 writeSkillFile）。
         const branchIdx = src.indexOf('imported.preview.name !== skillName');
         expect(branchIdx).toBeGreaterThanOrEqual(0);
-        const segment = src.slice(branchIdx);
-        expect(segment.indexOf('writeSkillFile(')).toBeGreaterThanOrEqual(0);
+        // writeSkillDoc helper：定义与两处调用都在（writeSkillDoc 出现 ≥3 次），
+        // 且失败分流在 helper 体内（!w.ok → toast + false，失败即中止不假成功）。
+        expect(src).toContain('writeSkillFile(');
+        expect(src.match(/writeSkillDoc/g)!.length).toBeGreaterThanOrEqual(3);
+        const helperIdx = src.indexOf('const writeSkillDoc = useCallback(');
+        expect(helperIdx).toBeGreaterThanOrEqual(0);
+        expect(helperIdx).toBeLessThan(branchIdx);
+        expect(src).toMatch(/if \(!w\.ok\) \{/);
         // 文件写入版本校验已整体下线（last-write-wins）：全文不得再出现
         // readSkillFile / expectedVersion 残留。
         expect(src).not.toContain('readSkillFile(');
@@ -69,11 +76,11 @@ describe('SkillFormScreen 消费 core 单源与名称生成', () => {
         expect(src).toMatch(/nameTouched/);
     });
 
-    it('编辑模式改名走 updateSkillInfo 的 newName（核心层目录迁移单源），保存前解包 Result', () => {
-        expect(src).toMatch(/\{newName: skillName\}/);
-        const updatedIdx = src.indexOf('const updated = await Services.get().skills.service().updateSkillInfo(');
-        const okIdx = src.indexOf('if (!updated.ok)');
-        expect(updatedIdx).toBeGreaterThanOrEqual(0);
-        expect(okIdx).toBeGreaterThan(updatedIdx);
+    it('edit 改名就地提交：updateSkillInfo 的 newName（核心层目录迁移单源），提交前解包 Result', () => {
+        expect(src).toMatch(/\{newName: next\}/);
+        const commitIdx = src.indexOf('const r = await Services.get().skills.service().updateSkillInfo(');
+        const okIdx = src.indexOf('if (!r.ok)');
+        expect(commitIdx).toBeGreaterThanOrEqual(0);
+        expect(okIdx).toBeGreaterThan(commitIdx);
     });
 });

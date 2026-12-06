@@ -184,7 +184,6 @@
     project_tab_hint_mobile: 项目技能仅所属项目生效，同名时覆盖全局版。按所有项目分组展示全部项目技能。
     edit_info: 编辑信息
     export_zip: 导出 ZIP
-    view: 查看
     help_title: 说明
     exported_zip: "已导出「{name}.zip」"
     delete_title: 删除技能
@@ -208,7 +207,6 @@
     empty_projects_desktop: 暂无项目，先在主导航创建项目。
     empty_project_desktop: 该项目暂无技能。
     empty_project_mobile: 暂无项目技能。
-    menu_aria: "技能 {name} 更多操作"
     skill_aria: "技能 {name}"
     info_saved: 已保存技能信息
     file_saved: 已保存技能文件
@@ -257,6 +255,11 @@
     zip_root_missing: ZIP 根目录缺少 SKILL.md（导出格式：zip 根即技能目录）
     domain_name_conflict: "目标域已存在同名技能「{name}」"
     delete_confirm_frame: "。确定删除{names}？删除会清理整目录与对应禁用记录。"
+    # —— 技能列表交互重排补键（SkillsSettingsScreen 行开关/徽标 + SkillFormScreen 顶栏跳文件页） ——
+    open_files: 技能文件
+    load_switch_aria: "技能 {name} 加载开关"
+    load_switch_aria_global: "全局技能 {name} 加载开关"
+    valid_tag: 有效
   # —— smart_sort：智能排序规则（mobile SmartSort* + desktop SettingsViews 规则库/编辑器） ——
   prompt:
     turn_aria: "{action}{role}轮，{summary}"

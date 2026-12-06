@@ -183,7 +183,6 @@
     project_tab_hint_mobile: Project skills apply only to their project and override the global version on same name. All project skills are grouped by project.
     edit_info: Edit info
     export_zip: Export ZIP
-    view: View
     help_title: Help
     exported_zip: "Exported \"{name}.zip\""
     delete_title: Delete skills
@@ -207,7 +206,6 @@
     empty_projects_desktop: No projects yet. Create one in the main navigation first.
     empty_project_desktop: No skills in this project.
     empty_project_mobile: No project skills yet.
-    menu_aria: "Skill {name} more actions"
     skill_aria: "Skill {name}"
     info_saved: Skill info saved
     file_saved: Skill file saved
@@ -256,6 +254,11 @@
     zip_root_missing: "ZIP root lacks SKILL.md (export format: the zip root is the skill directory)"
     domain_name_conflict: "A skill named \"{name}\" already exists in the target domain"
     delete_confirm_frame: ". Delete {names}? The whole directory and its disable records will be removed."
+    # skill list interaction rework (SkillsSettingsScreen row switch/badge + SkillFormScreen header open-files)
+    open_files: Skill files
+    load_switch_aria: "Toggle loading of skill {name}"
+    load_switch_aria_global: "Toggle loading of global skill {name}"
+    valid_tag: Valid
   prompt:
     turn_aria: "{action} {role} turn, {summary}"
     tool_group_aria: "{action} tool calls {name}"

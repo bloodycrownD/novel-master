@@ -1,35 +1,39 @@
 /**
  * 技能表单页（风格稿 skill-forms 1A/1B/1D/2A/2B）：新建 / 导入 ZIP / 编辑信息三模式同页。
  *
-/**
- * 技能表单页（风格稿 skill-forms 1A/1B/1D/2A/2B）：新建 / 导入 ZIP / 编辑信息三模式同页。
- *
  * - create/import：「范围」分段按钮（进入按来源页签自动选好；会话面板入口带
  *   defaultProjectId 预选所属项目、仍可换）+「基本信息」（展示名必填、技能名称
  *   可编辑——展示名变化时自动生成建议值填入，用户手改过就不再覆盖、清空后恢复
  *   跟随；描述长文本盒）。导入模式多最上面一张「压缩包」卡（点行重新选 zip，
- *   重选后按新包预填，名称恢复跟随）；创建/导入成功后 replace 进技能详情页。
- * - edit：范围卡只读（无分段），技能名称与展示名、描述都可改；改名走
- *   updateSkillInfo 的 newName（核心层做目录迁移 + SKILL.md 重写 + 保留名门 +
- *   域内查重）；保存只提交真正变更的字段（新名称与原名称相同不算改名；无改动
- *   直接退出），失败就地报错（核心层返回的文案），成功 toast 后退出。
- * - 名称查重 / 非法 / 落盘失败就地报错（表单下方一行红字），不弹系统框；非法名
- *   在名称弹窗内就拦住不让提交。
- * - 顶栏只有返回与标题（无右上角文字按钮）；底部胶囊一颗主按钮（创建/导入/保存，
- *   必填没填好或无改动时置灰），复用 ui/batch 的 BatchActionCapsule。
+ *   重选后按新包预填，名称恢复跟随）；创建/导入成功后返回上一页（管理页入口回
+ *   技能列表页、会话面板入口回面板，来源页聚焦时自行重载带出新技能）。
+ * - edit：范围卡只读（无分段），展示名 / 技能名称 / 描述三行就地提交（输入弹窗
+ *   点确定即落库：updateSkillInfo 单字段提交，改名走 newName，核心层做目录迁移
+ *   + SKILL.md 重写 + 保留名门 + 域内查重）；落库失败只弹「设置失败」toast
+ *   （usePreferenceCommit 内建，含核心层原因），无行下红字；成功由行组件 toast
+ *   「已保存」。右上角两动作：跳技能文件页、红色删除（确认后删除并返回上一页）。
+ *   底部无胶囊按钮。
+ * - create/import 保留底部「创建 / 导入」胶囊；校验失败在输入弹窗内拦（非法名
+ *   不进草稿），提交期失败（查重 / 保留名 / 落盘）只 toast 核心层错误、停在表单。
+ * - 顶栏：返回 + 标题（新建技能 / 导入技能 / 编辑=技能展示名）；edit 模式另有
+ *   动作位两按钮（跳文件页 doc / 删除 trash danger），复用 BatchActionCapsule
+ *   作 create/import 的底部胶囊。
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {ChatProject} from '@novel-master/core/chat';
 import {Path} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/vfs';
+import {Result} from '@novel-master/core/errors';
 import {NewSkillDoc, SkillName, type SkillDomain, type SkillListItem} from '@novel-master/core/skills';
 import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
+import {AppConfirm} from '@/lib/app-confirm';
+import {IconButton} from '@/ui/button/IconButton';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
@@ -39,10 +43,12 @@ import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 import {SkillFrontMatterValues} from '@/lib/logic/skills/skill-ui';
 import {suggestSkillName} from '@/lib/logic/skills/skill-name-suggest';
 import {skillImportSlot, type SkillImportPayload} from '@/lib/hooks/skills/skill-import-callback';
 import {useSkillZipPick} from '@/lib/hooks/skills/use-skill-zip-pick';
+import {FormatError} from '@/lib/errors/format-error';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
@@ -67,13 +73,13 @@ export function SkillFormScreen() {
     const {mode, fromTab, defaultProjectId, domain: editDomain, name: editName, projectId: editProjectId} = route.params;
     const insets = useSafeAreaInsets();
     // 底部胶囊悬浮在内容之上：滚动区末尾留出它占的高度，最后一组才不被盖住。
-    const capsuleInset = useBatchModeBottomInset(true);
+    // edit 模式无胶囊（改动就地即时提交），占位归零、内容不被胶囊占位。
+    const capsuleInset = useBatchModeBottomInset(mode !== 'edit');
 
     const [projects, setProjects] = useState<ChatProject[]>([]);
     const [scope, setScope] = useState<'global' | 'project'>(fromTab ?? 'global');
     const [projectId, setProjectId] = useState(defaultProjectId ?? '');
     const [creating, setCreating] = useState(false);
-    const [error, setError] = useState<string | undefined>();
     // 导入载荷：入口选完 zip 写进模块槽，挂载读走（读后即清）；槽空（深链等）退回来源页。
     // 展示名与描述按包预填（可改）。
     const [imported, setImported] = useState<SkillImportPayload | null>(() => (mode === 'import' ? skillImportSlot.take() : null));
@@ -167,24 +173,18 @@ export function SkillFormScreen() {
     }, [mode, nameTouched, displayName]);
 
     const displayNameFilled = displayName.trim().length > 0;
-    // 非法名就地报错（空名不算非法：留空待填，按钮置灰引导）；名称必填，空名不能提交。
+    // 非法名 / 空名只管胶囊按钮置灰（create/import），不产生任何红字；名称的唯一
+    // 前端校验面是输入弹窗内的 validate（edit 空串也拦：名称必填，无「留空待填」语义）。
     const nameInvalid = skillName !== '' && SkillName.validate(skillName) != null;
     const nameMissing = skillName === '';
     const projectMissing = mode !== 'edit' && scope === 'project' && projectId === '';
     const descriptionMissing = mode !== 'edit' && description.length === 0;
     const importMissing = mode === 'import' && imported == null;
-    // 展示名必填 + 名称已填且合法 + 项目域选了项目 + 描述必填 + 导入已带包；编辑模式无改动置灰
-    // （新名称与原名称相同不算改名）。
-    const dirty = mode !== 'edit' || displayName !== (item?.displayName ?? '') || description !== (item?.description ?? '') || skillName !== editName;
-    const canSubmit = !creating && !picking && displayNameFilled && !nameMissing && !nameInvalid && !projectMissing && !descriptionMissing && !importMissing && dirty;
-
-    /** 就地报错（不弹系统框）：名称生成失败展示校验文案，其余为提交期失败。 */
-    let inlineError: string | undefined;
-    if (nameInvalid) {
-        inlineError = coreT(SkillName.validate(skillName)!);
-    } else {
-        inlineError = error;
-    }
+    // 展示名必填 + 名称已填且合法 + 项目域选了项目 + 描述必填 + 导入已带包（create/import 的胶囊门）。
+    const canSubmit = !creating && !picking && displayNameFilled && !nameMissing && !nameInvalid && !projectMissing && !descriptionMissing && !importMissing;
+    // edit 三行的 preference 在「loading 已置 false 但 item 仍 null」的防御帧（effect 中断 /
+    // goBack 在途等）传 undefined 让行禁用，不拿空串初值当有效值渲染；正常加载中整页走早退分支。
+    const editLoaded = mode !== 'edit' || item != null;
 
     /** 换 zip：重选后按新包预填展示名与描述（与入口预填同一口径）。 */
     const reimport = useCallback(async () => {
@@ -193,7 +193,7 @@ export function SkillFormScreen() {
             return;
         }
         if (result.kind === 'failed') {
-            setError(result.message);
+            showToast(result.message, {kind: 'error'});
             return;
         }
         setImported(result.payload);
@@ -201,20 +201,29 @@ export function SkillFormScreen() {
         setDescription(result.payload.preview.description ?? '');
         // 名称恢复随新包展示名建议（用户对旧包的手改不延续）。
         setNameTouched(false);
-        setError(undefined);
-    }, [pick]);
+    }, [pick, showToast]);
 
-    /** 新建 / 导入：查重 → 导入先过保留名门（CR D-1）→ 落盘 → 成功 replace 进详情页。 */
+    // writeSkillFile 的失败沿 Result.err resolve（核心层不 throw），必须解包：失败 toast
+    // 核心层错误并中止（不 toast created、不返回上一页），否则失败会静默假成功。
+    const writeSkillDoc = useCallback(async (p: {domain: SkillDomain; name: string; projectId?: string; content: string}): Promise<boolean> => {
+        const w = await Services.get().skills.service().writeSkillFile(p);
+        if (!w.ok) {
+            showToast(ToastMessage.toast(FormatError.format(w.error)), {kind: 'error'}); // 核心层错误原文进提示
+            return false;
+        }
+        return true;
+    }, [showToast]);
+
+    /** 新建 / 导入：查重 → 导入先过保留名门（CR D-1）→ 落盘 → 成功返回上一页。 */
     const submitCreate = useCallback(async () => {
         setCreating(true);
-        setError(undefined);
         try {
             const domainArg: SkillDomain = scope;
             const projectArg = scope === 'project' ? projectId : undefined;
             // 域内查重：同名技能已存在时拒绝（整包覆盖语义只在复制链路，新建不覆盖）
             const existing = await Services.get().skills.service().listSkills(scope === 'global' ? 'global' : {projectId});
             if (existing.kind === 'failed') {
-                setError(existing.error.message);
+                showToast(ToastMessage.toast(FormatError.format(existing.error)), {kind: 'error'});
                 return;
             }
             // listSkills 未注入 hooks：中断分支不可达；真出现时按「本次不创建」收尾。
@@ -222,7 +231,7 @@ export function SkillFormScreen() {
                 return;
             }
             if (existing.value.some(entry => entry.name === skillName)) {
-                setError(coreT({key: 'ui.skills.domain_name_conflict', params: {name: skillName}}));
+                showToast(coreT({key: 'ui.skills.domain_name_conflict', params: {name: skillName}}), {kind: 'error'});
                 return;
             }
             if (imported != null) {
@@ -231,17 +240,17 @@ export function SkillFormScreen() {
                 // VfsRoots 取技能根再 join 名字（单源，不自拼）。
                 const reserved = await Services.get().skills.service().assertSkillNameNotReservedForCreate(domainArg, skillName, projectArg);
                 if (!reserved.ok) {
-                    setError(reserved.error.message);
+                    showToast(ToastMessage.toast(FormatError.format(reserved.error)), {kind: 'error'});
                     return;
                 }
                 const skillDir = Path.join(VfsRoots.skillRoot(domainArg, projectArg), skillName);
                 if (!skillDir.ok) {
-                    setError(skillDir.error.message);
+                    showToast(ToastMessage.toast(FormatError.format(skillDir.error)), {kind: 'error'});
                     return;
                 }
                 const zipImport = await Services.get().skills.vfsIo.import({format: 'zip', targetDir: skillDir.value, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
                 if (!zipImport.ok) {
-                    setError(zipImport.error.message);
+                    showToast(ToastMessage.toast(FormatError.format(zipImport.error)), {kind: 'error'});
                     return;
                 }
                 // 表单值与 zip 元数据不一致时重写 SKILL.md front matter（保留正文）；
@@ -253,7 +262,9 @@ export function SkillFormScreen() {
                         ...(imported.preview.description !== description ? {description} : {}),
                         ...(displayNameChanged ? {displayName} : {}),
                     });
-                    await Services.get().skills.service().writeSkillFile({domain: domainArg, name: skillName, path: 'SKILL.md', content: doc, projectId: projectArg});
+                    if (!(await writeSkillDoc({domain: domainArg, name: skillName, projectId: projectArg, content: doc}))) {
+                        return;
+                    }
                 }
             } else {
                 // 手进创建：仅含 SKILL.md 的新目录；展示名与目录名不同才补 displayName 字段。
@@ -261,92 +272,131 @@ export function SkillFormScreen() {
                 if (displayName !== skillName) {
                     doc = SkillFrontMatterValues.rewrite(doc, {displayName});
                 }
-                await Services.get().skills.service().writeSkillFile({domain: domainArg, name: skillName, path: 'SKILL.md', content: doc, projectId: projectArg});
+                if (!(await writeSkillDoc({domain: domainArg, name: skillName, projectId: projectArg, content: doc}))) {
+                    return;
+                }
             }
             showToast(coreT({key: 'ui.common.created'}), {kind: 'success'});
-            navigation.replace('SkillDetail', {
-                domain: scope,
-                name: skillName,
-                ...(scope === 'project' && projectId !== '' ? {projectId} : {}),
-            });
+            // 新建/导入成功返回上一页：管理页入口回技能列表页（聚焦 reload 带出新行），
+            // 会话面板入口回面板（focusSilent 静默刷新带出新技能）；都只退一步，不跳栈。
+            navigation.goBack();
         } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
+            showToast(ToastMessage.toast(FormatError.format(err)), {kind: 'error'});
         } finally {
             setCreating(false);
         }
-    }, [scope, projectId, skillName, imported, displayName, description, navigation, showToast]);
+    }, [scope, projectId, skillName, imported, displayName, description, navigation, showToast, writeSkillDoc]);
 
-    /** 编辑保存：只提交真正变更的字段（改名走 newName，核心层返回文案就地报错）；无改动直接退出。 */
-    const submitEdit = useCallback(async () => {
-        const nameChanged = skillName !== editName;
-        const displayNameChanged = displayName !== '' && displayName !== (item?.displayName ?? '');
-        const descChanged = description !== (item?.description ?? '');
-        if (!nameChanged && !displayNameChanged && !descChanged) {
-            navigation.goBack();
+    // edit 三行的定位：location.name 取当前名 skillName（改名成功即跟进，不会拿过期旧名定位）。
+    const editTarget = useMemo(() => ({domain: editDomain as SkillDomain, name: skillName, ...(editDomain === 'project' && editProjectId != null ? {projectId: editProjectId} : {})}), [editDomain, skillName, editProjectId]);
+
+    // edit 三行就地提交回调：无等值短路——行组件已拦「与当前显示值相同」的提交，这里再
+    // 短路会把「改回原值」静默吞掉（不写库却弹已保存、界面停在乐观值）；成功必须 setState
+    // （usePreferenceCommit 靠父级 value 追上清乐观值）；失败返回 err 由行内建「设置失败」
+    // toast 承担（含核心层原因），无行下红字。
+    const commitSkillName = useCallback(async (next: string): Promise<Result<void, Error>> => {
+        const r = await Services.get().skills.service().updateSkillInfo(editTarget, {newName: next});
+        if (!r.ok) return Result.err(r.error);
+        setSkillName(next); // 当前名跟进：跳文件页 / 顶栏标题都以它为准
+        return Result.ok(undefined);
+    }, [editTarget]);
+
+    const commitDisplayName = useCallback(async (next: string): Promise<Result<void, Error>> => {
+        const r = await Services.get().skills.service().updateSkillInfo(editTarget, {displayName: next});
+        if (!r.ok) return Result.err(r.error);
+        setDisplayName(next);
+        return Result.ok(undefined);
+    }, [editTarget]);
+
+    const commitDescription = useCallback(async (next: string): Promise<Result<void, Error>> => {
+        const r = await Services.get().skills.service().updateSkillInfo(editTarget, {description: next});
+        if (!r.ok) return Result.err(r.error);
+        setDescription(next);
+        return Result.ok(undefined);
+    }, [editTarget]);
+
+    /** 删除当前技能：确认后删库并退回上一页（来源页聚焦时自行重载列表）；失败留在本页并提示。 */
+    const handleDelete = useCallback(async () => {
+        const picked = await AppConfirm.confirm({
+            title: coreT({key: 'ui.skills.delete_title'}),
+            message: `${coreT({key: editTarget.domain === 'global' ? 'ui.skills.scope_hint_global' : 'ui.skills.scope_hint_project'})}${coreT({key: 'ui.skills.delete_confirm_frame', params: {names: `「${skillName}」`}})}`,
+            cancel: {label: coreT({key: 'ui.common.cancel'})},
+            confirm: {label: coreT({key: 'ui.common.delete'}), danger: true},
+        });
+        if (picked !== 'confirm') {
             return;
         }
-        setCreating(true);
-        setError(undefined);
-        try {
-            const targetRef = {
-                domain: editDomain as SkillDomain,
-                name: editName!,
-                ...(editDomain === 'project' && editProjectId != null ? {projectId: editProjectId} : {}),
-            };
-            const updated = await Services.get().skills.service().updateSkillInfo(targetRef, {
-                ...(nameChanged ? {newName: skillName} : {}),
-                ...(displayNameChanged ? {displayName} : {}),
-                ...(descChanged ? {description} : {}),
-            });
-            if (!updated.ok) {
-                // 核心层文案就地报错（重名 / 保留名 / 内置技能改名等）。
-                setError(updated.error.message);
-                return;
-            }
-            showToast(coreT({key: 'ui.skills.info_saved'}), {kind: 'success'});
-            navigation.goBack();
-        } catch (err) {
-            setError(err instanceof Error ? err.message : String(err));
-        } finally {
-            setCreating(false);
-        }
-    }, [skillName, displayName, description, item, editDomain, editName, editProjectId, navigation, showToast]);
-
-    const submit = useCallback(() => {
-        if (!canSubmit) {
+        const r = await Services.get().skills.service().deleteSkill(editTarget);
+        if (!r.ok) {
+            showToast(ToastMessage.toast(coreT({key: 'ui.common.delete_failed'}), r.error), {kind: 'error'});
             return;
         }
-        if (mode === 'edit') {
-            submitEdit().catch(() => undefined);
-            return;
-        }
-        submitCreate().catch(() => undefined);
-    }, [canSubmit, mode, submitCreate, submitEdit]);
+        showToast(coreT({key: 'ui.common.deleted'}), {kind: 'success'});
+        navigation.goBack();
+    }, [editTarget, skillName, navigation, showToast]);
 
-    // 顶栏：返回箭头 + 标题（新建技能 / 导入技能 / 编辑=技能展示名），无动作位。
+    // 顶栏：返回箭头 + 标题（新建技能 / 导入技能 / 编辑=技能展示名，回落当前名 skillName，
+    // 改名后标题跟随）；edit 模式动作位两按钮——跳技能文件页（doc）+ 删除（trash danger），
+    // 读到目标后才有（照模型采样页口径）。
     let title: string;
     if (mode === 'create') {
         title = coreT({key: 'ui.skills.new_title'});
     } else if (mode === 'import') {
         title = coreT({key: 'ui.skills.import_title'});
     } else {
-        title = displayName !== '' ? displayName : editName ?? '';
+        title = displayName !== '' ? displayName : skillName;
     }
     const setStackOverride = useStackOverrideSetter();
     const syncHeader = useCallback(() => {
-        setStackOverride({title});
+        const actions = mode === 'edit' && editLoaded ? (
+            // 两按钮必须自己包 row View（AppHeader 的 actionSlot 无 flexDirection）。
+            <View style={styles.headerActions}>
+                <IconButton
+                    line="doc"
+                    tone="primary"
+                    accessibilityLabel={coreT({key: 'ui.skills.open_files'})}
+                    testID="skill-form-open-files"
+                    onPress={() => navigation.navigate('SkillDetail', {domain: editTarget.domain, name: skillName, ...(editTarget.domain === 'project' && editTarget.projectId != null ? {projectId: editTarget.projectId} : {})})}
+                />
+                <IconButton line="trash" tone="danger" accessibilityLabel={coreT({key: 'ui.common.delete'})} testID="skill-form-delete" onPress={() => void handleDelete()} />
+            </View>
+        ) : undefined;
+        setStackOverride({title, action: actions});
         return () => setStackOverride(undefined);
-    }, [setStackOverride, title]);
+    }, [setStackOverride, title, mode, editLoaded, editTarget, skillName, navigation, handleDelete]);
     useFocusEffect(syncHeader);
 
-    // 底部胶囊一颗主按钮（图标在上文字在下，复用批量胶囊）；置灰条件见 canSubmit / dirty。
-    let submitAction: BatchCapsuleAction;
+    // 底部胶囊一颗主按钮（新建 / 导入；编辑模式无胶囊——改动就地即时提交），图标在上文字在下。
+    const submitPress = () => {
+        if (!canSubmit) {
+            return;
+        }
+        void submitCreate();
+    };
+    const submitAction: BatchCapsuleAction = mode === 'import'
+        ? {key: 'import', label: coreT({key: 'ui.common.import'}), line: 'import', onPress: submitPress, disabled: !canSubmit}
+        : {key: 'create', label: coreT({key: 'ui.common.create'}), line: 'plus', onPress: submitPress, disabled: !canSubmit};
+
+    // 三行的 preference 按 mode 分流（不用嵌套三元，nm-style chained-ternary 门）：
+    // edit——点行弹输入框确定即落库（editLoaded 防御帧传 undefined 让行禁用）；
+    // create/import——草稿回写（名称行带跟随状态机）。
+    let displayNamePreference: Preference<string> | undefined;
     if (mode === 'edit') {
-        submitAction = {key: 'save', label: coreT({key: 'ui.common.save'}), line: 'check', onPress: submit, disabled: !canSubmit};
-    } else if (mode === 'import') {
-        submitAction = {key: 'import', label: coreT({key: 'ui.common.import'}), line: 'import', onPress: submit, disabled: !canSubmit};
+        displayNamePreference = editLoaded ? {mode: 'commit', value: displayName, onCommit: commitDisplayName} : undefined;
     } else {
-        submitAction = {key: 'create', label: coreT({key: 'ui.common.create'}), line: 'plus', onPress: submit, disabled: !canSubmit};
+        displayNamePreference = {mode: 'draft', value: displayName, onChange: setDisplayName};
+    }
+    let skillNamePreference: Preference<string> | undefined;
+    if (mode === 'edit') {
+        skillNamePreference = editLoaded ? {mode: 'commit', value: skillName, onCommit: commitSkillName} : undefined;
+    } else {
+        skillNamePreference = {mode: 'draft', value: skillName, onChange: next => { setSkillName(next); setNameTouched(next !== ''); }};
+    }
+    let descriptionPreference: Preference<string> | undefined;
+    if (mode === 'edit') {
+        descriptionPreference = editLoaded ? {mode: 'commit', value: description, onCommit: commitDescription} : undefined;
+    } else {
+        descriptionPreference = {mode: 'draft', value: description, onChange: setDescription};
     }
 
     const projectItems = useMemo<PreferencePickerItem<string>[]>(() => projects.map(project => ({value: project.id, label: project.name})), [projects]);
@@ -398,7 +448,7 @@ export function SkillFormScreen() {
                                 accessibilityLabel={coreT({key: 'ui.skills.scope_section'})}
                                 title={coreT({key: 'ui.skills.scope_section'})}
                                 options={SCOPE_OPTIONS}
-                                preference={{mode: 'draft', value: scope, onChange: next => { setScope(next); setError(undefined); }}}
+                                preference={{mode: 'draft', value: scope, onChange: setScope}}
                             />
                             {scope === 'project' ? (
                                 <PreferencePickerRow
@@ -407,7 +457,7 @@ export function SkillFormScreen() {
                                     title={coreT({key: 'ui.skills.project_label'})}
                                     items={projectItems}
                                     sheetTitle={coreT({key: 'ui.skills.project_picker_title'})}
-                                    preference={{mode: 'draft', value: projectId, onChange: next => { setProjectId(next); setError(undefined); }}}
+                                    preference={{mode: 'draft', value: projectId, onChange: setProjectId}}
                                 />
                             ) : null}
                         </>
@@ -422,7 +472,15 @@ export function SkillFormScreen() {
                         placeholder={coreT({key: 'ui.skills.display_name_hint'})}
                         autoCapitalize="none"
                         autoCorrect={false}
-                        preference={{mode: 'draft', value: displayName, onChange: setDisplayName}}
+                        // edit：点行弹输入框，确定即落库（成功行组件自动 toast 已保存，失败只弹「设置失败」）；
+                        // 弹窗校验拦空 / 空白 / `/` / `.` 开头（core 单源）；create 不校验（草稿自由）。
+                        preference={displayNamePreference}
+                        validate={mode === 'edit'
+                            ? (next => {
+                                const invalid = SkillName.validateDisplayName(next);
+                                return invalid != null ? coreT(invalid) : undefined;
+                            })
+                            : undefined}
                     />
                     <PreferenceTextRow
                         testID="skill-form-skill-name"
@@ -432,31 +490,35 @@ export function SkillFormScreen() {
                         autoCapitalize="none"
                         autoCorrect={false}
                         validate={value => {
-                            // 空串放行（= 留空待填 / 恢复跟随），非法字符集弹窗内就拦。
+                            // edit 空串拦（名称必填，无「留空待填」语义）；create/import 空串放行
+                            // （= 留空待填 / 恢复跟随），非法字符集弹窗内就拦。
                             if (value === '') {
-                                return undefined;
+                                return mode === 'edit' ? coreT({key: 'error.skill.invalid_name.empty'}) : undefined;
                             }
                             const invalid = SkillName.validate(value);
                             return invalid != null ? coreT(invalid) : undefined;
                         }}
-                        preference={{mode: 'draft', value: skillName, onChange: next => { setSkillName(next); setNameTouched(mode !== 'edit' && next !== ''); }}}
+                        // edit：改名就地提交 updateSkillInfo({newName})（目录迁移 / 启用行迁移 / history
+                        // 跟随由核心层单事务完成）；create/import：草稿 + 名称跟随状态机。
+                        preference={skillNamePreference}
                     />
                     <PreferenceLongTextBoxRow
                         testID="skill-form-description"
                         accessibilityLabel={coreT({key: 'ui.common.description'})}
                         title={coreT({key: 'ui.common.description'})}
                         placeholder={coreT({key: 'ui.skills.desc_hint'})}
-                        preference={{mode: 'draft', value: description, onChange: setDescription}}
+                        // edit：描述就地提交；create/import：草稿回写。
+                        preference={descriptionPreference}
                     />
                 </PreferenceGroup>
-                {inlineError != null ? <Text testID="skill-form-error" style={[styles.error, {color: tokens.danger}]}>{inlineError}</Text> : null}
             </SettingsPage>
-            <BatchActionCapsule testIDPrefix="skill-form" actions={[submitAction]} insetsBottom={insets.bottom} />
+            {mode !== 'edit' ? <BatchActionCapsule testIDPrefix="skill-form" actions={[submitAction]} insetsBottom={insets.bottom} /> : null}
         </>
     );
 }
 
 const styles = StyleSheet.create({
     fill: {flex: 1},
-    error: {fontSize: 12, lineHeight: 16, paddingHorizontal: 6},
+    // 顶栏动作位容器：AppHeader 的 actionSlot 无 flexDirection，两颗按钮自己排 row。
+    headerActions: {flexDirection: 'row', alignItems: 'center'},
 });

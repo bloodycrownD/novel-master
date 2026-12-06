@@ -101,7 +101,8 @@ const skill = (name: string, patch: Partial<EffectiveSkill> = {}) => ({name, dom
 beforeEach(() => {
     jest.clearAllMocks();
     headerOverrides.length = 0;
-    mockSetDisabled.mockResolvedValue(undefined);
+    // 开关写库走 Result 通道（实现解包 r.ok）：成功回 ok、失败回 err（业务失败）/ reject（infra 失败）。
+    mockSetDisabled.mockResolvedValue(Result.ok(undefined));
 });
 
 describe('SkillPanelScreen 空态容错', () => {
@@ -156,11 +157,11 @@ describe('SkillPanelScreen 顶栏', () => {
 });
 
 describe('SkillPanelScreen 行', () => {
-    it('开关乐观翻转，写入失败回滚并提示', async () => {
+    it('开关乐观翻转，写入失败（reject 通道）回滚并提示', async () => {
         mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {description: '整理章节'})]));
         // 写入挂在手上：先看乐观翻转，再让它失败看回滚。
         let rejectWrite: (error: Error) => void = () => undefined;
-        mockSetDisabled.mockReturnValue(new Promise<undefined>((_resolve, reject) => { rejectWrite = reject; }));
+        mockSetDisabled.mockReturnValue(new Promise<Result<void, AppError>>((_resolve, reject) => { rejectWrite = reject; }));
         const renderer = await render();
 
         expect(has(renderer.root, 'skill-panel-row-alpha')).toBe(true);
@@ -177,6 +178,53 @@ describe('SkillPanelScreen 行', () => {
         expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);
         expect(mockShowToast).toHaveBeenCalledTimes(1);
         expect(mockShowToast.mock.calls[0]![0]).toContain(coreT({key: 'ui.skills.disable_failed'}));
+    });
+
+    it('开关乐观翻转，写入失败（业务失败 Result.err 通道）同样回滚并提示', async () => {
+        // 核心层业务失败沿 Result.err resolve（不 reject）：实现必须解包 r.ok 才能进 catch 回滚。
+        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {description: '整理章节'})]));
+        mockSetDisabled.mockResolvedValue(Result.err(new AppError('SKILL_NOT_FOUND', {detail: 'registry write failed'})));
+        const renderer = await render();
+
+        expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);
+        await act(async () => {
+            tappable(renderer.root, 'skill-panel-switch-alpha').props.onPress();
+        });
+        await flush();
+
+        expect(mockSetDisabled).toHaveBeenCalledWith({projectId: 'p1'}, 'alpha', true);
+        expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);
+        expect(mockShowToast).toHaveBeenCalledTimes(1);
+        expect(mockShowToast.mock.calls[0]![0]).toContain(coreT({key: 'ui.skills.disable_failed'}));
+    });
+
+    it('「因全局关闭而关闭」的条目开关不可拨（拨动不写库；全局启停入口在管理页全局页签）', async () => {
+        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {disabled: true, disabledByGlobal: true})]));
+        const renderer = await render();
+
+        const sw = renderer.root.findAll(n => n.props && n.props.testID === 'skill-panel-switch-alpha' && n.props.accessibilityState != null)[0]!;
+        expect(sw.props.accessibilityState).toEqual({checked: false, disabled: true});
+        await act(async () => {
+            sw.props.onPress?.();
+        });
+        await flush();
+        expect(mockSetDisabled).not.toHaveBeenCalled();
+    });
+
+    it('仅被本项目行关闭的 global 条目开关可拨，写当前项目行', async () => {
+        mockEffectiveSkills.mockResolvedValue(Result.ok([skill('alpha', {disabled: true, disabledByGlobal: false})]));
+        const renderer = await render();
+
+        expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(false);
+        const sw = renderer.root.findAll(n => n.props && n.props.testID === 'skill-panel-switch-alpha' && n.props.accessibilityState != null)[0]!;
+        expect(sw.props.accessibilityState).toEqual({checked: false, disabled: false});
+        await act(async () => {
+            sw.props.onPress();
+        });
+        await flush();
+
+        expect(mockSetDisabled).toHaveBeenCalledWith({projectId: 'p1'}, 'alpha', false);
+        expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(true);
     });
 
     it('失效行点击不进详情，失效原因进小字', async () => {
