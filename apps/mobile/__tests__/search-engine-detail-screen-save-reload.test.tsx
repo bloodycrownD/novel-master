@@ -166,14 +166,14 @@ async function typeIntoRow(root: TestRenderer.ReactTestInstance, testID: string,
     });
 }
 
-/** 参数说明卡片（长文本行：点行进全屏编辑页，只读态由行不可点表达）。 */
+/** 参数说明行（在「连接」卡片里；只读态由行不可点表达）。 */
 function paramHintCard(root: TestRenderer.ReactTestInstance): TestRenderer.ReactTestInstance {
-    const nodes = root.findAll(n => n.props && n.props.testID === 'search-engine-params');
+    const nodes = root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint');
     expect(nodes.length).toBeGreaterThan(0);
     return nodes[0];
 }
 
-/** 参数说明行可点（进全屏编辑页）的节点数；只读时为 0。 */
+/** 参数说明行可点（进输入弹窗）的节点数；只读时为 0。 */
 const paramHintEditable = (root: TestRenderer.ReactTestInstance): number => root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint' && typeof n.props.onPress === 'function').length;
 
 
@@ -242,8 +242,12 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         expect(mockSetStackOverride).toHaveBeenCalledWith({title: '博查搜索'});
     });
 
-    it('参数说明（内置引擎）：只读展示，行上显示摘要、不可点进编辑页，页面里没有内嵌输入框', async () => {
+    it('参数说明（内置引擎）：并进「连接」卡片、不再单独成卡；只读展示，行上显示摘要、不可点进编辑，页面里没有内嵌输入框', async () => {
         const {renderer} = await renderScreen();
+        expect(renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-params')).toHaveLength(0);
+        // 参数说明行是连接卡片的最后一个子行。
+        const connectionCard = renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-connection-card')[0];
+        expect(connectionCard.findAll(n => n.props && n.props.testID === 'search-engine-param-hint').length).toBeGreaterThan(0);
         expect(treeText(paramHintCard(renderer.root))).toContain('博查（POST）');
         expect(paramHintEditable(renderer.root)).toBe(0);
         expect(renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint-input').length).toBe(0);
