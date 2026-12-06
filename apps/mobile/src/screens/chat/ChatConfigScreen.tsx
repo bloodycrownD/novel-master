@@ -14,7 +14,7 @@ import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
-import {usePreferenceSource} from '@/ui/preference-row/usePreferenceSource';
+import {usePreferenceSource} from '@/lib/hooks/preference/usePreferenceSource';
 
 const DEFAULT_CONDITIONS: CompactionConditions = {
     schemaVersion: 4,

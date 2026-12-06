@@ -11,7 +11,7 @@
 import {readdirSync, readFileSync} from 'fs';
 import {basename, join} from 'path';
 import {describe, expect, it} from '@jest/globals';
-import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
+import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 
 const SRC = join(__dirname, '../src');
 const ROOT_NAVIGATOR = join(SRC, 'shell/navigation/RootNavigator.tsx');

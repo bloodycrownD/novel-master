@@ -4,7 +4,7 @@ import {coreT} from '@/i18n/core';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {LineIcon} from '@/ui/icons/line-icons';
 import type {PreferenceRowProps} from '@/ui/preference-row/PreferenceRow';
-import type {Preference} from '@/ui/preference-row/preference-value';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 import {usePreferenceCommit} from '@/ui/preference-row/usePreferenceCommit';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';

@@ -9,7 +9,7 @@ import React, {useState} from 'react';
 import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
-import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
+import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 export type BatchCapsuleMenuItem = {

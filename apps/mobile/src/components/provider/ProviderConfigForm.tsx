@@ -18,7 +18,7 @@ import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
-import type {Preference} from '@/ui/preference-row/preference-value';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';

@@ -53,7 +53,7 @@ type CreateEntryParams = {
     readonly sessionId?: string;
     readonly useUserVfsTurn: boolean;
     readonly path: string;
-    /** 新建目录时随建默认规则（workplace 在场才传；表单映射归 ui/dir-rule-form）。 */
+    /** 新建目录时随建默认规则（workplace 在场才传；表单映射归 lib/logic/vfs/dir-rule-form）。 */
     readonly dirRule?: SetDirRuleInput;
 };
 

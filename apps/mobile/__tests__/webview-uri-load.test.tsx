@@ -12,9 +12,9 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
 import {CodeEditorWebView} from '@/ui/webview-host/code-editor/CodeEditorWebView';
-import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/rich-document/uri';
-import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/code-editor/uri';
-import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/chat-transcript/uri';
+import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/rich-document/uri';
+import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/code-editor/uri';
+import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/chat-transcript/uri';
 import {WebviewAssetUri} from '@/lib/common/webview-asset-uri'
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

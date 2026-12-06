@@ -16,7 +16,7 @@ import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
 import {PreferenceStepperRow} from '@/ui/preference-row/PreferenceStepperRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
-import type {Preference} from '@/ui/preference-row/preference-value';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
 import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
 

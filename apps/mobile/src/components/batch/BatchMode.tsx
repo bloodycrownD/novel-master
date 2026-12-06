@@ -25,7 +25,7 @@ import {useStackOverrideSetter, type HeaderOverride} from '@/components/context/
 import {BatchActionCapsule, type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {BatchHeader} from '@/ui/batch/BatchHeader';
 import {IconButton} from '@/ui/button/IconButton';
-import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
+import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 
 type Batch = ReturnType<typeof useBatchSelection>;
 /** BatchMode 只读勾选状态的这四样；别处的勾选状态（比如文件列表那份镜像）只要有这四样就能接进来。 */

@@ -12,7 +12,7 @@ import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
-import {usePreferenceSource} from '@/ui/preference-row/usePreferenceSource';
+import {usePreferenceSource} from '@/lib/hooks/preference/usePreferenceSource';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {Services} from '@/lib/service/services';

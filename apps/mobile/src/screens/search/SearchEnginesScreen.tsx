@@ -38,7 +38,7 @@ import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/i18n/settings';
 import {Services} from '@/lib/service/services';
-import {SearchEngineMeta} from './search-engine-meta';
+import {SearchEngineMeta} from '@/lib/logic/search/search-engine-meta';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type SearchEngineEntry = SearchConfigPublic['engines'][number];

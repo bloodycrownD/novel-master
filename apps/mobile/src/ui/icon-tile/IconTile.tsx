@@ -8,7 +8,7 @@ import {IconButton} from 'react-native-paper';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
 import {Scheme} from '@/ui/theme/scheme';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import {NameTint} from './name-tint';
+import {NameTint} from '@/lib/logic/icon-tile/name-tint';
 
 type Props = {
     /** 存量 paper 图标名或自定义图标节点，给还没迁到单线图标的列表行（ListCard）用；新界面优先给 line。 */

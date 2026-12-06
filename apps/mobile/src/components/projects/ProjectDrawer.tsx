@@ -9,7 +9,7 @@ import {Drawer} from '@/ui/drawer/Drawer';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {IconButton} from '@/ui/button/IconButton';
-import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
+import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {type ProjectDrawerParams, type ProjectMenuAction, useProjectDrawer} from '@/lib/hooks/projects/use-project-drawer';
 import {ProjectRow} from '@/components/projects/ProjectRow';

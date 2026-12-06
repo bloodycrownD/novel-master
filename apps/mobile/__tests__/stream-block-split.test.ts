@@ -11,7 +11,7 @@
 import {BlockSplit} from '@/web/chat-transcript/stream/block-split'
 import {StreamTailHtml} from '@/lib/logic/chat/prepare-stream-tail-html'
 import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows'
-import {RICH_CONTENT_MAX_CHARS} from '@/ui/rich-content/rich-content-limits';
+import {RICH_CONTENT_MAX_CHARS} from '@/lib/logic/rich-content/rich-content-limits';
 
 /** 不变式：blocks.join('') + activeTail === 原文（零丢失零重复）。 */
 function expectLossless(text: string): void {

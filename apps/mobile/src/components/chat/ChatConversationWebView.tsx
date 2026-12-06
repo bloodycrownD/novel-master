@@ -75,15 +75,15 @@ import type {
 } from '@/lib/service/chat/ChatTranscriptBridge';
 import {ChatConversationBridge, CONVERSATION_BRIDGE_V, type ConversationHostMessage} from '@/lib/hooks/chat/ChatConversationBridge';
 import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows';
-import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
+import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
 import {YieldQuantum} from '@/lib/common/yield-quantum';
 import {MessageBlocks} from '../../lib/logic/chat/message-blocks';
 import {SnapshotChunkBounds} from '../../lib/logic/chat/snapshot-chunk-bounds';
 import {ChatConversationUpdatePlan} from '../../lib/logic/chat/chat-conversation-update-plan';
 import {EMPTY_STREAMING_ROWS, EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '../../lib/logic/chat/transcript-stream-projection';
-import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/chat-transcript/uri';
+import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/chat-transcript/uri';
 import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
-import {WebviewThemeInject} from '@/ui/webview-host/webview-theme-inject';
+import {WebviewThemeInject} from '@/lib/logic/webview-host/webview-theme-inject';
 import {ChatTranscriptTelemetry} from '@/lib/service/chat/chat-transcript-telemetry';
 import {CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION} from '@/lib/service/chat/chat-transcript-scroll-cache';
 import {useTheme} from '@/ui/theme/ThemeContext';

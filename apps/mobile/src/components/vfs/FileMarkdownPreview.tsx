@@ -14,8 +14,8 @@ import {VfsMarkdownPreviewEngine} from '@/lib/service/files/vfs-markdown-preview
 import {chatAnnotateDraftStore} from '@novel-master/core/chat';
 import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';
-import {TranscriptRichHtml} from '@/ui/rich-content/prepare-transcript-rich-html';
-import {RichContentLimits} from '@/ui/rich-content/rich-content-limits';
+import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
+import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
 import {MessageEditModal} from '@/components/chat/MessageEditModal';
 import {FrontMatterDocumentHtml} from '../../lib/logic/vfs/build-front-matter-document-html';
 import type {RichDocumentAnnotationMark, RichDocumentRecogitoCreatePayload} from '@/ui/webview-host/rich-document/RichDocumentBridge';

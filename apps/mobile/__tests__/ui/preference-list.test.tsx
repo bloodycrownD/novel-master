@@ -17,7 +17,7 @@ import {PreferenceMetricCard} from '@/ui/preference-row/PreferenceMetricCard';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {Button as PaperButton, IconButton as PaperIconButton} from 'react-native-paper';
-import {NameTint} from '@/ui/icon-tile/name-tint';
+import {NameTint} from '@/lib/logic/icon-tile/name-tint';
 import {Scheme} from '@/ui/theme/scheme';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
 

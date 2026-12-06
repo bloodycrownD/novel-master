@@ -1,5 +1,5 @@
 import type {TranscriptRow} from '../../service/chat/ChatTranscriptBridge';
-import {TranscriptRichHtml} from '@/ui/rich-content/prepare-transcript-rich-html';
+import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-rich-html';
 import {ScopeKeyCache} from '@/lib/service/chat/scope-key-cache';
 
 // 有界 LRU：空串编码「已算过但无 html」，命中时按 miss 返回 undefined。

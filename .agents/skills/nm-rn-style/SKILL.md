@@ -80,12 +80,17 @@ apps/mobile/src/
 │   │                           运行时值与 shell
 │   ├── button/  dialog/  sheet/  …   通用控件封装（含 paper 封装），按控件类别分目录
 │   ├── theme/                  token（由种子色生成）、nm token → paper 主题、useTheme
-│   └── editor-shell/  webview-host/  rich-content/ …   纯净层目录
+│   └── editor-shell/  …   纯净层目录；webview-host/ 只剩 WebView 宿主组件与随其
+│                           同住的桥契约（CodeEditorBridge / RichDocumentBridge），
+│                           dialog/ 与 preference-row/ 各留消费方为 ui 组件的 hook
 ├── lib/                        纯逻辑区（零 .tsx、零 react/react-native 运行时值；
 │   │                           hooks 层豁免——它就是 React 层）
 │   ├── logic/<feature>/        纯函数（给数据出数据，不做 IO、不调服务）：
 │   │                           chat（composer / transcript / message 纯函数 15 件）、
-│   │                           agents、mcp、provider、skills、usage-stats、vfs；
+│   │                           agents、mcp、provider、search、preference、icon-tile、
+│   │                           main-tab-bar、rich-content、webview-host（信封桥工厂、
+│   │                           包 id、主题映射、锚定菜单布局、滚动数学等 WebView 宿主
+│   │                           纯函数）、skills、usage-stats、vfs；
 │   │                           对桥接类型的 type 引用是登记债（placement-rules 的
 │   │                           MIGRATION_DEBT_OLD_UI），随桥类型下沉清掉
 │   ├── hooks/<feature>/        页面与组件的状态逻辑；common/（跨功能 hook、路由参数
@@ -110,6 +115,12 @@ apps/mobile/shims/              Metro 打包替身（src 外）：node-fs.js、a
 - `components/` 只放组件（tsx）与临时留在旁的样式文件；hook 一律 `lib/hooks/<功能>/`，**没有**「只给某个组件用的 hook 就留在组件旁」这种例外。
 - 原生与内嵌网页之间的数据格式、回调登记处这类界面层契约也住 `lib/hooks/<功能>/`（`ChatConversationBridge`、`ComposerInputBridge`、`prompt-turn-callback`、`enrich-transcript-rows`）；唯一例外是 lib 消费方在 service 层的桥契约随消费方住 `lib/service/chat/`（`ChatTranscriptBridge`、`ChatTranscriptWebViewHandle`——T-U1 硬禁 service→hooks，以现有守卫为准，不为落位放宽守卫）。
 - 纯数据加工（给数据出数据，不做 IO、不调服务）住 `lib/logic/<功能>/`。
+- ui/ 下的非组件 .ts 同口径归位（2026-12-06 ui/ 收口）：hook 与纯函数能搬的 21 件已
+  搬进 lib/hooks/preference 与 lib/logic/<功能>；留守的是消费方为 ui 组件的 hook
+  （dialog 键盘两条、preference-row/usePreferenceCommit——ui 纯度守卫禁 ui 值引
+  lib/hooks）与随 ui WebView 宿主组件同住的桥契约（CodeEditorBridge /
+  RichDocumentBridge，桥契约随消费方住），留守清单由 chat-sessions-static-guard
+  的专门测试锁定。
 
 依赖方向只有一条，逐层只准向下：`shell → screens → components → hooks → service → manager → repository/port`，末端接 core / 本地文件 / KKV；`components/` 不许反向 import `screens/`，`lib/`（含 hooks）不许 import `components/`、`screens/` 的运行时值。守卫在 `__tests__/chat-sessions-static-guard.test.ts`（T-U0 ui 纯度、T-U1 层方向、T-U2 仓储 port/impl、二次归位落位清单）与 `__tests__/lib/placement-rules.test.ts`（老目录禁区、toast 真源、lib 零 tsx / 零 React）。
 

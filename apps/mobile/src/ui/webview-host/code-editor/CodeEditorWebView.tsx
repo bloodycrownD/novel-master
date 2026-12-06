@@ -9,10 +9,10 @@ import WebView, {type WebViewMessageEvent} from 'react-native-webview';
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {codeEditorBridge, type CodeEditorSelection, type CodeEditorTheme, type HostToCodeEditorMessage} from './CodeEditorBridge';
-import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/code-editor/uri';
-import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
+import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/code-editor/uri';
+import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
 import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
-import {WebviewThemeInject} from '@/ui/webview-host/webview-theme-inject';
+import {WebviewThemeInject} from '@/lib/logic/webview-host/webview-theme-inject';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 type CodeEditorWebViewProps = {

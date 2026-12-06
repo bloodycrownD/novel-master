@@ -35,7 +35,7 @@ import {type WorkplaceService} from '@novel-master/core/workplace';
 import {AttachmentChip} from '@novel-master/core/chat';
 import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
-import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
+import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
 import {
     NativeChatComposer,
     type NativeChatComposerInstance,

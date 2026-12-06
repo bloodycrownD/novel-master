@@ -12,12 +12,12 @@ import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes
 import Clipboard from '@react-native-clipboard/clipboard';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {richDocumentBridge, type HostToRichDocumentMessage, type RichDocumentAnnotationMark, type RichDocumentRecogitoCreatePayload, type RichDocumentTheme} from './RichDocumentBridge';
-import {RichDocumentLabelsFactory} from './rich-document-labels';
+import {RichDocumentLabelsFactory} from '@/lib/logic/webview-host/rich-document/rich-document-labels';
 import {coreT} from '@/i18n/core';
-import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/rich-document/uri';
-import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
+import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/rich-document/uri';
+import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
 import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
-import {WebviewThemeInject} from '@/ui/webview-host/webview-theme-inject';
+import {WebviewThemeInject} from '@/lib/logic/webview-host/webview-theme-inject';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 const EMPTY_ANNOTATIONS: readonly RichDocumentAnnotationMark[] = [];

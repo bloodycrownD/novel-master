@@ -3,7 +3,7 @@ import {ViewSlot} from '@web/shared/view-slot';
 import {
     AnchoredMenuPlacement,
     type AnchoredMenuLayout,
-} from '../../../../../ui/webview-host/chat-transcript/anchored-menu-layout';
+} from '../../../../../lib/logic/webview-host/chat-transcript/anchored-menu-layout';
 import {state} from '../state/state';
 import {Labels} from '../../ui/labels';
 import type {
@@ -43,7 +43,7 @@ export type ContextMenuLayout = AnchoredMenuLayout;
 
 /**
  * 消息菜单：布局、打开/关闭与 overlay 手势。
- * 布局算法真源：`src/ui/webview-host/chat-transcript/anchored-menu-layout.ts`；
+ * 布局算法真源：`src/lib/logic/webview-host/chat-transcript/anchored-menu-layout.ts`；
  * 本文件只做 DOM 取值（window.innerWidth / layout viewport 高度）后委托。
  */
 export const Menu = {

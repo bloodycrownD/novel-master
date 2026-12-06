@@ -3,10 +3,10 @@
  * 的 `ui.*` key 经 core translator 取文案，随 `init.labels` 下发给 web；locale
  * 固定 zh-CN（G6 再做切换）。纯函数，可单测。
  *
- * @module ui/webview-host/rich-document/rich-document-labels
+ * @module lib/logic/webview-host/rich-document/rich-document-labels
  */
 import type {MessageLike} from '@novel-master/core/i18n';
-import type {RichDocumentLabels} from './RichDocumentBridge';
+import type {RichDocumentLabels} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 
 /** core 文案 translator（zh-CN 固定；descriptor → string）。 */
 type Translator = (m: MessageLike) => string;

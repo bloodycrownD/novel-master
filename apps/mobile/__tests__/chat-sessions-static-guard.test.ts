@@ -70,6 +70,18 @@
  * 下沉后全部合规）、MIGRATION_DEBT_SERVICE_COMPONENTS（handle 与消费方同层）删除；
  * MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT 三条出清、新增 useRuntime 读
  * novel-master-context 一条。
+ * 2026-12 ui/ 收口（本次）：ui/ 与 screens/ 下的非组件 .ts 按负责人口径归位——
+ * hook 进 lib/hooks/<功能>（usePreferenceSource → lib/hooks/preference），纯数据
+ * 加工进 lib/logic/<功能>（preference / icon-tile / main-tab-bar / search /
+ * rich-content / vfs 的 dir-rule-form），webview 宿主纯函数家族进
+ * lib/logic/webview-host（信封桥工厂、主题映射、主题注入、四域包 id、锚定菜单
+ * 布局、滚动数学、rich-document 文案装配）。留守 5 件：ui/dialog 两个键盘 hook 与
+ * ui/preference-row/usePreferenceCommit 的消费方是 ui 组件（下方 ui 纯度守卫禁 ui
+ * 值引 lib/hooks，搬走即反向违规）；ui/webview-host 的 CodeEditorBridge /
+ * RichDocumentBridge 与消费它们的 ui WebView 宿主组件同住（口径默认家
+ * lib/hooks/<功能> 被同一守卫拦下，桥契约随消费方住——同 lib/service/chat 桥的
+ * 例外条款）。ui/ 因此尚有非组件 .ts，本次不加「ui/ 除样式与 theme 外只许组件」
+ * 断言，留守清单由专门测试锁定。
  */
 import {existsSync, readdirSync, readFileSync, statSync} from 'fs';
 import {join, relative} from 'path';
@@ -275,6 +287,50 @@ const DEAD_PATH_TOKENS = [
     'src/components/chrome/header-config',
     '@/components/batch/vfs-batch-bridge',
     'src/components/batch/vfs-batch-bridge',
+    // 2026-12 ui/ 收口：ui/ 与 screens/ 下 21 个非组件 .ts 归位 lib/（hook 进
+    // lib/hooks/preference，纯函数进 lib/logic/{preference,icon-tile,main-tab-bar,
+    // search,rich-content,vfs,webview-host}），老位置退役。
+    '@/ui/preference-row/usePreferenceSource',
+    'src/ui/preference-row/usePreferenceSource',
+    '@/ui/preference-row/preference-value',
+    'src/ui/preference-row/preference-value',
+    '@/ui/icon-tile/name-tint',
+    'src/ui/icon-tile/name-tint',
+    '@/ui/main-tab-bar-metrics',
+    'src/ui/main-tab-bar-metrics',
+    '@/ui/vfs-file-manager/dir-rule-form',
+    'src/ui/vfs-file-manager/dir-rule-form',
+    'screens/search/search-engine-meta',
+    '@/ui/rich-content/decode-literal-html-entities',
+    'src/ui/rich-content/decode-literal-html-entities',
+    '@/ui/rich-content/highlight-code',
+    'src/ui/rich-content/highlight-code',
+    '@/ui/rich-content/prepare-transcript-rich-html',
+    'src/ui/rich-content/prepare-transcript-rich-html',
+    '@/ui/rich-content/rich-content-limits',
+    'src/ui/rich-content/rich-content-limits',
+    '@/ui/rich-content/sanitize-rich-html',
+    'src/ui/rich-content/sanitize-rich-html',
+    '@/ui/webview-host/typed-message-bridge',
+    'src/ui/webview-host/typed-message-bridge',
+    '@/ui/webview-host/host-theme-from-tokens',
+    'src/ui/webview-host/host-theme-from-tokens',
+    '@/ui/webview-host/webview-theme-inject',
+    'src/ui/webview-host/webview-theme-inject',
+    '@/ui/webview-host/chat-transcript/uri',
+    'src/ui/webview-host/chat-transcript/uri',
+    '@/ui/webview-host/chat-transcript/anchored-menu-layout',
+    'src/ui/webview-host/chat-transcript/anchored-menu-layout',
+    '@/ui/webview-host/chat-transcript/scroll',
+    'src/ui/webview-host/chat-transcript/scroll',
+    '@/ui/webview-host/code-editor/uri',
+    'src/ui/webview-host/code-editor/uri',
+    '@/ui/webview-host/composer-input/uri',
+    'src/ui/webview-host/composer-input/uri',
+    '@/ui/webview-host/rich-document/uri',
+    'src/ui/webview-host/rich-document/uri',
+    '@/ui/webview-host/rich-document/rich-document-labels',
+    'src/ui/webview-host/rich-document/rich-document-labels',
 ] as const;
 
 /** 历次迁移后必须不存在的老位置。 */
@@ -396,6 +452,28 @@ const GONE_PATHS = [
     'src/components/prompt/prompt-turn-callback.ts',
     'src/components/chrome/header-config.ts',
     'src/components/batch/vfs-batch-bridge.ts',
+    // 2026-12 ui/ 收口：21 个非组件 .ts 归位 lib/，老位置必须不再出现。
+    'src/ui/preference-row/usePreferenceSource.ts',
+    'src/ui/preference-row/preference-value.ts',
+    'src/ui/icon-tile/name-tint.ts',
+    'src/ui/main-tab-bar-metrics.ts',
+    'src/ui/vfs-file-manager/dir-rule-form.ts',
+    'src/screens/search/search-engine-meta.ts',
+    'src/ui/rich-content/decode-literal-html-entities.ts',
+    'src/ui/rich-content/highlight-code.ts',
+    'src/ui/rich-content/prepare-transcript-rich-html.ts',
+    'src/ui/rich-content/rich-content-limits.ts',
+    'src/ui/rich-content/sanitize-rich-html.ts',
+    'src/ui/webview-host/typed-message-bridge.ts',
+    'src/ui/webview-host/host-theme-from-tokens.ts',
+    'src/ui/webview-host/webview-theme-inject.ts',
+    'src/ui/webview-host/chat-transcript/uri.ts',
+    'src/ui/webview-host/chat-transcript/anchored-menu-layout.ts',
+    'src/ui/webview-host/chat-transcript/scroll.ts',
+    'src/ui/webview-host/code-editor/uri.ts',
+    'src/ui/webview-host/composer-input/uri.ts',
+    'src/ui/webview-host/rich-document/uri.ts',
+    'src/ui/webview-host/rich-document/rich-document-labels.ts',
 ] as const;
 
 function collectFiles(dir: string, acc: string[] = []): string[] {
@@ -430,8 +508,10 @@ function isTypeOnlyImport(statement: string): boolean {
     return specs.length > 0 && specs.every(spec => /^type\s/.test(spec));
 }
 
-// 迁移债（清掉一项删一项）：ui/dialog/ModalShell.tsx 还引老 hooks/ 的键盘避让两条
-// （useAndroidModalKeyboardAvoid / useAdaptiveKeyboardSheetStyle），搬走后从这里删掉。
+// 迁移债（2026-12 ui/ 收口裁定不迁移，豁免保留）：键盘避让两条
+// （useAndroidModalKeyboardAvoid / useAdaptiveKeyboardSheetStyle）留在 ui/dialog——
+// 唯一消费方 ui/dialog/ModalShell.tsx 是 ui 组件，搬去 lib/hooks 会让 ui 反向值引
+// lib/hooks，被下方 ui 纯度守卫拦下。
 const MIGRATION_DEBT_UI_KEYBOARD_AVOID_HOOKS = new Set(['ui/dialog/ModalShell.tsx']);
 // 迁移债（清掉一项删一项）：hooks 层读组件层 context / 组件层 hook 与逻辑模块。
 // useChatTabController 读 ChatTabProvider 的 context；useMobileScope / useAutoUpdateCheck
@@ -517,6 +597,12 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(sources).toContain('src/lib/hooks/common/header-config.ts');
         expect(sources).toContain('src/lib/service/chat/ChatTranscriptBridge.ts');
         expect(sources).toContain('src/lib/service/chat/ChatTranscriptWebViewHandle.ts');
+        // 2026-12 ui/ 收口的新家。
+        expect(sources).toContain('src/lib/hooks/preference/usePreferenceSource.ts');
+        expect(sources).toContain('src/lib/logic/search/search-engine-meta.ts');
+        expect(sources).toContain('src/lib/logic/webview-host/typed-message-bridge.ts');
+        expect(sources).toContain('src/lib/logic/rich-content/prepare-transcript-rich-html.ts');
+        expect(sources).toContain('src/lib/logic/webview-host/chat-transcript/anchored-menu-layout.ts');
         expect(sources.some(p => p.startsWith('__tests__/'))).toBe(true);
     });
 
@@ -552,14 +638,39 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx', 'styles.ts']);
         // VfsMoveDirPicker 已退役：批量移动的目标目录选择改走独立页 VfsMoveTarget（VfsFileManager 选择模式）。
         expect(readdirSync(join(SRC, 'components/vfs')).sort()).toEqual(['DirectoryRuleSheet.tsx', 'FileMarkdownPreview.tsx', 'FileReferencePicker.tsx', 'VfsFileManager.tsx']);
-        expect(readdirSync(join(SRC, 'ui/vfs-file-manager')).sort()).toEqual(['AnnotatePickModal.tsx', 'TemplateSyncButton.tsx', 'VfsCrumbs.tsx', 'VfsIcons.tsx', 'VfsPathCard.tsx', 'VfsRow.tsx', 'VfsTransferBanner.tsx', 'dir-rule-form.ts']);
+        expect(readdirSync(join(SRC, 'ui/vfs-file-manager')).sort()).toEqual(['AnnotatePickModal.tsx', 'TemplateSyncButton.tsx', 'VfsCrumbs.tsx', 'VfsIcons.tsx', 'VfsPathCard.tsx', 'VfsRow.tsx', 'VfsTransferBanner.tsx']);
         expect(readdirSync(join(SRC, 'ui/editor-shell')).sort()).toEqual(['AndroidKeyboardClipBody.tsx', 'EditorScreenShell.tsx']);
-        expect(readdirSync(join(SRC, 'ui/rich-content')).sort()).toEqual(['RichContentBody.tsx', 'decode-literal-html-entities.ts', 'highlight-code.ts', 'prepare-transcript-rich-html.ts', 'rich-content-limits.ts', 'sanitize-rich-html.ts']);
+        expect(readdirSync(join(SRC, 'ui/rich-content')).sort()).toEqual(['RichContentBody.tsx']);
         expect(readdirSync(join(SRC, 'ui/card')).sort()).toEqual(['CollapsibleCard.tsx', 'card-styles.ts']);
         expect(readdirSync(join(SRC, 'ui/charts')).sort()).toEqual(['StackedBars.tsx']);
         expect(readdirSync(join(SRC, 'ui/help-section')).sort()).toEqual(['HelpSection.tsx']);
         expect(readdirSync(join(SRC, 'ui/segmented-control')).sort()).toEqual(['SegmentedControl.tsx']);
         expect(readdirSync(join(SRC, 'ui/form')).sort()).toEqual(['FormOverlayHost.tsx', 'FormSectionCard.tsx', 'FormTextInput.tsx', 'ScreenFormLayout.tsx']);
+    });
+
+    // 2026-12 ui/ 收口：非组件 .ts 归位后的新家清单锁定（多件少件都红）。
+    it('ui/ 收口落位：lib/hooks/preference 与 lib/logic 新功能目录清单', () => {
+        expect(readdirSync(join(SRC, 'lib/hooks/preference')).sort()).toEqual(['usePreferenceSource.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/search')).sort()).toEqual(['search-engine-meta.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/preference')).sort()).toEqual(['preference-value.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/icon-tile')).sort()).toEqual(['name-tint.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/main-tab-bar')).sort()).toEqual(['main-tab-bar-metrics.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/rich-content')).sort()).toEqual(['decode-literal-html-entities.ts', 'highlight-code.ts', 'prepare-transcript-rich-html.ts', 'rich-content-limits.ts', 'sanitize-rich-html.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/webview-host')).sort()).toEqual(['chat-transcript', 'code-editor', 'composer-input', 'host-theme-from-tokens.ts', 'rich-document', 'typed-message-bridge.ts', 'webview-theme-inject.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/webview-host/chat-transcript')).sort()).toEqual(['anchored-menu-layout.ts', 'scroll.ts', 'uri.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/webview-host/code-editor')).sort()).toEqual(['uri.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/webview-host/composer-input')).sort()).toEqual(['uri.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/webview-host/rich-document')).sort()).toEqual(['rich-document-labels.ts', 'uri.ts']);
+    });
+
+    // ui/ 纯度守卫拦下口径默认去处（lib/hooks）后留守的非组件件：键盘 hook 三件的
+    // 消费方是 ui 组件，两个 WebView 桥与宿主组件同住（桥契约随消费方住）。清单锁定
+    // ——加一件、搬走一件或塞进新文件都红。
+    it('ui/ 留守的非组件 .ts 清单（键盘 hook 与 webview 桥契约）', () => {
+        expect(readdirSync(join(SRC, 'ui/preference-row')).sort()).toEqual(expect.arrayContaining(['usePreferenceCommit.ts']));
+        expect(readdirSync(join(SRC, 'ui/webview-host')).sort()).toEqual(['code-editor', 'rich-document']);
+        expect(readdirSync(join(SRC, 'ui/webview-host/code-editor')).sort()).toEqual(['CodeEditorBridge.ts', 'CodeEditorWebView.tsx']);
+        expect(readdirSync(join(SRC, 'ui/webview-host/rich-document')).sort()).toEqual(['RichDocumentBridge.ts', 'RichDocumentWebView.tsx']);
     });
 
     // 2026-12 二次归位（chore/mobile-layout）：界面层出 lib、纯函数进 lib/logic、
@@ -569,14 +680,15 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'components/app')).sort()).toEqual(['novel-master-context.tsx']);
         expect(readdirSync(join(SRC, 'components/context')).sort()).toEqual(['ChatTabNavContext.tsx', 'HeaderContext.tsx']);
         expect(readdirSync(join(SRC, 'bootstrap')).sort()).toEqual(['create-mobile-runtime.ts', 'mcp-slice.ts', 'mobile-sksp.ts', 'reboot-waiter.ts', 'setup-llm-fetch.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'chat', 'mcp', 'provider', 'skills', 'usage-stats', 'vfs']);
+        // 2026-12 ui/ 收口：lib/logic 新增 search / preference / icon-tile / main-tab-bar / rich-content / webview-host 六个功能目录。
+        expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'chat', 'icon-tile', 'main-tab-bar', 'mcp', 'preference', 'provider', 'rich-content', 'search', 'skills', 'usage-stats', 'vfs', 'webview-host']);
         expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['agent-editor-state.ts', 'agent-mode-tab.ts', 'agent-tool-catalog.ts', 'allocate-agent-display-name.ts', 'prompt-collapse.ts', 'prompt-macro-input.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-conversation-update-plan.ts', 'chat-transcript-selection-menu.ts', 'composer-at-path.ts', 'composer-highlight.ts', 'composer-send-scan.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-edit.ts', 'prepare-stream-tail-html.ts', 'send-button.ts', 'snapshot-chunk-bounds.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/mcp')).sort()).toEqual(['mcp-status-label.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/provider')).sort()).toEqual(['ui-labels.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/skills')).sort()).toEqual(['skill-name-suggest.ts', 'skill-ui.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/usage-stats')).sort()).toEqual(['format.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/vfs')).sort()).toEqual(['build-front-matter-document-html.ts', 'file-annotate-gate.ts', 'vfs-direct-children-order.ts', 'vfs-import-copy.ts', 'vfs-inclusion-cycle.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/vfs')).sort()).toEqual(['build-front-matter-document-html.ts', 'dir-rule-form.ts', 'file-annotate-gate.ts', 'vfs-direct-children-order.ts', 'vfs-import-copy.ts', 'vfs-inclusion-cycle.ts']);
         expect(readdirSync(join(SRC, 'lib/infra/db')).sort()).toEqual(['connection.ts', 'constants.ts', 'db-file-path.ts']);
         expect(readdirSync(join(SRC, 'lib/infra/aws')).sort()).toEqual(['aws-rn-fetch-handler.ts', 'aws-rn-s3-client.ts', 'aws-rn-stream-collector.ts']);
         expect(readdirSync(join(REPO_ROOT, 'shims')).sort()).toEqual(['aws-xml-parser.js', 'node-fs.js']);

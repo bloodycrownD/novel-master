@@ -5,7 +5,7 @@
 import React, {useCallback} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
+import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 import type {ChatSession} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';

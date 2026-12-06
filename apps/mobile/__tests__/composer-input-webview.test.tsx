@@ -20,7 +20,7 @@ import {Linking, Platform, StyleSheet} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge, type ComposerInputMetrics, type ComposerInputSelection, type HostToComposerInputMessage} from '@/lib/hooks/chat/ComposerInputBridge';
 import {ComposerInputWebView, type ComposerInputWebViewHandle, ComposerInputTheme} from '@/components/chat/ComposerInputWebView'
-import {COMPOSER_INPUT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/composer-input/uri';
+import {COMPOSER_INPUT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/composer-input/uri';
 import {WebviewAssetUri} from '@/lib/common/webview-asset-uri'
 import {
     clearMockWebViewPostMessages,

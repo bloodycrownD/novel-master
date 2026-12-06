@@ -11,7 +11,7 @@ import type {LineIconName} from '@/ui/icons/line-icons';
 import {OptionPickerDialog} from '@/ui/dialog/OptionPickerDialog';
 import {PreferenceRow, type PreferenceIcon} from './PreferenceRow';
 import {usePreferenceCommit} from './usePreferenceCommit';
-import type {Preference, PreferenceOption} from './preference-value';
+import type {Preference, PreferenceOption} from '@/lib/logic/preference/preference-value';
 
 export type PreferencePickerItem<T extends string> = PreferenceOption<T> & {help?: string; icon?: LineIconName; tintByName?: string; keywords?: string[]};
 

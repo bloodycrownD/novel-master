@@ -12,7 +12,7 @@ import {useBottomCapsuleOccupied} from '@/lib/hooks/common/use-bottom-capsule-oc
 import {ChatTabIcon, ProfileTabIcon} from '@/ui/icons/TabIcons';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
 import type {MainTabParamList} from '@/lib/hooks/common/types';
-import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
+import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 export function MainTabBar({state, descriptors, navigation, insets}: BottomTabBarProps) {

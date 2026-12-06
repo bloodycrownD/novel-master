@@ -5,7 +5,7 @@ import {TextInputDialog, type TextInputDialogOptions} from '@/ui/dialog/TextInpu
 import type {PreferenceRowProps} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {usePreferenceCommit} from '@/ui/preference-row/usePreferenceCommit';
-import type {Preference} from '@/ui/preference-row/preference-value';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 import {useToast} from '@/ui/toast/toast-context';
 
 type Props = Omit<PreferenceRowProps, 'value' | 'valueEmpty' | 'control' | 'trailingIcon' | 'danger'> & {

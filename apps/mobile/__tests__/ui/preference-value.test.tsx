@@ -7,8 +7,8 @@ import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError, Result} from '@novel-master/core/errors';
 import {usePreferenceCommit} from '@/ui/preference-row/usePreferenceCommit';
-import {usePreferenceSource} from '@/ui/preference-row/usePreferenceSource';
-import type {Preference} from '@/ui/preference-row/preference-value';
+import {usePreferenceSource} from '@/lib/hooks/preference/usePreferenceSource';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 
 const mockShowToast = jest.fn();
 

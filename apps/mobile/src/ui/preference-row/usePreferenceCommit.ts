@@ -12,7 +12,7 @@ import {Result} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/ui/toast/toast-context';
-import type {Preference} from './preference-value';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 
 export function usePreferenceCommit<T>(preference: Preference<T> | undefined): {value: T | undefined; apply: (next: T) => void} {
     const {showToast} = useToast();

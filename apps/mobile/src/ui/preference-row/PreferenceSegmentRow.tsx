@@ -7,7 +7,7 @@ import React from 'react';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {PreferenceRow, type PreferenceIcon} from './PreferenceRow';
 import {usePreferenceCommit} from './usePreferenceCommit';
-import type {Preference, PreferenceOption} from './preference-value';
+import type {Preference, PreferenceOption} from '@/lib/logic/preference/preference-value';
 
 type Props<T extends string> = {
     testID: string;

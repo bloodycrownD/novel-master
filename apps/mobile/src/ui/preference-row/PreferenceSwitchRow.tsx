@@ -6,7 +6,7 @@ import React from 'react';
 import {PreferenceRow, type PreferenceIcon} from './PreferenceRow';
 import {PreferenceSwitch} from './PreferenceSwitch';
 import {usePreferenceCommit} from './usePreferenceCommit';
-import type {Preference} from './preference-value';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 
 type Props = {
     testID: string;

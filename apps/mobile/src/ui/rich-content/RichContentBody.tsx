@@ -5,7 +5,7 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import type {ThemeTokens} from '@/ui/theme/tokens';
-import {RichContentLimits} from './rich-content-limits';
+import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
 import {coreT} from '@/i18n/core';
 
 interface RichContentBodyProps {

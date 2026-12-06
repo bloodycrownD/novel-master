@@ -1,5 +1,5 @@
 import {StreamTailHtml} from '@/lib/logic/chat/prepare-stream-tail-html'
-import {RICH_CONTENT_MAX_CHARS} from '@/ui/rich-content/rich-content-limits';
+import {RICH_CONTENT_MAX_CHARS} from '@/lib/logic/rich-content/rich-content-limits';
 
 describe('prepareStreamTailHtml', () => {
     it('returns undefined when richText is off', () => {

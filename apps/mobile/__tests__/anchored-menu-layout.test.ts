@@ -5,7 +5,7 @@ import {describe, expect, it} from '@jest/globals';
  * 消费者 `MessageActionMenu.tsx` 一并退役（legacy 转录引擎删除后消息菜单只剩
  * web 文档内那一张），布局算法本身一字未动，只是没有第二个端口了。
  */
-import {AnchoredMenuPlacement} from '@/ui/webview-host/chat-transcript/anchored-menu-layout';
+import {AnchoredMenuPlacement} from '@/lib/logic/webview-host/chat-transcript/anchored-menu-layout';
 
 describe('layoutAnchoredMenu', () => {
     const anchor = {x: 40, y: 520, width: 200, height: 48};

@@ -1,5 +1,5 @@
 import {type WorkplaceDirRule} from '@novel-master/core/workplace';
-import {DirRuleForm} from '@/ui/vfs-file-manager/dir-rule-form'
+import {DirRuleForm} from '@/lib/logic/vfs/dir-rule-form'
 
 describe('DirRuleForm.normalizeFillPolicy', () => {
     it('maps full to hidden', () => {
