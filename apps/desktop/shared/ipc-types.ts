@@ -1713,11 +1713,13 @@ export type SkillListItemDto = {
     readonly domain: SkillDomainDto;
     readonly valid: boolean;
     readonly invalidReason?: string;
+    /** 本范围内此技能是否启用（注册表 enabled；无行 = 启用），只看本范围行。 */
+    readonly enabled: boolean;
     /** 相对技能目录的文件路径（含 SKILL.md，若有）。 */
     readonly files: readonly string[];
 };
 
-/** 合并视图条目（effectiveSkills）：同名项目副本覆盖 global、负名单标记。 */
+/** 合并视图条目（effectiveSkills）：同名项目副本覆盖 global、按「范围 + 名」判定关闭。 */
 export type EffectiveSkillDto = {
     readonly name: string;
     /** 展示名（frontmatter displayName）；未写时为 null，界面回落 name。 */
@@ -1726,8 +1728,10 @@ export type EffectiveSkillDto = {
     readonly domain: SkillDomainDto;
     /** project 副本覆盖同名 global 技能时为 true。 */
     readonly overridden: boolean;
-    /** 命中当前项目负清单时为 true（显式 `$` 引用仍允许）。 */
+    /** 命中本条目范围的关闭行时为 true（global 条目对全局/项目两份名单并查）。 */
     readonly disabled: boolean;
+    /** 该名字命中全局关闭行；仅 global 条目有意义，project 条目恒为 false。 */
+    readonly disabledByGlobal: boolean;
     readonly valid: boolean;
     readonly invalidReason?: string;
     /** valid && !disabled：计入索引 / `$` 候选 / 启用统计。 */
@@ -1776,9 +1780,11 @@ export type SkillsWriteRequest = {
     readonly projectId?: string;
 };
 
-/** 负清单读写：只写当前项目的禁用记录。 */
+/** 技能启停（注册表 enabled 开关）：global 域关全局那份，project 域只写当前项目行。 */
 export type SkillsToggleRequest = {
-    readonly projectId: string;
+    readonly domain: SkillDomainDto;
+    /** domain === 'project' 时必带；缺省/空串由 core 拒绝（SKILL_MISSING_PROJECT_ID）。 */
+    readonly projectId?: string;
     readonly name: string;
     readonly disabled: boolean;
 };

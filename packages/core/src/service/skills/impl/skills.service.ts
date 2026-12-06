@@ -3,8 +3,9 @@
  *
  * 文件读写走单树 VfsService（两域绝对前缀 `/meta/skills/{name}/` 与
  * `/projects/{pid}/meta/skills/{name}/`），整目录删除走 repo 层
- * `sweepRevisionsUnderScope`（同 project copy 的装配），负清单走
- * `skill_disabled_rule` repository。
+ * `sweepRevisionsUnderScope`（同 project copy 的装配），启停状态走
+ * `skill_register` 注册表 repository；listSkills 扫描出口顺手对账
+ * 注册表行集（发现新技能插行 enabled=1 / 消失技能删行，绝不碰 enabled）。
  *
  * @module domain/manager/skills/skills.service
  */
@@ -17,6 +18,7 @@ import { assert } from "@/common/assert.js";
 import { VfsTreeCopy } from "@/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
 import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { LogFactory } from "@/infra/log/logger.js";
 
 import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { ErrorGuards } from "@/errors/guards.js";
@@ -33,21 +35,25 @@ import { EffectiveSkills } from "@/domain/component/effective-skills/effective-s
 import type { EffectiveSkill } from "@/domain/component/effective-skills/effective-skills.js";
 import type { SkillDomain } from "@/domain/model/skills/skill.schema.js";
 import { SkillName } from "@/domain/model/skills/skill-name.js";
-import { SqliteSkillDisabledRuleRepository } from "@/domain/repo/skills/impl/sqlite-skill-disabled-rule.repository.js";
-import type { SkillDisabledRuleRepository } from "@/domain/repo/skills/port/skill-disabled-rule.port.js";
+import { SqliteSkillRegisterRepository } from "@/domain/repo/skills/impl/sqlite-skill-register.repository.js";
+import type { SkillRegisterRepository, SkillRegisterRow } from "@/domain/repo/skills/port/skill-register.port.js";
 import { DefaultVfsService } from "@/service/vfs/impl/vfs.service.js";
 import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.service.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 import type { SkillFileContent, SkillInfoChanges, SkillListItem, SkillListScope, SkillLocation, SkillWriteParams } from "@/domain/model/skills/skill-service-types.js";
 import type { SkillService } from "../port/skills.port.js";
 
+const log = LogFactory.create("skills");
+
 /** Dependencies for {@link SkillsService}。 */
 interface SkillsServiceDeps {
     readonly conn: TdbcConnection;
     /** 单树 VFS 服务（技能读写；两域由绝对根 `/meta/skills` 与 `/projects/{pid}/meta/skills` 编码）。 */
     readonly vfs: VfsService;
-    /** 负清单 repository（缺省用 SQLite 实现）。 */
-    readonly disabledRules?: SkillDisabledRuleRepository;
+    /** 注册表 repository（缺省用 SQLite 实现；测试注入缝）。 */
+    readonly register?: SkillRegisterRepository;
+    /** 事务内注册表仓储工厂（对账写回的 tx 现造通道；缺省 tx => new SqliteSkillRegisterRepository(tx)，测试可覆盖注入故障）。 */
+    readonly registerForTx?: (tx: TdbcConnection) => SkillRegisterRepository;
 }
 
 /**
@@ -83,14 +89,14 @@ function skillRootOfDomain(domain: SkillDomain, projectId?: string): Result<stri
 }
 
 /**
- * 位置 → 负清单 scopeKey。
+ * 位置 → 注册表 scopeKey。
  *
- * `skill_disabled_rule` 行的 scopeKey 语义固定为 `project:{pid}`
- * （setDisabled / effectiveSkills / 项目删除的 removeScope 同源），
- * 与 VFS 重定位到 meta 域无关，不得跟随改写。
+ * `skill_register` 行的 scopeKey 语义固定为 `'global'` 或 `project:{pid}`
+ * （setDisabled / listSkills 对账 / effectiveSkills / 项目删除的 removeScope
+ * 同源），与 VFS 重定位到 meta 域无关，不得跟随改写。
  */
-function disabledScopeKeyOfProject(projectId: string): string {
-    return `project:${projectId}`;
+function skillScopeKey(scope: SkillListScope): string {
+    return scope === "global" ? "global" : `project:${scope.projectId}`;
 }
 
 /** 显式校验技能名（write/edit/copy 目标、delete 输入）；非法返回 Err(SKILL_INVALID_NAME)。 */
@@ -120,8 +126,8 @@ type SkillNotFoundProbeParams = {
 export class SkillsService implements SkillService {
     constructor(private readonly deps: SkillsServiceDeps) {}
 
-    private get disabledRules(): SkillDisabledRuleRepository {
-        return this.deps.disabledRules ?? new SqliteSkillDisabledRuleRepository(this.deps.conn);
+    private get register(): SkillRegisterRepository {
+        return this.deps.register ?? new SqliteSkillRegisterRepository(this.deps.conn);
     }
 
     /** 域 → 技能目录绝对根（统一路径模型：路径编码域归属，project 域缺 projectId 报错）。 */
@@ -213,7 +219,9 @@ export class SkillsService implements SkillService {
             filesBySkill.set(skillName, files);
         }
 
-        const items: SkillListItem[] = [];
+        // 扫描条目先拼 front matter 元数据与有效性；enabled 由扫描出口的对账名单拼上
+        //（本范围的注册表行），所以中间数组不带该字段。
+        const items: Omit<SkillListItem, "enabled">[] = [];
         for (const [name, files] of filesBySkill) {
             // 每个技能一条同步检查点：命中即收成中断，不返回半份清单。
             const hit = hooks?.checkpoint?.();
@@ -264,16 +272,87 @@ export class SkillsService implements SkillService {
             });
         }
         items.sort((a, b) => a.name.localeCompare(b.name));
-        return { kind: "completed", value: items };
+        // 扫描出口顺手对账注册表（R4）：只插删行、绝不碰 enabled；读/写失败降级不上抛。
+        const disabledNames = await this.reconcileRegister(skillScopeKey(scope), root.value, [...filesBySkill.keys()]);
+        return { kind: "completed", value: items.map((item) => ({ ...item, enabled: !disabledNames.has(item.name) })) };
+    }
+
+    /**
+   * listSkills 扫描出口的注册表对账（R4，注册表与文件一致性的唯一维护机制）：
+   * diff 只看名字——scanned 有而表没有 → 插行（enabled=1），表有而 scanned 没有 →
+   * 删行；绝不写既有行的 enabled。稳态（无差异）不开事务、零写。
+   *
+   * 交错窗口（扫描读完 VFS 到对账事务拿锁之间；拿锁后 mutex 串行无交错）的
+   * 删除/改名由 tx 内候选的 VFS 目录存在性复核收口：toInsert 候选目录已不在 →
+   * 跳过不插（不复核会把删除交错删掉的行插回成孤儿）；toDelete 候选目录仍在 →
+   * 跳过不删（不复核会把 renameByName 刚迁来的行删掉、用户关闭状态被静默重置）。
+   * tx 内重读行集只能修正行侧，scanned 清单不重采——插回/误删必须靠复核收口。
+   * 事务回调内只用 tx 现造仓储（事务纪律：根连接仓储会与外层事务互等死锁）。
+   *
+   * 失败降级（不上抛——listSkills 的既有契约是已知失败走 Outcome 返回值、方法
+   * 主体不抛，上抛会把「扫描本身完好」的情形一路打成聊天回合装配失败）：第 1 步
+   * 行集读失败取空集（表状态未知，按「无行 = 启用」默认口径显示）；第 4 步写回
+   * 事务失败用第 1 步读到的行集拼名单（写前快照仍有效）。注册表滞后至多一个
+   * 刷新周期，由下次扫描对账自愈；失败分支没有写发生，不破坏任何已落库状态。
+   */
+    // nm-style: keep-local — 注册表对账的独立 IO 管线（读行集 → diff 门 → 事务内复核写回 → 双失败降级通道），
+    // listSkills 的扫描管线单点调用它；内联会把对账的失败语义拆进扫描主流程（purgeProject 同款理由）。
+    private async reconcileRegister(scopeKey: string, skillRoot: string, scanned: readonly string[]): Promise<ReadonlySet<string>> {
+        const disabledOf = (rows: readonly SkillRegisterRow[]): Set<string> => new Set(rows.filter((row) => !row.enabled).map((row) => row.skillName));
+        let rows: SkillRegisterRow[];
+        try {
+            rows = await this.register.listScopeRows(scopeKey);
+        } catch (error) {
+            log.warn("注册表行集读取失败（按无行=启用显示，下次扫描对账自愈）", { scopeKey, error });
+            return new Set<string>();
+        }
+        const rowNames = new Set(rows.map((row) => row.skillName));
+        const scannedSet = new Set(scanned);
+        const toInsert = scanned.filter((name) => !rowNames.has(name));
+        const toDelete = rows.filter((row) => !scannedSet.has(row.skillName)).map((row) => row.skillName);
+        // 稳态：无差异不开事务、零写（effectiveSkills 每回合两域各跑一次对账，diff 门把写放大归零）。
+        if (toInsert.length === 0 && toDelete.length === 0) {
+            return disabledOf(rows);
+        }
+        try {
+            await this.deps.conn.transaction(async (tx) => {
+                const entryRepo = new SqliteVfsEntryRepository(tx);
+                // 事务内的注册表仓储必须 tx 现造（根连接仓储会与外层事务互等死锁）；
+                // registerForTx 工厂可覆盖，供测试注入写回故障（T-R4-7）。
+                const register = this.deps.registerForTx?.(tx) ?? new SqliteSkillRegisterRepository(tx);
+                const current = await register.listScopeRows(scopeKey);
+                const currentNames = new Set(current.map((row) => row.skillName));
+                const inserts = scanned.filter((name) => !currentNames.has(name));
+                const deletes = current.filter((row) => !scannedSet.has(row.skillName)).map((row) => row.skillName);
+                for (const name of inserts) {
+                    if (await this.skillDirExists(entryRepo, `${skillRoot}/${name}`)) await register.insertScanRow(scopeKey, name);
+                }
+                for (const name of deletes) {
+                    if (!(await this.skillDirExists(entryRepo, `${skillRoot}/${name}`))) await register.removeRow(scopeKey, name);
+                }
+            });
+        } catch (error) {
+            log.warn("注册表对账写回失败（扫描结果照常返回，下次扫描对账自愈）", { scopeKey, error });
+            return disabledOf(rows);
+        }
+        // 写回成功后重读一次算名单：读之后、拿锁之前并发落入的 setEnabled 行
+        // 写前行集里没有；已删掉的行不再被误报关闭。
+        try {
+            return disabledOf(await this.register.listScopeRows(scopeKey));
+        } catch (error) {
+            log.warn("注册表行集回读失败（用写前行集拼 enabled）", { scopeKey, error });
+            return disabledOf(rows);
+        }
     }
 
     async effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>> {
-        const [global, project, disabledNames] = await Promise.all([this.listSkills("global"), this.listSkills({ projectId }), this.disabledRules.listDisabledNames(`project:${projectId}`)]);
+        // 四路并发；两份关闭名单不并集，判定按条目范围分走（EffectiveSkills.compute）。
+        const [global, project, globalDisabled, projectDisabled] = await Promise.all([this.listSkills("global"), this.listSkills({ projectId }), this.register.listDisabledNames("global"), this.register.listDisabledNames(skillScopeKey({ projectId }))]);
         if (global.kind === "failed") return Result.err(global.error);
         if (project.kind === "failed") return Result.err(project.error);
         // 本方法不注入 hooks，listSkills 不会产生中断；命中说明调用链被改动（不变量破坏）。
         assert(global.kind === "completed" && project.kind === "completed", "effectiveSkills 不注入 hooks，listSkills 不应产生中断");
-        return Result.ok(EffectiveSkills.compute({ global: global.value, project: project.value, disabledNames }));
+        return Result.ok(EffectiveSkills.compute({ global: global.value, project: project.value, globalDisabledNames: globalDisabled, projectDisabledNames: projectDisabled }));
     }
 
     /**
@@ -360,15 +439,16 @@ export class SkillsService implements SkillService {
         return Result.err(await this.toWriteNotFoundError({ error: written.error, name, path: rel.value, domain, projectId }));
     }
 
-    async setDisabled(projectId: string, name: string, disabled: boolean): Promise<Result<void, AppError>> {
+    async setDisabled(scope: SkillListScope, name: string, disabled: boolean): Promise<Result<void, AppError>> {
         const nameOk = assertValidSkillName(name);
         if (!nameOk.ok) return Result.err(nameOk.error);
-        const scopeKey = disabledScopeKeyOfProject(projectId);
-        if (disabled) {
-            await this.disabledRules.upsert(scopeKey, name);
-        } else {
-            await this.disabledRules.remove(scopeKey, name);
+        // project 域空 projectId 在构造 scopeKey 之前拦截：空串会拼出 scope_key='project:'
+        // 脏行，而 purge 按真实 pid 清 scope，该脏行没有任何按 scope 的清理通道
+        //（与 skillRootOfDomain 同款校验分层：skillScopeKey 保持纯构造）。
+        if (scope !== "global" && (scope.projectId == null || scope.projectId.length === 0)) {
+            return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: name } }, skillName: name }));
         }
+        await this.register.setEnabled(skillScopeKey(scope), name, !disabled);
         return Result.ok(undefined);
     }
 
@@ -378,7 +458,7 @@ export class SkillsService implements SkillService {
         // 内置名不可删门已拆（§3.4 拍板 / M1-37）：任何通道删除都不拦，内置技能
         // 删掉后由 seed 快路径「agent-config 目录缺失时补种」在下次启动兜回
         // （变更点 32，T-AG2 锁补种）；新建门与改名门仍是管理页口径，不受此影响。
-        // VFS 删除用技能目录绝对前缀；负清单行的 scopeKey 仍是 project:{pid}。
+        // VFS 删除用技能目录绝对前缀；注册表行的 scopeKey 仍是 project:{pid} / 'global'。
         const rootRes = skillRootOfDomain(location.domain, location.projectId);
         if (!rootRes.ok) return Result.err(rootRes.error);
         const prefix = `${rootRes.value}/${location.name}`;
@@ -392,16 +472,16 @@ export class SkillsService implements SkillService {
             // 整目录删 entry；旧版本行是技能文件的文件历史，回收统一交 version-cleanup（Step 7）。
             await VfsTreeCopy.deletePrefix(entryRepo, prefix);
 
-            // 连带清理负清单行：project 域只清本项目行；global 域清所有项目行，
-            // 否则会留下指向不存在技能的孤儿禁用行。
-            const ruleRepo = new SqliteSkillDisabledRuleRepository(tx);
+            // 连带清理注册表行：project 域只清本项目行；global 域清所有项目行，
+            // 否则会留下指向不存在技能的孤儿行。
+            const register = new SqliteSkillRegisterRepository(tx);
             if (location.domain === "project") {
                 if (location.projectId == null || location.projectId.length === 0) {
                     throw new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: location.name } }, skillName: location.name });
                 }
-                await ruleRepo.remove(disabledScopeKeyOfProject(location.projectId), location.name);
+                await register.removeRow(skillScopeKey({ projectId: location.projectId }), location.name);
             } else {
-                await ruleRepo.removeAllScopesByName(location.name);
+                await register.removeAllScopesByName(location.name);
             }
         });
 
@@ -413,7 +493,7 @@ export class SkillsService implements SkillService {
 
     /**
    * 编辑技能信息（重命名 + 描述同一提交）：单事务（方案 A，deleteSkill
-   * 同层先例）完成校验门 → 目录迁移 → front matter 同步 → 负清单迁移。
+   * 同层先例）完成校验门 → 目录迁移 → front matter 同步 → 注册表行迁移。
    *
    * 事务内的 VFS 操作用 tx 连接新建 scoped vfs（message-rollback 的嵌套
    * 先例）：vfs 内部 runInTransactionOrConn 对 TransactionalConnection 的
@@ -441,20 +521,21 @@ export class SkillsService implements SkillService {
         // 与查重（§3.4 保存校验②，A-1）：比对生效展示名（displayName 缺省回落
         // name），查重域 = 合并后仍可见的条目——即 EffectiveSkills.compute 的
         // 合并形态（global ∪ project 同名覆盖；被覆盖副本不参与，因其本不生效）。
-        // 另一域需 projectId 才可达，缺失时查重域退化为 global 清单。运行时歧义
-        // 由 EffectiveSkills.resolveRef 兜底，保存面直接拒绝重名。
-        if (displayName != null) {
-            const displayOk = SkillName.validateDisplayName(displayName);
-            if (displayOk != null) {
-                return Result.err(new AppError("SKILL_INVALID_NAME", { descriptor: displayOk, skillName: location.name }));
-            }
-            const globalList = await this.listSkills("global");
-            if (globalList.kind === "failed") return Result.err(globalList.error);
-            const projectList = location.projectId != null && location.projectId.length > 0 ? await this.listSkills({ projectId: location.projectId }) : { kind: "completed", value: [] } as const;
-            if (projectList.kind === "failed") return Result.err(projectList.error);
-            // 两处 listSkills 均不注入 hooks，cancelled/replaced 不可达（不变量破坏）。
-            assert(globalList.kind === "completed" && projectList.kind === "completed", "listSkills 不注入 hooks，不应产生中断");
-            const merged = EffectiveSkills.compute({ global: globalList.value, project: projectList.value });
+            // 另一域需 projectId 才可达，缺失时查重域退化为 global 清单。运行时歧义
+            // 由 EffectiveSkills.resolveRef 兜底，保存面直接拒绝重名。查重只关心合并
+            // 后的条目，与关闭名单无关——两份名单传空集。
+            if (displayName != null) {
+                const displayOk = SkillName.validateDisplayName(displayName);
+                if (displayOk != null) {
+                    return Result.err(new AppError("SKILL_INVALID_NAME", { descriptor: displayOk, skillName: location.name }));
+                }
+                const globalList = await this.listSkills("global");
+                if (globalList.kind === "failed") return Result.err(globalList.error);
+                const projectList = location.projectId != null && location.projectId.length > 0 ? await this.listSkills({ projectId: location.projectId }) : { kind: "completed", value: [] } as const;
+                if (projectList.kind === "failed") return Result.err(projectList.error);
+                // 两处 listSkills 均不注入 hooks，cancelled/replaced 不可达（不变量破坏）。
+                assert(globalList.kind === "completed" && projectList.kind === "completed", "listSkills 不注入 hooks，不应产生中断");
+                const merged = EffectiveSkills.compute({ global: globalList.value, project: projectList.value, globalDisabledNames: [], projectDisabledNames: [] });
             const conflict = merged.find((s) => s.name !== location.name && (s.displayName ?? s.name) === displayName);
             if (conflict != null) {
                 return Result.err(new AppError("SKILL_DISPLAY_NAME_DUPLICATE", { descriptor: { key: "error.skill.display_name_duplicate", params: { skill_name: conflict.name } }, skillName: conflict.name }));
@@ -484,7 +565,7 @@ export class SkillsService implements SkillService {
 
         try {
             await this.deps.conn.transaction(async (tx) => {
-                const ruleRepo = new SqliteSkillDisabledRuleRepository(tx);
+                const register = new SqliteSkillRegisterRepository(tx);
                 // 校验链 4：域内查重（事务内重查，收口 TOCTOU；目标目录=自身时
                 // 是同值提交，不算撞名）
                 if (renaming) {
@@ -524,16 +605,16 @@ export class SkillsService implements SkillService {
                     TdbcTransaction.unwrapOrRollback(written);
                 }
 
-                // 校验链 7：负清单迁移（仅改名时）——project 域迁本项目单行；
+                // 校验链 7：注册表行迁移（仅改名时）——project 域迁本项目单行；
                 // global 域迁所有 scope 同名行（镜像 deleteSkill 连带口径）。
                 // 已知边界（文档化不处理）：global X 与 project P 的 X 并存且
-                // (P,X) 被禁用时改 global X 名，(P,X) 一并迁移但 P 实际生效的
+                // (P,X) 被关闭时改 global X 名，(P,X) 一并迁移但 P 实际生效的
                 // 是本地副本 X，行成孤儿；低频组合接受。
                 if (renaming) {
                     if (location.domain === "project") {
-                        await ruleRepo.renameByName(disabledScopeKeyOfProject(location.projectId!), location.name, newName!);
+                        await register.renameByName(skillScopeKey({ projectId: location.projectId! }), location.name, newName!);
                     } else {
-                        await ruleRepo.renameByName(null, location.name, newName!);
+                        await register.renameByName(null, location.name, newName!);
                     }
                 }
             });

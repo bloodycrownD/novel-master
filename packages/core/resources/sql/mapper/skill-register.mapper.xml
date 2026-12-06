@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  skill_register 表的 SQL mapper（DDL 见 resources/sql/schema/skills.sql）。
+
+  结构约定（与 chat-message.mapper.xml 样板一致）：
+  - 语句 id 与 SqliteSkillRegisterRepository 方法同名（camelCase）；生成物里
+    每条语句都是完整字面量，repo 内只留引用。
+  - setEnabled / renameByName 一个方法发两条语句，id 以 Update / Insert /
+    Delete 后缀区分，同参数同条件（旧 skill-disabled-rule.mapper.xml 的
+    renameByNameUpdate/Delete 先例）。
+  - scopeKey 为空时 scope 过滤整段不渲染（<if test> 吃 params，undefined/null 为假）。
+  - 值域：skill_name 列存技能目录名（= front matter name；不一致时条目按目录名
+    保留并标 invalid，键跟目录名走）；enabled 1=启用 / 0=关闭，无行 = 启用。
+-->
+<mapper namespace="skill_register">
+
+  <select id="listScopeRows">
+    SELECT skill_name, enabled
+    FROM skill_register
+    WHERE scope_key = #{scopeKey}
+    ORDER BY skill_name
+  </select>
+
+  <select id="listDisabledNames">
+    SELECT skill_name
+    FROM skill_register
+    WHERE scope_key = #{scopeKey} AND enabled = 0
+    ORDER BY skill_name
+  </select>
+
+  <!-- 扫描写回：行已存在时无操作，保住既有 enabled。 -->
+  <insert id="insertScanRow">
+    INSERT OR IGNORE INTO skill_register (scope_key, skill_name, enabled)
+    VALUES (#{scopeKey}, #{skillName}, 1)
+  </insert>
+
+  <!-- 开关两段：先 UPDATE（行存在时改 enabled），再 INSERT OR REPLACE（行不存在时
+    兜底插行；行存在时整行替换为 enabled=目标值——表只有三列，无被替换掉的旁列）。 -->
+  <update id="setEnabledUpdate">
+    UPDATE skill_register
+    SET enabled = #{enabled}
+    WHERE scope_key = #{scopeKey} AND skill_name = #{skillName}
+  </update>
+
+  <insert id="setEnabledInsert">
+    INSERT OR REPLACE INTO skill_register (scope_key, skill_name, enabled)
+    VALUES (#{scopeKey}, #{skillName}, #{enabled})
+  </insert>
+
+  <delete id="removeRow">
+    DELETE
+    FROM skill_register
+    WHERE scope_key = #{scopeKey} AND skill_name = #{skillName}
+  </delete>
+
+  <delete id="removeScope">
+    DELETE FROM skill_register WHERE scope_key = #{scopeKey}
+  </delete>
+
+  <delete id="removeAllScopesByName">
+    DELETE FROM skill_register WHERE skill_name = #{skillName}
+  </delete>
+
+  <!-- UPDATE OR IGNORE：撞 (scope_key, skill_name) 主键的目标行已存在时跳过（保留目标
+    行及其 enabled、丢弃源行 enabled），随后无条件清旧行，被跳过的旧行不残留。 -->
+  <update id="renameByNameUpdate">
+    UPDATE OR IGNORE skill_register
+    SET skill_name = #{to}
+    WHERE skill_name = #{from}<if test="scopeKey != null"> AND scope_key = #{scopeKey}</if>
+  </update>
+
+  <delete id="renameByNameDelete">
+    DELETE
+    FROM skill_register
+    WHERE skill_name = #{from}<if test="scopeKey != null"> AND scope_key = #{scopeKey}</if>
+  </delete>
+
+  <!-- 整域复制：enabled 随行带（项目复制 D1 语义）。 -->
+  <insert id="copyScopeRules">
+    INSERT OR IGNORE INTO skill_register (scope_key, skill_name, enabled) SELECT #{toScopeKey}, skill_name, enabled
+    FROM skill_register
+    WHERE scope_key = #{fromScopeKey}
+  </insert>
+
+</mapper>

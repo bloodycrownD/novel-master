@@ -9,8 +9,13 @@ import type { SkillDomain, SkillSummary } from "./skill.schema.js";
 /** 技能清单查询域：global 全局域，或某个项目域。 */
 export type SkillListScope = "global" | { readonly projectId: string };
 
-/** 技能清单条目：front matter 元数据 + 有效性 + 技能目录内文件列表。 */
+/** 技能清单条目：front matter 元数据 + 有效性 + 是否启用 + 技能目录内文件列表。 */
 export interface SkillListItem extends SkillSummary {
+    /**
+   * 该范围内此技能是否启用（注册表 `skill_register` 的 enabled；无行 = 启用）。
+   * 只看本范围行：global 条目不并入项目名单。供列表页行尾开关直供。
+   */
+    readonly enabled: boolean;
     /** 相对技能目录的文件路径（含 SKILL.md，若有），按字典序稳定。 */
     readonly files: readonly string[];
 }

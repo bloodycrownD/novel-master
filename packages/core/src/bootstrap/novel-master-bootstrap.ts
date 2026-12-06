@@ -184,8 +184,13 @@ const log = LogFactory.create("bootstrap");
  * 老库（v23）靠本轮 bump 走慢路径由 ALIGN 补列；DEFAULT 1 让存量行全部为启用态，
  * 无存量回填；全新库由 DDL 直建。不登记 schema-migrations 条目——纯加列无数据
  * 搬运，走 v12/v21/v22 的列对齐通道先例。
+ * v25（skill-register 迭代）：技能负清单 `skill_disabled_rule` 退役，换技能注册表
+ * `skill_register (scope_key, skill_name, enabled)`。老库（v24）靠本轮 bump 走慢路径：
+ * 新表由 DDL 建出，存量禁用行由 skill-register-v1 迁移体搬入（只插 `scope_key,
+ * skill_name`，enabled=0——行存在=禁用的旧语义映射为显式列），搬完 DROP 旧表；
+ * 全新库直接建新表、迁移体自检 no-op。R7：已关闭技能迁移后保持关闭。
  */
-export const SCHEMA_BOOT_VERSION = 24;
+export const SCHEMA_BOOT_VERSION = 25;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [

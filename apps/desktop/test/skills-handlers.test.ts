@@ -1,6 +1,6 @@
 /**
  * Skills IPC handlers：真实 DB 集成测（新建/清单/合并视图/读生效副本/
- * 负清单开关/删除/缺域拒绝/辅助文件）。
+ * 启停开关/删除/缺域拒绝/辅助文件）。
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -76,6 +76,7 @@ describe("skills IPC handlers", () => {
         const foo = globalList.data.find((s) => s.name === "foo");
         assert.ok(foo);
         assert.equal(foo!.valid, true);
+        assert.equal(foo!.enabled, true);
         assert.deepEqual(foo!.files, ["SKILL.md"]);
 
         const projectList = await Skills.list({
@@ -106,9 +107,12 @@ describe("skills IPC handlers", () => {
         assert.equal(foo.domain, "project");
         assert.equal(foo.overridden, true);
         assert.equal(foo.effective, true);
+        // 透传断言：handler 漏映射 disabledByGlobal 时该字段为 undefined，此处必红
+        assert.equal(foo.disabledByGlobal, false);
         const bar = res.data.find((s) => s.name === "bar")!;
         assert.equal(bar.domain, "global");
         assert.equal(bar.overridden, false);
+        assert.equal(bar.disabledByGlobal, false);
     });
 
     it("read 缺省域解析生效副本，显式 domain 读原件", async () => {
@@ -133,8 +137,9 @@ describe("skills IPC handlers", () => {
         }
     });
 
-    it("toggle 写当前项目负清单：禁用后 effective=false，启用恢复", async () => {
+    it("toggle 写当前项目注册表行：禁用后 effective=false，启用恢复", async () => {
         const off = await Skills.toggle({
+            domain: "project",
             projectId,
             name: "bar",
             disabled: true,
@@ -146,10 +151,12 @@ describe("skills IPC handlers", () => {
         if (disabledView.ok) {
             const bar = disabledView.data.find((s) => s.name === "bar")!;
             assert.equal(bar.disabled, true);
+            // 项目行关闭不等于全局关闭：disabledByGlobal 仍为 false
+            assert.equal(bar.disabledByGlobal, false);
             assert.equal(bar.effective, false);
         }
 
-        // 其他项目不受负清单影响
+        // 其他项目不受该行影响
         if (otherProjectId != null) {
             const otherView = await Skills.effective({
                 projectId: otherProjectId,
@@ -162,6 +169,7 @@ describe("skills IPC handlers", () => {
         }
 
         const on = await Skills.toggle({
+            domain: "project",
             projectId,
             name: "bar",
             disabled: false,
@@ -172,6 +180,43 @@ describe("skills IPC handlers", () => {
         if (restored.ok) {
             const bar = restored.data.find((s) => s.name === "bar")!;
             assert.equal(bar.disabled, false);
+            assert.equal(bar.effective, true);
+        }
+    });
+
+    it("toggle global 域写全局注册表行：各项目 effective 关闭且 disabledByGlobal 透传", async () => {
+        const off = await Skills.toggle({
+            domain: "global",
+            name: "bar",
+            disabled: true,
+        });
+        assert.equal(off.ok, true);
+
+        // 全局行关闭：两个项目的 bar（均为 global 条目）都关闭，disabledByGlobal=true
+        for (const pid of [projectId, otherProjectId]) {
+            if (pid == null) continue;
+            const view = await Skills.effective({ projectId: pid });
+            assert.equal(view.ok, true);
+            if (view.ok) {
+                const bar = view.data.find((s) => s.name === "bar")!;
+                assert.equal(bar.disabled, true);
+                assert.equal(bar.disabledByGlobal, true);
+                assert.equal(bar.effective, false);
+            }
+        }
+
+        const on = await Skills.toggle({
+            domain: "global",
+            name: "bar",
+            disabled: false,
+        });
+        assert.equal(on.ok, true);
+        const restored = await Skills.effective({ projectId });
+        assert.equal(restored.ok, true);
+        if (restored.ok) {
+            const bar = restored.data.find((s) => s.name === "bar")!;
+            assert.equal(bar.disabled, false);
+            assert.equal(bar.disabledByGlobal, false);
             assert.equal(bar.effective, true);
         }
     });

@@ -65,8 +65,8 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
 
     it("T-SK1：resolveRef 双向查找——展示名精确匹配优先、再按 name；未命中统一 null", async () => {
         const skills = [
-            { name: "skill-8f3a2c", description: null, displayName: "写作助手", domain: "global" as const, overridden: false, disabled: false, valid: true, effective: true },
-            { name: "another", description: null, displayName: null, domain: "global" as const, overridden: false, disabled: false, valid: true, effective: true },
+            { name: "skill-8f3a2c", description: null, displayName: "写作助手", domain: "global" as const, overridden: false, disabled: false, disabledByGlobal: false, valid: true, effective: true },
+            { name: "another", description: null, displayName: null, domain: "global" as const, overridden: false, disabled: false, disabledByGlobal: false, valid: true, effective: true },
         ];
         // 展示名命中 → 归一到 name
         assert.deepEqual(EffectiveSkills.resolveRef(skills, "写作助手"), { name: "skill-8f3a2c", ambiguous: false });
@@ -78,8 +78,8 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
 
     it("T-SK1：展示名重名运行时按 name 兜底（清单排序后取第一个）并标歧义", async () => {
         const skills = [
-            { name: "aaa", description: null, displayName: "同名展示", domain: "global" as const, overridden: false, disabled: false, valid: true, effective: true },
-            { name: "bbb", description: null, displayName: "同名展示", domain: "project" as const, overridden: false, disabled: false, valid: true, effective: true },
+            { name: "aaa", description: null, displayName: "同名展示", domain: "global" as const, overridden: false, disabled: false, disabledByGlobal: false, valid: true, effective: true },
+            { name: "bbb", description: null, displayName: "同名展示", domain: "project" as const, overridden: false, disabled: false, disabledByGlobal: false, valid: true, effective: true },
         ];
         const resolved = EffectiveSkills.resolveRef(skills, "同名展示");
         assert.equal(resolved.name, "aaa");
@@ -163,7 +163,7 @@ describe("技能双名与 displayName 保存链（T-SK1/T-SK3/T-SK4）", () => {
         const db = await openCheckpointDb();
         const skills = SkillsServiceFactory.create(db.conn);
         unwrap(await skills.writeSkillFile({ domain: "global", name: "old-name", content: skillMd("old-name") }));
-        await skills.setDisabled("proj-x", "old-name", true);
+        await skills.setDisabled({ projectId: "proj-x" }, "old-name", true);
         unwrap(await skills.updateSkillInfo({ domain: "global", name: "old-name" }, { newName: "new-name" }));
         // 目录改名：旧名读不到，新名命中且 frontmatter name 已同步
         const oldRead = await skills.readSkillFile("global", "old-name");

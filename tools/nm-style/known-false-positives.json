@@ -412,6 +412,22 @@
     },
     {
       "rule": "hygiene",
+      "file": "packages/core/src/generated/sql/skills/skill_register.mapper.generated.ts",
+      "symbol": "SkillRegisterSqlParams",
+      "category": "generated-fixture",
+      "reason": "gen:sql-mapper 生成器对每个 mapper 固定导出的参数名清单段（「按出现序，供调用处对参与测试断言」）：skill-register 迭代新增 mapper，清单暂无断言用例是测试覆盖进度使然（同构段在其它 mapper 上有 unified-schema-mapper-smoke.test 消费）；手删会在下次 gen:sql-mapper 复原。",
+      "basis": "generated 文件 :52 起的固定段；生成器模板对所有 mapper 同构输出（gen-sql-mapper.mjs），与上一条 VfsUnifiedPathMigrationSqlParams 同款。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/core/src/generated/migration/skill_register_migration.mapper.generated.ts",
+      "symbol": "SkillRegisterMigrationSqlParams",
+      "category": "generated-fixture",
+      "reason": "gen:sql-mapper 生成器对每个 mapper 固定导出的参数名清单段（「按出现序，供调用处对参与测试断言」）：skill-register-v1 迁移新增 mapper，清单暂无断言用例是测试覆盖进度使然；手删会在下次 gen:sql-mapper 复原。",
+      "basis": "generated 文件 :25 起的固定段；生成器模板对所有 mapper 同构输出（gen-sql-mapper.mjs），与上一条 VfsUnifiedPathMigrationSqlParams 同款。"
+    },
+    {
+      "rule": "hygiene",
       "file": "packages/core/src/domain/repo/agent/impl/file-based-agent-definition.repository.ts",
       "symbol": "FileAgentDefinitionRepository.existsAt",
       "category": "port-impl",

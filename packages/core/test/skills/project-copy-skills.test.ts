@@ -1,9 +1,9 @@
 /**
- * 项目复制携带技能与负清单（T-SK6 / 设计决策 D1）。
+ * 项目复制携带技能与注册表行（T-SK6 / 设计决策 D1）。
  *
  * - 项目 copy 后：项目域技能文件随 "/" 整树复制到新项目、
- *   skill_disabled_rule 行按 scope_key 一并复制。
- * - sessions 不复制（copy 不变量保持），负清单行不串项目。
+ *   skill_register 行按 scope_key 一并复制（enabled 随行带）。
+ * - sessions 不复制（copy 不变量保持），注册表行不串项目。
  *
  * @module test/skills/project-copy-skills
  */
@@ -37,8 +37,8 @@ describe("项目复制携带技能与负清单（T-SK6 / D1）", () => {
         // 同名 global 技能被项目副本覆盖 + 一条禁用行 + 一条无关禁用行
         unwrap(await skills.writeSkillFile({ domain: "global", name: "shared-tool", content: entry("shared-tool", "全局版") }));
         unwrap(await skills.writeSkillFile({ domain: "project", name: "shared-tool", content: entry("shared-tool", "项目覆盖版"), projectId: source.id }));
-        unwrap(await skills.setDisabled(source.id, "shared-tool", true));
-        unwrap(await skills.setDisabled(source.id, "novel-helper", true));
+        unwrap(await skills.setDisabled({ projectId: source.id }, "shared-tool", true));
+        unwrap(await skills.setDisabled({ projectId: source.id }, "novel-helper", true));
 
         const copy = unwrap(await ctx.projects.copy(source.id));
 
@@ -62,7 +62,7 @@ describe("项目复制携带技能与负清单（T-SK6 / D1）", () => {
         assert.equal(copyView.find((s) => s.name === "shared-tool")?.domain, "project");
 
         // 副本禁用行独立于源：副本里关掉，源不受影响
-        unwrap(await skills.setDisabled(copy.id, "novel-helper", false));
+        unwrap(await skills.setDisabled({ projectId: copy.id }, "novel-helper", false));
         const sourceView = unwrap(await skills.effectiveSkills(source.id));
         assert.equal(
             sourceView.find((s) => s.name === "novel-helper")?.disabled,
@@ -111,14 +111,14 @@ describe("项目复制携带技能与负清单（T-SK6 / D1）", () => {
         const suffix = testIsolationSuffix();
         const project = unwrap(await ctx.projects.create(`P-del-${suffix}`));
         unwrap(await skills.writeSkillFile({ domain: "project", name: "doomed-skill", content: entry("doomed-skill", "随项目删除"), projectId: project.id }));
-        unwrap(await skills.setDisabled(project.id, "doomed-skill", true));
+        unwrap(await skills.setDisabled({ projectId: project.id }, "doomed-skill", true));
 
         await deleteAndPurge(project.id);
 
         const rows = await ctx.conn.query<{ scope_key: string }>(
-            "SELECT scope_key FROM skill_disabled_rule WHERE scope_key = ?",
+            "SELECT scope_key FROM skill_register WHERE scope_key = ?",
             [`project:${project.id}`],
         );
-        assert.equal(rows.length, 0, "项目删除后其负清单行应清理");
+        assert.equal(rows.length, 0, "项目删除后其注册表行应清理");
     });
 });

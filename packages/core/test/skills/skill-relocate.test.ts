@@ -99,7 +99,7 @@ describe("技能存储重定位（T-SR1）", () => {
         assert.equal(projectCopy.domain, "project");
     });
 
-    it("deleteSkill 清 meta 域 VFS 且负清单行同删", async () => {
+    it("deleteSkill 清 meta 域 VFS 且注册表行同删", async () => {
         const ctx = getNovelMasterTestContext();
         const skills = SkillsServiceFactory.create(ctx.conn);
         const suffix = testIsolationSuffix();
@@ -107,7 +107,7 @@ describe("技能存储重定位（T-SR1）", () => {
         const name = `del-meta-${suffix}`;
 
         unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "待删"), projectId: project.id }));
-        unwrap(await skills.setDisabled(project.id, name, true));
+        unwrap(await skills.setDisabled({ projectId: project.id }, name, true));
 
         unwrap(await skills.deleteSkill({ domain: "project", projectId: project.id, name }));
 
@@ -120,17 +120,17 @@ describe("技能存储重定位（T-SR1）", () => {
         );
         // 负清单行同删：重建同名技能不会被意外禁用
         const rows = await ctx.conn.query<{ skill_name: string }>(
-            "SELECT skill_name FROM skill_disabled_rule WHERE skill_name = ?",
+            "SELECT skill_name FROM skill_register WHERE skill_name = ?",
             [name],
         );
-        assert.equal(rows.length, 0, "删除技能后禁用行应清理");
+        assert.equal(rows.length, 0, "删除技能后注册表关闭行应清理");
 
         // 重建同名技能：默认生效
         unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "重建"), projectId: project.id }));
         const view = unwrap(await skills.effectiveSkills(project.id));
         const rebuilt = view.find((s) => s.name === name);
         assert.ok(rebuilt != null);
-        assert.notEqual(rebuilt.disabled, true, "重建技能不应被残留禁用行误伤");
+        assert.notEqual(rebuilt.disabled, true, "重建技能不应被残留关闭行误伤");
     });
 });
 

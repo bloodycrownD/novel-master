@@ -169,7 +169,7 @@ describe('SkillPanelScreen 行', () => {
             tappable(renderer.root, 'skill-panel-switch-alpha').props.onPress();
         });
         expect(switchChecked(renderer.root, 'skill-panel-switch-alpha')).toBe(false);
-        expect(mockSetDisabled).toHaveBeenCalledWith('p1', 'alpha', true);
+        expect(mockSetDisabled).toHaveBeenCalledWith({projectId: 'p1'}, 'alpha', true);
         await act(async () => {
             rejectWrite(new Error('disk full'));
         });

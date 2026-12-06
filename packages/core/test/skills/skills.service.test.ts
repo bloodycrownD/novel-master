@@ -3,7 +3,8 @@
  *
  * 覆盖：listSkills 清单与有效性、read 生效副本解析、`..` 路径拒绝、
  * write 缺域报错、SKILL_NAME_PATTERN 校验、edit 局部改、setDisabled /
- * effectiveSkills、deleteSkill 清理负清单。
+ * effectiveSkills、deleteSkill 清理注册表行；listSkills 扫描出口的注册表
+ * 对账（R4）与全局范围开关（R5）。
  *
  * @module test/skills/skills.service
  */
@@ -14,6 +15,9 @@ import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SkillsServiceFactory  } from "@novel-master/core/skills";
+import {  SkillsService  } from "../../src/service/skills/impl/skills.service.js";
+import {  SqliteSkillRegisterRepository  } from "../../src/domain/repo/skills/impl/sqlite-skill-register.repository.js";
+import type {  SkillRegisterRepository  } from "../../src/domain/repo/skills/port/skill-register.port.js";
 import {  AGENT_CONFIG_SKILL_MD  } from "../../src/bootstrap/skills/seed-builtin-skills.js";
 import {  SqliteVfsContentStore  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 
@@ -257,20 +261,20 @@ describe("SkillService（T-SK5）", () => {
         assert.equal(pSkill.effective, true);
         assert.equal(pSkill.domain, "project");
 
-        unwrap(await skills.setDisabled(project.id, "g-skill", true));
+        unwrap(await skills.setDisabled({ projectId: project.id }, "g-skill", true));
         view = unwrap(await skills.effectiveSkills(project.id));
         const disabledOne = view.find((s) => s.name === "g-skill");
         assert.ok(disabledOne != null);
         assert.equal(disabledOne.disabled, true);
         assert.equal(disabledOne.effective, false);
 
-        unwrap(await skills.setDisabled(project.id, "g-skill", false));
+        unwrap(await skills.setDisabled({ projectId: project.id }, "g-skill", false));
         view = unwrap(await skills.effectiveSkills(project.id));
         assert.equal(view.find((s) => s.name === "g-skill")?.effective, true);
     });
 
 
-    it("deleteSkill project 域：清目录且只清本项目负清单行", async () => {
+    it("deleteSkill project 域：清目录且只清本项目注册表行", async () => {
         const ctx = getNovelMasterTestContext();
         const skills = SkillsServiceFactory.create(ctx.conn);
         const suffix = testIsolationSuffix();
@@ -278,17 +282,17 @@ describe("SkillService（T-SK5）", () => {
         const p2 = unwrap(await ctx.projects.create(`P2-${suffix}`));
 
         unwrap(await skills.writeSkillFile({ domain: "project", name: "del-skill", content: entry("del-skill", "待删"), projectId: p1.id }));
-        // 同名技能种在另一个项目（负清单行也落一份），删除 p1 不应影响它
+        // 同名技能种在另一个项目（注册表关闭行也落一份），删除 p1 不应影响它
         unwrap(await skills.writeSkillFile({ domain: "project", name: "del-skill", content: entry("del-skill", "另一个项目的同名技能"), projectId: p2.id }));
-        unwrap(await skills.setDisabled(p1.id, "del-skill", true));
-        unwrap(await skills.setDisabled(p2.id, "del-skill", true));
+        unwrap(await skills.setDisabled({ projectId: p1.id }, "del-skill", true));
+        unwrap(await skills.setDisabled({ projectId: p2.id }, "del-skill", true));
 
         unwrap(await skills.deleteSkill({ domain: "project", projectId: p1.id, name: "del-skill" }));
 
         const p1List = outcomeValue(await skills.listSkills({ projectId: p1.id }));
         assert.equal(p1List.find((s) => s.name === "del-skill"), undefined);
 
-        // p1 的负清单行被清理；p2 的技能与负清单行原样保留
+        // p1 的注册表行被清理；p2 的技能与注册表行原样保留
         const p1View = unwrap(await skills.effectiveSkills(p1.id));
         assert.equal(p1View.find((s) => s.name === "del-skill"), undefined);
         const p2View = unwrap(await skills.effectiveSkills(p2.id));
@@ -342,7 +346,7 @@ describe("SkillService（T-SK5）", () => {
         );
     });
 
-    it("deleteSkill global 域：清所有项目的同名负清单行", async () => {
+    it("deleteSkill global 域：清所有项目的同名注册表行", async () => {
         const ctx = getNovelMasterTestContext();
         const skills = SkillsServiceFactory.create(ctx.conn);
         const suffix = testIsolationSuffix();
@@ -350,16 +354,16 @@ describe("SkillService（T-SK5）", () => {
         const p2 = unwrap(await ctx.projects.create(`PG2-${suffix}`));
 
         unwrap(await skills.writeSkillFile({ domain: "global", name: "g-del", content: entry("g-del", "全局待删") }));
-        unwrap(await skills.setDisabled(p1.id, "g-del", true));
-        unwrap(await skills.setDisabled(p2.id, "g-del", true));
+        unwrap(await skills.setDisabled({ projectId: p1.id }, "g-del", true));
+        unwrap(await skills.setDisabled({ projectId: p2.id }, "g-del", true));
 
         unwrap(await skills.deleteSkill({ domain: "global", name: "g-del" }));
 
-        // 直接查表确认负清单行全清（listDisabledNames 无公开 service 入口）
+        // 直接查表确认注册表行全清（listDisabledNames 无公开 service 入口）
         const rows = await ctx.conn.query<{ scope_key: string }>(
-            "SELECT scope_key FROM skill_disabled_rule WHERE skill_name = 'g-del'",
+            "SELECT scope_key FROM skill_register WHERE skill_name = 'g-del'",
         );
-        assert.equal(rows.length, 0, "global 技能删除后所有项目的负清单行都应清理");
+        assert.equal(rows.length, 0, "global 技能删除后所有项目的注册表行都应清理");
 
         const globalList = outcomeValue(await skills.listSkills("global"));
         assert.equal(globalList.find((s) => s.name === "g-del"), undefined);
@@ -562,7 +566,7 @@ describe("SkillService（T-SK5）", () => {
       );
     });
 
-    it("② 启停状态保留：改名前禁用，负清单行跟随新名", async () => {
+    it("② 启停状态保留：改名前关闭，注册表行跟随新名", async () => {
       const ctx = getNovelMasterTestContext();
       const skills = SkillsServiceFactory.create(ctx.conn);
       const suffix = testIsolationSuffix();
@@ -571,24 +575,24 @@ describe("SkillService（T-SK5）", () => {
       const newName = `dis-new-${suffix}`;
 
       unwrap(await skills.writeSkillFile({ domain: "global", name: oldName, content: entry(oldName, "禁用迁移") }));
-      unwrap(await skills.setDisabled(project.id, oldName, true));
+      unwrap(await skills.setDisabled({ projectId: project.id }, oldName, true));
 
       unwrap(await skills.updateSkillInfo(
         { domain: "global", name: oldName },
         { newName },
       ));
 
-      // 直查负清单表：行已迁移为新名（deleteSkill 用例的先例口径）
+      // 直查注册表：行已迁移为新名（deleteSkill 用例的先例口径）
       const rows = await ctx.conn.query<{ skill_name: string }>(
-        "SELECT skill_name FROM skill_disabled_rule WHERE skill_name = ?",
+        "SELECT skill_name FROM skill_register WHERE skill_name = ?",
         [newName],
       );
-      assert.equal(rows.length, 1, "负清单行应已迁移到新名");
+      assert.equal(rows.length, 1, "注册表行应已迁移到新名");
       const oldRows = await ctx.conn.query<{ skill_name: string }>(
-        "SELECT skill_name FROM skill_disabled_rule WHERE skill_name = ?",
+        "SELECT skill_name FROM skill_register WHERE skill_name = ?",
         [oldName],
       );
-      assert.equal(oldRows.length, 0, "旧名负清单行不应残留");
+      assert.equal(oldRows.length, 0, "旧名注册表行不应残留");
 
       // 合并视图：新名处于禁用态
       const view = unwrap(await skills.effectiveSkills(project.id));
@@ -691,7 +695,7 @@ describe("SkillService（T-SK5）", () => {
       );
     });
 
-    it("⑥ global 域改名：负清单全 scope 迁移（镜像 deleteSkill 连带口径）", async () => {
+    it("⑥ global 域改名：注册表行全 scope 迁移（镜像 deleteSkill 连带口径）", async () => {
       const ctx = getNovelMasterTestContext();
       const skills = SkillsServiceFactory.create(ctx.conn);
       const suffix = testIsolationSuffix();
@@ -701,28 +705,28 @@ describe("SkillService（T-SK5）", () => {
       const newName = `gs-new-${suffix}`;
 
       unwrap(await skills.writeSkillFile({ domain: "global", name: oldName, content: entry(oldName, "全局迁移") }));
-      unwrap(await skills.setDisabled(p1.id, oldName, true));
-      unwrap(await skills.setDisabled(p2.id, oldName, true));
+      unwrap(await skills.setDisabled({ projectId: p1.id }, oldName, true));
+      unwrap(await skills.setDisabled({ projectId: p2.id }, oldName, true));
 
       unwrap(await skills.updateSkillInfo(
         { domain: "global", name: oldName },
         { newName },
       ));
 
-      // 两个项目的负清单行全部迁移到新名
+      // 两个项目的注册表行全部迁移到新名
       const rows = await ctx.conn.query<{ scope_key: string }>(
-        "SELECT scope_key FROM skill_disabled_rule WHERE skill_name = ?",
+        "SELECT scope_key FROM skill_register WHERE skill_name = ?",
         [newName],
       );
-      assert.equal(rows.length, 2, "全 scope 负清单行都应迁移到新名");
+      assert.equal(rows.length, 2, "全 scope 注册表行都应迁移到新名");
       const oldRows = await ctx.conn.query<{ scope_key: string }>(
-        "SELECT scope_key FROM skill_disabled_rule WHERE skill_name = ?",
+        "SELECT scope_key FROM skill_register WHERE skill_name = ?",
         [oldName],
       );
       assert.equal(oldRows.length, 0, "旧名行不应残留");
     });
 
-    it("⑦ invalid 技能改名：目录与负清单迁移、front matter 不动（仍 invalid）", async () => {
+    it("⑦ invalid 技能改名：目录与注册表行迁移、front matter 不动（仍 invalid）", async () => {
       const ctx = getNovelMasterTestContext();
       const skills = SkillsServiceFactory.create(ctx.conn);
       const suffix = testIsolationSuffix();
@@ -732,7 +736,7 @@ describe("SkillService（T-SK5）", () => {
 
       // 无 front matter 的 SKILL.md = invalid（front matter 不可解析）
       unwrap(await skills.writeSkillFile({ domain: "global", name: oldName, content: "没有 front matter 的正文\n" }));
-      unwrap(await skills.setDisabled(project.id, oldName, true));
+      unwrap(await skills.setDisabled({ projectId: project.id }, oldName, true));
 
       unwrap(await skills.updateSkillInfo(
         { domain: "global", name: oldName },
@@ -746,12 +750,20 @@ describe("SkillService（T-SK5）", () => {
         (s) => s.name === newName,
       );
       assert.ok(item != null && item.valid === false, "invalid 技能改名后应仍 invalid");
-      // 负清单行已迁移
-      const rows = await ctx.conn.query<{ skill_name: string }>(
-        "SELECT skill_name FROM skill_disabled_rule WHERE skill_name = ?",
-        [newName],
+      // 注册表行已迁移：renameByName(null,…) 把项目关闭行迁到新名（保持 enabled=0）；
+      // 后续 listSkills("global") 的对账会另为本域目录插行（enabled=1），按 scope 分别核对。
+      const migratedRows = await ctx.conn.query<{ scope_key: string; enabled: number }>(
+        "SELECT scope_key, enabled FROM skill_register WHERE skill_name = ?",
+        [newName]
       );
-      assert.equal(rows.length, 1);
+      const migrated = migratedRows.find((r) => r.scope_key === `project:${project.id}`);
+      assert.ok(migrated != null, "项目域关闭行应已迁移到新名");
+      assert.equal(Number(migrated.enabled), 0, "迁移后的项目域行保持关闭");
+      const staleRows = await ctx.conn.query<{ skill_name: string }>(
+        "SELECT skill_name FROM skill_register WHERE skill_name = ?",
+        [oldName]
+      );
+      assert.equal(staleRows.length, 0, "旧名注册表行不应残留");
     });
 
     it("⑧ 仅改描述：无目录迁移、description 更新、revision 递增", async () => {
@@ -800,6 +812,384 @@ describe("SkillService（T-SK5）", () => {
       assert.equal(item.description, newDescription);
     });
   });
+});
+
+/**
+ * 注册表对账（R4）与全局范围（R5）行为锁。共用文件级内存库（novelMasterTestFixture），
+ * 技能名一律带 isolation suffix；依赖自定义 deps 的用例直接构造 SkillsService
+ * （register / registerForTx 是测试注入缝）。
+ */
+describe("注册表对账与全局范围（R4 / R5 / T-R2-2）", () => {
+    /** 全部方法委托真实仓储（闸门/故障只覆盖被测方法）。 */
+    function delegatingRegister(real: SkillRegisterRepository, overrides: Partial<SkillRegisterRepository>): SkillRegisterRepository {
+        return {
+            listScopeRows: (scopeKey) => real.listScopeRows(scopeKey),
+            listDisabledNames: (scopeKey) => real.listDisabledNames(scopeKey),
+            insertScanRow: (scopeKey, skillName) => real.insertScanRow(scopeKey, skillName),
+            setEnabled: (scopeKey, skillName, enabled) => real.setEnabled(scopeKey, skillName, enabled),
+            removeRow: (scopeKey, skillName) => real.removeRow(scopeKey, skillName),
+            removeScope: (scopeKey) => real.removeScope(scopeKey),
+            removeAllScopesByName: (skillName) => real.removeAllScopesByName(skillName),
+            renameByName: (scopeKey, from, to) => real.renameByName(scopeKey, from, to),
+            copyScopeRules: (fromScopeKey, toScopeKey) => real.copyScopeRules(fromScopeKey, toScopeKey),
+            ...overrides,
+        };
+    }
+
+    async function registerRows(ctx: ReturnType<typeof getNovelMasterTestContext>, scopeKey: string, name: string): Promise<Array<{ enabled: number }>> {
+        return await ctx.conn.query<{ enabled: number }>("SELECT enabled FROM skill_register WHERE scope_key = ? AND skill_name = ?", [scopeKey, name]);
+    }
+
+    it("T-R4-1：绕过 service 直写 VFS 建技能，首次 listSkills 后注册表出现 enabled=1 行", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const name = `scan-in-${suffix}`;
+        await ctx.globalMetaVfs().write(`/meta/skills/${name}/SKILL.md`, entry(name, "直写技能"));
+
+        const list = outcomeValue(await skills.listSkills("global"));
+        const item = list.find((s) => s.name === name);
+        assert.ok(item != null, "直写技能应出现在清单");
+        assert.equal(item.enabled, true);
+        const rows = await registerRows(ctx, "global", name);
+        assert.equal(rows.length, 1, "扫描写回应插行");
+        assert.equal(Number(rows[0]!.enabled), 1, "扫描写回插行恒 enabled=1");
+    });
+
+    it("T-R4-2：直删目录后行被删；直改 SKILL.md 变无效后行仍在（对账只看名字）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const name = `scan-del-${suffix}`;
+        await ctx.globalMetaVfs().write(`/meta/skills/${name}/SKILL.md`, entry(name, "待删"));
+        outcomeValue(await skills.listSkills("global"));
+        assert.equal((await registerRows(ctx, "global", name)).length, 1);
+
+        await ctx.globalMetaVfs().hardDelete(`/meta/skills/${name}`, { recursive: true });
+        outcomeValue(await skills.listSkills("global"));
+        assert.equal((await registerRows(ctx, "global", name)).length, 0, "消失技能的行被对账删除");
+
+        // 重建为无效 front matter：条目按目录名保留，行仍在（diff 按名字，与有效性无关）。
+        await ctx.globalMetaVfs().write(`/meta/skills/${name}/SKILL.md`, "没有 front matter 的正文");
+        const list = outcomeValue(await skills.listSkills("global"));
+        const item = list.find((s) => s.name === name);
+        assert.ok(item != null && item.valid === false, "无效技能保留条目");
+        assert.equal((await registerRows(ctx, "global", name)).length, 1, "无效技能的行不删（表无 valid 列）");
+    });
+
+    it("T-R4-3：对账只插删行、绝不碰 enabled——已关闭行在对账后保持 enabled=0", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-r43-${suffix}`));
+        const name = `kept-off-${suffix}`;
+        unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "被关闭的技能"), projectId: project.id }));
+        outcomeValue(await skills.listSkills({ projectId: project.id }));
+        unwrap(await skills.setDisabled({ projectId: project.id }, name, true));
+        assert.equal(Number((await registerRows(ctx, `project:${project.id}`, name))[0]!.enabled), 0);
+
+        // 直写新技能（制造 toInsert 差异）+ 重写既有 SKILL.md（内容变化不改行集），再触发一次对账。
+        const other = `scan-add-${suffix}`;
+        await ctx.projectMetaVfs(project.id).write(`/projects/${project.id}/meta/skills/${other}/SKILL.md`, entry(other, "对账插行"));
+        await ctx.projectMetaVfs(project.id).write(`/projects/${project.id}/meta/skills/${name}/SKILL.md`, entry(name, "重写后的正文"));
+
+        const list = outcomeValue(await skills.listSkills({ projectId: project.id }));
+        assert.equal(list.find((s) => s.name === name)?.enabled, false, "已关闭行不被写回碰（item 口径）");
+        assert.equal(list.find((s) => s.name === other)?.enabled, true);
+        assert.equal(Number((await registerRows(ctx, `project:${project.id}`, name))[0]!.enabled), 0, "写回只插删行，enabled=0 保持不变");
+        assert.equal(Number((await registerRows(ctx, `project:${project.id}`, other))[0]!.enabled), 1, "新技能插行 enabled=1");
+    });
+
+    it("T-R4-4：稳态零写——连续两次 listSkills，第二次不产生任何写", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const name = `steady-${suffix}`;
+        await ctx.globalMetaVfs().write(`/meta/skills/${name}/SKILL.md`, entry(name, "稳态技能"));
+        outcomeValue(await skills.listSkills("global"));
+
+        const changesBefore = Number((await ctx.conn.query<{ n: number }>("SELECT total_changes() AS n"))[0]!.n);
+        outcomeValue(await skills.listSkills("global"));
+        const changesAfter = Number((await ctx.conn.query<{ n: number }>("SELECT total_changes() AS n"))[0]!.n);
+        assert.equal(changesAfter, changesBefore, "无差异不开事务：第二次 listSkills 零写");
+    });
+
+    it("T-R4-5：技能根目录不存在时 listSkills 返回空且跳过对账（手工插的行不清）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-r45-${suffix}`));
+        // fresh 项目未写任何技能：meta/skills 根目录不存在（ensureProjectDirs 只建到 meta 层）。
+        await ctx.conn.execute("INSERT INTO skill_register (scope_key, skill_name, enabled) VALUES (?, 'ghost', 1)", [`project:${project.id}`]);
+
+        const list = outcomeValue(await skills.listSkills({ projectId: project.id }));
+        assert.deepEqual(list, [], "根目录不存在返回空清单");
+        assert.equal((await registerRows(ctx, `project:${project.id}`, "ghost")).length, 1, "VFS_NOT_FOUND 早退分支跳过对账，行不被清");
+    });
+
+    it("T-R4-6：扫描后、对账拿锁前发生改名——存在性复核拦住误删误插（关闭状态不重置）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const base = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-r46-${suffix}`));
+        const oldName = `gate-old-${suffix}`;
+        const newName = `gate-new-${suffix}`;
+        unwrap(await base.writeSkillFile({ domain: "project", name: oldName, content: entry(oldName, "闸门技能"), projectId: project.id }));
+        outcomeValue(await base.listSkills({ projectId: project.id }));
+        unwrap(await base.setDisabled({ projectId: project.id }, oldName, true));
+
+        // 闸门挂在向外层仓储委托之前（此时未占根连接 mutex），精确复现「scanned 含
+        // 旧名、行集已迁为 (scope,new)」的交错；挂起期间执行改名（updateSkillInfo
+        // 事务内自建仓储，不经闸门）。
+        const real = new SqliteSkillRegisterRepository(ctx.conn);
+        let gateArmed = false;
+        let releaseGate!: () => void;
+        const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+        const gated = delegatingRegister(real, {
+            listScopeRows: async (scopeKey) => {
+                if (!gateArmed) {
+                    gateArmed = true;
+                    await gate;
+                }
+                return real.listScopeRows(scopeKey);
+            },
+        });
+        const gatedService = new SkillsService({ conn: ctx.conn, vfs: ctx.globalMetaVfs(), register: gated });
+
+        const listPromise = gatedService.listSkills({ projectId: project.id });
+        while (!gateArmed) await new Promise((resolve) => setTimeout(resolve, 2));
+        unwrap(await base.updateSkillInfo({ domain: "project", projectId: project.id, name: oldName }, { newName }));
+        releaseGate();
+
+        const outcome = await listPromise;
+        assert.equal(outcome.kind, "completed", "对账不因交错而失败");
+        // 条目来自改名前的扫描快照（含旧名），行级状态才是本锁的对象：
+        const rows = await ctx.conn.query<{ skill_name: string; enabled: number }>(
+            "SELECT skill_name, enabled FROM skill_register WHERE scope_key = ? ORDER BY skill_name",
+            [`project:${project.id}`]
+        );
+        assert.deepEqual(rows, [{ skill_name: newName, enabled: 0 }], "①新名行仍在且 enabled=0（不被对账当「扫描没有」删掉）；②旧名行不被插回（无存在性复核时必红）");
+    });
+
+    it("T-R4-6b：删除交错——扫描后被删的技能行不被对账插回", async () => {
+        const ctx = getNovelMasterTestContext();
+        const base = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-r46b-${suffix}`));
+        const name = `gate-del-${suffix}`;
+        unwrap(await base.writeSkillFile({ domain: "project", name, content: entry(name, "待删技能"), projectId: project.id }));
+        outcomeValue(await base.listSkills({ projectId: project.id }));
+
+        const real = new SqliteSkillRegisterRepository(ctx.conn);
+        let gateArmed = false;
+        let releaseGate!: () => void;
+        const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+        const gated = delegatingRegister(real, {
+            listScopeRows: async (scopeKey) => {
+                if (!gateArmed) {
+                    gateArmed = true;
+                    await gate;
+                }
+                return real.listScopeRows(scopeKey);
+            },
+        });
+        const gatedService = new SkillsService({ conn: ctx.conn, vfs: ctx.globalMetaVfs(), register: gated });
+
+        const listPromise = gatedService.listSkills({ projectId: project.id });
+        while (!gateArmed) await new Promise((resolve) => setTimeout(resolve, 2));
+        unwrap(await base.deleteSkill({ domain: "project", projectId: project.id, name }));
+        releaseGate();
+
+        const outcome = await listPromise;
+        assert.equal(outcome.kind, "completed");
+        assert.equal((await registerRows(ctx, `project:${project.id}`, name)).length, 0, "③删除交错下被删技能的行不被插回（不复核会把行插回成孤儿）");
+    });
+
+    it("T-R4-7：对账写回失败降级——Outcome.completed 照常返回、错误不上抛，随后一次正常扫描自愈", async () => {
+        const ctx = getNovelMasterTestContext();
+        const suffix = testIsolationSuffix();
+        const name = `fail-apply-${suffix}`;
+        // 注意注入点：apply 用 tx 现造仓储（不走 register 缝），必须覆盖 registerForTx
+        // 工厂才能把故障注进事务内，否则测试空转变假绿。委托基底必须以 tx 现造
+        //（事务纪律：tx 回调内复用捕获根连接的仓储会互等死锁）。
+        const real = new SqliteSkillRegisterRepository(ctx.conn);
+        const service = new SkillsService({
+            conn: ctx.conn,
+            vfs: ctx.globalMetaVfs(),
+            register: real,
+            registerForTx: (tx) =>
+                delegatingRegister(new SqliteSkillRegisterRepository(tx), {
+                    insertScanRow: async () => {
+                        throw new Error("inject-apply");
+                    },
+                }),
+        });
+
+        await ctx.globalMetaVfs().write(`/meta/skills/${name}/SKILL.md`, entry(name, "写回失败用例"));
+        const outcome = await service.listSkills("global");
+        assert.equal(outcome.kind, "completed", "写回失败降级：错误不向调用方抛");
+        const item = outcome.value.find((s) => s.name === name);
+        assert.ok(item != null, "条目齐全");
+        assert.equal(item.enabled, true, "新技能的 enabled 按第 1 步行集拼出 = true");
+        assert.equal((await registerRows(ctx, "global", name)).length, 0, "失败分支没有写发生");
+
+        // 自愈：一次正常 listSkills 把漏写的行补齐。
+        const healed = outcomeValue(await SkillsServiceFactory.create(ctx.conn).listSkills("global"));
+        assert.equal(healed.find((s) => s.name === name)?.enabled, true);
+        assert.equal(Number((await registerRows(ctx, "global", name))[0]!.enabled), 1);
+    });
+
+    it("T-R4-8：行集读失败降级——条目齐全且 enabled 全 true、错误不上抛，随后恢复真值", async () => {
+        const ctx = getNovelMasterTestContext();
+        const suffix = testIsolationSuffix();
+        const name = `fail-read-${suffix}`;
+        const base = SkillsServiceFactory.create(ctx.conn);
+        unwrap(await base.writeSkillFile({ domain: "global", name, content: entry(name, "读失败用例") }));
+        unwrap(await base.setDisabled("global", name, true));
+
+        const real = new SqliteSkillRegisterRepository(ctx.conn);
+        const failingRead = delegatingRegister(real, {
+            listScopeRows: async () => {
+                throw new Error("inject-read");
+            },
+        });
+        const service = new SkillsService({ conn: ctx.conn, vfs: ctx.globalMetaVfs(), register: failingRead });
+
+        const outcome = await service.listSkills("global");
+        assert.equal(outcome.kind, "completed", "读失败降级：错误不向调用方抛（旧 listSkills 不碰 DB，这条失败面是新引入的，必须锁死）");
+        const item = outcome.value.find((s) => s.name === name);
+        assert.ok(item != null, "条目齐全");
+        assert.equal(item.enabled, true, "读失败取空集，全部条目按 enabled=true 显示");
+        assert.ok(outcome.value.every((s) => s.enabled), "空集口径：所有条目 enabled=true");
+
+        const truth = outcomeValue(await SkillsServiceFactory.create(ctx.conn).listSkills("global"));
+        assert.equal(truth.find((s) => s.name === name)?.enabled, false, "随后一次正常 listSkills 恢复 enabled 真值");
+    });
+
+    it("T-R2-2：global 与项目域同名技能各占一行，两 scope 的 enabled 各自独立", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-r22-${suffix}`));
+        const name = `dual-scope-${suffix}`;
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "全局版") }));
+        unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "项目版"), projectId: project.id }));
+        outcomeValue(await skills.listSkills("global"));
+        outcomeValue(await skills.listSkills({ projectId: project.id }));
+
+        unwrap(await skills.setDisabled("global", name, true));
+        assert.equal((outcomeValue(await skills.listSkills("global"))).find((s) => s.name === name)?.enabled, false);
+        assert.equal((outcomeValue(await skills.listSkills({ projectId: project.id }))).find((s) => s.name === name)?.enabled, true, "关全局不影响项目同名行");
+
+        unwrap(await skills.setDisabled({ projectId: project.id }, name, true));
+        assert.equal((outcomeValue(await skills.listSkills({ projectId: project.id }))).find((s) => s.name === name)?.enabled, false);
+        unwrap(await skills.setDisabled({ projectId: project.id }, name, false));
+        assert.equal((outcomeValue(await skills.listSkills({ projectId: project.id }))).find((s) => s.name === name)?.enabled, true, "项目行独立恢复");
+        assert.equal((outcomeValue(await skills.listSkills("global"))).find((s) => s.name === name)?.enabled, false, "global 行不受项目开关影响");
+    });
+
+    it("T-R5-1：setDisabled('global', …) 后任意项目的合并视图都关闭，恢复后还原", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const p1 = unwrap(await ctx.projects.create(`P-r51a-${suffix}`));
+        const p2 = unwrap(await ctx.projects.create(`P-r51b-${suffix}`));
+        const name = `g-only-${suffix}`;
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "全局技能") }));
+
+        unwrap(await skills.setDisabled("global", name, true));
+        for (const project of [p1, p2]) {
+            const view = unwrap(await skills.effectiveSkills(project.id));
+            const item = view.find((s) => s.name === name);
+            assert.ok(item != null);
+            assert.equal(item.disabled, true, `${project.id} 中应关闭`);
+            assert.equal(item.effective, false);
+        }
+        unwrap(await skills.setDisabled("global", name, false));
+        for (const project of [p1, p2]) {
+            const view = unwrap(await skills.effectiveSkills(project.id));
+            assert.equal(view.find((s) => s.name === name)?.effective, true, "恢复后重新生效");
+        }
+    });
+
+    it("T-R5-2：setDisabled({projectId:p1}, …) 只影响 p1 的合并视图，p2 不受影响", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const p1 = unwrap(await ctx.projects.create(`P-r52a-${suffix}`));
+        const p2 = unwrap(await ctx.projects.create(`P-r52b-${suffix}`));
+        const name = `proj-only-${suffix}`;
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "两项目共用") }));
+
+        unwrap(await skills.setDisabled({ projectId: p1.id }, name, true));
+        assert.equal(unwrap(await skills.effectiveSkills(p1.id)).find((s) => s.name === name)?.disabled, true);
+        assert.equal(unwrap(await skills.effectiveSkills(p2.id)).find((s) => s.name === name)?.disabled, false, "p2 不受影响（现成行为回归锁）");
+    });
+
+    it("T-R5-3：关全局只关全局那份——同名项目副本不受影响（覆盖顺序回归锁）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const p1 = unwrap(await ctx.projects.create(`P-r53a-${suffix}`));
+        const p2 = unwrap(await ctx.projects.create(`P-r53b-${suffix}`));
+        const name = `covered-${suffix}`;
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "全局原件") }));
+        unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "项目副本"), projectId: p1.id }));
+
+        unwrap(await skills.setDisabled("global", name, true));
+        const p1View = unwrap(await skills.effectiveSkills(p1.id));
+        const p1Item = p1View.find((s) => s.name === name);
+        assert.ok(p1Item != null);
+        assert.equal(p1Item.domain, "project", "项目条目保留（全局原件被同名覆盖剔除）");
+        assert.ok(!p1View.some((s) => s.name === name && s.domain === "global"), "全局原件不出现在输出");
+        assert.equal(p1Item.disabled, false, "项目条目不受全局关闭影响");
+        assert.equal(p1Item.effective, true);
+        assert.equal(p1Item.overridden, true);
+        const p2View = unwrap(await skills.effectiveSkills(p2.id));
+        const p2Item = p2View.find((s) => s.name === name);
+        assert.ok(p2Item != null && p2Item.domain === "global");
+        assert.equal(p2Item.disabled, true, "没有项目副本的项目里全局条目关闭");
+
+        unwrap(await skills.setDisabled("global", name, false));
+        assert.equal(unwrap(await skills.effectiveSkills(p2.id)).find((s) => s.name === name)?.disabled, false, "恢复后还原");
+    });
+
+    it("T-R5-5：project 域空 projectId 拒绝且无脏行；global 域不受该校验影响", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const name = `scope-guard-${suffix}`;
+
+        const rejected = await skills.setDisabled({ projectId: "" }, name, true);
+        assert.ok(!rejected.ok, "空 projectId 返回 Err");
+        assert.ok(AppErrorOps.is(rejected.error, "SKILL_MISSING_PROJECT_ID"));
+        const dirty = await ctx.conn.query<{ scope_key: string }>("SELECT scope_key FROM skill_register WHERE scope_key = 'project:'");
+        assert.equal(dirty.length, 0, "无 scope_key='project:' 的脏行（校验发生在构造 scopeKey 之前）");
+
+        unwrap(await skills.setDisabled("global", name, true));
+        assert.equal((await registerRows(ctx, "global", name)).length, 1, "global 域不受该校验影响");
+    });
+
+    it("T-R5-6：会话面板写法现状锁——对全局条目拨项目开关只关当前项目", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const p1 = unwrap(await ctx.projects.create(`P-r56a-${suffix}`));
+        const p2 = unwrap(await ctx.projects.create(`P-r56b-${suffix}`));
+        const name = `panel-write-${suffix}`;
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "只在全局域") }));
+
+        unwrap(await skills.setDisabled({ projectId: p1.id }, name, true));
+        const p1View = unwrap(await skills.effectiveSkills(p1.id));
+        const p1Item = p1View.find((s) => s.name === name);
+        assert.ok(p1Item != null && p1Item.domain === "global", "p1 无副本，条目仍是全局条目");
+        assert.equal(p1Item.disabled, true, "global 条目也看项目名单（判定第二条）");
+        assert.equal(p1Item.disabledByGlobal, false, "关闭来自项目行，不标 disabledByGlobal");
+        assert.equal(unwrap(await skills.effectiveSkills(p2.id)).find((s) => s.name === name)?.disabled, false, "p2 的 y 不受影响");
+
+        unwrap(await skills.setDisabled({ projectId: p1.id }, name, false));
+        assert.equal(unwrap(await skills.effectiveSkills(p1.id)).find((s) => s.name === name)?.disabled, false, "恢复");
+    });
 });
 
 /** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */

@@ -65,6 +65,7 @@ export namespace Skills {
                 domain: item.domain,
                 valid: item.valid,
                 ...(item.invalidReason != null ? { invalidReason: coreT(item.invalidReason) } : {}),
+                enabled: item.enabled,
                 files: [...item.files],
             })));
         });
@@ -84,6 +85,7 @@ export namespace Skills {
                 domain: row.domain,
                 overridden: row.overridden,
                 disabled: row.disabled,
+                disabledByGlobal: row.disabledByGlobal,
                 valid: row.valid,
                 ...(row.invalidReason != null ? { invalidReason: coreT(row.invalidReason) } : {}),
                 effective: row.effective,
@@ -124,7 +126,10 @@ export namespace Skills {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            return rt.skills().setDisabled(req.projectId, req.name, req.disabled);
+            // 与 list handler 同款形态：project 域空 projectId 不在此兜底成合法行为，
+            // 原样透传，由 core setDisabled 入口拒绝（SKILL_MISSING_PROJECT_ID）。
+            const scope: SkillListScope = req.domain === "global" ? "global" : { projectId: req.projectId ?? "" };
+            return rt.skills().setDisabled(scope, req.name, req.disabled);
         });
     }
 

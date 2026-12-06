@@ -22,18 +22,20 @@ export type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem,
  *
  * @remarks 读写经单树 VfsService 落 `vfs_entry`（两域绝对前缀
  * `/meta/skills/{name}/` 与 `/projects/{pid}/meta/skills/{name}/`）；
- * 负清单读写 `skill_disabled_rule`。
+ * 启停状态读写技能注册表 `skill_register`（listSkills 扫描出口顺手对账
+ * 行集：发现新技能插行 enabled=1 / 消失技能删行，绝不碰既有行 enabled）。
  * 已知失败（校验不通过、技能不存在、builtin 保护、缺 projectId）走
  * `Result.err(AppError)`；未知异常（含事务回滚与 TdbcError 解包）仍走 throw。
  */
 export interface SkillService {
     /**
-   * 技能清单（含 files 相对路径、front matter 元数据、有效性）。
+   * 技能清单（含 files 相对路径、front matter 元数据、有效性、本范围是否启用）。
    *
    * 已知失败走返回值（五期门⑦）：清单读取的非 NOT_FOUND 失败（IO / DB 异常）
-   * 收 `Outcome.failed`；技能根目录不存在不算失败，返回空数组。
-   * `hooks.checkpoint` 在每个技能边界同步判停，命中返回 `Outcome.cancelled` /
-   * `Outcome.replaced`（中断不是错误），不返回半份清单。
+   * 收 `Outcome.failed`；技能根目录不存在不算失败，返回空数组（此时跳过
+   * 注册表对账，保守不删行）。`hooks.checkpoint` 在每个技能边界同步判停，
+   * 命中返回 `Outcome.cancelled` / `Outcome.replaced`（中断不是错误），不返回
+   * 半份清单、也不写回（半份清单不进注册表）。条目 `enabled` 只看本范围行。
    */
     listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
 
@@ -80,15 +82,21 @@ export interface SkillService {
         projectId?: string
     ): Promise<Result<void, AppError>>;
 
-    /** 负清单读写：disabled=true 落行、false 删行（只影响当前项目）。 */
+    /**
+   * 技能启停（注册表 `skill_register` 行的 enabled）：disabled=true 落关闭行、
+   * false 置回启用。global 域传 `"global"`（全局页签开关）；project 域传
+   * `{projectId}`（会话面板对 global 条目拨开关也写当前项目行——只在当前
+   * 项目禁用，其他项目不受影响）。project 域 projectId 缺省/空串返回
+   * `Result.err(SKILL_MISSING_PROJECT_ID)`。
+   */
     setDisabled(
-        projectId: string,
+        scope: SkillListScope,
         name: string,
         disabled: boolean
     ): Promise<Result<void, AppError>>;
 
     /**
-   * 整目录删除技能，连带清理负清单行（global 域清所有项目行）。
+   * 整目录删除技能，连带清理注册表行（global 域清所有项目行，防孤儿行）。
    */
     deleteSkill(location: SkillLocation): Promise<Result<void, AppError>>;
 
@@ -96,7 +104,7 @@ export interface SkillService {
    * 编辑技能信息（重命名 + 描述/展示名同一提交）：单事务完成校验门 →
    * 目录迁移（renamePrefix，entry_id / revision 历史跟随）→ front matter
    * 同步（SkillFrontMatter.parse 成功才重写；invalid 技能跳过重写）→
-   * 负清单行迁移。
+   * 注册表行迁移（改名只迁行、不改任何列值）。
    *
    * 校验门（撞错返回 `Result.err`）：newName 须过技能名窄正则校验；global
    * 域内置技能不可改名（`SKILL_BUILTIN_RENAME`，仅改描述/展示名放行）；
@@ -104,7 +112,7 @@ export interface SkillService {
    * 域内已存在目标目录拒（`SKILL_ALREADY_EXISTS`，事务内重查，仍走 throw
    * 回滚通道）；displayName 须过展示名字符校验（`SKILL_INVALID_NAME`）且
    * 不与现存展示名重复（`SKILL_DISPLAY_NAME_DUPLICATE`，查重域 = 合并后
-   * 仍可见条目）。仅改描述/展示名时不迁目录、不迁负清单。
+   * 仍可见条目）。仅改描述/展示名时不迁目录、不迁注册表行。
    */
     updateSkillInfo(
         location: SkillLocation,

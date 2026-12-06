@@ -9,6 +9,7 @@ import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { LogFactory } from "@/infra/log/logger.js";
 import type { SchemaMigration, SchemaMigrationHooks } from "./schema-migration.types.js";
 import { SchemaMigrationsTable } from "./schema-migrations-table.js";
+import { SkillRegisterV1 } from "./skill-register-v1.js";
 import { VfsUnifiedPathV1 } from "./vfs-unified-path-v1/index.js";
 
 const log = LogFactory.create("bootstrap.migrations");
@@ -41,12 +42,12 @@ const log = LogFactory.create("bootstrap.migrations");
  */
 
 /**
- * 有序 migration 列表。
+ * 有序 migration 列表（数组序 = 执行序：老库先走 v23 的负清单改写、再搬行）。
  *
  * 注：退役只针对本目录的 schema migration 注册表；
  * `infra/db-maintenance/` 下的后台维护任务各有独立生命周期条款，不随本轮变动。
  */
-export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1];
+export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, SkillRegisterV1];
 
 /**
  * schema migration runner 操作族。

@@ -52,31 +52,34 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
         assert.equal(result[0]!.overridden, true);
     });
 
-    it("负清单过滤：禁用技能保留但不计入生效", () => {
+    it("关闭判定：global 条目命中全局名单时保留但关闭、标 disabledByGlobal", () => {
         const result = EffectiveSkills.compute({
             global: [skill("alpha", "global"), skill("beta", "global")],
             project: [],
-            disabledNames: ["alpha"],
+            globalDisabledNames: ["alpha"],
         });
         const alpha = result.find((s) => s.name === "alpha")!;
         assert.equal(alpha.disabled, true);
-        assert.equal(alpha.effective, false, "禁用技能不计入生效");
-        assert.equal(alpha.valid, true, "禁用不影响有效性");
+        assert.equal(alpha.disabledByGlobal, true, "命中全局名单的 global 条目标 disabledByGlobal");
+        assert.equal(alpha.effective, false, "关闭技能不计入生效");
+        assert.equal(alpha.valid, true, "关闭不影响有效性");
         const beta = result.find((s) => s.name === "beta")!;
         assert.equal(beta.disabled, false);
+        assert.equal(beta.disabledByGlobal, false);
         assert.equal(beta.effective, true);
     });
 
-    it("同名覆盖时禁用按名字命中（覆盖后的副本为准）", () => {
+    it("同名覆盖时关闭按范围 + 名命中（覆盖后的项目副本看项目名单）", () => {
         const result = EffectiveSkills.compute({
             global: [skill("helper", "global")],
             project: [skill("helper", "project")],
-            disabledNames: new Set(["helper"]),
+            projectDisabledNames: new Set(["helper"]),
         });
         const helper = result.find((s) => s.name === "helper")!;
         assert.equal(helper.domain, "project");
         assert.equal(helper.overridden, true);
         assert.equal(helper.disabled, true);
+        assert.equal(helper.disabledByGlobal, false, "项目条目恒不标 disabledByGlobal");
         assert.equal(helper.effective, false);
     });
 
@@ -113,5 +116,41 @@ describe("EffectiveSkills.compute（T-SK4）", () => {
 
     it("空输入返回空数组", () => {
         assert.deepEqual(EffectiveSkills.compute({ global: [], project: [] }), []);
+    });
+
+    it("T-R5-7①：项目条目只看项目名单——名字只在全局名单里时项目条目不关闭", () => {
+        const result = EffectiveSkills.compute({
+            global: [],
+            project: [skill("solo", "project")],
+            globalDisabledNames: ["solo"],
+            projectDisabledNames: [],
+        });
+        assert.equal(result.length, 1);
+        assert.equal(result[0]!.disabled, false, "关全局不影响项目同名副本（按范围 + 名判定）");
+        assert.equal(result[0]!.effective, true);
+    });
+
+    it("T-R5-7②：全局条目两份名单并查——名字只在项目名单里时全局条目关闭", () => {
+        const result = EffectiveSkills.compute({
+            global: [skill("shared", "global")],
+            project: [],
+            globalDisabledNames: [],
+            projectDisabledNames: ["shared"],
+        });
+        assert.equal(result.length, 1);
+        assert.equal(result[0]!.disabled, true, "会话面板对全局条目拨项目开关的写法要生效");
+        assert.equal(result[0]!.effective, false);
+        assert.equal(result[0]!.disabledByGlobal, false, "仅命中项目名单不标 disabledByGlobal");
+    });
+
+    it("T-R5-7③：disabledByGlobal——全局条目命中全局名单为 true、仅命中项目名单为 false；项目条目恒 false", () => {
+        const byGlobal = EffectiveSkills.compute({ global: [skill("g1", "global")], project: [], globalDisabledNames: ["g1"] })[0]!;
+        assert.equal(byGlobal.disabledByGlobal, true);
+        const byProject = EffectiveSkills.compute({ global: [skill("g2", "global")], project: [], projectDisabledNames: ["g2"] })[0]!;
+        assert.equal(byProject.disabledByGlobal, false);
+        assert.equal(byProject.disabled, true);
+        const projectEntry = EffectiveSkills.compute({ global: [], project: [skill("p1", "project")], globalDisabledNames: ["p1"], projectDisabledNames: ["p1"] })[0]!;
+        assert.equal(projectEntry.disabledByGlobal, false, "disabledByGlobal 仅对 global 条目有意义");
+        assert.equal(projectEntry.disabled, true);
     });
 });

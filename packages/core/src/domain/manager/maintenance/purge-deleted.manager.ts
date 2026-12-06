@@ -23,7 +23,7 @@ import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import { SqliteMessageRepository } from "@/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "@/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "@/domain/repo/chat/impl/sqlite-session.repository.js";
-import { SqliteSkillDisabledRuleRepository } from "@/domain/repo/skills/impl/sqlite-skill-disabled-rule.repository.js";
+import { SqliteSkillRegisterRepository } from "@/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
@@ -145,9 +145,9 @@ async function purgeProject(conn: TdbcConnection, projectId: string): Promise<nu
         // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理。
         await new SqliteSessionRunStateRepository(tx).deleteByProject(projectId);
         await new SqliteSessionRepository(tx).deleteByProject(projectId);
-        // 项目 scope 只剩 meta（会话都有自己的 scope）；技能负清单行一并清理，
-        // 避免留下指向已删项目的孤儿禁用行。
-        await new SqliteSkillDisabledRuleRepository(tx).removeScope(`project:${projectId}`);
+        // 项目 scope 只剩 meta（会话都有自己的 scope）；技能注册表行一并清理，
+        // 避免留下指向已删项目的孤儿行。
+        await new SqliteSkillRegisterRepository(tx).removeScope(`project:${projectId}`);
         // 统一路径模型：项目 workplace 与 meta 的版本行随整体删除按前缀直接删
         // （变更点 34：整体删除不走保留上限，blob 由触发器在删行时接管回收），
         // 再各按绝对前缀删 entry——漏掉 entry 会让已删项目的文件残留树中、head

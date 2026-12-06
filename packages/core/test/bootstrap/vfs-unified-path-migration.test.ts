@@ -69,7 +69,8 @@ async function snapshotMigrationOwnedTables(conn: TdbcConnection): Promise<strin
     );
     const revNorm = normalize(JSON.stringify(revisionRows));
     const counts: Array<[string, number]> = [];
-    for (const table of ["message_checkpoint", "checkpoint_record", "workplace_dir_rule", "workplace_file_rule", "skill_disabled_rule", "vfs_content_blob", "session_file_cache_entry"]) {
+    // skill_disabled_rule 已随 skill-register-v1 迁移 DROP（v25），COUNT 会抛 no such table——对账对象换成 skill_register。
+    for (const table of ["message_checkpoint", "checkpoint_record", "workplace_dir_rule", "workplace_file_rule", "skill_register", "vfs_content_blob", "session_file_cache_entry"]) {
         counts.push([table, await count(conn, `SELECT COUNT(*) AS n FROM "${table}"`)]);
     }
     const others = (await conn.query<{ name: string }>("SELECT name AS name FROM sqlite_master WHERE type IN ('index', 'trigger') AND name IN ('idx_vfs_entry_parent', 'idx_vfs_entry_content_hash', 'idx_vfs_revision_path', 'trg_revision_insert_inc_blob_ref', 'trg_revision_delete_dec_blob_ref_v2', 'trg_revision_update_transfer_blob_ref_v2') ORDER BY name")).map((row) => String(row.name));
@@ -269,10 +270,12 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         const mixedRenamed = await count(conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE entry_kind = 'directory' AND path LIKE '/meta/skills/skill-%' AND path != ?", [String(globalSkillDir.path)]);
         assert.equal(mixedRenamed, 1, "mixed_dir 获得独立的随机新目录");
 
-        // 禁用清单键经映射表改写：旧中文名 → 新随机 name，且旧键不再存在。
-        const disabled = (await conn.query<{ name: string }>("SELECT skill_name AS name FROM skill_disabled_rule WHERE scope_key = ?", [`project:${pid}`]))[0]!;
-        assert.equal(String(disabled.name), globalName, "负清单键改写为新 name");
-        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM skill_disabled_rule WHERE skill_name = '翻译技能'"), 0, "旧中文名键不再存在");
+        // 禁用清单键经映射表改写并随 v25 skill-register-v1 搬入注册表（enabled=0）：
+        // 旧中文名 → 新随机 name，且旧键不再存在（旧表本身已 DROP）。
+        const disabled = (await conn.query<{ name: string; enabled: number }>("SELECT skill_name AS name, enabled FROM skill_register WHERE scope_key = ?", [`project:${pid}`]))[0]!;
+        assert.equal(String(disabled.name), globalName, "负清单键改写为新 name 并搬入注册表");
+        assert.equal(Number(disabled.enabled), 0, "搬入注册表的禁用行保持关闭（不得重新打开）");
+        assert.equal(await count(conn, "SELECT COUNT(*) AS n FROM skill_register WHERE skill_name = '翻译技能'"), 0, "旧中文名键不再存在");
         await conn.close();
     });
 

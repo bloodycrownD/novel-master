@@ -52,7 +52,7 @@ const NAMESPACE_TARGETS = {
     llm_saved_model: "generated/sql/provider",
     message_checkpoint: "generated/sql/message-checkpoint",
     session_run_state: "generated/sql/session-run-state",
-    skill_disabled_rule: "generated/sql/skills",
+    skill_register: "generated/sql/skills",
     smart_sort_rule: "generated/sql/smart-sort-rule",
     vfs_content_store: "generated/sql/vfs",
     vfs_entry: "generated/sql/vfs",
@@ -62,6 +62,7 @@ const NAMESPACE_TARGETS = {
     sksp: "generated/sql/sksp",
     schema_migrations: "generated/migration",
     bootstrap_probe: "generated/migration",
+    skill_register_migration: "generated/migration",
     vfs_unified_path_migration: "generated/migration",
 };
 

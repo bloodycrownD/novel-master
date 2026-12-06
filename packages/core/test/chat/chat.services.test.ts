@@ -11,7 +11,7 @@ import {  SqliteSessionRepository  } from "@/domain/repo/chat/impl/sqlite-sessio
 import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  SqliteMessageRepository  } from "@/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteSkillDisabledRuleRepository  } from "@/domain/repo/skills/impl/sqlite-skill-disabled-rule.repository.js";
+import {  SqliteSkillRegisterRepository  } from "@/domain/repo/skills/impl/sqlite-skill-register.repository.js";
 import {  createSessionRunStateService  } from "@/bootstrap/session-run-state/create-session-run-state-service.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  ForkCopySeeder  } from "@/domain/manager/chat/fork-copy-seeder.manager.js";
@@ -506,7 +506,7 @@ async function seedFullProject(ctx: ReturnType<typeof getNovelMasterTestContext>
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
     await ctx.sessionKkv.set(session.id, "test", "k", "v");
     await createSessionRunStateService(ctx.conn).upsert(runState(session.id, project.id, "settled"));
-    await new SqliteSkillDisabledRuleRepository(ctx.conn).upsert(`project:${project.id}`, "some-skill");
+    await new SqliteSkillRegisterRepository(ctx.conn).setEnabled(`project:${project.id}`, "some-skill", false);
     // 规则行以 dir_path / path（绝对路径）为主键——目录规则落在两级 workplace 根上。
     await ctx.conn.execute("INSERT INTO workplace_dir_rule (dir_path) VALUES (?), (?)", [projectWorkplaceRoot(project.id), sessionWorkplaceRoot(project.id, session.id)]);
     await ctx.conn.execute("INSERT INTO workplace_file_rule (path) VALUES (?), (?)", [`${projectWorkplaceRoot(project.id)}/a.md`, `${sessionWorkplaceRoot(project.id, session.id)}/b.md`]);
@@ -525,7 +525,7 @@ async function assertProjectPurged(ctx: ReturnType<typeof getNovelMasterTestCont
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_kkv_entry WHERE session_id IN (" + placeholders + ")", sessionIds), 0, "会话 kkv");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${projectId}/%`]), 0, "VFS 项目子树（workplace/meta/sessions）的 entry");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_run_state WHERE project_id = ?", [projectId]), 0, "run_state");
-    assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM skill_disabled_rule WHERE scope_key = ?", [`project:${projectId}`]), 0, "技能负清单");
+    assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM skill_register WHERE scope_key = ?", [`project:${projectId}`]), 0, "技能注册表行");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM workplace_dir_rule WHERE dir_path LIKE ?", [`/projects/${projectId}/%`]), 0, "workplace 项目子树目录规则");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM workplace_file_rule WHERE path LIKE ?", [`/projects/${projectId}/%`]), 0, "workplace 项目子树文件规则");
 }

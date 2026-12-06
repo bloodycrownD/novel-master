@@ -657,8 +657,10 @@ export async function seedFiveDomainLegacyRows(conn: TdbcConnection): Promise<vo
     await dirRule(`session:${FIVE_DOMAIN.sessionGoneId}`, "/已删会话规则");
     await conn.execute("INSERT INTO workplace_file_rule (scope_key, logical_path, inclusion_mode) VALUES ('global', '/笔记.md', 'show')");
 
-    // 技能负清单：中文旧名（迁移步骤 7 经映射表改写）。
+    // 技能负清单：中文旧名（迁移步骤 7 经映射表改写）+ global 域同名禁用行
+    //（skill-register-v1 v25 搬行的用例数据；本夹具保持旧表形态，迁移体还要读它）。
     await conn.execute("INSERT INTO skill_disabled_rule (scope_key, skill_name) VALUES (?, '翻译技能')", [`project:${FIVE_DOMAIN.projectId}`]);
+    await conn.execute("INSERT INTO skill_disabled_rule (scope_key, skill_name) VALUES ('global', '翻译技能')");
 
     // file_cache 旧键（含旧相对路径 → 迁移步骤 11 清空）。
     await conn.execute(

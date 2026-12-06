@@ -99,6 +99,7 @@ function effectiveOf(partial: Partial<EffectiveSkill> & Pick<EffectiveSkill, "na
         domain: "global",
         overridden: false,
         disabled: false,
+        disabledByGlobal: false,
         valid: true,
         effective: true,
         ...partial,

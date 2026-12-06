@@ -2,7 +2,7 @@
  * 会话技能面板：当前项目合并视图（全局 ∪ 项目、同名项目覆盖）。
  *
  * - 列表行：技能名 + 域徽标三态 + 无效原因（进小字）+ 描述 + 启用开关；
- *   开关写当前项目的负清单（关闭只影响当前项目）。
+ *   开关写当前项目的注册表行（关闭只影响当前项目）。
  * - 点行（开关区域外）进技能详情页；关闭态或失效行点击不进详情（失效行的
  *   开关本身禁用）；「新建」在顶栏动作位。
  */
@@ -101,7 +101,7 @@ export function SkillPanelScreen() {
                 );
             flip(nextEnabled);
             try {
-                await Services.get().skills.service().setDisabled(projectId, skill.name, !nextEnabled);
+                await Services.get().skills.service().setDisabled({projectId}, skill.name, !nextEnabled);
             } catch (error) {
                 flip(!nextEnabled);
                 showToast(ToastMessage.toast(nextEnabled ? coreT({key: "ui.skills.enable_failed"}) : coreT({key: "ui.skills.disable_failed"}), error), {kind: 'error'});

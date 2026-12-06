@@ -653,6 +653,18 @@ async function verifyPostMigration(conn: TdbcConnection, b: Baseline, exp: Expec
     add("4.9 规则表行映射", dirDiff.length === 0 && fileDiff.length === 0 && newDirRules.length === expDirRules.length && newFileRules.length === expFileRules.length,
         `dir 期望 ${expDirRules.length} 实际 ${newDirRules.length}（丢弃 项目已删 ${exp.ruleDropped.project}/会话已删 ${exp.ruleDropped.session}），file 期望 ${expFileRules.length} 实际 ${newFileRules.length}${dirDiff.length + fileDiff.length > 0 ? `，不一致 dir ${dirDiff.length}/file ${fileDiff.length}：${[...dirDiff, ...fileDiff].slice(0, 3).join("；")}` : ""}`);
 
+    // ---- 技能注册表搬行核验（v25 skill-register-v1：本脚本 bootstrap 会连带跑它）----
+    // 基线导出在迁移前读旧表 skill_disabled_rule（当时它还存在）；迁移后旧表被 DROP、
+    // 禁用行以 enabled=0 搬入 skill_register，键名经步骤 7 改名映射。
+    const oldRegisterGone = (await one("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='skill_disabled_rule'")) === 0;
+    const registerRows = (await q<Row>(conn, "SELECT scope_key AS scopeKey, skill_name AS skillName, enabled FROM skill_register"))
+        .map((r) => ({ scopeKey: String(r.scopeKey), skillName: String(r.skillName), enabled: num(r.enabled) }));
+    const nameMap = new Map([...renameMap.entries()].map(([oldRoot, newRoot]) => [oldRoot.split("/").pop()!, newRoot.split("/").pop()!] as const));
+    const expectedRegister = b.disabledSkills.map((row) => ({ scopeKey: String(row.scopeKey), skillName: nameMap.get(String(row.skillName)) ?? String(row.skillName), enabled: 0 }));
+    const missingRegister = expectedRegister.filter((e) => !registerRows.some((a) => a.scopeKey === e.scopeKey && a.skillName === e.skillName && a.enabled === 0));
+    add("4.9b 技能注册表搬行（v25）", oldRegisterGone && missingRegister.length === 0,
+        `旧表已 DROP=${oldRegisterGone}，基线禁用行 ${expectedRegister.length} 条全部以 enabled=0 在 skill_register（键名经改名映射）=${missingRegister.length === 0}${missingRegister.length > 0 ? `，缺失 ${JSON.stringify(missingRegister.slice(0, 3))}` : ""}，注册表现有 ${registerRows.length} 行（多出归启动段差额）`);
+
     // ---- 技能改名核验（含步骤 7 子树 revision 同步改写与 SKILL.md head 豁免）----
     await verifySkillRenames(conn, exp, renameMap, results, headVersions, aliveVersions);
 

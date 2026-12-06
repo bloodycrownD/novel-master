@@ -192,10 +192,10 @@ export const SESSION_RUN_STATE_SCHEMA_STATEMENTS: readonly string[] = [
 
 /** skills.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
 export const SKILLS_SCHEMA_STATEMENTS: readonly string[] = [
-    `CREATE TABLE IF NOT EXISTS skill_disabled_rule (
-    -- 域键：当前约定为 project:{pid}，全局域预留
+    `CREATE TABLE IF NOT EXISTS skill_register (
     scope_key TEXT NOT NULL,
     skill_name TEXT NOT NULL,
+    enabled INTEGER NOT NULL,
     PRIMARY KEY (scope_key, skill_name)
   )
 `,

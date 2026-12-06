@@ -2,7 +2,7 @@
  * 会话技能面板（SessionDetailDrawer 内嵌视图）。
  *
  * 当前项目的合并视图（global ∪ project、同名项目副本覆盖）：
- * 域徽标 / 覆盖 / 无效标签 + 启用开关（写当前项目负清单，仅对本项目生效）。
+ * 域徽标 / 覆盖 / 无效标签 + 启用开关（固定写当前项目注册表行，仅对本项目生效）。
  * 头部动作：「‹返回」回抽屉默认视图、「整理」跳设置·技能管理页、「新建」默认项目域；
  * 点行（开关区域外）跳设置·技能详情页。
  */
@@ -62,6 +62,9 @@ export function SessionSkillPanel({ projectId, onClose }: SessionSkillPanelProps
         setBusyNames((prev) => new Set(prev).add(row.name));
         try {
             const res = await ipcSkillsToggle({
+                // 固定 project 域：合并视图里 global 条目的开关写当前项目行
+                //（只本项目禁用，其他项目不受影响）；全局开关入口归技能管理页。
+                domain: "project",
                 projectId,
                 name: row.name,
                 disabled: !next,

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  skill-register-v1 迁移的 SQL mapper（旧负清单表 skill_disabled_rule → 技能注册表
+  skill_register，spec §10.3）。
+
+  结构约定与 vfs-unified-path-v1.mapper.xml 一致：语句 id 与迁移体操作同名
+  （camelCase），生成物在 src/generated/migration/skill_register_migration.mapper.generated.ts。
+  - 搬行走读全量 + TdbcTemplate.insertMultiValues 分块多值 INSERT（不用无 LIMIT 的
+    整表 INSERT SELECT——quick-sqlite async execute 对它会永久 pending，退役迁移
+    workplace-dir-rule-smart-field-v1 的真机教训）。
+  - DROP TABLE 等DDL 按既有豁免不进 mapper，走迁移体的 DDL 常量 + TdbcTemplate.execute。
+  - 旧表列名（scope_key / skill_name 负清单形态）只出现在本 mapper——canonical DDL
+    已换代，旧表仅存在于待迁移的存量库。
+-->
+<mapper namespace="skill_register_migration">
+
+  <!-- 步骤 1 可重入自检：旧表不存在（新装库 / 已迁移 / 重入）→ no-op。 -->
+  <select id="countOldTable">
+    SELECT COUNT(*) AS n FROM sqlite_master
+    WHERE type = 'table' AND name = 'skill_disabled_rule'
+  </select>
+
+  <!-- 步骤 3 搬行：读旧表全量（负清单只有被关过的技能，行数极小）。 -->
+  <select id="listOldDisabledRows">
+    SELECT scope_key AS scopeKey, skill_name AS skillName
+    FROM skill_disabled_rule
+    ORDER BY scope_key, skill_name
+  </select>
+
+  <!-- 步骤 3 搬行写入：enabled 恒 0（行存在=禁用的旧语义映射为显式列，R7：已关闭
+    技能迁移后保持关闭）。INSERT OR IGNORE 兜重复执行。占位符个数与行参数个数
+    一致（insertMultiValues 按行参数个数推导分块与绑参数）。 -->
+  <insert id="insertRegisterRows">
+INSERT OR IGNORE INTO skill_register (scope_key, skill_name, enabled) VALUES <foreach collection="rows" item="row" separator=",">(?, ?, ?)</foreach>
+  </insert>
+
+  <!-- 步骤 4 DROP 前置核对（不可省）：两数不等即抛错回滚——DROP 是不可逆点，
+    INSERT OR IGNORE 静默吞行必须在这里堵死。 -->
+  <select id="countOldRows">
+    SELECT COUNT(*) AS n FROM skill_disabled_rule
+  </select>
+
+  <select id="countRegisterRows">
+    SELECT COUNT(*) AS n FROM skill_register
+  </select>
+
+</mapper>
