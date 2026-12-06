@@ -1,9 +1,8 @@
 /**
  * 文本输入弹窗（AppDialog + 填充式输入框）。visible 为 false 时整个卸载，输入值随之清空。
  *
- * 输入区按内容有两种形态（风格稿 provider-form 屏 2/3）：默认单行；长地址 / JSON / 密钥这类
- * 传 multiline + monospace（随内容增高、等宽字体），paste 在标题旁给「粘贴」，
- * secureToggle 给眼睛图标切换遮挡。
+ * 输入框一律随内容增高（内容一行时看着就是单行框）；传 multiline 表示允许换行（回车不提交），
+ * paste 在标题旁给「粘贴」，secureToggle 给眼睛图标切换遮挡。
  */
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type StyleProp, type ViewStyle} from 'react-native';
@@ -35,7 +34,7 @@ type Props = {
     secureTextEntry?: boolean;
     /** 密码类字段的行尾眼睛图标：默认遮挡，点一下切明文（隐含遮挡输入）。 */
     secureToggle?: boolean;
-    /** 多行输入区（长地址 / JSON / 密钥）：高度随内容增高，内容多了可滚动。 */
+    /** 允许输入换行（长地址 / JSON / 密钥核对时换行排版）：回车换行、键盘不提交。不传则回车即「完成」。所有输入框的高度都随内容增高。 */
     multiline?: boolean;
     /** 等宽字体（地址 / JSON / 密钥逐位核对）。 */
     monospace?: boolean;
@@ -158,7 +157,7 @@ export type DialogFieldProps = {
     secureToggle?: boolean;
     /** 挂载即聚焦输入框。 */
     autoFocus?: boolean;
-    /** 多行输入区：高度随内容增高，上下留白一致。 */
+    /** 允许输入换行（JSON、长文本）：回车换行、键盘不提交。不传则回车即「完成」。 */
     multiline?: boolean;
     /** 等宽字体（地址 / JSON / 密钥逐位核对）。 */
     monospace?: boolean;
@@ -175,12 +174,16 @@ export type DialogFieldProps = {
 /**
  * 填充式输入框（TextInputDialog 与 FormInputDialog 共用的输入框体）：
  * 浅底圆角，聚焦时描主色边、底色微带主色；出错描 danger 边、文字变 danger，红字原因在框下方。
+ * 高度一律随内容增高、上下留白一致（内容一行时看着就是单行框）；唯一例外是遮挡中的密码输入——
+ * Android 的遮挡输入不支持多行，只能固定单行。
  */
 export function DialogField({value, onChangeText, error, placeholder, label, keyboardType = 'default', autoCapitalize, autoCorrect, secureTextEntry = false, secureToggle = false, autoFocus = false, multiline = false, monospace = false, onSubmitEditing, clearable = false, testID, style}: DialogFieldProps) {
     const {tokens} = useTheme();
     const [focused, setFocused] = useState(false);
     const [revealed, setRevealed] = useState(false);
     const secure = secureToggle ? !revealed : secureTextEntry;
+    const grow = !secure;
+    const allowsNewline = grow && multiline;
 
     let borderColor = 'transparent';
     let fieldBackground = tokens.surfaceVariant;
@@ -193,7 +196,7 @@ export function DialogField({value, onChangeText, error, placeholder, label, key
 
     return (
         <>
-            <View testID={testID == null ? undefined : `${testID}-field`} style={[styles.field, multiline && styles.fieldMultiline, {borderColor, backgroundColor: fieldBackground, borderRadius: tokens.fieldCornerRadius}, style]}>
+            <View testID={testID == null ? undefined : `${testID}-field`} style={[styles.field, {borderColor, backgroundColor: fieldBackground, borderRadius: tokens.fieldCornerRadius}, style]}>
                 <TextInput
                     value={value}
                     onChangeText={onChangeText}
@@ -205,15 +208,17 @@ export function DialogField({value, onChangeText, error, placeholder, label, key
                     autoCorrect={autoCorrect}
                     secureTextEntry={secure}
                     autoFocus={autoFocus}
-                    multiline={multiline}
-                    textAlignVertical={multiline ? 'top' : undefined}
+                    multiline={grow}
+                    // 不许换行的输入：回车收起键盘并触发 onSubmitEditing（多行输入在 Android 上默认会把回车变成换行）。
+                    blurOnSubmit={grow ? !allowsNewline : undefined}
+                    textAlignVertical={grow ? 'top' : undefined}
                     testID={testID == null ? undefined : `${testID}-input`}
                     onFocus={() => setFocused(true)}
                     onBlur={() => setFocused(false)}
                     onSubmitEditing={onSubmitEditing}
-                    returnKeyType={multiline ? 'default' : 'done'}
+                    returnKeyType={allowsNewline ? 'default' : 'done'}
                     selectionColor={tokens.primary}
-                    style={[styles.input, multiline && styles.inputMultiline, monospace && styles.mono, {color: error != null ? tokens.danger : tokens.text}]}
+                    style={[styles.input, monospace && styles.mono, {color: error != null ? tokens.danger : tokens.text}]}
                 />
                 {clearable && value !== '' ? (
                     <Pressable testID={testID == null ? undefined : `${testID}-clear`} role="button" accessibilityLabel={coreT({key: 'ui.common.clear'})} onPress={() => onChangeText('')} style={styles.tail}>
@@ -236,11 +241,8 @@ export function DialogField({value, onChangeText, error, placeholder, label, key
 const styles = StyleSheet.create({
     // 输入框与行尾按钮（显示明文）横向排：行尾按钮贴输入框右侧，不落到输入框下方。
     field: {minHeight: 46, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center'},
-    // 多行时行尾按钮贴顶（与第一行文字齐），输入区靠上、随内容增高。
-    fieldMultiline: {alignItems: 'flex-start', paddingVertical: 4},
-    input: {fontSize: 15, paddingVertical: 0, paddingHorizontal: 14, flex: 1},
-    // 多行输入区上下各留 8，加上容器的 4，上下留白一致。
-    inputMultiline: {paddingVertical: 8},
+    // 上下各留 8，内容一行时由容器的最小高度撑到 46、文字居中；内容多了随内容增高。
+    input: {fontSize: 15, paddingVertical: 8, paddingHorizontal: 14, flex: 1},
     mono: {fontFamily: 'monospace', fontSize: 13},
     paste: {fontSize: 13, paddingHorizontal: 4},
     subtitle: {fontSize: 12, lineHeight: 18, marginTop: -8, marginBottom: 12},

@@ -47,38 +47,70 @@ function inputsOf(renderer: TestRenderer.ReactTestRenderer) {
     return renderer.root.findAllByType(TextInput);
 }
 
-describe('DialogField 行尾按钮', () => {
-    it('输入框与行尾按钮（清空 / 显示明文）横向排：按钮贴输入框右侧，多行时贴顶，不落到输入框下方', async () => {
+describe('DialogField 输入框', () => {
+    it('输入框与行尾按钮（显示明文）横向排：按钮贴输入框右侧，不落到输入框下方', async () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
                 <UiHost>
-                    <DialogField testID="f" value="https://example.com" onChangeText={jest.fn()} multiline monospace secureToggle />
+                    <DialogField testID="f" value="https://example.com" onChangeText={jest.fn()} monospace secureToggle />
                 </UiHost>,
             );
         });
         const fieldStyle = StyleSheet.flatten(renderer.root.findByProps({testID: 'f-field'}).props.style);
         expect(fieldStyle.flexDirection).toBe('row');
-        expect(fieldStyle.alignItems).toBe('flex-start');
         // 行尾按钮是输入框的下一个兄弟（同一个容器里），不在它下面另起一行。
         const field = renderer.root.findByProps({testID: 'f-field'});
         expect(field.findAll(n => n.props.testID === 'f-input')[0].parent).toBe(field.findAll(n => n.props.testID === 'f-reveal')[0].parent);
     });
 
-    it('多行输入区不固定行数、不设最小高度：高度随内容增高，上下留白一致', async () => {
+    it('只有一种输入框：不传 multiline 也随内容增高（多行输入、上下留白一致），回车即「完成」并提交', async () => {
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
             renderer = TestRenderer.create(
                 <UiHost>
-                    <DialogField testID="f" value="" onChangeText={jest.fn()} multiline monospace />
+                    <DialogField testID="f" value="" onChangeText={jest.fn()} onSubmitEditing={jest.fn()} />
                 </UiHost>,
             );
         });
         const input = renderer.root.findByProps({testID: 'f-input'});
+        expect(input.props.multiline).toBe(true);
         expect(input.props.numberOfLines).toBeUndefined();
+        expect(input.props.blurOnSubmit).toBe(true);
+        expect(input.props.returnKeyType).toBe('done');
         const inputStyle = StyleSheet.flatten(input.props.style);
         expect(inputStyle.minHeight).toBeUndefined();
         expect(inputStyle.paddingTop).toBe(inputStyle.paddingBottom);
+    });
+
+    it('传 multiline 表示允许换行：回车换成行、键盘不提交', async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <UiHost>
+                    <DialogField testID="f" value="" onChangeText={jest.fn()} multiline />
+                </UiHost>,
+            );
+        });
+        const input = renderer.root.findByProps({testID: 'f-input'});
+        expect(input.props.blurOnSubmit).toBe(false);
+        expect(input.props.returnKeyType).toBe('default');
+    });
+
+    it('遮挡中的密码输入是唯一例外：固定单行（Android 的遮挡输入不支持多行）；点眼睛显示明文后随内容增高', async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <UiHost>
+                    <DialogField testID="f" value="secret" onChangeText={jest.fn()} secureToggle />
+                </UiHost>,
+            );
+        });
+        expect(renderer.root.findByProps({testID: 'f-input'}).props.multiline).toBe(false);
+        await act(async () => {
+            renderer.root.findByProps({testID: 'f-reveal'}).props.onPress();
+        });
+        expect(renderer.root.findByProps({testID: 'f-input'}).props.multiline).toBe(true);
     });
 });
 
