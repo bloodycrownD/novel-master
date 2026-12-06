@@ -53,7 +53,7 @@ describe('DialogField 行尾按钮', () => {
         await act(async () => {
             renderer = TestRenderer.create(
                 <UiHost>
-                    <DialogField testID="f" value="https://example.com" onChangeText={jest.fn()} multiline monospace clearable />
+                    <DialogField testID="f" value="https://example.com" onChangeText={jest.fn()} multiline monospace secureToggle />
                 </UiHost>,
             );
         });
@@ -62,7 +62,23 @@ describe('DialogField 行尾按钮', () => {
         expect(fieldStyle.alignItems).toBe('flex-start');
         // 行尾按钮是输入框的下一个兄弟（同一个容器里），不在它下面另起一行。
         const field = renderer.root.findByProps({testID: 'f-field'});
-        expect(field.findAll(n => n.props.testID === 'f-input')[0].parent).toBe(field.findAll(n => n.props.testID === 'f-clear')[0].parent);
+        expect(field.findAll(n => n.props.testID === 'f-input')[0].parent).toBe(field.findAll(n => n.props.testID === 'f-reveal')[0].parent);
+    });
+
+    it('多行输入区不固定行数、不设最小高度：高度随内容增高，上下留白一致', async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <UiHost>
+                    <DialogField testID="f" value="" onChangeText={jest.fn()} multiline monospace />
+                </UiHost>,
+            );
+        });
+        const input = renderer.root.findByProps({testID: 'f-input'});
+        expect(input.props.numberOfLines).toBeUndefined();
+        const inputStyle = StyleSheet.flatten(input.props.style);
+        expect(inputStyle.minHeight).toBeUndefined();
+        expect(inputStyle.paddingTop).toBe(inputStyle.paddingBottom);
     });
 });
 

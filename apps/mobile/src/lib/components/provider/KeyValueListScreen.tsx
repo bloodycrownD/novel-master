@@ -309,7 +309,6 @@ export function KeyValueListScreen({providerId, title, readEntries, toPatch, cod
                 multiline
                 monospace
                 paste
-                clearable
                 initialValue={editingInitial(editingValue ?? null, 'value')}
                 testID={`${testIDPrefix}-value-dialog`}
                 onCancel={() => setEditing(undefined)}
