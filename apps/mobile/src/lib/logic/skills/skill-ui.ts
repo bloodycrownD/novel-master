@@ -9,7 +9,7 @@ import {coreT} from '@/i18n/core';
 
 // front matter 重写（重命名/描述编辑与 ZIP 导入回写共用）已回收为
 // core 单源，经此处再导出供 mobile 各组件消费。
-// ⚠️ 这条 export 必须保持独立成句：__tests__/new-skill-modal-contract.test.ts
+// ⚠️ 这条 export 必须保持独立成句：__tests__/skill-form-screen-contract.test.ts
 //    用正则锁死了它的精确形态，合并成 `export {a, b} from ...` 会把那条测试打红。
 export {SkillFrontMatterValues} from '@novel-master/core/skills';
 

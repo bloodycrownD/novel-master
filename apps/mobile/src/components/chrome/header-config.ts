@@ -48,6 +48,9 @@ export const PAGE_HEADER_CONFIG: Record<HeaderPageKey, PageHeaderConfig> = {
     PromptEditor: {title: coreT({key: "ui.nav.prompt_editor"}), showBack: true, showNav: false},
     SkillsSettings: {title: coreT({key: "ui.nav.skills_manage"}), showBack: true, showNav: false},
     SkillDetail: {title: coreT({key: "ui.nav.skill_detail"}), showBack: true, showNav: false},
+    // 表单页与移动目标页的标题由页面自己的 stackOverride 写（动态标题），这里只是兜底。
+    SkillForm: {title: coreT({key: "ui.skills.new_title"}), showBack: true, showNav: false},
+    VfsMoveTarget: {title: coreT({key: "ui.vfs.move_title"}), showBack: true, showNav: false},
     SubagentSessionView: {title: coreT({key: "ui.nav.subagent_session"}), showBack: true, showNav: false},
     TokenUsageStats: {title: coreT({key: "ui.nav.token_stats"}), showBack: true, showNav: false},
     About: {title: coreT({key: "ui.nav.about"}), showBack: true, showNav: false},

@@ -114,6 +114,8 @@ const SessionVfsBrowser = forwardRef<VfsFileManagerHandle, SessionVfsBrowserProp
         onOpenFile: props.onOpenFile,
         onOpenFileHistory: props.onOpenFileHistory,
         onDirectoryChange: props.onDirectoryChange,
+        // 批量「移动」进目标目录选择页：面包屑根一级 = 工作区。
+        moveTargetLabel: coreT({key: 'ui.vfs.workspace_root'}),
     });
     useImperativeHandle(ref, () => fm.handle, [fm.handle]);
     return <VfsFileManager fm={fm} />;

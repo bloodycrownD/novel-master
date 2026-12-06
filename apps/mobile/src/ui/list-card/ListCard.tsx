@@ -14,6 +14,8 @@ type Props = {
     accessibilityLabel: string;
     onPress: () => void;
     onLongPress?: () => void;
+    /** 置灰（不可用行）：降透明度、不响应点按。 */
+    disabled?: boolean;
     selected?: boolean;
     /** 单线图标名（新界面优先给这个，自动染强调色）；与 icon 至少给一个。 */
     line?: LineIconName;
@@ -42,7 +44,7 @@ type Props = {
     body?: React.ReactNode;
 };
 
-export function ListCard({testID, accessibilityLabel, onPress, onLongPress, selected = false, line, icon, tintByName, title, subtitle, badges, badgesOnSubtitle = false, trailing, body}: Props) {
+export function ListCard({testID, accessibilityLabel, onPress, onLongPress, disabled = false, selected = false, line, icon, tintByName, title, subtitle, badges, badgesOnSubtitle = false, trailing, body}: Props) {
     const {tokens} = useTheme();
 
     return (
@@ -50,9 +52,11 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, sele
             testID={testID}
             role="button"
             accessibilityLabel={accessibilityLabel}
+            accessibilityState={{disabled}}
+            disabled={disabled}
             onPress={onPress}
             onLongPress={onLongPress}
-            style={[styles.card, selected ? styles.cardSelected : null, {borderColor: selected ? tokens.primary : tokens.borderLight, backgroundColor: tokens.surface}]}
+            style={[styles.card, disabled ? styles.cardDisabled : null, selected ? styles.cardSelected : null, {borderColor: selected ? tokens.primary : tokens.borderLight, backgroundColor: tokens.surface}]}
         >
             {body != null ? body : (
                 <>
@@ -98,6 +102,7 @@ const styles = StyleSheet.create({
     },
     // 选中态描边加粗到 2：内边距各减 1，行高不变。
     cardSelected: {borderWidth: 2, paddingHorizontal: 13, paddingVertical: 9},
+    cardDisabled: {opacity: 0.45},
     // paper 的 Menu 会给锚点按钮上下各垫 6；限高 40，行高才和多选态的勾选框一致。
     slot: {height: 40, justifyContent: 'center', gap: 12},
     main: {flex: 1, minWidth: 0},

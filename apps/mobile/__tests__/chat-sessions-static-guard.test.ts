@@ -486,11 +486,12 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'components/agents')).sort()).toEqual(['AgentEditorForm.tsx', 'AgentList.tsx', 'AgentPickerModal.tsx', 'ExpandablePromptInput.tsx', 'PromptMacroTextInput.tsx', 'ToolPolicyPicker.tsx', 'agent-editor']);
         expect(readdirSync(join(SRC, 'components/agents/agent-editor')).sort()).toEqual(['AgentEditorBasicSection.tsx', 'AgentEditorInvalidCard.tsx', 'AgentEditorModelSection.tsx', 'AgentEditorToolsSection.tsx', 'DynamicBlocksCard.tsx', 'PersistBlocksCard.tsx', 'PromptBlockActions.tsx', 'PromptLayoutSection.tsx', 'PromptSectionHead.tsx', 'agent-editor-form.styles.ts', 'useAgentEditorFormState.ts']);
         expect(readdirSync(join(SRC, 'components/prompt')).sort()).toEqual(['PromptToolGroupCard.tsx', 'PromptTurnCard.tsx', 'PromptTurnLeafCard.tsx', 'PromptWorkplaceCard.tsx', 'prompt-turn-callback.ts']);
-        expect(readdirSync(join(SRC, 'components/skills')).sort()).toEqual(['NewSkillModal.tsx', 'SkillPicker.tsx']);
+        expect(readdirSync(join(SRC, 'components/skills')).sort()).toEqual(['SkillPicker.tsx']);
         expect(readdirSync(join(SRC, 'components/updates')).sort()).toEqual(['UpdateCheckHost.tsx', 'UpdateCheckResultModal.tsx']);
         expect(readdirSync(join(SRC, 'components/cloud-sync')).sort()).toEqual(['CloudSyncProgressPanel.tsx']);
         expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx', 'styles.ts']);
-        expect(readdirSync(join(SRC, 'components/vfs')).sort()).toEqual(['DirectoryRuleSheet.tsx', 'FileMarkdownPreview.tsx', 'FileReferencePicker.tsx', 'VfsFileManager.tsx', 'VfsMoveDirPicker.tsx']);
+        // VfsMoveDirPicker 已退役：批量移动的目标目录选择改走独立页 VfsMoveTarget（VfsFileManager 选择模式）。
+        expect(readdirSync(join(SRC, 'components/vfs')).sort()).toEqual(['DirectoryRuleSheet.tsx', 'FileMarkdownPreview.tsx', 'FileReferencePicker.tsx', 'VfsFileManager.tsx']);
         expect(readdirSync(join(SRC, 'ui/vfs-file-manager')).sort()).toEqual(['AnnotatePickModal.tsx', 'TemplateSyncButton.tsx', 'VfsCrumbs.tsx', 'VfsIcons.tsx', 'VfsPathCard.tsx', 'VfsRow.tsx', 'VfsTransferBanner.tsx', 'dir-rule-form.ts']);
         expect(readdirSync(join(SRC, 'ui/editor-shell')).sort()).toEqual(['AndroidKeyboardClipBody.tsx', 'EditorScreenShell.tsx']);
         expect(readdirSync(join(SRC, 'ui/rich-content')).sort()).toEqual(['RichContentBody.tsx', 'decode-literal-html-entities.ts', 'highlight-code.ts', 'prepare-transcript-rich-html.ts', 'rich-content-limits.ts', 'sanitize-rich-html.ts']);
@@ -512,7 +513,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-conversation-update-plan.ts', 'chat-transcript-selection-menu.ts', 'composer-at-path.ts', 'composer-highlight.ts', 'composer-send-scan.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-edit.ts', 'prepare-stream-tail-html.ts', 'send-button.ts', 'snapshot-chunk-bounds.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/mcp')).sort()).toEqual(['mcp-status-label.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/provider')).sort()).toEqual(['ui-labels.ts']);
-        expect(readdirSync(join(SRC, 'lib/logic/skills')).sort()).toEqual(['skill-ui.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/skills')).sort()).toEqual(['skill-name-suggest.ts', 'skill-ui.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/usage-stats')).sort()).toEqual(['format.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/vfs')).sort()).toEqual(['build-front-matter-document-html.ts', 'file-annotate-gate.ts', 'vfs-direct-children-order.ts', 'vfs-import-copy.ts', 'vfs-inclusion-cycle.ts']);
         expect(readdirSync(join(SRC, 'lib/infra/db')).sort()).toEqual(['connection.ts', 'constants.ts', 'db-file-path.ts']);
@@ -747,11 +748,12 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
         'screens/providers/ProviderCreateScreen.tsx', 'screens/providers/ProviderDetailScreen.tsx', 'screens/providers/ProvidersScreen.tsx',
         'screens/providers/ProviderFetchModelsScreen.tsx',
         'screens/search/SearchEngineDetailScreen.tsx', 'screens/search/SearchEnginesScreen.tsx', 'screens/skills/SkillDetailScreen.tsx',
-        'screens/skills/SkillPanelScreen.tsx', 'screens/skills/SkillsSettingsScreen.tsx', 'screens/smart-sort/SmartSortRuleEditorScreen.tsx',
+        'screens/skills/SkillFormScreen.tsx', 'screens/skills/SkillPanelScreen.tsx', 'screens/skills/SkillsSettingsScreen.tsx',
+        'screens/files/VfsMoveTargetScreen.tsx', 'screens/smart-sort/SmartSortRuleEditorScreen.tsx',
         'screens/smart-sort/SmartSortRulesScreen.tsx', 'screens/storage/StorageConfigScreen.tsx', 'screens/usage-stats/TokenUsageStatsScreen.tsx',
         'components/agents/AgentEditorForm.tsx', 'components/agents/AgentList.tsx',
         'components/agents/AgentPickerModal.tsx', 'components/provider/ModelPickerModal.tsx',
-        'components/usage-stats/MetricDetailSheet.tsx', 'components/skills/NewSkillModal.tsx',
+        'components/usage-stats/MetricDetailSheet.tsx',
         'components/skills/SkillPicker.tsx',
     ];
     // 注册表在 lib/service 与装配处（装配簇在 components/app/）之外的全部消费方：

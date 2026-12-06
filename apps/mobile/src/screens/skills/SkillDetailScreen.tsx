@@ -62,6 +62,8 @@ const SkillVfsBrowser = forwardRef<VfsFileManagerHandle, SkillVfsBrowserProps>(f
         onOpenFileHistory: props.onOpenFileHistory,
         isProtectedPath: props.isProtectedPath,
         pathLabel: props.pathLabel,
+        // 批量「移动」进目标目录选择页：面包屑根一级 = 技能展示名。
+        moveTargetLabel: props.title,
     });
     useImperativeHandle(ref, () => fm.handle, [fm.handle]);
     // 勾选状态适配与底部胶囊动作（移动/删除）经 VfsBatchBridge：独立成页浏览器的统一多选接线单源。

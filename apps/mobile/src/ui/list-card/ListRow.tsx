@@ -15,6 +15,8 @@ type Props = {
     /** 整行朗读文案。 */
     accessibilityLabel: string;
     onPress: () => void;
+    /** 长按（分组卡内技能行进多选）；不传不响应。 */
+    onLongPress?: () => void;
     line?: LineIconName;
     /** 传了图标块按这个名称取色。 */
     tintByName?: string;
@@ -33,7 +35,7 @@ type Props = {
     disabled?: boolean;
 };
 
-export function ListRow({testID, accessibilityLabel, onPress, line, tintByName, title, help, badge, badgeTone = 'neutral', value, trailing, batchMode = false, selected = false, onToggleSelect, disabled = false}: Props) {
+export function ListRow({testID, accessibilityLabel, onPress, onLongPress, line, tintByName, title, help, badge, badgeTone = 'neutral', value, trailing, batchMode = false, selected = false, onToggleSelect, disabled = false}: Props) {
     const {tokens} = useTheme();
 
     let leading: React.ReactNode = null;
@@ -76,7 +78,7 @@ export function ListRow({testID, accessibilityLabel, onPress, line, tintByName, 
     );
 
     return (
-        <Pressable testID={testID} role="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled}} onPress={disabled ? undefined : onPress} style={({pressed}) => [styles.row, disabled && styles.rowDisabled, pressed && !disabled ? {backgroundColor: Scheme.withAlpha(tokens.text, 0.03)} : null]}>
+        <Pressable testID={testID} role="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled}} onPress={disabled ? undefined : onPress} onLongPress={disabled ? undefined : onLongPress} style={({pressed}) => [styles.row, disabled && styles.rowDisabled, pressed && !disabled ? {backgroundColor: Scheme.withAlpha(tokens.text, 0.03)} : null]}>
             {content}
         </Pressable>
     );

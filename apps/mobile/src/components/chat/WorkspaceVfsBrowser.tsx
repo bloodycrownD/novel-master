@@ -10,6 +10,7 @@ import {type VfsService, VfsRoots} from '@novel-master/core/vfs';
 import type {WorkplaceService} from '@novel-master/core/workplace';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
+import {coreT} from '@/i18n/core';
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 
 type Props = {
@@ -31,7 +32,7 @@ export function WorkspaceVfsBrowser({projectId, vfs, workplace, onOpenFile, onOp
     const insets = useSafeAreaInsets();
     // 项目工作区根按业务编号经核心层 VfsRoots 取（「编号 ↔ 路径」单源），不自拼目录约定。
     const rootPath = VfsRoots.projectWorkplace(projectId);
-    const fm = useVfsFileManager({vfs, workplace, rootPath, onOpenFile, onOpenFileHistory, onDirectoryChange});
+    const fm = useVfsFileManager({vfs, workplace, rootPath, onOpenFile, onOpenFileHistory, onDirectoryChange, moveTargetLabel: coreT({key: 'ui.vfs.workspace_root'})});
 
     // 句柄落到宿主 ref：系统返回键按它逐级退目录；卸载时同步清掉，避免悬句柄。
     const handle = fm.handle;

@@ -6,6 +6,7 @@
 import {type AppError, Result} from '@novel-master/core/errors';
 import type {VfsService} from '@novel-master/core/vfs';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import type {PickedImportBytes} from '@/lib/repository/port/vfs-io.port';
 import {Repositories} from '@/lib/repository/repositories';
 import {UserVfsTurnManager} from '@/lib/manager/user-vfs-turn.manager';
 
@@ -15,13 +16,9 @@ export namespace FilesService {
         return UserVfsTurnManager.sessionSaveFile(p);
     }
 
-    /** 选 zip + 拷入缓存 + 读字节 + 归档检查（技能包导入预检用）；用户取消返回 null。 */
-    // nm-style: keep-public — 文件服务的出口：NewSkillModal（components/skills）按依赖方向只经 service 互引，不直引 lib/repository
-    export async function pickBytes(): Promise<Result<Uint8Array | null, AppError>> {
-        const picked = await Repositories.get().vfsIo.pickImportBytes('zip');
-        if (!picked.ok) {
-            return Result.err(picked.error);
-        }
-        return Result.ok(picked.value == null ? null : picked.value.bytes);
+    /** 选 zip + 拷入缓存 + 读字节 + 归档检查（技能表单页导入预检用）；用户取消返回 null。 */
+    // nm-style: keep-public — 文件服务的出口：技能表单页（screens/skills）按依赖方向只经 service 互引，不直引 lib/repository
+    export async function pickBytes(): Promise<Result<PickedImportBytes | null, AppError>> {
+        return Repositories.get().vfsIo.pickImportBytes('zip');
     }
 }

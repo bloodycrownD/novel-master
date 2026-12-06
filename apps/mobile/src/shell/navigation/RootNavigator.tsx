@@ -48,6 +48,8 @@ import {SubagentSessionScreen} from '@/screens/chat/SubagentSessionScreen';
 import {SkillPanelScreen} from '@/screens/skills/SkillPanelScreen';
 import {SkillsSettingsScreen} from '@/screens/skills/SkillsSettingsScreen';
 import {SkillDetailScreen} from '@/screens/skills/SkillDetailScreen';
+import {SkillFormScreen} from '@/screens/skills/SkillFormScreen';
+import {VfsMoveTargetScreen} from '@/screens/files/VfsMoveTargetScreen';
 import {PromptEditorScreen} from '@/screens/chat/PromptEditorScreen';
 
 import {TokenUsageStatsScreen} from '@/screens/usage-stats/TokenUsageStatsScreen';
@@ -132,6 +134,8 @@ const SubagentSessionStackScreen = withStackLayout('SubagentSessionView', Subage
 const SkillPanelStackScreen = withStackLayout('SkillPanel', SkillPanelScreen);
 const SkillsSettingsStackScreen = withStackLayout('SkillsSettings', SkillsSettingsScreen);
 const SkillDetailStackScreen = withStackLayout('SkillDetail', SkillDetailScreen);
+const SkillFormStackScreen = withStackLayout('SkillForm', SkillFormScreen);
+const VfsMoveTargetStackScreen = withStackLayout('VfsMoveTarget', VfsMoveTargetScreen);
 const PromptEditorStackScreen = withStackLayout('PromptEditor', PromptEditorScreen);
 const TokenUsageStatsStackScreen = withStackLayout('TokenUsageStats', TokenUsageStatsScreen);
 const AboutStackScreen = withStackLayout('About', AboutScreen);
@@ -196,6 +200,8 @@ export function RootNavigator() {
                         <Stack.Screen name="PromptEditor" component={PromptEditorStackScreen} />
                         <Stack.Screen name="SkillsSettings" component={SkillsSettingsStackScreen} />
                         <Stack.Screen name="SkillDetail" component={SkillDetailStackScreen} />
+                        <Stack.Screen name="SkillForm" component={SkillFormStackScreen} />
+                        <Stack.Screen name="VfsMoveTarget" component={VfsMoveTargetStackScreen} />
                         <Stack.Screen name="TokenUsageStats" component={TokenUsageStatsStackScreen} />
                         <Stack.Screen name="About" component={AboutStackScreen} />
                     </Stack.Navigator>

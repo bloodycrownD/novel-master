@@ -22,12 +22,14 @@ import {useVfsDirNavigation} from '@/lib/hooks/vfs/useVfsDirNavigation';
 import {useVfsEntryActions} from '@/lib/hooks/vfs/useVfsEntryActions';
 import {useVfsTransfer} from '@/lib/hooks/vfs/useVfsTransfer';
 import {useVfsTemplateSync} from '@/lib/hooks/vfs/useVfsTemplateSync';
+import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
+import {navigationContainerRef} from '@/lib/manager/navigation-container-ref';
 import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsCrumb, type VfsFileManagerController, type VfsFileManagerHandle, type VfsFileManagerParams, type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 
 export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/hooks/vfs/types';
 
 export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerController {
-    const {rootPath, vfs, workplace, sessionId, onOpenFile, pullFromParent, pushToParent, onOpenFileHistory, readOnly, onDirectoryChange, isProtectedPath, pathLabel} = params;
+    const {rootPath, vfs, workplace, sessionId, onOpenFile, pullFromParent, pushToParent, onOpenFileHistory, readOnly, onDirectoryChange, isProtectedPath, pathLabel, moveTargetLabel} = params;
     const {showToast} = useToast();
     const runtime = useRuntime();
     const root = rootPath;
@@ -153,16 +155,29 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         return {busy, moreMenu};
     }, [readOnly, transfer.task, entry.handleMoreAction, entry.moreOpen, setMoreOpen, closeImportSheet, transfer.importSheetTarget, openImportSheet, transfer.runImportForm, workplace, nav.currentPath]);
 
+    // 「移动」入口（批量胶囊 / BatchBar 共用）：写确认回调槽（选择页确认后回本壳
+    // 执行 moveBatch）并导航到 VfsMoveTarget 选择页；宿主未给面包屑根名时不接通。
+    // 导航走 container ref（React 树外路径的同一条编程式导航），本 hook 不依赖 useNavigation。
+    const openMoveTarget = useCallback(() => {
+        if (moveTargetLabel == null) {
+            return;
+        }
+        vfsMoveTargetSlot.set(targetDir => {
+            entry.runBatchMove(targetDir).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err), {kind: 'error'}));
+        });
+        navigationContainerRef.current?.navigate('VfsMoveTarget', {rootPath: root, rootLabel: moveTargetLabel, originDir: nav.currentPath, blockedPaths: [...batch.selectedIds]});
+    }, [moveTargetLabel, entry, root, nav.currentPath, batch]);
+
     const batchModel = useMemo<VfsBatchModel>(() => ({
         active: batch.active,
         count: batch.selectedCount,
         canMove: batch.selectedCount > 0,
         allSelected: batch.allSelected,
-        move: () => batch.setMovePickerOpen(true),
+        move: openMoveTarget,
         remove: entry.confirmBatchDelete,
         selectAll: batch.selectAll,
         exit: batch.exit,
-    }), [batch, entry.confirmBatchDelete]);
+    }), [batch, entry.confirmBatchDelete, openMoveTarget]);
 
     // 路径展示只取根以下各级：相对换算走核心层（有 workplace 用 service.relativePath，
     // 否则 vfs.relativePath 相对浏览根），逐级绝对路径回拼走 Path.join，前端不再自己
@@ -214,7 +229,6 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         dirRuleInitial: entry.dirRuleInitial,
         prompt: entry.prompt,
         confirm,
-        movePickerBlockedPaths: [...batch.selectedIds],
         pull: sync.pull,
         push: sync.push,
         actions: {
@@ -231,11 +245,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
             onImportSheetOpen: transfer.openImportSheet,
             onImportFormSelect: transfer.runImportForm,
             onBatchDelete: entry.confirmBatchDelete,
-            onBatchMoveOpen: () => batch.setMovePickerOpen(true),
-            onMovePickerClose: () => batch.setMovePickerOpen(false),
-            onMovePickerConfirm: targetDir => {
-                entry.runBatchMove(targetDir).catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err), {kind: 'error'}));
-            },
+            onBatchMoveOpen: openMoveTarget,
             onDirRuleClose: () => entry.setDirRuleOpen(false),
             onDirRuleSave: entry.saveDirRule,
             onPromptCancel: () => entry.setPrompt(null),

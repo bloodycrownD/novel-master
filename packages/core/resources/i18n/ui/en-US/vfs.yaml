@@ -145,6 +145,9 @@
     markdown_empty_body: (empty body)
     fm_empty: (empty front matter)
     all_files: All files
+    move_title: Move to
+    move_here: Move here
+    workspace_root: Workspace
     # p27 R6 wave 3-2a: move guard / rule load / drag-in import failures (VfsFileManager both ends + workspace-batch-dnd)
     move_self_blocked: Cannot move into itself or its own subdirectory
     rule_load_failed: Failed to load rules

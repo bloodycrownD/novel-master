@@ -28,6 +28,8 @@ const mockTokens = {
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
     useIsFocused: () => true,
+    // navigation-container-ref（「移动」入口的编程式导航）经本模块取工厂，给个空 ref。
+    createNavigationContainerRef: () => ({current: null}),
 }));
 
 jest.mock('../src/ui/theme/ThemeContext', () => ({
@@ -155,17 +157,9 @@ jest.mock('../src/ui/dialog/ChoiceDialog', () => ({
     },
 }));
 
-/** 批量移动目标目录选择器：捕获 onConfirmDir（包装自 FileReferencePicker）。 */
-let capturedMovePicker: {onConfirmDir: (targetDir: string) => void} | undefined;
-
-jest.mock('../src/components/vfs/FileReferencePicker', () => ({
-    FileReferencePicker: ({visible, onConfirmDir}: {visible: boolean; onConfirmDir: (targetDir: string) => void}) => {
-        if (visible) {
-            capturedMovePicker = {onConfirmDir};
-        }
-        return null;
-    },
-}));
+// 「移动」入口走独立选择页（VfsMoveTarget）：hook 经 container ref 编程式导航（React 树外
+// 同一条路），测试里把 ref 换成替身，断言 navigate 载荷。
+const mockNavigate = jest.fn();
 
 const mockRuntime = {
     vfsIo: () => ({}) as Record<string, never>,
@@ -195,6 +189,8 @@ import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';
+import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
+import {navigationContainerRef} from '@/lib/manager/navigation-container-ref';
 import {coreT} from '@/i18n/core';
 import {AppError, Result} from '@novel-master/core/errors';
 import {Path} from '@novel-master/core/common';
@@ -256,6 +252,8 @@ function Host({project}: {project?: boolean} = {}) {
         vfs: fakeVfs as never,
         workplace: project ? (fakeProjectWorkplace as never) : undefined,
         rootPath: '/',
+        // 接通「移动」入口（独立选择页）：面包屑根一级任意定名。
+        moveTargetLabel: '根',
         onOpenFile: jest.fn(),
     });
     return <VfsFileManager fm={fm} />;
@@ -279,7 +277,9 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         capturedPrompt = undefined;
         capturedConfirm = undefined;
         capturedImportChoice = undefined;
-        capturedMovePicker = undefined;
+        mockNavigate.mockReset();
+        // container ref 替身（编程式导航）：isReady 为真、navigate 收载荷。
+        (navigationContainerRef as {current: unknown}).current = {navigate: mockNavigate, isReady: () => true};
         mockFn(VfsIoRepository.pickImportBytes).mockReset();
         mockFn(VfsIoRepository.importBytes).mockReset();
         mockFn(VfsIoRepository.exportBytes).mockReset();
@@ -294,6 +294,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             });
         }
         tree = undefined;
+        (navigationContainerRef as {current: unknown}).current = null;
         jest.restoreAllMocks();
     });
 
@@ -527,17 +528,20 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         // 已在批量态：长按第二行只切换勾选（目录 + 文件混合勾选）。
         await longPressRow('sub');
 
-        // 批量条头部的「移动」开目标目录选择器。
+        // 批量条头部的「移动」进独立目标目录选择页（写确认回调槽后导航）。
         const moveBtn = tree!.root.findAllByProps({accessibilityLabel: '移动'})[0];
         expect(moveBtn).toBeDefined();
         await act(async () => {
             moveBtn.props.onPress();
             await flushPromises();
         });
-        expect(capturedMovePicker).toBeDefined();
+        expect(mockNavigate).toHaveBeenCalledWith('VfsMoveTarget', {rootPath: '/', rootLabel: '根', originDir: '/', blockedPaths: ['/note.md', '/sub']});
 
+        // 选择页确认（经回调槽回宿主执行移动）。
+        const onConfirmDir = vfsMoveTargetSlot.take();
+        expect(onConfirmDir).not.toBeNull();
         await act(async () => {
-            capturedMovePicker!.onConfirmDir('/archive');
+            onConfirmDir!('/archive');
             await flushPromises();
         });
         // 目录走 renamePrefix（整树前缀改名）、文件走 renamePath，两项全部移入目标目录。

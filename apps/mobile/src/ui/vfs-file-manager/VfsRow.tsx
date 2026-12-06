@@ -22,6 +22,8 @@ type Props = {
     row: MappedVfsRow;
     batchActive: boolean;
     selected: boolean;
+    /** 置灰（选择模式下被移动项自身子树）：整行降透明度、不可点。 */
+    disabled?: boolean;
     /** 语义由调用方分派：批量态勾选，常态打开目录 / 文件。 */
     onPress: () => void;
     /** 长按进批量；readOnly 不传。 */
@@ -36,7 +38,7 @@ type Props = {
     onMenuClose?: () => void;
 };
 
-export function VfsRow({row, batchActive, selected, onPress, onLongPress, onMenu, menuOpen = false, menuItems = [], onMenuSelect, onMenuClose}: Props) {
+export function VfsRow({row, batchActive, selected, disabled = false, onPress, onLongPress, onMenu, menuOpen = false, menuItems = [], onMenuSelect, onMenuClose}: Props) {
     let trailing: React.ReactNode = null;
     if (batchActive) {
         trailing = <BatchCheckbox checked={selected} onToggle={onPress} accessibilityLabel={row.name} />;
@@ -74,6 +76,7 @@ export function VfsRow({row, batchActive, selected, onPress, onLongPress, onMenu
             <ListCard
                 testID={`vfs-row-item-${row.name}`}
                 accessibilityLabel={row.name}
+                disabled={disabled}
                 onPress={onPress}
                 onLongPress={onLongPress}
                 selected={selected}

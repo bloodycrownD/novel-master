@@ -16,6 +16,8 @@ const mockPushTemplate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
     useIsFocused: () => true,
+    // navigation-container-ref（「移动」入口的编程式导航）经本模块取工厂，给个空 ref。
+    createNavigationContainerRef: () => ({current: null}),
 }));
 
 // runtime 引用必须模块级稳定：hook 的 reload 依赖含 runtime，内联对象每轮渲染

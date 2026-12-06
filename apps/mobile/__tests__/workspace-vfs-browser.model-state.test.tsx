@@ -29,6 +29,8 @@ const mockTokens = {
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
     useIsFocused: () => true,
+    // navigation-container-ref（「移动」入口的编程式导航）经本模块取工厂，给个空 ref。
+    createNavigationContainerRef: () => ({current: null}),
 }));
 
 // BottomSheetMenu 渲染要读安全区 insets（无 provider 的树）。

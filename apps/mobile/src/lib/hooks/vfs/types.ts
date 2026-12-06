@@ -57,6 +57,14 @@ export type VfsBatchModel = {
     readonly exit: () => void;
 };
 
+/** 「移动」入口的请求载荷：勾选集与原位置由浏览器快照，宿主写回调槽后导航到 VfsMoveTarget 页。 */
+export type VfsMoveTargetRequest = {
+    /** 原位置：勾选所在目录（进目录即退出多选，勾选恒在同一目录）。 */
+    readonly originDir: string;
+    /** 被移动项路径集合：选择页把它们的自身子树置灰、不可作为目标。 */
+    readonly blockedPaths: readonly string[];
+};
+
 /** 面包屑的一级：当前目录从根到深的每一段（label 已按缓存替换成展示名）。 */
 export type VfsCrumb = {readonly label: string; readonly path: string};
 
@@ -127,6 +135,12 @@ export type VfsFileManagerParams = {
    * 只改显示，不影响导航与逻辑路径。
    */
     pathLabel?: (path: string) => string;
+    /**
+   * 批量移动目标选择页（VfsMoveTarget）面包屑根一级的显示名（技能名 / 全部文件 /
+   * 工作区）。传入即接通「移动」入口（批量胶囊 / BatchBar 共用）：本 hook 写确认
+   * 回调槽并导航到选择页；不传时移动入口不可用。
+   */
+    moveTargetLabel?: string;
 };
 
 /** 渲染给纯组件的状态与动作（props 契约定义在 ui/vfs-file-manager/VfsFileManager）。 */
@@ -158,7 +172,6 @@ export type VfsFileManagerController = {
     readonly prompt: VfsPromptState | null;
     /** 待确认的确认请求；null = 关闭（ConfirmDialog 的数据源）。 */
     readonly confirm: VfsConfirmRequest | null;
-    readonly movePickerBlockedPaths: string[];
     readonly pull: {readonly busy: boolean; readonly onPress: () => void} | null;
     readonly push: {readonly busy: boolean; readonly onPress: () => void} | null;
     readonly actions: {
@@ -174,8 +187,6 @@ export type VfsFileManagerController = {
         readonly onImportFormSelect: (form: string) => void;
         readonly onBatchDelete: () => void;
         readonly onBatchMoveOpen: () => void;
-        readonly onMovePickerClose: () => void;
-        readonly onMovePickerConfirm: (targetDir: string) => void;
         readonly onDirRuleClose: () => void;
         /** 保存成功返回 true（面板关闭）；失败返回 false（面板保持打开，编辑保留）。 */
         readonly onDirRuleSave: (input: SetDirRuleInput) => Promise<boolean>;

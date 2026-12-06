@@ -102,6 +102,34 @@ export type RootStackParamList = {
         name: string;
         projectId?: string;
     };
+    /**
+   * 技能表单页（风格稿 skill-forms）：新建 / 导入 ZIP / 编辑信息三模式同页。
+   * create/import 按来源页签定范围默认值；import 的 zip 载荷经 skill-import-callback
+   * 的模块槽传（字节不可序列化）；edit 带 domain/name/projectId 定位目标技能。
+   */
+    SkillForm: {
+        mode: 'create' | 'import' | 'edit';
+        /** 来源页签（create/import 决定范围默认值；edit 不带）。 */
+        fromTab?: 'global' | 'project';
+        defaultProjectId?: string;
+        domain?: 'global' | 'project';
+        name?: string;
+        projectId?: string;
+    };
+    /**
+   * 批量移动的目标目录选择页（文件浏览器的选择形态，风格稿 skill-forms 3A）。
+   * 确认回调经 vfs-move-target-callback 的模块槽传（函数不进路由参数）。
+   */
+    VfsMoveTarget: {
+        /** 浏览边界：被移动项所在子树根的绝对路径。 */
+        rootPath: string;
+        /** 原位置（勾选所在目录）：当前位置就是它时「移到这里」置灰。 */
+        originDir: string;
+        /** 被移动项路径集合：自身子树置灰、不可进入。 */
+        blockedPaths: string[];
+        /** 面包屑根一级的显示名（技能名 / 全部文件 / 项目名）。 */
+        rootLabel: string;
+    };
     /** 会话详情页：承载原 SessionActionsDrawer 五项能力 + agent/model 来源展示。 */
     SessionDetail: {projectId: string; sessionId: string};
     /** 子代理会话只读浏览页：主会话点击 task 工具卡片跳转到此。文件在共享的父会话工作区，parentSessionId 用于 FileEditor 的 session scope。 */

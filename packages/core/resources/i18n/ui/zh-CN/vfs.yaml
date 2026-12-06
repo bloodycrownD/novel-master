@@ -146,6 +146,9 @@
     markdown_empty_body: （正文为空）
     fm_empty: （空 Front Matter）
     all_files: 全部文件
+    move_title: 移动到
+    move_here: 移到这里
+    workspace_root: 工作区
     # —— 波 3-2a 补键：移动守卫/规则加载/拖入导入失败（VfsFileManager 两端 + workspace-batch-dnd） ——
     move_self_blocked: 不能移动到自身或子目录
     rule_load_failed: 加载规则失败

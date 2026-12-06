@@ -143,15 +143,15 @@
     subagent_scope_hint: "Subagents are delegated by primary agents; the built-in general is a fallback and cannot be edited."
   skills:
     new_title: New skill
+    import_title: Import skill
+    menu_import_zip: Import ZIP
     name_label_plain: Skill name
     display_name_label: Display name
     display_name_hint: Empty = show the skill name; any text allowed
     display_name_required: Display name cannot be empty
     name_label_manage_hint: Skill name (rename in the manage page)
-    name_label_dir_hint: Skill name (also the directory name; rename in the manage page)
     name_label_builtin_hint: Skill name (built-in skills cannot be renamed)
     name_example_desktop: e.g. lore-style-guide
-    name_example_mobile: e.g. worldbuilding-checker
     desc_required_label: Description (enters the skill index; required)
     desc_label_desktop: Description (enters the skill index)
     desc_hint: Enters the skill index; the model decides usage based on it
@@ -165,6 +165,12 @@
     importing_zip: Importing from ZIP…
     reading_zip: Reading…
     zip_imported_info: "ZIP imported · {count} files (all brought in on create)"
+    scope_section: Scope
+    basic_section: Basic info
+    zip_section: Archive
+    skill_name_label: Skill name
+    name_generated_hint: Auto-generated from the display name
+    skill_count: "{count} skills"
     create_and_edit: Create and edit
     domain_tag_global: Global
     domain_tag_overridden: Project · overrides global

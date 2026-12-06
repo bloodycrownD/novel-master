@@ -12,6 +12,8 @@ import {Path} from '@novel-master/core/common';
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
     useIsFocused: () => true,
+    // navigation-container-ref（「移动」入口的编程式导航）经本模块取工厂，给个空 ref。
+    createNavigationContainerRef: () => ({current: null}),
 }));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

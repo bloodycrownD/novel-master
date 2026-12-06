@@ -3,7 +3,7 @@
  *
  * - NOT_FOUND（技能根目录尚不存在 = 空列表）静默显示空态，不弹错误 toast；
  * - 其他错误照常 toast「加载技能失败」；
- * - 空态的「新建」文字按钮打开 NewSkillModal；
+ * - 空态的「新建」文字按钮进 SkillForm 表单页（项目域、预选当前项目）；
  * - 行尾开关乐观翻转，写入失败回滚。
  *
  * 行组件（ListRow / PreferenceSwitch）不 mock，断言走 testID 与开关的 checked 状态。
@@ -20,12 +20,17 @@ const mockEffectiveSkills = jest.fn();
 const mockSetDisabled = jest.fn();
 
 jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({skills: {service: () => ({effectiveSkills: (...args: unknown[]) => mockEffectiveSkills(...args), setDisabled: (...args: unknown[]) => mockSetDisabled(...args)})}})},
+    Services: {get: () => ({skills: {
+        service: () => ({
+            effectiveSkills: (...args: unknown[]) => mockEffectiveSkills(...args),
+            setDisabled: (...args: unknown[]) => mockSetDisabled(...args),
+        }),
+    }})},
 }));
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
-jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -56,14 +61,6 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
 jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
-}));
-
-const modalProps: {visible: boolean}[] = [];
-jest.mock('@/components/skills/NewSkillModal', () => ({
-    NewSkillModal: (props: {visible: boolean}) => {
-        modalProps[0] = props;
-        return null;
-    },
 }));
 
 import {SkillPanelScreen} from '@/screens/skills/SkillPanelScreen';
@@ -103,7 +100,6 @@ const skill = (name: string, patch: Partial<EffectiveSkill> = {}) => ({name, dom
 
 beforeEach(() => {
     jest.clearAllMocks();
-    modalProps.length = 0;
     headerOverrides.length = 0;
     mockSetDisabled.mockResolvedValue(undefined);
 });
@@ -135,7 +131,7 @@ describe('SkillPanelScreen 空态容错', () => {
         expect(mockShowToast).toHaveBeenCalledTimes(1);
     });
 
-    it('空态的「新建」文字按钮打开 NewSkillModal', async () => {
+    it('空态的「新建」文字按钮进 SkillForm 表单页（项目域、预选当前项目）', async () => {
         mockEffectiveSkills.mockResolvedValue(Result.ok([]));
         const renderer = await render();
 
@@ -144,7 +140,7 @@ describe('SkillPanelScreen 空态容错', () => {
             tappable(renderer.root, 'skill-panel-state-action').props.onPress();
         });
 
-        expect(modalProps[0]!.visible).toBe(true);
+        expect(mockNavigate).toHaveBeenCalledWith('SkillForm', {mode: 'create', fromTab: 'project', defaultProjectId: 'p1'});
     });
 });
 

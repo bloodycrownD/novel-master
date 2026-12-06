@@ -5,8 +5,9 @@
  * 新建按钮（plus-square → 浮层菜单），批量条与「更多」由宿主的批量头部 / 底部
  * 操作胶囊承接，自己的导航条只剩返回与路径，「更多」仍由本组件的底部 sheet 承接。
  */
-import React, {useEffect, useRef} from 'react';
+import React, {useCallback, useEffect, useRef} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Path} from '@novel-master/core/common';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
@@ -26,7 +27,6 @@ import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from '@/ui/vfs-file-manager/V
 import {VfsRow} from '@/ui/vfs-file-manager/VfsRow';
 import {VfsTransferBanner} from '@/ui/vfs-file-manager/VfsTransferBanner';
 import {TemplateSyncButton} from '@/ui/vfs-file-manager/TemplateSyncButton';
-import {VfsMoveDirPicker} from './VfsMoveDirPicker';
 
 /** 导入/导出/改名/删除菜单项：一份定义多处引用（行菜单 / more 菜单），分派侧各自接线；图标是单线图标名。 */
 const IMPORT_MENU_ITEM: SheetMenuItem = {label: coreT({key: "ui.common.import"}), action: 'import', line: 'import'};
@@ -64,6 +64,8 @@ function toSheetItems(items: readonly MenuItem[]): SheetMenuItem[] {
     }));
 }
 
+/** 选择模式（批量移动的目标目录页，风格稿 skill-forms 3A）：浏览器就是文件浏览器那套，
+ * 只列文件夹、不显示文件；被移动项自身子树置灰不可进。「移到这里」胶囊由选择页自己渲染。 */
 type Props = {
     readonly fm: VfsFileManagerController;
     /** 动作按钮由宿主标签行承接：不渲染新建 / 更多按钮与批量条（项目工作区标签）。 */
@@ -76,15 +78,21 @@ type Props = {
     readonly hideMoreButton?: boolean;
     /** 列表末尾额外留白：底部有悬浮的主导航胶囊时，宿主按它的高度留，末项才不被盖住。 */
     readonly bottomInset?: number;
+    /** 选择模式：给被移动项路径集合（只列文件夹 + 子树置灰），浏览宿主不传。 */
+    readonly selectBlockedPaths?: readonly string[];
 };
 
-export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = false, bottomInset}: Props) {
+export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = false, bottomInset, selectBlockedPaths}: Props) {
     const listRef = useRef<FlatList<MappedVfsRow>>(null);
     // 换目录后回到顶部：列表不再重挂，滚动位置不会自己归零。
     useEffect(() => {
         listRef.current?.scrollToOffset({offset: 0, animated: false});
     }, [fm.currentPath]);
     const {tokens} = useTheme();
+    // 选择模式只列文件夹（不显示文件）；命中被移动项自身子树的目录置灰、不可进入。
+    const selecting = selectBlockedPaths != null;
+    const rows = selecting ? fm.rows.filter(row => row.kind === 'dir') : fm.rows;
+    const isBlockedTarget = useCallback((dirPath: string) => (selectBlockedPaths ?? []).some(source => Path.hasPrefix(dirPath, source)), [selectBlockedPaths]);
 
     // 无 workplace（非工作区域，如技能目录）时隐藏纳入/目录规则/角色卡/ZIP 导入导出菜单
     // （技能包的导入导出在技能管理页提供）；readOnly 模式下整体置空（无任何入口可打开）。
@@ -128,7 +136,11 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
 
     const renderItem = ({item}: {item: (typeof fm.rows)[number]}) => {
         let onPress: () => void;
-        if (fm.batch.active) {
+        if (selecting) {
+            // 选择模式：置灰目录（被移动项自身子树）不可进入；其余目录点击进入。
+            const blocked = isBlockedTarget(item.path);
+            onPress = blocked ? () => undefined : () => fm.actions.onOpenDir(item.path);
+        } else if (fm.batch.active) {
             onPress = () => fm.actions.onRowToggle(item.path);
         } else if (item.kind === 'dir') {
             onPress = () => fm.actions.onOpenDir(item.path);
@@ -138,6 +150,7 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
         return (
             <VfsRow
                 row={item}
+                disabled={selecting && isBlockedTarget(item.path)}
                 batchActive={fm.batch.active}
                 selected={fm.batch.isSelected(item.path)}
                 onPress={onPress}
@@ -197,7 +210,7 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
                 只有首次加载（还没有任何行可显示）才出「加载中」。按 loading 卸载重挂会整屏闪一下。 */}
             <FlatList
                 ref={listRef}
-                data={fm.rows}
+                data={rows}
                 keyExtractor={item => item.path}
                 contentContainerStyle={[styles.listContent, bottomInset != null && bottomInset > 0 ? {paddingBottom: styles.listContent.paddingBottom + bottomInset} : null]}
                 ListEmptyComponent={
@@ -255,13 +268,7 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
                 testID="vfs-confirm"
             />
 
-            <VfsMoveDirPicker
-                visible={fm.batch.movePickerOpen}
-                rootPath={fm.rootPath}
-                blockedSourcePaths={fm.movePickerBlockedPaths}
-                onClose={fm.actions.onMovePickerClose}
-                onConfirmDir={fm.actions.onMovePickerConfirm}
-            />
+            {/* 选择模式的「移到这里」胶囊由选择页自己渲染（按原位置 / 子树置灰）。 */}
         </View>
     );
 }

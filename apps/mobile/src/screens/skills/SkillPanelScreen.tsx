@@ -6,14 +6,13 @@
  * - 点行（开关区域外）进技能详情页；关闭态或失效行点击不进详情（失效行的
  *   开关本身禁用）；「新建」在顶栏动作位。
  */
-import React, {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
+import React, {useCallback, useEffect, useRef, type ReactNode} from 'react';
 import {RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
 import type {EffectiveSkill} from '@novel-master/core/skills';
 import {AppErrorOps} from '@novel-master/core/errors';
-import {NewSkillModal} from '@/components/skills/NewSkillModal';
 import {SkillUi} from '@/lib/logic/skills/skill-ui';
 import {IconButton} from '@/ui/button/IconButton';
 import {Badge} from '@/ui/badge/Badge';
@@ -71,17 +70,21 @@ export function SkillPanelScreen() {
     });
     // 防连点用 ref：不驱动渲染，避免开关 disabled 灰态与 value 更量叠加造成抖动
     const togglingRef = useRef(false);
-    const [createOpen, setCreateOpen] = useState(false);
 
-    // 顶栏与页面同底色：「新建」在动作位（打开新建弹窗）。
+    /** 「新建」入口：进 SkillForm 表单页（项目域、预选当前项目但仍可换）。 */
+    const openCreateForm = useCallback(() => {
+        navigation.navigate('SkillForm', {mode: 'create', fromTab: 'project', defaultProjectId: projectId});
+    }, [navigation, projectId]);
+
+    // 顶栏与页面同底色：「新建」在动作位（进新建表单页）。
     const setStackOverride = useStackOverrideSetter();
     useEffect(() => {
         setStackOverride({
             blendWithPage: true,
-            action: <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skill-panel-new" />,
+            action: <IconButton line="plus-square" tone="primary" onPress={openCreateForm} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skill-panel-new" />,
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride]);
+    }, [setStackOverride, openCreateForm]);
 
     const toggleDisabled = useCallback(
         async (skill: EffectiveSkill, nextEnabled: boolean) => {
@@ -122,7 +125,7 @@ export function SkillPanelScreen() {
     if (loading && skills.length === 0) {
         content = <ListStateView kind="loading" testID="skill-panel-state" />;
     } else if (skills.length === 0) {
-        content = <ListStateView kind="empty" testID="skill-panel-state" message={coreT({key: "ui.skills.panel_empty_mobile"})} actionLabel={coreT({key: "ui.skills.new_title"})} onAction={() => setCreateOpen(true)} />;
+        content = <ListStateView kind="empty" testID="skill-panel-state" message={coreT({key: "ui.skills.panel_empty_mobile"})} actionLabel={coreT({key: "ui.skills.new_title"})} onAction={openCreateForm} />;
     } else {
         content = (
             // 每条技能一张独立卡片（与服务商列表同款）；域标签放徽标位，行尾是启停开关。
@@ -157,25 +160,9 @@ export function SkillPanelScreen() {
     }
 
     return (
-        <>
-            <SettingsPage testID="skill-panel" refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
-                {content}
-            </SettingsPage>
-            <NewSkillModal
-                visible={createOpen}
-                domain="project"
-                defaultProjectId={projectId}
-                onClose={() => setCreateOpen(false)}
-                onCreated={target => {
-                    showToast(coreT({key: "ui.common.created"}), {kind: 'success'});
-                    navigation.navigate('SkillDetail', {
-                        domain: target.domain,
-                        name: target.name,
-                        ...(target.projectId != null ? {projectId: target.projectId} : {}),
-                    });
-                }}
-            />
-        </>
+        <SettingsPage testID="skill-panel" refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}>
+            {content}
+        </SettingsPage>
     );
 }
 

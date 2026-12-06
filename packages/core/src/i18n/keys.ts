@@ -1150,17 +1150,17 @@ const UI_MESSAGE_KEYS = [
     "ui.chat_config.version_section",
     "ui.chat_config.version_retention_limit",
 
-    // skills（技能管理/详情/面板/新建/选择（mobile Skills*·NewSkillModal·SkillInfoEditModal·SkillPicker + desktop Skills*·SkillTypeahead + skill-ui·SessionSkillPanel））
+    // skills（技能管理/详情/面板/新建/选择（mobile Skills*·SkillFormScreen·SkillPicker + desktop Skills*·SkillTypeahead + skill-ui·SessionSkillPanel））
     "ui.skills.new_title",
+    "ui.skills.import_title",
+    "ui.skills.menu_import_zip",
     "ui.skills.name_label_plain",
     "ui.skills.display_name_label",
     "ui.skills.display_name_hint",
     "ui.skills.display_name_required",
     "ui.skills.name_label_manage_hint",
-    "ui.skills.name_label_dir_hint",
     "ui.skills.name_label_builtin_hint",
     "ui.skills.name_example_desktop",
-    "ui.skills.name_example_mobile",
     "ui.skills.desc_required_label",
     "ui.skills.desc_label_desktop",
     "ui.skills.desc_hint",
@@ -1174,6 +1174,12 @@ const UI_MESSAGE_KEYS = [
     "ui.skills.importing_zip",
     "ui.skills.reading_zip",
     "ui.skills.zip_imported_info",
+    "ui.skills.scope_section",
+    "ui.skills.basic_section",
+    "ui.skills.zip_section",
+    "ui.skills.skill_name_label",
+    "ui.skills.name_generated_hint",
+    "ui.skills.skill_count",
     "ui.skills.create_and_edit",
     "ui.skills.domain_tag_global",
     "ui.skills.domain_tag_overridden",
@@ -1738,6 +1744,9 @@ const UI_MESSAGE_KEYS = [
     "ui.vfs.markdown_empty_body",
     "ui.vfs.fm_empty",
     "ui.vfs.all_files",
+    "ui.vfs.move_title",
+    "ui.vfs.move_here",
+    "ui.vfs.workspace_root",
 
     // vfs：移动守卫/规则加载/拖入导入失败（波 3-2a 补键：VfsFileManager 两端 + workspace-batch-dnd）
     "ui.vfs.move_self_blocked",
