@@ -5,7 +5,7 @@
 import React from 'react';
 import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
 
-export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'lock' | 'shield' | 'ban' | 'eye' | 'eye-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle' | 'toggle' | 'claude' | 'gemma';
+export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'help' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'lock' | 'shield' | 'ban' | 'eye' | 'eye-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle' | 'toggle' | 'claude' | 'gemma';
 
 const CLOUD_PATH = 'M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17 18z';
 
@@ -61,6 +61,13 @@ const LINE_ICON_PATHS: Record<LineIconName, (color: string) => React.ReactNode> 
         <>
             <Circle cx={12} cy={12} r={9} />
             <Path d="M12 11v5M12 8h.01" />
+        </>
+    ),
+    // 帮助：圆圈 + 问号（问号钩子一段弧线带尾、点用零长线段，与 info / alert-circle 同款点法）。
+    help: () => (
+        <>
+            <Circle cx={12} cy={12} r={9} />
+            <Path d="M9.3 9.3a2.7 2.7 0 1 1 3.9 2.5c-.8.4-1.2 1-1.2 1.8M12 16.4v.2" />
         </>
     ),
     bell: () => <Path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0" />,

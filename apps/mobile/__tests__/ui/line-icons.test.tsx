@@ -14,7 +14,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 
 /** 全部名字；与 LineIconName 联合类型一一对应（少写一个名字这里会编译不过）。 */
 const NAMES = [
-    'back', 'chevron', 'dots', 'cpu', 'user', 'folder', 'chat', 'plug', 'sliders', 'search', 'sparkles', 'sort', 'chart', 'cloud', 'database', 'info', 'bell', 'bell-off', 'sun', 'contrast', 'palette', 'zap', 'branch', 'thought', 'doc', 'shrink', 'layers', 'plus', 'edit', 'copy', 'link', 'trash',
+    'back', 'chevron', 'dots', 'cpu', 'user', 'folder', 'chat', 'plug', 'sliders', 'search', 'sparkles', 'sort', 'chart', 'cloud', 'database', 'info', 'help', 'bell', 'bell-off', 'sun', 'contrast', 'palette', 'zap', 'branch', 'thought', 'doc', 'shrink', 'layers', 'plus', 'edit', 'copy', 'link', 'trash',
     'refresh', 'book', 'package', 'code', 'upload', 'download', 'import', 'export', 'x', 'globe', 'broom', 'restore', 'cloud-download', 'check', 'key-off',
     'arrow-up', 'arrow-down', 'claude', 'gemma',
 ] as const satisfies ReadonlyArray<LineIconName>;
@@ -30,9 +30,9 @@ function render(name: LineIconName, color = '#FF00AA', size?: number) {
 }
 
 describe('LineIcon', () => {
-    it('51 个名字，每个都渲染出带 testID 的 Svg，至少有一个子节点', () => {
-        expect(ALL).toHaveLength(51);
-        expect(new Set(ALL).size).toBe(51);
+    it('52 个名字，每个都渲染出带 testID 的 Svg，至少有一个子节点', () => {
+        expect(ALL).toHaveLength(52);
+        expect(new Set(ALL).size).toBe(52);
         for (const name of ALL) {
             const svg = render(name).findByProps({testID: `line-icon-${name}`});
             expect(svg.children.length).toBeGreaterThan(0);

@@ -16,7 +16,7 @@ import {VfsRoots} from '@novel-master/core/vfs';
 import {NewSkillDoc, SkillName, SkillZip, type SkillDomain, type SkillZipPreview} from '@novel-master/core/skills';
 import {Button} from '@/ui/button/Button';
 import {ModalShell} from '@/ui/dialog/ModalShell';
-import {BottomSheetMenu} from '@/ui/sheet/BottomSheetMenu';
+import {OptionPickerDialog, type OptionPickerItem} from '@/ui/dialog/OptionPickerDialog';
 import {SkillFrontMatterValues} from './skill-ui';
 import {FilesService} from '@/lib/service/files/files.service';
 import {Services} from '@/lib/service/services';
@@ -99,6 +99,8 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
     }, [visible, needsProjectPicker]);
 
     const selectedProject = useMemo(() => projects.find(p => p.id === projectId), [projects, projectId]);
+    // 项目选项引用随 projects 稳定（长列表分支的 PickerListModal 在 load 引用变化时会重新拉取）。
+    const projectItems = useMemo<OptionPickerItem<string>[]>(() => projects.map(p => ({value: p.id, label: p.name})), [projects]);
 
     const nameReason = name.length > 0 ? SkillName.validate(name) : null;
     const nameIssue = nameReason == null ? null : coreT(nameReason);
@@ -287,12 +289,17 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
             <ModalShell visible={visible} onClose={onClose} variant="bottom" animationType="slide" keyboardAvoid={{kind: 'adaptive', maxHeightRatio: 0.85}} panelStyle={styles.panel}>
                 {sheetContent}
             </ModalShell>
-            <BottomSheetMenu
+            <OptionPickerDialog
                 visible={projectMenuOpen}
                 title={coreT({key: "ui.skills.project_picker_title"})}
-                items={projects.map(p => ({label: p.name, action: p.id}))}
-                onSelect={action => setProjectId(action)}
-                onClose={() => setProjectMenuOpen(false)}
+                testID="new-skill-project-picker"
+                items={projectItems}
+                selected={projectId}
+                onPick={item => {
+                    setProjectMenuOpen(false);
+                    setProjectId(item.value);
+                }}
+                onDismiss={() => setProjectMenuOpen(false)}
             />
         </>
     );

@@ -1199,6 +1199,8 @@ const UI_MESSAGE_KEYS = [
     "ui.skills.project_tab_hint_mobile",
     "ui.skills.edit_info",
     "ui.skills.export_zip",
+    "ui.skills.view",
+    "ui.skills.help_title",
     "ui.skills.exported_zip",
     "ui.skills.delete_title",
     "ui.skills.deleted_done",

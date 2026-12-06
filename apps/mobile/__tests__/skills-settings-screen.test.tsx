@@ -1,20 +1,26 @@
 /**
  * 设置·技能管理页（ui 组件层版）行为测试：
- * 全局 / 项目页签切换与项目分组、空态新建入口、长按进入的批量态、失效技能行的 error 徽标。
+ * 全局 / 项目页签切换与项目分组、空态新建入口、长按进入的批量态、失效技能行的 error 徽标、
+ * 页签行尾「?」说明弹窗、行菜单「查看」直达 SKILL.md、「编辑信息」统一表单的行为契约
+ * （内置技能无名称框 / 名称校验 / 只提交变更字段 / 成功后 toast + 刷新 + 关弹窗）。
  * 行组件（ListCard / Tabs）不 mock，断言走 testID 与行组件的 props / 徽标节点；多选态顶栏覆盖读
  * headerOverrides（动作位是 BatchMode 写的全选开关），底部胶囊直接读 BatchActionCapsule 的操作项 props。
+ * 浮窗菜单走真实 PopoverMenu（helpers/ui-test-utils 驱动）；「编辑信息」的统一表单 mock 捕获 props 断言。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SkillListItem} from '@novel-master/core/skills';
+import {SkillName} from '@novel-master/core/skills';
 import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
+import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 const mockListSkills = jest.fn();
 const mockListProjects = jest.fn();
+const mockUpdateSkillInfo = jest.fn();
 
-// 确认弹窗桥替身：本套件只断言「删除入口弹了确认」，不点确认（回填取消侧即可）。
+// 确认弹窗桥替身：本套件只断言「删除入口弹了确认」与「说明弹窗是单按钮告知」，不点确认（回填取消侧即可）。
 const mockAppConfirm = jest.fn();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
@@ -22,7 +28,7 @@ jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
 
 jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({skills: {projects: {list: (...args: unknown[]) => mockListProjects(...args)}, service: () => ({listSkills: (...args: unknown[]) => mockListSkills(...args), deleteSkill: jest.fn()})}})},
+    Services: {get: () => ({skills: {projects: {list: (...args: unknown[]) => mockListProjects(...args)}, service: () => ({listSkills: (...args: unknown[]) => mockListSkills(...args), deleteSkill: jest.fn(), updateSkillInfo: (...args: unknown[]) => mockUpdateSkillInfo(...args)})}})},
 }));
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ddd', borderLight: '#eee', primary: '#007aff', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, tabBarBackground: '#fff', surfaceVariant: '#eee', primaryContainer: '#dde8ff', onPrimaryContainer: '#123', errorContainer: '#fdd', onErrorContainer: '#900', onSurfaceVariant: '#345'};
@@ -61,7 +67,16 @@ jest.mock('@/lib/components/skills/NewSkillModal', () => ({
         return null;
     },
 }));
-jest.mock('@/lib/components/skills/SkillInfoEditModal', () => ({SkillInfoEditModal: () => null}));
+
+// 「编辑信息」统一表单（FormInputDialog）：捕获 props 断言字段 / 初始值 / 校验 / 提交契约。
+type FormDialogProps = {visible: boolean; fields: {label: string}[]; initialValues?: string[]; validate?: (values: string[]) => {field: number; message: string} | undefined; onSubmit: (values: string[]) => void; onCancel: () => void};
+const formDialogProps: FormDialogProps[] = [];
+jest.mock('@/ui/dialog/FormInputDialog', () => ({
+    FormInputDialog: (props: FormDialogProps) => {
+        formDialogProps.push(props);
+        return null;
+    },
+}));
 
 import {SkillsSettingsScreen} from '@/lib/screens/skills/SkillsSettingsScreen';
 
@@ -115,8 +130,10 @@ const badgesOf = (root: TestRenderer.ReactTestInstance, testID: string) => rowOf
 beforeEach(() => {
     jest.clearAllMocks();
     newSkillModalProps.length = 0;
+    formDialogProps.length = 0;
     headerOverrides.length = 0;
     mockAppConfirm.mockResolvedValue(null);
+    mockUpdateSkillInfo.mockResolvedValue(undefined);
     mockListProjects.mockResolvedValue([]);
     mockListSkills.mockResolvedValue(completed([]));
 });
@@ -224,5 +241,148 @@ describe('SkillsSettingsScreen 空态与批量', () => {
         expect(brokenBadges[0]!.props.tone).toBe('error');
         expect(String(brokenBadges[0]!.props.children)).toContain(coreT({key: 'ui.skills.invalid_default_reason'}));
         expect(rowProps(renderer.root, 'skills-settings-row-broken').subtitle).toContain(coreT({key: 'ui.skills.overridden_tag'}));
+    });
+});
+
+/** 打开技能行的 ⋮ 浮窗菜单（真实 PopoverMenu），返回卡片节点。 */
+async function openRowMenu(root: TestRenderer.ReactTestInstance, name: string) {
+    return openPopoverMenu(root, `skills-settings-menu-${name}`, `skills-settings-menu-content-${name}`);
+}
+
+describe('SkillsSettingsScreen 页签说明与行菜单「查看」', () => {
+    it('页签行尾「?」弹单按钮说明弹窗：两条页签说明并入弹窗（先例：AppConfirm 省略 cancel）', async () => {
+        const renderer = await render();
+
+        await press(renderer.root, 'skills-settings-help');
+
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
+        const request = mockAppConfirm.mock.calls[0]![0] as {title: string; message: string; cancel?: unknown; confirm: {label: string}};
+        expect(request.title).toBe(coreT({key: 'ui.skills.help_title'}));
+        expect(request.message).toContain(coreT({key: 'ui.skills.global_tab_hint_mobile'}));
+        expect(request.message).toContain(coreT({key: 'ui.skills.project_tab_hint_mobile'}));
+        expect(request.cancel).toBeUndefined();
+        expect(request.confirm).toEqual({label: coreT({key: 'ui.common.understood'})});
+    });
+
+    it('行菜单顺序：查看 / 编辑信息 / 导出 ZIP / 删除', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('polish')]));
+        const renderer = await render();
+
+        const card = await openRowMenu(renderer.root, 'polish');
+
+        expect(popoverItemLabels(card)).toEqual([coreT({key: 'ui.skills.view'}), coreT({key: 'ui.skills.edit_info'}), coreT({key: 'ui.skills.export_zip'}), coreT({key: 'ui.common.delete'})]);
+    });
+
+    it('「查看」直接打开该技能的 SKILL.md（FileEditor；路径经核心层 VfsRoots + SKILL_ENTRY_FILE）', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('polish')]));
+        const renderer = await render();
+        const card = await openRowMenu(renderer.root, 'polish');
+
+        await act(async () => {
+            pressPopoverItem(card, coreT({key: 'ui.skills.view'}));
+        });
+
+        expect(mockNavigate).toHaveBeenCalledWith('FileEditor', {path: '/meta/skills/polish/SKILL.md'});
+    });
+
+    it('失效技能的「查看」仍可点（正好要进去修 SKILL.md），编辑信息置灰', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('broken', {valid: false})]));
+        const renderer = await render();
+        const card = await openRowMenu(renderer.root, 'broken');
+
+        const items = card.findAll(node => typeof node.props.onPress === 'function' && typeof node.props.accessibilityLabel === 'string');
+        const view = items.find(node => node.props.accessibilityLabel === coreT({key: 'ui.skills.view'}));
+        const edit = items.find(node => node.props.accessibilityLabel === coreT({key: 'ui.skills.edit_info'}));
+        expect(view?.props.accessibilityState).toEqual({disabled: false});
+        expect(edit?.props.accessibilityState).toEqual({disabled: true});
+    });
+});
+
+describe('SkillsSettingsScreen 编辑信息（统一 FormInputDialog 契约）', () => {
+    /** 打开某技能行的编辑信息表单，返回 FormInputDialog 捕获的最新 props。 */
+    async function openEditInfo(root: TestRenderer.ReactTestInstance, name: string): Promise<FormDialogProps> {
+        const card = await openRowMenu(root, name);
+        await act(async () => {
+            pressPopoverItem(card, coreT({key: 'ui.skills.edit_info'}));
+        });
+        await flush();
+        expect(formDialogProps.length).toBeGreaterThan(0);
+        return formDialogProps.at(-1)!;
+    }
+
+    it('非内置技能三个字段并带入当前值；内置技能（agent-config）无名称框', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('outline', {description: '旧描述', displayName: '大纲'})]));
+        const renderer = await render();
+        const props = await openEditInfo(renderer.root, 'outline');
+
+        expect(props.visible).toBe(true);
+        expect(props.fields.map(field => field.label)).toEqual([coreT({key: 'ui.skills.name_label_plain'}), coreT({key: 'ui.skills.display_name_label'}), coreT({key: 'ui.common.description'})]);
+        expect(props.initialValues).toEqual(['outline', '大纲', '旧描述']);
+
+        mockListSkills.mockResolvedValue(completed([skill('agent-config', {description: '内置描述'})]));
+        const builtinRenderer = await render();
+        const builtinProps = await openEditInfo(builtinRenderer.root, 'agent-config');
+
+        expect(builtinProps.fields.map(field => field.label)).toEqual([coreT({key: 'ui.skills.display_name_label'}), coreT({key: 'ui.common.description'})]);
+        expect(builtinProps.initialValues).toEqual(['', '内置描述']);
+    });
+
+    it('名称合法性沿 SkillName.validate 经 validate 回调报错（失败位 = 名称框下标）', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('outline')]));
+        const renderer = await render();
+        const {validate} = await openEditInfo(renderer.root, 'outline');
+
+        expect(validate).toBeDefined();
+        // 未改名 / 合法新名都不拦；非法名报在名称框（0 号字段）。
+        expect(validate!(['outline', '', ''])).toBeUndefined();
+        expect(validate!(['polished-name', '', ''])).toBeUndefined();
+        const reason = SkillName.validate('Bad Name!');
+        expect(validate!(['Bad Name!', '', ''])).toEqual({field: 0, message: coreT(reason)});
+        // 内置技能没有名称框，校验直接放行。
+        mockListSkills.mockResolvedValue(completed([skill('agent-config')]));
+        const builtinRenderer = await render();
+        const builtinProps = await openEditInfo(builtinRenderer.root, 'agent-config');
+        expect(builtinProps.validate!(['随便什么', ''])).toBeUndefined();
+    });
+
+    it('只提交真正变更的字段；无变化直接关弹窗不提交', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('outline', {description: '旧描述', displayName: '大纲'})]));
+        const renderer = await render();
+        const props = await openEditInfo(renderer.root, 'outline');
+
+        // 无变化：关弹窗、不提交。
+        await act(async () => {
+            props.onSubmit(['outline', '大纲', '旧描述']);
+        });
+        await flush();
+        expect(mockUpdateSkillInfo).not.toHaveBeenCalled();
+        expect(formDialogProps.at(-1)!.visible).toBe(false);
+
+        // 只改描述：patch 只有 description。
+        const reopened = await openEditInfo(renderer.root, 'outline');
+        await act(async () => {
+            reopened.onSubmit(['outline', '大纲', '新描述']);
+        });
+        await flush();
+        expect(mockUpdateSkillInfo).toHaveBeenCalledTimes(1);
+        expect(mockUpdateSkillInfo).toHaveBeenCalledWith({domain: 'global', name: 'outline'}, {description: '新描述'});
+        // 成功收尾：成功提示 + 刷新清单 + 关弹窗（旧 onSaved 语义）。
+        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.skills.info_saved'}), {kind: 'success'});
+        expect(formDialogProps.at(-1)!.visible).toBe(false);
+        expect(mockListSkills.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    it('改名提交进 newName（展示名/描述不动就不进 patch）', async () => {
+        mockListSkills.mockResolvedValue(completed([skill('outline')]));
+        const renderer = await render();
+        const props = await openEditInfo(renderer.root, 'outline');
+
+        await act(async () => {
+            props.onSubmit(['polished-name', '', '']);
+        });
+        await flush();
+
+        expect(mockUpdateSkillInfo).toHaveBeenCalledTimes(1);
+        expect(mockUpdateSkillInfo).toHaveBeenCalledWith({domain: 'global', name: 'outline'}, {newName: 'polished-name'});
     });
 });

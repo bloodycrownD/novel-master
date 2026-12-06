@@ -40,6 +40,18 @@ describe('skills.service', () => {
         expect(mockExportBytes).toHaveBeenLastCalledWith({io, format: 'zip', path: '/projects/p1/meta/skills/b', fileName: 'b.zip'});
     });
 
+    it('exportZip：走单目录平铺分支（不带 paths，包根即技能目录本身）', async () => {
+        // 2026-12-06 拍板「导出 ZIP 不套一层目录」的锁：技能导出绝不带 paths（多选导出
+        // 才带），exportBytes 据此走 io.export 单目录入口，zip 条目相对技能目录（平铺）。
+        mockExportBytes.mockResolvedValue(Result.ok('saved'));
+        const service = createSkillsService({skills: jest.fn(), vfsIo: {}} as unknown as SkillsServiceDeps);
+
+        await service.exportZip('/meta/skills/a', {fileName: 'a.zip'});
+
+        const request = mockExportBytes.mock.calls[0]![0] as {paths?: unknown};
+        expect(request.paths).toBeUndefined();
+    });
+
     it('exportZip：失败沿 Result.err 原样返回', async () => {
         const failure = new Error('boom');
         mockExportBytes.mockResolvedValue(Result.err(failure));

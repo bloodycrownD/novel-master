@@ -1,20 +1,25 @@
 /**
- * 技能详情页：内嵌技能文件浏览器（SkillFileManager；元信息展示与
+ * 技能详情页：内嵌技能文件浏览器（复用工作区同款 VfsFileManager；元信息展示与
  * 「编辑信息」入口已按 2026-09-12 用户拍板收敛至管理页行菜单单点）。
  *
  * - 列表数据来自 listSkills（按域），找不到技能（被并行删除等）时安全踢回管理页。
  * - 打开文件跳 FileEditor（统一路径模型：路径即身份，无需域引用）。
  * - 文件结构变化（新建/删除辅助文件）后刷新清单。
+ * - 顶栏动作位只有「新建」（新建目录/新建文件，浮窗菜单派发给浏览器的 more 通道）；
+ *   浏览器自己的「⋯ 更多」按钮隐藏（2026-12-06 拍板：技能页普通态不设「更多」，
+ *   多选态沿用浏览器 BatchBar 的移动/删除/全选）。
  */
 import React, {forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {SkillListItem} from '@novel-master/core/skills';
+import {SKILL_ENTRY_FILE, type SkillListItem} from '@novel-master/core/skills';
 import type {VfsService} from '@novel-master/core/vfs';
 import {VfsRoots} from '@novel-master/core/vfs';
 import {Path} from '@novel-master/core/common';
+import {IconButton} from '@/ui/button/IconButton';
 import {ListStateView} from '@/ui/list-card/ListStateView';
+import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {Services} from '@/lib/service/services';
@@ -50,7 +55,7 @@ const SkillVfsBrowser = forwardRef<VfsFileManagerHandle, SkillVfsBrowserProps>(f
         pathLabel: props.pathLabel,
     });
     useImperativeHandle(ref, () => fm.handle, [fm.handle]);
-    return <VfsFileManager fm={fm} />;
+    return <VfsFileManager fm={fm} hideMoreButton />;
 });
 
 export function SkillDetailScreen() {
@@ -64,6 +69,8 @@ export function SkillDetailScreen() {
     const [loading, setLoading] = useState(true);
     // 踢回只做一次：reload 多次 notFound 也只弹一次 toast + goBack
     const kickedRef = useRef(false);
+    // 顶栏「新建」浮窗菜单的显隐（锚定动作位按钮，两项派发给浏览器的 more 通道）。
+    const [createMenuOpen, setCreateMenuOpen] = useState(false);
     // 单树 VFS 经服务注册表出口（设置页守卫：本屏不直接碰 runtime）。
     const vfs = useMemo(() => Services.get().skills.vfs(), []);
 
@@ -94,7 +101,26 @@ export function SkillDetailScreen() {
     // 缺省回落 name；清单异步加载完成前先落 name，加载后随 item 更新）。
     // 返回上翻三件套（header 覆盖/硬件返回/侧滑手势）见 hook 内注释。
     const fileRef = useRef<VfsFileManagerHandle>(null);
-    const {syncGestureEnabled} = useVfsBackNavigation(fileRef, navigation, {title: item?.displayName ?? name});
+    // 顶栏「新建」：浮窗菜单两项（新建目录/新建文件）直接借浏览器 moreMenu 的派发通道
+    // （同名 prompt / 条目名校验链路），不在页面重写一套新建逻辑。
+    const dispatchCreate = useCallback((action: 'create-directory' | 'create-file') => {
+        setCreateMenuOpen(false);
+        fileRef.current?.toolbar.moreMenu?.onSelect(action);
+    }, []);
+    const headerAction = (
+        <PopoverMenu
+            visible={createMenuOpen}
+            onClose={() => setCreateMenuOpen(false)}
+            testID="skill-detail-create-menu"
+            items={[
+                {label: coreT({key: 'ui.vfs.menu_create_directory'}), line: 'folder-plus', testID: 'skill-detail-create-directory', onPress: () => dispatchCreate('create-directory')},
+                {label: coreT({key: 'ui.vfs.create_file'}), line: 'file-plus', testID: 'skill-detail-create-file', onPress: () => dispatchCreate('create-file')},
+            ]}
+        >
+            <IconButton line="plus-square" tone="primary" onPress={() => setCreateMenuOpen(true)} accessibilityLabel={coreT({key: 'ui.common.new'})} testID="skill-detail-create" />
+        </PopoverMenu>
+    );
+    const {syncGestureEnabled} = useVfsBackNavigation(fileRef, navigation, {title: item?.displayName ?? name, action: headerAction});
 
     const onScreenFocus = useCallback(() => {
         reload().catch(() => undefined);
@@ -146,10 +172,11 @@ export function SkillDetailScreen() {
                 onDirectoryChange={syncGestureEnabled}
                 onOpenFile={openFile}
                 onOpenFileHistory={openFileHistory}
-                // SKILL.md 入口的树内绝对路径保护判定（join 走核心层）；路径标签
-                // 显示技能根下的相对路径（Path.relative，根显示 /，越界回退文件名）。
+                // SKILL.md 入口的树内绝对路径保护判定（join 走核心层，入口文件名取核心层
+                // SKILL_ENTRY_FILE 单源）；路径标签显示技能根下的相对路径（Path.relative，
+                // 根显示 /，越界回退文件名）。
                 isProtectedPath={path => {
-                    const entry = Path.join(skillRoot, 'SKILL.md');
+                    const entry = Path.join(skillRoot, SKILL_ENTRY_FILE);
                     return entry.ok && path === entry.value ? coreT({key: "ui.skills.entry_protected_mobile"}) : null;
                 }}
                 pathLabel={path => {
@@ -168,4 +195,3 @@ const styles = StyleSheet.create({
     root: {flex: 1},
     center: {justifyContent: 'center'},
 });
-

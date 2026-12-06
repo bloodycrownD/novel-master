@@ -25,6 +25,7 @@ export { SkillFrontMatterValues } from "../domain/component/skills/with-skill-fr
 export { NewSkillDoc } from "../domain/component/skills/build-new-skill-doc.js";
 export { SkillZip } from "../domain/component/skills/preview-skill-zip.js";
 export type { SkillZipPreview } from "../domain/component/skills/preview-skill-zip.js";
+export { SKILL_ENTRY_FILE } from "../domain/component/skills/skill-paths.js";
 export type {
     SkillDomain,
     SkillSummary,

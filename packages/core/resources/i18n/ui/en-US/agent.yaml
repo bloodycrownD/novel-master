@@ -179,6 +179,8 @@
     project_tab_hint_mobile: Project skills apply only to their project and override the global version on same name. All project skills are grouped by project.
     edit_info: Edit info
     export_zip: Export ZIP
+    view: View
+    help_title: Help
     exported_zip: "Exported \"{name}.zip\""
     delete_title: Delete skills
     deleted_done: Skills deleted
@@ -197,10 +199,10 @@
     scope_hint_project: Project skills apply only to their project
     select_delete_title: Select skills to delete
     empty_global: "No global skills. Use \"New\" above to create one."
-    empty_global_mobile: No global skills. Create one and it becomes available to all projects.
+    empty_global_mobile: No global skills yet.
     empty_projects_desktop: No projects yet. Create one in the main navigation first.
     empty_project_desktop: No skills in this project.
-    empty_project_mobile: No project skills. Project skills apply only to their project and override the global version on same name.
+    empty_project_mobile: No project skills yet.
     menu_aria: "Skill {name} more actions"
     skill_aria: "Skill {name}"
     info_saved: Skill info saved

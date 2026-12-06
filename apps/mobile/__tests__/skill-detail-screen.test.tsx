@@ -42,9 +42,16 @@ const mockSetStackOverride = jest.fn();
 jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
 
 jest.mock('@/ui/list-card/ListStateView', () => ({ListStateView: () => null}));
-jest.mock('@/lib/components/vfs/VfsFileManager', () => ({VfsFileManager: () => null}));
+// VfsFileManager 的 props 全量捕获：断言技能页带 hideMoreButton（顶栏只开新建、浏览器内「⋯」退位）。
+const vfsManagerProps: Array<Record<string, unknown>> = [];
+jest.mock('@/lib/components/vfs/VfsFileManager', () => ({
+    VfsFileManager: (props: Record<string, unknown>) => {
+        vfsManagerProps.push(props);
+        return null;
+    },
+}));
 jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
-    useVfsFileManager: () => ({handle: {canGoUp: () => false}}),
+    useVfsFileManager: () => ({handle: {canGoUp: () => false, toolbar: {moreMenu: null}}}),
 }));
 
 import {SkillDetailScreen} from '@/lib/screens/skills/SkillDetailScreen';
@@ -52,9 +59,13 @@ import {SkillDetailScreen} from '@/lib/screens/skills/SkillDetailScreen';
 const skillItem = (patch: Partial<SkillListItem> = {}) => ({name: 'skill-8f3a2c', description: '', valid: true, files: [], ...patch}) as unknown as SkillListItem;
 
 /** 最后一次写入的 header override（cleanup 写 undefined 的忽略掉）。 */
+function lastOverride(): Record<string, unknown> | undefined {
+    const writes = mockSetStackOverride.mock.calls.map(call => call[0] as Record<string, unknown> | undefined).filter(value => value != null);
+    return writes[writes.length - 1];
+}
+
 function lastTitle(): string | undefined {
-    const writes = mockSetStackOverride.mock.calls.map(call => call[0] as {title?: string} | undefined).filter(value => value != null);
-    return writes[writes.length - 1]?.title;
+    return lastOverride()?.title as string | undefined;
 }
 
 async function flush() {
@@ -78,6 +89,7 @@ async function render() {
 
 beforeEach(() => {
     jest.clearAllMocks();
+    vfsManagerProps.length = 0;
     mockRouteParams = {domain: 'global', name: 'skill-8f3a2c'};
     mockListSkills.mockResolvedValue(completed([]));
 });
@@ -106,6 +118,23 @@ describe('SkillDetailScreen header 标题（变更点 38 展示名贯通）', ()
 
         expect(mockListSkills).toHaveBeenCalledWith({projectId: 'p1'});
         expect(lastTitle()).toBe('润色大师');
+        expect(renderer.root).toBeTruthy();
+    });
+});
+
+describe('SkillDetailScreen 顶栏只开新建（2026-12-06 拍板：普通态不设「更多」）', () => {
+    it('顶栏动作位是「新建」按钮；浏览器带 hideMoreButton（「⋯ 更多」退位，多选沿用 BatchBar）', async () => {
+        mockListSkills.mockResolvedValue(completed([skillItem()]));
+        const renderer = await render();
+
+        // 顶栏动作位是 PopoverMenu 包着的新建按钮：菜单卡片 testID skill-detail-create-menu，
+        // 锚点（children）是 plus-square 的 IconButton（testID skill-detail-create）。
+        const action = lastOverride()?.action as {props?: Record<string, unknown>} | undefined;
+        expect(action?.props).toMatchObject({testID: 'skill-detail-create-menu'});
+        expect(action?.props?.children).toMatchObject({props: {testID: 'skill-detail-create', line: 'plus-square'}});
+        // 文件浏览器以「隐藏更多按钮」的配置运行（新建入口移到顶栏动作位）。
+        expect(vfsManagerProps.length).toBeGreaterThan(0);
+        expect(vfsManagerProps.every(props => props.hideMoreButton === true)).toBe(true);
         expect(renderer.root).toBeTruthy();
     });
 });

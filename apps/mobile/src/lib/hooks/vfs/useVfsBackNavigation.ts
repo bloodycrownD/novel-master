@@ -7,7 +7,7 @@
  * 传入、由下面唯一一次 setStackOverride 写出，屏幕不要再另写 override（两条写入路径
  * 会按注册顺序互相整体替换、先写的字段丢失）。
  */
-import {useCallback, useEffect, type RefObject} from 'react';
+import {useCallback, useEffect, type ReactNode, type RefObject} from 'react';
 import {BackHandler} from 'react-native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
@@ -16,7 +16,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string; exitFromHeader?: boolean; blendWithPage?: boolean}) {
+export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | null>, navigation: Nav, options?: {title?: string; exitFromHeader?: boolean; blendWithPage?: boolean; action?: ReactNode}) {
     // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
     const setStackOverride = useStackOverrideSetter();
     const exitFromHeader = options?.exitFromHeader ?? false;
@@ -40,11 +40,12 @@ export function useVfsBackNavigation(fileRef: RefObject<VfsFileManagerHandle | n
         setStackOverride({
             ...(options?.title != null ? {title: options.title} : {}),
             ...(blendWithPage ? {blendWithPage: true} : {}),
+            ...(options?.action != null ? {action: options.action} : {}),
             // 头部返回键直接退出的页面不接管 onBack。
             ...(exitFromHeader ? {} : {onBack: goUpOrExit}),
         });
         return () => setStackOverride(undefined);
-    }, [setStackOverride, goUpOrExit, options?.title, options?.blendWithPage, exitFromHeader]);
+    }, [setStackOverride, goUpOrExit, options?.title, options?.blendWithPage, options?.action, exitFromHeader]);
 
     useEffect(() => {
         const sub = BackHandler.addEventListener('hardwareBackPress', () => {

@@ -180,6 +180,8 @@
     project_tab_hint_mobile: 项目技能仅所属项目生效，同名时覆盖全局版。按所有项目分组展示全部项目技能。
     edit_info: 编辑信息
     export_zip: 导出 ZIP
+    view: 查看
+    help_title: 说明
     exported_zip: "已导出「{name}.zip」"
     delete_title: 删除技能
     deleted_done: 已删除技能
@@ -198,10 +200,10 @@
     scope_hint_project: 项目技能仅所属项目生效
     select_delete_title: 选择要删除的技能
     empty_global: 暂无全局技能，点击上方「新建」创建。
-    empty_global_mobile: 暂无全局技能。新建全局技能后所有项目可用。
+    empty_global_mobile: 暂无全局技能。
     empty_projects_desktop: 暂无项目，先在主导航创建项目。
     empty_project_desktop: 该项目暂无技能。
-    empty_project_mobile: 暂无项目技能。项目技能仅所属项目生效，同名时覆盖全局版。
+    empty_project_mobile: 暂无项目技能。
     menu_aria: "技能 {name} 更多操作"
     skill_aria: "技能 {name}"
     info_saved: 已保存技能信息

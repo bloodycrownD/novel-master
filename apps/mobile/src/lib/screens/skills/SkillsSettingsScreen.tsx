@@ -3,22 +3,23 @@
  *
  * - 管理页是全局语境：项目 tab 展示**所有项目**的项目技能（分组卡标题是项目名）。
  * - 批量：两个 tab 各自独立，切 tab 自动退出批量模式；删除文案区分「影响所有项目」/「仅该项目生效」。
- * - 行 ⋮ 菜单：编辑信息 / 导出 ZIP / 删除（编辑信息对 invalid 技能置灰，
- *   先修复 SKILL.md 再改信息）；点行即进技能详情编辑。ZIP 导入
- *   并入新建弹窗（导入即预填，创建时整包落盘）。
- *   跨域复制（复制到其他项目 / 提升为全局）已按需求移除：使用频率低，
- *   且技能域无 checkpoint 版本管理，破坏性跨域操作收归 UI 确认链路之外。
- * - D5：全局 tab「被项目副本覆盖」按「任意项目存在同名副本」判定；
- *   tab hint 注明该全局版仅对无副本的项目生效。
+ * - 行 ⋮ 菜单：查看 / 编辑信息 / 导出 ZIP / 删除（编辑信息对 invalid 技能置灰，
+ *   先修复 SKILL.md 再改信息）；点行即进技能详情编辑。查看直接打开该技能的
+ *   SKILL.md（失效技能也要能进去修）。ZIP 导入并入新建弹窗（导入即预填，
+ *   创建时整包落盘）。跨域复制（复制到其他项目 / 提升为全局）已按需求移除：
+ *   使用频率低，且技能域无 checkpoint 版本管理，破坏性跨域操作收归 UI 确认链路之外。
+ * - D5：全局 tab「被项目副本覆盖」按「任意项目存在同名副本」判定；页签行尾的
+ *   「?」说明按钮（AppConfirm 单按钮告知弹窗）承接原页签下的两行常驻解释文案。
  */
-import React, {useCallback, useMemo, useState, type ReactNode} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
-import type {SkillDomain, SkillListItem} from '@novel-master/core/skills';
+import {BUILTIN_SKILL_NAMES, SKILL_ENTRY_FILE, SkillName, type SkillDomain, type SkillListItem} from '@novel-master/core/skills';
 import {Path} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/vfs';
+import {AppConfirm} from '@/lib/app-confirm';
 import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
@@ -28,8 +29,8 @@ import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
+import {FormInputDialog, type FormInputField, type FormInputProblem} from '@/ui/dialog/FormInputDialog';
 import {NewSkillModal} from '@/lib/components/skills/NewSkillModal';
-import {SkillInfoEditModal, type SkillInfoTarget} from '@/lib/components/skills/SkillInfoEditModal';
 import {Services} from '@/lib/service/services';
 import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
@@ -42,6 +43,20 @@ import {coreT} from '@/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type SkillTab = 'global' | 'project';
+
+/** 待编辑技能定位（原 SkillInfoEditModal 的 SkillInfoTarget，随弹窗退役并入本页）。 */
+type SkillInfoTarget = {
+    domain: SkillDomain;
+    name: string;
+    projectId?: string;
+};
+
+/** 编辑信息弹窗的打开态：目标 + 当前展示名/描述（FormInputDialog 的初始值）。 */
+type InfoEditState = {
+    target: SkillInfoTarget;
+    displayName: string | null;
+    description: string | null;
+};
 
 /** 行定位（⋮ 菜单 / 删除 / 跳详情共用）。 */
 type SkillRow = {
@@ -70,11 +85,6 @@ const TAB_OPTIONS: ReadonlyArray<{value: SkillTab; label: string}> = [
     {value: 'project', label: coreT({key: "ui.skills.project_tab"})},
 ];
 
-const TAB_HINTS: Record<SkillTab, string> = {
-    global: coreT({key: "ui.skills.global_tab_hint_mobile"}),
-    project: coreT({key: "ui.skills.project_tab_hint_mobile"}),
-};
-
 const EMPTY_MESSAGES: Record<SkillTab, string> = {
     global: coreT({key: "ui.skills.empty_global_mobile"}),
     project: coreT({key: "ui.skills.empty_project_mobile"}),
@@ -91,9 +101,7 @@ export function SkillsSettingsScreen() {
     const [menuKey, setMenuKey] = useState<string | undefined>();
     const [createOpen, setCreateOpen] = useState(false);
     const [zipBusy, setZipBusy] = useState(false);
-    const [infoEdit, setInfoEdit] = useState<SkillInfoTarget | undefined>(undefined);
-    const [infoEditDescription, setInfoEditDescription] = useState<string | null>(null);
-    const [infoEditDisplayName, setInfoEditDisplayName] = useState<string | null>(null);
+    const [infoEdit, setInfoEdit] = useState<InfoEditState | undefined>(undefined);
 
     // loading/reload + 聚焦重载走共用 hook；本屏要同时维护三份列表，
     // fetcher 返回打包后的 payload；加载失败 toast（保持原语义，rows 不动）。
@@ -155,8 +163,6 @@ export function SkillsSettingsScreen() {
     );
 
     const rows = tab === 'global' ? globalRows : projectSkills;
-
-
 
     const rowKey = (row: SkillRow) => (row.domain === 'global' ? `global:${row.name}` : `${row.projectId}:${row.name}`);
 
@@ -243,16 +249,22 @@ export function SkillsSettingsScreen() {
     };
 
     // 行菜单动作（显隐已由 PopoverMenu 收起；目标行由行直接带上，不再读菜单状态）。
-    const handleMenuAction = (target: SkillRow, action: 'edit-info' | 'export-zip' | 'delete') => {
+    const handleMenuAction = (target: SkillRow, action: 'view' | 'edit-info' | 'export-zip' | 'delete') => {
         switch (action) {
+            case 'view': {
+                // 「查看」：直接打开该技能的 SKILL.md（FileEditor，与详情页浏览器点开文件同一方式）；
+                // 技能根按业务编号经核心层取再 join，入口文件名取核心层 SKILL_ENTRY_FILE（单源）。
+                const skillDir = Path.join(VfsRoots.skillRoot(target.domain, target.projectId ?? undefined), target.name);
+                const entry = skillDir.ok ? Path.join(skillDir.value, SKILL_ENTRY_FILE) : skillDir;
+                if (!entry.ok) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), entry.error), {kind: 'error'});
+                    return;
+                }
+                navigation.navigate('FileEditor', {path: entry.value});
+                break;
+            }
             case 'edit-info':
-                setInfoEditDescription(target.item.description);
-                setInfoEditDisplayName(target.item.displayName ?? null);
-                setInfoEdit({
-                    domain: target.domain,
-                    name: target.name,
-                    ...(target.domain === 'project' && target.projectId != null ? {projectId: target.projectId} : {}),
-                });
+                setInfoEdit({target: {domain: target.domain, name: target.name, ...(target.domain === 'project' && target.projectId != null ? {projectId: target.projectId} : {})}, displayName: target.item.displayName ?? null, description: target.item.description});
                 break;
             case 'export-zip':
                 runSkillZipExport(target).catch(() => undefined);
@@ -271,8 +283,10 @@ export function SkillsSettingsScreen() {
         const overriddenLabel = coreT({key: "ui.skills.overridden_tag"});
         const helpParts = [overridden ? overriddenLabel : undefined, row.item.description || undefined];
         const invalid = !row.item.valid;
-        // 行 ⋮ 菜单（浮窗卡片）：编辑信息对 invalid 置灰（先修复 SKILL.md 再改信息）。
+        // 行 ⋮ 菜单（浮窗卡片）：编辑信息对 invalid 置灰（先修复 SKILL.md 再改信息）；
+        // 查看对 invalid 也要可用（正好要进去修 SKILL.md）。
         const rowMenuItems: PopoverMenuItem[] = [
+            {label: coreT({key: "ui.skills.view"}), line: 'doc', onPress: () => handleMenuAction(row, 'view')},
             {
                 label: coreT({key: "ui.skills.edit_info"}),
                 line: 'edit',
@@ -321,10 +335,79 @@ export function SkillsSettingsScreen() {
         );
     };
 
+    // 编辑信息弹窗的字段组：内置技能不可改名（无名称框），描述可多行；
+    // 初始值把当前的名字 / 展示名 / 描述带进输入框。
+    const infoTarget = infoEdit?.target;
+    const builtin = infoTarget != null && infoTarget.domain === 'global' && BUILTIN_SKILL_NAMES.has(infoTarget.name);
+    const infoFields: ReadonlyArray<FormInputField> = [
+        ...(builtin ? [] : [{label: coreT({key: "ui.skills.name_label_plain"}), autoCapitalize: 'none', autoCorrect: false} as FormInputField]),
+        {label: coreT({key: "ui.skills.display_name_label"}), placeholder: coreT({key: "ui.skills.display_name_hint"}), optional: true, autoCapitalize: 'none', autoCorrect: false},
+        {label: coreT({key: "ui.common.description"}), placeholder: coreT({key: "ui.skills.desc_hint"}), optional: true, multiline: true},
+    ];
+    let infoInitialValues: string[] = [];
+    if (infoTarget != null) {
+        infoInitialValues = builtin ? [infoEdit!.displayName ?? '', infoEdit!.description ?? ''] : [infoTarget.name, infoEdit!.displayName ?? '', infoEdit!.description ?? ''];
+    }
+
+    /** 名称合法性沿用 core 的 SkillName.validate，经弹窗的 validate 回调报错（失败位 = 名称框下标）。 */
+    const validateInfoEdit = useCallback(
+        (values: string[]): FormInputProblem | undefined => {
+            if (infoEdit == null || builtin) {
+                return undefined;
+            }
+            const name = values[0]!.trim();
+            if (name === infoEdit.target.name) {
+                return undefined;
+            }
+            const reason = SkillName.validate(name);
+            return reason == null ? undefined : {field: 0, message: coreT(reason)};
+        },
+        [infoEdit, builtin],
+    );
+
+    /** 提交：只把真正改动的字段放进 patch；没有变化直接关弹窗（对齐旧弹窗「无变化不可提交」的收尾）。 */
+    const submitInfoEdit = useCallback(
+        (values: string[]) => {
+            if (infoEdit == null) {
+                return;
+            }
+            const name = builtin ? null : values[0]!;
+            const displayName = builtin ? values[0]! : values[1]!;
+            const description = builtin ? values[1]! : values[2]!;
+            const nameChanged = name != null && name !== infoEdit.target.name;
+            // 展示名留空 = 不改（core SkillInfoChanges.displayName 无「清除」语义，缺省回落 name 展示）。
+            const displayNameChanged = displayName !== '' && displayName !== (infoEdit.displayName ?? '');
+            const descChanged = description !== (infoEdit.description ?? '');
+            if (!nameChanged && !displayNameChanged && !descChanged) {
+                setInfoEdit(undefined);
+                return;
+            }
+            const targetRef = {
+                domain: infoEdit.target.domain,
+                name: infoEdit.target.name,
+                ...(infoEdit.target.domain === 'project' && infoEdit.target.projectId != null ? {projectId: infoEdit.target.projectId} : {}),
+            };
+            const infoPatch = {
+                ...(nameChanged && name != null ? {newName: name} : {}),
+                ...(displayNameChanged ? {displayName} : {}),
+                ...(descChanged ? {description} : {}),
+            };
+            void Services.get().skills.service()
+                .updateSkillInfo(targetRef, infoPatch)
+                .then(() => {
+                    showToast(coreT({key: "ui.skills.info_saved"}), {kind: 'success'});
+                    reload().catch(() => undefined);
+                    setInfoEdit(undefined);
+                })
+                .catch((err: unknown) => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err), {kind: 'error'}));
+        },
+        [infoEdit, builtin, showToast, reload],
+    );
+
     const emptyRows = rows.length === 0;
     const firstLoad = loading && emptyRows;
 
-    let content: ReactNode;
+    let content: React.ReactNode;
     if (firstLoad) {
         content = <ListStateView kind="loading" testID="skills-settings-state" />;
     } else if (emptyRows) {
@@ -348,9 +431,22 @@ export function SkillsSettingsScreen() {
                 bottomInset={batchInset}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
             >
-                <View>
+                <View style={styles.tabRow}>
                     <Tabs options={TAB_OPTIONS} value={tab} onChange={next => { setTab(next); batch.exit(); }} testIDPrefix="skills-settings-tab" variant="card" />
-                    <Text style={[styles.tabHint, {color: tokens.textSecondary}]}>{TAB_HINTS[tab]}</Text>
+                    {/* 页签说明从常驻文案改成行尾「?」入口；先例是 AppConfirm 省略 cancel
+                        （单按钮纯告知弹窗，ConfirmHost 渲染成 hideCancel 的 ConfirmDialog）。 */}
+                    <IconButton
+                        line="help"
+                        onPress={() => {
+                            void AppConfirm.confirm({
+                                title: coreT({key: "ui.skills.help_title"}),
+                                message: `${coreT({key: "ui.skills.global_tab_hint_mobile"})}\n${coreT({key: "ui.skills.project_tab_hint_mobile"})}`,
+                                confirm: {label: coreT({key: "ui.common.understood"})},
+                            });
+                        }}
+                        accessibilityLabel={coreT({key: "ui.skills.help_title"})}
+                        testID="skills-settings-help"
+                    />
                 </View>
                 {content}
             </SettingsPage>
@@ -368,16 +464,15 @@ export function SkillsSettingsScreen() {
                     });
                 }}
             />
-            <SkillInfoEditModal
+            <FormInputDialog
                 visible={infoEdit != null}
-                target={infoEdit ?? {domain: 'global', name: ''}}
-                currentDescription={infoEditDescription}
-                currentDisplayName={infoEditDisplayName}
-                onClose={() => setInfoEdit(undefined)}
-                onSaved={() => {
-                    showToast(coreT({key: "ui.skills.info_saved"}), {kind: 'success'});
-                    reload().catch(() => undefined);
-                }}
+                title={coreT({key: "ui.skills.edit_info"})}
+                fields={infoFields}
+                initialValues={infoInitialValues}
+                validate={validateInfoEdit}
+                onSubmit={submitInfoEdit}
+                onCancel={() => setInfoEdit(undefined)}
+                testID="skill-info-edit"
             />
         </>
     );
@@ -389,10 +484,6 @@ const styles = StyleSheet.create({
     // 项目 tab 的分组块：组名小字 + 该组技能的独立卡片。
     groupBlock: {paddingTop: 8},
     groupLabel: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6, paddingBottom: 2},
-    tabHint: {
-        paddingHorizontal: 4,
-        paddingTop: 6,
-        fontSize: 12,
-        lineHeight: 16,
-    },
+    // 页签一行：左侧分段开关、右侧「?」说明按钮。
+    tabRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
 });

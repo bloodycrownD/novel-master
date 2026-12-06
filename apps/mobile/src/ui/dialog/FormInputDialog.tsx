@@ -28,6 +28,8 @@ export type FormInputField = {
     monospace?: boolean;
     /** 输入框键盘类型，默认 default。 */
     keyboardType?: KeyboardTypeOptions;
+    /** 允许输入换行（描述这类长文本）：回车换行、键盘不提交。 */
+    multiline?: boolean;
 };
 
 /** 额外校验的失败位：第几个字段（按下标）+ 原因文案。 */
@@ -38,6 +40,8 @@ type Props = {
     title: string;
     /** 字段按传入顺序上下排。 */
     fields: ReadonlyArray<FormInputField>;
+    /** 各字段的初始值（按下标对齐；缺省空串）——编辑既有值时把当前值带进输入框。 */
+    initialValues?: ReadonlyArray<string>;
     /** 额外校验：返回失败位时对应字段描红并在其下方显示原因、确认不执行 onSubmit。 */
     validate?: (values: string[]) => FormInputProblem | undefined;
     /** 确认回调，收到的值已逐字段 trim；关弹窗由调用方在回调里做（与 TextInputDialog 同协议）。 */
@@ -60,9 +64,9 @@ type BodyProps = Omit<Props, 'visible'>;
 
 // nm-style: keep-local — React rules of hooks：useState 不能挂在早退 return 之后；visible=false
 // 时整个卸载 Body 以重置草稿 state，内联会把 useState 变成条件调用。
-function FormInputDialogBody({title, fields, validate, onSubmit, onCancel, confirmLabel = coreT({key: 'ui.common.confirm'}), testID}: BodyProps) {
+function FormInputDialogBody({title, fields, initialValues, validate, onSubmit, onCancel, confirmLabel = coreT({key: 'ui.common.confirm'}), testID}: BodyProps) {
     const {tokens} = useTheme();
-    const [values, setValues] = useState<string[]>(() => fields.map(() => ''));
+    const [values, setValues] = useState<string[]>(() => fields.map((_, index) => initialValues?.[index] ?? ''));
     // 用户动过某字段才算它「填错了」：刚打开时空着的必填项只是不能提交，不描红、不出红字。
     const [touched, setTouched] = useState<boolean[]>(() => fields.map(() => false));
     // 每个字段的问题位：必填空值给通用提示，调用方 validate 的失败位覆盖同字段（更具体）。

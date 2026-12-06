@@ -447,7 +447,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'lib/components/agents')).sort()).toEqual(['AgentEditorForm.tsx', 'AgentList.tsx', 'AgentPickerModal.tsx', 'ExpandablePromptInput.tsx', 'PromptMacroTextInput.tsx', 'ToolPolicyPicker.tsx', 'agent-editor', 'prompt-collapse.ts', 'prompt-macro-input.ts']);
         expect(readdirSync(join(SRC, 'lib/components/agents/agent-editor')).sort()).toEqual(['AgentEditorBasicSection.tsx', 'AgentEditorInvalidCard.tsx', 'AgentEditorModelSection.tsx', 'AgentEditorToolsSection.tsx', 'DynamicBlocksCard.tsx', 'PersistBlocksCard.tsx', 'PromptBlockActions.tsx', 'PromptLayoutSection.tsx', 'PromptSectionHead.tsx', 'agent-editor-form.styles.ts', 'useAgentEditorFormState.ts']);
         expect(readdirSync(join(SRC, 'lib/components/prompt')).sort()).toEqual(['PromptToolGroupCard.tsx', 'PromptTurnCard.tsx', 'PromptTurnLeafCard.tsx', 'PromptWorkplaceCard.tsx', 'prompt-turn-callback.ts']);
-        expect(readdirSync(join(SRC, 'lib/components/skills')).sort()).toEqual(['NewSkillModal.tsx', 'SkillInfoEditModal.tsx', 'SkillPicker.tsx', 'skill-ui.ts']);
+        expect(readdirSync(join(SRC, 'lib/components/skills')).sort()).toEqual(['NewSkillModal.tsx', 'SkillPicker.tsx', 'skill-ui.ts']);
         expect(readdirSync(join(SRC, 'lib/components/updates')).sort()).toEqual(['UpdateCheckHost.tsx', 'UpdateCheckResultModal.tsx']);
         expect(readdirSync(join(SRC, 'lib/components/cloud-sync')).sort()).toEqual(['CloudSyncProgressPanel.tsx']);
         expect(readdirSync(join(SRC, 'lib/components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx', 'format.ts', 'styles.ts']);
@@ -681,7 +681,7 @@ describe('设置页不直接碰 runtime / 旧服务目录', () => {
         'lib/screens/smart-sort/SmartSortRulesScreen.tsx', 'lib/screens/storage/StorageConfigScreen.tsx', 'lib/screens/usage-stats/TokenUsageStatsScreen.tsx',
         'lib/components/agents/AgentEditorForm.tsx', 'lib/components/agents/AgentList.tsx',
         'lib/components/agents/AgentPickerModal.tsx', 'lib/components/provider/ModelPickerModal.tsx',
-        'lib/components/usage-stats/MetricDetailSheet.tsx', 'lib/components/skills/NewSkillModal.tsx', 'lib/components/skills/SkillInfoEditModal.tsx',
+        'lib/components/usage-stats/MetricDetailSheet.tsx', 'lib/components/skills/NewSkillModal.tsx',
         'lib/components/skills/SkillPicker.tsx',
     ];
     // 注册表在 lib/service 与装配处（装配簇在 lib/components/app/）之外的全部消费方：

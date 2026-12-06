@@ -68,11 +68,17 @@ type Props = {
     readonly fm: VfsFileManagerController;
     /** 动作按钮由宿主标签行承接：不渲染新建 / 更多按钮与批量条（项目工作区标签）。 */
     readonly actionsInHost?: boolean;
+    /**
+     * 隐藏独立形态顶栏的「⋯ 更多」按钮（技能详情页）：新建入口由宿主顶栏动作位承接，
+     * 经 fm.handle.toolbar.moreMenu 的 open / onSelect 走同一条派发链路；sheet 本身仍由
+     * moreMenu 状态驱动渲染，宿主开它时不依赖本按钮。
+     */
+    readonly hideMoreButton?: boolean;
     /** 列表末尾额外留白：底部有悬浮的主导航胶囊时，宿主按它的高度留，末项才不被盖住。 */
     readonly bottomInset?: number;
 };
 
-export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) {
+export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = false, bottomInset}: Props) {
     const listRef = useRef<FlatList<MappedVfsRow>>(null);
     // 换目录后回到顶部：列表不再重挂，滚动位置不会自己归零。
     useEffect(() => {
@@ -165,7 +171,7 @@ export function VfsFileManager({fm, actionsInHost = false, bottomInset}: Props) 
                 <View style={styles.toolbarActions}>
                     {fm.pull ? <TemplateSyncButton icon={<SyncPullIcon color={tokens.primary} />} label={coreT({key: "ui.vfs.sync_menu_title"})} busy={fm.pull.busy} onPress={fm.pull.onPress} /> : null}
                     {fm.push ? <TemplateSyncButton icon={<SyncPushIcon color={tokens.primary} />} label={coreT({key: "ui.vfs.push_project_title"})} busy={fm.push.busy} onPress={fm.push.onPress} /> : null}
-                    {moreMenu != null && !actionsInHost ? (
+                    {moreMenu != null && !actionsInHost && !hideMoreButton ? (
                         <Pressable testID="vfs-more-action" accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} onPress={moreMenu.open} style={styles.iconBtn}>
                             <Text style={[styles.moreGlyph, {color: tokens.text}]}>⋯</Text>
                         </Pressable>
