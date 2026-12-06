@@ -581,7 +581,7 @@ describe("TokenUsageStatsView（Step 3 适配）", () => {
                 .map((c) => String(c))
                 .join("");
             assert.ok(
-                emptyText.includes("上线起开始积累"),
+                emptyText.includes("还没有用量数据"),
                 "库全空应展示冷启动引导文案"
             );
             assert.deepEqual(chartCols(root, "daily"), []);
@@ -609,7 +609,7 @@ describe("TokenUsageStatsView（Step 3 适配）", () => {
             assert.ok(
                 collectText(
                     root.findByProps({ className: "settings-list__empty" })
-                ).includes("上线起开始积累"),
+                ).includes("还没有用量数据"),
                 "库全空时流水页签仍应整屏冷启动空态"
             );
             assert.equal(
