@@ -1,20 +1,23 @@
 /**
  * 云存储配置表单：Endpoint、Bucket、AK/SK、路径前缀与测试连接。
- * 草稿模式：密钥必填校验与「测试连接」都吃整份表单，底部「保存配置」一次提交。
+ * 行组件 commit 模式（2026-12-04 去「保存」按钮改「改了就存」）：每行弹窗确认即
+ * 整份 config.set 落盘（写入 API 收整份配置，单字段提交 = 合并当拍草稿后整体写），
+ * 失败 toast 原因、乐观值回滚；密钥留空 = 沿用已存密钥，未存过密钥时其余字段的
+ * 提交被「密钥必填」拦下（跨字段约束，见各 onCommit）。「测试连接」吃当前草稿、不落盘。
  */
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Services} from '@/lib/service/services';
 import type {CloudSyncConfigInput} from '@/lib/service/service-set.port';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import type {DraftPreference} from '@/ui/preference-row/preference-value';
+import type {CommitPreference} from '@/lib/logic/preference/preference-value';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import {Result} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
 
 type FormState = {
@@ -31,7 +34,6 @@ type FormState = {
 export function CloudSyncConfigScreen() {
     const {showToast} = useToast();
     const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
     const [testing, setTesting] = useState(false);
     const [secretKeySet, setSecretKeySet] = useState(false);
     // 默认路径前缀是云同步域的常量：惰性初始化，组件模块加载时不碰注册表。
@@ -45,6 +47,11 @@ export function CloudSyncConfigScreen() {
         forcePathStyle: false,
         deviceLabel: '',
     }));
+    // 异步提交回调读当拍表单/密钥状态的镜像：排队中的第二次提交必须看到第一次已并入的字段。
+    const formRef = useRef(form);
+    formRef.current = form;
+    const secretKeySetRef = useRef(secretKeySet);
+    secretKeySetRef.current = secretKeySet;
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -72,24 +79,32 @@ export function CloudSyncConfigScreen() {
         load().catch(() => undefined);
     }, [load]);
 
-    const toInput = (): CloudSyncConfigInput => ({
-        endpoint: form.endpoint,
-        bucket: form.bucket,
-        region: form.region,
-        pathPrefix: form.pathPrefix,
-        accessKeyId: form.accessKeyId,
-        secretAccessKey: form.secretAccessKey,
-        forcePathStyle: form.forcePathStyle,
-        deviceLabel: form.deviceLabel.trim() || undefined,
+    const toInput = (source: FormState): CloudSyncConfigInput => ({
+        endpoint: source.endpoint,
+        bucket: source.bucket,
+        region: source.region,
+        pathPrefix: source.pathPrefix,
+        accessKeyId: source.accessKeyId,
+        secretAccessKey: source.secretAccessKey,
+        forcePathStyle: source.forcePathStyle,
+        deviceLabel: source.deviceLabel.trim() || undefined,
     });
 
     const handleTest = async () => {
-        if (testing || saving) {
+        if (testing) {
             return;
         }
         setTesting(true);
         try {
-            const tested = await Services.get().cloudSync.testConnection(toInput());
+            const input = toInput(formRef.current);
+            // 密钥行落库后明文即清空（留空 = 沿用已存密钥）：测试连接吃同一兜底。
+            if (!input.secretAccessKey?.trim() && secretKeySetRef.current) {
+                const existing = await Services.get().cloudSync.config.readSecretKey();
+                if (existing) {
+                    input.secretAccessKey = existing;
+                }
+            }
+            const tested = await Services.get().cloudSync.testConnection(input);
             if (!tested.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.connect_failed"}), tested.error), {kind: 'error'});
                 return;
@@ -102,39 +117,40 @@ export function CloudSyncConfigScreen() {
         }
     };
 
-    const handleSave = async () => {
-        if (saving || testing) {
-            return;
+    /**
+     * 字段级提交（行组件 commit 模式）：合并当拍草稿 → 整份 config.set。密钥行
+     * 落库后表单保留提交值（行内掩码显示、父级追上清乐观值）；其它字段提交时
+     * 表单密钥非空直接随整份写入，为空（未在本页提交过）才走 readSecretKey 兜底；
+     * 从未存过密钥时任何字段的提交都被「密钥必填」拦下（跨字段约束）。
+     */
+    // nm-style: keep-local — 提交生命周期（密钥兜底分支 + Result 包装）独立成函数；内联进 commitPref 的 onCommit 会把字段接线与落库编排搅在一起
+    const commitField = async <K extends keyof FormState>(key: K, next: FormState[K]): Promise<Result<void, Error>> => {
+        const input = toInput({...formRef.current, [key]: next});
+        if (!input.secretAccessKey?.trim() && !secretKeySetRef.current) {
+            return Result.err(new Error(coreT({key: "ui.cloud_sync.secret_required"})));
         }
-        if (!form.secretAccessKey.trim() && !secretKeySet) {
-            showToast(coreT({key: "ui.cloud_sync.secret_required"}), {kind: 'error'});
-            return;
-        }
-        setSaving(true);
         try {
-            const input = toInput();
-            if (!input.secretAccessKey?.trim() && secretKeySet) {
+            if (!input.secretAccessKey?.trim()) {
                 const existing = await Services.get().cloudSync.config.readSecretKey();
                 if (!existing) {
-                    showToast(coreT({key: "ui.cloud_sync.secret_required"}), {kind: 'error'});
-                    return;
+                    return Result.err(new Error(coreT({key: "ui.cloud_sync.secret_required"})));
                 }
                 input.secretAccessKey = existing;
             }
             const saved = await Services.get().cloudSync.config.set(input);
             if (!saved.ok) {
-                showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
-                return;
+                return Result.err(saved.error);
             }
-            setSecretKeySet(true);
-                setForm(prev => ({...prev, secretAccessKey: ''}));
-            showToast(coreT({key: "ui.cloud_sync.config_saved"}), {kind: 'success'});
         } catch (error) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});
-        } finally {
-            setSaving(false);
+            return Result.err(error instanceof Error ? error : new Error(String(error)));
         }
+        setForm(prev => ({...prev, [key]: next}));
+        setSecretKeySet(true);
+        return Result.ok(undefined);
     };
+
+    // 行组件 commit 模式的字段接线（value 是已落库值，弹窗确认即 set）。
+    const commitPref = <K extends keyof FormState>(key: K): CommitPreference<FormState[K]> => ({mode: 'commit', value: form[key], onCommit: next => commitField(key, next)});
 
     if (loading) {
         return (
@@ -144,24 +160,21 @@ export function CloudSyncConfigScreen() {
         );
     }
 
-    // 行只写页面草稿；落盘统一走底部「保存配置」。
-    const draft = <K extends keyof FormState>(key: K): DraftPreference<FormState[K]> => ({mode: 'draft', value: form[key], onChange: next => setForm(prev => ({...prev, [key]: next}))});
-
     return (
-        <SettingsPage testID="cloud-sync-config" footer={<SettingsFooter label={coreT({key: "ui.cloud_sync.save_config"})} loading={saving} disabled={testing} testID="cloud-sync-config-save" onPress={() => { handleSave().catch(() => undefined); }} />}>
+        <SettingsPage testID="cloud-sync-config">
             <PreferenceGroup title={coreT({key: "ui.cloud_sync.s3_section"})}>
-                <PreferenceTextRow testID="cloud-sync-config-endpoint" accessibilityLabel="Endpoint" title="Endpoint" preference={draft('endpoint')} placeholder="https://s3.example.com" autoCapitalize="none" autoCorrect={false} />
-                <PreferenceTextRow testID="cloud-sync-config-bucket" accessibilityLabel="Bucket" title="Bucket" preference={draft('bucket')} autoCapitalize="none" autoCorrect={false} />
-                <PreferenceTextRow testID="cloud-sync-config-region" accessibilityLabel={coreT({key: "ui.cloud_sync.region_label"})} title={coreT({key: "ui.cloud_sync.region_label"})} preference={draft('region')} autoCapitalize="none" autoCorrect={false} />
-                <PreferenceTextRow testID="cloud-sync-config-prefix" accessibilityLabel={coreT({key: "ui.cloud_sync.prefix_label"})} title={coreT({key: "ui.cloud_sync.prefix_label"})} preference={draft('pathPrefix')} autoCapitalize="none" autoCorrect={false} />
-                <PreferenceSwitchRow testID="cloud-sync-config-path-style" accessibilityLabel="Path style" title="Path style" preference={draft('forcePathStyle')} />
+                <PreferenceTextRow testID="cloud-sync-config-endpoint" accessibilityLabel="Endpoint" title="Endpoint" preference={commitPref('endpoint')} placeholder="https://s3.example.com" autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-bucket" accessibilityLabel="Bucket" title="Bucket" preference={commitPref('bucket')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-region" accessibilityLabel={coreT({key: "ui.cloud_sync.region_label"})} title={coreT({key: "ui.cloud_sync.region_label"})} preference={commitPref('region')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-prefix" accessibilityLabel={coreT({key: "ui.cloud_sync.prefix_label"})} title={coreT({key: "ui.cloud_sync.prefix_label"})} preference={commitPref('pathPrefix')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceSwitchRow testID="cloud-sync-config-path-style" accessibilityLabel="Path style" title="Path style" preference={commitPref('forcePathStyle')} />
             </PreferenceGroup>
 
             <PreferenceGroup title={coreT({key: "ui.cloud_sync.credentials_section"})}>
-                <PreferenceTextRow testID="cloud-sync-config-access-key" accessibilityLabel="Access Key ID" title="Access Key ID" preference={draft('accessKeyId')} autoCapitalize="none" autoCorrect={false} />
-                <PreferenceTextRow testID="cloud-sync-config-secret-key" accessibilityLabel="Secret Access Key" title="Secret Access Key" preference={draft('secretAccessKey')} placeholder={secretKeySet ? coreT({key: "ui.cloud_sync.secret_placeholder"}) : undefined} secure autoCapitalize="none" autoCorrect={false} />
-                <PreferenceTextRow testID="cloud-sync-config-device-label" accessibilityLabel={coreT({key: "ui.cloud_sync.device_label"})} title={coreT({key: "ui.cloud_sync.device_label"})} preference={draft('deviceLabel')} placeholder={coreT({key: "ui.cloud_sync.device_hint"})} />
-                <PreferenceRow testID="cloud-sync-config-test" accessibilityLabel={coreT({key: "ui.cloud_sync.test_connection"})} icon="plug" title={testing ? coreT({key: "ui.cloud_sync.testing"}) : coreT({key: "ui.cloud_sync.test_connection"})} disabled={testing || saving} onPress={() => { handleTest().catch(() => undefined); }} />
+                <PreferenceTextRow testID="cloud-sync-config-access-key" accessibilityLabel="Access Key ID" title="Access Key ID" preference={commitPref('accessKeyId')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-secret-key" accessibilityLabel="Secret Access Key" title="Secret Access Key" preference={commitPref('secretAccessKey')} placeholder={secretKeySet ? coreT({key: "ui.cloud_sync.secret_placeholder"}) : undefined} secure autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-device-label" accessibilityLabel={coreT({key: "ui.cloud_sync.device_label"})} title={coreT({key: "ui.cloud_sync.device_label"})} preference={commitPref('deviceLabel')} placeholder={coreT({key: "ui.cloud_sync.device_hint"})} />
+                <PreferenceRow testID="cloud-sync-config-test" accessibilityLabel={coreT({key: "ui.cloud_sync.test_connection"})} icon="plug" title={testing ? coreT({key: "ui.cloud_sync.testing"}) : coreT({key: "ui.cloud_sync.test_connection"})} disabled={testing} onPress={() => { handleTest().catch(() => undefined); }} />
             </PreferenceGroup>
         </SettingsPage>
     );

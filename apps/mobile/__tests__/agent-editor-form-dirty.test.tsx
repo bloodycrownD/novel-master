@@ -1,13 +1,11 @@
 /**
- * T-AD1（dirty 链路回归）：全屏提示词编辑保存回填后「有未保存的更改」标记
- * 随 snapshot 同帧出现；表单保存后随 savedBaseline 同帧消失。
- * R6：PromptEditor 保存不再 goBack（工作区语义：保存后停留），
- * 未保存离开（卸载/返回）不回填、不消费回调。
- * 背景是真机验收反馈：跨组件 effect 通知的标记在转场下刷新时机不可靠，
- * 修复为 AgentEditorForm 渲染期同步派生（banner 下放表单内）。
+ * AgentEditorForm「改了就存」（2026-12-04 去保存按钮后的回归）：
+ * - 全屏提示词编辑退出（卸载）即回填并立即提交（upsert）；内联键入走 800ms 去抖
+ *   自动提交；全程没有「有未保存的更改」横幅（草稿态随保存按钮退役）。
+ * - onDirtyChange 数据源保留：乐观并入窗口（提交在途）内 true、提交落库回 false。
  *
- * 表单迁到 SettingsPage + 偏好行后：保存栏是 SettingsFooter（testID `agent-editor-save-primary`）；
- * 「全屏编辑」入口只在动态区的块内容上（PromptMacroTextInput 的 WebView 输入壳在测试里换成 TextInput 替身）。
+ * 表单在 SettingsPage + 偏好行上：行组件不 mock；「全屏编辑」入口只在动态区的
+ * 块内容上（PromptMacroTextInput 的 WebView 输入壳在测试里换成 TextInput 替身）。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -136,22 +134,6 @@ function pressFullscreenButton(root: TestRenderer.ReactTestInstance) {
     });
 }
 
-/** 最外层带该 testID 且挂了按压回调的节点（保存栏主按钮）。 */
-function saveButton(root: TestRenderer.ReactTestInstance) {
-    const nodes = root.findAll(node => node.props?.testID === 'agent-editor-save-primary' && typeof node.props.onPress === 'function');
-    expect(nodes.length).toBeGreaterThanOrEqual(1);
-    return nodes[0];
-}
-
-async function pressSave(root: TestRenderer.ReactTestInstance) {
-    await act(async () => {
-        saveButton(root).props.onPress();
-        for (let i = 0; i < 6; i++) {
-            await Promise.resolve();
-        }
-    });
-}
-
 async function renderAgentEditor() {
     mockGetRawWire.mockResolvedValue(validWire);
     let tree!: TestRenderer.ReactTestRenderer;
@@ -183,10 +165,10 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
         promptEditorOnSavedSlot.take();
     });
 
-    it('初始无标记；全屏保存回填后标记出现；表单保存后标记消失', async () => {
+    it('初始无标记；全屏编辑退出即回填并提交（upsert）；全程无「有未保存的更改」横幅', async () => {
         const editorTree = await renderAgentEditor();
 
-        // 初始：与已保存基线一致，无「有未保存的更改」
+        // 初始：与已落库状态一致，无「有未保存的更改」
         expect(findBanner(editorTree.root)).toHaveLength(0);
 
         // 动态区块内容的常驻「全屏编辑」按钮 → push 全屏页（回调已写进模块级存取，路由参数只传可序列化字段）
@@ -194,7 +176,7 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
         expect(mockPush).toHaveBeenCalledWith('PromptEditor', expect.objectContaining({initialText: longSystem}));
         const route = mockPush.mock.calls[0]![1] as {title?: string; initialText: string};
 
-        // 全屏页（栈顶）：改稿并保存 → 回填栈底表单
+        // 全屏页（栈顶）：改稿后退出（卸载）→ 回填并立即提交（没有保存按钮可点）。
         mockRouteParams.initialText = route.initialText;
         let promptTree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -205,21 +187,17 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
             mockEditorProps[0]!.onChange(edited);
         });
         await act(async () => {
-            promptTree.root.findByProps({testID: 'prompt-editor-save'}).props.onPress();
+            promptTree.unmount();
+            for (let i = 0; i < 6; i++) {
+                await Promise.resolve();
+            }
         });
-        // 工作区语义：保存后停留在全屏页，不自动 goBack。
-        expect(mockGoBack).not.toHaveBeenCalled();
-
-        // 回填后：标记与内容同帧出现
-        expect(findBanner(editorTree.root)).toHaveLength(1);
-
-        // 表单保存成功后：标记随 savedBaseline 同帧消失
-        await pressSave(editorTree.root);
         expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
+        // 提交落库后基线推进：仍然没有「有未保存的更改」横幅。
         expect(findBanner(editorTree.root)).toHaveLength(0);
     });
 
-    it('全屏未保存离开（不保存直接退出）不回填，标记不出现', async () => {
+    it('全屏未保存离开（卸载）同样回填并提交——两变体同口径「退出即回填」', async () => {
         const editorTree = await renderAgentEditor();
         pressFullscreenButton(editorTree.root);
         const route = mockPush.mock.calls[0]![1] as {title?: string; initialText: string};
@@ -230,16 +208,19 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
             promptTree = TestRenderer.create(<PromptEditorScreen />);
         });
         await act(async () => {
-            mockEditorProps[0]!.onChange('不会落盘的改动');
+            mockEditorProps[0]!.onChange('退出即提交的改动');
         });
-        // R6：取消按钮已删（退出走返回 + 未保存拦截）；未保存直接卸载离开 = 确认离开丢弃。
         await act(async () => {
             promptTree.unmount();
+            for (let i = 0; i < 6; i++) {
+                await Promise.resolve();
+            }
         });
+        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
         expect(findBanner(editorTree.root)).toHaveLength(0);
     });
 
-    it('onDirtyChange 通知外层（useUnsavedGuard 数据源）：内联修改后 true、保存后 false', async () => {
+    it('onDirtyChange 通知外层：内联键入（乐观并入）后 true、去抖提交落库后 false', async () => {
         mockGetRawWire.mockResolvedValue(validWire);
         const onDirtyChange = jest.fn();
         let tree!: TestRenderer.ReactTestRenderer;
@@ -265,10 +246,17 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
         await act(async () => {
             multilineInputs[0]!.props.onChangeText('内联改了一笔');
         });
+        // 乐观并入窗口：提交在途（去抖未到），dirty 为 true。
         expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
-        // 表单保存后回 false
-        await pressSave(tree.root);
+        // 800ms 去抖提交落库：基线推进，dirty 回 false。
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 950));
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+        });
+        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
         expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     });
 });
@@ -281,7 +269,7 @@ describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38�
         promptEditorOnSavedSlot.take();
     });
 
-    it('按真实 id 走 registry 拉取：getRawWire 被调、保存栏在、控件可用（内容可编辑，§3.4 内容不设防）', async () => {
+    it('按真实 id 走 registry 拉取：getRawWire 被调、无保存栏（改了就存）、控件可用（内容可编辑，§3.4 内容不设防）', async () => {
         mockGetRawWire.mockResolvedValue({
             schemaVersion: 1,
             name: DEFAULT_SUBAGENT_DEFINITION.name,
@@ -306,10 +294,10 @@ describe('AgentEditor general 真实文件（哨兵分支退役，变更点 38�
         // 走 registry 拉取（不再以出厂定义直填）。
         expect(mockGetRawWire).toHaveBeenCalledWith('general');
 
-        // 保存栏渲染（可编辑形态）。
-        expect(root.findAllByProps({testID: 'agent-editor-save-primary'}).length).toBeGreaterThan(0);
+        // 保存栏已随「改了就存」退役：页面上没有任何保存按钮。
+        expect(root.findAllByProps({testID: 'agent-editor-save-primary'}).length).toBe(0);
 
-        // 名称行以真实文件内容直填且可用。
+        // 名称行以真实文件内容直填且可用（commit 行）。
         const nameRow = root.findAll(node => node.props?.testID === 'agent-editor-name')[0];
         expect(nameRow.props.preference.value).toBe(DEFAULT_SUBAGENT_DEFINITION.name);
         expect(nameRow.props.disabled).toBe(false);

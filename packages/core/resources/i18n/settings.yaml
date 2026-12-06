@@ -146,7 +146,6 @@ zh-CN:
   search.detail.reset_action.desktop: 恢复默认
   search.detail.reset_action.mobile: 恢复默认模板
   search.detail.save_action.desktop: 保存
-  search.detail.save_action.mobile: 保存配置
   search.detail.saving.desktop: 保存中…
   search.detail.template_section.desktop: 请求模板
   search.detail.test_action.desktop: 测试
@@ -215,7 +214,6 @@ zh-CN:
   search.params.title_locked.mobile: 参数说明（内置引擎出厂固定）
   search.toast.clear_failed.mobile: 清除失败
   search.toast.cleared.desktop: 已清除
-  search.toast.config_saved.mobile: 配置已保存
   search.toast.created.desktop: 已创建
   search.toast.curl_imported.desktop: 已导入 curl 配置
   search.toast.custom_engine_created.mobile: 已创建自定义引擎
@@ -383,7 +381,6 @@ en-US:
   search.detail.reset_action.desktop: Restore defaults
   search.detail.reset_action.mobile: Restore default template
   search.detail.save_action.desktop: Save
-  search.detail.save_action.mobile: Save configuration
   search.detail.saving.desktop: Saving…
   search.detail.template_section.desktop: Request template
   search.detail.test_action.desktop: Test
@@ -452,7 +449,6 @@ en-US:
   search.params.title_locked.mobile: Parameter notes (fixed for built-in engines)
   search.toast.clear_failed.mobile: Failed to clear
   search.toast.cleared.desktop: Cleared
-  search.toast.config_saved.mobile: Configuration saved
   search.toast.created.desktop: Created
   search.toast.curl_imported.desktop: curl configuration imported
   search.toast.custom_engine_created.mobile: Custom engine created

@@ -1,10 +1,12 @@
 /**
  * Create/edit smart sort rule (spec smart-filename-sort Step 13,
- * fix-preview-redesign-redesign 重构)。
+ * fix-preview-redesign-redesign 重构；2026-12-04 去「保存」按钮改「改了就存」)。
  * 正则输入支持 /pattern/flags 字面量风格（core PatternInput.parse 单源）：
- * 正则行点开是单行输入框，输入文本进 draft.patternInput，解析结果同步进
- * draft.pattern/flags，测试/保存均消费解析值；输入框的校验与保存、测试同一口径
- * （core SmartSortRuleCompiler.validateDraft）。描述全文展示在只读文本区，点行弹多行编辑弹窗。
+ * 正则行点开是单行输入框，输入文本解析进 pattern/flags，测试与逐字段提交同一口径
+ * （core SmartSortRuleCompiler.validateDraft；非法正则在弹窗 validate 里拦住不提交）。
+ * 编辑态：每行 commit 模式——弹窗确认即 updateRule 落盘（合并当前草稿逐字段提交，
+ * 失败 toast 原因、乐观值回滚）；新建态：保留底部「创建」一次性提交。
+ * 描述全文展示在只读文本区，点行弹多行编辑弹窗。
  * 测试预览为正则匹配测试（fix ②：替代旧排序测试）：输入一段文本，
  * 点「测试」按钮手动触发（非实时联动），下方 monospace 区高亮渲染
  * 原文（匹配段 primary 变色，按 matches.index 切分——core 单源
@@ -15,7 +17,7 @@
  * 规则字段 example 已更名 description（fix ④：语义泛化为描述）。
  * 捕获数字三档（D13）：智能数字/固定最大/固定最小；固定档命中即哨兵元组、忽略捕获组。
  */
-import {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
 import {ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
@@ -30,6 +32,7 @@ import {
     type MatchSmartSortPatternResult,
     type SmartSortCaptureKind,
 } from '@novel-master/core/smart-sort-rule';
+import {Result} from '@novel-master/core/errors';
 import {Button} from '@/ui/button/Button';
 import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
@@ -48,7 +51,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';
+import type {Preference} from '@/lib/logic/preference/preference-value';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 
 type EditorRoute = RouteProp<RootStackParamList, 'SmartSortRuleEditor'>;
@@ -128,14 +131,9 @@ export function SmartSortRuleEditorScreen() {
     const [testOutcome, setTestOutcome] = useState<TestOutcome>(IDLE_OUTCOME);
     const [loading, setLoading] = useState(Boolean(ruleId));
     const [saving, setSaving] = useState(false);
-    // baseline 初始即对齐 DEFAULT_DRAFT 快照：加载中与加载失败（catch 只 toast，
-    // draft 停在 DEFAULT_DRAFT）都不产生伪 dirty——返回时不误弹「未保存的更改」；
-    // 失败后用户再编辑仍正常计 dirty（mobile/B-1）。
-    const [baseline, setBaseline] = useState(() => JSON.stringify(DEFAULT_DRAFT));
-
-    const snapshot = useMemo(() => JSON.stringify(draft), [draft]);
-    const dirty = snapshot !== baseline;
-    const {allowLeaveWithoutPrompt} = useUnsavedGuard(dirty);
+    // 异步提交回调读当拍草稿的镜像：排队中的第二次提交必须看到第一次已并入的字段。
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
 
     const patchDraft = (patch: Partial<DraftFields>) => {
         setDraft(prev => ({...prev, ...patch}));
@@ -159,7 +157,6 @@ export function SmartSortRuleEditorScreen() {
             }
             const loaded = toDraft(rule);
             setDraft(loaded);
-            setBaseline(JSON.stringify(loaded));
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.load_failed"}), error), {kind: 'error'});
         } finally {
@@ -171,25 +168,60 @@ export function SmartSortRuleEditorScreen() {
         load().catch(() => undefined);
     }, [load]);
 
-    const collectFields = (): DraftFields | null => {
-        if (!draft.name.trim()) {
-            showToast(coreT({key: "ui.smart_sort.name_required"}), {kind: 'error'});
-            return null;
+    /** 草稿字段归一化 + 必填校验：名称/正则必填；trim 后重新解析（避免尾随空白把字面量拆成裸 pattern）。 */
+    const normalizeFields = (merged: DraftFields): {ok: true; fields: DraftFields} | {ok: false; message: string} => {
+        if (!merged.name.trim()) {
+            return {ok: false, message: coreT({key: "ui.smart_sort.name_required"})};
         }
-        if (!draft.patternInput.trim()) {
-            showToast(coreT({key: "ui.smart_sort.regex_required"}), {kind: 'error'});
-            return null;
+        if (!merged.patternInput.trim()) {
+            return {ok: false, message: coreT({key: "ui.smart_sort.regex_required"})};
         }
-        // 保存前以 trim 后的输入重新解析（避免尾随空白把字面量拆成裸 pattern）。
-        const parsed = PatternInput.parse(draft.patternInput.trim());
-        return {
-            ...draft,
-            name: draft.name.trim(),
-            patternInput: draft.patternInput.trim(),
-            pattern: parsed.pattern,
-            flags: parsed.flags,
-            description: draft.description.trim(),
-        };
+        const parsed = PatternInput.parse(merged.patternInput.trim());
+        return {ok: true, fields: {...merged, name: merged.name.trim(), patternInput: merged.patternInput.trim(), pattern: parsed.pattern, flags: parsed.flags, description: merged.description.trim()}};
+    };
+
+    /** 与测试同口径的编译校验（非法正则/flags/捕获组——smart 档才强制捕获组），返回文案或 undefined。 */
+    const checkFields = (fields: DraftFields): string | undefined => {
+        const draftCheck = SmartSortRuleCompiler.validateDraft({name: fields.name, pattern: fields.pattern, flags: fields.flags, captureKind: fields.captureKind});
+        return draftCheck.ok ? undefined : coreT({key: "ui.smart_sort.regex_invalid", params: {detail: draftCheck.error.message}});
+    };
+
+    const rulePayload = (fields: DraftFields) => ({
+        name: fields.name,
+        pattern: fields.pattern,
+        flags: fields.flags,
+        captureKind: fields.captureKind,
+        description: fields.description === '' ? null : fields.description,
+        enabled: fields.enabled,
+    });
+
+    /**
+     * 编辑态逐字段提交（行组件 commit 模式）：合并当拍草稿 → 归一化与编译校验 →
+     * updateRule 落盘。失败沿 Result 交 usePreferenceCommit toast 原因并回滚乐观值；
+     * 正则/档位变化使旧测试结果失效（dtcli/B-1），成功后一并清空。
+     */
+    const commitField = async <K extends keyof DraftFields>(key: K, next: DraftFields[K]): Promise<Result<void, Error>> => {
+        if (ruleId == null) {
+            return Result.err(new Error('create mode submits via the create button'));
+        }
+        const normalized = normalizeFields({...draftRef.current, [key]: next});
+        if (!normalized.ok) {
+            return Result.err(new Error(normalized.message));
+        }
+        const invalid = checkFields(normalized.fields);
+        if (invalid != null) {
+            return Result.err(new Error(invalid));
+        }
+        try {
+            await Services.get().smartSortRule.rule.updateRule(ruleId, rulePayload(normalized.fields));
+        } catch (error) {
+            return Result.err(error instanceof Error ? error : new Error(String(error)));
+        }
+        setDraft(normalized.fields);
+        if (key === 'patternInput' || key === 'captureKind') {
+            setTestOutcome(IDLE_OUTCOME);
+        }
+        return Result.ok(undefined);
     };
 
     // ---- 正则匹配测试（fix ②：按钮手动触发，替代旧实时排序预览） ----
@@ -214,41 +246,23 @@ export function SmartSortRuleEditorScreen() {
         });
     }, [draft.patternInput, draft.captureKind, testText]);
 
-    const handleSave = async () => {
-        const fields = collectFields();
-        if (!fields) {
+    /** 新建态的「创建」：一次性提交整份草稿，成功回列表（列表数据源自行刷新）。 */
+    // nm-style: keep-local — create 分支（归一化 + 校验 + createRule + toast + 导航）逾 15 行，内联进 footer 的 onPress prop 会把生命周期塞进 prop
+    const handleCreate = async () => {
+        const normalized = normalizeFields(draft);
+        if (!normalized.ok) {
+            showToast(normalized.message, {kind: 'error'});
             return;
         }
-        // 保存前走同一校验（非法正则/flags/捕获组——smart 档才强制捕获组），
-        // 提示语与测试一致；校验失败走 Result 收口（错误通道迁移四期）。
-        const draftCheck = SmartSortRuleCompiler.validateDraft({
-            name: fields.name,
-            pattern: fields.pattern,
-            flags: fields.flags,
-            captureKind: fields.captureKind,
-        });
-        if (!draftCheck.ok) {
-            showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_save"}), draftCheck.error), {kind: 'error'});
+        const invalid = checkFields(normalized.fields);
+        if (invalid != null) {
+            showToast(ToastMessage.toast(coreT({key: "ui.common.cannot_save"}), new Error(invalid)), {kind: 'error'});
             return;
         }
         setSaving(true);
         try {
-            const payload = {
-                name: fields.name,
-                pattern: fields.pattern,
-                flags: fields.flags,
-                captureKind: fields.captureKind,
-                description: fields.description === '' ? null : fields.description,
-                enabled: fields.enabled,
-            };
-            if (ruleId) {
-                await Services.get().smartSortRule.rule.updateRule(ruleId, payload);
-            } else {
-                await Services.get().smartSortRule.rule.createRule(payload);
-            }
-            setBaseline(snapshot);
+            await Services.get().smartSortRule.rule.createRule(rulePayload(normalized.fields));
             showToast(coreT({key: "ui.smart_sort.saved_done"}), {kind: 'success'});
-            allowLeaveWithoutPrompt();
             navigation.goBack();
         } catch (error) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), error), {kind: 'error'});
@@ -307,16 +321,18 @@ export function SmartSortRuleEditorScreen() {
         resultNode = <Text style={[styles.resultText, {color: tokens.danger}]}>{coreT({key: "ui.smart_sort.regex_invalid", params: {detail: testOutcome.result.error}})}</Text>;
     }
 
+    // 编辑态每行 commit 模式（弹窗确认即落盘）；新建态保持草稿行 + 底部「创建」。
+    const ruleField = <K extends keyof DraftFields>(key: K): Preference<DraftFields[K]> => (ruleId != null ? {mode: 'commit', value: draft[key], onCommit: next => commitField(key, next)} : {mode: 'draft', value: draft[key], onChange: next => patchDraft({[key]: next} as Partial<DraftFields>)});
+
     return (
         <>
             <SettingsPage
                 testID="smart-sort-rule-editor"
-                footer={<SettingsFooter testID="smart-sort-rule-save" label={coreT({key: "ui.common.save"})} loading={saving} onPress={() => handleSave().catch(() => undefined)} />}
+                footer={ruleId == null ? <SettingsFooter testID="smart-sort-rule-save" label={coreT({key: "ui.common.create"})} loading={saving} onPress={() => handleCreate().catch(() => undefined)} /> : undefined}
             >
-                {dirty ? <Text style={[styles.unsaved, {color: tokens.danger}]}>{coreT({key: "ui.common.unsaved_changes"})}</Text> : null}
                 <PreferenceGroup>
-                    <PreferenceSwitchRow testID="smart-sort-rule-enabled" accessibilityLabel={coreT({key: "ui.smart_sort.enable_label"})} title={coreT({key: "ui.smart_sort.enable_label"})} preference={{mode: 'draft', value: draft.enabled, onChange: enabled => patchDraft({enabled})}} />
-                    <PreferenceTextRow testID="smart-sort-rule-name" accessibilityLabel={coreT({key: "ui.common.name"})} title={coreT({key: "ui.common.name"})} placeholder={coreT({key: "ui.smart_sort.name_example"})} preference={{mode: 'draft', value: draft.name, onChange: name => patchDraft({name})}} />
+                    <PreferenceSwitchRow testID="smart-sort-rule-enabled" accessibilityLabel={coreT({key: "ui.smart_sort.enable_label"})} title={coreT({key: "ui.smart_sort.enable_label"})} preference={ruleField('enabled')} />
+                    <PreferenceTextRow testID="smart-sort-rule-name" accessibilityLabel={coreT({key: "ui.common.name"})} title={coreT({key: "ui.common.name"})} placeholder={coreT({key: "ui.smart_sort.name_example"})} preference={ruleField('name')} />
                     <PreferenceTextRow
                         testID="smart-sort-rule-regex"
                         accessibilityLabel={coreT({key: "ui.smart_sort.regex_label"})}
@@ -328,24 +344,24 @@ export function SmartSortRuleEditorScreen() {
                             if (!text.trim()) {
                                 return coreT({key: "ui.smart_sort.regex_required"});
                             }
-                            // 与保存、测试同一口径（可编译、flags 合法、smart 档要有捕获组）；名称另有必填校验，这里给占位名。
+                            // 与提交、测试同一口径（可编译、flags 合法、smart 档要有捕获组）；名称另有必填校验，这里给占位名。
                             const parsed = PatternInput.parse(text.trim());
                             const check = SmartSortRuleCompiler.validateDraft({name: 'rule', pattern: parsed.pattern, flags: parsed.flags, captureKind: draft.captureKind});
                             return check.ok ? undefined : coreT({key: "ui.smart_sort.regex_invalid", params: {detail: check.error.message}});
                         }}
-                        preference={{mode: 'draft', value: draft.patternInput, onChange: text => {
+                        preference={ruleId != null ? {mode: 'commit', value: draft.patternInput, onCommit: next => commitField('patternInput', next)} : {mode: 'draft', value: draft.patternInput, onChange: text => {
                             // 输入框文本同步解析为 pattern/flags（非法字面量自动当裸 pattern）；
                             // 正则变了旧结果就不再属于当前输入，一并清空（dtcli/B-1）。
                             patchDraft({patternInput: text, ...PatternInput.parse(text)});
                             setTestOutcome(IDLE_OUTCOME);
                         }}}
                     />
-                    <PreferencePickerRow testID="smart-sort-rule-capture" accessibilityLabel={coreT({key: "ui.smart_sort.capture_label"})} title={coreT({key: "ui.smart_sort.capture_label"})} items={CAPTURE_KIND_OPTIONS} sheetTitle={coreT({key: "ui.smart_sort.capture_picker_title"})} preference={{mode: 'draft', value: draft.captureKind, onChange: captureKind => {
+                    <PreferencePickerRow testID="smart-sort-rule-capture" accessibilityLabel={coreT({key: "ui.smart_sort.capture_label"})} title={coreT({key: "ui.smart_sort.capture_label"})} items={CAPTURE_KIND_OPTIONS} sheetTitle={coreT({key: "ui.smart_sort.capture_picker_title"})} preference={ruleId != null ? {mode: 'commit', value: draft.captureKind, onCommit: next => commitField('captureKind', next)} : {mode: 'draft', value: draft.captureKind, onChange: captureKind => {
                         // 档位影响 tuple 提取，旧结果同样失效（dtcli/B-1，照 changeTestText 范式）。
                         patchDraft({captureKind});
                         setTestOutcome(IDLE_OUTCOME);
                     }}} />
-                    <PreferenceLongTextBoxRow testID="smart-sort-rule-description" accessibilityLabel={coreT({key: "ui.common.description"})} title={coreT({key: "ui.common.description"})} placeholder={coreT({key: "ui.smart_sort.desc_hint"})} preference={{mode: 'draft', value: draft.description, onChange: description => patchDraft({description})}} />
+                    <PreferenceLongTextBoxRow testID="smart-sort-rule-description" accessibilityLabel={coreT({key: "ui.common.description"})} title={coreT({key: "ui.common.description"})} placeholder={coreT({key: "ui.smart_sort.desc_hint"})} preference={ruleField('description')} />
                 </PreferenceGroup>
                 <SettingsCard title={coreT({key: "ui.common.test"})}>
                     <Text style={[styles.fieldLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.smart_sort.test_text_label"})}</Text>
@@ -400,12 +416,6 @@ const styles = StyleSheet.create({
     helpTitle: {fontSize: 17, fontWeight: '600', marginBottom: 14},
     helpScroll: {maxHeight: 420},
     helpBody: {fontSize: 13, lineHeight: 19},
-    unsaved: {
-        fontSize: 13,
-        textAlign: 'center',
-        marginBottom: 4,
-        paddingHorizontal: 16,
-    },
     fieldLabel: {
         fontSize: 13,
         marginBottom: 4,

@@ -20,7 +20,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: (cb: () => void) => cb(),
 }));
 
-jest.mock('@/ui/rich-content/sanitize-rich-html', () => {
+jest.mock('@/lib/logic/rich-content/sanitize-rich-html', () => {
     const legacy = {
     sanitizeRichHtml: (html: string) => html,
 };
@@ -40,7 +40,7 @@ jest.mock('@/ui/webview-host/rich-document/RichDocumentWebView', () => ({
 
 import {FileMarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
-import {RICH_CONTENT_MAX_CHARS, RICH_DOCUMENT_WEBVIEW_MAX_CHARS} from '@/ui/rich-content/rich-content-limits';
+import {RICH_CONTENT_MAX_CHARS, RICH_DOCUMENT_WEBVIEW_MAX_CHARS} from '@/lib/logic/rich-content/rich-content-limits';
 
 const mockRichDocumentWebView = RichDocumentWebView as jest.MockedFunction<
     typeof RichDocumentWebView

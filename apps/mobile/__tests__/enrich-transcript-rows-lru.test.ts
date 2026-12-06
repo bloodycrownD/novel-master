@@ -10,7 +10,7 @@ import type {TranscriptRow} from '@/lib/service/chat/ChatTranscriptBridge';
 
 const mockPrepare = jest.fn((content: string) => `<p>${content}</p>`);
 
-jest.mock('@/ui/rich-content/prepare-transcript-rich-html', () => {
+jest.mock('@/lib/logic/rich-content/prepare-transcript-rich-html', () => {
     const legacy = {
     prepareTranscriptRichHtml: (content: string) => mockPrepare(content),
 };

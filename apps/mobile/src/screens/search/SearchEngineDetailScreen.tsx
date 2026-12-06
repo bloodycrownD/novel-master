@@ -7,21 +7,25 @@
  * - 自定义实例：凭据 + baseUrl + 模板表单 + 删除；
  * - create 模式（无 route 参数）：凭据 + 全量模板表单。
  *
- * 模板表单照「连接 / 认证 / 参数说明」三组偏好行拼成（草稿模式：值写回页面草稿，
- * 校验与落库都在保存时做；v2 透传口径：响应侧零映射配置，
- * 字段止于 paramHint；请求头不出现在表单里，保存时按「认证方式 + 请求头名称」
- * 重建认证头、出厂非认证头原样保留），保存前统一走 core 的
- * `SearchEngine.validateTemplate`。保存/清除/恢复默认的回读
- * 走静默分支（不闪全屏 loading）。已知 id 判定查 `readConfig()` 动态清单
- * （预置 ∪ DDG ∪ 自定义实例）。凭证安全口径同列表页：只显配置状态标签，
+ * 模板表单照「连接 / 认证 / 参数说明」三组偏好行拼成（行组件 commit 模式，
+ * 2026-12-04 去「保存」按钮改「改了就存」：编辑态每个模板字段弹窗确认即落盘——
+ * 自定义实例整体更新、预置引擎按差异覆盖（core 合并既有覆盖，单字段 patch 安全）；
+ * 校验失败 toast 原因、乐观值回滚；API Key / baseUrl 各自独立提交。预置引擎保留
+ * 「密钥必填」门槛（跨字段约束，随模板字段提交口检查）。create 模式仍是一次性
+ * 提交：凭据 + 全量模板表单 + 底部「创建」。v2 透传口径：响应侧零映射配置，
+ * 字段止于 paramHint；请求头不出现在表单里，提交时按「认证方式 + 请求头名称」
+ * 重建认证头、出厂非认证头原样保留），统一走 core 的 `SearchEngine.validateTemplate`。
+ * 清除/恢复默认的回读走静默分支（不闪全屏 loading）。已知 id 判定查 `readConfig()`
+ * 动态清单（预置 ∪ DDG ∪ 自定义实例）。凭证安全口径同列表页：只显配置状态标签，
  * 不回显 key 明文。
  */
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, View} from 'react-native';
 import type {ReactNode} from 'react';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SearchEngine, type SearchConfigPublic, type SearchEngineTemplate} from '@novel-master/core';
+import {Result} from '@novel-master/core/errors';
 import type {SettingsMessageKey} from '@novel-master/core/settings';
 import {IconButton} from '@/ui/button/IconButton';
 import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
@@ -30,7 +34,7 @@ import type {LineIconName} from '@/ui/icons/line-icons';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
-import {DraftFields} from '@/ui/preference-row/preference-value';
+import {DraftFields} from '@/lib/logic/preference/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
@@ -45,7 +49,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
 import {Services} from '@/lib/service/services';
-import {PRESET_TEMPLATES, SearchEngineMeta} from './search-engine-meta';
+import {PRESET_TEMPLATES, SearchEngineMeta} from '@/lib/logic/search/search-engine-meta';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'SearchEngineDetail'>;
@@ -91,9 +95,6 @@ const METHOD_OPTIONS: ReadonlyArray<{value: 'GET' | 'POST'; label: string}> = [
     {value: 'POST', label: 'POST'},
 ];
 
-/** 预置覆盖按差异提交时比较的模板字段（v3 起 UI 无请求体字段，defaultBody 不参与判定）。 */
-const TEMPLATE_FIELDS: readonly (keyof SearchEngineTemplate)[] = ['name', 'method', 'url', 'headers', 'paramHint'];
-
 /** 在途写操作（互斥：同刻只允许一个；null = 空闲）。 */
 type WriteOp = 'save' | 'clear' | 'reset' | 'delete';
 
@@ -121,6 +122,9 @@ export function SearchEngineDetailScreen() {
     const entry = config?.engines.find(item => item.id === engineId);
     const isCreate = engineId == null;
     const isCustom = entry?.isCustom === true;
+    // 异步提交回调读当拍草稿的镜像：排队中的第二次提交必须看到第一次已并入的字段。
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
     let title = settingsTranslator({key: 'settings.search.list.create_custom'});
     if (engineId != null) {
         // FIX-23：读模型 name 优先（拍板 5），静态表仅未加载 / 未知 id 兜底。
@@ -223,122 +227,135 @@ export function SearchEngineDetailScreen() {
         }
     }, [config, engineId, entry, navigation, showToast]);
 
-    // nm-style: keep-local — 保存分流 create/自定义/预置三分支，共享 writeOp 互斥态、
-    // key/baseUrl 草稿与失败回读；内联进 footer 按钮会拆散互斥与回读状态机
-    const handleSave = async () => {
-        if (writeOp != null) {
-            return;
-        }
-        // 草稿 → 校验通过的模板：先取出厂非认证头底座，再按「认证方式 + 请求头名称」
-        // 重建认证头（旧认证头一律清掉），校验失败时 toast 并中止。
-        const baseHeaders: Record<string, string> = {...draft.headers};
+    /** 草稿 → 重建认证头（旧认证头清掉，按「认证方式 + 请求头名称」重拼）→ core 校验；失败文案与旧保存口同一套。 */
+    const buildTemplate = (source: TemplateDraft): {ok: true; template: SearchEngineTemplate} | {ok: false; message: string} => {
+        const baseHeaders: Record<string, string> = {...source.headers};
         for (const name of Object.keys(baseHeaders)) {
             if (baseHeaders[name]!.includes('{{apiKey}}')) {
                 delete baseHeaders[name];
             }
         }
-        const authName = draft.authHeaderName.trim();
-        if (draft.authStyle === 'bearer') {
+        const authName = source.authHeaderName.trim();
+        if (source.authStyle === 'bearer') {
             baseHeaders['Authorization'] = 'Bearer {{apiKey}}';
-        } else if (draft.authStyle === 'header' && authName.length > 0) {
+        } else if (source.authStyle === 'header' && authName.length > 0) {
             baseHeaders[authName] = '{{apiKey}}';
         }
-        const validated = SearchEngine.validateTemplate({
-            name: draft.name,
-            method: draft.method,
-            url: draft.url,
-            headers: baseHeaders,
-            paramHint: draft.paramHint,
-        });
+        const validated = SearchEngine.validateTemplate({name: source.name, method: source.method, url: source.url, headers: baseHeaders, paramHint: source.paramHint});
         if (!validated.ok) {
             const err = validated.error;
             const invalidKey = err.messageKey == null;
             const params = invalidKey ? {reason: err.message} : err.messageParams;
             // prettier-ignore
             const key = invalidKey ? 'error.tool.search_template_invalid' : err.messageKey;
-            showToast(coreT({key, params}), {kind: 'error'});
+            return {ok: false, message: coreT({key, params})};
+        }
+        return {ok: true, template: validated.value};
+    };
+
+    /** 静默回读：字段提交成功后刷新状态标签（FIX-24，不闪全屏 loading）。 */
+    const reloadAfterCommit = async (): Promise<void> => {
+        await load({silent: true});
+    };
+
+    /**
+     * 编辑态模板字段逐字段提交（行组件 commit 模式）：合并当拍草稿 → 重建认证头并校验 →
+     * 自定义实例整体更新 / 预置引擎按差异覆盖（core 侧与既有覆盖合并，单字段 patch 安全）。
+     * 预置引擎保留旧整份保存的「密钥必填」门槛（跨字段约束，随模板字段提交口检查）。
+     */
+    const commitTemplateField = async (key: 'name' | 'method' | 'url' | 'paramHint' | 'authStyle' | 'authHeaderName', next: string | AuthStyle): Promise<Result<void, Error>> => {
+        if (engineId == null || entry == null) {
+            return Result.err(new Error('create mode submits via the create button'));
+        }
+        const merged = {...draftRef.current, [key]: next} as TemplateDraft;
+        const built = buildTemplate(merged);
+        if (!built.ok) {
+            return Result.err(new Error(built.message));
+        }
+        try {
+            if (entry.isCustom === true) {
+                // 只更新模板：key / baseUrl 各自独立提交（core 对省略字段保留原值）。
+                await Services.get().search.updateCustomEngine(engineId, {template: built.template});
+            } else {
+                if (merged.authStyle !== 'none' && entry.hasKey !== true) {
+                    return Result.err(new Error(settingsTranslator({key: 'settings.search.validation.api_key_required'})));
+                }
+                // 认证两字段共同落到重建后的 headers；其余字段直接落自身。
+                const templateField = key === 'authStyle' || key === 'authHeaderName' ? 'headers' : key;
+                await Services.get().search.updatePresetOverride(engineId, {[templateField]: built.template[templateField]});
+            }
+        } catch (cause) {
+            return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
+        }
+        setDraft(merged);
+        await reloadAfterCommit();
+        return Result.ok(undefined);
+    };
+
+    /** 编辑态 API Key 提交：留空不改（apply 相等早退），非空即写 SKSP 并静默回读刷新状态标签。 */
+    const commitApiKey = async (next: string): Promise<Result<void, Error>> => {
+        const keyDraft = next.trim();
+        if (engineId == null || entry == null || keyDraft.length === 0) {
+            return Result.ok(undefined);
+        }
+        try {
+            await Services.get().search.saveEngineKey(engineId, keyDraft);
+        } catch (cause) {
+            return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
+        }
+        setApiKeyDraft('');
+        await reloadAfterCommit();
+        return Result.ok(undefined);
+    };
+
+    /** 编辑态 baseUrl 提交：空串 = 清除（core 口径），trim 后写并静默回读。 */
+    const commitBaseUrl = async (next: string): Promise<Result<void, Error>> => {
+        if (engineId == null || entry == null) {
+            return Result.err(new Error('create mode submits via the create button'));
+        }
+        try {
+            await Services.get().search.setEngineBaseUrl(engineId, next.trim());
+        } catch (cause) {
+            return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
+        }
+        setBaseUrlDraft(next.trim());
+        await reloadAfterCommit();
+        return Result.ok(undefined);
+    };
+
+    /** 新建模式「创建」：一次性提交整份草稿（含可选 key / baseUrl），成功回列表。 */
+    // nm-style: keep-local — create 分支（校验 + 随机 id + key/baseUrl 拆分 + toast + 导航）逾 20 行，内联进 footer 的 onPress prop 会把生命周期塞进 prop
+    const handleCreate = async () => {
+        if (writeOp != null) {
             return;
         }
-        const template = validated.value;
+        const built = buildTemplate(draft);
+        if (!built.ok) {
+            showToast(built.message, {kind: 'error'});
+            return;
+        }
+        const template = built.template;
         const keyDraft = apiKeyDraft.trim();
         const baseUrl = baseUrlDraft.trim();
         setWriteOp('save');
         try {
-            if (engineId == null) {
-                // 本地实例 id：8 位 base36 随机串（core 校验 `custom:{8}` 形态并拒绝重复）。
-                const rand = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
-                const id = `custom:${rand}`;
-                await Services.get().search.createCustomEngine({
-                    def: {
-                        id,
-                        name: template.name,
-                        template,
-                        createdAt: new Date().toISOString(),
-                    },
-                    ...(keyDraft.length > 0 ? {apiKey: keyDraft} : {}),
-                    ...(draftNeedsBaseUrl && baseUrl.length > 0 ? {baseUrl} : {}),
-                });
-                showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_created.mobile'}), {kind: 'success'});
-                navigation.goBack();
-                return;
-            }
-            if (entry?.isCustom === true) {
-                await Services.get().search.updateCustomEngine(engineId, {
+            // 本地实例 id：8 位 base36 随机串（core 校验 `custom:{8}` 形态并拒绝重复）。
+            const rand = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+            const id = `custom:${rand}`;
+            await Services.get().search.createCustomEngine({
+                def: {
+                    id,
+                    name: template.name,
                     template,
-                    ...(keyDraft.length > 0 ? {apiKey: keyDraft} : {}),
-                    ...(draftNeedsBaseUrl ? {baseUrl} : {}),
-                });
-            } else {
-                if (draftNeedsKey && keyDraft.length === 0 && entry?.hasKey !== true) {
-                    showToast(settingsTranslator({key: 'settings.search.validation.api_key_required'}), {kind: 'error'});
-                    return;
-                }
-                // 预置覆盖按差异提交：只写入与出厂模板不同的字段，未改字段保留既有覆盖
-                // （高级编辑显示出厂模板，见卡片提示；与 desktop 同一语义）。
-                const preset = PRESET_TEMPLATES[engineId];
-                const patch: Partial<SearchEngineTemplate> = {};
-                if (preset != null) {
-                    // headers 重建会改键序：按键值对排序后序列化比较（乱序不算差异）。
-                    const presetEntries = Object.entries(preset.headers).sort();
-                    const draftEntries = Object.entries(template.headers).sort();
-                    const presetHeaders = JSON.stringify(presetEntries);
-                    const draftHeaders = JSON.stringify(draftEntries);
-                    const headersSame = presetHeaders === draftHeaders;
-                    for (const field of TEMPLATE_FIELDS) {
-                        const a = JSON.stringify(preset[field]);
-                        const b = JSON.stringify(template[field]);
-                        const same = field === 'headers' ? headersSame : a === b;
-                        if (!same) {
-                            Object.assign(patch, {[field]: template[field]});
-                        }
-                    }
-                }
-                // ui/P2-8 对齐 desktop：baseUrl 仅在草稿与已存值不同时提交（空串 =
-                // 清除，同值不写）；零写操作（patch 空 + key 草稿空 + baseUrl 同值）→
-                // toast「无改动」早退，不发任何写调用也不回读（desktop 同款判定）。
-                const storedBaseUrl = entry?.baseUrl ?? '';
-                const baseUrlChanged = draftNeedsBaseUrl && baseUrl !== storedBaseUrl;
-                if (Object.keys(patch).length === 0 && keyDraft.length === 0 && !baseUrlChanged) {
-                    showToast(settingsTranslator({key: 'settings.search.toast.no_changes'}));
-                    return;
-                }
-                if (Object.keys(patch).length > 0) {
-                    await Services.get().search.updatePresetOverride(engineId, patch);
-                }
-                if (keyDraft.length > 0) {
-                    await Services.get().search.saveEngineKey(engineId, keyDraft);
-                }
-                if (baseUrlChanged) {
-                    await Services.get().search.setEngineBaseUrl(engineId, baseUrl);
-                }
-            }
-            showToast(settingsTranslator({key: 'settings.search.toast.config_saved.mobile'}), {kind: 'success'});
-            await load({silent: true});
+                    createdAt: new Date().toISOString(),
+                },
+                ...(keyDraft.length > 0 ? {apiKey: keyDraft} : {}),
+                ...(draftNeedsBaseUrl && baseUrl.length > 0 ? {baseUrl} : {}),
+            });
+            showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_created.mobile'}), {kind: 'success'});
+            navigation.goBack();
         } catch (cause) {
             showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.save_failed.mobile'}), cause), {kind: 'error'});
-            // 回读让状态标签立即反映已生效部分（与列表页同一兜底口径）；静默回读
-            // 不闪全屏 loading（FIX-24），失败时保存失败的 toast 已在，不再叠加。
-            await load({silent: true});
         } finally {
             setWriteOp(null);
         }
@@ -431,20 +448,20 @@ export function SearchEngineDetailScreen() {
         <>
             <PreferenceGroup testID="search-engine-connection">
                 <PreferenceGroupHeader title={t('settings.search.detail.connection_section.mobile')} status={draft.method} testID="search-engine-connection-header" />
-                <PreferenceTextRow testID="search-engine-name" accessibilityLabel={t('settings.search.detail.name_label.mobile')} title={t('settings.search.detail.name_label.mobile')} placeholder={t('settings.search.detail.name_placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'name')} />
-                <PreferenceSegmentRow testID="search-engine-method" accessibilityLabel={t('settings.search.detail.method_label.mobile')} title={t('settings.search.detail.method_label.mobile')} options={METHOD_OPTIONS} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'method')} />
-                <PreferenceTextRow testID="search-engine-url" accessibilityLabel={t('settings.search.detail.url_label.mobile')} title={t('settings.search.detail.url_label.mobile')} placeholder="https://api.example.com/search" autoCapitalize="none" autoCorrect={false} disabled={urlLocked} preference={DraftFields.of(draft, patchDraft, 'url')} dialogOptions={{monospace: true, paste: true}} />
-                {draftNeedsBaseUrl ? <PreferenceTextRow testID="search-engine-base-url" accessibilityLabel={t('settings.search.auth.base_url_label.mobile')} title={t('settings.search.auth.base_url_label.mobile')} placeholder="https://search.example.com" autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: baseUrlDraft, onChange: setBaseUrlDraft}} dialogOptions={{monospace: true, paste: true}} /> : null}
+                <PreferenceTextRow testID="search-engine-name" accessibilityLabel={t('settings.search.detail.name_label.mobile')} title={t('settings.search.detail.name_label.mobile')} placeholder={t('settings.search.detail.name_placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={engineId != null ? {mode: 'commit', value: draft.name, onCommit: next => commitTemplateField('name', next)} : DraftFields.of(draft, patchDraft, 'name')} />
+                <PreferenceSegmentRow testID="search-engine-method" accessibilityLabel={t('settings.search.detail.method_label.mobile')} title={t('settings.search.detail.method_label.mobile')} options={METHOD_OPTIONS} disabled={nameLocked} preference={engineId != null ? {mode: 'commit', value: draft.method, onCommit: next => commitTemplateField('method', next)} : DraftFields.of(draft, patchDraft, 'method')} />
+                <PreferenceTextRow testID="search-engine-url" accessibilityLabel={t('settings.search.detail.url_label.mobile')} title={t('settings.search.detail.url_label.mobile')} placeholder="https://api.example.com/search" autoCapitalize="none" autoCorrect={false} disabled={urlLocked} preference={engineId != null ? {mode: 'commit', value: draft.url, onCommit: next => commitTemplateField('url', next)} : DraftFields.of(draft, patchDraft, 'url')} dialogOptions={{monospace: true, paste: true}} />
+                {draftNeedsBaseUrl ? <PreferenceTextRow testID="search-engine-base-url" accessibilityLabel={t('settings.search.auth.base_url_label.mobile')} title={t('settings.search.auth.base_url_label.mobile')} placeholder="https://search.example.com" autoCapitalize="none" autoCorrect={false} preference={engineId != null ? {mode: 'commit', value: baseUrlDraft, onCommit: commitBaseUrl} : {mode: 'draft', value: baseUrlDraft, onChange: setBaseUrlDraft}} dialogOptions={{monospace: true, paste: true}} /> : null}
                 {/* 参数说明是写给模型看的（这个引擎的查询词放哪个字段），随连接配置一起填；
                 长文本盒行：全文展示在只读文本区，铅笔 / 文本区弹同一个多行输入弹窗。 */}
-                <PreferenceLongTextBoxRow testID="search-engine-param-hint" accessibilityLabel={t('settings.search.params.title.mobile')} title={t('settings.search.params.title.mobile')} placeholder={t('settings.search.params.placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'paramHint')} />
+                <PreferenceLongTextBoxRow testID="search-engine-param-hint" accessibilityLabel={t('settings.search.params.title.mobile')} title={t('settings.search.params.title.mobile')} placeholder={t('settings.search.params.placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={engineId != null ? {mode: 'commit', value: draft.paramHint, onCommit: next => commitTemplateField('paramHint', next)} : DraftFields.of(draft, patchDraft, 'paramHint')} />
             </PreferenceGroup>
             <PreferenceGroup testID="search-engine-auth">
                 <PreferenceGroupHeader title={t('settings.search.auth.section_title.mobile')} trailingIcon={authStyleOptions.find(option => option.value === draft.authStyle)?.icon} testID="search-engine-auth-header" />
-                <PreferencePickerRow testID="search-engine-auth-style" accessibilityLabel={t('settings.search.auth.style_label.mobile')} title={t('settings.search.auth.style_label.mobile')} items={authStyleOptions} sheetTitle={t('settings.search.auth.style_picker.mobile')} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'authStyle')} />
-                {draft.authStyle === 'header' ? <PreferenceTextRow testID="search-engine-auth-header-name" accessibilityLabel={t('settings.search.auth.header_name_label.mobile')} title={t('settings.search.auth.header_name_label.mobile')} placeholder="X-API-Key" autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'authHeaderName')} /> : null}
+                <PreferencePickerRow testID="search-engine-auth-style" accessibilityLabel={t('settings.search.auth.style_label.mobile')} title={t('settings.search.auth.style_label.mobile')} items={authStyleOptions} sheetTitle={t('settings.search.auth.style_picker.mobile')} disabled={nameLocked} preference={engineId != null ? {mode: 'commit', value: draft.authStyle, onCommit: next => commitTemplateField('authStyle', next)} : DraftFields.of(draft, patchDraft, 'authStyle')} />
+                {draft.authStyle === 'header' ? <PreferenceTextRow testID="search-engine-auth-header-name" accessibilityLabel={t('settings.search.auth.header_name_label.mobile')} title={t('settings.search.auth.header_name_label.mobile')} placeholder="X-API-Key" autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={engineId != null ? {mode: 'commit', value: draft.authHeaderName, onCommit: next => commitTemplateField('authHeaderName', next)} : DraftFields.of(draft, patchDraft, 'authHeaderName')} /> : null}
                 {isCreate || isCustom || draftNeedsKey ? (
-                    <PreferenceTextRow testID="search-engine-api-key" accessibilityLabel="API Key" title="API Key" placeholder={hasSavedKey ? t('settings.search.auth.key_placeholder.mobile') : undefined} secure autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: apiKeyDraft, onChange: setApiKeyDraft}} />
+                    <PreferenceTextRow testID="search-engine-api-key" accessibilityLabel="API Key" title="API Key" placeholder={hasSavedKey ? t('settings.search.auth.key_placeholder.mobile') : undefined} secure autoCapitalize="none" autoCorrect={false} preference={engineId != null ? {mode: 'commit', value: apiKeyDraft, onCommit: commitApiKey} : {mode: 'draft', value: apiKeyDraft, onChange: setApiKeyDraft}} />
                 ) : null}
                 {hasSavedKey ? (
                     <PreferenceDangerRow
@@ -494,7 +511,7 @@ export function SearchEngineDetailScreen() {
     return (
         <SettingsPage
             testID="search-engine-detail"
-            footer={<SettingsFooter testID="search-engine-detail-footer" label={t(isCreate ? 'settings.search.detail.create_action.mobile' : 'settings.search.detail.save_action.mobile')} loading={writeOp === 'save'} disabled={writeOp != null} onPress={() => { handleSave().catch(() => undefined); }} />}
+            footer={engineId == null ? <SettingsFooter testID="search-engine-detail-footer" label={t('settings.search.detail.create_action.mobile')} loading={writeOp === 'save'} disabled={writeOp != null} onPress={() => { handleCreate().catch(() => undefined); }} /> : undefined}
         >
             {bodyNode}
         </SettingsPage>

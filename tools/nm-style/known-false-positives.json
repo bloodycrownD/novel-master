@@ -52,6 +52,54 @@
     },
     {
       "rule": "hygiene",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
+      "symbol": "movePersist",
+      "category": "hook-api-destructure",
+      "reason": "hook 返回对象的方法属性：AgentEditorForm 解构后传给 PromptLayoutSection（onMovePersist 接线块卡的上移/下移按钮），不是死码。检测器对「hook 返回对象属性 + 调用方解构」按裸名全局计数，数不到解构引用 → 假 DEAD（同 port-factory 条目的按名盲区）。",
+      "basis": "useAgentEditorFormState.ts 的 return 对象（movePersist 属性）；components/agents/AgentEditorForm.tsx 解构 movePersist 并在 PromptLayoutSection 的 onMovePersist 接线里调用。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
+      "symbol": "moveDynamic",
+      "category": "hook-api-destructure",
+      "reason": "同 movePersist：hook 返回对象的方法属性，AgentEditorForm 解构后接线动态区块卡的上移/下移按钮；解构引用按名计数取不到 → 假 DEAD。",
+      "basis": "useAgentEditorFormState.ts 的 return 对象（moveDynamic 属性）；components/agents/AgentEditorForm.tsx 解构 moveDynamic 并在 onMoveDynamic 接线里调用。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
+      "symbol": "deleteDynamic",
+      "category": "hook-api-destructure",
+      "reason": "同 movePersist：hook 返回对象的方法属性，AgentEditorForm 解构后接线动态区块卡的删除按钮；解构引用按名计数取不到 → 假 DEAD。",
+      "basis": "useAgentEditorFormState.ts 的 return 对象（deleteDynamic 属性）；components/agents/AgentEditorForm.tsx 解构 deleteDynamic 并在 onDeleteDynamic 接线里调用。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
+      "symbol": "addPersistTextBlock",
+      "category": "hook-api-destructure",
+      "reason": "同 movePersist：hook 返回对象的方法属性，AgentEditorForm 解构后接线持久化区卡头的「添加」按钮；解构引用按名计数取不到 → 假 DEAD。",
+      "basis": "useAgentEditorFormState.ts 的 return 对象（addPersistTextBlock 属性）；components/agents/AgentEditorForm.tsx 解构 addPersistTextBlock 并在 onAddPersistTextBlock 接线里调用。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/hooks/agents/useAgentEditorFormState.ts",
+      "symbol": "addDynamicBlock",
+      "category": "hook-api-destructure",
+      "reason": "同 movePersist：hook 返回对象的方法属性，AgentEditorForm 解构后接线动态区卡头的「添加」按钮；解构引用按名计数取不到 → 假 DEAD。",
+      "basis": "useAgentEditorFormState.ts 的 return 对象（addDynamicBlock 属性）；components/agents/AgentEditorForm.tsx 解构 addDynamicBlock 并在 onAddDynamicBlock 接线里调用。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/mcp/McpServerDetailScreen.tsx",
+      "symbol": "handleCreate",
+      "category": "rule-conflict",
+      "reason": "新建模式的「创建」生命周期（校验 + create + 密钥收尾 + toast + 导航，约 18 行）只有 footer 的 onPress prop 一个调用点；keep-local 指令已写在符号上方，但 check-inline 的豁免要求 >20 行，指令不生效；内联会把整段生命周期塞进 JSX prop（同 llm-sse-transport deliverNativeChunk 的 keep-local×行数门槛互斥形态）。",
+      "basis": "McpServerDetailScreen.tsx 的 handleCreate（约 18 行）与符号上方的 nm-style: keep-local 注释；check-inline.mjs:120（>20 行才认 keep-local）。"
+    },
+    {
+      "rule": "hygiene",
       "file": "packages/core/src/domain/component/abort/create-abort-scope.ts",
       "symbol": "reconcileExistingScope",
       "category": "structural-step",

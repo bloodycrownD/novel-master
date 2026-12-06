@@ -1,8 +1,9 @@
 /**
  * 模型启用开关（裁定 C）：智能体 pin 的模型已关闭 / 已不存在时——
- * - 打开编辑页不动直接保存：原绑定保留、保存成功（不再被「请选择专属模型」拦死）；
  * - 「专属模型」下拉置顶插占位项（已关闭 / 已不存在），选中 = 保留原绑定（哨兵值）；
- * - 下拉显示值停在占位项上。
+ * - 下拉显示值停在占位项上；
+ * - 编辑态「改了就存」（2026-12-04 去保存按钮）：选占位项 / 选回「默认(跟随)」
+ *   即经 commitModelSelect 整份提交，加载后不动作则没有任何提交。
  *
  * 照 agent-editor-form-dirty.test.tsx 的挂载夹具。
  */
@@ -90,20 +91,13 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.
 
 import {AgentEditorScreen} from '@/screens/agents/AgentEditorScreen';
 
-/** 保存栏主按钮（最外层带该 testID 且挂了按压回调的节点）。 */
-function saveButton(root: TestRenderer.ReactTestInstance) {
-    const nodes = root.findAll(node => node.props?.testID === 'agent-editor-save-primary' && typeof node.props.onPress === 'function');
-    expect(nodes.length).toBeGreaterThanOrEqual(1);
-    return nodes[0];
-}
+/** 哨兵串与 useAgentEditorFormState 的 UNRESOLVED_MODEL_OPTION_VALUE 同值（测试锁名）。 */
+const UNRESOLVED_MODEL_OPTION_VALUE = '__unresolved_original_model__';
 
-async function pressSave(root: TestRenderer.ReactTestInstance) {
-    await act(async () => {
-        saveButton(root).props.onPress();
-        for (let i = 0; i < 6; i++) {
-            await Promise.resolve();
-        }
-    });
+async function flushCommit() {
+    for (let i = 0; i < 10; i++) {
+        await Promise.resolve();
+    }
 }
 
 /** 「专属模型」下拉行（PreferencePickerRow）：读 items 与当前 value。 */
@@ -151,13 +145,20 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
         });
     });
 
-    it('pin 已不存在的模型：占位项显示「模型不存在」，保存仍保留原绑定', async () => {
+    it('pin 已不存在的模型：占位项显示「模型不存在」，不动则无提交（保存栏已退役）', async () => {
         const tree = await renderEditorWithModel(MISSING_MODEL_ID, null);
         const row = modelRow(tree.root);
         expect(row!.props.items[1].label).toBe('模型不存在');
 
-        // 不动直接保存：原绑定保留（upsert 收到原 id）、成功无拦截 toast。
-        await pressSave(tree.root);
+        // 没有任何保存按钮可点：不动 = 不提交。
+        expect(tree.root.findAllByProps({testID: 'agent-editor-save-primary'})).toHaveLength(0);
+        expect(mockRuntime.agentRegistry.upsert).not.toHaveBeenCalled();
+
+        // 选占位项（哨兵）＝保留原绑定：即选即存，upsert 收到原 id。
+        await act(async () => {
+            await row!.props.preference.onCommit(UNRESOLVED_MODEL_OPTION_VALUE);
+            await flushCommit();
+        });
         expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
         expect((mockRuntime.agentRegistry.upsert.mock.calls[0] as unknown[])[1]).toMatchObject({model: MISSING_MODEL_ID});
         expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('请选择专属模型'), expect.anything());
@@ -166,9 +167,13 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
         });
     });
 
-    it('pin 已关闭模型不动直接保存：原绑定保留、保存成功', async () => {
+    it('pin 已关闭模型选占位项：原绑定保留、提交成功', async () => {
         const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
-        await pressSave(tree.root);
+        const row = modelRow(tree.root);
+        await act(async () => {
+            await row!.props.preference.onCommit(UNRESOLVED_MODEL_OPTION_VALUE);
+            await flushCommit();
+        });
         expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
         expect((mockRuntime.agentRegistry.upsert.mock.calls[0] as unknown[])[1]).toMatchObject({model: CLOSED_MODEL_ID});
         expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('请选择专属模型'), expect.anything());
@@ -177,13 +182,13 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
         });
     });
 
-    it('选回「默认(跟随)」解除绑定：保存后不再带 model', async () => {
+    it('选回「默认(跟随)」解除绑定：即选即存，提交后不再带 model', async () => {
         const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
         const row = modelRow(tree.root);
         await act(async () => {
-            row!.props.preference.onChange('');
+            await row!.props.preference.onCommit('');
+            await flushCommit();
         });
-        await pressSave(tree.root);
         expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
         expect((mockRuntime.agentRegistry.upsert.mock.calls[0] as unknown[])[1]).not.toHaveProperty('model');
         await act(async () => {

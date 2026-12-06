@@ -188,7 +188,6 @@
     testing: Testing…
     test_connection: Test connection
     connected_done: Connected
-    config_saved: Settings saved
     config_saved_desktop: Cloud sync settings saved
     pull_title: Pull from cloud
     push_title: Push to cloud

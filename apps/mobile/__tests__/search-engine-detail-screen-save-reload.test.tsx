@@ -1,26 +1,25 @@
 /**
- * SearchEngineDetailScreen 保存语义（web-search-curl T-U3/T-U4，动态清单版）：
+ * SearchEngineDetailScreen 提交语义（web-search-curl T-U3/T-U4，动态清单版；
+ * 2026-12-04 去「保存」按钮改「改了就存」后的形态）：
  * 详情页经服务注册表的 search 成员直接消费 core store 方法，本套件锁：
  *
  * - 标题 override 用配置读模型里的引擎名（FIX-23：读模型 name 优先）；
- * - 保存失败 toast 后立即回读（catch 内补 `await load()`），状态标签反映已生效
- *   configured；
- * - 保存成功 toast 且标签同步 set；
- * - 需 key 的预置引擎留空保存：拦截提示，不触碰密钥库、不回读；
- * - create 保存发 createCustomEngine（key / baseUrl 按草稿拆分传参，FIX-25 预填
- *   基线 + 差异提交语义）；
+ * - 编辑态行组件 commit 模式：模板字段弹窗确认即落盘（自定义整体更新 / 预置按
+ *   差异覆盖），key 行确认即 saveEngineKey、baseUrl 行确认即 setEngineBaseUrl，
+ *   失败 toast 原因；同值确认被行组件相等早退拦下，不发写调用；
+ * - create 模式保留底部「创建」一次性提交（key / baseUrl 按草稿拆分传参，FIX-25
+ *   预填基线 + 差异提交语义）；
  * - 有覆盖预置的「恢复默认模板」与已配 key 的「清除密钥」写路径（含失败 toast
  *   前缀，ui-copy/G-1）；
  * - 自定义实例的删除行先弹确认，确认后发 deleteCustomEngine 并返回。
  *
- * ui/P2-8 / P2-10 回归锁（CR 第 2 轮）：预置零改动保存不发任何写调用且 toast
- * 「无改动」、baseUrl 同值不发 setEngineBaseUrl。
  * （v3 口径：mobile 测试搜索按钮已退役——testEngine 不在本套件覆盖面；create
- * 模式 curl 导入亦已随本迭代删除，本套件不再覆盖该路径。）
+ * 模式 curl 导入亦已随本迭代删除，本套件不再覆盖该路径。旧「零改动/留空保存」
+ * 的整份保存语义随保存按钮退役：同值确认的早退语义由行组件相等检查承担。）
  *
- * 页面迁到 ui/preference-row 后行组件不 mock：输入类行是草稿模式，断言走行的
- * preference.value / preference.onChange（点行弹输入框、确定即写草稿，弹窗内的
- * 输入由行组件自己的套件覆盖），保存走 SettingsFooter 的按钮 testID。
+ * 页面迁到 ui/preference-row 后行组件不 mock：编辑态断言走行的弹窗提交入口
+ * （点行弹输入框、确认即逐字段落库），create 模式断言走行的 preference.onChange
+ * 草稿回写；create 保存走 SettingsFooter 的按钮 testID。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -160,10 +159,23 @@ function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRen
     return nodes[0];
 }
 
-/** 草稿行的输入等价物：点行弹输入框、确定即把文本写回草稿。 */
+/** create 模式草稿行的输入等价物：行是 draft 模式，onChange 即写回草稿。 */
 async function typeIntoRow(root: TestRenderer.ReactTestInstance, testID: string, text: string): Promise<void> {
     await act(async () => {
         rowOf(root, testID).props.preference.onChange(text);
+    });
+}
+
+/** 编辑态 commit 行的输入等价物：点行弹输入框、确定即逐字段落库。 */
+async function submitRowInput(root: TestRenderer.ReactTestInstance, testID: string, value: string): Promise<void> {
+    await act(async () => {
+        tappable(root, testID).props.onPress();
+    });
+    const dialog = root.findAll(n => n.props && n.props.testID === `${testID}-dialog` && typeof n.props.onSubmit === 'function');
+    expect(dialog.length).toBeGreaterThanOrEqual(1);
+    await act(async () => {
+        dialog[0]!.props.onSubmit(value);
+        await flush();
     });
 }
 
@@ -283,76 +295,55 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         expect(treeText(paramHintCard(renderer.root))).toContain('自定义参数说明');
     });
 
-    it('保存失败后回读，toast 失败且 readConfig 被再次调用', async () => {
+    it('key 行提交失败：toast 设置失败原因，不回读（无状态变化）', async () => {
         mockSaveEngineKey.mockRejectedValueOnce(new Error('盘炸了'));
         const {renderer} = await renderScreen();
         const readsBefore = mockReadConfig.mock.calls.length;
 
-        await typeIntoRow(renderer.root, 'search-engine-api-key', 'sk-bocha-1');
-        await tapSave(renderer.root);
+        await submitRowInput(renderer.root, 'search-engine-api-key', 'sk-bocha-1');
 
         expect(mockSaveEngineKey).toHaveBeenCalledWith('bocha', 'sk-bocha-1');
-        expect(mockShowToast).toHaveBeenCalledWith('保存失败：盘炸了', {kind: 'error'});
-        expect(mockReadConfig.mock.calls.length).toBeGreaterThan(readsBefore);
-    });
-
-    it('保存成功：toast 成功（成功路径回归）', async () => {
-        const {renderer} = await renderScreen();
-        await typeIntoRow(renderer.root, 'search-engine-api-key', 'sk-bocha-1');
-        await tapSave(renderer.root);
-
-        expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('配置已保存', {kind: 'success'});
-    });
-
-    it('留空保存：拦截并提示，不触碰密钥库、不回读', async () => {
-        const {renderer} = await renderScreen();
-        const readsBefore = mockReadConfig.mock.calls.length;
-        await tapSave(renderer.root);
-
-        expect(mockSaveEngineKey).not.toHaveBeenCalled();
-        expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('请输入 API Key（留空不会修改已保存的密钥）', {kind: 'error'});
-        // 拦截早退：无成功链路的回读（readConfig 调用数不变）。
+        expect(mockShowToast).toHaveBeenCalledWith('设置失败：盘炸了', {kind: 'error'});
+        // 失败无状态变化：不回读（静默 reload 只随成功提交走）。
         expect(mockReadConfig.mock.calls.length).toBe(readsBefore);
     });
 
-    it('零改动保存：不发任何写调用且 toast「无改动」（ui/P2-8 对齐 desktop）', async () => {
-        // bocha 已存 key（不触发拦截）+ 表单未改 + key/baseUrl 草稿空 → 零写操作。
-        mockReadConfig.mockImplementation(async () => ({
-            ok: true,
-            value: makeConfig({
-                engines: [
-                    {
-                        id: 'bocha',
-                        name: '博查搜索',
-                        enabled: true,
-                        needsKey: true,
-                        hasKey: true,
-                        needsBaseUrl: false,
-                        isCustom: false,
-                        paramHint: '博查参数',
-                    },
-                ],
-            }),
-        }));
+    it('key 行提交成功：saveEngineKey 落库、行 toast 已保存并静默回读', async () => {
         const {renderer} = await renderScreen();
         const readsBefore = mockReadConfig.mock.calls.length;
-        await tapSave(renderer.root);
+        await submitRowInput(renderer.root, 'search-engine-api-key', 'sk-bocha-1');
 
-        expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('无改动');
+        expect(mockSaveEngineKey).toHaveBeenCalledTimes(1);
+        // 行组件发起时弹「已保存」（字段名来自行标题）。
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('已保存'), {kind: 'success'});
+        // 成功提交后的静默回读刷新状态标签（hasKey → 清除密钥行出现）。
+        expect(mockReadConfig.mock.calls.length).toBeGreaterThan(readsBefore);
+    });
+
+    it('需 key 的预置引擎：key 行确认即落库（旧「留空保存」拦截随整份保存退役）', async () => {
+        const {renderer} = await renderScreen();
+        const readsBefore = mockReadConfig.mock.calls.length;
+        await submitRowInput(renderer.root, 'search-engine-api-key', 'sk-bocha-1');
+
+        expect(mockSaveEngineKey).toHaveBeenCalledWith('bocha', 'sk-bocha-1');
+        expect(mockReadConfig.mock.calls.length).toBeGreaterThan(readsBefore);
+    });
+
+    it('同值确认不发写调用（行组件相等早退）：空 key 弹窗原样提交不触碰密钥库', async () => {
+        const {renderer} = await renderScreen();
+        const readsBefore = mockReadConfig.mock.calls.length;
+        await submitRowInput(renderer.root, 'search-engine-api-key', '');
+
+        expect(mockSaveEngineKey).not.toHaveBeenCalled();
         expect(mockUpdatePresetOverride).not.toHaveBeenCalled();
         expect(mockSaveEngineKey).not.toHaveBeenCalled();
         expect(mockSetEngineBaseUrl).not.toHaveBeenCalled();
         expect(mockUpdateCustomEngine).not.toHaveBeenCalled();
-        // 零改动早退：无成功链路的回读（readConfig 调用数不变）。
         expect(mockReadConfig.mock.calls.length).toBe(readsBefore);
     });
 
-    it('baseUrl 同值保存：不发 setEngineBaseUrl（ui/P2-8 同值不写）', async () => {
-        // searxng 出厂模板引用 {{baseUrl}}：已存实例地址与草稿相同 → 无写操作早退，
-        // 锁「仅 baseUrlChanged 才发 setEngineBaseUrl」的 desktop 同款判定。
+    it('searxng url 行同值确认：不发 updatePresetOverride（ui/P2-8 同值不写，改由行组件相等早退承担）', async () => {
+        // searxng 出厂 URL 无宏、可直接编辑：原值确认 → 相等早退，零写调用零回读。
         mockRouteParams = {engineId: 'searxng'};
         mockReadConfig.mockImplementation(async () => ({
             ok: true,
@@ -364,8 +355,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
                         enabled: true,
                         needsKey: false,
                         hasKey: false,
-                        needsBaseUrl: true,
-                        baseUrl: 'https://searx.example.com',
+                        needsBaseUrl: false,
                         isCustom: false,
                         paramHint: '',
                     },
@@ -374,10 +364,8 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         }));
         const {renderer} = await renderScreen();
         const readsBefore = mockReadConfig.mock.calls.length;
-        await tapSave(renderer.root);
+        await submitRowInput(renderer.root, 'search-engine-url', 'https://searx.example.com/search?format=json');
 
-        expect(mockShowToast).toHaveBeenCalledTimes(1);
-        expect(mockShowToast).toHaveBeenCalledWith('无改动');
         expect(mockSetEngineBaseUrl).not.toHaveBeenCalled();
         expect(mockUpdatePresetOverride).not.toHaveBeenCalled();
         expect(mockSaveEngineKey).not.toHaveBeenCalled();

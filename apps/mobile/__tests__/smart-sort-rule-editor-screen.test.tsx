@@ -5,7 +5,8 @@
  *    旧结果清空、结果区回 idle 占位文案（与 changeTestText 同范式）。
  * 2. 高亮渲染走 core 单源 SmartSortHighlight.splitSegments：匹配段以 primary
  *    色嵌套 Text 渲染（切分算法本身由 core 单测覆盖，此处只锁渲染链路）。
- * 3. 草稿页保存：编辑态点底部「保存」把正则行的解析结果交给 updateRule。
+ * 3. 编辑态「改了就存」（2026-12-04 去保存按钮）：每行弹窗确认即整份
+ *    updateRule 落盘（校验失败 toast 原因、不回列表）；新建态才有底部「创建」。
  *
  * 页面用 ui/preference-row 的行拼成，行组件不 mock；输入框弹窗与选择弹层只记 props。
  */
@@ -115,7 +116,7 @@ import {SmartSortRuleEditorScreen} from '@/screens/smart-sort/SmartSortRuleEdito
 const TEST_TEXT_PLACEHOLDER = '输入测试文本';
 const IDLE_HINT = '点击「测试」查看匹配结果';
 
-const SAVED_RULE: SmartSortRule = {ruleId: 'rule-1', name: '旧名', pattern: '旧', flags: '', captureKind: 'smart', description: null, enabled: true, sortOrder: 0, createdAtMs: 0, updatedAtMs: 0};
+const SAVED_RULE: SmartSortRule = {ruleId: 'rule-1', name: '旧名', pattern: '第(\\d+)卷', flags: '', captureKind: 'smart', description: null, enabled: true, sortOrder: 0, createdAtMs: 0, updatedAtMs: 0};
 
 function textContents(root: TestRenderer.ReactTestInstance): string[] {
     return root
@@ -230,7 +231,7 @@ describe('SmartSortRuleEditorScreen 测试结果区（dtcli/B-1 mobile 侧）', 
     });
 });
 
-describe('SmartSortRuleEditorScreen 加载失败 dirty 链路（mobile/B-1）', () => {
+describe('SmartSortRuleEditorScreen 加载失败与提交校验（mobile/B-1 改写）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         pickerProps.length = 0;
@@ -238,22 +239,25 @@ describe('SmartSortRuleEditorScreen 加载失败 dirty 链路（mobile/B-1）', 
         mockListRules.mockRejectedValue(new Error('boom'));
     });
 
-    it('listRules reject 时只 toast，无「未保存的更改」伪标记；再编辑才计 dirty', async () => {
+    it('listRules reject 时只 toast；编辑态提交被必填校验拦下（无草稿态、无「未保存的更改」）', async () => {
         const tree = await renderEditor();
 
         expect(mockListRules).toHaveBeenCalledTimes(1);
         // toastMessage mock 为 String(err)：「加载失败」标题拼错误串。
         expect(mockShowToast).toHaveBeenCalledWith('Error: boom', {kind: 'error'});
-        // 加载失败停 DEFAULT_DRAFT，baseline 已对齐：不产生伪 dirty。
+        // 无草稿基线机制：页面上不存在「未保存的更改」红字。
         expect(hasText(tree.root, '未保存的更改')).toBe(false);
 
-        // 失败后用户真改了字段（名称行输入框提交），dirty 正常出现（基线对齐不能吞掉真实编辑）。
+        // 编辑态名称行提交（正则仍是空草稿）：被必填校验拦下，updateRule 不发，
+        // 行组件 toast 设置失败原因（标题被 mock 折叠为 String(err)）。
         await submitRowInput(tree.root, 'smart-sort-rule-name', '新规则');
-        expect(hasText(tree.root, '未保存的更改')).toBe(true);
+        expect(mockUpdateRule).not.toHaveBeenCalled();
+        expect(mockShowToast).toHaveBeenCalledWith(expect.any(String), {kind: 'error'});
+        expect(hasText(tree.root, '未保存的更改')).toBe(false);
     });
 });
 
-describe('SmartSortRuleEditorScreen 草稿保存', () => {
+describe('SmartSortRuleEditorScreen 编辑态逐字段提交', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         pickerProps.length = 0;
@@ -273,19 +277,19 @@ describe('SmartSortRuleEditorScreen 草稿保存', () => {
         expect(dialog.props.validate('/第(\\d+)章/i')).toBeUndefined();
     });
 
-    it('编辑态点保存：正则按解析结果提交给 updateRule', async () => {
+    it('编辑态逐字段提交：名称/正则行确认即按解析结果提交给 updateRule，不回列表', async () => {
         mockListRules.mockResolvedValue([SAVED_RULE]);
         const tree = await renderEditor();
         await submitRowInput(tree.root, 'smart-sort-rule-name', '章节');
         await submitRowInput(tree.root, 'smart-sort-rule-regex', '/第(\\d+)章/i');
-        await act(async () => {
-            tappable(tree.root, 'smart-sort-rule-save-primary').props.onPress();
-        });
-        await flush();
 
-        expect(mockUpdateRule).toHaveBeenCalledTimes(1);
-        expect(mockUpdateRule).toHaveBeenCalledWith('rule-1', expect.objectContaining({name: '章节', pattern: '第(\\d+)章', flags: 'i', captureKind: 'smart', enabled: true}));
+        // 每行确认各触发一次整份 updateRule；第二次提交并入第一次的字段
+        // （排队提交读当拍草稿镜像），正则按解析结果落 pattern/flags。
+        expect(mockUpdateRule).toHaveBeenCalledTimes(2);
+        expect(mockUpdateRule).toHaveBeenLastCalledWith('rule-1', expect.objectContaining({name: '章节', pattern: '第(\\d+)章', flags: 'i', captureKind: 'smart', enabled: true}));
         expect(mockCreateRule).not.toHaveBeenCalled();
-        expect(mockGoBack).toHaveBeenCalledTimes(1);
+        // 提交不再离开页面（旧保存语义的 goBack 已随保存按钮退役）。
+        expect(mockGoBack).not.toHaveBeenCalled();
+        void tree;
     });
 });

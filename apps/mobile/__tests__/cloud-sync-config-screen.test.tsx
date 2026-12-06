@@ -1,6 +1,8 @@
 /**
- * CloudSyncConfigScreen 迁到 ui/preference-row 后的屏幕侧行为（草稿表单 + 底部「保存配置」）：
- * 密钥未填且未保存过时保存被拦、测试连接的成功 / 失败提示、保存成功后密钥输入清空。
+ * CloudSyncConfigScreen 行组件 commit 模式后的屏幕侧行为（2026-12-04 去「保存」按钮
+ * 改「改了就存」）：每行弹窗确认即整份 config.set 落盘——密钥行提交成功后输入清空
+ * （行回「未填」）、其它字段提交时密钥留空沿用已存密钥、未存过密钥时被「密钥必填」
+ * 拦下（跨字段约束）；「测试连接」吃当前表单并对已存密钥做同一兜底。
  * 照 mcp-server-detail-screen.test.tsx 的 TestRenderer 直测风格：行组件不 mock，断言走行与行内控件。
  */
 import React from 'react';
@@ -92,7 +94,7 @@ async function press(root: TestRenderer.ReactTestRenderer, testID: string) {
     await flush();
 }
 
-/** 模拟在密钥行的弹窗里输入并点「确定」：直接调行传给弹窗的 onSubmit（弹窗内部由 ui 测试覆盖）。 */
+/** 模拟在行的弹窗里输入并点「确定」：直接调行传给弹窗的 onSubmit（弹窗内部由 ui 测试覆盖）。 */
 async function typeRow(root: TestRenderer.ReactTestRenderer, testID: string, value: string) {
     await press(root, testID);
     const dialog = root.findAll(n => n.props && n.props.testID === `${testID}-dialog` && typeof n.props.onSubmit === 'function');
@@ -110,17 +112,18 @@ beforeEach(() => {
     mockReadSecretKey.mockResolvedValue('sk-existing');
 });
 
-describe('CloudSyncConfigScreen · 保存校验', () => {
-    it('密钥未填且未保存过时点保存被拦，提示 ui.cloud_sync.secret_required，不调 config.set', async () => {
+describe('CloudSyncConfigScreen · 提交校验（跨字段约束）', () => {
+    it('密钥未存过时其它字段提交被拦（密钥必填），不调 config.set / readSecretKey', async () => {
         const renderer = await render(false);
         expect(rowOf(renderer.root, 'cloud-sync-config-secret-key').props.valueEmpty).toBe(true);
-        await press(renderer.root, 'cloud-sync-config-save-primary');
+        await typeRow(renderer.root, 'cloud-sync-config-endpoint', 'https://changed.example.com');
         expect(mockConfigSet).not.toHaveBeenCalled();
         expect(mockReadSecretKey).not.toHaveBeenCalled();
-        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.secret_required'}), {kind: 'error'});
+        // 行组件的失败提示：设置失败：<原因（密钥必填）>。
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining(coreT({key: 'ui.cloud_sync.secret_required'})), {kind: 'error'});
     });
 
-    it('页面根是 SettingsPage（testID cloud-sync-config），底部是「保存配置」动作栏，加载态不渲染表单行', async () => {
+    it('页面根是 SettingsPage（testID cloud-sync-config），加载态不渲染表单行', async () => {
         mockConfigGet.mockImplementation(() => new Promise(() => undefined));
         let renderer!: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -137,11 +140,13 @@ describe('CloudSyncConfigScreen · 保存校验', () => {
 });
 
 describe('CloudSyncConfigScreen · 测试连接', () => {
-    it('成功 toast ui.cloud_sync.connected_done，入参是当前表单', async () => {
+    it('成功 toast ui.cloud_sync.connected_done，密钥已落库时吃提交值', async () => {
         const renderer = await render();
         await typeRow(renderer.root, 'cloud-sync-config-secret-key', 'sk-new');
+        expect(mockConfigSet).toHaveBeenCalledTimes(1);
         await press(renderer.root, 'cloud-sync-config-test');
         expect(mockTestConnection).toHaveBeenCalledTimes(1);
+        // 密钥行落库后表单保留提交值（行内掩码显示）：测试连接直接吃它，无需兜底。
         expect(mockTestConnection).toHaveBeenCalledWith({endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', secretAccessKey: 'sk-new', forcePathStyle: false, deviceLabel: 'phone'});
         expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.connected_done'}), {kind: 'success'});
     });
@@ -163,31 +168,30 @@ describe('CloudSyncConfigScreen · 测试连接', () => {
     });
 });
 
-describe('CloudSyncConfigScreen · 保存', () => {
-    it('保存成功后密钥输入清空（行回到「未填」），toast ui.cloud_sync.config_saved', async () => {
+describe('CloudSyncConfigScreen · 逐字段提交', () => {
+    it('密钥行确认即落盘：config.set 收新密钥，行内掩码显示提交值（父级追上清乐观值）', async () => {
         const renderer = await render();
+        expect(rowOf(renderer.root, 'cloud-sync-config-secret-key').props.valueEmpty).toBe(true);
         await typeRow(renderer.root, 'cloud-sync-config-secret-key', 'sk-new');
-        expect(rowOf(renderer.root, 'cloud-sync-config-secret-key').props.valueEmpty).toBe(false);
-
-        await press(renderer.root, 'cloud-sync-config-save-primary');
         expect(mockConfigSet).toHaveBeenCalledTimes(1);
         expect(mockConfigSet.mock.calls[0][0]).toMatchObject({secretAccessKey: 'sk-new', deviceLabel: 'phone'});
-        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.config_saved'}), {kind: 'success'});
-        expect(rowOf(renderer.root, 'cloud-sync-config-secret-key').props.valueEmpty).toBe(true);
+        // 落库成功后表单保留提交值：安全行以掩码显示（有值），不再回「未填」。
+        expect(rowOf(renderer.root, 'cloud-sync-config-secret-key').props.valueEmpty).toBe(false);
     });
 
-    it('密钥留空但之前保存过：沿用已存密钥提交', async () => {
+    it('其它字段提交、密钥留空：沿用已存密钥提交（readSecretKey 兜底）', async () => {
         const renderer = await render(true);
-        await press(renderer.root, 'cloud-sync-config-save-primary');
-        expect(mockReadSecretKey).toHaveBeenCalledWith();
-        expect(mockConfigSet.mock.calls[0][0]).toMatchObject({secretAccessKey: 'sk-existing'});
+        await typeRow(renderer.root, 'cloud-sync-config-endpoint', 'https://changed.example.com');
+        expect(mockReadSecretKey).toHaveBeenCalled();
+        expect(mockConfigSet.mock.calls[0][0]).toMatchObject({endpoint: 'https://changed.example.com', secretAccessKey: 'sk-existing'});
     });
 
-    it('保存失败 toast 带 ui.common.save_failed 与原因', async () => {
+    it('提交失败：行 toast 带 ui.common.set_failed 与原因（顶掉发起时的「已保存」）', async () => {
         mockConfigSet.mockResolvedValue(Result.err(new Error('denied')));
         const renderer = await render(true);
-        await press(renderer.root, 'cloud-sync-config-save-primary');
-        expect(mockShowToast.mock.calls[0][0]).toContain(coreT({key: 'ui.common.save_failed'}));
-        expect(mockShowToast.mock.calls[0][0]).toContain('denied');
+        await typeRow(renderer.root, 'cloud-sync-config-endpoint', 'https://changed.example.com');
+        // 发起时先弹「已保存」（行组件口径），失败 toast 随后把它顶掉。
+        expect(mockShowToast.mock.calls.some(call => String(call[0]).includes('denied'))).toBe(true);
+        expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining(coreT({key: 'ui.common.set_failed'})), {kind: 'error'});
     });
 });

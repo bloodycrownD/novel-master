@@ -47,14 +47,14 @@ jest.mock('@/ui/vfs-file-manager/AnnotatePickModal', () => ({
     AnnotatePickModal: () => null,
 }));
 
-jest.mock('@/ui/rich-content/sanitize-rich-html', () => {
+jest.mock('@/lib/logic/rich-content/sanitize-rich-html', () => {
     const legacy = {
     sanitizeRichHtml: (html: string) => html,
 };
     return {...legacy, SanitizeRichHtml: {sanitize: legacy.sanitizeRichHtml}};
 });
 
-jest.mock('@/ui/rich-content/prepare-transcript-rich-html', () => {
+jest.mock('@/lib/logic/rich-content/prepare-transcript-rich-html', () => {
     const legacy = {
     prepareTranscriptRichHtml: (md: string) => `<div class="clean">${md}</div>`,
 };

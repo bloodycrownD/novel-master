@@ -26,7 +26,8 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 
 const HEX_LITERAL = /#[0-9a-fA-F]{3,8}\b/;
 const FUNC_LITERAL = /\brgba?\s*\(/;
-const SOURCES = ['preference-value.ts', 'usePreferenceCommit.ts', 'usePreferenceSource.ts', 'PreferenceRow.tsx', 'PreferenceGroup.tsx', 'PreferenceGroupHeader.tsx', 'PreferenceLinkRow.tsx', 'PreferenceDangerRow.tsx'].map(name => join(__dirname, `../../src/ui/preference-row/${name}`));
+// 2026-12 ui/ 收口：preference-value 迁 lib/logic/preference、usePreferenceSource 迁 lib/hooks/preference，静态约束跟随新家。
+const SOURCES = ['lib/logic/preference/preference-value.ts', 'lib/hooks/preference/usePreferenceSource.ts', 'ui/preference-row/usePreferenceCommit.ts', 'ui/preference-row/PreferenceRow.tsx', 'ui/preference-row/PreferenceGroup.tsx', 'ui/preference-row/PreferenceGroupHeader.tsx', 'ui/preference-row/PreferenceLinkRow.tsx', 'ui/preference-row/PreferenceDangerRow.tsx'].map(rel => join(__dirname, `../../src/${rel}`));
 
 function styleOf(node: TestRenderer.ReactTestInstance | {props: {style?: unknown}}): Record<string, any> {
     const s = node.props.style;

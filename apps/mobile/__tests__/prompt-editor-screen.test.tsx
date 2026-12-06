@@ -1,10 +1,10 @@
 /**
- * T-PE3 + R5 + R6：PromptEditorScreen 顶栏完全照搬工作区 FileEditorScreen——
- * 左「保存」+ 中 标题/未保存 + 右「编辑/预览」单按钮互切，无取消按钮。
- * 保存语义同工作区：发 onSaved 回调（模块级存取，不走路由参数）后停留
- * 当前态并清除未保存标记，不 goBack；退出靠 beforeRemove，未保存时被
- * useUnsavedGuard 拦截（preventDefault + 确认弹窗），干净态直接放行。
- * 预览走 FileMarkdownPreview（内存草稿，无 VFS），编辑器伪路径 prompt.md。
+ * PromptEditorScreen（2026-12-04 去「保存」按钮后的形态）：
+ * 中 标题 + 右「编辑/预览」单按钮互切，无保存按钮、无未保存标记、无退出拦截
+ * ——form 与 composer 两变体同口径「退出即回填」：卸载（返回/手势）时以当拍
+ * 文本调 onSaved（模块级存取，不走路由参数），落盘由调用方的逐字段提交收口。
+ * 预览走 FileMarkdownPreview（内存草稿，无 VFS），编辑器伪路径 prompt.md；
+ * composer 伪路径 composer.md 挂 @/$ 胶囊扩展。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {ComposerTokenInsert} from '@/lib/logic/chat/composer-token-insert';
@@ -253,16 +253,14 @@ function pressToggle(tree: TestRenderer.ReactTestRenderer) {
     });
 }
 
-function pressSave(tree: TestRenderer.ReactTestRenderer) {
-    act(() => {
-        tree.root.findByProps({testID: 'prompt-editor-save'}).props.onPress();
-    });
-}
-
-/** 模拟导航 beforeRemove 事件（guard 拦截/放行的入口）。 */
+/** 模拟导航 beforeRemove 事件（guard 拦截/放行的入口）；未注册监听 = 无拦截直接放行。 */
 function emitBeforeRemove() {
     const preventDefault = jest.fn();
-    mockBeforeRemoveHandlers[0]!({
+    const handler = mockBeforeRemoveHandlers[0];
+    if (handler == null) {
+        return preventDefault;
+    }
+    handler({
         preventDefault,
         data: {action: {type: 'GO_BACK'}},
     });
@@ -335,120 +333,81 @@ describe('PromptEditorScreen (T-PE3 + R5 + R6)', () => {
         void tree;
     });
 
-    it('顶栏照搬工作区：保存居左、切换居右、无取消按钮，dirty 时中间显示未保存', () => {
+    it('无保存按钮：中标题跟路由 title，切换居右，改动不显「未保存」', () => {
         mockRoute.params = {initialText: '初稿', title: '系统提示词'};
         const tree = renderScreen();
-        const save = tree.root.findByProps({testID: 'prompt-editor-save'});
         const toggle = tree.root.findByProps({testID: 'prompt-editor-toggle'});
-        // 工作区布局：保存（最左）→ 标题/未保存（flex:1）→ 编辑/预览切换（最右）。
-        const toolbar = save.parent!;
+        // 2026-12-04 去保存按钮：左位动作位整体不渲染，标题（flex:1）居中 → 切换（最右）。
+        expect(tree.root.findAllByProps({testID: 'prompt-editor-save'})).toHaveLength(0);
+        const toolbar = toggle.parent!;
         const children = toolbar.children.filter(
             (c): c is TestRenderer.ReactTestInstance =>
                 typeof c === 'object' && c !== null,
         );
-        expect(children[0]).toBe(save);
         expect(children[children.length - 1]).toBe(toggle);
-        // 取消按钮已删除（照工作区：退出走返回 + 未保存拦截）。
+        // 取消按钮不存在（退出走返回，退出即回填）。
         expect(
             tree.root.findAllByProps({testID: 'prompt-editor-cancel'}),
         ).toHaveLength(0);
-        // 改稿后中间标题切到「未保存」（danger 色）。
+        // 改稿不再切「未保存」红字标题（没有草稿态）。
         act(() => {
             mockEditorProps[0]!.onChange('改了一笔');
         });
         const texts = tree.root
             .findAll(node => typeof node.children?.[0] === 'string')
             .map(node => String(node.children[0]));
-        expect(texts).toContain('未保存');
+        expect(texts).not.toContain('未保存');
+        expect(texts).toContain('系统提示词');
     });
 
-    it('保存：以草稿调用回调、toast 提示、停留当前态不 goBack，未保存标记清除', () => {
+    it('退出（卸载）以当拍草稿调用回调，不 goBack（落盘由调用方收口）', () => {
         const onSaved = jest.fn();
         promptEditorOnSavedSlot.set(onSaved);
         mockRoute.params = {initialText: '初稿'};
         const tree = renderScreen();
 
-        // 模拟编辑器改稿后保存（工作区语义：保存后停留，不离开页面）。
         act(() => {
             mockEditorProps[0]!.onChange('改后的草稿');
         });
-        pressSave(tree);
+        // 编辑期不发回调（回填只在退出时）。
+        expect(onSaved).not.toHaveBeenCalled();
+        act(() => {
+            tree.unmount();
+        });
         expect(onSaved).toHaveBeenCalledTimes(1);
         expect(onSaved).toHaveBeenCalledWith('改后的草稿');
-        expect(mockShowToast).toHaveBeenCalledWith('已保存', {kind: 'success'});
         expect(mockGoBack).not.toHaveBeenCalled();
-        // dirty 已清除：保存按钮回到禁用态。
-        expect(
-            tree.root.findByProps({testID: 'prompt-editor-save'}).props.disabled,
-        ).toBe(true);
-        // 继续改稿可再次保存（回调再发）。
-        act(() => {
-            mockEditorProps[0]!.onChange('再改一笔');
-        });
-        pressSave(tree);
-        expect(onSaved).toHaveBeenCalledTimes(2);
-        expect(onSaved).toHaveBeenLastCalledWith('再改一笔');
     });
 
-    it('预览态保存按钮禁用（工作区同款：预览态不提供保存入口）', () => {
+    it('未 set 回调时退出不抛错（原文本不动）', () => {
         mockRoute.params = {initialText: '初稿'};
         const tree = renderScreen();
         act(() => {
             mockEditorProps[0]!.onChange('改后的草稿');
         });
-        const save = tree.root.findByProps({testID: 'prompt-editor-save'});
-        expect(save.props.disabled).toBe(false);
-        pressToggle(tree);
-        expect(
-            tree.root.findByProps({testID: 'prompt-editor-save'}).props.disabled,
-        ).toBe(true);
-        void tree;
+        expect(() => {
+            act(() => {
+                tree.unmount();
+            });
+        }).not.toThrow();
     });
 
-    it('未 set 回调时保存不抛错：仅清标记 + toast，不 goBack', () => {
+    it('退出不再被拦截：无 beforeRemove 监听（useUnsavedGuard 已随保存按钮退役）', () => {
         mockRoute.params = {initialText: '初稿'};
         const tree = renderScreen();
         act(() => {
-            mockEditorProps[0]!.onChange('改后的草稿');
+            mockEditorProps[0]!.onChange('改了就走的改动');
         });
-        pressSave(tree);
-        expect(mockShowToast).toHaveBeenCalledWith('已保存', {kind: 'success'});
-        expect(mockGoBack).not.toHaveBeenCalled();
-    });
-
-    it('未保存退出被拦截：beforeRemove preventDefault + Alert 确认；保存后放行', () => {
-        const onSaved = jest.fn();
-        promptEditorOnSavedSlot.set(onSaved);
-        mockRoute.params = {initialText: '初稿'};
-        const tree = renderScreen();
-
-        // 干净态：beforeRemove 直接放行，不弹确认、不发回调。
+        // 无未保存拦截：没有监听注册，preventDefault 不可能被调。
         expect(emitBeforeRemove()).not.toHaveBeenCalled();
         expect(mockAppConfirm).not.toHaveBeenCalled();
-
-        // 改稿后（dirty）：拦截 + 弹「未保存」确认，回调不发。
+        // 卸载照常回填。
         act(() => {
-            mockEditorProps[0]!.onChange('不落盘的改动');
+            tree.unmount();
         });
-        expect(emitBeforeRemove()).toHaveBeenCalledTimes(1);
-        expect(mockAppConfirm).toHaveBeenCalledWith(
-            expect.objectContaining({
-                title: '未保存',
-                message: '有未保存的更改，确定离开？',
-                cancel: {label: '留下'},
-                confirm: {label: '离开', danger: true},
-            }),
-        );
-        expect(onSaved).not.toHaveBeenCalled();
-
-        // 保存后（干净态）：再次退出直接放行，不弹确认。
-        pressSave(tree);
-        expect(emitBeforeRemove()).not.toHaveBeenCalled();
-        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
-        expect(onSaved).toHaveBeenCalledTimes(1);
     });
 
-    it('Android 分支：键盘抬升包裹下保存仍可触达', () => {
+    it('Android 分支：键盘抬升包裹下编辑与退出回填仍可用', () => {
         const originalOS = Platform.OS;
         (Platform as {OS: string}).OS = 'android';
         try {
@@ -459,9 +418,11 @@ describe('PromptEditorScreen (T-PE3 + R5 + R6)', () => {
             act(() => {
                 mockEditorProps[0]!.onChange('安卓键盘下改稿');
             });
-            pressSave(tree);
+            expect(mockEditorProps[0]!.value).toBe('安卓键盘下改稿');
+            act(() => {
+                tree.unmount();
+            });
             expect(onSaved).toHaveBeenCalledWith('安卓键盘下改稿');
-            expect(mockShowToast).toHaveBeenCalledWith('已保存', {kind: 'success'});
             expect(mockGoBack).not.toHaveBeenCalled();
         } finally {
             (Platform as {OS: string}).OS = originalOS;
@@ -865,20 +826,21 @@ describe('PromptEditorScreen composer 变体（chat 输入框全屏）', () => {
         ).toBeGreaterThan(0);
     });
 
-    it('form 变体对照：卸载（未保存退出）不回填——锁死回填 cleanup 的 isComposer 守卫', () => {
+    it('form 变体同口径：卸载（退出）以当拍草稿回填——两变体都是「退出即回填」', () => {
         const onSaved = jest.fn();
         promptEditorOnSavedSlot.set(onSaved);
         mockRoute.params = {initialText: '初稿'};
         const tree = renderScreen();
         act(() => {
-            mockEditorProps[0]!.onChange('改了但没保存');
+            mockEditorProps[0]!.onChange('改了就退出');
         });
         act(() => {
             tree.unmount();
         });
-        // form 的退出语义是「确认离开即丢弃」（useUnsavedGuard 管），不走 onSaved；
-        // 若 isComposer 守卫被拆，提示词字段的退出会变成静默回填调用方表单。
-        expect(onSaved).not.toHaveBeenCalled();
+        // 2026-12-04 去保存按钮：form 与 composer 同口径，退出即回填给调用方落盘
+        // （若有人想回退成「只有 composer 回填」，这条会红）。
+        expect(onSaved).toHaveBeenCalledTimes(1);
+        expect(onSaved).toHaveBeenCalledWith('改了就退出');
     });
 
     it('未 set 回调时退出不抛错（回调缺失＝原文本不动）', () => {

@@ -10,7 +10,7 @@ import {IconButton} from 'react-native-paper';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act, type ReactTestInstance} from 'react-test-renderer';
 import {IconTile} from '@/ui/icon-tile/IconTile';
-import {NameTint} from '@/ui/icon-tile/name-tint';
+import {NameTint} from '@/lib/logic/icon-tile/name-tint';
 import {ListCard} from '@/ui/list-card/ListCard';
 import type {LineIconName} from '@/ui/icons/line-icons';
 import {Scheme} from '@/ui/theme/scheme';
@@ -141,7 +141,7 @@ describe('ListCard', () => {
 describe('静态约束', () => {
     const colorLiteral = /#[0-9a-fA-F]{3,8}\b/;
     const colorCall = /\brgba?\s*\(/;
-    const sources = ['src/ui/icon-tile/name-tint.ts', 'src/ui/icon-tile/IconTile.tsx', 'src/ui/list-card/ListCard.tsx'];
+    const sources = ['src/lib/logic/icon-tile/name-tint.ts', 'src/ui/icon-tile/IconTile.tsx', 'src/ui/list-card/ListCard.tsx'];
 
     it.each(sources)('%s 不含颜色字面量', file => {
         const source = readFileSync(join(__dirname, '../../', file), 'utf8');

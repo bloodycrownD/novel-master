@@ -190,7 +190,6 @@
     testing: 测试中…
     test_connection: 测试连接
     connected_done: 连接成功
-    config_saved: 配置已保存
     config_saved_desktop: 云同步配置已保存
     pull_title: 从云端拉取
     push_title: 推送到云端

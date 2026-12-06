@@ -7,8 +7,9 @@
  * - 组件层只保留确认弹窗/导航/toast 编排与渲染。
  * 行为零变化：dirty 仍为渲染期同步派生（savedBaseline vs snapshot）。
  */
-import {useCallback, useMemo, useState} from 'react';
+import {useCallback, useMemo, useRef, useState} from 'react';
 import {type AgentDefinition} from '@novel-master/core/agent';
+import {BuiltinTools, ToolRegistry} from '@novel-master/core';
 import type {DynamicPromptBlock} from '@novel-master/core/prompt';
 import type {PersistPromptBlock} from '@novel-master/core/prompt';
 import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/prompt';
@@ -140,18 +141,29 @@ export namespace AgentEditorFormState {
 /**
  * 导出 hook（4 参：id/agents/toast/可选定义）。
  * `initialDefinition` 为出厂定义直填（内置 general 只读详情）：同步初始化、无加载态。
+ *
+ * 2026-12-04 去「保存」按钮改「改了就存」：表单状态镜像进 formRef（同步推进，
+ * 排队中的下一次提交能看到上一次已并入的字段），新增 commitForm（构建整份定义
+ * → 校验 → upsert → 落基线）与 commitOptimistic（乐观并入 + 失败回滚，给按钮类
+ * 离散操作）。失败沿 Result 交调用方 toast，hook 自己不弹提示。
  */
 // nm-style: keep-public — React hook 状态边界（300 行表单状态机，comp-rest/C-3 有意拆分的独立状态容器；内联会把 AgentEditorForm 推回拆分前的巨石组件）
-export function useAgentEditorFormState(agentId: string, agents: AgentsService, showToast: (message: string) => void, initialDefinition?: AgentDefinition) {
+export function useAgentEditorFormState(agentId: string, agents: AgentsService, initialDefinition?: AgentDefinition) {
     const [form, setForm] = useState<AgentEditorFormState>(() => (initialDefinition ? AgentEditorFormState.formStateFromDefinition(initialDefinition) : AgentEditorFormState.createInitialFormState()));
+    /** 当拍表单镜像：异步提交回调与乐观并入都读它，不依赖 React 渲染节拍。 */
+    const formRef = useRef(form);
+    /** 表单状态唯一入口：镜像先推进再 setState（排队提交的一致性靠它）。 */
+    const applyForm = useCallback((next: AgentEditorFormState) => {
+        formRef.current = next;
+        setForm(next);
+    }, []);
     const [providers, setProviders] = useState<SavedProviderOption[]>([]);
     const [savedModels, setSavedModels] = useState<SavedModelEntry[]>([]);
     const [savedBaseline, setSavedBaseline] = useState<string | null>(null);
     /** def.model 有值但不在可选列表（已关闭 / 已不存在 / 列表加载失败）时的原绑定信息；null = 无 unresolved。 */
     const [unresolvedModel, setUnresolvedModel] = useState<{rawId: string; label: string; help: string} | null>(null);
-    /** 用户是否显式动过「专属模型」下拉（动过之后保存不再自动保留 unresolved 原值，对齐桌面）。 */
+    /** 用户是否显式动过「专属模型」下拉（动过之后提交不再自动保留 unresolved 原值，对齐桌面）。 */
     const [modelTouchedByUser, setModelTouchedByUser] = useState(false);
-    const [saving, setSaving] = useState(false);
     // 直填路径首帧即有数据，不走 loading；依赖拉取的路径保持原加载态。
     const [loading, setLoading] = useState(initialDefinition == null);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -159,31 +171,60 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
     const [displayName, setDisplayName] = useState<string | null>(null);
     const [recovering, setRecovering] = useState(false);
 
-    /** 单字段/少字段补丁更新（受控输入用，等价于原先的独立 setter）。 */
-    // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
-    const patch = useCallback((partial: AgentEditorFormPatch) => {
-        setForm(prev => ({...prev, ...partial}));
-    }, []);
+    /** 编辑态整份提交：构建定义并校验（名称/工作区文案/提示词源数/布局/模型 UUID）→ upsert → 并入表单 + 落基线。 */
+    const commitForm = useCallback(async (nextForm: AgentEditorFormState): Promise<Result<void, Error>> => {
+        const built = AgentEditorState.buildAgentDefinitionFromForm(nextForm);
+        if (!built.ok) {
+            return Result.err(new Error(built.message));
+        }
+        try {
+            const probe = new ToolRegistry();
+            BuiltinTools.register(probe);
+            await agents.registry.upsert(agentId, built.definition, {
+                registeredToolNames: probe.list(),
+            });
+        } catch (error) {
+            return Result.err(error instanceof Error ? error : new Error(String(error)));
+        }
+        applyForm(nextForm);
+        setSavedBaseline(AgentEditorState.formSnapshotJson(nextForm));
+        return Result.ok(undefined);
+    }, [agents, agentId, applyForm]);
+
+    /** 按钮类离散操作（增删块 / 移动 / 工具勾选）的乐观提交：先并入镜像与界面，失败回滚到前值。 */
+    const commitOptimistic = useCallback(async (mutate: (prev: AgentEditorFormState) => AgentEditorFormState): Promise<Result<void, Error>> => {
+        const previous = formRef.current;
+        const nextForm = mutate(previous);
+        applyForm(nextForm);
+        const result = await commitForm(nextForm);
+        // 回滚只在镜像未被并发提交推进时执行，避免吃掉排队中的其它字段变更。
+        if (!result.ok && formRef.current === nextForm) {
+            applyForm(previous);
+        }
+        return result;
+    }, [commitForm]);
 
     /**
-   * persist 块的函数式更新：更新返回同引用时保持 form 引用不变，
-   * 维持原先 setState 同引用 bail-out 的渲染语义。
-   */
+     * persist 块的函数式更新：更新返回同引用时保持 form 引用不变，
+     * 维持原先 setState 同引用 bail-out 的渲染语义。
+     */
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const setPersist = useCallback((apply: (prev: PersistPromptBlock[]) => PersistPromptBlock[]) => {
-        setForm(prev => {
-            const next = apply(prev.persist);
-            return next === prev.persist ? prev : {...prev, persist: next};
-        });
-    }, []);
+        const next = apply(formRef.current.persist);
+        if (next === formRef.current.persist) {
+            return;
+        }
+        applyForm({...formRef.current, persist: next});
+    }, [applyForm]);
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const setDynamic = useCallback((apply: (prev: DynamicPromptBlock[]) => DynamicPromptBlock[]) => {
-        setForm(prev => {
-            const next = apply(prev.dynamic);
-            return next === prev.dynamic ? prev : {...prev, dynamic: next};
-        });
-    }, []);
+        const next = apply(formRef.current.dynamic);
+        if (next === formRef.current.dynamic) {
+            return;
+        }
+        applyForm({...formRef.current, dynamic: next});
+    }, [applyForm]);
 
     // formSnapshotJson 只收一个 state 对象；mode 等全部字段纳入依赖
     // （原实现依赖数组漏了 mode，收敛后顺带修正）。
@@ -234,7 +275,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         // 在下方 savedModels 装载后精确覆盖（providerId 依赖查表）。
         const promptForm = AgentEditorState.definitionToForm(def);
         const toolsWire = AgentToolCatalog.toolsSelectionFromDefinition(def);
-        setForm(prev => ({...prev, ...AgentEditorFormState.formStateFromDefinition(def)}));
+        applyForm({...formRef.current, ...AgentEditorFormState.formStateFromDefinition(def)});
         // 扁平化：一次性加载全服务商可选模型（仅启用），下拉直接选模型，不再二级联动。
         await loadProviders();
         const allModels = await loadAllSavedModels();
@@ -260,12 +301,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             }
         }
         // 跟随聊天模型时下拉停在「默认(跟随)」，不预填具体模型。
-        setForm(prev => ({
-            ...prev,
-            modelEnabled: modelEnabledWire,
-            providerId: baselineProviderId,
-            savedModelId: baselineSavedModelId,
-        }));
+        applyForm({...formRef.current, modelEnabled: modelEnabledWire, providerId: baselineProviderId, savedModelId: baselineSavedModelId});
         setUnresolvedModel(unresolved);
         setModelTouchedByUser(false);
         const baseline = AgentEditorState.formSnapshotJson({
@@ -325,52 +361,34 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
     };
     const loadAgent = useCallback(loadAgentImpl, [agentId, populateFormFromDefinition, agents]);
 
-    /** 当前渲染帧的三区表单切片（persist 删除守卫用）。 */
-    const promptRegionForm = () => ({
-        systemEnabled: form.systemEnabled,
-        systemContent: form.systemContent,
-        persistEnabled: form.persistEnabled,
-        dynamicEnabled: form.dynamicEnabled,
-        workplaceEnabled: form.workplaceEnabled,
-        workplaceAssistantText: form.workplaceAssistantText,
-        customAttachEnabled: form.customAttachEnabled,
-        customAttachText: form.customAttachText,
-        skillsEnabled: form.skillsEnabled,
-        skillsPrefixText: form.skillsPrefixText,
-        persist: form.persist,
-        dynamic: form.dynamic,
-    });
-
     // 块级操作保持拆分前的普通函数形态（每帧重建，闭包读当前渲染帧的 form）。
 
     // 扁平化后只有一个下拉：选「默认(跟随)」、占位项或某个具体模型。
-    // 空串代表默认(跟随)——与 def.model 缺省语义对齐（buildAgentDefinitionFromForm
+    // 空串代表默认(跟随)——与 def.model 缺省语义对齐（commitForm 构建定义
     // 只看 modelEnabled + savedModelId，core 零改动）。
+    // 编辑态即选即存（commitOptimistic：乐观并入，失败回滚）；失败沿 Result 交行组件 toast。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
-    const handleModelSelect = useCallback(
-        (id: string) => {
+    const commitModelSelect = useCallback(
+        (id: string): Promise<Result<void, Error>> => {
             setModelTouchedByUser(true);
+            const previous = formRef.current;
+            let nextForm: AgentEditorFormState;
             if (id === '') {
-                patch({modelEnabled: false, savedModelId: ''});
+                nextForm = {...previous, modelEnabled: false, savedModelId: ''};
                 setUnresolvedModel(null);
-                return;
-            }
-            if (id === UNRESOLVED_MODEL_OPTION_VALUE) {
+            } else if (id === UNRESOLVED_MODEL_OPTION_VALUE) {
                 // 停在「原绑定不可用」占位项 = 保留原绑定：不清 unresolved，
-                // savedModelId 保持原 id，保存原样落回（照桌面哨兵语义）。
-                patch({modelEnabled: true});
-                return;
+                // savedModelId 保持原 id，提交原样落回（照桌面哨兵语义）。
+                nextForm = {...previous, modelEnabled: true};
+            } else {
+                const selected = savedModels.find(m => m.id === id);
+                nextForm = {...previous, modelEnabled: true, savedModelId: id, providerId: selected?.providerId ?? ''};
+                // 改绑成功即清 unresolved（对齐桌面：选真实模型 = 主动改绑）。
+                setUnresolvedModel(null);
             }
-            const selected = savedModels.find(m => m.id === id);
-            patch({
-                modelEnabled: true,
-                savedModelId: id,
-                providerId: selected?.providerId ?? '',
-            });
-            // 改绑成功即清 unresolved（对齐桌面：选真实模型 = 主动改绑）。
-            setUnresolvedModel(null);
+            return commitOptimistic(() => nextForm);
         },
-        [patch, savedModels],
+        [commitOptimistic, savedModels],
     );
 
     // 重复计数与 ModelPickerModal 同口径：按 providerId+modelName 统计。
@@ -415,42 +433,40 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
     return {
         // 表单值（单对象）与更新入口
         form,
-        patch,
-        setPersist,
+        formRef,
+        applyForm,
         setDynamic,
-        // 块级操作
-        movePersist: (textIndex: number, dir: -1 | 1) => setPersist(prev => AgentEditorState.movePersistTextBlock(prev, textIndex, dir)),
-        moveDynamic: (index: number, dir: -1 | 1) => {
-            setDynamic(prev => {
-                const next = [...prev];
-                const target = index + dir;
-                if (target < 0 || target >= next.length) {
-                    return prev;
-                }
-                const tmp = next[target]!;
-                next[target] = next[index]!;
-                next[index] = tmp;
-                return next;
-            });
-        },
+        // 整份提交与乐观提交（编辑态「改了就存」的两条通道）
+        commitForm,
+        commitOptimistic,
+        // 块级操作（乐观并入，失败回滚；失败沿 Result 交调用方 toast）
+        movePersist: (textIndex: number, dir: -1 | 1) => commitOptimistic(prev => ({...prev, persist: AgentEditorState.movePersistTextBlock(prev.persist, textIndex, dir)})),
+        moveDynamic: (index: number, dir: -1 | 1) => commitOptimistic(prev => {
+            const next = [...prev.dynamic];
+            const target = index + dir;
+            if (target < 0 || target >= next.length) {
+                return prev;
+            }
+            const tmp = next[target]!;
+            next[target] = next[index]!;
+            next[index] = tmp;
+            return {...prev, dynamic: next};
+        }),
         deletePersist: (textIndex: number) => {
-            const nextPersist = AgentEditorState.deletePersistTextBlock(form.persist, textIndex);
-            const nextForm = {...promptRegionForm(), persist: nextPersist};
-            if (!AgentEditorState.hasAnyPromptRegionEnabled(promptRegionForm())) {
-                setPersist(() => nextPersist);
-                return;
+            const nextForm = {...formRef.current, persist: AgentEditorState.deletePersistTextBlock(formRef.current.persist, textIndex)};
+            if (!AgentEditorState.hasAnyPromptRegionEnabled(formRef.current)) {
+                return commitOptimistic(() => nextForm);
             }
             if (AgentEditorState.countFormPromptSources(nextForm) < 1) {
-                showToast(coreT({key: "ui.agent.prompt_block_min"}));
-                return;
+                return Promise.resolve(Result.err(new Error(coreT({key: "ui.agent.prompt_block_min"}))));
             }
-            setPersist(() => nextPersist);
+            return commitOptimistic(() => nextForm);
         },
-        deleteDynamic: (index: number) => setDynamic(prev => prev.filter((_, i) => i !== index)),
-        addPersistTextBlock: () => setPersist(prev => [...prev, AgentEditorState.createDefaultPersistTextBlock(prev.length)]),
-        addDynamicBlock: () => setDynamic(prev => [...prev, AgentEditorState.createDefaultDynamicTextBlock(prev.length)]),
+        deleteDynamic: (index: number) => commitOptimistic(prev => ({...prev, dynamic: prev.dynamic.filter((_, i) => i !== index)})),
+        addPersistTextBlock: () => commitOptimistic(prev => ({...prev, persist: [...prev.persist, AgentEditorState.createDefaultPersistTextBlock(prev.persist.length)]})),
+        addDynamicBlock: () => commitOptimistic(prev => ({...prev, dynamic: [...prev.dynamic, AgentEditorState.createDefaultDynamicTextBlock(prev.dynamic.length)]})),
         // 模型下拉
-        handleModelSelect,
+        commitModelSelect,
         modelSelectOptions,
         modelSelectValue,
         modelTouchedByUser,
@@ -461,7 +477,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         isDirty,
         savedBaseline,
         setSavedBaseline,
-        // 加载与保存状态
+        // 加载与损坏配置状态
         loadAgent,
         loading,
         loadError,
@@ -469,7 +485,5 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         displayName,
         recovering,
         setRecovering,
-        saving,
-        setSaving,
     };
 }

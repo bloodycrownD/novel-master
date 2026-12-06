@@ -5,7 +5,7 @@
  * - 连接：ID（`mcp__<ID>__<tool>` 的服务器段，只允许英文字母、数字和下划线，
  *   编辑时可改——换 ID 由镜像层 rename 编排（core McpServerRename.withAfterStep）
  *   并迁移密钥）/ 描述（选填）/ 传输类型（HTTP | SSE，SSE 归一保留但连接管理器
- *   报 unsupported）/ 地址 / 超时时间（秒；保存时 ×1000 归一，下限 1000ms）；
+ *   报 unsupported）/ 地址 / 超时时间（秒；提交时 ×1000 归一，下限 1000ms）；
  * - 认证：方式（选择行：无 / API Key / OAuth）。bearer 的密钥只经 SKSP
  *   写入（ref `mcp/{id}/bearer`），不回显明文；OAuth 显示授权状态与「重新授权」
  *   （`Services.get().mcp.oauth.start` → 系统浏览器，回调由 deep link service 接住）；
@@ -15,14 +15,19 @@
  *   真正决定工具是否注册进 agent）。
  *
  * 界面说明文字按 Step 14 五条：一组只出现一次（工具组脚注），字段级 hint 只留
- * 单位与「已保存」事实。页面用 ui/preference-row 的行拼成（草稿模式：值写回页面草稿，
- * 校验与落库都在保存时做）；超时时间是步进器（5 秒一档，上限 3600 秒）。
+ * 单位与「已保存」事实。页面用 ui/preference-row 的行拼成；编辑态行组件
+ * commit 模式（2026-12-04 去「保存」按钮改「改了就存」）：每行弹窗/点选确认即
+ * 构建整份配置落库（mcp.save；换 ID 走 rename 并迁移密钥，成功回列表），成功后
+ * 对同 id 重连一次（保持旧「保存即连」口径）；校验失败 toast 原因、乐观值回滚。
+ * create 模式保留底部「创建」一次性提交。超时时间是步进器（5 秒一档，上限
+ * 3600 秒；连点经 usePreferenceCommit 排队，最后一次为准）。
  */
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServerConfigOps, type McpAuthConfig, type McpServerConfig, type McpServerStatus, type McpToolSnapshot} from '@novel-master/core/mcp';
+import {Result} from '@novel-master/core/errors';
 import type {SettingsMessageKey} from '@novel-master/core/settings';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
@@ -30,7 +35,7 @@ import {IconButton} from '@/ui/button/IconButton';
 import {McpDeleteConfirmDialog} from '@/components/mcp/McpDeleteConfirmDialog';
 import {McpStatusLabel} from '@/lib/logic/mcp/mcp-status-label';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
-import {DraftFields} from '@/ui/preference-row/preference-value';
+import {DraftFields} from '@/lib/logic/preference/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
@@ -88,7 +93,7 @@ const EMPTY_DRAFT: McpServerDraft = {id: '', description: '', transport: 'http',
 const log = LogFactory.create('mcp.serverDetail');
 
 /** 在途写操作（互斥：同刻只允许一个；null = 空闲）。 */
-type WriteOp = 'save' | 'clear_key';
+type WriteOp = 'clear_key';
 
 export function McpServerDetailScreen() {
     const {tokens} = useTheme();
@@ -122,6 +127,9 @@ export function McpServerDetailScreen() {
 
     const isCreate = serverId == null;
     const savedConfig = useRef<McpServerConfig | null>(null);
+    // 异步提交回调读当拍草稿的镜像：排队中的第二次提交必须看到第一次已并入的字段。
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
     let title = settingsTranslator({key: 'settings.mcp.detail.create_action'});
     if (savedConfig.current != null) {
         title = savedConfig.current.id;
@@ -211,8 +219,7 @@ export function McpServerDetailScreen() {
         }
     }, [loading, navigation, serverId, showToast]);
 
-    // nm-style: keep-local — 保存分流 create / save / rename 三分支，共享 writeOp 互斥态、密钥写入与失败回读；内联进 footer 按钮会拆散互斥与回读状态机
-    // nm-style: keep-local — 写操作互斥模板：保存与清除密钥共用 writeOp 互斥态、失败 toast 映射与失败后重读。
+    // nm-style: keep-local — 写操作互斥模板：清除密钥共用 writeOp 互斥态、失败 toast 映射与失败后重读。
     const runWrite = async (op: WriteOp, go: () => Promise<void>): Promise<boolean> => {
         if (writeOp != null) {
             return false;
@@ -222,7 +229,7 @@ export function McpServerDetailScreen() {
             await go();
             return true;
         } catch (cause) {
-            const failKeys: Record<WriteOp, SettingsMessageKey> = {save: 'settings.mcp.toast.save_failed.mobile', clear_key: 'settings.mcp.toast.clear_key_failed.mobile'};
+            const failKeys: Record<WriteOp, SettingsMessageKey> = {clear_key: 'settings.mcp.toast.clear_key_failed.mobile'};
             showToast(ToastMessage.toast(settingsTranslator({key: failKeys[op]}), cause), {kind: 'error'});
             await load({silent: true});
             return false;
@@ -231,93 +238,119 @@ export function McpServerDetailScreen() {
         }
     };
 
-    // nm-style: keep-local — 保存按钮与「测试连接」共用的落库步骤（校验 + create / save / rename 三分支），共享 writeOp 互斥态；只存不连。
-    const persist = async (): Promise<string | null> => {
-        if (writeOp != null) {
-            return null;
-        }
-        const id = draft.id.trim();
-        const description = draft.description.trim();
-        const url = draft.url.trim();
+    /** 草稿 → 配置构建与校验（旧保存口同一套：id 必填/合法/不撞名、url 必填、超时归一、auth 组装）。 */
+    const buildConfig = (source: McpServerDraft): {ok: true; config: McpServerConfig} | {ok: false; message: string} => {
+        const id = source.id.trim();
+        const description = source.description.trim();
+        const url = source.url.trim();
         if (id === '') {
-            showToast(settingsTranslator({key: 'settings.mcp.validation.id_required'}), {kind: 'error'});
-            return null;
+            return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_required'})};
         }
         if (!McpServerConfigOps.isValidId(id)) {
-            showToast(settingsTranslator({key: 'settings.mcp.validation.id_invalid'}), {kind: 'error'});
-            return null;
+            return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_invalid'})};
         }
         // 换 ID / 新建撞已有 ID 拦在 UI（镜像同步读）；镜像层的 create / rename 再兜底
         if (id !== serverId && mcp.servers().some(candidate => candidate.id === id)) {
-            showToast(settingsTranslator({key: 'settings.mcp.validation.id_exists'}), {kind: 'error'});
-            return null;
+            return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.id_exists'})};
         }
         if (url === '') {
-            showToast(settingsTranslator({key: 'settings.mcp.validation.url_required'}), {kind: 'error'});
-            return null;
+            return {ok: false, message: settingsTranslator({key: 'settings.mcp.validation.url_required'})};
         }
-        const timeoutSeconds = Number.parseInt(draft.timeoutSeconds.trim(), 10);
+        const timeoutSeconds = Number.parseInt(source.timeoutSeconds.trim(), 10);
         const timeoutMs = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? Math.max(MCP_MIN_TIMEOUT_MS, timeoutSeconds * 1000) : MCP_DEFAULT_TIMEOUT_MS;
         let auth: McpAuthConfig;
-        if (draft.authType === 'oauth') {
+        if (source.authType === 'oauth') {
             auth = {type: 'oauth'};
-        } else if (draft.authType === 'bearer') {
+        } else if (source.authType === 'bearer') {
             auth = {type: 'bearer', secretRef: McpSecretRefs.bearer(id)};
         } else {
             auth = {type: 'none'};
         }
-        const config: McpServerConfig = {
-            id,
-            description,
-            enabled: savedConfig.current?.enabled ?? true,
-            transport: draft.transport === 'sse' ? {type: 'sse', url} : {type: 'http', url},
-            timeoutMs,
-            auth,
-        };
-        const saved = await runWrite('save', async () => {
-            const renamed = serverId != null && serverId !== id;
-            const keyDraft = apiKeyDraft.trim();
-            // bearer 明文写 SKSP（ref 按目标 id）：三支路各自择时，见各分支注释。
-            const writeBearerKey = async (): Promise<void> => {
-                if (draft.authType === 'bearer' && keyDraft.length > 0) {
-                    await Services.get().mcp.secretStore.set(McpSecretRefs.bearer(id), keyDraft);
-                }
-            };
-            if (isCreate) {
-                // 新建先 create 后写密钥：撞名被拒时不留孤儿密钥、不覆盖已有同名服务器的密钥。
-                await mcp.create(config);
-                await writeBearerKey();
-            } else if (renamed) {
-                // 换 ID 经 afterRename 写新密钥：落在 core McpServerRename.withAfterStep 的回滚链之内（写入失败整体改回旧 ID）；
-                // core 对 oauth 搬迁失败已降级为未授权，不中断换 ID。
-                await mcp.rename(serverId, config, writeBearerKey);
+        return {ok: true, config: {id, description, enabled: savedConfig.current?.enabled ?? true, transport: source.transport === 'sse' ? {type: 'sse', url} : {type: 'http', url}, timeoutMs, auth}};
+    };
+
+    /** 连接某台服务器并回读页面；业务失败不走 reject，原因由状态行直显，编程错误留给调用方记日志。 */
+    const connectQuietly = async (id: string): Promise<void> => {
+        try {
+            await mcp.connect(id);
+            await load({silent: true});
+        } catch (error: unknown) {
+            log.warn(`MCP 连接意外中止: ${id} ${String(error)}`);
+        }
+    };
+
+    /**
+     * 编辑态字段逐字段提交（行组件 commit 模式）：合并当拍草稿 → 构建校验 →
+     * 同 id 走 save 并重连一次（保持旧「保存即连」口径）；换 ID 走 rename（密钥迁移
+     * 在 core 回滚链内）并回列表。失败沿 Result 交 usePreferenceCommit toast 原因并回滚。
+     * 行组件在确认时已弹「已保存」，这里不再叠通用 toast。
+     */
+    const commitField = async <K extends keyof McpServerDraft>(key: K, next: McpServerDraft[K]): Promise<Result<void, Error>> => {
+        if (serverId == null) {
+            return Result.err(new Error('create mode submits via the create button'));
+        }
+        const merged = {...draftRef.current, [key]: next};
+        const built = buildConfig(merged);
+        if (!built.ok) {
+            return Result.err(new Error(built.message));
+        }
+        const renamed = built.config.id !== serverId;
+        try {
+            if (renamed) {
+                // 换 ID 经 rename 编排（密钥迁移在 core McpServerRename.withAfterStep 的回滚链内）。
+                await mcp.rename(serverId, built.config, async () => undefined);
             } else {
-                // 原 id 保存保持先密钥后配置：SKSP 失败时中止保存，不留无密钥的 bearer 配置。
-                await writeBearerKey();
-                await mcp.save(config);
+                await mcp.save(built.config);
             }
-        });
-        return saved ? id : null;
-    };
-
-    /** 连接某台服务器并回读页面（保存后自动连 / 测试连接共用）。业务失败不走 reject，原因由状态行直显。 */
-    const connectSaved = async (id: string): Promise<void> => {
-        await mcp.connect(id);
-        await load({silent: true});
-    };
-
-    // nm-style: keep-local — 保存按钮的事件处理函数：存 → 提示 → 后台连一次；新建 / 换 ID 回列表（列表页进入时会对从未尝试的服务器发起连接）。
-    const handleSave = async (): Promise<void> => {
-        const id = await persist();
-        if (id == null) {
-            return;
+        } catch (cause) {
+            return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
         }
-        showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
-        if (isCreate || id !== serverId) {
+        setDraft(merged);
+        if (renamed) {
+            showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
             navigation.goBack();
+            return Result.ok(undefined);
+        }
+        await connectQuietly(built.config.id);
+        return Result.ok(undefined);
+    };
+
+    /** 编辑态 bearer 密钥提交：非空即写 SKSP（ref 按当前 id）并重连应用；留空 = 不改。 */
+    const commitApiKey = async (next: string): Promise<Result<void, Error>> => {
+        const keyDraft = next.trim();
+        if (serverId == null || keyDraft.length === 0) {
+            return Result.ok(undefined);
+        }
+        try {
+            await Services.get().mcp.secretStore.set(McpSecretRefs.bearer(serverId), keyDraft);
+        } catch (cause) {
+            return Result.err(cause instanceof Error ? cause : new Error(String(cause)));
+        }
+        setApiKeyDraft('');
+        await connectQuietly(serverId);
+        return Result.ok(undefined);
+    };
+
+    /** 新建模式「创建」：一次性提交整份草稿，撞名被拒时不留孤儿密钥；成功回列表。 */
+    // nm-style: keep-local — create 分支（校验 + create + 密钥收尾 + toast + 导航）逾 15 行，内联进 footer 的 onPress prop 会把生命周期塞进 prop
+    const handleCreate = async () => {
+        const built = buildConfig(draft);
+        if (!built.ok) {
+            showToast(built.message, {kind: 'error'});
             return;
         }
-        await connectSaved(id);
+        const keyDraft = apiKeyDraft.trim();
+        try {
+            // 新建先 create 后写密钥：撞名被拒时不留孤儿密钥、不覆盖已有同名服务器的密钥。
+            await mcp.create(built.config);
+            if (built.config.auth.type === 'bearer' && keyDraft.length > 0) {
+                await Services.get().mcp.secretStore.set(McpSecretRefs.bearer(built.config.id), keyDraft);
+            }
+            showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
+            navigation.goBack();
+        } catch (cause) {
+            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.mcp.toast.save_failed.mobile'}), cause), {kind: 'error'});
+        }
     };
 
 
@@ -366,20 +399,17 @@ export function McpServerDetailScreen() {
     return (
         <SettingsPage
             testID="mcp-server-detail"
-            footer={
+            footer={isCreate ? (
                 <SettingsFooter
                     testID="mcp-server-detail-save"
-                    label={isCreate ? settingsTranslator({key: 'settings.mcp.detail.create_action'}) : settingsTranslator({key: 'settings.mcp.detail.save_action'})}
+                    label={settingsTranslator({key: 'settings.mcp.detail.create_action'})}
                     onPress={() => {
-                        handleSave().catch((error: unknown) => {
-                            // 这里只会接到「服务器不在配置里」这类编程错误，留一条日志，不静默吞掉。
-                            log.warn(`MCP 保存后连接意外中止: ${String(error)}`);
+                        handleCreate().catch((error: unknown) => {
+                            log.warn(`MCP 创建意外中止: ${String(error)}`);
                         });
                     }}
-                    loading={writeOp === 'save'}
-                    disabled={writeOp != null}
                 />
-            }
+            ) : undefined}
         >
             <PreferenceGroup testID="mcp-server-connection">
                 <PreferenceGroupHeader
@@ -388,18 +418,18 @@ export function McpServerDetailScreen() {
                     statusTone={status?.state === 'ready' ? 'success' : 'tertiary'}
                     testID="mcp-server-connection-header"
                 />
-                <PreferenceTextRow testID="mcp-server-id" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.id_label'})} title={settingsTranslator({key: 'settings.mcp.detail.id_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.id_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={DraftFields.of(draft, patchDraft, 'id')} />
-                <PreferenceLongTextBoxRow testID="mcp-server-description" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.description_label'})} title={settingsTranslator({key: 'settings.mcp.detail.description_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.description_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={DraftFields.of(draft, patchDraft, 'description')} />
-                <PreferenceSegmentRow testID="mcp-server-transport" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.transport_label'})} title={settingsTranslator({key: 'settings.mcp.detail.transport_label'})} options={TRANSPORT_OPTIONS} preference={DraftFields.of(draft, patchDraft, 'transport')} />
-                <PreferenceTextRow testID="mcp-server-url" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.url_label'})} title={settingsTranslator({key: 'settings.mcp.detail.url_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.url_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={DraftFields.of(draft, patchDraft, 'url')} dialogOptions={{monospace: true, paste: true}} />
-                <PreferenceStepperRow testID="mcp-server-timeout" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} title={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} min={TIMEOUT_MIN_SECONDS} max={TIMEOUT_MAX_SECONDS} step={TIMEOUT_STEP_SECONDS} preference={{mode: 'draft', value: Number.parseInt(draft.timeoutSeconds, 10) || MCP_DEFAULT_TIMEOUT_MS / 1000, onChange: next => patchDraft({timeoutSeconds: String(next)})}} />
+                <PreferenceTextRow testID="mcp-server-id" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.id_label'})} title={settingsTranslator({key: 'settings.mcp.detail.id_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.id_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={isCreate ? DraftFields.of(draft, patchDraft, 'id') : {mode: 'commit', value: draft.id, onCommit: next => commitField('id', next)}} />
+                <PreferenceLongTextBoxRow testID="mcp-server-description" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.description_label'})} title={settingsTranslator({key: 'settings.mcp.detail.description_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.description_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={isCreate ? DraftFields.of(draft, patchDraft, 'description') : {mode: 'commit', value: draft.description, onCommit: next => commitField('description', next)}} />
+                <PreferenceSegmentRow testID="mcp-server-transport" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.transport_label'})} title={settingsTranslator({key: 'settings.mcp.detail.transport_label'})} options={TRANSPORT_OPTIONS} preference={isCreate ? DraftFields.of(draft, patchDraft, 'transport') : {mode: 'commit', value: draft.transport, onCommit: next => commitField('transport', next)}} />
+                <PreferenceTextRow testID="mcp-server-url" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.url_label'})} title={settingsTranslator({key: 'settings.mcp.detail.url_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.url_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={isCreate ? DraftFields.of(draft, patchDraft, 'url') : {mode: 'commit', value: draft.url, onCommit: next => commitField('url', next)}} dialogOptions={{monospace: true, paste: true}} />
+                <PreferenceStepperRow testID="mcp-server-timeout" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} title={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} min={TIMEOUT_MIN_SECONDS} max={TIMEOUT_MAX_SECONDS} step={TIMEOUT_STEP_SECONDS} preference={isCreate ? {mode: 'draft', value: Number.parseInt(draft.timeoutSeconds, 10) || MCP_DEFAULT_TIMEOUT_MS / 1000, onChange: next => patchDraft({timeoutSeconds: String(next)})} : {mode: 'commit', value: Number.parseInt(draft.timeoutSeconds, 10) || MCP_DEFAULT_TIMEOUT_MS / 1000, onCommit: next => commitField('timeoutSeconds', String(next))}} />
             </PreferenceGroup>
             <PreferenceGroup testID="mcp-server-auth">
                 <PreferenceGroupHeader title={settingsTranslator({key: 'settings.mcp.detail.auth_section'})} trailingIcon={AUTH_OPTIONS.find(option => option.value === draft.authType)?.icon} testID="mcp-server-auth-header" />
-                <PreferencePickerRow testID="mcp-server-auth-type" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} title={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} items={AUTH_OPTIONS} sheetTitle={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} preference={DraftFields.of(draft, patchDraft, 'authType')} />
+                <PreferencePickerRow testID="mcp-server-auth-type" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} title={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} items={AUTH_OPTIONS} sheetTitle={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} preference={isCreate ? DraftFields.of(draft, patchDraft, 'authType') : {mode: 'commit', value: draft.authType, onCommit: next => commitField('authType', next)}} />
                 {isBearer ? (
                     <>
-                        <PreferenceTextRow testID="mcp-server-api-key" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.api_key_label'})} title={settingsTranslator({key: 'settings.mcp.detail.api_key_label'})} placeholder={hasBearerKey ? settingsTranslator({key: 'settings.mcp.detail.api_key_placeholder.mobile'}) : undefined} secure autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: apiKeyDraft, onChange: setApiKeyDraft}} />
+                        <PreferenceTextRow testID="mcp-server-api-key" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.api_key_label'})} title={settingsTranslator({key: 'settings.mcp.detail.api_key_label'})} placeholder={hasBearerKey ? settingsTranslator({key: 'settings.mcp.detail.api_key_placeholder.mobile'}) : undefined} secure autoCapitalize="none" autoCorrect={false} preference={isCreate ? {mode: 'draft', value: apiKeyDraft, onChange: setApiKeyDraft} : {mode: 'commit', value: apiKeyDraft, onCommit: commitApiKey}} />
                         {!isCreate && hasBearerKey ? (
                             <PreferenceDangerRow
                                 testID="mcp-server-clear-key"
@@ -457,23 +487,13 @@ export function McpServerDetailScreen() {
                         title={settingsTranslator({key: testing ? 'settings.mcp.detail.testing' : 'settings.mcp.detail.test_connection'})}
                         disabled={testing}
                         onPress={() => {
-                            // 测试连接 = 先保存表单，再连一次并显示结果（失败由状态行直显）。
-                            if (serverId == null || writeOp != null || testing) {
+                            // 测试连接 = 连一次并显示结果（编辑态表单已逐字段落库，无需先保存；失败由状态行直显）。
+                            if (serverId == null || testing) {
                                 return;
                             }
                             setTesting(true);
                             void (async () => {
-                                const id = await persist();
-                                if (id == null) {
-                                    return;
-                                }
-                                if (id !== serverId) {
-                                    // 测试途中改了 ID：页面上的 serverId 已失效，按保存处理回列表。
-                                    showToast(settingsTranslator({key: 'settings.mcp.toast.saved'}), {kind: 'success'});
-                                    navigation.goBack();
-                                    return;
-                                }
-                                await connectSaved(id);
+                                await connectQuietly(serverId);
                                 refreshTools();
                             })().catch((error: unknown) => {
                                 // 业务失败不走 reject（由状态行直显）；这里只会接到「服务器不在配置里」这类编程错误，留一条日志，不静默吞掉。

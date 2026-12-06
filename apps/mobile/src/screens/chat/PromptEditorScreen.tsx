@@ -1,26 +1,22 @@
 /**
  * 全屏编辑页：智能体配置的提示词字段（R3→R6 起）与 chat 输入框全屏
- * （composer-webview 起）共用的同一个编辑屏——顶栏照搬工作区
- * FileEditorScreen：左「保存」+ 中 标题/「未保存」+ 右「编辑/预览」单按钮互切
- * （切换与预览**只属于 form 变体**，见下）。
+ * （composer-webview 起）共用的同一个编辑屏——顶栏中 标题 + 右「编辑/预览」
+ * 单按钮互切（切换与预览只属于 form 变体，见下；没有保存按钮，退出即回填）。
  *
  * 两个变体由 `route.params.variant` 决定：
- * - `form`（缺省，提示词字段）：保存语义同工作区——保存后停留在当前态、清除
- *   未保存标记、toast 提示；区别在于没有 VFS 写入，保存只发 onSaved 回调
- *   （回填调用方表单）。退出走 header 返回/手势，未保存改动由 useUnsavedGuard
- *   弹确认拦截（与工作区同款），确认离开即丢弃草稿。预览按 markdown 渲染
+ * - `form`（缺省，提示词字段）：**退出即回填**（2026-12-04 去「保存」按钮拍板）——
+ *   卸载（返回/手势）时发 onSaved 回调，由调用方的逐字段提交落盘；屏内没有
+ *   草稿基线、没有「未保存」标记，也不拦退出。预览按 markdown 渲染
  *   （FileMarkdownPreview 只吃内存 content，不涉及 VFS 读写）。
  * - `composer`（chat 输入框 ⛶）：**纯编辑态**——用户定案「输入框全屏只要编辑」
- *   （2026-09-29），不传 toggle/segmented/preview，也没有「保存」概念：这块文本
- *   本来就是输入框内容，**退出即回填**（卸载时发 onSaved），所以不渲染左位保存
- *   按钮、也不拦退出（无「丢掉」可言）。进全屏前调用方已把当前文本交进来，退出
- *   后原样回到输入框。编辑区仍是 CodeEditorWebView（用户拍板不换引擎），但走
- *   composer 伪路径（COMPOSER_EDITOR_PATH）激活 **skill/@ tag 胶囊**——
- *   CodeMirror 侧 mark 装饰 + atomicRanges 原子删（web/code-editor 的
- *   composer-tokens 扩展），底排 `@`/`$` 按钮开选择器（FileReferencePicker /
- *   SkillPicker），插入链与内联输入框（ChatComposer）同款：buildTokenInsertion
- *   统一拼 token 与光标。路由需带 projectId/sessionId（ChatTabScreen 负责），
- *   缺省时 tag 高亮仍在、选择器静默降级。
+ *   （2026-09-29），不传 toggle/segmented/preview，退出即回填（卸载时发
+ *   onSaved）。进全屏前调用方已把当前文本交进来，退出后原样回到输入框。编辑
+ *   区仍是 CodeEditorWebView（用户拍板不换引擎），但走 composer 伪路径
+ *   （COMPOSER_EDITOR_PATH）激活 **skill/@ tag 胶囊**——CodeMirror 侧 mark
+ *   装饰 + atomicRanges 原子删（web/code-editor 的 composer-tokens 扩展），底排
+ *   `@`/`$` 按钮开选择器（FileReferencePicker / SkillPicker），插入链与内联输入
+ *   框（ChatComposer）同款：buildTokenInsertion 统一拼 token 与光标。路由需带
+ *   projectId/sessionId（ChatTabScreen 负责），缺省时 tag 高亮仍在、选择器静默降级。
  *
  * 回调不走路由参数（不可序列化），挂载时从模块级存取取走（读后即清）。
  * 顶栏/预览二态/键盘三分支外壳由 components/chrome/EditorScreenShell 统一
@@ -31,8 +27,6 @@ import {Keyboard, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
-import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';
-import {useToast} from '@/ui/toast/toast-context';
 import {CodeEditorWebView, type CodeEditorWebViewHandle} from '@/ui/webview-host/code-editor/CodeEditorWebView';
 import {FileMarkdownPreview, type PreviewRenderKind} from '@/components/vfs/FileMarkdownPreview';
 import {EditorScreenShell} from '@/ui/editor-shell/EditorScreenShell';
@@ -61,19 +55,16 @@ type PromptEditorRoute = RouteProp<RootStackParamList, 'PromptEditor'>;
 
 export function PromptEditorScreen() {
     const {tokens} = useTheme();
-    const {showToast} = useToast();
     const route = useRoute<PromptEditorRoute>();
     const {title, initialText, variant = 'form', projectId, sessionId, tokenRanges: initialTokenRanges} = route.params;
     const isComposer = variant === 'composer';
     // 屏级 override：自动带 ownerRouteKey，转场期间不泄漏到相邻屏 header。
     const setStackOverride = useStackOverrideSetter();
     // 回调走模块级存取（路由参数必须可序列化）：挂载时读走并清空，
-    // 未消费即离开时不残留旧回调。composer 变体在卸载时消费（退出即回填）。
+    // 未消费即离开时不残留旧回调。卸载时消费（退出即回填，两变体同口径）。
     const onSavedRef = useRef<PromptEditorOnSaved | null>(promptEditorOnSavedSlot.take());
-    // 屏内草稿 + 已保存基线（照 FileEditorScreen 的 content/savedContent 对）：
-    // form 保存只回填调用方并推进基线，不离开页面；composer 无基线消费方。
+    // 屏内编辑文本（无草稿基线：没有保存按钮，退出即回填给调用方落盘）。
     const [draft, setDraft] = useState(initialText);
-    const [savedDraft, setSavedDraft] = useState(initialText);
     /** 当拍草稿镜像：插入链与卸载回填（effect 不重挂）共用的同步读取点。 */
     const draftRef = useRef(draft);
     draftRef.current = draft;
@@ -209,21 +200,14 @@ export function PromptEditorScreen() {
         setCursor(selection.start);
     }, []);
 
-    const isDirty = draft !== savedDraft;
-    // composer 变体不拦退出：文本退出即回填，没有「丢掉改动」这回事。
-    useUnsavedGuard(!isComposer && isDirty);
-
-    // 退出即回填（composer）：卸载点覆盖 header 返回与手势返回两条路。
-    // 用 ref 取当拍草稿，effect 不随每次输入重挂（否则会中途提前回填）。
+    // 退出即回填（两变体同口径）：卸载点覆盖 header 返回与手势返回两条路。
+    // 用 ref 取当拍文本，effect 不随每次输入重挂（否则会中途提前回填）。
     useEffect(() => {
-        if (!isComposer) {
-            return undefined;
-        }
         return () => {
             onSavedRef.current?.(draftRef.current);
             onSavedRef.current = null;
         };
-    }, [isComposer]);
+    }, []);
 
     // 路由 title 参数可覆盖 header 静态标题（仿 ProviderDetail 的 stackOverride 用法）。
     useEffect(() => {
@@ -245,27 +229,9 @@ export function PromptEditorScreen() {
         });
     }, []);
 
-    // 保存（照 FileEditorScreen handleSave 的可保存条件）：编辑态且有改动才生效。
-    // 无 VFS 写入：发 onSaved 回调 + 推进基线 + toast，停留在当前态。仅 form 变体。
-    const handleSave = useCallback(() => {
-        if (previewMode || !isDirty) {
-            return;
-        }
-        onSavedRef.current?.(draft);
-        setSavedDraft(draft);
-showToast(coreT({key: "ui.common.saved"}), {kind: 'success'});
-    }, [previewMode, isDirty, draft, showToast]);
-
     // composer 变体不传 title：页内 toolbar 整行不渲染——导航栏已经有「编辑消息」
     // （route.params.title → stackOverride），页内再居中写一个就是两个标题叠着。
-    let shellTitle: string | undefined;
-    if (isComposer) {
-        shellTitle = undefined;
-    } else if (isDirty) {
-        shellTitle = coreT({key: "ui.common.unsaved_title"});
-    } else {
-        shellTitle = title ?? coreT({key: "ui.chat.tab_prompt"});
-    }
+    const shellTitle = isComposer ? undefined : title ?? coreT({key: "ui.chat.tab_prompt"});
 
     // 预览态无软键盘，直接铺开；编辑态键盘抬升/裁切分支由 EditorScreenShell 统一处理。
     return (
@@ -273,21 +239,9 @@ showToast(coreT({key: "ui.common.saved"}), {kind: 'success'});
             <EditorScreenShell
                 tokens={tokens}
                 toolbarBorderColor={tokens.borderLight}
-                save={
-                    isComposer
-                        ? undefined
-                        : {
-                                testID: 'prompt-editor-save',
-                                accessibilityLabel: coreT({key: "ui.common.save"}),
-                                label: coreT({key: "ui.common.save"}),
-                                disabled: previewMode || !isDirty,
-                                onPress: handleSave,
-                            }
-                }
                 /* composer 变体不传 title：页内 toolbar 整行不渲染——导航栏已经有「编辑消息」
            （route.params.title → stackOverride），页内再居中写一个就是两个标题叠着。 */
                 title={shellTitle}
-                titleDanger={!isComposer && isDirty}
                 /* composer 变体是**纯编辑态**（用户定案：输入框全屏只要编辑，不要预览）：
            不传 toggle / segmented / preview，shell 只渲染编辑器。 */
                 toggle={

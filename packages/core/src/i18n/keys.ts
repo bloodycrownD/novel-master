@@ -1488,7 +1488,6 @@ const UI_MESSAGE_KEYS = [
     "ui.cloud_sync.testing",
     "ui.cloud_sync.test_connection",
     "ui.cloud_sync.connected_done",
-    "ui.cloud_sync.config_saved",
     "ui.cloud_sync.config_saved_desktop",
     "ui.cloud_sync.pull_title",
     "ui.cloud_sync.push_title",

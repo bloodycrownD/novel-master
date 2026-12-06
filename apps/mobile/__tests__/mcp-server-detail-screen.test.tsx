@@ -128,8 +128,11 @@ beforeEach(() => {
     mockHeaderOverrides.length = 0;
     mockServerId = 'demo';
     mockConfig = HTTP_CONFIG;
+    // 镜像语义：save 即更新 mockConfig（提交后的静默回读 load 从这里取已存值）。
+    mockSave.mockImplementation(async (config: McpServerConfig) => {
+        mockConfig = config;
+    });
     mockCreate.mockResolvedValue(undefined);
-    mockSave.mockResolvedValue(undefined);
     mockRename.mockResolvedValue(undefined);
     mockConnect.mockResolvedValue(undefined);
     mockSetToolDisabled.mockResolvedValue(undefined);
@@ -166,27 +169,31 @@ describe('McpServerDetailScreen · 连接组', () => {
         expect(renderer.root.findAll(n => n.type === 'Text' && n.children[0] === '120').length).toBeGreaterThan(0);
     });
 
-    it('分段选 sse、步进器 +5 秒后保存：落库 transport 为 sse、timeoutMs 125000，保存后连一次', async () => {
+    it('编辑态即选即存：分段选 sse 落库并重连，步进器 +5 秒再落库 timeoutMs 125000', async () => {
         const renderer = await render();
+        // 分段行 commit 模式：选 sse 即整份落库（transport sse、超时未动 120s）并重连一次。
         await press(renderer.root, 'mcp-server-transport-segment-sse');
+        expect(mockSave).toHaveBeenCalledTimes(1);
+        expect(mockSave.mock.calls[0][0]).toMatchObject({id: 'demo', transport: {type: 'sse', url: 'https://example.com/mcp'}, timeoutMs: 120_000, auth: {type: 'none'}});
+        expect(mockConnect).toHaveBeenCalledWith('demo');
+        // 步进器 commit 模式：每档落库一次（连点经 usePreferenceCommit 排队，最后一次为准）。
         await act(async () => {
             tappable(renderer.root, 'mcp-server-timeout-stepper-inc').props.onPressIn();
             tappable(renderer.root, 'mcp-server-timeout-stepper-inc').props.onPressOut();
         });
-        await press(renderer.root, 'mcp-server-detail-save-primary');
-        expect(mockSave).toHaveBeenCalledTimes(1);
-        expect(mockSave.mock.calls[0][0]).toMatchObject({id: 'demo', transport: {type: 'sse', url: 'https://example.com/mcp'}, timeoutMs: 125_000, auth: {type: 'none'}});
-        expect(mockConnect).toHaveBeenCalledWith('demo');
-        expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.saved'), {kind: 'success'});
+        expect(mockSave).toHaveBeenCalledTimes(2);
+        expect(mockSave.mock.calls[1][0]).toMatchObject({id: 'demo', transport: {type: 'sse', url: 'https://example.com/mcp'}, timeoutMs: 125_000});
+        expect(mockConnect).toHaveBeenCalledTimes(2);
+        // 分段/步进行不弹 toast（弹窗行才发「已保存」）。
+        expect(mockShowToast).not.toHaveBeenCalledWith(t('settings.mcp.toast.saved'), {kind: 'success'});
     });
 
-    it('步进器不低于下限 1 秒（120 减一档是 115）', async () => {
+    it('步进器不低于下限 1 秒（120 减一档是 115）：落库 timeoutMs 115000', async () => {
         const renderer = await render();
         await act(async () => {
             tappable(renderer.root, 'mcp-server-timeout-stepper-dec').props.onPressIn();
             tappable(renderer.root, 'mcp-server-timeout-stepper-dec').props.onPressOut();
         });
-        await press(renderer.root, 'mcp-server-detail-save-primary');
         expect(mockSave.mock.calls[0][0].timeoutMs).toBe(115_000);
     });
 });
@@ -272,10 +279,10 @@ describe('McpServerDetailScreen · 工具组', () => {
         expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.toggle_failed.mobile'), {kind: 'error'});
     });
 
-    it('测试连接：先保存再连接', async () => {
+    it('测试连接：直接连接一次（编辑态表单已逐字段落库，无需先保存）', async () => {
         const renderer = await render();
         await press(renderer.root, 'mcp-server-test-connection');
-        expect(mockSave).toHaveBeenCalledTimes(1);
+        expect(mockSave).not.toHaveBeenCalled();
         expect(mockConnect).toHaveBeenCalledWith('demo');
     });
 });

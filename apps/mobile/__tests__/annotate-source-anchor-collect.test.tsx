@@ -25,7 +25,7 @@ jest.mock('react-native-webview', () => {
     };
 });
 
-jest.mock('@/ui/webview-host/rich-document/uri', () => ({
+jest.mock('@/lib/logic/webview-host/rich-document/uri', () => ({
     RICH_DOCUMENT_WEBVIEW_PACKAGE_ID: 'rich-document',
 }));
 
