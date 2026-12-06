@@ -217,7 +217,7 @@ describe('NativeChatComposer dock（T-NC7 发送钮与 dock 显隐）', () => {
         // 无模型：显示，点击上抛 needModel
         const noModel = renderDock({hasModel: false});
         const hintRow = () => byTestId(noModel.tree, 'composer-hint-row');
-        expect(hintRow().props.children.props.children).toBe('请先选择工作区模型');
+        expect(hintRow().props.children.props.children).toBe('请先选择默认模型');
         act(() => {
             hintRow().props.onPress();
         });

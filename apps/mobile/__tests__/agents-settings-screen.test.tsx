@@ -61,7 +61,7 @@ jest.mock('@/ui/dialog/AppModal', () => {
 
 // 服务对象保持稳定引用（编辑器的 hook 以 agents 对象为依赖）。
 const mockAgents = {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire, delete: mockDelete}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}, createBlank: (...args: unknown[]) => mockCreateBlank(...args)};
-const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}), modelLabel: jest.fn().mockResolvedValue({ok: true, value: 'gpt-4'})};
+const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}), modelLabelText: jest.fn().mockResolvedValue('gpt-4')};
 const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents, providers: mockProviders, providerModels: mockProviderModels})}}));
 

@@ -26,6 +26,8 @@ export type PreferenceRowProps = {
     help?: string;
     /** 右侧值文字；空串不渲染。 */
     value?: string;
+    /** 值文字换行（缺省单行截断）：行值带状态后缀可能超宽时给（如「{label}（已关闭）」）。 */
+    wrapValue?: boolean;
     valueEmpty?: boolean;
     badge?: string;
     badgeTone?: BadgeTone;
@@ -42,7 +44,7 @@ export type PreferenceRowProps = {
     disabled?: boolean;
 };
 
-export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, title, help, value, valueEmpty = false, badge, badgeTone = 'primary', control, trailingIcon, onPress, danger = false, disabled = false}: PreferenceRowProps) {
+export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, title, help, value, wrapValue = false, valueEmpty = false, badge, badgeTone = 'primary', control, trailingIcon, onPress, danger = false, disabled = false}: PreferenceRowProps) {
     const {tokens} = useTheme();
     const line = typeof icon === 'string' ? icon : undefined;
 
@@ -59,7 +61,7 @@ export function PreferenceRow({testID, accessibilityLabel, icon, tintByName, tit
                     </Text>
                 ) : null}
             </View>
-            {value ? <Text numberOfLines={1} style={[styles.valueText, {color: valueEmpty ? tokens.textTertiary : tokens.textSecondary}]}>{value}</Text> : null}
+            {value ? <Text numberOfLines={wrapValue ? undefined : 1} style={[styles.valueText, {color: valueEmpty ? tokens.textTertiary : tokens.textSecondary}]}>{value}</Text> : null}
             {badge ? (
                 <Badge tone={badgeTone} variant="soft">
                     {badge}

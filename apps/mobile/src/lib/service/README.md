@@ -22,7 +22,7 @@ lib/service/
 | `cloudSync` | 云同步 | 域工厂构造（`config`，换库后重绑记账）+ 成员直露（`progressUi` 与流程四方法 `getStatusView` / `testConnection` / `pull` / `push`）+ 闭包成员（`cancel`） |
 | `usageStats` | 数据统计 | core 成员直露（`service`） |
 | `smartSortRule` | 智能排序规则 | core 成员直露（`rule`）+ `importRules` / `exportRules` |
-| `providers` | 服务商与模型 | core 成员直露 + `modelLabel` |
+| `providers` | 服务商与模型 | core 成员直露 + `modelLabelText`（模型行展示文本，关闭/缺失态口径单源） |
 | `search` | 搜索引擎 | 成员就是 core 的 `SearchConfigStore`，没有域服务文件 |
 | `mcp` | MCP | 切片与 SKSP 直露 + 域内闭包成员（`oauth`：发起 / 授权态 / deep link 监听）；`McpRuntimeSlice` 类型住在 `mcp/mcp-runtime.port.ts`，runtime 反过来引它 |
 | `skills` | 技能 | core 成员直露 + `exportZip` |

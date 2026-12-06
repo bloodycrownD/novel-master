@@ -21,7 +21,7 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 const mockGoBack = jest.fn();
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack}), useRoute: () => ({params: {savedModelId: 'm1'}}), useIsFocused: () => true}));
 
-const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'vendor-gpt-4o', settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
+const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'vendor-gpt-4o', enabled: true, settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
 /** 自定义采样已打开并保存过显式参数的记录（生成参数组「已自定义」、恢复默认行出现的形态）。 */
 const customSamplingModel = {...savedModel, settings: {...savedModel.settings, generation: {...savedModel.settings.generation, sampling: {enabled: true, params: {protocol: 'openai', openai: {temperature: 1, top_p: 1, max_tokens: 16000}}}}}};
 const mockGetSavedById = jest.fn();
@@ -241,5 +241,14 @@ describe('ModelSamplingScreen', () => {
         const renderer = await renderScreen();
         expect(renderer.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.endsWith('-primary'))).toHaveLength(0);
         expect(renderer.root.findAllByType(PaperButton).filter(node => treeText(node) === '保存')).toHaveLength(0);
+    });
+
+    it('⑤b 已关闭的模型：模型组头右侧带「已关闭」状态小字；启用的模型没有', async () => {
+        const renderer = await renderScreen();
+        expect(findText(renderer.root, 'model-sampling-model-header')).not.toContain('已关闭');
+
+        mockGetSavedById.mockReset().mockResolvedValue(Result.ok({...savedModel, enabled: false}));
+        const closed = await renderScreen();
+        expect(findText(closed.root, 'model-sampling-model-header')).toContain('已关闭');
     });
 });

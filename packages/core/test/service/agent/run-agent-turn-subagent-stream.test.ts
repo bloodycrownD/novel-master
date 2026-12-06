@@ -139,6 +139,7 @@ function makeRuntime(
                 protocolName: "anthropic",
                 protocolModelId: "claude-test",
                 thinkingEnabled: false,
+                enabled: true,
                 createdAt: 0,
                 settings: {
                     schemaVersion: 2,
@@ -430,5 +431,69 @@ describe("runChildAgent stream 传导（chat.subagentStream 偏好）", () => {
             /boom/,
             "boom 应以失败 tool_result（Error: boom）回流到主 run 第 2 次请求",
         );
+    });
+});
+
+describe("子代理模型运行时检查（模型启用开关）", () => {
+    it("子代理 pin 已关闭的模型 → 子 run 前奏 fail-fast，不发请求；主 run 收失败 tool_result 后照常完成", async () => {
+        // task 工具链也走 runner 前奏的 enabled 检查：子代理 def.model 关闭时，
+        // 子 run 在发任何请求前失败（无回落），错误经失败 tool_result 回流主 run。
+        const ctx = getNovelMasterTestContext();
+        await ctx.preferences.resetSubagentStreamEnabled();
+        await seedChildAgent(ctx);
+        await ensureDefaultAgentModel(ctx);
+
+        const savedStub = {
+            id: TEST_SAVED_MODEL_ID,
+            providerId: "test-provider",
+            alias: "test-model",
+            protocolName: "anthropic",
+            protocolModelId: "claude-test",
+            thinkingEnabled: false,
+            enabled: true,
+            createdAt: 0,
+            settings: {
+                schemaVersion: 2,
+                internal: { contextWindowTokens: 100000, tokenCounterMode: "auto" },
+                generation: { sampling: { enabled: false }, thinkingLevel: "off" },
+            },
+        };
+
+        const calls: string[] = [];
+        const modelRequests: ModelRequestService = {
+            request: async (_savedModelId: string, userContent: string): Promise<Result<LlmChatResult, AppError>> => {
+                const responses = [
+                    taskToolUseResponse("tu-disabled"),
+                    textDoneResponse("主代理收到失败结果"),
+                ];
+                const idx = calls.length;
+                calls.push(userContent);
+                const r = responses[idx];
+                if (r == null) {
+                    throw new Error(`scriptedModel: 第 ${idx} 次调用无预设响应`);
+                }
+                return Result.ok(r);
+            },
+        };
+
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id, "S-DISABLED"));
+
+        const runtime = makeRuntime(ctx, { modelRequests });
+        // 分流：主 run 的模型启用；子代理 def.model（PROJECT_MODEL_ID）已关闭。
+        runtime.savedModelRepo = {
+            findById: async (id) => Result.ok(id === PROJECT_MODEL_ID ? { ...savedStub, id: PROJECT_MODEL_ID, enabled: false } : savedStub),
+        } as AgentTurnRuntimePort["savedModelRepo"];
+        runtime.eventBus = realEventBus();
+
+        await ctx.state.setCurrentAgentId("test-default-agent");
+        await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID);
+
+        const result = unwrap(await AgentTurnRunner.run(runtime, { projectId: project.id, sessionId: session.id }, "请派生子代理完成任务", { stream: false, onStream: () => {} }));
+
+        // 主 run 收到子 run 失败的 tool_result 后照常收尾。
+        assert.equal(result.stopReason, "completed");
+        // 子 run 从未发起 model 调用（前奏 fail-fast），全程只有主 run 的 2 次。
+        assert.equal(calls.length, 2, `子 run 不应发起 model 调用，实际=${calls.length}`);
     });
 });

@@ -168,12 +168,12 @@ const mockRuntime: any = {
         has: jest.fn(() => false),
         unregister: jest.fn(),
     },
-    workplace: jest.fn(() => ({
+    workplace: Object.assign(jest.fn(() => ({
         buildListRows: jest.fn(async () => [
             {path: '/', kind: 'dir'},
             {path: '/a.md', kind: 'file'},
         ]),
-    })),
+    })), {forProject: () => ({buildListRows: jest.fn(async () => [])}), forSession: () => ({buildListRows: jest.fn(async () => [])})}),
     // composer controller 的 `$` 技能候选源窄口。
     skills: jest.fn(() => ({effectiveSkills: jest.fn(async () => [])})),
     vfs: jest.fn(() => ({})),

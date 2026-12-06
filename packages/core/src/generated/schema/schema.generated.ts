@@ -142,6 +142,7 @@ export const PROVIDER_SCHEMA_STATEMENTS: readonly string[] = [
   vendor_model_id TEXT NOT NULL,
   model_name TEXT NOT NULL,
   settings_json TEXT NOT NULL CHECK (settings_json IS NULL OR json_valid(settings_json)),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
   created_at_ms INTEGER NOT NULL,
   updated_at_ms INTEGER NOT NULL,
   FOREIGN KEY (provider_id) REFERENCES llm_provider(id) ON DELETE CASCADE

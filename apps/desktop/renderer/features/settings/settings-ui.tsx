@@ -34,15 +34,18 @@ export function SettingsRow({
     label,
     value,
     onClick,
+    valueWarn,
 }: {
     label: string;
     value: string;
     onClick?: () => void;
+    /** 行值警示色（如默认大模型已关闭/不存在，模型开关 spec §5.4 desktop 2）。 */
+    valueWarn?: boolean;
 }) {
     return (
         <button type="button" className="settings-row" onClick={onClick}>
             <span className="settings-row__label">{label}</span>
-            <span className="settings-row__value">{value}</span>
+            <span className={`settings-row__value${valueWarn ? " settings-row__value--warn" : ""}`}>{value}</span>
             <span className="settings-row__chevron" aria-hidden="true">
                 ›
             </span>
@@ -116,6 +119,7 @@ export function SettingsListItem({
     title,
     desc,
     meta,
+    trailing,
     onClick,
     onMenu,
     batchMode = false,
@@ -126,6 +130,9 @@ export function SettingsListItem({
     /** 可选：标题下方短副标题（如计费/部署形态），与 mobile 行副标题同口径。 */
     desc?: string;
     meta?: React.ReactNode;
+    /** 可选行尾槽（如开关）：住 settings-list-item-row 层、与行按钮并排、在 `<button>` 之外——
+     * Switch 是 `<label><input>`，嵌进 button 会把点击冒泡成「打开行」。多选态（batchMode）隐藏。 */
+    trailing?: ReactNode;
     onClick?: () => void;
     onMenu?: (event: React.MouseEvent<HTMLButtonElement>) => void;
     batchMode?: boolean;
@@ -160,24 +167,27 @@ export function SettingsListItem({
         </button>
     );
 
-    if (!onMenu || batchMode) {
+    if (batchMode || (!onMenu && trailing == null)) {
         return itemButton;
     }
 
     return (
         <div className="settings-list-item-row">
             {itemButton}
-            <button
-                type="button"
-                className="settings-list-item__menu-btn"
-                aria-label={coreT({key: "ui.common.more"})}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onMenu(e);
-                }}
-            >
-                ⋮
-            </button>
+            {trailing != null ? <span className="settings-list-item__switch">{trailing}</span> : null}
+            {onMenu ? (
+                <button
+                    type="button"
+                    className="settings-list-item__menu-btn"
+                    aria-label={coreT({key: "ui.common.more"})}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onMenu(e);
+                    }}
+                >
+                    ⋮
+                </button>
+            ) : null}
         </div>
     );
 }

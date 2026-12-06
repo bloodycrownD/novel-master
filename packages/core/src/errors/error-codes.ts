@@ -134,12 +134,15 @@ export const ErrorCodes = {
     PROVIDER_MALFORMED_SSE: {code: 105012, desc: "malformed provider sse stream", messageKey: "error.provider.malformed_sse"},
     PROVIDER_INVALID_TOOL_ARGUMENTS: {code: 105013, desc: "invalid provider tool arguments", messageKey: "error.provider.invalid_tool_arguments"},
     PROVIDER_MIGRATION_ORPHAN_POINTER: {code: 105014, desc: "migration left an orphan pointer", messageKey: "error.provider.migration_orphan_pointer"},
-    PROVIDER_SAVED_MODEL_IN_USE: {code: 105015, desc: "saved model in use", messageKey: "error.provider.saved_model_in_use"},
+    // 105015 曾为 PROVIDER_SAVED_MODEL_IN_USE（删除模型/服务商的静态引用扫描门），
+    // 门随模型启用开关迭代拆除（运行时检查取代，model-enable-toggle spec §5.2），码位退役。
     PROVIDER_INVALID_MODEL_NAME: {code: 105016, desc: "invalid provider model name", messageKey: "error.provider.invalid_model_name"},
     // 105 PROVIDER 017：handler 直构码（三期迁入）。
     PROVIDER_MODEL_MISMATCH: {code: 105017, desc: "provider model mismatch"},
     // 105 PROVIDER 018：LLM 流式整调用超时（LlmStreamTimeoutError 退役；phase/timeoutMs 走 params，message 用 detail 承载原动态文案）。
     PROVIDER_STREAM_TIMEOUT: {code: 105018, desc: "provider stream timeout"},
+    // 105 PROVIDER 019：执行路径引用了不存在或已关闭的模型（运行时检查，无任何回落）。
+    PROVIDER_MODEL_UNAVAILABLE: {code: 105019, desc: "referenced model missing or disabled", messageKey: "error.provider.model_unavailable"},
 
     // 106 CHAT 002-999：消息行/元数据损坏（001 为历史保留）。
     CHAT_MESSAGE_CORRUPT: {code: 106002, desc: "chat message row corrupt"},

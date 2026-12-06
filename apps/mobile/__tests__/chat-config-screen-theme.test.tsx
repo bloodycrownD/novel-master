@@ -110,7 +110,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {
         // 取用 时才建服务：jest.mock 工厂在 import 阶段执行，早于上面几个 mock 常量的初始化。
         get: () => ({
-            providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabel: mockModelLabel},
+            providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel},
             agents: {currentDisplayLabel: mockCurrentDisplayLabel},
             chatConfig: jest.requireActual('@/lib/service/chat-config/chat-config.service').createChatConfigService({preferences: mockRuntime.preferences, compaction: mockRuntime.compactionConditions, store: mockAppUi}),
             notifications: {setResidentEnabled: jest.fn().mockResolvedValue(undefined), ensurePermission: jest.fn().mockResolvedValue(true), getPermissionStatus: jest.fn().mockResolvedValue('authorized'), requestPermissionManually: jest.fn().mockResolvedValue('authorized')},
@@ -205,7 +205,7 @@ beforeEach(() => {
     mockSetMode.mockReset().mockResolvedValue({ok: true, value: undefined});
     mockSetFollowSystem.mockReset().mockResolvedValue({ok: true, value: undefined});
     mockGetCurrentModelId.mockReset().mockResolvedValue({ok: true, value: undefined});
-    mockModelLabel.mockReset().mockResolvedValue({ok: true, value: ''});
+    mockModelLabel.mockReset().mockResolvedValue('');
     mockCurrentDisplayLabel.mockReset().mockResolvedValue('—');
 });
 

@@ -1,11 +1,31 @@
 import {  Result  } from "../../src/errors/either.js";
 import type { SavedModelRepository } from "../../src/domain/repo/provider/port/saved-model.port.js";
+import type { SavedModel } from "../../src/domain/model/provider/saved-model.js";
+import { DefaultSavedModelSettings } from "../../src/domain/manager/provider/default-saved-model-settings.manager.js";
 
-/** Minimal stub for agent-runner tests (infer falls back when findById resolves null). */
+/**
+ * Minimal stub for agent-runner tests：对任意 id 返回一条**启用**的假实体。
+ *
+ * run 前奏对悬空/已关闭引用 fail-fast（PROVIDER_MODEL_UNAVAILABLE，无回落）后，
+ * findById → null 会在发请求前被拦——本 stub 改回启用实体，让测试走到真正
+ * 的被测路径；协议推断不受影响（stub providerId 非 builtin UUID → 仍回退
+ * savedModelId 字符串推断）。要测「查不到」用
+ * `{ ...noopSavedModelRepository(), findById: async () => Result.ok(null) }`。
+ */
 export function noopSavedModelRepository(): SavedModelRepository {
+    const stub = (id: string): SavedModel => ({
+        id,
+        providerId: "stub-provider",
+        vendorModelId: "stub-vendor-model",
+        modelName: "stub model",
+        settings: DefaultSavedModelSettings.of("stub-vendor-model"),
+        enabled: true,
+        createdAtMs: 0,
+        updatedAtMs: 0,
+    });
     return {
         listByProvider: async () => Result.ok([]),
-        findById: async () => Result.ok(null),
+        findById: async (id) => Result.ok(stub(id)),
         insert: async () => undefined,
         updateById: async () => undefined,
         deleteById: async () => false,

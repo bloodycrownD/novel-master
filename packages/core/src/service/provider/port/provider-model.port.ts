@@ -29,10 +29,15 @@ export interface ProviderModelService {
         modelName?: string
     ): Promise<Result<SavedModel, AppError>>;
     create(providerId: string, vendorModelId: string): Promise<Result<SavedModel, AppError>>;
+    /** 管理列表：全量（含已关闭），模型管理页签消费。 */
     savedList(providerId: string): Promise<Result<SavedModel[], AppError>>;
+    /** 可选列表：仅启用模型（`savedList` 过滤 `enabled`），模型选择/默认模型/智能体编辑下拉消费。 */
+    selectableList(providerId: string): Promise<Result<SavedModel[], AppError>>;
     /** When `modelName` is omitted, existing model name is kept. */
     editSaved(savedModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>>;
     deleteSaved(savedModelId: string): Promise<Result<void, AppError>>;
+    /** 启用/关闭开关（管理路径）：关闭的模型也能重新打开——本方法不做 enabled 前置校验。 */
+    setEnabled(savedModelId: string, enabled: boolean): Promise<Result<SavedModel, AppError>>;
 
     updateSettings(
         savedModelId: string,

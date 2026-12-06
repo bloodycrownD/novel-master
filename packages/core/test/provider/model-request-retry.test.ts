@@ -44,6 +44,7 @@ const savedModels: SavedModelRepository = {
                     vendorModelId: "gpt-4o-mini",
                     modelName: "gpt-4o-mini",
                     settings: DefaultSavedModelSettings.of("gpt-4o-mini"),
+                    enabled: true,
                     createdAtMs: 0,
                     updatedAtMs: 0,
                 })

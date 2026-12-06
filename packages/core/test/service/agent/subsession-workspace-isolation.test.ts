@@ -214,6 +214,7 @@ function makeRuntime(
                 protocolName: "anthropic",
                 protocolModelId: "claude-test",
                 thinkingEnabled: false,
+                enabled: true,
                 createdAt: 0,
                 settings: {
                     schemaVersion: 2,

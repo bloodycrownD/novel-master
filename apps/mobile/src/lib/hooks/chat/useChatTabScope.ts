@@ -14,6 +14,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {ChatAgentMeta as ChatAgentMetaService} from '@/lib/service/chat/chat-agent-meta';
 import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
+import {ModelDisplayLabel} from '@/lib/service/providers/model-display-label';
 import * as promptTokens from '@/lib/service/chat/chat-prompt-tokens.service';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
@@ -22,6 +23,7 @@ import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-sav
 import {promptTurnDetailSlot} from '@/lib/components/prompt/prompt-turn-callback';
 import {ChatLinkNav} from '@/lib/service/chat/chat-link-nav';
 import {ChatLinkResolver} from '@novel-master/core/chat';
+import {VfsRoots} from '@novel-master/core/vfs';
 import {SessionLifecycleManager} from '@/lib/manager/session-lifecycle.manager';
 import {Result, AppError} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
@@ -433,7 +435,20 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
                 return;
             }
             const modelId = currentModel.value;
-            setHasWorkspaceModel(modelId != null && modelId !== '');
+            // hasModel 联动（模型启用开关，裁定 B 的占位 label 口径）：指针非空但模型
+            // 已不存在 → 占位 label 并进「无模型」分支（禁输入）；已关闭 → 仍算有模型
+            // （可输入可发送，运行时报错）。解析是展示层通道，未知异常按「指针存在」
+            // 的旧口径放行——不让 meta 链断，执行路径的运行时检查兜底。
+            let workspaceModelUsable = modelId != null && modelId !== '';
+            if (workspaceModelUsable && modelId) {
+                try {
+                    const resolved = await ModelDisplayLabel.resolve({providers: runtime.providers, providerModels: runtime.providerModels}, modelId);
+                    workspaceModelUsable = resolved.exists;
+                } catch {
+                    // 保持指针存在语义。
+                }
+            }
+            setHasWorkspaceModel(workspaceModelUsable);
             if (metaPromise == null) {
                 // 无项目或无活动会话时无法解析 session 绑定：保持未加载（锁定）态，
                 // 不用 source:'none' 占位——那会被消费方当成「已删待重选」。
@@ -698,13 +713,13 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
         [navigation],
     );
 
-    // 单树服务（统一路径模型）：会话/项目两域共用同一棵树，链接探测按两个
-    // workplace 前缀各自拼绝对路径（chat-link-nav 定序不变）。
+    // 单树服务（统一路径模型）：会话/项目两域共用同一棵树，链接探测按会话/项目
+    // 两个 workplace 候选根依次进行（chat-link-nav 定序不变）。
     const sharedVfs = useMemo(() => runtime.vfs(), [runtime]);
     const sessionWorktree = useMemo(
         () =>
             projectId != null && sessionId != null
-                ? runtime.workplace(`/projects/${projectId}/sessions/${sessionId}/workplace`)
+                ? runtime.workplace.forSession(projectId, sessionId)
                 : null,
         [runtime, projectId, sessionId],
     );
@@ -718,8 +733,8 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
                 vfs: sharedVfs,
-                sessionRoot: projectId != null && sessionId != null ? `/projects/${projectId}/sessions/${sessionId}/workplace` : null,
-                projectRoot: projectId != null ? `/projects/${projectId}/workplace` : null,
+                sessionRoot: projectId != null && sessionId != null ? VfsRoots.sessionWorkplace(projectId, sessionId) : null,
+                projectRoot: projectId != null ? VfsRoots.projectWorkplace(projectId) : null,
             }).then(intent => {
                 if (intent.kind === 'external') {
                     void Linking.openURL(intent.url).catch(() => undefined);
@@ -737,7 +752,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
         },
         [sharedVfs, projectId, sessionId, openFileEditor],
     );
-    const projectWorktree = useMemo(() => (projectId != null ? runtime.workplace(`/projects/${projectId}/workplace`) : null), [runtime, projectId]);
+    const projectWorktree = useMemo(() => (projectId != null ? runtime.workplace.forProject(projectId) : null), [runtime, projectId]);
 
     return {
         agentMeta,

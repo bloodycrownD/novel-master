@@ -18,6 +18,7 @@ function makeSaved(id: string, thinkingLevel: ThinkingLevel): SavedModel {
             internal: { contextWindowTokens: 8192, tokenCounterMode: "auto" },
             generation: { sampling: { enabled: false }, thinkingLevel },
         },
+        enabled: true,
         createdAtMs: 0,
         updatedAtMs: 0,
     };

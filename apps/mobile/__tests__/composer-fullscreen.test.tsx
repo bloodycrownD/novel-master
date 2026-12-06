@@ -125,7 +125,7 @@ const mockRuntime: Record<string, any> = {
         has: jest.fn(() => false),
         unregister: jest.fn(),
     },
-    workplace: jest.fn(() => ({})),
+    workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
     vfs: jest.fn(() => ({})),
 };
 

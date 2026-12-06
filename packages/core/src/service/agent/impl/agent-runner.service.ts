@@ -6,6 +6,7 @@
 
 import { assert } from "@/common/assert.js";
 import { Text } from "@/common/text.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import type { ChatMessageData } from "@/domain/model/chat/message.js";
 import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/domain/model/chat/content-block.js";
 import type { AgentSession } from "@/domain/model/agent/agent-session.js";
@@ -165,7 +166,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
         // 常驻工作区根：从 session 拿归属 id。主 session 等于自身；子 session
         // 指向父 session（子 agent 在父 session 工作区工作，规则评估与文件列表都按
         // 父工作区）。workplace 根与 VFS 归属同一 session 视图。
-        const wtRootPath = `/projects/${projectId}/sessions/${session.workplaceScopeSessionId}/workplace`;
+        const wtRootPath = VfsRoots.sessionWorkplace(projectId, session.workplaceScopeSessionId);
 
         // 宏展开回合快照：时间戳与 $filetree 在 run 开始时取一次，回合内所有 step 复用。
         // 回合内的变更只来自 agent 自己的工具调用（模型已从工具轮次得知），
@@ -180,10 +181,16 @@ export class DefaultAgentRunner implements AgentRunnerPort {
         const runUsageBase = { completionTokens: 0 };
 
         // assistant 落库的 model_name 来源（vendorModelId）；每 run 查一次即可。
-        // saved model 可能已被删除（悬空引用）：查不到时降级不传该字段。
+        // 运行时检查（fail-fast，无回落）：悬空引用与已关闭的模型在发任何请求前
+        // 直接失败——旧「查不到降级 append 不带 model_name」的口径已随模型启用
+        // 开关收紧；前奏发生在任何请求发出之前，「不存在」「已关闭」统一本码，
+        // 不走 request() 的双轨。主 try 之前的前置失败沿返回值交入口壳
+        // （STARTED 未发，入口壳补 FAILED('')）。
         const savedModelFound = await this.deps.savedModels.findById(options.savedModelId);
-        // 主 try 之前的前置读失败：直接沿返回值交入口壳（STARTED 未发，入口壳补 FAILED('')）。
         if (!savedModelFound.ok) return Result.err(savedModelFound.error);
+        if (savedModelFound.value == null || !savedModelFound.value.enabled) {
+            return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: savedModelFound.value?.modelName ?? options.savedModelId }));
+        }
         const savedModelForAppend = savedModelFound.value;
 
         // 思考上下文偏好（每 run 一次快照，对齐 savedModelForAppend 的读法）：
@@ -211,10 +218,8 @@ export class DefaultAgentRunner implements AgentRunnerPort {
         }
 
         // 档位前置门快照：与 model-request.service 的 thinking 解析同口径
-        // （thinkingLevel !== "off" 时才写 body.thinking）。savedModelForAppend
-        // 为 null 时取 true——保守保留方向（该请求本身会随 MODEL_NOT_SAVED
-        // 校验失败，取值仅占位）。
-        const requestThinkingEnabled = savedModelForAppend == null || savedModelForAppend.settings.generation.thinkingLevel !== "off";
+        // （thinkingLevel !== "off" 时才写 body.thinking）。
+        const requestThinkingEnabled = savedModelForAppend.settings.generation.thinkingLevel !== "off";
 
         // nm-style: keep-closure — 变异捕获 stopReason 是 run() 局部 let（收尾装进 Result，另有 completed / max_steps 两处直接赋值）：该闭包唯一职责是给 11 个取消检查点统一写哨兵值（_branch 参数纯文档），参数化需 {current} 槽或把赋值穿透 11 个 await 点，收益为零且丢检查点标签。
         /**
@@ -638,15 +643,11 @@ export class DefaultAgentRunner implements AgentRunnerPort {
                     // 与 saved model 的服务商解耦。
                     const assistantAppendOptions = {
                         provider: protocol,
-                        ...(savedModelForAppend != null
-                            ? {
-                                    modelName: savedModelForAppend.vendorModelId,
-                                    // provider×model 维度统计：服务商配置 id 写入时快照，
-                                    // 服务商后续改名/删除不回写历史行（删除后统计解析不到
-                                    // 归「其他」，用户已确认可接受）。
-                                    providerId: savedModelForAppend.providerId,
-                                }
-                            : {}),
+                        modelName: savedModelForAppend.vendorModelId,
+                        // provider×model 维度统计：服务商配置 id 写入时快照，
+                        // 服务商后续改名/删除不回写历史行（删除后统计解析不到
+                        // 归「其他」，用户已确认可接受）。
+                        providerId: savedModelForAppend.providerId,
                         raw: result.raw as Record<string, unknown>,
                         // 耗时随 usage 一并落库；result.usage 缺失时仅含两个耗时字段，
                         // token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。

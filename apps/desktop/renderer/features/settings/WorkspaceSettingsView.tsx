@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
+import type { ModelPickerCurrentDto } from "@shared/ipc-types";
 import { VFS_VERSION_RETENTION_DEFAULT } from "@shared/logic/preferences";
 import {
     ipcAgentListPicker,
@@ -39,7 +40,9 @@ const KEY_CHAT_RICH_TEXT = "chatRichText";
 
 export function WorkspaceSettingsView() {
     const { notifyAgentConfigChanged } = useShellNav();
-    const [modelLabel, setModelLabel] = useState("—");
+    // 默认模型行状态：picker 响应的 currentModel 直接带 label + enabled（rows 已过滤，
+    // 不再从 rows.find 推导——关闭的模型不在 rows 里，模型开关 spec §5.4 desktop 2）。
+    const [currentModelInfo, setCurrentModelInfo] = useState<ModelPickerCurrentDto | undefined>();
     const [agentLabel, setAgentLabel] = useState("—");
     const [llmStream, setLlmStream] = useState(true);
     const [subagentStream, setSubagentStream] = useState(true);
@@ -84,10 +87,7 @@ export function WorkspaceSettingsView() {
         if (modelRes.ok) {
             setModelRows( modelRes.data.rows.map((r) => ({ id: r.savedModelId, label: r.label })) );
             setCurrentModelId(modelRes.data.currentId);
-            const current = modelRes.data.rows.find(
-                (r) => r.savedModelId === modelRes.data.currentId,
-            );
-            setModelLabel(current?.label ?? modelRes.data.currentId ?? "—");
+            setCurrentModelInfo(modelRes.data.currentModel);
         }
         if (streamRes.ok) {
             setLlmStream(streamRes.data);
@@ -121,6 +121,9 @@ export function WorkspaceSettingsView() {
             if (res.ok) {
                 setModelRows(res.data.rows.map((r) => ({ id: r.savedModelId, label: r.label })));
                 setCurrentModelId(res.data.currentId);
+                // 选完模型后由 onSelect 的 refresh 回填行值；打开 picker 的这一次响应
+                // 也同步 currentModel，保证行值与 currentId 同源（第 2 轮复审补充）。
+                setCurrentModelInfo(res.data.currentModel);
             }
         } else {
             const res = await ipcAgentListPicker();
@@ -226,6 +229,21 @@ export function WorkspaceSettingsView() {
         };
     }, []);
 
+    // 默认模型行值（模型开关 spec §5.4 desktop 2）：关闭/不存在带重选提示与警示色。
+    let modelRowValue = "—";
+    let modelRowWarn = false;
+    if (currentModelInfo != null) {
+        if (currentModelInfo.enabled) {
+            modelRowValue = currentModelInfo.label;
+        } else {
+            modelRowValue = coreT({key: "ui.provider.model_disabled_hint", params: {label: currentModelInfo.label}});
+            modelRowWarn = true;
+        }
+    } else if (currentModelId != null) {
+        modelRowValue = coreT({key: "ui.provider.model_missing_hint"});
+        modelRowWarn = true;
+    }
+
     return (
         <SettingsPanel>
             <SettingsSection
@@ -235,7 +253,8 @@ export function WorkspaceSettingsView() {
                 <SettingsRows>
                     <SettingsRow
                         label={coreT({key: "ui.session.current_model"})}
-                        value={modelLabel}
+                        value={modelRowValue}
+                        valueWarn={modelRowWarn}
                         onClick={() => void openPicker("model")}
                     />
                     <SettingsRow

@@ -14,7 +14,6 @@ import { DefaultProviderService } from "@/service/provider/impl/provider.service
 import { DefaultProviderModelService } from "@/service/provider/impl/provider-model.service.js";
 import { DefaultModelRequestService } from "@/service/provider/impl/model-request.service.js";
 import { DefaultModelRetryPolicyService } from "@/service/provider/impl/model-retry-policy.service.js";
-import { AgentServiceFactory } from "@/bootstrap/agent/agent-service-factory.js";
 import type { ProviderService } from "@/service/provider/port/provider.port.js";
 import type { ProviderModelService } from "@/service/provider/port/provider-model.port.js";
 import type { ModelRequestService } from "@/service/provider/port/model-request.port.js";
@@ -46,10 +45,6 @@ export const ProviderServiceFactory = {
             suggestions: suggestionRepo,
             savedModels: savedRepo,
             secretStore,
-            conn,
-            // agent 定义仓储装配（变更点 3）：RevisionAware 包装在本装配点完成，
-            // manager 每次 delete 现取（保持「调用点现造」时序）。
-            createAgentRepo: (c) => AgentServiceFactory.createFileAgentDefinitionRepository(c),
         });
 
         const retryPolicies = ProviderServiceFactory.createRetryPolicy(conn);
@@ -60,8 +55,6 @@ export const ProviderServiceFactory = {
             suggestions: suggestionRepo,
             savedModels: savedRepo,
             secretStore,
-            conn,
-            createAgentRepo: (c) => AgentServiceFactory.createFileAgentDefinitionRepository(c),
         });
 
         const modelRequests = new DefaultModelRequestService({
@@ -81,8 +74,9 @@ export const ProviderServiceFactory = {
     },
 
     /**
-   * Creates model retry policy storage on KKV module `nm-model-retry`.
-   */
+     * Creates model retry policy storage on KKV module `nm-model-retry`.
+     * nm-style: keep-public — 装配步骤按依赖命名，主流程读起来是「取策略 → 造请求服务」；模型请求测试也直接取这一步。
+     */
     createRetryPolicy(conn: TdbcConnection): ModelRetryPolicyService {
         const kkv = createKkvService(conn);
         return new DefaultModelRetryPolicyService(kkv);

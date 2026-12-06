@@ -50,7 +50,9 @@ const PARAM_FIELDS: Partial<Record<keyof ErrorParamsMap, readonly string[]>> = {
     TOOL_FORBIDDEN: ["toolName", "path"],
     TOOL_CANCELLED: ["toolName", "detail?"],
     PROVIDER_NOT_FOUND: ["providerId"],
-    PROVIDER_SAVED_MODEL_IN_USE: ["modelName", "blockingRefs"],
+    // PROVIDER_SAVED_MODEL_IN_USE（modelName/blockingRefs）随 105015 退役（静态引用
+    // 扫描门禁拆除，模型启用开关迭代），params 断言同步移除。
+    PROVIDER_MODEL_UNAVAILABLE: ["modelId?", "model_label?"],
     PROVIDER_STREAM_TIMEOUT: ["phase", "timeoutMs?"],
     CHAT_NOT_FOUND: ["kind", "id", "messageId?", "projectId?", "sessionId?"],
     SKILL_INVALID_NAME: ["skillName", "reason"],

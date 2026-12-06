@@ -81,6 +81,12 @@ export const IPC_CHANNELS = {
     VFS_FILE_HISTORY_LIST: "nm:vfs/fileHistoryList",
     /** 文件历史：单文件还原到指定版本（墓碑版本 = 恢复已删除文件） */
     VFS_FILE_HISTORY_RESTORE: "nm:vfs/fileHistoryRestore",
+    /** 路径根解析：按业务编号取根绝对路径（界面进程不许自拼根，vfs-path-interface §5.4） */
+    VFS_RESOLVE_ROOT: "nm:vfs/resolveRoot",
+    /** 路径原语：join / relative / basename / dirname / displayRelative / hasPrefix 六种操作一个通道 */
+    VFS_PATH: "nm:vfs/path",
+    /** 聊天链接目标探测：候选根逐个试探，返回首个命中的绝对路径或 null（意图识别留在界面） */
+    VFS_RESOLVE_CHAT_LINK: "nm:vfs/resolveChatLink",
 
     WORKPLACE_BUILD_LIST_ROWS: "nm:workplace/buildListRows",
     WORKPLACE_SET_DIR_RULE: "nm:workplace/setDirRule",
@@ -148,6 +154,7 @@ export const IPC_CHANNELS = {
     PROVIDER_MODELS_UPDATE_SETTINGS: "nm:providerModels/updateSettings",
     PROVIDER_MODELS_RESET_CONTEXT_WINDOW: "nm:providerModels/resetContextWindow",
     PROVIDER_MODELS_EDIT_SAVED: "nm:providerModels/editSaved",
+    PROVIDER_MODELS_SET_ENABLED: "nm:providerModels/setEnabled",
 
     AGENT_REGISTRY_LIST: "nm:agentRegistry/list",
     AGENT_REGISTRY_GET: "nm:agentRegistry/get",
@@ -641,6 +648,56 @@ export type VfsFileHistoryRestoreResult = {
     readonly restoredVersion: number;
 };
 
+/**
+ * 路径根解析请求（vfs-path-interface §5.4）：界面按业务编号要根，不许自拼
+ * `/projects/{pid}/…` 模板。`scope` 决定调 `VfsRoots` 哪个取根函数；参数不全报参数错误。
+ */
+export type VfsResolveRootScope = "projectWorkplace" | "sessionWorkplace" | "globalWorkplace" | "skills";
+
+export type VfsResolveRootRequest = {
+    readonly scope: VfsResolveRootScope;
+    readonly projectId?: string;
+    readonly sessionId?: string;
+    readonly skillDomain?: "global" | "project";
+};
+
+export type VfsResolveRootResponse = {
+    readonly rootPath: string;
+};
+
+/** `ipcVfsPath` 的六种操作（一个通道一个可判别联合，避免六个几乎一样的 IPC）。 */
+export type VfsPathRequest =
+    | { readonly op: "join"; readonly base: string; readonly segments: readonly string[] }
+    | { readonly op: "relative"; readonly path: string; readonly relativeTo: string }
+    | { readonly op: "basename"; readonly path: string }
+    | { readonly op: "dirname"; readonly path: string }
+    | { readonly op: "displayRelative"; readonly path: string }
+    | { readonly op: "hasPrefix"; readonly path: string; readonly prefix: string };
+
+/**
+ * `ipcVfsPath` 响应：拼/换算/取名类返回 `{path}`（`displayRelative` 不属于任何
+ * 业务根时 `{path: null}`，调用方退回显示文件名）；`hasPrefix` 返回
+ * `{path: null, ok: 布尔}`。单一扁平形状（而非按 op 的联合）让 renderer 调用点
+ * 按已知的 op 直取字段，不必每处写判别收窄。
+ */
+export type VfsPathResponse = {
+    readonly path: string | null;
+    /** 仅 `op: "hasPrefix"` 填：`path` 是否落在 `prefix` 之下（含相等）。 */
+    readonly ok?: boolean;
+};
+
+/** 聊天链接目标探测请求：`target` 是界面已解析（补前导 `/`、消解 `.`/`..`）的树内相对目标。 */
+export type VfsResolveChatLinkRequest = {
+    readonly target: string;
+    readonly projectId?: string;
+    readonly sessionId?: string;
+};
+
+/** 探测结果：首个命中的绝对路径；候选根都不命中（目录算未命中）为 null。 */
+export type VfsResolveChatLinkResponse = {
+    readonly path: string;
+} | null;
+
 type WorkplaceRuleState = "rule_on" | "rule_off";
 
 type WorkplaceInclusionMode = "auto" | "show" | "hide";
@@ -654,10 +711,20 @@ export type WorkplaceListRowDto =
             readonly ruleState: WorkplaceRuleState;
             /** 展示名（物理树合成目录行的项目名/会话名）；未填充时用路径末段。 */
             readonly label?: string;
+            /** 父目录绝对路径（main 用 Path.dirname 填；拖拽落点等渲染期同步消费用）。 */
+            readonly parentPath: string;
+            /** 相对面板根 `rootPath` 的展示相对路径（main 填，仅展示不许当路径用）。 */
+            readonly relativePath: string;
         }
     | {
             readonly kind: "file";
             readonly path: string;
+            /** 文件名（main 用 Path.basename 填；渲染期直接显示，不再自己截取）。 */
+            readonly name: string;
+            /** 父目录绝对路径（main 用 Path.dirname 填；拖拽落点等渲染期同步消费用）。 */
+            readonly parentPath: string;
+            /** 相对面板根 `rootPath` 的展示相对路径（main 填，仅展示不许当路径用）。 */
+            readonly relativePath: string;
             readonly inclusionMode: WorkplaceInclusionMode;
             readonly displayState: WorkplaceDisplayState;
         };
@@ -891,9 +958,18 @@ type ModelPickerRowDto = {
     readonly label: string;
 };
 
+/** 当前默认模型的展示信息：无论开关与否都解析 label 带回（rows 里只有启用的）。 */
+export type ModelPickerCurrentDto = {
+    readonly savedModelId: string;
+    readonly label: string;
+    readonly enabled: boolean;
+};
+
 export type ModelListPickerResponse = {
     readonly rows: readonly ModelPickerRowDto[];
     readonly currentId: string | undefined;
+    /** currentId 对应模型查不到（悬空指针）时省略；enabled=false 即「已关闭」。 */
+    readonly currentModel?: ModelPickerCurrentDto;
 };
 
 export type ModelSetCurrentRequest = {
@@ -1055,6 +1131,8 @@ export type PromptAgentMetaResponse = {
    * `source: 'none'` 时省略。
    */
     readonly modelSource?: "agent-pin" | "session";
+    /** 模型已关闭或不存在（悬空引用）时 true；未绑模型时省略。 */
+    readonly modelDisabled?: boolean;
 };
 
 /** Structured chat context usage for workspace footer (prototype token bar). */
@@ -1389,6 +1467,8 @@ export type ProviderModelSavedDto = {
     readonly modelName: string;
     /** handler 派生：provider/modelName */
     readonly displayName: string;
+    /** 启用/关闭开关（设备本地属性）：false = 可选列表不可见、执行路径报错，模型行保留可重开。 */
+    readonly enabled: boolean;
 };
 
 export type ProviderModelSuggestionDto = {
@@ -1404,11 +1484,21 @@ export type ProviderModelSavedDetailDto = {
     readonly modelName: string;
     readonly displayName: string;
     readonly settings: unknown;
+    /** 独立 DTO 不继承 SavedDto，enabled 单独带（采样页状态标签消费）。 */
+    readonly enabled: boolean;
     readonly createdAtMs: number;
     readonly updatedAtMs: number;
 };
 
-export type ProviderModelsSavedListRequest = ProviderIdRequest;
+/** enabledOnly=true 转调 selectableList（可选列表），缺省=全量（管理列表）。 */
+export type ProviderModelsSavedListRequest = ProviderIdRequest & {
+    readonly enabledOnly?: boolean;
+};
+
+export type ProviderModelsSetEnabledRequest = {
+    readonly savedModelId: string;
+    readonly enabled: boolean;
+};
 
 export type ProviderModelsFetchRequest = ProviderIdRequest;
 

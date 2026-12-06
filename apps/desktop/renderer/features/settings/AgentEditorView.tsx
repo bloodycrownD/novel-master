@@ -221,7 +221,8 @@ export function AgentEditorView({ nav }: { nav: Nav }) {
     // nm-style: keep-local — 回调承载模型列表装载与失败上抛的状态机，内联回 useCallback 会让调用参数跨行
     const loadModels = async (providerRows: ProviderOption[]) => {
         const requests = providerRows.map(async (p) => {
-            const res = await ipcProviderModelsSavedList({ providerId: p.id });
+            // 可选列表只含启用模型（模型开关 spec §5.4 desktop 4）；pin 了已关闭模型走既有 unresolved 机制。
+            const res = await ipcProviderModelsSavedList({ providerId: p.id, enabledOnly: true });
             if (!res.ok) {
                 return { providerId: p.id, models: [], failed: true as const };
             }

@@ -397,7 +397,7 @@ export class AppPage {
         // 对话态底栏隐藏，不可点「我的」：先回列表
         await this.leaveConversationIfNeeded();
         await this.switchToProfilePanel();
-        const modelMenu = await $('android=new UiSelector().text("当前大模型")');
+        const modelMenu = await $('android=new UiSelector().text("默认大模型")');
         await modelMenu.waitForDisplayed({timeout: 10000});
         await modelMenu.click();
         await this.selectFirstWorkspaceModel();
@@ -415,7 +415,7 @@ export class AppPage {
 
     private async selectFirstWorkspaceModel(): Promise<void> {
         await switchToNative();
-        const title = await $('android=new UiSelector().text("选择工作区模型")');
+        const title = await $('android=new UiSelector().text("选择模型")');
         await title.waitForDisplayed({timeout: 10000});
 
         const empty = await $(
@@ -439,7 +439,7 @@ export class AppPage {
                 const label = await tv.getText();
                 if (
                     label &&
-                    label !== '选择工作区模型' &&
+                    label !== '选择模型' &&
                     label !== '取消' &&
                     label !== '当前' &&
                     !label.includes('暂无已保存模型')

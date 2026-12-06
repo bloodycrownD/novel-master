@@ -180,8 +180,12 @@ const log = LogFactory.create("bootstrap");
  * 新形态。三条服务索引（idx_vfs_entry_parent / idx_vfs_revision_path /
  * idx_vfs_entry_content_hash）不进 canonical DDL——老库慢路径 DDL 阶段新列尚不存在，
  * 建索引会炸整个事务；由迁移体重建表后立即创建 + align 之后收口点幂等创建。
+ * v24：llm_saved_model 新增 enabled 列（模型启用/关闭开关，model-enable-toggle）。
+ * 老库（v23）靠本轮 bump 走慢路径由 ALIGN 补列；DEFAULT 1 让存量行全部为启用态，
+ * 无存量回填；全新库由 DDL 直建。不登记 schema-migrations 条目——纯加列无数据
+ * 搬运，走 v12/v21/v22 的列对齐通道先例。
  */
-export const SCHEMA_BOOT_VERSION = 23;
+export const SCHEMA_BOOT_VERSION = 24;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [

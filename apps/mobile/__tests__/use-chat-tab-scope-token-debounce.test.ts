@@ -134,7 +134,7 @@ async function mountScopeHarness(options?: {
             forgetSession: jest.fn(),
         },
         vfs: jest.fn(() => ({})),
-        workplace: jest.fn(() => ({})),
+        workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
     };
     const sessionHolder = {sessionId: 's1'};
     // 稳定引用：消费方 context 每次渲染给新函数会连锁重建 hook 的 dep（hook 内

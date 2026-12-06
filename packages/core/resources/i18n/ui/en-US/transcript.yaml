@@ -34,7 +34,7 @@
     composer_disabled_hint: Configure a model first (Settings → Provider)
     no_model_selected: No model selected
     configure_model_first: Configure a model first
-    no_workspace_model_hint: Select a workspace model first
+    no_workspace_model_hint: Select a default model first
     message_input_aria: Message input
     more_options: More options
     reference_files: Reference files
@@ -45,7 +45,7 @@
     attachment_draft_aria: Pending attachments
     attachment_status_aria: Status attachments
     remove_attachment_aria: "Remove {label}"
-    select_model_title: Select workspace model
+    select_model_title: Select model
     no_saved_models: No saved models yet. Add models on the Providers page first.
     select_project_first: Select a project first
     select_session_first: Select a session first
@@ -277,7 +277,7 @@
     rename_title: Edit session name
     untitled: (unnamed)
     current_agent: Current agent
-    current_model: Current model
+    current_model: Default model
     switch_agent: Switch agent
     switch_model: Switch model
     switch_agent_aria: "Switch agent, current {name}"

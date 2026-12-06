@@ -148,6 +148,13 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "body_params_json",
         addColumnSql: "ALTER TABLE llm_provider ADD COLUMN body_params_json TEXT NOT NULL DEFAULT '{}'",
     },
+    // llm_saved_model.enabled：模型启用/关闭开关（model-enable-toggle）。纯加列 +
+    // DEFAULT 1，存量行语义自动正确（全部启用），无回填；老库靠 v24 bump 走慢路径补列。
+    {
+        table: "llm_saved_model",
+        column: "enabled",
+        addColumnSql: "ALTER TABLE llm_saved_model ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))",
+    },
     // session_run_state token 加列（stream-metrics-tokens：指标条 token 化）。
     // 旧库 align 后新列取缺省（0 / 'heuristic'），水合按 0 t 起算兜底。
     {

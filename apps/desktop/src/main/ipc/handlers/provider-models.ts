@@ -17,6 +17,7 @@ import type {
     ProviderModelsResetContextWindowRequest,
     ProviderModelsSaveRequest,
     ProviderModelsSavedListRequest,
+    ProviderModelsSetEnabledRequest,
     ProviderModelsUpdateSettingsRequest,
 } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
@@ -34,6 +35,7 @@ export namespace ProviderModels {
             modelName: model.modelName,
             displayName: SavedModelDisplayName.format(providerDisplayName, model.modelName),
             settings: model.settings,
+            enabled: model.enabled,
             createdAtMs: model.createdAtMs,
             updatedAtMs: model.updatedAtMs,
         };
@@ -53,7 +55,7 @@ export namespace ProviderModels {
             const rt = built.value;
             const providerDisplayName = await resolveProviderDisplayName(rt, req.providerId);
             if (!providerDisplayName.ok) return IpcResults.err(FormatIpcError.format(providerDisplayName.error));
-            const saved = await rt.providerModels.savedList(req.providerId);
+            const saved = await (req.enabledOnly ? rt.providerModels.selectableList(req.providerId) : rt.providerModels.savedList(req.providerId));
             if (!saved.ok) return IpcResults.err(FormatIpcError.format(saved.error));
             return {
                 ok: true,
@@ -62,6 +64,7 @@ export namespace ProviderModels {
                     vendorModelId: model.vendorModelId,
                     modelName: model.modelName,
                     displayName: SavedModelDisplayName.format(providerDisplayName.value, model.modelName),
+                    enabled: model.enabled,
                 })),
             };
         } catch (err) {
@@ -125,6 +128,20 @@ export namespace ProviderModels {
             const rt = built.value;
             const savedModel = await rt.providerModels.save(req.providerId, req.vendorModelId, req.modelName);
             if (!savedModel.ok) return IpcResults.err(FormatIpcError.format(savedModel.error));
+            return { ok: true, data: undefined };
+        } catch (err) {
+            return { ok: false, error: FormatIpcError.format(err) };
+        }
+    }
+
+    export async function setEnabled(req: ProviderModelsSetEnabledRequest): Promise<IpcResult<void>> {
+        try {
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
+            const rt = built.value;
+            const updated = await rt.providerModels.setEnabled(req.savedModelId, req.enabled);
+            if (!updated.ok) return IpcResults.err(FormatIpcError.format(updated.error));
             return { ok: true, data: undefined };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };

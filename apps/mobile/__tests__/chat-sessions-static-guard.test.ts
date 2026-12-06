@@ -464,7 +464,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
 
     it('components 分拣落位：runtime 契约、useRuntime、VFS 四件与键盘 hooks 的新家', () => {
         const manager = readdirSync(join(SRC, 'lib/manager')).sort();
-        for (const file of ['mcp-runtime.port.ts', 'runtime.port.ts', 'vfs-direct-children-order.ts', 'vfs-inclusion-cycle.ts', 'vfs-move-path.ts']) {
+        for (const file of ['mcp-runtime.port.ts', 'runtime.port.ts', 'vfs-direct-children-order.ts', 'vfs-inclusion-cycle.ts']) {
             expect(manager).toContain(file);
         }
         expect(readdirSync(join(SRC, 'lib/components/app')).sort()).toContain('useRuntime.ts');

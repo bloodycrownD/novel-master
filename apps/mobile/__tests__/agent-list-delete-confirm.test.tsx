@@ -31,7 +31,7 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.
 jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 jest.mock('@/lib/service/services', () => ({
-    Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabel: jest.fn().mockResolvedValue({ok: true, value: 'gpt-4'})}})},
+    Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabelText: jest.fn().mockResolvedValue('gpt-4')}})},
 }));
 
 import {AgentList} from '@/lib/components/agents/AgentList';

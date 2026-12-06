@@ -39,7 +39,7 @@
     composer_disabled_hint: 请先配置模型（设置 → Provider）
     no_model_selected: 未选择模型
     configure_model_first: 请先配置模型
-    no_workspace_model_hint: 请先选择工作区模型
+    no_workspace_model_hint: 请先选择默认模型
     message_input_aria: 消息输入
     more_options: 更多选项
     reference_files: 引用文件
@@ -50,7 +50,7 @@
     attachment_draft_aria: 待发送附件
     attachment_status_aria: 状态附件
     remove_attachment_aria: "移除 {label}"
-    select_model_title: 选择工作区模型
+    select_model_title: 选择模型
     no_saved_models: 暂无已保存模型。请先在「服务商」页添加模型。
     select_project_first: 请先选择项目
     select_session_first: 请先选择会话
@@ -284,7 +284,7 @@
     rename_title: 编辑会话名称
     untitled: （未命名）
     current_agent: 当前智能体
-    current_model: 当前大模型
+    current_model: 默认大模型
     switch_agent: 切换智能体
     switch_model: 切换大模型
     switch_agent_aria: "切换智能体，当前 {name}"

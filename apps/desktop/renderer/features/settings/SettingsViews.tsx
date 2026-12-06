@@ -48,6 +48,7 @@ import {
     ipcProviderModelsEditSaved,
     ipcProviderModelsSavedList,
     ipcProviderModelsSave,
+    ipcProviderModelsSetEnabled,
     ipcProvidersCreate,
     ipcProvidersDelete,
     ipcProvidersEdit,
@@ -1463,6 +1464,8 @@ type ProviderModelRow = {
     vendorModelId: string;
     modelName: string;
     displayName: string;
+    /** 启用/关闭开关（模型开关 spec §5.4 desktop 5）：行尾 Switch + meta 位「已关闭」标签。 */
+    enabled: boolean;
 };
 type ModelMenuState = { savedModelId: string; x: number; y: number } | null;
 type ModelRenameState = { savedModelId: string; initialName: string } | null;
@@ -1640,14 +1643,21 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
                         }
                     >
                         {models.map((m) => {
-                            let modelMeta: string | undefined;
+                            let vendorMeta: string | undefined;
                             if (duplicateVendorCount[m.vendorModelId]! > 1) {
-                                modelMeta = m.vendorModelId;
+                                vendorMeta = m.vendorModelId;
                             } else if (m.modelName !== m.vendorModelId) {
-                                modelMeta = m.vendorModelId;
-                            } else {
-                                modelMeta = undefined;
+                                vendorMeta = m.vendorModelId;
                             }
+                            // meta 位：vendorModelId 副标签与「已关闭」警示标签并排（模型开关 spec §5.4 desktop 5）。
+                            const modelMeta: ReactNode = m.enabled
+                                ? vendorMeta
+                                : (
+                                    <span className="settings-list-item__meta-row">
+                                        {vendorMeta ? <span className="settings-list-item__meta-error">{vendorMeta}</span> : null}
+                                        <span className="settings-tag settings-tag--warn">{coreT({key: "ui.provider.disabled_tag"})}</span>
+                                    </span>
+                                );
                             return (
                                 <SettingsListItem
                                     key={m.id}
@@ -1657,6 +1667,20 @@ export function ProviderDetailView({ nav }: { nav: Nav }) {
                                     selected={batch.isSelected(m.id)}
                                     onToggleSelect={() => batch.toggle(m.id)}
                                     onClick={() => openModelEditor(m.id)}
+                                    trailing={
+                                        <Switch
+                                            checked={m.enabled}
+                                            aria-label={m.displayName || m.vendorModelId}
+                                            onChange={async (next) => {
+                                                const res = await ipcProviderModelsSetEnabled({ savedModelId: m.id, enabled: next });
+                                                if (!res.ok) {
+                                                    toastSettingsError(res.error.message);
+                                                    return;
+                                                }
+                                                await reload();
+                                            }}
+                                        />
+                                    }
                                     onMenu={(e) => {
                                         const rect = e.currentTarget.getBoundingClientRect();
                                         setModelMenu({

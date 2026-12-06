@@ -264,20 +264,26 @@ describe("ProviderModelService editSaved（T-SM14/T-SM15）", () => {
     });
 });
 
-describe("ProviderModelService deleteSaved（T-SM8）", () => {
-    it("currentModelId 引用时拒绝删除", async () => {
+describe("ProviderModelService deleteSaved（T-SM8，静态引用扫描门禁已拆除）", () => {
+    // 模型启用开关迭代拆掉 SavedModelReferences 静态门禁：删除不再被
+    // currentModelId / agent pin / 项目会话配置拦——引用了已删模型的位置在
+    // 运行到要用它时报 PROVIDER_MODEL_UNAVAILABLE；currentModelId 悬空
+    // 不复位（占位展示 + 运行时报错兜底）。原四条「引用时拒绝删除」按
+    // 新行为改写为「删除成功」。
+    it("currentModelId 引用时直接删除成功（软指针悬空不复位）", async () => {
         const ctx = getNovelMasterTestContext();
         const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
         const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
         const state = PersistentStateFactory.create(ctx.conn);
         await state.setCurrentModelId(saved.id);
-        await rejectsErr(
-            () => bundle.providerModels.deleteSaved(saved.id),
-            (e) => assert.ok(AppErrorOps.is(e, "PROVIDER_SAVED_MODEL_IN_USE")),
-        );
+        unwrap(await bundle.providerModels.deleteSaved(saved.id));
+        assert.equal(unwrap(await bundle.providerModels.getSavedById(saved.id)), null);
+        // 服务层不动软指针（复位是删服务商链路的调用方契约；删单个模型悬空不复位）。
+        assert.equal(unwrap(await state.getCurrentModelId()), saved.id);
+        await state.resetCurrentModelId();
     });
 
-    it("agent_definition.model pin 引用时拒绝删除", async () => {
+    it("agent_definition.model pin 引用时直接删除成功", async () => {
         const ctx = getNovelMasterTestContext();
         const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
         const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
@@ -294,13 +300,11 @@ describe("ProviderModelService deleteSaved（T-SM8）", () => {
                 agentDefinitionSchema,
             ),
         );
-        await rejectsErr(
-            () => bundle.providerModels.deleteSaved(saved.id),
-            (e) => assert.ok(AppErrorOps.is(e, "PROVIDER_SAVED_MODEL_IN_USE")),
-        );
+        unwrap(await bundle.providerModels.deleteSaved(saved.id));
+        assert.equal(unwrap(await bundle.providerModels.getSavedById(saved.id)), null);
     });
 
-    it("chat_project.agent_config_json.model pin 引用时拒绝删除", async () => {
+    it("chat_project.agent_config_json.model pin 引用时直接删除成功", async () => {
         const ctx = getNovelMasterTestContext();
         const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
         const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
@@ -317,15 +321,13 @@ describe("ProviderModelService deleteSaved（T-SM8）", () => {
                 agentDefinitionSchema,
             ),
         }));
-        await rejectsErr(
-            () => bundle.providerModels.deleteSaved(saved.id),
-            (e) => assert.ok(AppErrorOps.is(e, "PROVIDER_SAVED_MODEL_IN_USE")),
-        );
+        unwrap(await bundle.providerModels.deleteSaved(saved.id));
+        assert.equal(unwrap(await bundle.providerModels.getSavedById(saved.id)), null);
     });
 
-    it("chat_session.agent_config_json.modelId 引用时拒绝删除", async () => {
-        // 照抄上面 chat_project 那条的形状。会话级覆盖**只**存在 chat_session
-        // （该表没有 model_id 列），形态是顶层 `{agentId, modelId}`。
+    it("chat_session.agent_config_json.modelId 引用时直接删除成功", async () => {
+        // 会话级覆盖**只**存在 chat_session（该表没有 model_id 列），形态是
+        // 顶层 `{agentId, modelId}`；pin 后删除照常成功，运行时检查接管。
         const ctx = getNovelMasterTestContext();
         const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
         const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
@@ -335,14 +337,13 @@ describe("ProviderModelService deleteSaved（T-SM8）", () => {
             agentId: `agent-sess-${randomUUID()}`,
             modelId: saved.id,
         }));
-        await rejectsErr(
-            () => bundle.providerModels.deleteSaved(saved.id),
-            (e) => assert.ok(AppErrorOps.is(e, "PROVIDER_SAVED_MODEL_IN_USE")),
-        );
+        unwrap(await bundle.providerModels.deleteSaved(saved.id));
+        assert.equal(unwrap(await bundle.providerModels.getSavedById(saved.id)), null);
     });
 
-    it("chat_session.agent_config_json 为脏 JSON 时守卫不整体失败（仍能删无引用模型）", async () => {
-        // 脏行必须被跳过而不是让整个守卫抛错——抛错等于守卫失效，比不扫更糟。
+    it("chat_session.agent_config_json 为脏 JSON 时仍能正常删除", async () => {
+        // 原本锁「脏行不炸引用扫描守卫」；门禁拆除后本条退化为普通删除路径
+        // 的回归（脏配置行不影响删除）。
         const ctx = getNovelMasterTestContext();
         const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
         const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
@@ -355,5 +356,81 @@ describe("ProviderModelService deleteSaved（T-SM8）", () => {
 
         unwrap(await bundle.providerModels.deleteSaved(saved.id));
         assert.equal(unwrap(await bundle.providerModels.getSavedById(saved.id)), null);
+    });
+});
+
+describe("ProviderModelService enable toggle（模型启用开关）", () => {
+    it("save() 新建模型 enabled === true（新建即启用）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
+        assert.equal(saved.enabled, true);
+    });
+
+    it("setEnabled 开→关→开往返，读回一致", async () => {
+        const ctx = getNovelMasterTestContext();
+        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
+        const off = unwrap(await bundle.providerModels.setEnabled(saved.id, false));
+        assert.equal(off.enabled, false);
+        assert.equal(unwrap(await bundle.providerModels.getSavedById(saved.id))?.enabled, false);
+        const on = unwrap(await bundle.providerModels.setEnabled(saved.id, true));
+        assert.equal(on.enabled, true);
+        assert.equal(unwrap(await bundle.providerModels.getSavedById(saved.id))?.enabled, true);
+    });
+
+    it("selectableList 只含启用模型，savedList 含全部（含关闭）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const a = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "toggle-a", "A"));
+        const b = unwrap(await bundle.providerModels.save(BUILTIN_PROVIDER_UUID_OPENAI, "toggle-b", "B"));
+        unwrap(await bundle.providerModels.setEnabled(b.id, false));
+        // 共享 fixture 库里该 provider 还有别的启用模型，断言用相对口径。
+        const selectable = unwrap(await bundle.providerModels.selectableList(BUILTIN_PROVIDER_UUID_OPENAI));
+        assert.ok(selectable.some((m) => m.id === a.id), "启用的 a 在可选列表");
+        assert.equal(selectable.some((m) => m.id === b.id), false, "关闭的 b 不在可选列表");
+        const all = unwrap(await bundle.providerModels.savedList(BUILTIN_PROVIDER_UUID_OPENAI));
+        assert.ok(all.some((m) => m.id === a.id) && all.some((m) => m.id === b.id), "管理列表全量含 a 与关闭的 b");
+        assert.equal(all.find((m) => m.id === b.id)?.enabled, false);
+    });
+
+    it("关闭后管理路径不被误伤：editSaved / updateSettings / setEnabled 仍可用", async () => {
+        const ctx = getNovelMasterTestContext();
+        const bundle = ProviderServiceFactory.create(ctx.conn, memorySecretStore());
+        const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "gpt-4o"));
+        unwrap(await bundle.providerModels.setEnabled(saved.id, false));
+        const renamed = unwrap(await bundle.providerModels.editSaved(saved.id, "关闭后改名"));
+        assert.equal(renamed.modelName, "关闭后改名");
+        assert.equal(renamed.enabled, false, "读-改-写展开携带 enabled，不被打回");
+        const settings = unwrap(await bundle.providerModels.updateSettings(saved.id, { thinkingLevel: "low" }));
+        assert.equal(settings.enabled, false);
+        assert.equal(SavedModelSettings.thinkingLevel(settings.settings), "low");
+        const reopened = unwrap(await bundle.providerModels.setEnabled(saved.id, true));
+        assert.equal(reopened.enabled, true);
+    });
+
+    it("request 入口错误码双轨：已关闭 → PROVIDER_MODEL_UNAVAILABLE（不存在维持 NOT_SAVED）", async () => {
+        Registry.clearProtocolAdapters();
+        const ctx = getNovelMasterTestContext();
+        const secrets = memorySecretStore();
+        const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
+        await secrets.set(`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`, "sk-test");
+        const saved = unwrap(await bundle.providerModels.create(BUILTIN_PROVIDER_UUID_OPENAI, "closed-model"));
+        unwrap(await bundle.providerModels.setEnabled(saved.id, false));
+        await rejectsErr(
+            () => bundle.modelRequests.request(saved.id, "hi"),
+            (e) => {
+                assert.ok(AppErrorOps.is(e, "PROVIDER_MODEL_UNAVAILABLE"));
+                assert.equal(e.details?.modelId, saved.id);
+                assert.equal(e.details?.model_label, saved.modelName);
+                return true;
+            },
+        );
+        // 不存在的 id 维持既有 PROVIDER_MODEL_NOT_SAVED（105009）。
+        await rejectsErr(
+            () => bundle.modelRequests.request("00000000-0000-4000-8000-000000000000", "hi"),
+            (e) => assert.ok(AppErrorOps.is(e, "PROVIDER_MODEL_NOT_SAVED")),
+        );
+        Registry.clearProtocolAdapters();
     });
 });

@@ -135,6 +135,12 @@ export class DefaultModelRequestService implements ModelRequestService {
             return Result.err(new AppError("PROVIDER_MODEL_NOT_SAVED", { detail: `Model not saved: ${savedModelId}. Fetch and save the model first.`, modelId: savedModelId }));
         }
         const saved = asserted.value;
+        // 错误码双轨：不存在 = 既有 PROVIDER_MODEL_NOT_SAVED（上方 assert 转装，不改）；
+        // 存在但已关闭 = PROVIDER_MODEL_UNAVAILABLE。无任何回落；这一入口覆盖全部
+        // 执行路径（主/子/孙智能体、工具二次调用都经 agent-runner 汇到这里）。
+        if (!saved.enabled) {
+            return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: savedModelId, model_label: saved.modelName }));
+        }
         const { providerId, vendorModelId } = saved;
         const provider = await this.deps.providers.findById(providerId);
         if (!provider.ok || provider.value == null) {

@@ -25,6 +25,7 @@ function rowToSaved(row: Row): Result<SavedModel, AppError> {
         vendorModelId: String(row.vendor_model_id),
         modelName: String(row.model_name),
         settings: settings.value,
+        enabled: Number(row.enabled) !== 0,
         createdAtMs: Number(row.created_at_ms),
         updatedAtMs: Number(row.updated_at_ms),
     });
@@ -60,16 +61,19 @@ export class SqliteSavedModelRepository implements SavedModelRepository {
             vendorModelId: model.vendorModelId,
             modelName: model.modelName,
             settingsJson: JSON.stringify(SavedModelSettingsJson.toJson(model.settings)),
+            enabled: model.enabled ? 1 : 0,
             createdAtMs: model.createdAtMs,
             updatedAtMs: model.updatedAtMs,
         });
     }
 
+    /** ⚠️ 整行回写：调用方必须先读过实体再改（读-改-写），否则 enabled 会被打回默认值。 */
     async updateById(model: SavedModel): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, LlmSavedModelSql.updateById, {
             id: model.id,
             modelName: model.modelName,
             settingsJson: JSON.stringify(SavedModelSettingsJson.toJson(model.settings)),
+            enabled: model.enabled ? 1 : 0,
             updatedAtMs: model.updatedAtMs,
         });
     }

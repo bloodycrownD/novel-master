@@ -139,9 +139,10 @@ describe("ProviderService", () => {
         assert.equal(await secrets.has(`provider/${created.id}/apiKey`), false);
     });
 
-    it("delete provider 时其下被会话引用的 saved model 拒绝删除（不静默清空）", async () => {
-        // 牙齿：这条走 `savedModels.deleteByProvider` 批量抹除路径，删前**零 in-use 校验**。
-        // 守卫补全后必须抛 SAVED_MODEL_IN_USE，且**模型仍在**（证明没有「抛错但已删」的半套）。
+    it("delete provider 时其下被会话引用的 saved model 一并级联删除（静态门禁已拆）", async () => {
+        // 原断言「被会话引用 ⇒ 拒绝删除（SAVED_MODEL_IN_USE）」已被静态门禁
+        // 拆除取代：引用扫描门禁退役，引用了已删模型的位置在运行到要用它时
+        // 报 PROVIDER_MODEL_UNAVAILABLE。本条改写为「删除成功、级联清干净」。
         const ctx = getNovelMasterTestContext();
         const secrets = memorySecretStore();
         const bundle = ProviderServiceFactory.create(ctx.conn, secrets);
@@ -159,24 +160,20 @@ describe("ProviderService", () => {
             modelId: saved.id,
         }));
 
-        await rejectsErr(
-            bundle.providers.delete(created.id),
-            (e) => assert.ok(AppErrorOps.is(e, "PROVIDER_SAVED_MODEL_IN_USE")),
-        );
-        // 半套防护：模型必须仍在（服务层只有 savedList，没有 listByProvider）
-        const still = unwrap(await bundle.providerModels.savedList(created.id));
+        unwrap(await bundle.providers.delete(created.id));
+        // 级联：provider 删除后走 repo 层直查（savedList 会因 provider 不存在报 NOT_FOUND）。
+        const still = unwrap(await new SqliteSavedModelRepository(ctx.conn).findById(saved.id));
         assert.equal(
-            still.some((m) => m.id === saved.id),
-            true,
-            "拒绝后模型不得被清空",
+            still,
+            null,
+            "删除后模型应被级联抹掉",
         );
-        assert.equal(await secrets.has(`provider/${created.id}/apiKey`), true);
+        assert.equal(await secrets.has(`provider/${created.id}/apiKey`), false);
     });
 
-    it("delete provider 仅被 currentModelId 引用时成功（软指针不阻断，CR-F04）", async () => {
-        // 牙齿：这是 SAVED_MODEL_IN_USE 过滤的另一半（正向）。上一条覆盖「会话硬引用 ⇒ 拒绝」，
-        // 这里覆盖「只有 currentModelId 软引用 ⇒ 放行」——把 currentModelId 误当硬引用会让
-        // 当前模型所属的 provider 永远删不掉。
+    it("delete provider 仅被 currentModelId 引用时成功（软指针不阻断）", async () => {
+        // currentModelId 是软指针，从来不是删除阻断条件（原「SAVED_MODEL_IN_USE
+        // 过滤的另一半」正向断言，门禁拆除后行为不变）。
         // ⚠️ 契约另一半在调用方：cli / desktop / mobile 都在 delete **之前**判归属、
         // delete 成功**之后**才 resetCurrentModelId。服务层自己不清这条软指针。
         const ctx = getNovelMasterTestContext();
@@ -278,7 +275,6 @@ describe("ProviderService", () => {
             suggestions: new KkvModelSuggestionRepository(kkv),
             savedModels: new SqliteSavedModelRepository(ctx.conn),
             secretStore: secrets,
-            conn: ctx.conn,
         });
 
         // error-matrix-final R1：CoordinatedWrite 未知异常转 INFRA_UNEXPECTED_ERROR（cause 透传）。

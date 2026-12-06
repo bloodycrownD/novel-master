@@ -136,6 +136,7 @@ function makeRuntime(ctx: ReturnType<typeof getNovelMasterTestContext>, args: { 
                 protocolName: "anthropic",
                 protocolModelId: "claude-test",
                 thinkingEnabled: false,
+                enabled: true,
                 createdAt: 0,
                 settings: {
                     schemaVersion: 2,

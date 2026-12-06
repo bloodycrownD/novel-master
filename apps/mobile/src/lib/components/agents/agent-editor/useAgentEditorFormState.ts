@@ -18,10 +18,18 @@ import {SavedModelDisplayName} from '@novel-master/core/provider';
 import {type AppError, Result} from '@novel-master/core/errors';
 
 import type {AgentsService} from '@/lib/service/service-set.port';
+import {ModelDisplayLabel} from '@/lib/service/providers/model-display-label';
 import {coreT} from '@/i18n/core';
 
 /** savedList Ok 分支返回数组的元素类型（扁平化后「专属模型」下拉的数据源）。 */
-type SavedModelEntry = Extract<Awaited<ReturnType<AgentsService['providerModels']['savedList']>>, {ok: true}>['value'][number];
+type SavedModelEntry = Extract<Awaited<ReturnType<AgentsService['providerModels']['selectableList']>>, {ok: true}>['value'][number];
+
+/**
+ * 「原绑定模型当前不可用」置顶占位项的 option value（照桌面
+ * AgentEditorView 的哨兵写法）：用哨兵串而非真实 modelId，不与任何
+ * savedModel 撞值；占位项被选中 = 保留原绑定。
+ */
+const UNRESOLVED_MODEL_OPTION_VALUE = '__unresolved_original_model__';
 
 type SavedProviderOption = {
     id: string;
@@ -139,6 +147,10 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
     const [providers, setProviders] = useState<SavedProviderOption[]>([]);
     const [savedModels, setSavedModels] = useState<SavedModelEntry[]>([]);
     const [savedBaseline, setSavedBaseline] = useState<string | null>(null);
+    /** def.model 有值但不在可选列表（已关闭 / 已不存在 / 列表加载失败）时的原绑定信息；null = 无 unresolved。 */
+    const [unresolvedModel, setUnresolvedModel] = useState<{rawId: string; label: string; help: string} | null>(null);
+    /** 用户是否显式动过「专属模型」下拉（动过之后保存不再自动保留 unresolved 原值，对齐桌面）。 */
+    const [modelTouchedByUser, setModelTouchedByUser] = useState(false);
     const [saving, setSaving] = useState(false);
     // 直填路径首帧即有数据，不走 loading；依赖拉取的路径保持原加载态。
     const [loading, setLoading] = useState(initialDefinition == null);
@@ -196,14 +208,14 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         return Result.ok(list);
     }, [agents]);
 
-    // 扁平化：聚合所有服务商下的 savedModels，供「专属模型」下拉直接选。
-    // 替代旧的「服务商二级联动」UI——模型 label 已含服务商前缀，无需单独选服务商。
+    // 扁平化：聚合所有服务商下的可选模型（selectableList 仅启用），供「专属模型」
+    // 下拉直接选。替代旧的「服务商二级联动」UI——模型 label 已含服务商前缀，无需单独选服务商。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const loadAllSavedModels = useCallback(async (): Promise<Result<SavedModelEntry[], AppError>> => {
         const loaded = await agents.providers.list();
         if (!loaded.ok) return Result.err(loaded.error);
         const list = loaded.value;
-        const lists = list.map(p => agents.providerModels.savedList(p.id));
+        const lists = list.map(p => agents.providerModels.selectableList(p.id));
         const all = await Promise.all(lists);
         // 已知失败沿 Result 接力（错误通道迁移四期）：首个失败服务商即短路，
         // 与旧解包抛错同口径（收口在 loadAgentImpl 的 !ok 分支）。
@@ -223,18 +235,37 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         const promptForm = AgentEditorState.definitionToForm(def);
         const toolsWire = AgentToolCatalog.toolsSelectionFromDefinition(def);
         setForm(prev => ({...prev, ...AgentEditorFormState.formStateFromDefinition(def)}));
-        // 扁平化：一次性加载全服务商 savedModels，下拉直接选模型，不再二级联动。
+        // 扁平化：一次性加载全服务商可选模型（仅启用），下拉直接选模型，不再二级联动。
         await loadProviders();
         const allModels = await loadAllSavedModels();
-        if (!allModels.ok) return Result.err(allModels.error);
         const modelEnabledWire = Boolean(def.model);
         let baselineProviderId = '';
         let baselineSavedModelId = '';
+        let unresolved: {rawId: string; label: string; help: string} | null = null;
         if (modelEnabledWire && def.model) {
-            const saved = allModels.value.find(m => m.id === def.model);
+            const saved = allModels.ok ? allModels.value.find(m => m.id === def.model) : undefined;
             if (saved) {
                 baselineProviderId = saved.providerId;
                 baselineSavedModelId = def.model;
+            } else {
+                // 原绑定不在可选列表（已关闭 / 已不存在 / 列表加载失败）：基线与表单都
+                // 保留原 id，不当成「未绑定」清掉（对齐桌面 unresolved 机制，裁定 C）。
+                // 关闭 / 缺失两态经 model-display-label 的结构化结果区分。
+                baselineSavedModelId = def.model;
+                const resolved = await ModelDisplayLabel.resolve({providers: agents.providers, providerModels: agents.providerModels}, def.model);
+                let stateLabel: string;
+                if (!resolved.exists) {
+                    stateLabel = coreT({key: "ui.sampling.model_missing"});
+                } else if (resolved.enabled) {
+                    stateLabel = resolved.label;
+                } else {
+                    stateLabel = coreT({key: "ui.provider.disabled_tag"});
+                }
+                unresolved = {
+                    rawId: def.model,
+                    label: stateLabel,
+                    help: coreT({key: "ui.agent.unresolved_model_warn", params: {id: def.model}}),
+                };
             }
         }
         // 跟随聊天模型时下拉停在「默认(跟随)」，不预填具体模型。
@@ -244,6 +275,8 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             providerId: baselineProviderId,
             savedModelId: baselineSavedModelId,
         }));
+        setUnresolvedModel(unresolved);
+        setModelTouchedByUser(false);
         const baseline = AgentEditorState.formSnapshotJson({
             name: def.name,
             maxSteps: String(def.runtime?.maxSteps ?? 20),
@@ -261,7 +294,9 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             mode: def.mode ?? 'all',
             persist: [...promptForm.persist],
         });
+        // 列表加载失败 ≠ 无绑定：基线仍按 def.model 落，错误沿返回值上报（裁定 C）。
         setSavedBaseline(baseline);
+        if (!allModels.ok) return Result.err(allModels.error);
         return Result.ok(undefined);
     };
     const populateFormFromDefinition = useCallback(fillForm, [loadProviders, loadAllSavedModels]);
@@ -317,14 +352,22 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
 
     // 块级操作保持拆分前的普通函数形态（每帧重建，闭包读当前渲染帧的 form）。
 
-    // 扁平化后只有一个下拉：选「默认(跟随)」或某个具体模型。
+    // 扁平化后只有一个下拉：选「默认(跟随)」、占位项或某个具体模型。
     // 空串代表默认(跟随)——与 def.model 缺省语义对齐（buildAgentDefinitionFromForm
     // 只看 modelEnabled + savedModelId，core 零改动）。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleModelSelect = useCallback(
         (id: string) => {
+            setModelTouchedByUser(true);
             if (id === '') {
                 patch({modelEnabled: false, savedModelId: ''});
+                setUnresolvedModel(null);
+                return;
+            }
+            if (id === UNRESOLVED_MODEL_OPTION_VALUE) {
+                // 停在「原绑定不可用」占位项 = 保留原绑定：不清 unresolved，
+                // savedModelId 保持原 id，保存原样落回（照桌面哨兵语义）。
+                patch({modelEnabled: true});
                 return;
             }
             const selected = savedModels.find(m => m.id === id);
@@ -333,6 +376,8 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 savedModelId: id,
                 providerId: selected?.providerId ?? '',
             });
+            // 改绑成功即清 unresolved（对齐桌面：选真实模型 = 主动改绑）。
+            setUnresolvedModel(null);
         },
         [patch, savedModels],
     );
@@ -350,8 +395,9 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         }
         return counts;
     }, [savedModels]);
-    // 下拉选项：「默认(跟随)」恒在首位，后面是全服务商已保存模型（label 含服务商前缀，
-    // 按字母排序与工作区模型下拉一致）。
+    // 下拉选项：「默认(跟随)」恒在首位，后面是全服务商可选模型（label 含服务商前缀，
+    // 按字母排序与工作区模型下拉一致）；unresolved 未动过时置顶插占位项（已关闭 /
+    // 已不存在），选中 = 保留原绑定。
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const modelSelectOptions = useMemo(() => {
         const modelOptions = savedModels
@@ -365,8 +411,15 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 };
             })
             .sort((a, b) => a.label.localeCompare(b.label));
-        return [{value: '', label: coreT({key: "ui.agent.model_follow_option"})}, ...modelOptions];
-    }, [savedModels, providers, modelNameCounts]);
+        const follow = {value: '', label: coreT({key: "ui.agent.model_follow_option"})};
+        const unresolvedOption = unresolvedModel != null && !modelTouchedByUser ? {value: UNRESOLVED_MODEL_OPTION_VALUE, label: unresolvedModel.label, help: unresolvedModel.help} : null;
+        return unresolvedOption ? [follow, unresolvedOption, ...modelOptions] : [follow, ...modelOptions];
+    }, [savedModels, providers, modelNameCounts, unresolvedModel, modelTouchedByUser]);
+
+    // 下拉显示值：unresolved 态（未动过）停在哨兵占位项，否则停在表单值——
+    // 表单 savedModelId 在 unresolved 下保留的是原 id，不在选项里，直接传会让
+    // 下拉落空。
+    const modelSelectValue = unresolvedModel != null && !modelTouchedByUser ? UNRESOLVED_MODEL_OPTION_VALUE : form.savedModelId;
 
     return {
         // 表单值（单对象）与更新入口
@@ -408,6 +461,8 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
         // 模型下拉
         handleModelSelect,
         modelSelectOptions,
+        modelSelectValue,
+        modelTouchedByUser,
         savedModels,
         providers,
         // dirty 链路

@@ -77,6 +77,8 @@ export function AgentEditorForm(props: Props) {
         addDynamicBlock,
         handleModelSelect,
         modelSelectOptions,
+        modelSelectValue,
+        modelTouchedByUser,
         snapshot,
         isDirty,
         setSavedBaseline,
@@ -166,7 +168,10 @@ export function AgentEditorForm(props: Props) {
         }
         let def = built.definition;
         if (form.modelEnabled) {
-            if (!form.savedModelId) {
+            // 仅当用户主动改过模型却没选才拦（对齐桌面 modelTouchedByUser）：
+            // 未动过 → savedModelId 就是原绑定（含 unresolved 保留的原 id），原样落回放行；
+            // 动过 → 按新选择。
+            if (modelTouchedByUser && !form.savedModelId) {
                 showToast(coreT({key: "ui.agent.select_dedicated_model"}), {kind: 'error'});
                 return;
             }
@@ -271,7 +276,7 @@ export function AgentEditorForm(props: Props) {
                 </SettingsCard>
             ) : null}
             <AgentEditorBasicSection name={form.name} onNameChange={value => patch({name: value})} mode={form.mode} onModeChange={value => patch({mode: value})} description={form.description} onDescriptionChange={value => patch({description: value})} onImportYaml={() => handleImportYaml()} onExportYaml={() => { handleExportYaml().catch(() => undefined); }} readOnly={readOnly} />
-            <AgentEditorModelSection value={form.modelEnabled ? form.savedModelId : ''} onChange={handleModelSelect} options={modelSelectOptions} readOnly={readOnly} />
+            <AgentEditorModelSection value={modelSelectValue} onChange={handleModelSelect} options={modelSelectOptions} readOnly={readOnly} />
             <PreferenceGroup title={coreT({key: "ui.agent.runtime_section"})}>
                 <PreferenceTextRow testID="agent-editor-max-steps" accessibilityLabel={PROMPT_REGION_LABELS.maxStepsLabel} icon="zap" title={PROMPT_REGION_LABELS.maxStepsLabel} help={PROMPT_REGION_LABELS.maxStepsHint} keyboardType="number-pad" preference={{mode: 'draft', value: form.maxSteps, onChange: value => patch({maxSteps: value})}} disabled={readOnly} />
             </PreferenceGroup>

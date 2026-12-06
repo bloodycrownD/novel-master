@@ -74,7 +74,7 @@
     skill_injection_toggle: Enable skill injection and the skill tool
     skills_prefix_label: Index prefix text
     model_dedicated: Dedicated model
-    model_follow_hint: "\"Default (follow)\" means using the current model set in the session drawer / Me tab."
+    model_follow_hint: "\"Default (follow)\" means using the default model set in the session drawer / Me tab."
     model_picker_title: Select dedicated model
     model_follow_option: Default (follow)
     no_models_hint: Add models on the Providers page first

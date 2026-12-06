@@ -3,7 +3,8 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ComposerSendPolicy } from "@/features/chat/composer-send-intent";
+import { ComposerSendPolicy, isNoModelLabel } from "@/features/chat/composer-send-intent";
+import { coreT } from "@shared/logic/core-i18n";
 
 test("T-CR3: 空输入 + 无 resume → 不可发；attachOnly 恒空", () => {
     const intent = ComposerSendPolicy.evaluate({
@@ -56,4 +57,15 @@ test("T-AN4: 仅 hasAnnotateDrafts → 可发；intent 须透传", () => {
     assert.equal(withAnnotate.hasSendable, true);
     assert.equal(withAnnotate.sendDisabled, false);
     assert.equal(withAnnotate.allowResumeWithoutInput, false);
+});
+
+// 模型开关 spec §5.3/§5.7（裁定 B）：占位 label 进无模型分支；「已关闭」不算无模型。
+test("无模型判定：未选择 / 未配置 / 模型不存在占位 → 无模型", () => {
+    assert.equal(isNoModelLabel(coreT({key: "ui.chat.no_model_selected"})), true);
+    assert.equal(isNoModelLabel("—"), true);
+    assert.equal(isNoModelLabel(coreT({key: "ui.provider.model_missing"})), true);
+});
+
+test("无模型判定：模型已关闭（label 正常）→ 可输入可发送，不进无模型分支", () => {
+    assert.equal(isNoModelLabel("服务商A/某模型"), false);
 });

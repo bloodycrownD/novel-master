@@ -148,13 +148,13 @@ zh-CN:
   # —— provider ——
   provider:
     display_name_required: displayName 不能为空
-    saved_model_in_use: 无法删除服务商：其下模型「{model_name}」仍被引用（{blocking_refs}）
     not_found: 服务商不存在：{provider_id}
     conflict: 服务商操作冲突
     builtin_provider: 内置服务商不可修改
     http_error: 服务商请求失败
     api_key_not_set: 请先在服务商设置中配置 API Key
     model_not_saved: 请先从远程拉取并保存模型
+    model_unavailable: 引用的模型不存在或已关闭：{model_label}
     unsupported_content: 服务商返回了不支持的内容
     unsupported: 当前服务商不支持该操作
     malformed_sse: 服务商流式响应格式异常
@@ -305,6 +305,7 @@ en-US:
     http_error: Provider request failed.
     api_key_not_set: Set your API key in the provider settings first.
     model_not_saved: Fetch and save the model first.
+    model_unavailable: "Referenced model is missing or disabled: {model_label}"
     unsupported_content: Unsupported provider content.
     unsupported: Provider operation unsupported.
     malformed_sse: Malformed provider SSE stream.

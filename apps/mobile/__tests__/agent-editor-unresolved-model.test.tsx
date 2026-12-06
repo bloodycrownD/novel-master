@@ -1,0 +1,205 @@
+/**
+ * 模型启用开关（裁定 C）：智能体 pin 的模型已关闭 / 已不存在时——
+ * - 打开编辑页不动直接保存：原绑定保留、保存成功（不再被「请选择专属模型」拦死）；
+ * - 「专属模型」下拉置顶插占位项（已关闭 / 已不存在），选中 = 保留原绑定（哨兵值）；
+ * - 下拉显示值停在占位项上。
+ *
+ * 照 agent-editor-form-dirty.test.tsx 的挂载夹具。
+ */
+import React from 'react';
+import {describe, expect, it, jest, beforeEach} from '@jest/globals';
+import TestRenderer, {act} from 'react-test-renderer';
+import {Result} from '@novel-master/core/errors';
+import {treeText, UiHost} from './helpers/ui-test-utils';
+
+const mockGetRawWire = jest.fn();
+
+const CLOSED_MODEL_ID = '00000000-0000-4000-8000-0000000000c1';
+const MISSING_MODEL_ID = '00000000-0000-4000-8000-0000000000f1';
+
+const baseWire = {
+    schemaVersion: 1,
+    name: '写作助手',
+    prompts: {system: '一\n二\n三', persist: {}, dynamic: {}},
+};
+
+const mockRuntime = {
+    agentRegistry: {
+        getRawWire: mockGetRawWire,
+        listAgentIds: jest.fn(),
+        delete: jest.fn(),
+        upsert: jest.fn().mockResolvedValue(undefined),
+    },
+    providers: {list: jest.fn().mockResolvedValue(Result.ok([{id: 'p1', displayName: '网关', protocol: 'openai'}])), get: jest.fn().mockResolvedValue(Result.ok({id: 'p1', displayName: '网关', protocol: 'openai'}))},
+    providerModels: {
+        selectableList: jest.fn().mockResolvedValue(Result.ok([])),
+        getSavedById: jest.fn(),
+    },
+    state: {getCurrentModelId: jest.fn().mockResolvedValue(null)},
+};
+
+jest.mock('@novel-master/core', () => ({
+    BuiltinTools: {register: jest.fn()},
+    ToolRegistry: class {
+        list() {
+            return ['read'];
+        }
+    },
+}));
+
+const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#ddd', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, warning: '#ff9500', primaryContainer: '#e0f0ff', onPrimaryContainer: '#003355', success: '#34c759'};
+jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
+
+const mockShowToast = jest.fn();
+
+jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
+
+// 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
+const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, exportYaml: jest.fn(), importYaml: jest.fn()};
+
+jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents})}}));
+
+const mockRouteParams: {agentId?: string; title?: string; initialText?: string} = {agentId: 'agent-a'};
+
+jest.mock('@react-navigation/native', () => ({
+    useNavigation: () => ({goBack: jest.fn(), push: jest.fn(), addListener: jest.fn(() => () => undefined), removeListener: jest.fn()}),
+    useRoute: () => ({params: mockRouteParams}),
+    useIsFocused: () => true,
+}));
+
+jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+
+// 弹层外壳在 jest 里渲染不出内容（RN 原生 Modal），换成透传 View。
+jest.mock('@/ui/dialog/AppModal', () => {
+    const mockReact = require('react');
+    return {AppModal: ({children, visible}: {children?: React.ReactNode; visible?: boolean}) => (visible ? mockReact.createElement('View', null, children) : null)};
+});
+
+// 动态块内容的宏输入壳是 WebView 输入框，换成记录 onChange 的 TextInput 替身。
+jest.mock('@/lib/components/agents/PromptMacroTextInput', () => {
+    const mockReact = require('react');
+    return {PromptMacroTextInput: (props: {value: string; onChangeText: (text: string) => void}) => mockReact.createElement('TextInput', {multiline: true, value: props.value, onChangeText: props.onChangeText})};
+});
+
+// PromptEditor 相关的重依赖 stub（本文件只挂 AgentEditorScreen，静默降级即可）。
+jest.mock('@/lib/components/app/novel-master-context', () => ({useNovelMaster: () => ({status: 'loading', runtime: null})}));
+jest.mock('@/lib/components/vfs/FileMarkdownPreview', () => ({FileMarkdownPreview: () => null}));
+jest.mock('@/ui/segmented-control/SegmentedControl', () => ({SegmentedControl: () => null}));
+jest.mock('@/lib/hooks/common/HeaderContext', () => ({useHeaderContext: () => ({setStackOverride: jest.fn()}), useStackOverrideSetter: () => jest.fn()}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
+
+import {AgentEditorScreen} from '@/lib/screens/agents/AgentEditorScreen';
+
+/** 保存栏主按钮（最外层带该 testID 且挂了按压回调的节点）。 */
+function saveButton(root: TestRenderer.ReactTestInstance) {
+    const nodes = root.findAll(node => node.props?.testID === 'agent-editor-save-primary' && typeof node.props.onPress === 'function');
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+
+async function pressSave(root: TestRenderer.ReactTestInstance) {
+    await act(async () => {
+        saveButton(root).props.onPress();
+        for (let i = 0; i < 6; i++) {
+            await Promise.resolve();
+        }
+    });
+}
+
+/** 「专属模型」下拉行（PreferencePickerRow）：读 items 与当前 value。 */
+function modelRow(root: TestRenderer.ReactTestInstance) {
+    return root.findAll(node => node.props?.testID === 'agent-editor-model')[0];
+}
+
+async function renderEditorWithModel(model: string | undefined, saved: {id: string; enabled: boolean} | null) {
+    mockGetRawWire.mockResolvedValue(model != null ? {...baseWire, model} : baseWire);
+    mockRuntime.providerModels.getSavedById.mockImplementation(async (id: string) => (saved != null && id === saved.id ? Result.ok({id: saved.id, providerId: 'p1', modelName: 'gpt-x', vendorModelId: 'gpt-x', enabled: saved.enabled, settings: {}}) : Result.ok(null)));
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+        tree = TestRenderer.create(
+            <UiHost>
+                <AgentEditorScreen />
+            </UiHost>,
+        );
+        // flush ExpandablePromptInput 的挂载置顶 timer（落在 act 内，避免 teardown 后触发）。
+        await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+        for (let i = 0; i < 10; i++) {
+            await Promise.resolve();
+        }
+    });
+    return tree!;
+}
+
+describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启用开关）', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockRouteParams.agentId = 'agent-a';
+        mockRuntime.providerModels.selectableList.mockResolvedValue(Result.ok([]));
+    });
+
+    it('pin 已关闭模型：下拉置顶占位项显示「已关闭」，显示值停在占位项', async () => {
+        const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
+        const row = modelRow(tree.root);
+        expect(row).toBeDefined();
+        // items[0] 是「默认(跟随)」，items[1] 是置顶占位项（已关闭），后面没有可选模型。
+        expect(row!.props.items).toHaveLength(2);
+        expect(row!.props.items[1].label).toBe('已关闭');
+        expect(row!.props.preference.value).toBe('__unresolved_original_model__');
+        expect(mockRuntime.providerModels.getSavedById).toHaveBeenCalledWith(CLOSED_MODEL_ID);
+        await act(async () => {
+            tree.unmount();
+        });
+    });
+
+    it('pin 已不存在的模型：占位项显示「模型不存在」，保存仍保留原绑定', async () => {
+        const tree = await renderEditorWithModel(MISSING_MODEL_ID, null);
+        const row = modelRow(tree.root);
+        expect(row!.props.items[1].label).toBe('模型不存在');
+
+        // 不动直接保存：原绑定保留（upsert 收到原 id）、成功无拦截 toast。
+        await pressSave(tree.root);
+        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
+        expect((mockRuntime.agentRegistry.upsert.mock.calls[0] as unknown[])[1]).toMatchObject({model: MISSING_MODEL_ID});
+        expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('请选择专属模型'), expect.anything());
+        await act(async () => {
+            tree.unmount();
+        });
+    });
+
+    it('pin 已关闭模型不动直接保存：原绑定保留、保存成功', async () => {
+        const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
+        await pressSave(tree.root);
+        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
+        expect((mockRuntime.agentRegistry.upsert.mock.calls[0] as unknown[])[1]).toMatchObject({model: CLOSED_MODEL_ID});
+        expect(mockShowToast).not.toHaveBeenCalledWith(expect.stringContaining('请选择专属模型'), expect.anything());
+        await act(async () => {
+            tree.unmount();
+        });
+    });
+
+    it('选回「默认(跟随)」解除绑定：保存后不再带 model', async () => {
+        const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
+        const row = modelRow(tree.root);
+        await act(async () => {
+            row!.props.preference.onChange('');
+        });
+        await pressSave(tree.root);
+        expect(mockRuntime.agentRegistry.upsert).toHaveBeenCalledTimes(1);
+        expect((mockRuntime.agentRegistry.upsert.mock.calls[0] as unknown[])[1]).not.toHaveProperty('model');
+        await act(async () => {
+            tree.unmount();
+        });
+    });
+
+    it('列表加载失败不清基线：错误上报到 loadError，原绑定仍在表单值里（裁定 C）', async () => {
+        mockRuntime.providerModels.selectableList.mockResolvedValue(Result.err(new Error('服务商读取失败')));
+        const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
+        // 错误沿返回值上报（页面进报错态）。
+        expect(treeText(tree.root)).toContain('服务商读取失败');
+        await act(async () => {
+            tree.unmount();
+        });
+    });
+});

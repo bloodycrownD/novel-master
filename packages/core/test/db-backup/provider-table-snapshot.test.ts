@@ -36,6 +36,11 @@ async function openMemoryDb(): Promise<TdbcConnection> {
 
 const TEST_SAVED_MODEL_ID = "00000000-0000-4000-8000-000000000001";
 
+/** 模拟旧格式目标库：llm_saved_model 无 enabled 列（v24 之前的表形态）。 */
+async function connDropSavedModelEnabledColumn(conn: TdbcConnection): Promise<void> {
+    await conn.execute("ALTER TABLE llm_saved_model DROP COLUMN enabled");
+}
+
 /** 写入测试用服务商与密钥行（与 bootstrap DDL 列对齐）。 */
 async function seedTestProviderData(conn: TdbcConnection): Promise<void> {
     await conn.execute(
@@ -339,6 +344,68 @@ describe("ProviderTableSnapshotIo.restore 校验闸门 (T-SC12)", () => {
             assert.ok((await countProviderRows(conn)) > 0);
         } finally {
             await conn.close();
+        }
+    });
+
+    it("A-2a：新端快照（含 enabled 列）restore 到无该列的旧格式表 → 成功，其余列正确写入", async () => {
+        // 跨版本备份闭环：新端 dump 出的 llm_saved_model 行带 enabled，目标库是
+        // 旧格式（该列不存在）——列交集过滤把 enabled 丢弃、按 DEFAULT 落 1，
+        // 不再 SQL 报错进 DB_BACKUP_REPLACE_INCOMPLETE。
+        const source = await openMemoryDb();
+        const target = await openMemoryDb();
+        try {
+            await seedTestProviderData(source);
+            const snapshot = await ProviderTableSnapshotIo.dump(source);
+            assert.ok(snapshot.llm_saved_model.every((row) => "enabled" in row), "前置：新端 dump 带 enabled 列");
+
+            await connDropSavedModelEnabledColumn(target);
+            await ProviderTableSnapshotIo.scrub(target);
+            await ProviderTableSnapshotIo.restore(target, snapshot);
+
+            const rows = await target.query<{ id: string; model_name: string; created_at_ms: number }>("SELECT id, model_name, created_at_ms FROM llm_saved_model");
+            assert.equal(rows.length, 1);
+            assert.equal(rows[0]!.id, TEST_SAVED_MODEL_ID);
+            assert.equal(rows[0]!.model_name, "GPT Test");
+            assert.equal(rows[0]!.created_at_ms, NOW_MS);
+        } finally {
+            await source.close();
+            await target.close();
+        }
+    });
+
+    it("A-2b：快照行带目标表不认识的列 → 丢弃该列不失败，其余列写入", async () => {
+        const conn = await openMemoryDb();
+        try {
+            const snapshot = buildValidSnapshot();
+            (snapshot.llm_saved_model[0]! as Record<string, unknown>)["future_column"] = "unknown-to-target";
+            await ProviderTableSnapshotIo.scrub(conn);
+            await ProviderTableSnapshotIo.restore(conn, snapshot);
+
+            const rows = await conn.query<{ id: string; vendor_model_id: string }>("SELECT id, vendor_model_id FROM llm_saved_model");
+            assert.equal(rows.length, 1, "restore 不因未知列失败");
+            assert.equal(rows[0]!.id, TEST_SAVED_MODEL_ID);
+            assert.equal(rows[0]!.vendor_model_id, "gpt-test");
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("A-2c：快照行 enabled=0 restore 后保留关闭态，不被 DEFAULT 打回 1", async () => {
+        const source = await openMemoryDb();
+        const target = await openMemoryDb();
+        try {
+            await seedTestProviderData(source);
+            await source.execute("UPDATE llm_saved_model SET enabled = 0 WHERE id = ?", [TEST_SAVED_MODEL_ID]);
+            const snapshot = await ProviderTableSnapshotIo.dump(source);
+            await ProviderTableSnapshotIo.scrub(target);
+            await ProviderTableSnapshotIo.restore(target, snapshot);
+
+            const rows = await target.query<{ id: string; enabled: number }>("SELECT id, enabled FROM llm_saved_model");
+            assert.equal(rows.length, 1);
+            assert.equal(rows[0]!.enabled, 0);
+        } finally {
+            await source.close();
+            await target.close();
         }
     });
 });

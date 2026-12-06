@@ -30,7 +30,7 @@
  */
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
 import {Platform, StyleSheet, Text, View} from 'react-native';
-import {type VfsService} from '@novel-master/core/vfs';
+import {type VfsService, VfsRoots} from '@novel-master/core/vfs';
 import {type WorkplaceService} from '@novel-master/core/workplace';
 import {AttachmentChip} from '@novel-master/core/chat';
 import {AgentPickerModal} from '@/lib/components/agents/AgentPickerModal';
@@ -73,6 +73,13 @@ type ChatConversationPanelProps = {
    */
     onOpenComposerFullscreen?: (payload: ComposerFullscreenPayload) => void;
 };
+
+/**
+ * 「模型不存在」占位 label（模型启用开关，裁定 B 的占位 label 比对口径）：
+ * 会话生效模型的 label 等于它 → 并进「无模型」分支（禁输入）；已关闭 →
+ * label 正常，可输入可发送，运行时报错。
+ */
+const MODEL_MISSING_LABEL = coreT({key: "ui.provider.model_missing"});
 
 /** 会话工作区文件浏览器的内层组件：hook 状态属会话，key 必须含 sessionId——
  * SPA 化后外层不再随会话重挂，key 丢掉 sessionId 会跨会话残留 currentPath，
@@ -202,7 +209,7 @@ function ChatConversationWebSurface(props: {
    */
     const composer = useChatComposerController({
         scope: {projectId, sessionId},
-        hasModel: hasWorkspaceModel || (agentMeta?.hasDedicatedModel ?? false),
+        hasModel: (hasWorkspaceModel || (agentMeta?.hasDedicatedModel ?? false)) && agentMeta?.modelLabel !== MODEL_MISSING_LABEL,
         running: unitActive,
         onMessagesChanged,
         onNeedModel,
@@ -355,8 +362,9 @@ export function ChatConversationPanel({
     const unitActive = status === 'starting' || status === 'running';
 
     // 会话工作区根（统一路径模型）；projectId/sessionId 非空即浏览器可挂。
+    // 根按业务编号经核心层 VfsRoots 取（「编号 ↔ 路径」单源），不自拼目录约定。
     const sessionWorktreeRoot = useMemo(
-        () => (projectId != null && sessionId != null ? `/projects/${projectId}/sessions/${sessionId}/workplace` : null),
+        () => (projectId != null && sessionId != null ? VfsRoots.sessionWorkplace(projectId, sessionId) : null),
         [projectId, sessionId],
     );
 

@@ -5,7 +5,6 @@
  */
 
 import { Random } from "@/common/random.js";
-import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { ModelSuggestion } from "@/domain/model/provider/model-suggestion.js";
@@ -19,11 +18,9 @@ import { TokenCounterModePref } from "@/domain/model/tokenizer/read-token-counte
 import type { TokenizerOverride } from "@/domain/model/tokenizer/tokenizer-override.js";
 import { ProviderApiKey } from "@/domain/manager/provider/resolve-provider-api-key.manager.js";
 import { SavedModelUuid } from "@/domain/manager/provider/assert-saved-model-uuid.manager.js";
-import { SavedModelReferences } from "@/domain/manager/provider/find-saved-model-references.manager.js";
 import type { ProviderRepository } from "@/domain/repo/provider/port/provider.port.js";
 import type { ModelSuggestionRepository } from "@/domain/repo/provider/port/model-suggestion.port.js";
 import type { SavedModelRepository } from "@/domain/repo/provider/port/saved-model.port.js";
-import type { AgentDefinitionRepository } from "@/domain/repo/agent/port/agent-definition.port.js";
 import { Registry } from "@/domain/repo/llm/registry.js";
 import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
 import { ApplicationModelId } from "@/domain/component/provider/application-model-id.js";
@@ -36,10 +33,6 @@ interface DefaultProviderModelServiceDeps {
     readonly suggestions: ModelSuggestionRepository;
     readonly savedModels: SavedModelRepository;
     readonly secretStore: SecretStore;
-    /** Used for deleteSaved reference validation (currentModelId / agent pins). */
-    readonly conn: TdbcConnection;
-    /** agent 定义仓储工厂（变更点 3 装配口，deleteSaved 的引用校验用；时序同 provider.service）。 */
-    readonly createAgentRepo: (conn: TdbcConnection) => Pick<AgentDefinitionRepository, "listEntries">;
 }
 
 /** 解包 domain 的 Result，保持 service 对 app 的 AppError 契约（五期门⑦走返回值）。 */
@@ -106,6 +99,7 @@ export class DefaultProviderModelService implements ProviderModelService {
             vendorModelId: normalizedVendorModelId,
             modelName: persistedModelName,
             settings: DefaultSavedModelSettings.of(normalizedVendorModelId),
+            enabled: true,
             createdAtMs: now,
             updatedAtMs: now,
         };
@@ -124,6 +118,14 @@ export class DefaultProviderModelService implements ProviderModelService {
         const listed = await this.deps.savedModels.listByProvider(providerId);
         if (!listed.ok) return Result.err(listed.error);
         return Result.ok(listed.value);
+    }
+
+    /** nm-style: keep-public — ProviderModelService 端口契约（spec model-enable-toggle §5.2）：
+     * 可选列表读口，desktop modelListPicker 与 mobile ModelPickerModal 由后续两端节点接线消费。 */
+    async selectableList(providerId: string): Promise<Result<SavedModel[], AppError>> {
+        const listed = await this.savedList(providerId);
+        if (!listed.ok) return Result.err(listed.error);
+        return Result.ok(listed.value.filter((m) => m.enabled));
     }
 
     async editSaved(savedModelId: string, modelName?: string): Promise<Result<SavedModel, AppError>> {
@@ -153,16 +155,22 @@ export class DefaultProviderModelService implements ProviderModelService {
     async deleteSaved(savedModelId: string): Promise<Result<void, AppError>> {
         const found = await requireSavedModel(savedModelId, this.deps.savedModels);
         if (!found.ok) return Result.err(found.error);
-        const existing = found.value;
-        const refs = await SavedModelReferences.find(this.deps.conn, savedModelId, this.deps.createAgentRepo(this.deps.conn));
-        if (refs.length > 0) {
-            return Result.err(new AppError("PROVIDER_SAVED_MODEL_IN_USE", { detail: `Saved model is in use: ${refs.join(", ")}`, modelId: savedModelId, providerId: existing.providerId }));
-        }
         const ok = await this.deps.savedModels.deleteById(savedModelId);
         if (!ok) {
             return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Saved model not found: ${savedModelId}`, modelId: savedModelId }));
         }
         return Result.ok(undefined);
+    }
+
+    async setEnabled(savedModelId: string, enabled: boolean): Promise<Result<SavedModel, AppError>> {
+        const found = await requireSavedModel(savedModelId, this.deps.savedModels);
+        if (!found.ok) return Result.err(found.error);
+        // requireSavedModel / SavedModelUuid.assert 被管理操作共用，不做 enabled 前置校验——
+        // 否则关闭的模型连「重新打开」都做不到。执行路径的 enabled 检查在
+        // model-request.service 与 agent-runner 前奏。
+        const updated: SavedModel = { ...found.value, enabled, updatedAtMs: Date.now() };
+        await this.deps.savedModels.updateById(updated);
+        return Result.ok(updated);
     }
 
     async updateSettings(savedModelId: string, patch: SavedModelSettingsPatch): Promise<Result<SavedModel, AppError>> {

@@ -74,7 +74,7 @@
     skill_injection_toggle: 开启技能注入与 skill 工具
     skills_prefix_label: 索引前缀语
     model_dedicated: 专属模型
-    model_follow_hint: 默认(跟随) 表示使用会话操作抽屉 / 我的里设置的当前模型。
+    model_follow_hint: 默认(跟随) 表示使用会话操作抽屉 / 我的里设置的默认模型。
     model_picker_title: 选择专属模型
     model_follow_option: 默认(跟随)
     no_models_hint: 请先在「服务商」页添加模型

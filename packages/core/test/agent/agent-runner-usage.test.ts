@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  unwrap  } from "../helpers/result-unwrap.js";
+import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/errors/either.js";
 import {  AgentServiceFactory, type AgentDefinition, type  CreateAgentRunnerDeps  } from "@novel-master/core/agent";
 import {  InMemoryAgentSession  } from "../../src/domain/component/agent/in-memory-agent-session.js";
@@ -135,6 +135,7 @@ function savedModelFixture(overrides: Partial<SavedModel> = {}): SavedModel {
         vendorModelId: "gpt-5.2",
         modelName: "GPT-5.2",
         settings: DefaultSavedModelSettings.of("gpt-5.2"),
+        enabled: true,
         createdAtMs: 0,
         updatedAtMs: 0,
         ...overrides,
@@ -455,42 +456,60 @@ describe("agent-runner provider/modelName 落库（T-S3）", () => {
         assert.equal(assistant!.modelName, "gpt-5.2");
     });
 
-    it("saved model 查不到 → modelName 降级不传（null），provider 仍为推断协议", async () => {
+    it("saved model 查不到 → run 前奏 fail-fast PROVIDER_MODEL_UNAVAILABLE，无回落", async () => {
+        // 旧口径「查不到降级 append 不带 model_name 继续跑」已被前奏收紧取代
+        // （模型启用开关运行时检查）：悬空引用在发任何请求前直接失败。
         const session = new InMemoryAgentSession();
         await session.append("user", TextBlocks.of("go"));
 
-        const model = createMockModel([
-            {
-                assistantText: "hi",
-                blocks: [{ type: "text", text: "hi" }],
-                raw: {},
-            },
-        ]);
+        const requestCalls = mock.fn(async () =>
+            Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} }),
+        );
+        const model = { request: requestCalls } as unknown as ModelRequestService;
 
         const registry = new ToolRegistry();
         BuiltinTools.register(registry);
-        // runnerDeps 默认即 noopSavedModelRepository（findById → null）。
-        const runner = AgentServiceFactory.createRunner(
-            runnerDeps({
-                session,
-                modelRequests: model,
-                registry,
-                toolCtx: mockToolCtx(mockVfs()),
-            }),
-        );
-
-        const result = unwrap(await runner.run({
-            maxSteps: 1,
-            definition: minimalDefinition(),
-            ...defaultRunScope,
+        // runnerDeps 默认的 noop repo 现返回启用实体；这里显式覆盖为「查不到」。
+        const runner = AgentServiceFactory.createRunner(runnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            savedModels: stubSavedModelRepository(null),
         }));
 
-        assert.equal(result.stopReason, "completed");
-        const msgs = await session.list();
-        const assistant = msgs.find((m) => m.role === "assistant");
-        assert.ok(assistant);
-        // 查不到 saved → 协议推断 fallback anthropic，modelName 降级为 null。
-        assert.equal(assistant!.provider, "anthropic");
-        assert.equal(assistant!.modelName, null);
+        await rejectsErr(
+            () => runner.run({ maxSteps: 1, definition: minimalDefinition(), ...defaultRunScope }),
+            // 跨模块断言：runner 经 @novel-master/core（dist）装配，其 AppError 与
+            // src 侧 AppErrorOps 的 instanceof 不同树——直读 key 属性断言。
+            (e) => assert.equal((e as { key?: string }).key, "PROVIDER_MODEL_UNAVAILABLE"),
+        );
+        assert.equal(requestCalls.mock.callCount(), 0, "前奏 fail-fast：不发任何模型请求（无回落）");
+    });
+
+    it("saved model 已关闭 → run 前奏 fail-fast PROVIDER_MODEL_UNAVAILABLE（与悬空同码）", async () => {
+        const session = new InMemoryAgentSession();
+        await session.append("user", TextBlocks.of("go"));
+
+        const requestCalls = mock.fn(async () =>
+            Result.ok({ assistantText: "hi", blocks: [{ type: "text" as const, text: "hi" }], raw: {} }),
+        );
+        const model = { request: requestCalls } as unknown as ModelRequestService;
+
+        const registry = new ToolRegistry();
+        BuiltinTools.register(registry);
+        const runner = AgentServiceFactory.createRunner(runnerDeps({
+            session,
+            modelRequests: model,
+            registry,
+            toolCtx: mockToolCtx(mockVfs()),
+            savedModels: stubSavedModelRepository(savedModelFixture({ enabled: false })),
+        }));
+
+        await rejectsErr(
+            () => runner.run({ maxSteps: 1, definition: minimalDefinition(), ...defaultRunScope }),
+            (e) => assert.equal((e as { key?: string }).key, "PROVIDER_MODEL_UNAVAILABLE"),
+        );
+        assert.equal(requestCalls.mock.callCount(), 0, "前奏 fail-fast：不发任何模型请求（无回落）");
     });
 });

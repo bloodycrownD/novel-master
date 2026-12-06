@@ -74,7 +74,8 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 const mockList = jest.fn();
-const mockSavedList = jest.fn();
+const mockSelectableList = jest.fn();
+const mockGetSavedById = jest.fn();
 const mockGetCurrentModelId = jest.fn();
 const mockSetCurrentModelId = jest.fn();
 
@@ -84,7 +85,7 @@ const mockRuntime = {
         setCurrentModelId: mockSetCurrentModelId,
     },
     providers: {list: mockList},
-    providerModels: {savedList: mockSavedList},
+    providerModels: {selectableList: mockSelectableList, getSavedById: mockGetSavedById},
 };
 
 jest.mock('@/lib/service/services', () => ({
@@ -182,14 +183,13 @@ async function renderPicker(
 }
 
 const PROVIDERS = [{id: 'p1', displayName: 'OpenAI'}];
-const SAVED = [
-    {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'gpt-4o'},
-];
+const SAVED = [{id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'gpt-4o', enabled: true}];
 
 describe('ModelPickerModal 错误处理', () => {
     beforeEach(() => {
         mockList.mockReset().mockResolvedValue(Result.ok(PROVIDERS));
-        mockSavedList.mockReset().mockResolvedValue(Result.ok(SAVED));
+        mockSelectableList.mockReset().mockResolvedValue(Result.ok(SAVED));
+        mockGetSavedById.mockReset().mockResolvedValue(Result.ok(null));
         mockGetCurrentModelId.mockReset().mockResolvedValue(Result.ok('m1'));
         mockSetCurrentModelId.mockReset().mockResolvedValue(Result.ok(undefined));
         mockShowToast.mockReset();
@@ -248,5 +248,32 @@ describe('ModelPickerModal 错误处理', () => {
         expect(mockSetCurrentModelId).toHaveBeenCalledWith('m1');
         expect(onSelected).toHaveBeenCalledWith('m1');
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('关闭态选中显示（裁定 I）：当前选中的模型已关闭 → 带状态行插回并显示选中态', async () => {
+        // 可选列表只有 m1；当前选中 m2（已被关闭，被过滤出可选列表）。
+        mockGetCurrentModelId.mockResolvedValue(Result.ok('m2'));
+        mockGetSavedById.mockResolvedValue(Result.ok({id: 'm2', providerId: 'p1', modelName: 'gpt-3', vendorModelId: 'gpt-3', enabled: false}));
+        const {renderer} = await renderPicker();
+
+        const text = json(renderer);
+        expect(text).toContain('OpenAI / gpt-3');
+        expect(text).toContain('已关闭');
+        // 插回的行带「当前」选中标记。
+        const inserted = findClickableByText(renderer.root, 'OpenAI / gpt-3');
+        expect(inserted).toBeDefined();
+        expect(collectText(inserted!)).toContain('当前');
+    });
+
+    it('关闭态选中显示：当前选中的模型已不存在 → 不插行，维持不高亮口径', async () => {
+        mockGetCurrentModelId.mockResolvedValue(Result.ok('m2'));
+        mockGetSavedById.mockResolvedValue(Result.ok(null));
+        const {renderer} = await renderPicker();
+
+        const text = json(renderer);
+        expect(text).not.toContain('OpenAI / gpt-3');
+        expect(text).not.toContain('已关闭');
+        // 可选模型照常渲染。
+        expect(text).toContain('OpenAI / gpt-4o');
     });
 });

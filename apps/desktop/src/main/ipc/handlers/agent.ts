@@ -32,7 +32,7 @@ import type { DesktopNovelMasterRuntime } from "../../runtime/types.js";
 import { AgentRunService } from "../../services/agent-run.service.js";
 import { agentActivity } from "../../runtime/agent-activity.js";
 import { LogFactory } from "@novel-master/core/log";
-import { type AppError, Result } from "@novel-master/core/errors";
+import { AppError, Result } from "@novel-master/core/errors";
 import { FormatIpcError } from "../format-ipc-error.js";
 import { IpcResults } from "../ipc-result.js";
 import { UserMessageAppendedForwarder } from "../forward-user-message-appended.js";
@@ -78,15 +78,19 @@ const tokenStatsRefreshSlot = {
 
 // namespace 要求单一连续块：模块级状态从函数区中段上移到文件头（仍为文件私有，语义不变）。
 export namespace Agent {
-    async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: string): Promise<Result<string, AppError>> {
+    /** 展示层模型解析三态（模型开关 spec §5.3）：存在/已关闭/不存在；err 只留给仓储与服务商 IO 失败。 */
+    type ResolvedModelLabel = { label: string; enabled: boolean; exists: boolean };
+
+    async function resolveModelLabel(rt: DesktopNovelMasterRuntime, savedModelId: string): Promise<Result<ResolvedModelLabel, AppError>> {
         const saved = await rt.providerModels.getSavedById(savedModelId);
         if (!saved.ok) return Result.err(saved.error);
+        // 不存在（悬空引用）：占位 label + exists:false，展示层一律 Result.ok——报错只在两个执行落点（request / run 前奏）。
         if (saved.value == null) {
-            return Result.ok(savedModelId);
+            return Result.ok({ label: coreT({key: "ui.provider.model_missing"}), enabled: false, exists: false });
         }
         const provider = await rt.providers.get(saved.value.providerId);
         if (!provider.ok) return Result.err(provider.error);
-        return Result.ok(SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName));
+        return Result.ok({ label: SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName), enabled: saved.value.enabled, exists: true });
     }
 
     export function resolveCurrent(): Promise<IpcResult<AgentResolveCurrentResponse>> {
@@ -112,7 +116,8 @@ export namespace Agent {
             if (savedModelId) {
                 const label = await resolveModelLabel(rt, savedModelId);
                 if (!label.ok) return Result.err(label.error);
-                modelLabel = label.value;
+                // 结构化解包只取 label：AgentResolveCurrentResponse 的字段不变（裁定 E）。
+                modelLabel = label.value.label;
             }
             return Result.ok({ agentId, agentName: definition.name, modelLabel, hasDedicatedModel });
         });
@@ -158,28 +163,31 @@ export namespace Agent {
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return Result.err(built.error);
             const rt = built.value;
-            const currentModel = await rt.state.getCurrentModelId();
-            if (!currentModel.ok) return Result.err(currentModel.error);
-            const currentId = currentModel.value ?? undefined;
+            const currentModelId = await rt.state.getCurrentModelId();
+            if (!currentModelId.ok) return Result.err(currentModelId.error);
+            const currentId = currentModelId.value ?? undefined;
             const listed = await rt.providers.list();
             if (!listed.ok) return Result.err(listed.error);
-            const providers = listed.value;
+            // 可选列表：selectableList 只含启用模型（模型开关 spec §5.4 desktop 1）；管理全量走 savedList。
             const rows = [];
-            for (const provider of providers) {
-                const saved = await rt.providerModels.savedList(provider.id);
-                if (!saved.ok) return Result.err(saved.error);
-                for (const model of saved.value) {
-                    const savedModelId = model.id;
-                    let label = SavedModelDisplayName.format(provider.displayName, model.modelName);
-                    const resolved = await resolveModelLabel(rt, savedModelId);
-                    if (resolved.ok) {
-                        label = resolved.value;
-                    }
-                    rows.push({ savedModelId, label });
+            for (const provider of listed.value) {
+                const selectable = await rt.providerModels.selectableList(provider.id);
+                if (!selectable.ok) return Result.err(selectable.error);
+                for (const model of selectable.value) {
+                    rows.push({ savedModelId: model.id, label: SavedModelDisplayName.format(provider.displayName, model.modelName) });
                 }
             }
             rows.sort((a, b) => a.label.localeCompare(b.label, "zh-CN"));
-            return Result.ok({ rows, currentId });
+            // currentModel 无论开关与否都解析 label 带回；currentId 查不到（悬空指针）→ 不带 currentModel。
+            let current: { savedModelId: string; label: string; enabled: boolean } | undefined;
+            if (currentId != null) {
+                const resolved = await resolveModelLabel(rt, currentId);
+                if (!resolved.ok) return Result.err(resolved.error);
+                if (resolved.value.exists) {
+                    current = { savedModelId: currentId, label: resolved.value.label, enabled: resolved.value.enabled };
+                }
+            }
+            return Result.ok({ rows, currentId, ...(current != null ? { currentModel: current } : {}) });
         });
     }
 
@@ -191,6 +199,10 @@ export namespace Agent {
             const rt = built.value;
             const saved = await SavedModelUuid.assert(req.savedModelId, rt.savedModelRepo);
             if (!saved.ok) return Result.err(saved.error);
+            // 接口层兜底（模型开关 spec §5.3）：已关闭的模型不允许被设为默认——正常 UI 到不了这里。
+            if (!saved.value.enabled) {
+                return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: saved.value.id, model_label: saved.value.modelName }));
+            }
             return rt.state.setCurrentModelId(saved.value.id);
         });
     }

@@ -57,11 +57,10 @@ function mockRuntime(overrides: {
 }
 
 jest.mock('@/lib/service/providers/model-display-label', () => {
-    const legacy = {
-    // 错误通道迁移后显示名读口走 Result（生产侧 `label.ok` 解包）。
-    resolveModelDisplayLabel: jest.fn(async () => ({ok: true, value: 'GPT-4'})),
-};
-    return {...legacy, ModelDisplayLabel: {resolve: legacy.resolveModelDisplayLabel}};
+    // 展示层解析结构化三态（模型启用开关）：resolve 永远 ok、不回退裸 UUID；
+    // text() 负责关闭态「（已关闭）」后缀（桩里原样返回 label 即可）。
+    const resolve = jest.fn(async () => ({label: 'GPT-4', enabled: true, exists: true}));
+    return {ModelDisplayLabel: {resolve, text: (resolved: {label: string}) => resolved.label}};
 });
 
 describe('loadChatAgentMeta', () => {

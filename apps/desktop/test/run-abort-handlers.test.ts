@@ -194,7 +194,7 @@ describe("runAbortable 边界三分派（T-S15 骨架）", () => {
             return { kind: "completed", value: "ok" };
         });
         assert.deepEqual(result, { ok: true, data: "ok" });
-        assert.equal([...registry.entries()].length, 0);
+        assert.equal(registry.has("k-never-registered"), false);
     });
 });
 

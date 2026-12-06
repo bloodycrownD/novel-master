@@ -116,12 +116,9 @@ export function ProfileTabScreen() {
             setModelLabel('—');
             return;
         }
-        try {
-            const label = await Services.get().providers.modelLabel(currentId);
-            setModelLabel(label.ok ? label.value : currentId);
-        } catch {
-            setModelLabel(currentId);
-        }
+        // 展示层解析不报错（结构化三态经服务口转文本）：关闭态带「已关闭」、
+        // 缺失态用占位，不再回退裸 UUID。
+        setModelLabel(await Services.get().providers.modelLabelText(currentId));
     }, []);
 
     const refreshNotificationPermission = useCallback(async () => {
@@ -207,7 +204,7 @@ export function ProfileTabScreen() {
                     <PreferenceLinkRow testID="profile-file-browser" accessibilityLabel={coreT({key: "ui.nav.file_browser"})} title={coreT({key: "ui.nav.file_browser"})} icon="folder" onPress={() => navigateTo('GlobalTemplate')} />
                 </PreferenceGroup>
                 <PreferenceGroup title={coreT({key: "ui.common.model"})}>
-                    <PreferenceLinkRow testID="profile-current-model" accessibilityLabel={coreT({key: "ui.session.current_model"})} title={coreT({key: "ui.session.current_model"})} icon="cpu" tintByName={modelLabel} value={modelLabel} onPress={() => setModelPickerVisible(true)} />
+                    <PreferenceLinkRow testID="profile-current-model" accessibilityLabel={coreT({key: "ui.session.current_model"})} title={coreT({key: "ui.session.current_model"})} icon="cpu" tintByName={modelLabel} value={modelLabel} wrapValue onPress={() => setModelPickerVisible(true)} />
                     <PreferenceLinkRow testID="profile-providers" accessibilityLabel={coreT({key: "ui.nav.providers"})} title={coreT({key: "ui.nav.providers"})} icon="plug" onPress={() => navigateTo('Providers')} />
                 </PreferenceGroup>
                 <PreferenceGroup title={coreT({key: "ui.nav.profile_agents"})}>

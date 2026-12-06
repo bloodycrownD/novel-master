@@ -186,7 +186,7 @@ export function ModelSamplingScreen() {
     return (
         <SettingsPage testID="model-sampling">
             <PreferenceGroup testID="model-sampling-model">
-                <PreferenceGroupHeader title={coreT({key: "ui.common.model"})} />
+                <PreferenceGroupHeader title={coreT({key: "ui.common.model"})} status={saved.enabled ? undefined : coreT({key: "ui.provider.disabled_tag"})} statusTone={saved.enabled ? 'tertiary' : 'warning'} testID="model-sampling-model-header" />
                 <PreferenceTextRow
                     testID="model-sampling-name"
                     accessibilityLabel={modelNameLabel}

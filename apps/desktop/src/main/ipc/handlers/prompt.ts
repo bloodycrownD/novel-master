@@ -116,16 +116,21 @@ export const Prompt = {
             const sessionConfig = await rt.sessions.getSessionAgentConfig(req.sessionId);
             if (!sessionConfig.ok) return Result.err(sessionConfig.error);
             const savedModelId = definition.model ?? sessionConfig.value.modelId;
+            // 展示层结构化（模型开关 spec §5.3）：label 一律 Result.ok 三态——
+            // 存在/已关闭（modelDisabled:true）/不存在（占位 label + modelDisabled:true）；报错只在执行落点。
             let modelLabel = coreT({key: "ui.chat.no_model_selected"});
+            let modelDisabled: boolean | undefined;
             if (savedModelId) {
                 const saved = await rt.providerModels.getSavedById(savedModelId);
                 if (!saved.ok) return Result.err(saved.error);
-                if (saved.value != null) {
+                if (saved.value == null) {
+                    modelLabel = coreT({key: "ui.provider.model_missing"});
+                    modelDisabled = true;
+                } else {
                     const provider = await rt.providers.get(saved.value.providerId);
                     if (!provider.ok) return Result.err(provider.error);
                     modelLabel = SavedModelDisplayName.format(provider.value.displayName, saved.value.modelName);
-                } else {
-                    modelLabel = savedModelId;
+                    modelDisabled = !saved.value.enabled;
                 }
             }
             const hasDedicatedModel = definition.model != null && definition.model !== "";
@@ -139,6 +144,7 @@ export const Prompt = {
                 modelLabel,
                 hasDedicatedModel,
                 modelSource,
+                ...(modelDisabled !== undefined ? { modelDisabled } : {}),
             });
         });
     },

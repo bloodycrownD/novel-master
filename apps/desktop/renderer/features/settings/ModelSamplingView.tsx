@@ -69,6 +69,7 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
     const [vendorModelId, setVendorModelId] = useState("");
     const [protocol, setProtocol] = useState<LlmProtocolKind>("openai");
     const [params, setParams] = useState<ModelSamplingParams | undefined>();
+    const [enabled, setEnabled] = useState(true);
     const [contextWindowTokens, setContextWindowTokens] = useState("");
     const [tokenCounterMode, setTokenCounterMode] = useState<TokenizerOverride>("auto");
     const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>("off");
@@ -92,6 +93,7 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
             setModelName(saved.modelName);
             setDisplayName(saved.displayName);
             setVendorModelId(saved.vendorModelId);
+            setEnabled(saved.enabled);
             const providerRes = await ipcProvidersGet({ providerId: saved.providerId });
             if (providerRes.ok && providerRes.data) {
                 setProtocol(providerRes.data.protocol as LlmProtocolKind);
@@ -198,6 +200,12 @@ export function ModelSamplingView({ nav }: { nav: Nav }) {
     return (
         <SettingsPanel>
             {loading ? <p className="settings-hint">{coreT({key: "ui.common.loading"})}</p> : null}
+            {/* 页头状态标签（模型开关 spec §5.4 desktop 6，与 mobile 采样页对称）。 */}
+            {!loading && !enabled ? (
+                <p className="settings-hint">
+                    <span className="settings-tag settings-tag--warn">{coreT({key: "ui.provider.disabled_tag"})}</span>
+                </p>
+            ) : null}
 
             <SettingsSection
                 title={coreT({key: "ui.common.model_name"})}

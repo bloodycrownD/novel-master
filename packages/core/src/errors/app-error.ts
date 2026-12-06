@@ -100,10 +100,11 @@ export interface ErrorParamsMap {
     TOOL_FORBIDDEN: { readonly toolName: string; readonly path: string };
     TOOL_CANCELLED: { readonly toolName: string; readonly detail?: string };
     PROVIDER_NOT_FOUND: { readonly providerId?: string; readonly modelId?: string };
-    PROVIDER_SAVED_MODEL_IN_USE: { readonly modelName?: string; readonly blockingRefs?: string; readonly modelId?: string; readonly providerId?: string };
     PROVIDER_API_KEY_NOT_SET: { readonly providerId?: string };
     PROVIDER_BUILTIN_PROVIDER: { readonly providerId?: string };
     PROVIDER_MODEL_NOT_SAVED: { readonly modelId?: string };
+    /** model_label 尽量带 modelName，拿不到时用模型 id。 */
+    PROVIDER_MODEL_UNAVAILABLE: { readonly modelId?: string; readonly model_label?: string };
     PROVIDER_INVALID_MODEL_NAME: { readonly modelId?: string };
     PROVIDER_INVALID_SAVED_MODEL_ID: { readonly modelId?: string };
     PROVIDER_INVALID_ARGUMENT: { readonly modelId?: string; readonly providerId?: string; readonly issues?: readonly ZodIssue[] };

@@ -31,6 +31,7 @@ import { Scope } from "./handlers/scope.js";
 
 import { Sessions } from "./handlers/sessions.js";
 import { Vfs } from "./handlers/vfs.js";
+import { VfsPathIpc } from "./handlers/vfs-path.js";
 import { FileHistoryIpc } from "./handlers/file-history.js";
 import { VfsBatchService } from "../services/vfs-batch.service.js";
 import { FormatIpcError } from "./format-ipc-error.js";
@@ -108,6 +109,10 @@ export const HandlerRegistry = {
         // 文件历史（变更点 36/37）：绝对路径通道，界面入口挂 PreviewPane / ExplorerPane（Step 14）。
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_FILE_HISTORY_LIST, FileHistoryIpc.list);
         HandlerRegistry.bindReq(IPC_CHANNELS.VFS_FILE_HISTORY_RESTORE, FileHistoryIpc.restore);
+        // 路径三通道（vfs-path-interface §5.4）：根解析 / 路径原语 / 聊天链接探测。
+        HandlerRegistry.bindReq(IPC_CHANNELS.VFS_RESOLVE_ROOT, VfsPathIpc.resolveRoot);
+        HandlerRegistry.bindReq(IPC_CHANNELS.VFS_PATH, VfsPathIpc.pathOp);
+        HandlerRegistry.bindReq(IPC_CHANNELS.VFS_RESOLVE_CHAT_LINK, VfsPathIpc.resolveChatLink);
         // startDrag 须在 drag 流程中同步触发，使用 send 而非 invoke；失败经 VFS_START_DRAG_FAILED 回传
         // （原 handleVfsStartDrag 内联：preload 经 ipcRenderer.send 触发，失败推回 renderer toast）
         ipcMain.on(IPC_CHANNELS.VFS_START_DRAG, (event, req: VfsStartDragRequest) => {
@@ -201,6 +206,7 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_UPDATE_SETTINGS, ProviderModels.updateSettings);
         HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_RESET_CONTEXT_WINDOW, ProviderModels.resetContextWindow);
         HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_EDIT_SAVED, ProviderModels.editSaved);
+        HandlerRegistry.bindReq(IPC_CHANNELS.PROVIDER_MODELS_SET_ENABLED, ProviderModels.setEnabled);
 
         HandlerRegistry.bindNoArg(IPC_CHANNELS.AGENT_REGISTRY_LIST, AgentRegistry.list);
         HandlerRegistry.bindReq(IPC_CHANNELS.AGENT_REGISTRY_GET, AgentRegistry.get);

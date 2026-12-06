@@ -1,7 +1,7 @@
 /**
  * 分组卡片头：卡内第一行，左侧组名（15 号 600）、右侧小字状态（12 号）。
  * 配 PreferenceGroup（不传 title/hint）作第一个子节点使用，头与首行之间的分隔线由组画；
- * 状态色三档：tertiary 灰（说明性状态）、primary 强调（已自定义）、success 绿（已连接类）。
+ * 状态色四档：tertiary 灰（说明性状态）、primary 强调（已自定义）、success 绿（已连接类）、warning 警示（已关闭类）。
  * 设置页里「组名是卡内第一行」的分组一律用它（服务商配置、采样配置）。
  */
 import React from 'react';
@@ -10,10 +10,10 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {PreferenceTrailingIcon} from './PreferenceRow';
 import type {LineIconName} from '@/ui/icons/line-icons';
 
-export type PreferenceGroupHeaderTone = 'tertiary' | 'primary' | 'success';
+export type PreferenceGroupHeaderTone = 'tertiary' | 'primary' | 'success' | 'warning';
 
 /** 状态色档 → token 键；用查表代替链式三元。 */
-const STATUS_TOKEN_KEY: Record<PreferenceGroupHeaderTone, 'textTertiary' | 'primary' | 'success'> = {tertiary: 'textTertiary', primary: 'primary', success: 'success'};
+const STATUS_TOKEN_KEY: Record<PreferenceGroupHeaderTone, 'textTertiary' | 'primary' | 'success' | 'warning'> = {tertiary: 'textTertiary', primary: 'primary', success: 'success', warning: 'warning'};
 
 type Props = {
     title: string;

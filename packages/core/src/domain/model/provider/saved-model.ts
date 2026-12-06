@@ -13,6 +13,8 @@ export interface SavedModel {
     readonly vendorModelId: string;
     readonly modelName: string;
     readonly settings: SavedModelSettings;
+    /** 启用/关闭开关（设备本地属性）：false = 从所有可选列表消失、执行路径报错，模型行保留可重开。 */
+    readonly enabled: boolean;
     readonly createdAtMs: number;
     readonly updatedAtMs: number;
 }

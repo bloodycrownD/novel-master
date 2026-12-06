@@ -257,6 +257,13 @@ export function SessionDetailDrawer({
     // 模型无从解析，重选智能体后自然解锁；原 agent pin / 专属模型判定已废弃，
     // 统一走 source 判定）
     const modelLocked = source !== "session";
+    // 模型行值（模型开关 spec §5.4 desktop 3）：关闭态「{label}（已关闭）」；
+    // 缺失态直接用占位 label（「（模型不存在）」，不再叠「已关闭」后缀）。
+    const modelMissing = meta?.modelLabel === coreT({key: "ui.provider.model_missing"});
+    let modelRowValue: string = meta?.modelLabel ?? "—";
+    if (meta?.modelDisabled === true && !modelMissing && meta.modelLabel != null) {
+        modelRowValue = `${meta.modelLabel}（${coreT({key: "ui.provider.disabled_tag"})}）`;
+    }
 
     const openAgentPicker = async () => {
         if (agentLocked) {
@@ -523,7 +530,7 @@ export function SessionDetailDrawer({
                             <span className="session-detail-pick__body">
                                 <span className="session-detail-pick__label">{coreT({key: "ui.common.model"})}</span>
                                 <span className="session-detail-pick__value">
-                                    {meta?.modelLabel ?? "—"}
+                                    {modelRowValue}
                                 </span>
                                 {modelLocked ? (
                                     <span className="session-detail-pick__lock">

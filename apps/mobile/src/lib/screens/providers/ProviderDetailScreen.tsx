@@ -26,6 +26,8 @@ import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMo
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
+import {Badge} from '@/ui/badge/Badge';
+import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
 import {Tabs} from '@/ui/tabs/Tabs';
@@ -40,6 +42,7 @@ interface ModelRow {
     vendorModelId: string;
     modelName: string;
     subtitle: string;
+    enabled: boolean;
 }
 
 const EMPTY_ROWS: ModelRow[] = [];
@@ -104,6 +107,7 @@ export function ProviderDetailScreen() {
                     vendorModelId: model.vendorModelId,
                     modelName: model.modelName,
                     subtitle: [duplicate ? model.vendorModelId : undefined, hasSampling ? coreT({key: "ui.provider.sampling_badge"}) : undefined].filter(Boolean).join(' · '),
+                    enabled: model.enabled,
                 };
             });
         }, [providerId]),
@@ -238,6 +242,9 @@ export function ProviderDetailScreen() {
             <View testID="provider-models-group">
                 {rows.map(item => {
                     const label = SavedModelDisplayName.format(providerName ?? '', item.modelName);
+                    // 「已关闭」徽标放 badgesOnSubtitle（行尾已有开关 + ⋮ 菜单，标题行让位）；
+                    // 不用 body 槽——ListCard 的 body 与默认布局互斥，会吞掉徽标和行尾槽。
+                    const closedBadge = item.enabled ? undefined : <Badge tone="warning" variant="soft">{coreT({key: "ui.provider.disabled_tag"})}</Badge>;
                     return (
                         <ListCard
                             key={item.savedModelId}
@@ -247,6 +254,8 @@ export function ProviderDetailScreen() {
                             tintByName={label}
                             title={label}
                             subtitle={item.subtitle || undefined}
+                            badges={closedBadge}
+                            badgesOnSubtitle={closedBadge != null}
                             selected={batch.active && batch.isSelected(item.savedModelId)}
                             onPress={() => (batch.active ? batch.toggle(item.savedModelId) : navigation.navigate('ModelSampling', {savedModelId: item.savedModelId}))}
                             onLongPress={() => batch.longPress(item.savedModelId)}
@@ -254,25 +263,38 @@ export function ProviderDetailScreen() {
                                 batch.active ? (
                                     <BatchCheckbox checked={batch.isSelected(item.savedModelId)} onToggle={() => batch.toggle(item.savedModelId)} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-check`} />
                                 ) : (
-                                    <PopoverMenu
-                                        visible={menuSavedModelId === item.savedModelId}
-                                        onClose={() => setMenuSavedModelId(undefined)}
-                                        testID={`provider-model-menu-content-${item.savedModelId}`}
-                                        items={[
-                                            {
-                                                label: coreT({key: "ui.common.rename"}),
-                                                line: 'edit',
-                                                // 改名弹窗的目标行还由 menuSavedModelId 持有（弹窗收起时清），这里只回填初始名并开弹窗。
-                                                onPress: () => {
-                                                    setRenameModelName(item.modelName);
-                                                    setRenameVisible(true);
+                                    // 槽自带 gap：开关与 ⋮ 菜单并排；多选态开关随菜单一起让位给 checkbox。
+                                    <>
+                                        {/* 启用 / 关闭开关（管理路径）：拨动调 setEnabled，成功后整表重载带出新状态；
+                                            关闭的模型留在列表里（savedList 不过滤），可重新打开。 */}
+                                        <PreferenceSwitch value={item.enabled} onChange={next => {
+                                            (async () => {
+                                                const updated = await Services.get().providers.providerModels.setEnabled(item.savedModelId, next);
+                                                // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
+                                                if (!updated.ok) throw updated.error;
+                                                await reload();
+                                            })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), err), {kind: 'error'}));
+                                        }} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-switch`} />
+                                        <PopoverMenu
+                                            visible={menuSavedModelId === item.savedModelId}
+                                            onClose={() => setMenuSavedModelId(undefined)}
+                                            testID={`provider-model-menu-content-${item.savedModelId}`}
+                                            items={[
+                                                {
+                                                    label: coreT({key: "ui.common.rename"}),
+                                                    line: 'edit',
+                                                    // 改名弹窗的目标行还由 menuSavedModelId 持有（弹窗收起时清），这里只回填初始名并开弹窗。
+                                                    onPress: () => {
+                                                        setRenameModelName(item.modelName);
+                                                        setRenameVisible(true);
+                                                    },
                                                 },
-                                            },
-                                            {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => void handleDelete(item)},
-                                        ]}
-                                    >
-                                        <IconButton line="dots" onPress={() => setMenuSavedModelId(item.savedModelId)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-model-menu-${item.savedModelId}`} />
-                                    </PopoverMenu>
+                                                {label: coreT({key: "ui.common.delete"}), line: 'trash', danger: true, onPress: () => void handleDelete(item)},
+                                            ]}
+                                        >
+                                            <IconButton line="dots" onPress={() => setMenuSavedModelId(item.savedModelId)} accessibilityLabel={coreT({key: "ui.common.more"})} testID={`provider-model-menu-${item.savedModelId}`} />
+                                        </PopoverMenu>
+                                    </>
                                 )
                             }
                         />

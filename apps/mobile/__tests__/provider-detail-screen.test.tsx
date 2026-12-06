@@ -32,13 +32,14 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
 
 const provider = {id: 'p1', displayName: '网关', protocol: 'openai', baseUrl: 'https://api.example.com/v1', headers: {}, bodyParams: {}, isBuiltin: false};
-const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'gpt-4o', settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
+const savedModel = {id: 'm1', providerId: 'p1', modelName: 'gpt-4o', vendorModelId: 'gpt-4o', enabled: true, settings: {internal: {contextWindowTokens: 128000, tokenCounterMode: 'auto'}, generation: {thinkingLevel: 'off', sampling: {enabled: false}}}};
 const mockGet = jest.fn();
 const mockList = jest.fn();
 const mockSavedList = jest.fn();
 const mockEdit = jest.fn();
 const mockSave = jest.fn();
-const mockRuntime = {providers: {get: mockGet, list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList, deleteSaved: jest.fn(), save: mockSave}};
+const mockSetEnabled = jest.fn();
+const mockRuntime = {providers: {get: mockGet, list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList, deleteSaved: jest.fn(), save: mockSave, setEnabled: mockSetEnabled}};
 
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: mockRuntime})}}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -94,6 +95,7 @@ describe('ProviderDetailScreen', () => {
         mockSavedList.mockReset().mockResolvedValue(Result.ok([savedModel]));
         mockEdit.mockReset().mockImplementation(async (_id: string, patch: object) => Result.ok({...provider, ...patch}));
         mockSave.mockReset().mockResolvedValue(Result.ok(savedModel));
+        mockSetEnabled.mockReset().mockImplementation(async (_id: string, enabled: boolean) => Result.ok({...savedModel, enabled}));
     });
 
     it('⓪ 页签是一张悬浮卡片：钉在滚动区顶部的悬浮层里、不在随内容滚动的分组容器里（内容从它底下穿过）', async () => {
@@ -268,6 +270,45 @@ describe('ProviderDetailScreen', () => {
         expect(exited.title).toBe('网关');
         expect(exited.onBack).toBeUndefined();
         expect(renderer.root.findAll(node => node.props.testID === 'provider-detail-batch-capsule')).toHaveLength(0);
+    });
+
+    it('⑦ 模型启用开关：拨动行尾开关调 setEnabled(m1, false)，成功后重载列表', async () => {
+        const renderer = await renderScreen();
+        await press(renderer, 'provider-detail-tab-models');
+        // 复合节点带 value、内层 Pressable 带 onPress（两者同 testID）。
+        const sw = renderer.root.findByProps({testID: 'provider-model-row-m1-switch'});
+        expect(sw.props.value).toBe(true);
+        const pressable = renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1-switch' && typeof node.props.onPress === 'function')[0];
+        await act(async () => {
+            pressable.props.onPress();
+        });
+        expect(mockSetEnabled).toHaveBeenCalledWith('m1', false);
+    });
+
+    it('⑦b 已关闭的模型：「已关闭」徽标进副标题行，开关停在关位、可重新打开', async () => {
+        mockSavedList.mockResolvedValue(Result.ok([{...savedModel, enabled: false}]));
+        const renderer = await renderScreen();
+        await press(renderer, 'provider-detail-tab-models');
+        expect(treeText(host(renderer, 'provider-model-row-m1'))).toContain('已关闭');
+        const sw = renderer.root.findByProps({testID: 'provider-model-row-m1-switch'});
+        expect(sw.props.value).toBe(false);
+        const pressable = renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1-switch' && typeof node.props.onPress === 'function')[0];
+        await act(async () => {
+            pressable.props.onPress();
+        });
+        expect(mockSetEnabled).toHaveBeenCalledWith('m1', true);
+    });
+
+    it('⑦c 启用的模型没有「已关闭」徽标；多选态开关让位给 checkbox', async () => {
+        const renderer = await renderScreen();
+        await press(renderer, 'provider-detail-tab-models');
+        expect(treeText(host(renderer, 'provider-model-row-m1'))).not.toContain('已关闭');
+
+        await act(async () => {
+            renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1' && typeof node.props.onLongPress === 'function')[0].props.onLongPress();
+        });
+        expect(renderer.root.findAllByProps({testID: 'provider-model-row-m1-switch'})).toHaveLength(0);
+        expect(renderer.root.findAllByProps({testID: 'provider-model-row-m1-check'}).length).toBeGreaterThan(0);
     });
 });
 

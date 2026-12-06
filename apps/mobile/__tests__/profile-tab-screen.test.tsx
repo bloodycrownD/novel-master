@@ -103,7 +103,7 @@ const mockRequestPermissionManually = jest.fn();
 jest.mock('@/lib/service/services', () => ({
     Services: {
         get: () => ({
-            providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabel: mockModelLabel},
+            providers: {state: {getCurrentModelId: mockGetCurrentModelId}, modelLabelText: mockModelLabel},
             agents: {currentDisplayLabel: mockCurrentDisplayLabel},
             chatConfig: {richText: {read: mockRichTextRead, write: mockRichTextWrite}, notifications: {read: mockNotificationsRead, write: mockNotificationsWrite}, versionRetentionLimit: {read: mockRetentionRead, write: mockRetentionWrite}},
             notifications: {setResidentEnabled: mockSetResidentEnabled, ensurePermission: mockEnsurePermission, getPermissionStatus: mockGetPermissionStatus, requestPermissionManually: mockRequestPermissionManually},
@@ -184,7 +184,7 @@ beforeEach(() => {
     mockFollowSystem = false;
     Object.defineProperty(Platform, 'OS', {value: 'ios', configurable: true});
     mockGetCurrentModelId.mockResolvedValue({ok: true, value: 'm1'});
-    mockModelLabel.mockResolvedValue({ok: true, value: 'GPT-5'});
+    mockModelLabel.mockResolvedValue('GPT-5');
     mockCurrentDisplayLabel.mockResolvedValue('写手');
     mockRichTextRead.mockResolvedValue(false);
     mockRichTextWrite.mockResolvedValue({ok: true, value: undefined});
@@ -230,7 +230,7 @@ describe('ProfileTabScreen 分卡与行', () => {
         expect(mockModelPicker).toHaveBeenLastCalledWith(expect.objectContaining({visible: true}));
         expect(mockAgentPicker).toHaveBeenLastCalledWith(expect.objectContaining({visible: true}));
 
-        mockModelLabel.mockResolvedValue({ok: true, value: 'Claude'});
+        mockModelLabel.mockResolvedValue('Claude');
         const callsBefore = mockGetCurrentModelId.mock.calls.length;
         await act(async () => {
             mockModelPicker.mock.calls.at(-1)![0].onSelected();

@@ -20,8 +20,11 @@ import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { LlmProtocolKind } from "@/domain/model/llm/llm-protocol-types.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
+import { LogFactory } from "@/infra/log/logger.js";
 import type { Row } from "@/infra/tdbc/types.js";
 import { DB_BACKUP_PROVIDER_TABLES, type ProviderBackupTableName, type ProviderTableSnapshot } from "./provider-tables.js";
+
+const log = LogFactory.create("provider.table-snapshot");
 
 
 /** restore 时插入顺序：先父表再子表，与 FK 一致。 */
@@ -96,7 +99,15 @@ export const ProviderTableSnapshotIo = {
                 if (rows.length === 0) {
                     continue;
                 }
-                const columns = Object.keys(rows[0]!);
+                // 列交集过滤：快照行的列可能与目标表实际列不对齐（跨版本备份——新端
+                // dump 出 enabled 列、旧格式表没有），只 INSERT 两边都有的列；被丢弃
+                // 的列打一条日志不静默，落值走目标表 DEFAULT。
+                const tableColumns = new Set((await tx.query<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`)).map((r) => r.name));
+                const columns = Object.keys(rows[0]!).filter((column) => {
+                    if (tableColumns.has(column)) return true;
+                    log.warn("restore 丢弃目标表不认识的列", { table, column });
+                    return false;
+                });
                 const columnList = columns.join(", ");
                 const placeholders = columns.map(() => "?").join(", ");
                 const sql = `INSERT INTO ${table} (${columnList}) VALUES (${placeholders})`;

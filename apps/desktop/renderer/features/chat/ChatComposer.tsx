@@ -14,6 +14,7 @@ import {
     ipcPromptAgentMeta,
     ipcSessionsProjectComposerStatus,
     ipcSkillsEffective,
+    ipcVfsResolveRoot,
     ipcWorkplaceBuildListRows,
     onComposerAttachmentsSuggest,
     onUserMessageAppended,
@@ -31,7 +32,7 @@ import {
     shouldClearComposerBodyAfterAgentStarted,
     shouldClearComposerBodyOnUserMessageAppended,
 } from "./composer-body-clear";
-import { ComposerSendPolicy } from "./composer-send-intent";
+import { ComposerSendPolicy, isNoModelLabel } from "./composer-send-intent";
 import { FileReferencePicker } from "./FileReferencePicker";
 import { SkillTypeahead } from "./SkillTypeahead";
 import { SkillPicker } from "@/features/skills/SkillPicker";
@@ -100,7 +101,8 @@ export function ChatComposer({
     const checkModel = useCallback(async () => {
         const result = await ipcPromptAgentMeta({ projectId, sessionId });
         if (result.ok) {
-            setHasModel( result.data.modelLabel !== coreT({key: "ui.chat.no_model_selected"}) && result.data.modelLabel !== "—" );
+            // 模型已关闭（modelDisabled）不算无模型：label 正常、可输入可发送，运行时才报错。
+            setHasModel(!isNoModelLabel(result.data.modelLabel));
         }
     }, [projectId, sessionId]);
 
@@ -166,8 +168,13 @@ export function ChatComposer({
         }
         let cancelled = false;
         void (async () => {
-            // `@` 引用列会话工作区（与提示词 workplace 区同一子树，决定 A 的面板口径）。
-            const result = await ipcWorkplaceBuildListRows({ rootPath: `/projects/${projectId}/sessions/${sessionId}/workplace` });
+            // `@` 引用列会话工作区（与提示词 workplace 区同一子树，决定 A 的面板口径）；
+            // 根按业务编号经 IPC 取，不自拼 `/projects/{id}/…` 模板（vfs-path-interface §5.4）。
+            const root = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId });
+            if (cancelled || !root.ok) {
+                return;
+            }
+            const result = await ipcWorkplaceBuildListRows({ rootPath: root.data.rootPath });
             if (cancelled || !result.ok) {
                 return;
             }
@@ -325,11 +332,8 @@ export function ChatComposer({
     const runAgent = useCallback(
         async (content: string, allowResumeWithoutInput: boolean) => {
             const modelCheck = await ipcPromptAgentMeta({ projectId, sessionId });
-            if (
-                modelCheck.ok &&
-                (modelCheck.data.modelLabel === coreT({key: "ui.chat.no_model_selected"}) ||
-                    modelCheck.data.modelLabel === "—")
-            ) {
+            // 无模型（未选择 / 未配置 / 模型不存在占位）才拦；已关闭放行，运行时报错。
+            if (modelCheck.ok && isNoModelLabel(modelCheck.data.modelLabel)) {
                 reportError(coreT({key: "ui.chat.configure_model_first"}));
                 return false;
             }

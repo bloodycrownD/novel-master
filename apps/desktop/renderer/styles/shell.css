@@ -2359,6 +2359,11 @@ html:not([data-theme="dark"]) .chat-composer__send:not(:disabled) {
   white-space: nowrap;
 }
 
+/* 行值警示色：默认大模型已关闭/不存在（模型开关 spec §5.4 desktop 2）。 */
+.settings-row__value--warn {
+  color: var(--warning, #b45309);
+}
+
 .settings-tag {
   display: inline-flex;
   align-items: center;

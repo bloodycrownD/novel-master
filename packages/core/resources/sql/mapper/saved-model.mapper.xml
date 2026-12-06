@@ -10,7 +10,7 @@
 -->
 <mapper namespace="llm_saved_model">
 
-  <sql id="selectColumns">id, provider_id, vendor_model_id, model_name, settings_json, created_at_ms, updated_at_ms</sql>
+  <sql id="selectColumns">id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms</sql>
 
   <select id="listByProvider">
     SELECT <include ref="selectColumns"/>
@@ -25,12 +25,12 @@
 
   <insert id="insert">
     INSERT INTO llm_saved_model (<include ref="selectColumns"/>)
-    VALUES ( #{id}, #{providerId}, #{vendorModelId}, #{modelName}, #{settingsJson}, #{createdAtMs}, #{updatedAtMs} )
+    VALUES ( #{id}, #{providerId}, #{vendorModelId}, #{modelName}, #{settingsJson}, #{enabled}, #{createdAtMs}, #{updatedAtMs} )
   </insert>
 
   <update id="updateById">
     UPDATE llm_saved_model
-    SET model_name = #{modelName}, settings_json = #{settingsJson}, updated_at_ms = #{updatedAtMs}
+    SET model_name = #{modelName}, settings_json = #{settingsJson}, enabled = #{enabled}, updated_at_ms = #{updatedAtMs}
     WHERE id = #{id}
   </update>
 

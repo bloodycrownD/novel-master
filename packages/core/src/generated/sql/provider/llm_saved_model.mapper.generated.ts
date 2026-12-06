@@ -6,18 +6,18 @@
  */
 
 export const LlmSavedModelSql = {
-    listByProvider: `SELECT id, provider_id, vendor_model_id, model_name, settings_json, created_at_ms, updated_at_ms
+    listByProvider: `SELECT id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms
     FROM llm_saved_model
     WHERE provider_id = #{providerId}
     ORDER BY vendor_model_id, model_name
 `,
-    findById: `SELECT id, provider_id, vendor_model_id, model_name, settings_json, created_at_ms, updated_at_ms FROM llm_saved_model WHERE id = #{id}
+    findById: `SELECT id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms FROM llm_saved_model WHERE id = #{id}
 `,
-    insert: `INSERT INTO llm_saved_model (id, provider_id, vendor_model_id, model_name, settings_json, created_at_ms, updated_at_ms)
-    VALUES ( #{id}, #{providerId}, #{vendorModelId}, #{modelName}, #{settingsJson}, #{createdAtMs}, #{updatedAtMs} )
+    insert: `INSERT INTO llm_saved_model (id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms)
+    VALUES ( #{id}, #{providerId}, #{vendorModelId}, #{modelName}, #{settingsJson}, #{enabled}, #{createdAtMs}, #{updatedAtMs} )
 `,
     updateById: `UPDATE llm_saved_model
-    SET model_name = #{modelName}, settings_json = #{settingsJson}, updated_at_ms = #{updatedAtMs}
+    SET model_name = #{modelName}, settings_json = #{settingsJson}, enabled = #{enabled}, updated_at_ms = #{updatedAtMs}
     WHERE id = #{id}
 `,
     deleteById: `DELETE FROM llm_saved_model WHERE id = #{id}
@@ -28,7 +28,7 @@ export const LlmSavedModelSql = {
 
 /** <sql id> 片段原样导出（供 base repository 的结构化拼装等非语句消费）。 */
 export const LlmSavedModelSqlFragments = {
-    selectColumns: `id, provider_id, vendor_model_id, model_name, settings_json, created_at_ms, updated_at_ms
+    selectColumns: `id, provider_id, vendor_model_id, model_name, settings_json, enabled, created_at_ms, updated_at_ms
 `,
 } as const;
 
@@ -36,8 +36,8 @@ export const LlmSavedModelSqlFragments = {
 export const LlmSavedModelSqlParams = {
     listByProvider: ["providerId"],
     findById: ["id"],
-    insert: ["id", "providerId", "vendorModelId", "modelName", "settingsJson", "createdAtMs", "updatedAtMs"],
-    updateById: ["modelName", "settingsJson", "updatedAtMs", "id"],
+    insert: ["id", "providerId", "vendorModelId", "modelName", "settingsJson", "enabled", "createdAtMs", "updatedAtMs"],
+    updateById: ["modelName", "settingsJson", "enabled", "updatedAtMs", "id"],
     deleteById: ["id"],
     deleteByProvider: ["providerId"],
 } as const;

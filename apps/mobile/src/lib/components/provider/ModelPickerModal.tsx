@@ -65,7 +65,8 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             vendorModelId: string;
         }> = [];
         for (const provider of providers) {
-            const saved = await Services.get().providers.providerModels.savedList(provider.id);
+            // 可选列表只含启用模型（服务口单点过滤，workspace / session 两 scope 共用本弹层）。
+            const saved = await Services.get().providers.providerModels.selectableList(provider.id);
             if (!saved.ok) return Result.err(saved.error);
             for (const model of saved.value) {
                 allModels.push({
@@ -91,6 +92,20 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             };
         });
         collected.sort((a, b) => a.label.localeCompare(b.label));
+        // 关闭态选中显示机制（裁定 I）：当前选中不在可选列表（被过滤）时查一次实体——
+        // 已关闭 → 带状态副标题的行插回，使其仍显示选中态；不存在 → 不插，
+        // 维持「selectedId 不在 rows 里就不高亮」的口径。
+        if (selectedId != null && !collected.some(row => row.savedModelId === selectedId)) {
+            const saved = await Services.get().providers.providerModels.getSavedById(selectedId);
+            if (saved.ok && saved.value != null) {
+                const providerDisplayName = nameById.get(saved.value.providerId) ?? coreT({key: "ui.provider.unknown_provider"});
+                collected.push({
+                    savedModelId: saved.value.id,
+                    label: SavedModelDisplayName.format(providerDisplayName, saved.value.modelName),
+                    subtitle: coreT({key: "ui.provider.disabled_tag"}),
+                });
+            }
+        }
         return Result.ok({rows: collected, selectedId});
     }, [sessionId]);
 

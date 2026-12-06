@@ -59,6 +59,7 @@ function createService(
                 vendorModelId,
                 modelName: vendorModelId,
                 settings,
+                enabled: true,
                 createdAtMs: 0,
                 updatedAtMs: 0,
             }),
