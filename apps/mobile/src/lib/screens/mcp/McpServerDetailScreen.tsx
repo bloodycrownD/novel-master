@@ -394,7 +394,7 @@ export function McpServerDetailScreen() {
                 <PreferenceStepperRow testID="mcp-server-timeout" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} title={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} help={settingsTranslator({key: 'settings.mcp.detail.timeout_hint.mobile'})} min={TIMEOUT_MIN_SECONDS} max={TIMEOUT_MAX_SECONDS} step={TIMEOUT_STEP_SECONDS} preference={{mode: 'draft', value: Number.parseInt(draft.timeoutSeconds, 10) || MCP_DEFAULT_TIMEOUT_MS / 1000, onChange: next => patchDraft({timeoutSeconds: String(next)})}} />
             </PreferenceGroup>
             <PreferenceGroup testID="mcp-server-auth">
-                <PreferenceGroupHeader title={settingsTranslator({key: 'settings.mcp.detail.auth_section'})} status={AUTH_OPTIONS.find(option => option.value === draft.authType)?.label} testID="mcp-server-auth-header" />
+                <PreferenceGroupHeader title={settingsTranslator({key: 'settings.mcp.detail.auth_section'})} trailingIcon={AUTH_OPTIONS.find(option => option.value === draft.authType)?.icon} testID="mcp-server-auth-header" />
                 <PreferencePickerRow testID="mcp-server-auth-type" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} title={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} items={AUTH_OPTIONS} sheetTitle={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} preference={DraftFields.of(draft, patchDraft, 'authType')} />
                 {isBearer ? (
                     <>
