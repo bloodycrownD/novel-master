@@ -82,10 +82,13 @@ export type WorkplaceListRow = WorkplaceRuleRow;
  *
  * 目录只出真实目录行（VFS 目录行缺失的隐含目录不产行），文件只出 live 文件；
  * 幽灵规则路径（有规则无条目）不产生任何行。
+ *
+ * `relativePath` 是必填展示字段（相对服务 `rootPath`），仅用于展示——操作一律
+ * 回传 `path`。
  */
 export type WorkplaceDirEntry =
-    | { kind: "file"; path: string; mtimeMs: number; inclusionMode: InclusionMode; displayState: DisplayState }
-    | { kind: "dir"; path: string; mtimeMs: number; rule: WorkplaceDirRule | undefined; fileCount: number };
+    | { kind: "file"; path: string; relativePath: string; mtimeMs: number; inclusionMode: InclusionMode; displayState: DisplayState }
+    | { kind: "dir"; path: string; relativePath: string; mtimeMs: number; rule: WorkplaceDirRule | undefined; fileCount: number };
 
 /** Input for setting a directory rule via service（dirPath 为目录绝对路径）。 */
 export interface SetDirRuleInput {

@@ -135,7 +135,7 @@ const mockRuntime = {
         forgetSession: jest.fn(),
     },
     vfs: jest.fn(() => ({})),
-    workplace: jest.fn(() => ({})),
+    workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
 };
 
 const mockShowToast = jest.fn();

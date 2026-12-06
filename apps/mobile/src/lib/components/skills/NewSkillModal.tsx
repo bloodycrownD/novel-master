@@ -11,6 +11,8 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import type {ChatProject} from '@novel-master/core/chat';
+import {Path} from '@novel-master/core/common';
+import {VfsRoots} from '@novel-master/core/vfs';
 import {NewSkillDoc, SkillName, SkillZip, type SkillDomain, type SkillZipPreview} from '@novel-master/core/skills';
 import {Button} from '@/ui/button/Button';
 import {ModalShell} from '@/ui/dialog/ModalShell';
@@ -169,9 +171,13 @@ export function NewSkillModal({visible, domain, defaultProjectId, onClose, onCre
                 await Services.get().skills.service().assertSkillNameNotReservedForCreate(domain, name, domain === 'project' ? projectId : undefined);
                 // 导入创建：zip 内全部文件落入新技能目录（目录新建为空，无覆盖风险），
                 // 表单值与 zip 元数据不一致时重写 SKILL.md front matter（保留正文）。
-                // 技能目录的树内绝对路径：global /meta/skills/{name}，project 前拼项目段。
-                const skillDir = domain === 'global' ? `/meta/skills/${name}` : `/projects/${projectId!}/meta/skills/${name}`;
-                const zipImport = await Services.get().skills.vfsIo.import({format: 'zip', targetDir: skillDir, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
+                // 技能目录的树内绝对路径：按业务编号经核心层 VfsRoots 取技能根再 join 名字（单源，不自拼）。
+                const skillDir = Path.join(VfsRoots.skillRoot(domain, projectId), name);
+                if (!skillDir.ok) {
+                    setError(skillDir.error.message);
+                    return;
+                }
+                const zipImport = await Services.get().skills.vfsIo.import({format: 'zip', targetDir: skillDir.value, bytes: imported.bytes, fileName: '', overwriteConfirmed: true});
                 if (!zipImport.ok) {
                     setError(zipImport.error.message);
                     return;

@@ -21,7 +21,7 @@
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { Path } from "@/common/path.js";
-import type { VfsContentSize, VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService } from "@/domain/model/vfs/vfs-service.js";
+import type { VfsContentSize, VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService, VfsListServiceOptions } from "@/domain/model/vfs/vfs-service.js";
 
 /** delete 的 options 类型从端口派生（ruleScope 形态跟随端口，不直接引过渡符号）。 */
 type VfsDeleteOptions = Parameters<VfsService["delete"]>[1];
@@ -64,7 +64,7 @@ export class FilteringVfsService implements VfsService {
         return resolved;
     }
 
-    async list(dir: string, options?: { recursive?: boolean; maxDepth?: number }): Promise<Result<VfsListEntry[], AppError>> {
+    async list(dir: string, options?: VfsListServiceOptions): Promise<Result<VfsListEntry[], AppError>> {
         const dirRes = this.requireVisible(dir);
         if (!dirRes.ok) return Result.err(dirRes.error);
         const entries = await this.inner.list(dirRes.value, options);
@@ -72,6 +72,11 @@ export class FilteringVfsService implements VfsService {
         // 条目过滤（spec §3.3 目录行过滤细则）：目录行宽口径（isVisiblePath，父链可见），
         // 文件行按前缀严格过滤。
         return Result.ok(entries.value.filter((entry) => entry.kind === "directory" ? this.isVisiblePath(entry.path) : this.allowedPaths.some((prefix) => Path.hasPrefix(entry.path, prefix))));
+    }
+
+    /** 纯换算不涉可见性：直接走 `Path.relative`（与 inner 实现同口径）。 */
+    relativePath(path: string, base: string): Result<string, AppError> {
+        return Path.relative(base, path);
     }
 
     async mkdir(path: string): Promise<Result<void, AppError>> {

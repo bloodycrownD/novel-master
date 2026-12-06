@@ -106,12 +106,21 @@ export interface WorkplaceService {
    * 文件数、mtime，顺序即排序结果）。
    *
    * 口径：目录行只出 VFS 真实目录行；文件只出 live 文件；幽灵规则路径不产行。
-   * 边界：`dir` 不是目录行且不是根 → `VFS_NOT_FOUND`；`dir` 指向文件 →
-   * `VFS_NOT_A_DIRECTORY`；根 `/` 永远合法。无目录行但前缀下有 live 文件的
-   * 隐含目录放行（对齐 `vfs.list`：无行无子项才算不存在）。无规则行的目录
-   * `rule` 为 undefined（消费侧按默认目录规则 DEFAULT_WORKPLACE_DIR_RULE 处理）。
+   * 边界：`dir` 只接受 `rootPath` 自身或它子树内的目录，子树之外（含 `rootPath`
+   * 的祖先）报 `VFS_INVALID_PATH`；`dir` 不是目录行且不是根 → `VFS_NOT_FOUND`；
+   * `dir` 指向文件 → `VFS_NOT_A_DIRECTORY`；根 `/` 永远合法。无目录行但前缀下
+   * 有 live 文件的隐含目录放行（对齐 `vfs.list`：无行无子项才算不存在）。无规则
+   * 行的目录 `rule` 为 undefined（消费侧按默认目录规则 DEFAULT_WORKPLACE_DIR_RULE 处理）。
+   * 条目携带必填 `relativePath`（相对 `rootPath`，仅用于展示）。
    */
     listDir(dir: string): Promise<Result<WorkplaceDirEntry[], AppError>>;
+
+    /**
+   * `path` 相对本服务 {@link WorkplaceService.rootPath} 的展示用相对路径（同步
+   * 纯方法，无 IO）。`path` 不在 `rootPath` 之下报路径错误；`path === rootPath`
+   * 返回空串。
+   */
+    relativePath(path: string): Result<string, AppError>;
 
     /**
    * 持久 workplace 块（委托 {@link materializePersistBlock}：直读 VFS 的 live materialize）。

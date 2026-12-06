@@ -252,10 +252,14 @@ const MIGRATION_DEBT = new Map<string, string>([
     ["domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/domain/manager/provider/assert-saved-model-uuid.manager.js", "向上：persistent-state 仓储落 repo 后复用 SavedModelUuid.isFormat 指针格式校验（Step 7 R3 登记的延续）；解决需把指针格式校验下沉 model，暂记"],
     ["domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/domain/repo/tokenizer/session-api-prompt-token-store.js", "R2 跨功能：persistent-state 落 repo 后复用 tokenizer 的 session-api token 读口（双删挂点）；解决需抽共用读口或注入，暂记"],
     ["domain/repo/tokenizer/port/count-prompt-llm-input.port.ts -> ../../provider/port/saved-model.port.js", "R2 跨功能：驱动计数契约的 savedModels Pick 切片跨引 provider 仓储（Step 9 拍板的契约形态随接口落 repo 后显形）；解决需抽窄读取接口或注入，暂记"],
-    // —— move-map gaps G-3 / G-4：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
+    // —— move-map gaps G-3：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
     ["domain/component/smart-sort-rule/compile-smart-sort-rule.ts -> @/domain/component/workplace/smart-sort.js", "G-3：拍板3 按实际合并调整主题（SmartSort 收共用主题或 match/compile 随 SmartSort 同主题），调整前暂记"],
     ["domain/component/smart-sort-rule/match-smart-sort-pattern.ts -> @/domain/component/workplace/smart-sort.js", "G-3：同上"],
-    ["domain/component/workplace/workplace-tree.ts -> @/domain/component/vfs/parent-dir.js", "G-4：parent-dir 三功能共用，升共用主题或进 common（拍板3），调整前暂记"],
+    // G-4（workplace-tree -> parent-dir）已随 vfs-path-interface 节点清偿：ParentDir 删除，
+    // 父目录公式收进 common 的 Path.dirname，跨功能引用随之消失。
+    // —— vfs-path-interface §5.2（2026-12-06）：技能根并入 VfsRoots，SKILLS_ROOT 单源
+    // 迁 component/vfs/vfs-roots；依赖单向 skills → vfs（与上面四处先例同族，待拍板 3）——
+    ["domain/component/skills/skill-paths.ts -> @/domain/component/vfs/vfs-roots.js", "R2 跨主题：技能根常量单源收进 vfs-roots（VfsRoots.skillRoot 要认技能根，反向引会成环），依赖单向 skills → vfs；同 G-3 族待拍板 3 主题调整，暂记"],
     // —— component 层其余 R2 / 向上引用（共用件候选按拍板 3）——
     ["domain/component/chat/attachment/attachment-xml-codec.ts -> @/domain/component/vfs/user-vfs-action-xml.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
     ["domain/component/chat/vfs-turn/user-vfs-turn-view.ts -> ../../vfs/action-xml-to-tool-uses.js", "R2 跨主题：同上，暂记"],

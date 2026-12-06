@@ -1,7 +1,7 @@
 /**
  * Maps {@link WorkplaceDirEntry} / VFS list entries to list UI rows (prototype vfs-fm).
  */
-import {ParentDir, type VfsListEntry} from '@novel-master/core/vfs';
+import {type VfsListEntry} from '@novel-master/core/vfs';
 import {Path} from '@novel-master/core/common';
 import {WorkplaceLabels, type InclusionMode, type WorkplaceDirEntry} from '@novel-master/core/workplace';
 import {coreT} from '@/i18n/core';
@@ -26,16 +26,22 @@ export interface MappedVfsRow {
 }
 
 /**
- * Parent logical path; session root `/` → `null`（无父目录）。
- * 单源：core `domain/vfs/logic/parent-dir.ts` 的 `ParentDir.orNull`（含 normalizePath
- * 校验：非法路径也返回 `null`，不再对裸相对路径伪造 `/`）。
+ * Parent logical path; session root `/` → `null`（无父目录），非法路径也返回 `null`。
+ * 单源：core `@novel-master/core/common` 的 `Path.dirname`（根返回自身，这里收敛为 null）。
  */
-export const parentLogicalPath = ParentDir.orNull;
+export const parentLogicalPath = (path: string): string | null => {
+    const parent = Path.dirname(path);
+    return parent.ok && parent.value !== '/' ? parent.value : null;
+};
 
 export namespace VfsRowMapper {
-    /** Whether `childPath` is an immediate child of `dirPath`. */
+    /** Whether `childPath` is an immediate child of `dirPath`（`childPath === dirPath` 不是自己的子项）. */
     export function isDirectChild(dirPath: string, childPath: string): boolean {
-        return parentLogicalPath(childPath) === dirPath;
+        if (childPath === dirPath) return false;
+        // 直接取 dirname 比较（不经过 parentLogicalPath 的根收敛——dirPath === '/' 时
+        // 父目录就是根，收敛成 null 会把根目录的直接子项判丢）。
+        const parent = Path.dirname(childPath);
+        return parent.ok && parent.value === dirPath;
     }
 
     /** Directory rule on/off badge for list rows. */

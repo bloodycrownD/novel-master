@@ -1,6 +1,11 @@
 /**
- * Workspace 树 DnD 纯逻辑：自定义 MIME 移动、目标路径解析、自/后代检测。
+ * Workspace 树 DnD 纯逻辑：自定义 MIME 移动、目标路径解析。
+ *
+ * 路径算法已归还核心层（vfs-path-interface §5.3/§5.4）：移动目的地 = `ipcVfsPath`
+ * join、自/后代检测 = `ipcVfsPath` hasPrefix（见 workspace-batch-dnd）；落点目录
+ * 只做「落点是哪一行」的选择，文件行读 DTO 带出的 `parentPath`，不再自己截取。
  */
+import type { WorkplaceListRowDto } from "@shared/ipc-types";
 
 /** 树内 VFS 路径拖动 MIME（与 spec 钉死一致）。 */
 export const NM_VFS_PATHS_MIME = "application/x-nm-vfs-paths";
@@ -32,45 +37,17 @@ export function decodeVfsDragPayload(raw: string): VfsDragPayload | null {
     }
 }
 
-/** source 是否为 target 自身或祖先（禁止拖到自身/后代）。 */
-export function isSelfOrAncestorPath( sourcePath: string, targetDir: string ): boolean {
-    if (sourcePath === targetDir) {
-        return true;
-    }
-    if (sourcePath === "/") {
-        return true;
-    }
-    return targetDir === sourcePath || targetDir.startsWith(`${sourcePath}/`);
-}
-
 /**
- * 将 `sourcePath` 移动到 `targetDir` 下，保留 basename。
- * 例：/a/b.txt → /c  ⇒ /c/b.txt；/a → /  ⇒ /a
+ * drop 落点目录（WorkspaceTree 三处拖拽回调共用）：目录行 → 该目录；文件行 →
+ * DTO 带出的父目录；空白 → `/`。它是「落点是哪一行」的选择而非路径算法（spec
+ * vfs-path-interface §5.1），文件行不自己截取路径。
  */
-export function resolveMoveDestination( sourcePath: string, targetDir: string ): string {
-    const name = sourcePath === "/" ? "" : sourcePath.slice(sourcePath.lastIndexOf("/") + 1);
-    if (!name) {
-        return targetDir;
-    }
-    if (targetDir === "/") {
-        return `/${name}`;
-    }
-    return `${targetDir.replace(/\/+$/, "")}/${name}`;
-}
-
-/**
- * drop 落点目录：目录行 → 该目录；文件行 → 其父目录；空白 → `/`。
- */
-export function dropTargetDir( rowPath: string | null, rowKind: "dir" | "file" | null ): string {
-    if (rowPath == null || rowKind == null) {
+export function resolveDropTargetDir( row: WorkplaceListRowDto | null ): string {
+    if (row == null) {
         return "/";
     }
-    if (rowKind === "dir") {
-        return rowPath;
+    if (row.kind === "dir") {
+        return row.path;
     }
-    const idx = rowPath.lastIndexOf("/");
-    if (idx <= 0) {
-        return "/";
-    }
-    return rowPath.slice(0, idx) || "/";
+    return row.parentPath;
 }

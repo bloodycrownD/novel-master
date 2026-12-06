@@ -48,7 +48,8 @@ function makeStubRuntime(): MobileNovelMasterRuntime {
             })),
         },
         state: {},
-        workplace: jest.fn(() => ({})),
+        // vfs-path-interface §5.2：service 经 forSession 便捷方法绑定 workplace。
+        workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
         vfs: jest.fn(() => ({})),
         skills: jest.fn(() => ({})),
         sessionKkv: {

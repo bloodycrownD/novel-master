@@ -206,6 +206,7 @@ import {VfsFileManager} from '../src/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {coreT} from '@/i18n/core';
 import {AppError} from '@novel-master/core/errors';
+import {Path} from '@novel-master/core/common';
 import {openPopoverMenu, popoverCard, popoverItemLabels} from './helpers/ui-test-utils';
 
 /**
@@ -309,8 +310,11 @@ async function waitFor(
 const OPEN_FILE = jest.fn();
 // fake workplace / vfs 必须是模块级稳定引用：reload 的依赖数组含 workplace，
 // 渲染期新建对象会让 reload effect 每轮重跑成死循环。
-const FAKE_WORKPLACE = {listDir, getDirRule, setDirRule, setFileRule};
-const FAKE_VFS = {list};
+// relativePath 是核心层 WorkplaceService/VfsService 的同步换算方法（面包屑用），
+// 参照点 = 服务 rootPath / 入参 base；fake 的 workplace 参照点取 '/'（与 Host
+// 默认 rootPath 一致；rootPath=/subdir 的用例不锁面包屑文案）。
+const FAKE_WORKPLACE = {listDir, getDirRule, setDirRule, setFileRule, relativePath: (path: string) => Path.relative('/', path)};
+const FAKE_VFS = {list, relativePath: (path: string, base: string) => Path.relative(base, path)};
 // 会话工作区根（统一路径模型）；sessionId 与 pull/push 判定用它。
 const SESSION_ROOT = '/projects/p1/sessions/s1/workplace';
 

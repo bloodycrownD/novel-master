@@ -7,6 +7,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Path} from '@novel-master/core/common';
 
 jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
@@ -99,7 +100,7 @@ function Host({readOnly}: {readOnly?: boolean}) {
     const fm = useVfsFileManager({
         rootPath: '/',
         sessionId: 's1',
-        vfs: {list: jest.fn(async () => [])} as never,
+        vfs: {list: jest.fn(async () => []), relativePath: (path: string, base: string) => Path.relative(base, path)} as never,
         onOpenFile: () => {},
         pullFromParent: {
             sessionId: 's1',

@@ -10,7 +10,6 @@
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { ParentDir } from "@/domain/component/vfs/parent-dir.js";
 import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
 import { Path } from "@/common/path.js";
 import type { WorkplaceRepository } from "@/domain/repo/workplace/port/workplace.port.js";
@@ -173,6 +172,10 @@ export class DefaultWorkplaceService implements WorkplaceService {
         const resolved = Path.normalize(dir);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
+        // 必填 relativePath 的参照点是 rootPath：子树之外（含 rootPath 的祖先）无法换算，入口即拒。
+        if (!Path.hasPrefix(normalized, this.rootPath)) {
+            return Result.err(new AppError("VFS_INVALID_PATH", { path: normalized, detail: `Directory ${normalized} is outside workplace root ${this.rootPath}` }));
+        }
         const value = await this.evaluateCachedView();
         if (!value.ok) return Result.err(value.error);
         const { ctx, view } = value.value;
@@ -181,9 +184,9 @@ export class DefaultWorkplaceService implements WorkplaceService {
         let hasLiveChild = false;
         for (const file of ctx.fileSet) {
             if (file.startsWith(childPrefix)) hasLiveChild = true;
-            const parent = ParentDir.orNull(file);
-            if (parent == null) continue;
-            fileCountByDir.set(parent, (fileCountByDir.get(parent) ?? 0) + 1);
+            const parent = Path.dirname(file);
+            if (!parent.ok) continue;
+            fileCountByDir.set(parent.value, (fileCountByDir.get(parent.value) ?? 0) + 1);
         }
         // 边界口径：根永远合法；文件行 → VFS_NOT_A_DIRECTORY；非真实目录行且前缀下
         // 无 live 文件 → VFS_NOT_FOUND。隐含目录（无目录行但有 live 文件）放行——对齐
@@ -197,18 +200,27 @@ export class DefaultWorkplaceService implements WorkplaceService {
             }
         }
         // DFS 的直接子项在 rows 里不连续，逐行过滤保序；目录行再按 dirPathSet 滤掉
-        // 隐含目录（allDirs 含规则侧隐含目录，rows 的 dir 行来自它）。
+        // 隐含目录（allDirs 含规则侧隐含目录，rows 的 dir 行来自它）。`row.path ===
+        // normalized` 把根行自己挡在外面（rootPath === "/" 列根时根行不能成为自己的子项）。
         const entries: WorkplaceDirEntry[] = [];
         for (const row of view.rows) {
-            if (ParentDir.orNull(row.path) !== normalized) continue;
+            const rowParent = Path.dirname(row.path);
+            if (row.path === normalized || !rowParent.ok || rowParent.value !== normalized) continue;
+            const relative = Path.relative(this.rootPath, row.path);
+            if (!relative.ok) return Result.err(relative.error);
             if (row.kind === "dir") {
                 if (!ctx.dirPathSet.has(row.path)) continue;
-                entries.push({ kind: "dir", path: row.path, mtimeMs: ctx.dirMtimeByPath?.get(row.path) ?? 0, rule: ctx.dirRuleMap.get(row.path), fileCount: fileCountByDir.get(row.path) ?? 0 });
+                entries.push({ kind: "dir", path: row.path, relativePath: relative.value, mtimeMs: ctx.dirMtimeByPath?.get(row.path) ?? 0, rule: ctx.dirRuleMap.get(row.path), fileCount: fileCountByDir.get(row.path) ?? 0 });
             } else {
-                entries.push({ kind: "file", path: row.path, mtimeMs: ctx.mtimeByPath.get(row.path) ?? 0, inclusionMode: row.inclusionMode, displayState: row.displayState });
+                entries.push({ kind: "file", path: row.path, relativePath: relative.value, mtimeMs: ctx.mtimeByPath.get(row.path) ?? 0, inclusionMode: row.inclusionMode, displayState: row.displayState });
             }
         }
         return Result.ok(entries);
+    }
+
+    /** nm-style: keep-public — WorkplaceService 端口契约方法；内联等于删端口声明。 */
+    relativePath(path: string): Result<string, AppError> {
+        return Path.relative(this.rootPath, path);
     }
 
     /** nm-style: keep-public — WorkplaceService 端口契约方法；内联等于删端口声明。 */

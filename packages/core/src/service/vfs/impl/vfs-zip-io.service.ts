@@ -19,6 +19,7 @@ import { LiveHeadRevisionSeeder } from "@/domain/manager/vfs/seed-live-head-revi
 import { VfsTreeCopy } from "@/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
 import { ImportTargetContext } from "@/domain/component/vfs/import-target-context.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
 import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
@@ -193,7 +194,7 @@ export class DefaultVfsZipIoService {
         const dirCheck = await assertDirectoryPathNotFile(this.repo, directoryPath);
         if (!dirCheck.ok) return Result.err(dirCheck.error);
         // 会话上下文由 targetDir 前缀反推（变更点 12）；规则补行按 targetDir 绝对路径直 upsert（变更点 35）
-        const session = ImportTargetContext.sessionFromPath(directoryPath);
+        const session = VfsRoots.sessionContextOfPath(directoryPath);
 
         const parseStarted = Date.now();
         const rawEntriesResult = VfsZipParse.parse(zipBytes);

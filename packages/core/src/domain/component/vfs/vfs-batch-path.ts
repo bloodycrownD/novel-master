@@ -42,7 +42,7 @@ export const VfsBatchPath = {
         return stack.join("/");
     },
 
-    /** 将相对路径拼到目标目录下，得到绝对路径。 */
+    /** 将相对路径拼到目标目录下，得到绝对路径（`Path.join` 的受控入口：`..` 段已被 normalizeRelativePath 拒绝）。 */
     joinTargetLogicalPath(targetDir: string, relativePath: string): Result<string, VfsBatchPathError> {
         const dir = Path.normalize(targetDir);
         if (!dir.ok) return dir;
@@ -50,7 +50,7 @@ export const VfsBatchPath = {
         if (rel == null) {
             return Result.err(new AppError("VFS_INVALID_PATH", { detail: `invalid batch relative path: ${relativePath}`, path: relativePath }));
         }
-        return Result.ok(dir.value === "/" ? `/${rel}` : `${dir.value}/${rel}`);
+        return Path.join(dir.value, rel);
     },
 
     /**
@@ -64,18 +64,6 @@ export const VfsBatchPath = {
         if (!resolvedPath.ok) return resolvedPath;
         const resolvedRoot = Path.normalize(anchor);
         if (!resolvedRoot.ok) return resolvedRoot;
-        const path = resolvedPath.value;
-        const root = resolvedRoot.value;
-        if (root === "/") {
-            return Result.ok(path === "/" ? "" : path.slice(1));
-        }
-        if (path === root) {
-            return Result.ok("");
-        }
-        const prefix = `${root}/`;
-        if (!path.startsWith(prefix)) {
-            return Result.err(new AppError("VFS_INVALID_PATH", { detail: `path ${path} is not under ${root}`, path }));
-        }
-        return Result.ok(path.slice(prefix.length));
+        return Path.relative(resolvedRoot.value, resolvedPath.value);
     },
 } as const;

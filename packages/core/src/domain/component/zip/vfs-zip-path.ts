@@ -45,19 +45,13 @@ export const VfsZipPath = {
         const dir = dirResult.value;
         const resolved = Path.normalize(logical);
         if (!resolved.ok) return Result.err(resolved.error);
-        const path = resolved.value;
-        if (dir === "/") {
-            // path 已由 Path.normalize 规范化（非根、无尾斜杠），去掉 leading `/` 即 entry 名。
-            return path === "/" ? Result.ok("") : Result.ok(path.slice(1));
+        const relative = Path.relative(dir, resolved.value);
+        if (!relative.ok) {
+            // 模型可见错误码：zip 越界统一按 VFS_ZIP_INVALID_PATH 透出（Path.relative
+            // 报 VFS_INVALID_PATH，在此换回；format-vfs-error-for-llm 的映射不变）。
+            return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: relative.error.message }));
         }
-        if (path === dir) {
-            return Result.ok("");
-        }
-        const prefix = `${dir}/`;
-        if (!path.startsWith(prefix)) {
-            return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { detail: `path ${path} is not under directory ${dir}` }));
-        }
-        return Result.ok(path.slice(prefix.length));
+        return Result.ok(relative.value);
     },
 
     /**

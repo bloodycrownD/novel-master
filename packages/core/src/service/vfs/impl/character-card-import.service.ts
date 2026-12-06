@@ -27,6 +27,7 @@ import type {TdbcConnection} from "@/infra/tdbc/ports/connection.port.js";
 import {TdbcTransaction} from "@/infra/tdbc/logic/transaction-helper.js";
 import {ParentDirs} from "@/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import {ImportTargetContext} from "@/domain/component/vfs/import-target-context.js";
+import {VfsRoots} from "@/domain/component/vfs/vfs-roots.js";
 import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/domain/component/zip/vfs-zip-validate.js";
 import {VfsZipPath} from "@/domain/component/zip/vfs-zip-path.js";
 import {BackfillBaselineCheckpoints} from "@/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
@@ -171,7 +172,7 @@ export class DefaultCharacterCardImportService {
             return Result.err(new AppError("VFS_CHARACTER_CARD_TOO_LARGE", fileCount));
         }
         // 会话上下文由 targetDir 前缀反推（变更点 12）；规则补行按 targetDir 绝对路径直 upsert（变更点 35）
-        const session = ImportTargetContext.sessionFromPath(directoryPath);
+        const session = VfsRoots.sessionContextOfPath(directoryPath);
         const fileEntries = [...files];
 
         // 段 B0（独立短事务）：删旧子树 + 目标目录行。

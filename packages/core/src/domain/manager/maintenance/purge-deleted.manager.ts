@@ -19,6 +19,7 @@
  */
 
 import { Path } from "@/common/path.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import { SqliteMessageRepository } from "@/domain/repo/chat/impl/sqlite-message.repository.js";
 import { SqliteProjectRepository } from "@/domain/repo/chat/impl/sqlite-project.repository.js";
 import { SqliteSessionRepository } from "@/domain/repo/chat/impl/sqlite-session.repository.js";
@@ -48,14 +49,14 @@ export const SessionDataPurge = {
         await new SqliteMessageRepository(tx).deleteBySession(sessionId);
         // 删锚点行 + 按会话路径前缀删 revision 行（变更点 34，收口在 deleteData）。
         await new SqliteMessageCheckpointRepository(tx).deleteCheckpointsForSession(sessionId);
-        const root = `/projects/${projectId}/sessions/${sessionId}`;
+        const root = VfsRoots.sessionRoot(projectId, sessionId);
         await new SqliteVfsRevisionRepository(tx).deleteUnderPrefix(root, Path.subtreeRangeEnd(root));
         await new SqliteSessionKkvRepository(tx).clearSession(sessionId);
         // 统一路径模型：entry 按会话子树绝对前缀删除（版本行已在上一步按前缀删掉）。
-        await new SqliteVfsEntryRepository(tx).deleteRecursiveIfAny(Path.stripTrailingSlash(root));
+        await new SqliteVfsEntryRepository(tx).deleteRecursiveIfAny(root);
         // workplace 规则行与 VFS 同一绝对路径坐标系（变更点 35），按会话子树前缀清理
         //（含该会话 meta 子树的规则行）。
-        await new SqliteWorkplaceRepository(tx).deleteRulesUnderPrefix(`/projects/${projectId}/sessions/${sessionId}`);
+        await new SqliteWorkplaceRepository(tx).deleteRulesUnderPrefix(root);
     },
 } as const;
 
@@ -151,15 +152,15 @@ async function purgeProject(conn: TdbcConnection, projectId: string): Promise<nu
         // （变更点 34：整体删除不走保留上限，blob 由触发器在删行时接管回收），
         // 再各按绝对前缀删 entry——漏掉 entry 会让已删项目的文件残留树中、head
         // 指向已删 revision 行形成永久孤儿（entry 无任何 GC 机制）。
-        const workplaceRoot = `/projects/${projectId}/workplace`;
+        const workplaceRoot = VfsRoots.projectWorkplace(projectId);
         await new SqliteVfsRevisionRepository(tx).deleteUnderPrefix(workplaceRoot, Path.subtreeRangeEnd(workplaceRoot));
-        const metaRoot = `/projects/${projectId}/meta`;
+        const metaRoot = VfsRoots.projectMeta(projectId);
         await new SqliteVfsRevisionRepository(tx).deleteUnderPrefix(metaRoot, Path.subtreeRangeEnd(metaRoot));
         // entry 按项目前缀整体删（含 `/projects/{pid}` 根自身与 sessions 层级目录行）——
         // 只删 workplace/meta 两个子前缀会留下孤儿目录行（entry 无任何 GC 机制，永久残留）。
-        await new SqliteVfsEntryRepository(tx).deleteRecursiveIfAny(Path.stripTrailingSlash(`/projects/${projectId}`));
+        await new SqliteVfsEntryRepository(tx).deleteRecursiveIfAny(VfsRoots.projectRoot(projectId));
         // workplace 规则行按项目子树前缀清理（变更点 35；会话级规则已随上面逐会话清掉）。
-        await new SqliteWorkplaceRepository(tx).deleteRulesUnderPrefix(`/projects/${projectId}`);
+        await new SqliteWorkplaceRepository(tx).deleteRulesUnderPrefix(VfsRoots.projectRoot(projectId));
         return await new SqliteProjectRepository(tx).delete(projectId) ? 1 : 0;
     });
 }

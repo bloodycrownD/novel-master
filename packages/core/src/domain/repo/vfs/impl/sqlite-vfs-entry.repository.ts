@@ -68,7 +68,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
             const kind: VfsEntryKind = row.entry_kind === "directory" ? "directory" : "file";
             const relative = normalizedDir === "/" ? entryPath.slice(1) : entryPath.slice(normalizedDir.length + 1);
             if (!recursive) {
-                entries.push({ path: entryPath, kind, version: Number(row.head_version) });
+                entries.push({ path: entryPath, kind, relativePath: relative, version: Number(row.head_version) });
                 continue;
             }
 
@@ -78,7 +78,7 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
                     continue;
                 }
             }
-            entries.push({ path: entryPath, kind, version: Number(row.head_version) });
+            entries.push({ path: entryPath, kind, relativePath: relative, version: Number(row.head_version) });
         }
 
         entries.sort((a, b) => a.path.localeCompare(b.path));
@@ -357,10 +357,15 @@ export class SqliteVfsEntryRepository implements VfsEntryRepository {
     async listEntriesUnderPrefix(pathPrefix: string): Promise<VfsListEntry[]> {
         const base = Path.stripTrailingSlash(pathPrefix);
         const rows = await TdbcTemplate.query<{ path: string; entry_kind: string }>(this.conn, this.parser, VfsEntrySql.listSubtree, { rootPath: base, rangeEnd: subtreeRangeEnd(base) });
-        return rows.map((row) => ({
-            path: String(row.path),
-            kind: row.entry_kind === "directory" ? "directory" : "file",
-        }));
+        return rows.map((row) => {
+            const entryPath = String(row.path);
+            return {
+                path: entryPath,
+                kind: (row.entry_kind === "directory" ? "directory" : "file") as VfsEntryKind,
+                // 必填展示字段的仓储侧缺省口径：相对前缀自身（服务层会按 relativeTo 重填）。
+                relativePath: base === "/" ? entryPath.slice(1) : entryPath.slice(base.length + 1),
+            };
+        });
     }
 
     /** nm-style: keep-public — 实现 VfsEntryRepository.listFileMetaUnderPrefix 端口方法；内联会把前缀扫描 SQL 搬进调用层。 */

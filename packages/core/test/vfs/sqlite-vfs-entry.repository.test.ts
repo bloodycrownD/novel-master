@@ -143,7 +143,7 @@ describe("SqliteVfsEntryRepository", () => {
             unwrap(await repo.insert(`${a}/b/c`, "c"));
             const shallow = unwrap(await repo.list(a));
             assert.deepEqual(shallow, [
-                { path: `${a}/b`, kind: "directory", version: 0 },
+                { path: `${a}/b`, kind: "directory", relativePath: "b", version: 0 },
             ]);
             const recursive = unwrap(await repo.list(a, { recursive: true }));
             assert.deepEqual(recursive.map((e) => e.path).sort(), [`${a}/b`, `${a}/b/c`].sort());
@@ -151,7 +151,7 @@ describe("SqliteVfsEntryRepository", () => {
             assert.deepEqual(depth2.map((e) => e.path).sort(), [`${a}/b`, `${a}/b/c`].sort());
             const depth1 = unwrap(await repo.list(a, { recursive: true, maxDepth: 1 }));
             assert.deepEqual(depth1, [
-                { path: `${a}/b`, kind: "directory", version: 0 },
+                { path: `${a}/b`, kind: "directory", relativePath: "b", version: 0 },
             ]);
         } finally {
             await conn.close();
@@ -170,7 +170,7 @@ describe("SqliteVfsEntryRepository", () => {
 
             const shallow = unwrap(await repo.list(draftDir));
             assert.deepEqual(shallow, [
-                { path: `${draftDir}/keep.txt`, kind: "file", version: 1 },
+                { path: `${draftDir}/keep.txt`, kind: "file", relativePath: "keep.txt", version: 1 },
             ]);
         } finally {
             await conn.close();
@@ -215,7 +215,7 @@ describe("SqliteVfsEntryRepository", () => {
 
             const shallow = unwrap(await repo.list(barDir));
             assert.deepEqual(shallow, [
-                { path: `${barDir}/ok.txt`, kind: "file", version: 1 },
+                { path: `${barDir}/ok.txt`, kind: "file", relativePath: "ok.txt", version: 1 },
             ]);
         } finally {
             await conn.close();

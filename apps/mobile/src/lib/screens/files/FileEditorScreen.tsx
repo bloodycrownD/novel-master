@@ -6,6 +6,7 @@ import {ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, View} from 're
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {Path, Number} from '@novel-master/core/common';
+import {VfsRoots} from '@novel-master/core/vfs';
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {useRuntime} from '@/lib/components/app/useRuntime';
 import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';
@@ -39,11 +40,11 @@ export function FileEditorScreen() {
     const runtime = useRuntime();
     const route = useRoute<FileEditorRoute>();
     const {path, sessionId: routeSessionId} = route.params;
-    // 会话身份：路由显式携带优先，缺省按路径前缀反解（§3.6：从全部文件页打开会话
-    // workplace 文件时无路由参数也能走会话写入通道，
-    // `/projects/{pid}/sessions/{sid}/workplace/…` → sid）。
-    const sessionMatch = /^\/projects\/[^/]+\/sessions\/([^/]+)\/workplace\//.exec(path);
-    const sessionId = routeSessionId ?? sessionMatch?.[1] ?? undefined;
+    // 会话身份：路由显式携带优先，缺省按路径向核心层反解（§3.6：从全部文件页打开
+    // 会话文件时无路由参数也走会话写入通道）。VfsRoots.sessionContextOfPath 的口径
+    // 是「会话根之下」（含会话元数据文件），比旧正则（只认会话 workplace 之下）有意
+    // 放宽——与桌面主进程的会话通道选择对齐，行为变化有测试锁住。
+    const sessionId = routeSessionId ?? VfsRoots.sessionContextOfPath(path)?.sessionId ?? undefined;
 
     // 「session 域保存成功后刷新工作区列表」的回调走模块级单例（不可序列化，
     // 不能进路由 params）。⚠️ 必须 useRef 惰性初始化：**不能**把 take 裸写在

@@ -114,10 +114,14 @@ function makeStubRuntime(options?: {
             listBySession: jest.fn(async () => ({kind: 'completed' as const, value: options?.messages ?? defaultMessages})),
         },
         state: {},
-        workplace: jest.fn(() => ({
+        workplace: Object.assign(jest.fn(() => ({
             // 错误通道迁移四期：workplace 读口走 Result。
             evaluateRuleView: jest.fn(async () => ({ok: true as const, value: ruleView})),
-        })),
+        })), {
+            // vfs-path-interface §5.2：按业务编号取根的便捷方法（service 走 forSession）。
+            forProject: jest.fn(() => ({evaluateRuleView: jest.fn(async () => ({ok: true as const, value: ruleView}))})),
+            forSession: jest.fn(() => ({evaluateRuleView: jest.fn(async () => ({ok: true as const, value: ruleView}))})),
+        }),
         // 只搭 read：prepare 侧 attach hydrate 需要它。刻意**不**给
         // findContentSize —— 真实 VFS 缺该方法时读侧降级回 vfs.read，
         // 这里保持同款降级路径。
@@ -209,7 +213,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         let calls = 0;
         const observed = {
             listBySession: () => (runtime.messages.listBySession as jest.Mock).mock.calls.length,
-            workplace: () => (runtime.workplace as jest.Mock).mock.calls.length,
+            // vfs-path-interface §5.2：绑定走 forSession 便捷方法（workplace 本体不再被直调）。
+            workplace: () => ((runtime.workplace as unknown as {forSession: jest.Mock}).forSession).mock.calls.length,
             vfs: () => (runtime.vfs as jest.Mock).mock.calls.length,
             skills: () => (runtime.skills as jest.Mock).mock.calls.length,
             // 组装段的 file_cache 批量预取次数（> 0 即证明组装真跑进了文件循环）。
@@ -247,7 +252,8 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         // 本夹具 N=2，实测总数 = 4 + 3 = 7（开块前是 4）。
         expect(shouldBail).toHaveBeenCalledTimes(TOTAL_CHECKPOINTS);
         // 前提：组装段真的跑了（否则总数退化成 4，断言就不表达「组装参与」了）。
-        expect(runtime.workplace as jest.Mock).toHaveBeenCalledTimes(1);
+        // vfs-path-interface §5.2：绑定走 forSession 便捷方法，计数落在它上。
+        expect((runtime.workplace as unknown as {forSession: jest.Mock}).forSession).toHaveBeenCalledTimes(1);
         expect(runtime.sessionKkv.getMany as jest.Mock).toHaveBeenCalledTimes(1);
     });
 

@@ -30,9 +30,12 @@ import type { VfsService } from "@/domain/model/vfs/vfs-service.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/domain/model/session-kkv/session-kkv-domains.js";
 import { RuleSnapshotCodec } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { ImportDirRules } from "@/domain/component/vfs/import-dir-rules.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import { Encoding } from "@/common/encoding.js";
 import { Json } from "@/common/json.js";
 import { Text } from "@/common/text.js";
+import { Path } from "@/common/path.js";
+import { assert } from "@/common/assert.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../component/tool/tool-output-limits.js";
 import { LogFactory } from "@/infra/log/logger.js";
 
@@ -101,8 +104,14 @@ export const OverflowSink = {
         const now = new Date();
         const month = String(now.getMonth() + 1).padStart(2, "0");
         const day = String(now.getDate()).padStart(2, "0");
-        const sinkDir = `/projects/${ctx.projectId}/sessions/${ctx.sessionId}/workplace${OVERFLOW_SINK_DIR}`;
-        const savedPath = `${sinkDir}/${input.tool}-${now.getFullYear()}${month}${day}-${rand4}.${OverflowSink.extensionForContentType(input.contentType)}`;
+        const sinkRoot = Path.join(VfsRoots.sessionWorkplace(ctx.projectId, ctx.sessionId), OVERFLOW_SINK_DIR);
+        // 根与 OVERFLOW_SINK_DIR 都是受控常量：join 失败属编程错误，走断言通道
+        //（sink 的失败本就由调用方降级处理，不占业务错误码）。
+        assert(sinkRoot.ok, "[invariant] overflow sink root join failed");
+        const savedPathJoin = Path.join(sinkRoot.value, `${input.tool}-${now.getFullYear()}${month}${day}-${rand4}.${OverflowSink.extensionForContentType(input.contentType)}`);
+        // 工具名带路径段（如 `a/b`）按子目录拼入；含越权 `..` 段时拒绝落盘。
+        assert(savedPathJoin.ok, `[invariant] overflow sink file name escapes sink dir: ${input.tool}`);
+        const savedPath = savedPathJoin.value;
         // 落盘前整理成多行：read 按行分页、超长行尾部不可续读，单行文件只能读到前 50KB。
         const readable = Json.prettyJson(input.content, OVERFLOW_SINK_LINE_WIDTH) ?? Text.wrapLongLines(input.content, OVERFLOW_SINK_LINE_WIDTH);
         await ctx.vfs.write(savedPath, readable);
@@ -113,7 +122,7 @@ export const OverflowSink = {
         } catch (error) {
             log.debug(`file_cache upsert 失败（${savedPath}）`, { error });
         }
-        await OverflowSink.ensureDirRulesForNewPath(ctx, sinkDir);
+        await OverflowSink.ensureDirRulesForNewPath(ctx, sinkRoot.value);
         const contentBytes = Encoding.utf8ByteLength(input.content);
         return {
             savedPath,

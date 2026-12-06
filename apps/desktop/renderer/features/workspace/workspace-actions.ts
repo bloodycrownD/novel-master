@@ -13,6 +13,7 @@ import {
     ipcVfsFileExport,
     ipcVfsFilePick,
     ipcVfsMkdir,
+    ipcVfsPath,
     ipcVfsRename,
     ipcVfsWrite,
     ipcVfsZipExport,
@@ -20,7 +21,6 @@ import {
     ipcWorkplaceSetDirRule,
     ipcWorkplaceSetFileRule,
 } from "@/ipc/client";
-import { joinVfsPath } from "@/utils/vfs-path";
 import { coreT } from "@shared/logic/core-i18n";
 import { entryName } from "./vfs-tree-utils";
 import type { WorkspaceContextTarget } from "./workspace-context";
@@ -76,7 +76,12 @@ export async function createWorkspaceEntry(p: CreateWorkspaceEntryParams): Promi
     if (!nameCheck.ok) {
         return { ok: false, message: nameCheck.reason };
     }
-    const path = joinVfsPath(parentPathForTarget(target), name);
+    // 新路径经 IPC join 算（路径计算一律 main 代做，vfs-path-interface §5.4）。
+    const joined = await ipcVfsPath({ op: "join", base: parentPathForTarget(target), segments: [name.trim()] });
+    if (!joined.ok || joined.data.path == null) {
+        return { ok: false, message: joined.ok ? coreT({key: "ui.vfs.invalid_action"}) : joined.error.message };
+    }
+    const path = joined.data.path;
     if (kind === "file") {
         const result = await ipcVfsWrite({ path, content: "" });
         return result.ok
@@ -94,8 +99,11 @@ export async function createWorkspaceEntry(p: CreateWorkspaceEntryParams): Promi
         : { ok: false, message: ruleResult.error.message };
 }
 
+/** renameWorkspaceEntry 的结果：成功侧带算好的新绝对路径（App 复用同步预览 tab，不重算）。 */
+export type RenameWorkspaceEntryResult = { ok: true; newPath: string } | { ok: false; message: string };
+
 // nm-style: keep-public — workspace 面板动作语义族成员（rename 动作）：名称校验 + 新路径拼装 + IPC 编排与 UI 分离，单点触点是结构使然；测试直引对拍编排。
-export async function renameWorkspaceEntry( target: WorkspaceContextTarget, newName: string ): Promise<VfsActionResult> {
+export async function renameWorkspaceEntry( target: WorkspaceContextTarget, newName: string ): Promise<RenameWorkspaceEntryResult> {
     if (target.kind !== "row") {
         return { ok: false, message: coreT({key: "ui.vfs.invalid_action"}) };
     }
@@ -104,11 +112,16 @@ export async function renameWorkspaceEntry( target: WorkspaceContextTarget, newN
         return { ok: false, message: nameCheck.reason };
     }
     const row = target.row;
-    const parent = row.path === "/" ? "" : row.path.slice(0, row.path.lastIndexOf("/")) || "";
-    const newPath = `${parent}/${newName.trim()}`.replace(/\/+/g, "/");
+    // 新路径 = 行数据的父目录（DTO 带出，不再自己截取）经 IPC join 新名字
+    // （vfs-path-interface §5.4）。
+    const joined = await ipcVfsPath({ op: "join", base: row.parentPath, segments: [newName.trim()] });
+    if (!joined.ok || joined.data.path == null) {
+        return { ok: false, message: joined.ok ? coreT({key: "ui.vfs.invalid_action"}) : joined.error.message };
+    }
+    const newPath = joined.data.path;
     const result = await ipcVfsRename({ oldPath: row.path, newPath });
     return result.ok
-        ? { ok: true }
+        ? { ok: true, newPath }
         : { ok: false, message: vfsActionErrorMessage(result.error) };
 }
 
@@ -187,7 +200,12 @@ export function entryLabelForTarget(target: WorkspaceContextTarget): string {
     if (target.kind === "blank") {
         return coreT({key: "ui.vfs.entry_label"});
     }
-    return entryName(target.row.path);
+    const row = target.row;
+    // 文件行读 DTO 的 `name`，目录行读展示名（未填充回退路径末段）——不再自己截取。
+    if (row.kind === "file") {
+        return row.name;
+    }
+    return row.label ?? entryName(row.path);
 }
 
 /**

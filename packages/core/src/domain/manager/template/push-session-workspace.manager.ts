@@ -15,6 +15,7 @@ import { VfsTreeCopy } from "@/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { SqliteWorkplaceRepository } from "@/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 
 /** session 工作区推送回 project 模板的集合。 */
 export const SessionWorkspacePush = {
@@ -25,8 +26,8 @@ export const SessionWorkspacePush = {
         const vfs = new SqliteVfsEntryRepository(tx);
         const revisions = new SqliteVfsRevisionRepository(tx);
         const worktree = new SqliteWorkplaceRepository(tx);
-        const fromRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
-        const toRoot = `/projects/${projectId}/workplace`;
+        const fromRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
+        const toRoot = VfsRoots.projectWorkplace(projectId);
         // 统一路径模型：同树前缀替换（变更点 16），规则表同树前缀复制（变更点 35）。
         await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot },
             revisions,

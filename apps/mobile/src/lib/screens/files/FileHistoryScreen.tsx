@@ -11,6 +11,8 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {FileHistoryEntry} from '@novel-master/core/vfs';
+import {VfsRoots} from '@novel-master/core/vfs';
+import {Path} from '@novel-master/core/common';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {FileHistoryService} from '@/lib/service/files/file-history.service';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -40,6 +42,9 @@ export function FileHistoryScreen() {
     const {showToast} = useToast();
     const runtime = useRuntime();
     const {path} = useRoute<HistoryRoute>().params;
+    // 展示路径不露内部段：按归属根换相对路径（核心层单源），不属于任何业务根
+    // （含根自身）时回退显示文件名。跳转与还原仍用绝对路径。
+    const displayPath = VfsRoots.relativeToOwningRoot(path) ?? Path.basename(path);
     const [entries, setEntries] = useState<readonly FileHistoryEntry[] | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -68,7 +73,7 @@ export function FileHistoryScreen() {
 
     const confirmRestore = useCallback(
         (entry: FileHistoryEntry) => {
-            void AppConfirm.confirm({title: coreT({key: "ui.vfs.file_history_restore_confirm_title"}), message: coreT({key: "ui.vfs.file_history_restore_confirm", params: {path, version: entry.version}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.vfs.file_history_restore"})}}).then(picked => {
+            void AppConfirm.confirm({title: coreT({key: "ui.vfs.file_history_restore_confirm_title"}), message: coreT({key: "ui.vfs.file_history_restore_confirm", params: {path: displayPath, version: entry.version}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.vfs.file_history_restore"})}}).then(picked => {
                 if (picked !== 'confirm') {
                     return;
                 }
@@ -88,7 +93,7 @@ export function FileHistoryScreen() {
                 })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
             });
         },
-        [runtime, path, showToast, reload],
+        [runtime, path, displayPath, showToast, reload],
     );
 
     const renderItem = ({item}: {item: FileHistoryEntry}) => {
@@ -152,7 +157,7 @@ export function FileHistoryScreen() {
     return (
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
             <Text style={[styles.pathHeader, {color: tokens.textSecondary}]} numberOfLines={1} ellipsizeMode="middle">
-                {coreT({key: "ui.vfs.file_history_title", params: {path}})}
+                {coreT({key: "ui.vfs.file_history_title", params: {path: displayPath}})}
             </Text>
             {body}
         </View>

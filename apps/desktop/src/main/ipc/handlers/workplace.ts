@@ -12,6 +12,8 @@ import type {
     WorkplaceSetFileRuleRequest,
 } from "../../../../shared/ipc-types.js";
 import { RuleSnapshot } from "@novel-master/core/workplace";
+import { Path } from "@novel-master/core/common";
+import { VfsRoots } from "@novel-master/core/vfs";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { FormatIpcError } from "../format-ipc-error.js";
@@ -28,11 +30,13 @@ export const Workplace = {
    * workplace/sessionId），共同语义只有 core 的 RuleSnapshot.refresh 调用，故不收敛。
    */
     async refreshRuleSnapshotAfterRuleChange(rt: DesktopNovelMasterRuntime, rootPath: string): Promise<void> {
-        const session = /^\/projects\/[^/]+\/sessions\/([^/]+)\/workplace$/.exec(rootPath);
-        if (session == null) {
+        // 反推下沉核心层（VfsRoots.sessionContextOfPath），并保持「精确等于会话
+        // 工作区根」才刷新的口径：会话根之下的元数据文件等非 workplace 根路径不刷新。
+        const session = VfsRoots.sessionContextOfPath(rootPath);
+        if (session == null || rootPath !== VfsRoots.sessionWorkplace(session.projectId, session.sessionId)) {
             return;
         }
-        await RuleSnapshot.refresh(session[1]!, {
+        await RuleSnapshot.refresh(session.sessionId, {
             sessionKkv: rt.sessionKkv,
             workplace: rt.workplace(rootPath),
         });
@@ -43,9 +47,22 @@ export const Workplace = {
             const built = await DesktopRuntimeSingleton.get();
             // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
             if (!built.ok) return { ok: false, error: FormatIpcError.format(built.error) };
-            const rows = await built.value.workplace(req.rootPath).buildListRows();
+            // DTO 映射层：core 行只带绝对路径，名字 / 父目录 / 相对路径这三个渲染期
+            // 同步消费的字段在这里补齐（显示用，不许当路径用）。
+            const workplace = built.value.workplace(req.rootPath);
+            const rows = await workplace.buildListRows();
             if (!rows.ok) return IpcResults.err(FormatIpcError.format(rows.error));
-            return { ok: true, data: rows.value };
+            const data: WorkplaceListRowDto[] = rows.value.map((row) => {
+                // 行必在面板根子树内（buildListRows 契约），relativePath / dirname 的
+                // Err 不可达；兜底退文件名 / 全树根，同 displayRelative 的 null 语义。
+                const relative = workplace.relativePath(row.path);
+                const relativePath = relative.ok ? relative.value : Path.basename(row.path);
+                const parent = Path.dirname(row.path);
+                const parentPath = parent.ok ? parent.value : "/";
+                if (row.kind === "file") return { ...row, name: Path.basename(row.path), parentPath, relativePath };
+                return { ...row, parentPath, relativePath };
+            });
+            return { ok: true, data };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
         }

@@ -14,6 +14,7 @@ import { ParentDirs } from "@/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { VfsBatchPath } from "@/domain/component/vfs/vfs-batch-path.js";
 import { WriteWithRevision } from "@/domain/manager/vfs/write-with-revision.manager.js";
 import { ImportTargetContext } from "@/domain/component/vfs/import-target-context.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
 import { SessionPromptCaches } from "@/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { Path } from "@/common/path.js";
@@ -282,7 +283,7 @@ export class DefaultVfsBatchIoService implements Pick<VfsIoService, "planBatchIn
         // 门闸按 `writtenLogical.length > 0` 判定 ⇒ 分片失败只要有已提交分片就清，
         // 同片失败（零写入）与下面两条早退（typeConflicts / 冲突未确认，走在分片之前
         // 直接 return，压根到不了这里）保持不清。
-        const applySession = ImportTargetContext.sessionFromPath(target);
+        const applySession = VfsRoots.sessionContextOfPath(target);
         await this.alignPromptCachesAfterWrite(applySession?.sessionId, writtenLogical.length);
 
         // §3.5 安排点①：本链直调写入原语 WriteWithRevision.write（绕过 revision-aware

@@ -9,6 +9,7 @@ import { SqliteMessageCheckpointRepository } from "@/domain/repo/message-checkpo
 import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { Path } from "@/common/path.js";
 import { MessageCheckpointFactory } from "@/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import type { RollbackProbe } from "@/service/message-checkpoint/port/message-rollback.port.js";
 import { DefaultSessionFsService } from "@/service/session-fs/impl/session-fs.service.js";
 import type { SessionFsService } from "@/service/session-fs/port/session-fs.port.js";
@@ -49,7 +50,7 @@ export const SessionFsServiceFactory = {
    */
     async deleteData(conn: TdbcConnection, projectId: string, sessionId: string): Promise<void> {
         await new SqliteMessageCheckpointRepository(conn).deleteCheckpointsForSession(sessionId);
-        const root = `/projects/${projectId}/sessions/${sessionId}`;
+        const root = VfsRoots.sessionRoot(projectId, sessionId);
         await new SqliteVfsRevisionRepository(conn).deleteUnderPrefix(root, Path.subtreeRangeEnd(root));
     },
 } as const;

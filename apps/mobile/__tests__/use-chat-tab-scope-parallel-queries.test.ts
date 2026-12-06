@@ -113,7 +113,7 @@ function buildRuntime() {
             forgetSession: jest.fn(),
         },
         vfs: jest.fn(() => ({})),
-        workplace: jest.fn(() => ({})),
+        workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
     };
     return {runtime, pendingProjectGet, pendingSessionsList, pendingModelId};
 }

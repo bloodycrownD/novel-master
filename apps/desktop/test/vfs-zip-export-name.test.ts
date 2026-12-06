@@ -73,6 +73,24 @@ describe("handleVfsZipExport 保存框默认名", () => {
         assert.equal(lastDialogOptions().defaultPath, `${projectName}.zip`);
     });
 
+    it("精确等于项目根才用项目名：项目工作区（项目根之下）取末段 workplace.zip", async () => {
+        // vfs-path-interface §5.4：反推下沉 VfsRoots.projectIdOfPath 后保持
+        // 「directoryPath === projectRoot」精确判定，项目根之下的子树不走项目名。
+        const res = await Vfs.exportZip({
+            directoryPath: `/projects/${projectId}/workplace`,
+        });
+        assert.equal(res.ok, true);
+        assert.equal(lastDialogOptions().defaultPath, "workplace.zip");
+    });
+
+    it("精确等于项目根才用项目名：项目元数据根取末段 meta.zip", async () => {
+        const res = await Vfs.exportZip({
+            directoryPath: `/projects/${projectId}/meta`,
+        });
+        assert.equal(res.ok, true);
+        assert.equal(lastDialogOptions().defaultPath, "meta.zip");
+    });
+
     it("子目录取末段（与 mobile 同规则）", async () => {
         const res = await Vfs.exportZip({
             directoryPath: `/projects/${projectId}/meta/skills/写作`,

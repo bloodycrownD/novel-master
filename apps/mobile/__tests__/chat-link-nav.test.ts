@@ -180,9 +180,12 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
         // 外跳失败静默兜底（与原导航守卫语义一致）
         expect(src).toMatch(/Linking\.openURL\(intent\.url\)\.catch\(\(\) => undefined\)/);
         expect(src).toContain('openChatLink');
-        // 统一路径模型：探测按两个 workplace 根前缀（单树 vfs）
-        expect(src).toMatch(/sessions\/\$\{sessionId\}\/workplace/);
-        expect(src).toMatch(/projects\/\$\{projectId\}\/workplace/);
+        // 统一路径模型 + vfs-path-interface：候选根按编号向核心层要——
+        // 服务绑定走 forSession 便捷方法，链接探测的 sessionRoot / projectRoot 走
+        // VfsRoots.sessionWorkplace / projectWorkplace（不许自拼模板）。
+        expect(src).toMatch(/workplace\.forSession\(projectId, sessionId\)/);
+        expect(src).toMatch(/VfsRoots\.sessionWorkplace\(projectId, sessionId\)/);
+        expect(src).toMatch(/VfsRoots\.projectWorkplace\(projectId\)/);
     });
 
     it('ChatConversationPanel：接 onLinkClick（唯一一处接线）', () => {
@@ -197,9 +200,10 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
 
     it('SubagentSessionScreen：session 探测与打开均用 parentSessionId', () => {
         const src = rnSrc('lib/screens/chat/SubagentSessionScreen.tsx');
-        // 探测口径：session 根用父会话（子会话共享父工作区），单树 vfs 探测
+        // 探测口径：session 根用父会话（子会话共享父工作区），根按编号经核心层
+        // VfsRoots 取（vfs-path-interface：不自拼模板）
         expect(src).toMatch(
-            /sessions\/\$\{parentSessionId\}\/workplace/,
+            /VfsRoots\.sessionWorkplace\(projectId, parentSessionId\)/,
         );
         // 未命中提示与主会话同源（AppToast + coreT 解析 descriptor）
         expect(src).toMatch(

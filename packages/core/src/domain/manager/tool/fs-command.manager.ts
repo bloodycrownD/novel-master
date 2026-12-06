@@ -8,11 +8,12 @@
  * @module domain/manager/tool/fs-command
  */
 
-import { SKILLS_ROOT, SkillPaths } from "@/domain/component/skills/skill-paths.js";
+import { SkillPaths } from "@/domain/component/skills/skill-paths.js";
+import { SKILLS_ROOT } from "@/domain/component/vfs/vfs-roots.js";
 import { VfsCopy } from "@/domain/component/vfs/vfs-copy.js";
 import { VfsMove } from "@/domain/component/vfs/vfs-move.js";
 import { FsCommand, type FsCommandClassification, type FsCommandResult, type ParsedFsCommand } from "@/domain/component/command/fs-command.js";
-import type { VfsListEntry, VfsService } from "@/domain/model/vfs/vfs-service.js";
+import type { VfsEntryKind, VfsService } from "@/domain/model/vfs/vfs-service.js";
 import { SKILL_TOOL_NAME } from "@/domain/model/tool/tool.js";
 import { ToolOutputLimits, TOOL_OUTPUT_MAX_BYTES } from "@/domain/component/tool/tool-output-limits.js";
 import { AppError } from "@/errors/app-error.js";
@@ -130,13 +131,13 @@ export const FsCommandOps = {
                 if (!entries.ok) return Result.err(entries.error);
                 const lines = entries.value.map((entry) => `${entry.path}\t${entry.kind}`);
                 const capped = ToolOutputLimits.capUtf8Bytes(lines, TOOL_OUTPUT_MAX_BYTES);
-                const formattedEntries = capped.lines.map((line) => {
+                const formattedEntries = capped.lines.map((line): { path: string; kind: VfsEntryKind } => {
                     const tab = line.indexOf("\t");
                     const path = tab >= 0 ? line.slice(0, tab) : line;
                     const kind = tab >= 0 ? line.slice(tab + 1) : "file";
                     return {
                         path,
-                        kind: kind as VfsListEntry["kind"],
+                        kind: kind === "directory" ? "directory" : "file",
                     };
                 });
                 const omitted = capped.truncated ? entries.value.length - formattedEntries.length : undefined;

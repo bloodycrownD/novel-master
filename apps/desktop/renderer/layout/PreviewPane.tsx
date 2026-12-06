@@ -17,7 +17,7 @@ import "@recogito/text-annotator/text-annotator.css";
 import { Button } from "../components/ui/Button";
 import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { CodeEditor } from "../components/ui/CodeEditor";
-import { ipcVfsRead, ipcVfsWrite } from "../ipc/client";
+import { ipcVfsRead, ipcVfsResolveRoot, ipcVfsWrite } from "../ipc/client";
 import { showToast } from "../components/ui/show-toast";
 import { formatVfsErrorForUser } from "@shared/logic/vfs";
 import type { AnnotateDraft } from "@shared/logic/chat";
@@ -25,7 +25,6 @@ import { useShellNav } from "../providers/ShellNavProvider";
 import { chatAnnotateDraftStore } from "../features/chat/chat-annotate-draft";
 import { FileHistoryModal } from "../features/workspace/FileHistoryModal";
 import { PreviewEditorTabs } from "./PreviewEditorTabs";
-import { shouldRenderMarkdownPreview } from "./preview-utils";
 import {
     draftsToRecogitoAnnotations,
     getSelectionOffsetsInElement,
@@ -69,12 +68,47 @@ export function PreviewPane() {
     const mdRootRef = useRef<HTMLDivElement | null>(null);
     const annotatorRef = useRef<TextAnnotator | null>(null);
 
-    const isMarkdown = previewFile != null ? shouldRenderMarkdownPreview(previewFile.path, content) : false;
+    // markdown 预览判定（原 layout/preview-utils.ts 单消费工具整体内联）：
+    // 扩展名 .md/.markdown 直接过；有扩展名不按内容猜；无扩展名按内容启发式
+    // （front matter / 标题行 / 列表行）。`name` 由行数据带出（§5.3），不再截路径。
+    const isMarkdown = useMemo(() => {
+        if (previewFile == null) {
+            return false;
+        }
+        if (/\.(md|markdown)$/i.test(previewFile.path)) {
+            return true;
+        }
+        const dot = previewFile.name.lastIndexOf(".");
+        if (dot > 0) {
+            return false;
+        }
+        const trimmed = content.trim();
+        return trimmed.startsWith("---") || /^#{1,6}\s/m.test(trimmed) || /^[-*+]\s/m.test(trimmed) || /^\d+\.\s/m.test(trimmed);
+    }, [previewFile, content]);
 
-    // 批注仅会话工作区文件启用（草稿按 sessionId 存取；统一路径模型下按
-    // 当前会话的 workplace 前缀判定，session→project 别名映射已退役）。
-    const sessionWorkspacePrefix = projectId != null && sessionId != null ? `/projects/${projectId}/sessions/${sessionId}/workplace/` : null;
-    const annotateEnabled = mode === "read" && sessionWorkspacePrefix != null && previewFile?.path.startsWith(sessionWorkspacePrefix) === true && isMarkdown;
+    // 批注仅会话工作区文件启用（草稿按 sessionId 存取；统一路径模型下按当前
+    // 会话的 workplace 前缀判定，session→project 别名映射已退役）。布尔前缀判定
+    // 留在前端（vfs-path-interface §2 允许），前缀来源换成 IPC 解析出的会话工作区
+    // 根——界面不自拼 `/projects/{id}/…` 模板；渲染期不能发 IPC，effect 里解析好
+    // 存 state，根未到位前批注关闭。
+    const [sessionWorkplaceRoot, setSessionWorkplaceRoot] = useState<string | null>(null);
+    useEffect(() => {
+        if (projectId == null || sessionId == null) {
+            setSessionWorkplaceRoot(null);
+            return;
+        }
+        let cancelled = false;
+        void (async () => {
+            const result = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId });
+            if (!cancelled && result.ok) {
+                setSessionWorkplaceRoot(result.data.rootPath);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, sessionId]);
+    const annotateEnabled = mode === "read" && sessionWorkplaceRoot != null && previewFile?.path.startsWith(`${sessionWorkplaceRoot}/`) === true && isMarkdown;
 
     // 文件历史入口（变更点 37）：任意文件可开，数据面走 core FileHistory。
     const [historyPath, setHistoryPath] = useState<string | null>(null);

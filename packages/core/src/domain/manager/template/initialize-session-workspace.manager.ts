@@ -13,6 +13,7 @@ import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-r
 import { SqliteWorkplaceRepository } from "@/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { SqliteMessageCheckpointRepository } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import { Path } from "@/common/path.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 
 interface InitializeSessionWorkspaceOptions {
     /** pull 时清空 message checkpoint；create 时不清。 */
@@ -33,14 +34,14 @@ export const SessionWorkspaceInit = {
             // 不走保留上限，blob 回收由 vfs_revision 触发器在删行时接管），entry 行由
             // 下方 VfsTreeCopy.replaceSubtree 的 deletePrefix 同前缀删除。
             await new SqliteMessageCheckpointRepository(tx).deleteCheckpointsForSession(sessionId);
-            const sessionRoot = `/projects/${projectId}/sessions/${sessionId}`;
+            const sessionRoot = VfsRoots.sessionRoot(projectId, sessionId);
             await new SqliteVfsRevisionRepository(tx).deleteUnderPrefix(sessionRoot, Path.subtreeRangeEnd(sessionRoot));
         }
         const vfs = new SqliteVfsEntryRepository(tx);
         const revisions = new SqliteVfsRevisionRepository(tx);
         const worktree = new SqliteWorkplaceRepository(tx);
-        const fromRoot = `/projects/${projectId}/workplace`;
-        const toRoot = `/projects/${projectId}/sessions/${sessionId}/workplace`;
+        const fromRoot = VfsRoots.projectWorkplace(projectId);
+        const toRoot = VfsRoots.sessionWorkplace(projectId, sessionId);
         // 统一路径模型：同树前缀替换（变更点 16），规则表同树前缀复制（变更点 35，
         // 同构目录两侧行路径形状一致）。
         await VfsTreeCopy.replaceSubtree({ repo: vfs, from: { pathPrefix: fromRoot }, to: { pathPrefix: toRoot },

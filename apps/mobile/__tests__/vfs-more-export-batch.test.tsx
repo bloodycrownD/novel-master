@@ -34,6 +34,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
 
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
 import {Result} from '@novel-master/core/errors';
+import {Path} from '@novel-master/core/common';
 import {useVfsFileManager, type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 
 /** 带 workplace 的 reload 行（WorkplaceDirEntry 形状：目录行 + 文件行）。 */
@@ -43,8 +44,9 @@ const listDirRows: {kind: 'dir' | 'file'; path: string; mtimeMs: number; rule?: 
     {kind: 'file', path: '/outline.md', mtimeMs: 0, inclusionMode: 'auto', displayState: 'full'},
 ];
 
-const fakeVfs = {list: jest.fn(async () => ({ok: true as const, value: []}))};
-const fakeWorkplace = {listDir: jest.fn(async () => ({ok: true as const, value: listDirRows}))};
+const fakeVfs = {list: jest.fn(async () => ({ok: true as const, value: []})), relativePath: (path: string, base: string) => Path.relative(base, path)};
+// relativePath 参照点 = 服务 rootPath；本套件 rootPath 固定 '/'。
+const fakeWorkplace = {listDir: jest.fn(async () => ({ok: true as const, value: listDirRows})), relativePath: (path: string) => Path.relative('/', path)};
 
 function flushPromises(): Promise<void> {
     return new Promise(resolve => setImmediate(resolve));

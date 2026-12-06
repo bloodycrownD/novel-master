@@ -78,7 +78,7 @@ export namespace SessionPromptInputService {
         if (__DEV__) {
             console.log(`[nm-chip-build] messages(n=${visibleMessages.length}) +${Date.now() - diagT0}ms`);
         }
-        const wt = runtime.workplace(`/projects/${scope.projectId}/sessions/${scope.sessionId}/workplace`);
+        const wt = runtime.workplace.forSession(scope.projectId, scope.sessionId);
         const vfs = runtime.vfs();
         // assemble → prepare(S0)，与 agent-runner 同源。workplace 段内部按文件粒度
         // 挂分段弃权判据（2026-09-30「16s 原子组装段」治本的同款下沉）：run 起步后

@@ -33,6 +33,7 @@ import {ChatStreamMetricsBarLive, SettledMetrics} from '@/lib/components/chat/Ch
 import {ChatConversationWebView} from '@/lib/components/chat/ChatConversationWebView';
 import {AppToast} from '@/lib/app-toast';
 import {ChatLinkResolver} from '@novel-master/core/chat';
+import {VfsRoots} from '@novel-master/core/vfs';
 import type {ChatConversationWebViewHandle} from '@/lib/components/chat/ChatConversationWebView';
 import {promptTurnDetailSlot} from '@/lib/components/prompt/prompt-turn-callback';
 import {useToast} from '@/ui/toast/toast-context';
@@ -200,8 +201,8 @@ export function SubagentSessionScreen() {
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
                 vfs: runtime.vfs(),
-                sessionRoot: `/projects/${projectId}/sessions/${parentSessionId}/workplace`,
-                projectRoot: `/projects/${projectId}/workplace`,
+                sessionRoot: VfsRoots.sessionWorkplace(projectId, parentSessionId),
+                projectRoot: VfsRoots.projectWorkplace(projectId),
             }).then(
                 intent => {
                     if (intent.kind === 'external') {

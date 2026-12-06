@@ -5,6 +5,7 @@ describe('vfs-row-mapper', () => {
     const dirEntry: WorkplaceDirEntry = {
         kind: 'dir',
         path: '/shared',
+        relativePath: 'shared',
         mtimeMs: 0,
         rule: {dirPath: '/shared', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'},
         fileCount: 3,
@@ -13,6 +14,7 @@ describe('vfs-row-mapper', () => {
     const fileEntryAuto: WorkplaceDirEntry = {
         kind: 'file',
         path: '/readme.md',
+        relativePath: 'readme.md',
         mtimeMs: 0,
         inclusionMode: 'auto',
         displayState: 'full',
@@ -21,6 +23,7 @@ describe('vfs-row-mapper', () => {
     const fileEntryShow: WorkplaceDirEntry = {
         kind: 'file',
         path: '/visible.md',
+        relativePath: 'visible.md',
         mtimeMs: 0,
         inclusionMode: 'show',
         displayState: 'full',
@@ -29,6 +32,7 @@ describe('vfs-row-mapper', () => {
     const fileEntryHide: WorkplaceDirEntry = {
         kind: 'file',
         path: '/hidden.md',
+        relativePath: 'hidden.md',
         mtimeMs: 0,
         inclusionMode: 'hide',
         displayState: 'hidden',

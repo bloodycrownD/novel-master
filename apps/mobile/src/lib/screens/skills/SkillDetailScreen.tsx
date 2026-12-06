@@ -12,6 +12,8 @@ import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-na
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {SkillListItem} from '@novel-master/core/skills';
 import type {VfsService} from '@novel-master/core/vfs';
+import {VfsRoots} from '@novel-master/core/vfs';
+import {Path} from '@novel-master/core/common';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
@@ -99,8 +101,10 @@ export function SkillDetailScreen() {
     }, [reload]);
     useFocusEffect(onScreenFocus);
 
-    // 技能目录在单树上的绝对路径（global /meta/skills/{name}，project 前拼项目段）。
-    const skillRoot = domain === 'global' ? `/meta/skills/${name}` : `/projects/${projectId!}/meta/skills/${name}`;
+    // 技能目录在单树上的绝对路径：按业务编号经核心层 VfsRoots 取技能根再 join 名字（单源，不自拼）。
+    // 渲染期同步解包，解不开（路由参数非法）按路径错误处理：回落空态，不在渲染期抛异常。
+    const joined = Path.join(VfsRoots.skillRoot(domain, projectId), name);
+    const skillRoot = joined.ok ? joined.value : null;
     // 技能子树直接复用文件浏览器（workplace 不传，纳入/目录规则菜单自动隐藏）。
     // SKILL.md 是技能入口，拦截删除/重命名/移动，其余文件全功能开放（含新建目录）。
     const openFile = useCallback(
@@ -124,7 +128,7 @@ export function SkillDetailScreen() {
         );
     }
 
-    if (item == null) {
+    if (item == null || skillRoot == null) {
         return (
             <View style={[styles.root, styles.center, {backgroundColor: tokens.background}]}>
                 <ListStateView kind="empty" testID="skill-detail-state" message={coreT({key: "ui.skills.missing_toast"})} />
@@ -142,8 +146,19 @@ export function SkillDetailScreen() {
                 onDirectoryChange={syncGestureEnabled}
                 onOpenFile={openFile}
                 onOpenFileHistory={openFileHistory}
-                isProtectedPath={path => (path === `${skillRoot}/SKILL.md` ? coreT({key: "ui.skills.entry_protected_mobile"}) : null)}
-                pathLabel={path => (path === skillRoot ? '/' : path.slice(skillRoot.length))}
+                // SKILL.md 入口的树内绝对路径保护判定（join 走核心层）；路径标签
+                // 显示技能根下的相对路径（Path.relative，根显示 /，越界回退文件名）。
+                isProtectedPath={path => {
+                    const entry = Path.join(skillRoot, 'SKILL.md');
+                    return entry.ok && path === entry.value ? coreT({key: "ui.skills.entry_protected_mobile"}) : null;
+                }}
+                pathLabel={path => {
+                    if (path === skillRoot) {
+                        return '/';
+                    }
+                    const rel = Path.relative(skillRoot, path);
+                    return rel.ok ? rel.value : Path.basename(path);
+                }}
             />
         </View>
     );

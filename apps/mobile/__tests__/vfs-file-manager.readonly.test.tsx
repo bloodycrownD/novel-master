@@ -102,6 +102,7 @@ jest.mock('../src/lib/components/app/useRuntime', () => ({
 
 import {VfsFileManager} from '../src/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
+import {Path} from '@novel-master/core/common';
 
 // 物理树根目录形态：虚拟目录 + 全局文件（list 为唯一数据源，workplace 不传）。
 const list = jest.fn(async () => ({
@@ -123,7 +124,7 @@ function flushPromises(): Promise<void> {
 function Host({readOnly}: {readOnly: boolean}) {
     const fm = useVfsFileManager({
         scope: {kind: 'global'},
-        vfs: {list} as never,
+        vfs: {list, relativePath: (path: string, base: string) => Path.relative(base, path)} as never,
         rootPath: '/',
         readOnly,
         onOpenFile,

@@ -12,10 +12,20 @@
 import type { VfsEntryKind } from "./vfs-entry.js";
 import type { VfsListEntry } from "./vfs-list-entry.js";
 import type { VfsContentSize } from "./vfs-content-size.js";
+import type { VfsListOptions } from "./vfs-options.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
 
 export type { VfsEntryKind, VfsListEntry, VfsContentSize };
+
+/**
+ * `VfsService.list` 的服务级选项：在仓储共用的 {@link VfsListOptions} 之上扩展
+ * 展示字段参照点。`relativeTo` 不进仓储——仓储端口与实现不读它。
+ */
+export interface VfsListServiceOptions extends VfsListOptions {
+    /** 条目 `relativePath` 的参照点；缺省等于入参 `dir`（readdir 语义）。须为 `dir` 自身或其祖先。 */
+    readonly relativeTo?: string;
+}
 
 /** Result of reading a single path. */
 export interface VfsReadResult {
@@ -63,7 +73,13 @@ export interface VfsGrepOptions {
  * 业务错（VFS_NOT_FOUND / VFS_IS_DIRECTORY / VFS_OPERATION_UNSUPPORTED 等）仍按边界抛出。
  */
 export interface VfsService {
-    list(dir: string, options?: { recursive?: boolean; maxDepth?: number }): Promise<Result<VfsListEntry[], AppError>>;
+    list(dir: string, options?: VfsListServiceOptions): Promise<Result<VfsListEntry[], AppError>>;
+
+    /**
+   * `path` 相对 `base` 的展示用相对路径（同步纯方法，无 IO；`Path.relative` 的
+   * 服务入口）。`path` 不在 `base` 之下报路径错误；`path === base` 返回空串。
+   */
+    relativePath(path: string, base: string): Result<string, AppError>;
 
     mkdir(path: string): Promise<Result<void, AppError>>;
 

@@ -46,7 +46,11 @@ import {
 
     ipcSessionsListByProject,
 
-    ipcVfsRead,
+    ipcVfsPath,
+
+    ipcVfsResolveChatLink,
+
+    ipcVfsResolveRoot,
 
     onAgentStream,
 
@@ -126,13 +130,14 @@ interface ShellNavContextValue {
     activePreviewKey: string | null;
     /** 当前激活的预览文件（由 active tab 派生） */
     previewFile: PreviewFileSelection | null;
-    selectPreviewFile: (path: string) => void;
+    /** 打开预览 tab；`name` 由调用方带出（行数据 `name` 或 `ipcVfsPath` basename）。 */
+    selectPreviewFile: (path: string, name: string) => void;
     closePreviewTab: (path: string) => void;
     closePreviewTabsUnderPath: (path: string) => void;
     /** 将路径下预览 tab 标为已删除（VS Code 式，不关闭 tab） */
     markPreviewTabsDeletedUnderPath: (path: string) => void;
     /** 工作区重命名后同步预览 tab 的路径与文件名 */
-    renamePreviewTab: (oldPath: string, newPath: string) => void;
+    renamePreviewTab: (oldPath: string, newPath: string, newName: string) => void;
     /** 工作区树重载后，用 file 行校验 open tab 是否存在 */
     syncPreviewTabsFromFileRows: (rows: WorkplaceListRowDto[]) => void;
     clearPreviewFile: () => void;
@@ -151,8 +156,8 @@ interface ShellNavContextValue {
     reloadFooter: () => void;
     /** 注册 Preview 列可见性回调（由 App 注入 toggleColumn）。 */
     registerEnsurePreviewVisible: (fn: () => void) => void;
-    /** 在聊天工作区 Preview 打开文件；若 Preview 列隐藏则先显示。 */
-    openChatWorkspacePreview: (path: string) => void;
+    /** 在聊天工作区 Preview 打开文件（裸路径入口：先经 IPC 取文件名再选 tab）；若 Preview 列隐藏则先显示。 */
+    openChatWorkspacePreview: (path: string) => Promise<void>;
     /**
    * 聊天 markdown 链接点击路由（chat-link-file-nav）：识别与探测在
    * chat-link-route 纯函数完成，这里只执行意图——工作区文件进 Preview，
@@ -215,12 +220,31 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     // 工作区 session id：子会话没有独立工作区，恒等于 sessionId（父 session）。
     const workspaceSessionId = sessionId;
 
-    // 面板根随导航上下文派生（不再有独立 scope state）：projects 视图 = 全库真树根 `/`；
-    // 会话视图 = 当前会话的工作区 `/projects/{pid}/sessions/{sid}/workplace`（未选会话为 null = 空态）。
-    const workspaceRoot = useMemo(() => {
-        if (viewId === "projects") return "/";
-        if (projectId != null && workspaceSessionId != null) return `/projects/${projectId}/sessions/${workspaceSessionId}/workplace`;
-        return null;
+    // 面板根随导航上下文派生（不再有独立 scope state）：projects 视图 = 全库真树根
+    // `/`（树根本身不是业务根，字面量合法）；会话视图 = 经 IPC 按业务编号向 main 要
+    // 当前会话的工作区根（界面不许自拼 `/projects/{id}/…` 模板，vfs-path-interface §2），
+    // 未选会话为 null = 空态，根未到位前也按 null（空态）渲染。
+    const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (viewId === "projects") {
+            setWorkspaceRoot("/");
+            return;
+        }
+        if (projectId == null || workspaceSessionId == null) {
+            setWorkspaceRoot(null);
+            return;
+        }
+        let cancelled = false;
+        void (async () => {
+            const result = await ipcVfsResolveRoot({ scope: "sessionWorkplace", projectId, sessionId: workspaceSessionId });
+            if (!cancelled && result.ok) {
+                setWorkspaceRoot(result.data.rootPath);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
     }, [viewId, projectId, workspaceSessionId]);
 
     const [previewTabs, setPreviewTabs] = useState<PreviewFileSelection[]>([]);
@@ -306,9 +330,8 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     }, [workspaceSessionId, notifyWorkspaceMutated]);
 
     const selectPreviewFile = useCallback(
-        (path: string) => {
+        (path: string, name: string) => {
             const key = previewTabKey(path);
-            const name = path === "/" ? "/" : path.slice(path.lastIndexOf("/") + 1);
             setPreviewTabs((prev) => {
                 const index = prev.findIndex((tab) => tab.path === path);
                 if (index !== -1) {
@@ -327,37 +350,33 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
         [],
     );
 
+    // 裸路径入口（聊天链接、工具卡）手里没有行数据：文件名经 IPC basename 取，
+    // 不再自己 slice（vfs-path-interface §5.4）。
     const openChatWorkspacePreview = useCallback(
-        (path: string) => {
-            selectPreviewFile(path);
+        async (path: string) => {
+            const base = await ipcVfsPath({ op: "basename", path });
+            if (base.ok && base.data.path != null) {
+                selectPreviewFile(path, base.data.path);
+            }
             ensurePreviewVisibleRef.current?.();
         },
         [selectPreviewFile],
     );
 
-    // 聊天链接路由：探测经 ipcVfsRead（候选根按序：会话 workplace → 项目
-    // workplace → 全局 workplace，见 chat-link-route 头注）；执行 preview 时
-    // 复用 openChatWorkspacePreview 的「选 tab + 确保可见」链路；外跳消费现成
-    // ipcAppOpenExternal（nm:shell/openExternal），失败静默兜底。探测 miss
-    // 接 console.info 日志（MF-5：生产可观测）。
+    // 聊天链接路由：意图识别留在界面（resolveChatLinkAction：http 外跳、识别不出
+    // 静默、已解析 target 传给 main）；候选根探测整条搬主进程 ipcVfsResolveChatLink
+    // （vfs-path-interface §5.4）；执行 preview 时复用 openChatWorkspacePreview 的
+    // 「选 tab + 确保可见」链路；外跳消费现成 ipcAppOpenExternal（nm:shell/openExternal），
+    // 失败静默兜底。探测 miss 由 main 留日志（MF-5：生产可观测）。
     const openChatLink = useCallback(
         (href: string) => {
-            const roots = [
-                projectId != null && sessionId != null ? `/projects/${projectId}/sessions/${sessionId}/workplace` : null,
-                projectId != null ? `/projects/${projectId}/workplace` : null,
-                "/workplace",
-            ].filter((root): root is string => root != null);
-            void resolveChatLinkAction(href, {
-                roots,
-                vfsRead: ipcVfsRead,
-                log: (message, detail) => console.info(message, detail),
-            }).then((action) => {
+            void resolveChatLinkAction(href, { resolve: ipcVfsResolveChatLink, projectId, sessionId }).then((action) => {
                 if (action.kind === "external") {
                     void ipcAppOpenExternal(action.url).catch(() => undefined);
                     return;
                 }
                 if (action.kind === "preview") {
-                    openChatWorkspacePreview(action.path);
+                    void openChatWorkspacePreview(action.path);
                     return;
                 }
                 if (action.kind === "not-found") {
@@ -366,7 +385,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
                 }
             });
         },
-        [projectId, sessionId, openChatWorkspacePreview],
+        [openChatWorkspacePreview, projectId, sessionId],
     );
 
     const closePreviewTab = useCallback(
@@ -432,8 +451,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     );
 
     const renamePreviewTab = useCallback(
-        (oldPath: string, newPath: string) => {
-            const newName = newPath === "/" ? "/" : newPath.slice(newPath.lastIndexOf("/") + 1);
+        (oldPath: string, newPath: string, newName: string) => {
             const oldKey = previewTabKey(oldPath);
             const newKey = previewTabKey(newPath);
             setPreviewTabs((prev) =>

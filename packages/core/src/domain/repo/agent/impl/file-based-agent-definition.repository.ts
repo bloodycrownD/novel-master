@@ -3,8 +3,7 @@
  *
  * 读侧逐文件解析（坏文件 invalid 降级），写侧经统一写入口落盘。VFS 能力经
  * 构造参数注入（变更点 3：接口类型取自 {@link VfsService}，装配——RevisionAware
- * 包装等编排——由调用方完成，装配点见 agent-service-factory 与 find-saved-model-references
- * 的调用方）。目录缺失/读取失败收空清单或 null——单点 IO 失败不炸
+ * 包装等编排——由调用方完成，装配点见 agent-service-factory 的调用方）。目录缺失/读取失败收空清单或 null——单点 IO 失败不炸
  * 清单（守卫纪律），坏文件语义由条目级 invalid 承载。缺失重种（general /
  * agent-config）不在此做——repository 无写副作用，执行点在 bootstrap 启动段。
  *
@@ -13,17 +12,30 @@
 
 import { AgentYamlCodec } from "@/domain/component/agent/agent-yaml-codec.js";
 import { SerializationParseText } from "@/common/serialization/parse-text.js";
+import { assert } from "@/common/assert.js";
+import { Path } from "@/common/path.js";
 import { Result } from "@/errors/either.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { VfsService } from "@/domain/model/vfs/vfs-service.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import type { AgentDefinition } from "../../../model/agent/agent-definition.js";
 import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "../port/agent-definition.port.js";
 
-/** 全局层定义目录（general.yaml 的唯一落点，回落链按它定位）。 */
-export const AGENTS_GLOBAL_DIR = "/meta/agents";
+/** agents 子目录派生：meta 根来自 VfsRoots（受控常量），join 失败属编程错误，走断言通道。 */
+const agentsDirOf = (metaRoot: string): string => {
+    const joined = Path.join(metaRoot, "agents");
+    assert(joined.ok, `[invariant] agents dir join failed under ${metaRoot}`);
+    return joined.value;
+};
 
-/** 项目层定义目录。 */
-export const projectAgentsDir = (projectId: string): string => `/projects/${projectId}/meta/agents`;
+/** 全局层定义目录（general.yaml 的唯一落点，回落链按它定位）。 */
+export const AGENTS_GLOBAL_DIR = agentsDirOf(VfsRoots.globalMeta());
+
+/**
+ * 项目层定义目录。
+ * nm-style: keep-public — 生产只有一个调用点，但两个测试文件直接用它落盘 agent 定义；内联会逼测试复刻目录约定。
+ */
+export const projectAgentsDir = (projectId: string): string => agentsDirOf(VfsRoots.projectMeta(projectId));
 
 export class FileAgentDefinitionRepository implements AgentDefinitionRepository {
     constructor(private readonly vfs: VfsService) {}

@@ -9,7 +9,10 @@
  * @module domain/manager/message-checkpoint/list-session-files
  */
 
+import { assert } from "@/common/assert.js";
 import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
+import { Path } from "@/common/path.js";
 import { CheckpointPayload, type CheckpointPayloadRecord } from "../../component/message-checkpoint/checkpoint-payload.js";
 import type { SessionFileHead } from "../../model/message-checkpoint/message-checkpoint.js";
 
@@ -18,14 +21,18 @@ export const SessionFiles = {
    * 会话 workplace 子树根（capture 扫描谓词与相对路径的绝对化基准）。
    */
     workplaceRoot(projectId: string, sessionId: string): string {
-        return `/projects/${projectId}/sessions/${sessionId}/workplace`;
+        return VfsRoots.sessionWorkplace(projectId, sessionId);
     },
 
     /**
    * 会话 workplace 内相对路径 → 树内绝对路径（按记录恢复时的拼接）。
    */
     workplacePath(projectId: string, sessionId: string, relativePath: string): string {
-        return `${SessionFiles.workplaceRoot(projectId, sessionId)}/${relativePath}`;
+        const joined = Path.join(SessionFiles.workplaceRoot(projectId, sessionId), relativePath);
+        // nm-throw: keep — payload 相对路径由 encode 侧对真实路径切片产生（无 `..` 段），
+        // join 失败属脏数据不变量破坏，走断言通道不占业务错误码。
+        assert(joined.ok, `[invariant] checkpoint payload path escapes workplace root: ${relativePath}`);
+        return joined.value;
     },
 
     /**

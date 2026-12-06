@@ -4,6 +4,7 @@
  * useVfsFileManager 内调用。
  */
 import {useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction} from 'react';
+import {Path} from '@novel-master/core/common';
 import {type VfsService} from '@novel-master/core/vfs';
 import {type WorkplaceService} from '@novel-master/core/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -11,7 +12,7 @@ import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';
 import {Repositories} from '@/lib/repository/repositories';
 import {VfsListManager} from '@/lib/manager/vfs-list.manager';
-import {parentLogicalPath, type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
+import {type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 /** {@link useVfsDirNavigation} 的参数：单树服务与浏览边界根由壳传入。 */
@@ -70,9 +71,11 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
     }, [currentPath, onDirectoryChange]);
 
     const goUp = useCallback(() => {
-        const parent = parentLogicalPath(currentPath);
-        if (parent != null) {
-            setCurrentPath(parent);
+        // 父目录取核心层 dirname 原始值（根返回自身）：parentLogicalPath 把根收敛成
+        // null，会让一级子目录回不了根（M8 用例锁的就是这条回根路径）。
+        const parent = Path.dirname(currentPath);
+        if (parent.ok && parent.value !== currentPath) {
+            setCurrentPath(parent.value);
         }
     }, [currentPath]);
 

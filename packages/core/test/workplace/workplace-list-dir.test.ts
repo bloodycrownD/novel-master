@@ -1,8 +1,9 @@
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ParentDir  } from "@/domain/component/vfs/parent-dir.js";
+import {  Path  } from "@/common/path.js";
 import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
+import {  VfsRoots  } from "@novel-master/core/vfs";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -23,7 +24,7 @@ describe("WorkplaceService.listDir", () => {
 
         const wt = WorkplaceServiceFactory.create(ctx.conn, root);
         const rows = unwrap(await wt.buildListRows());
-        const expected = rows.filter((r) => ParentDir.orNull(r.path) === root).map((r) => r.path);
+        const expected = rows.filter((r) => unwrap(Path.dirname(r.path)) === root).map((r) => r.path);
         const entries = unwrap(await wt.listDir(root));
         assert.deepEqual(
             entries.map((e) => e.path),
@@ -150,5 +151,74 @@ describe("WorkplaceService.listDir", () => {
 
         const rootListing = unwrap(await wt.listDir(root));
         assert.ok(rootListing.length >= 1);
+    });
+
+    it("T-C14：条目携带必填 relativePath（列根相对 rootPath，列子目录带中间段）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const svfs = ctx.sessionVfs(project.id, session.id);
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+        await svfs.write(`${root}/a.md`, "A", { versionCheck: false });
+        await svfs.write(`${root}/b/x.md`, "X", { versionCheck: false });
+
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const rootEntries = unwrap(await wt.listDir(root));
+        const fileA = rootEntries.find((e) => e.kind === "file" && e.path === `${root}/a.md`);
+        assert.ok(fileA);
+        assert.equal(fileA.relativePath, "a.md");
+        const dirB = rootEntries.find((e) => e.kind === "dir" && e.path === `${root}/b`);
+        assert.ok(dirB);
+        assert.equal(dirB.relativePath, "b");
+
+        const subEntries = unwrap(await wt.listDir(`${root}/b`));
+        const fileX = subEntries.find((e) => e.kind === "file" && e.path === `${root}/b/x.md`);
+        assert.ok(fileX);
+        assert.equal(fileX.relativePath, "b/x.md");
+    });
+
+    it("T-C15：listDir 拒绝 rootPath 子树外的目录（含祖先）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        const ancestor = unwrapErr(await wt.listDir("/projects"));
+        assert.equal(ancestor.key, "VFS_INVALID_PATH");
+        const sibling = unwrapErr(await wt.listDir(`/projects/${project.id}/meta`));
+        assert.equal(sibling.key, "VFS_INVALID_PATH");
+    });
+
+    it("T-C16：rootPath === \"/\" 时 listDir(\"/\") 不把根行列成自己的子项", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const svfs = ctx.sessionVfs(project.id, session.id);
+        await svfs.write(`${VfsRoots.sessionWorkplace(project.id, session.id)}/a.md`, "A", { versionCheck: false });
+
+        const wt = WorkplaceServiceFactory.create(ctx.conn, "/");
+        const entries = unwrap(await wt.listDir("/"));
+        assert.ok(
+            entries.every((e) => e.path !== "/"),
+            "根行不能出现在自己的列表里",
+        );
+        assert.ok(
+            entries.every((e) => !e.relativePath.startsWith("/") && e.relativePath.length > 0),
+            "相对 `/` 的 relativePath 无 leading `/` 且非空",
+        );
+    });
+
+    it("T-C17：relativePath 方法——子路径换算、自身空串、越界报路径错误", async () => {
+        const ctx = getNovelMasterTestContext();
+        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
+        const session = unwrap(await ctx.sessions.create(project.id));
+        const root = `/projects/${project.id}/sessions/${session.id}/workplace`;
+
+        const wt = WorkplaceServiceFactory.create(ctx.conn, root);
+        assert.equal(unwrap(wt.relativePath(`${root}/b/x.md`)), "b/x.md");
+        assert.equal(unwrap(wt.relativePath(root)), "", "rootPath 自身返回空串");
+        const outside = unwrapErr(wt.relativePath(`/projects/${project.id}/meta`));
+        assert.equal(outside.key, "VFS_INVALID_PATH");
     });
 });

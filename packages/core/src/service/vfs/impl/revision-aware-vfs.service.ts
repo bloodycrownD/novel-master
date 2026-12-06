@@ -31,7 +31,7 @@ import { Result } from "@/errors/either.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 
-import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsContentSize, VfsService } from "@/domain/model/vfs/vfs-service.js";
+import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsContentSize, VfsService, VfsListServiceOptions } from "@/domain/model/vfs/vfs-service.js";
 
 /** delete 链测试钩子（照 zip / 角色卡链的 createWorkplaceRepo 先例）。 */
 export type VfsDeleteTestHook = {
@@ -77,8 +77,13 @@ export class RevisionAwareVfsService implements VfsService {
         Maintenance.schedule(this.conn, "blob-gc", "version-cleanup");
     }
 
-    list(dir: string, options?: { recursive?: boolean; maxDepth?: number }): Promise<Result<VfsListEntry[], AppError>> {
+    list(dir: string, options?: VfsListServiceOptions): Promise<Result<VfsListEntry[], AppError>> {
         return this.inner.list(dir, options);
+    }
+
+    /** 纯转发：inner（DefaultVfsService）已统一填 relativePath，本层不重填。 */
+    relativePath(path: string, base: string): Result<string, AppError> {
+        return Path.relative(base, path);
     }
 
     mkdir(path: string): Promise<Result<void, AppError>> {

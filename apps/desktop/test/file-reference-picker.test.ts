@@ -4,33 +4,22 @@ import { composerAtPath } from "@/features/chat/FileReferencePicker";
 import { listPickerChildRows } from "@/features/chat/FileReferencePicker";
 import type { WorkplaceListRowDto } from "@shared/ipc-types";
 
+/** 夹具补 main 映射层带出的字段（name/parentPath/relativePath，§5.3）。 */
+function dirRow(path: string, parentPath: string, relativePath: string): WorkplaceListRowDto {
+    return { kind: "dir", path, ruleState: "rule_on", parentPath, relativePath };
+}
+
+function fileRow(path: string, name: string, parentPath: string, relativePath: string, inclusionMode: "show" | "hide" = "show", displayState: "full" | "hidden" = "full"): WorkplaceListRowDto {
+    return { kind: "file", path, name, parentPath, relativePath, inclusionMode, displayState };
+}
+
 const fixtureRows: WorkplaceListRowDto[] = [
-    { kind: "dir", path: "/", ruleState: "rule_on" },
-    { kind: "dir", path: "/notes", ruleState: "rule_on" },
-    {
-        kind: "file",
-        path: "/a.md",
-        inclusionMode: "show",
-        displayState: "full",
-    },
-    {
-        kind: "file",
-        path: "/notes/b.md",
-        inclusionMode: "show",
-        displayState: "full",
-    },
-    {
-        kind: "file",
-        path: "/notes/c.md",
-        inclusionMode: "show",
-        displayState: "full",
-    },
-    {
-        kind: "file",
-        path: "/hidden.md",
-        inclusionMode: "hide",
-        displayState: "hidden",
-    },
+    dirRow("/", "/", ""),
+    dirRow("/notes", "/", "notes"),
+    fileRow("/a.md", "a.md", "/", "a.md"),
+    fileRow("/notes/b.md", "b.md", "/notes", "notes/b.md"),
+    fileRow("/notes/c.md", "c.md", "/notes", "notes/c.md"),
+    fileRow("/hidden.md", "hidden.md", "/", "hidden.md", "hide", "hidden"),
 ];
 
 test("listPickerChildRows：点目录进 cwd 后仅显示直子（含隐藏文件）", () => {

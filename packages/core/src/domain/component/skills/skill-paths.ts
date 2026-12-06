@@ -10,18 +10,10 @@
 
 import type { AppError } from "@/errors/app-error.js";
 import { Path } from "@/common/path.js";
-
-/** 两域技能的逻辑根前缀。 */
-export const SKILLS_ROOT = "/meta/skills";
+import { SKILLS_ROOT } from "@/domain/component/vfs/vfs-roots.js";
 
 /** 技能入口文件（path 缺省值）。 */
 export const SKILL_ENTRY_FILE = "SKILL.md";
-
-/**
- * 两域技能的绝对根前缀（变更点 29：global `/meta/skills`、project
- * `/projects/{pid}/meta/skills`）。统一路径模型下路径本身编码域归属。
- */
-export const skillRootFor = (domain: "global" | "project", projectId?: string): string => domain === "global" ? SKILLS_ROOT : `/projects/${projectId ?? ""}/meta/skills`;
 
 /** 相对路径解析失败原因（service 层据此映射报错文案）。 */
 type SkillRelPathInvalidReason = "empty" | "dotdot" | "escape";

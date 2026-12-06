@@ -19,7 +19,7 @@ import type { WorkspaceContextTarget } from "@/features/workspace/workspace-cont
 const ROOT = "/projects/p1/sessions/s1/workplace";
 
 test("emptyDirRuleForm 无持久化规则时 ruleEnabled 为 false", () => {
-    const form = emptyDirRuleForm("/notes", { kind: "row", rootPath: ROOT, row: { kind: "dir", path: "/notes", ruleState: "rule_on" }, x: 0, y: 0 });
+    const form = emptyDirRuleForm("/notes", { kind: "row", rootPath: ROOT, row: { kind: "dir", path: "/notes", ruleState: "rule_on", parentPath: "/", relativePath: "notes" }, x: 0, y: 0 });
     assert.equal(form.ruleEnabled, false);
     assert.equal(form.dirPath, "/notes");
     assert.equal(form.rootPath, ROOT);
@@ -27,7 +27,7 @@ test("emptyDirRuleForm 无持久化规则时 ruleEnabled 为 false", () => {
 });
 
 test("defaultDirRuleRequest 新建目录持久化时 ruleEnabled 为 true", () => {
-    const form = defaultDirRuleRequest("/drafts", { kind: "row", rootPath: ROOT, row: { kind: "dir", path: "/drafts", ruleState: "rule_on" }, x: 0, y: 0 });
+    const form = defaultDirRuleRequest("/drafts", { kind: "row", rootPath: ROOT, row: { kind: "dir", path: "/drafts", ruleState: "rule_on", parentPath: "/", relativePath: "drafts" }, x: 0, y: 0 });
     assert.equal(form.ruleEnabled, true);
     assert.equal(form.dirPath, "/drafts");
 });
@@ -65,30 +65,45 @@ function installInvokeStub(
     };
 }
 
-/** 目录行 target（rename/delete 动作入参）。 */
+/** 目录行 target（rename/delete 动作入参）；parentPath 为 main 映射层带出字段（§5.3）。 */
 function dirRowTarget(path = "/a"): WorkspaceContextTarget {
     return {
         kind: "row",
         rootPath: ROOT,
-        row: { kind: "dir", path, ruleState: "rule_on" },
+        row: { kind: "dir", path, ruleState: "rule_on", parentPath: "/", relativePath: "" },
         x: 0,
         y: 0,
     };
 }
 
-/** 文件行 target（单文件导出分派用）。 */
+/** 文件行 target（单文件导出分派用）；name/parentPath/relativePath 为 main 带出字段。 */
 function fileRowTarget(path = "/a/笔记.md"): WorkspaceContextTarget {
     return {
         kind: "row",
         rootPath: ROOT,
-        row: { kind: "file", path, inclusionMode: "auto", displayState: "full" },
+        row: { kind: "file", path, name: "笔记.md", parentPath: "/a", relativePath: "", inclusionMode: "auto", displayState: "full" },
         x: 0,
         y: 0,
+    };
+}
+
+/** rename/create 动作先经 VFS_PATH join 算新路径：stub 按请求形状应答字面量。 */
+function assertJoinAndRespond(expectedReq: unknown, path: string): (channel: string, payload?: unknown) => unknown {
+    return (channel, payload) => {
+        if (channel === IPC_CHANNELS.VFS_PATH) {
+            assert.deepEqual(payload, expectedReq);
+            return { ok: true, data: { path } };
+        }
+        return undefined;
     };
 }
 
 test("renameWorkspaceEntry NOT_FOUND 失败 → 中文文案", async () => {
     const restore = installInvokeStub((channel, payload) => {
+        const join = assertJoinAndRespond({ op: "join", base: "/", segments: ["新名字"] }, "/新名字")(channel, payload);
+        if (join != null) {
+            return join;
+        }
         assert.equal(channel, IPC_CHANNELS.VFS_RENAME);
         assert.deepEqual(payload, { oldPath: "/a", newPath: "/新名字" });
         return {
@@ -108,10 +123,16 @@ test("renameWorkspaceEntry NOT_FOUND 失败 → 中文文案", async () => {
 });
 
 test("renameWorkspaceEntry ALREADY_EXISTS 失败 → 名称不能重复（对齐 mobile）", async () => {
-    const restore = installInvokeStub(() => ({
-        ok: false,
-        error: { code: "ALREADY_EXISTS", message: "Path already exists: /a" },
-    }));
+    const restore = installInvokeStub((channel, payload) => {
+        const join = assertJoinAndRespond({ op: "join", base: "/", segments: ["新名字"] }, "/新名字")(channel, payload);
+        if (join != null) {
+            return join;
+        }
+        return {
+            ok: false,
+            error: { code: "ALREADY_EXISTS", message: "Path already exists: /a" },
+        };
+    });
     try {
         const outcome = await renameWorkspaceEntry(dirRowTarget(), "新名字");
         assert.equal(outcome.ok, false);
@@ -124,7 +145,11 @@ test("renameWorkspaceEntry ALREADY_EXISTS 失败 → 名称不能重复（对齐
 });
 
 test("createWorkspaceEntry（新建文件夹）NOT_FOUND 失败 → 中文文案", async () => {
-    const restore = installInvokeStub((channel) => {
+    const restore = installInvokeStub((channel, payload) => {
+        const join = assertJoinAndRespond({ op: "join", base: "/", segments: ["新文件夹"] }, "/新文件夹")(channel, payload);
+        if (join != null) {
+            return join;
+        }
         assert.equal(channel, IPC_CHANNELS.VFS_MKDIR);
         return {
             ok: false,
@@ -147,7 +172,11 @@ test("createWorkspaceEntry（新建文件夹）NOT_FOUND 失败 → 中文文案
 });
 
 test("renameWorkspaceEntry 未知错误码 → default 分支「操作失败：原因」", async () => {
-    const restore = installInvokeStub((channel) => {
+    const restore = installInvokeStub((channel, payload) => {
+        const join = assertJoinAndRespond({ op: "join", base: "/", segments: ["新名字"] }, "/新名字")(channel, payload);
+        if (join != null) {
+            return join;
+        }
         assert.equal(channel, IPC_CHANNELS.VFS_RENAME);
         return {
             ok: false,
@@ -160,6 +189,24 @@ test("renameWorkspaceEntry 未知错误码 → default 分支「操作失败：�
         if (!outcome.ok) {
             assert.equal(outcome.message, "操作失败：x");
         }
+    } finally {
+        restore();
+    }
+});
+
+test("renameWorkspaceEntry 成功 → 返回 join 算好的新路径（App 复用不重算）", async () => {
+    const restore = installInvokeStub((channel, payload) => {
+        const join = assertJoinAndRespond({ op: "join", base: "/", segments: ["新名字"] }, "/新名字")(channel, payload);
+        if (join != null) {
+            return join;
+        }
+        assert.equal(channel, IPC_CHANNELS.VFS_RENAME);
+        assert.deepEqual(payload, { oldPath: "/a", newPath: "/新名字" });
+        return { ok: true, data: undefined };
+    });
+    try {
+        const outcome = await renameWorkspaceEntry(dirRowTarget(), "新名字");
+        assert.deepEqual(outcome, { ok: true, newPath: "/新名字" });
     } finally {
         restore();
     }

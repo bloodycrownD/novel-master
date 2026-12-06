@@ -10,7 +10,7 @@
  * @module domain/component/command/fs-command
  */
 
-import type { VfsListEntry } from "@/domain/model/vfs/vfs-service.js";
+import type { VfsEntryKind } from "@/domain/model/vfs/vfs-entry.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 
@@ -51,8 +51,14 @@ export type FsToolInput = {
     readonly recursive?: boolean;
 };
 
+/** fs `ls` 单行：只带 path 与 kind——条目上的 relativePath 等展示字段不进模型可见文本。 */
+type FsLsEntry = {
+    readonly path: string;
+    readonly kind: VfsEntryKind;
+};
+
 type FsLsOutput = {
-    readonly entries: readonly VfsListEntry[];
+    readonly entries: readonly FsLsEntry[];
     readonly total: number;
     readonly truncated: boolean;
     readonly omitted?: number;

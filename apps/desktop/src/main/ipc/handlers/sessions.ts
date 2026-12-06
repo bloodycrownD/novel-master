@@ -21,6 +21,7 @@ import type {
     SessionSetModelOverrideRequest,
 } from "../../../../shared/ipc-types.js";
 import { DesktopRuntimeSingleton } from "../../runtime/desktop-runtime-singleton.js";
+import { VfsRoots } from "@novel-master/core/vfs";
 import { WorkspaceMutatedForwarder } from "../forward-workspace-mutated.js";
 import { IpcResults } from "../ipc-result.js";
 import { ProjectComposerStatusService } from "../../services/project-composer-status.service.js";
@@ -119,7 +120,7 @@ export namespace Sessions {
             if (!pushed.ok) return pushed;
             const session = await rt.sessions.get(req.sessionId);
             if (!session.ok) return Result.err(session.error);
-            WorkspaceMutatedForwarder.notify({ changedDirs: [`/projects/${session.value.projectId}/workplace`] });
+            WorkspaceMutatedForwarder.notify({ changedDirs: [VfsRoots.projectWorkplace(session.value.projectId)] });
             return Result.ok(undefined);
         });
     }

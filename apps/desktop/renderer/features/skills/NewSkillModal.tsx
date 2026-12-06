@@ -19,6 +19,8 @@ import {
     ipcSkillsAssertCreateName,
     ipcSkillsList,
     ipcSkillsWrite,
+    ipcVfsPath,
+    ipcVfsResolveRoot,
     ipcVfsZipImportBytes,
     ipcVfsZipPick,
 } from "@/ipc/client";
@@ -155,14 +157,26 @@ export function NewSkillModal({
                 }
                 // 导入创建：zip 内全部文件落入新技能目录（目录新建为空，无覆盖风险），
                 // 表单值与 zip 元数据不一致时重写 SKILL.md front matter（保留正文）。
-                // 技能 ZIP targetDir = 技能目录绝对路径（§3.6 六根白名单内）。
+                // 技能 ZIP targetDir = 技能根（IPC 取）join 技能名——界面不自拼
+                // `/meta/skills/…` 模板（vfs-path-interface §5.4）。
+                const skillRoot = await ipcVfsResolveRoot({ scope: "skills", skillDomain: domain, projectId });
+                if (!skillRoot.ok) {
+                    setError(skillRoot.error.message);
+                    return;
+                }
+                const target = await ipcVfsPath({ op: "join", base: skillRoot.data.rootPath, segments: [trimmedName] });
+                if (!target.ok) {
+                    setError(target.error.message);
+                    return;
+                }
+                if (target.data.path == null) {
+                    setError(coreT({key: "ui.common.import_failed"}));
+                    return;
+                }
                 const importRes = await ipcVfsZipImportBytes({
                     bytes: imported.bytes,
                     confirmed: true,
-                    directoryPath:
-                        domain === "global"
-                            ? `/meta/skills/${trimmedName}`
-                            : `/projects/${projectId}/meta/skills/${trimmedName}`,
+                    directoryPath: target.data.path,
                 });
                 if (!importRes.ok) {
                     setError(importRes.error.message);

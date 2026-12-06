@@ -58,9 +58,10 @@ describe("T-RG6 Desktop MD Recogito；plain 禁用批注", () => {
         assert.match(pane, /setAnnotations/);
         assert.match(pane, /draftsToRecogitoAnnotations|extractRecogitoRenderRange/);
         assert.match(pane, /mdRootRef|preview-markdown/);
-        // 统一路径模型（spec §10.5 拍板）：批注判定按会话 workplace 绝对前缀，
-        // workspaceScope 维度已退役（T-SF1 grep 锁全域无残留）。
-        assert.match(pane, /mode === "read" && sessionWorkspacePrefix != null[\s\S]*isMarkdown/);
+        // 统一路径模型（spec §10.5 拍板）：批注判定按会话 workplace 前缀（布尔判定
+        // 留前端，vfs-path-interface §2 允许），前缀来源 = ipcVfsResolveRoot 解析出的
+        // 会话工作区根 state——自拼模板 sessionWorkspacePrefix 已随 §5.4 退役。
+        assert.match(pane, /mode === "read" && sessionWorkplaceRoot != null[\s\S]*isMarkdown/);
         // plain 仅 pre.preview-text，不挂 Recogito
         assert.match(pane, /preview-text/);
         assert.doesNotMatch(pane, /createTextAnnotator\([^)]*preview-text/);

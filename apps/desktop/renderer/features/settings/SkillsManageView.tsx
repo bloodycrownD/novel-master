@@ -18,6 +18,8 @@ import {
     ipcProjectsList,
     ipcSkillsDelete,
     ipcSkillsList,
+    ipcVfsPath,
+    ipcVfsResolveRoot,
     ipcVfsZipExport,
 } from "@/ipc/client";
 import { ManageHeader } from "@/components/batch/ManageHeader";
@@ -171,13 +173,20 @@ export function SkillsManageView({ nav }: { nav: SettingsNavHandle }) {
         }
         if (action === "export-zip") {
             void (async () => {
-                // 技能 ZIP targetDir = 技能目录绝对路径（global `/meta/skills/{name}`、
-                // project `/projects/{pid}/meta/skills/{name}`，§3.6 六根白名单内）。
+                // 技能 ZIP directoryPath = 技能根（IPC 取）join 技能名——界面不自拼
+                // 技能根模板（vfs-path-interface §5.4）。
+                const skillRoot = await ipcVfsResolveRoot({ scope: "skills", skillDomain: current.ref.domain, projectId: current.ref.projectId });
+                if (!skillRoot.ok) {
+                    showToast(skillRoot.error.message);
+                    return;
+                }
+                const target = await ipcVfsPath({ op: "join", base: skillRoot.data.rootPath, segments: [current.ref.name] });
+                if (!target.ok || target.data.path == null) {
+                    showToast(target.ok ? coreT({key: "ui.common.export_failed"}) : target.error.message);
+                    return;
+                }
                 const res = await ipcVfsZipExport({
-                    directoryPath:
-                        current.ref.domain === "global"
-                            ? `/meta/skills/${current.ref.name}`
-                            : `/projects/${current.ref.projectId}/meta/skills/${current.ref.name}`,
+                    directoryPath: target.data.path,
                     fileName: `${current.ref.name}.zip`,
                 });
                 if (res.ok && res.data === "saved") {

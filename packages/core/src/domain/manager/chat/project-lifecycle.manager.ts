@@ -22,11 +22,12 @@ import { SqliteSkillDisabledRuleRepository } from "@/domain/repo/skills/impl/sql
 import { VfsTreeCopy } from "@/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { LiveHeadRevisionSeeder } from "@/domain/manager/vfs/seed-live-head-revisions.manager.js";
 import { ParentDirs } from "@/domain/manager/vfs/ensure-parent-dirs.manager.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
 
 /** 项目层三级同构目录行（prd.md:83-95 / 迁移体 §6.1 步骤 4 的补种集同口径）：项目根 + meta / workplace / sessions 三个子层。 */
 async function ensureProjectDirs(vfs: VfsEntryRepository, projectId: string): Promise<void> {
-    for (const dir of [`/projects/${projectId}`, `/projects/${projectId}/meta`, `/projects/${projectId}/workplace`, `/projects/${projectId}/sessions`]) {
+    for (const dir of [VfsRoots.projectRoot(projectId), VfsRoots.projectMeta(projectId), VfsRoots.projectWorkplace(projectId), VfsRoots.projectSessionsDir(projectId)]) {
         const ensured = await ParentDirs.ensureDir(vfs, dir);
         // nm-throw: keep — 事务回调内失败靠抛错回滚（同 delete / copy 的边界形态），方法边界收进 Err。
         if (!ensured.ok) throw ensured.error;
@@ -98,11 +99,11 @@ export const ProjectLifecycle = {
         // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
         // （D1：项目复制携带技能文件）；负清单行不往 VFS，需按 scope_key 显式复制。
         const contentStore = new SqliteVfsContentStore(tx);
-        await VfsTreeCopy.copyTree({ repo: vfs, from: { pathPrefix: `/projects/${source.id}/workplace` }, to: { pathPrefix: `/projects/${copy.id}/workplace` }, contentStore });
-        await VfsTreeCopy.copyTree({ repo: vfs, from: { pathPrefix: `/projects/${source.id}/meta` }, to: { pathPrefix: `/projects/${copy.id}/meta` }, contentStore });
+        await VfsTreeCopy.copyTree({ repo: vfs, from: { pathPrefix: VfsRoots.projectWorkplace(source.id) }, to: { pathPrefix: VfsRoots.projectWorkplace(copy.id) }, contentStore });
+        await VfsTreeCopy.copyTree({ repo: vfs, from: { pathPrefix: VfsRoots.projectMeta(source.id) }, to: { pathPrefix: VfsRoots.projectMeta(copy.id) }, contentStore });
         await new SqliteSkillDisabledRuleRepository(tx).copyScopeRules(`project:${source.id}`, `project:${copy.id}`);
-        await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: `/projects/${copy.id}/workplace`, contentStore, source: "system" });
-        await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: `/projects/${copy.id}/meta`, contentStore, source: "system" });
+        await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: VfsRoots.projectWorkplace(copy.id), contentStore, source: "system" });
+        await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: VfsRoots.projectMeta(copy.id), contentStore, source: "system" });
         return copy;
     },
 } as const;

@@ -68,6 +68,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
 import {WorkspaceVfsBrowser} from '@/lib/components/chat/WorkspaceVfsBrowser';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import type {VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
+import {Path} from '@novel-master/core/common';
 
 const fakeVfs = {
     list: jest.fn(async (path: string) => ({ok: true as const, value: []})),
@@ -76,7 +77,9 @@ const fakeVfs = {
 };
 
 // 引用必须稳定（reload 依赖它，换引用会无限重刷）；返回两行让 reload 真的换 rows 引用。
+// relativePath 参照点 = 项目工作区根（WorkspaceVfsBrowser 按 projectId=p1 经 VfsRoots 取根）。
 const fakeWorkplace = {
+    relativePath: (path: string) => Path.relative('/projects/p1/workplace', path),
     listDir: jest.fn(async () => ({
         ok: true as const,
         value: [

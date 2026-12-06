@@ -9,7 +9,6 @@
  * @module domain/manager/vfs/vfs-tree-copy
  */
 
-import { assert } from "@/common/assert.js";
 import type { LongTaskHooks } from "@/domain/component/abort/abort-scope.js";
 import { Result } from "@/errors/either.js";
 import type { AppError } from "@/errors/app-error.js";
@@ -84,24 +83,6 @@ const checkpointFiles = async (progress: { files: number; nextYieldAt: number },
 };
 
 export const VfsTreeCopy = {
-    relativeUnderPrefix(fullPath: string, prefix: string): string {
-        const base = Path.stripTrailingSlash(prefix);
-        if (fullPath === base) {
-            return "";
-        }
-        const slashSuffix = base === "/" ? base : `${base}/`;
-        assert(fullPath.startsWith(slashSuffix), `[invariant] Path ${fullPath} is not under prefix ${prefix}`);
-        return fullPath.slice(slashSuffix.length);
-    },
-
-    joinLogical(prefix: string, relative: string): string {
-        const base = Path.stripTrailingSlash(prefix);
-        if (relative.length === 0) {
-            return base;
-        }
-        return `${base}/${relative}`;
-    },
-
     /**
    * 用 scanContents 解出前缀下所有文件的明文，返回 path→content 映射。
    *
@@ -155,12 +136,15 @@ export const VfsTreeCopy = {
             if (excludePrefixes.length > 0 && VfsExcludePrefixes.isPathAncestorOfExcluded(dirPath, excludePrefixes)) {
                 continue;
             }
-            const relative = VfsTreeCopy.relativeUnderPrefix(dirPath, from.pathPrefix);
-            if (relative.length === 0) {
+            const relative = Path.relative(from.pathPrefix, dirPath);
+            if (!relative.ok) return { kind: "failed", error: relative.error };
+            if (relative.value.length === 0) {
                 continue;
             }
-            const mapped = mapPath ? mapPath(relative) : relative;
-            targetDirPaths.push(VfsTreeCopy.joinLogical(to.pathPrefix, mapped));
+            const mapped = mapPath ? mapPath(relative.value) : relative.value;
+            const targetDirJoin = Path.join(to.pathPrefix, mapped);
+            if (!targetDirJoin.ok) return { kind: "failed", error: targetDirJoin.error };
+            targetDirPaths.push(targetDirJoin.value);
         }
         if (targetDirPaths.length > 0) {
             const existingDirs = await repo.findExistingPaths(targetDirPaths);
@@ -186,14 +170,17 @@ export const VfsTreeCopy = {
             if (VfsExcludePrefixes.isPathExcluded(entry.path, excludePrefixes)) {
                 continue;
             }
-            const relative = VfsTreeCopy.relativeUnderPrefix(entry.path, from.pathPrefix);
-            if (relative.length === 0) {
+            const relative = Path.relative(from.pathPrefix, entry.path);
+            if (!relative.ok) return { kind: "failed", error: relative.error };
+            if (relative.value.length === 0) {
                 continue;
             }
-            const mapped = mapPath ? mapPath(relative) : relative;
+            const mapped = mapPath ? mapPath(relative.value) : relative.value;
+            const targetJoin = Path.join(to.pathPrefix, mapped);
+            if (!targetJoin.ok) return { kind: "failed", error: targetJoin.error };
             mappedFiles.push({
                 sourcePath: entry.path,
-                targetPath: VfsTreeCopy.joinLogical(to.pathPrefix, mapped),
+                targetPath: targetJoin.value,
                 contentHash: entry.contentHash,
                 mtimeMs: entry.mtimeMs,
             });

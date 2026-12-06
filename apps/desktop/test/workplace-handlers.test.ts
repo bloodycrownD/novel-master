@@ -129,6 +129,41 @@ describe("workplace ipc handlers", () => {
         assert.deepEqual(await rt.sessionKkv.listKeys(sessionId, "file_cache"), []);
     });
 
+    it("规则快照刷新只在精确等于会话工作区根时触发：会话根（非 workplace 根）不刷新", async () => {
+        // vfs-path-interface §5.4：反推下沉 VfsRoots.sessionContextOfPath 后保持
+        // 「rootPath === sessionWorkplace(ctx)」精确判定，会话根之下的其他子树
+        // （含会话根自身、会话元数据）不触发快照刷新。
+        const rtR = await DesktopRuntimeSingleton.get();
+        if (!rtR.ok) throw rtR.error;
+        const rt = rtR.value;
+        const sessionRoot = `/projects/${projectId}/sessions/${sessionId}`;
+        const before = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        const result = await Workplace.setDirRule({
+            rootPath: sessionRoot,
+            dirPath: `${sessionRoot}/workplace`,
+            ruleEnabled: true,
+        });
+        assert.equal(result.ok, true);
+        const after = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        assert.equal(after, before, "rootPath=会话根不得刷新规则快照");
+    });
+
+    it("规则快照刷新只在精确等于会话工作区根时触发：会话元数据根不刷新", async () => {
+        const rtR = await DesktopRuntimeSingleton.get();
+        if (!rtR.ok) throw rtR.error;
+        const rt = rtR.value;
+        const sessionMetaRoot = `/projects/${projectId}/sessions/${sessionId}/meta`;
+        const before = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        const result = await Workplace.setDirRule({
+            rootPath: sessionMetaRoot,
+            dirPath: `${sessionMetaRoot}`,
+            ruleEnabled: true,
+        });
+        assert.equal(result.ok, true);
+        const after = await rt.sessionKkv.get(sessionId, "rule_snapshot", "canon");
+        assert.equal(after, before, "rootPath=会话元数据根不得刷新规则快照");
+    });
+
     it("composerAttachmentsSuggest 通道独立；空 attachments 仍 send（整表替换）", async () => {
         const sent: Array<{ channel: string; payload: unknown }> = [];
         ComposerAttachmentsSuggestForwarder.setTarget(() => {

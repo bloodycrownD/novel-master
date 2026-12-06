@@ -25,6 +25,8 @@ function dirRow(path: string): WorkplaceListRowDto {
         path,
         kind: "dir",
         ruleState: "rule_off",
+        parentPath: "/",
+        relativePath: "",
     };
 }
 
@@ -32,6 +34,9 @@ function fileRow(path: string): WorkplaceListRowDto {
     return {
         path,
         kind: "file",
+        name: path.slice(path.lastIndexOf("/") + 1),
+        parentPath: "/",
+        relativePath: "",
         inclusionMode: "auto",
         displayState: "full",
     };

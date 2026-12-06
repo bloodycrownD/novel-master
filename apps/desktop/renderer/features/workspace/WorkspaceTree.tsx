@@ -18,7 +18,6 @@ import {
     handleTreeDrop,
     moveVfsPathsToDir,
     prefetchExportStage,
-    resolveDropTargetDir,
     startPrefetchedNativeDrag,
     type BatchIngestConfirmRequest,
 } from "./workspace-batch-dnd";
@@ -26,6 +25,7 @@ import {
     decodeVfsDragPayload,
     encodeVfsDragPayload,
     NM_VFS_PATHS_MIME,
+    resolveDropTargetDir,
 } from "./vfs-tree-dnd";
 
 export type { WorkspaceContextTarget } from "./workspace-context";
@@ -129,7 +129,7 @@ export function WorkspaceTree({
             ) {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = types.includes(NM_VFS_PATHS_MIME) ? "move" : "copy";
-                setDropHighlight(resolveDropTargetDir(row.path, row.kind));
+                setDropHighlight(resolveDropTargetDir(row));
             }
         },
         [],
@@ -140,7 +140,7 @@ export function WorkspaceTree({
             e.preventDefault();
             e.stopPropagation();
             setDropHighlight(null);
-            const targetDir = resolveDropTargetDir(row.path, row.kind);
+            const targetDir = resolveDropTargetDir(row);
 
             const mimeRaw = e.dataTransfer.getData(NM_VFS_PATHS_MIME);
             const mimePayload = mimeRaw ? decodeVfsDragPayload(mimeRaw) : null;
@@ -215,7 +215,7 @@ export function WorkspaceTree({
                     const depth = pathDepth(row.path);
                     const expanded = isDir && expandedDirs.has(row.path);
                     const active = previewFile?.path === row.path;
-                    const targetDir = resolveDropTargetDir(row.path, row.kind);
+                    const targetDir = resolveDropTargetDir(row);
                     const isDropTarget = dropHighlight === targetDir;
                     return (
                         <div
@@ -243,7 +243,7 @@ export function WorkspaceTree({
                                     toggleDir(row.path);
                                     return;
                                 }
-                                selectPreviewFile(row.path);
+                                selectPreviewFile(row.path, row.name);
                             }}
                             onContextMenu={(e) => {
                                 e.preventDefault();
@@ -265,7 +265,7 @@ export function WorkspaceTree({
                                     toggleDir(row.path);
                                     return;
                                 }
-                                selectPreviewFile(row.path);
+                                selectPreviewFile(row.path, row.name);
                             }}
                         >
                             <span
@@ -275,7 +275,7 @@ export function WorkspaceTree({
                                 {isDir ? "▾" : ""}
                             </span>
                             <span className="tree-node__icon">{isDir ? "📁" : "📄"}</span>
-                            <span className="tree-node__label">{(row.kind === 'dir' && row.label) || entryName(row.path)}</span>
+                            <span className="tree-node__label">{(row.kind === 'dir' && row.label) || (row.kind === 'file' ? row.name : entryName(row.path))}</span>
                             <span className="tree-node__meta">
                                 {vfsEntryStatusText(row)}
                             </span>

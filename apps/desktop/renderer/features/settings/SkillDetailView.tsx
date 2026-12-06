@@ -7,9 +7,9 @@
  * - 未保存离开（切文件 / 返回）时确认拦截。
  * - 技能被删（清单不再含）时安全踢回上一级。
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { coreT } from "@shared/logic/core-i18n";
-import { ipcProjectsList, ipcSkillsList, ipcSkillsRead, ipcSkillsWrite, ipcVfsDelete } from "@/ipc/client";
+import { ipcProjectsList, ipcSkillsList, ipcSkillsRead, ipcSkillsWrite, ipcVfsDelete, ipcVfsPath, ipcVfsResolveRoot } from "@/ipc/client";
 import { CodeEditor } from "@/components/ui/CodeEditor";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -51,9 +51,35 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
         null,
     );
     const [leaveConfirm, setLeaveConfirm] = useState<null | (() => void)>(null);
+    // 选中文件的树内绝对路径（hover title 用）：技能根按业务编号经 IPC 取（界面
+    // 不自拼 `/meta/skills/…` 模板），渲染期不能发 IPC，effect 里 join 好存 state，
+    // 根未到位前按空态渲染（vfs-path-interface §2/§5.4）。路径标签本体直接显示
+    // 技能内相对路径 `selected`，不再拼根。
+    const [visiblePath, setVisiblePath] = useState("");
 
     const domain = ref?.domain ?? "global";
     const listRequest = domain === "global" ? { domain: "global" as const } : { domain: "project" as const, projectId: ref?.projectId };
+
+    useEffect(() => {
+        if (ref == null) {
+            setVisiblePath("");
+            return;
+        }
+        let cancelled = false;
+        void (async () => {
+            const root = await ipcVfsResolveRoot({ scope: "skills", skillDomain: domain, projectId: ref.projectId });
+            if (!root.ok || cancelled) {
+                return;
+            }
+            const joined = await ipcVfsPath({ op: "join", base: root.data.rootPath, segments: [selected] });
+            if (!cancelled && joined.ok && joined.data.path != null) {
+                setVisiblePath(joined.data.path);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [ref, domain, selected]);
 
     const reloadFiles = useCallback(async () => {
         if (ref == null) {
@@ -219,11 +245,19 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
             showToast(coreT({key: "ui.skills.file_entry_delete_protected"}));
             return;
         }
-        // 技能文件 = VFS 文件（树内绝对路径 `/meta/skills/{name}/{rel}`，project 域
-        // 前拼 `/projects/{pid}`）；core SkillService 暂无单文件删除端口，这里复用
-        // VFS delete（与技能写入同存储）。
-        const skillDir = domain === "global" ? `/meta/skills/${ref?.name ?? ""}` : `/projects/${ref?.projectId ?? ""}/meta/skills/${ref?.name ?? ""}`;
-        const res = await ipcVfsDelete({ path: `${skillDir}/${path}` });
+        // 技能文件 = VFS 文件（树内绝对路径，技能根 IPC 取 + join 相对路径）；
+        // core SkillService 暂无单文件删除端口，这里复用 VFS delete（与技能写入同存储）。
+        const root = await ipcVfsResolveRoot({ scope: "skills", skillDomain: domain, projectId: ref?.projectId });
+        if (!root.ok) {
+            showToast(root.error.message);
+            return;
+        }
+        const target = await ipcVfsPath({ op: "join", base: root.data.rootPath, segments: [path] });
+        if (!target.ok || target.data.path == null) {
+            showToast(target.ok ? coreT({key: "ui.vfs.invalid_action"}) : target.error.message);
+            return;
+        }
+        const res = await ipcVfsDelete({ path: target.data.path });
         if (!res.ok) {
             showToast(res.error.message);
             return;
@@ -234,14 +268,6 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
         }
         showToast(coreT({key: "ui.skills.aux_deleted"}));
     };
-
-    const visiblePath = useMemo(
-        () =>
-            domain === "global"
-                ? `/meta/skills/${ref?.name ?? ""}/${selected}`
-                : `/projects/${ref?.projectId ?? ""}/meta/skills/${ref?.name ?? ""}/${selected}`,
-        [domain, ref?.name, ref?.projectId, selected],
-    );
 
     if (ref == null) {
         return (
@@ -346,7 +372,7 @@ export function SkillDetailView({ nav }: { nav: SettingsNavHandle }) {
                 <div className="skill-detail__editor">
                     <div className="skill-detail__editor-head">
                         <span className="skill-detail__path-chip" title={visiblePath}>
-                            {visiblePath}
+                            {selected}
                         </span>
                         <SegmentedControl
                             aria-label={coreT({key: "ui.skills.file_mode_label"})}

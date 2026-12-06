@@ -11,7 +11,7 @@
 
 import { WorkplaceEval, type WorkplaceFileSortMeta } from "../../component/workplace/workplace-eval.js";
 import { WorkplaceTree } from "../../component/workplace/workplace-tree.js";
-import { ParentDir } from "@/domain/component/vfs/parent-dir.js";
+import { Path } from "@/common/path.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { DisplayState, InclusionMode, RuleState, WorkplaceRuleRow } from "../../model/workplace/workplace-types.js";
@@ -55,16 +55,16 @@ export const WorkplaceRuleEngine = {
     evaluateView(rootPath: string, ctx: WorkplaceRuleContext): Result<WorkplaceRuleView, AppError> {
         const filesByDir = new Map<string, string[]>();
         for (const filePath of ctx.fileSet) {
-            // ctx.fileSet 已由 workplace.service 归一化；root 处返回 null（无父目录）。
-            const parent = ParentDir.orNull(filePath);
-            if (parent == null) {
+            // ctx.fileSet 已由 workplace.service 归一化；根 `/` 的 dirname 是自身，无父目录。
+            const parent = Path.dirname(filePath);
+            if (!parent.ok) {
                 continue;
             }
-            const bucket = filesByDir.get(parent);
+            const bucket = filesByDir.get(parent.value);
             if (bucket != null) {
                 bucket.push(filePath);
             } else {
-                filesByDir.set(parent, [filePath]);
+                filesByDir.set(parent.value, [filePath]);
             }
         }
 
@@ -96,11 +96,12 @@ export const WorkplaceRuleEngine = {
         // 各文件 path → 展示档位（宏树后缀与列表 file 行共用）。
         const displayByPath = new Map<string, DisplayState>();
         for (const filePath of ctx.fileSet) {
-            // ctx.fileSet 已由 workplace.service 归一化；root 处返回 null（无父目录）。
-            const parent = ParentDir.orNull(filePath);
-            if (parent == null) {
+            // ctx.fileSet 已由 workplace.service 归一化；根 `/` 的 dirname 是自身，无父目录。
+            const parentRes = Path.dirname(filePath);
+            if (!parentRes.ok) {
                 continue;
             }
+            const parent = parentRes.value;
             const inclusion = WorkplaceRuleEngine.resolveInclusion(filePath, ctx);
             const parentRuleOn = WorkplaceRuleEngine.resolveRuleState(rootPath, parent, ctx) === "rule_on";
             const dirRule = ctx.dirRuleMap.get(parent) ?? null;

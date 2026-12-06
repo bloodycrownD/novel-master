@@ -6,13 +6,14 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {WorkplaceListRow} from '@novel-master/core/workplace';
+import {Path} from '@novel-master/core/common';
+import {VfsRoots} from '@novel-master/core/vfs';
 import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {FormatError} from '@/lib/errors/format-error';
 import {useRuntime} from '@/lib/components/app/useRuntime';
 import {VfsRowMapper, parentLogicalPath} from '@/lib/common/vfs-row-mapper';
-import {VfsMovePath} from '@/lib/manager/vfs-move-path';
 import {composerAtPath} from '@/lib/components/chat/composer-at-path';
 
 type AtRefPickerProps = {
@@ -63,6 +64,11 @@ export namespace PickerRows {
         }
         return next;
     }
+
+    /** 目标目录落在任一源路径自身或其子树上（不可用作移动目标）；前缀判定走核心层 `Path.hasPrefix`。 */
+    export function isBlockedMoveTarget(targetDir: string, sourcePaths: readonly string[]): boolean {
+        return sourcePaths.some(src => Path.hasPrefix(targetDir, src));
+    }
 }
 
 export function FileReferencePicker(props: FileReferencePickerProps) {
@@ -78,8 +84,9 @@ export function FileReferencePicker(props: FileReferencePickerProps) {
     const [error, setError] = useState<string | undefined>();
     const [loading, setLoading] = useState(false);
 
-    // 会话 at-ref 的工作区根；pick-directory 由调用方注入（批量移动目标子树）。
-    const workplaceRoot: string = props.mode === 'pick-directory' ? props.rootPath : `/projects/${props.projectId}/sessions/${props.sessionId}/workplace`;
+    // 会话 at-ref 的工作区根按业务编号经核心层 VfsRoots 取（「编号 ↔ 路径」单源）；
+    // pick-directory 由调用方注入（批量移动目标子树）。
+    const workplaceRoot: string = props.mode === 'pick-directory' ? props.rootPath : VfsRoots.sessionWorkplace(props.projectId, props.sessionId);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -119,7 +126,7 @@ export function FileReferencePicker(props: FileReferencePickerProps) {
     const parentPath = parentLogicalPath(currentPath);
     // 上翻止点：parent 是工作区根自身或其子路径才允许（不越出浏览边界子树）。
     const canGoUp = parentPath != null && parentPath.startsWith(workplaceRoot);
-    const cwdBlocked = isPickDirectory ? VfsMovePath.isBlockedMoveTarget(currentPath, blockedSourcePaths) : false;
+    const cwdBlocked = isPickDirectory ? PickerRows.isBlockedMoveTarget(currentPath, blockedSourcePaths) : false;
     const canConfirmAtRef = selectedFiles.size > 0 || selectedDirs.size > 0;
     const canConfirmPickDir = !cwdBlocked;
     const canConfirm = isPickDirectory ? canConfirmPickDir : canConfirmAtRef;
@@ -226,7 +233,7 @@ export function FileReferencePicker(props: FileReferencePickerProps) {
                                 const pathParts = item.path.split('/').filter(Boolean);
                                 const label = pathParts[pathParts.length - 1] ?? item.path;
                                 if (item.kind === 'dir') {
-                                    const dirBlocked = isPickDirectory && VfsMovePath.isBlockedMoveTarget(item.path, blockedSourcePaths);
+                                    const dirBlocked = isPickDirectory && PickerRows.isBlockedMoveTarget(item.path, blockedSourcePaths);
                                     const checked = selectedDirs.has(item.path);
                                     return (
                                         <View style={styles.row} testID={`file-ref-dir-${item.path}`}>

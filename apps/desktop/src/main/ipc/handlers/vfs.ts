@@ -29,12 +29,14 @@ import type {
 } from "../../../../shared/ipc-types.js";
 import { userVfsUnifiedToolTurnFlag } from "@novel-master/core/feature-flags";
 import { AppError, AppErrorOps, Result } from "@novel-master/core/errors";
+import { Path, assert } from "@novel-master/core/common";
 
 import {
     VfsZipArchive,
     VfsZipPath,
     UserVfsSaveBaseline,
     UserVfsTurnOps,
+    VfsRoots,
     type BatchApplyReport,
     type BatchIngestRawEntry,
     type BatchIngestWriter,
@@ -62,26 +64,13 @@ const log = LogFactory.create("desktop.ipc.vfs");
 const WORKSPACE_FALLBACK_ZIP_NAME = "workspace.zip";
 
 /**
- * 路径 → dirname（`/a/b.md` → `/a/b`；顶层条目归一返回 `/`）。
- * changedDirs 推导与 rename 前的父目录探测共用。
+ * changedDirs 推导：输入都是刚被 core 接受的路径，dirname 的 Err 属编程错误，
+ * 走断言通道。算法单源在 core 的 `Path.dirname`，这里只做边界解包。
  */
-function parentDirOf(path: string): string {
-    const idx = path.lastIndexOf("/");
-    return idx <= 0 ? "/" : path.slice(0, idx);
-}
-
-/**
- * 统一路径模型的 session 判据（变更点 37）：scope 枚举退役后，会话专用
- * 写入通道（userVfsTurn）按路径前缀 `/projects/{pid}/sessions/{sid}/` 判定，
- * projectId/sessionId 从绝对路径解析。
- */
-function sessionContextOfPath(path: string): { projectId: string; sessionId: string } | null {
-    const m = /^\/projects\/([^/]+)\/sessions\/([^/]+)(?:\/|$)/.exec(path);
-    return m ? { projectId: m[1]!, sessionId: m[2]! } : null;
-}
-
-function sessionWorkplaceRoot(session: { projectId: string; sessionId: string }): string {
-    return `/projects/${session.projectId}/sessions/${session.sessionId}/workplace`;
+function dirnameOf(path: string): string {
+    const dir = Path.dirname(path);
+    assert(dir.ok, `[invariant] dirname failed for ${path}`);
+    return dir.value;
 }
 
 /** 批量导入（两段式 plan/apply + needs_confirm 协议）的结果形态（原 vfs-batch.service 内联携带）。 */
@@ -126,7 +115,10 @@ export namespace Vfs {
    * （执行后旧路径条目已消失，parent list 里查不到）。
    */
     async function findEntryKindBeforeRename(vfs: VfsService, oldPath: string): Promise<Result<"directory" | "file" | undefined, AppError>> {
-        const siblings = await vfs.list(parentDirOf(oldPath));
+        const parentDir = Path.dirname(oldPath);
+        // 已知失败沿 Result 上行（错误通道迁移四期），调用方 Vfs.rename 转码。
+        if (!parentDir.ok) return Result.err(parentDir.error);
+        const siblings = await vfs.list(parentDir.value);
         // 已知失败沿 Result 上行（错误通道迁移四期），调用方 Vfs.rename 转码。
         if (!siblings.ok) return Result.err(siblings.error);
         return Result.ok(siblings.value.find((e) => e.path === oldPath)?.kind);
@@ -160,7 +152,7 @@ export namespace Vfs {
             const rt = built.value;
             const vfs = rt.vfs();
 
-            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? sessionContextOfPath(req.path) : null;
+            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
                 const baselineRes = await UserVfsSaveBaseline.read(vfs, req.path);
                 if (!baselineRes.ok) return IpcResults.err(FormatIpcError.format(baselineRes.error));
@@ -177,12 +169,12 @@ export namespace Vfs {
                     const exec = await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, op);
                     if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
                 }
-                pushWorkspaceMutated([parentDirOf(req.path)]);
+                pushWorkspaceMutated([dirnameOf(req.path)]);
                 return { ok: true, data: undefined };
             }
 
             await vfs.write(req.path, req.content);
-            pushWorkspaceMutated([parentDirOf(req.path)]);
+            pushWorkspaceMutated([dirnameOf(req.path)]);
             return { ok: true, data: undefined };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -196,16 +188,16 @@ export namespace Vfs {
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
 
-            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? sessionContextOfPath(req.path) : null;
+            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
                 const exec = await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, UserVfsTurnOps.buildMkdir(req.path));
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
-                pushWorkspaceMutated([parentDirOf(req.path)]);
+                pushWorkspaceMutated([dirnameOf(req.path)]);
                 return { ok: true, data: undefined };
             }
 
             await rt.vfs().mkdir(req.path);
-            pushWorkspaceMutated([parentDirOf(req.path)]);
+            pushWorkspaceMutated([dirnameOf(req.path)]);
             return { ok: true, data: undefined };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -220,13 +212,13 @@ export namespace Vfs {
             const rt = built.value;
             const recursive = req.recursive ?? true;
 
-            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? sessionContextOfPath(req.path) : null;
+            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.path) : null;
             if (session != null) {
                 const exec = await UserVfsTurnExecuteService.executeSessionOp(rt, session.sessionId, UserVfsTurnOps.buildDelete(req.path, recursive));
                 if (!exec.ok) return IpcResults.err(FormatIpcError.format(exec.error));
                 // userVfsTurn 写入通道不经 VfsService.delete 的事务，规则清理仍在
                 // 删除后执行；已知失败沿 Result 返回给渲染层，不再静默吞掉。
-                const cleaned = await rt.workplace(sessionWorkplaceRoot(session)).deleteRules(req.path);
+                const cleaned = await rt.workplace(VfsRoots.sessionWorkplace(session.projectId, session.sessionId)).deleteRules(req.path);
                 if (!cleaned.ok) return IpcResults.err(FormatIpcError.format(cleaned.error));
             } else {
                 // 规则清理并入删除事务（cleanupRules 语义见 VfsService.delete），不再
@@ -234,7 +226,7 @@ export namespace Vfs {
                 await VfsEntryOps.deleteEntry(rt.vfs(), req.path, { recursive, cleanupRules: true });
             }
 
-            pushWorkspaceMutated([parentDirOf(req.path)]);
+            pushWorkspaceMutated([dirnameOf(req.path)]);
             return { ok: true, data: undefined };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -248,7 +240,7 @@ export namespace Vfs {
             if (!built.ok) return IpcResults.err(FormatIpcError.format(built.error));
             const rt = built.value;
 
-            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? sessionContextOfPath(req.oldPath) : null;
+            const session = userVfsUnifiedToolTurnFlag.isEnabled() ? VfsRoots.sessionContextOfPath(req.oldPath) : null;
             if (session != null) {
                 // kind 必须在 execute 之前判定：execute 后旧路径已消失，parent list 查不到。
                 const kindRes = await findEntryKindBeforeRename(rt.vfs(), req.oldPath);
@@ -258,10 +250,10 @@ export namespace Vfs {
                 // 目录 rename 后迁移 workplace 规则（对齐 mobile 的 migrateWorkplaceDirRename
                 // 口径）；文件不迁移规则，与 mobile 一致。
                 if (kindRes.value === "directory") {
-                    const renamed = await rt.workplace(sessionWorkplaceRoot(session)).renameRules(req.oldPath, req.newPath);
+                    const renamed = await rt.workplace(VfsRoots.sessionWorkplace(session.projectId, session.sessionId)).renameRules(req.oldPath, req.newPath);
                     if (!renamed.ok) return IpcResults.err(FormatIpcError.format(renamed.error));
                 }
-                pushWorkspaceMutated([parentDirOf(req.oldPath), parentDirOf(req.newPath)]);
+                pushWorkspaceMutated([dirnameOf(req.oldPath), dirnameOf(req.newPath)]);
                 return { ok: true, data: undefined };
             }
 
@@ -273,19 +265,14 @@ export namespace Vfs {
             // 目录 rename 后迁移 workplace 规则：不迁移的话残留规则会把旧路径整链
             // 渲染成幽灵目录，对它再操作报 NOT_FOUND。迁移失败以错误返回给渲染层。
             // 规则行本身以绝对路径为键，deleteRules/renameRules 是纯前缀操作，绑哪个
-            // 根不影响改写范围——按六根口径派生旧路径所属工作区根（项目段含会话
-            // workplace/meta 前缀；/meta、/workplace 各自为根；兜底全树根；对齐 mobile
-            // 的 migrateWorkplaceDirRename 绑定语义）。
+            // 根不影响改写范围——迁移根的六根推导（含段边界与兜底全树根）下沉核心层
+            // VfsRoots.remapRuleRootAfterRename（对齐 mobile 的 migrateWorkplaceDirRename
+            // 绑定语义）。
             if (kindRes.value === "directory") {
-                const projectRoot = /^\/projects\/([^/]+)\/(sessions\/[^/]+\/)?(workplace|meta)/.exec(req.oldPath);
-                let workplaceRoot = "/";
-                if (projectRoot != null) workplaceRoot = `/projects/${projectRoot[1]}/${projectRoot[2] ?? ""}${projectRoot[3]}`;
-                else if (req.oldPath === "/meta" || req.oldPath.startsWith("/meta/")) workplaceRoot = "/meta";
-                else if (req.oldPath === "/workplace" || req.oldPath.startsWith("/workplace/")) workplaceRoot = "/workplace";
-                const renamed = await rt.workplace(workplaceRoot).renameRules(req.oldPath, req.newPath);
+                const renamed = await rt.workplace(VfsRoots.remapRuleRootAfterRename(req.oldPath)).renameRules(req.oldPath, req.newPath);
                 if (!renamed.ok) return IpcResults.err(FormatIpcError.format(renamed.error));
             }
-            pushWorkspaceMutated([parentDirOf(req.oldPath), parentDirOf(req.newPath)]);
+            pushWorkspaceMutated([dirnameOf(req.oldPath), dirnameOf(req.newPath)]);
             return { ok: true, data: undefined };
         } catch (err) {
             return { ok: false, error: FormatIpcError.format(err) };
@@ -313,11 +300,13 @@ export namespace Vfs {
             const base = VfsZipPath.baseNameFromPath(directoryPath);
             // 项目根（/projects/{pid} 精确两层）按项目名命名——末段是 pid 编号，
             // 直接取末段会导出成一串 uuid；只有真有可读末段的子目录才取末段。
-            const projectId = /^\/projects\/([^/]+)\/?$/.exec(directoryPath)?.[1];
+            // 反推下沉核心层并保持「精确等于项目根」口径：项目根之下的子树不走项目名。
+            const projectId = VfsRoots.projectIdOfPath(directoryPath);
+            const atExactProjectRoot = projectId != null && directoryPath === VfsRoots.projectRoot(projectId);
             let defaultPath: string;
             if (req.fileName != null) {
                 defaultPath = req.fileName;
-            } else if (projectId != null) {
+            } else if (atExactProjectRoot && projectId != null) {
                 const project = await rt.projects.get(projectId);
                 defaultPath = project?.ok === true ? `${project.value.name}.zip` : WORKSPACE_FALLBACK_ZIP_NAME;
             } else if (base != null) {
@@ -447,12 +436,12 @@ export namespace Vfs {
                 return IpcResults.err(FormatIpcError.format(new AppError("CLI_INVALID_ARGUMENT", { detail: `只能导出单个文件（收到 ${plan.files.length} 个条目）：${req.logicalPath}` })));
             }
             const file = plan.files[0]!;
-            // 逻辑路径 → 末段文件名（`/a/b.md` → `b.md`；根路径返回 null）。与 VfsZipPath
-            // .baseNameFromPath 同款语义，刻意平移而非 import（避免 handler ↔ service 的
-            // 平级依赖边；几行纯字符串逻辑，测试锁住行为）。
-            const normalizedExportPath = req.logicalPath.replace(/\/+$/, "");
-            const base = normalizedExportPath === "" || normalizedExportPath === "/" ? null : normalizedExportPath.slice(normalizedExportPath.lastIndexOf("/") + 1) || null;
-            if (base == null) {
+            // 逻辑路径 → 末段文件名（`/a/b.md` → `b.md`；根/空路径报错）。与 VfsZipPath
+            // .baseNameFromPath 同款语义，取名单源在 core 的 Path.basename；几行边界
+            // 判空留在调用处，测试锁住行为。
+            const trimmedExportPath = req.logicalPath.replace(/\/+$/, "");
+            const base = trimmedExportPath === "" ? null : Path.basename(trimmedExportPath);
+            if (base == null || base === "/") {
                 return IpcResults.err(FormatIpcError.format(new AppError("CLI_INVALID_ARGUMENT", { detail: `无法解析导出文件名：${req.logicalPath}` })));
             }
 
@@ -553,7 +542,7 @@ export namespace Vfs {
         const applyOptions = { overwriteConfirmed: options.overwriteConfirmed };
         let report: BatchApplyReport;
 
-        const session = sessionContextOfPath(targetDir);
+        const session = VfsRoots.sessionContextOfPath(targetDir);
         if (session != null && userVfsUnifiedToolTurnFlag.isEnabled()) {
             const vfs = rt.vfs();
             // BatchIngestWriter 适配器（core port，`domain/vfs/ports/vfs-io.port.ts`）：
@@ -610,7 +599,7 @@ export namespace Vfs {
                 // 涉及目录去重集合：targetDir 自身 + 全部写入路径的父目录。
                 const dirs = new Set<string>([req.targetDir]);
                 for (const written of outcome.status === "applied" ? outcome.report.written : []) {
-                    dirs.add(parentDirOf(written));
+                    dirs.add(dirnameOf(written));
                 }
                 pushWorkspaceMutated([...dirs]);
             }

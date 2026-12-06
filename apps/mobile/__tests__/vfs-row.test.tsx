@@ -34,11 +34,11 @@ afterEach(async () => {
 
 const dirRule = (ruleEnabled: boolean) => ({dirPath: '/sub', ruleEnabled, sortField: 'name' as const, sortOrder: 'asc' as const, headCount: 0, tailCount: 1000, fillPolicy: 'header' as const});
 
-const dirEntryOn: WorkplaceDirEntry = {kind: 'dir', path: '/sub', mtimeMs: 0, rule: dirRule(true), fileCount: 3};
-const dirEntryOffEmpty: WorkplaceDirEntry = {kind: 'dir', path: '/sub', mtimeMs: 0, rule: dirRule(false), fileCount: 0};
-const fileEntryShow: WorkplaceDirEntry = {kind: 'file', path: '/note.md', mtimeMs: 0, inclusionMode: 'show', displayState: 'full'};
-const fileEntryHide: WorkplaceDirEntry = {kind: 'file', path: '/secret.md', mtimeMs: 0, inclusionMode: 'hide', displayState: 'hidden'};
-const fileEntryFollow: WorkplaceDirEntry = {kind: 'file', path: '/draft.md', mtimeMs: 0, inclusionMode: 'auto', displayState: 'full'};
+const dirEntryOn: WorkplaceDirEntry = {kind: 'dir', path: '/sub', relativePath: 'sub', mtimeMs: 0, rule: dirRule(true), fileCount: 3};
+const dirEntryOffEmpty: WorkplaceDirEntry = {kind: 'dir', path: '/sub', relativePath: 'sub', mtimeMs: 0, rule: dirRule(false), fileCount: 0};
+const fileEntryShow: WorkplaceDirEntry = {kind: 'file', path: '/note.md', relativePath: 'note.md', mtimeMs: 0, inclusionMode: 'show', displayState: 'full'};
+const fileEntryHide: WorkplaceDirEntry = {kind: 'file', path: '/secret.md', relativePath: 'secret.md', mtimeMs: 0, inclusionMode: 'hide', displayState: 'hidden'};
+const fileEntryFollow: WorkplaceDirEntry = {kind: 'file', path: '/draft.md', relativePath: 'draft.md', mtimeMs: 0, inclusionMode: 'auto', displayState: 'full'};
 
 type RowOverrides = {batchActive?: boolean; onMenu?: () => void; menuOpen?: boolean; menuItems?: readonly {label: string; action: string}[]};
 

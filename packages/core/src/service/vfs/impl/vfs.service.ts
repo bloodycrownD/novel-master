@@ -11,14 +11,13 @@
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { ParentDirs } from "@/domain/manager/vfs/ensure-parent-dirs.manager.js";
-import { ParentDir } from "@/domain/component/vfs/parent-dir.js";
 import { EntryNameValidator } from "@/domain/component/vfs/validate-entry-name.js";
 import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
 import type { VfsContentSize } from "@/domain/model/vfs/vfs-content-size.js";
 import { ReplaceResult } from "@/domain/component/vfs/compute-replace-result.js";
 import { Path } from "@/common/path.js";
 import { GlobMatch } from "@/domain/component/vfs/glob-match.js";
-import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService } from "@/domain/model/vfs/vfs-service.js";
+import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService, VfsListServiceOptions } from "@/domain/model/vfs/vfs-service.js";
 import { VfsGrep } from "@/domain/component/vfs/vfs-grep.js";
 
 /**
@@ -27,7 +26,7 @@ import { VfsGrep } from "@/domain/component/vfs/vfs-grep.js";
 export class DefaultVfsService implements VfsService {
     constructor(private readonly repo: VfsEntryRepository) {}
 
-    async list(dir: string, options?: { recursive?: boolean; maxDepth?: number }): Promise<Result<VfsListEntry[], AppError>> {
+    async list(dir: string, options?: VfsListServiceOptions): Promise<Result<VfsListEntry[], AppError>> {
         const resolved = Path.normalize(dir);
         if (!resolved.ok) return Result.err(resolved.error);
         const normalized = resolved.value;
@@ -42,7 +41,24 @@ export class DefaultVfsService implements VfsService {
                 return Result.err(new AppError("VFS_NOT_FOUND", {path: normalized, detail: `Path not found: ${normalized}`}));
             }
         }
-        return Result.ok(entries.value);
+        // relativePath 参照点：缺省 = dir（仓储已按 dir 填）；显式 relativeTo ≠ dir 时重算。
+        const relativeTo = options?.relativeTo;
+        if (relativeTo == null || relativeTo === normalized) {
+            return Result.ok(entries.value);
+        }
+        const base = Path.normalize(relativeTo);
+        if (!base.ok) return Result.err(base.error);
+        const remapped: VfsListEntry[] = [];
+        for (const entry of entries.value) {
+            const relative = Path.relative(base.value, entry.path);
+            if (!relative.ok) return Result.err(relative.error);
+            remapped.push({...entry, relativePath: relative.value});
+        }
+        return Result.ok(remapped);
+    }
+
+    relativePath(path: string, base: string): Result<string, AppError> {
+        return Path.relative(base, path);
     }
 
     async mkdir(path: string): Promise<Result<void, AppError>> {
@@ -61,7 +77,7 @@ export class DefaultVfsService implements VfsService {
             return Result.err(new AppError("VFS_ALREADY_EXISTS", {path: normalized, detail: `Path already exists: ${normalized}`}));
         }
 
-        const parent = ParentDir.resolve(normalized);
+        const parent = Path.dirname(normalized);
         if (!parent.ok) return Result.err(parent.error);
         // 根 `/` 自身无前置目录行校验（根行由种子段 / 迁移体补种）
         if (parent.value !== "/") {

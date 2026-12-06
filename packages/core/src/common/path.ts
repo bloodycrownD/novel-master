@@ -52,6 +52,74 @@ export const Path = {
         return Result.ok(`/${stack.join("/")}`);
     },
 
+    /**
+   * 拼接绝对 `base` 与相对片段（对齐 Node `path.join` 的「根 + 相对段」场景）：
+   * 片段可带或不带前导 `/`，反斜杠按分隔符处理；拼接后规范化。
+   *
+   * 与 Node 的差异：任何会逃出 `base` 的 `..` 段直接报错，不向上钻。
+   */
+    join(base: string, ...segments: string[]): Result<string, AppError<"VFS_INVALID_PATH">> {
+        const resolvedBase = Path.normalize(base);
+        if (!resolvedBase.ok) return resolvedBase;
+        // base 段是不可回溯的地板：工作栈（base 之上新增的段）弹空再遇 `..` 即逃出 base。
+        const baseSegments = resolvedBase.value === "/" ? [] : resolvedBase.value.slice(1).split("/");
+        const extra: string[] = [];
+        for (const segment of segments) {
+            for (const part of segment.replace(/\\/g, "/").split("/")) {
+                if (part === "" || part === ".") {
+                    continue;
+                }
+                if (part === "..") {
+                    if (extra.length === 0) {
+                        return Result.err(new AppError("VFS_INVALID_PATH", { detail: `Invalid path join(${base}, ${segments.join("/")}): segment escapes base ${resolvedBase.value}`, path: base }));
+                    }
+                    extra.pop();
+                    continue;
+                }
+                extra.push(part);
+            }
+        }
+        const all = [...baseSegments, ...extra];
+        return Result.ok(all.length === 0 ? "/" : `/${all.join("/")}`);
+    },
+
+    /**
+   * `to` 相对 `from` 的路径（对齐 Node `path.relative` 的「之下才合法」场景）。
+   *
+   * 与 Node 的差异：`to === from` 返回**空串**（调用方靠 `length === 0` 跳过自身，
+   * 不是 Node 的 `"."`）；`to` 不在 `from` 之下报错（现有调用方没有一个需要 `../`）。
+   */
+    relative(from: string, to: string): Result<string, AppError<"VFS_INVALID_PATH">> {
+        const resolvedFrom = Path.normalize(from);
+        if (!resolvedFrom.ok) return resolvedFrom;
+        const resolvedTo = Path.normalize(to);
+        if (!resolvedTo.ok) return resolvedTo;
+        const fromPath = resolvedFrom.value;
+        const toPath = resolvedTo.value;
+        if (fromPath === toPath) {
+            return Result.ok("");
+        }
+        if (fromPath === "/") {
+            return Result.ok(toPath.slice(1));
+        }
+        const prefix = `${fromPath}/`;
+        if (!toPath.startsWith(prefix)) {
+            return Result.err(new AppError("VFS_INVALID_PATH", { detail: `Invalid path ${toPath}: not under ${fromPath}`, path: toPath }));
+        }
+        return Result.ok(toPath.slice(prefix.length));
+    },
+
+    /** 父目录（对齐 Node `path.dirname`）：内部先 normalize（保留非法路径错误通道）；根返回自身。 */
+    dirname(path: string): Result<string, AppError<"VFS_INVALID_PATH">> {
+        const resolved = Path.normalize(path);
+        if (!resolved.ok) return resolved;
+        if (resolved.value === "/") {
+            return resolved;
+        }
+        const idx = resolved.value.lastIndexOf("/");
+        return Result.ok(idx <= 0 ? "/" : resolved.value.slice(0, idx));
+    },
+
     /** 末段名：忽略尾部斜杠；root `/` → `/`；无斜杠的裸名原样返回。 */
     basename: (path: string): string => {
         if (path === "/") {

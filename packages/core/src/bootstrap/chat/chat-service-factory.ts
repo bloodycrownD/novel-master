@@ -22,6 +22,7 @@ import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.s
 import { MessageCheckpointFactory } from "@/bootstrap/message-checkpoint/message-checkpoint-factory.js";
 import { SessionKkvServiceFactory } from "@/bootstrap/session-kkv/create-session-kkv-service.js";
 import { WorkplaceServiceFactory } from "@/bootstrap/workplace/create-workplace-service.js";
+import { VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import { DefaultProjectService } from "@/service/chat/impl/project.service.js";
 import { DefaultSessionService } from "@/service/chat/impl/session.service.js";
 import { DefaultMessageService } from "@/service/chat/impl/message.service.js";
@@ -203,7 +204,7 @@ export const ChatServiceFactory = {
                 sessionKkv,
                 // 目录规则默认启用：与 agent 链路（runAgentTurn）同款注入本会话 workplace
                 // 服务，保证 write / mkdir 的补规则行为在两条链路一致。
-                workplace: WorkplaceServiceFactory.create(conn, `/projects/${projectId}/sessions/${sessionId}/workplace`),
+                workplace: WorkplaceServiceFactory.create(conn, VfsRoots.sessionWorkplace(projectId, sessionId)),
                 // A-14 path policy：用户 VFS turn 是用户界面编辑走工具链的通道，**有意不接**
                 // FilteringVfsService / allowedPaths（变更点 26：allowedPaths 保持 undefined、
                 // ctx.vfs 注入 raw 单树服务）——访问规则只约束智能体链路（runAgentTurn）。

@@ -1,6 +1,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Path} from '@novel-master/core/common';
 
 const mockShowToast = jest.fn();
 
@@ -110,7 +111,7 @@ function currentPathText(tree: TestRenderer.ReactTestRenderer): string {
 function Host() {
     const fm = useVfsFileManager({
         scope: {kind: 'global'},
-        vfs: {list} as any,
+        vfs: {list, relativePath: (path: string, base: string) => Path.relative(base, path)} as any,
         onOpenFile: jest.fn(),
         rootPath: '/',
         readOnly: true,

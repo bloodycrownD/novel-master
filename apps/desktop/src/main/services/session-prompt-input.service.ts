@@ -8,6 +8,7 @@ import { Result, type Interrupt } from "@novel-master/core/errors";
 import { PromptAssembler } from "@novel-master/core/chat";
 import { PromptBuilder, type AgentPromptLayout, type PromptLlmInput, type PromptRenderContext } from "@novel-master/core/prompt";
 import { WorkplaceDisplayAssembler } from "@novel-master/core/workplace";
+import { VfsRoots } from "@novel-master/core/vfs";
 import type { ChatMessageData } from "@novel-master/core/chat";
 import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
 
@@ -73,8 +74,7 @@ export namespace SessionPromptInputService {
         if (visibleRead.kind !== "completed") return Result.ok(null);
         const visibleMessages = visibleRead.value;
         if (AbortScopeFactory.bailedInterrupt(shouldBail) != null) return Result.ok(null);
-        const wtRootPath = `/projects/${scope.projectId}/sessions/${scope.sessionId}/workplace`;
-        const wt = runtime.workplace(wtRootPath);
+        const wt = runtime.workplace(VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId));
         const vfs = runtime.vfs();
         // assemble → prepare(S0)，与 agent-runner 同源。workplace 段内部按文件粒度
         // 挂分段弃权判据（2026-09-30 mobile「16s 原子组装段」治本的同款下沉）：

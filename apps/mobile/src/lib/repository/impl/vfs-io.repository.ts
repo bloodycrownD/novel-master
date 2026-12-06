@@ -9,7 +9,7 @@
  */
 import {types} from '@react-native-documents/picker';
 import {AppError, Result} from '@novel-master/core/errors';
-import {Encoding} from '@novel-master/core/common';
+import {Encoding, Path} from '@novel-master/core/common';
 import {
     VfsZipArchive,
     VfsZipPath,
@@ -192,10 +192,9 @@ export const VfsIoRepository: VfsIoPort = {
             const zipName = p.fileName ?? (base != null ? `${base}.zip` : WORKSPACE_FALLBACK_ZIP_NAME);
             return Result.ok(await DocumentIo.exportBytes({fileName: zipName, mimeType: 'application/zip', write: tmpPath => RnFileIo.blobFs().writeFile(tmpPath, Encoding.bytesToBase64(bytes), 'base64')}));
         }
-        // 单文件另存：名字取路径末段；MIME 按扩展名查系统已知表，无扩展名或未知的兜底 text/plain（saveDocuments 必填）。
-        const normalizedPath = p.path.replace(/\/+$/, '');
-        const pathIndex = normalizedPath.lastIndexOf('/');
-        const name = pathIndex === -1 ? normalizedPath : normalizedPath.slice(pathIndex + 1);
+        // 单文件另存：名字取路径末段（核心层 Path.basename，忽略尾斜杠）；MIME 按扩展名
+        // 查系统已知表，无扩展名或未知的兜底 text/plain（saveDocuments 必填）。
+        const name = Path.basename(p.path);
         const dotIndex = name.lastIndexOf('.');
         const extension = dotIndex > 0 ? name.slice(dotIndex + 1) : '';
         const mimeType = DocumentIo.knownTypesForExtension(extension)[0] ?? FALLBACK_EXPORT_MIME_TYPE;

@@ -5,7 +5,7 @@
  */
 import {useCallback, useState} from 'react';
 import {Path} from '@novel-master/core/common';
-import {type VfsService} from '@novel-master/core/vfs';
+import {type VfsService, VfsRoots} from '@novel-master/core/vfs';
 import {type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
@@ -107,9 +107,12 @@ export function useVfsEntryActions(p: UseVfsEntryActionsParams): VfsEntryActions
         if (paths.length === 0) {
             return;
         }
-        const blocked = paths.map(path => (isProtectedPath ? isProtectedPath(path) : null)).filter((reason): reason is string => reason != null);
-        if (blocked.length > 0) {
-            showToast(coreT({key: "ui.vfs.protected_path_blocked", params: {path: blocked[0]}}));
+        const blockedPaths = paths.filter(path => (isProtectedPath ? isProtectedPath(path) : null) != null);
+        if (blockedPaths.length > 0) {
+            // 受保护路径提示不露内部段：按归属根换相对显示（核心层单源），不属于任何
+            // 业务根时回退文件名；单项操作的原因文案见 handleEntityAction。
+            const blockedDisplay = VfsRoots.relativeToOwningRoot(blockedPaths[0]!) ?? Path.basename(blockedPaths[0]!);
+            showToast(coreT({key: "ui.vfs.protected_path_blocked", params: {path: blockedDisplay}}));
             return;
         }
         askConfirm({

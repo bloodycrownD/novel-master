@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { coreT } from "@shared/logic/core-i18n";
 import { useShellNav } from "../providers/ShellNavProvider";
 import { previewTabKey } from "./preview-tab-utils";
+import { ipcVfsPath } from "../ipc/client";
 
 export function PreviewEditorTabs() {
     const {
@@ -9,6 +11,27 @@ export function PreviewEditorTabs() {
         selectPreviewFile,
         closePreviewTab,
     } = useShellNav();
+
+    // 悬停标题显示「相对归属根」的路径（§8.2，不再裸露整条绝对路径）：渲染期
+    // 不能发 IPC，effect 里逐 tab 经 ipcVfsPath displayRelative 算好存 state；
+    // 未到位前按空标题渲染。
+    const [titles, setTitles] = useState<Record<string, string>>({});
+    useEffect(() => {
+        let cancelled = false;
+        void (async () => {
+            // 单个 tab 的悬停标题：displayRelative 展示路径，不属任何业务根回退 tab 名。
+            const entries = await Promise.all(previewTabs.map(async (tab) => {
+                const rel = await ipcVfsPath({ op: "displayRelative", path: tab.path });
+                return [previewTabKey(tab.path), rel.ok && rel.data.path != null ? rel.data.path : tab.name] as const;
+            }));
+            if (!cancelled) {
+                setTitles(Object.fromEntries(entries));
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [previewTabs]);
 
     if (previewTabs.length === 0) {
         return <div className="preview-editor-tabs preview-editor-tabs--empty" />;
@@ -35,8 +58,8 @@ export function PreviewEditorTabs() {
                             className="preview-editor-tabs__label"
                             role="tab"
                             aria-selected={isActive}
-                            title={isDeleted ? coreT({key: "ui.vfs.tab_deleted_suffix", params: {path: tab.path}}) : tab.path}
-                            onClick={() => selectPreviewFile(tab.path)}
+                            title={isDeleted ? coreT({key: "ui.vfs.tab_deleted_suffix", params: {path: titles[key] ?? ""}}) : titles[key] ?? ""}
+                            onClick={() => selectPreviewFile(tab.path, tab.name)}
                         >
                             {tab.name}
                         </button>

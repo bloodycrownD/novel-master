@@ -1,15 +1,16 @@
 /**
  * T-B7：树内 MIME move 后原路径不存在；纯逻辑 + rename IPC。
  * 统一路径模型：全部用会话子树绝对路径。
+ * vfs-path-interface §5.4：isSelfOrAncestorPath / resolveMoveDestination 工具已删
+ * （归 IPC hasPrefix / join，见 workspace-batch-dnd.moveVfsPathsToDir），本文件的
+ * 纯逻辑段只剩 MIME 编解码；移动目的地在测试里写字面量（测试目录允许字面量路径）。
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import {
     decodeVfsDragPayload,
     encodeVfsDragPayload,
-    isSelfOrAncestorPath,
     NM_VFS_PATHS_MIME,
-    resolveMoveDestination,
 } from "@/features/workspace/vfs-tree-dnd";
 import { DesktopRuntimeSingleton } from "../src/main/runtime/desktop-runtime-singleton.js";
 import { Projects } from "../src/main/ipc/handlers/projects.js";
@@ -28,19 +29,6 @@ describe("vfs-tree-dnd helpers (T-B7)", () => {
         assert.equal(NM_VFS_PATHS_MIME, "application/x-nm-vfs-paths");
         const decoded = decodeVfsDragPayload(raw);
         assert.deepEqual(decoded?.paths, ["/a/b.md", "/c"]);
-    });
-
-    it("resolveMoveDestination 保留 basename", () => {
-        assert.equal(resolveMoveDestination("/chap/a.md", "/out"), "/out/a.md");
-        assert.equal(resolveMoveDestination("/chap/a.md", "/"), "/a.md");
-        assert.equal(resolveMoveDestination("/dir", "/other"), "/other/dir");
-    });
-
-    it("禁止拖到自身或后代", () => {
-        assert.equal(isSelfOrAncestorPath("/a", "/a"), true);
-        assert.equal(isSelfOrAncestorPath("/a", "/a/b"), true);
-        assert.equal(isSelfOrAncestorPath("/a/b", "/a"), false);
-        assert.equal(isSelfOrAncestorPath("/a", "/b"), false);
     });
 });
 
@@ -95,8 +83,8 @@ describe("handleVfsRename move 后原路径不存在 (T-B7)", () => {
     });
 
     it("rename 后原路径不可读、新路径可读", async () => {
-        const newPath = resolveMoveDestination(`${root}/src/note.md`, `${root}/dest`);
-        assert.equal(newPath, `${root}/dest/note.md`);
+        // 移动目的地 = targetDir join basename(source)（生产侧 IPC join 算；测试写字面量）。
+        const newPath = `${root}/dest/note.md`;
 
         const result = await Vfs.rename({
             oldPath: `${root}/src/note.md`,

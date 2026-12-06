@@ -268,13 +268,12 @@ function DesktopOverlays() {
             } else if (prompt.kind === 'create-folder') {
                 result = await createWorkspaceEntry({ target: prompt.target, kind: "folder", name: value });
             } else {
-                result = await renameWorkspaceEntry( prompt.target, value );
-                if (result.ok && prompt.target.kind === 'row') {
-                    const row = prompt.target.row;
-                    const parent = row.path === '/' ? '' : row.path.slice(0, row.path.lastIndexOf('/')) || '';
-                    const newPath = `${parent}/${value.trim()}`.replace(/\/+/g, '/');
-                    renamePreviewTab(row.path, newPath);
+                const renamed = await renameWorkspaceEntry( prompt.target, value );
+                if (renamed.ok && prompt.target.kind === 'row') {
+                    // 新路径由 renameWorkspaceEntry 算好返回，这里复用、不重算（§5.4）。
+                    renamePreviewTab(prompt.target.row.path, renamed.newPath, value.trim());
                 }
+                result = renamed;
             }
             if (result.ok) {
                 notifyWorkspaceMutated();

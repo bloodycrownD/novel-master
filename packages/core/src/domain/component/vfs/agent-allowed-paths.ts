@@ -11,6 +11,8 @@
  * @module domain/component/vfs/agent-allowed-paths
  */
 
+import { VfsRoots } from "./vfs-roots.js";
+
 export const AgentAllowedPaths = {
     /**
      * 会话（或沿用该会话范围的子代理）可见的绝对路径前缀集合：
@@ -18,11 +20,11 @@ export const AgentAllowedPaths = {
      */
     build(projectId: string, sessionId: string): readonly string[] {
         return [
-            `/projects/${projectId}/sessions/${sessionId}`,
-            `/projects/${projectId}/meta`,
-            `/projects/${projectId}/workplace`,
-            "/meta",
-            "/workplace",
+            VfsRoots.sessionRoot(projectId, sessionId),
+            VfsRoots.projectMeta(projectId),
+            VfsRoots.projectWorkplace(projectId),
+            VfsRoots.globalMeta(),
+            VfsRoots.globalWorkplace(),
         ];
     },
 } as const;

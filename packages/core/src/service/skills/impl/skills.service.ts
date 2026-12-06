@@ -21,11 +21,13 @@ import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entr
 import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { ErrorGuards } from "@/errors/guards.js";
 import { Result } from "@/errors/either.js";
+import { Path } from "@/common/path.js";
 import type { Outcome } from "@/errors/outcome.js";
 import type { CoreMessageDescriptor } from "@/i18n/keys.js";
 import { BUILTIN_SKILL_NAMES } from "@/bootstrap/skills/seed-builtin-skills.js";
 import { SkillFrontMatter } from "@/domain/component/skills/parse-skill-front-matter.js";
-import { SKILL_ENTRY_FILE, SKILLS_ROOT, SkillPaths, skillRootFor } from "@/domain/component/skills/skill-paths.js";
+import { SKILL_ENTRY_FILE, SkillPaths } from "@/domain/component/skills/skill-paths.js";
+import { SKILLS_ROOT, VfsRoots } from "@/domain/component/vfs/vfs-roots.js";
 import { SkillFrontMatterValues } from "@/domain/component/skills/with-skill-front-matter-values.js";
 import { EffectiveSkills } from "@/domain/component/effective-skills/effective-skills.js";
 import type { EffectiveSkill } from "@/domain/component/effective-skills/effective-skills.js";
@@ -77,7 +79,7 @@ function skillRootOfDomain(domain: SkillDomain, projectId?: string): Result<stri
     if (projectId == null || projectId.length === 0) {
         return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: "" } }, skillName: "" }));
     }
-    return Result.ok(skillRootFor("project", projectId));
+    return Result.ok(VfsRoots.skillRoot("project", projectId));
 }
 
 /**
@@ -130,7 +132,7 @@ export class SkillsService implements SkillService {
         if (projectId == null || projectId.length === 0) {
             return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: "" } }, skillName: "" }));
         }
-        return Result.ok(skillRootFor("project", projectId));
+        return Result.ok(VfsRoots.skillRoot("project", projectId));
     }
 
     /**
@@ -561,7 +563,9 @@ export class SkillsService implements SkillService {
         if (domain === "project" && (projectId == null || projectId.length === 0)) {
             return Result.err(new AppError("SKILL_MISSING_PROJECT_ID", { descriptor: { key: "error.skill.missing_project_id", params: { skill_name: name } }, skillName: name }));
         }
-        const dirExists = await this.skillDirExists(new SqliteVfsEntryRepository(this.deps.conn), `${skillRootFor(domain, projectId)}/${name}`);
+        const dirPath = Path.join(VfsRoots.skillRoot(domain, projectId), name);
+        if (!dirPath.ok) return Result.err(dirPath.error);
+        const dirExists = await this.skillDirExists(new SqliteVfsEntryRepository(this.deps.conn), dirPath.value);
         if (!dirExists) {
             return Result.err(new AppError("SKILL_BUILTIN_NAME_RESERVED", { descriptor: { key: "error.skill.builtin_name_reserved", params: { skill_name: name } }, skillName: name }));
         }

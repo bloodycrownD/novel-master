@@ -197,22 +197,25 @@ import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 import {coreT} from '@/i18n/core';
 import {AppError, Result} from '@novel-master/core/errors';
+import {Path} from '@novel-master/core/common';
 import {openPopoverMenu, popoverCard} from './helpers/ui-test-utils';
 
 /**
  * fake Vfs：list 按目录返回固定行；delete / renamePath 记录调用（global 域写路径
  * 直达 repository，断言最贴近真实 IO 形状）。
  */
-const listByPath: Record<string, {path: string; kind: 'file' | 'directory'}[]> = {
+const listByPath: Record<string, {path: string; kind: 'file' | 'directory'; relativePath?: string}[]> = {
     '/': [
-        {path: '/sub', kind: 'directory'},
-        {path: '/note.md', kind: 'file'},
+        {path: '/sub', kind: 'directory', relativePath: 'sub'},
+        {path: '/note.md', kind: 'file', relativePath: 'note.md'},
     ],
-    '/sub': [{path: '/sub/inner.md', kind: 'file'}],
+    '/sub': [{path: '/sub/inner.md', kind: 'file', relativePath: 'inner.md'}],
 };
 
 const fakeVfs = {
     list: jest.fn(async (path: string) => ({ok: true as const, value: listByPath[path] ?? []})),
+    // 面包屑同步换算（spec vfs-path-interface §5.3）：相对入参 base，走核心层 Path.relative。
+    relativePath: (path: string, base: string) => Path.relative(base, path),
     // VfsMove.move 改名前会 read 源与目标判冲突：read 必须按「真实存在性」返回，
     // 否则目标恒 ok 会被当成 VFS_ALREADY_EXISTS 拦下；目录以 VFS_IS_DIRECTORY 表达。
     read: jest.fn(async (path: string) => {
@@ -241,7 +244,12 @@ async function settle(tree: TestRenderer.ReactTestRenderer): Promise<void> {
 }
 
 /** project 宿主的 fake workplace：引用必须稳定（reload 依赖它，换引用会无限重刷）。 */
-const fakeProjectWorkplace = {listDir: jest.fn(async () => ({ok: true as const, value: []}))};
+const fakeProjectWorkplace = {
+    rootPath: '/',
+    listDir: jest.fn(async () => ({ok: true as const, value: []})),
+    // 面包屑同步换算：参照点固定 rootPath（spec vfs-path-interface §5.3）。
+    relativePath: (path: string) => Path.relative('/', path),
+};
 
 function Host({project}: {project?: boolean} = {}) {
     const fm = useVfsFileManager({
@@ -406,6 +414,43 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         }
     });
 
+    it('批量删除遇受保护路径：提示显示归属根下的相对路径（不露内部段），不弹确认（vfs-path-interface §8.2）', async () => {
+        const root = '/projects/p1/sessions/s9/workplace';
+        listByPath[root] = [{path: `${root}/notes/a.md`, kind: 'file', relativePath: 'notes/a.md'}];
+        function ProtectedHost() {
+            const fm = useVfsFileManager({
+                vfs: fakeVfs as never,
+                rootPath: root,
+                onOpenFile: jest.fn(),
+                isProtectedPath: path => (path.endsWith('/a.md') ? '入口文件不可删除' : null),
+            });
+            return <VfsFileManager fm={fm} />;
+        }
+        try {
+            await act(async () => {
+                tree = TestRenderer.create(<ProtectedHost />);
+                await flushPromises();
+            });
+            const item = tree!.root.findByProps({testID: 'vfs-row-item-a.md'});
+            await act(async () => {
+                item.props.onLongPress();
+                await flushPromises();
+            });
+            const deleteBtn = tree!.root.findAllByProps({accessibilityLabel: '删除'})[0];
+            expect(deleteBtn).toBeDefined();
+            await act(async () => {
+                deleteBtn.props.onPress();
+                await flushPromises();
+            });
+            // 提示带被拦截路径的相对显示（核心层 relativeToOwningRoot），不再露内部段；
+            // 拦截时不进确认弹窗。
+            expect(mockShowToast).toHaveBeenCalledWith(coreT({key: "ui.vfs.protected_path_blocked", params: {path: 'notes/a.md'}}));
+            expect(capturedConfirm).toBeUndefined();
+        } finally {
+            delete listByPath[root];
+        }
+    });
+
     it('批量删除：长按进批量 → 确认弹窗（danger）→ 逐项删除并刷新', async () => {
         await renderHost();
         await longPressRow('note.md');
@@ -540,7 +585,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
 
     it('行菜单「导入」开 ChoiceDialog：单文件 / ZIP 包 / 角色卡 三项带图标，点击分派并收起', async () => {
         // project 宿主行来自 workplace.listDir：mock 出一个目录行（行菜单才有「导入」项）。
-        mockFn(fakeProjectWorkplace.listDir).mockResolvedValue({ok: true as const, value: [{kind: 'dir' as const, path: '/sub', mtimeMs: 0, rule: undefined, fileCount: 0}]});
+        mockFn(fakeProjectWorkplace.listDir).mockResolvedValue({ok: true as const, value: [{kind: 'dir' as const, path: '/sub', relativePath: 'sub', mtimeMs: 0, rule: undefined, fileCount: 0}]});
         mockFn(VfsIoRepository.pickImportBytes).mockResolvedValue({ok: true as const, value: null});
         await renderHost({project: true});
         await openRowMenu('sub');

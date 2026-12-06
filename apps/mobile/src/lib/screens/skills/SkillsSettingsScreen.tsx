@@ -17,6 +17,8 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillDomain, SkillListItem} from '@novel-master/core/skills';
+import {Path} from '@novel-master/core/common';
+import {VfsRoots} from '@novel-master/core/vfs';
 import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
@@ -219,9 +221,13 @@ export function SkillsSettingsScreen() {
         }
         setZipBusy(true);
         try {
-            // 技能目录的树内绝对路径：global /meta/skills/{name}，project 前拼项目段。
-            const directoryPath = skill.domain === 'global' ? `/meta/skills/${skill.name}` : `/projects/${skill.projectId!}/meta/skills/${skill.name}`;
-            const exported = await Services.get().skills.exportZip(directoryPath, {fileName: `${skill.name}.zip`});
+            // 技能目录的树内绝对路径：按业务编号经核心层 VfsRoots 取技能根再 join 名字（单源，不自拼）。
+            const skillDir = Path.join(VfsRoots.skillRoot(skill.domain, skill.projectId ?? undefined), skill.name);
+            if (!skillDir.ok) {
+                showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), skillDir.error), {kind: 'error'});
+                return;
+            }
+            const exported = await Services.get().skills.exportZip(skillDir.value, {fileName: `${skill.name}.zip`});
             if (!exported.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), exported.error), {kind: 'error'});
                 return;

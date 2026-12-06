@@ -6,10 +6,9 @@
  * 物化 / startDrag 失败 → toast（Spec Step 3）。
  */
 import type { VfsBatchApplyReportDto, VfsBatchExportSkippedDto } from "@shared/ipc-types";
-import { getDesktopBridge, ipcVfsBatchClearStaging, ipcVfsBatchExportStage, ipcVfsBatchIngestFromPaths, ipcVfsRename, onVfsStartDragFailed } from "@/ipc/client";
+import { getDesktopBridge, ipcVfsBatchClearStaging, ipcVfsBatchExportStage, ipcVfsBatchIngestFromPaths, ipcVfsPath, ipcVfsRename, onVfsStartDragFailed } from "@/ipc/client";
 import { showToast } from "@/components/ui/show-toast";
 import { coreT } from "@shared/logic/core-i18n";
-import { dropTargetDir, isSelfOrAncestorPath, resolveMoveDestination } from "./vfs-tree-dnd";
 
 type ActiveNativeDrag = {
     readonly logicalPaths: readonly string[];
@@ -296,11 +295,21 @@ export async function moveVfsPathsToDir(options: {
 }): Promise<void> {
     let moved = 0;
     for (const sourcePath of options.sourcePaths) {
-        if (isSelfOrAncestorPath(sourcePath, options.targetDir)) {
+        // 「不能移进自己或自己的后代」= 布尔前缀判定，经 IPC hasPrefix
+        // （替代已删除的 isSelfOrAncestorPath 拷贝，vfs-path-interface §5.4）。
+        const blocked = await ipcVfsPath({ op: "hasPrefix", path: options.targetDir, prefix: sourcePath });
+        if (blocked.ok && blocked.data.ok === true) {
             showToast(coreT({key: "ui.vfs.move_self_blocked"}));
             continue;
         }
-        const newPath = resolveMoveDestination(sourcePath, options.targetDir);
+        // 移动目的地 = targetDir join basename(source)：两步都经 IPC（join 的
+        // `..` 越界报错、basename 单源 core Path），不再用本地路径算法拼。
+        const base = await ipcVfsPath({ op: "basename", path: sourcePath });
+        const dest = base.ok && base.data.path != null ? await ipcVfsPath({ op: "join", base: options.targetDir, segments: [base.data.path] }) : null;
+        if (dest == null || !dest.ok || dest.data.path == null) {
+            continue;
+        }
+        const newPath = dest.data.path;
         if (newPath === sourcePath) {
             continue;
         }
@@ -354,8 +363,4 @@ export async function handleTreeDrop(options: {
             onApplied: options.onMutated,
         });
     }
-}
-
-export function resolveDropTargetDir(rowPath: string | null, rowKind: "dir" | "file" | null): string {
-    return dropTargetDir(rowPath, rowKind);
 }

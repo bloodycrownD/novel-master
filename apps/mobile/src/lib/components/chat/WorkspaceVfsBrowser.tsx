@@ -6,7 +6,7 @@
 import React, {useEffect, useMemo, useRef} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
-import type {VfsService} from '@novel-master/core/vfs';
+import {type VfsService, VfsRoots} from '@novel-master/core/vfs';
 import type {WorkplaceService} from '@novel-master/core/workplace';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
@@ -29,7 +29,8 @@ type Props = {
 
 export function WorkspaceVfsBrowser({projectId, vfs, workplace, onOpenFile, onOpenFileHistory, handleRef, onDirectoryChange, onModelState}: Props) {
     const insets = useSafeAreaInsets();
-    const rootPath = `/projects/${projectId}/workplace`;
+    // 项目工作区根按业务编号经核心层 VfsRoots 取（「编号 ↔ 路径」单源），不自拼目录约定。
+    const rootPath = VfsRoots.projectWorkplace(projectId);
     const fm = useVfsFileManager({vfs, workplace, rootPath, onOpenFile, onOpenFileHistory, onDirectoryChange});
 
     // 句柄落到宿主 ref：系统返回键按它逐级退目录；卸载时同步清掉，避免悬句柄。

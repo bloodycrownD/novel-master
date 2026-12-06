@@ -37,6 +37,7 @@ import type {SearchConfigStore} from "@/domain/manager/tool/search/search-config
 import {SEARCH_TOOL_NAME} from "@/domain/manager/tool/search/search-tool.manager.js";
 import {ToolRegistry} from "@/domain/component/tool/tool-registry.js";
 import {AgentAllowedPaths} from "@/domain/component/vfs/agent-allowed-paths.js";
+import {VfsRoots} from "@/domain/component/vfs/vfs-roots.js";
 import {FilteringVfsService} from "@/service/vfs/impl/filtering-vfs.service.js";
 import type {SimpleEventBus} from "@/common/events.js";
 import {AppError, AppErrorOps} from "@/errors/app-error.js";
@@ -975,7 +976,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                     signal: parentSignal,
                     sessionKkv: runtime.sessionKkv,
                     // 目录规则默认启用：write / mkdir 新路径时按本会话工作区补默认 workplace_dir_rule 行。
-                    workplace: runtime.workplace(`/projects/${scope.projectId}/sessions/${scope.sessionId}/workplace`),
+                    workplace: runtime.workplace(VfsRoots.sessionWorkplace(scope.projectId, scope.sessionId)),
                     // skill 工具读取：生效清单按本会话 projectId 解析（装配期预算，每 run 一次）。
                     ...(skillsCtx != null ? {skills: skillsCtx} : {}),
                     // search 工具读取：闭包绑定 runtime.searchConfig + 装配期 readConfig 拼
@@ -1417,7 +1418,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 sessionKkv: runtime.sessionKkv,
                 // 目录规则默认启用：子 agent 与父共享同一工作区（上面 vfs 同归属根父会话），
                 // 补规则也写父工作区的 workplace_dir_rule。
-                workplace: runtime.workplace(`/projects/${parentProjectId}/sessions/${parentSessionId}/workplace`),
+                workplace: runtime.workplace(VfsRoots.sessionWorkplace(parentProjectId, parentSessionId)),
                 // skill（D2）：子代理同样注入，清单按父会话 projectId 解析。
                 ...(skillsCtx != null ? {skills: skillsCtx} : {}),
                 // search：子代理同主代理注入（引擎配置全局共享；描述快照装配期预算，

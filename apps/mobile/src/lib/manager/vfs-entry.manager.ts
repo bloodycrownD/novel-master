@@ -5,12 +5,12 @@
  * 以参数注入，本模块不持 runtime。
  */
 import {AppError, AppErrorOps, Result} from '@novel-master/core/errors';
+import {Path} from '@novel-master/core/common';
 import {UserVfsTurnOps, VfsMove, type VfsService} from '@novel-master/core/vfs';
 import {type InclusionMode, type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
 import type {MobileNovelMasterRuntime} from './runtime.port';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {VfsMovePath} from './vfs-move-path';
 import {VfsInclusionCycle} from './vfs-inclusion-cycle';
 import {Repositories} from '@/lib/repository/repositories';
 import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vfs-turn.manager';
@@ -188,12 +188,19 @@ export namespace VfsEntryManager {
             }
         };
         for (const sourcePath of paths) {
-            if (VfsMovePath.isSelfOrAncestorPath(sourcePath, targetDir)) {
+            // 自交与祖先拦截：目标等于源自身或落在源子树（核心层 Path.hasPrefix，前缀来自已有路径）。
+            if (Path.hasPrefix(targetDir, sourcePath)) {
                 notify(coreT({key: "ui.vfs.move_self_blocked"}));
                 skipped += 1;
                 continue;
             }
-            const newPath = VfsMovePath.resolveMoveDestination(sourcePath, targetDir);
+            // 移动目的地：目标目录 + 源 basename（核心层 Path.join，保留 basename 语义）。
+            const destination = Path.join(targetDir, Path.basename(sourcePath));
+            if (!destination.ok) {
+                moveFailed(destination.error);
+                continue;
+            }
+            const newPath = destination.value;
             if (newPath === sourcePath) {
                 continue;
             }

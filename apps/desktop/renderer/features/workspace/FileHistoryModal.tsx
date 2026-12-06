@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { VfsFileHistoryEntryDto } from "@shared/ipc-types";
-import { ipcVfsFileHistoryList, ipcVfsFileHistoryRestore } from "@/ipc/client";
+import { ipcVfsFileHistoryList, ipcVfsFileHistoryRestore, ipcVfsPath } from "@/ipc/client";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { showToast } from "@/components/ui/show-toast";
 import { coreT } from "@shared/logic/core-i18n";
@@ -34,6 +34,10 @@ export function FileHistoryModal({ path, onClose, onRestored }: FileHistoryModal
     const [loadFailed, setLoadFailed] = useState(false);
     const [restoreTarget, setRestoreTarget] = useState<VfsFileHistoryEntryDto | null>(null);
     const [busy, setBusy] = useState(false);
+    // 标题/确认文案用「相对归属根」的展示路径，不露内部段（§8.2）：渲染期不能发
+    // IPC，effect 里 displayRelative 算好存 state；不属任何业务根回退文件名（basename），
+    // 未到位前按空态渲染。
+    const [displayTitle, setDisplayTitle] = useState("");
 
     useEffect(() => {
         if (path == null) {
@@ -47,9 +51,22 @@ export function FileHistoryModal({ path, onClose, onRestored }: FileHistoryModal
         setLoadFailed(false);
         setRestoreTarget(null);
         void (async () => {
-            const result = await ipcVfsFileHistoryList({ path });
+            const [result, relative] = await Promise.all([
+                ipcVfsFileHistoryList({ path }),
+                ipcVfsPath({ op: "displayRelative", path }),
+            ]);
             if (cancelled) {
                 return;
+            }
+            if (relative.ok) {
+                if (relative.data.path != null) {
+                    setDisplayTitle(relative.data.path);
+                } else {
+                    const base = await ipcVfsPath({ op: "basename", path });
+                    if (!cancelled && base.ok && base.data.path != null) {
+                        setDisplayTitle(base.data.path);
+                    }
+                }
             }
             if (result.ok) {
                 setEntries(result.data.entries);
@@ -142,11 +159,11 @@ export function FileHistoryModal({ path, onClose, onRestored }: FileHistoryModal
                     className="file-history-modal"
                     role="dialog"
                     aria-modal="true"
-                    aria-label={coreT({key: "ui.vfs.file_history_title", params: {path}})}
+                    aria-label={coreT({key: "ui.vfs.file_history_title", params: {path: displayTitle}})}
                     onClick={(e) => e.stopPropagation()}
                 >
                     <h3 className="file-history-modal__title">
-                        {coreT({key: "ui.vfs.file_history_title", params: {path}})}
+                        {coreT({key: "ui.vfs.file_history_title", params: {path: displayTitle}})}
                     </h3>
                     {listBody}
                 </div>
@@ -157,7 +174,7 @@ export function FileHistoryModal({ path, onClose, onRestored }: FileHistoryModal
                 message={
                     restoreTarget == null
                         ? ""
-                        : coreT({key: "ui.vfs.file_history_restore_confirm", params: {path, version: restoreTarget.version}})
+                        : coreT({key: "ui.vfs.file_history_restore_confirm", params: {path: displayTitle, version: restoreTarget.version}})
                 }
                 confirmLabel={coreT({key: "ui.vfs.file_history_restore"})}
                 busy={busy}

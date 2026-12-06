@@ -56,7 +56,7 @@ const mockRuntime: any = {
     },
     state: {getCurrentModelId: jest.fn(async () => 'openai/gpt-4o-mini')},
     vfs: jest.fn(() => ({})),
-    workplace: jest.fn(() => ({})),
+    workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
     sessionStreamUnitManager: {
         activeSessionIds: jest.fn((): string[] => []),
         interruptedSessionIds: jest.fn(() => new Set<string>()),

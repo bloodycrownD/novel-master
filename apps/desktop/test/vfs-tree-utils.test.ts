@@ -59,15 +59,22 @@ test("T-WEC15：vfsEntryStatusText 正向映射 enum 为中文标签", () => {
         kind: "dir",
         path: "/notes",
         ruleState: "rule_on",
+        parentPath: "/",
+        relativePath: "notes",
     };
     const dirOff: WorkplaceListRowDto = {
         kind: "dir",
         path: "/drafts",
         ruleState: "rule_off",
+        parentPath: "/",
+        relativePath: "drafts",
     };
     const fileRow: WorkplaceListRowDto = {
         kind: "file",
         path: "/a.md",
+        name: "a.md",
+        parentPath: "/",
+        relativePath: "a.md",
         inclusionMode: "show",
         displayState: "full",
     };

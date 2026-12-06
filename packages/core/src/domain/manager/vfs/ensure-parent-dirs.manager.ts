@@ -7,7 +7,7 @@
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { VfsEntryRepository } from "../../repo/vfs/port/vfs-entry.port.js";
-import { ParentDir } from "../../component/vfs/parent-dir.js";
+import { Path } from "@/common/path.js";
 
 /** ParentDirs 两个入口的失败载荷：`VFS_NOT_A_DIRECTORY` + 仓储 / 路径归一化透传。 */
 type VfsParentDirectoryError = AppError;
@@ -15,10 +15,10 @@ type VfsParentDirectoryError = AppError;
 /** 反转后的父→根祖先链（`/` 自身不入链；统一路径模型下逐级建目录链在 `/` 处停止）。 */
 const ancestorChain = (path: string): Result<string[], AppError> => {
     const chain: string[] = [];
-    let current = ParentDir.resolve(path);
+    let current = Path.dirname(path);
     while (current.ok && current.value !== "/") {
         chain.push(current.value);
-        current = ParentDir.resolve(current.value);
+        current = Path.dirname(current.value);
     }
     if (!current.ok) return Result.err(current.error);
     return Result.ok(chain.reverse());

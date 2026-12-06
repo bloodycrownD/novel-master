@@ -106,6 +106,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
 
 import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
+import {Path} from '@novel-master/core/common';
 
 const list = jest.fn(async () => ({ok: true as const, value: []}));
 
@@ -117,7 +118,7 @@ function Host({onPushed}: {onPushed?: () => void}) {
     const fm = useVfsFileManager({
         rootPath: '/',
         sessionId: 's-1',
-        vfs: {list} as never,
+        vfs: {list, relativePath: (path: string, base: string) => Path.relative(base, path)} as never,
         onOpenFile: () => {},
         pushToParent: {
             sessionId: 's-1',

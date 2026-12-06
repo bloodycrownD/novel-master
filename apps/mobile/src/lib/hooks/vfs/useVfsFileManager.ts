@@ -9,6 +9,7 @@
  * 全部子 hook 在本壳内调用，没有一个被提到宿主层。
  */
 import {useCallback, useEffect, useMemo, useState} from 'react';
+import {Path} from '@novel-master/core/common';
 import {type VfsService} from '@novel-master/core/vfs';
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -21,7 +22,7 @@ import {useVfsDirNavigation} from '@/lib/hooks/vfs/useVfsDirNavigation';
 import {useVfsEntryActions} from '@/lib/hooks/vfs/useVfsEntryActions';
 import {useVfsTransfer} from '@/lib/hooks/vfs/useVfsTransfer';
 import {useVfsTemplateSync} from '@/lib/hooks/vfs/useVfsTemplateSync';
-import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsFileManagerController, type VfsFileManagerHandle, type VfsFileManagerParams, type VfsToolbarModel} from '@/lib/hooks/vfs/types';
+import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsCrumb, type VfsFileManagerController, type VfsFileManagerHandle, type VfsFileManagerParams, type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 
 export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/hooks/vfs/types';
 
@@ -163,18 +164,21 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         exit: batch.exit,
     }), [batch, entry.confirmBatchDelete]);
 
-    // 路径展示只取根以下各级：根以上的 /projects/<项目>/workplace 是统一路径的内部结构，不给用户看。
-    // label 走缓存（按绝对路径查，查不到回退段名）；只影响展示，跳转仍用绝对路径。
+    // 路径展示只取根以下各级：相对换算走核心层（有 workplace 用 service.relativePath，
+    // 否则 vfs.relativePath 相对浏览根），逐级绝对路径回拼走 Path.join，前端不再自己
+    // 切片拼模板。label 走缓存（按绝对路径查，查不到回退段名）；只影响展示，跳转仍用绝对路径。
     const belowRoot = useMemo(() => {
-        const prefix = root.endsWith('/') ? root : `${root}/`;
-        const segments = nav.currentPath === root || !nav.currentPath.startsWith(prefix) ? [] : nav.currentPath.slice(prefix.length).split('/').filter(Boolean);
-        let acc = root.endsWith('/') ? root.slice(0, -1) : root;
-        const crumbs = segments.map(seg => {
-            acc = `${acc}/${seg}`;
-            return {label: nav.labelByPath.get(acc) ?? seg, path: acc};
-        });
+        const rel = workplace != null ? workplace.relativePath(nav.currentPath) : vfs.relativePath(nav.currentPath, root);
+        if (!rel.ok) {
+            return {crumbs: [] as VfsCrumb[], pathText: '/'};
+        }
+        const segments = rel.value.length === 0 ? [] : rel.value.split('/');
+        const crumbs = segments.map((seg, index) => {
+            const joined = Path.join(root, ...segments.slice(0, index + 1));
+            return joined.ok ? {label: nav.labelByPath.get(joined.value) ?? seg, path: joined.value} : null;
+        }).filter((crumb): crumb is VfsCrumb => crumb != null);
         return {crumbs, pathText: `/${crumbs.map(crumb => crumb.label).join('/')}`};
-    }, [nav.currentPath, nav.labelByPath, root]);
+    }, [nav.currentPath, nav.labelByPath, root, workplace, vfs]);
     const goTo = useCallback((path: string) => nav.setCurrentPath(path === '/' ? root : path), [nav.setCurrentPath, root]);
 
     const handle = useMemo<VfsFileManagerHandle>(

@@ -15,6 +15,7 @@
  * @module lib/chat-link-nav
  */
 
+import {Path} from '@novel-master/core/common';
 import {ChatLinkResolver} from '@novel-master/core/chat';
 import type {AppError, Result} from '@novel-master/core/errors';
 import type {VfsListEntry} from '@novel-master/core/vfs';
@@ -46,11 +47,15 @@ export const ChatLinkNav = {
         if (target == null) {
             return {kind: 'none'};
         }
-        if (deps.sessionRoot != null && (await ChatLinkNav.probeFileIn(deps.vfs, `${deps.sessionRoot}${target}`))) {
-            return {kind: 'file', scope: 'session', path: `${deps.sessionRoot}${target}`};
+        // 相对目标拼上候选根（核心层 Path.join，不写 `${root}${target}` 模板）：
+        // 先探会话 workplace 前缀、再探项目 workplace 前缀（spec 定序）。
+        const sessionPath = deps.sessionRoot == null ? null : Path.join(deps.sessionRoot, target);
+        if (sessionPath?.ok && (await ChatLinkNav.probeFileIn(deps.vfs, sessionPath.value))) {
+            return {kind: 'file', scope: 'session', path: sessionPath.value};
         }
-        if (deps.projectRoot != null && (await ChatLinkNav.probeFileIn(deps.vfs, `${deps.projectRoot}${target}`))) {
-            return {kind: 'file', scope: 'project', path: `${deps.projectRoot}${target}`};
+        const projectPath = deps.projectRoot == null ? null : Path.join(deps.projectRoot, target);
+        if (projectPath?.ok && (await ChatLinkNav.probeFileIn(deps.vfs, projectPath.value))) {
+            return {kind: 'file', scope: 'project', path: projectPath.value};
         }
         return {kind: 'not-found', path: target};
     },
@@ -60,11 +65,14 @@ export const ChatLinkNav = {
         if (vfs == null) {
             return false;
         }
-        const slash = absolutePath.lastIndexOf('/');
-        const parentDir = slash <= 0 ? '/' : absolutePath.slice(0, slash);
-        const listed = await vfs.list(parentDir);
+        // 父目录取核心层 Path.dirname（根返回自身）；父目录不存在时 list 走
+        // `Result.err`，一律按不存在处理。
+        const parentDir = Path.dirname(absolutePath);
+        if (!parentDir.ok) {
+            return false;
+        }
+        const listed = await vfs.list(parentDir.value);
         if (!listed.ok) {
-            // 父目录 NOT_FOUND 及一切探测失败按不存在处理
             return false;
         }
         return listed.value.some(entry => entry.path === absolutePath && entry.kind === 'file');

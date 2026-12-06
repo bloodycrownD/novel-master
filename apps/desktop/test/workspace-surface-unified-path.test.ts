@@ -78,10 +78,16 @@ describe("T-SF1（决定 A）：session→project 别名映射两处已删 + sco
     it("PreviewPane 的 toCoreVfsScope 第二份陷阱映射同删", () => {
         const preview = readFileSync(path.join(desktopRoot, "renderer", "layout", "PreviewPane.tsx"), "utf8");
         assert.ok(!preview.includes("toCoreVfsScope"), "PreviewPane 不应再有 scope 换算映射");
-        // session 面板面向当前会话工作区（决定 A）：批注判定按会话 workplace 前缀
+        // session 面板面向当前会话工作区（决定 A）：批注判定是布尔前缀判定（§2 允许
+        // 留前端），前缀来源 = ipcVfsResolveRoot 解析出的会话工作区根 state——界面
+        // 不自拼 `/projects/{id}/…` 模板（vfs-path-interface §2/§5.4）。
         assert.ok(
-            preview.includes("/projects/${projectId}/sessions/${sessionId}/workplace"),
-            "PreviewPane 应按会话 workplace 绝对前缀判定批注域",
+            preview.includes('ipcVfsResolveRoot({ scope: "sessionWorkplace"'),
+            "PreviewPane 应经 IPC 按业务编号取会话工作区根",
+        );
+        assert.ok(
+            preview.includes("previewFile?.path.startsWith(`${sessionWorkplaceRoot}/`)"),
+            "批注域按会话工作区根前缀判定",
         );
     });
 });

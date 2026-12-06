@@ -9,6 +9,10 @@ import type { WorkplaceListRowDto } from "@shared/ipc-types";
 const fileRow = (path: string): WorkplaceListRowDto => ({
     path,
     kind: "file",
+    // main 映射层带出的字段（§5.3）：同步逻辑只认 path，这里填占位值满足 DTO。
+    name: path.slice(path.lastIndexOf("/") + 1),
+    parentPath: path.slice(0, path.lastIndexOf("/")) || "/",
+    relativePath: "",
     inclusionMode: "auto",
     displayState: "full",
 });

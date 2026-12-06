@@ -1,17 +1,15 @@
 /**
  * 聊天 markdown 链接的路由意图解析（desktop renderer 侧，node:test 可直测）。
  *
- * 职责拆分（chat-link-file-nav spec）：本文件只做「识别 → 探测 → 意图」，
- * 探测通道注入（ipcVfsRead）；意图执行（selectPreviewFile / ipcAppOpenExternal）
- * 由 ShellNavProvider 接线完成。
+ * 职责拆分（vfs-path-interface §5.4）：本文件只做「识别 → 解析 target → 意图」，
+ * 意图识别留在界面（ChatLinkResolver：http 外跳、识别不出则静默）；候选根探测
+ * 整条搬主进程（注入 ipcVfsResolveChatLink，候选根按会话工作区 → 项目工作区 →
+ * 全局工作区在 main 侧由 VfsRoots 合成）；意图执行（selectPreviewFile /
+ * ipcAppOpenExternal）由 ShellNavProvider 接线完成。
  *
- * 统一路径模型（vfs-unified-path-rework）：链接目标是树内路径，候选根由调用方
- * 按序注入（会话 workplace → 项目 workplace → 全局 workplace），逐根拼绝对路径
- * 探测，命中即 preview 该绝对路径——原「chat/session 双域探测」随五域模型退役。
- *
- * 探测原语：ipcVfsRead 通道现成——ok 即文件存在；一切非 ok（NOT_FOUND /
- * IS_DIRECTORY 等）按未命中并留日志，继续下一根或返回 not-found（调用方弹
- * 「路径不存在」提示）。
+ * 探测 miss（main 返回 null：全部候选根未命中，目录算未命中）→ not-found，
+ * 调用方弹「路径不存在」提示；IPC 通道失败同口径按未命中（与旧 ipcVfsRead 非
+ * ok 一律按 miss 的语义一致）。
  *
  * @module renderer/features/chat/chat-link-route
  */
@@ -19,14 +17,9 @@
 import { ChatLinkResolver } from "@shared/logic/chat";
 import type {
     IpcResult,
-    VfsReadRequest,
-    VfsReadResultDto,
+    VfsResolveChatLinkRequest,
+    VfsResolveChatLinkResponse,
 } from "@shared/ipc-types";
-
-/** 探测所需的 ipcVfsRead 面（invokeClient 同形，测试直传 stub）。 */
-export type ChatLinkProbeRead = (
-    req: VfsReadRequest,
-) => Promise<IpcResult<VfsReadResultDto>>;
 
 /** 链接点击的执行意图：应用内 Preview 打开 / 外部浏览器打开 / 路径未命中 / 无动作。 */
 export type ChatLinkAction =
@@ -35,26 +28,27 @@ export type ChatLinkAction =
     | { kind: "not-found"; path: string }
     | { kind: "none" };
 
-/** 非侵入日志（renderer 侧 console 语义，测试可注入捕获）。 */
-type ChatLinkLogger = (message: string, detail?: unknown) => void;
+/** 探测所需的 ipcVfsResolveChatLink 面（invokeClient 同形，测试直传 stub）。 */
+export type ChatLinkProbeResolve = (
+    req: VfsResolveChatLinkRequest,
+) => Promise<IpcResult<VfsResolveChatLinkResponse>>;
 
-/** resolveChatLinkAction 的注入依赖：候选根列表（按序探测）+ VFS 探针 + 可选日志。 */
+/** resolveChatLinkAction 的注入依赖：main 侧候选根探测通道。 */
 type ChatLinkDeps = {
-    /** 候选根绝对路径（按序；如会话 workplace → 项目 workplace → 全局 workplace）。 */
-    roots: readonly string[];
-    vfsRead: ChatLinkProbeRead;
-    log?: ChatLinkLogger;
+    resolve: ChatLinkProbeResolve;
+    /** 当前导航上下文：main 只对带编号的层级建候选根，缺了会话/项目根就探不到。 */
+    projectId?: string;
+    sessionId?: string;
 };
 
 /**
  * 解析链接点击意图。
  *
  * 顺序：http(s) → external；core 识别（mailto/非法形态/纯锚点 → none）；
- * 逐候选根拼绝对路径探测，命中即 preview；全部未命中 not-found
- * （调用方弹「路径不存在」提示——用户拍板）。
+ * target 交 main 探测（ipcVfsResolveChatLink），命中即 preview；未命中
+ * not-found（调用方弹「路径不存在」提示——用户拍板）。
  */
 export async function resolveChatLinkAction(href: string, deps: ChatLinkDeps): Promise<ChatLinkAction> {
-    const log = deps.log ?? (() => undefined);
     const trimmed = href.trim();
     if (ChatLinkResolver.isHttp(trimmed)) {
         return { kind: "external", url: trimmed };
@@ -63,16 +57,13 @@ export async function resolveChatLinkAction(href: string, deps: ChatLinkDeps): P
     if (target == null) {
         return { kind: "none" };
     }
-    for (const root of deps.roots) {
-        const absolutePath = `${root}${target}`;
-        const result = await deps.vfsRead({ path: absolutePath });
-        if (result.ok) {
-            return { kind: "preview", path: absolutePath };
-        }
-        log("chat link probe miss", {
-            path: absolutePath,
-            code: result.error.code,
-        });
+    const result = await deps.resolve({
+        target,
+        ...(deps.projectId == null ? {} : { projectId: deps.projectId }),
+        ...(deps.sessionId == null ? {} : { sessionId: deps.sessionId }),
+    });
+    if (!result.ok || result.data == null) {
+        return { kind: "not-found", path: target };
     }
-    return { kind: "not-found", path: target };
+    return { kind: "preview", path: result.data.path };
 }

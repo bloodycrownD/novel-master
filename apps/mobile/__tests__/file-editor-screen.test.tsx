@@ -538,4 +538,35 @@ describe('FileEditorScreen', () => {
         expect(vfsOps.sessionSaveVfsFile).toHaveBeenCalledTimes(1);
         expect(spy).toHaveBeenCalledTimes(1);
     });
+
+    it('vfs-path-interface §5.4（有意行为变化）：全部文件页打开会话元数据文件，保存走会话通道', async () => {
+        // 旧正则只认「会话 workplace 之下」，会话 meta 文件走普通 vfs.write；
+        // 改用核心层 VfsRoots.sessionContextOfPath 反解后「会话根之下」都算
+        // （与桌面主进程的会话通道选择口径对齐）。
+        mockRouteParams.path = '/projects/p1/sessions/s1/meta/agent.json';
+        const featureFlags = jest.requireMock(
+            '@novel-master/core/feature-flags',
+        ) as {userVfsUnifiedToolTurnFlag: {isEnabled: jest.Mock}};
+        const vfsOps = jest.requireMock('@/lib/service/files/files.service') as {
+            sessionSaveVfsFile: jest.Mock;
+        };
+        featureFlags.userVfsUnifiedToolTurnFlag.isEnabled.mockReturnValue(true);
+        // 前一条用例（T-FEPar-2）在同一 mock 上留有调用计数，先清零。
+        vfsOps.sessionSaveVfsFile.mockClear();
+        vfsOps.sessionSaveVfsFile.mockResolvedValue({ok: true, value: undefined});
+
+        const tree = await renderLoadedScreen();
+        await switchToEditMode(tree);
+        await act(async () => {
+            tree.root.findByProps({testID: 'file-editor-input'}).props.onChange('{"a":1}');
+        });
+        await act(async () => {
+            tree.root.findByProps({testID: 'file-editor-save'}).props.onPress();
+        });
+
+        // 走会话写入通道（sessionId 由路径反解为 s1），不再落 vfs.write。
+        expect(vfsOps.sessionSaveVfsFile).toHaveBeenCalledTimes(1);
+        expect(vfsOps.sessionSaveVfsFile).toHaveBeenCalledWith(expect.objectContaining({sessionId: 's1', path: '/projects/p1/sessions/s1/meta/agent.json'}));
+        expect(mockWrite).not.toHaveBeenCalled();
+    });
 });

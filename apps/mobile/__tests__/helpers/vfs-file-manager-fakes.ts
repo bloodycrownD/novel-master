@@ -4,11 +4,12 @@
  * moveVfsPath / buildUserVfs*Op 编排逻辑全部真实执行）。
  */
 import type {UserVfsTurnOp} from '@novel-master/core/chat';
+import {Path} from '@novel-master/core/common';
 import {AppError} from '@novel-master/core/errors';
 import type {VfsListEntry, VfsService} from '@novel-master/core/vfs';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
-export type FakeEntry = {path: string; kind: 'file' | 'directory'};
+export type FakeEntry = {path: string; kind: 'file' | 'directory'; relativePath: string};
 
 /** 类已退役：FakeVfs 抛 legacy mapper 手搓旧形态对象（name + 字符串短码）。 */
 export function notFound(path: string): AppError {
@@ -50,7 +51,7 @@ export class FakeVfs {
         const prefix = normalized === '/' ? '/' : `${normalized}/`;
         const out: FakeEntry[] = [];
         if (this.dirs.has(normalized)) {
-            out.push({path: normalized, kind: 'directory'});
+            out.push({path: normalized, kind: 'directory', relativePath: ''});
         }
         const collect = (path: string, kind: 'file' | 'directory') => {
             if (path === normalized || !path.startsWith(prefix)) {
@@ -60,7 +61,12 @@ export class FakeVfs {
             if (!options?.recursive && rest.includes('/')) {
                 return;
             }
-            out.push({path, kind});
+            // relativePath 参照点 = 入参 dir（readdir 语义），换算走核心层 Path.relative。
+            const relativePath = Path.relative(normalized, path);
+            if (!relativePath.ok) {
+                return;
+            }
+            out.push({path, kind, relativePath: relativePath.value});
         };
         for (const d of this.dirs) {
             collect(d, 'directory');

@@ -6,7 +6,7 @@ import {  describe, it  } from "node:test";
 import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
 import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { VfsContentStore } from "../../src/domain/repo/vfs/port/vfs-content-store.port.js";
-import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
+import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
@@ -184,15 +184,53 @@ describe("DefaultVfsService (integration)", () => {
             unwrap(await vfs.mkdir("/a/b"));
             unwrap(await vfs.write("/a/b/c", "c"));
             assert.deepEqual(unwrap(await vfs.list("/a")), [
-                { path: "/a/b", kind: "directory", version: 0 },
+                { path: "/a/b", kind: "directory", relativePath: "b", version: 0 },
             ]);
             assert.deepEqual(
                 unwrap(await vfs.list("/a", { recursive: true, maxDepth: 2 })),
                 [
-                    { path: "/a/b", kind: "directory", version: 0 },
-                    { path: "/a/b/c", kind: "file", version: 1 },
+                    { path: "/a/b", kind: "directory", relativePath: "b", version: 0 },
+                    { path: "/a/b/c", kind: "file", relativePath: "b/c", version: 1 },
                 ],
             );
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("list 填 relativePath：缺省相对 dir；显式 relativeTo 重算；越参照点报路径错误", async () => {
+        const { conn, vfs } = await openVfs();
+        try {
+            unwrap(await vfs.mkdir("/a"));
+            unwrap(await vfs.write("/a/x", "x"));
+            unwrap(await vfs.write("/y", "y"));
+            // 缺省 = dir（readdir 语义）
+            assert.deepEqual(
+                unwrap(await vfs.list("/a")).map((e) => e.relativePath),
+                ["x"],
+            );
+            // 显式 relativeTo = "/"：相对全树根换算
+            const againstRoot = unwrap(await vfs.list("/a", { relativeTo: "/" }));
+            assert.deepEqual(againstRoot.map((e) => e.relativePath), ["a/x"]);
+            // relativeTo = dir 同值：与缺省一致
+            assert.deepEqual(
+                unwrap(await vfs.list("/a", { relativeTo: "/a" })).map((e) => e.relativePath),
+                ["x"],
+            );
+            // relativeTo 在被列子树之外：条目不在参照点之下，报路径错误
+            assert.equal(unwrapErr(await vfs.list("/a", { relativeTo: "/y" })).key, "VFS_INVALID_PATH");
+        } finally {
+            await conn.close();
+        }
+    });
+
+    it("relativePath 方法：子路径换算、自身空串、越界报路径错误", async () => {
+        const { conn, vfs } = await openVfs();
+        try {
+            assert.equal(unwrap(vfs.relativePath("/a/b", "/a")), "b");
+            assert.equal(unwrap(vfs.relativePath("/a", "/a")), "");
+            assert.equal(unwrap(vfs.relativePath("/a/b", "/")), "a/b");
+            assert.equal(unwrapErr(vfs.relativePath("/a", "/b")).key, "VFS_INVALID_PATH");
         } finally {
             await conn.close();
         }

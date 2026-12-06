@@ -16,7 +16,7 @@ import {ProviderServiceFactory, type ProviderModelService} from '@novel-master/c
 import {SmartSortRuleServiceFactory} from '@novel-master/core/smart-sort-rule';
 import {MessageCheckpointFactory} from '@novel-master/core/message-checkpoint';
 import {SessionFsServiceFactory} from '@novel-master/core/session-fs';
-import {RevisionAwareVfsService, DefaultVfsService, DefaultVfsIoService, SqliteVfsEntryRepository} from '@novel-master/core/vfs';
+import {RevisionAwareVfsService, DefaultVfsService, DefaultVfsIoService, SqliteVfsEntryRepository, VfsRoots} from '@novel-master/core/vfs';
 import {WorkplaceServiceFactory} from '@novel-master/core/workplace';
 import {createKkvService} from '@novel-master/core/kkv';
 import {SessionKkvServiceFactory} from '@novel-master/core/session-kkv';
@@ -147,6 +147,14 @@ export const MobileRuntimeFactory = {
             LlmFetchSetup.ensureConfigured();
         }, 0);
 
+        // 工作区服务绑定：底层入口收任意根（rootPath 合法来源见 runtime.port 纪律注释）；
+        // forProject / forSession 按业务编号经核心层 VfsRoots 取根（「编号 ↔ 路径」单源）。
+        const workplace = Object.assign((rootPath: string) => WorkplaceServiceFactory.create(conn, rootPath), {
+            /** nm-style: keep-public — 与 forSession 成对的端口契约（项目级调用方接入 own use 时即消费）。 */
+            forProject: (projectId: string) => WorkplaceServiceFactory.create(conn, VfsRoots.projectWorkplace(projectId)),
+            forSession: (projectId: string, sessionId: string) => WorkplaceServiceFactory.create(conn, VfsRoots.sessionWorkplace(projectId, sessionId)),
+        });
+
         return Result.ok({
             conn,
             state,
@@ -177,7 +185,7 @@ export const MobileRuntimeFactory = {
             // 发墓碑），与 desktop runtime 同款装配。
             vfs: () => new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn))),
             vfsIo: () => new DefaultVfsIoService(conn, new SqliteVfsEntryRepository(conn), {sessionKkv}),
-            workplace: (rootPath: string) => WorkplaceServiceFactory.create(conn, rootPath),
+            workplace,
             skills: () => SkillsServiceFactory.create(conn),
             secretStore,
             providers: providerBundle.providers,

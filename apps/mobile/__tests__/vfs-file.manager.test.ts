@@ -167,8 +167,8 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
 
     it('T-M2：有 workplace 时 reloadRows 只调一次 listDir，不调 vfs.list / buildListRows', async () => {
         const {workplace, listDir, buildListRows, getDirRule} = makeWorkplace([
-            {kind: 'file', path: '/b.md', mtimeMs: 0, inclusionMode: 'auto', displayState: 'full'},
-            {kind: 'dir', path: '/a', mtimeMs: 0, rule: undefined, fileCount: 2},
+            {kind: 'file', path: '/b.md', relativePath: 'b.md', mtimeMs: 0, inclusionMode: 'auto', displayState: 'full'},
+            {kind: 'dir', path: '/a', relativePath: 'a', mtimeMs: 0, rule: undefined, fileCount: 2},
         ]);
         const vfs = {list: jest.fn()} as never;
         const loaded = await VfsListManager.reloadRows({vfs, workplace, path: '/', labelByPath: new Map()});
@@ -182,8 +182,8 @@ describe('vfs-list.manager reload 数据流（listDir 一次拿齐 / vfs.list or
 
     it('行映射：listDir 顺序即行序，dir 行带文件数副标题与规则徽标，file 行带纳入 subtitle', async () => {
         const {workplace} = makeWorkplace([
-            {kind: 'dir', path: '/a', mtimeMs: 0, rule: {dirPath: '/a', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'}, fileCount: 5},
-            {kind: 'file', path: '/b.md', mtimeMs: 0, inclusionMode: 'hide', displayState: 'filename'},
+            {kind: 'dir', path: '/a', relativePath: 'a', mtimeMs: 0, rule: {dirPath: '/a', ruleEnabled: true, sortField: 'name', sortOrder: 'asc', headCount: 0, tailCount: 1000, fillPolicy: 'header'}, fileCount: 5},
+            {kind: 'file', path: '/b.md', relativePath: 'b.md', mtimeMs: 0, inclusionMode: 'hide', displayState: 'filename'},
         ]);
         const loaded = await VfsListManager.reloadRows({vfs: {} as never, workplace, path: '/', labelByPath: new Map()});
         expect(loaded.ok).toBe(true);
@@ -318,5 +318,77 @@ describe('vfs-entry.manager 规则守卫与迁移（T-M10：迁移失败提示�
         expect(deleted.ok).toBe(true);
         expect(notified).toHaveLength(1);
         expect(notified[0]).toContain('操作失败');
+    });
+});
+
+/**
+ * 批量移动的目的地与拦截语义（原 lib/manager/vfs-move-path 工具函数迁核心层后的
+ * 等价锁，vfs-path-interface §8.3）：目的地 = 目标目录 + 源 basename（Path.join），
+ * 自交与祖先拦截 = Path.hasPrefix（目标落在任一源之下或与源相等）。
+ */
+describe('vfs-entry.manager 批量移动（moveBatch 语义锁）', () => {
+    /** moveBatch 的最小参数：notify 收进数组供断言。 */
+    function moveParams(vfs: FakeVfs, paths: readonly string[], targetDir: string) {
+        const {runtime} = makeRuntime();
+        const notified: string[] = [];
+        const params = {
+            runtime,
+            vfs: asVfs(vfs),
+            paths,
+            targetDir,
+            kindByPath: new Map(paths.map(p => [p, vfs.dirs.has(p) ? 'dir' as const : 'file' as const])),
+            dirPathSet: new Set(vfs.dirs),
+            currentPath: '/',
+            notify: (message: string) => notified.push(message),
+        };
+        return {params, notified};
+    }
+
+    it('文件移入目录保留 basename：/chap/a.md → /out/a.md', async () => {
+        const vfs = seededVfs();
+        vfs.files.set('/chap/a.md', 'a');
+        vfs.dirs.add('/out');
+        const {params} = moveParams(vfs, ['/chap/a.md'], '/out');
+        const result = await VfsEntryManager.moveBatch(params);
+        expect(result).toEqual({moved: 1, skipped: 0});
+        expect(vfs.files.has('/chap/a.md')).toBe(false);
+        expect(vfs.files.get('/out/a.md')).toBe('a');
+    });
+
+    it('目录整树移入另一目录：/old → /other/old（子树随迁）', async () => {
+        const vfs = seededVfs();
+        vfs.dirs.add('/other');
+        const {params} = moveParams(vfs, ['/old'], '/other');
+        const result = await VfsEntryManager.moveBatch(params);
+        expect(result).toEqual({moved: 1, skipped: 0});
+        expect(vfs.files.has('/old/sub/note.md')).toBe(false);
+        expect(vfs.files.get('/other/old/sub/note.md')).toBe('note');
+    });
+
+    it('移入根：保留 basename 落在根（/chap/x.md → /x.md），不被祖先拦截', async () => {
+        const vfs = seededVfs();
+        vfs.files.set('/chap/x.md', 'x');
+        const {params} = moveParams(vfs, ['/chap/x.md'], '/');
+        const result = await VfsEntryManager.moveBatch(params);
+        expect(result).toEqual({moved: 1, skipped: 0});
+        expect(vfs.files.get('/x.md')).toBe('x');
+    });
+
+    it('目标落在源子树被拦：计 skipped 并提示，不产生移动', async () => {
+        const vfs = seededVfs();
+        const {params, notified} = moveParams(vfs, ['/old'], '/old/sub');
+        const result = await VfsEntryManager.moveBatch(params);
+        expect(result).toEqual({moved: 0, skipped: 1});
+        expect(notified).toHaveLength(1);
+        expect(vfs.files.get('/old/sub/note.md')).toBe('note');
+    });
+
+    it('目标等于源自身同样被拦（hasPrefix 等值分支）', async () => {
+        const vfs = seededVfs();
+        const {params, notified} = moveParams(vfs, ['/old'], '/old');
+        const result = await VfsEntryManager.moveBatch(params);
+        expect(result).toEqual({moved: 0, skipped: 1});
+        expect(notified).toHaveLength(1);
+        expect(vfs.files.get('/old/sub/note.md')).toBe('note');
     });
 });

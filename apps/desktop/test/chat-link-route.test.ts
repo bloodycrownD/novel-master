@@ -1,12 +1,14 @@
 /**
- * T-L6（chat-link-file-nav）：desktop 聊天链接路由测试。
+ * T-L6（chat-link-file-nav）→ vfs-path-interface §5.4 改写。
  *
- * - 第一段：chat-link-route 纯函数直测（node:test，mock ipcVfsRead 的
- *   ok / NOT_FOUND 两态；候选根按序探测、命中即止；一切非 ok 按未命中）。
+ * - 第一段：chat-link-route 纯函数直测（node:test）——意图识别留在界面：
+ *   http 外跳 / mailto·非法形态·纯锚点静默 / main 探测命中 → preview /
+ *   main 返回 null（全部候选根未命中，目录算未命中）或 IPC 失败 → not-found。
+ *   候选根探测（会话 workplace → 项目 workplace → 全局 workplace、逐根 join、
+ *   目录算未命中）的顺序断言已随探测整条搬进 main，迁到 test/vfs-path-handlers
+ *   .test.ts 的 resolveChatLink 用例。
  * - 第二段：源码契约——main.ts 主进程拦截与 MessageList 流式尾巴消费点
  *   接线跨 Electron/React 边界，按仓库静态/源码双轨模式断言。
- * 统一路径模型（vfs-unified-path-rework）：候选根 = 会话 workplace → 项目
- * workplace → 全局 workplace，绝对路径探测（决定 A 的面板口径）。
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -15,12 +17,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
     resolveChatLinkAction,
-    type ChatLinkProbeRead,
+    type ChatLinkProbeResolve,
 } from "@/features/chat/chat-link-route";
 import type {
     IpcResult,
-    VfsReadRequest,
-    VfsReadResultDto,
+    VfsResolveChatLinkRequest,
+    VfsResolveChatLinkResponse,
 } from "@shared/ipc-types";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,123 +32,74 @@ function readSrc(...parts: string[]): string {
     return readFileSync(path.join(desktopRoot, ...parts), "utf8");
 }
 
-/** ipcVfsRead stub：按绝对 path 分派 ok / 非 ok；calls 记完整请求。 */
-function makeVfsRead(
-    table: Record<string, "ok" | "VFS_NOT_FOUND" | "VFS_IS_DIRECTORY">,
-): ChatLinkProbeRead & { calls: VfsReadRequest[] } {
-    const calls: VfsReadRequest[] = [];
-    const impl = (async (req: VfsReadRequest): Promise<IpcResult<VfsReadResultDto>> => {
+/** ipcVfsResolveChatLink stub：按 target 分派命中绝对路径 / null / IPC 失败；calls 记完整请求。 */
+function makeResolve(
+    table: Record<string, { path: string } | null | "ipc-error">,
+): ChatLinkProbeResolve & { calls: VfsResolveChatLinkRequest[] } {
+    const calls: VfsResolveChatLinkRequest[] = [];
+    const impl = (async (req: VfsResolveChatLinkRequest): Promise<IpcResult<VfsResolveChatLinkResponse>> => {
         calls.push(req);
-        const outcome = table[req.path] ?? "VFS_NOT_FOUND";
-        if (outcome === "ok") {
-            return { ok: true, data: { content: "x", version: 1, mtimeMs: 1 } };
+        const outcome = table[req.target] ?? null;
+        if (outcome === "ipc-error") {
+            return { ok: false, error: { code: "INFRA_UNEXPECTED_ERROR", message: "boom" } };
         }
-        return { ok: false, error: { code: outcome, message: "miss" } };
-    }) satisfies ChatLinkProbeRead;
+        return { ok: true, data: outcome };
+    }) satisfies ChatLinkProbeResolve;
     return Object.assign(impl, { calls });
 }
 
-const SESSION_ROOT = "/projects/p1/sessions/s1/workplace";
-const PROJECT_ROOT = "/projects/p1/workplace";
-const ROOTS = [SESSION_ROOT, PROJECT_ROOT, "/workplace"];
-
-test("T-L6: 会话 workplace 命中 → preview 绝对路径，不再探后续根", async () => {
-    const vfsRead = makeVfsRead({ [`${SESSION_ROOT}/续写/chapter.md`]: "ok" });
+test("T-L6: main 探测命中会话根文件 → preview 绝对路径", async () => {
+    const resolve = makeResolve({ "/续写/chapter.md": { path: "/projects/p1/sessions/s1/workplace/续写/chapter.md" } });
     const action = await resolveChatLinkAction(
         "%E7%BB%AD%E5%86%99/chapter.md",
-        { roots: ROOTS, vfsRead },
+        { resolve, projectId: "p1", sessionId: "s1" },
     );
     assert.deepEqual(action, {
         kind: "preview",
-        path: `${SESSION_ROOT}/续写/chapter.md`,
+        path: "/projects/p1/sessions/s1/workplace/续写/chapter.md",
     });
-    // 探测顺序断言：先会话根；命中即止
-    assert.equal(vfsRead.calls.length, 1);
-    assert.deepEqual(vfsRead.calls[0], { path: `${SESSION_ROOT}/续写/chapter.md` });
+    // 界面只发一次探测（候选根合成与逐根试探都在 main），但必须带上会话/项目编号——
+    // main 只对带编号的层级建候选根
+    assert.equal(resolve.calls.length, 1);
+    assert.deepEqual(resolve.calls[0], { target: "/续写/chapter.md", projectId: "p1", sessionId: "s1" });
 });
 
-test("T-L6: 会话根未命中（VFS_NOT_FOUND）→ 继续探项目根命中", async () => {
-    const vfsRead = makeVfsRead({ [`${PROJECT_ROOT}/notes/a.md`]: "ok" });
-    const action = await resolveChatLinkAction("notes/a.md", {
-        roots: ROOTS,
-        vfsRead,
-    });
-    assert.deepEqual(action, {
-        kind: "preview",
-        path: `${PROJECT_ROOT}/notes/a.md`,
-    });
-    assert.equal(vfsRead.calls.length, 2);
-    assert.equal(vfsRead.calls[0]!.path, `${SESSION_ROOT}/notes/a.md`);
-    assert.equal(vfsRead.calls[1]!.path, `${PROJECT_ROOT}/notes/a.md`);
-});
-
-test("T-L6: 会话根 VFS_IS_DIRECTORY 按未命中续探项目根，命中后返回 preview", async () => {
-    const vfsRead = makeVfsRead({
-        [`${SESSION_ROOT}/notes`]: "VFS_IS_DIRECTORY",
-        [`${PROJECT_ROOT}/notes`]: "ok",
-    });
-    // 语义：探测对一切非 ok（NOT_FOUND / IS_DIRECTORY 等）一律按未命中继续
-    // 下一根，而非否决整条链——目录目标不是错误，只是「本根没这个文件」。
-    const dirTarget = await resolveChatLinkAction("/notes", {
-        roots: ROOTS,
-        vfsRead,
-    });
-    assert.deepEqual(dirTarget, {
-        kind: "preview",
-        path: `${PROJECT_ROOT}/notes`,
-    });
-    const none = await resolveChatLinkAction("missing.md", {
-        roots: ROOTS,
-        vfsRead,
-    });
-    assert.deepEqual(none, { kind: "not-found", path: "/missing.md" });
-});
-
-test("T-L6: 全部候选根均未命中 → not-found", async () => {
-    const vfsRead = makeVfsRead({});
-    const action = await resolveChatLinkAction("/notes", {
-        roots: ROOTS,
-        vfsRead,
-    });
+test("T-L6: 没有导航上下文时请求不带编号字段（main 只探全局工作区）", async () => {
+    const resolve = makeResolve({});
+    const action = await resolveChatLinkAction("/notes", { resolve, projectId: undefined, sessionId: undefined });
     assert.deepEqual(action, { kind: "not-found", path: "/notes" });
-    assert.equal(vfsRead.calls.length, ROOTS.length);
+    assert.deepEqual(resolve.calls[0], { target: "/notes" });
 });
 
-test("T-L6: 候选根缺失（无会话上下文）只探其余根", async () => {
-    const vfsRead = makeVfsRead({ [`${PROJECT_ROOT}/notes/a.md`]: "ok" });
-    const action = await resolveChatLinkAction("notes/a.md", {
-        roots: [PROJECT_ROOT],
-        vfsRead,
-    });
-    assert.deepEqual(action, {
-        kind: "preview",
-        path: `${PROJECT_ROOT}/notes/a.md`,
-    });
-    assert.equal(vfsRead.calls.length, 1);
+test("T-L6: main 返回 null（全部候选根未命中）→ not-found（弹「路径不存在」）", async () => {
+    const resolve = makeResolve({});
+    const action = await resolveChatLinkAction("/notes", { resolve });
+    assert.deepEqual(action, { kind: "not-found", path: "/notes" });
+    assert.equal(resolve.calls.length, 1);
+});
+
+test("T-L6: IPC 通道失败按未命中口径 → not-found（与旧 ipcVfsRead 非 ok 一致）", async () => {
+    const resolve = makeResolve({ "/notes": "ipc-error" });
+    const action = await resolveChatLinkAction("/notes", { resolve });
+    assert.deepEqual(action, { kind: "not-found", path: "/notes" });
 });
 
 test("T-L6: http(s)/HTTP 大写 → external，不触发任何探测", async () => {
-    const vfsRead = makeVfsRead({});
+    const resolve = makeResolve({});
     for (const href of ["http://a.com/x", "https://a.com", "HTTP://A.com"]) {
-        const action = await resolveChatLinkAction(href, {
-            roots: ROOTS,
-            vfsRead,
-        });
+        const action = await resolveChatLinkAction(href, { resolve });
         assert.deepEqual(action, { kind: "external", url: href });
     }
-    assert.equal(vfsRead.calls.length, 0);
+    assert.equal(resolve.calls.length, 0);
 });
 
 test("T-L6: mailto / 非法序列 / 纯锚点 → none", async () => {
-    const vfsRead = makeVfsRead({});
+    const resolve = makeResolve({});
     for (const href of ["mailto:a@b.com", "%E4%ZZ", "#foo", ""]) {
-        const action = await resolveChatLinkAction(href, {
-            roots: ROOTS,
-            vfsRead,
-        });
+        const action = await resolveChatLinkAction(href, { resolve });
         assert.deepEqual(action, { kind: "none" });
     }
-    assert.equal(vfsRead.calls.length, 0);
+    assert.equal(resolve.calls.length, 0);
 });
 
 test("T-L6 源码契约: main.ts 挂 will-navigate + setWindowOpenHandler + openExternal", () => {
@@ -188,16 +141,13 @@ test("T-L6 源码契约: MessageList 正文与流式尾巴均透传 onLinkClick�
     );
     assert.ok(panel.includes("onLinkClick={openChatLink}"));
     const shell = readSrc("renderer", "providers", "ShellNavProvider.tsx");
-    // 接线：候选根按序（会话 → 项目 → 全局）、探测经 ipcVfsRead、外跳消费现成
+    // 接线：意图识别留在界面（resolveChatLinkAction），候选根探测整条走
+    // ipcVfsResolveChatLink（vfs-path-interface §5.4）、外跳消费现成
     // ipcAppOpenExternal、preview 复用 openChatWorkspacePreview
     assert.ok(shell.includes("resolveChatLinkAction"));
-    assert.ok(shell.includes("vfsRead: ipcVfsRead"));
+    assert.ok(shell.includes("resolve: ipcVfsResolveChatLink, projectId, sessionId"));
     assert.ok(shell.includes("ipcAppOpenExternal(action.url)"));
     assert.ok(shell.includes("openChatWorkspacePreview(action.path)"));
-    // MF-5：生产接线 console.info 日志，兑现 chat-link-route 头注的「探测 miss 留日志」
-    assert.ok(
-        shell.includes("log: (message, detail) => console.info(message, detail)"),
-    );
     // not-found：全部候选根未命中弹「{省略路径} 不存在」提示（用户拍板，不再静默无动作；
     // 文案经 ChatLinkResolver.notFoundMessage 出翻译描述符，coreT 解包后进 toast）
     assert.ok(

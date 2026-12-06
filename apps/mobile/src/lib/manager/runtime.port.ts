@@ -73,8 +73,20 @@ export interface MobileNovelMasterRuntime {
     vfs(): VfsService;
     /** VFS 导入导出统一服务（zip / 角色卡 / 单文件按 format 分支 + 批量协议）。 */
     vfsIo(): VfsIoService;
-    /** 工作区规则服务：绑定工作区根绝对路径（规则行以树内绝对路径为键）。 */
-    workplace(rootPath: string): WorkplaceService;
+    /**
+   * 工作区规则服务：绑定工作区根绝对路径（规则行以树内绝对路径为键）。
+   *
+   * 纪律（vfs-path-interface spec §5.2）：`rootPath` 只能来自核心层 `VfsRoots.*`
+   * 的返回、界面导航状态或服务返回的条目，**不许按内部目录约定自拼**；
+   * 按业务编号取根用便捷方法 `forProject` / `forSession`（绑定任意根的场景，
+   * 如选目录模式的注入根，才走底层入口）。
+   */
+    workplace: ((rootPath: string) => WorkplaceService) & {
+        /** 项目工作区根：= workplace(VfsRoots.projectWorkplace(projectId))。 */
+        forProject(projectId: string): WorkplaceService;
+        /** 会话工作区根：= workplace(VfsRoots.sessionWorkplace(projectId, sessionId))。 */
+        forSession(projectId: string, sessionId: string): WorkplaceService;
+    };
     /** 两域技能服务（清单 / 合并视图 / 读写 / 启停 / 复制删除）。 */
     skills(): SkillService;
     readonly secretStore: SecretStore;
