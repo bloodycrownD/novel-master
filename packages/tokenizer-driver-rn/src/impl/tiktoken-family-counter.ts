@@ -2,7 +2,7 @@
  * tiktoken 家族计数器（rn 驱动注册版）——gpt 系的原生优先三层回退：
  * Android DJL 词表直编码整串（原生 executor 不占 Hermes 主线程）→ js-tiktoken
  * （overhead + L2 块流程）→ cl100k 近似兜底。编码名的两跳解析（模型→编码表，
- * D3 调用方不可见）经 `@novel-master/core/nmtp` 单源内聚在本实现与
+ * D3 调用方不可见）经 `TokenizerFamilyResolver` 单源内聚在本实现与
  * `encoding.ts`，调用方只见「给文本，返回 token 数」。
  *
  * cr-tok-1（账 10，本文件补上 rn 侧缺失的语义）：override 强制档必须如实标
@@ -20,7 +20,6 @@
  */
 import { OpenAiStyleMessageCount, TokenizerFamilyResolver, countChunksWithCache } from "@novel-master/core/tokenizer";
 import type { TokenCountReading, TokenCounter, TokenizerFamily } from "@novel-master/core/tokenizer";
-import { mapVendorModelIdToTiktokenModel } from "@novel-master/core/nmtp";
 import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
 import type { RnTokenEncoding } from "./encoding-cache.js";
 import { EncodingCache } from "./encoding-cache.js";
@@ -69,7 +68,7 @@ export class TiktokenFamilyCounter implements TokenCounter {
                 const encName = Encoding.resolve(vendorModelId);
                 const encoding = encName == null ? null : EncodingCache.get(encName);
                 if (encName != null && encoding != null) {
-                    const overhead = messageOverhead(encoding, mapVendorModelIdToTiktokenModel(vendorModelId));
+                    const overhead = messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId));
                     // vendorModelId 槽在 gpt 档承载编码名（Kotlin 侧 family=="tiktoken"
                     // 时解释为编码名选词表，见 TokenizerModule.encodingNameFor）。
                     const request = CounterShared.buildNativeCountRequest({
@@ -102,7 +101,7 @@ export class TiktokenFamilyCounter implements TokenCounter {
                 reading = { tokenCount: CounterShared.jsApproximateCount(this.deps.chunks, text, probe), estimated: true };
             } else {
                 try {
-                    reading = { tokenCount: messageOverhead(encoding, mapVendorModelIdToTiktokenModel(vendorModelId)) + countChunksWithCache(text, this.deps.chunks, (t) => encoding.encode(t).length, probe), estimated: forced };
+                    reading = { tokenCount: messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId)) + countChunksWithCache(text, this.deps.chunks, (t) => encoding.encode(t).length, probe), estimated: forced };
                 } catch {
                     reading = { tokenCount: CounterShared.jsApproximateCount(this.deps.chunks, text, probe), estimated: true };
                 }

@@ -16,7 +16,6 @@ export {
 } from "./impl/encoding-cache.js";
 
 import { TokenizerFamilyResolver } from "@novel-master/core/tokenizer";
-import { mapVendorModelIdToTiktokenModel } from "@novel-master/core/nmtp";
 import { getEncodingNameForModel } from "js-tiktoken/lite";
 import type { RnEncodingName } from "./impl/encoding-cache.js";
 
@@ -28,7 +27,7 @@ type MaybeRnEncoding = RnEncodingName | null | undefined;
 
 /**
  * 问一次 tiktoken 官方模型→编码映射（gpt 系「用哪张编码表」的第一跳；
- * 查表是 tiktoken 计数器的内部细节，经 public/nmtp 单源取用，D3）。
+ * 查表是 tiktoken 计数器的内部细节，经 `TokenizerFamilyResolver` 单源取用，D3）。
  *
  * 返回值三态：`undefined` = 模型名**不被认识**（调用方可换名字再问）；
  * `null` = 认识但表不在本驱动两表域（p50k / gpt2 / r50k…，**出界**，换名字再问
@@ -52,7 +51,7 @@ export const Encoding = {
      * 认识返回 null。
      *
      * 解析顺序：先拿 vendorModelId 直查官方映射（能命中 `gpt-4o` / `gpt-4` 这类标准
-     * id），不认识（如 `openai/` vendor 前缀形态）才经 core 的 `mapVendorModelIdToTiktokenModel`
+     * id），不认识（如 `openai/` vendor 前缀形态）才经 core 的 `TokenizerFamilyResolver.toTiktokenModel`
      * 改写后再问一次，且第二跳仅对 tiktoken 家族放行。**直查认识但出界时立即返回
      * null**：core 的映射会把 `text-davinci-003`（真 p50k 模型）改写成 `gpt-3.5-turbo`
      * （cl100k），若继续走第二跳，等于拿 cl100k 冒充 p50k 的精确读数。
@@ -68,7 +67,7 @@ export const Encoding = {
         }
         const direct = tryResolve(trimmed);
         if (direct === undefined && TokenizerFamilyResolver.resolve(trimmed, "auto") === "tiktoken") {
-            const mapped = tryResolve(mapVendorModelIdToTiktokenModel(trimmed));
+            const mapped = tryResolve(TokenizerFamilyResolver.toTiktokenModel(trimmed));
             if (mapped !== undefined) {
                 return mapped;
             }

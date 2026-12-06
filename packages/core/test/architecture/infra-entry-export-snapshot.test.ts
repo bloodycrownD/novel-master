@@ -91,7 +91,6 @@ const INFRA_ENTRY_CONTRACT_SNAPSHOT: Record<string, string[]> = {
         "TokenCounterFactoryDeps",
         "TokenCounterModelContext",
         "TokenizerFamilyRegistry",
-        "mapVendorModelIdToTiktokenModel",
     ],
 };
 

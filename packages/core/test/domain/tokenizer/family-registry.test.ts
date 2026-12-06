@@ -129,4 +129,33 @@ describe("resolveTokenizerFamily（F1：模型→家族解析表，core 单源�
         assert.equal(TokenizerFamilyResolver.resolve("openai/gpt-4o", "heuristic"), "heuristic");
         assert.equal(TokenizerFamilyResolver.resolve("anthropic/claude-3", "tiktoken"), "tiktoken");
     });
+
+    it("toTiktokenModel：gpt / o 系落到对应编码表，都不认识回落 gpt-3.5-turbo", () => {
+        const cases: Array<[string, string]> = [
+            ["gpt-3.5-turbo-0301", "gpt-3.5-turbo-0301"],
+            ["gpt-6", "o1"],
+            ["gpt-5", "gpt-5"],
+            ["openai/gpt-4o-mini", "gpt-4o"],
+            ["gpt-4.1-mini", "gpt-4o"],
+            ["gpt-4-32k", "gpt-4-32k"],
+            ["o3-mini", "o1"],
+            ["o1", "o1"],
+            ["provider/o3.max", "o1"],
+            ["o3-provider", "gpt-3.5-turbo"],
+            ["gpt-4", "gpt-4"],
+            ["gpt-3.5-turbo", "gpt-3.5-turbo"],
+            ["text-davinci-003", "gpt-3.5-turbo"],
+            ["my-custom/foo", "gpt-3.5-turbo"],
+            ["anthropic/claude-3", "gpt-3.5-turbo"],
+        ];
+        for (const [model, expected] of cases) {
+            assert.equal(TokenizerFamilyResolver.toTiktokenModel(model), expected, model);
+        }
+    });
+
+    it("家族判定与编码表同表：toTiktokenModel 命中 gpt / o 系规则的模型，resolve 必为 tiktoken", () => {
+        for (const model of ["gpt-3.5-turbo-0301", "gpt-6", "gpt-5.2", "gpt-4o-mini", "gpt-4.1", "gpt-4-32k", "o1-preview", "o3-mini", "o1", "o3", "gpt-4", "gpt-3.5-turbo", "code-davinci-002"]) {
+            assert.equal(TokenizerFamilyResolver.resolve(model), "tiktoken", model);
+        }
+    });
 });

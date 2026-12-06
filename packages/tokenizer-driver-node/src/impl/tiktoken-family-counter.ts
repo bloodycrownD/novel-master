@@ -1,6 +1,6 @@
 /**
  * tiktoken 家族计数器（family=tiktoken）——gpt 系「用哪张编码表」的两跳解析
- * （`mapVendorModelIdToTiktokenModel` + 官方映射）内聚在构造里，调用方不可见（D3）。
+ * （`TokenizerFamilyResolver.toTiktokenModel` + 官方映射）内聚在构造里，调用方不可见（D3）。
  *
  * 计数口径照搬原驱动 `count()` 的 tiktoken 分支：`countOpenAiStyleMessages(encoding,
  * [wrap("")], model)` 求纯 overhead + content 按 L2 块求和——
@@ -27,7 +27,7 @@
  */
 
 import { OpenAiStyleMessageCount, TokenizerFamilyResolver, type TokenCountReading, type TokenCounter } from "@novel-master/core/tokenizer";
-import { mapVendorModelIdToTiktokenModel, type TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
+import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
 import type { Tiktoken } from "tiktoken";
 import { EncodingCache } from "./encoding-cache.js";
 import { ApproximationCounter } from "./approximation-counter.js";
@@ -43,7 +43,7 @@ export class TiktokenFamilyCounter implements TokenCounter {
     private readonly approximation: ApproximationCounter;
 
     constructor(private readonly deps: TokenCounterFactoryDeps) {
-        this.tiktokenModel = mapVendorModelIdToTiktokenModel(deps.model.vendorModelId);
+        this.tiktokenModel = TokenizerFamilyResolver.toTiktokenModel(deps.model.vendorModelId);
         this.encoding = EncodingCache.forModel(this.tiktokenModel);
         this.forcedCaliber = TokenizerFamilyResolver.resolve(deps.model.vendorModelId, "auto") !== "tiktoken";
         this.approximation = new ApproximationCounter(deps.chunks);

@@ -2,8 +2,8 @@
  * 统一 prompt token 计数编排（manager）——拼串 → 家族解析 → L1 整串缓存 →
  * 家族计数器 → 口径归一 → L1 写回，取消沿异常通道穿透。
  *
- * gpt 系「用哪张编码表」的查表是 tiktoken 计数器的内部细节（mapVendorModelIdToTiktokenModel，
- * 驱动经 public/nmtp 取用），编排层与上层调用方都不可见（D3）。计数器实现方的降级
+ * gpt 系「用哪张编码表」的查表是 tiktoken 计数器的内部细节
+ * （`TokenizerFamilyResolver.toTiktokenModel`），编排层与上层调用方都不调用（D3）。计数器实现方的降级
  * （资产失败退 cl100k 近似）由各实现自行处理并以读数的 `estimated` 如实标记；实现
  * 内未防护的 encode 运行时异常在本层退 heuristic 兜底档（旧驱动 catch-all 语义随
  * 编排上移）；本层只按 `counterKind = estimated ? "heuristic" : counter.family` 归一口径。
