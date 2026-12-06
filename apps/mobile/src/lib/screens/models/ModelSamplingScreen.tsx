@@ -16,6 +16,7 @@ import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
 import {useStackOverrideSetter} from '@/lib/hooks/common/HeaderContext';
 import {IconButton} from '@/ui/button/IconButton';
+import type {LineIconName} from '@/ui/icons/line-icons';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -30,6 +31,9 @@ import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 
 type SamplingRoute = RouteProp<RootStackParamList, 'ModelSampling'>;
+
+/** 计数方式选项在选择弹窗里的图标（图标库是通用线性图标，按「自动 / 编码器 / 对话模型 / 词表」取义）。 */
+const COUNTER_MODE_ICONS: Partial<Record<TokenizerOverride, LineIconName>> = {auto: 'sparkles', tiktoken: 'code', claude: 'chat', gemma: 'layers'};
 
 export function ModelSamplingScreen() {
     const {showToast} = useToast();
@@ -47,7 +51,7 @@ export function ModelSamplingScreen() {
     // 所有设置写入排成一条链：跨行的两次提交不会并发落到服务层，后写的不会被先发的覆盖。
     const writeChainRef = useRef<Promise<unknown>>(Promise.resolve());
     // 选项译文在渲染期求值（ui-copy/i18n-1：不在模块 import 期冻结）；引用稳住，选择弹层不会反复重拉。
-    const tokenCounterItems = useMemo<ReadonlyArray<PreferencePickerItem<TokenizerOverride>>>(() => TOKEN_COUNTER_MODE_SELECT_OPTIONS.map(option => ({value: option.value, label: coreT(option.label)})), []);
+    const tokenCounterItems = useMemo<ReadonlyArray<PreferencePickerItem<TokenizerOverride>>>(() => TOKEN_COUNTER_MODE_SELECT_OPTIONS.map(option => ({value: option.value, label: coreT(option.label), icon: COUNTER_MODE_ICONS[option.value]})), []);
     const thinkingLevelOptions = useMemo(() => THINKING_LEVEL_SELECT_OPTIONS.map(option => ({value: option.value, label: coreT(option.label)})), []);
 
 
