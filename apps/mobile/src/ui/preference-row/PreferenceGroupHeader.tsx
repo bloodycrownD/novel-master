@@ -33,7 +33,8 @@ export function PreferenceGroupHeader({title, status, statusTone = 'tertiary', t
                 {title}
             </Text>
             {status ? <Text style={[styles.status, {color: tokens[STATUS_TOKEN_KEY[statusTone]]}]}>{status}</Text> : null}
-            <PreferenceTrailingIcon name={trailingIcon} />
+            {/* 卡头的行尾图标表达的是一项内容（如当前认证方式），用主题色；和行的箭头（灰、表示可点）不是一回事。 */}
+            <PreferenceTrailingIcon name={trailingIcon} color={tokens.primary} />
         </View>
     );
 }

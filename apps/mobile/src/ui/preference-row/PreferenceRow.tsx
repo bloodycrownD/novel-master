@@ -96,8 +96,8 @@ const styles = StyleSheet.create({
     chevronBox: {flexShrink: 0, width: 18, height: 24, marginLeft: -6, alignItems: 'center', justifyContent: 'center'},
 });
 
-/** 行尾图标槽：与 PreferenceRow 同一行末尾、同一个 24 宽的格子，画指定图标或空白占位。分组头与行共用，右边缘才对得齐。 */
-export function PreferenceTrailingIcon({name}: {name?: LineIconName}) {
+/** 行尾图标槽：与 PreferenceRow 同一行末尾、同一个 24 宽的格子，画指定图标或空白占位。分组头与行共用，右边缘才对得齐。color 缺省是箭头那种灰，带语义的图标（认证方式）由调用方给主题色。 */
+export function PreferenceTrailingIcon({name, color}: {name?: LineIconName; color?: string}) {
     const {tokens} = useTheme();
-    return <View style={styles.chevronBox}>{name ? <LineIcon name={name} size={18} color={tokens.textTertiary} /> : null}</View>;
+    return <View style={styles.chevronBox}>{name ? <LineIcon name={name} size={18} color={color ?? tokens.textTertiary} /> : null}</View>;
 }
