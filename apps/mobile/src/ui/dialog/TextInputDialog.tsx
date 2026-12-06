@@ -243,8 +243,10 @@ export function DialogField({value, onChangeText, error, placeholder, label, key
 }
 
 const styles = StyleSheet.create({
-    field: {minHeight: 46, borderWidth: 1.5, justifyContent: 'center'},
-    fieldMultiline: {justifyContent: 'flex-start', paddingVertical: 8},
+    // 输入框与行尾按钮（清空 / 显示明文）横向排：行尾按钮贴输入框右侧，不落到输入框下方。
+    field: {minHeight: 46, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center'},
+    // 多行时行尾按钮贴顶（与第一行文字齐），输入区靠上铺开。
+    fieldMultiline: {alignItems: 'flex-start', paddingVertical: 8},
     input: {fontSize: 15, paddingVertical: 0, paddingHorizontal: 14, flex: 1},
     inputMultiline: {paddingVertical: 4, minHeight: 60},
     mono: {fontFamily: 'monospace', fontSize: 13},

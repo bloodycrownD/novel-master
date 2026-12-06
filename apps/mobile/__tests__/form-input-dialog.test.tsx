@@ -8,7 +8,7 @@
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {TextInput} from 'react-native';
+import {StyleSheet, TextInput} from 'react-native';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
@@ -16,6 +16,7 @@ jest.mock('@/ui/theme/ThemeContext', () => {
 });
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
+import {DialogField} from '@/ui/dialog/TextInputDialog';
 import {FormInputDialog, type FormInputProblem} from '@/ui/dialog/FormInputDialog';
 import {UI_TOKENS, UiHost, treeText} from './helpers/ui-test-utils';
 
@@ -45,6 +46,25 @@ function submitOf(renderer: TestRenderer.ReactTestRenderer) {
 function inputsOf(renderer: TestRenderer.ReactTestRenderer) {
     return renderer.root.findAllByType(TextInput);
 }
+
+describe('DialogField 行尾按钮', () => {
+    it('输入框与行尾按钮（清空 / 显示明文）横向排：按钮贴输入框右侧，多行时贴顶，不落到输入框下方', async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <UiHost>
+                    <DialogField testID="f" value="https://example.com" onChangeText={jest.fn()} multiline monospace clearable />
+                </UiHost>,
+            );
+        });
+        const fieldStyle = StyleSheet.flatten(renderer.root.findByProps({testID: 'f-field'}).props.style);
+        expect(fieldStyle.flexDirection).toBe('row');
+        expect(fieldStyle.alignItems).toBe('flex-start');
+        // 行尾按钮是输入框的下一个兄弟（同一个容器里），不在它下面另起一行。
+        const field = renderer.root.findByProps({testID: 'f-field'});
+        expect(field.findAll(n => n.props.testID === 'f-input')[0].parent).toBe(field.findAll(n => n.props.testID === 'f-clear')[0].parent);
+    });
+});
 
 describe('FormInputDialog', () => {
     it('多字段上下排：两个输入框、可选字段带「可选」灰字；必填空着时确认不可点', async () => {
