@@ -33,7 +33,7 @@
     rename_model_title: Rename model
     sampling_badge: Sampling configured
     remote_tag: Remote
-    model_missing: "(model not found)"
+    model_missing: Model not found
     disabled_tag: Disabled
     model_disabled_hint: "{label} (disabled, choose another)"
     model_missing_hint: "(model not found), choose another"

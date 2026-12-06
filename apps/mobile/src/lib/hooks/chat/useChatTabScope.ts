@@ -435,10 +435,9 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
                 return;
             }
             const modelId = currentModel.value;
-            // hasModel 联动（模型启用开关，裁定 B 的占位 label 口径）：指针非空但模型
-            // 已不存在 → 占位 label 并进「无模型」分支（禁输入）；已关闭 → 仍算有模型
-            // （可输入可发送，运行时报错）。解析是展示层通道，未知异常按「指针存在」
-            // 的旧口径放行——不让 meta 链断，执行路径的运行时检查兜底。
+            // hasModel 联动：指针非空但模型已关闭 / 已删除 → 占位 label 并进「无模型」分支
+            // （禁输入）。解析是展示层通道，未知异常按「指针存在」的旧口径放行——不让 meta
+            // 链断，执行路径的运行时检查兜底。
             let workspaceModelUsable = modelId != null && modelId !== '';
             if (workspaceModelUsable && modelId) {
                 try {

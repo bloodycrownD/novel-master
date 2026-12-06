@@ -18,7 +18,6 @@ import {SavedModelDisplayName} from '@novel-master/core/provider';
 import {type AppError, Result} from '@novel-master/core/errors';
 
 import type {AgentsService} from '@/lib/service/service-set.port';
-import {ModelDisplayLabel} from '@/lib/service/providers/model-display-label';
 import {coreT} from '@/i18n/core';
 
 /** savedList Ok 分支返回数组的元素类型（扁平化后「专属模型」下拉的数据源）。 */
@@ -249,21 +248,12 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
                 baselineSavedModelId = def.model;
             } else {
                 // 原绑定不在可选列表（已关闭 / 已不存在 / 列表加载失败）：基线与表单都
-                // 保留原 id，不当成「未绑定」清掉（对齐桌面 unresolved 机制，裁定 C）。
-                // 关闭 / 缺失两态经 model-display-label 的结构化结果区分。
+                // 保留原 id，不当成「未绑定」清掉（对齐桌面 unresolved 机制）；展示层
+                // 不区分关闭与删除，占位项统一显示「模型不存在」。
                 baselineSavedModelId = def.model;
-                const resolved = await ModelDisplayLabel.resolve({providers: agents.providers, providerModels: agents.providerModels}, def.model);
-                let stateLabel: string;
-                if (!resolved.exists) {
-                    stateLabel = coreT({key: "ui.sampling.model_missing"});
-                } else if (resolved.enabled) {
-                    stateLabel = resolved.label;
-                } else {
-                    stateLabel = coreT({key: "ui.provider.disabled_tag"});
-                }
                 unresolved = {
                     rawId: def.model,
-                    label: stateLabel,
+                    label: coreT({key: "ui.provider.model_missing"}),
                     help: coreT({key: "ui.agent.unresolved_model_warn", params: {id: def.model}}),
                 };
             }

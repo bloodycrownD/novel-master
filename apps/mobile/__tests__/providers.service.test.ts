@@ -21,41 +21,38 @@ describe('providers service', () => {
         expect(service.sessions).toBe(d.sessions);
     });
 
-    it('modelLabelText 绑定依赖：等价于 ModelDisplayLabel.text(resolve(deps, id))', async () => {
+    it('modelLabelText 绑定依赖：等于 ModelDisplayLabel.resolve(deps, id) 的 label', async () => {
         const d = deps();
         const service = createProvidersService(d);
-        expect(await service.modelLabelText('m1')).toEqual(ModelDisplayLabel.text(await ModelDisplayLabel.resolve(d, 'm1')));
+        expect(await service.modelLabelText('m1')).toEqual((await ModelDisplayLabel.resolve(d, 'm1')).label);
         expect(d.providerModels.getSavedById).toHaveBeenCalledWith('m1');
         expect(d.providers.get).toHaveBeenCalledWith('p1');
     });
 });
 
-describe('ModelDisplayLabel（模型启用开关：结构化三态，不回退裸 UUID）', () => {
-    it('存在且启用：label 是服务商前缀真名，exists=true、enabled=true', async () => {
+describe('ModelDisplayLabel（已关闭与已删除不区分，不回退裸 UUID）', () => {
+    it('存在且启用：label 是服务商前缀真名，exists=true', async () => {
         const d = deps();
         const resolved = await ModelDisplayLabel.resolve(d, 'm1');
-        expect(resolved).toEqual({label: expect.stringContaining('gpt-4'), enabled: true, exists: true});
+        expect(resolved).toEqual({label: expect.stringContaining('gpt-4'), exists: true});
         expect(resolved.label).not.toBe('m1');
     });
 
-    it('存在但关闭：enabled=false、exists=true', async () => {
+    it('存在但关闭：与已删除同样显示「模型不存在」（无括号）、exists=false', async () => {
         const d = deps();
         d.providerModels.getSavedById.mockResolvedValueOnce(Result.ok({providerId: 'p1', modelName: 'gpt-4', enabled: false}));
-        const resolved = await ModelDisplayLabel.resolve(d, 'm1');
-        expect(resolved.enabled).toBe(false);
-        expect(resolved.exists).toBe(true);
+        expect(await ModelDisplayLabel.resolve(d, 'm1')).toEqual({label: '模型不存在', exists: false});
     });
 
-    it('不存在：占位 label「（模型不存在）」+ exists=false，不返回裸 UUID、不报错', async () => {
+    it('不存在：占位 label「模型不存在」+ exists=false，不返回裸 UUID、不报错', async () => {
         const d = deps();
         d.providerModels.getSavedById.mockResolvedValueOnce(Result.ok(null));
-        const resolved = await ModelDisplayLabel.resolve(d, 'm1');
-        expect(resolved).toEqual({label: '（模型不存在）', enabled: false, exists: false});
+        expect(await ModelDisplayLabel.resolve(d, 'm1')).toEqual({label: '模型不存在', exists: false});
     });
 
-    it('text()：关闭态带「（已关闭）」后缀，启用态原样，缺失态用占位', async () => {
-        expect(ModelDisplayLabel.text({label: 'OpenAI / gpt-4', enabled: false, exists: true})).toBe('OpenAI / gpt-4（已关闭）');
-        expect(ModelDisplayLabel.text({label: 'OpenAI / gpt-4', enabled: true, exists: true})).toBe('OpenAI / gpt-4');
-        expect(ModelDisplayLabel.text({label: '（模型不存在）', enabled: false, exists: false})).toBe('（模型不存在）');
+    it('服务商读不到：同样落占位', async () => {
+        const d = deps();
+        d.providerModels.getSavedById.mockResolvedValueOnce(Result.ok({providerId: 'p404', modelName: 'gpt-4', enabled: true}));
+        expect(await ModelDisplayLabel.resolve(d, 'm1')).toEqual({label: '模型不存在', exists: false});
     });
 });

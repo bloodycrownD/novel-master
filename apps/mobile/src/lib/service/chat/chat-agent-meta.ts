@@ -101,9 +101,9 @@ export namespace ChatAgentMeta {
             const savedModelId = definition.model ?? sessionConfig.value.modelId;
             let modelLabel = coreT({key: "ui.chat.no_model_selected"});
             if (savedModelId) {
-                // 展示层解析不报错（结构化三态）：关闭态带「已关闭」、缺失态用占位，
-                // 不回退裸 UUID；模型悬空不再让 meta 加载失败（裁定 B）。
-                modelLabel = ModelDisplayLabel.text(await ModelDisplayLabel.resolve({providers: runtime.providers, providerModels: runtime.providerModels}, savedModelId));
+                // 展示层解析不报错：已关闭 / 已删除统一显示占位「模型不存在」，
+                // 不回退裸 UUID；模型悬空不再让 meta 加载失败。
+                modelLabel = (await ModelDisplayLabel.resolve({providers: runtime.providers, providerModels: runtime.providerModels}, savedModelId)).label;
             }
             // modelSource 优先级链：agent pin 压制 → 否则跟随会话。
             const modelSource: ChatAgentModelSource = hasDedicatedModel ? 'agent-pin' : 'session';

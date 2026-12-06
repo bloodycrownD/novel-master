@@ -33,7 +33,7 @@
     rename_model_title: 重命名模型
     sampling_badge: 已配采样
     remote_tag: 远程
-    model_missing: （模型不存在）
+    model_missing: 模型不存在
     disabled_tag: 已关闭
     model_disabled_hint: "{label}（已关闭，请重新选择）"
     model_missing_hint: （模型不存在），请重新选择

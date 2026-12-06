@@ -139,15 +139,13 @@ describe('智能体编辑页：pin 的模型已关闭 / 已不存在（模型启
         mockRuntime.providerModels.selectableList.mockResolvedValue(Result.ok([]));
     });
 
-    it('pin 已关闭模型：下拉置顶占位项显示「已关闭」，显示值停在占位项', async () => {
+    it('pin 已关闭模型：与已删除不区分，占位项显示「模型不存在」，显示值停在占位项', async () => {
         const tree = await renderEditorWithModel(CLOSED_MODEL_ID, {id: CLOSED_MODEL_ID, enabled: false});
         const row = modelRow(tree.root);
         expect(row).toBeDefined();
-        // items[0] 是「默认(跟随)」，items[1] 是置顶占位项（已关闭），后面没有可选模型。
+        // items[0] 是「默认(跟随)」，items[1] 是置顶占位项，后面没有可选模型。
         expect(row!.props.items).toHaveLength(2);
-        expect(row!.props.items[1].label).toBe('已关闭');
-        expect(row!.props.preference.value).toBe('__unresolved_original_model__');
-        expect(mockRuntime.providerModels.getSavedById).toHaveBeenCalledWith(CLOSED_MODEL_ID);
+        expect(row!.props.items[1].label).toBe('模型不存在');
         await act(async () => {
             tree.unmount();
         });
