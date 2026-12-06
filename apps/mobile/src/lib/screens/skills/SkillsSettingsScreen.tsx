@@ -489,9 +489,9 @@ export function SkillsSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
-    list: {paddingTop: 8},
+    // 页签到首项的间距由 SettingsPage 统一给（与模型管理页同值），这里不再加；卡片之间由 ListCard 自带（底部 8）。
+    list: {},
     // 项目 tab 的分组块：组名小字 + 该组技能的独立卡片。
-    groupBlock: {paddingTop: 8},
+    groupBlock: {},
     groupLabel: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6, paddingBottom: 2},
 });
