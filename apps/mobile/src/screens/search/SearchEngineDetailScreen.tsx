@@ -32,6 +32,7 @@ import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
 import {DraftFields} from '@/ui/preference-row/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
@@ -434,8 +435,9 @@ export function SearchEngineDetailScreen() {
                 <PreferenceSegmentRow testID="search-engine-method" accessibilityLabel={t('settings.search.detail.method_label.mobile')} title={t('settings.search.detail.method_label.mobile')} options={METHOD_OPTIONS} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'method')} />
                 <PreferenceTextRow testID="search-engine-url" accessibilityLabel={t('settings.search.detail.url_label.mobile')} title={t('settings.search.detail.url_label.mobile')} placeholder="https://api.example.com/search" autoCapitalize="none" autoCorrect={false} disabled={urlLocked} preference={DraftFields.of(draft, patchDraft, 'url')} dialogOptions={{monospace: true, paste: true}} />
                 {draftNeedsBaseUrl ? <PreferenceTextRow testID="search-engine-base-url" accessibilityLabel={t('settings.search.auth.base_url_label.mobile')} title={t('settings.search.auth.base_url_label.mobile')} placeholder="https://search.example.com" autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: baseUrlDraft, onChange: setBaseUrlDraft}} dialogOptions={{monospace: true, paste: true}} /> : null}
-                {/* 参数说明是写给模型看的（这个引擎的查询词放哪个字段），随连接配置一起填。 */}
-                <PreferenceTextRow testID="search-engine-param-hint" accessibilityLabel={t('settings.search.params.title.mobile')} title={t('settings.search.params.title.mobile')} placeholder={t('settings.search.params.placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'paramHint')} dialogOptions={{multiline: true}} />
+                {/* 参数说明是写给模型看的（这个引擎的查询词放哪个字段），随连接配置一起填；
+                长文本盒行：全文展示在只读文本区，铅笔 / 文本区弹同一个多行输入弹窗。 */}
+                <PreferenceLongTextBoxRow testID="search-engine-param-hint" accessibilityLabel={t('settings.search.params.title.mobile')} title={t('settings.search.params.title.mobile')} placeholder={t('settings.search.params.placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'paramHint')} />
             </PreferenceGroup>
             <PreferenceGroup testID="search-engine-auth">
                 <PreferenceGroupHeader title={t('settings.search.auth.section_title.mobile')} trailingIcon={authStyleOptions.find(option => option.value === draft.authStyle)?.icon} testID="search-engine-auth-header" />

@@ -25,6 +25,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {Button as PaperButton} from 'react-native-paper';
 import type {SearchConfigPublic} from '@novel-master/core';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
@@ -166,15 +167,15 @@ async function typeIntoRow(root: TestRenderer.ReactTestInstance, testID: string,
     });
 }
 
-/** 参数说明行（在「连接」卡片里；只读态由行不可点表达）。 */
+/** 参数说明行（长文本盒行；在「连接」卡片里，只读态由行不可点表达）。 */
 function paramHintCard(root: TestRenderer.ReactTestInstance): TestRenderer.ReactTestInstance {
     const nodes = root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint');
     expect(nodes.length).toBeGreaterThan(0);
     return nodes[0];
 }
 
-/** 参数说明行可点（进输入弹窗）的节点数；只读时为 0。 */
-const paramHintEditable = (root: TestRenderer.ReactTestInstance): number => root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint' && typeof n.props.onPress === 'function').length;
+/** 参数说明的两个编辑入口（铅笔 / 只读文本区）里可点的节点数；只读时为 0。 */
+const paramHintEditable = (root: TestRenderer.ReactTestInstance): number => root.findAll(n => n.props && typeof n.props.onPress === 'function' && (n.props.testID === 'search-engine-param-hint-edit' || n.props.testID === 'search-engine-param-hint-box')).length;
 
 
 async function renderScreen() {
@@ -242,22 +243,44 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         expect(mockSetStackOverride).toHaveBeenCalledWith({title: '博查搜索'});
     });
 
-    it('参数说明（内置引擎）：并进「连接」卡片、不再单独成卡；只读展示，行上显示摘要、不可点进编辑，页面里没有内嵌输入框', async () => {
+    it('参数说明（内置引擎）：并进「连接」卡片、不再单独成卡；只读全文展示在文本区（含末尾示例）、铅笔不可点，页面里没有内嵌输入框', async () => {
         const {renderer} = await renderScreen();
         expect(renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-params')).toHaveLength(0);
         // 参数说明行是连接卡片的最后一个子行。
         const connectionCard = renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-connection-card')[0];
         expect(connectionCard.findAll(n => n.props && n.props.testID === 'search-engine-param-hint').length).toBeGreaterThan(0);
-        expect(treeText(paramHintCard(renderer.root))).toContain('博查（POST）');
+        // 全文展示：开头与末尾示例都在（塞一行截断的时代看不到尾部）。
+        const hint = treeText(paramHintCard(renderer.root));
+        expect(hint).toContain('博查（POST）');
+        expect(hint).toContain('示例 {"query":"国产大模型","count":10');
         expect(paramHintEditable(renderer.root)).toBe(0);
         expect(renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint-input').length).toBe(0);
     });
 
-    it('参数说明（自定义实例）：行可点进全屏编辑页', async () => {
+    it('参数说明（自定义实例）：铅笔或文本区可点进多行输入弹窗，确认即写回草稿', async () => {
         mockRouteParams = {engineId: 'custom:abc12345'};
         mockReadConfig.mockImplementation(async () => ({ok: true, value: makeCustomConfig()}));
         const {renderer} = await renderScreen();
         expect(paramHintEditable(renderer.root)).toBeGreaterThanOrEqual(1);
+        // 点铅笔弹多行输入弹窗，回填当前值。
+        const editButton = renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint-edit' && typeof n.props.onPress === 'function')[0];
+        await act(async () => {
+            editButton.props.onPress();
+        });
+        expect(renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint-dialog').length).toBeGreaterThan(0);
+        const dialogInput = renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-param-hint-dialog-input')[0];
+        expect(dialogInput.props.value).toBe('自定义参数');
+        await act(async () => {
+            dialogInput.props.onChangeText('自定义参数说明\n第二行');
+        });
+        await act(async () => {
+            renderer.root.findAllByType(PaperButton).find(n => treeText(n) === '确定')?.props.onPress?.();
+            for (let i = 0; i < 4; i++) {
+                await Promise.resolve();
+            }
+        });
+        // 确认即写草稿：文本区立刻显示新值（保存时的统一校验不变，另在保存链路覆盖）。
+        expect(treeText(paramHintCard(renderer.root))).toContain('自定义参数说明');
     });
 
     it('保存失败后回读，toast 失败且 readConfig 被再次调用', async () => {
