@@ -47,6 +47,13 @@ const EMPTY_STORE: OverrideStore = {entries: {}, latest: undefined};
 
 const HeaderCtx = createContext<HeaderContextValue | undefined>(undefined);
 
+/**
+ * 只写不读的通道：写顶栏的页面不必订阅顶栏内容。若写入方同时是 HeaderCtx 的订阅者，会形成
+ * 「写顶栏 → 上下文变化 → 页面重渲染 → 给出新的内联回调 / 元素 → 再写顶栏」的死循环
+ * （真机报 Maximum update depth）。useStackOverrideSetter 只从这里取写入函数。
+ */
+const OverrideWriterCtx = createContext<Pick<HeaderContextValue, 'setStackOverride'> | undefined>(undefined);
+
 export function HeaderProvider({children}: {children: ReactNode}) {
     const [chat, setChatState] = useState<ChatHeaderContext>({
         chatSubview: 'sessions',
@@ -77,8 +84,13 @@ export function HeaderProvider({children}: {children: ReactNode}) {
     const stackOverrideFor = useCallback((ownerRouteKey?: string) => store.entries[ownerRouteKey ?? GLOBAL_OWNER] ?? store.entries[GLOBAL_OWNER], [store]);
 
     const value = useMemo(() => ({chat, setChat, stackOverride: store.latest, setStackOverride, stackOverrideFor}), [chat, setChat, store, setStackOverride, stackOverrideFor]);
+    const writer = useMemo(() => ({setStackOverride}), [setStackOverride]);
 
-    return <HeaderCtx.Provider value={value}>{children}</HeaderCtx.Provider>;
+    return (
+        <OverrideWriterCtx.Provider value={writer}>
+            <HeaderCtx.Provider value={value}>{children}</HeaderCtx.Provider>
+        </OverrideWriterCtx.Provider>
+    );
 }
 
 export function useHeaderContext(): HeaderContextValue {
@@ -95,7 +107,12 @@ export function useHeaderContext(): HeaderContextValue {
  * AppHeader 仅在归属屏应用（转场期间不再泄漏到相邻屏）。屏组件内使用。
  */
 export function useStackOverrideSetter() {
-    const {setStackOverride} = useHeaderContext();
+    const writer = useContext(OverrideWriterCtx);
+    if (!writer) {
+        // nm-throw: keep — UI 错误边界语义：hook 契约护栏，渲染期抛给错误边界
+        throw new Error('useStackOverrideSetter requires HeaderProvider');
+    }
+    const {setStackOverride} = writer;
     const route = useRoute();
     return useCallback(
         (override: HeaderOverride | undefined) => {
