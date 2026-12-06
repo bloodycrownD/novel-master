@@ -11,7 +11,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert, Text} from 'react-native';
+import {Text} from 'react-native';
 import {Badge} from '@/ui/badge/Badge';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
 import {AGENT_LIST_LABELS} from '@novel-master/core/stored-config-validity';
@@ -28,6 +28,10 @@ const mockDelete = jest.fn();
 const mockCreateBlank = jest.fn();
 const mockNavigate = jest.fn();
 const mockShowToast = jest.fn();
+
+// 确认弹窗桥替身：批量删除用例里按「确认」自动收场（对齐旧 Alert 自动点删除钮的打法）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 jest.mock('@novel-master/core', () => ({BuiltinTools: {register: jest.fn()}, ToolRegistry: class { list() { return ['read']; } }}));
 // core 主入口被替身盖住后，真实的 toast 文案格式化拿不到错误类；换成「标题：原因」的简版。
@@ -130,7 +134,8 @@ describe('AgentsSettingsScreen', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         headerOverrides.length = 0;
-        jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+        // 确认弹窗自动按「确认」：被测的是批量删除后的 registry.delete 链。
+        mockAppConfirm.mockResolvedValue('confirm');
     });
 
     it('① 顶栏与页面同底色；主 / 子页签各自只显示对应行；子页签首行是真实 general 条目，批量态照普通条目可勾选', async () => {
@@ -203,10 +208,8 @@ describe('AgentsSettingsScreen', () => {
         await act(async () => {
             deleteItem.props.onPress();
         });
-        expect(Alert.alert).toHaveBeenCalledTimes(1);
-        const buttons = (Alert.alert as unknown as jest.Mock).mock.calls[0][2] as Array<{style?: string; onPress?: () => void}>;
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
         await act(async () => {
-            buttons.find(button => button.style === 'destructive')!.onPress!();
             for (let i = 0; i < 40; i++) {
                 await Promise.resolve();
             }

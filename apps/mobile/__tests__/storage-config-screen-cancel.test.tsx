@@ -10,7 +10,6 @@
  * 备份 / 维护 / 日志的底层 namespace 换可控 promise 模拟 AbortError。
  */
 import React from 'react';
-import {Alert} from 'react-native';
 import {readFileSync} from 'fs';
 import {join} from 'path';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
@@ -87,10 +86,20 @@ jest.mock('@/lib/manager/agent-activity', () => ({
 // SettingsPage 读安全区给底部留白；测试没有 SafeAreaProvider，给零边距。
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
 
+// 确认弹窗桥替身：按需切「确认」收场（导出无确认框，导入/清理有）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
+
+/** 确认弹窗自动按「确认」收场（导入 / 清理的下游链路靠它接通）。 */
+function autoConfirm(): void {
+    mockAppConfirm.mockResolvedValue('confirm');
+}
+
 beforeEach(() => {
     jest.clearAllMocks();
     // afterEach 的 restoreAllMocks 会还原 spy，逐用例重新挂。
     spyAbort = jest.spyOn(abortRegistry, 'abort');
+    mockAppConfirm.mockResolvedValue(null);
     Services.provide({
         storage: createStorageService({conn: {}, abortRegistry, kkv: {}, secretStore: {}} as never),
         cloudSync: {config: {getLocalStatus: () => mockGetCloudSyncLocalStatus()}},
@@ -124,13 +133,6 @@ function rowOf(renderer: TestRenderer.ReactTestRenderer, testID: string): TestRe
 function press(renderer: TestRenderer.ReactTestRenderer, testID: string): void {
     act(() => {
         rowOf(renderer, testID).props.onPress();
-    });
-}
-
-/** 触发 Alert 二次确认里的指定按钮（导出无 Alert，导入/清理有）。 */
-function confirmAlert(buttonText: string): void {
-    jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-        buttons?.find(button => button.text === buttonText)?.onPress?.();
     });
 }
 
@@ -178,10 +180,15 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
                     rejectImport = reject;
                 }),
         );
-        confirmAlert('继续选择文件');
+        autoConfirm();
 
         const renderer = renderScreen();
         press(renderer, 'storage-import-db');
+        // 确认弹窗按 promise 回填：等「确认 → 继续选择文件」这段微任务跑完。
+        await act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+        });
         expect(mockImportDatabaseBackup).toHaveBeenCalledTimes(1);
 
         expect(rowOf(renderer, 'storage-cancel-backup').props.title).toBe('取消');
@@ -206,15 +213,15 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
                     resolveCleanup = resolve;
                 }),
         );
-        confirmAlert('开始清理');
+        autoConfirm();
 
         const renderer = renderScreen();
         press(renderer, 'storage-cleanup');
-        // run 先采样库体积（await stat）再进 core 维护链，要等微任务跑完。
+        // 确认回填 + run 先采样库体积（await stat）再进 core 维护链，要等微任务跑完。
         await act(async () => {
-            await Promise.resolve();
-            await Promise.resolve();
-            await Promise.resolve();
+            for (let i = 0; i < 6; i++) {
+                await Promise.resolve();
+            }
         });
         expect(mockRunDatabaseMaintenance).toHaveBeenCalledTimes(1);
         // backupBusy 为空：清理在途不出现任何取消入口。

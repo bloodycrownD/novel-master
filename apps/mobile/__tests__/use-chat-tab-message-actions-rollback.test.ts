@@ -11,7 +11,6 @@ import {
     type ChatMessageData,
     type MessageAttachment,
 } from '@novel-master/core/chat';
-import {Alert} from 'react-native';
 import {ChatComposerDraft} from '../src/lib/manager/chat-composer-draft';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
@@ -33,18 +32,10 @@ jest.mock('../src/lib/service/chat/message-rollback.service', () => {
     return {...legacy, MessageRollbackService: {rollback: legacy.rollbackToMessage}};
 });
 
-jest.mock('react-native', () => ({
-    Alert: {
-        alert: jest.fn(
-            (
-                _title: string,
-                _message: string,
-                buttons: {text: string; onPress?: () => void}[],
-            ) => {
-                buttons.find(b => b.text === '回滚')?.onPress?.();
-            },
-        ),
-    },
+// 确认弹窗桥替身：自动按「回滚」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({
+    AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
 
 const mockRuntime = {};
@@ -113,6 +104,7 @@ function mountActions(chatMessages: ChatMessageData[]) {
 describe('useChatTabMessageActions rollback', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockAppConfirm.mockResolvedValue('confirm');
         chatAnnotateDraftStore.resetForTests();
         mockRollbackToMessage.mockResolvedValue({ok: true, value: undefined});
         mockReloadMessages.mockResolvedValue([]);
@@ -138,10 +130,11 @@ describe('useChatTabMessageActions rollback', () => {
             await Promise.resolve();
         });
 
-        expect(Alert.alert).toHaveBeenCalledWith(
-            '回滚到此消息',
-            expect.stringMatching(/及之后/),
-            expect.any(Array),
+        expect(mockAppConfirm).toHaveBeenCalledWith(
+            expect.objectContaining({
+                title: '回滚到此消息',
+                message: expect.stringMatching(/及之后/),
+            }),
         );
     });
 

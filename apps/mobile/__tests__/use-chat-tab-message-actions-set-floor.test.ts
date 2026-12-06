@@ -35,18 +35,10 @@ jest.mock('@/lib/service/chat/message-rollback.service', () => {
     return {...legacy, MessageRollbackService: {rollback: legacy.rollbackToMessage}};
 });
 
-jest.mock('react-native', () => ({
-    Alert: {
-        alert: jest.fn(
-            (
-                _title: string,
-                _message: string,
-                buttons: {text: string; onPress?: () => void}[],
-            ) => {
-                buttons.find(b => b.text === '置位')?.onPress?.();
-            },
-        ),
-    },
+// 确认弹窗桥替身：自动按「置位」（确认位）收场，对齐旧 Alert mock 自动点按钮的打法。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({
+    AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
 
 const mockRuntime = {
@@ -99,6 +91,7 @@ const sampleMessage = (): ChatMessageData => ({
 describe('useChatTabMessageActions set-floor', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockAppConfirm.mockResolvedValue('confirm');
         // 错误通道迁移二期后走 Result（hook 侧 `!ok` 即 throw）。
         mockSetMessageFloorAtMessage.mockResolvedValue({
             ok: true,

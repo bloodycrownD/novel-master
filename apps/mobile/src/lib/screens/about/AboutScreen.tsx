@@ -3,7 +3,7 @@
  * 页面用 ui/preference-row 的行拼成；「自动检查更新」是读一次、改了即存的偏好，经 usePreferenceSource 供值。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Alert, Linking, StyleSheet, Text, View} from 'react-native';
+import {Linking, StyleSheet, Text, View} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 import {useToast} from '@/ui/toast/toast-context';
 import {LineIcon} from '@/ui/icons/line-icons';
@@ -16,6 +16,7 @@ import {usePreferenceSource} from '@/ui/preference-row/usePreferenceSource';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {Services} from '@/lib/service/services';
+import {AppConfirm} from '@/lib/app-confirm';
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
@@ -28,16 +29,15 @@ function showUpdateAlert(data: UpdateCheckData, onLater: () => void): void {
         message = `v${data.remoteVersion}\n\n${openSuffix}`;
     }
 
-    Alert.alert(coreT({key: "ui.update.available_title"}), message, [
-        {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-        {text: coreT({key: "ui.update.later"}), onPress: onLater},
-        {
-            text: coreT({key: "ui.update.go_download"}),
-            onPress: () => {
-                void Linking.openURL(data.releaseUrl);
-            },
-        },
-    ]);
+    void AppConfirm.confirm({title: coreT({key: "ui.update.available_title"}), message, cancel: {label: coreT({key: "ui.common.cancel"})}, middle: {label: coreT({key: "ui.update.later"})}, confirm: {label: coreT({key: "ui.update.go_download"})}}).then(picked => {
+        if (picked === 'middle') {
+            onLater();
+            return;
+        }
+        if (picked === 'confirm') {
+            void Linking.openURL(data.releaseUrl);
+        }
+    });
 }
 
 export function AboutScreen() {

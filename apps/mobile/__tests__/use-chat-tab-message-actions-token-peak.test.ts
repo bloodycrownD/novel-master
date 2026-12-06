@@ -7,14 +7,13 @@
  *   现状时机，不悬挂）；
  * - 缺省不传信号（无 webview / 既有测试场景）：保持现状时机立即刷新。
  *
- * 照 use-chat-tab-message-actions-rollback.test.ts 先例：Alert mock
- * 自动按「回滚」按钮，mock rollbackToMessage / reloadMessages 等。
+ * 照 use-chat-tab-message-actions-rollback.test.ts 先例：确认弹窗 mock
+ * 自动按「回滚」（确认位）收场，mock rollbackToMessage / reloadMessages 等。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {Alert} from 'react-native';
 import {SnapshotCompleteSignal} from '../src/lib/service/chat/snapshot-complete-signal'
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
@@ -36,18 +35,10 @@ jest.mock('../src/lib/service/chat/message-rollback.service', () => {
     return {...legacy, MessageRollbackService: {rollback: legacy.rollbackToMessage}};
 });
 
-jest.mock('react-native', () => ({
-    Alert: {
-        alert: jest.fn(
-            (
-                _title: string,
-                _message: string,
-                buttons: {text: string; onPress?: () => void}[],
-            ) => {
-                buttons.find(b => b.text === '回滚')?.onPress?.();
-            },
-        ),
-    },
+// 确认弹窗桥替身：自动按「回滚」（确认位）收场。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({
+    AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
 
 const mockRuntime = {};
@@ -111,6 +102,7 @@ describe('token 刷新错峰（T-R5 hook 半）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.useRealTimers();
+        mockAppConfirm.mockResolvedValue('confirm');
         mockRollbackToMessage.mockResolvedValue({ok: true, value: undefined});
         mockReloadMessages.mockResolvedValue([]);
         mockSetDraftRestoreToken.mockImplementation(

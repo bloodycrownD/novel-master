@@ -4,7 +4,7 @@
  * 置底，拖拽方案已按设计定案 D8 移除).
  */
 import React, {useCallback, useState, type ReactNode} from 'react';
-import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
@@ -21,6 +21,7 @@ import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
 import {Services} from '@/lib/service/services';
+import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
@@ -71,19 +72,15 @@ export function SmartSortRulesScreen() {
 
     const deleteRuleWithConfirm = useCallback(
         (rule: SmartSortRule) => {
-            Alert.alert(coreT({key: "ui.smart_sort.delete_title"}), coreT({key: "ui.smart_sort.delete_confirm_named", params: {name: rule.name}}), [
-                {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                {
-                    text: coreT({key: "ui.common.delete"}),
-                    style: 'destructive',
-                    onPress: () => {
-                        (async () => {
-                            await Services.get().smartSortRule.rule.deleteRule(rule.ruleId);
-                            await reload({silent: true});
-                        })().catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'}));
-                    },
-                },
-            ]);
+            void AppConfirm.confirm({title: coreT({key: "ui.smart_sort.delete_title"}), message: coreT({key: "ui.smart_sort.delete_confirm_named", params: {name: rule.name}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}}).then(picked => {
+                if (picked !== 'confirm') {
+                    return;
+                }
+                (async () => {
+                    await Services.get().smartSortRule.rule.deleteRule(rule.ruleId);
+                    await reload({silent: true});
+                })().catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'}));
+            });
         },
         [reload, showToast],
     );
@@ -214,31 +211,28 @@ export function SmartSortRulesScreen() {
             setMoreMenuVisible(false);
             switch (action) {
                 case 'import':
-                    Alert.alert(coreT({key: "ui.smart_sort.import_title"}), coreT({key: "ui.smart_sort.import_confirm"}), [
-                        {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                        {
-                            text: coreT({key: "ui.common.import"}),
-                            onPress: () => {
-                                // 替换式导入（spec D10）：schema/decode 单源在 core
-                                // `smart-sort-rule-io`；存储/事务类故障原样透传、其余照旧套
-                                // 「YAML 无效」前缀——判据与前缀都在 core 的
-                                // `Errors.normalizeSmartSortImport` 里（desktop 侧调同一个函数）。
-                                Services.get().smartSortRule.importRules()
-                                    .then(async imported => {
-                                        if (!imported.ok) {
-                                            showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), imported.error), {kind: 'error'});
-                                            return;
-                                        }
-                                        if (imported.value == null) {
-                                            return;
-                                        }
-                                        await reload({silent: true});
-                                        showToast(coreT({key: "ui.smart_sort.imported_count", params: {count: imported.value}}), {kind: 'success'});
-                                    })
-                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), error), {kind: 'error'}));
-                            },
-                        },
-                    ]);
+                    void AppConfirm.confirm({title: coreT({key: "ui.smart_sort.import_title"}), message: coreT({key: "ui.smart_sort.import_confirm"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.import"})}}).then(picked => {
+                        if (picked !== 'confirm') {
+                            return;
+                        }
+                        // 替换式导入（spec D10）：schema/decode 单源在 core
+                        // `smart-sort-rule-io`；存储/事务类故障原样透传、其余照旧套
+                        // 「YAML 无效」前缀——判据与前缀都在 core 的
+                        // `Errors.normalizeSmartSortImport` 里（desktop 侧调同一个函数）。
+                        Services.get().smartSortRule.importRules()
+                            .then(async imported => {
+                                if (!imported.ok) {
+                                    showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), imported.error), {kind: 'error'});
+                                    return;
+                                }
+                                if (imported.value == null) {
+                                    return;
+                                }
+                                await reload({silent: true});
+                                showToast(coreT({key: "ui.smart_sort.imported_count", params: {count: imported.value}}), {kind: 'success'});
+                            })
+                            .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), error), {kind: 'error'}));
+                    });
                     break;
                 case 'export':
                     // YAML 导出（spec smart-filename-sort Step 13 / D10）；文本序列化单源在 core。
@@ -251,21 +245,18 @@ export function SmartSortRulesScreen() {
                         .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.export_failed"}), error), {kind: 'error'}));
                     break;
                 case 'reset':
-                    Alert.alert(coreT({key: "ui.common.reset_default"}), coreT({key: "ui.smart_sort.reset_confirm_mobile"}), [
-                        {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                        {
-                            text: coreT({key: "ui.common.restore"}),
-                            onPress: () => {
-                                Services.get().smartSortRule.rule
-                                    .resetDefaults()
-                                    .then(async () => {
-                                        await reload({silent: true});
-                                        showToast(coreT({key: "ui.smart_sort.reset_done"}), {kind: 'success'});
-                                    })
-                                    .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error), {kind: 'error'}));
-                            },
-                        },
-                    ]);
+                    void AppConfirm.confirm({title: coreT({key: "ui.common.reset_default"}), message: coreT({key: "ui.smart_sort.reset_confirm_mobile"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.restore"})}}).then(picked => {
+                        if (picked !== 'confirm') {
+                            return;
+                        }
+                        Services.get().smartSortRule.rule
+                            .resetDefaults()
+                            .then(async () => {
+                                await reload({silent: true});
+                                showToast(coreT({key: "ui.smart_sort.reset_done"}), {kind: 'success'});
+                            })
+                            .catch(error => showToast(ToastMessage.toast(coreT({key: "ui.common.restore_failed"}), error), {kind: 'error'}));
+                    });
                     break;
                 default:
                     break;

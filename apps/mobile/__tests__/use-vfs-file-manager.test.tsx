@@ -417,7 +417,7 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
             deleteBtn.props.onPress();
             await flushPromises();
         });
-        // ConfirmDialog（替身捕获）：标题/文案/确认钮与 danger 都按旧 Alert 语义。
+        // ConfirmDialog（替身捕获）：标题/文案/确认钮与 danger 都是危险删除的确认语义。
         expect(capturedConfirm).toBeDefined();
         expect(capturedConfirm!.title).toBe('确认删除');
         expect(capturedConfirm!.message).toContain('1');

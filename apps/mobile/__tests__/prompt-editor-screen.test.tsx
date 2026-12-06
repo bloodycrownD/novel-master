@@ -3,17 +3,19 @@
  * 左「保存」+ 中 标题/未保存 + 右「编辑/预览」单按钮互切，无取消按钮。
  * 保存语义同工作区：发 onSaved 回调（模块级存取，不走路由参数）后停留
  * 当前态并清除未保存标记，不 goBack；退出靠 beforeRemove，未保存时被
- * useUnsavedGuard 拦截（preventDefault + Alert 确认），干净态直接放行。
+ * useUnsavedGuard 拦截（preventDefault + 确认弹窗），干净态直接放行。
  * 预览走 FileMarkdownPreview（内存草稿，无 VFS），编辑器伪路径 prompt.md。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {ComposerTokenInsert} from '@/lib/components/chat/composer-token-insert';
 import React from 'react';
-import {Alert, Platform} from 'react-native';
+import {Platform} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
-// guard 的确认弹窗 spy（真实 Alert 在测试环境无副作用，仅断言调用）。
-const alertSpy = jest.spyOn(Alert, 'alert');
+// guard 的确认弹窗桥替身（仅断言调用；回填「无选择」= 用户没确认，不派发导航）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
+mockAppConfirm.mockResolvedValue(null);
 
 const mockGoBack = jest.fn();
 const mockDispatch = jest.fn();
@@ -422,24 +424,27 @@ describe('PromptEditorScreen (T-PE3 + R5 + R6)', () => {
 
         // 干净态：beforeRemove 直接放行，不弹确认、不发回调。
         expect(emitBeforeRemove()).not.toHaveBeenCalled();
-        expect(alertSpy).not.toHaveBeenCalled();
+        expect(mockAppConfirm).not.toHaveBeenCalled();
 
         // 改稿后（dirty）：拦截 + 弹「未保存」确认，回调不发。
         act(() => {
             mockEditorProps[0]!.onChange('不落盘的改动');
         });
         expect(emitBeforeRemove()).toHaveBeenCalledTimes(1);
-        expect(alertSpy).toHaveBeenCalledWith(
-            '未保存',
-            '有未保存的更改，确定离开？',
-            expect.anything(),
+        expect(mockAppConfirm).toHaveBeenCalledWith(
+            expect.objectContaining({
+                title: '未保存',
+                message: '有未保存的更改，确定离开？',
+                cancel: {label: '留下'},
+                confirm: {label: '离开', danger: true},
+            }),
         );
         expect(onSaved).not.toHaveBeenCalled();
 
         // 保存后（干净态）：再次退出直接放行，不弹确认。
         pressSave(tree);
         expect(emitBeforeRemove()).not.toHaveBeenCalled();
-        expect(alertSpy).toHaveBeenCalledTimes(1);
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
         expect(onSaved).toHaveBeenCalledTimes(1);
     });
 
@@ -519,7 +524,7 @@ describe('PromptEditorScreen composer 变体（chat 输入框全屏）', () => {
 
         // 也不拦退出（无改动可丢）：beforeRemove 直接放行、不弹确认。
         expect(emitBeforeRemove()).not.toHaveBeenCalled();
-        expect(alertSpy).not.toHaveBeenCalled();
+        expect(mockAppConfirm).not.toHaveBeenCalled();
         // 改动前还没回填。
         expect(onSaved).not.toHaveBeenCalled();
 

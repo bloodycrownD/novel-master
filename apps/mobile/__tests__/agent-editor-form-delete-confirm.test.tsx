@@ -1,12 +1,11 @@
 /**
  * AgentEditorForm 失效配置的删除确认（T-AC3-2, T-AC3-3）：
- * 恢复卡上的「删除」→ Alert 文案用 wire 解析出的 name；name 无效时回退 agentId。
+ * 恢复卡上的「删除」→ 确认弹窗文案用 wire 解析出的 name；name 无效时回退 agentId。
  * 表单迁到 SettingsPage + SettingsCard 后走真实组件渲染，删除是卡上的 ui Button（按朗读文案定位）。
  */
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 import {STORED_CONFIG_LABELS} from '@novel-master/core/stored-config-validity';
 import {coreT} from '@/i18n/core';
@@ -41,6 +40,10 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 
 import {AgentEditorForm} from '@/lib/components/agents/AgentEditorForm';
 
+// 确认弹窗桥替身：默认按「无选择」收场（取消侧，组件不继续动作）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
+
 const agentId = 'agent-broken-001';
 const agentName = '失效写作助手';
 const invalidWireWithName = {schemaVersion: 1, name: agentName, prompts: {blocks: {}}};
@@ -74,7 +77,7 @@ function pressDeleteButton(root: TestRenderer.ReactTestInstance) {
 describe('AgentEditorForm delete confirm (T-AC3-2, T-AC3-3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+        mockAppConfirm.mockResolvedValue(null);
     });
 
     it('失效配置恢复卡在页面上：返回 / 删除两个按钮都在，没有覆盖默认入口', async () => {
@@ -92,14 +95,14 @@ describe('AgentEditorForm delete confirm (T-AC3-2, T-AC3-3)', () => {
         const tree = await renderInvalidEditor(invalidWireWithName);
         pressDeleteButton(tree.root);
 
-        expect(Alert.alert).toHaveBeenCalledWith('删除 Agent', `删除 Agent「${agentName}」？`, expect.any(Array));
+        expect(mockAppConfirm).toHaveBeenCalledWith({title: '删除 Agent', message: `删除 Agent「${agentName}」？`, cancel: {label: '取消'}, confirm: {label: '删除', danger: true}});
     });
 
     it('wire 无有效 name 时回退 agentId', async () => {
         const tree = await renderInvalidEditor({schemaVersion: 1, prompts: {blocks: {}}});
         pressDeleteButton(tree.root);
 
-        expect(Alert.alert).toHaveBeenCalledWith('删除 Agent', `删除 Agent「${agentId}」？`, expect.any(Array));
+        expect(mockAppConfirm).toHaveBeenCalledWith({title: '删除 Agent', message: `删除 Agent「${agentId}」？`, cancel: {label: '取消'}, confirm: {label: '删除', danger: true}});
     });
 
     it('加载失败（registry 无此智能体）同样走恢复卡：只有返回与删除，删除确认回退 agentId', async () => {
@@ -108,6 +111,6 @@ describe('AgentEditorForm delete confirm (T-AC3-2, T-AC3-3)', () => {
 
         expect(root.findAll(node => node.props?.accessibilityLabel === coreT(STORED_CONFIG_LABELS.agentOverwriteDefault)).length).toBe(0);
         pressDeleteButton(root);
-        expect(Alert.alert).toHaveBeenCalledWith('删除 Agent', `删除 Agent「${agentId}」？`, expect.any(Array));
+        expect(mockAppConfirm).toHaveBeenCalledWith({title: '删除 Agent', message: `删除 Agent「${agentId}」？`, cancel: {label: '取消'}, confirm: {label: '删除', danger: true}});
     });
 });

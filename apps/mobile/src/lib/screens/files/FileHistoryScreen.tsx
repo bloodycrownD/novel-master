@@ -8,7 +8,7 @@
  * - 手动验收口径（prd.md:232-233）：打开历史 → 按时间列出 → 还原一次。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View, type AlertButton} from 'react-native';
+import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {FileHistoryEntry} from '@novel-master/core/vfs';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -19,6 +19,7 @@ import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {useRuntime} from '@/lib/components/app/useRuntime';
+import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 
 type HistoryRoute = RouteProp<RootStackParamList, 'FileHistory'>;
@@ -67,30 +68,25 @@ export function FileHistoryScreen() {
 
     const confirmRestore = useCallback(
         (entry: FileHistoryEntry) => {
-            const buttons: AlertButton[] = [
-                {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                {
-                    text: coreT({key: "ui.vfs.file_history_restore"}),
-                    style: 'default',
-                    onPress: () => {
-                        (async () => {
-                            setRestoring(true);
-                            try {
-                                const restored = await FileHistoryService.restoreToVersion({runtime, path, version: entry.version});
-                                if (!restored.ok) {
-                                    showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), restored.error));
-                                    return;
-                                }
-                                showToast(coreT({key: "ui.vfs.file_history_restored", params: {version: restored.value.restoredVersion}}));
-                                await reload();
-                            } finally {
-                                setRestoring(false);
-                            }
-                        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
-                    },
-                },
-            ];
-            Alert.alert(coreT({key: "ui.vfs.file_history_restore_confirm_title"}), coreT({key: "ui.vfs.file_history_restore_confirm", params: {path, version: entry.version}}), buttons);
+            void AppConfirm.confirm({title: coreT({key: "ui.vfs.file_history_restore_confirm_title"}), message: coreT({key: "ui.vfs.file_history_restore_confirm", params: {path, version: entry.version}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.vfs.file_history_restore"})}}).then(picked => {
+                if (picked !== 'confirm') {
+                    return;
+                }
+                (async () => {
+                    setRestoring(true);
+                    try {
+                        const restored = await FileHistoryService.restoreToVersion({runtime, path, version: entry.version});
+                        if (!restored.ok) {
+                            showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), restored.error));
+                            return;
+                        }
+                        showToast(coreT({key: "ui.vfs.file_history_restored", params: {version: restored.value.restoredVersion}}));
+                        await reload();
+                    } finally {
+                        setRestoring(false);
+                    }
+                })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
+            });
         },
         [runtime, path, showToast, reload],
     );

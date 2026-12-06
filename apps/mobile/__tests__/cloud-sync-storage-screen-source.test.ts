@@ -3,7 +3,7 @@
  *
  * 断言：同步状态卡（rev 对齐 metrics 与 notice）、refreshCloudSyncStatus
  * 状态刷新、云存储配置入口（进 CloudSyncConfig）、拉取/推送行与拉取的
- * Alert 二次确认。与 provider-detail-tabs.test.ts 同款源码断言：整屏依赖
+ * 二次确认弹窗。与 provider-detail-tabs.test.ts 同款源码断言：整屏依赖
  * runtime/navigation 上下文，TestRenderer 行为化需逐层 mock，代价远超收益；
  * 同步交互行为由服务层 T-DMM 系列承担，此处钉住接线。
  *
@@ -52,10 +52,10 @@ describe('CloudSyncStorageScreen 云端存储设置页', () => {
         );
     });
 
-    it('从云端拉取有 Alert 二次确认，取消/拉取两个动作', () => {
-        expect(source).toMatch(/Alert\.alert\(coreT\(\{key: "ui\.cloud_sync\.pull_title"\}\), coreT\(\{key: "ui\.cloud_sync\.pull_confirm_msg"\}\)/);
-        expect(source).toMatch(/text: coreT\(\{key: "ui\.common\.cancel"\}\), style: 'cancel'/);
-        expect(source).toMatch(/text: coreT\(\{key: "ui\.cloud_sync\.pull_action"\}\)/);
+    it('从云端拉取有二次确认弹窗，取消/拉取两个动作', () => {
+        expect(source).toMatch(/AppConfirm\.confirm\(\{title: coreT\(\{key: "ui\.cloud_sync\.pull_title"\}\), message: coreT\(\{key: "ui\.cloud_sync\.pull_confirm_msg"\}\)/);
+        expect(source).toMatch(/cancel: \{label: coreT\(\{key: "ui\.common\.cancel"\}\)\}/);
+        expect(source).toMatch(/confirm: \{label: coreT\(\{key: "ui\.cloud_sync\.pull_action"\}\)\}/);
     });
 
     it('Agent 运行中守卫：同步操作在 agentActive 时禁用', () => {

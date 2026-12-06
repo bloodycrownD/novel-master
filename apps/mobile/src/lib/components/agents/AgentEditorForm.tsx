@@ -3,11 +3,11 @@
  *
  * comp-rest/C-3 拆分：表单状态收拢在 useAgentEditorFormState（单 form state
  * 对象），各表单 section 子组件在 ./agent-editor/ 下，样式在
- * agent-editor-form.styles.ts。本文件只保留 Alert/导航/toast 编排与组装。
+ * agent-editor-form.styles.ts。本文件只保留确认弹窗/导航/toast 编排与组装。
  * 多字段互相依赖，整页是草稿：各行 draft，底部「保存」一起落库。
  */
 import React, {useCallback, useEffect} from 'react';
-import {Alert, Text} from 'react-native';
+import {Text} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
@@ -39,6 +39,7 @@ import {PromptLayoutSection} from './agent-editor/PromptLayoutSection';
 import {styles} from './agent-editor/agent-editor-form.styles';
 import {AgentEditorFormState, useAgentEditorFormState} from './agent-editor/useAgentEditorFormState';
 import {coreT} from '@/i18n/core';
+import {AppConfirm} from '@/lib/app-confirm';
 
 type StackNav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -103,64 +104,56 @@ export function AgentEditorForm(props: Props) {
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleDeleteBrokenAgent = useCallback(() => {
-        Alert.alert(coreT({key: "ui.agent.delete_agent_title"}), coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName ?? agentId}}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.common.delete"}),
-                style: 'destructive',
-                onPress: () => {
-                    void (async () => {
-                        try {
-                            const {registry} = Services.get().agents;
-                            const ids = await registry.listAgentIds();
-                            if (ids.length <= 1) {
-                                showToast(coreT({key: "ui.agent.min_one_agent"}));
-                                return;
-                            }
-                            await registry.delete(agentId);
-                            navigation.goBack();
-                        } catch (error) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'});
-                        }
-                    })();
-                },
-            },
-        ]);
+        void AppConfirm.confirm({title: coreT({key: "ui.agent.delete_agent_title"}), message: coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName ?? agentId}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}}).then(picked => {
+            if (picked !== 'confirm') {
+                return;
+            }
+            void (async () => {
+                try {
+                    const {registry} = Services.get().agents;
+                    const ids = await registry.listAgentIds();
+                    if (ids.length <= 1) {
+                        showToast(coreT({key: "ui.agent.min_one_agent"}));
+                        return;
+                    }
+                    await registry.delete(agentId);
+                    navigation.goBack();
+                } catch (error) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), error), {kind: 'error'});
+                }
+            })();
+        });
     }, [agentId, displayName, navigation, showToast]);
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleOverwriteDefault = useCallback(() => {
-        // nm-style: keep-local — 确认文案是长中文串，外提成 const 会因宽度被 prettier 拆行
-        Alert.alert(coreT({key: "ui.agent.template_overwrite_title"}), coreT({key: "ui.agent.template_overwrite_msg"}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.agent.template_overwrite_confirm"}),
-                onPress: () => {
-                    void (async () => {
-                        setRecovering(true);
-                        try {
-                            const {registry} = Services.get().agents;
-                            const raw = await registry.getRawWire(agentId);
-                            const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
-                            const baseName = displayName.trim() || agentId;
-                            const def = DefaultAgentDefinition.build(baseName);
-                            const probe = new ToolRegistry();
-                            BuiltinTools.register(probe);
-                            await registry.upsert(agentId, def, {
-                                registeredToolNames: probe.list(),
-                            });
-                            await loadAgent();
-                            await onSaved?.();
-                            showToast(coreT({key: "ui.agent.template_overwritten"}), {kind: 'success'});
-                        } catch (error) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), error), {kind: 'error'});
-                        } finally {
-                            setRecovering(false);
-                        }
-                    })();
-                },
-            },
-        ]);
+        void AppConfirm.confirm({title: coreT({key: "ui.agent.template_overwrite_title"}), message: coreT({key: "ui.agent.template_overwrite_msg"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.agent.template_overwrite_confirm"})}}).then(picked => {
+            if (picked !== 'confirm') {
+                return;
+            }
+            void (async () => {
+                setRecovering(true);
+                try {
+                    const {registry} = Services.get().agents;
+                    const raw = await registry.getRawWire(agentId);
+                    const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
+                    const baseName = displayName.trim() || agentId;
+                    const def = DefaultAgentDefinition.build(baseName);
+                    const probe = new ToolRegistry();
+                    BuiltinTools.register(probe);
+                    await registry.upsert(agentId, def, {
+                        registeredToolNames: probe.list(),
+                    });
+                    await loadAgent();
+                    await onSaved?.();
+                    showToast(coreT({key: "ui.agent.template_overwritten"}), {kind: 'success'});
+                } catch (error) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.agent.overwrite_default_failed"}), error), {kind: 'error'});
+                } finally {
+                    setRecovering(false);
+                }
+            })();
+        });
     }, [agentId, loadAgent, onSaved, setRecovering, showToast]);
 
     // nm-style: keep-local — 保存编排（构建 → 模型校验 → upsert → 基线/回调收尾）逾 20 行，
@@ -210,27 +203,24 @@ export function AgentEditorForm(props: Props) {
 
     // nm-style: keep-local — React hook：多行回调 + deps 无法单行（prettier@80 必折行）
     const handleImportYaml = useCallback(() => {
-        Alert.alert(coreT({key: "ui.agent.import_yaml"}), coreT({key: "ui.agent.yaml_import_confirm"}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.common.import"}),
-                onPress: () => {
-                    void (async () => {
-                        try {
-                            const imported = await Services.get().agents.importYaml(agentId);
-                            if (!imported.ok) {
-                                showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), imported.error), {kind: 'error'});
-                                return;
-                            }
-                            await loadAgent();
-                            showToast(coreT({key: "ui.agent.yaml_imported"}), {kind: 'success'});
-                        } catch (error) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), error), {kind: 'error'});
-                        }
-                    })();
-                },
-            },
-        ]);
+        void AppConfirm.confirm({title: coreT({key: "ui.agent.import_yaml"}), message: coreT({key: "ui.agent.yaml_import_confirm"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.import"})}}).then(picked => {
+            if (picked !== 'confirm') {
+                return;
+            }
+            void (async () => {
+                try {
+                    const imported = await Services.get().agents.importYaml(agentId);
+                    if (!imported.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), imported.error), {kind: 'error'});
+                        return;
+                    }
+                    await loadAgent();
+                    showToast(coreT({key: "ui.agent.yaml_imported"}), {kind: 'success'});
+                } catch (error) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.agent.import_yaml_failed"}), error), {kind: 'error'});
+                }
+            })();
+        });
     }, [agentId, loadAgent, showToast]);
 
     // 全屏编辑入口：回调先写进模块级存取再 push（路由参数必须可序列化，

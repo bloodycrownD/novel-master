@@ -51,8 +51,13 @@ jest.mock('@/lib/components/updates/UpdateCheckResultModal', () => ({
     },
 }));
 
+// 确认弹窗桥替身：各用例不回填（用户没点）；「前往下载」用例手动回填 confirm。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({
+    AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
+}));
+
 jest.mock('react-native', () => ({
-    Alert: {alert: jest.fn()},
     Linking: {openURL: jest.fn()},
 }));
 
@@ -311,30 +316,44 @@ describe('useAutoUpdateCheck', () => {
             }),
         );
 
+        // 确认弹窗挂着不回填，拿到回填器后手动按「前往下载」（确认位）。
+        let resolveConfirm!: (choice: 'confirm' | 'middle' | 'cancel' | null) => void;
+        mockAppConfirm.mockImplementation(
+            () =>
+                new Promise(resolve => {
+                    resolveConfirm = resolve;
+                }),
+        );
+
         act(() => {
             TestRenderer.create(<TestHost />);
         });
         await flushAutoCheck();
 
-        // toast 的「查看」打开 Alert，再点「前往下载」触发 Linking.openURL
-        const {Alert, Linking} = require('react-native');
-        Alert.alert.mockClear();
+        // toast 的「查看」打开版本详情确认弹窗。
         const toastOptions = mockShowToast.mock.calls[0]?.[1];
         expect(toastOptions?.onAction).toBeInstanceOf(Function);
         act(() => {
             toastOptions.onAction();
         });
 
-        const buttons = Alert.alert.mock.calls[0]?.[2] as Array<{
-            text: string;
-            onPress?: () => void;
-        }>;
-        const download = buttons?.find(b => b.text === '前往下载');
-        expect(download?.onPress).toBeInstanceOf(Function);
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
+        const request = mockAppConfirm.mock.calls[0]![0] as {
+            title: string;
+            cancel: {label: string};
+            middle: {label: string};
+            confirm: {label: string};
+        };
+        expect(request.title).toBe('发现新版本');
+        expect(request.cancel.label).toBe('取消');
+        expect(request.middle.label).toBe('稍后');
+        expect(request.confirm.label).toBe('前往下载');
 
+        const {Linking} = require('react-native');
         Linking.openURL.mockRejectedValueOnce(new Error('no browser'));
         await act(async () => {
-            download.onPress?.();
+            resolveConfirm('confirm');
+            await Promise.resolve();
             await Promise.resolve();
         });
 

@@ -5,7 +5,6 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
 import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 
 const mockShowToast = jest.fn();
@@ -24,14 +23,15 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-jest.mock('react-native', () => ({
-    Alert: {alert: jest.fn()},
-}));
-
-type AlertButton = {text: string; style?: string; onPress?: () => void};
+// 确认弹窗桥替身：回填时机由各用例控制（默认挂着不回填，不误触下游）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 const deleteOne = jest.fn<(id: string) => Promise<{ok: boolean; value?: undefined; error?: unknown}>>();
 const onDone = jest.fn(() => Promise.resolve());
+
+/** 每次 confirm 调用挂一个可手动回填的 promise；返回「按确认 / 按取消」两个触发器（只挂最近一次）。 */
+let resolveLatestConfirm: (choice: 'confirm' | 'cancel' | null) => void = () => undefined;
 
 function mountConfirm(): (items: readonly string[]) => void {
     let confirm: ((items: readonly string[]) => void) | undefined;
@@ -50,17 +50,18 @@ function mountConfirm(): (items: readonly string[]) => void {
     return (items: readonly string[]) => confirm!(items);
 }
 
-function alertButtons(): AlertButton[] {
-    const calls = (Alert.alert as unknown as jest.Mock).mock.calls;
-    return calls[calls.length - 1]![2] as AlertButton[];
-}
-
 async function pressConfirm(): Promise<void> {
     await act(async () => {
-        alertButtons()
-            .find(b => b.text === '删除')
-            ?.onPress?.();
+        resolveLatestConfirm('confirm');
         await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+    });
+}
+
+async function pressCancel(): Promise<void> {
+    await act(async () => {
+        resolveLatestConfirm('cancel');
         await Promise.resolve();
         await Promise.resolve();
     });
@@ -70,20 +71,22 @@ beforeEach(() => {
     jest.clearAllMocks();
     deleteOne.mockReset();
     onDone.mockReset();
+    mockAppConfirm.mockImplementation(
+        () =>
+            new Promise<'confirm' | 'cancel' | null>(resolve => {
+                resolveLatestConfirm = resolve;
+            }),
+    );
 });
 
 describe('useBatchDeleteConfirm', () => {
-    it('确认：Alert 文案带条目数，逐条删除后回调 onDone，不弹 toast', async () => {
+    it('确认：确认请求带条目数文案，逐条删除后回调 onDone，不弹 toast', async () => {
         deleteOne.mockResolvedValue({ok: true, value: undefined});
         const confirm = mountConfirm();
 
         confirm(['a', 'b']);
 
-        expect(Alert.alert).toHaveBeenCalledWith(
-            '删除规则',
-            '确定删除选中的 2 条规则？',
-            expect.any(Array),
-        );
+        expect(mockAppConfirm).toHaveBeenCalledWith({title: '删除规则', message: '确定删除选中的 2 条规则？', cancel: {label: '取消'}, confirm: {label: '删除', danger: true}});
         expect(deleteOne).not.toHaveBeenCalled();
 
         await pressConfirm();
@@ -101,12 +104,7 @@ describe('useBatchDeleteConfirm', () => {
 
         confirm(['a']);
 
-        const cancel = alertButtons().find(b => b.text === '取消')!;
-        expect(cancel.style).toBe('cancel');
-        await act(async () => {
-            cancel.onPress?.();
-            await Promise.resolve();
-        });
+        await pressCancel();
 
         expect(deleteOne).not.toHaveBeenCalled();
         expect(onDone).not.toHaveBeenCalled();
@@ -135,6 +133,6 @@ describe('useBatchDeleteConfirm', () => {
 
         confirm([]);
 
-        expect(Alert.alert).not.toHaveBeenCalled();
+        expect(mockAppConfirm).not.toHaveBeenCalled();
     });
 });

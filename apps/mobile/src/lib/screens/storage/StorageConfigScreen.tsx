@@ -7,7 +7,6 @@
  * 归一与 VFS 历史版本打包两个后台搬运任务退役，状态行与取值模块一并删除）。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Alert} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {RequestAbort} from '@novel-master/core/llm-protocol';
 import {Number, STORAGE_BYTES} from '@novel-master/core/common';
@@ -23,6 +22,7 @@ import {settingsTranslator} from '@/i18n/settings';
 import {useNovelMaster} from '@/lib/components/app/novel-master-context';
 import {Services} from '@/lib/service/services';
 import {agentActivity} from '@/lib/manager/agent-activity';
+import {AppConfirm} from '@/lib/app-confirm';
 
 type BackupTask = 'export' | 'import';
 
@@ -109,28 +109,25 @@ export function StorageConfigScreen() {
                         if (dbBusy) {
                             return;
                         }
-                        Alert.alert(coreT({key: "ui.storage.cleanup_section"}), CLEANUP_CONFIRM_TEXT, [
-                            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                            {
-                                text: coreT({key: "ui.storage.cleanup_start"}),
-                                onPress: () => {
-                                    setDbBusy(true);
-                                    Services.get().storage.maintenance.run()
-                                        .then(result => {
-                                            if (!result.ok) {
-                                                showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), result.error), {kind: 'error'});
-                                                return;
-                                            }
-                                            const before = formatStorageBytes(result.value.beforeBytes);
-                                            const after = formatStorageBytes(result.value.afterBytes);
-                                            showToast(coreT({key: "ui.storage.cleanup_done", params: {before, after}}), {kind: 'success'});
-                                            refreshMaintenanceStats().catch(() => undefined);
-                                        })
-                                        .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), err), {kind: 'error'}))
-                                        .finally(() => setDbBusy(false));
-                                },
-                            },
-                        ]);
+                        void AppConfirm.confirm({title: coreT({key: "ui.storage.cleanup_section"}), message: CLEANUP_CONFIRM_TEXT, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.storage.cleanup_start"})}}).then(picked => {
+                            if (picked !== 'confirm') {
+                                return;
+                            }
+                            setDbBusy(true);
+                            Services.get().storage.maintenance.run()
+                                .then(result => {
+                                    if (!result.ok) {
+                                        showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), result.error), {kind: 'error'});
+                                        return;
+                                    }
+                                    const before = formatStorageBytes(result.value.beforeBytes);
+                                    const after = formatStorageBytes(result.value.afterBytes);
+                                    showToast(coreT({key: "ui.storage.cleanup_done", params: {before, after}}), {kind: 'success'});
+                                    refreshMaintenanceStats().catch(() => undefined);
+                                })
+                                .catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.cleanup_failed"}), err), {kind: 'error'}))
+                                .finally(() => setDbBusy(false));
+                        });
                     }}
                 />
                 <PreferenceRow
@@ -197,40 +194,37 @@ export function StorageConfigScreen() {
                         if (dbBusy) {
                             return;
                         }
-                        Alert.alert(coreT({key: "ui.storage.import_db"}), IMPORT_CONFIRM_TEXT, [
-                            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                            {
-                                text: coreT({key: "ui.storage.continue_pick"}),
-                                onPress: () => {
-                                    setDbBusy(true);
-                                    setBackupBusy('import');
+                        void AppConfirm.confirm({title: coreT({key: "ui.storage.import_db"}), message: IMPORT_CONFIRM_TEXT, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.storage.continue_pick"})}}).then(picked => {
+                            if (picked !== 'confirm') {
+                                return;
+                            }
+                            setDbBusy(true);
+                            setBackupBusy('import');
+                            setBackupCancelling(false);
+                            Services.get().storage.backup.importViaPicker(retry)
+                                .then(result => {
+                                    if (!result.ok) {
+                                        showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), result.error), {kind: 'error'});
+                                        return;
+                                    }
+                                    // 选择器取消是用户退出：库未换、不弹任何提示。
+                                    if (result.value !== 'cancelled') {
+                                        showToast(coreT({key: "ui.storage.reloading"}));
+                                    }
+                                })
+                                .catch(err => {
+                                    // 取消是控制流不是失败：不弹错误 toast（与桌面 IPC_ABORTED 同口径）。
+                                    if (RequestAbort.isAbortLikeError(err)) {
+                                        return;
+                                    }
+                                    showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), err), {kind: 'error'});
+                                })
+                                .finally(() => {
+                                    setBackupBusy(null);
                                     setBackupCancelling(false);
-                                    Services.get().storage.backup.importViaPicker(retry)
-                                        .then(result => {
-                                            if (!result.ok) {
-                                                showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), result.error), {kind: 'error'});
-                                                return;
-                                            }
-                                            // 选择器取消是用户退出：库未换、不弹任何提示。
-                                            if (result.value !== 'cancelled') {
-                                                showToast(coreT({key: "ui.storage.reloading"}));
-                                            }
-                                        })
-                                        .catch(err => {
-                                            // 取消是控制流不是失败：不弹错误 toast（与桌面 IPC_ABORTED 同口径）。
-                                            if (RequestAbort.isAbortLikeError(err)) {
-                                                return;
-                                            }
-                                            showToast(ToastMessage.toast(coreT({key: "ui.common.import_failed"}), err), {kind: 'error'});
-                                        })
-                                        .finally(() => {
-                                            setBackupBusy(null);
-                                            setBackupCancelling(false);
-                                            setDbBusy(false);
-                                        });
-                                },
-                            },
-                        ]);
+                                    setDbBusy(false);
+                                });
+                        });
                     }}
                 />
                 {backupBusy != null && !backupCancelling ? (

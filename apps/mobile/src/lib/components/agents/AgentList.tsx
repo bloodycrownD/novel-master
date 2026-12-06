@@ -7,7 +7,7 @@
  * 长按行进入多选；「新建」在顶栏动作位（多选态让位）。
  */
 import React, {useCallback, useMemo, useState} from 'react';
-import {Alert, RefreshControl, StyleSheet, Text, View} from 'react-native';
+import {RefreshControl, StyleSheet, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {AgentDefinition} from '@novel-master/core/agent';
@@ -33,6 +33,7 @@ import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {AgentEditorFormState} from './agent-editor/useAgentEditorFormState';
 import {coreT} from '@/i18n/core';
+import {AppConfirm} from '@/lib/app-confirm';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -185,25 +186,21 @@ export function AgentList({onCreate}: Props) {
         if (ids.length === 0) {
             return;
         }
-        Alert.alert(coreT({key: "ui.agent.delete_agent_title"}), coreT({key: "ui.agent.delete_agents_confirm_msg", params: {count: ids.length}}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.common.delete"}),
-                style: 'destructive',
-                onPress: () => {
-                    (async () => {
-                        for (const agentId of ids) {
-                            await Services.get().agents.registry.delete(agentId);
-                        }
-                        batch.exit();
-                        const lr = await reload();
-                        if (!lr.ok) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
-                        }
-                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
-                },
-            },
-        ]);
+        void AppConfirm.confirm({title: coreT({key: "ui.agent.delete_agent_title"}), message: coreT({key: "ui.agent.delete_agents_confirm_msg", params: {count: ids.length}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}}).then(picked => {
+            if (picked !== 'confirm') {
+                return;
+            }
+            (async () => {
+                for (const agentId of ids) {
+                    await Services.get().agents.registry.delete(agentId);
+                }
+                batch.exit();
+                const lr = await reload();
+                if (!lr.ok) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
+                }
+            })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
+        });
     };
 
     // 行菜单动作（显隐已由 PopoverMenu 收起，这里只管派发；id 由行直接带上）。
@@ -229,22 +226,18 @@ export function AgentList({onCreate}: Props) {
             })().catch(() => undefined);
         } else {
             const displayName = rows.find(r => r.id === agentId)?.name ?? agentId;
-            Alert.alert(coreT({key: "ui.agent.delete_agent_title"}), coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName}}), [
-                {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                {
-                    text: coreT({key: "ui.common.delete"}),
-                    style: 'destructive',
-                    onPress: () => {
-                        void (async () => {
-                            await Services.get().agents.registry.delete(agentId);
-                            const lr = await reload();
-                            if (!lr.ok) {
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
-                            }
-                        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
-                    },
-                },
-            ]);
+            void AppConfirm.confirm({title: coreT({key: "ui.agent.delete_agent_title"}), message: coreT({key: "ui.agent.delete_agent_confirm_msg_named", params: {name: displayName}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}}).then(picked => {
+                if (picked !== 'confirm') {
+                    return;
+                }
+                void (async () => {
+                    await Services.get().agents.registry.delete(agentId);
+                    const lr = await reload();
+                    if (!lr.ok) {
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), lr.error), {kind: 'error'});
+                    }
+                })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
+            });
         }
     };
 

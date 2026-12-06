@@ -2,7 +2,7 @@
  * 云同步 Push/Pull 专用进度页：进入后执行同步，完成后自动返回。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Alert, BackHandler} from 'react-native';
+import {BackHandler} from 'react-native';
 import {type RouteProp, useFocusEffect, useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {RequestAbort} from '@novel-master/core/llm-protocol';
@@ -15,6 +15,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
 import {useStackOverrideSetter} from '@/lib/hooks/common/HeaderContext';
+import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useNovelMaster} from '@/lib/components/app/novel-master-context';
 import {Services} from '@/lib/service/services';
@@ -53,29 +54,24 @@ export function CloudSyncProgressScreen() {
     }, [running, cancelling]);
 
     const handleNeedPullFirst = useCallback(() => {
-        Alert.alert(coreT({key: "ui.cloud_sync.cloud_newer_title"}), coreT({key: "ui.cloud_sync.cloud_newer_msg"}), [
-            {
-                text: coreT({key: "ui.common.cancel"}),
-                style: 'cancel',
-                onPress: () => navigation.goBack(),
-            },
-            {
-                text: coreT({key: "ui.cloud_sync.pull_first"}),
-                onPress: () => {
-                    navigation.replace('CloudSyncProgress', {op: 'pull'});
-                },
-            },
-            {
-                text: coreT({key: "ui.cloud_sync.force_overwrite"}),
-                style: 'destructive',
-                onPress: () => {
-                    navigation.replace('CloudSyncProgress', {
-                        op: 'push',
-                        forceOverwriteRemote: true,
-                    });
-                },
-            },
-        ]);
+        // 三按钮：原 Alert 的取消钮自带 onPress（goBack），不是纯取消——
+        // 三个选择都要接住；遮罩/返回键关闭按 'cancel' 收场，同样回首页。
+        void AppConfirm.confirm({title: coreT({key: "ui.cloud_sync.cloud_newer_title"}), message: coreT({key: "ui.cloud_sync.cloud_newer_msg"}), cancel: {label: coreT({key: "ui.common.cancel"})}, middle: {label: coreT({key: "ui.cloud_sync.pull_first"})}, confirm: {label: coreT({key: "ui.cloud_sync.force_overwrite"}), danger: true}}).then(picked => {
+            if (picked === 'cancel') {
+                navigation.goBack();
+                return;
+            }
+            if (picked === 'middle') {
+                navigation.replace('CloudSyncProgress', {op: 'pull'});
+                return;
+            }
+            if (picked === 'confirm') {
+                navigation.replace('CloudSyncProgress', {
+                    op: 'push',
+                    forceOverwriteRemote: true,
+                });
+            }
+        });
     }, [navigation]);
 
     const onTitleFocus = useCallback(() => {

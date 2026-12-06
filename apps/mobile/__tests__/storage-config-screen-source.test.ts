@@ -4,7 +4,7 @@
  * 断言：条目顺序（存储空间卡 → 数据清理 → 导出数据库 → 导出日志 → 导入
  * 数据库）、存储空间卡体积展示、云端配置入口已移到「我的」页数据卡（本页
  * 不再读取云同步配置状态、不再跳 CloudSyncStorage）、数据清理的 dbBusy 守卫、
- * Alert 二次确认、失败 toast（ToastMessage.toast('清理失败')）、finally 复位
+ * 二次确认弹窗、失败 toast（ToastMessage.toast('清理失败')）、finally 复位
  * dbBusy、云同步区已迁出本页（不再直接出现同步状态卡与拉取/推送菜单项）。
  * 与 provider-detail-tabs.test.ts 同款源码断言手法：整屏依赖 runtime /
  * navigation / Toast 上下文，TestRenderer 行为化需逐层 mock，代价远超收益；
@@ -78,8 +78,8 @@ describe('StorageConfigScreen 只经服务层出去 — T-UIM1', () => {
         expect(source).toMatch(/if \(dbBusy\) \{\s*return;\s*\}/);
     });
 
-    it('Alert.alert 二次确认存在（标题「数据清理」）', () => {
-        expect(source).toMatch(/Alert\.alert\(\s*coreT\(\{key: "ui\.storage\.cleanup_section"\}\)/);
+    it('确认弹窗二次确认存在（标题「数据清理」）', () => {
+        expect(source).toMatch(/AppConfirm\.confirm\(\{title: coreT\(\{key: "ui\.storage\.cleanup_section"\}\)/);
     });
 
     it("失败 toast 走 ToastMessage.toast('清理失败', err)", () => {

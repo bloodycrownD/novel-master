@@ -4,7 +4,6 @@
 import type {Result} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
 import {useCallback, useRef} from 'react';
-import {Alert} from 'react-native';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {RollbackConfirmView} from '@novel-master/core/chat';
@@ -24,6 +23,7 @@ import type {RollbackOptions} from '@novel-master/core/message-checkpoint';
 import {MessageRollbackService} from '@/lib/service/chat/message-rollback.service';
 import {ManualCompactionService, type ManualCompactionHooks} from '@/lib/service/chat/manual-compaction.service';
 import {resetRollbackTiming, rollbackTimingLog} from '@/lib/common/run-timing';
+import {AppConfirm} from '@/lib/app-confirm';
 import type {SnapshotCompleteSignal} from '@/lib/service/chat/snapshot-complete-signal';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {ChatSubview, ConversationPanel} from '@/lib/hooks/chat/useChatTabScope';
@@ -105,56 +105,53 @@ export function useChatTabMessageActions({
             showCompactionCancel();
             return;
         }
-        Alert.alert(coreT({key: "ui.session.compact_context"}), coreT({key: "ui.session.compact_confirm_msg"}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.session.compact_button"}),
-                onPress: () => {
-                    compactionInFlightRef.current = true;
-                    showCompactionCancel();
-                    // 编排收在 runManualCompaction（r3-orc-1：详情页那份手工副本曾与
-                    // 之漂移五处），本处只留 UI 尾巴。token 读数不做显式预热（2026-10-07
-                    // 拍板，与置位同路径）：toast 即回，chip 由下面的 refresh 走常规
-                    // 两阶段（估算首帧 + 后台精确升级）自然到位。
-                    const compactionHooks: ManualCompactionHooks = {
-                        // 失败出口：压缩本体明确失败（error 为 undefined）才重载消息面
-                        // 并补刷 chip；抛错出口只弹提示（旧副本同款差异）。
-                        onFailed: error => {
-                            if (error === undefined) {
-                                void reloadMessages(true);
-                                void refreshChatTokenLabel();
-                                showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"})), {kind: 'error'});
-                                return;
-                            }
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
-                        },
-                        onSucceeded: async () => {
-                            await reloadMessages(true);
-                            void refreshChatTokenLabel();
-                            await ProjectComposerStatusService.refreshAfterFloorOrCompaction({
-                                projectId,
-                                sessionId,
-                            });
-                            showToast(coreT({key: "ui.chat.compact_done"}), {kind: 'success'});
-                        },
-                    };
-                    // 取消走返回值（Outcome.cancelled/replaced）：只留「已取消压缩」提示
-                    // （不是错误 toast）。编排内部已自吞业务失败与尾巴抛错，这里的 catch
-                    // 只防御未来改动引入的意外异常，绝不重新抛出——调用方是 void，重抛
-                    // 就是 unhandled rejection。
-                    void ManualCompactionService.run(runtime, {projectId, sessionId}, compactionHooks)
-                        .then(outcome => {
-                            if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
-                        })
-                        .catch((error: unknown) => {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
-                        })
-                        .finally(() => {
-                            compactionInFlightRef.current = false;
-                        });
+        void AppConfirm.confirm({title: coreT({key: "ui.session.compact_context"}), message: coreT({key: "ui.session.compact_confirm_msg"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.session.compact_button"})}}).then(picked => {
+            if (picked !== 'confirm') {
+                return;
+            }
+            compactionInFlightRef.current = true;
+            showCompactionCancel();
+            // 编排收在 runManualCompaction（r3-orc-1：详情页那份手工副本曾与
+            // 之漂移五处），本处只留 UI 尾巴。token 读数不做显式预热（2026-10-07
+            // 拍板，与置位同路径）：toast 即回，chip 由下面的 refresh 走常规
+            // 两阶段（估算首帧 + 后台精确升级）自然到位。
+            const compactionHooks: ManualCompactionHooks = {
+                // 失败出口：压缩本体明确失败（error 为 undefined）才重载消息面
+                // 并补刷 chip；抛错出口只弹提示（旧副本同款差异）。
+                onFailed: error => {
+                    if (error === undefined) {
+                        void reloadMessages(true);
+                        void refreshChatTokenLabel();
+                        showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"})), {kind: 'error'});
+                        return;
+                    }
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
                 },
-            },
-        ]);
+                onSucceeded: async () => {
+                    await reloadMessages(true);
+                    void refreshChatTokenLabel();
+                    await ProjectComposerStatusService.refreshAfterFloorOrCompaction({
+                        projectId,
+                        sessionId,
+                    });
+                    showToast(coreT({key: "ui.chat.compact_done"}), {kind: 'success'});
+                },
+            };
+            // 取消走返回值（Outcome.cancelled/replaced）：只留「已取消压缩」提示
+            // （不是错误 toast）。编排内部已自吞业务失败与尾巴抛错，这里的 catch
+            // 只防御未来改动引入的意外异常，绝不重新抛出——调用方是 void，重抛
+            // 就是 unhandled rejection。
+            void ManualCompactionService.run(runtime, {projectId, sessionId}, compactionHooks)
+                .then(outcome => {
+                    if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
+                })
+                .catch((error: unknown) => {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
+                })
+                .finally(() => {
+                    compactionInFlightRef.current = false;
+                });
+        });
     }, [agentRunning, projectId, sessionId, runtime, reloadMessages, refreshChatTokenLabel, showToast]);
 
     const handleForkFromMessage = useCallback(
@@ -200,7 +197,8 @@ export function useChatTabMessageActions({
             if (agentRunning) {
                 // run 在途时回滚不可用。toast 一闪即逝，用户极易错过、感知为
                 // 「点了没反应/确认框迟迟不弹」——改用模态弹窗把原因说清楚。
-                Alert.alert(coreT({key: "ui.chat.rollback_blocked_title"}), coreT({key: "ui.chat.rollback_blocked_msg"}), [{text: coreT({key: "ui.common.understood"}), style: 'cancel'}]);
+                // 纯告知（单按钮）：只等用户关掉，不接选择。
+                void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_blocked_title"}), message: coreT({key: "ui.chat.rollback_blocked_msg"}), confirm: {label: coreT({key: "ui.common.understood"})}});
                 return;
             }
 
@@ -254,39 +252,31 @@ export function useChatTabMessageActions({
                 const onRollbackFailure = (error: unknown): void => {
                     if (!options?.skipVfsReconcile && !options?.revisionHeadBackfill && RollbackErrorGuards.isRevisionBackfillRequired(error)) {
                         const missingPaths = RollbackErrorGuards.readRevisionBackfillMissingPaths(error);
-                        Alert.alert(coreT({key: "ui.chat.snapshot_missing"}), chatTranslator(RollbackConfirmView.descriptor(mode, 'backfill', {missingPaths})), [
-                            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                            {
-                                text: coreT({key: "ui.chat.rollback_continue"}),
-                                style: 'destructive',
-                                onPress: () => {
-                                    void runRollback(targetMessageId, {
-                                        revisionHeadBackfill: true,
-                                    }).catch(err => {
-                                        showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
-                                    });
-                                },
-                            },
-                        ]);
+                        void AppConfirm.confirm({title: coreT({key: "ui.chat.snapshot_missing"}), message: chatTranslator(RollbackConfirmView.descriptor(mode, 'backfill', {missingPaths})), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_continue"}), danger: true}}).then(picked => {
+                            if (picked !== 'confirm') {
+                                return;
+                            }
+                            void runRollback(targetMessageId, {
+                                revisionHeadBackfill: true,
+                            }).catch(err => {
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
+                            });
+                        });
                         return;
                     }
                     if (!options?.skipVfsReconcile && RollbackErrorGuards.isVfsDegradable(error)) {
                         const errorMessage = FormatError.format(error);
                         const confirmMessage = chatTranslator(RollbackConfirmView.descriptor(mode, 'degraded'));
-                        Alert.alert(coreT({key: "ui.chat.workspace_restore_fail_title"}), `${errorMessage}\n\n${confirmMessage}`, [
-                            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                            {
-                                text: coreT({key: "ui.chat.rollback_degraded_title"}),
-                                style: 'destructive',
-                                onPress: () => {
-                                    void runRollback(targetMessageId, {
-                                        skipVfsReconcile: true,
-                                    }).catch(err => {
-                                        showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
-                                    });
-                                },
-                            },
-                        ]);
+                        void AppConfirm.confirm({title: coreT({key: "ui.chat.workspace_restore_fail_title"}), message: `${errorMessage}\n\n${confirmMessage}`, cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.chat.rollback_degraded_title"}), danger: true}}).then(picked => {
+                            if (picked !== 'confirm') {
+                                return;
+                            }
+                            void runRollback(targetMessageId, {
+                                skipVfsReconcile: true,
+                            }).catch(err => {
+                                showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
+                            });
+                        });
                         return;
                     }
                     showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), error), {kind: 'error'});
@@ -348,18 +338,14 @@ export function useChatTabMessageActions({
                 }
             };
 
-            Alert.alert(coreT({key: "ui.chat.rollback_confirm_title"}), chatTranslator(RollbackConfirmView.descriptor(mode, 'primary')), [
-                {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                {
-                    text: coreT({key: "ui.transcript.menu.rollback"}),
-                    style: 'destructive',
-                    onPress: () => {
-                        void runRollback(messageId).catch(err => {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
-                        });
-                    },
-                },
-            ]);
+            void AppConfirm.confirm({title: coreT({key: "ui.chat.rollback_confirm_title"}), message: chatTranslator(RollbackConfirmView.descriptor(mode, 'primary')), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.rollback"}), danger: true}}).then(picked => {
+                if (picked !== 'confirm') {
+                    return;
+                }
+                void runRollback(messageId).catch(err => {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.rollback_failed"}), err), {kind: 'error'});
+                });
+            });
         },
         [sessionId, projectId, agentRunning, chatMessages, runtime, reloadMessages, resetStreamingDisplay, showToast, setDraftRestoreToken, snapshotCompleteSignal],
     );
@@ -396,15 +382,12 @@ export function useChatTabMessageActions({
                 }
             };
 
-            Alert.alert(coreT({key: "ui.chat.set_floor_confirm_title"}), coreT({key: "ui.chat.set_floor_confirm_msg"}), [
-                {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-                {
-                    text: coreT({key: "ui.transcript.menu.set_floor"}),
-                    onPress: () => {
-                        void runSetFloor();
-                    },
-                },
-            ]);
+            void AppConfirm.confirm({title: coreT({key: "ui.chat.set_floor_confirm_title"}), message: coreT({key: "ui.chat.set_floor_confirm_msg"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.transcript.menu.set_floor"})}}).then(picked => {
+                if (picked !== 'confirm') {
+                    return;
+                }
+                void runSetFloor();
+            });
         },
         [sessionId, projectId, agentRunning, runtime, reloadMessages, bumpWorktreeUiToken, refreshChatTokenLabel, showToast],
     );

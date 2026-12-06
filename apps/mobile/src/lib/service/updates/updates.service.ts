@@ -1,7 +1,7 @@
 /**
  * 更新检查编排：偏好读取、snooze / 已忽略版本决策、结果持久化，外加「关于」页的
  * 更新偏好读写。更新偏好的键名与落盘形状是更新域业务，落在本服务（仓储只留通用
- * 键值原语）；弹 toast、开详情 Alert 等表现由调用方注入。
+ * 键值原语）；弹 toast、开详情确认弹窗等表现由调用方注入。
  */
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {type AppError, Result} from '@novel-master/core/errors';
@@ -21,7 +21,7 @@ export type UpdateCheckResultKind = 'up-to-date' | 'error';
 export type UpdateCheckSideEffects = {
     /** toast 通道（带「查看」动作按钮的场景）。 */
     readonly showToast: (message: string, options?: ToastOptions) => void;
-    /** 展示版本详情（Alert + 外跳下载页），onLater 为「稍后」回调。 */
+    /** 展示版本详情（确认弹窗 + 外跳下载页），onLater 为「稍后」回调。 */
     readonly showUpdateDetail: (data: UpdateCheckData, onLater: () => void) => void;
     /** 首屏结果弹窗（已最新 / 检查失败）。 */
     readonly showResultModal: (kind: UpdateCheckResultKind) => void;

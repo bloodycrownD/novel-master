@@ -6,9 +6,13 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert, TextInput as DialogInput} from 'react-native';
+import {TextInput as DialogInput} from 'react-native';
 import {Button as PaperButton} from 'react-native-paper';
 import {Result} from '@novel-master/core/errors';
+
+// 确认弹窗桥替身：批量删除用例里按「确认」自动收场（对齐旧 Alert 自动点删除钮的打法）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
@@ -281,15 +285,19 @@ describe('KeyValueListScreen 多选态（无勾选框，选中 = 描边）', () 
     });
 
     it('批量删除：胶囊删除经确认后逐条整表写回，完成后退出多选', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-            buttons?.find(button => button.style === 'destructive')?.onPress?.();
-        });
+        // 确认弹窗自动按「确认」收场。
+        mockAppConfirm.mockResolvedValue('confirm');
         try {
             const renderer = await render(HEADERS_PROPS);
             await longPressCard(renderer, 'provider-headers-row-Referer');
             await press(renderer, 'provider-headers-row-X-Title');
             await press(renderer, 'provider-headers-delete');
+            await act(async () => {
+                await Promise.resolve();
+                await Promise.resolve();
+            });
             // 逐条删除 = 两次整表写回（core 的 headers patch 是整表替换）。
+            expect(mockAppConfirm).toHaveBeenCalledTimes(1);
             expect(mockEdit).toHaveBeenCalledTimes(2);
             expect(mockEdit).toHaveBeenNthCalledWith(1, 'p1', {headers: {'X-Title': 'nm'}});
             expect(mockEdit).toHaveBeenNthCalledWith(2, 'p1', {headers: {}});
@@ -297,7 +305,7 @@ describe('KeyValueListScreen 多选态（无勾选框，选中 = 描边）', () 
             const exited = mockSetStackOverride.mock.calls.at(-1)![0] as {title?: string};
             expect(exited.title).toBe('请求头');
         } finally {
-            alertSpy.mockRestore();
+            mockAppConfirm.mockReset();
         }
     });
 });

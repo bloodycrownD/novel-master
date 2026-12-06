@@ -2,7 +2,7 @@
  * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；长按行进入多选（顶栏换成「已选 N 项」+ 删除）。
  */
 import React, {useCallback, useState} from 'react';
-import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ProviderListItem} from '@novel-master/core/provider';
@@ -13,6 +13,7 @@ import {useBatchDeleteConfirm} from '@/lib/hooks/common/useBatchDeleteConfirm';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
 import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
+import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
@@ -126,23 +127,19 @@ export function ProvidersScreen() {
     const batchInset = useBatchModeBottomInset(batch.active);
 
     const handleDelete = (providerId: string) => {
-        Alert.alert(coreT({key: "ui.provider.delete_title"}), coreT({key: "ui.provider.delete_confirm_msg"}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.common.delete"}),
-                style: 'destructive',
-                onPress: () => {
-                    (async () => {
-                        const deleted = await deleteProviderOne(providerId);
-                        if (!deleted.ok) {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
-                            return;
-                        }
-                        await reload();
-                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
-                },
-            },
-        ]);
+        void AppConfirm.confirm({title: coreT({key: "ui.provider.delete_title"}), message: coreT({key: "ui.provider.delete_confirm_msg"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}}).then(picked => {
+            if (picked !== 'confirm') {
+                return;
+            }
+            (async () => {
+                const deleted = await deleteProviderOne(providerId);
+                if (!deleted.ok) {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), deleted.error), {kind: 'error'});
+                    return;
+                }
+                await reload();
+            })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
+        });
     };
 
     // 首载转圈 / 失败给重试 / 空态 / 就绪渲染列表

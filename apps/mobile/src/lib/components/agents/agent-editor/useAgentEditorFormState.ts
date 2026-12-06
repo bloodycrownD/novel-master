@@ -4,7 +4,7 @@
  *   formSnapshotJson 直接收这个对象，不再逐字段拼入参；
  * - providers/savedModels 装载、保存基线（savedBaseline）、加载与损坏配置
  *   状态、persist/dynamic 块级编辑操作都在这里；
- * - 组件层只保留 Alert/导航/toast 编排与渲染。
+ * - 组件层只保留确认弹窗/导航/toast 编排与渲染。
  * 行为零变化：dirty 仍为渲染期同步派生（savedBaseline vs snapshot）。
  */
 import {useCallback, useMemo, useState} from 'react';

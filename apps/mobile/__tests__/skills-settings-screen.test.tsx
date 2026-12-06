@@ -7,13 +7,16 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
 import type {SkillListItem} from '@novel-master/core/skills';
 import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
 
 const mockListSkills = jest.fn();
 const mockListProjects = jest.fn();
+
+// 确认弹窗桥替身：本套件只断言「删除入口弹了确认」，不点确认（回填取消侧即可）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
@@ -113,6 +116,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     newSkillModalProps.length = 0;
     headerOverrides.length = 0;
+    mockAppConfirm.mockResolvedValue(null);
     mockListProjects.mockResolvedValue([]);
     mockListSkills.mockResolvedValue(completed([]));
 });
@@ -171,7 +175,6 @@ describe('SkillsSettingsScreen 空态与批量', () => {
     });
 
     it('长按行进入批量态：顶栏标题换已选计数、返回键退出、动作位换全选开关、底部胶囊出删除；退出后恢复', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
         mockListSkills.mockResolvedValue(completed([skill('polish')]));
         const renderer = await render();
 
@@ -198,7 +201,7 @@ describe('SkillsSettingsScreen 空态与批量', () => {
         await act(async () => {
             deleteItem.props.onPress();
         });
-        expect(alertSpy).toHaveBeenCalledTimes(1);
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
 
         // 退出批量走顶栏返回键（override.onBack）。
         await act(async () => {

@@ -18,10 +18,15 @@ type Props = {
     loading?: boolean;
     onConfirm: () => void;
     onCancel: () => void;
+    /** 三按钮的中间位（如「稍后」），渲染在取消与确认之间；文字按钮。 */
+    middleLabel?: string;
+    onMiddle?: () => void;
+    /** 不渲染取消钮（单按钮纯告知弹窗）；遮罩 / 返回键仍走 onCancel。 */
+    hideCancel?: boolean;
     testID?: string;
 };
 
-export function ConfirmDialog({visible, title, message, confirmLabel = coreT({key: 'ui.common.confirm'}), cancelLabel = coreT({key: 'ui.common.cancel'}), danger = false, loading = false, onConfirm, onCancel, testID}: Props) {
+export function ConfirmDialog({visible, title, message, confirmLabel = coreT({key: 'ui.common.confirm'}), cancelLabel = coreT({key: 'ui.common.cancel'}), danger = false, loading = false, onConfirm, onCancel, middleLabel, onMiddle, hideCancel = false, testID}: Props) {
     const {tokens} = useTheme();
 
     if (!visible) {
@@ -32,9 +37,16 @@ export function ConfirmDialog({visible, title, message, confirmLabel = coreT({ke
         <AppDialog visible title={title} onDismiss={onCancel} testID={testID}>
             {message ? <Text style={[styles.message, {color: tokens.textSecondary}]}>{message}</Text> : null}
             <View style={[styles.actions, message == null && styles.actionsTight]}>
-                <AppButton mode="text" tone="neutral" onPress={onCancel}>
-                    {cancelLabel}
-                </AppButton>
+                {hideCancel ? null : (
+                    <AppButton mode="text" tone="neutral" onPress={onCancel}>
+                        {cancelLabel}
+                    </AppButton>
+                )}
+                {middleLabel != null && onMiddle != null ? (
+                    <AppButton mode="text" tone="neutral" onPress={onMiddle}>
+                        {middleLabel}
+                    </AppButton>
+                ) : null}
                 <AppButton mode="contained" tone={danger ? 'danger' : 'primary'} foreground={tokens.alwaysWhite} loading={loading} onPress={onConfirm}>
                     {confirmLabel}
                 </AppButton>

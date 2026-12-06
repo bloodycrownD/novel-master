@@ -1,5 +1,5 @@
 /**
- * AgentList 单条删除确认（T-AC3-1, T-AC3-3）：行尾「更多」→ 删除 → Alert 文案用 definition.name；
+ * AgentList 单条删除确认（T-AC3-1, T-AC3-3）：行尾「更多」→ 删除 → 确认弹窗文案用 definition.name；
  * name 为空时回退 agentId；失效配置行的菜单只有删除。
  * 行菜单统一到 PopoverMenu 后走真实组件渲染：入口 testID 仍是 `agent-menu-<id>`，
  * 卡片是 `agent-menu-content-<id>`，按项的 accessibilityLabel（中文文案）断言。
@@ -7,7 +7,6 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
 import {UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
@@ -36,6 +35,10 @@ jest.mock('@/lib/service/services', () => ({
 }));
 
 import {AgentList} from '@/lib/components/agents/AgentList';
+
+// 确认弹窗桥替身：默认按「无选择」收场（取消侧，组件不继续动作）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 const agentId = 'agent-1730123456789';
 const agentName = '我的写作助手';
@@ -66,7 +69,7 @@ async function openRowMenu(wire: unknown) {
 describe('AgentList delete confirm (T-AC3-1, T-AC3-3)', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+        mockAppConfirm.mockResolvedValue(null);
     });
 
     it('单条删除确认展示 definition.name 而非裸 id', async () => {
@@ -75,7 +78,7 @@ describe('AgentList delete confirm (T-AC3-1, T-AC3-3)', () => {
         await act(async () => {
             pressPopoverItem(card, '删除');
         });
-        expect(Alert.alert).toHaveBeenCalledWith('删除 Agent', `删除 Agent「${agentName}」？`, expect.any(Array));
+        expect(mockAppConfirm).toHaveBeenCalledWith({title: '删除 Agent', message: `删除 Agent「${agentName}」？`, cancel: {label: '取消'}, confirm: {label: '删除', danger: true}});
     });
 
     it('name 为空时回退 agentId；失效配置行的菜单只有删除', async () => {
@@ -85,7 +88,7 @@ describe('AgentList delete confirm (T-AC3-1, T-AC3-3)', () => {
         await act(async () => {
             pressPopoverItem(card, '删除');
         });
-        expect(Alert.alert).toHaveBeenCalledWith('删除 Agent', `删除 Agent「${agentId}」？`, expect.any(Array));
+        expect(mockAppConfirm).toHaveBeenCalledWith({title: '删除 Agent', message: `删除 Agent「${agentId}」？`, cancel: {label: '取消'}, confirm: {label: '删除', danger: true}});
     });
 
     it('有效配置行的菜单有重命名 / 复制 / 删除三项', async () => {

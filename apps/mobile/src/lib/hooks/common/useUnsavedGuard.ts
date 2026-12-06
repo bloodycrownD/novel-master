@@ -2,9 +2,9 @@
  * Blocks navigation when the editor has unsaved changes.
  */
 import {useCallback, useEffect, useRef} from 'react';
-import {Alert} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {coreT} from '@/i18n/core';
+import {AppConfirm} from '@/lib/app-confirm';
 
 /** Confirm before leaving a screen with dirty editor state. */
 export function useUnsavedGuard(isDirty: boolean, message = coreT({key: "ui.common.unsaved_confirm_msg"})): {allowLeaveWithoutPrompt: () => void} {
@@ -21,14 +21,12 @@ export function useUnsavedGuard(isDirty: boolean, message = coreT({key: "ui.comm
                 return;
             }
             event.preventDefault();
-            Alert.alert(coreT({key: "ui.common.unsaved_title"}), message, [
-                {text: coreT({key: "ui.common.stay"}), style: 'cancel'},
-                {
-                    text: coreT({key: "ui.common.leave"}),
-                    style: 'destructive',
-                    onPress: () => navigation.dispatch(event.data.action),
-                },
-            ]);
+            // 「离开前确认」要 await 用户的选择：选「离开」才续派发原导航动作。
+            void AppConfirm.confirm({title: coreT({key: "ui.common.unsaved_title"}), message, cancel: {label: coreT({key: "ui.common.stay"})}, confirm: {label: coreT({key: "ui.common.leave"}), danger: true}}).then(picked => {
+                if (picked === 'confirm') {
+                    navigation.dispatch(event.data.action);
+                }
+            });
         });
         return unsubscribe;
     }, [navigation, isDirty, message]);

@@ -10,7 +10,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert, Text} from 'react-native';
+import {Text} from 'react-native';
 import type {SmartSortRule} from '@novel-master/core/smart-sort-rule';
 import {coreT} from '@/i18n/core';
 import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
@@ -18,6 +18,10 @@ import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui
 const mockListRules = jest.fn();
 const mockSetEnabled = jest.fn();
 const mockSetEnabledBatch = jest.fn();
+
+// 确认弹窗桥替身：本套件只断言「删除入口弹了确认」，不点确认（回填取消侧即可）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({smartSortRule: {rule: {listRules: (...args: unknown[]) => mockListRules(...args), setEnabled: (...args: unknown[]) => mockSetEnabled(...args), setEnabledBatch: (...args: unknown[]) => mockSetEnabledBatch(...args)}}})},
@@ -109,6 +113,7 @@ async function press(root: TestRenderer.ReactTestInstance, testID: string) {
 beforeEach(() => {
     jest.clearAllMocks();
     headerOverrides.length = 0;
+    mockAppConfirm.mockResolvedValue(null);
     mockSetEnabled.mockResolvedValue(undefined);
     mockSetEnabledBatch.mockResolvedValue(undefined);
 });
@@ -197,7 +202,6 @@ describe('SmartSortRulesScreen 开关与批量', () => {
     });
 
     it('长按行进入多选：顶栏标题换已选计数、返回键退出、动作位换全选开关；底部胶囊直接摆删除 / 启用 / 停用三颗', async () => {
-        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
         mockListRules.mockResolvedValue([rule('rule-a'), rule('rule-b')]);
         const renderer = await render();
 
@@ -243,7 +247,7 @@ describe('SmartSortRulesScreen 开关与批量', () => {
         await act(async () => {
             deleteItem.props.onPress();
         });
-        expect(alertSpy).toHaveBeenCalledWith(coreT({key: 'ui.smart_sort.delete_title'}), expect.any(String), expect.any(Array));
+        expect(mockAppConfirm).toHaveBeenCalledWith(expect.objectContaining({title: coreT({key: 'ui.smart_sort.delete_title'}), message: expect.any(String)}));
 
         // 逐个取消勾选：没选中时三颗全置灰（卸掉 onPress，不能只靠调用方自觉）。
         await press(renderer.root, 'smart-sort-rule-rule-a');

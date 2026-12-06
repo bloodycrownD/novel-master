@@ -13,6 +13,7 @@ import {ThemeProvider} from './shell/providers/ThemeProvider';
 import {PaperThemeBridge} from './shell/providers/PaperThemeBridge';
 import {useTheme} from './ui/theme/ThemeContext';
 import {ToastHost} from '@/shell/providers/ToastHost';
+import {ConfirmHost} from '@/shell/providers/ConfirmHost';
 import {UpdateCheckHost} from '@/lib/components/updates/UpdateCheckHost';
 import {RootNavigator} from '@/shell/navigation/RootNavigator';
 
@@ -44,10 +45,13 @@ function AppContent() {
             <StatusBar
                 barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
             />
+            {/* 确认弹窗宿主与 ToastHost 平级挂：它不依赖 toast 的 context，窗口是独立 RN Modal
+                （渲染层级与挂点顺序无关），导航容器之外的调用方（UpdateCheckHost）同样可达。 */}
             <ToastHost>
                 <RootNavigator />
                 <UpdateCheckHost />
             </ToastHost>
+            <ConfirmHost />
         </>
     );
 }

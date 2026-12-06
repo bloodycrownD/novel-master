@@ -3,7 +3,6 @@
  * 由 StorageConfigScreen 原「云同步」区整体迁移而来，状态与交互逻辑随迁。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Alert} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
@@ -14,6 +13,7 @@ import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {coreT} from '@/i18n/core';
 import {Services} from '@/lib/service/services';
 import {agentActivity} from '@/lib/manager/agent-activity';
+import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -146,13 +146,12 @@ export function CloudSyncStorageScreen() {
         if (syncControlsDisabled) {
             return;
         }
-        Alert.alert(coreT({key: "ui.cloud_sync.pull_title"}), coreT({key: "ui.cloud_sync.pull_confirm_msg"}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.cloud_sync.pull_action"}),
-                onPress: () => navigation.navigate('CloudSyncProgress', {op: 'pull'}),
-            },
-        ]);
+        void AppConfirm.confirm({title: coreT({key: "ui.cloud_sync.pull_title"}), message: coreT({key: "ui.cloud_sync.pull_confirm_msg"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.cloud_sync.pull_action"})}}).then(picked => {
+            if (picked !== 'confirm') {
+                return;
+            }
+            navigation.navigate('CloudSyncProgress', {op: 'pull'});
+        });
     }, [syncControlsDisabled, navigation]);
 
     const runPush = useCallback(() => {

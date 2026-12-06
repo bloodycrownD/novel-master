@@ -13,10 +13,13 @@
  * SAVED_MODEL_IN_USE 前置拒绝）这半契约；cli / desktop 两端须保持同一顺序。
  */
 import React from 'react';
-import {Alert} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Result} from '@novel-master/core/errors';
+
+// 确认弹窗桥替身：用例里按「确认」自动收场（对齐旧 Alert 手动点删除钮后的链路）。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
@@ -120,48 +123,44 @@ jest.mock('@/lib/service/services', () => ({
 import {ProvidersScreen} from '@/lib/screens/providers/ProvidersScreen';
 import {UiHost, openPopoverMenu, pressPopoverItem} from './helpers/ui-test-utils';
 
-/** 冲干净 deleteProviderOne 里那一串 await（Alert 回调是自调用 async，不会被 act 等到）。 */
+/** 冲干净 deleteProviderOne 里那一串 await（确认回填后的删除链不会被 act 等到）。 */
 async function flushAsync() {
     await new Promise<void>(resolve => setTimeout(resolve, 0));
 }
 
-/** 渲染列表，走「行尾更多 → PopoverMenu 删除 → Alert」到确认按钮。 */
+/** 渲染列表，走「行尾更多 → PopoverMenu 删除 → 确认弹窗（自动确认）」整条链。 */
 async function openDeleteConfirm() {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
         renderer = TestRenderer.create(<UiHost><ProvidersScreen /></UiHost>);
     });
-    // 行 → 浮窗菜单「删除」 → Alert 确认「删除」
+    // 行 → 浮窗菜单「删除」 → 确认弹窗（替身自动回填「确认」）→ 删除链。
     const card = await openPopoverMenu(renderer.root, 'provider-menu-P1', 'provider-menu-content-P1');
     await act(async () => {
         pressPopoverItem(card, '删除');
+        await flushAsync();
         await flushAsync();
     });
     return renderer;
 }
 
 describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () => {
-    let alertSpy: ReturnType<typeof jest.spyOn>;
-
     beforeEach(() => {
         mockFake = makeFakeRuntime();
-        alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        mockAppConfirm.mockReset().mockResolvedValue('confirm');
     });
 
     afterEach(() => {
-        alertSpy.mockRestore();
+        mockAppConfirm.mockReset();
     });
 
     it('CR-F04: currentModelId 指向被删服务商的模型时，删除后必须清空', async () => {
         await openDeleteConfirm();
 
-        expect(alertSpy).toHaveBeenCalledTimes(1);
-        const buttons = alertSpy.mock.calls[0]![2]!;
-        const confirm = buttons.find(b => b.text === '删除');
-        expect(confirm).toBeDefined();
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
+        expect(mockAppConfirm).toHaveBeenCalledWith(expect.objectContaining({title: '删除服务商', confirm: {label: '删除', danger: true}}));
 
         await act(async () => {
-            confirm!.onPress!();
             await flushAsync();
         });
 
@@ -190,12 +189,6 @@ describe('ProvidersScreen 删除服务商清理 currentModelId（CR-F04）', () 
         })) as never;
 
         await openDeleteConfirm();
-        await openDeleteConfirm();
-        const confirm = alertSpy.mock.calls[0]![2]!.find(b => b.text === '删除');
-        await act(async () => {
-            confirm!.onPress!();
-            await flushAsync();
-        });
 
         expect(mockFake.state.currentModelId).toBe('M1');
         expect(mockFake.runtime.state.resetCurrentModelId).not.toHaveBeenCalled();

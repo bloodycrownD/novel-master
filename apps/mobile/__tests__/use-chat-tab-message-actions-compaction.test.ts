@@ -55,12 +55,10 @@ jest.mock('@/lib/service/chat/message-rollback.service', () => {
     return {...legacy, MessageRollbackService: {rollback: legacy.rollbackToMessage}};
 });
 
-jest.mock('react-native', () => ({
-    Alert: {
-        alert: jest.fn((_title: string, _message: string, buttons: {text: string; onPress?: () => void}[]) => {
-            buttons.find(b => b.text === '压缩')?.onPress?.();
-        }),
-    },
+// 确认弹窗桥替身：自动按「压缩」（确认位）收场——被测的是压缩在途的取消入口，不是确认框本身。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({
+    AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
 }));
 
 type ToastOptions = {actionLabel?: string; onAction?: () => void};
@@ -125,6 +123,7 @@ function mountActions(runtime: unknown) {
 describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockAppConfirm.mockResolvedValue('confirm');
         mockGetHideStartDepth.mockResolvedValue({ok: true, value: 3});
         mockRunCompaction.mockResolvedValue({ok: true});
         mockReloadMessages.mockResolvedValue(undefined);
@@ -138,7 +137,12 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
         const abortSpy = jest.spyOn(runtime.abortRegistry, 'abort');
         const api = mountActions(runtime);
 
-        act(() => api.handleCompactSession());
+        await act(async () => {
+            api.handleCompactSession();
+            // 确认弹窗按 promise 收场：等回填后的微任务把「开始压缩」跑起来。
+            await Promise.resolve();
+            await Promise.resolve();
+        });
 
         // 确认框已自动确认：取消入口经 action toast 挂出（本屏反馈面就是 toast）。
         const cancelEntry = toastCalls().find(([, options]) => options?.actionLabel === '取消压缩');
@@ -171,10 +175,13 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
         await flushPromises();
 
         // 在途标记复位：再点「压缩上下文」弹的是新的确认框，不是重挂取消入口。
-        const alert = (require('react-native') as {Alert: {alert: jest.Mock}}).Alert.alert;
-        expect(alert).toHaveBeenCalledTimes(1);
-        act(() => api.handleCompactSession());
-        expect(alert).toHaveBeenCalledTimes(2);
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            api.handleCompactSession();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(mockAppConfirm).toHaveBeenCalledTimes(2);
 
         // 收尾：这一次也走取消，避免悬挂的 promise 跨用例。
         act(() =>
@@ -193,16 +200,23 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
         const depth = deferred<{ok: true; value: number}>();
         mockGetHideStartDepth.mockReturnValue(depth.promise);
         const api = mountActions(runtime);
-        const alert = (require('react-native') as {Alert: {alert: jest.Mock}}).Alert.alert;
 
-        act(() => api.handleCompactSession());
-        expect(alert).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            api.handleCompactSession();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
 
-        act(() => api.handleCompactSession());
+        await act(async () => {
+            api.handleCompactSession();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
 
         // 不弹第二次确认框、不重读深度、不重复 register（重复 register 会覆盖
         // 旧 scope，旧 scope 的取消即失效）。
-        expect(alert).toHaveBeenCalledTimes(1);
+        expect(mockAppConfirm).toHaveBeenCalledTimes(1);
         expect(mockGetHideStartDepth).toHaveBeenCalledTimes(1);
         expect(toastCalls().filter(([, options]) => options?.actionLabel === '取消压缩')).toHaveLength(2);
 

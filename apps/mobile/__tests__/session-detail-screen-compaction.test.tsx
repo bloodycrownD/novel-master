@@ -153,6 +153,12 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
+// 确认弹窗桥替身：自动按「压缩」（确认位）收场——被测的是压缩在途的取消入口，不是确认框本身。
+const mockAppConfirm = jest.fn();
+jest.mock('@/lib/app-confirm', () => ({
+    AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)},
+}));
+
 jest.mock('react-native', () => {
     const RnReact = require('react');
     return {
@@ -165,12 +171,6 @@ jest.mock('react-native', () => {
         Text: ({children, testID}: {children?: React.ReactNode; testID?: string}) => RnReact.createElement('Text', {testID}, children),
         View: ({children, testID}: {children?: React.ReactNode; testID?: string}) => RnReact.createElement('View', {testID}, children),
         DeviceEventEmitter: {emit: jest.fn()},
-        // 确认框自动点「压缩」：被测的是压缩在途的取消入口，不是确认框本身。
-        Alert: {
-            alert: jest.fn((_title: string, _message: string, buttons: {text: string; onPress?: () => void}[]) => {
-                buttons?.find(b => b.text === '压缩')?.onPress?.();
-            }),
-        },
     };
 });
 
@@ -204,6 +204,7 @@ function flushPromises(): Promise<void> {
 describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockAppConfirm.mockResolvedValue('confirm');
         mockSessionsGet.mockResolvedValue({ok: true, value: {id: 's1', title: '我的会话'}});
         mockLoadChatAgentMeta.mockResolvedValue({ok: true, value: meta()});
         mockGetHideStartDepth.mockResolvedValue({ok: true, value: 3});

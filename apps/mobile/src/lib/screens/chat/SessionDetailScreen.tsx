@@ -14,7 +14,7 @@
  * - meta 还没加载出来时不渲染卡片（停在加载态），天然不会被误点。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Alert, DeviceEventEmitter, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {DeviceEventEmitter, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
@@ -32,6 +32,7 @@ import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {agentActivity} from '@/lib/manager/agent-activity';
+import {AppConfirm} from '@/lib/app-confirm';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 
@@ -138,7 +139,7 @@ export function SessionDetailScreen() {
     // 压缩上下文：与聊天页 useChatTabMessages.handleCompactSession 对齐。
     // 1) Agent 运行中拒压缩（进程级标记 agentActivity.isActive，详情页没有聊天页的 uiRunning，
     //    所以直接读进程级标记，StorageConfigScreen 也是这么判同步禁用的）；
-    // 2) Alert 文案保持一致；
+    // 2) 确认文案保持一致；
     // 3) 成功后同样调 refreshComposerStatusAfterFloorOrCompaction 刷新 composer 状态。
     const handleCompact = useCallback(() => {
         if (compacting) {
@@ -149,53 +150,50 @@ export function SessionDetailScreen() {
             showToast(ToastMessage.toast(coreT({key: "ui.common.please_wait"}), coreT({key: "ui.chat.agent_running_compact_blocked"})));
             return;
         }
-        Alert.alert(coreT({key: "ui.session.compact_context"}), coreT({key: "ui.session.compact_confirm_msg"}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.session.compact_button"}),
-                onPress: () => {
-                    setCompacting(true);
-                    // 编排收在 runManualCompaction（r3-orc-1：与聊天页那份手工副本曾
-                    // 漂移五处），本处只留 UI 尾巴——三出口（成功 / 明确失败 / 抛错）
-                    // 一个不能少。token 读数不做显式预热（2026-10-07 拍板，与置位同
-                    // 路径）：toast 即回，聊天页自己收到转录变更后按常规两阶段刷 chip。
-                    const compactionHooks: ManualCompactionHooks = {
-                        onFailed: error => {
-                            showToast(error === undefined ? ToastMessage.toast(coreT({key: "ui.common.compact_failed"})) : ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
-                        },
-                        onSucceeded: async () => {
-                            await ProjectComposerStatusService.refreshAfterFloorOrCompaction({
-                                projectId,
-                                sessionId,
-                            });
-                            showToast(coreT({key: "ui.chat.compact_done"}), {kind: 'success'});
-                            // 通知聊天页刷新消息列表（压缩后旧消息 hidden 已置 true，聊天页需
-                            // reload 才能渲染降透明度；chip 顺带走常规两阶段刷新）。
-                            DeviceEventEmitter.emit('session-transcript-changed', {
-                                sessionId,
-                            });
-                        },
-                        onFinally: async () => {
-                            await load();
-                        },
-                    };
-                    // 取消走返回值（Outcome.cancelled/replaced）：只留「已取消压缩」提示
-                    // （不是错误 toast）。编排内部已自吞业务失败与尾巴抛错，这里的 catch
-                    // 只防御未来改动引入的意外异常，绝不重新抛出——调用方是 void，重抛
-                    // 就是 unhandled rejection。
-                    void ManualCompactionService.run(runtime, {projectId, sessionId}, compactionHooks)
-                        .then(outcome => {
-                            if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
-                        })
-                        .catch((error: unknown) => {
-                            showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
-                        })
-                        .finally(() => {
-                            setCompacting(false);
-                        });
+        void AppConfirm.confirm({title: coreT({key: "ui.session.compact_context"}), message: coreT({key: "ui.session.compact_confirm_msg"}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.session.compact_button"})}}).then(picked => {
+            if (picked !== 'confirm') {
+                return;
+            }
+            setCompacting(true);
+            // 编排收在 runManualCompaction（r3-orc-1：与聊天页那份手工副本曾
+            // 漂移五处），本处只留 UI 尾巴——三出口（成功 / 明确失败 / 抛错）
+            // 一个不能少。token 读数不做显式预热（2026-10-07 拍板，与置位同
+            // 路径）：toast 即回，聊天页自己收到转录变更后按常规两阶段刷 chip。
+            const compactionHooks: ManualCompactionHooks = {
+                onFailed: error => {
+                    showToast(error === undefined ? ToastMessage.toast(coreT({key: "ui.common.compact_failed"})) : ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
                 },
-            },
-        ]);
+                onSucceeded: async () => {
+                    await ProjectComposerStatusService.refreshAfterFloorOrCompaction({
+                        projectId,
+                        sessionId,
+                    });
+                    showToast(coreT({key: "ui.chat.compact_done"}), {kind: 'success'});
+                    // 通知聊天页刷新消息列表（压缩后旧消息 hidden 已置 true，聊天页需
+                    // reload 才能渲染降透明度；chip 顺带走常规两阶段刷新）。
+                    DeviceEventEmitter.emit('session-transcript-changed', {
+                        sessionId,
+                    });
+                },
+                onFinally: async () => {
+                    await load();
+                },
+            };
+            // 取消走返回值（Outcome.cancelled/replaced）：只留「已取消压缩」提示
+            // （不是错误 toast）。编排内部已自吞业务失败与尾巴抛错，这里的 catch
+            // 只防御未来改动引入的意外异常，绝不重新抛出——调用方是 void，重抛
+            // 就是 unhandled rejection。
+            void ManualCompactionService.run(runtime, {projectId, sessionId}, compactionHooks)
+                .then(outcome => {
+                    if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
+                })
+                .catch((error: unknown) => {
+                    showToast(ToastMessage.toast(coreT({key: "ui.common.compact_failed"}), error), {kind: 'error'});
+                })
+                .finally(() => {
+                    setCompacting(false);
+                });
+        });
     }, [compacting, runtime, sessionId, projectId, showToast, load]);
 
     // 压缩在途的取消入口（signal-abort-scope Step 14）：key 由 runManualCompaction

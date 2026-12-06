@@ -2,7 +2,7 @@
  * 服务商详情：两个页签——「服务商配置」（每行确定即保存）与「模型管理」（已保存模型列表 + 拉取 / 添加 / 批量删除）。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Alert, RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, StyleSheet, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
@@ -14,6 +14,7 @@ import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
 import {Services} from '@/lib/service/services';
+import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
@@ -144,21 +145,16 @@ export function ProviderDetailScreen() {
     });
 
     const handleDelete = async (row: ModelRow) => {
-        Alert.alert(coreT({key: "ui.provider.delete_model_title"}), coreT({key: "ui.common.delete_named_confirm", params: {name: SavedModelDisplayName.format(providerName ?? '', row.modelName)}}), [
-            {text: coreT({key: "ui.common.cancel"}), style: 'cancel'},
-            {
-                text: coreT({key: "ui.common.delete"}),
-                style: 'destructive',
-                onPress: () => {
-                    (async () => {
-                        const deleted = await Services.get().providers.providerModels.deleteSaved(row.savedModelId);
-                        // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
-                        if (!deleted.ok) throw deleted.error;
-                        await reload();
-                    })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
-                },
-            },
-        ]);
+        const picked = await AppConfirm.confirm({title: coreT({key: "ui.provider.delete_model_title"}), message: coreT({key: "ui.common.delete_named_confirm", params: {name: SavedModelDisplayName.format(providerName ?? '', row.modelName)}}), cancel: {label: coreT({key: "ui.common.cancel"})}, confirm: {label: coreT({key: "ui.common.delete"}), danger: true}});
+        if (picked !== 'confirm') {
+            return;
+        }
+        (async () => {
+            const deleted = await Services.get().providers.providerModels.deleteSaved(row.savedModelId);
+            // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
+            if (!deleted.ok) throw deleted.error;
+            await reload();
+        })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.delete_failed"}), err), {kind: 'error'}));
     };
 
     const handleRename = async (modelName: string) => {
