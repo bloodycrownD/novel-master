@@ -68,6 +68,22 @@
     },
     {
       "rule": "hygiene",
+      "file": "packages/tokenizer-driver-rn/src/register.ts",
+      "symbol": "factories.tiktoken",
+      "category": "port-factory",
+      "reason": "TokenCounterFactory 契约（core tokenizer-family-registry.port：(deps) => TokenCounter）的直接实现体就是「(deps) => new Counter(deps)」——它没有可内联的原函数（class 构造器是 new 签名，不能直接当调用签名工厂赋值），消费方经 TokenizerFamilyRegistry.forFamily 多态调用，「调用点直呼 g」的修法对注册口工厂不成立。与 AbortRegistry.has 条目同构：检测器按名字计数数不到经接口/实例的消费（prod 0c/0r 是盲区）。",
+      "basis": "tokenizer-driver-rn/src/register.ts:39（工厂箭头）；packages/core/src/domain/repo/tokenizer/port/tokenizer-family-registry.port.ts 的 TokenCounterFactory 类型声明；tokenizer-family-registry.manager.ts forFamily（经 factories[family] 调用）。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/tokenizer-driver-rn/src/register.ts",
+      "symbol": "factories.heuristic",
+      "category": "port-factory",
+      "reason": "同 factories.tiktoken：TokenCounterFactory 契约的直接实现体，构造器 new 签名无法直接充当调用签名工厂，消费经 forFamily 多态调用。",
+      "basis": "tokenizer-driver-rn/src/register.ts:40（工厂箭头）；packages/core/src/domain/repo/tokenizer/port/tokenizer-family-registry.port.ts 的 TokenCounterFactory 类型声明。"
+    },
+    {
+      "rule": "hygiene",
       "file": "packages/core/src/service/workplace/impl/workplace.service.ts",
       "symbol": "materialize",
       "category": "deprecated-port-api",
@@ -409,6 +425,14 @@
       "category": "counter-blindspot",
       "reason": "AbortRegistry 是包装私有 Map 的具体类，两端 runtime 把实例直接暴露为 runtime.abortRegistry（desktop runtime/types.ts:89、mobile runtime.port.ts:90），生产消费经实例变量形态调用（abortRegistry.has / runtime.abortRegistry.has），检测器按 AbortRegistry.has 名字计数数不到——0 call / 0 ref 是盲区；has(key) 转发 this.scopes.has(key) 是 class 封装的必然形态，调用点无法直呼私有 scopes，「调用点直呼 g」的 PASS_THROUGH 修法对私有字段读口不成立。与 port-impl 条目（deleteAfterSeq）同构：数不到经接口/实例的消费。",
       "basis": "abort-registry.ts:45 实现；生产调用：desktop create-desktop-runtime.ts:150 与 mobile create-mobile-runtime.ts:96 适配器转调，mobile service 层直调 runtime.abortRegistry.has（useChatTabScope.ts:206/233/268、chat-prompt-tokens.service.ts:292/303、session-stream-unit-manager.service.ts:600/1270/1494）；isPassThroughShape 判定先于 keep 指令（hygiene.ts:297-299），keep-public 注释不生效。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "packages/tokenizer-driver-node/src/register.ts",
+      "symbol": "familyFactories.gemma",
+      "category": "port-factory",
+      "reason": "同 rn register 的 factories.tiktoken / factories.heuristic：TokenCounterFactory 契约的直接实现体就是「() => new SentencepieceFamilyCounter()」，class 构造器是 new 签名、forFamily 以 factory(deps) 函数调用形态消费，箭头是 class 与调用签名之间的必需适配，没有可内联的原函数；「调用点直呼 g」的修法对注册口工厂不成立（prod 0c/0r 是按名计数数不到 forFamily(\"gemma\") 动态查表的盲区）。",
+      "basis": "packages/core/src/domain/repo/tokenizer/port/tokenizer-family-registry.port.ts 的 TokenCounterFactory 类型声明；family-registry.manager.ts forFamily 经 factories[family] 调用；与既有 port-factory 两条（rn register factories.tiktoken / factories.heuristic）同构。"
     }
   ],
   "suppressPrefixes": [],

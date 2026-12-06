@@ -1,11 +1,7 @@
 {
   "note": "nm-style 裸导出基线。gate bare 判据：新增文件条目或既有文件新增函数名 → exit 1；减少是改善，不阻断。重建：nm-style baseline write bare --baseline <path>。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-06T05:46:10.244Z",
+  "generatedAt": "2026-12-06T11:05:25.000Z",
   "includeTests": false,
-  "files": {
-    "packages/core/src/bootstrap/maintenance/assemble-maintenance-tasks.ts": [
-      "assembleMaintenanceTasks"
-    ]
-  }
+  "files": {}
 }

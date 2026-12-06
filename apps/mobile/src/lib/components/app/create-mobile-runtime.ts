@@ -11,7 +11,7 @@ import {SimpleEventBus} from '@novel-master/core/events';
 import {ChatServiceFactory} from '@novel-master/core/chat';
 import {createPersistentPreferences, PersistentStateFactory, SearchConfig} from '@novel-master/core';
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
-import {DefaultTokenCounterRegistry, type TokenCounterRegistry} from '@novel-master/core/tokenizer';
+import {TokenizerFamilyRegistry} from '@novel-master/core/nmtp';
 import {ProviderServiceFactory, type ProviderModelService} from '@novel-master/core/provider';
 import {SmartSortRuleServiceFactory} from '@novel-master/core/smart-sort-rule';
 import {MessageCheckpointFactory} from '@novel-master/core/message-checkpoint';
@@ -38,7 +38,7 @@ import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
 type LazyEvaluatorSlot = {evaluator?: CompactionConditionEvaluator};
 
 /** 惰性取 compaction 条件求值器：槽内未建时经 CompactionFactory 创建并回写。 */
-function getOrCreateEvaluator(slot: LazyEvaluatorSlot, conditionsStore: CompactionConditionsStore, tokenCounters: TokenCounterRegistry, providerModels: ProviderModelService): CompactionConditionEvaluator {
+function getOrCreateEvaluator(slot: LazyEvaluatorSlot, conditionsStore: CompactionConditionsStore, tokenCounters: typeof TokenizerFamilyRegistry, providerModels: ProviderModelService): CompactionConditionEvaluator {
     if (slot.evaluator == null) {
         slot.evaluator = CompactionFactory.createEvaluator({conditionsStore, tokenCounters, providerModels});
     }
@@ -101,7 +101,10 @@ export const MobileRuntimeFactory = {
             db: SkspRegistry.resolve(MobileSksp.driverName()).createStore(conn),
         });
         const providerBundle = ProviderServiceFactory.create(conn, secretStore);
-        const tokenCounters = DefaultTokenCounterRegistry.create({});
+        // 家族注册中心单例：rn 驱动已在连接装配时（MobileDb.getMobileConnection →
+        // TokenizerRnRegister.register）mount 七家族工厂 + driverName + 取消能力槽，
+        // runtime 直接暴露该单例（tokenizer-convergence：估算默认注册中心退役）。
+        const tokenCounters = TokenizerFamilyRegistry;
         // search 配置依赖 kkv + secretStore，在两者之后装配。
         const searchConfig = SearchConfig.createStore({kkv, secretStore});
 

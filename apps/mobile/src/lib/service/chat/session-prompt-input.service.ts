@@ -4,7 +4,7 @@
 import {AbortScopeFactory} from '@novel-master/core/abort';
 import {type AgentDefinition, AgentProjectResolver} from '@novel-master/core/agent';
 
-import {PromptAssembler, type ChatMessageData} from '@novel-master/core/chat';
+import {PromptAssembler} from '@novel-master/core/chat';
 import {PromptBuilder, type AgentPromptLayout, type PromptLlmInput, type PromptRenderContext} from '@novel-master/core/prompt';
 import {WorkplaceDisplayAssembler} from '@novel-master/core/workplace';
 import {Result, AppError, type Interrupt} from '@novel-master/core/errors';
@@ -25,12 +25,6 @@ export interface SessionPromptInputBundle {
     readonly layout: AgentPromptLayout;
     readonly ctx: PromptRenderContext;
     readonly input: PromptLlmInput;
-    /**
-   * 可见消息列表（SQL 层已滤 hidden）：读口本地重算（
-   * `resolveCurrentPromptTokens`）直接消费，避免再开一次查询；resolve 侧
-   * 的回填参数已废弃，可见口径不影响任何消费方。
-   */
-    readonly rawMessages: readonly ChatMessageData[];
 }
 
 /** 可见会话消息 + worktree/VFS 上下文 → 当前 Agent 的 LLM 输入。
@@ -65,8 +59,7 @@ export namespace SessionPromptInputService {
 
         // 只拉可见消息（SQL 层滤 hidden）：chip 的 prompt 组装只消费可见历史，
         // 大会话里 hidden（压缩/置位产物）往往占多数，全量拉回并逐条解压正文
-        // 曾实测 700+ 条会话秒级卡顿。rawMessages 透传给 resolve 的回填参数已
-        // 废弃（仅签名兼容），可见口径对其无影响。
+        // 曾实测 700+ 条会话秒级卡顿。
         // 分片判停复用 build 的弃权判据（shouldBail）：run 起步后读口在第一个分片
         // 边界就死；中断返回 null 哨兵（与下方 assemble 同款收口）。
         const readOptions = shouldBail == null ? undefined : {checkpoint: (): Interrupt | null => (shouldBail() === true ? {kind: 'replaced'} : null)};
@@ -140,7 +133,6 @@ export namespace SessionPromptInputService {
             layout: resolved.prompts,
             ctx,
             input: inputResult.value,
-            rawMessages: visibleMessages,
         });
     }
 }

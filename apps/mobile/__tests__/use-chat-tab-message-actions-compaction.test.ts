@@ -136,6 +136,9 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
         const depth = deferred<{ok: true; value: number}>();
         mockGetHideStartDepth.mockReturnValue(depth.promise);
         const abortSpy = jest.spyOn(runtime.abortRegistry, 'abort');
+        // scope 实例经 register spy 捕获：registry 无公开 get 读口（测试不算消费者，
+        // 不为断言在生产类上加假公开），捕获参数与 get(key) 观察到的是同一实例。
+        const registerSpy = jest.spyOn(runtime.abortRegistry, 'register');
         const api = mountActions(runtime);
 
         act(() => api.handleCompactSession());
@@ -143,8 +146,8 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
         // 确认框已自动确认：取消入口经 action toast 挂出（本屏反馈面就是 toast）。
         const cancelEntry = toastCalls().find(([, options]) => options?.actionLabel === '取消压缩');
         expect(cancelEntry).toBeDefined();
-        const scope = runtime.abortRegistry.get(ABORT_KEY.compaction('s1'));
-        expect(scope).not.toBeNull();
+        const scope = registerSpy.mock.calls.find(([key]) => key === ABORT_KEY.compaction('s1'))?.[1];
+        expect(scope).toBeDefined();
         // 入口检查点已过，正卡在「深度读回、hide 开始前」的可中断窗口。
         expect(mockRunCompaction).not.toHaveBeenCalled();
 

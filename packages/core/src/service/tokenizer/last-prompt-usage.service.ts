@@ -1,7 +1,7 @@
 /**
- * 从多轮 model round 中取末轮可用 promptTokens。
+ * 从多轮 model round 中取末轮可用 promptTokens（usage 选取口径单源）。
  *
- * @module domain/manager/tokenizer/pick-last-prompt-usage
+ * @module service/tokenizer/last-prompt-usage.service
  */
 
 import type { ModelRoundSummary } from "@/domain/model/agent/agent-run-result.js";

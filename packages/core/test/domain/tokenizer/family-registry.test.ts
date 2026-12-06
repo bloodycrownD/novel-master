@@ -1,0 +1,132 @@
+/**
+ * T-T1 / T-T2：家族注册中心语义 + core 字符折算 approximation 对拍。
+ *
+ * T-T1 锁：mount 同家族覆盖（重复注册 = 覆盖）、forFamily 未注册返回 null、
+ * getTokenizerOverride 槽透传、driverName 注册携带且只读暴露（"node"/"rn" 同值）、
+ * 无驱动时 core 默认 approximation 可用。T-T2 锁 3.35 口径不漂移（Kotlin 互指）。
+ * F1 段为模型→家族解析表（TokenizerFamilyResolver 单源回归）。
+ */
+import assert from "node:assert/strict";
+import {  describe, it  } from "node:test";
+import { TokenizerFamilyRegistry } from "../../../src/domain/manager/tokenizer/family-registry.manager.js";
+import {  CHARACTERS_PER_TOKEN_RATIO, HeuristicTokenCounter  } from "../../../src/domain/component/tokenizer/heuristic-token-counter.js";
+import {  TokenizerFamilyResolver  } from "../../../src/domain/component/tokenizer/resolve-tokenizer-family.js";
+import {  counterFactoryDeps, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
+
+describe("TokenizerFamilyRegistry（T-T1 注册中心语义）", () => {
+    it("mount 同家族覆盖：forFamily 取到后注册的工厂产物", () => {
+        const first = fakeCounterFactory("tiktoken", { tokenCount: 11 });
+        const second = fakeCounterFactory("tiktoken", { tokenCount: 22 });
+        mountTokenizerRegistryForTests({ families: { tiktoken: first.factory } });
+        const gotFirst = TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps());
+        assert.ok(gotFirst != null);
+        void TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps());
+        assert.equal(first.depsSeen.length, 2, "夹具前提：覆盖前产物来自 first 工厂");
+
+        // 覆盖语义走生产注册口 mount（registerFamily 单家族口已删：生产零消费）。
+        TokenizerFamilyRegistry.mount({ factories: { tiktoken: second.factory } });
+        const gotSecond = TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps());
+        assert.ok(gotSecond != null);
+        assert.equal(second.depsSeen.length, 1, "覆盖后产物来自 second 工厂");
+        assert.equal(first.depsSeen.length, 2, "first 工厂不再被调用（同家族覆盖语义）");
+    });
+
+    it("forFamily 未注册家族返回 null（manager 回落 approximation）", () => {
+        mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory } });
+        assert.equal(TokenizerFamilyRegistry.forFamily("claude", counterFactoryDeps()), null);
+        assert.equal(TokenizerFamilyRegistry.forFamily("gemma", counterFactoryDeps()), null);
+    });
+
+    it("getTokenizerOverride 槽透传（desktop 注 prefs / mobile 注会话 pref 的能力槽）", async () => {
+        mountTokenizerRegistryForTests({ getTokenizerOverride: async () => "heuristic" });
+        assert.equal(await TokenizerFamilyRegistry.getTokenizerOverride?.(), "heuristic");
+        // 未注入时槽为 undefined（消费方经 ?. 调用）。
+        mountTokenizerRegistryForTests();
+        assert.equal(TokenizerFamilyRegistry.getTokenizerOverride, undefined);
+    });
+
+    it("driverName 注册携带且只读暴露（node / rn 同值断言）", () => {
+        mountTokenizerRegistryForTests({ driverName: "node" });
+        assert.equal(TokenizerFamilyRegistry.driverName, "node");
+        mountTokenizerRegistryForTests({ driverName: "rn" });
+        assert.equal(TokenizerFamilyRegistry.driverName, "rn");
+        // 未挂驱动时为空串（L1 scope 的 driverName 段缺省值，见 buildCounterScope）。
+        mountTokenizerRegistryForTests({ driverName: "" });
+        assert.equal(TokenizerFamilyRegistry.driverName, "");
+    });
+
+    it("无驱动注册时 core 默认 approximation 可用（字符折算兜底）", async () => {
+        mountTokenizerRegistryForTests();
+        assert.ok(TokenizerFamilyRegistry.approximation instanceof HeuristicTokenCounter);
+        const reading = await TokenizerFamilyRegistry.approximation.countText("abcd");
+        assert.deepEqual(reading, { tokenCount: 2, estimated: true });
+        // forFamily("heuristic") 走预注册工厂，同样可用。
+        const viaFamily = TokenizerFamilyRegistry.forFamily("heuristic", counterFactoryDeps());
+        assert.ok(viaFamily != null);
+        assert.deepEqual(await viaFamily.countText("abcd"), { tokenCount: 2, estimated: true });
+    });
+
+    it("mount 多家族共存：各家族 forFamily 均可用，core 预注册 heuristic 不被冲掉", () => {
+        mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory, claude: fakeCounterFactory("claude").factory } });
+        assert.ok(TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps()) != null);
+        assert.ok(TokenizerFamilyRegistry.forFamily("claude", counterFactoryDeps()) != null);
+        assert.ok(TokenizerFamilyRegistry.forFamily("heuristic", counterFactoryDeps()) != null, "core 预注册 heuristic 与驱动家族共存");
+    });
+
+    it("clearForTests 清空驱动注册的家族，仅保留 core 预注册 heuristic（残留会令同进程后续用例假绿）", () => {
+        mountTokenizerRegistryForTests({ families: { tiktoken: fakeCounterFactory("tiktoken").factory } });
+        assert.ok(TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps()) != null, "夹具前提：复位前 tiktoken 已注册");
+        mountTokenizerRegistryForTests();
+        assert.equal(TokenizerFamilyRegistry.forFamily("tiktoken", counterFactoryDeps()), null, "驱动注册的家族复位后必须消失");
+        assert.ok(TokenizerFamilyRegistry.forFamily("heuristic", counterFactoryDeps()) != null, "core 字符折算预注册复位后仍可用");
+    });
+});
+
+describe("core 字符折算 approximation（T-T2 对拍：ceil(len/3.35) 口径不漂移）", () => {
+    const counter = new HeuristicTokenCounter();
+
+    const cases: Array<[string, string]> = [
+        ["空串", ""],
+        ["纯 ascii", "hello world twelve"],
+        ["中文正文", "夜色如水，林间小径上落满了枯叶。她停下脚步，抬头望向灯火。"],
+        ["中英混合长文", "She 望向灯火 count 别停 tokens 继续走 1234567890 end."],
+    ];
+
+    for (const [name, text] of cases) {
+        it(`T-T2: ${name} → countText 与 ceil(text.length/3.35) 逐值一致`, async () => {
+            const reading = await counter.countText(text);
+            assert.equal(reading.tokenCount, Math.ceil(text.length / CHARACTERS_PER_TOKEN_RATIO));
+            assert.equal(reading.estimated, true, "字符折算恒为估算档（不是任何模型自身的真分词器）");
+        });
+    }
+});
+
+describe("resolveTokenizerFamily（F1：模型→家族解析表，core 单源回归）", () => {
+    const cases: Array<[string, string]> = [
+        ["openai/claude-3-5-sonnet", "claude"],
+        ["gemini-2.0-flash", "gemma"],
+        ["gpt-4o-mini", "tiktoken"],
+        ["gpt-5.2", "tiktoken"],
+        ["gpt-6", "tiktoken"],
+        ["my-custom/foo", "heuristic"],
+        ["anthropic/claude-3-opus", "claude"],
+        // 2026-12 收窄：已移除家族的模型名落 heuristic（cl100k 近似）。
+        ["meta-llama/Llama-3-70b", "heuristic"],
+        ["mistral-large", "heuristic"],
+        ["qwen2.5-72b", "qwen2"],
+        ["command-r-plus", "heuristic"],
+        ["glm-4.6", "glm"],
+        ["deepseek-chat", "deepseek"],
+    ];
+
+    for (const [model, expected] of cases) {
+        it(`F1: ${model} → ${expected}`, () => {
+            assert.equal(TokenizerFamilyResolver.resolve(model), expected);
+        });
+    }
+
+    it("override 非 auto 时跳过子串表（heuristic 强制与家族强制）", () => {
+        assert.equal(TokenizerFamilyResolver.resolve("openai/gpt-4o", "heuristic"), "heuristic");
+        assert.equal(TokenizerFamilyResolver.resolve("anthropic/claude-3", "tiktoken"), "tiktoken");
+    });
+});

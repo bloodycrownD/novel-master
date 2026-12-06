@@ -104,61 +104,69 @@ export const TokenizerFamilyResolver = {
         return "heuristic";
     },
 
-    /** @deprecated Use {@link TokenizerFamilyResolver.resolve}. Kept for tiktoken encoding map callers. */
-    mapVendorModelIdToTiktokenModel(vendorModelId: string): string {
-        const id = vendorModelId.toLowerCase();
-
-        if (id.includes("gpt-3.5-turbo-0301")) {
-            return "gpt-3.5-turbo-0301";
-        }
-        // js-tiktoken 直接认 gpt-5（官方映射 → o200k_base），直通；
-        // gpt-6 / gpt-5.2 尚未收录，借道 o1（同为 o200k_base）。
-        if (id.includes("gpt-6")) {
-            return "o1";
-        }
-        if (id.includes("gpt-5")) {
-            return "gpt-5";
-        }
-        if (id.includes("gpt-4o") || id.includes("chatgpt-4o")) {
-            return "gpt-4o";
-        }
-        if (id.includes("gpt-4.1") || id.includes("gpt-4.5")) {
-            return "gpt-4o";
-        }
-        if (id.includes("gpt-4-32k")) {
-            return "gpt-4-32k";
-        }
-        if (id.includes("o1-preview") || id.includes("o1-mini") || id.includes("o3-mini") || id.includes("o4-mini")) {
-            return "o1";
-        }
-        if (TokenizerFamilyResolver.hasStandaloneToken(id, "o1") || TokenizerFamilyResolver.hasStandaloneToken(id, "o3")) {
-            return "o1";
-        }
-        if (id.includes("gpt-4")) {
-            return "gpt-4";
-        }
-        if (id.includes("gpt-3.5-turbo")) {
-            return "gpt-3.5-turbo";
-        }
-
-        return "gpt-3.5-turbo";
-    },
-
     /** True when model id uses the 0301 per-message overhead variant. */
     isGpt0301TiktokenModel(tiktokenModel: string): boolean {
         return tiktokenModel === "gpt-3.5-turbo-0301";
     },
-
-    hasStandaloneToken(id: string, token: string): boolean {
-        const idx = id.indexOf(token);
-        if (idx < 0) {
-            return false;
-        }
-        const before = idx === 0 ? "" : id[idx - 1]!;
-        const after = id[idx + token.length] ?? "";
-        const boundary = /[^a-z0-9-]/;
-        const beforeOk = idx === 0 || boundary.test(before);
-        const afterOk = after === "" || boundary.test(after);
-        return beforeOk && afterOk;
-    },
 } as const;
+
+/**
+ * tiktoken 计数器内部细节（D3：gpt 系「用哪张编码表」的查表，调用方不可见）：
+ * vendor 前缀 → tiktoken 模型名两跳的第一跳，仅 tiktoken 家族计数器实现消费
+ * （驱动专用，经 `public/nmtp` 再导出；`public/tokenizer` 不再可见）。
+ *
+ * nm-style: keep-bare — spec 指定的文件内独立导出（从 TokenizerFamilyResolver 移出、
+ * 仅供驱动经 nmtp 入口取用），单函数不分组。
+ */
+export function mapVendorModelIdToTiktokenModel(vendorModelId: string): string {
+    const id = vendorModelId.toLowerCase();
+
+    if (id.includes("gpt-3.5-turbo-0301")) {
+        return "gpt-3.5-turbo-0301";
+    }
+    // js-tiktoken 直接认 gpt-5（官方映射 → o200k_base），直通；
+    // gpt-6 / gpt-5.2 尚未收录，借道 o1（同为 o200k_base）。
+    if (id.includes("gpt-6")) {
+        return "o1";
+    }
+    if (id.includes("gpt-5")) {
+        return "gpt-5";
+    }
+    if (id.includes("gpt-4o") || id.includes("chatgpt-4o")) {
+        return "gpt-4o";
+    }
+    if (id.includes("gpt-4.1") || id.includes("gpt-4.5")) {
+        return "gpt-4o";
+    }
+    if (id.includes("gpt-4-32k")) {
+        return "gpt-4-32k";
+    }
+    if (id.includes("o1-preview") || id.includes("o1-mini") || id.includes("o3-mini") || id.includes("o4-mini")) {
+        return "o1";
+    }
+    if (hasStandaloneToken(id, "o1") || hasStandaloneToken(id, "o3")) {
+        return "o1";
+    }
+    if (id.includes("gpt-4")) {
+        return "gpt-4";
+    }
+    if (id.includes("gpt-3.5-turbo")) {
+        return "gpt-3.5-turbo";
+    }
+
+    return "gpt-3.5-turbo";
+}
+
+/** True when the standalone token appears with non-identifier boundaries（仅 mapVendorModelIdToTiktokenModel 消费）。 */
+function hasStandaloneToken(id: string, token: string): boolean {
+    const idx = id.indexOf(token);
+    if (idx < 0) {
+        return false;
+    }
+    const before = idx === 0 ? "" : id[idx - 1]!;
+    const after = id[idx + token.length] ?? "";
+    const boundary = /[^a-z0-9-]/;
+    const beforeOk = idx === 0 || boundary.test(before);
+    const afterOk = after === "" || boundary.test(after);
+    return beforeOk && afterOk;
+}

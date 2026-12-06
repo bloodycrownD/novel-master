@@ -10,7 +10,6 @@ import {
     CHARACTERS_PER_TOKEN_RATIO,
     ChunkSplitter,
     ContextWindow,
-    DefaultTokenCounterRegistry,
     OpenAiStyleMessageCount,
     PromptLlmInputCount,
     promptWholeCache,
@@ -20,15 +19,16 @@ import {
     TokenizerTextCount,
     tokenChunkCache,
 } from "@novel-master/core/tokenizer";
+import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
 import { NodeTokenizerLoader } from "../src/node-tokenizer-loader.js";
 import { TokenizerNodeRegisterForTests } from "../src/register-for-tests.js";
 
 /**
- * 与驱动 `countOpenAiStyleChunked` 同构的分块口径组装（测试侧独立书写）：
- * overhead 走 core 原函数对**空 content** 求得 + splitTextIntoChunks 块逐个
- * 增量计数求和。T-FA2 的整串逐字节基准已按 spec 时序迁移至本口径
- * （message-token-cache Step 3 / T-TC5）。
+ * 驱动家族计数器 × manager 编排的对拍锚点（spec 测试策略「对拍锚点」）：入口是
+ * core 的 `PromptLlmInputCount.count`（拼串 + L1 + 家族计数器 + counterKind 归一
+ * 都在 manager），驱动只提供家族实现——本文件锁「驱动实现接上新契约后，各档读数
+ * 与旧驱动产出逐值一致」以及「counterKind 归一的唯一变化点（tiktoken 强制档）」。
  */
 function chunkedExpectation(
     encoding: { encode(text: string): { readonly length: number } },
@@ -59,10 +59,6 @@ function chunkedTextSum(
         );
     }
     return chunkSum;
-}
-
-function emptyRegistryDeps(): Record<string, never> {
-    return {};
 }
 
 function msg(role: ChatMessage["role"], text: string): ChatMessage {
@@ -99,7 +95,7 @@ function fixtureParams(overrides?: {
     };
 }
 
-describe("PromptLlmInputCounter.count", () => {
+describe("PromptLlmInputCount.count × node 家族计数器", () => {
     before(() => {
         TokenizerNodeRegisterForTests.registerForTests();
     });
@@ -112,7 +108,7 @@ describe("PromptLlmInputCounter.count", () => {
         tokenChunkCache.clearForTests();
     });
 
-    const registry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+    const registry = TokenizerFamilyRegistry;
 
     it("C1: stable count for same input and model", async () => {
         const { layout, ctx } = fixtureParams();
@@ -201,11 +197,9 @@ describe("PromptLlmInputCounter.count", () => {
         })).value;
         assert.equal(result.counterKind, "tiktoken");
         assert.equal(result.estimated, false);
-        // message-token-cache Step 3（T-TC5 迁移注记）：encode 包分块 + 驱动 L2
-        // 块流程后，精确档数值从「整串」变「分块加和」。T-FA2 的逐字节基准已按
-        // spec 时序迁移至本步口径——期望改为分块组装（同构对拍：overhead 空串
-        // 经 core 原函数 + 块逐个增量计数求和）。注意小夹具（数十字符）分块 vs
-        // 整串差可到 ~2%（本例 48 vs 47），spec 的 ≤1% 验收线针对正常体量正文。
+        // overhead + L2 块流程后，精确档数值 = overhead（空串经 core 原函数）+ 分块
+        // 加和。期望改为分块组装（同构对拍；小夹具分块 vs 整串差可到 ~2%，spec 的
+        // ≤1% 验收线针对正常体量正文）。
         const expected = chunkedExpectation(o200k!, serialized, "gpt-4o");
         assert.equal(result.tokenCount, expected);
     });
@@ -224,9 +218,7 @@ describe("PromptLlmInputCounter.count", () => {
         // stream-metrics-native ④：兜底档的读数已是**真 cl100k 计数**，不再是
         // `ceil(chars / 3.35)`。这里逐字对齐断言，把「换了口径」钉死在用例里——
         // 只断言 counterKind 的话，将来有人改回折算这个用例会全绿。
-        // message-token-cache Step 3（T-TC5 迁移注记）：兜底档挂 L2 块流程后，
-        // 期望从整串 countTextWithDefaultEncoding 迁移为分块组装（英文小夹具
-        // 分块 vs 整串差 1 token，10 vs 9）。
+        // 期望为分块组装（approximation counter 经 manager 注入的 L2 端口逐块计）。
         const serialized =
             ((await serializePromptLlmInput(layout, ctx)).value) +
             TokenCountTools.serialize(undefined);
@@ -262,8 +254,8 @@ describe("PromptLlmInputCounter.count", () => {
 
         assert.equal(result.counterKind, "heuristic");
         assert.equal(result.estimated, true);
-        // 同 T-TC5 迁移注记：兜底档走分块口径的**纯文本块和**（无消息包装
-        // overhead；cl100k 对纯中文按字符独立切词，标点边界切分基本无损）。
+        // 兜底档走分块口径的**纯文本块和**（无消息包装 overhead；cl100k 对纯中文
+        // 按字符独立切词，标点边界切分基本无损）。
         const cnEncoding = EncodingCache.getDefault();
         assert.notEqual(cnEncoding, null);
         assert.equal(
@@ -286,20 +278,18 @@ describe("resolveContextWindowTokens", () => {
 
 /**
  * T-FA4（fallback-caliber-align Step 3）：WEB/SP 家族**词表资产加载失败**分支的
- * driver 层 counterKind 断言。
+ * counterKind 断言。
  *
  * 成功路径的 counterKind 断言上方已有（claude 用例）；impl 层的 estimated 断言在
  * fallback-count.test.ts。这里补的是「资产加载失败时 counterKind 必须降级为
- * heuristic」——改回谎报实现（`counterKind = family`）时 counterKind 会报成
- * 家族名，用例必红。
+ * heuristic」——改回谎报实现（家族名冒充精确读数）时用例必红。
  *
  * 失败注入手段：向驱动注册一个不存在的 assetsRoot——web 家族的 `readJson` 与
  * SP 家族的 `.model` 加载都会 ENOENT（与 fallback-count.test.ts 的 F1/F2 同一
- * 条真实加载链，只是这里从 driver 层入口触发）。
+ * 条真实加载链，只是这里从 manager 编排入口触发）。
  */
 describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
     const badAssetsRoot = join(tmpdir(), "nm-no-such-tokenizer-assets");
-    const registry = DefaultTokenCounterRegistry.create({} as Record<string, never>);
 
     before(() => {
         TokenizerNodeRegisterForTests.registerForTests();
@@ -320,7 +310,7 @@ describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
                 layout,
                 ctx,
                 savedModelId: "openai/claude-3-5-sonnet",
-                registry,
+                registry: TokenizerFamilyRegistry,
             })).value;
             assert.equal(result.tokenizerFamily, "claude");
             // 读数已退到 cl100k 近似：counterKind 若仍报 "claude" 即为谎报，必红。
@@ -344,7 +334,7 @@ describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
                 layout,
                 ctx,
                 savedModelId: "openai/gemma-2b-it",
-                registry,
+                registry: TokenizerFamilyRegistry,
             })).value;
             assert.equal(result.tokenizerFamily, "gemma");
             assert.equal(result.counterKind, "heuristic");
@@ -360,15 +350,15 @@ describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
 });
 
 /**
- * T-TC5（message-token-cache Step 3）：驱动层 L1/L2 缓存的 encode / 文件读
+ * T-TC5（message-token-cache Step 3）：manager L1 + 驱动 L2 的 encode / 文件读
  * 调用计数断言。计数断言一律用「缓存全命中时 baseEncode 调用 0 次」这类
  * 口径——spec 注记明确：单块进入增量计数器后内部仍可能按自然边界二切甚至
  * 多切，**不得**断言「单块 = 恰好 1 次 encode」（本组局部性用例用无标点
  * 连续中文夹具把变化块内部钉在 1 段，是夹具层面的控制，不是对切分行为的
- * 断言）。
+ * 断言）。L1 整串缓存已上移 manager，命中语义与旧驱动入口逐字节一致。
  */
 describe("T-TC5 驱动缓存（message-token-cache Step 3）", () => {
-    const registry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+    const registry = TokenizerFamilyRegistry;
 
     before(() => {
         TokenizerNodeRegisterForTests.registerForTests();
@@ -485,7 +475,7 @@ describe("T-TC5 驱动缓存（message-token-cache Step 3）", () => {
     });
 
     it("WEB 档（资产在）：L1 命中后第二次零文件读", async () => {
-        // WEB 档每次计数都 new WebTokenizerCounter（实例不跨调用复用），无 L1
+        // WEB 档每次计数都 new WebTokenizerFamilyCounter（实例不跨调用复用），无 L1
         // 时第二次必然重新读资产 JSON——这正是本用例的鉴别力来源。
         let readJsonCalls = 0;
         const realLoader = NodeTokenizerLoader.create(NodeTokenizerLoader.defaultAssetsRoot());
@@ -527,17 +517,16 @@ describe("T-TC5 驱动缓存（message-token-cache Step 3）", () => {
 });
 
 /**
- * cr-tok-1（round-2 CR）：强制 tiktoken 档的 estimated 口径。
+ * cr-tok-1（round-2 CR）+ counterKind 归一（D5）：强制 tiktoken 档的 estimated
+ * 口径与 manager 归一后的 kind 分布。
  *
- * 读口（core resolve-current-prompt-tokens）对 WEB/SP 家族强制传
- * `tokenizerOverride:"tiktoken"` 走 cl100k 估算——驱动侧必须同步如实标
- * `estimated:true`（该档是 cl100k 对非 OpenAI 家族的近似，不是家族真分词器
- * 读数），否则 CLI / 测试直调驱动会拿到谎报的精确档，且 est:false 条目会
- * 被 L1 record 收进 pendingWrites 跨重启落 KKV（promptWholeCache 只收精确
- * 档的约束被绕过）。
+ * override 强制档算的是 cl100k 对非 OpenAI 家族的**近似**，读数必须如实标
+ * `estimated:true`；manager 按 `estimated ? "heuristic" : family` 归一后，该档
+ * counterKind 从旧驱动的 "tiktoken" 归一为 "heuristic"——这是收敛后唯一已知的
+ * 分布变化点（spec T-T7 组②），本组把它钉死：estimated 不变、kind 跟着标记走。
  */
-describe("cr-tok-1：强制 tiktoken 档如实报 estimated", () => {
-    const registry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+describe("cr-tok-1：强制 tiktoken 档如实报 estimated + counterKind 归一", () => {
+    const registry = TokenizerFamilyRegistry;
 
     before(() => {
         TokenizerNodeRegisterForTests.registerForTests();
@@ -548,7 +537,7 @@ describe("cr-tok-1：强制 tiktoken 档如实报 estimated", () => {
         tokenChunkCache.clearForTests();
     });
 
-    it("WEB 家族（glm）+ tokenizerOverride:tiktoken → estimated:true + counterKind:tiktoken", async () => {
+    it("WEB 家族（glm）+ tokenizerOverride:tiktoken → estimated:true + counterKind 归一 heuristic", async () => {
         const { layout, ctx } = fixtureParams();
         const result = (await PromptLlmInputCount.count({
             layout,
@@ -560,15 +549,17 @@ describe("cr-tok-1：强制 tiktoken 档如实报 estimated", () => {
             tokenizerOverride: "tiktoken",
         })).value;
         assert.equal(result.tokenizerFamily, "tiktoken");
-        assert.equal(result.counterKind, "tiktoken");
         assert.equal(
             result.estimated,
             true,
             "强制档是 cl100k 对 glm 的近似，必须如实标 estimated",
         );
+        // manager 归一（D5）：estimated=true ⇒ kind 一律 heuristic，家族名不冒充
+        // 精确读数（旧驱动该档恒报 "tiktoken"，归一后变化点见 spec T-T7 组②）。
+        assert.equal(result.counterKind, "heuristic");
     });
 
-    it("gpt 系 + 无 override → estimated:false（防回归：真 tiktoken 精确档不受影响）", async () => {
+    it("gpt 系 + 无 override → estimated:false + counterKind:tiktoken（防回归：真精确档不受影响）", async () => {
         const { layout, ctx } = fixtureParams();
         const result = (await PromptLlmInputCount.count({
             layout,

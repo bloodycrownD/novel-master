@@ -304,7 +304,9 @@ describe('buildSessionPromptInputAdapter 分段弃权检查点（r3-test-1 ④�
         )
         if (!bundleResult.ok) throw bundleResult.error;
         const bundle = bundleResult.value;;
-        expect(bundle.rawMessages).toHaveLength(1);
+        // rawMessages 字段随读口薄壳退役收掉（CR r2 finding 1，与 desktop 同款）：
+        // 可见消息口径改看组装产物 ctx.messages（单条可见消息 prepare 后仍 1 进 1 出）。
+        expect(bundle.ctx.messages).toHaveLength(1);
         expect(bundle.input).toBeDefined();
     });
 });

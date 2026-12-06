@@ -65,10 +65,9 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     "manager:skills -> manager:vfs",
     "manager:agent -> manager:persistent-state",
     "manager:persistent-state -> manager:provider",
-    // Step 9（变更点 5）：tokenizer 四部分迁 domain 后，压缩评估的 token-ratio
-    // 触发器消费 manager/tokenizer 的「当前 prompt 占用统一读口」CurrentPromptTokens
-    // （API 命中/本地计数/缓存编排的聚合读口，压缩阈值判定必须走它）。
-    "manager:compaction-conditions -> manager:tokenizer",
+    // 分词器收敛（2026-12-06）：token-ratio 触发器改注入 resolvePromptUsage
+    // （读数类型 ResolvedPromptTokens 落 model/tokenizer），不再引用 manager/tokenizer
+    // ——原 R3 登记「manager:compaction-conditions -> manager:tokenizer」随之删除。
     // 审查收口（R1-04）：service/prompt 四件归位 manager/prompt、component/prompt
     // 后，token 计数 parity 取值点（serialize-prompt-llm-input = PromptBuilder.cliText）
     // 随实现同居 manager/prompt，manager/tokenizer 的计数链（count-prompt-llm-input /
@@ -265,6 +264,10 @@ const MIGRATION_DEBT = new Map<string, string>([
     // 主题）、落 component/chat 则反向依赖 tool 输出知识——两向都造新违规，维持
     // manager/tool 现位，留拍板 3 主题合并调整时一并处理。
     ["domain/component/chat/content/message-body-text.ts -> @/domain/manager/tool/format-tool-output.manager.js", "向上引用 component:chat → manager：Step 4 复核两向落位均造新 R2 跨主题，留拍板 3 主题调整处理（接口归位改名后键随路径更新）"],
+    // —— tokenizer 纯件落 component 与 spec 拍板的 port 落点（repo/tokenizer/port）的
+    //    结构张力（风格审查 r2 暴露；port 上移 model 归接口归位后续节点）——
+    ["domain/component/tokenizer/heuristic-token-counter.ts -> @/domain/repo/tokenizer/port/token-counter.port.js", "向上引用 component:tokenizer → repo：CR r2 finding 2 拍板无状态纯计算件落 component（implements TokenCounter），而 port 本体住 repo/tokenizer/port 是 spec 文件清单拍板（跨包契约、双驱动实现）；按 §6.1「被低层注入消费的能力契约留 model」上移 port 牵动双驱动包与 public 面，归接口归位后续节点，暂记"],
+    ["domain/component/tokenizer/count-chunks-with-cache.ts -> @/domain/repo/tokenizer/port/token-chunk-cache.port.js", "向上引用 component:tokenizer → repo：style1 拍板 L2 块计数主体落 component（类型位消费 TokenChunkCachePort），上轮定向测试未含本守卫漏登记；同 heuristic 条，port 落点调整归接口归位后续节点，暂记"],
 ]);
 
 function fixtureRoot(files: Record<string, string>): string {

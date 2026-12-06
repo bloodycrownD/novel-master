@@ -1,11 +1,23 @@
 /**
- * NMTP Node driver registration.
+ * NMTP Node driver registration——家族计数器注册进 core 契约（一个家族一个实现，
+ * 「注册了谁」就是路由表；driverName "node" 是 L1/L2 scope 的身份段）。
+ *
+ * 注册时自暖默认编码表（cl100k）：消费方零改动语义——原 desktop 启动路径的空闲
+ * 预热挪进驱动，三条硬约束不变：① try/catch 静默——预热失败绝不影响启动，读数
+ * 照走既有降级路径；② 不阻塞启动——只挂 `setTimeout`、不 `await`；③ 编码表经
+ * core `encoding-registry` 的 `enc:<encodingName>` 单键空间，精确档与兜底档共享
+ * 这张预热表。
  *
  * @module register
  */
 
-import { TokenizerRegistry } from "@novel-master/core/nmtp";
-import { PromptLlmInputCounter } from "./count-prompt-llm-input.js";
+import { TokenizerFamilyRegistry, type TokenCounterFactory } from "@novel-master/core/nmtp";
+import type { TokenizerFamily } from "@novel-master/core/tokenizer";
+import { ApproximationCounter } from "./impl/approximation-counter.js";
+import { EncodingCache } from "./impl/encoding-cache.js";
+import { SentencepieceFamilyCounter } from "./impl/sentencepiece-family-counter.js";
+import { TiktokenFamilyCounter } from "./impl/tiktoken-family-counter.js";
+import { WebTokenizerFamilyCounter, type WebTokenizerFamily } from "./impl/web-tokenizer-family-counter.js";
 import { NodeTokenizerLoader } from "./node-tokenizer-loader.js";
 
 export const NODE_DRIVER_NAME = "node";
@@ -14,15 +26,37 @@ export interface RegisterTokenizerNodeDriverOptions {
     readonly assetsRoot?: string;
 }
 
+/** web 家族共用一个实现类，注册表按家族各挂一份工厂（按 family 选资产）。 */
+function webFamilyFactory(family: WebTokenizerFamily): TokenCounterFactory {
+    return () => new WebTokenizerFamilyCounter(family);
+}
+
+/** node 驱动的家族路由表：tiktoken / web 四家族 / gemma(SP) / heuristic 兜底。 */
+const familyFactories: Partial<Record<TokenizerFamily, TokenCounterFactory>> = {
+    heuristic: (deps) => new ApproximationCounter(deps.chunks),
+    tiktoken: (deps) => new TiktokenFamilyCounter(deps),
+    gemma: () => new SentencepieceFamilyCounter(),
+    claude: webFamilyFactory("claude"),
+    qwen2: webFamilyFactory("qwen2"),
+    deepseek: webFamilyFactory("deepseek"),
+    glm: webFamilyFactory("glm"),
+};
+
 // nm-style 注记：文件名 register 太泛，按成员主体起名（TokenizerNodeRegister）。
 /** Registers the Node tokenizer driver and installs the filesystem asset loader. */
 export namespace TokenizerNodeRegister {
     export function register(options?: RegisterTokenizerNodeDriverOptions): void {
         const root = options?.assetsRoot ?? NodeTokenizerLoader.defaultAssetsRoot();
         NodeTokenizerLoader.set(NodeTokenizerLoader.create(root));
-        TokenizerRegistry.register({
-            name: NODE_DRIVER_NAME,
-            countPromptLlmInput: PromptLlmInputCounter.count,
-        });
+        TokenizerFamilyRegistry.mount({ driverName: NODE_DRIVER_NAME, factories: familyFactories });
+        // 启动预热：启动路径走完后空闲时段建 cl100k 表，避免第一次兜底读数在主进程
+        // 同步阻塞 ~250ms（stream-metrics-native `agile-3`）；失败静默，读数路径自会再试。
+        setTimeout(() => {
+            try {
+                EncodingCache.getDefault();
+            } catch {
+                // 静默吞掉：预热只是「提前把表建好」，失败时兜底路径会自己再试一次。
+            }
+        }, 0);
     }
 }

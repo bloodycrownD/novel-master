@@ -1,5 +1,5 @@
 /**
- * 当前 prompt 占用统一读口：有会话 API 占用（进程内热层或 session KKV）则
+ * 用量读口（service/tokenizer）：有会话 API 占用（进程内热层或 session KKV）则
  * 用（基线 + 采样后追加消息的增量估算），否则本地 count。
  *
  * 口径一致性（治本点）：API 值落 session KKV 后，重启也读得到同一份
@@ -21,47 +21,30 @@
  *   本地计数只剩「无统计可用」的低频场景（首开/回滚/置位后），L1 整串
  *   缓存挡重复。
  *
- * @module domain/manager/tokenizer/resolve-current-prompt-tokens
+ * @module service/tokenizer/prompt-usage.service
  */
 
 import type { ChatMessageData } from "@/domain/model/chat/message.js";
 import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import type { ResolvedPromptTokens } from "@/domain/model/tokenizer/resolved-prompt-tokens.js";
 import { MessageBodyText } from "@/domain/component/chat/content/message-body-text.js";
-import { PromptLlmInputCount, type CountPromptLlmInputParams } from "./count-prompt-llm-input.manager.js";
+import { PromptLlmInputCount } from "@/domain/manager/tokenizer/count-prompt-llm-input.manager.js";
+import type { CountPromptLlmInputParams } from "@/domain/repo/tokenizer/port/count-prompt-llm-input.port.js";
 import { CjkAwareEstimate } from "@/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
 import { promptWholeCache } from "@/domain/repo/tokenizer/prompt-whole-cache.js";
 import type { PromptWholeCacheEntry } from "@/domain/repo/tokenizer/prompt-whole-cache.js";
-import { ChatTokenEstimateMemo } from "./chat-token-estimate-memo.manager.js";
-import { TokenizerRegistry } from "./registry.manager.js";
+import { ChatTokenEstimateMemo } from "@/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import { TokenizerFamilyResolver } from "@/domain/component/tokenizer/resolve-tokenizer-family.js";
 import { SessionApiPromptTokenEntry } from "@/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { TokenChunkCache, tokenChunkCache } from "@/domain/repo/tokenizer/token-chunk-cache.js";
 import type { Interrupt, Outcome } from "@/errors/outcome.js";
-import { serializePromptLlmInput } from "../prompt/serialize-prompt-llm-input.manager.js";
+import { serializePromptLlmInput } from "@/domain/manager/prompt/serialize-prompt-llm-input.manager.js";
 import { TokenCountTools } from "@/domain/component/tokenizer/serialize-tools-for-token-count.js";
 import { AgentPromptLayout } from "@/domain/model/prompt/agent-prompt-layout.js";
 
-/** 占用结果来源。 */
-type PromptTokenSource = "api" | "local";
+export type { ResolvedPromptTokens };
 
-/** {@link CurrentPromptTokens.resolve} 返回值。 */
-export interface ResolvedPromptTokens {
-    readonly tokenCount: number;
-    readonly source: PromptTokenSource;
-    /**
-   * `source==="api"` → 必须 `estimated:false`、`counterKind:"api"`。
-   * `source==="local"` → 透传本地 count 的 estimated / counterKind。
-   */
-    readonly estimated: boolean;
-    readonly counterKind: string;
-    /**
-   * `source==="api"` 时的采样时刻（epoch 毫秒；旧格式值无该字段时为 0）。
-   * `source==="local"` 时省略。
-   */
-    readonly atMs?: number;
-}
-
-/** {@link CurrentPromptTokens.resolve} 的可选依赖。 */
+/** {@link PromptTokenUsage.resolve} 的可选依赖。 */
 export interface ResolveCurrentPromptTokensOptions {
     /**
    * 会话 KKV：读口用它做跨重启的 API 值恢复。缺省时退化为纯进程内读
@@ -85,10 +68,9 @@ export interface ResolveCurrentPromptTokensOptions {
    * {@link Interrupt} 即在检查点收成 `Outcome.cancelled` / `Outcome.replaced`
    * 返回，不再抛哨兵。
    *
-   * 缺省 `undefined` = 永不弃权，对既有调用方（含唯一不透传的
-   * `token-ratio.trigger.ts`）零影响。读口（mobile/desktop chat-prompt-tokens
-   * service）把「run 在途」判据透传进来后，resolve 链的每处整串级重活之前
-   * 都有观察点，不再出现「进得去停不下」。
+   * 缺省 `undefined` = 永不弃权，对既有调用方（含触发器注入闭包）零影响。
+   * 读口（mobile/desktop chat-prompt-tokens service）把「run 在途」判据透传
+   * 进来后，resolve 链的每处整串级重活之前都有观察点，不再出现「进得去停不下」。
    *
    * 检查点两处（均为「重活之前」而非「重活之后」）：
    * 1. preferEstimate 早退段**序列化之前**——序列化 + `lookupWholeCacheEntry`
@@ -119,7 +101,7 @@ const buildMemoKey = (params: CountPromptLlmInputParams): string | null =>
         layout: params.layout,
     });
 
-export const CurrentPromptTokens = {
+export const PromptTokenUsage = {
     /**
    * API 命中时的增量估算：锚点之后追加的可见消息折算 token。
    *
@@ -138,7 +120,7 @@ export const CurrentPromptTokens = {
    *   会失效该条目，此为双保险）。
    */
     // nm-style: keep-local — 增量口径（锚点过滤 + CJK 下限）是 API 命中分支的独立估算阶段，内联进返回对象会拆散口径。
-    estimateAnchoredDelta(anchorSeq: number | undefined, params: CountPromptLlmInputParams): number {
+    async estimateAnchoredDelta(anchorSeq: number | undefined, params: CountPromptLlmInputParams): Promise<number> {
         if (anchorSeq == null) {
             return 0;
         }
@@ -156,32 +138,22 @@ export const CurrentPromptTokens = {
         if (text.length === 0) {
             return 0;
         }
-        const heuristic = params.registry.heuristic.countText(text);
-        return Math.max(heuristic, CjkAwareEstimate.estimate(text));
+        const heuristic = await params.registry.approximation.countText(text);
+        return Math.max(heuristic.tokenCount, CjkAwareEstimate.estimate(text));
     },
 
     /**
-   * preferEstimate 分支的 L1 整串缓存预查：键构造与驱动层完全同款
+   * preferEstimate 分支的 L1 整串缓存预查：键构造与计数编排完全同款
    * （scope = vendorModelId/override/family/driverName；指纹 = 整串+tools 串
    * 前 16 hex），命中即可零成本返回现成读数。进程内 miss 且带 session KKV
    * 时先种再查一次（跨重启续命——后台暖机/上一轮精确计数落过盘）；种子
    * 失败/无行由 seedFromKkv 自身静默，这里按 miss 走估算。
-   *
-   * 驱动未注册（触发器测试等无驱动场景）返回 null——没有 L1 可查，也不该
-   * 在估算档里抛错。
    */
-    // nm-style: keep-local — L1 预查是独立 IO 管线（驱动解析 + KKV 种子 + 双层缓存查），内联会把整段 try/catch 塞进估算分支。
+    // nm-style: keep-local — L1 预查是独立 IO 管线（注册中心取身份段 + KKV 种子 + 双层缓存查），内联会把整段 try/catch 塞进估算分支。
     async lookupWholeCacheEntry(sessionId: string, params: CountPromptLlmInputParams, serialized: string, sessionKkv: SessionKkvService | null): Promise<PromptWholeCacheEntry | null> {
-        // 预查是纯优化：任何一步失败（驱动解析异常 / registry 抛错 / KKV 种子
-        // 失败）都静默按 miss 走估算——估算路径是首帧与压缩评估的关键路径，
-        // 不能被 L1 预查带崩。
+        // 预查是纯优化：任何一步失败（registry 异常 / KKV 种子失败）都静默按
+        // miss 走估算——估算路径是首帧与压缩评估的关键路径，不能被 L1 预查带崩。
         try {
-            let driverName: string;
-            try {
-                driverName = TokenizerRegistry.resolve().name;
-            } catch {
-                return null;
-            }
             const override = params.tokenizerOverride ?? (await params.registry.getTokenizerOverride?.()) ?? "auto";
             const vendorModelId = await PromptLlmInputCount.resolveVendorModelIdFromSaved(params.savedModelId, params.savedModels);
             const family = TokenizerFamilyResolver.resolve(vendorModelId, override);
@@ -189,7 +161,7 @@ export const CurrentPromptTokens = {
                 vendorModelId,
                 tokenizerOverride: override,
                 tokenizerFamily: family,
-                driverName,
+                driverName: params.registry.driverName,
             });
             const contentHash = TokenChunkCache.chunkHash16(serialized);
             const hit = promptWholeCache.lookup("", scope, contentHash);
@@ -221,10 +193,11 @@ export const CurrentPromptTokens = {
         // 检查点：只一次 KKV 读 + 小增量估算，无整串级重活，不值得为它加判据。
         const entry = await SessionApiPromptTokenEntry.read(options?.sessionKkv, sessionId);
         if (entry != null && (entry.savedModelId == null || entry.savedModelId === params.savedModelId)) {
+            const delta = await PromptTokenUsage.estimateAnchoredDelta(entry.anchorSeq, params);
             return {
                 kind: "completed",
                 value: {
-                    tokenCount: entry.promptTokens + CurrentPromptTokens.estimateAnchoredDelta(entry.anchorSeq, params),
+                    tokenCount: entry.promptTokens + delta,
                     source: "api",
                     estimated: false,
                     counterKind: "api",
@@ -233,14 +206,14 @@ export const CurrentPromptTokens = {
             };
         }
 
-        // message-token-cache 分层挂接（主代理定稿）：驱动层只做内存层（L1 整串
+        // message-token-cache 分层挂接（主代理定稿）：计数编排只做内存层（L1 整串
         // 查/写 + L2 块查/写），**代际推进与 KKV 持久化挂本读口的本地计数分支**——
-        // 驱动签名零改动，CLI / 测试直接调驱动时不推代、不落盘，行为与无缓存前
+        // 编排签名零改动，CLI / 测试直接调 count 时不推代、不落盘，行为与无缓存前
         // 的计数路径一致。
         //
-        // - 调驱动前：有 session KKV 时先 `seedFromKkv`（进程重启后把上次落盘的
+        // - 调计数前：有 session KKV 时先 `seedFromKkv`（进程重启后把上次落盘的
         //   块表载入为最旧可用代种子，跨重启续命 L2 命中）；
-        // - 驱动返回后：`advanceGeneration` 收尾这一轮「本地计数周期」——代际轮换
+        // - 计数返回后：`advanceGeneration` 收尾这一轮「本地计数周期」——代际轮换
         //   无条件执行（无 sessionKkv 的 CLI / 测试场景只推内存代、不 persist），
         //   KKV 落盘仅在 sessionKkv 装配且本轮为真实刷新时发生（realRefresh 恒
         //   true：读口的本地分支本身就是用户可见的真实刷新，不存在预热路径）。
@@ -250,11 +223,11 @@ export const CurrentPromptTokens = {
         // （cr-fix-spec-r2 s2/G-1，2026-09-29）：L1 命中是零成本现成精确值，
         // 拒读它会让「后台暖机写的 L1 永远没人消费」、chip 在 api miss 期间锁死
         // 估算档（mobile 同病为「精确→估算→升级」降级闪烁）——与统计优先
-        // 「有哪个用哪个」口径相悖。键构造与驱动层完全同款（scope = 模型/
-        // override/家族/驱动名，指纹 = 整串+tools 串前 16 hex）；驱动未注册时
+        // 「有哪个用哪个」口径相悖。键构造与计数编排完全同款（scope = 模型/
+        // override/家族/驱动名，指纹 = 整串+tools 串前 16 hex）；无驱动注册时
         // （触发器测试场景）跳过预查，直接估算。
         // miss 时序列化 + 廉价估算即回（不进 L1/L2、不推代际、不落 KKV：瞬态
-        // 估读没有缓存价值）。取 `max(registry heuristic, CJK 感知保守下限)`：
+        // 估读没有缓存价值）。取 `max(registry approximation, CJK 感知保守下限)`：
         // heuristic 的 /3.35 是英文口径、中文低估八成，CJK 下限把偏差压回有界
         // （消费方语义见 ResolveCurrentPromptTokensOptions.preferEstimate）。
         if (options?.preferEstimate === true) {
@@ -329,9 +302,9 @@ export const CurrentPromptTokens = {
             const serializedResolved = await serializePromptLlmInput(params.layout, params.ctx);
             if (!serializedResolved.ok) return { kind: "failed", error: serializedResolved.error };
             const serialized = serializedResolved.value + TokenCountTools.serialize(params.tools);
-            const cached = await CurrentPromptTokens.lookupWholeCacheEntry(sessionId, params, serialized, sessionKkv);
+            const cached = await PromptTokenUsage.lookupWholeCacheEntry(sessionId, params, serialized, sessionKkv);
             if (cached != null) {
-                // 命中即原样返回（与驱动层 L1 命中同语义；条目可能是精确档或
+                // 命中即原样返回（与计数编排的 L1 命中同语义；条目可能是精确档或
                 // heuristic 档——后者与下方估算等价，返回谁都不是降级）。
                 return {
                     kind: "completed",
@@ -401,13 +374,12 @@ export const CurrentPromptTokens = {
         }
         // 本地分支回落模型自身家族的计数器（fa 路由语义；强制 cl100k 估算档曾于
         // 2026-09-29 试行、真机复验后撤回——见模块头「统计优先」说明）。估读的
-        // estimated / counterKind 透传驱动结果（fallback 档如实报 heuristic）。
+        // estimated / counterKind 是编排归一后的口径（fallback 档如实报 heuristic）。
         //
         // sessionId 一行透传（tokenizer-native-cancel 唯一 core 触点）：读口自带
-        // 会话实参、驱动 params 此前却没有归属信息源，RN 驱动拿不到就生成不出
-        // requestId，取消会静默失效。不新建对象语义——展开原 params 后覆盖
-        // sessionId 一项，调用方显式传的值本就以本读口实参为准（读口签名必带
-        // sessionId，两者冲突时以读口为准才是正确归属）。
+        // 会话实参、计数 params 此前却没有归属信息源。不新建对象语义——展开原
+        // params 后覆盖 sessionId 一项，调用方显式传的值本就以本读口实参为准
+        // （读口签名必带 sessionId，两者冲突时以读口为准才是正确归属）。
         const local = await PromptLlmInputCount.count({ ...params, sessionId });
         if (!local.ok) return { kind: "failed", error: local.error };
         tokenChunkCache.advanceGeneration(sessionId, {
@@ -435,5 +407,20 @@ export const CurrentPromptTokens = {
                 counterKind: local.value.counterKind,
             },
         };
+    },
+
+    /**
+   * run 每 step 回锚写口（包 SessionApiPromptTokenEntry.write）：agent-runner
+   * 的两个回锚 chokepoint 经此写入，写入后可被下一次 resolve 的 api 命中分支
+   * 读到（T-T8）。nm-style: keep-public — spec §4 指定的读口收口成员（apps 与
+   * agent-runner 的跨层唯一写入口），不是单行转手 wrapper。
+   */
+    recordUsage(sessionId: string, usage: { promptTokens: number; atMs: number; savedModelId?: string; anchorSeq?: number }, sessionKkv?: SessionKkvService | null): void {
+        SessionApiPromptTokenEntry.write(sessionKkv, sessionId, usage);
+    },
+
+    /** 失效（置位/压缩/回滚路径沿用现 invalidate 双删语义：进程内热层 + session KKV）。 */
+    invalidate(sessionId: string, sessionKkv?: SessionKkvService | null): Promise<void> {
+        return SessionApiPromptTokenEntry.invalidate(sessionKkv, sessionId);
     },
 } as const;

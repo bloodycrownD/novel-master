@@ -303,7 +303,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
             // 在途原生计数一并撤掉（tokenizer-native-cancel）：延迟收口只管得到
             // 「还没过桥」的那些，已起跑的那轮是秒级重活，正是堵返回键的元凶。
             // 同用 stale——身份必须取自 slot.key 赋值之前。
-            promptTokens.PreciseUpgrade.cancel(stale);
+            promptTokens.PreciseUpgrade.cancel(runtime, stale);
             if (slot.timer != null) {
                 clearTimeout(slot.timer);
                 slot.timer = null;
@@ -384,7 +384,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
             promptTokens.PreciseUpgrade.cancelDelay(slot.sessionId);
             // 在途原生计数一并撤掉（tokenizer-native-cancel）：组件已死，没人消费
             // 升级标签，已过桥的那轮秒级重活纯浪费。
-            promptTokens.PreciseUpgrade.cancel(slot.sessionId);
+            promptTokens.PreciseUpgrade.cancel(runtime, slot.sessionId);
         },
         [],
     );

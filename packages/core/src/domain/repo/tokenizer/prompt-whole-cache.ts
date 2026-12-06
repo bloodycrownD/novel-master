@@ -62,6 +62,13 @@ const PERSIST_PAYLOAD_VERSION = 2;
 /** 持久化条目五元组：`[hash16, scope, count, kind, est]`。 */
 type PersistItem = readonly [hash16: string, scope: string, count: number, kind: string, est: boolean];
 
+/**
+ * `kind` 白名单（∈ 现 TokenizerFamily 七值）：家族收窄前落盘的已移除家族名
+ * （如 `llama`）读数键已作废——解析时该条静默丢弃（= 作废重算，不崩溃），
+ * 不迁移数据、不清库（C5）。
+ */
+const PERSIST_KIND_WHITELIST: ReadonlySet<string> = new Set(["heuristic", "tiktoken", "claude", "gemma", "qwen2", "deepseek", "glm"]);
+
 /** 会话桶：Map 迭代序即插入序——首键最旧、末键最新，LRU 据此淘汰。 */
 const buckets = new Map<string, Map<string, PromptWholeCacheEntry>>();
 
@@ -118,8 +125,10 @@ function evictToLimit(bucket: Map<string, PromptWholeCacheEntry>): void {
 }
 
 /**
- * 解析持久化 payload；缺失 / 损坏 / `v` 不符 / 任一条目字段非法 → 整体
- * null（静默按 miss）。只接受 `est===false` 形态（写入侧同样只收精确档）。
+ * 解析持久化 payload；缺失 / 损坏 / `v` 不符 → 整体 null（静默按 miss）。
+ * 条目级守卫分两档：`kind` 不在家族白名单、或 `est` 非 false（写入侧只收精确
+ * 档）→ **丢弃该条**（C5：旧家族名作废重算，不崩溃）；其余字段非法（hash /
+ * scope / count 形态坏）→ 整体 null（结构坏 = 行不可信）。
  */
 // nm-style: keep-local — payload 校验是独立的反序列化管线（版本/形状/字段三段守卫），内联会拆散 seed 的失败分支。
 function parsePersistPayload(raw: string | null | undefined): PersistItem[] | null {
@@ -152,12 +161,13 @@ function parsePersistPayload(raw: string | null | undefined): PersistItem[] | nu
             scope.length === 0 ||
             typeof count !== "number" ||
             !Number.isFinite(count) ||
-            count < 0 ||
-            typeof kind !== "string" ||
-            kind.length === 0 ||
-            est !== false
+            count < 0
         ) {
             return null;
+        }
+        // 作废键丢弃该条（不整体拒行）：旧家族名/非法 estimated 的条目下次 miss 重算。
+        if (typeof kind !== "string" || !PERSIST_KIND_WHITELIST.has(kind) || est !== false) {
+            continue;
         }
         out.push([hash16, scope, count, kind, false]);
     }

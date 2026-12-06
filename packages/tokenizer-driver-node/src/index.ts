@@ -1,10 +1,12 @@
 /**
  * Node tokenizer driver for NMTP (CLI / Electron / Node tests).
  *
+ * 对外只暴露装配入口（注册 + 资产 loader）；家族计数器实现经 core 契约
+ * （TokenizerFamilyRegistry）分发，app 侧不直接 import 本包内部件。
+ *
  * @module tokenizer-driver-node
  */
 
-export { PromptLlmInputCounter } from "./count-prompt-llm-input.js";
 export {
     NodeTokenizerLoader,
     type TokenizerLoader,
@@ -14,8 +16,4 @@ export {
     NODE_DRIVER_NAME,
     type RegisterTokenizerNodeDriverOptions,
 } from "./register.js";
-export { TiktokenTokenCounter } from "./impl/tiktoken-token-counter.js";
-// 兜底计数（stream-metrics-native ④）：默认 cl100k 的真分词器计数 + 编码表单例
-// 缓存读口。desktop 主进程的「无模型早退」也复用这里，避免 app 侧另建一张表。
-export { EncodingCache } from "./impl/encoding-cache.js";
 export { TokenizerNodeRegisterForTests } from "./register-for-tests.js";

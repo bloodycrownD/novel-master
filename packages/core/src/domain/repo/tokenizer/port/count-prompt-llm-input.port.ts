@@ -1,6 +1,6 @@
 /**
- * NMTP 驱动计数契约类型（变更点 5 拍板随 {@link ./tokenizer-driver.port} 同居 repo/port：
- * 契约成员实引 model 类型与 repo 层端口 Pick，契约随接口走才不造向上引用）。
+ * 计数契约类型（参数/结果，manager 编排消费；契约成员实引 model 类型与 repo 层端口
+ * Pick，契约随接口走才不造向上引用）。
  *
  * @module domain/repo/tokenizer/port/count-prompt-llm-input.port
  */
@@ -10,14 +10,14 @@ import type { PromptRenderContext } from "@/domain/model/prompt/prompt-render-co
 import type { TokenizerOverride } from "@/domain/model/tokenizer/tokenizer-override.js";
 import type { TokenCounterKind, TokenizerFamily } from "@/domain/model/tokenizer/tokenizer-family.js";
 import type { LlmToolDefinition } from "@/domain/model/llm/llm-protocol-types.js";
-import type { TokenCounterRegistry } from "./token-counter-registry.port.js";
+import type { TokenizerFamilyRegistry } from "./tokenizer-family-registry.port.js";
 import type { SavedModelRepository } from "../../provider/port/saved-model.port.js";
 
 export interface CountPromptLlmInputParams {
     readonly layout: AgentPromptLayout;
     readonly ctx: PromptRenderContext;
     readonly savedModelId: string;
-    readonly registry: TokenCounterRegistry;
+    readonly registry: TokenizerFamilyRegistry;
     readonly tokenizerOverride?: TokenizerOverride;
     /** When set, resolves vendor model id via {@link findById}. */
     readonly savedModels?: Pick<SavedModelRepository, "findById">;

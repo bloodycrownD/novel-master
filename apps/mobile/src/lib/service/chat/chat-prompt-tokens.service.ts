@@ -19,15 +19,9 @@
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {MessageBodyText} from '@novel-master/core/prompt';
 
-import {PromptTokens, serializePromptLlmInput, type CountPromptLlmInputParams} from '@novel-master/core/tokenizer';
+import {CurrentPromptTokens, serializePromptLlmInput, TokenCountCancelledError, type CountPromptLlmInputParams} from '@novel-master/core/tokenizer';
 import {TokenCounterMode} from '@novel-master/core/provider';
-import {EncodingCache} from '@novel-master/tokenizer-driver-rn/encoding';
-// 取消链路（tokenizer-native-cancel）：从桥的**子路径**导入（r3-P1-1）——包根
-// 会把整个驱动 + js-tiktoken 拖进模块图，炸掉本套件的 core/provider 符号 mock。
-// nm-style: keep-local — 三条具名导入（tokenizer 驱动子路径 / core 符号名较长）
-// 单行化后均超 80 列，prettier 必拆回；按可读性保留拆行。
-import {AndroidNativeBridge, PromptCountCancelledError} from '@novel-master/tokenizer-driver-rn/android-native-bridge';
-import {Result, AppError, type Interrupt} from '@novel-master/core/errors';
+import {Result, AppError} from '@novel-master/core/errors';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 // badge/label 走 common 入口取真身实现（token-source-label 单源；本套件的
 // jest 会整体 mock `@novel-master/core/provider`，经 common 直取可让 T-TL4
@@ -42,15 +36,6 @@ type SessionId = string | null | undefined;
 
 /** 弃权判据：真值即本轮刷新让路。 */
 type BailCheck = () => boolean;
-
-/**
- * resolve 读口的弃权判据（错误通道迁移二期）：core 读口不再抛哨兵、改收
- * Interrupt——run 在途即本轮刷新被在途 run 取代，收成 replaced。无判据时
- * 恒 null（与不传同义，core 恒不弃权）。
- */
-function resolveBailInterrupt(shouldBail?: BailCheck): Interrupt | null {
-    return shouldBail != null && shouldBail() === true ? {kind: 'replaced'} : null;
-}
 
 /**
  * 占用标签（源记号 + =/≈ 连接符 + pct + 占比）由 core 的
@@ -77,19 +62,20 @@ type TokenLabelFrame = {
  */
 export const ChatPromptTokenLabel = {
     /**
-   * 兜底口径的 token 数：真 cl100k 计数优先，编码表建不起来才退回字符折算。
+   * 兜底口径的 token 数：`forFamily("heuristic")`（驱动注册的 approximation
+   * counter：rn 驱动注册后为原生 cl100k 优先 → JS cl100k → 字符折算）优先，
+   * 无驱动注册（测试/未装配）回落 `registry.approximation`（core 字符折算地板）。
    *
-   * 为什么不直接用 `runtime.tokenCounters.heuristic.countText`：那个 port 是
-   * **同步**计数器且口径就是 `ceil(chars / 3.35)`，在中文下低估八成。RN 侧已经
-   * 有可用的真分词器（且会话切换时已被 `primeStreamTokenModelHint` 空闲预热过
-   * cl100k 兜底表），用它没有额外成本。
+   * 为什么不直读 `registry.approximation`：单例的 approximation 恒是 core 字符
+   * 折算版（port 注释：驱动注册的 heuristic 工厂产物经 forFamily 取得），直读会
+   * 让 `ceil(chars / 3.35)` 的英文口径回来——它对中文正文系统性低估 82%~84%，
+   * 而这两处兜底（无模型早退 / build 失败）恰是最需要保守估计的场景。mobile 恒有
+   * rn 驱动注册（connection.ts → TokenizerRnRegister），读数与 desktop 的 fallback
+   * 同口径（T-T10：两端 fallback 读数与驱动 approximation counter 同值）。
    */
-    countFallback: (rt: MobileNovelMasterRuntime, text: string): number => {
-        const real = EncodingCache.countText(text);
-        if (real != null) {
-            return real;
-        }
-        return rt.tokenCounters.heuristic.countText(text);
+    countFallback: async (rt: MobileNovelMasterRuntime, text: string): Promise<number> => {
+        const fallback = rt.tokenCounters.forFamily('heuristic', {model: {vendorModelId: '', tokenizerOverride: 'auto'}}) ?? rt.tokenCounters.approximation;
+        return (await fallback.countText(text)).tokenCount;
     },
 
     /**
@@ -134,7 +120,7 @@ export const ChatPromptTokenLabel = {
             }
             return Result.ok({label: '', upgradeWorthy: false});
         }
-        const {definition, layout, ctx, rawMessages} = bundle.value;
+        const {definition, layout, ctx} = bundle.value;
         if (__DEV__) {
             const msg = `[nm-chip] build ${Date.now() - t0}ms est=${preferEstimate}`;
             console.log(msg);
@@ -160,7 +146,7 @@ export const ChatPromptTokenLabel = {
             // 但会让「无 bail 分支」这个例外从注释升格成需要长期维护的分支。
             const serialized = await serializePromptLlmInput(layout, ctx);
             if (!serialized.ok) return Result.err(serialized.error);
-            const count = ChatPromptTokenLabel.countFallback(runtime, serialized.value);
+            const count = await ChatPromptTokenLabel.countFallback(runtime, serialized.value);
             return Result.ok({
                 label: ChatPromptTokenLabel.format({
                     tokenCount: count,
@@ -198,15 +184,17 @@ export const ChatPromptTokenLabel = {
                     },
                 },
             };
-            const resolveOptions: Parameters<typeof PromptTokens.resolve>[3] = {
+            const resolveOptions: Parameters<typeof CurrentPromptTokens.resolve>[2] = {
                 sessionKkv: runtime.sessionKkv,
                 ...(preferEstimate ? {preferEstimate: true} : {}),
-                // r3-chip-1：resolve 段的弃权判据透传给 core 读口。core 在两处整串级
-                // 重活之前（preferEstimate 序列化之前 / countPromptLlmInput 之前）检查
-                // 它，命中沿 Outcome.cancelled/replaced 返回——按 kind 收成空串哨兵。
-                shouldBail: () => resolveBailInterrupt(shouldBail),
+                // r3-chip-1：resolve 段的弃权判据透传给 core 读口（错误通道迁移二期：
+                // core 不再抛哨兵、改收 Interrupt——run 在途即收成 replaced）。core 在两处
+                // 整串级重活之前（preferEstimate 序列化之前 / countPromptLlmInput 之前）
+                // 检查它，命中沿 Outcome.cancelled/replaced 返回——按 kind 收成空串哨兵。
+                // 无判据时恒 null（与不传同义，core 恒不弃权）。
+                shouldBail: () => (shouldBail != null && shouldBail() === true ? {kind: 'replaced'} : null),
             };
-            const resultPromise = PromptTokens.resolve(scope.sessionId, rawMessages, resolveRequest, resolveOptions);
+            const resultPromise = CurrentPromptTokens.resolve(scope.sessionId, resolveRequest, resolveOptions);
             const outcome = await resultPromise;
             if (outcome.kind === 'failed') {
                 // core 读口的已知失败（现无产出路径）：沿 Result 通道上抛，不吞成弃权。
@@ -221,10 +209,11 @@ export const ChatPromptTokenLabel = {
             }
             result = outcome.value;
         } catch (error) {
-            if (error instanceof PromptCountCancelledError) {
+            if (error instanceof TokenCountCancelledError) {
                 // 取消收口（tokenizer-native-cancel）：在途原生计数被 cancelPreciseUpgrade
                 // 撤掉。与 bail 同款收成空串哨兵——不重试、不回落 fallback（重算一遍等于
-                // 取消白做），也不打 warn（取消不是失败）。
+                // 取消白做），也不打 warn（取消不是失败）。哨兵类型归属 core（tokenizer-
+                // convergence）：驱动桥抛 core TokenCountCancelledError，app 侧 catch 同型。
                 if (__DEV__) {
                     console.log('[nm-chip] cancelled during resolve');
                 }
@@ -314,7 +303,7 @@ export const ChatPromptTokenLabel = {
                 // 「词表加载后、encode 之前」两个检查点（分段计数已于 2026-11-06 移除，
                 // 那条路径走不到）——已经进 encode 的那一轮仍会把新轮挡在单线程
                 // executor 后面，属本轮已知残留，别误以为 cancel 能抢占 encode。
-                PreciseUpgrade.cancel(sessionId);
+                PreciseUpgrade.cancel(runtime, sessionId);
                 preciseUpgradeQueued.delete(sessionId);
                 preciseUpgradeInflight.delete(sessionId);
                 PreciseUpgrade.start(sessionId, request);
@@ -348,7 +337,7 @@ export const ChatPromptTokenLabel = {
         const bodyText = MessageBodyText.fromBlocks;
         const lines = visible.map(m => `${m.role}: ${bodyText(m.content.blocks)}`);
         const serialized = lines.join('\n\n');
-        const count = ChatPromptTokenLabel.countFallback(runtime, serialized);
+        const count = await ChatPromptTokenLabel.countFallback(runtime, serialized);
 
         const currentModel = await runtime.state.getCurrentModelId();
         if (!currentModel.ok) return Result.err(currentModel.error);
@@ -530,12 +519,14 @@ export const PreciseUpgrade = {
    * ⚠ 与 cr2-E-2 同族的另一条硬约束：本函数**只发指令、不碰生命周期**。在途轮的
    * inflight/补跑槽仍由 `run` 的 finally 唯一清理——外部代摘会踩掉
    * 那轮自己的 finally，会话楔死估算档比不取消更糟。取消后该轮会带着
-   * `PromptCountCancelledError` 收场（resolve 段 catch 收成空串哨兵），finally
+   * `TokenCountCancelledError` 收场（resolve 段 catch 收成空串哨兵），finally
    * 照常跑，补跑槽照常排空。
    *
-   * 无在途轮 / 无会话 id / 原生未提供 cancelCount 时均为 no-op（桥内处理）。
+   * 取消指令经注册中心的 `cancelSessionCounts` 能力槽下发（tokenizer-convergence：
+   * app 不再直引 android-native-bridge；rn 驱动 register 时注入桥实现）。
+   * 无在途轮 / 无会话 id / 驱动未注入取消能力时均为 no-op 不抛。
    */
-    cancel: (sessionId: SessionId) => {
+    cancel: (runtime: MobileNovelMasterRuntime, sessionId: SessionId) => {
         if (sessionId == null) {
             return;
         }
@@ -544,7 +535,7 @@ export const PreciseUpgrade = {
             // 的间距，就是取消链路的送达延迟（logcat 过滤 [nm-chip]）。
             console.log('[nm-chip] cancel dispatch ' + sessionId);
         }
-        AndroidNativeBridge.cancelSessionCounts(sessionId);
+        runtime.tokenCounters.cancelSessionCounts?.(sessionId);
     },
 
     /**

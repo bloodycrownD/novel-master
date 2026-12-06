@@ -1,11 +1,13 @@
 /**
  * Chat meta bar token labels (aligns with CLI `prompt render --tokens`).
  *
- * stream-metrics-native ④：本文件两条「拿不到模型 / 主路径抛异常」的早退路径原本
- * 走 `registry.heuristic.countText`（`ceil(字符数 / 3.35)`）。该折算是**英文**口径，
- * 对中文正文系统性低估 82%~84%，而这两处恰恰是最需要保守估计的场景，故已改走
- * Node 驱动的 cl100k 真分词器（`counterKind` 仍是 `heuristic`、`estimated: true`
- * ——**近似**这件事不变、UI 文案不变，变的是读数本身）。
+ * stream-metrics-native ④：本文件「拿不到模型」的早退路径原本走
+ * `registry.heuristic.countText`（`ceil(字符数 / 3.35)`）。该折算是**英文**口径，
+ * 对中文正文系统性低估 82%~84%，而这恰恰是最需要保守估计的场景，故改走驱动注册的
+ * approximation counter（cl100k 真分词器优先，经家族注册中心契约取用，app 不直引
+ * 驱动包；`counterKind` 仍是 `heuristic`、`estimated: true`——**近似**这件事不变、
+ * UI 文案不变，变的是读数本身）。主路径抛未知异常的兜底走 core 管线
+ * `PromptLlmInputCount.countApproximate`（approximation 兜底档）。
  *
  * r3-dt-align（对齐 mobile 四层防护）：本文件的整串级重活（build 装配、resolve
  * 计数）与发送链共享 main 进程的单事件循环与单 SQLite 连接，mobile 真机实锤过
@@ -25,20 +27,16 @@
  * @module services/chat-prompt-tokens
  */
 import { app } from "electron";
-import type { ChatMessageData } from "@novel-master/core/chat";
-import { MessageBodyText } from "@novel-master/core/prompt";
 import { type AppError } from "@novel-master/core/errors";
 import { Result, type Interrupt } from "@novel-master/core/errors";
 import { TokenFormat } from "@novel-master/core/common";
 
 import { TokenCounterMode } from "@novel-master/core/provider";
 import {
+    CurrentPromptTokens,
     PromptLlmInputCount,
-    PromptTokens,
     serializePromptLlmInput,
-    type TokenCounterRegistry,
 } from "@novel-master/core/tokenizer";
-import { EncodingCache } from "@novel-master/tokenizer-driver-node";
 import { LogFactory } from "@novel-master/core/log";
 import type { PromptChatTokenStatsResponse } from "../../../shared/ipc-types.js";
 import { PromptChatTokenUpdatedForwarder } from "../ipc/forward-prompt-chat-token-updated.js";
@@ -49,8 +47,8 @@ import { SessionPromptInputService, type SessionPromptInputBundle, type SessionP
 
 const log = LogFactory.create("desktop.chat-prompt-tokens");
 
-// 传给计数分叉的参数：计数必需的三项 + rawMessages（cache miss 时回填用）。
-type CountArgs = Pick<SessionPromptInputBundle, "layout" | "ctx" | "rawMessages"> & {
+// 传给计数分叉的参数：计数必需的三项。
+type CountArgs = Pick<SessionPromptInputBundle, "layout" | "ctx"> & {
     savedModelId: string;
 };
 type CountResult = {
@@ -127,71 +125,6 @@ const chatPromptTokenDebounceExecCounts = new Map<string, number>();
 const readWarmInflight = new Set<string>();
 
 export namespace ChatPromptTokensService {
-    /**
-   * 兜底口径的 token 数：真 cl100k 计数优先，编码表建不起来才退回字符折算。
-   *
-   * 为什么不直接用 `runtime.tokenCounters.heuristic.countText`：那个 port 的实现就是
-   * `ceil(chars / 3.35)`，在中文下低估八成。桌面端主进程本来就在加载 Node 驱动
-   * （`runtime/connection.ts` 会 `registerTokenizerNodeDriver`），**复用驱动里那张
-   * 进程级单例编码表本身不产生额外建表成本**。
-   *
-   * ⚠️ 但「复用单例」**不等于「第一次也是免费的」**（stream-metrics-native `agile-3`）：
-   * 历史上的 `model:` / `enc:` 双命名空间已随 registry 收敛废除
-   * （fallback-caliber-align A 线）——`getNodeEncodingForModel` 现在把模型名解析
-   * 成编码名后进 registry 的 `enc:cl100k_base` 单键空间，所以**精确档（gpt-4 等
-   * cl100k 家族）、兜底档与启动预热共享同一张表**。`runtime/create-desktop-runtime.ts`
-   * 已在**启动路径跑完之后用 `setTimeout` 空闲预热**过一次（`try/catch` 静默、不阻塞启动），
-   * 这覆盖了大部分场景；但**首次兜底若抢在预热之前发生，仍会有一次约 250ms 的主进程同步
-   * 建表**（实测 185~248ms，期间事件循环阻塞、IPC 排队）——只是这笔开销从此被精确档
-   * 一并复用，不再是双命名空间时代的「各建各的」。
-   */
-    function countFallbackTokens(runtime: DesktopNovelMasterRuntime, serialized: string): number {
-        const real = EncodingCache.countText(serialized);
-        if (real != null) {
-            return real;
-        }
-        return runtime.tokenCounters.heuristic.countText(serialized);
-    }
-
-    /**
-   * 注入真分词器版 heuristic 计数器的 registry 视图（不改动 runtime 上的原对象）。
-   *
-   * ⚠️ **禁令：不得用对象展开（浅拷贝 `{ ...base }` 那种写法）去复制
-   * `DefaultTokenCounterRegistry` 实例**——它的 `forSavedModel` / `forVendorModel` 是
-   * **原型方法**，不是自有可枚举属性，**对象展开后运行期直接消失**；而 TypeScript 会
-   * 因为 spread 的类型取自接口 `TokenCounterRegistry`（结构类型在类型层面看得到全部方法）
-   * 而**编译期零告警**。所以这里必须**逐个显式转发**。
-   *
-   * ⚠️ **别把这层当过度防御删掉**：今天没炸，只因 core 的
-   * `PromptLlmInputCount.countHeuristicOnly` 恰好**只读 `registry.heuristic`**、没碰另外两个方法；
-   * 一旦 core 那条兜底开始调 `forVendorModel(...)`，这里就会抛
-   * `forVendorModel is not a function`——而这是 desktop 的**最后一道兜底**，抛错就没有下一层了。
-   */
-    // nm-style: keep-local — chat-prompt-tokens.test 直引断言兜底计数器装配形态；内联会破坏测试锁名。
-    export function withRealFallbackCounter(runtime: DesktopNovelMasterRuntime): TokenCounterRegistry {
-        const base = runtime.tokenCounters;
-        return {
-            // `getTokenizerOverride` 虽是自有属性（构造函数里赋值），但它是**外部函数值**：
-            // 搬成新对象的自有属性后 `this` 会指向新对象而不是原实例，所以必须 `.bind(base)`。
-            getTokenizerOverride: base.getTokenizerOverride?.bind(base),
-            forSavedModel: (id, o) => base.forSavedModel(id, o),
-            forVendorModel: (id, o) => base.forVendorModel(id, o),
-            // 把 countFallbackTokens 包成 `TokenCounter` 适配器：core 的
-            // `PromptLlmInputCount.countHeuristicOnly`（异常兜底路径）只认 `registry.heuristic`
-            // 这个**同步 port**，而 core 本身不该依赖任何分词器实现。读数口径变真，
-            // 其余行为（counterKind 仍为 `heuristic`、`estimated: true`）完全不变。
-            heuristic: {
-                // 仍然自称 heuristic：这层跑的 cl100k 对当前模型**未必**是其家族 tokenizer，
-                // 上游据此继续按「估算」处理（压缩阈值会乘 0.85 安全系数）。
-                kind: "heuristic",
-                countText: (text: string) => countFallbackTokens(runtime, text),
-                // 拼成一整串再计数：按消息逐条计数会丢掉相邻消息之间的合并，拼接口径与
-                // 序列化提示词时「合成一串再数」一致。
-                countMessages: (messages: readonly ChatMessageData[]) => countFallbackTokens(runtime, messages.map((m) => MessageBodyText.fromBlocks(m.content.blocks)).join("\n\n")),
-            },
-        };
-    }
-
     /** buildTokenStats 的参数对象（>4 参签名收口）：计数字段同对象，字段名即文档。 */
     type BuildTokenStatsParams = {
         readonly tokenCount: number;
@@ -236,7 +169,7 @@ export namespace ChatPromptTokensService {
         const built = await SessionPromptInputService.buildAdapter(runtime, scope, undefined, shouldBail != null ? { shouldBail } : undefined);
         if (!built.ok) return Result.err(built.error);
         if (built.value == null) return Result.ok(null);
-        const { definition, layout, ctx, rawMessages } = built.value;
+        const { definition, layout, ctx } = built.value;
 
         // 弃权检查点（build/resolve 关键边界，r3-dt-align 第 2 层）：build 的分段 bail 只
         // 管得到 build 段内部，最后一段 bail 到 resolve 派发之间还夹着
@@ -262,12 +195,17 @@ export namespace ChatPromptTokensService {
             if (!serialized.ok) return Result.err(serialized.error);
             // 无模型可用 → 只能按默认编码估算。仍然走真分词器（cl100k）而不是字符折算：
             // 「预估」标签与 counterKind 语义不变，变的是读数——折算对中文低估八成，而这
-            // 正是最需要保守估计的一条路径。
-            const count = countFallbackTokens(runtime, serialized.value);
+            // 正是最需要保守估计的一条路径。取 `forFamily("heuristic")`（驱动注册的
+            // approximation counter，cl100k 优先）而不是 `registry.approximation`（core
+            // 字符折算地板）：desktop 恒有 node 驱动注册（connection.ts → TokenizerNodeRegister），
+            // 读数与原「复用驱动进程级单例编码表」逐值一致（T-T9c 锁定）；cl100k 表由
+            // 驱动 register 的 setTimeout(0) 空闲预热，首次兜底抢在预热前仍有一次同步建表。
+            const fallback = runtime.tokenCounters.forFamily("heuristic", { model: { vendorModelId: "", tokenizerOverride: "auto" } }) ?? runtime.tokenCounters.approximation;
+            const count = (await fallback.countText(serialized.value)).tokenCount;
             return Result.ok(buildTokenStats({ tokenCount: count, estimated: true, counterKind: "heuristic", contextWindow: undefined, source: "local" }));
         }
 
-        const counted = await countFn({ layout, ctx, savedModelId, rawMessages });
+        const counted = await countFn({ layout, ctx, savedModelId });
         if (!counted.ok) return Result.err(counted.error);
         if (counted.value == null) return Result.ok(null);
         const { tokenCount, estimated, counterKind, contextWindow, source } = counted.value;
@@ -380,7 +318,7 @@ export namespace ChatPromptTokensService {
         // 统一走本地 tokenizer 重算）。compaction trigger 不走这里，行为不变。
         // 传 sessionKkv：命中上次 completed run 落库的 API 占用（含跨重启），
         // 与压缩评估同一读口、同一口径。
-        const outcome = await PromptTokens.resolve(scope.sessionId, args.rawMessages, params, { sessionKkv: runtime.sessionKkv, preferEstimate: true, shouldBail: () => bailInterrupt(runtime, scope) });
+        const outcome = await CurrentPromptTokens.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, preferEstimate: true, shouldBail: () => bailInterrupt(runtime, scope) });
         if (outcome.kind === "failed") {
             // core 读口的已知失败（现无产出路径）：沿 Result 上行（错误通道迁移
             // 四期），不吞成弃权，由 resilient 收口降级。
@@ -403,7 +341,7 @@ export namespace ChatPromptTokensService {
             !Agent.isDesktopSessionRunInFlight(runtime, scope.sessionId)
         ) {
             readWarmInflight.add(scope.sessionId);
-            void PromptTokens.resolve(scope.sessionId, args.rawMessages, params, { sessionKkv: runtime.sessionKkv, shouldBail: () => bailInterrupt(runtime, scope) })
+            void CurrentPromptTokens.resolve(scope.sessionId, params, { sessionKkv: runtime.sessionKkv, shouldBail: () => bailInterrupt(runtime, scope) })
                 .then(async (precise) => {
                     if (precise.kind !== "completed") {
                         // 中途弃权（run 起步，错误通道迁移二期沿返回值到达）：没有更
@@ -569,18 +507,20 @@ export namespace ChatPromptTokensService {
     }
 
     /**
-   * 异常兜底：主路径（真 tokenizer / API 占用）抛异常时的降级读数。
+   * 异常兜底：主路径（真 tokenizer / API 占用）抛未知异常时的降级读数。
    *
-   * 仍然用 core 的 `PromptLlmInputCount.countHeuristicOnly`（序列化 + 家族解析口径不重复
-   * 造轮子），但传入的 registry 里的 `heuristic` 计数器已换成**真 cl100k 适配器**，
-   * 所以这条路径的读数也不再是字符折算。
+   * 走 core 的 `PromptLlmInputCount.countApproximate`（serialize + approximation
+   * 的管线不重复造轮子；原 withRealFallbackCounter 适配壳随旧同步口退役）。
+   * 读数是注册中心的 approximation 兜底档（core 字符折算地板，counterKind
+   * heuristic、estimated true）——这是完整链路已炸过一次之后的最后一级降级，
+   * 主路径（含「无模型早退」）的 cl100k 口径不受影响。
    */
     async function loadFallback(runtime: DesktopNovelMasterRuntime, scope: SessionPromptScope): Promise<NullableStatsResult> {
         // fallback 自身的 build 失败沿 Result 上行：resilient 原样透传给 IPC handler
         // （与旧链路「fallback 再抛 → handler catch」同一终点、同一载荷）。
         return computeStats(runtime, scope, async (args) => {
             const { layout, ctx, savedModelId } = args;
-            const result = await PromptLlmInputCount.countHeuristicOnly({ layout, ctx, savedModelId, registry: withRealFallbackCounter(runtime), savedModels: runtime.savedModelRepo });
+            const result = await PromptLlmInputCount.countApproximate({ layout, ctx, savedModelId, registry: runtime.tokenCounters, savedModels: runtime.savedModelRepo });
             if (!result.ok) return Result.err(result.error);
 
             // contextWindow 读失败（已知失败）按缺省收（错误通道迁移七期，与旧

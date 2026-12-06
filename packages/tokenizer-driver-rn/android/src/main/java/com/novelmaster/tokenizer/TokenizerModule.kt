@@ -11,10 +11,12 @@ import java.util.concurrent.Executors
  * Android native prompt tokenizer bridge (M1).
  *
  * Input is the serialized prompt string from `serializePromptLlmInput`. WEB families
- * wrap it as a single system message before encode (ST / core web path). Bare-caliber
- * families (gemma / llama / mistral / tiktoken) encode the serialized text directly.
- * Failures reject the promise — JS side (`countPromptViaNative`) catches and falls
- * back to the cl100k path.
+ * (claude / qwen2 / deepseek / glm) wrap it as a single system message before encode
+ * (ST / core web path). Bare-caliber families (gemma / tiktoken) encode the serialized
+ * text directly — 口径与 [isBareCaliber] 一致，JS 侧 heuristic 兜底档也伪装成
+ * family="tiktoken" 过桥走本档（不加 overhead，见 counter-shared.nativeHeuristicCount）。
+ * Failures reject the promise — JS side (`AndroidNativeBridge.countPrompt`) catches and
+ * falls back to the cl100k path.
  *
  * **计数跑在模块自己的单线程 executor 上（2026-09-30）**：`@ReactMethod` 默认
  * 在 RN 的 NativeModules 队列上**内联**执行，而 WEB 家族的整串计数在冷词表
