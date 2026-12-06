@@ -2,7 +2,8 @@
  * 设置·技能管理页：双 tab（全局默认在前 / 项目在后按所有项目分组）。
  *
  * - 管理页是全局语境：项目 tab 展示**所有项目**的项目技能（一个项目一张分组卡：
- *   卡头是文件夹图标 + 项目名 + 右侧「N 个技能」，卡身每个技能一行，行间细线）。
+ *   卡头是表单分组头 PreferenceGroupHeader——项目名做分组标题（无图标、44 高）+
+ *   右侧「N 个技能」小字，卡身每个技能一行，头行之间细线）。
  * - 批量：两个 tab 各自独立，切 tab 自动退出批量模式；删除文案区分「影响所有项目」/
  *   「仅该项目生效」。多选态卡头不动，技能行尾的「更多」换成勾选圈。
  * - 顶栏「新建」加号点开浮窗菜单两项：新建技能 / 导入 ZIP（导入先选 zip 再进表单页）；
@@ -30,7 +31,7 @@ import {ListRow} from '@/ui/list-card/ListRow';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
-import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
+import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';
 import {useSkillZipPick} from '@/lib/hooks/skills/use-skill-zip-pick';
@@ -297,7 +298,7 @@ export function SkillsSettingsScreen() {
                 break;
             }
             case 'edit-info':
-                // 编辑信息进 SkillForm 表单页（编辑模式：范围只读、技能名称只读）。
+                // 编辑信息进 SkillForm 表单页（编辑模式：范围只读，展示名/技能名称/描述可改）。
                 navigation.navigate('SkillForm', {
                     mode: 'edit',
                     domain: target.domain,
@@ -370,20 +371,19 @@ export function SkillsSettingsScreen() {
     } else if (emptyRows) {
         content = <ListStateView kind="empty" testID="skills-settings-state" message={EMPTY_MESSAGES[tab]} actionLabel={coreT({key: "ui.skills.new_title"})} onAction={() => navigation.navigate('SkillForm', {mode: 'create', fromTab: tab})} />;
     } else if (tab === 'project') {
-        // 项目 tab 按项目分卡（风格稿 4B/4C）：一个项目一张分组卡——卡头是文件夹图标 +
-        // 项目名 + 右侧「N 个技能」，卡身每个技能一行（图标、名称、描述小字、行尾「更多」），
-        // 行间细线；多选态卡头不动，行尾「更多」换勾选圈。
+        // 项目 tab 按项目分卡：一个项目一张分组卡——卡头用表单分组头（PreferenceGroupHeader：
+        // 项目名做分组标题，不带左侧图标，44 高；右侧「N 个技能」小字；右侧不带小图标——
+        // 它在该组件里的语义是「当前值」（如认证方式），这里没有说得通的含义），卡身每个技能
+        // 一行（图标、名称、描述小字、行尾「更多」），头与首行之间细线由组画；
+        // 多选态卡头不动，行尾「更多」换勾选圈。
         content = projects.filter(project => projectSkills.some(row => row.projectId === project.id)).map(project => {
             const projectRows = projectSkills.filter(row => row.projectId === project.id);
             return (
                 <PreferenceGroup key={project.id} testID={`skills-settings-group-${project.name}`}>
-                    <PreferenceRow
+                    <PreferenceGroupHeader
                         testID={`skills-settings-group-header-${project.name}`}
-                        accessibilityLabel={project.name}
-                        icon="folder"
-                        tintByName={project.name}
                         title={project.name}
-                        value={coreT({key: 'ui.skills.skill_count', params: {count: String(projectRows.length)}})}
+                        status={coreT({key: 'ui.skills.skill_count', params: {count: String(projectRows.length)}})}
                     />
                     {projectRows.map(row => {
                         const key = rowKey(row);

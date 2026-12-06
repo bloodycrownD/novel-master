@@ -1,13 +1,20 @@
 /**
  * 技能表单页（风格稿 skill-forms 1A/1B/1D/2A/2B）：新建 / 导入 ZIP / 编辑信息三模式同页。
  *
+/**
+ * 技能表单页（风格稿 skill-forms 1A/1B/1D/2A/2B）：新建 / 导入 ZIP / 编辑信息三模式同页。
+ *
  * - create/import：「范围」分段按钮（进入按来源页签自动选好；会话面板入口带
  *   defaultProjectId 预选所属项目、仍可换）+「基本信息」（展示名必填、技能名称
- *   随展示名自动生成目录名、描述长文本盒）。导入模式多最上面一张「压缩包」卡
- *   （点行重新选 zip，重选后按新包预填）；创建/导入成功后 replace 进技能详情页。
- * - edit：范围卡只读（无分段），技能名称只读，展示名与描述可改；保存只提交
- *   真正变更的字段（无改动直接退出），成功 toast 后退出。
- * - 名称查重 / 非法 / 落盘失败就地报错（表单下方一行红字），不弹系统框。
+ *   可编辑——展示名变化时自动生成建议值填入，用户手改过就不再覆盖、清空后恢复
+ *   跟随；描述长文本盒）。导入模式多最上面一张「压缩包」卡（点行重新选 zip，
+ *   重选后按新包预填，名称恢复跟随）；创建/导入成功后 replace 进技能详情页。
+ * - edit：范围卡只读（无分段），技能名称与展示名、描述都可改；改名走
+ *   updateSkillInfo 的 newName（核心层做目录迁移 + SKILL.md 重写 + 保留名门 +
+ *   域内查重）；保存只提交真正变更的字段（新名称与原名称相同不算改名；无改动
+ *   直接退出），失败就地报错（核心层返回的文案），成功 toast 后退出。
+ * - 名称查重 / 非法 / 落盘失败就地报错（表单下方一行红字），不弹系统框；非法名
+ *   在名称弹窗内就拦住不让提交。
  * - 顶栏只有返回与标题（无右上角文字按钮）；底部胶囊一颗主按钮（创建/导入/保存，
  *   必填没填好或无改动时置灰），复用 ui/batch 的 BatchActionCapsule。
  */
@@ -148,17 +155,28 @@ export function SkillFormScreen() {
         }
     }, [mode, imported, navigation]);
 
-    // 技能名称（目录名）：编辑模式锁死原目录名；新建/导入随展示名自动生成。
-    const skillName = useMemo(() => (mode === 'edit' ? editName ?? '' : suggestSkillName(displayName)), [mode, editName, displayName]);
+    // 技能名称（目录名）：可编辑。新建/导入随展示名自动生成**建议值**填入（用户
+    // 手改过就不再被展示名变化覆盖，清空后恢复跟随）；编辑模式初值 = 原目录名，
+    // 改名走 updateSkillInfo 的 newName（核心层迁移目录并重写 SKILL.md）。
+    const [skillName, setSkillName] = useState(() => (mode === 'edit' ? editName ?? '' : ''));
+    const [nameTouched, setNameTouched] = useState(false);
+    useEffect(() => {
+        if (mode !== 'edit' && !nameTouched) {
+            setSkillName(suggestSkillName(displayName));
+        }
+    }, [mode, nameTouched, displayName]);
 
     const displayNameFilled = displayName.trim().length > 0;
-    const nameInvalid = mode !== 'edit' && displayNameFilled && SkillName.validate(skillName) != null;
+    // 非法名就地报错（空名不算非法：留空待填，按钮置灰引导）；名称必填，空名不能提交。
+    const nameInvalid = skillName !== '' && SkillName.validate(skillName) != null;
+    const nameMissing = skillName === '';
     const projectMissing = mode !== 'edit' && scope === 'project' && projectId === '';
     const descriptionMissing = mode !== 'edit' && description.length === 0;
     const importMissing = mode === 'import' && imported == null;
-    // 展示名必填 + 名称合法 + 项目域选了项目 + 描述必填 + 导入已带包；编辑模式无改动置灰。
-    const dirty = mode !== 'edit' || displayName !== (item?.displayName ?? '') || description !== (item?.description ?? '');
-    const canSubmit = !creating && !picking && displayNameFilled && !nameInvalid && !projectMissing && !descriptionMissing && !importMissing && dirty;
+    // 展示名必填 + 名称已填且合法 + 项目域选了项目 + 描述必填 + 导入已带包；编辑模式无改动置灰
+    // （新名称与原名称相同不算改名）。
+    const dirty = mode !== 'edit' || displayName !== (item?.displayName ?? '') || description !== (item?.description ?? '') || skillName !== editName;
+    const canSubmit = !creating && !picking && displayNameFilled && !nameMissing && !nameInvalid && !projectMissing && !descriptionMissing && !importMissing && dirty;
 
     /** 就地报错（不弹系统框）：名称生成失败展示校验文案，其余为提交期失败。 */
     let inlineError: string | undefined;
@@ -181,6 +199,8 @@ export function SkillFormScreen() {
         setImported(result.payload);
         setDisplayName(result.payload.preview.name ?? '');
         setDescription(result.payload.preview.description ?? '');
+        // 名称恢复随新包展示名建议（用户对旧包的手改不延续）。
+        setNameTouched(false);
         setError(undefined);
     }, [pick]);
 
@@ -256,11 +276,12 @@ export function SkillFormScreen() {
         }
     }, [scope, projectId, skillName, imported, displayName, description, navigation, showToast]);
 
-    /** 编辑保存：只提交真正变更的字段（旧编辑信息弹窗同口径）；无改动直接退出。 */
+    /** 编辑保存：只提交真正变更的字段（改名走 newName，核心层返回文案就地报错）；无改动直接退出。 */
     const submitEdit = useCallback(async () => {
+        const nameChanged = skillName !== editName;
         const displayNameChanged = displayName !== '' && displayName !== (item?.displayName ?? '');
         const descChanged = description !== (item?.description ?? '');
-        if (!displayNameChanged && !descChanged) {
+        if (!nameChanged && !displayNameChanged && !descChanged) {
             navigation.goBack();
             return;
         }
@@ -272,10 +293,16 @@ export function SkillFormScreen() {
                 name: editName!,
                 ...(editDomain === 'project' && editProjectId != null ? {projectId: editProjectId} : {}),
             };
-            await Services.get().skills.service().updateSkillInfo(targetRef, {
+            const updated = await Services.get().skills.service().updateSkillInfo(targetRef, {
+                ...(nameChanged ? {newName: skillName} : {}),
                 ...(displayNameChanged ? {displayName} : {}),
                 ...(descChanged ? {description} : {}),
             });
+            if (!updated.ok) {
+                // 核心层文案就地报错（重名 / 保留名 / 内置技能改名等）。
+                setError(updated.error.message);
+                return;
+            }
             showToast(coreT({key: 'ui.skills.info_saved'}), {kind: 'success'});
             navigation.goBack();
         } catch (err) {
@@ -283,7 +310,7 @@ export function SkillFormScreen() {
         } finally {
             setCreating(false);
         }
-    }, [displayName, description, item, editDomain, editName, editProjectId, navigation, showToast]);
+    }, [skillName, displayName, description, item, editDomain, editName, editProjectId, navigation, showToast]);
 
     const submit = useCallback(() => {
         if (!canSubmit) {
@@ -397,12 +424,22 @@ export function SkillFormScreen() {
                         autoCorrect={false}
                         preference={{mode: 'draft', value: displayName, onChange: setDisplayName}}
                     />
-                    <PreferenceRow
+                    <PreferenceTextRow
                         testID="skill-form-skill-name"
                         accessibilityLabel={coreT({key: 'ui.skills.skill_name_label'})}
                         title={coreT({key: 'ui.skills.skill_name_label'})}
-                        value={skillName !== '' ? skillName : coreT({key: 'ui.skills.name_generated_hint'})}
-                        valueEmpty={skillName === ''}
+                        placeholder={coreT({key: 'ui.skills.name_placeholder'})}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        validate={value => {
+                            // 空串放行（= 留空待填 / 恢复跟随），非法字符集弹窗内就拦。
+                            if (value === '') {
+                                return undefined;
+                            }
+                            const invalid = SkillName.validate(value);
+                            return invalid != null ? coreT(invalid) : undefined;
+                        }}
+                        preference={{mode: 'draft', value: skillName, onChange: next => { setSkillName(next); setNameTouched(mode !== 'edit' && next !== ''); }}}
                     />
                     <PreferenceLongTextBoxRow
                         testID="skill-form-description"

@@ -169,7 +169,7 @@
     basic_section: Basic info
     zip_section: Archive
     skill_name_label: Skill name
-    name_generated_hint: Auto-generated from the display name
+    name_placeholder: e.g. weekly-report
     skill_count: "{count} skills"
     create_and_edit: Create and edit
     domain_tag_global: Global

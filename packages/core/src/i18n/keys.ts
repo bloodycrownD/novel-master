@@ -1178,7 +1178,7 @@ const UI_MESSAGE_KEYS = [
     "ui.skills.basic_section",
     "ui.skills.zip_section",
     "ui.skills.skill_name_label",
-    "ui.skills.name_generated_hint",
+    "ui.skills.name_placeholder",
     "ui.skills.skill_count",
     "ui.skills.create_and_edit",
     "ui.skills.domain_tag_global",

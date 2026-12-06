@@ -70,8 +70,14 @@ export function PreferenceLongTextBoxRow({testID, accessibilityLabel, title, hel
             )}
         </View>
     );
+    // 禁用 / 未读到时的值文字用次级/三级灰 token（与 PreferenceRow 的值文字同款），
+    // 不能只靠行级透明度把全色文字压淡。
+    let boxColor = tokens.textTertiary;
+    if (hasValue) {
+        boxColor = editable ? tokens.text : tokens.textSecondary;
+    }
     const box = (
-        <Text style={[styles.boxText, {color: hasValue ? tokens.text : tokens.textTertiary}]}>{shown}</Text>
+        <Text style={[styles.boxText, {color: boxColor}]}>{shown}</Text>
     );
 
     return (
