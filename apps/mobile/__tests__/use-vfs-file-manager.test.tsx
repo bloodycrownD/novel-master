@@ -176,7 +176,7 @@ const mockRuntime = {
     },
 };
 
-jest.mock('../src/components/app/useRuntime', () => ({
+jest.mock('../src/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

@@ -15,7 +15,7 @@ import type {
 } from '@novel-master/core/prompt';
 import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';
 import {PromptTurnLeafCard} from '@/components/prompt/PromptTurnLeafCard';
-import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
+import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
 const mockOnToggle = jest.fn();

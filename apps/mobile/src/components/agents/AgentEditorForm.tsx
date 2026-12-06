@@ -37,7 +37,7 @@ import {AgentEditorModelSection} from './agent-editor/AgentEditorModelSection';
 import {AgentEditorToolsSection} from './agent-editor/AgentEditorToolsSection';
 import {PromptLayoutSection} from './agent-editor/PromptLayoutSection';
 import {styles} from './agent-editor/agent-editor-form.styles';
-import {AgentEditorFormState, useAgentEditorFormState} from './agent-editor/useAgentEditorFormState';
+import {AgentEditorFormState, useAgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormState';
 import {coreT} from '@/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
 

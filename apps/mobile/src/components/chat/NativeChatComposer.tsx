@@ -60,7 +60,7 @@ import Svg, {Path, Rect} from 'react-native-svg';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {EnrichedMarkdownTextInput} from 'react-native-enriched-markdown';
 import type {ContextMenuItem, EnrichedMarkdownTextInputInstance, InputSelectionMenuConfig, MarkdownTextInputStyle} from 'react-native-enriched-markdown';
-import type {ConversationDockAction, ConversationTheme} from './ChatConversationBridge';
+import type {ConversationDockAction, ConversationTheme} from '@/lib/hooks/chat/ChatConversationBridge';
 import {attachmentDraftChipsStyles, composerDockStyles, composerInputMetrics, composerTokenCapsule, composerToolBtnStyle, DockStyle} from './native-composer/dock-style';
 import {SendButton} from '../../lib/logic/chat/send-button';
 import {TokenRanges, type TokenRange} from '../../lib/logic/chat/token-ranges';

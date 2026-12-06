@@ -29,7 +29,7 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {PromptPreviewTurn} from '@novel-master/core/prompt';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {promptTurnDetailSlot} from './prompt-turn-callback';
+import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 

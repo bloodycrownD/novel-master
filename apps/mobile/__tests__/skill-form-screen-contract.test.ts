@@ -3,7 +3,8 @@
  * ZIP 导入分支契约 + 新表单页的接线约定：
  * - CR D-1：zip 落盘前过保留名新建门（assertSkillNameNotReservedForCreate）。
  * - front matter 重写经 lib/logic/skills/skill-ui 再导出消费 core 单源。
- * - 技能名称（目录名）由 suggestSkillName 随展示名自动生成（只读行，不手填）。
+ * - 技能名称（目录名）行可编辑：suggestSkillName 出建议值随展示名跟随
+ *   （用户手改后不再跟随）；编辑模式改名走 updateSkillInfo 的 newName。
  *
  * 整屏组件依赖太重（runtime/keyboard/modal），按本仓惯例钉源码契约。
  *
@@ -61,8 +62,18 @@ describe('SkillFormScreen 消费 core 单源与名称生成', () => {
         );
     });
 
-    it('技能名称随展示名自动生成（suggestSkillName），编辑模式锁死原目录名', () => {
+    it('技能名称可编辑：建议值随展示名生成（suggestSkillName），用户手改后不再跟随（nameTouched）', () => {
         expect(src).toMatch(/import \{suggestSkillName\} from '@\/lib\/logic\/skills\/skill-name-suggest'/);
         expect(src).toMatch(/suggestSkillName\(displayName\)/);
+        // 跟随开关：手改过（nameTouched）就不再被展示名变化覆盖，清空后恢复跟随。
+        expect(src).toMatch(/nameTouched/);
+    });
+
+    it('编辑模式改名走 updateSkillInfo 的 newName（核心层目录迁移单源），保存前解包 Result', () => {
+        expect(src).toMatch(/\{newName: skillName\}/);
+        const updatedIdx = src.indexOf('const updated = await Services.get().skills.service().updateSkillInfo(');
+        const okIdx = src.indexOf('if (!updated.ok)');
+        expect(updatedIdx).toBeGreaterThanOrEqual(0);
+        expect(okIdx).toBeGreaterThan(updatedIdx);
     });
 });

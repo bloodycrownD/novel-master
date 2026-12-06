@@ -81,7 +81,7 @@ jest.mock('../src/components/chat/ChatConversationWebView', () => {
 // 面板测试关心的是布局/接线/中断现场，controller 内部行为由
 // use-chat-composer-controller.test.tsx 单独覆盖，这里只把外部依赖喂到不抛。
 const mockRuntime: Record<string, any> = {};
-jest.mock('../src/components/app/useRuntime', () => ({
+jest.mock('../src/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 jest.mock('../src/lib/service/projects/project-composer-status.service', () => {

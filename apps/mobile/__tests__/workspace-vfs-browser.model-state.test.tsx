@@ -59,7 +59,7 @@ const mockRuntime = {
     sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
 };
 
-jest.mock('../src/components/app/useRuntime', () => ({
+jest.mock('../src/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

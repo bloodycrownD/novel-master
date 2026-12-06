@@ -25,7 +25,7 @@ const WHITELIST_BASELINE: Readonly<Record<string, number>> = {
 
 /** 业务文件既有基线（spec §7.3；计数只允许下降；已清零文件不保留条目 = 0）。 */
 const BUSINESS_BASELINE: Readonly<Record<string, number>> = {
-    'src/components/chat/useChatComposerController.ts': 1,
+    'src/lib/hooks/chat/useChatComposerController.ts': 1,
     'src/lib/infra/db/connection.ts': 2,
     'src/bootstrap/setup-llm-fetch.ts': 1,
     'src/components/app/novel-master-context.tsx': 1,

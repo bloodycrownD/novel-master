@@ -1,5 +1,5 @@
-import {EnrichTranscriptRows} from '@/components/chat/enrich-transcript-rows'
-import type {TranscriptRow} from '@/components/chat/ChatTranscriptBridge';
+import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows'
+import type {TranscriptRow} from '@/lib/service/chat/ChatTranscriptBridge';
 
 describe('enrichTranscriptRows', () => {
     const baseRow: TranscriptRow = {

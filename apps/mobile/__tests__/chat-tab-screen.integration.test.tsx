@@ -11,7 +11,7 @@ import {
 } from '@novel-master/core/events';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
 import {SessionViewCache} from '../src/lib/service/chat/chat-session-view-cache';
-import {ChatConversationBridge} from '../src/components/chat/ChatConversationBridge'
+import {ChatConversationBridge} from '../src/lib/hooks/chat/ChatConversationBridge'
 import {makeTranscriptReadyPayload} from '../test-utils/transcript-ready';
 import {
     clearMockWebViewPostMessages,
@@ -258,7 +258,7 @@ jest.mock('@novel-master/core', () => ({
     Maintenance: {schedule: jest.fn()},
 }));
 
-jest.mock('../src/components/app/useRuntime', () => ({
+jest.mock('../src/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

@@ -129,12 +129,18 @@ function lastOverride(): Record<string, unknown> | undefined {
 }
 
 const capturedVfsManagerProps: Array<Record<string, unknown>> = [];
-jest.mock('@/components/vfs/VfsFileManager', () => ({
-    VfsFileManager: (props: Record<string, unknown>) => {
-        capturedVfsManagerProps.push(props);
-        return null;
-    },
-}));
+// 组件 mock 掉，但 VfsBatchBridge（同一模块导出的接线单源）用真实现——
+// 胶囊动作断言（移动/删除、置灰）测的是桥本体。
+jest.mock('@/components/vfs/VfsFileManager', () => {
+    const actual = jest.requireActual('@/components/vfs/VfsFileManager') as Record<string, unknown>;
+    return {
+        ...actual,
+        VfsFileManager: (props: Record<string, unknown>) => {
+            capturedVfsManagerProps.push(props);
+            return null;
+        },
+    };
+});
 
 async function flush() {
     await act(async () => {

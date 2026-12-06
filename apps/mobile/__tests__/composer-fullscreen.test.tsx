@@ -190,7 +190,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }));
 
-jest.mock('@/components/app/useRuntime', () => ({
+jest.mock('@/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

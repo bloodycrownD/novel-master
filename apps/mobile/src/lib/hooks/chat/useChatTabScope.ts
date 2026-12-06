@@ -20,7 +20,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 // nm-style: keep-local — 三具名 + service 路径单行化超 80 列
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
-import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
+import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {ChatLinkNav} from '@/lib/service/chat/chat-link-nav';
 import {ChatLinkResolver} from '@novel-master/core/chat';
 import {VfsRoots} from '@novel-master/core/vfs';

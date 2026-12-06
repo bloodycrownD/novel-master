@@ -56,7 +56,7 @@ jest.mock('@react-navigation/native', () => {
 // （表现为 "Cannot log after tests are done" 噪声刷屏）。
 const mockRuntime = {};
 
-jest.mock('@/components/app/useRuntime', () => ({
+jest.mock('@/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

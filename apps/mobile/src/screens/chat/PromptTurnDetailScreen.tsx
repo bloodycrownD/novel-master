@@ -19,7 +19,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
 import {EditorScreenShell} from '@/ui/editor-shell/EditorScreenShell';
 import {FileMarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
-import {promptTurnDetailSlot, type PromptTurnDetail} from '@/components/prompt/prompt-turn-callback';
+import {promptTurnDetailSlot, type PromptTurnDetail} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
 /** 轮 id 缺失时的占位（route params 可选，不影响渲染）。 */

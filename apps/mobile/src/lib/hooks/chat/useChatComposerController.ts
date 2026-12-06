@@ -42,15 +42,15 @@ import {chatAnnotateDraftStore, ComposerSendPolicy, AttachmentScanner, type Mess
 import {assert} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import type {AgentRunScope} from '@/lib/service/agents/agent-run.service';
-import {useRuntime} from '@/components/app/useRuntime';
+import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {FormatError} from '@/lib/errors/format-error';
 import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
-import {composerAtPath} from '../../lib/logic/chat/composer-at-path';
-import {ComposerTokenInsert} from '../../lib/logic/chat/composer-token-insert';
-import {ComposerSendScan} from '../../lib/logic/chat/composer-send-scan';
-import {ComposerHighlight} from '../../lib/logic/chat/composer-highlight';
-import {TokenRanges, type TokenRange} from '../../lib/logic/chat/token-ranges';
+import {composerAtPath} from '../../logic/chat/composer-at-path';
+import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
+import {ComposerSendScan} from '../../logic/chat/composer-send-scan';
+import {ComposerHighlight} from '../../logic/chat/composer-highlight';
+import {TokenRanges, type TokenRange} from '../../logic/chat/token-ranges';
 import type {ComposerInputSelection} from './ComposerInputBridge';
 import type {ConversationDockAction} from './ChatConversationBridge';
 

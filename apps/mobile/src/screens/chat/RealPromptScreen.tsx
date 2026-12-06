@@ -18,7 +18,7 @@ import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';
 import {PromptTurnLeafCard} from '@/components/prompt/PromptTurnLeafCard';
 import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
-import {useRuntime} from '@/components/app/useRuntime';
+import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {PromptPreviewService} from '@/lib/service/chat/prompt-preview.service';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';

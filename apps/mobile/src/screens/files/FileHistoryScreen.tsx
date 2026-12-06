@@ -20,7 +20,7 @@ import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
-import {useRuntime} from '@/components/app/useRuntime';
+import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 

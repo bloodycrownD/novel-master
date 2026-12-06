@@ -46,7 +46,7 @@ import {SkillPicker} from '@/components/skills/SkillPicker';
 import {
     useChatComposerController,
     type ComposerFullscreenPayload,
-} from '@/components/chat/useChatComposerController';
+} from '@/lib/hooks/chat/useChatComposerController';
 import {ChatMetaBar} from '@/components/chat/ChatMetaBar';
 import {ChatStreamMetricsBarLive} from '@/components/chat/ChatStreamMetricsBarLive';
 import {MessageEditModal} from '@/components/chat/MessageEditModal';

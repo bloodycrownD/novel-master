@@ -12,7 +12,7 @@ import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {FormatError} from '@/lib/errors/format-error';
-import {useRuntime} from '@/components/app/useRuntime';
+import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {VfsRowMapper, parentLogicalPath} from '@/lib/common/vfs-row-mapper';
 import {composerAtPath} from '@/lib/logic/chat/composer-at-path';
 

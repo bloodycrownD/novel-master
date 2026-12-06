@@ -6,7 +6,7 @@ import {StyleSheet, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import {AppHeader} from '@/components/chrome/AppHeader';
 import {useTheme} from '@/ui/theme/ThemeContext';
-import type {HeaderPageKey} from '@/components/chrome/header-config';
+import type {HeaderPageKey} from '@/lib/hooks/common/header-config';
 
 type Props = {
     pageKey: HeaderPageKey;

@@ -8,7 +8,7 @@
  */
 import {type ChatMessageData} from '@novel-master/core/chat';
 import {Encoding} from '@novel-master/core/common';
-import type {TranscriptRow} from '../../../components/chat/ChatTranscriptBridge';
+import type {TranscriptRow} from '../../../lib/service/chat/ChatTranscriptBridge';
 
 /**
  * 快照分片大小（init-busy-yield Step 6）：每片最多承载的消息数。行由消息

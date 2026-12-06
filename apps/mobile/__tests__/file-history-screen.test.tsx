@@ -23,7 +23,7 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: mockRouteParams}),
 }));
 
-jest.mock('@/components/app/useRuntime', () => ({
+jest.mock('@/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

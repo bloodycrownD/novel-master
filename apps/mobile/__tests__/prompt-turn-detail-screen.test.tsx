@@ -10,7 +10,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {PromptTurnDetailScreen} from '@/screens/chat/PromptTurnDetailScreen';
-import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
+import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 
 const mockSetStackOverride = jest.fn();
 const mockPreviewProps: {

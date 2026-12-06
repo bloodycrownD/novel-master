@@ -11,7 +11,7 @@
  * committed 三态（skip-committed/consume-committed）随流式投影协议删除。
  */
 import {type ChatMessageData} from '@novel-master/core/chat';
-import type {TranscriptScrollIntent} from '../../../components/chat/ChatTranscriptBridge';
+import type {TranscriptScrollIntent} from '../../../lib/service/chat/ChatTranscriptBridge';
 import type {ChatTranscriptTelemetryEvent} from '@/lib/service/chat/chat-transcript-telemetry';
 import {MessageBlocks} from './message-blocks';
 

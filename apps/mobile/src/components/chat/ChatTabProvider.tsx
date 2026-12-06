@@ -44,15 +44,15 @@ import type {WorkplaceService} from '@novel-master/core/workplace';
  */
 import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversationWebView';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import type {ChatTranscriptScrollSnapshot} from '@/components/chat/ChatTranscriptBridge';
-import type {TranscriptStreamingMessage} from '@/components/chat/ChatTranscriptBridge';
+import type {ChatTranscriptScrollSnapshot} from '@/lib/service/chat/ChatTranscriptBridge';
+import type {TranscriptStreamingMessage} from '@/lib/service/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
 import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
 import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
 import {SessionStreamWebviewAdapter} from '@/lib/service/chat/session-stream-webview-adapter';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state';
 import {useToast, type ToastOptions} from '@/ui/toast/toast-context';
-import {useRuntime} from '@/components/app/useRuntime';
+import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useNovelMaster} from '@/components/app/novel-master-context';

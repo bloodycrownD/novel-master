@@ -9,7 +9,7 @@
 import type {ComponentType} from 'react';
 import type TestRenderer from 'react-test-renderer';
 import {act} from 'react-test-renderer';
-import {CONVERSATION_BRIDGE_V} from '@/components/chat/ChatConversationBridge';
+import {CONVERSATION_BRIDGE_V} from '@/lib/hooks/chat/ChatConversationBridge';
 import {TRANSCRIPT_CAPABILITIES} from '@/web/chat-transcript/transcript-capabilities';
 import {TRANSCRIPT_READY_VERSION} from '@/web/chat-transcript/transcript-capabilities';
 

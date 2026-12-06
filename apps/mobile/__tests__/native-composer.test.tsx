@@ -9,7 +9,7 @@
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import type { ReactTestRenderer } from 'react-test-renderer';
-import type { ConversationTheme } from '../src/components/chat/ChatConversationBridge';
+import type { ConversationTheme } from '../src/lib/hooks/chat/ChatConversationBridge';
 import {
     NativeChatComposer,
     COMPOSER_HEIGHT_EPSILON,

@@ -56,6 +56,20 @@
  * src 进 apps/mobile/shims 供 metro 别名，其余三件进 lib/infra/aws）。lib/ 从此
  * 不再有 .tsx；此前为「防老目录复辟」设的死路径标记（src/components、src/screens）
  * 随结构翻转退役，反向禁区改为 lib/components、lib/screens、src/db、src/shims。
+ * 2026-12 components 收口（本次）：components/ 只放组件（tsx）与临时留旁的样式文件
+ * ——11 个非样式 .ts 全部归位：hook 四件进 lib/hooks/<功能>（useAgentEditorFormState、
+ * useChatComposerController、useRuntime、enrich-transcript-rows——后者因值引
+ * lib/service 的 LRU 工厂进不了 logic 的纯函数区，落 hooks/chat）；原生与内嵌网页
+ * 数据格式、回调登记处、顶栏标题表住 lib/hooks/<功能>（ChatConversationBridge、
+ * ComposerInputBridge、prompt-turn-callback、header-config——ui/ 纯度守卫禁引
+ * lib/hooks 运行时值，故不进 ui/）；ChatTranscriptBridge 与 ChatTranscriptWebViewHandle
+ * 落 lib/service/chat（service 层的 session-stream-webview-adapter 是唯一 lib 消费方，
+ * T-U1 硬禁 service→hooks，桥的滚动快照真源本就在 service/chat）；vfs-batch-bridge
+ * 并进它适配的 VfsFileManager.tsx（两个独立页共用，screens 互引被禁、lib 引不了
+ * components 类型）。迁移债随迁清账：MIGRATION_DEBT_LOGIC_COMPONENTS（桥类型 type 引
+ * 下沉后全部合规）、MIGRATION_DEBT_SERVICE_COMPONENTS（handle 与消费方同层）删除；
+ * MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT 三条出清、新增 useRuntime 读
+ * novel-master-context 一条。
  */
 import {existsSync, readdirSync, readFileSync, statSync} from 'fs';
 import {join, relative} from 'path';
@@ -236,6 +250,31 @@ const DEAD_PATH_TOKENS = [
     'shell/navigation/AppHeader',
     '@/shell/navigation/header-config',
     'shell/navigation/header-config',
+    // 2026-12 components 收口：components 下 11 个非样式 .ts 归位（hook 四件与
+    // 桥/回调/标题表进 lib/hooks/<功能>；ChatTranscriptBridge / Handle 落
+    // lib/service/chat；vfs-batch-bridge 并进 VfsFileManager.tsx），老位置退役。
+    '@/components/agents/agent-editor/useAgentEditorFormState',
+    'src/components/agents/agent-editor/useAgentEditorFormState',
+    '@/components/app/useRuntime',
+    'src/components/app/useRuntime',
+    '@/components/chat/useChatComposerController',
+    'src/components/chat/useChatComposerController',
+    '@/components/chat/ChatConversationBridge',
+    'src/components/chat/ChatConversationBridge',
+    '@/components/chat/ChatTranscriptBridge',
+    'src/components/chat/ChatTranscriptBridge',
+    '@/components/chat/ComposerInputBridge',
+    'src/components/chat/ComposerInputBridge',
+    '@/components/chat/ChatTranscriptWebViewHandle',
+    'src/components/chat/ChatTranscriptWebViewHandle',
+    '@/components/chat/enrich-transcript-rows',
+    'src/components/chat/enrich-transcript-rows',
+    '@/components/prompt/prompt-turn-callback',
+    'src/components/prompt/prompt-turn-callback',
+    '@/components/chrome/header-config',
+    'src/components/chrome/header-config',
+    '@/components/batch/vfs-batch-bridge',
+    'src/components/batch/vfs-batch-bridge',
 ] as const;
 
 /** 历次迁移后必须不存在的老位置。 */
@@ -345,6 +384,18 @@ const GONE_PATHS = [
     'src/shims',
     'src/lib/hooks/chat/ChatTabNavContext.tsx',
     'src/lib/hooks/common/HeaderContext.tsx',
+    // 2026-12 components 收口：11 个非样式 .ts 的老位置必须不再出现。
+    'src/components/agents/agent-editor/useAgentEditorFormState.ts',
+    'src/components/app/useRuntime.ts',
+    'src/components/chat/useChatComposerController.ts',
+    'src/components/chat/ChatConversationBridge.ts',
+    'src/components/chat/ChatTranscriptBridge.ts',
+    'src/components/chat/ComposerInputBridge.ts',
+    'src/components/chat/ChatTranscriptWebViewHandle.ts',
+    'src/components/chat/enrich-transcript-rows.ts',
+    'src/components/prompt/prompt-turn-callback.ts',
+    'src/components/chrome/header-config.ts',
+    'src/components/batch/vfs-batch-bridge.ts',
 ] as const;
 
 function collectFiles(dir: string, acc: string[] = []): string[] {
@@ -383,32 +434,26 @@ function isTypeOnlyImport(statement: string): boolean {
 // （useAndroidModalKeyboardAvoid / useAdaptiveKeyboardSheetStyle），搬走后从这里删掉。
 const MIGRATION_DEBT_UI_KEYBOARD_AVOID_HOOKS = new Set(['ui/dialog/ModalShell.tsx']);
 // 迁移债（清掉一项删一项）：hooks 层读组件层 context / 组件层 hook 与逻辑模块。
-// useChatTabController 读 ChatTabProvider 的 context；useMobileScope / useVfsFileManager
-// 读 components/app 的 app context 与 useRuntime；useChatTabScope 读 prompt 轮
-// 回调槽、useChatTabScrollCache 类型引 ChatTranscriptBridge、useAutoUpdateCheck 读
-// novel-master-context、useVfsBackNavigation 读 components/context 的 HeaderContext
-// （useChatTabMessageActions 读 message-edit 的债已随 2026-12 二次归位清掉——
-// message-edit 进 lib/logic，不再跨层）。
+// useChatTabController 读 ChatTabProvider 的 context；useMobileScope / useAutoUpdateCheck
+// 读 components/app 的 novel-master-context；useRuntime（2026-12 components 收口自
+// components/app 迁入 lib/hooks/app）同样读 novel-master-context；useVfsBackNavigation
+// 读 components/context 的 HeaderContext。（useChatTabScope / useChatTabScrollCache /
+// useVfsFileManager 三条债已随 2026-12 components 收口清掉：prompt-turn-callback、
+// ChatTranscriptBridge、useRuntime 都搬进了 lib/。）
 // 收口后从这里删掉。
-const MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT = new Set(['src/lib/hooks/chat/useChatTabController.ts', 'src/lib/hooks/common/useMobileScope.ts', 'src/lib/hooks/vfs/useVfsBackNavigation.ts', 'src/lib/hooks/vfs/useVfsFileManager.ts', 'src/lib/hooks/chat/useChatTabScope.ts', 'src/lib/hooks/chat/useChatTabScrollCache.ts', 'src/lib/hooks/updates/useAutoUpdateCheck.ts']);
-// 迁移债（清掉一项删一项）：logic 层对界面层桥接类型的既有 type 引用（2026-12
-// 二次归位把组件旁纯函数搬进 lib/logic 后显形——桥类型（TranscriptRow 等）真源
-// 在组件旁的桥接文件里，纯搬迁不改 import 形态，随桥类型下沉收口清掉）：
-// message-blocks / chat-conversation-update-plan / snapshot-chunk-bounds /
-// transcript-labels / transcript-stream-projection 类型引 ChatTranscriptBridge；
-// send-button 类型引 ChatConversationBridge。
-const MIGRATION_DEBT_LOGIC_COMPONENTS = new Set(['src/lib/logic/chat/chat-conversation-update-plan.ts', 'src/lib/logic/chat/message-blocks.ts', 'src/lib/logic/chat/send-button.ts', 'src/lib/logic/chat/snapshot-chunk-bounds.ts', 'src/lib/logic/chat/transcript-labels.ts', 'src/lib/logic/chat/transcript-stream-projection.ts']);
+const MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT = new Set(['src/lib/hooks/chat/useChatTabController.ts', 'src/lib/hooks/common/useMobileScope.ts', 'src/lib/hooks/vfs/useVfsBackNavigation.ts', 'src/lib/hooks/updates/useAutoUpdateCheck.ts', 'src/lib/hooks/app/useRuntime.ts']);
+// 迁移债（已清账，2026-12 components 收口随桥类型/回调槽/hook 下沉删除）：
+// logic 层对界面层桥接类型的 type 引用（message-blocks 等五件类型引
+// ChatTranscriptBridge、send-button 类型引 ChatConversationBridge）——桥文件搬进
+// lib/service|hooks 后 type 引用全部合规，登记随之退役。
+// 迁移债（已清账）：service 层对组件层的跨层引用（session-stream-webview-adapter
+// 类型引 ChatTranscriptWebViewHandle）——handle 与消费方同层后合规，登记随之退役。
 // 迁移债（清掉一项删一项）：manager 层对 service 层的既有跨层引用（2026-12 段三
 // 把老 services/ 并进 lib/service 后显形，纯搬迁不改逻辑，债随运行时契约收口清掉）：
 // runtime.port 纯类型引 SessionStreamUnitManager（运行时契约把单元管理器暴露给
 // 各层）；session-lifecycle.manager 值引 SessionViewCache、user-vfs-turn.manager
 // 值引 ProjectComposerStatusService（会话删除 / composer 状态条刷新的既有依赖）。
 const MIGRATION_DEBT_MANAGER_SERVICE = new Set(['src/lib/manager/runtime.port.ts', 'src/lib/manager/session-lifecycle.manager.ts', 'src/lib/manager/user-vfs-turn.manager.ts']);
-// 迁移债（清掉一项删一项）：service 层对组件层的既有跨层引用（2026-12 段三把老
-// services/ 并进 lib/service 后显形，纯搬迁不改逻辑，债随适配层收口清掉）：
-// session-stream-webview-adapter 纯类型引组件层的 ChatTranscriptWebViewHandle
-// （单元流式句柄适配的 webview 哑引擎契约）。
-const MIGRATION_DEBT_SERVICE_COMPONENTS = new Set(['src/lib/service/chat/session-stream-webview-adapter.ts']);
 /** import 语句里出现 repository/impl 的路径（别名与相对路径两种形态）。 */
 const IMPL_IMPORT_PATH = /(?:@\/lib\/repository\/impl\/|(?:\.\.\/)+repository\/impl\/)/;
 
@@ -430,9 +475,9 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(existsSync(join(REPO_ROOT, rel))).toBe(false);
     });
 
-    it('src/shell/navigation/ 只有根导航组装三件（MainTabBar、RootNavigator、StackScreenLayout）；AppHeader 与 header-config 已进 components/chrome', () => {
+    it('src/shell/navigation/ 只有根导航组装三件（MainTabBar、RootNavigator、StackScreenLayout）；AppHeader 独守 components/chrome（header-config 已进 lib/hooks/common）', () => {
         expect(readdirSync(join(SRC, 'shell/navigation')).sort()).toEqual(['MainTabBar.tsx', 'RootNavigator.tsx', 'StackScreenLayout.tsx']);
-        expect(readdirSync(join(SRC, 'components/chrome')).sort()).toEqual(['AppHeader.tsx', 'header-config.ts']);
+        expect(readdirSync(join(SRC, 'components/chrome')).sort()).toEqual(['AppHeader.tsx']);
     });
 
     it('全仓 import / mock / 源码路径字符串不含旧路径', () => {
@@ -461,6 +506,17 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(sources).toContain('src/lib/infra/db/connection.ts');
         expect(sources).toContain('src/lib/manager/runtime.port.ts');
         expect(sources).toContain('src/lib/common/webview-asset-uri.ts');
+        // 2026-12 components 收口的新家。
+        expect(sources).toContain('src/lib/hooks/agents/useAgentEditorFormState.ts');
+        expect(sources).toContain('src/lib/hooks/app/useRuntime.ts');
+        expect(sources).toContain('src/lib/hooks/chat/useChatComposerController.ts');
+        expect(sources).toContain('src/lib/hooks/chat/ChatConversationBridge.ts');
+        expect(sources).toContain('src/lib/hooks/chat/ComposerInputBridge.ts');
+        expect(sources).toContain('src/lib/hooks/chat/enrich-transcript-rows.ts');
+        expect(sources).toContain('src/lib/hooks/prompt/prompt-turn-callback.ts');
+        expect(sources).toContain('src/lib/hooks/common/header-config.ts');
+        expect(sources).toContain('src/lib/service/chat/ChatTranscriptBridge.ts');
+        expect(sources).toContain('src/lib/service/chat/ChatTranscriptWebViewHandle.ts');
         expect(sources.some(p => p.startsWith('__tests__/'))).toBe(true);
     });
 
@@ -472,7 +528,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'screens/providers')).sort()).toEqual(['ProviderBodyParamsScreen.tsx', 'ProviderCreateScreen.tsx', 'ProviderDetailScreen.tsx', 'ProviderFetchModelsScreen.tsx', 'ProviderHeadersScreen.tsx', 'ProvidersScreen.tsx']);
         expect(readdirSync(join(SRC, 'screens/usage-stats')).sort()).toEqual(['DetailTab.tsx', 'RequestsTab.tsx', 'StatsFilterBar.tsx', 'SummaryTab.tsx', 'TokenUsageStatsScreen.tsx']);
         const serviceChat = readdirSync(join(SRC, 'lib/service/chat')).sort();
-        for (const file of ['chat-agent-meta.ts', 'chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'message-rollback.service.ts', 'prompt-preview.service.ts', 'scope-key-cache.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts', 'session-stream-webview-adapter.ts', 'snapshot-complete-signal.ts', 'stream-wire-queue.ts']) {
+        for (const file of ['chat-agent-meta.ts', 'chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'message-rollback.service.ts', 'prompt-preview.service.ts', 'scope-key-cache.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts', 'session-stream-webview-adapter.ts', 'snapshot-complete-signal.ts', 'stream-wire-queue.ts', 'ChatTranscriptBridge.ts', 'ChatTranscriptWebViewHandle.ts']) {
             expect(serviceChat).toContain(file);
         }
         expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx', 'styles.ts']);
@@ -484,8 +540,12 @@ describe('T-U0: 目录迁移静态守卫', () => {
     // 纯函数旁件挪 lib/logic，本清单同步。）
     it('components 分拣落位：新功能目录清单与预期完全相等', () => {
         expect(readdirSync(join(SRC, 'components/agents')).sort()).toEqual(['AgentEditorForm.tsx', 'AgentList.tsx', 'AgentPickerModal.tsx', 'ExpandablePromptInput.tsx', 'PromptMacroTextInput.tsx', 'ToolPolicyPicker.tsx', 'agent-editor']);
-        expect(readdirSync(join(SRC, 'components/agents/agent-editor')).sort()).toEqual(['AgentEditorBasicSection.tsx', 'AgentEditorInvalidCard.tsx', 'AgentEditorModelSection.tsx', 'AgentEditorToolsSection.tsx', 'DynamicBlocksCard.tsx', 'PersistBlocksCard.tsx', 'PromptBlockActions.tsx', 'PromptLayoutSection.tsx', 'PromptSectionHead.tsx', 'agent-editor-form.styles.ts', 'useAgentEditorFormState.ts']);
-        expect(readdirSync(join(SRC, 'components/prompt')).sort()).toEqual(['PromptToolGroupCard.tsx', 'PromptTurnCard.tsx', 'PromptTurnLeafCard.tsx', 'PromptWorkplaceCard.tsx', 'prompt-turn-callback.ts']);
+        // 2026-12 components 收口：useAgentEditorFormState 迁 lib/hooks/agents。
+        expect(readdirSync(join(SRC, 'components/agents/agent-editor')).sort()).toEqual(['AgentEditorBasicSection.tsx', 'AgentEditorInvalidCard.tsx', 'AgentEditorModelSection.tsx', 'AgentEditorToolsSection.tsx', 'DynamicBlocksCard.tsx', 'PersistBlocksCard.tsx', 'PromptBlockActions.tsx', 'PromptLayoutSection.tsx', 'PromptSectionHead.tsx', 'agent-editor-form.styles.ts']);
+        // 2026-12 components 收口：prompt-turn-callback 迁 lib/hooks/prompt。
+        expect(readdirSync(join(SRC, 'components/prompt')).sort()).toEqual(['PromptToolGroupCard.tsx', 'PromptTurnCard.tsx', 'PromptTurnLeafCard.tsx', 'PromptWorkplaceCard.tsx']);
+        // 2026-12 components 收口：vfs-batch-bridge 并进 VfsFileManager，batch 只剩框架组件。
+        expect(readdirSync(join(SRC, 'components/batch')).sort()).toEqual(['BatchMode.tsx']);
         expect(readdirSync(join(SRC, 'components/skills')).sort()).toEqual(['SkillPicker.tsx']);
         expect(readdirSync(join(SRC, 'components/updates')).sort()).toEqual(['UpdateCheckHost.tsx', 'UpdateCheckResultModal.tsx']);
         expect(readdirSync(join(SRC, 'components/cloud-sync')).sort()).toEqual(['CloudSyncProgressPanel.tsx']);
@@ -505,7 +565,8 @@ describe('T-U0: 目录迁移静态守卫', () => {
     // 2026-12 二次归位（chore/mobile-layout）：界面层出 lib、纯函数进 lib/logic、
     // 装配进 src/bootstrap、db 与运行时 shim 进 lib/infra、打包替身出 src 的新家清单。
     it('二次归位落位：components/context、bootstrap、lib/logic、lib/infra、shims 清单', () => {
-        expect(readdirSync(join(SRC, 'components/app')).sort()).toEqual(['novel-master-context.tsx', 'useRuntime.ts']);
+        // 2026-12 components 收口：useRuntime 迁 lib/hooks/app，app/ 只剩 context。
+        expect(readdirSync(join(SRC, 'components/app')).sort()).toEqual(['novel-master-context.tsx']);
         expect(readdirSync(join(SRC, 'components/context')).sort()).toEqual(['ChatTabNavContext.tsx', 'HeaderContext.tsx']);
         expect(readdirSync(join(SRC, 'bootstrap')).sort()).toEqual(['create-mobile-runtime.ts', 'mcp-slice.ts', 'mobile-sksp.ts', 'reboot-waiter.ts', 'setup-llm-fetch.ts']);
         expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'chat', 'mcp', 'provider', 'skills', 'usage-stats', 'vfs']);
@@ -526,18 +587,36 @@ describe('T-U0: 目录迁移静态守卫', () => {
         for (const file of ['mcp-runtime.port.ts', 'runtime.port.ts']) {
             expect(manager).toContain(file);
         }
-        expect(readdirSync(join(SRC, 'components/app')).sort()).toContain('useRuntime.ts');
+        // 2026-12 components 收口：useRuntime 的新家 lib/hooks/app（components/app 只剩 context）。
+        expect(readdirSync(join(SRC, 'lib/hooks/app')).sort()).toEqual(['useRuntime.ts']);
+        expect(readdirSync(join(SRC, 'lib/hooks/agents')).sort()).toEqual(['useAgentEditorFormState.ts']);
         expect(readdirSync(join(SRC, 'lib/common')).sort()).toEqual(expect.arrayContaining(['atomic-range-delete.ts', 'html.ts', 'vfs-row-mapper.ts']));
         expect(readdirSync(join(SRC, 'lib/common')).sort()).not.toContain('format-relative-time.ts');
         expect(readdirSync(join(SRC, 'lib/icons')).sort()).not.toContain('entity-icon.ts');
         expect(readdirSync(join(SRC, 'lib/service/vfs')).sort()).toEqual(['workplace-block.service.ts']);
         expect(readdirSync(join(SRC, 'lib/hooks/files')).sort()).toEqual(['file-editor-saved-callback.ts']);
-        expect(readdirSync(join(SRC, 'lib/hooks/prompt')).sort()).toEqual(['prompt-editor-callback.ts']);
+        // 2026-12 components 收口：prompt-turn-callback 与既有回调槽同住。
+        expect(readdirSync(join(SRC, 'lib/hooks/prompt')).sort()).toEqual(['prompt-editor-callback.ts', 'prompt-turn-callback.ts']);
         expect(readdirSync(join(SRC, 'lib/hooks/updates')).sort()).toEqual(['useAutoUpdateCheck.ts']);
-        expect(readdirSync(join(SRC, 'lib/hooks/chat')).sort()).toEqual(expect.arrayContaining(['useAgentStreamMetrics.ts', 'useAndroidChatBackHandler.ts']));
-        expect(readdirSync(join(SRC, 'lib/hooks/common')).sort()).toEqual(expect.arrayContaining(['useBatchDeleteConfirm.ts', 'useFocusListReload.ts', 'useUnsavedGuard.ts']));
+        // 2026-12 components 收口：composer 控制器、会话桥、输入桥、转录富化进 chat；
+        // header-config 与路由参数契约同住 common。
+        expect(readdirSync(join(SRC, 'lib/hooks/chat')).sort()).toEqual(expect.arrayContaining(['useAgentStreamMetrics.ts', 'useAndroidChatBackHandler.ts', 'useChatComposerController.ts', 'ChatConversationBridge.ts', 'ComposerInputBridge.ts', 'enrich-transcript-rows.ts']));
+        expect(readdirSync(join(SRC, 'lib/hooks/common')).sort()).toEqual(expect.arrayContaining(['useBatchDeleteConfirm.ts', 'useFocusListReload.ts', 'useUnsavedGuard.ts', 'header-config.ts']));
         expect(readdirSync(join(SRC, 'ui/dialog')).sort()).toEqual(expect.arrayContaining(['TextPromptModal.tsx', 'useAdaptiveKeyboardSheetStyle.ts', 'useAndroidModalKeyboardAvoid.ts']));
         expect(readdirSync(join(SRC, 'ui/sheet')).sort()).toEqual(expect.arrayContaining(['MonthRangePickerSheet.tsx']));
+    });
+
+    // 2026-12 components 收口（负责人口径）：components/ 只放组件（tsx）与临时留旁的
+    // 样式文件——除下方白名单四个样式文件外不允许出现任何 .ts。样式豁免是临时的，
+    // 随样式框架迁移一起去 src/styles/（全仓 131 处样式的集中管理跟样式框架一起做）。
+    it('components/ 下除样式文件外不允许有 .ts', () => {
+        // 豁免名单：白名单文件必须真实存在（守卫有牙），样式框架迁移后整单清空。
+        const STYLE_FILES = ['src/components/agents/agent-editor/agent-editor-form.styles.ts', 'src/components/chat/composer-toolbar-style.ts', 'src/components/chat/native-composer/dock-style.ts', 'src/components/usage-stats/styles.ts'];
+        for (const rel of STYLE_FILES) {
+            expect(existsSync(join(REPO_ROOT, rel))).toBe(true);
+        }
+        const offenders = collectFiles(join(SRC, 'components')).map(toRepoRel).filter(rel => /\.ts$/.test(rel) && !STYLE_FILES.includes(rel));
+        expect(offenders).toEqual([]);
     });
 });
 
@@ -680,8 +759,8 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
         expect(offenders).toEqual([]);
     });
 
-    it('lib/logic 不 import screens、components、hooks、service、manager、repository（桥类型的 type 引用是登记债，见 MIGRATION_DEBT_LOGIC_COMPONENTS；对 service 的 type 引用豁免）', () => {
-        expect(layerOffenders(['logic'], importing('(?:screens|components)', true)).filter((file) => !MIGRATION_DEBT_LOGIC_COMPONENTS.has(file))).toEqual([]);
+    it('lib/logic 不 import screens、components、hooks、service、manager、repository（桥类型的 type 引用已随 2026-12 桥下沉合规，登记退役；对 service 的 type 引用豁免）', () => {
+        expect(layerOffenders(['logic'], importing('(?:screens|components)', true))).toEqual([]);
         const offenders: string[] = [];
         for (const full of collectFiles(join(SRC, 'lib/logic'))) {
             // 语句抽取锚定行首：注释里的「import …」词不能被拼进真语句（否则
@@ -696,8 +775,8 @@ describe('T-U1: 层方向守卫（screens→components→hooks→service→manag
         expect(layerOffenders(['hooks'], importing('(?:screens|components)', true)).filter((file) => !MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT.has(file))).toEqual([]);
     });
 
-    it('lib/service 不 import screens、components、hooks 三层（既有跨层引用见 MIGRATION_DEBT_SERVICE_COMPONENTS）', () => {
-        expect(layerOffenders(['service'], importing('(?:screens|components)', true)).filter((file) => !MIGRATION_DEBT_SERVICE_COMPONENTS.has(file))).toEqual([]);
+    it('lib/service 不 import screens、components、hooks 三层（既有跨层引用已随 2026-12 handle 同层化合规，登记退役）', () => {
+        expect(layerOffenders(['service'], importing('(?:screens|components)', true))).toEqual([]);
         expect(layerOffenders(['service'], importing('hooks'))).toEqual([]);
     });
 

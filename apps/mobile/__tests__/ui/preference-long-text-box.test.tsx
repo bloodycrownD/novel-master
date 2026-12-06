@@ -134,11 +134,12 @@ describe('PreferenceLongTextBoxRow · 渲染', () => {
         expect(pressableOf(renderer, 'row-box')).toBeUndefined();
     });
 
-    it('disabled：铅笔与文本区不可点，全文仍展示', () => {
+    it('disabled：铅笔与文本区不可点，全文仍展示且文字是明确的次级灰（不靠透明度压淡）', () => {
         const renderer = mount(<PreferenceLongTextBoxRow testID="row" accessibilityLabel="说明" title="说明" disabled preference={draft('只读说明', jest.fn())} />);
         expect(pressableOf(renderer, 'row-edit')).toBeUndefined();
         expect(pressableOf(renderer, 'row-box')).toBeUndefined();
         expect(textNode(renderer, '只读说明')).toBeDefined();
+        expect(textColor(renderer, '只读说明')).toBe(UI_TOKENS.textSecondary);
     });
 });
 

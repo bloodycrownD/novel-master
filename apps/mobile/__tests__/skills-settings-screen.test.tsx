@@ -1,6 +1,7 @@
 /**
  * 设置·技能管理页（ui 组件层版）行为测试：
- * 全局 / 项目页签切换、项目技能按项目分卡（卡头 folder + 项目名 + 「N 个技能」，卡身技能行）、
+ * 全局 / 项目页签切换、项目技能按项目分卡（卡头是表单分组头：项目名分组标题（无图标）+
+ * 「N 个技能」小字，卡身技能行）、
  * 空态新建入口（进 SkillForm 表单页）、顶栏加号浮窗菜单两项（新建技能 / 导入 ZIP）、
  * 长按进入的批量态（行尾「更多」换勾选圈、底部胶囊删除）、失效技能行的 error 徽标、
  * 页签行尾「?」说明弹窗、行菜单「查看」直达 SKILL.md、「编辑信息」进 SkillForm 编辑模式。
@@ -168,12 +169,12 @@ describe('SkillsSettingsScreen 页签与分组', () => {
 
         await press(renderer.root, 'skills-settings-tab-project');
 
-        // 一个项目一张分组卡：卡头带项目名与「N 个技能」，没有技能的项目不出卡。
+        // 一个项目一张分组卡：卡头是表单分组头（项目名分组标题 + 「N 个技能」小字），没有技能的项目不出卡。
         expect(has(renderer.root, 'skills-settings-group-小说甲')).toBe(true);
         expect(has(renderer.root, 'skills-settings-group-随笔乙')).toBe(false);
         const groupHeader = rowProps(renderer.root, 'skills-settings-group-header-小说甲');
         expect(groupHeader.title).toBe('小说甲');
-        expect(groupHeader.value).toBe(coreT({key: 'ui.skills.skill_count', params: {count: '1'}}));
+        expect(groupHeader.status).toBe(coreT({key: 'ui.skills.skill_count', params: {count: '1'}}));
         // 卡身技能行：描述进小字（ListRow 的 help），行尾「更多」菜单在。
         expect(has(renderer.root, 'skills-settings-row-outline')).toBe(true);
         expect(has(renderer.root, 'skills-settings-row-polish')).toBe(false);

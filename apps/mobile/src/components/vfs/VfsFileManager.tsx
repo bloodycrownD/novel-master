@@ -14,6 +14,8 @@ import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {DirectoryRuleSheet} from '@/components/vfs/DirectoryRuleSheet';
 import {BatchBar} from '@/ui/batch/BatchBar';
+import {type BatchSelectionView} from '@/components/batch/BatchMode';
+import {type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
 import {coreT} from '@/i18n/core';
 import {EntryNameValidator} from '@novel-master/core/vfs';
 import {WorkplaceLabels} from '@novel-master/core/workplace';
@@ -41,6 +43,29 @@ const IMPORT_FORM_CHOICES: ReadonlyArray<{form: string; label: string; line: Lin
     {form: 'zip', label: coreT({key: "ui.vfs.import_kind_zip"}), line: 'package'},
     {form: 'character-card', label: coreT({key: "ui.vfs.import_kind_card"}), line: 'user'},
 ];
+
+/**
+ * 独立成页的文件浏览器接统一多选（BatchMode）的接线单源：勾选状态适配 + 底部操作胶囊。
+ * 「全部文件」页与技能文件页是同一种独立页形态（浏览器 hook 直接挂在页面内层组件上），
+ * 按「发现第二份就收敛」收进这份；项目工作区（ChatTabScreen）走快照镜像 + 标签行槽位，
+ * 接线不同不共用。原住 components/batch 下的独立桥文件，随「components 只放组件」
+ * 归位并进它所适配的 controller 的生产组件（lib 进不去：要用 components/batch 的类型）。
+ */
+// nm-style: keep-public — GlobalTemplateScreen / SkillDetailScreen 两个独立页共用的接线单源
+export const VfsBatchBridge = {
+    /** VfsBatch 的 selectAll 是「未全选→勾当前目录全部，已全选→清空」，BatchMode 的全选开关按「全部行 ↔ 空数组」二态调 selectRange，正好是同一颗开关。 */
+    selection(fm: VfsFileManagerController): BatchSelectionView {
+        return {active: fm.batch.active, selectedCount: fm.batch.selectedCount, exit: fm.batch.exit, selectRange: () => fm.batch.selectAll()};
+    },
+    /** 底部操作胶囊的 删除/移动 两项，顺序与项目工作区文件浏览器一致（没选中置灰；SKILL.md 这类受保护路径由浏览器的 isProtectedPath 在批量删除/移动里拦截）。 */
+    capsuleActions(fm: VfsFileManagerController): ReadonlyArray<BatchCapsuleAction> {
+        const canOperate = fm.batch.selectedCount > 0;
+        return [
+            {key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, disabled: !canOperate, onPress: () => fm.handle.batch.remove()},
+            {key: 'move', label: coreT({key: 'ui.common.move'}), line: 'folder-move', disabled: !canOperate, onPress: () => fm.handle.batch.move()},
+        ];
+    },
+} as const;
 
 // nm-style: keep-public — 自递归（subMenu 一层嵌套），内联不了
 /** MenuModel 的 items 转成 sheet 的 items：key 即 action，subMenu 收一层（叶子不再嵌套）。 */

@@ -70,7 +70,7 @@ let mockRouteParams: {projectId: string; sessionId: string} = {
     sessionId: 's1',
 };
 
-jest.mock('@/components/app/useRuntime', () => ({
+jest.mock('@/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

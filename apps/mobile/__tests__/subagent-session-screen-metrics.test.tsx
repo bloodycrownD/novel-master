@@ -49,7 +49,7 @@ const mockNavigate = jest.fn();
  */
 const mockNavigation = {navigate: mockNavigate, setOptions: jest.fn()};
 
-jest.mock('../src/components/app/useRuntime', () => ({
+jest.mock('../src/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -145,7 +145,7 @@ jest.mock('../src/components/chat/ChatConversationWebView', () => {
 });
 
 import {SubagentSessionScreen} from '../src/screens/chat/SubagentSessionScreen';
-import {promptTurnDetailSlot} from '../src/components/prompt/prompt-turn-callback';
+import {promptTurnDetailSlot} from '../src/lib/hooks/prompt/prompt-turn-callback';
 
 function buildHarness(): {
     manager: SessionStreamUnitManager;

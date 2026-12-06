@@ -30,7 +30,7 @@ import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {AgentEditorFormState} from './agent-editor/useAgentEditorFormState';
+import {AgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormState';
 import {coreT} from '@/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
 

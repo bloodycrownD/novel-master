@@ -3,7 +3,7 @@
  *
  * 协议 v=1，信封 `{v:1, type, payload}` 对齐三域先例；
  * 本文件是 host↔web 双向消息的**全量**清单（死消息不留）。
- * RN 侧同形声明在 `components/chat/ComposerInputBridge.ts`，
+ * RN 侧同形声明在 `lib/hooks/chat/ComposerInputBridge.ts`，
  * 两侧 BRIDGE_V 必须一致。
  */
 

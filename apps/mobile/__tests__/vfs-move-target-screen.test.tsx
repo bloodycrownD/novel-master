@@ -60,7 +60,7 @@ const mockRuntime = {
     },
     sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
 };
-jest.mock('@/components/app/useRuntime', () => ({useRuntime: () => mockRuntime}));
+jest.mock('@/lib/hooks/app/useRuntime', () => ({useRuntime: () => mockRuntime}));
 
 /** fake Vfs：技能子树两目录一文件；read 按「真实存在性」返回（runBatchMove 不在本页跑，仅浏览）。 */
 const ROOT = '/meta/skills/outline';

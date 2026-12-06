@@ -11,7 +11,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {PromptWorkplaceCardData} from '@novel-master/core/prompt';
 import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
-import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
+import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
 const mockOnToggleFile = jest.fn();

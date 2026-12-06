@@ -1,7 +1,7 @@
 import {
     CHAT_TRANSCRIPT_SCROLL_SCHEMA_VERSION,
     type ChatTranscriptScrollSnapshot,
-} from '@/components/chat/ChatTranscriptBridge';
+} from '@/lib/service/chat/ChatTranscriptBridge';
 import {ChatTranscriptScrollCache} from '@/lib/service/chat/chat-transcript-scroll-cache';
 
 describe('chat-transcript-scroll-cache', () => {

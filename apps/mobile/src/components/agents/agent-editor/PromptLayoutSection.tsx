@@ -13,7 +13,7 @@ import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBo
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {PersistBlocksCard} from './PersistBlocksCard';
 import {DynamicBlocksCard} from './DynamicBlocksCard';
-import type {AgentEditorFormPatch, AgentEditorFormState} from './useAgentEditorFormState';
+import type {AgentEditorFormPatch, AgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormState';
 
 type Props = {
     form: AgentEditorFormState;

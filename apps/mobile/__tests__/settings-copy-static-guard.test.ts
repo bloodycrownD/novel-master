@@ -56,7 +56,7 @@ const EXEMPTIONS = new Map<string, string[]>([
     ['src/lib/service/chat/session-default-title.ts', ['新会话']],
     // runtime 未就绪的 toast 存量文案（组件分拣把文件搬进 lib 后进入扫描面；
     // 纯搬迁不改文案，i18n 化随聊天页收口另做）。
-    ['src/components/chat/useChatComposerController.ts', ['运行时尚未就绪，请稍后重试']],
+    ['src/lib/hooks/chat/useChatComposerController.ts', ['运行时尚未就绪，请稍后重试']],
     // assert 不变量 / 平台边界 throw（段三把 services/ 并进 lib/service 后进入扫描面；
     // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
     ['src/lib/service/chat/prompt-preview.service.ts', ['prompt preview 未传 shouldBail，弃权不应出现']],

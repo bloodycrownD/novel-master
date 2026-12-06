@@ -14,10 +14,10 @@ import {join} from 'node:path';
 
 /** 本轮改动文件（相对 apps/mobile）；缺一个都会让扫描面缩水。 */
 const CHANGED_FILES = [
-    'src/components/chat/ChatConversationBridge.ts',
+    'src/lib/hooks/chat/ChatConversationBridge.ts',
     'src/components/chat/ChatConversationWebView.tsx',
-    'src/components/chat/ChatTranscriptBridge.ts',
-    'src/components/chat/ChatTranscriptWebViewHandle.ts',
+    'src/lib/service/chat/ChatTranscriptBridge.ts',
+    'src/lib/service/chat/ChatTranscriptWebViewHandle.ts',
     'src/lib/logic/chat/message-blocks.ts',
     'src/lib/logic/chat/chat-conversation-update-plan.ts',
     'src/lib/logic/chat/transcript-stream-projection.ts',

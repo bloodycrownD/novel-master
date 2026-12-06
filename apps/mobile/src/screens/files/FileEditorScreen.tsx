@@ -8,7 +8,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {Path, Number} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/vfs';
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
-import {useRuntime} from '@/components/app/useRuntime';
+import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';

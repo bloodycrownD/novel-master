@@ -7,7 +7,7 @@
  * @module lib/logic/chat/transcript-labels
  */
 import type {MessageLike} from '@novel-master/core/i18n';
-import type {TranscriptLabels} from '../../../components/chat/ChatTranscriptBridge';
+import type {TranscriptLabels} from '../../../lib/service/chat/ChatTranscriptBridge';
 
 /** core 文案 translator（zh-CN 固定；descriptor → string）。 */
 type Translator = (m: MessageLike) => string;

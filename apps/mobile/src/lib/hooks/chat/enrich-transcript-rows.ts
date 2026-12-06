@@ -1,4 +1,4 @@
-import type {TranscriptRow} from './ChatTranscriptBridge';
+import type {TranscriptRow} from '../../service/chat/ChatTranscriptBridge';
 import {TranscriptRichHtml} from '@/ui/rich-content/prepare-transcript-rich-html';
 import {ScopeKeyCache} from '@/lib/service/chat/scope-key-cache';
 

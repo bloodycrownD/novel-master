@@ -62,7 +62,7 @@ jest.mock('@/ui/dialog/AppModal', () => {
     };
 });
 
-jest.mock('@/components/app/useRuntime', () => {
+jest.mock('@/lib/hooks/app/useRuntime', () => {
     const runtime = {
         workplace: () => ({
             buildListRows: (...args: unknown[]) => mockBuildListRows(...args),

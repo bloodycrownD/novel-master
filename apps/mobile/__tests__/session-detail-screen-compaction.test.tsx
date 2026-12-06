@@ -64,7 +64,7 @@ const mockRuntime = {
     skills: () => ({effectiveSkills: mockEffectiveSkills}),
 };
 
-jest.mock('@/components/app/useRuntime', () => ({
+jest.mock('@/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

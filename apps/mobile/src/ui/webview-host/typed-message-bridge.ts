@@ -1,7 +1,7 @@
 /**
  * RN ↔ WebView 类型化 JSON 信封桥工厂（`{v, type, payload}`，三 webview 域共用）。
  *
- * 单源：本工厂是宿主侧 encode/decode 的唯一实现，`components/chat/ComposerInputBridge.ts`、
+ * 单源：本工厂是宿主侧 encode/decode 的唯一实现，`lib/hooks/chat/ComposerInputBridge.ts`、
  * `components/vfs/CodeEditorBridge.ts`、`components/vfs/RichDocumentBridge.ts` 各自只留
  * 消息类型 + 版本常量 + 四函数别名。decode 走抛错口径（坏信封 = JSON 坏 / v 不符 /
  * type 缺失 / from-web 的 payload 非对象），由宿主 onMessage try/catch 静默丢弃；

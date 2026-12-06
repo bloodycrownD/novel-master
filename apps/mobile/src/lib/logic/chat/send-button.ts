@@ -12,7 +12,7 @@
  * `send ↔ terminate`。RN 侧不再从 state 里读 `action` 之外的东西：背景色映射
  * （border/ danger / primary）由组件按主题 token 渲染，本文件只管状态。
  */
-import type {ConversationDockAction} from '../../../components/chat/ChatConversationBridge';
+import type {ConversationDockAction} from '../../../lib/hooks/chat/ChatConversationBridge';
 
 /** 发送/终止钮形态：canSend=false 走 disabled，running 走 danger，否则 primary。 */
 type SendButtonState = {

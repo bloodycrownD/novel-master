@@ -22,7 +22,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {COMPOSER_INPUT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/composer-input/uri';
 import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
 import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
-import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge, type ComposerInputMetrics, type ComposerInputMode, type ComposerInputSelection, type ComposerInputTheme as ComposerInputThemeData, type HostToComposerInputMessage} from './ComposerInputBridge';
+import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge, type ComposerInputMetrics, type ComposerInputMode, type ComposerInputSelection, type ComposerInputTheme as ComposerInputThemeData, type HostToComposerInputMessage} from '@/lib/hooks/chat/ComposerInputBridge';
 
 /**
  * 高度台阶过渡时长：高度按行粒度跳（22px 一跳），80ms 的出缓动足够把「弹一下」

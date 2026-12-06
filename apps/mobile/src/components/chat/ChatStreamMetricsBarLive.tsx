@@ -19,7 +19,7 @@
  */
 import React, {useEffect, useState} from 'react';
 import {type AgentStreamMetricsView, AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics';
-import {useRuntime} from '@/components/app/useRuntime';
+import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {type SessionStreamUnitView, SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
 import {timingLog} from '@/lib/common/run-timing';
 import {MetricDetailSheet} from '@/components/usage-stats/MetricDetailSheet';

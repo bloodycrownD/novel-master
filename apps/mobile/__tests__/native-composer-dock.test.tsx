@@ -16,7 +16,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {ReactTestInstance, ReactTestRenderer} from 'react-test-renderer';
-import type {ConversationTheme} from '../src/components/chat/ChatConversationBridge';
+import type {ConversationTheme} from '../src/lib/hooks/chat/ChatConversationBridge';
 import {
     NativeChatComposer,
     COMPOSER_PASTE_MAX_CHARS,

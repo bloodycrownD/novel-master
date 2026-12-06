@@ -7,7 +7,7 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BackIcon} from '@/ui/icons/TabIcons';
 import {LineIcon} from '@/ui/icons/line-icons';
-import {PAGE_HEADER_CONFIG} from './header-config';
+import {PAGE_HEADER_CONFIG} from '@/lib/hooks/common/header-config';
 import {useHeaderContext} from '@/components/context/HeaderContext';
 import {useChatTabNavigationOptional} from '@/components/context/ChatTabNavContext';
 import {useTheme} from '@/ui/theme/ThemeContext';

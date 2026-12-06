@@ -42,28 +42,25 @@ function isTypeOnlyImport(statement: string): boolean {
     return specs.length > 0 && specs.every(spec => /^type\s/.test(spec));
 }
 
-// 迁移债（清掉一项删一项）：logic 层对界面桥接类型的 type 引用，随桥类型下沉
-// 收口清掉（文件清单与 chat-sessions-static-guard 的 MIGRATION_DEBT_LOGIC_COMPONENTS
-// 同源）：message-blocks / chat-conversation-update-plan / snapshot-chunk-bounds /
-// transcript-labels / transcript-stream-projection 类型引 ChatTranscriptBridge；
-// send-button 类型引 ChatConversationBridge。
-const MIGRATION_DEBT_OLD_UI = new Set<string>(
-    ['chat-conversation-update-plan.ts', 'message-blocks.ts', 'send-button.ts', 'snapshot-chunk-bounds.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']
-        .map(name => `lib/logic/chat/${name}`),
-);
+// 迁移债（已清账，2026-12 components 收口随桥类型下沉删除）：logic 层对界面桥接
+// 类型的 type 引用（message-blocks / chat-conversation-update-plan / snapshot-chunk-
+// bounds / transcript-labels / transcript-stream-projection 类型引 ChatTranscriptBridge；
+// send-button 类型引 ChatConversationBridge）——桥文件搬进 lib/service|hooks 后
+// type 引用全部合规，登记随之退役。
 // 迁移债（清掉一项删一项）：hooks 层读组件层 context / 组件层 hook 的既有跨层引用
 // （清单与 chat-sessions-static-guard 的 MIGRATION_DEBT_HOOKS_COMPONENT_CONTEXT 同源，
 // 二次归位把 HeaderContext / ChatTabNavContext 搬进 components/context 后，
 // useVfsBackNavigation 对 HeaderContext 的引用也加入登记）；service 层对组件层
 // 桥类型的 type 引用（session-stream-webview-adapter）同批登记。
+// （useChatTabScope / useChatTabScrollCache / useVfsFileManager 三条债已随 2026-12
+// components 收口清掉：prompt-turn-callback、ChatTranscriptBridge、useRuntime 都
+// 搬进了 lib/；新增 useRuntime 读 novel-master-context 一条。）
 const MIGRATION_DEBT_HOOKS_UI = new Set<string>([
     'lib/hooks/chat/useChatTabController.ts',
-    'lib/hooks/chat/useChatTabScope.ts',
-    'lib/hooks/chat/useChatTabScrollCache.ts',
     'lib/hooks/common/useMobileScope.ts',
     'lib/hooks/updates/useAutoUpdateCheck.ts',
     'lib/hooks/vfs/useVfsBackNavigation.ts',
-    'lib/hooks/vfs/useVfsFileManager.ts',
+    'lib/hooks/app/useRuntime.ts',
     'lib/service/chat/session-stream-webview-adapter.ts',
 ]);
 
@@ -82,11 +79,11 @@ const ALLOWED_RN_API_FILES: Record<string, readonly string[]> = {
 };
 
 describe('目录放置规则', () => {
-    it('lib/ 任何层不引用界面层 components/、screens/（type 引用与跨层 context 的登记债见 MIGRATION_DEBT_OLD_UI / MIGRATION_DEBT_HOOKS_UI）', () => {
+    it('lib/ 任何层不引用界面层 components/、screens/（跨层 context / hook 的登记债见 MIGRATION_DEBT_HOOKS_UI；对桥类型的 type 引用债已随桥下沉清账）', () => {
         const offenders = listSourceFiles(path.join(SRC, 'lib'))
             .filter((file) => UI_IMPORT.test(fs.readFileSync(file, 'utf8')))
             .map((file) => path.relative(SRC, file).replace(/\\/g, '/'))
-            .filter((file) => !MIGRATION_DEBT_OLD_UI.has(file) && !MIGRATION_DEBT_HOOKS_UI.has(file));
+            .filter((file) => !MIGRATION_DEBT_HOOKS_UI.has(file));
         expect(offenders).toEqual([]);
     });
 

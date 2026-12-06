@@ -15,7 +15,7 @@ import {View} from 'react-native';
 import type {PromptPreviewTurn} from '@novel-master/core/prompt';
 import {RealPromptScreen} from '@/screens/chat/RealPromptScreen';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
-import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
+import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
 const mockBuildTurns = jest.fn(async () => [] as unknown[]);
@@ -50,7 +50,7 @@ jest.mock('@react-navigation/native', () => {
 
 // ⚠️ 必须返回**稳定引用**：runtime 一变，屏内 load 的 useCallback 依赖就变，
 // useEffect 跟着重跑 → setState → 重渲染 → 又是新 runtime，死循环直到 OOM。
-jest.mock('@/components/app/useRuntime', () => ({
+jest.mock('@/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

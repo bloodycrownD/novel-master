@@ -50,7 +50,7 @@ const THEME_VARS: Array<{key: keyof HostTheme; cssVar: string}> = [
  *
  * 合成包 chat-conversation 的两处「9 键超集」清单——web 侧
  * `chat-conversation/webview/model.ts` 的 `CONVERSATION_THEME_KEYS` 与 RN 侧
- * `components/chat/ChatConversationBridge.ts` 的同名常量——都直接 import 本导出，
+ * `lib/hooks/chat/ChatConversationBridge.ts` 的同名常量——都直接 import 本导出，
  * 不再各抄一份。原先三份手抄之间零约束，宿主加第 10 个 token 时三处全不红、
  * 只在某天 `::selection` 那样漏写才由 UI 变色暴露；现在改 `THEME_VARS` 一处即全跟随。
  *

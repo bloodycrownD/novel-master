@@ -30,7 +30,7 @@ let mockManager: SessionStreamUnitManager | undefined;
 /** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。 */
 const mockGetSessionUsageDetail = jest.fn();
 
-jest.mock('../src/components/app/useRuntime', () => ({
+jest.mock('../src/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => ({
         sessionStreamUnitManager: mockManager,
     }),

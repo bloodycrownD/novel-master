@@ -63,11 +63,11 @@ const mockStopRun = jest.fn();
 
 const mockRuntime: Record<string, any> = {};
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-jest.mock('../src/components/app/useRuntime', () => ({
+jest.mock('../src/lib/hooks/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-import {useChatComposerController} from '../src/components/chat/useChatComposerController';
+import {useChatComposerController} from '../src/lib/hooks/chat/useChatComposerController';
 
 type ChatComposerController = ReturnType<typeof useChatComposerController>;
 type UseChatComposerControllerOptions = Parameters<

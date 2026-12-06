@@ -72,9 +72,9 @@ import type {
     TranscriptSkillRef,
     TranscriptStreamingMessage,
     TranscriptToolView,
-} from './ChatTranscriptBridge';
-import {ChatConversationBridge, CONVERSATION_BRIDGE_V, type ConversationHostMessage} from './ChatConversationBridge';
-import {EnrichTranscriptRows} from './enrich-transcript-rows';
+} from '@/lib/service/chat/ChatTranscriptBridge';
+import {ChatConversationBridge, CONVERSATION_BRIDGE_V, type ConversationHostMessage} from '@/lib/hooks/chat/ChatConversationBridge';
+import {EnrichTranscriptRows} from '@/lib/hooks/chat/enrich-transcript-rows';
 import {HostThemeMapping} from '@/ui/webview-host/host-theme-from-tokens';
 import {YieldQuantum} from '@/lib/common/yield-quantum';
 import {MessageBlocks} from '../../lib/logic/chat/message-blocks';
@@ -100,9 +100,9 @@ import {coreT} from '@/i18n/core';
 import {TranscriptLabelsFactory} from '../../lib/logic/chat/transcript-labels';
 import {StreamWireQueue, type StreamWireChunk} from '@/lib/service/chat/stream-wire-queue';
 import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '../../lib/logic/chat/chat-transcript-selection-menu';
-import type {ChatTranscriptWebViewHandle} from './ChatTranscriptWebViewHandle';
+import type {ChatTranscriptWebViewHandle} from '@/lib/service/chat/ChatTranscriptWebViewHandle';
 
-export type {ChatTranscriptWebViewHandle} from './ChatTranscriptWebViewHandle';
+export type {ChatTranscriptWebViewHandle} from '@/lib/service/chat/ChatTranscriptWebViewHandle';
 
 const log = LogFactory.create('chat.transcript-host');
 
