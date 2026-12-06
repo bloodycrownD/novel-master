@@ -271,7 +271,7 @@ const MIGRATION_DEBT = new Map<string, string>([
     // —— tokenizer 纯件落 component 与 spec 拍板的 port 落点（repo/tokenizer/port）的
     //    结构张力（风格审查 r2 暴露；port 上移 model 归接口归位后续节点）——
     ["domain/component/tokenizer/heuristic-token-counter.ts -> @/domain/repo/tokenizer/port/token-counter.port.js", "向上引用 component:tokenizer → repo：CR r2 finding 2 拍板无状态纯计算件落 component（implements TokenCounter），而 port 本体住 repo/tokenizer/port 是 spec 文件清单拍板（跨包契约、双驱动实现）；按 §6.1「被低层注入消费的能力契约留 model」上移 port 牵动双驱动包与 public 面，归接口归位后续节点，暂记"],
-    ["domain/component/tokenizer/count-chunks-with-cache.ts -> @/domain/repo/tokenizer/port/token-chunk-cache.port.js", "向上引用 component:tokenizer → repo：style1 拍板 L2 块计数主体落 component（类型位消费 TokenChunkCachePort），上轮定向测试未含本守卫漏登记；同 heuristic 条，port 落点调整归接口归位后续节点，暂记"],
+    ["domain/component/tokenizer/chunk-count.ts -> @/domain/repo/tokenizer/port/token-chunk-cache.port.js", "向上引用 component:tokenizer → repo：style1 拍板 L2 块计数主体落 component（类型位消费 TokenChunkCachePort），上轮定向测试未含本守卫漏登记；同 heuristic 条，port 落点调整归接口归位后续节点，暂记（键随文件改名 count-chunks-with-cache → chunk-count 更新，违规本体不变）"],
 ]);
 
 function fixtureRoot(files: Record<string, string>): string {

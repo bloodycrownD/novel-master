@@ -3,13 +3,15 @@
  * 与 node 原实现输出**逐字节一致**。
  *
  * 两方对拍：
- * 1. core 下沉版（`@novel-master/core/tokenizer`，node 驱动的 web 家族计数器经
- *    它计数——原 node re-export shim 已随旧编排删除，re-export 覆盖面断言随之退役）；
+ * 1. core 下沉版（`@novel-master/core/tokenizer`，node 驱动的 tiktoken 家族计数器经
+ *    它求包装 overhead——原 node re-export shim 已随旧编排删除，re-export 覆盖面断言
+ *    随之退役）；
  * 2. 独立参考实现：手写 ST `/openai/count` 算法 + 真 tiktoken encode，
  *    锁「下沉过程逻辑一字未改」。
  *
  * 时序注记（P1-5）：message-token-cache 合并后 encode 接分块包装，本文件的
  * 逐字节基准届时迁移至 T-TC5 的容差口径；当前 fa 阶段 encode 保持整串原样。
+ * web tokenizer 的消息序列化用例随实现搬去了 web-tokenizer-prompt.test.ts。
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -17,13 +19,13 @@ import { encoding_for_model, get_encoding } from "tiktoken";
 
 import {
     OpenAiStyleMessageCount,
-    type OpenAiStyleMessage,
+    type ChatTokenMessage,
 } from "@novel-master/core/tokenizer";
 
-/** 独立参考实现：ST `/openai/count` 的 precise 档算法，不经过 core 的 countTokens。 */
+/** 独立参考实现：ST `/openai/count` 的算法，不经过 core 的 countTokens。 */
 function referenceCount(
     encode: (text: string) => number,
-    messages: readonly OpenAiStyleMessage[],
+    messages: readonly ChatTokenMessage[],
     tiktokenModel: string,
 ): number {
     const is0301 = tiktokenModel === "gpt-3.5-turbo-0301";
@@ -50,7 +52,7 @@ function referenceCount(
 interface ParityCase {
     readonly name: string;
     readonly tiktokenModel: string;
-    readonly messages: readonly OpenAiStyleMessage[];
+    readonly messages: readonly ChatTokenMessage[];
 }
 
 const CASES: readonly ParityCase[] = [
@@ -71,7 +73,7 @@ const CASES: readonly ParityCase[] = [
         ],
     },
     {
-        name: "带 name 字段（precise 档 name 调整）",
+        name: "带 name 字段（name 调整）",
         tiktokenModel: "gpt-4o",
         messages: [
             { role: "system", content: "abc" },
@@ -115,51 +117,6 @@ describe("count-openai-style-message 下沉对拍 T-FA2", () => {
                 `core 下沉版与独立参考实现不一致（${c.name}）`,
             );
         }
-    });
-
-    it("convertMessagesForWebTokenizer：Claude 风格转换格式逐段正确", () => {
-        const messages: readonly OpenAiStyleMessage[] = [
-            { role: "System", content: "sys preamble" },
-            { role: "user", content: "hi there" },
-            { role: "human", content: "also human" },
-            { role: "assistant", content: "answer here" },
-            { role: "tool", content: "raw payload" },
-        ];
-
-        // 逐段钉死转换格式：system 裸拼、user/human → Human、assistant → Assistant、
-        // 未知 role 原样保留。
-        assert.equal(OpenAiStyleMessageCount.convertMessagesForWebTokenizer(messages), [
-            "sys preamble",
-            "\n\nHuman: hi there",
-            "\n\nHuman: also human",
-            "\n\nAssistant: answer here",
-            "\n\ntool: raw payload",
-        ].join(""));
-    });
-
-    it("convertMessagesForWebTokenizer：无 Assistant 时补尾部引导词", () => {
-        const messages: readonly OpenAiStyleMessage[] = [
-            { role: "system", content: "only sys" },
-            { role: "user", content: "question" },
-        ];
-        assert.equal(
-            OpenAiStyleMessageCount.convertMessagesForWebTokenizer(messages),
-            "only sys\n\nHuman: question\n\nAssistant:",
-        );
-    });
-
-    it("countWebTokenizerMessages：等于 encode(converted).length", () => {
-        const o200k = encoding_for_model("gpt-4o");
-        const messages: readonly OpenAiStyleMessage[] = [
-            { role: "system", content: "他把伞收了。" },
-            { role: "user", content: "讲个故事" },
-        ];
-        const encode = (text: string) => o200k.encode(text);
-
-        const counted = OpenAiStyleMessageCount.countWebTokenizerMessages(encode, messages);
-        const manual = encode(OpenAiStyleMessageCount.convertMessagesForWebTokenizer(messages)).length;
-
-        assert.equal(counted, manual);
     });
 
     it("wrapSerializedPromptAsSystemMessage：包成单条 system 消息", () => {

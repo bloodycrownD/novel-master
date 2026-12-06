@@ -53,8 +53,9 @@ export {
 // message-token-cache Step 3：双驱动块流程需要与 core 同源的确定性切分
 // （golden 锁定行为），切分器本体不动、只接出导出面。
 export { ChunkSplitter } from "../infra/tokenizer/logic/chunk-splitter.js";
-// L2 块平面计数件（双驱动共用：分块 → 逐块查端口 → miss 现算 → 写回 → 求和）。
-export { countChunksWithCache, type ChunkCountStats } from "../domain/component/tokenizer/count-chunks-with-cache.js";
+// L2 块平面计数件（双驱动共用：分块 → 逐块查端口 → miss 现算 → 写回 → 求和；
+// 近似档编码表优先、折算兜底）。
+export { ChunkCount, type ChunkCountStats } from "../domain/component/tokenizer/chunk-count.js";
 // 读口迁 service/tokenizer：CurrentPromptTokens 是对外保留名（C6），指向
 // PromptTokenUsage 本体（压缩触发器与 agent-runner 改引新名）。
 export {
@@ -70,12 +71,9 @@ export {
     ChatTokenCount,
     type ChatTokenEncoder,
     type ChatTokenMessage,
-    type ChatTokenCountKind,
-    type CountTokensOptions,
 } from "../domain/component/tokenizer/count-tokens.js";
 export {
     OpenAiStyleMessageCount,
-    type OpenAiStyleMessage,
 } from "../domain/component/tokenizer/count-openai-style-message.js";
 export {
     EncodingRegistry,

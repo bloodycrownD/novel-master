@@ -6,8 +6,9 @@
  *
  * @module tokenizer-driver-rn/impl/approximation-counter
  */
-import type { TokenCountReading, TokenCounter } from "@novel-master/core/tokenizer";
+import { ChunkCount, type TokenCountReading, type TokenCounter } from "@novel-master/core/tokenizer";
 import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
+import { EncodingCache } from "./encoding-cache.js";
 import { CounterShared } from "./counter-shared.js";
 
 export class ApproximationCounter implements TokenCounter {
@@ -25,7 +26,12 @@ export class ApproximationCounter implements TokenCounter {
             // 口径与标签**不变**：仍报 estimated:true（对未知家族这依然是近似读数，
             // 压缩阈值 0.85 系数照吃），只是把「算」的动作挪进原生。取消异常原样穿透。
             const nativeCount = await CounterShared.nativeHeuristicCount(text, this.deps.model.sessionId, probe);
-            const count = nativeCount ?? CounterShared.jsApproximateCount(this.deps.chunks, text, probe);
+            // JS 兜底路径：探针 route 标 fallback（兜底主体收进 core ChunkCount 后，
+            // 这个副作用留在调用点）。
+            if (nativeCount == null) {
+                probe.route = "fallback";
+            }
+            const count = nativeCount ?? ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe);
             CounterShared.probeLog(`[nm-tok-js] family=heuristic chars=${text.length} ms=${Date.now() - t0} route=${probe.route}`);
             return { tokenCount: count, estimated: true };
         } catch (error) {

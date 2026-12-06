@@ -1,17 +1,14 @@
 /**
- * 家族计数器实现的共享计数件（rn 驱动）：过桥请求构造、[nm-tok-js] 探针、
- * cl100k 近似兜底（JS 与原生两形态）与测试用表源注入槽。L2 块计数主体单源在
- * core（`countChunksWithCache`，探针经其 stats 槽拿块总数与 miss 数）。
+ * 家族计数器实现的共享计数件（rn 驱动）：过桥请求构造、[nm-tok-js] 探针与
+ * 原生近似兜底。JS cl100k 近似兜底主体单源在 core（`ChunkCount.approximate`，
+ * node / rn 两驱动共用；探针经其 stats 槽拿块总数与 miss 数）。
  *
  * 家族路由（native 还是 JS、失败退到哪一步）由各家族计数器自己决定；本文件
  * 只收实现同构的机械件。
  *
  * @module tokenizer-driver-rn/impl/counter-shared
  */
-import { CHARACTERS_PER_TOKEN_RATIO, countChunksWithCache } from "@novel-master/core/tokenizer";
-import type { TokenChunkCachePort } from "@novel-master/core/nmtp";
 import { AndroidNativeBridge, type NativeCountRequest } from "../android-native-bridge.js";
-import { EncodingCache } from "./encoding-cache.js";
 
 /**
  * [nm-tok-js] 探针的每轮统计载体（token-count-perf-r2，cr2-B-01 局部对象化）：
@@ -82,36 +79,11 @@ export const CounterShared = {
     },
 
     /**
-     * JS 近似兜底的**唯一落点**（stream-metrics-native ④ + message-token-cache L2 块
-     * 流程）：真分词器（默认 cl100k，经 core 块计数件逐块查 L2）→ 字符折算。
-     *
-     * 为什么兜底不再直接折算：`ceil(字符数 / 3.35)` 是**英文**口径，对中文正文
-     * （cl100k 约 1.64 token/字符，即 ≈0.61 字符/token）系统性低估 **82%~84%**。
-     * 压缩阈值是拿这些数字去卡上下文窗口的，低估意味着「快满了还在继续写」——这
-     * 正是最该避免的组合。换成 cl100k 后误差落到 0.5% 量级。
-     *
-     * 为什么这里**只有**字符折算作为最后一级：编码表建不起来（缺 ranks / 环境未
-     * 就绪）时别无选择，但它是**限时降级**（失败缓存 null，TTL 5 分钟后允许重试
-     * ——encoding-registry 的重试语义），且调用方返回的读数恒 `estimated:true`
-     * （approximation 档），上层不会误以为这是家族级的真分词器读数。该档不进
-     * L2——没有真分词器就没有可缓存的稳定读数。
-     */
-    jsApproximateCount(chunks: TokenChunkCachePort | undefined, text: string, probe?: ProbeStats): number {
-        if (probe != null) {
-            probe.route = "fallback";
-        }
-        const encoding = EncodingCache.get("cl100k_base");
-        if (encoding == null) {
-            return Math.ceil(text.length / CHARACTERS_PER_TOKEN_RATIO);
-        }
-        return countChunksWithCache(text, chunks, (t) => encoding.encode(t).length, probe);
-    },
-
-    /**
      * 兜底口径的原生路径（token-count-perf-r2 Part C）：cl100k 词表直编码整串。
      * 与 gpt 档不同——**不加 overhead**（兜底口径本就是裸文本近似，非 OpenAI 消息
      * 包装）、**口径恒 heuristic/estimated:true**（换的只是算力，不是口径）。
-     * 原生不可用 / 失败（非取消）→ null 落回 JS [jsApproximateCount]。
+     * 原生不可用 / 失败（非取消）→ null 落回 JS 兜底（core `ChunkCount.approximate`，
+     * 调用点把探针 route 标 `fallback`）。
      */
     async nativeHeuristicCount(serialized: string, sessionId: string | undefined, probe?: ProbeStats): Promise<number | null> {
         if (!AndroidNativeBridge.isTokenizerAvailable()) {

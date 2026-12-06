@@ -22,10 +22,11 @@
  *
  * @module tokenizer-driver-rn/impl/native-family-counter
  */
-import type { TokenCountReading, TokenCounter } from "@novel-master/core/tokenizer";
+import { ChunkCount, type TokenCountReading, type TokenCounter } from "@novel-master/core/tokenizer";
 import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
 import type { TokenizerFamily } from "@novel-master/core/tokenizer";
 import { AndroidNativeBridge } from "../android-native-bridge.js";
+import { EncodingCache } from "./encoding-cache.js";
 import { CounterShared } from "./counter-shared.js";
 
 export class NativeFamilyCounter implements TokenCounter {
@@ -66,7 +67,8 @@ export class NativeFamilyCounter implements TokenCounter {
             // 家族名：这里跑的是 cl100k 近似，不是该家族的真 tokenizer。报家族名会让
             // 压缩阈值把它当成「家族级精确读数」而不乘 0.85 安全系数，等于拿一个近似
             // 值卡精确阈值——而 cl100k 对 claude/glm 这类非 OpenAI 家族本就有偏差。
-            const count = CounterShared.jsApproximateCount(this.deps.chunks, text, probe);
+            probe.route = "fallback";
+            const count = ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe);
             CounterShared.probeLog(`[nm-tok-js] family=${this.family} chars=${text.length} ms=${Date.now() - t0} route=${probe.route}`);
             return { tokenCount: count, estimated: true };
         } catch (error) {

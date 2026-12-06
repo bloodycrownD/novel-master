@@ -5,7 +5,7 @@
  * 内容寻址缓存正确性的前提（切分点漂移 = 缓存永远 miss）。规则变更会使
  * 全部旧块 hash 失活，属预期行为（缓存自然重算，无需迁移）；golden 测试
  * 锁定版本行为。
- * 生产消费方 = core 块计数件 `countChunksWithCache`（node / rn 两驱动共用，
+ * 生产消费方 = core 块计数件 `ChunkCount.withCache`（node / rn 两驱动共用，
  * 逐块查写 L2 平面缓存）——「切分点漂移 = 缓存永远 miss」这条因果链由 L2 块键
  * 实时承受；
  * 键值域已随 token-count-perf-r2 的 KKV payload v2 一次性切换。

@@ -32,59 +32,18 @@ export interface ChatTokenMessage {
     readonly name?: string;
 }
 
-/**
- * 计数算法档位，决定包装开销的精细程度。
- *
- * - `precise`：完整 ST 对齐——encode role+content+name，区分 0301 的 +4/-1/+9。
- *   Node tiktoken 路径用这档，counterKind 上报真实 family（如 `tiktoken`）。
- * - `heuristic`：简化 +3+3——只 encode content，固定按非 0301 处理。
- *   RN js-tiktoken 路径用这档；因为包装粗糙、又不区分模型，
- *   counterKind 应诚实标 `heuristic`，不能冒充精确。
- *
- * nm-style: keep-public — countTokens 公开签名
- */
-export type ChatTokenCountKind = "precise" | "heuristic";
-
-/**
- * nm-style: keep-public — countTokens 公开签名
- */
-export interface CountTokensOptions {
-    /**
-   * tiktoken 模型名，仅在 `kind === "precise"` 时用于判断 0301 额外开销。
-   * `kind === "heuristic"` 时忽略，恒按非 0301 处理。
-   */
-    readonly tiktokenModel?: string;
-}
-
 export const ChatTokenCount = {
     /**
-   * 按消息列表统计 token，套 OpenAI chat 包装。
+   * 按消息列表统计 token，套 OpenAI chat 包装（完整 ST 对齐）。
    *
-   * 三端共用入口：调用方注入 {@link ChatTokenEncoder} 与 {@link ChatTokenCountKind}，
-   * 函数本身是纯函数、无副作用、不持有 encoding 资源。
+   * 三端共用入口：调用方注入 {@link ChatTokenEncoder}，函数本身是纯函数、
+   * 无副作用、不持有 encoding 资源。每条消息 +perMessage（0301: 4 / 否则 3），
+   * encode role+content+name，name 额外 +tokensPerName（0301: -1 / 否则 1），
+   * 尾部 +3（0301 再 +9）。`tiktokenModel` 用于判断 0301 额外开销，省略时恒按非 0301 处理。
    *
    * nm-style: keep-public — 三端共用入口（文档契约），签名类型随同 keep-public
    */
-    count(encode: ChatTokenEncoder, messages: readonly ChatTokenMessage[], kind: ChatTokenCountKind, options?: CountTokensOptions): number {
-        if (kind === "heuristic") {
-            let numTokens = 0;
-            for (const msg of messages) {
-                numTokens += 3;
-                numTokens += encode(msg.content);
-            }
-            numTokens += 3;
-            return numTokens;
-        }
-        return ChatTokenCount.countPrecise(encode, messages, options?.tiktokenModel);
-    },
-
-    /**
-   * 完整 ST 对齐：每条消息 +perMessage（0301: 4 / 否则 3），
-   * encode role+content+name，name 额外 +tokensPerName（0301: -1 / 否则 1），
-   * 尾部 +3（0301 再 +9）。
-   */
-    // nm-style: keep-local — 完整 ST 包装公式（0301 三处调整 + 尾部 +3/+9）是精确档的独立口径，内联会把两条档位分支揉在一起。
-    countPrecise(encode: ChatTokenEncoder, messages: readonly ChatTokenMessage[], tiktokenModel?: string): number {
+    count(encode: ChatTokenEncoder, messages: readonly ChatTokenMessage[], tiktokenModel?: string): number {
         const is0301 = tiktokenModel != null ? TokenizerFamilyResolver.isGpt0301TiktokenModel(tiktokenModel) : false;
         const tokensPerMessage = is0301 ? 4 : 3;
         const tokensPerName = is0301 ? -1 : 1;

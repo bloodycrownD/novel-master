@@ -319,8 +319,12 @@ describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
             const serialized =
                 ((await serializePromptLlmInput(layout, ctx)).value) +
                 TokenCountTools.serialize(undefined);
-            // 两级降级的第一级：真 cl100k 读数（非字符折算）。
-            assert.equal(result.tokenCount, EncodingCache.countText(serialized));
+            // 两级降级的第一级：真 cl100k 读数（非字符折算）。web 家族降级用的
+            // approximation 不消费 L2 端口，走分块逐块现算——期望按分块口径组装（同
+            // 上方 heuristic 档；整串口径与分块口径差 ≤1%，以分块口径为准）。
+            const defaultEncoding = EncodingCache.getDefault();
+            assert.notEqual(defaultEncoding, null);
+            assert.equal(result.tokenCount, chunkedTextSum(defaultEncoding!, serialized));
         } finally {
             TokenizerNodeRegisterForTests.registerForTests();
         }
@@ -342,7 +346,10 @@ describe("WEB/SP 资产加载失败的 counterKind 降级（T-FA4）", () => {
             const serialized =
                 ((await serializePromptLlmInput(layout, ctx)).value) +
                 TokenCountTools.serialize(undefined);
-            assert.equal(result.tokenCount, EncodingCache.countText(serialized));
+            // SP 家族降级同 W1：approximation 不消费 L2 端口，期望按分块口径组装。
+            const defaultEncoding = EncodingCache.getDefault();
+            assert.notEqual(defaultEncoding, null);
+            assert.equal(result.tokenCount, chunkedTextSum(defaultEncoding!, serialized));
         } finally {
             TokenizerNodeRegisterForTests.registerForTests();
         }

@@ -18,7 +18,7 @@
  *
  * @module tokenizer-driver-rn/impl/tiktoken-family-counter
  */
-import { OpenAiStyleMessageCount, TokenizerFamilyResolver, countChunksWithCache } from "@novel-master/core/tokenizer";
+import { ChunkCount, OpenAiStyleMessageCount, TokenizerFamilyResolver } from "@novel-master/core/tokenizer";
 import type { TokenCountReading, TokenCounter, TokenizerFamily } from "@novel-master/core/tokenizer";
 import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
 import type { RnTokenEncoding } from "./encoding-cache.js";
@@ -98,12 +98,14 @@ export class TiktokenFamilyCounter implements TokenCounter {
             if (encoding == null) {
                 // ③ 出界（p50k/r50k 等两表域外编码）或表建不起来 → 走 cl100k 兜底并如实
                 // 报近似：cl100k 对这些模型只是近似，冒充精确会让压缩阈值跳过 0.85 安全系数。
-                reading = { tokenCount: CounterShared.jsApproximateCount(this.deps.chunks, text, probe), estimated: true };
+                probe.route = "fallback";
+                reading = { tokenCount: ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe), estimated: true };
             } else {
                 try {
-                    reading = { tokenCount: messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId)) + countChunksWithCache(text, this.deps.chunks, (t) => encoding.encode(t).length, probe), estimated: forced };
+                    reading = { tokenCount: messageOverhead(encoding, TokenizerFamilyResolver.toTiktokenModel(vendorModelId)) + ChunkCount.withCache(text, this.deps.chunks, (t) => encoding.encode(t).length, probe), estimated: forced };
                 } catch {
-                    reading = { tokenCount: CounterShared.jsApproximateCount(this.deps.chunks, text, probe), estimated: true };
+                    probe.route = "fallback";
+                    reading = { tokenCount: ChunkCount.approximate(text, this.deps.chunks, EncodingCache.get("cl100k_base"), probe), estimated: true };
                 }
             }
             CounterShared.probeLog(`[nm-tok-js] family=tiktoken chars=${text.length} ms=${Date.now() - t0} route=${probe.route} est=${reading.estimated} l2Hit=${probe.chunkTotal - probe.chunkMisses}/${probe.chunkTotal}`);

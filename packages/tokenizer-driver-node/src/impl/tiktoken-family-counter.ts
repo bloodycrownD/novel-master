@@ -26,12 +26,11 @@
  * @module tokenizer-driver-node/impl/tiktoken-family-counter
  */
 
-import { OpenAiStyleMessageCount, TokenizerFamilyResolver, type TokenCountReading, type TokenCounter } from "@novel-master/core/tokenizer";
+import { ChunkCount, OpenAiStyleMessageCount, TokenizerFamilyResolver, type TokenCountReading, type TokenCounter } from "@novel-master/core/tokenizer";
 import type { TokenCounterFactoryDeps } from "@novel-master/core/nmtp";
 import type { Tiktoken } from "tiktoken";
 import { EncodingCache } from "./encoding-cache.js";
 import { ApproximationCounter } from "./approximation-counter.js";
-import { countChunksWithCache } from "../logic/count-chunks-with-cache.js";
 
 /** OpenAI 协议家族计数器：编码表在构造时选定，countText 只数文本。 */
 export class TiktokenFamilyCounter implements TokenCounter {
@@ -57,6 +56,6 @@ export class TiktokenFamilyCounter implements TokenCounter {
         }
         const encoding = this.encoding;
         const overhead = OpenAiStyleMessageCount.count(encoding, [OpenAiStyleMessageCount.wrapSerializedPromptAsSystemMessage("")], this.tiktokenModel);
-        return { tokenCount: overhead + countChunksWithCache(text, this.deps.chunks, (chunk) => encoding.encode(chunk).length), estimated: this.forcedCaliber };
+        return { tokenCount: overhead + ChunkCount.withCache(text, this.deps.chunks, (chunk) => encoding.encode(chunk).length), estimated: this.forcedCaliber };
     }
 }
