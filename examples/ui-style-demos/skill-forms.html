@@ -94,6 +94,38 @@
   .dialog .btns .cancel { color: var(--text); padding: 8px 10px; }
   .dialog .btns .ok { color: #fff; background: var(--primary); padding: 8px 22px; border-radius: 999px; }
 
+  /* ===== 浮窗菜单：与文件浏览器顶栏「新建」弹出的菜单同一套 ===== */
+  .pop { position: absolute; top: 96px; right: 12px; width: 170px; background: var(--card); border-radius: 14px; box-shadow: 0 12px 36px rgba(10,20,50,.22); padding: 6px; z-index: 3; }
+  .pop .pi { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; color: var(--text); }
+  .pop .pi svg { width: 20px; height: 20px; stroke: var(--text); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ===== 页签（悬浮卡片里的分段） ===== */
+  .segbar { height: 40px; margin: 0 0 10px; background: var(--card); border-radius: 999px; display: flex; padding: 4px; }
+  .segbar span { flex: 1; display: grid; place-items: center; font-size: 14px; color: var(--text-2); border-radius: 999px; }
+  .segbar span.on { background: var(--primary); color: #fff; font-weight: 600; }
+
+  /* ===== 技能列表：现状（小字组名 + 独立卡片） ===== */
+  .oldlabel { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 0 6px 8px; letter-spacing: .3px; }
+  .scard { display: flex; align-items: center; gap: 12px; min-height: 62px; background: var(--card); border-radius: var(--r-card); padding: 10px 10px 10px 16px; margin-bottom: 8px; }
+  .scard .ic, .srow .ic { flex: none; width: 22px; height: 22px; stroke: var(--primary); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .scard .m, .srow .m { flex: 1; min-width: 0; }
+  .scard .t, .srow .t { display: block; font-size: 15px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .scard .s, .srow .s { display: block; font-size: 12px; color: var(--text-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .scard .more, .srow .more { flex: none; width: 36px; height: 36px; display: grid; place-items: center; }
+  .scard .more svg, .srow .more svg { width: 20px; height: 20px; stroke: var(--text-2); stroke-width: 2.6; fill: var(--text-2); }
+
+  /* ===== 技能列表：一个项目一张卡片 ===== */
+  .phead { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px; }
+  .phead .pic { flex: none; width: 20px; height: 20px; stroke: var(--primary); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .phead .t { flex: 1; font-size: 15px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phead .s { font-size: 12px; color: var(--text-3); }
+  .srow { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 10px 8px 18px; border-top: 1px solid var(--line); }
+  .srow .ck { flex: none; width: 36px; height: 36px; display: grid; place-items: center; }
+  .srow .ck svg { width: 24px; height: 24px; stroke: var(--primary); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .srow .ck:empty { width: 22px; height: 22px; margin: 0 7px; border-radius: 50%; border: 1.8px solid #C9CED8; }
+  .capsule .cact { flex: 1; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; }
+  .capsule .cact svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
   .note { margin-top: 26px; background: #fff; border-radius: 14px; padding: 18px 20px; font-size: 14px; line-height: 1.8; color: #374151; max-width: 1100px; }
   .note h2 { font-size: 15px; margin: 0 0 8px; color: var(--text); }
   .note p { margin: 0 0 8px; }
@@ -161,6 +193,58 @@
         <div class="capsule"><span class="go">创建</span></div>
       </div>
       <div class="cap"><b>1B · 从项目页签进入（或把范围切到项目）</b>卡片里多出一行「所属项目」，点开是统一的选择弹窗。和 MCP 认证方式一样：选了哪种，下面就跟着出现哪种要填的行。</div>
+    </div>
+
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar">
+          <span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
+          <span class="title">技能</span>
+          <span class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+          <span class="btn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.9.7c0 1.6-2.5 2-2.5 3.4M12 16.8v.2"/></svg></span>
+        </div>
+        <div class="body" style="filter:blur(.4px)">
+          <div class="segbar"><span class="on">全局技能</span><span>项目技能</span></div>
+          <div class="group" style="margin-top:12px">
+            <div class="ghead"><span class="t">润色</span></div>
+          </div>
+        </div>
+        <div class="pop">
+          <div class="pi"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新建技能</div>
+          <div class="pi"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg>导入 ZIP</div>
+        </div>
+      </div>
+      <div class="cap"><b>1C · 「新建」和「导入 ZIP」都在顶栏的加号里</b>技能管理页顶栏的加号点开是一个浮窗菜单，两项：<b>新建技能</b>（空白）和<b>导入 ZIP</b>。和文件浏览器顶栏「新建」弹出「新建目录 / 新建文件」是同一种做法。</div>
+    </div>
+
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar">
+          <span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
+          <span class="title">导入技能</span>
+        </div>
+        <div class="body">
+          <div class="group">
+            <div class="ghead"><span class="t">压缩包</span></div>
+            <div class="row"><span class="k">文件</span><span class="v filled" style="color:var(--primary)">outline-skill.zip</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">范围</span></div>
+            <div class="row"><span class="k">范围</span><span class="segctl"><span>全局</span><span class="on">项目</span></span></div>
+            <div class="row"><span class="k">所属项目</span><span class="v filled">长夜余火</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">基本信息</span><span class="s">已从压缩包读出，可改</span></div>
+            <div class="row"><span class="k">展示名</span><span class="v filled">章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="row static"><span class="k">技能名称</span><span class="v filled mono">outline</span></div>
+            <div class="row"><span class="k">描述</span><span class="v filled">按既有设定生成章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+          </div>
+        </div>
+        <div class="capsule"><span class="go">导入</span></div>
+      </div>
+      <div class="cap"><b>1D · 导入 ZIP = 同一张表单页</b>选了压缩包后进来，比新建多最上面一张「压缩包」卡（可以换文件）；展示名、描述已从包里读出来，改不改都行；范围同样按页签自动填。底部是「导入」。</div>
     </div>
 
   </div>
@@ -256,8 +340,126 @@
 
   </div>
 
+  <h2 class="sec">四、项目技能列表 · 按项目分组的卡片</h2>
+  <p class="sec-lead">现在是「小字项目名 + 每个技能各一张独立卡片」，项目一多，标题和卡片的关系很松。改成<b>一个项目一张卡片</b>：卡头是项目名，卡身是技能行。</p>
+  <div class="phones">
+
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar">
+          <span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
+          <span class="title">技能</span>
+          <span class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+        </div>
+        <div class="body" style="padding-top:0">
+          <div class="segbar"><span>全局技能</span><span class="on">项目技能</span></div>
+          <div class="oldlabel">长夜余火</div>
+          <div class="scard"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg><span class="m"><span class="t">章节大纲</span><span class="s">按既有设定生成章节大纲</span></span><svg class="more" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18" r="1"/></svg></div>
+          <div class="scard"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg><span class="m"><span class="t">人物一致性检查</span><span class="s">检查人物言行是否符合设定</span></span><svg class="more" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18" r="1"/></svg></div>
+          <div class="oldlabel">诡秘之主</div>
+          <div class="scard"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg><span class="m"><span class="t">伏笔追踪</span><span class="s">记录并提示未回收的伏笔</span></span><svg class="more" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18" r="1"/></svg></div>
+        </div>
+      </div>
+      <div class="cap"><b>4A · 现状</b>项目名是一行 12 号小字，下面每个技能一张独立卡片，卡片之间有间隙。</div>
+    </div>
+
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar">
+          <span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
+          <span class="title">技能</span>
+          <span class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+        </div>
+        <div class="body" style="padding-top:0">
+          <div class="segbar"><span>全局技能</span><span class="on">项目技能</span></div>
+          <div class="group" style="margin-top:12px">
+            <div class="phead">
+              <svg class="pic" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>
+              <span class="t">长夜余火</span>
+              <span class="s">2 个技能</span>
+            </div>
+            <div class="srow">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg>
+              <span class="m"><span class="t">章节大纲</span><span class="s">按既有设定生成章节大纲</span></span>
+              <svg class="more" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18" r="1"/></svg>
+            </div>
+            <div class="srow">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg>
+              <span class="m"><span class="t">人物一致性检查</span><span class="s">检查人物言行是否符合设定</span></span>
+              <svg class="more" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18" r="1"/></svg>
+            </div>
+          </div>
+          <div class="group">
+            <div class="phead">
+              <svg class="pic" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>
+              <span class="t">诡秘之主</span>
+              <span class="s">1 个技能</span>
+            </div>
+            <div class="srow">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg>
+              <span class="m"><span class="t">伏笔追踪</span><span class="s">记录并提示未回收的伏笔</span></span>
+              <svg class="more" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="18" r="1"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>4B · 一个项目一张卡片（推荐）</b>卡头带文件夹图标、项目名、右侧「N 个技能」；卡身每个技能一行（图标、名称、描述小字、行尾「更多」），行与行之间是细线。和设置页「分组卡片」一个观感。</div>
+    </div>
+
+    <div class="col">
+      <div class="phone">
+        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
+        <div class="appbar">
+          <span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
+          <span class="title" style="font-size:17px">已选 2 项</span>
+          <span class="btn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.3l2.4 2.4 4.6-5"/></svg></span>
+        </div>
+        <div class="body" style="padding-top:0">
+          <div class="segbar"><span>全局技能</span><span class="on">项目技能</span></div>
+          <div class="group" style="margin-top:12px">
+            <div class="phead">
+              <svg class="pic" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>
+              <span class="t">长夜余火</span>
+              <span class="s">2 个技能</span>
+            </div>
+            <div class="srow on">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg>
+              <span class="m"><span class="t">章节大纲</span></span>
+              <span class="ck"><svg viewBox="0 0 24 24"><path d="M5.5 12.5l4.2 4.2 8.8-9.4"/></svg></span>
+            </div>
+            <div class="srow">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg>
+              <span class="m"><span class="t">人物一致性检查</span></span>
+              <span class="ck"></span>
+            </div>
+          </div>
+          <div class="group">
+            <div class="phead">
+              <svg class="pic" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>
+              <span class="t">诡秘之主</span>
+              <span class="s">1 个技能</span>
+            </div>
+            <div class="srow">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16"/></svg>
+              <span class="m"><span class="t">伏笔追踪</span></span>
+              <span class="ck"><svg viewBox="0 0 24 24"><path d="M5.5 12.5l4.2 4.2 8.8-9.4"/></svg></span>
+            </div>
+          </div>
+        </div>
+        <div class="capsule" style="height:64px;padding:8px 14px">
+          <span class="cact" style="color:#F5484D"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>删除</span>
+        </div>
+      </div>
+      <div class="cap"><b>4C · 多选态</b>卡头不动，技能行尾的「更多」换成勾选圈；底部胶囊是删除。跨项目勾选互不影响。</div>
+    </div>
+
+  </div>
+
   <div class="note">
-    <h2>两处要你定</h2>
+    <h2>要你定的</h2>
+    <p><b>ZIP 导入的入口。</b>我放在技能管理页顶栏加号的浮窗菜单里（新建技能 / 导入 ZIP）。现在它是藏在旧弹窗内部的一个按钮，从外面看不见。</p>
     <p><b>编辑的「保存」。</b>设置页的规矩是改一格存一格、没有保存按钮。但技能改名会连带移动目录和改写 SKILL.md，做成存一格就反悔不了，所以我留了「保存」。如果你更想保持一致，去掉保存、每行弹窗点确定就直接生效，也可以。</p>
     <p><b>技能名称那一行。</b>现在只读、自动生成。要不要允许手改？</p>
   </div>
