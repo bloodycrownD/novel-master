@@ -1,36 +1,38 @@
 /**
- * T-T1 / T-T2 / T-T3 / T-T9：pickLastPromptUsage + resolveCurrentPromptTokens。
+ * T-T8：PromptTokenUsage 用量读口（service/tokenizer）+ LastPromptUsage.pick。
  *
- * T-T9 覆盖 API 占用的两种载体：进程内热层（Map）与 session KKV（跨重启）。
- * 后者是本轮治本点——「清掉进程 Map = 模拟重启」后仍能读到同一份 API 值。
+ * 覆盖 api 命中分支（KKV 值 + 锚点增量）、preferEstimate 估算分支、本地分支
+ * advanceGeneration/persistPendingWrites 落盘推进、shouldBail 两检查点位置、
+ * recordUsage 回锚写入可被下次 resolve 读到、invalidate。
+ * 旧 T-T1/T-T2/T-T3/T-T9 标号沿用本文件历史迭代编号（非 spec T-T*）。
  */
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it  } from "node:test";
-import {  registerNodeTokenizerDriverForTests  } from "../../helpers/register-node-tokenizer-driver-for-tests.js";
 import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
 import type { ModelRoundSummary } from "../../../src/domain/model/agent/agent-run-result.js";
-import {  Result  } from "../../../src/errors/either.js";
-import {  TokenizerRegistry  } from "../../../src/public/nmtp.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "../../../src/domain/model/session-kkv/session-kkv-domains.js";
-import {  DefaultTokenCounterRegistry, LastPromptUsage, promptWholeCache, CurrentPromptTokens, sessionApiPromptTokenCache, tokenChunkCache  } from "../../../src/public/tokenizer.js";
+import {  PromptTokenUsage  } from "../../../src/service/tokenizer/prompt-usage.service.js";
+import {  LastPromptUsage  } from "../../../src/service/tokenizer/last-prompt-usage.service.js";
+import {  promptWholeCache, sessionApiPromptTokenCache, tokenChunkCache  } from "../../../src/public/tokenizer.js";
 import type { PromptRenderContext } from "../../../src/domain/model/prompt/prompt-render-context.js";
 import {  SessionApiPromptTokenEntry  } from "../../../src/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  CjkAwareEstimate  } from "../../../src/domain/component/tokenizer/estimate-tokens-cjk-aware.js";
 import {  MessageBodyText  } from "../../../src/domain/component/chat/content/message-body-text.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
-import {  emptyRegistryDeps  } from "./registry-test-helpers.js";
+import {  TokenizerFamilyRegistry  } from "../../../src/domain/manager/tokenizer/family-registry.manager.js";
+import {  chunkCountingFakeFactory, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
 
 const SESSION_ID = "sess-token-resolve";
 const RUN_MODEL_ID = "openai/gpt-4o";
 
 /**
- * 错误通道迁移二期：resolveCurrentPromptTokens 返回 `Outcome<ResolvedPromptTokens>`。
+ * 错误通道迁移二期：resolve 返回 `Outcome<ResolvedPromptTokens>`。
  * 本文件的用例几乎全部只关心 completed 分支（弃权语义单独在 shouldBail 两个用例
  * 里直判 Outcome.cancelled），统一从这里取 value。
  */
-async function resolveCompleted(sessionId: string, params: Parameters<typeof CurrentPromptTokens.resolve>[1], options?: Parameters<typeof CurrentPromptTokens.resolve>[2]) {
-    const outcome = await CurrentPromptTokens.resolve(sessionId, params, options);
+async function resolveCompleted(sessionId: string, params: Parameters<typeof PromptTokenUsage.resolve>[1], options?: Parameters<typeof PromptTokenUsage.resolve>[2]) {
+    const outcome = await PromptTokenUsage.resolve(sessionId, params, options);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
 }
@@ -50,13 +52,13 @@ function countParams() {
         layout: { persist: [], dynamic: [] },
         ctx: { workplaceDisplay: "", messages: [] },
         savedModelId: RUN_MODEL_ID,
-        registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+        registry: TokenizerFamilyRegistry,
     };
 }
 
-describe("pickLastPromptUsage / resolveCurrentPromptTokens", () => {
+describe("LastPromptUsage.pick / PromptTokenUsage.resolve", () => {
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
     });
 
@@ -231,6 +233,59 @@ describe("pickLastPromptUsage / resolveCurrentPromptTokens", () => {
         );
         assert.equal(resolved.source, "local");
     });
+
+    it("T-T11: prompt_tokens 旧行带未知键照常读出（旧格式兼容，不迁移不清库）", async () => {
+        const sessionKkv = createMemorySessionKkv();
+        // 手工构造「带已移除加固字段」的旧格式行：未知键必须被静默忽略。
+        await sessionKkv.set(
+            SESSION_ID,
+            SESSION_KKV_DOMAIN_PROMPT_TOKENS,
+            PROMPT_TOKENS_LAST_USAGE_KEY,
+            JSON.stringify({ promptTokens: 7_777, atMs: 1_700_000_000_000, savedModelId: RUN_MODEL_ID, runId: "run-old", tailSeq: 41 }),
+        );
+        sessionApiPromptTokenCache.clearAll();
+
+        const resolved = await resolveCompleted(SESSION_ID, countParams(), { sessionKkv });
+        assert.equal(resolved.source, "api", "旧格式行照常按 api 命中");
+        assert.equal(resolved.tokenCount, 7_777);
+        assert.equal(resolved.counterKind, "api");
+    });
+
+    it("T-T8: recordUsage 回锚写入可被下次 resolve 读到（KKV 落库跨重启）", async () => {
+        const sessionKkv = createMemorySessionKkv();
+        PromptTokenUsage.recordUsage(SESSION_ID, {
+            promptTokens: 6_600,
+            atMs: 1_700_000_000_000,
+            savedModelId: RUN_MODEL_ID,
+            anchorSeq: 9,
+        }, sessionKkv);
+
+        // 模拟重启：热层清空，KKV 留存——读口仍走 api 分支并加锚点增量。
+        sessionApiPromptTokenCache.clearAll();
+        const appended: ChatMessageData = { id: "m-10", sessionId: SESSION_ID, seq: 10, role: "user", content: { blocks: [{ type: "text", text: "追加的一条" }] }, provider: null, raw: null, createdAtMs: 0, hidden: false };
+        const resolved = await resolveCompleted(SESSION_ID, {
+            layout: { persist: [], dynamic: [] },
+            ctx: { workplaceDisplay: "", messages: [appended] },
+            savedModelId: RUN_MODEL_ID,
+            registry: TokenizerFamilyRegistry,
+        }, { sessionKkv });
+        assert.equal(resolved.source, "api");
+        assert.ok(resolved.tokenCount > 6_600, "锚点后追加消息 → 基线 + 增量");
+        assert.equal(resolved.counterKind, "api");
+        assert.equal(resolved.atMs, 1_700_000_000_000);
+    });
+
+    it("T-T8: invalidate 收口（热层 + KKV 双删后读回 local）", async () => {
+        const sessionKkv = createMemorySessionKkv();
+        PromptTokenUsage.recordUsage(SESSION_ID, { promptTokens: 5_000, atMs: Date.now(), savedModelId: RUN_MODEL_ID }, sessionKkv);
+        sessionApiPromptTokenCache.clearAll();
+
+        await PromptTokenUsage.invalidate(SESSION_ID, sessionKkv);
+        const raw = unwrap(await sessionKkv.get(SESSION_ID, SESSION_KKV_DOMAIN_PROMPT_TOKENS, PROMPT_TOKENS_LAST_USAGE_KEY));
+        assert.equal(raw, null, "KKV 行已删");
+        const resolved = await resolveCompleted(SESSION_ID, countParams(), { sessionKkv });
+        assert.equal(resolved.source, "local");
+    });
 });
 
 /** 直接落一条 KKV 值（不经过写 helper，避免测试耦合写入实现）。 */
@@ -258,9 +313,18 @@ async function writeEntryFor(
  * - 本地 miss 回落模型自身家族计数器（glm→原生、gpt→tiktoken 分块），
  *   读口不改写调用方 override（强制 cl100k 估算档已撤回）。
  */
-describe("resolveCurrentPromptTokens 统计优先（api 基线+增量，本地回落家族计数器）", () => {
+describe("PromptTokenUsage 统计优先（api 基线+增量，本地回落家族计数器）", () => {
+    let tiktokenFake: ReturnType<typeof chunkCountingFakeFactory>;
+
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        tiktokenFake = chunkCountingFakeFactory("tiktoken");
+        mountTokenizerRegistryForTests({ families: { tiktoken: tiktokenFake.factory } });
+        sessionApiPromptTokenCache.clearAll();
+        promptWholeCache.clearForTests();
+        tokenChunkCache.clearForTests();
+    });
+
+    afterEach(() => {
         sessionApiPromptTokenCache.clearAll();
         promptWholeCache.clearForTests();
         tokenChunkCache.clearForTests();
@@ -292,7 +356,7 @@ describe("resolveCurrentPromptTokens 统计优先（api 基线+增量，本地�
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages },
             savedModelId,
-            registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+            registry: TokenizerFamilyRegistry,
         };
     }
 
@@ -316,18 +380,19 @@ describe("resolveCurrentPromptTokens 统计优先（api 基线+增量，本地�
     });
 
     it("增量取 max(heuristic, CJK 感知) 的精确值：heuristic 压小后 CJK 下限必须生效（s1/G-1①）", async () => {
-        // 可控 registry：heuristic 恒返 1，最大化区分「max 是否走了 CJK 下限」。
-        // 旧断言只断 `> 基线`——把实现改回纯 heuristic（甚至删掉 max）仍绿；
-        // 本用例把期望值钉到 estimateTokensCjkAware 对序列化 tail 的精确值。
-        const tinyHeuristicRegistry = {
-            heuristic: { countText: () => 1 },
-        } as unknown as ReturnType<typeof createDefaultTokenCounterRegistry>;
+        // 可控 registry：approximation 恒返 1，最大化区分「max 是否走了 CJK 下限」。
+        // 旧断言只断 `> 基线`——把实现改回纯 approximation（甚至删掉 max）仍绿；
+        // 本用例把期望值钉到 CjkAwareEstimate 对序列化 tail 的精确值。
+        const tinyApproximationRegistry = {
+            driverName: "node",
+            approximation: { family: "heuristic", countText: async () => ({ tokenCount: 1, estimated: true }) },
+        } as unknown as typeof TokenizerFamilyRegistry;
         const baseline = 50_000;
         const params = {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [msg(9, "九"), msg(10, "十号消息正文")] },
             savedModelId: RUN_MODEL_ID,
-            registry: tinyHeuristicRegistry,
+            registry: tinyApproximationRegistry,
         };
         sessionApiPromptTokenCache.set(SESSION_ID, {
             promptTokens: baseline,
@@ -345,7 +410,7 @@ describe("resolveCurrentPromptTokens 统计优先（api 基线+增量，本地�
             )
             .join("\n\n");
         const expectedDelta = CjkAwareEstimate.estimate(expectedTail);
-        assert.ok(expectedDelta > 1, "中文 tail 的 CJK 下限应远大于 heuristic 的 1");
+        assert.ok(expectedDelta > 1, "中文 tail 的 CJK 下限应远大于 approximation 的 1");
 
         const resolved = await resolveCompleted(SESSION_ID, params);
         assert.equal(resolved.tokenCount, baseline + expectedDelta);
@@ -402,114 +467,64 @@ describe("resolveCurrentPromptTokens 统计优先（api 基线+增量，本地�
     });
 
     it("本地 miss → 透传模型家族计数器（glm 不再强制估算档，真机复验拍板）", async () => {
-        const captured: { override?: unknown; sessionId?: unknown } = {};
-        TokenizerRegistry.clear();
-        TokenizerRegistry.register({
-            name: "mock-stats-first",
-            countPromptLlmInput: async (params) => {
-                captured.override = params.tokenizerOverride;
-                captured.sessionId = params.sessionId;
-                return Result.ok({
-                    tokenCount: 1_234,
-                    counterKind: "glm",
-                    estimated: false,
-                    savedModelId: params.savedModelId,
-                    vendorModelId: "zai/glm-4.6",
-                    tokenizerFamily: "glm",
-                });
-            },
-        });
+        const glmFake = fakeCounterFactory("glm", { tokenCount: 1_234, estimated: false });
+        mountTokenizerRegistryForTests({ families: { glm: glmFake.factory } });
 
         const resolved = await resolveCompleted(
             SESSION_ID,
             paramsWithMessages([], "zai/glm-4.6")
         );
         assert.equal(resolved.source, "local");
+        assert.equal(glmFake.depsSeen.length, 1, "家族路由命中 glm 计数器");
         assert.equal(
-            captured.override,
-            undefined,
+            glmFake.depsSeen[0]!.model.tokenizerOverride,
+            "auto",
             "读口不得改写调用方 override——WEB 家族回落自身家族计数器（强制 cl100k 估算档已撤回）"
         );
-        // 透传保护断言（r2-P2-4）：RN 驱动靠 params.sessionId 生成 requestId 做
+        // 透传保护断言（r2-P2-4）：RN 驱动靠模型上下文的 sessionId 生成 requestId 做
         // 取消归属，把读口这行透传改回去**所有测试仍然全绿**，而真机取消会静默
         // 失效（最难查的一类回归）。所以显式钉住「读到的是读口的 sessionId 实参」。
         assert.equal(
-            captured.sessionId,
+            glmFake.depsSeen[0]!.model.sessionId,
             SESSION_ID,
-            "读口必须把 sessionId 透传进驱动 params——取消链路的 requestId 归属信息源"
+            "读口必须把 sessionId 随构造上下文传给计数器——取消链路的 requestId 归属信息源"
         );
         assert.equal(resolved.counterKind, "glm");
-        assert.equal(resolved.estimated, false, "驱动结果原样透传");
+        assert.equal(resolved.estimated, false, "计数器读数原样透传");
     });
 
     it("本地 miss + 调用方显式 override → 原样透传（heuristic 不被改写）", async () => {
-        const captured: { override?: unknown; sessionId?: unknown } = {};
-        TokenizerRegistry.clear();
-        TokenizerRegistry.register({
-            name: "mock-stats-first-2",
-            countPromptLlmInput: async (params) => {
-                captured.override = params.tokenizerOverride;
-                captured.sessionId = params.sessionId;
-                return Result.ok({
-                    tokenCount: 10,
-                    counterKind: "tiktoken",
-                    estimated: false,
-                    savedModelId: params.savedModelId,
-                    vendorModelId: "openai/gpt-4o",
-                    tokenizerFamily: "tiktoken",
-                });
-            },
-        });
+        const glmFake = fakeCounterFactory("glm", { tokenCount: 10, estimated: false });
+        mountTokenizerRegistryForTests({ families: { glm: glmFake.factory } });
 
-        // 未传 override：undefined 原样透传
-        await resolveCompleted(
-            SESSION_ID,
-            paramsWithMessages([], RUN_MODEL_ID)
-        );
-        assert.equal(captured.override, undefined);
-        // 同一桩再钉一次 sessionId 透传（本用例走的是 tiktoken/JS 档调用路径，
-        // 与上一条 glm/native 档路径相互独立，两条都断才是真的断了）。
-        assert.equal(captured.sessionId, SESSION_ID);
+        // 未传 override：模型上下文里 override 解析为 auto
+        await resolveCompleted(SESSION_ID, paramsWithMessages([], "zai/glm-4.6"));
+        assert.equal(glmFake.depsSeen[0]!.model.tokenizerOverride, "auto");
 
-        // 调用方显式 heuristic：透传不改写
+        // 调用方显式 heuristic：透传不改写（glm 计数器不再被取——家族 heuristic）。
+        const callsBefore = glmFake.depsSeen.length;
         await resolveCompleted(SESSION_ID, {
-            ...paramsWithMessages([], RUN_MODEL_ID),
+            ...paramsWithMessages([], "zai/glm-4.6"),
             tokenizerOverride: "heuristic",
         });
-        assert.equal(captured.override, "heuristic");
+        assert.equal(glmFake.depsSeen.length, callsBefore, "显式 heuristic 改走 heuristic 家族，不调 glm 计数器");
     });
 
-    it("preferEstimate：不调驱动、CJK 下限生效、api 命中不受影响", async () => {
-        const captured: { driverCalled: number } = { driverCalled: 0 };
-        TokenizerRegistry.clear();
-        TokenizerRegistry.register({
-            name: "mock-prefer-estimate",
-            countPromptLlmInput: async () => {
-                captured.driverCalled += 1;
-                return {
-                    tokenCount: 1,
-                    counterKind: "tiktoken",
-                    estimated: false,
-                    savedModelId: "openai/gpt-4o",
-                    vendorModelId: "openai/gpt-4o",
-                    tokenizerFamily: "tiktoken",
-                };
-            },
-        });
-
-        // 本地 miss + preferEstimate：heuristic 即回（CJK 感知下限），驱动零调用
+    it("preferEstimate：不调计数器、CJK 下限生效、api 命中不受影响", async () => {
+        // 本地 miss + preferEstimate：CJK 感知估算即回，家族计数器零调用
+        // ——压缩判定不得为本地计数阻塞 run（glm 原生整串 ~5.8s）。
         const cjkParams = {
             layout: { persist: [], dynamic: [], system: "夜色如水林间小径" },
             ctx: { workplaceDisplay: "", messages: [] },
             savedModelId: RUN_MODEL_ID,
-            registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+            registry: TokenizerFamilyRegistry,
         };
         const estimated = await resolveCompleted(
             SESSION_ID,
             cjkParams,
             { preferEstimate: true }
         );
-        assert.equal(captured.driverCalled, 0, "估算优先不得调驱动");
+        assert.equal(tiktokenFake.calls.length, 0, "估算优先不得调计数器");
         assert.equal(estimated.source, "local");
         assert.equal(estimated.counterKind, "heuristic");
         assert.equal(estimated.estimated, true);
@@ -529,7 +544,7 @@ describe("resolveCurrentPromptTokens 统计优先（api 基线+增量，本地�
         );
         assert.equal(apiHit.source, "api");
         assert.equal(apiHit.tokenCount, 9_999);
-        assert.equal(captured.driverCalled, 0);
+        assert.equal(tiktokenFake.calls.length, 0);
     });
 
     it("preferEstimate 先查 L1：完整口径暖出的整串条目被首帧直读（cr-fix-spec-r2 s2/G-1）", async () => {
@@ -538,7 +553,7 @@ describe("resolveCurrentPromptTokens 统计优先（api 基线+增量，本地�
             layout: { persist: [], dynamic: [], system: "暖机后首帧直读的精确占位" },
             ctx: { workplaceDisplay: "", messages: [] },
             savedModelId: RUN_MODEL_ID,
-            registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+            registry: TokenizerFamilyRegistry,
         };
 
         // 冷 L1 首帧：估算档（gpt ≈ 语义）。
@@ -548,7 +563,7 @@ describe("resolveCurrentPromptTokens 统计优先（api 基线+增量，本地�
         assert.equal(cold.estimated, true);
         assert.equal(cold.counterKind, "heuristic");
 
-        // 暖机：完整口径计数一次（真 node 驱动 → tiktoken 精确档 + L1 写入）。
+        // 暖机：完整口径计数一次（家族计数器精确档 + L1 写入）。
         const warm = await resolveCompleted(SESSION_ID, params);
         assert.equal(warm.estimated, false);
         assert.equal(warm.counterKind, "tiktoken");
@@ -570,13 +585,20 @@ describe("resolveCurrentPromptTokens 统计优先（api 基线+增量，本地�
 });
 
 /**
- * T-TC5 读口侧（message-token-cache Step 3 分层挂接）：驱动层只做内存层，
+ * T-TC5 读口侧（message-token-cache Step 3 分层挂接）：计数实现只做内存层，
  * 代际推进 + KKV 持久化挂本读口的本地计数分支——seedFromKkv（计数前）与
- * advanceGeneration（计数后，realRefresh 持久化）。
+ * advanceGeneration（计数后，realRefresh 持久化）。切块假计数器消费注入的
+ * L2 端口（模仿驱动 JS 族实现），使 L2 的 record/lookup 链路真实走到。
  */
 describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
+        sessionApiPromptTokenCache.clearAll();
+        promptWholeCache.clearForTests();
+        tokenChunkCache.clearForTests();
+    });
+
+    afterEach(() => {
         sessionApiPromptTokenCache.clearAll();
         promptWholeCache.clearForTests();
         tokenChunkCache.clearForTests();
@@ -588,7 +610,7 @@ describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
             layout: { persist: [], dynamic: [], system: text },
             ctx: { workplaceDisplay: "", messages: [] },
             savedModelId: RUN_MODEL_ID,
-            registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+            registry: TokenizerFamilyRegistry,
         };
     }
 
@@ -664,7 +686,7 @@ describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
         const params = countParamsWithText("他把伞收了，窗外的雨顺着玻璃往下淌。");
         const resolved = await resolveCompleted(SESSION_ID, params);
         assert.equal(resolved.source, "local");
-        // 驱动把块写进当前代，读口 advanceGeneration 推代后条目落第二代
+        // 计数把块写进当前代，读口 advanceGeneration 推代后条目落第二代
         // （当前代清空待下轮计数复用）。
         const { genCounts } = tokenChunkCache.stats();
         assert.ok(
@@ -716,7 +738,7 @@ describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
         assert.equal(first.source, "local");
         assert.equal(probe.sets(), 1, "首轮：有新块计数 → 整表落盘一次");
 
-        // 只留 L2 整表种子：删掉 L1 整串行（L1 命中会在驱动入口短路、压根不进
+        // 只留 L2 整表种子：删掉 L1 整串行（L1 命中会在编排入口短路、压根不进
         // L2——那不是本用例要验的路径），再清热层模拟进程重启。
         unwrap(await probe.kkv.delete(
             SESSION_ID,
@@ -777,7 +799,7 @@ describe("message-token-cache 读口挂接（T-TC5 读口侧）", () => {
  */
 describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         promptWholeCache.clearForTests();
         tokenChunkCache.clearForTests();
@@ -785,7 +807,8 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
 
     afterEach(() => {
         sessionApiPromptTokenCache.clearAll();
-        TokenizerRegistry.clear();
+        promptWholeCache.clearForTests();
+        tokenChunkCache.clearForTests();
     });
 
     it("插入点①：preferEstimate 段在序列化之前 bail（整串重活根本没起跑）", async () => {
@@ -803,10 +826,10 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
             layout: { persist: [], dynamic: [], system: "弃权点必须在整串序列化之前" },
             ctx,
             savedModelId: RUN_MODEL_ID,
-            registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+            registry: TokenizerFamilyRegistry,
         };
 
-        const bailed = await CurrentPromptTokens.resolve(SESSION_ID, params, {
+        const bailed = await PromptTokenUsage.resolve(SESSION_ID, params, {
             preferEstimate: true,
             shouldBail: () => ({ kind: "cancelled", reason: "user-stop" }),
         });
@@ -821,25 +844,11 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
         );
     });
 
-    it("插入点②：L1/L2 seed 之后、countPromptLlmInput 之前 bail（原生计数零调用）", async () => {
-        // 用计数驱动替代真 node 驱动，把「驱动被调了几次」钉成可断言量——
-        // 整串原生计数是 resolve 链最重的一步，弃权必须在它起跑前生效。
-        let driverCalled = 0;
-        TokenizerRegistry.clear();
-        TokenizerRegistry.register({
-            name: "mock-resolve-bail",
-            countPromptLlmInput: async () => {
-                driverCalled += 1;
-                return {
-                    tokenCount: 1,
-                    counterKind: "tiktoken",
-                    estimated: false,
-                    savedModelId: RUN_MODEL_ID,
-                    vendorModelId: RUN_MODEL_ID,
-                    tokenizerFamily: "tiktoken",
-                };
-            },
-        });
+    it("插入点②：L1/L2 seed 之后、count 之前 bail（计数器零调用）", async () => {
+        // 用计数探针把「计数被调了几次」钉成可断言量——整串计数是 resolve 链
+        // 最重的一步，弃权必须在它起跑前生效。
+        const tiktokenFake = chunkCountingFakeFactory("tiktoken");
+        mountTokenizerRegistryForTests({ families: { tiktoken: tiktokenFake.factory } });
         // 探 L2 那一整表行的 KKV 读次数：seed 发生过 = 检查点在 seed 之后。
         const base = createMemorySessionKkv();
         let chunkRowGets = 0;
@@ -859,26 +868,26 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
             layout: { persist: [], dynamic: [], system: "夜色如水林间小径" },
             ctx: { workplaceDisplay: "", messages: [] } as unknown as PromptRenderContext,
             savedModelId: RUN_MODEL_ID,
-            registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+            registry: TokenizerFamilyRegistry,
         };
 
-        const bailed = await CurrentPromptTokens.resolve(SESSION_ID, params, {
+        const bailed = await PromptTokenUsage.resolve(SESSION_ID, params, {
             sessionKkv,
             shouldBail: () => ({ kind: "cancelled", reason: "user-stop" }),
         });
         assert.equal(bailed.kind, "cancelled", "命中弃权点必须收成 Outcome.cancelled（不再 throw 哨兵）");
-        assert.equal(driverCalled, 0, "弃权后原生整串计数零调用（进得去停不下已治本）");
+        assert.equal(tiktokenFake.calls.length, 0, "弃权后整串计数零调用（进得去停不下已治本）");
         assert.equal(chunkRowGets, 1, "检查点②在 L1/L2 seed 之后：seed 的读已发生");
     });
 
-    it("不传 shouldBail：行为与加弃权观察点前逐字段一致（token-ratio.trigger 用法零影响）", async () => {
-        // token-ratio.trigger.ts:58 是唯一不传 shouldBail 的调用方：压缩评估
-        // **绝不**为本地计数阻塞 run，但也**绝不**接受半路抛错——恒不弃权即行为不变。
+    it("不传 shouldBail：行为与加弃权观察点前逐字段一致（触发器用法零影响）", async () => {
+        // 触发器经注入消费 resolve：压缩评估**绝不**为本地计数阻塞 run，但也
+        // **绝不**接受半路抛错——恒不弃权即行为不变。
         const params = {
             layout: { persist: [], dynamic: [], system: "夜色如水林间小径" },
             ctx: { workplaceDisplay: "", messages: [] } as unknown as PromptRenderContext,
             savedModelId: RUN_MODEL_ID,
-            registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+            registry: TokenizerFamilyRegistry,
         };
         const resolved = await resolveCompleted(SESSION_ID, params);
         assert.equal(resolved.source, "local");
@@ -899,7 +908,13 @@ describe("r3-chip-1 resolve 段 shouldBail 弃权观察点", () => {
  */
 describe("L1 整串行 seed-once（r3-cache-2 读口级）", () => {
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
+        sessionApiPromptTokenCache.clearAll();
+        promptWholeCache.clearForTests();
+        tokenChunkCache.clearForTests();
+    });
+
+    afterEach(() => {
         sessionApiPromptTokenCache.clearAll();
         promptWholeCache.clearForTests();
         tokenChunkCache.clearForTests();
@@ -910,7 +925,7 @@ describe("L1 整串行 seed-once（r3-cache-2 读口级）", () => {
             layout: { persist: [], dynamic: [], system: text },
             ctx: { workplaceDisplay: "", messages: [] },
             savedModelId: RUN_MODEL_ID,
-            registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+            registry: TokenizerFamilyRegistry,
         };
     }
 

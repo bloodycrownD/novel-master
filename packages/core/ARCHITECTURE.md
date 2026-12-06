@@ -80,9 +80,9 @@ domain/
 ### Documented exceptions
 
 - **被低层注入消费的能力契约留 model**（文件名不带 `.port`）：`model/vfs/vfs-service.ts`（VfsService）、`model/vfs/vfs-restore.ts`、`model/session-kkv/session-kkv.ts`、`model/workplace/workplace.ts`、`model/agent/agent-session.ts`、`model/kkv/kkv.ts`（KkvService/KkvReaderPort）、`model/compaction-conditions/compaction-condition-trigger.ts`——它们的最低消费方在 model/component（纯件按结构化类型注入消费），挪 repo/service 会造向上违规；与 repo 侧同名仓储契约（如 `repo/session-kkv/port/session-kkv.port.ts` 的 SessionKkvRepository）两份共存、语义不同（服务契约 vs 行仓储）。
-- **`bootstrap/` 是核心层的组装根**：装配用显式函数、由启动链调用，不用 import 副作用。内置维护任务由 `bootstrap/maintenance/assemble-maintenance-tasks()` 显式装配（驱动注册之后、任何 `Maintenance.schedule` / `runAllAtStartup` 之前调用；重复调用幂等——登记表已有的任务跳过）。service 下的 *-factory 工厂（`agent-service-factory`、`chat-service-factory` 等把各处零件拼起来的装配）同样落 bootstrap。
+- **`bootstrap/` 是核心层的组装根**：装配用显式函数、由启动链调用，不用 import 副作用。内置维护任务由 `bootstrap/novel-master-bootstrap.ts` 的启动维护段内联装配（在驱动注册之后、`Maintenance.runAllAtStartup` 之前执行：五个静态任务循环注册，version-cleanup 读取口在装配时注入；按 `Maintenance.registeredIds()` 幂等——登记表已有的任务跳过）。service 下的 *-factory 工厂（`agent-service-factory`、`chat-service-factory` 等把各处零件拼起来的装配）同样落 bootstrap。
 - **`infra/abort/`** — `AbortError` 的类型与构造工厂：取消是控制信号不是业务错误，infra（cloud-sync、llm-protocol）与 domain 共用。
-- **`infra/config/`**（feature-flags）与 **`infra/task-scheduler/`**（maintenance-registry 调度机制）— 读 `process.env` 与调度是机制；内置维护任务的装配函数在 `bootstrap/maintenance`。
+- **`infra/config/`**（feature-flags）与 **`infra/task-scheduler/`**（maintenance-registry 调度机制）— 读 `process.env` 与调度是机制；内置维护任务的装配在 `bootstrap/novel-master-bootstrap.ts` 的启动维护段内联（按 registeredIds 幂等注册）。
 - **`infra/tokenizer/` 留任四件**（encoding-registry、chunk-splitter、count-text-with-tokenizer、incremental-token-counter）与 **`infra/llm-protocol/` 传输段**（SSE / 看门狗 / 调试抓包 / 注册表辅助，约 12 件）— 纯机制，对 model 契约零引用；分词器的契约与实现在 `domain/{model,component,repo,manager}/tokenizer`，驱动注册经 `public/nmtp` 入口。
 - **`infra/mcp/`** — 仅 HTTP/SSE 传输、官方客户端、请求头构造、帧解析；配置存取 / OAuth 在 `repo/mcp`，连接管理在 `manager/mcp`。
 - **`infra/sql-template/generated/` 已删除**——机制 / 探针 / 迁移生成物与业务表 mapper 一起收敛到顶层 `generated/` 专区（见上文「生成物专区」），`infra/sql-template/` 只剩引擎与模板解析。

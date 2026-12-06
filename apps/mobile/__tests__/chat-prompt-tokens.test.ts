@@ -5,8 +5,10 @@ import {
     PRECISE_UPGRADE_START_DELAY_MS,
     type TokenLabelOptions,
 } from '@/lib/service/chat/chat-prompt-tokens.service';
-// 弃权哨兵已上收 core：与服务侧导入同一份类，instanceof 判定才成立。
-import {PromptCountCancelledError} from '@novel-master/tokenizer-driver-rn/android-native-bridge';
+// 取消哨兵类型已归属 core（tokenizer-convergence）：服务与测试用同一份类，
+// instanceof 判定才成立。本套件 mock 了 '@novel-master/core/tokenizer'，但 mock
+// 是 requireActual 展开——真身类可达。
+import {TokenCountCancelledError} from '@novel-master/core/tokenizer';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
 const mockResolvePromptTokensWithBackfill = jest.fn();
@@ -18,60 +20,35 @@ const mockBuildSessionPromptInput = jest.fn();
 const mockSerializePromptLlmInput = jest.fn(
     (..._args: unknown[]) => 'serialized',
 );
-// 兜底路径（无模型早退 / build 失败）改走 RN 驱动的 cl100k 真分词器，不再走
-// `tokenCounters.heuristic.countText`。本套件整体 mock 掉了 `@novel-master/core/tokenizer`，
-// 驱动的 encoding 子模块要从那里取 core 的计数 helper，因此这里连驱动一起 mock
-// 成可控值：既能钉住「确实没再走折算」，又不至于把整个 js-tiktoken 拉进单测。
-const mockCountTextWithDefaultEncoding = jest.fn((text: string) => 2345);
+// 取消指令下发桩（tokenizer-convergence）：服务经注册中心能力槽
+// `runtime.tokenCounters.cancelSessionCounts` 下发，不再直引驱动桥子路径——
+// 桩挂进 stubRuntime 的 tokenCounters（见下方 stubRuntime）。
 const mockCancelSessionNativeCounts = jest.fn();
-
-jest.mock('@novel-master/tokenizer-driver-rn/encoding', () => ({
-    EncodingCache: {
-        countText: (text: string) => mockCountTextWithDefaultEncoding(text),
-    },
+// 兜底计数的**驱动版桩**（tokenizer-convergence）：countFallback 走
+// `forFamily("heuristic")`（驱动 approximation counter，cl100k 优先），桩给真
+// cl100k 读数——与 desktop T-T9c 同款语义：若实现退回 registry.approximation
+// （core 字符折算地板，对中文低估八成），中文文本上的断言立刻红。
+const {Tiktoken} = require('js-tiktoken/lite');
+const cl100kRanks = require('js-tiktoken/ranks/cl100k_base');
+const realCl100k = new Tiktoken(cl100kRanks.default ?? cl100kRanks);
+const cl100kCount = (text: string): number => realCl100k.encode(text).length;
+const mockFamilyCountText = jest.fn(async (text: string) => ({
+    tokenCount: cl100kCount(text),
+    estimated: true,
 }));
-
-// 取消链路（tokenizer-native-cancel）：被测 service 从这个子路径导入
-// `AndroidNativeBridge.cancelSessionCounts` 与 `PromptCountCancelledError`。真身保留
-// （requireActual，其余符号行为不变），只把「下发取消」换成可控桩——测试要
-// 观测它被调用，而真身的下发依赖 NativeModules。
-jest.mock('@novel-master/tokenizer-driver-rn/android-native-bridge', () => {
-    const actual = jest.requireActual<Record<string, unknown>>(
-        '@novel-master/tokenizer-driver-rn/android-native-bridge',
-    );
-    // 与桥真身同构的取消错误类：被测服务按 instanceof 识别「在途原生计数被取消」，
-    // mock 工厂必须给同一个类（真身类在 jest.mock 下不可达）——做法逐字照抄
-    // 上面 core/provider 的 PromptTokenResolveBailedError 先例。
-    class PromptCountCancelledError extends Error {
-        constructor() {
-            super('native tokenizer count cancelled');
-            this.name = 'PromptCountCancelledError';
-        }
-    }
-    return {
-        ...actual,
-        PromptCountCancelledError,
-        AndroidNativeBridge: {
-            ...(actual.AndroidNativeBridge as Record<string, unknown>),
-            // 用箭头转发而非直接给桩：jest.mock 工厂被提升到 import 之前，直接引用
-            // 顶层 const 会踩 TDZ。
-            cancelSessionCounts: (...args: unknown[]) =>
-                mockCancelSessionNativeCounts(...args),
-        },
-    };
-});
 
 // badge/label 走 `@novel-master/core/common` 取 core 真实现（不被本 mock 覆盖），
 // 因此本套件断言的标签字符串与 desktop 测试同源对拍（token-source-label T-TL4）。
-// p22 public-surface-ownership：PromptTokens.resolve / serializePromptLlmInput
-// 迁到 tokenizer 直映出口，TokenCounterMode.resolveForModel 留在 provider——mock 随归属拆开。
+// 读口薄壳 PromptTokens 已退役（CR r2 finding 1：单行转手 + rawMessages 弃参）：
+// CurrentPromptTokens.resolve / serializePromptLlmInput 迁到 tokenizer 直映出口，
+// TokenCounterMode.resolveForModel 留在 provider——mock 随归属拆开。
 jest.mock('@novel-master/core/tokenizer', () => ({
     ...jest.requireActual('@novel-master/core/tokenizer'),
     // 错误通道迁移二期：core 读口改走 Outcome（completed/failed/cancelled/replaced），
     // 不再抛弃权哨兵（PromptTokenResolveBailedError 随之退役，无需在 mock 里复刻）。
     // 桩仍按裸结果配置，这里统一包成 completed——弃权/失败用 kind 直返或 reject 表达。
-    PromptTokens: {
-        ...jest.requireActual('@novel-master/core/tokenizer').PromptTokens,
+    CurrentPromptTokens: {
+        ...jest.requireActual('@novel-master/core/tokenizer').CurrentPromptTokens,
         resolve: async (...args: unknown[]) => {
             const value = await mockResolvePromptTokensWithBackfill(...args);
             if (value != null && typeof value === 'object' && 'tokenCount' in value) {
@@ -161,8 +138,16 @@ function stubRuntime(overrides?: {
                 .fn()
                 .mockResolvedValue(overrides?.tokenCounterMode ?? 'auto'),
         },
+        // 兜底计数（tokenizer-convergence）：countFallback 首选 forFamily("heuristic")
+        // （驱动 approximation counter 桩，真 cl100k 读数）；approximation 是
+        // 「无驱动注册」时的字符折算回落地板桩；cancelSessionCounts 是取消指令的
+        // 能力槽桩（观测下发）。
         tokenCounters: {
-            heuristic: {countText: jest.fn().mockReturnValue(1000)},
+            forFamily: jest.fn(() => ({countText: mockFamilyCountText})),
+            approximation: {
+                countText: jest.fn().mockResolvedValue({tokenCount: 1000, estimated: true}),
+            },
+            cancelSessionCounts: mockCancelSessionNativeCounts,
         },
         sessions: {
             // 错误通道迁移后走 Result 通道（生产侧 `!ok` 即 throw）。
@@ -193,7 +178,6 @@ describe('chat-prompt-tokens.service', () => {
         mockResolveTokenCounterModeForModel.mockReset();
         mockBuildSessionPromptInput.mockReset();
         mockSerializePromptLlmInput.mockClear();
-        mockCountTextWithDefaultEncoding.mockClear();
         mockCancelSessionNativeCounts.mockReset();
         // 存量两阶段用例在微任务节奏下断言升级轮：置 0 = 立即启动（旧行为）。
         // 「延迟启动/视图弃权」的专项用例在自己体内还原默认值再调回。
@@ -250,10 +234,8 @@ describe('chat-prompt-tokens.service', () => {
         expect(label).toBe('gemma = 24k / 128k (19%)');
         expect(mockResolvePromptTokensWithBackfill).toHaveBeenCalledWith(
             's1',
-            // rawMessages 已无实际用途（回填废弃），仅签名兼容保留；mock bundle 不携带时为 undefined
-            undefined,
             expect.objectContaining({tokenizerOverride: 'gemma'}),
-            // 第 4 参透传 sessionKkv：读口据此取跨重启的 API 值；
+            // 第 3 参透传 sessionKkv：读口据此取跨重启的 API 值；
             // 错误通道迁移二期后 options 恒带 shouldBail（无判据时包装为恒 null）。
             {
                 sessionKkv: runtime.sessionKkv,
@@ -284,21 +266,11 @@ describe('chat-prompt-tokens.service', () => {
         expect(label).toBe('远程 = 24k / 128k (19%)');
     });
 
-    it('T-S6: service 把 buildSessionPromptInputAdapter 返回的 rawMessages 透传给 resolvePromptTokensWithBackfill', async () => {
-        // 构造一个可识别的 rawMessages，验证它作为第二参被透传。
-        const rawMessages = [
-            {
-                id: 'm1',
-                role: 'user',
-                content: {blocks: [{type: 'text', text: 'hi'}]},
-                hidden: false,
-            },
-        ];
+    it('T-S6: service 只以 (sessionId, params, options) 调 resolve——rawMessages 不再透传（回填废弃，读口薄壳退役）', async () => {
         mockBuildSessionPromptInput.mockResolvedValue({ok: true, value: {
             definition: {model: 'openai/gpt-4o'},
             layout: {persist: [], dynamic: []},
             ctx: {workplaceDisplay: '', messages: []},
-            rawMessages,
         }});
         mockResolveTokenCounterModeForModel.mockResolvedValue('auto');
         mockResolvePromptTokensWithBackfill.mockResolvedValue({
@@ -315,21 +287,28 @@ describe('chat-prompt-tokens.service', () => {
 
         expect(mockResolvePromptTokensWithBackfill).toHaveBeenCalledTimes(1);
         const callArgs = mockResolvePromptTokensWithBackfill.mock.calls[0];
-        // [0]=sessionId, [1]=rawMessages, [2]=params, [3]=options（透传 sessionKkv）
+        // [0]=sessionId, [1]=params, [2]=options（透传 sessionKkv）；rawMessages
+        // 随读口薄壳退役退出签名（CR r2 finding 1），参数列恒 3 个。
+        expect(callArgs).toHaveLength(3);
         expect(callArgs[0]).toBe('s1');
-        expect(callArgs[1]).toBe(rawMessages);
-        expect(callArgs[3]).toEqual({
+        expect(callArgs[1]).toEqual(expect.objectContaining({tokenizerOverride: 'auto'}));
+        expect(callArgs[2]).toEqual({
             sessionKkv: expect.objectContaining({get: expect.any(Function)}),
             shouldBail: expect.any(Function),
         });
     });
 
-    it('无模型早退：改走 cl100k 真计数，label 记号 gpt ≈', async () => {
+    it('无模型早退：兜底走 forFamily("heuristic") 真 cl100k 计数（非折算），label 记号 gpt ≈', async () => {
         mockBuildSessionPromptInput.mockResolvedValue({ok: true, value: {
             definition: {},
             layout: {persist: [], dynamic: []},
             ctx: {workplaceDisplay: '', messages: []},
         }});
+        // 中文正文才能分开「真 cl100k」与「字符折算」：cl100k 约 1.64 token/字符，
+        // 折算（ceil(len/3.35)）对中文低估八成——若实现退回 approximation 地板，断言红。
+        // Once：serialize 的默认桩是共享 'serialized'，长文覆写只属于本用例。
+        const zh = '夜色如水，林间小径上落满了枯叶，风一吹便沙沙作响。'.repeat(12);
+        mockSerializePromptLlmInput.mockReturnValueOnce(zh);
 
         const runtime = stubRuntime();
         const label = await loadLabelOrThrow(runtime, {
@@ -337,16 +316,17 @@ describe('chat-prompt-tokens.service', () => {
             projectId: 'p1',
         });
 
-        // 折算 port（stub 里恒返回 1000）一次都不该被碰——碰了就说明改造没生效。
-        expect(runtime.tokenCounters.heuristic.countText).not.toHaveBeenCalled();
-        expect(mockCountTextWithDefaultEncoding).toHaveBeenCalledWith('serialized');
+        // 兜底首选 forFamily("heuristic")（驱动 approximation counter，desktop 同款；
+        // T-T10 两端 fallback 同值），真 cl100k 读数直进标签。
+        expect(runtime.tokenCounters.forFamily).toHaveBeenCalledWith('heuristic', expect.anything());
+        expect(mockFamilyCountText).toHaveBeenCalledWith(zh);
         // 无窗口 + heuristic 兜底 → gpt ≈ N tokens（无 ~ 前缀、无 (est.) 后缀）。
-        expect(label).toBe('gpt ≈ 2.3k tokens');
+        expect(label).toBe(`gpt ≈ ${cl100kCount(zh)} tokens`);
         expect(label).not.toMatch(/^~/);
         expect(label).not.toContain('预估');
     });
 
-    it('T7: ChatPromptTokenLabel.loadResilient 构建失败时兜底也改走真分词器', async () => {
+    it('T7: ChatPromptTokenLabel.loadResilient 构建失败时兜底也走 forFamily("heuristic")', async () => {
         mockBuildSessionPromptInput.mockRejectedValue(
             new Error('prompt build failed'),
         );
@@ -371,15 +351,13 @@ describe('chat-prompt-tokens.service', () => {
             projectId: 'p1',
         });
 
-        expect(runtime.tokenCounters.heuristic.countText).not.toHaveBeenCalled();
-        expect(mockCountTextWithDefaultEncoding).toHaveBeenCalledWith(
-            'user: hello',
-        );
-        expect(label).toBe('gpt ≈ 2.3k tokens');
+        expect(runtime.tokenCounters.forFamily).toHaveBeenCalledWith('heuristic', expect.anything());
+        expect(mockFamilyCountText).toHaveBeenCalledWith('user: hello');
+        // 与折算地板区分的牙齿在「无模型早退」用例（中文长文）；此处锁链路结构。
+        expect(label).toMatch(/^gpt ≈ \S+ tokens$/);
     });
 
-    it('兜底：真分词器不可用（编码表建不起来）时才退回 heuristic.countText', async () => {
-        mockCountTextWithDefaultEncoding.mockReturnValueOnce(null as never);
+    it('兜底：forFamily 无驱动注册（返回 null）→ 回落 approximation 字符折算地板', async () => {
         mockBuildSessionPromptInput.mockResolvedValue({ok: true, value: {
             definition: {},
             layout: {persist: [], dynamic: []},
@@ -387,12 +365,13 @@ describe('chat-prompt-tokens.service', () => {
         }});
 
         const runtime = stubRuntime();
+        ((runtime.tokenCounters.forFamily as jest.Mock)).mockReturnValueOnce(null);
         const label = await loadLabelOrThrow(runtime, {
             sessionId: 's1',
             projectId: 'p1',
         });
 
-        expect(runtime.tokenCounters.heuristic.countText).toHaveBeenCalledWith(
+        expect(runtime.tokenCounters.approximation.countText).toHaveBeenCalledWith(
             'serialized',
         );
         expect(label).toBe('gpt ≈ 1k tokens');
@@ -419,7 +398,7 @@ describe('chat-prompt-tokens.service', () => {
         }});
         mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
         mockResolvePromptTokensWithBackfill.mockImplementation(
-            (_sid: string, _raw: unknown, _params: unknown, options?: unknown) => {
+            (_sid: string, _params: unknown, options?: unknown) => {
                 const preferEstimate = (
                     options as {preferEstimate?: boolean} | undefined
                 )?.preferEstimate;
@@ -454,7 +433,7 @@ describe('chat-prompt-tokens.service', () => {
         // 首帧确实带 preferEstimate
         expect(
             (
-                mockResolvePromptTokensWithBackfill.mock.calls[0]![3] as {
+                mockResolvePromptTokensWithBackfill.mock.calls[0]![2] as {
                     preferEstimate?: boolean;
                 }
             ).preferEstimate,
@@ -478,7 +457,7 @@ describe('chat-prompt-tokens.service', () => {
             }});
             mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
             mockResolvePromptTokensWithBackfill.mockImplementation(
-                (_sid: string, _raw: unknown, _params: unknown, options?: unknown) => {
+                (_sid: string, _params: unknown, options?: unknown) => {
                     const preferEstimate = (
                         options as {preferEstimate?: boolean} | undefined
                     )?.preferEstimate;
@@ -535,7 +514,7 @@ describe('chat-prompt-tokens.service', () => {
             }});
             mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
             mockResolvePromptTokensWithBackfill.mockImplementation(
-                (_sid: string, _raw: unknown, _params: unknown, options?: unknown) => {
+                (_sid: string, _params: unknown, options?: unknown) => {
                     const preferEstimate = (
                         options as {preferEstimate?: boolean} | undefined
                     )?.preferEstimate;
@@ -593,7 +572,7 @@ describe('chat-prompt-tokens.service', () => {
             }});
             mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
             mockResolvePromptTokensWithBackfill.mockImplementation(
-                (_sid: string, _raw: unknown, _params: unknown, options?: unknown) => {
+                (_sid: string, _params: unknown, options?: unknown) => {
                     const preferEstimate = (
                         options as {preferEstimate?: boolean} | undefined
                     )?.preferEstimate;
@@ -708,12 +687,12 @@ describe('chat-prompt-tokens.service', () => {
         }});
         mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
         // 精确轮（无 preferEstimate 的那次）挂起，直到取消落地才以取消错收场——
-        // 复刻真链路：cancelCount 下发 → Kotlin 检查点命中 → reject → 桥翻成
-        // PromptCountCancelledError 上抛。
+        // 复刻真链路：cancelSessionCounts 能力槽下发 → Kotlin 检查点命中 → reject →
+        // 桥翻成 core TokenCountCancelledError 上抛。
         let cancelled = false;
         let rejectInFlight: ((reason?: unknown) => void) | null = null;
         mockResolvePromptTokensWithBackfill.mockImplementation(
-            (_sid: string, _raw: unknown, _params: unknown, options?: unknown) => {
+            (_sid: string, _params: unknown, options?: unknown) => {
                 const preferEstimate = (
                     options as {preferEstimate?: boolean} | undefined
                 )?.preferEstimate;
@@ -752,14 +731,14 @@ describe('chat-prompt-tokens.service', () => {
             await new Promise(resolve => setImmediate(resolve));
             expect(mockResolvePromptTokensWithBackfill).toHaveBeenCalledTimes(2);
 
-            // hook 侧正式出口（换会话 / 卸载）：向桥下发取消。
-            PreciseUpgrade.cancel(scope.sessionId);
+            // hook 侧正式出口（换会话 / 卸载）：向注册中心能力槽下发取消。
+            PreciseUpgrade.cancel(runtime, scope.sessionId);
             expect(mockCancelSessionNativeCounts).toHaveBeenCalledWith(
                 's-cancel-inflight',
             );
 
-            // 原生取消落地：该轮以 PromptCountCancelledError 收场。
-            rejectInFlight!(new PromptCountCancelledError());
+            // 原生取消落地：该轮以 core TokenCountCancelledError 收场。
+            rejectInFlight!(new TokenCountCancelledError());
             await new Promise(resolve => setImmediate(resolve));
             await new Promise(resolve => setImmediate(resolve));
             // 不回调、不留痕：取消不是失败（无 [chat] prompt token … failed warn）。
@@ -796,7 +775,7 @@ describe('chat-prompt-tokens.service', () => {
         try {
             // 单发读数轮：resolve 段直接抛取消错 → 收成空串哨兵，不回落 fallback。
             mockResolvePromptTokensWithBackfill.mockRejectedValue(
-                new PromptCountCancelledError(),
+                new TokenCountCancelledError(),
             );
             const label = await loadLabelOrThrow(runtime, {
                 projectId: 'p',
@@ -804,12 +783,12 @@ describe('chat-prompt-tokens.service', () => {
             });
             expect(label).toBe('');
             // 没有回落重算（重算一遍恰是取消白做的原因）。
-            expect(mockCountTextWithDefaultEncoding).not.toHaveBeenCalled();
+            expect(runtime.tokenCounters.forFamily).not.toHaveBeenCalled();
 
             // 两阶段轮：升级轮的取消同样被 resolve 段 catch 收口 —— 不回调，且
             // PreciseUpgrade.run 的 catch（:386）一行都没碰，故无失败 warn。
             mockTwoPhaseResolve(() =>
-                Promise.reject(new PromptCountCancelledError()),
+                Promise.reject(new TokenCountCancelledError()),
             );
             const first = await loadResilientOrThrow(
                 runtime,
@@ -834,7 +813,7 @@ describe('chat-prompt-tokens.service', () => {
         }});
         mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
         mockResolvePromptTokensWithBackfill.mockImplementation(
-            (_sid: string, _raw: unknown, _params: unknown, options?: unknown) => {
+            (_sid: string, _params: unknown, options?: unknown) => {
                 const preferEstimate = (
                     options as {preferEstimate?: boolean} | undefined
                 )?.preferEstimate;
@@ -902,9 +881,10 @@ describe('chat-prompt-tokens.service', () => {
         mockBuildSessionPromptInput.mockResolvedValueOnce({ok: true, value: null});
         mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
 
+        const runtime = stubRuntime({contextWindow: 128_000});
         const upgrades: string[] = [];
         const label = await loadResilientOrThrow(
-            stubRuntime({contextWindow: 128_000}),
+            runtime,
             {projectId: 'p', sessionId: 's-bail'},
             l => {
                 upgrades.push(l);
@@ -915,7 +895,7 @@ describe('chat-prompt-tokens.service', () => {
         expect(label).toBe('');
         // 弃权即止：resolve 与 fallback 计数都不发生，升级回调不触发。
         expect(mockResolvePromptTokensWithBackfill).not.toHaveBeenCalled();
-        expect(mockCountTextWithDefaultEncoding).not.toHaveBeenCalled();
+        expect(runtime.tokenCounters.forFamily).not.toHaveBeenCalled();
         await new Promise(resolve => setImmediate(resolve));
         await new Promise(resolve => setImmediate(resolve));
         expect(upgrades).toEqual([]);
@@ -954,7 +934,7 @@ describe('chat-prompt-tokens.service', () => {
         expect(runtime.sessions.getSessionAgentConfig).not.toHaveBeenCalled();
         // 弃权即止：resolve 与 fallback 计数都不发生，后台升级轮不排。
         expect(mockResolvePromptTokensWithBackfill).not.toHaveBeenCalled();
-        expect(mockCountTextWithDefaultEncoding).not.toHaveBeenCalled();
+        expect(runtime.tokenCounters.forFamily).not.toHaveBeenCalled();
         await new Promise(resolve => setImmediate(resolve));
         await new Promise(resolve => setImmediate(resolve));
         expect(upgrades).toEqual([]);
@@ -998,7 +978,7 @@ describe('chat-prompt-tokens.service', () => {
         expect(label).toBe('');
         // fallback 的标志动作一个都没发生（listBySession 拉全量 + 折算计数）。
         expect(runtime.messages.listBySession).not.toHaveBeenCalled();
-        expect(mockCountTextWithDefaultEncoding).not.toHaveBeenCalled();
+        expect(runtime.tokenCounters.forFamily).not.toHaveBeenCalled();
         await new Promise(resolve => setImmediate(resolve));
         await new Promise(resolve => setImmediate(resolve));
         expect(upgrades).toEqual([]);
@@ -1018,7 +998,7 @@ describe('chat-prompt-tokens.service', () => {
             source: 'local',
         });
 
-        // ① 传了 shouldBail → 透传到第 4 参（core 读口的弃权观察点由此生效）。
+        // ① 传了 shouldBail → 透传到第 3 参 options（core 读口的弃权观察点由此生效）。
         const shouldBail = () => false;
         await loadResilientOrThrow(
             stubRuntime({contextWindow: 128_000}),
@@ -1029,7 +1009,7 @@ describe('chat-prompt-tokens.service', () => {
         // 错误通道迁移二期后 service 传的是包装判据（false → null / true → replaced），
         // 断言行为等价而非函数同一性。
         const passthrough = (
-            mockResolvePromptTokensWithBackfill.mock.calls[0]![3] as {
+            mockResolvePromptTokensWithBackfill.mock.calls[0]![2] as {
                 shouldBail: () => unknown;
             }
         ).shouldBail;
@@ -1043,7 +1023,7 @@ describe('chat-prompt-tokens.service', () => {
             sessionId: 's-bail-absent',
         });
         // 二期后 options 恒带 shouldBail（无判据时包装为恒 null）。
-        expect(mockResolvePromptTokensWithBackfill.mock.calls[0]![3]).toEqual({
+        expect(mockResolvePromptTokensWithBackfill.mock.calls[0]![2]).toEqual({
             sessionKkv: expect.objectContaining({get: expect.any(Function)}),
             shouldBail: expect.any(Function),
         });
@@ -1094,7 +1074,7 @@ describe('chat-prompt-tokens.service', () => {
         }});
         mockResolveTokenCounterModeForModel.mockResolvedValue('glm');
         mockResolvePromptTokensWithBackfill.mockImplementation(
-            (_sid: string, _raw: unknown, _params: unknown, options?: unknown) => {
+            (_sid: string, _params: unknown, options?: unknown) => {
                 const preferEstimate = (
                     options as {preferEstimate?: boolean} | undefined
                 )?.preferEstimate;
@@ -1254,7 +1234,7 @@ describe('chat-prompt-tokens.service', () => {
             Promise.resolve(family),
         );
         mockResolvePromptTokensWithBackfill.mockImplementation(
-            (_sid: string, _raw: unknown, _params: unknown, options?: unknown) => {
+            (_sid: string, _params: unknown, options?: unknown) => {
                 const preferEstimate = (
                     options as {preferEstimate?: boolean} | undefined
                 )?.preferEstimate;

@@ -8,7 +8,7 @@ import { ABORT_KEY, AbortRegistryFactory, AbortScopeFactory } from "@novel-maste
 import { AgentServiceFactory, type AgentAbortRegistry } from "@novel-master/core/agent";
 import { CompactionFactory } from "@novel-master/core/compaction";
 import { ProviderServiceFactory } from "@novel-master/core/provider";
-import { DefaultTokenCounterRegistry } from "@novel-master/core/tokenizer";
+import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
 import { SimpleEventBus } from "@novel-master/core/events";
 import { ChatServiceFactory } from "@novel-master/core/chat";
 import { PersistentStateFactory, SearchConfig, createPersistentPreferences } from "@novel-master/core";
@@ -27,7 +27,6 @@ import { DesktopDb } from "./connection.js";
 import { DesktopSksp } from "./register-platform-drivers.js";
 import { DesktopDbPath } from "./resolve-db-path.js";
 import { LlmFetchSetup } from "./setup-llm-fetch.js";
-import { EncodingCache } from "@novel-master/tokenizer-driver-node";
 import type { AppError } from "@novel-master/core/errors";
 import { Result } from "@novel-master/core/errors";
 import type { DesktopNovelMasterRuntime } from "./types.js";
@@ -130,9 +129,10 @@ export namespace DesktopRuntimeFactory {
         const mcpOAuth = McpOAuthFactory.create({ listServers: () => mcpServersCache.current, secretStore });
 
         const providerBundle = ProviderServiceFactory.create(conn, secretStore);
-        const tokenCounters = DefaultTokenCounterRegistry.create({
-            savedModels: providerBundle.savedModelRepo,
-        });
+        // 家族计数器注册中心（core 单例）：DesktopDb.get() 已先触发
+        // TokenizerNodeRegister.register（connection.ts），node 驱动的家族工厂与
+        // driverName 在装配前就挂好了；cl100k 启动预热也在 register 内自暖。
+        const tokenCounters = TokenizerFamilyRegistry;
 
         const eventBus = new SimpleEventBus();
         const compactionConditions = CompactionFactory.createConditionsStore(conn);
@@ -167,22 +167,6 @@ export namespace DesktopRuntimeFactory {
             tokenCounters,
             providerModels: providerBundle.providerModels,
         });
-
-        // 启动路径到此已全部走完（下面只是装配返回值），把 cl100k 建表挪到空闲时段，
-        // 避免第一次兜底读数在主进程同步阻塞 ~250ms（stream-metrics-native `agile-3`）。
-        // 编码表经 core `encoding-registry` 的 `enc:<encodingName>` 单命名空间收敛：
-        // 精确档（gpt-4 / gpt-3.5-turbo 等 cl100k 系模型）与兜底档共享这张预热表；
-        // gpt-4o（o200k）系模型首次精确计数仍会另建自己的表，不在本预热范围。
-        //
-        // 三条硬约束：① try/catch 静默——预热失败绝不影响启动，读数照走既有降级路径；
-        // ② 不得阻塞启动——只挂 `setTimeout`、**不 `await`**；③ 不许改成同步 `await getDefaultNodeEncoding()`。
-        setTimeout(() => {
-            try {
-                EncodingCache.getDefault();
-            } catch {
-                // 静默吞掉：预热只是「提前把表建好」，失败时兜底路径会自己再试一次。
-            }
-        }, 0);
 
         return Result.ok({
             conn,

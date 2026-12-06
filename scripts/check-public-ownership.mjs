@@ -123,8 +123,8 @@ const EXCEPTIONS = [
   },
   {
     barrel: "nmtp",
-    domains: ["domain/manager/tokenizer"],
-    why: "nmtp 是 tokenizer 驱动包的协议入口（变更点 6 拍板迁 public），TokenizerDriver 契约与 TokenizerRegistry 实例按 R4 住 manager/tokenizer",
+    domains: ["domain/manager/tokenizer", "domain/repo/tokenizer", "domain/component/tokenizer"],
+    why: "nmtp 是 tokenizer 驱动包的协议入口（变更点 6 拍板迁 public）：TokenizerFamilyRegistry 单例按 R4 住 manager/tokenizer、计数器契约端口住 repo/tokenizer（工厂与 L2 注入端口，分词器收敛 2026-12-06）、tiktoken 编码表查表（驱动专用内部细节）住 component/tokenizer",
   },
   {
     barrel: "tokenizer",

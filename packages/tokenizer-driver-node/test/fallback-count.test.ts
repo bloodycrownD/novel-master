@@ -2,36 +2,37 @@
  * 兜底计数（stream-metrics-native ④）：真 tokenizer 加载失败 / 编码表建不起来时，
  * 读数到底从哪来。
  *
- * 这组用例守的是**两级降级顺序**：
+ * 这组用例守的是**两级降级顺序**与**兜底单份**：
  * 1. 家族 tokenizer 加载失败 → 退到默认 cl100k **真计数**（不再直接折算）；
- * 2. 连 cl100k 表都建不起来 → 才退到最后一级的字符折算。
- * 两级都容易被「顺手改回去」，所以都显式钉住。
+ * 2. 连 cl100k 表都建不起来 → 才退到最后一级的字符折算；
+ * 3. 两级降级只住在 approximation counter 一处——web / SP 家族的失败路径委托它，
+ *    不再有各自的私有 fallbackCount 副本。
+ * 三件事都容易被「顺手改回去」，所以都显式钉住。
  */
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { before, describe, it } from "node:test";
 
 import {
     CHARACTERS_PER_TOKEN_RATIO,
-    DefaultTokenCounterRegistry,
     PromptLlmInputCount,
     serializePromptLlmInput,
     TokenCountTools,
-    type TokenizerFamily,
 } from "@novel-master/core/tokenizer";
+import { TokenizerFamilyRegistry } from "@novel-master/core/nmtp";
 import { EncodingCache } from "../src/impl/encoding-cache.js";
-import { SentencePieceFamilyCount } from "../src/impl/sentencepiece-token-counter.js";
-import {
-    WebFamilyCount,
-    WebTokenizerCounter,
-} from "../src/impl/web-tokenizer-counter.js";
+import { ApproximationCounter } from "../src/impl/approximation-counter.js";
+import { SentencepieceFamilyCounter } from "../src/impl/sentencepiece-family-counter.js";
+import { WebTokenizerFamilyCounter, type WebTokenizerFamily } from "../src/impl/web-tokenizer-family-counter.js";
 import { TokenizerNodeRegisterForTests } from "../src/register-for-tests.js";
 
 /** 一段中文正文：字符折算在它上面低估得最明显。 */
 const CHINESE =
     "他把伞收了，窗外的雨顺着玻璃往下淌，街灯在水洼里碎成一片橙。".repeat(20);
 
-/** node 驱动的 `tokenizerAssetPaths` 对这个家族返回 null ⇒ 加载必然失败 ⇒ 必走兜底。 */
-const UNKNOWN_FAMILY = "no-such-family" as unknown as TokenizerFamily;
+/** node 驱动的资产表对这个家族没有条目 ⇒ 加载必然失败 ⇒ 必走兜底。 */
+const UNKNOWN_FAMILY = "no-such-family" as unknown as WebTokenizerFamily;
 
 describe("兜底计数口径", () => {
     before(() => {
@@ -39,30 +40,38 @@ describe("兜底计数口径", () => {
     });
 
     it("F1: web 家族加载失败 → 默认 cl100k 真计数（非字符折算）", async () => {
-        const result = await WebFamilyCount.countPrompt(UNKNOWN_FAMILY, CHINESE);
-        assert.equal(result.estimated, true);
-        assert.equal(result.count, EncodingCache.countText(CHINESE));
+        const reading = await new WebTokenizerFamilyCounter(UNKNOWN_FAMILY).countText(CHINESE);
+        assert.equal(reading.estimated, true);
+        assert.equal(reading.tokenCount, EncodingCache.countText(CHINESE));
         assert.ok(
-            result.count > Math.ceil(CHINESE.length / CHARACTERS_PER_TOKEN_RATIO) * 3,
-            `web 兜底 ${result.count} 应远大于字符折算`,
+            reading.tokenCount > Math.ceil(CHINESE.length / CHARACTERS_PER_TOKEN_RATIO) * 3,
+            `web 兜底 ${reading.tokenCount} 应远大于字符折算`,
         );
     });
 
     it("F2: sentencepiece 家族加载失败 → 默认 cl100k 真计数（非字符折算）", async () => {
-        const result = await SentencePieceFamilyCount.countPrompt(UNKNOWN_FAMILY, CHINESE);
-        assert.equal(result.estimated, true);
-        assert.equal(result.count, EncodingCache.countText(CHINESE));
-        assert.ok(
-            result.count > Math.ceil(CHINESE.length / CHARACTERS_PER_TOKEN_RATIO) * 3,
-            `sentencepiece 兜底 ${result.count} 应远大于字符折算`,
-        );
+        // 失败注入：坏资产根让 `.model` 加载 ENOENT（SP 家族现仅 gemma 一族，
+        // 默认资产根下会真加载成功，必须显式制造故障）。
+        TokenizerNodeRegisterForTests.registerForTests(join(tmpdir(), "nm-no-such-tokenizer-assets"));
+        try {
+            const reading = await new SentencepieceFamilyCounter().countText(CHINESE);
+            assert.equal(reading.estimated, true);
+            assert.equal(reading.tokenCount, EncodingCache.countText(CHINESE));
+            assert.ok(
+                reading.tokenCount > Math.ceil(CHINESE.length / CHARACTERS_PER_TOKEN_RATIO) * 3,
+                `sentencepiece 兜底 ${reading.tokenCount} 应远大于字符折算`,
+            );
+        } finally {
+            TokenizerNodeRegisterForTests.registerForTests();
+        }
     });
 
-    it("F3: 同步 countText / countMessages 仍是字符折算（同步 port 不改）", () => {
-        const counter = new WebTokenizerCounter(UNKNOWN_FAMILY as never);
-        const charRatio = Math.ceil(CHINESE.length / CHARACTERS_PER_TOKEN_RATIO);
-        assert.equal(counter.countText(CHINESE), charRatio);
-        assert.equal(counter.countMessages([]), 0);
+    it("F3: approximation counter 单份——cl100k 优先读数与 EncodingCache 同源", async () => {
+        // web / SP 的降级委托与 heuristic 家族主路径共用这一个实现：读数与
+        // EncodingCache.countText（整串增量口径）逐值一致，estimated 恒 true。
+        const reading = await new ApproximationCounter().countText(CHINESE);
+        assert.equal(reading.estimated, true);
+        assert.equal(reading.tokenCount, EncodingCache.countText(CHINESE));
     });
 
     it("F4: 连 cl100k 表都建不起来 → 才退到最后一级的字符折算", async () => {
@@ -79,7 +88,7 @@ describe("兜底计数口径", () => {
                 layout,
                 ctx,
                 savedModelId: "openai/my-custom/foo",
-                registry: DefaultTokenCounterRegistry.create({} as Record<string, never>),
+                registry: TokenizerFamilyRegistry,
             })).value;
             const serialized =
                 (await serializePromptLlmInput(layout, ctx)).value +

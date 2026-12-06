@@ -17,10 +17,10 @@
  *   情况挡在调用方之前。
  *
  * 编码名解析（best-effort）：sessionId → 会话 agent 配置 modelId（缺省回退
- * agent pin）→ saved model → `vendorModelId` → core 的
- * `TokenizerFamilyResolver.resolve` / `TokenizerFamilyResolver.mapVendorModelIdToTiktokenModel` +
- * js-tiktoken 的 `getEncodingNameForModel` → `o200k_base`（gpt-4o/o1/o3/o4/
- * gpt-4.1/gpt-4.5/gpt-5/gpt-6）否则 `cl100k_base`。
+ * agent pin）→ saved model → `vendorModelId` → RN 驱动 `encoding` 子路径的
+ * `Encoding.resolveWithFallback`（两跳解析单源：官方映射 + core vendor 前缀表 →
+ * `o200k_base`（gpt-4o/o1/o3/o4/gpt-4.1/gpt-4.5/gpt-5/gpt-6）否则 `cl100k_base`，
+ * 解析不出/出界落 cl100k 近似）。本文件不再自抄一份「模型名转编码名」查表。
  * - **仅实时速率链路适用**（本文件；上下文占用链路走驱动按家族真分词器）：
  *   非 tiktoken 家族（claude/qwen/glm…）本轮也用 cl100k 估算——这些模型
  *   各有自己的 tokenizer，js-tiktoken 给不出真值，用 cl100k 只是**近似估算**
@@ -33,22 +33,19 @@
  * @module lib/service/chat/stream-token-estimator
  */
 
-import {IncrementalTokenCounter, TokenizerFamilyResolver} from '@novel-master/core/tokenizer';
+import {IncrementalTokenCounter} from '@novel-master/core/tokenizer';
 
 /** core Result 的线上结构（`Result` 本体尚未进 public 面，三期收口时换真类型）。 */
 type ResultWire<T> = {readonly ok: true; readonly value: T} | {readonly ok: false; readonly error: unknown};
-import {getEncodingNameForModel} from 'js-tiktoken/lite';
 // 编码表的**单例缓存下沉到驱动**（stream-metrics-native ④）：本文件原来自己维护
-// 一份 `encodingByCacheKey`，而驱动侧的兜底计数（`count-prompt-llm-input`）也
-// 要用 cl100k——同进程两份表就是白付两次 185–248ms 的构造。驱动的
-// `getRnEncoding` 是惰性构造 + 按名缓存 + 构造失败缓存 null，与本文件原有策略
-// 逐条一致，故这里直接复用，语义不变、重复内存消失。
+// 一份 `encodingByCacheKey`，而驱动侧的兜底计数也要用 cl100k——同进程两份表就是
+// 白付两次 185–248ms 的构造。驱动的 `EncodingCache.get` 是惰性构造 + 按名缓存 +
+// 构造失败缓存 null，与本文件原有策略逐条一致，故这里直接复用，语义不变、
+// 重复内存消失。编码名解析同样单源到驱动（`Encoding.resolveWithFallback`，
+// tokenizer-convergence：删自抄查表）。
 // 走 `./encoding` 子路径而非主入口：主入口会连带拉进 `react-native` 与原生
 // bridge，而本服务只是纯逻辑。
-import {EncodingCache, type RnEncodingName} from '@novel-master/tokenizer-driver-rn/encoding';
-
-/** 支持的编码名（本模块只区分这两张表）。 */
-type StreamTokenEncodingName = RnEncodingName;
+import {Encoding, EncodingCache} from '@novel-master/tokenizer-driver-rn/encoding';
 
 /** 会话级 vendor model id 提示缓存（异步解析结果；上限防无界增长）。 */
 const VENDOR_MODEL_HINT_CACHE_MAX = 32;
@@ -83,50 +80,14 @@ export interface StreamTokenModelHintRuntime {
 }
 
 export namespace StreamTokenEstimator {
-    /** 模型名 → 编码名（只区分 o200k/cl100k；try/catch 兜底未知模型抛错）。 */
-    function encodingForModel(model: string): StreamTokenEncodingName | null {
-        try {
-            // getEncodingNameForModel 的入参类型是字面量模型名联合，vendor 侧是任意
-            // 字符串（未知模型会抛错）——按 unknown 传入、异常兜底。
-            return getEncodingNameForModel(model as never) === 'o200k_base' ? 'o200k_base' : 'cl100k_base';
-        } catch {
-            return null;
-        }
-    }
-
-    /**
-   * vendorModelId → 编码名（best-effort，解析不出/非 tiktoken 家族落 cl100k）。
-   *
-   * 顺序：先直接问 js-tiktoken（能命中 `gpt-4o` / `gpt-5` 这类标准 id 及其
-   * 快照名），再按 core 的家族表走 vendor 前缀映射（`openai/gpt-4o`、
-   * `gpt-4.1-mini` 等子串形态）。两次都问不出 → cl100k。
-   */
-    export function resolveEncodingName(vendorModelId: string | null | undefined): StreamTokenEncodingName {
-        const id = (vendorModelId ?? '').trim();
-        if (id.length === 0) {
-            return 'cl100k_base';
-        }
-        const direct = encodingForModel(id);
-        if (direct != null) {
-            return direct;
-        }
-        if (TokenizerFamilyResolver.resolve(id, 'auto') === 'tiktoken') {
-            const mapped = encodingForModel(TokenizerFamilyResolver.mapVendorModelIdToTiktokenModel(id));
-            if (mapped != null) {
-                return mapped;
-            }
-        }
-        return 'cl100k_base';
-    }
-
     /**
    * 建一条实时 token 估算器（尾窗增量计数）；编码表不可用时返回 null，
-   * 调用方（SessionStreamUnit）回退启发式。
+   * 调用方（SessionStreamUnit）回退启发式。编码名解析单源在 RN 驱动
+   * `Encoding.resolveWithFallback`（本文件删自抄查表，tokenizer-convergence）。
    */
     // nm-style: keep-public — stream-token-estimator.test.ts 直接 import 多用例断言（null 回退/计数口径），测试锁名
     export function create(options?: {readonly vendorModelId?: string | null | undefined}): IncrementalTokenCounter | null {
-        const encodingName = resolveEncodingName(options?.vendorModelId ?? null);
-        const encoding = EncodingCache.get(encodingName);
+        const encoding = EncodingCache.get(Encoding.resolveWithFallback(options?.vendorModelId ?? ''));
         if (encoding == null) {
             return null;
         }
@@ -193,7 +154,7 @@ export namespace StreamTokenEstimator {
                 // 没赶上」的首 run（此时 `begin()` 会按 cl100k 起算并同步构造，不热就
                 // 白付一次）。`setTimeout(..., 0)` 只是挪到下一个宏任务，不等于不卡。
                 setTimeout(() => {
-                    EncodingCache.get(resolveEncodingName(vendorModelId));
+                    EncodingCache.get(Encoding.resolveWithFallback(vendorModelId ?? ''));
                     EncodingCache.get('cl100k_base');
                 }, 0);
             })

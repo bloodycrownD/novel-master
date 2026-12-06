@@ -13,12 +13,13 @@
  */
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import {  registerNodeTokenizerDriverForTests  } from "../../helpers/register-node-tokenizer-driver-for-tests.js";
 import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
-import {  DefaultTokenCounterRegistry, CurrentPromptTokens, sessionApiPromptTokenCache  } from "../../../src/public/tokenizer.js";
+import {  sessionApiPromptTokenCache  } from "../../../src/public/tokenizer.js";
+import {  PromptTokenUsage  } from "../../../src/service/tokenizer/prompt-usage.service.js";
 import {  ChatTokenEstimateMemo  } from "../../../src/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { PromptRenderContext } from "../../../src/domain/model/prompt/prompt-render-context.js";
-import {  emptyRegistryDeps  } from "./registry-test-helpers.js";
+import {  TokenizerFamilyRegistry  } from "../../../src/domain/manager/tokenizer/family-registry.manager.js";
+import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
 
 function msg(seq: number, text: string): ChatMessageData {
     return {
@@ -63,7 +64,7 @@ function params(
         layout: layoutOf(layout),
         ctx,
         savedModelId: "openai/gpt-4o",
-        registry: DefaultTokenCounterRegistry.create(emptyRegistryDeps()),
+        registry: TokenizerFamilyRegistry,
     };
 }
 
@@ -81,9 +82,9 @@ function keyOf(
     });
 }
 
-/** Outcome 收窄：本文件用例只关心 completed 分支（弃权语义在 resolve-current-prompt-tokens.test.ts）。 */
-async function resolveCompleted(...args: Parameters<typeof resolveCurrentPromptTokens>) {
-    const outcome = await CurrentPromptTokens.resolve(...args);
+/** Outcome 收窄：本文件用例只关心 completed 分支（弃权语义在 prompt-usage.service.test.ts）。 */
+async function resolveCompleted(...args: Parameters<typeof PromptTokenUsage.resolve>) {
+    const outcome = await PromptTokenUsage.resolve(...args);
     assert.equal(outcome.kind, "completed", "非弃权路径必须收成 completed 分支");
     return outcome.value;
 }
@@ -242,7 +243,7 @@ describe("chat-token-estimate-memo（单元）", () => {
 
 describe("chat-token-estimate-memo（resolve 集成）", () => {
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         ChatTokenEstimateMemo.clear();
     });

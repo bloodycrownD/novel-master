@@ -442,3 +442,98 @@ describe("prompt-whole-cache L1 种子节流（r3-cache-2）", () => {
         assert.equal(await promptWholeCache.seedFromKkv(null, WHOLE_ROW_SESSION), 0);
     });
 });
+
+/**
+ * T-T11 落盘兼容（C5）：家族收窄前落盘的 `kind` 字符串读数键已作废——解析时
+ * 该条**静默丢弃**（= 下次 miss 重算），不迁移数据、不清库、不崩溃；`estimated`
+ * 字段非法同条丢弃。旧 scope 条目因键不同自然 miss。
+ */
+describe("prompt-whole-cache 落盘兼容（T-T11：旧家族名作废重算）", () => {
+    beforeEach(() => {
+        promptWholeCache.clearForTests();
+    });
+
+    /** 预置一行 L1 种子（不经 record，直接写库模拟历史落盘）。 */
+    async function seedWholeRow(
+        kkv: SessionKkvService,
+        sessionId: string,
+        items: [string, string, number, string, boolean][]
+    ): Promise<void> {
+        await kkv.set(
+            sessionId,
+            SESSION_KKV_DOMAIN_TOKEN_CHUNKS,
+            PROMPT_WHOLE_CACHE_KEY,
+            JSON.stringify({ v: 2, items })
+        );
+    }
+
+    function createFakeKkv(): SessionKkvService {
+        const store = new Map<string, string>();
+        return {
+            async get(sessionId, domain, key) {
+                return store.get(`${sessionId}#${domain}#${key}`) ?? null;
+            },
+            async set(sessionId, domain, key, value) {
+                store.set(`${sessionId}#${domain}#${key}`, value);
+            },
+        } as SessionKkvService;
+    }
+
+    it("已移除家族名（llama 等）的条目丢弃不抛、同 payload 的有效条目照常载入", async () => {
+        const kkv = createFakeKkv();
+        await seedWholeRow(kkv, "s-t11", [
+            ["1111111111111111", "vendor/m:tk:auto:node", 10, "llama", false],
+            ["2222222222222222", "vendor/m:tk:auto:node", 20, "mistral", false],
+            ["3333333333333333", "vendor/m:tk:auto:node", 30, "tiktoken", false],
+        ]);
+
+        const seeded = await promptWholeCache.seedFromKkv(kkv, "s-t11");
+        assert.equal(seeded, 1, "三条里只有现役家族条目存活");
+        assert.equal(promptWholeCache.lookup("", "vendor/m:tk:auto:node", "1111111111111111"), undefined, "llama 条目作废重算");
+        assert.equal(promptWholeCache.lookup("", "vendor/m:tk:auto:node", "2222222222222222"), undefined, "mistral 条目作废重算");
+        assert.deepEqual(
+            promptWholeCache.lookup("", "vendor/m:tk:auto:node", "3333333333333333"),
+            { tokenCount: 30, counterKind: "tiktoken", estimated: false },
+            "现役家族条目照常命中",
+        );
+    });
+
+    it("estimated 非法的条目同条丢弃；全部条目非法时行为 = 无种子", async () => {
+        const kkv = createFakeKkv();
+        await seedWholeRow(kkv, "s-t11-est", [
+            ["4444444444444444", SCOPE, 40, "glm", true],
+            ["5555555555555555", SCOPE, 50, "claude", false],
+        ]);
+
+        assert.equal(await promptWholeCache.seedFromKkv(kkv, "s-t11-est"), 1, "est:true 条目丢弃、有效条目存活");
+        assert.equal(promptWholeCache.lookup("", SCOPE, "4444444444444444"), undefined);
+        assert.ok(promptWholeCache.lookup("", SCOPE, "5555555555555555") != null);
+
+        // 全非法 → 0 条载入、不抛错（下次全部重算）。
+        await seedWholeRow(kkv, "s-t11-all-bad", [["6666666666666666", SCOPE, 60, "llama", true]]);
+        assert.equal(await promptWholeCache.seedFromKkv(kkv, "s-t11-all-bad"), 0);
+        assert.equal(promptWholeCache.lookup("", SCOPE, "6666666666666666"), undefined);
+    });
+
+    it("旧 scope 条目：解析放行但按新键查询自然 miss（等淘汰，不崩溃）", async () => {
+        const kkv = createFakeKkv();
+        const legacyScope = "vendor/m:tk:auto\\u0000llama-node";
+        await seedWholeRow(kkv, "s-t11-scope", [["7777777777777777", legacyScope, 70, "tiktoken", false]]);
+
+        assert.equal(await promptWholeCache.seedFromKkv(kkv, "s-t11-scope"), 1, "scope 是自由串、解析放行");
+        assert.ok(promptWholeCache.lookup("", legacyScope, "7777777777777777") != null, "旧 scope 条目在旧键下仍在");
+        assert.equal(
+            promptWholeCache.lookup("", "vendor/m:tk:auto:node", "7777777777777777"),
+            undefined,
+            "新 scope 键查不到旧条目 → 自然 miss 重算",
+        );
+    });
+
+    it("结构坏行维持整体拒绝：坏 hash/条目形状仍使整行按无种子处理", async () => {
+        const kkv = createFakeKkv();
+        // hash16 形态坏 → 整体 null（结构坏 = 行不可信，与 C5 的条目级丢弃分层）。
+        await seedWholeRow(kkv, "s-t11-bad-hash", [["zz", SCOPE, 10, "tiktoken", false]]);
+        assert.equal(await promptWholeCache.seedFromKkv(kkv, "s-t11-bad-hash"), 0);
+        assert.equal(promptWholeCache.stats().entries, 0);
+    });
+});

@@ -23,16 +23,17 @@ import {  type VfsService  } from "@novel-master/core/vfs";
 import type { MessageService } from "../../src/service/chat/port/chat.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
-import {  registerNodeTokenizerDriverForTests  } from "../helpers/register-node-tokenizer-driver-for-tests.js";
-import {  DefaultTokenCounterRegistry  } from "../../src/public/tokenizer.js";
+import {  chunkCountingFakeFactory, mountTokenizerRegistryForTests  } from "../helpers/mount-tokenizer-registry-for-tests.js";
+import {  TokenizerFamilyRegistry  } from "../../src/domain/manager/tokenizer/family-registry.manager.js";
 import {  SessionApiPromptTokenEntry  } from "../../src/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  ChatTokenEstimateMemo  } from "../../src/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { SessionKkvService } from "../../src/domain/model/session-kkv/session-kkv.js";
 import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/domain/model/events/event-types.js";
-import {  emptyRegistryDeps  } from "../infra/tokenizer/registry-test-helpers.js";
 import {  TokenRatioConditionTrigger  } from "../../src/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
+import type { CompactionEvaluationContext } from "../../src/domain/model/compaction-conditions/compaction-condition-trigger.js";
+import {  PromptTokenUsage  } from "../../src/service/tokenizer/prompt-usage.service.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p-token-cache";
@@ -184,7 +185,7 @@ async function resolveCompleted(...args: Parameters<typeof CurrentPromptTokens.r
 
 describe("AgentRunner session API prompt token cache", () => {
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
     });
@@ -232,7 +233,7 @@ describe("AgentRunner session API prompt token cache", () => {
         assert.equal(row?.savedModelId, RUN_MODEL_ID);
         assert.equal(typeof row?.atMs, "number");
 
-        const tokenRegistry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+        const tokenRegistry = TokenizerFamilyRegistry;
         const params = {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -255,14 +256,16 @@ describe("AgentRunner session API prompt token cache", () => {
         assert.equal(resolved.source, "api");
         assert.equal(resolved.tokenCount, 4242);
 
-        const trigger = new TokenRatioConditionTrigger(
-            {
-                tokenRatio: 0.01,
-                resolveContextWindow: async () => Result.ok(100_000),
-                resolveTokenizerOverride: async () => Result.ok("auto"),
-            },
-            tokenRegistry,
-        );
+        const trigger = new TokenRatioConditionTrigger({
+            tokenRatio: 0.01,
+            resolveContextWindow: async () => Result.ok(100_000),
+            resolvePromptUsage: async (evaluation: CompactionEvaluationContext) => PromptTokenUsage.resolve(evaluation.sessionId, {
+                layout: evaluation.layout,
+                ctx: evaluation.ctx,
+                savedModelId: evaluation.modelContext.savedModelId,
+                registry: tokenRegistry,
+            }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true }),
+        });
         // 4242 > floor(100000*0.01)=1000 → true；且与 resolve 同读 API
         assert.equal(
             (await trigger.shouldTrigger(session, {
@@ -401,7 +404,7 @@ describe("AgentRunner session API prompt token cache", () => {
         // 非 completed 收尾必须连 KKV 行一起清：否则重启后从 KKV 读回旧值
         assert.equal(await rawPromptTokenRow(), null);
 
-        const tokenRegistry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+        const tokenRegistry = TokenizerFamilyRegistry;
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -454,7 +457,7 @@ describe("AgentRunner session API prompt token cache", () => {
         // 非 completed 收尾必须连 KKV 行一起清：否则重启后从 KKV 读回旧值
         assert.equal(await rawPromptTokenRow(), null);
 
-        const tokenRegistry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+        const tokenRegistry = TokenizerFamilyRegistry;
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -500,7 +503,7 @@ describe("AgentRunner session API prompt token cache", () => {
         // 非 completed 收尾必须连 KKV 行一起清：否则重启后从 KKV 读回旧值
         assert.equal(await rawPromptTokenRow(), null);
 
-        const tokenRegistry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+        const tokenRegistry = TokenizerFamilyRegistry;
         const resolved = await resolveCompleted(SESSION_ID, {
             layout: { persist: [], dynamic: [] },
             ctx: { workplaceDisplay: "", messages: [] },
@@ -518,7 +521,7 @@ describe("AgentRunner session API prompt token cache", () => {
  */
 describe("AgentRunner 每 step usage 回锚", () => {
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
     });
@@ -554,7 +557,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
             },
         ]);
 
-        const tokenRegistry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+        const tokenRegistry = TokenizerFamilyRegistry;
         const seen: { tokenCount: number; counterKind: string }[] = [];
 
         const registry = new ToolRegistry();
@@ -641,7 +644,7 @@ describe("AgentRunner 每 step usage 回锚", () => {
  */
 describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", () => {
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
     });
@@ -660,8 +663,15 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
     const MUST_TRIGGER_OPTIONS = {
         tokenRatio: 0.0001,
         resolveContextWindow: async () => Result.ok(1_000_000),
-        resolveTokenizerOverride: async () => Result.ok("auto"),
-    } as const;
+        // 与 bootstrap/compaction-conditions/compaction-factory 同款的读口接线
+        // （override 读口在生产由 providerModels 注入，测试缺省 auto）。
+        resolvePromptUsage: async (evaluation: CompactionEvaluationContext) => PromptTokenUsage.resolve(evaluation.sessionId, {
+            layout: evaluation.layout,
+            ctx: evaluation.ctx,
+            savedModelId: evaluation.modelContext.savedModelId,
+            registry: TokenizerFamilyRegistry,
+        }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true }),
+    };
 
     it("T-G1a: 重启（clearAll）后第二轮的压缩评估仍用 KKV 里的 api 值", async () => {
         // 第一轮：正常 completed，落下 4242 的 api 值。
@@ -714,12 +724,9 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             },
         ]);
 
-        const tokenRegistry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+        const tokenRegistry = TokenizerFamilyRegistry;
         const seen: { tokenCount: number; counterKind: string }[] = [];
-        const realTrigger = new TokenRatioConditionTrigger(
-            MUST_TRIGGER_OPTIONS,
-            tokenRegistry,
-        );
+        const realTrigger = new TokenRatioConditionTrigger(MUST_TRIGGER_OPTIONS);
 
         const messagesStub = {
             listBySession: async () => [],
@@ -783,7 +790,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
     });
 
     it("T-G1b: tool description 变长 → 压缩评估的本地档 tokenCount 明显变大（tools 接上了）", async () => {
-        const tokenRegistry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+        const tokenRegistry = TokenizerFamilyRegistry;
 
         /**
      * 跑一轮真实链路，返回压缩评估读口读到的本地档 tokenCount。
@@ -796,10 +803,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
             description: string
         ): Promise<{ tokenCount: number; toolCount: number }> => {
             const readings: { tokenCount: number; toolCount: number }[] = [];
-            const realTrigger = new TokenRatioConditionTrigger(
-                MUST_TRIGGER_OPTIONS,
-                tokenRegistry,
-            );
+            const realTrigger = new TokenRatioConditionTrigger(MUST_TRIGGER_OPTIONS);
             const session = new InMemoryAgentSession();
             unwrap(await session.append("user", TextBlocks.of("go")));
             const model = createMockModel([
@@ -887,7 +891,7 @@ describe("AgentRunner → TokenRatioConditionTrigger → 读口 接线 (G-1)", (
  */
 describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", () => {
     beforeEach(() => {
-        registerNodeTokenizerDriverForTests();
+        mountTokenizerRegistryForTests({ families: { tiktoken: chunkCountingFakeFactory("tiktoken").factory } });
         sessionApiPromptTokenCache.clearAll();
         sessionKkv = createMemorySessionKkv();
         ChatTokenEstimateMemo.clear();
@@ -928,7 +932,7 @@ describe("AgentRunner → 压缩评估 ctx 的组装指纹透传 (r4-core-2)", (
                 raw: {},
             },
         ]);
-        const tokenRegistry = DefaultTokenCounterRegistry.create(emptyRegistryDeps());
+        const tokenRegistry = TokenizerFamilyRegistry;
         const evaluatedFingerprints: Array<string | undefined> = [];
 
         const runner = AgentServiceFactory.createRunner(

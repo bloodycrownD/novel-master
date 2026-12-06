@@ -471,8 +471,9 @@ describe('useChatTabScope 精确升级的会话身份弃权与延迟收口（cr2
         });
         expect(cancelDelayMock).toHaveBeenCalledWith('s1');
         // T-TC6：在途原生计数的取消与延迟收口**同点并调、同参**（都是发起那一轮
-        // 的会话身份，不是当前会话）。
-        expect(cancelMock).toHaveBeenCalledWith('s1');
+        // 的会话身份，不是当前会话）。tokenizer-convergence 起 cancel 首参收 runtime
+        // （取消指令经 runtime.tokenCounters.cancelSessionCounts 能力槽下发）。
+        expect(cancelMock).toHaveBeenCalledWith(expect.anything(), 's1');
 
         // s1 那轮若仍被启动（越窗时刻）：判据已改判 true → 升级重活一行不跑。
         expect(bailBySession.get('s1')?.()).toBe(true);
@@ -494,8 +495,8 @@ describe('useChatTabScope 精确升级的会话身份弃权与延迟收口（cr2
         harness!.unmount();
         harness = undefined;
         expect(cancelDelayMock).toHaveBeenCalledWith('s1');
-        // T-TC6：卸载同样下发在途取消（同点并调、同参）。
-        expect(cancelMock).toHaveBeenCalledWith('s1');
+        // T-TC6：卸载同样下发在途取消（同点并调、同参；首参 runtime 见上条注）。
+        expect(cancelMock).toHaveBeenCalledWith(expect.anything(), 's1');
     });
 });
 

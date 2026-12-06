@@ -9,7 +9,6 @@ import { PromptAssembler } from "@novel-master/core/chat";
 import { PromptBuilder, type AgentPromptLayout, type PromptLlmInput, type PromptRenderContext } from "@novel-master/core/prompt";
 import { WorkplaceDisplayAssembler } from "@novel-master/core/workplace";
 import { VfsRoots } from "@novel-master/core/vfs";
-import type { ChatMessageData } from "@novel-master/core/chat";
 import type { DesktopNovelMasterRuntime } from "../runtime/types.js";
 
 export interface SessionPromptScope {
@@ -27,12 +26,6 @@ export interface SessionPromptInputBundle {
     readonly layout: AgentPromptLayout;
     readonly ctx: PromptRenderContext;
     readonly input: PromptLlmInput;
-    /**
-   * 可见消息列表（SQL 层已滤 hidden）：读口本地重算（
-   * `CurrentPromptTokens.resolve`）直接消费，避免再开一次查询；resolve 侧
-   * 的回填参数已废弃，可见口径不影响任何消费方。
-   */
-    readonly rawMessages: readonly ChatMessageData[];
 }
 
 /** null = build 分段弃权（run 在途，调用方保留旧标签）；弃权走返回值不走异常（error-matrix-final R3）。 */
@@ -127,6 +120,6 @@ export namespace SessionPromptInputService {
         // 四期签名：PromptBuilder.llmInput 沿 Result 回传，Err 并进本函数通道。
         const built = await PromptBuilder.llmInput(resolved.prompts, ctx);
         if (!built.ok) return Result.err(built.error);
-        return Result.ok({ definition: resolved, layout: resolved.prompts, ctx, input: built.value, rawMessages: visibleMessages });
+        return Result.ok({ definition: resolved, layout: resolved.prompts, ctx, input: built.value });
     }
 }

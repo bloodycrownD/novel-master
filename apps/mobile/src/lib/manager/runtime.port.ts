@@ -35,7 +35,7 @@ import type {
     ProviderService,
     ProviderServiceBundle,
 } from '@novel-master/core/provider';
-import type {TokenCounterRegistry} from '@novel-master/core/tokenizer';
+import type {TokenizerFamilyRegistry} from '@novel-master/core/tokenizer';
 import type {SmartSortRuleService} from '@novel-master/core/smart-sort-rule';
 import type {MessageCheckpointService} from '@novel-master/core/message-checkpoint';
 import type {SessionFsService} from '@novel-master/core/session-fs';
@@ -117,7 +117,7 @@ export interface MobileNovelMasterRuntime {
    * 消费）+ OAuth 回调接缝。字段名与 core port 切片同名（runtime 对象直接当 port 传）。
    */
     readonly mcp: McpRuntimeSlice;
-    readonly tokenCounters: TokenCounterRegistry;
+    readonly tokenCounters: TokenizerFamilyRegistry;
     readonly userVfsTurn: UserVfsTurnService;
     /**
    * 会话流式单元编排器（门禁、事件驱动 refcount、通知、前台保活、

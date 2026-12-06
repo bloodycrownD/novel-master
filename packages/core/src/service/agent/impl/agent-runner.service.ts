@@ -21,8 +21,8 @@ import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { MessageCheckpointService } from "@/service/message-checkpoint/port/message-checkpoint.port.js";
 import { ToolDefinitions } from "@/domain/repo/llm/tool-definitions.js";
-import { LastPromptUsage } from "@/domain/manager/tokenizer/pick-last-prompt-usage.manager.js";
-import { SessionApiPromptTokenEntry } from "@/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import { LastPromptUsage } from "@/service/tokenizer/last-prompt-usage.service.js";
+import { PromptTokenUsage } from "@/service/tokenizer/prompt-usage.service.js";
 import type { ModelRequestOptions, ModelRequestService } from "@/service/provider/port/model-request.port.js";
 import { PromptBuilder } from "@/domain/manager/prompt/render-prompt.manager.js";
 import { OrphanToolResults } from "@/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
@@ -247,7 +247,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
                 if (publishRunLifecycle) {
                     bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stopReason, vfsMutated: vfsMutatedInRun });
                 }
-                void SessionApiPromptTokenEntry.invalidate(this.deps.sessionKkv, sessionId);
+                void PromptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
                 return Result.ok({ stepsExecuted, finished, stopReason, rounds });
             }
             const runError = e instanceof Error ? e.message : String(e);
@@ -280,7 +280,7 @@ export class DefaultAgentRunner implements AgentRunnerPort {
             // FAILED / 非 Abort throw 不到达 FINISHED：必清 API 占用（进程内热层 +
             // session KKV 行双删），避免重启后从 KKV 读回旧值。
             // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void SessionApiPromptTokenEntry.invalidate(this.deps.sessionKkv, sessionId);
+            void PromptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
             if (publishRunLifecycle) {
                 bus.publish(EVENT_AGENT_RUN_FAILED, {
                     sessionId,
@@ -855,15 +855,11 @@ export class DefaultAgentRunner implements AgentRunnerPort {
         // 会话，与 anchorStepUsage / 失败消息落库同一条豁免，走 else 连旧值失效。
         const picked = LastPromptUsage.pick(rounds);
         if (persistMessages && stopReason === "completed" && picked !== undefined) {
-            SessionApiPromptTokenEntry.write(this.deps.sessionKkv, sessionId, {
-                promptTokens: picked,
-                atMs: Date.now(),
-                savedModelId: options.savedModelId,
-                ...(lastAnchorSeq != null ? { anchorSeq: lastAnchorSeq } : {}),
-            });
+            const usageRecord = {promptTokens: picked, atMs: Date.now(), savedModelId: options.savedModelId, ...(lastAnchorSeq != null ? {anchorSeq: lastAnchorSeq} : {})};
+            PromptTokenUsage.recordUsage(sessionId, usageRecord, this.deps.sessionKkv);
         } else {
             // run 收尾不等 IO：这里刻意保持 fire-and-forget（不 await KKV 删除）。
-            void SessionApiPromptTokenEntry.invalidate(this.deps.sessionKkv, sessionId);
+            void PromptTokenUsage.invalidate(sessionId, this.deps.sessionKkv);
         }
 
         return Result.ok({
@@ -898,12 +894,8 @@ export class DefaultAgentRunner implements AgentRunnerPort {
         if (typeof promptTokens !== "number" || !Number.isFinite(promptTokens)) {
             return args.prevAnchorSeq;
         }
-        SessionApiPromptTokenEntry.write(this.deps.sessionKkv, args.sessionId, {
-            promptTokens,
-            atMs: Date.now(),
-            savedModelId: args.savedModelId,
-            ...(args.anchorSeq != null ? { anchorSeq: args.anchorSeq } : {}),
-        });
+        const usageRecord = {promptTokens, atMs: Date.now(), savedModelId: args.savedModelId, ...(args.anchorSeq != null ? {anchorSeq: args.anchorSeq} : {})};
+        PromptTokenUsage.recordUsage(args.sessionId, usageRecord, this.deps.sessionKkv);
         return args.anchorSeq;
     }
 }

@@ -34,7 +34,7 @@ import type {
     ProviderServiceBundle,
 } from "@novel-master/core/provider";
 import type { SecretStore } from "@novel-master/core/sksp";
-import type { TokenCounterRegistry } from "@novel-master/core/tokenizer";
+import type { TokenizerFamilyRegistry } from "@novel-master/core/tokenizer";
 import type { MessageCheckpointService } from "@novel-master/core/message-checkpoint";
 import type { SessionFsService } from "@novel-master/core/session-fs";
 import type { SmartSortRuleService } from "@novel-master/core/smart-sort-rule";
@@ -96,7 +96,8 @@ export interface DesktopNovelMasterRuntime {
     readonly agentAbortRegistry: AgentAbortRegistry;
     /** 按 sessionId 索引 in-flight run 的流句柄，供 IPC 订阅 / 取消订阅。 */
     readonly streamRegistry: AgentStreamRegistry;
-    readonly tokenCounters: TokenCounterRegistry;
+    /** 家族计数器注册中心（core 单例；驱动 register 时挂载家族工厂，app 只面对契约）。 */
+    readonly tokenCounters: TokenizerFamilyRegistry;
     readonly userVfsTurn: UserVfsTurnService;
     /**
    * 搜索引擎配置（search 工具用）：core 工厂包 kkv + secretStore，

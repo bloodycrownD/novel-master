@@ -481,7 +481,9 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         if (!bundleResult.ok) throw bundleResult.error;
         const bundle = bundleResult.value;
         assert.ok(bundle != null, "判据恒假时不得弃权（行为零变化）");
-        assert.equal(bundle.rawMessages.length, 1);
+        // rawMessages 字段随读口薄壳退役收掉（CR r2 finding 1）：可见消息口径改看
+        // 组装产物 ctx.messages（单条可见消息 prepare 后仍 1 进 1 出）。
+        assert.equal(bundle.ctx.messages.length, 1);
         assert.ok(counts.list >= 1 && counts.workplace >= 1 && counts.skills >= 1);
 
         // 预览消费方（不传 options）：原签名调用零变化。
@@ -492,6 +494,6 @@ describe("session-prompt-input.service：build 分段弃权（r3-dt-align）", (
         if (!previewResult.ok) throw previewResult.error;
         const previewBundle = previewResult.value;
         assert.ok(previewBundle != null, "不传 options 不得弃权");
-        assert.equal(previewBundle.rawMessages.length, 1);
+        assert.equal(previewBundle.ctx.messages.length, 1);
     });
 });

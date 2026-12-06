@@ -4,8 +4,9 @@
  * stream-metrics-native ④：补一条「无模型早退」用例，钉住这条早退路径的读数已经是
  * 真 cl100k 计数（而不是 `ceil(chars / 3.35)` 字符折算）。
  *
- * CR fix-spec v3 `agile-2`：再补一条形态护栏，钉住兜底 registry 视图是用**显式转发**
- * 造的（原型方法 `forSavedModel` / `forVendorModel` 没被对象展开丢掉）。
+ * 分词器收敛 Step 6（T-T10）：service 层只面对 manager / service（core 家族注册
+ * 中心契约），模块图不含驱动包引用——原「兜底 registry 显式转发」形态护栏随
+ * withRealFallbackCounter 退役，改为 services 目录零驱动 import 的守卫。
  *
  * message-token-cache Step 4 / T-TC6：读口已加 300ms trailing debounce + 同参
  * 在途合并。扩展用例验证：rapid 双触发合并一次底层计算；并发 5 触发在途合并
@@ -18,7 +19,7 @@
  * renderer 纯渲染 stats.label（X1 清零 + 无 `~` 拼装残留）。
  */
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { WebContents } from "electron";
 import { TokenFormat } from "@novel-master/core/common";
@@ -548,33 +549,22 @@ describe("chat-prompt-tokens.service", () => {
         }
     });
 
-    it("T-T9d: 兜底 registry 的 forSavedModel / forVendorModel 可调用（形态护栏）", async () => {
-        const rtR = await DesktopRuntimeSingleton.get();
-        if (!rtR.ok) throw rtR.error;
-        const rt = rtR.value;
-        const registry = ChatPromptTokensService.withRealFallbackCounter(rt);
-
-        // 形态护栏：`runtime.tokenCounters` 是 `DefaultTokenCounterRegistry` 的**类实例**，
-        // `forSavedModel` / `forVendorModel` 挂在**原型**上、不是自有可枚举属性。曾经这里
-        // 写的是「对象展开 runtime.tokenCounters 再覆盖 heuristic」，展开后这两个方法在
-        // 运行期直接消失，而 TS 因 spread 类型取自接口 `TokenCounterRegistry` 而**零告警**。
-        // 今天没炸只因 core 的 `countPromptLlmInputHeuristicOnly` 恰好只读 `heuristic`。
-        assert.equal(typeof registry.forSavedModel, "function");
-        assert.equal(typeof registry.forVendorModel, "function");
-
-        // 不止「存在」，还要「调得动」：core 兜底一旦用上这两个方法，抛错就没有下一层兜底。
-        const byVendor = registry.forVendorModel("gpt-4o");
-        assert.equal(typeof byVendor.countText, "function");
-        const bySaved = await registry.forSavedModel(savedModelId);
-        assert.equal(typeof bySaved.countText, "function");
-
-        // 显式转发不能把读数口径改回去：`heuristic` 必须仍是真 cl100k 适配器。
-        assert.equal(registry.heuristic.kind, "heuristic");
-        const chinese = "他把伞收了，窗外的雨顺着玻璃往下淌。";
-        assert.ok(
-            registry.heuristic.countText(chinese) > chinese.length / 3.35,
-            "兜底 registry 的 heuristic 像是退回 ceil(chars/3.35) 字符折算了",
-        );
+    it("T-T10: services 层模块图零驱动包引用（只面对 manager / service 契约）", async () => {
+        // 分词器收敛 Step 6 守卫：app 的 service 层不再 import 驱动包（EncodingCache
+        // 等内部件随旧口退役；计数一律走 runtime.tokenCounters 的注册中心契约）。
+        // 注册入口（TokenizerNodeRegister）只允许住在 runtime/connection 装配层，
+        // 不在 services 目录的守卫范围内出现——直接整个目录禁掉。
+        const servicesDir = new URL("../src/main/services/", import.meta.url);
+        const files = (await readdir(servicesDir)).filter((f) => f.endsWith(".ts"));
+        assert.ok(files.length > 0, "夹具自检：services 目录必须扫到源文件");
+        for (const file of files) {
+            const src = await readFile(new URL(file, servicesDir), "utf8");
+            assert.equal(
+                src.includes("@novel-master/tokenizer-driver-node"),
+                false,
+                `${file} 不得 import 驱动包（service 层只面对 manager / service 契约）`,
+            );
+        }
     });
 
     it("T-TL3: renderer 纯渲染 stats.label——X1 清零、无 ~ 拼装残留、UI 渲染口径一致", async () => {

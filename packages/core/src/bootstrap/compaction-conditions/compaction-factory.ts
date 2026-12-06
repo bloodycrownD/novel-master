@@ -11,10 +11,11 @@ import { VisibleFloorTrigger } from "@/domain/component/compaction-conditions/vi
 import { TokenRatioConditionTrigger } from "@/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
 import type { CompactionConditionTrigger, CompactionEvaluationContext } from "@/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/domain/model/compaction-conditions/compaction-conditions.js";
-import type { TokenCounterRegistry } from "@/domain/repo/tokenizer/port/token-counter-registry.port.js";
+import type { TokenizerFamilyRegistry } from "@/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { ProviderModelService } from "@/service/provider/port/provider-model.port.js";
+import { PromptTokenUsage } from "@/service/tokenizer/prompt-usage.service.js";
 import { createKkvService } from "@/bootstrap/kkv/create-kkv-service.js";
 import { DefaultCompactionConditionsStore } from "@/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import type { CompactionConditionsStore } from "@/domain/repo/compaction-conditions/port/compaction-conditions-store.port.js";
@@ -36,7 +37,7 @@ export interface CompactionConditionEvaluator {
 
 interface CreateCompactionConditionEvaluatorDeps {
     readonly conditionsStore: CompactionConditionsStore;
-    readonly tokenCounters: TokenCounterRegistry;
+    readonly tokenCounters: TokenizerFamilyRegistry;
     readonly providerModels: ProviderModelService;
 }
 
@@ -60,9 +61,18 @@ export const CompactionFactory = {
                     const options = {
                         tokenRatio: conditions.value.tokenRatio,
                         resolveContextWindow: (evaluation: CompactionEvaluationContext) => deps.providerModels.getContextWindow(evaluation.modelContext.savedModelId),
-                        resolveTokenizerOverride: (evaluation: CompactionEvaluationContext) => deps.providerModels.getTokenCounterMode(evaluation.modelContext.savedModelId),
+                        // nm-style: keep-public — TokenRatioTriggerOptions 的注入回调属性：压缩触发器
+                        // 不反向依赖 service（用量读口接线只能在 bootstrap 完成，domain-layer-direction
+                        // 守卫拍板的注入形态），传值即目的，不是可内联的单点函数。
+                        // 用量读口接线（压缩评估必传 tools 的约定与 preferEstimate 语义见触发器）；
+                        // override 读失败收成 failed Outcome，触发器按「非 completed 不触发」收口。
+                        resolvePromptUsage: async (evaluation: CompactionEvaluationContext) => {
+                            const override = await deps.providerModels.getTokenCounterMode(evaluation.modelContext.savedModelId);
+                            if (!override.ok) return { kind: "failed", error: override.error } as const;
+                            return PromptTokenUsage.resolve(evaluation.sessionId, { layout: evaluation.layout, ctx: evaluation.ctx, savedModelId: evaluation.modelContext.savedModelId, registry: deps.tokenCounters, tokenizerOverride: override.value, ...(evaluation.tools != null ? { tools: evaluation.tools } : {}) }, { sessionKkv: evaluation.sessionKkv, preferEstimate: true });
+                        },
                     };
-                    triggers.push(new TokenRatioConditionTrigger(options, deps.tokenCounters));
+                    triggers.push(new TokenRatioConditionTrigger(options));
                 }
                 if (conditions.value.visibleFloor != null) {
                     triggers.push(new VisibleFloorTrigger(conditions.value.visibleFloor));

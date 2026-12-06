@@ -219,6 +219,9 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
         const depth = deferred<{ok: true; value: number}>();
         mockGetHideStartDepth.mockReturnValue(depth.promise);
         const abortSpy = jest.spyOn(mockRuntime.abortRegistry, 'abort');
+        // scope 实例经 register spy 捕获：registry 无公开 get 读口（测试不算消费者，
+        // 不为断言在生产类上加假公开），捕获参数与 get(key) 观察到的是同一实例。
+        const registerSpy = jest.spyOn(mockRuntime.abortRegistry, 'register');
 
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -241,8 +244,8 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
         const jsonInFlight = JSON.stringify(tree.toJSON());
         expect(jsonInFlight).toContain('正在压缩…');
         expect(jsonInFlight).toContain('取消');
-        // 注册表只对外给 has / abort（不暴露登记的 scope）：取消是否落到 scope，以收尾 toast 为准。
-        expect(mockRuntime.abortRegistry.has(ABORT_KEY.compaction('s1'))).toBe(true);
+        const scope = registerSpy.mock.calls.find(([key]) => key === ABORT_KEY.compaction('s1'))?.[1];
+        expect(scope).toBeDefined();
         expect(mockRunCompaction).not.toHaveBeenCalled();
 
         // 点取消入口 → 经注册表派发到 runManualCompaction 注册的 scope。

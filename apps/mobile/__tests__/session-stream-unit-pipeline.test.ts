@@ -1047,7 +1047,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
         AgentFinishedNotification.resetKeepAliveStateForTests();
     });
 
-    it('T-M7: heuristic 按累计字符长度取 ceil——逐 delta 更新与 HeuristicTokenCounter.countText 全量计数严格一致', () => {
+    it('T-M7: heuristic 按累计字符长度取 ceil——逐 delta 更新与 HeuristicTokenCounter.countText 全量计数严格一致', async () => {
         const h = createHarness();
         startRunningRun(h, 'a', 'r1');
 
@@ -1073,7 +1073,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
         // 与全量计数严格一致（单次 countText 口径，非逐 delta 浮点累加）。
         const counter = new HeuristicTokenCounter();
         expect(h.manager.snapshot('a')?.metrics.completionTokens).toBe(
-            counter.countText('x'.repeat(textLen + thinkingLen)),
+            (await counter.countText('x'.repeat(textLen + thinkingLen))).tokenCount,
         );
     });
 

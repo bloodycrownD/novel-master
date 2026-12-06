@@ -20,6 +20,9 @@ import {Tiktoken} from 'js-tiktoken/lite';
 import * as cl100kRanksModule from 'js-tiktoken/ranks/cl100k_base';
 import * as o200kRanksModule from 'js-tiktoken/ranks/o200k_base';
 import {type StreamTokenModelHintRuntime, StreamTokenEstimator} from '@/lib/service/chat/stream-token-estimator';
+// 编码名解析单源（tokenizer-convergence）：estimator 删自抄查表后，解析断言
+// 直对驱动 encoding 子路径的导出（与生产 import 同源）。
+import {Encoding} from '@novel-master/tokenizer-driver-rn/encoding';
 
 /** 中文长文（含标点与换行，3540 字符）。 */
 const ZH_PASSAGE =
@@ -178,22 +181,26 @@ describe('实时 token 估算器（js-tiktoken 尾窗增量）', () => {
         expect(b.tokens).toBe(0);
     });
 
-    it('编码名解析：o200k 家族 vs cl100k 兜底', () => {
-        expect(StreamTokenEstimator.resolveEncodingName('gpt-4o')).toBe('o200k_base');
-        expect(StreamTokenEstimator.resolveEncodingName('gpt-5')).toBe('o200k_base');
-        expect(StreamTokenEstimator.resolveEncodingName('openai/gpt-4o-mini')).toBe(
+    it('编码名解析（T-T10 对拍）：驱动单源 Encoding.resolveWithFallback 与旧 estimator 本地实现同输入同输出', () => {
+        // tokenizer-convergence 起解析单源迁到驱动 encoding 子路径，本文件删自抄
+        // 查表；这 10 组模型名把旧 resolveEncodingName 的输入口径锁在驱动实现上：
+        // 与改造前 estimator 本地两跳解析的期望值逐条一致（旧用例断言原样迁移）。
+        expect(Encoding.resolveWithFallback('gpt-4o')).toBe('o200k_base');
+        expect(Encoding.resolveWithFallback('gpt-5')).toBe('o200k_base');
+        expect(Encoding.resolveWithFallback('openai/gpt-4o-mini')).toBe(
             'o200k_base',
         );
-        expect(StreamTokenEstimator.resolveEncodingName('gpt-4')).toBe('cl100k_base');
-        expect(StreamTokenEstimator.resolveEncodingName('gpt-3.5-turbo')).toBe('cl100k_base');
+        expect(Encoding.resolveWithFallback('gpt-4')).toBe('cl100k_base');
+        expect(Encoding.resolveWithFallback('gpt-3.5-turbo')).toBe('cl100k_base');
         // 非 tiktoken 家族（claude/qwen/glm/gemini）本轮统一按 cl100k 估算。
-        expect(StreamTokenEstimator.resolveEncodingName('claude-3-5-sonnet')).toBe(
+        expect(Encoding.resolveWithFallback('claude-3-5-sonnet')).toBe(
             'cl100k_base',
         );
-        expect(StreamTokenEstimator.resolveEncodingName('qwen2.5-72b')).toBe('cl100k_base');
-        expect(StreamTokenEstimator.resolveEncodingName('glm-4-plus')).toBe('cl100k_base');
-        expect(StreamTokenEstimator.resolveEncodingName(null)).toBe('cl100k_base');
-        expect(StreamTokenEstimator.resolveEncodingName('')).toBe('cl100k_base');
+        expect(Encoding.resolveWithFallback('qwen2.5-72b')).toBe('cl100k_base');
+        expect(Encoding.resolveWithFallback('glm-4-plus')).toBe('cl100k_base');
+        expect(Encoding.resolveWithFallback('')).toBe('cl100k_base');
+        // null/undefined 的合并（`?? ''` → cl100k）在 estimator 侧完成：
+        // 上方 streamThrough / create({vendorModelId: null}) 用例已锁该路径。
     });
 
     it('会话估算器：仓储解析出的 vendorModelId 决定编码（o200k 家族走 o200k 表）', async () => {
