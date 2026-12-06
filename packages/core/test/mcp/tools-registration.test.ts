@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AgentTools } from "../../src/domain/agent/logic/resolve-agent-tools.js";
-import { AgentDefinitionValidator } from "../../src/domain/agent/logic/validate-agent-definition.js";
-import type { AgentDefinition } from "../../src/domain/agent/model/agent-definition.js";
-import { FileTools } from "../../src/domain/tool/builtin/vfs-tools.js";
-import { BuiltinTools } from "../../src/domain/tool/builtin/register-builtin-tools.js";
-import type { BuiltinToolContext } from "../../src/domain/tool/builtin/builtin-tool-context.js";
-import { ToolRegistry } from "../../src/domain/tool/logic/tool-registry.js";
-import type { McpConnectionManager } from "../../src/domain/mcp/ports/mcp-connection.port.js";
-import type { McpToolSnapshot } from "../../src/domain/mcp/model/mcp-tool-snapshot.js";
-import { ToolDefinitions } from "../../src/infra/llm-protocol/logic/tool-definitions.js";
+import { AgentTools } from "../../src/domain/manager/agent/resolve-agent-tools.manager.js";
+import { AgentDefinitionValidator } from "../../src/domain/component/agent/validate-agent-definition.js";
+import type { AgentDefinition } from "../../src/domain/model/agent/agent-definition.js";
+import { FileToolNames } from "../../src/domain/model/tool/file-tool-names.js";
+import { BuiltinTools } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
+import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
+import { ToolRegistry } from "../../src/domain/component/tool/tool-registry.js";
+import type { McpConnectionManager } from "../../src/domain/repo/mcp/port/mcp-connection.port.js";
+import type { McpToolSnapshot } from "../../src/domain/model/mcp/mcp-tool-snapshot.js";
+import { ToolDefinitions } from "../../src/domain/repo/llm/tool-definitions.js";
 import { Result } from "../../src/errors/either.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 
@@ -128,7 +128,7 @@ describe("BuiltinTools.registerMcpTools", () => {
 
 describe("占位替换语义（T-M21，spec §D）", () => {
     it("T-M21: 占位名 mcp 不被 policy 归一改写（普通词，normalizeAgentToolPolicyName 原样返回）", () => {
-        assert.equal(FileTools.normalizeAgentToolPolicyName("mcp"), "mcp");
+        assert.equal(FileToolNames.normalizeAgentToolPolicyName("mcp"), "mcp");
     });
 
     it("T-M21: 名单筛选含占位 mcp（allow 含 mcp）→ 替换后含 mcp__ 工具与 allow 内自带工具，不再含占位", () => {

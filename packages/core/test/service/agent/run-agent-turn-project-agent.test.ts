@@ -5,7 +5,7 @@ import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "@novel-master/core";
 import type { ZodType } from "zod";
 import {  AgentServiceFactory, agentDefinitionSchema, AgentTurnRunner, type AgentDefinition, type AgentTurnRuntimePort  } from "@novel-master/core/agent";
-import type { UserVfsTurnService } from "@/service/chat/user-vfs-turn.port.js";
+import type { UserVfsTurnService } from "@/service/chat/port/user-vfs-turn.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */

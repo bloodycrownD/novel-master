@@ -3,7 +3,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/errors/either.js";
 import {  AgentServiceFactory, type AgentDefinition, type  CreateAgentRunnerDeps, type  BuiltinToolContext  } from "@novel-master/core/agent";
-import {  InMemoryAgentSession  } from "../../src/domain/agent/session/impl/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/domain/component/agent/in-memory-agent-session.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  MessageBodyText  } from "@novel-master/core/prompt";
 import {  type ModelRequestOptions, type  ModelRequestService  } from "@novel-master/core/provider";

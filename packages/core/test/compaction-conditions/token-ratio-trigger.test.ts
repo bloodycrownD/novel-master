@@ -1,22 +1,22 @@
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import {  registerNodeTokenizerDriverForTests  } from "../helpers/register-node-tokenizer-driver-for-tests.js";
-import {  TokenizerRegistry  } from "../../src/infra/nmtp/index.js";
+import {  TokenizerRegistry  } from "../../src/public/nmtp.js";
 import {  PromptLlmInputCounter as NodePromptLlmInputCounter  } from "../../../tokenizer-driver-node/src/count-prompt-llm-input.js";
 import {  NodeTokenizerLoader  } from "../../../tokenizer-driver-node/src/node-tokenizer-loader.js";
 import {  NODE_DRIVER_NAME  } from "../../../tokenizer-driver-node/src/register.js";
-import {  TokenRatioConditionTrigger  } from "../../src/domain/compaction-conditions/triggers/token-ratio.trigger.js";
-import {  sessionApiPromptTokenCache  } from "../../src/infra/tokenizer/logic/session-api-prompt-token-cache.js";
-import {  SessionApiPromptTokenEntry  } from "../../src/infra/tokenizer/logic/session-api-prompt-token-store.js";
-import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../src/domain/session-kkv/model/session-kkv-domains.js";
-import type { SessionKkvService } from "../../src/service/session-kkv/session-kkv.port.js";
+import {  TokenRatioConditionTrigger  } from "../../src/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
+import {  sessionApiPromptTokenCache  } from "../../src/domain/repo/tokenizer/session-api-prompt-token-cache.js";
+import {  SessionApiPromptTokenEntry  } from "../../src/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
+import type { SessionKkvService } from "../../src/domain/model/session-kkv/session-kkv.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import {  InMemoryAgentSession  } from "../../src/domain/agent/session/impl/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/domain/component/agent/in-memory-agent-session.js";
 
 import {  DefaultTokenCounterRegistry  } from "@novel-master/core/tokenizer";
 import {  Result  } from "../../src/errors/either.js";
-import type { AgentPromptLayout } from "../../src/domain/prompt/model/agent-prompt-layout.js";
-import type { PromptRenderContext } from "../../src/domain/prompt/model/prompt-render-context.js";
+import type { AgentPromptLayout } from "../../src/domain/model/prompt/agent-prompt-layout.js";
+import type { PromptRenderContext } from "../../src/domain/model/prompt/prompt-render-context.js";
 import {  emptyRegistryDeps  } from "../infra/tokenizer/registry-test-helpers.js";
 
 function systemOnlyEvaluation(

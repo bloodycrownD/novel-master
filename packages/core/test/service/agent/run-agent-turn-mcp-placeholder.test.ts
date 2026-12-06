@@ -23,8 +23,8 @@ import type { McpConnectionManager } from "@novel-master/core/mcp";
 import type {
     ModelRequestService,
     ModelRequestOptions,
-} from "@/service/provider/model-request.port.js";
-import type { UserVfsTurnService } from "@/service/chat/user-vfs-turn.port.js";
+} from "@/service/provider/port/model-request.port.js";
+import type { UserVfsTurnService } from "@/service/chat/port/user-vfs-turn.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

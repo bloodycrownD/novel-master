@@ -9,7 +9,7 @@
 
 import {  createDelta  } from "fossil-delta";
 import {  VFS_PACK_FORMAT_FOSSIL_CHAIN_V1, VFS_PACK_FORMAT_ZLIB_CONCAT_V1, type VfsPackSpan  } from "../../src/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
-import {  ZlibCodec  } from "../../src/domain/vfs/content-store/logic/zlib-codec.js";
+import {  ZlibCodec  } from "../../src/domain/component/common/zlib-codec.js";
 import {  AppError  } from "../../src/errors/app-error.js";
 import {  Result  } from "../../src/errors/either.js";
 

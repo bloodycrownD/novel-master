@@ -1,22 +1,22 @@
 /**
- * DefaultSkillService：两域技能读写 / 合并视图 / 启停 / 复制删除。
+ * DefaultSkillService：两域技能读写 / 合并视图 / 启停 / 复制删除（变更点 4：进 manager/skills）。
  *
  * 文件读写走单树 VfsService（两域绝对前缀 `/meta/skills/{name}/` 与
  * `/projects/{pid}/meta/skills/{name}/`），整目录删除走 repo 层
  * `sweepRevisionsUnderScope`（同 project copy 的装配），负清单走
  * `skill_disabled_rule` repository。
  *
- * @module service/skills/impl/skills.service
+ * @module domain/manager/skills/skills.service
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import type { VfsService } from "@/domain/vfs/ports/vfs-service.port.js";
-import type { VfsListEntry } from "@/domain/vfs/model/vfs-list-entry.js";
-import type { LongTaskHooks } from "@/domain/abort/model/abort-scope.js";
+import type { VfsService } from "@/domain/model/vfs/vfs-service.js";
+import type { VfsListEntry } from "@/domain/model/vfs/vfs-list-entry.js";
+import type { LongTaskHooks } from "@/domain/component/abort/abort-scope.js";
 import { assert } from "@/common/assert.js";
-import { VfsTreeCopy } from "@/domain/vfs/logic/vfs-tree-copy.js";
-import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
-import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import { VfsTreeCopy } from "@/domain/manager/vfs/vfs-tree-copy.manager.js";
+import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { ErrorGuards } from "@/errors/guards.js";
@@ -24,19 +24,20 @@ import { Result } from "@/errors/either.js";
 import type { Outcome } from "@/errors/outcome.js";
 import type { CoreMessageDescriptor } from "@/i18n/keys.js";
 import { BUILTIN_SKILL_NAMES } from "@/bootstrap/skills/seed-builtin-skills.js";
-import { SkillFrontMatter } from "@/domain/skills/logic/parse-skill-front-matter.js";
-import { SKILL_ENTRY_FILE, SKILLS_ROOT, SkillPaths, skillRootFor } from "@/domain/skills/logic/skill-paths.js";
-import { SkillFrontMatterValues } from "@/domain/skills/logic/with-skill-front-matter-values.js";
-import { EffectiveSkills } from "@/domain/skills/logic/effective-skills.js";
-import type { EffectiveSkill } from "@/domain/skills/logic/effective-skills.js";
-import type { SkillDomain } from "@/domain/skills/model/skill.schema.js";
-import { SkillName } from "@/domain/skills/model/skill-name.js";
-import { SqliteSkillDisabledRuleRepository } from "@/domain/skills/repositories/impl/sqlite-skill-disabled-rule.repository.js";
-import type { SkillDisabledRuleRepository } from "@/domain/skills/repositories/skill-disabled-rule.port.js";
+import { SkillFrontMatter } from "@/domain/component/skills/parse-skill-front-matter.js";
+import { SKILL_ENTRY_FILE, SKILLS_ROOT, SkillPaths, skillRootFor } from "@/domain/component/skills/skill-paths.js";
+import { SkillFrontMatterValues } from "@/domain/component/skills/with-skill-front-matter-values.js";
+import { EffectiveSkills } from "@/domain/component/effective-skills/effective-skills.js";
+import type { EffectiveSkill } from "@/domain/component/effective-skills/effective-skills.js";
+import type { SkillDomain } from "@/domain/model/skills/skill.schema.js";
+import { SkillName } from "@/domain/model/skills/skill-name.js";
+import { SqliteSkillDisabledRuleRepository } from "@/domain/repo/skills/impl/sqlite-skill-disabled-rule.repository.js";
+import type { SkillDisabledRuleRepository } from "@/domain/repo/skills/port/skill-disabled-rule.port.js";
 import { DefaultVfsService } from "@/service/vfs/impl/vfs.service.js";
 import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.service.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
-import type { SkillFileContent, SkillInfoChanges, SkillListItem, SkillListScope, SkillLocation, SkillService, SkillWriteParams } from "../skills.port.js";
+import type { SkillFileContent, SkillInfoChanges, SkillListItem, SkillListScope, SkillLocation, SkillWriteParams } from "@/domain/model/skills/skill-service-types.js";
+import type { SkillService } from "../port/skills.port.js";
 
 /** Dependencies for {@link SkillsService}。 */
 interface SkillsServiceDeps {

@@ -7,7 +7,9 @@
 import { Text } from "@/common/text.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { FetchFn } from "../ports/adapter.port.js";
+
+/** 平台 fetch 函数形态（传输机制契约；adapter 与 SSE 传输共用）。 */
+export type FetchFn = typeof globalThis.fetch;
 
 export const HttpUtil = {
     /** Trims trailing slashes from base URL. */

@@ -1,24 +1,25 @@
 /**
- * 默认 provider CRUD 服务。
+ * 默认 provider CRUD 服务（变更点 4：单功能业务进 manager/provider）。
  *
- * @module service/provider/impl/provider.service
+ * @module domain/manager/provider/provider.service
  */
 
-import type { SecretStore } from "@/infra/sksp/ports/secret-store.port.js";
+import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
 import { Random } from "@/common/random.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { CoordinatedWrite } from "@/service/coordinated-write.js";
-import type { LlmProvider } from "@/domain/provider/model/provider.js";
-import { ProviderModel } from "@/domain/provider/model/provider.js";
-import type { ProviderRepository } from "@/domain/provider/repositories/provider.port.js";
-import { SavedModelReferences } from "@/domain/provider/logic/find-saved-model-references.js";
+import { CoordinatedWrite } from "@/domain/component/common/coordinated-write.js";
+import type { LlmProvider } from "@/domain/model/provider/provider.js";
+import { ProviderModel } from "@/domain/model/provider/provider.js";
+import type { ProviderRepository } from "@/domain/repo/provider/port/provider.port.js";
+import { SavedModelReferences } from "@/domain/manager/provider/find-saved-model-references.manager.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import type { ModelSuggestionRepository } from "@/domain/provider/repositories/model-suggestion.port.js";
-import type { SavedModelRepository } from "@/domain/provider/repositories/saved-model.port.js";
-import { ProviderApiKey } from "@/domain/provider/logic/resolve-provider-api-key.js";
+import type { ModelSuggestionRepository } from "@/domain/repo/provider/port/model-suggestion.port.js";
+import type { SavedModelRepository } from "@/domain/repo/provider/port/saved-model.port.js";
+import { ProviderApiKey } from "@/domain/manager/provider/resolve-provider-api-key.manager.js";
+import type { AgentDefinitionRepository } from "@/domain/repo/agent/port/agent-definition.port.js";
 import { HttpUtil } from "@/infra/llm-protocol/logic/http-util.js";
-import type { CreateProviderInput, EditProviderPatch, ProviderListItem, ProviderService } from "../provider.port.js";
+import type { CreateProviderInput, EditProviderPatch, ProviderListItem, ProviderService } from "../port/provider.port.js";
 
 interface DefaultProviderServiceDeps {
     readonly providers: ProviderRepository;
@@ -32,6 +33,12 @@ interface DefaultProviderServiceDeps {
    * `providers`，反向注入会成循环 import。`conn` 由工厂直接传，链路现成。
    */
     readonly conn: TdbcConnection;
+    /**
+   * agent 定义仓储工厂（变更点 3 改注入的装配口：RevisionAware 包装的装配在
+   * service 工厂完成，manager 只消费 `listEntries` 只读面；保持「调用点现造」
+   * 的原时序——每次 delete 现取，不预构长寿命实例）。
+   */
+    readonly createAgentRepo: (conn: TdbcConnection) => Pick<AgentDefinitionRepository, "listEntries">;
 }
 
 function requireNonEmptyDisplayName(raw: string, providerId?: string): Result<string, AppError> {
@@ -231,7 +238,7 @@ export class DefaultProviderService implements ProviderService {
         // 补全了，这条路依然能静默清空被引用的模型。拒绝发生在任何删除动作之前，
         // 因此不破坏既有五步 CoordinatedWrite 的 rollback 配对。
         for (const m of savedModels) {
-            const refs = await SavedModelReferences.find(this.deps.conn, m.id);
+            const refs = await SavedModelReferences.find(this.deps.conn, m.id, this.deps.createAgentRepo(this.deps.conn));
             // ⚠️ `currentModelId` 是**软指针**，不是内容引用。真实契约分两半，缺一不可：
             //   ① 【本处】把它从 blockingRefs 里滤掉——把它当硬引用会把这层既有契约打死，
             //      provider 只要是当前模型就永远删不掉。真正必须前置拒绝的内容引用只有

@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import {  after, describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/errors/either.js";
-import type { MessageService } from "../../src/service/chat/message.port.js";
+import type { MessageService } from "../../src/service/chat/port/chat.port.js";
 import type {
     AgentDefinition,
     CreateAgentRunnerDeps,
@@ -50,7 +50,7 @@ const runCompactionMock = mock.fn(
 );
 
 // 必须在 import 任何会间接触发 run-compaction 模块加载的代码之前注册 mock。
-mock.module("../../src/service/compaction-conditions/run-compaction.js", {
+mock.module("../../src/service/compaction-conditions/impl/run-compaction.service.js", {
     namedExports: {
         Compaction: {
             run: runCompactionMock,
@@ -61,7 +61,7 @@ mock.module("../../src/service/compaction-conditions/run-compaction.js", {
 const { AgentServiceFactory } = await import("@novel-master/core/agent");
 // InMemoryAgentSession 只服务测试，已不在 core/agent 公开面；直接从源模块取（与其余 agent-runner 用例同款）。
 const { InMemoryAgentSession } = await import(
-    "../../src/domain/agent/session/impl/in-memory-agent-session.js"
+    "../../src/domain/component/agent/in-memory-agent-session.js"
 );
 const { TextBlocks } = await import("@novel-master/core/chat");
 const { SimpleEventBus } = await import("@novel-master/core/events");
@@ -75,7 +75,7 @@ const { noopSavedModelRepository } = await import(
 // RT-02 牙齿用例必须装**真实** VisibleFloorTrigger（纯 stub 的 evaluator 从不
 // list()，第二次读根本不存在 ⇒ listCalls 恒等于 stepCount，断言无牙）。
 const { CompactionFactory } = await import(
-    "../../src/service/compaction-conditions/compaction-factory.js"
+    "../../src/bootstrap/compaction-conditions/compaction-factory.js"
 );
 
 const RUN_MODEL_ID = "anthropic/claude";

@@ -10,10 +10,10 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  BackfillBaselineCheckpoints  } from "../../src/domain/message-checkpoint/logic/backfill-baseline-checkpoints.js";
-import {  SqliteMessageRepository  } from "../../src/domain/chat/repositories/impl/sqlite-message.repository.js";
-import {  SqliteSessionKkvRepository  } from "../../src/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.js";
-import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "../../src/domain/session-kkv/model/session-kkv-domains.js";
+import {  BackfillBaselineCheckpoints  } from "../../src/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  SqliteMessageRepository  } from "../../src/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteSessionKkvRepository  } from "../../src/domain/repo/session-kkv/impl/sqlite-session-kkv.repository.js";
+import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
 
 let db: CheckpointDb;
 

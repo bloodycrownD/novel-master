@@ -14,18 +14,18 @@ import {  AppError  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  ToolRegistry  } from "../../src/domain/tool/logic/tool-registry.js";
-import {  BuiltinTools  } from "../../src/domain/tool/builtin/register-builtin-tools.js";
-import {  SKILL_TOOL_NAME  } from "../../src/domain/tool/builtin/skill-tool.js";
+import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
+import {  BuiltinTools  } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
+import {  SKILL_TOOL_NAME  } from "../../src/domain/model/tool/tool.js";
 import type {
     EffectiveSkill,
-} from "../../src/domain/skills/logic/effective-skills.js";
+} from "../../src/domain/component/effective-skills/effective-skills.js";
 import type {
     SkillService,
-} from "../../src/service/skills/skills.port.js";
-import {  AgentTurnRunner  } from "../../src/service/agent/logic/run-agent-turn.js";
-import {  AgentTools  } from "../../src/domain/agent/logic/resolve-agent-tools.js";
-import type { AgentDefinition } from "../../src/domain/agent/model/agent-definition.js";
+} from "../../src/service/skills/port/skills.port.js";
+import {  AgentTurnRunner  } from "../../src/service/agent/impl/run-agent-turn.service.js";
+import {  AgentTools  } from "../../src/domain/manager/agent/resolve-agent-tools.manager.js";
+import type { AgentDefinition } from "../../src/domain/model/agent/agent-definition.js";
 
 /** 空 SkillService 壳：装配面只数 effectiveSkills 调用，其余方法不可达。 */
 function spySkillService(): SkillService & { readonly calls: string[] } {

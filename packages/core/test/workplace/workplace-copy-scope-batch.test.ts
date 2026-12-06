@@ -20,11 +20,11 @@ import {  TdbcOpen, type TdbcConnection  } from "@novel-master/core";
 import {  NovelMasterBootstrap  } from "../../src/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
-import {  SqliteWorkplaceRepository  } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
+import {  SqliteWorkplaceRepository  } from "@/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type {
     WorkplaceDirRule,
     WorkplaceFileRule,
-} from "@/domain/workplace/model/workplace-types.js";
+} from "@/domain/model/workplace/workplace-types.js";
 
 import {  CountingTdbcConnection, SqlCounter  } from "../helpers/sql-counting-connection.js";
 

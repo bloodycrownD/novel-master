@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  after, describe, it  } from "node:test";
 import {  registerNodeTokenizerDriverForTests  } from "../../helpers/register-node-tokenizer-driver-for-tests.js";
 import {  AssertionError  } from "../../../src/common/assert.js";
-import {  PromptLlmInputCount, DefaultTokenCounterRegistry, TokenizerRegistry  } from "../../../src/infra/tokenizer/index.js";
+import {  PromptLlmInputCount, DefaultTokenCounterRegistry, TokenizerRegistry  } from "../../../src/public/tokenizer.js";
 import {  emptyRegistryDeps  } from "./registry-test-helpers.js";
 
 const minimalParams = {

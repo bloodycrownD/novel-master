@@ -1,33 +1,34 @@
 /**
- * Provider model suggestions and saved models.
+ * Provider model suggestions and saved models（变更点 4：单功能业务进 manager/provider）。
  *
- * @module service/provider/impl/provider-model.service
+ * @module domain/manager/provider/provider-model.service
  */
 
 import { Random } from "@/common/random.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { ModelSuggestion } from "@/domain/provider/model/model-suggestion.js";
-import type { SavedModel } from "@/domain/provider/model/saved-model.js";
-import type { AbortScope } from "@/domain/abort/model/abort-scope.js";
-import { AbortScopeFactory } from "@/domain/abort/logic/create-abort-scope.js";
-import { DefaultSavedModelSettings } from "@/domain/provider/model/default-saved-model-settings.js";
-import { SavedModelSettings, type SavedModelSettingsPatch } from "@/domain/provider/model/saved-model-settings.js";
-import { SavedModelSettingsJson } from "@/domain/provider/model/saved-model-settings-from-json.js";
-import { TokenCounterModePref } from "@/infra/tokenizer/logic/read-token-counter-mode-pref.js";
-import type { TokenizerOverride } from "@/infra/tokenizer/logic/resolve-tokenizer-family.js";
-import { ProviderApiKey } from "@/domain/provider/logic/resolve-provider-api-key.js";
-import { SavedModelUuid } from "@/domain/provider/logic/assert-saved-model-uuid.js";
-import { SavedModelReferences } from "@/domain/provider/logic/find-saved-model-references.js";
-import type { ProviderRepository } from "@/domain/provider/repositories/provider.port.js";
-import type { ModelSuggestionRepository } from "@/domain/provider/repositories/model-suggestion.port.js";
-import type { SavedModelRepository } from "@/domain/provider/repositories/saved-model.port.js";
-import { Registry } from "@/infra/llm-protocol/logic/registry.js";
-import type { SecretStore } from "@/infra/sksp/ports/secret-store.port.js";
-import { ApplicationModelId } from "@/domain/provider/logic/application-model-id.js";
-import type { ProviderModelService } from "../provider-model.port.js";
-import type { ProviderService } from "../provider.port.js";
+import type { ModelSuggestion } from "@/domain/model/provider/model-suggestion.js";
+import type { SavedModel } from "@/domain/model/provider/saved-model.js";
+import type { AbortScope } from "@/domain/component/abort/abort-scope.js";
+import { AbortScopeFactory } from "@/domain/component/abort/create-abort-scope.js";
+import { DefaultSavedModelSettings } from "@/domain/manager/provider/default-saved-model-settings.manager.js";
+import { SavedModelSettings, type SavedModelSettingsPatch } from "@/domain/model/provider/saved-model-settings.js";
+import { SavedModelSettingsJson } from "@/domain/model/provider/saved-model-settings-from-json.js";
+import { TokenCounterModePref } from "@/domain/model/tokenizer/read-token-counter-mode-pref.js";
+import type { TokenizerOverride } from "@/domain/model/tokenizer/tokenizer-override.js";
+import { ProviderApiKey } from "@/domain/manager/provider/resolve-provider-api-key.manager.js";
+import { SavedModelUuid } from "@/domain/manager/provider/assert-saved-model-uuid.manager.js";
+import { SavedModelReferences } from "@/domain/manager/provider/find-saved-model-references.manager.js";
+import type { ProviderRepository } from "@/domain/repo/provider/port/provider.port.js";
+import type { ModelSuggestionRepository } from "@/domain/repo/provider/port/model-suggestion.port.js";
+import type { SavedModelRepository } from "@/domain/repo/provider/port/saved-model.port.js";
+import type { AgentDefinitionRepository } from "@/domain/repo/agent/port/agent-definition.port.js";
+import { Registry } from "@/domain/repo/llm/registry.js";
+import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
+import { ApplicationModelId } from "@/domain/component/provider/application-model-id.js";
+import type { ProviderModelService } from "../port/provider-model.port.js";
+import type { ProviderService } from "../port/provider.port.js";
 
 interface DefaultProviderModelServiceDeps {
     readonly providers: ProviderService;
@@ -37,6 +38,8 @@ interface DefaultProviderModelServiceDeps {
     readonly secretStore: SecretStore;
     /** Used for deleteSaved reference validation (currentModelId / agent pins). */
     readonly conn: TdbcConnection;
+    /** agent 定义仓储工厂（变更点 3 装配口，deleteSaved 的引用校验用；时序同 provider.service）。 */
+    readonly createAgentRepo: (conn: TdbcConnection) => Pick<AgentDefinitionRepository, "listEntries">;
 }
 
 /** 解包 domain 的 Result，保持 service 对 app 的 AppError 契约（五期门⑦走返回值）。 */
@@ -151,7 +154,7 @@ export class DefaultProviderModelService implements ProviderModelService {
         const found = await requireSavedModel(savedModelId, this.deps.savedModels);
         if (!found.ok) return Result.err(found.error);
         const existing = found.value;
-        const refs = await SavedModelReferences.find(this.deps.conn, savedModelId);
+        const refs = await SavedModelReferences.find(this.deps.conn, savedModelId, this.deps.createAgentRepo(this.deps.conn));
         if (refs.length > 0) {
             return Result.err(new AppError("PROVIDER_SAVED_MODEL_IN_USE", { detail: `Saved model is in use: ${refs.join(", ")}`, modelId: savedModelId, providerId: existing.providerId }));
         }

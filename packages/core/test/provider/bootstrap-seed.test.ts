@@ -1,7 +1,7 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
 import {  NovelMasterBootstrap  } from "../../src/bootstrap/novel-master-bootstrap.js";
-import {  BUILTIN_PROVIDER_KEYS, BUILTIN_PROVIDER_PROTOCOLS, BUILTIN_PROVIDER_UUIDS, BUILTIN_UUID_TO_KEY  } from "../../src/domain/provider/logic/builtin-providers.js";
+import {  BUILTIN_PROVIDER_KEYS, BUILTIN_PROVIDER_PROTOCOLS, BUILTIN_PROVIDER_UUIDS, BUILTIN_UUID_TO_KEY  } from "../../src/domain/model/provider/builtin-providers.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

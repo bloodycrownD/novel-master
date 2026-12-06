@@ -4,10 +4,10 @@
  * @module service/kkv/impl/kkv.service
  */
 
-import type { KkvRepository } from "@/domain/kkv/repositories/kkv.port.js";
+import type { KkvRepository } from "@/domain/repo/kkv/port/kkv.port.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { KkvService } from "../kkv.port.js";
+import type { KkvService } from "@/domain/model/kkv/kkv.js";
 
 /**
  * KKV service delegating to {@link KkvRepository}.

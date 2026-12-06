@@ -8,7 +8,7 @@ import { LogFactory } from "@/infra/log/logger.js";
 import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { Interrupt } from "@/errors/outcome.js";
-import { AbortError } from "@/domain/abort/logic/create-abort-error.js";
+import { AbortError } from "@/infra/abort/create-abort-error.js";
 import { CloudSyncLease, DEFAULT_LEASE_SECONDS } from "../logic/lock.js";
 import { PushAgentMutex, type PushAgentLockHandle } from "../logic/push-agent-mutex.js";
 import { CloudSyncPaths } from "../logic/paths.js";

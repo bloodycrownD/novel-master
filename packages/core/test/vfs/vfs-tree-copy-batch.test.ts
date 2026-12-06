@@ -19,12 +19,12 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqliteVfsContentStore  } from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
+import {  SqliteVfsContentStore  } from "@/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { Hash } from "@/common/hash.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import {  VfsTreeCopy  } from "@/domain/vfs/logic/vfs-tree-copy.js";
-import {  LiveHeadRevisionSeeder  } from "@/domain/vfs/logic/seed-live-head-revisions.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  VfsTreeCopy  } from "@/domain/manager/vfs/vfs-tree-copy.manager.js";
+import {  LiveHeadRevisionSeeder  } from "@/domain/manager/vfs/seed-live-head-revisions.manager.js";
 import {  decodedContentCache  } from "@/infra/content-cache/logic/decoded-content-cache.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

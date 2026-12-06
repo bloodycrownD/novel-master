@@ -30,7 +30,7 @@ import { applyDelta, getDeltaTargetSize } from "fossil-delta";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { Errors } from "@/common/index.js";
-import { ZlibCodec } from "@/domain/vfs/content-store/logic/zlib-codec.js";
+import { ZlibCodec } from "@/domain/component/common/zlib-codec.js";
 
 /** 小组 format：明文拼接、单流 zlib。 */
 export const VFS_PACK_FORMAT_ZLIB_CONCAT_V1 = "zlib-concat-v1" as const;

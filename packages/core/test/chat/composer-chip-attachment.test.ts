@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  composerChips  } from "../../src/domain/chat/logic/composer/composer-chips.js";
+import {  composerChips  } from "../../src/domain/component/chat/composer/composer-chips.js";
 
 type Chip = { readonly source: string; readonly action?: string };
 

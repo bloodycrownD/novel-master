@@ -27,5 +27,3 @@ export const RequestAbort = {
     },
 } as const;
 
-/** `AbortError`（原 `createAbortError`）已上移 `domain/abort`（唯一权威定义处），这里保留 re-export 兼容既有导入点。 */
-export { AbortError } from "@/domain/abort/logic/create-abort-error.js";

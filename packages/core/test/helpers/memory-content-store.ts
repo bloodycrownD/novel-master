@@ -1,6 +1,6 @@
 import { AppError } from "../../src/errors/app-error.js";
 import { Result } from "../../src/errors/either.js";
-import type { VfsContentStore } from "../../src/domain/vfs/content-store/vfs-content-store.port.js";
+import type { VfsContentStore } from "../../src/domain/repo/vfs/port/vfs-content-store.port.js";
 
 /**
  * 内存版 VfsContentStore（测试夹具）。

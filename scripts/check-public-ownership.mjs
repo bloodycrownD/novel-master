@@ -11,9 +11,12 @@
  *
  * 检查：
  *   对每个 packages/core/src/public/<name>.ts，提取所有 `export { X } from "<相对路径>"`
- *   （含 `export type` 与内联 `type X` 形态），按路径首段判来源域：
- *     errors / common / presentation / bootstrap → 首段本身
- *     domain/<d> / service/<d> / infra/<d>       → 第二段 d
+ *   （含 `export type` 与内联 `type X` 形态），按路径判来源域：
+ *     ./x.js                                      → 门面自身的同目录拆分文件，视为同域
+ *     @/…                                         → 先归一成 ../…（@/ 即 src/）再按下行判
+ *     errors / common / presentation / bootstrap  → 首段本身
+ *     domain/{model,component,repo,manager}/<域>  → 第三段（域，domain 四层布局）
+ *     domain/<d> / service/<d> / infra/<d>        → 第二段 d
  *   来源域 ≠ 门面名且不命中 EXCEPTIONS ⇒ 报 MISPLACED。
  *
  * 退出码：0 绿 / 1 红（有任何 MISPLACED）。`--print` 额外列出例外命中明细。
@@ -43,12 +46,12 @@ const printExceptions = process.argv.includes("--print");
 const EXCEPTIONS = [
   {
     barrel: "compaction",
-    domains: ["domain/depth", "domain/compaction-conditions", "service/compaction-conditions"],
+    domains: ["domain/component/depth", "domain/manager/depth", "domain/model/compaction-conditions", "service/compaction-conditions"],
     why: "depth / compaction-conditions 是 compaction 的实现细节，对外语义统一是 compaction",
   },
   {
     barrel: "vfs",
-    domains: ["domain/character-card"],
+    domains: ["domain/model/character-card"],
     symbols: ["CHARACTER_CARD_MAX_INPUT_BYTES"],
     why: "角色卡经 VFS 导入，导入上限留在 VFS 门面；其余 character-card 符号不随行（p22 实测外部零消费已撤）",
   },
@@ -60,31 +63,106 @@ const EXCEPTIONS = [
   },
   {
     barrel: "provider",
-    domains: ["infra/serialization"],
-    why: "zodToJsonSchema 服务于 provider 的 schema 转换，不是独立域",
+    domains: ["common"],
+    symbols: ["SerializationZodToJsonSchema"],
+    why: "zodToJsonSchema 工具住 common/serialization，服务于 provider 的 schema 转换，不是独立域",
   },
   {
     barrel: "smart-sort-rule",
-    domains: ["domain/workplace"],
+    domains: ["domain/component/workplace"],
     symbols: ["CompiledSmartSortRule"],
-    why: "compileSmartSortRule 的返回类型，不能与函数拆开",
+    why: "SmartSortRuleCompiler.compile 的返回类型，不能与函数拆开",
   },
   {
     barrel: "chat",
-    domains: ["domain/tool"],
-    symbols: ["resolveVfsToolFilePath", "VfsToolFilePath"], // p25 裸函数收编后 resolveVfsToolFilePath → VfsToolFilePath.resolve
-    why: "VFS 工具卡路径解析，desktop/mobile 的 transcript 消费方都在 chat 门面取，domain/tool 无独立出口（p22 实测有双端消费者，非零消费）",
+    domains: ["domain/component/tool"],
+    symbols: ["VfsToolFilePath"], // p25 裸函数收编后 resolveVfsToolFilePath → VfsToolFilePath.resolve，旧名已不存在
+    why: "VFS 工具卡路径解析，desktop/mobile 的 transcript 消费方都在 chat 门面取，component/tool 无独立出口（p22 实测有双端消费者，非零消费）",
+  },
+  {
+    barrel: "events",
+    domains: ["common"],
+    symbols: ["SimpleEventBus", "EventBus", "EventSubscription"],
+    why: "事件总线机制住 common 通用件、业务事件类型住 domain/events，events 门面对外统一出口（基线期即如此，存量登记）",
+  },
+  {
+    barrel: "preferences",
+    domains: ["service/persistent-preferences"],
+    symbols: ["PREF_KEY_VFS_VERSION_RETENTION_LIMIT", "VFS_VERSION_RETENTION_DEFAULT", "VfsVersionRetention"],
+    why: "偏好键常量与保留上限住 persistent-preferences 服务实现，对外语义统一是 preferences 门面（基线期即如此，存量登记）",
+  },
+  {
+    barrel: "feature-flags",
+    domains: ["infra/config"],
+    symbols: ["DEFAULT_USER_VFS_UNIFIED_TOOL_TURN", "userVfsUnifiedToolTurnFlag"],
+    why: "功能开关实现读 process.env，三层重构变更点 5 拍板下沉 infra/config，对外语义仍是 feature-flags 门面",
+  },
+  {
+    barrel: "vfs",
+    domains: ["domain/component/zip"],
+    symbols: ["VfsZipBuild", "VfsZipParse", "VfsZipPath", "VfsZipArchive"],
+    why: "zip 解析/构建是 VFS 导入导出能力的对外面；zip 九件按共用纯件独立成主题（变更点 5 落位），公开出口随 vfs 门面",
+  },
+  {
+    barrel: "skills",
+    domains: ["domain/component/effective-skills"],
+    symbols: ["EffectiveSkills", "EffectiveSkill", "EffectiveSkillsInput"],
+    why: "生效技能清单是 skills 域的对外读口；effective-skills 按共用纯件独立成主题（被 tool/chat 引），公开出口随 skills 门面",
+  },
+  {
+    barrel: "workplace",
+    domains: ["domain/component/rule-snapshot-codec"],
+    symbols: ["RuleSnapshotCodec", "RuleSnapshotEntry"],
+    why: "规则快照编解码按共用纯件独立成主题（chat/tool/session-kkv 引），workplace 快照读写是它的公开消费方，出口随 workplace 门面",
+  },
+  {
+    barrel: "prompt",
+    domains: ["domain/component/chat"],
+    symbols: ["MessageBodyText"],
+    why: "消息体文本提取住 chat 内容纯件（原 prompt 转发桶已按变更点 1 删除、改指源头），是提示词组装的原材料，出口随 prompt 门面",
+  },
+  {
+    barrel: "nmtp",
+    domains: ["domain/manager/tokenizer"],
+    why: "nmtp 是 tokenizer 驱动包的协议入口（变更点 6 拍板迁 public），TokenizerDriver 契约与 TokenizerRegistry 实例按 R4 住 manager/tokenizer",
+  },
+  {
+    barrel: "tokenizer",
+    domains: ["domain/manager/prompt"],
+    symbols: ["serializePromptLlmInput"],
+    why: "token 计数 parity 取值点（PromptBuilder.cliText）按 R1-04 收口与 PromptBuilder 同居 manager/prompt，tokenizer 门面是驱动包与三端的统一出口（manager:tokenizer -> manager:prompt 走 R3 登记）",
+  },
+  {
+    barrel: "llm-protocol",
+    domains: ["domain/model/llm", "domain/repo/llm"],
+    why: "llm-protocol 是 LLM 协议驱动包的统一入口（变更点 6 拍板迁 public），adapter 纯类型住 model/llm、ToolDefinitions 与 registry 住 repo/llm（R4），入口对两者都可引",
+  },
+  {
+    barrel: "format",
+    domains: ["domain/component/common"],
+    symbols: ["SlidingTokenRate", "TokenRateSampler", "SLIDING_TOKEN_RATE_WINDOW_MS"],
+    why: "速率滑窗是通用纯件（变更点 5 拍板进 component/common），消费方在 format 组装链，公开出口随 format 门面",
   },
 ];
 
-/** 来源路径 → 域标识（与门面名可比）。返回 {kind, domain}：kind 为顶层域或 domain|service|infra。 */
+const DOMAIN_LAYERS = ["model", "component", "repo", "manager"];
+
+/** 来源路径 → 域标识（与门面名可比）。返回 {kind, domain, full}：kind 为顶层域 / domain|service|infra / public-sibling。 */
 function sourceDomain(rel) {
-  const seg = rel.replace(/^\.\.\//, "").split("/");
+  if (rel.startsWith("./")) return { kind: "public-sibling", domain: null, full: rel };
+  const seg = rel.replace(/^@\//, "../").replace(/^\.\.\//, "").split("/");
   if (["errors", "common", "presentation", "bootstrap"].includes(seg[0])) {
     return { kind: seg[0], domain: seg[0], full: seg[0] };
   }
+  // domain 四层布局（三层重构后）：域从第二段移到第三段，full 带层名以区分同域多层落点
+  if (seg[0] === "domain" && DOMAIN_LAYERS.includes(seg[1])) {
+    return { kind: seg[0], domain: seg[2] ?? seg[1], full: seg[2] ? `${seg[0]}/${seg[1]}/${seg[2]}` : `${seg[0]}/${seg[1]}` };
+  }
   return { kind: seg[0], domain: seg[1], full: `${seg[0]}/${seg[1]}` };
 }
+
+/** 名单里只有合法标识符算符号；多行 export 内的块注释经逗号切分后的残段（含反引号、括号等）不算 */
+const isSymbolName = (name) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
 
 function exceptionHit(barrel, full, symbol) {
   return EXCEPTIONS.find(
@@ -103,12 +181,11 @@ for (const file of readdirSync(PUBLIC_DIR).filter((f) => f.endsWith(".ts")).sort
   let m;
   while ((m = re.exec(src))) {
     const line = src.slice(0, m.index).split("\n").length;
-    const { domain, full } = sourceDomain(m[2]);
-    for (const raw of m[1].split(",")) {
-      const name = raw.replace(/\/\/.*$/, "").trim().replace(/^type\s+/, "");
-      if (!name) continue;
-      totalSymbols += 1;
-      if (domain === barrel) continue;
+    const names = m[1].split(",").map((raw) => raw.replace(/\/\/.*$/, "").trim().replace(/^type\s+/, "")).filter(isSymbolName);
+    const { kind, domain, full } = sourceDomain(m[2]);
+    totalSymbols += names.length;
+    if (kind === "public-sibling" || domain === barrel) continue;
+    for (const name of names) {
       const hit = exceptionHit(barrel, full, name);
       if (hit) exceptionHits.push(`${file}:${line} ${name} ← ${m[2]}（例外：${hit.why}）`);
       else misplaced.push(`${file}:${line} MISPLACED ${name} ← ${m[2]}（门面 ${barrel} ≠ 来源域 ${full}）`);

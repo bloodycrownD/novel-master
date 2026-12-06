@@ -1,17 +1,11 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppError  } from "../../src/errors/app-error.js";
-import {  ReplaceNotFoundError  } from "../../src/domain/vfs/logic/compute-replace-not-found-error.js";
-import {  ToolOutput  } from "../../src/domain/tool/logic/format-tool-output.js";
-import type { VfsScope } from "../../src/domain/vfs/logic/vfs-path-mapper.js";
-
-const sessionScope: VfsScope = {
-    kind: "session",
-    projectId: "proj-1",
-    sessionId: "sess-1",
-};
+import {  ReplaceNotFoundError  } from "../../src/domain/component/vfs/compute-replace-not-found-error.js";
+import {  ToolOutput  } from "../../src/domain/manager/tool/format-tool-output.manager.js";
 
 // entry_id 化后 vfsError.path 已是纯逻辑路径，不再含物理前缀
+// （统一路径模型退役了 formatErrorForLlm 的 vfsScope 参数与 VfsScope 类型）。
 const physicalPath = "/missing.txt";
 
 describe("ToolOutput.formatForLlm", () => {
@@ -344,7 +338,7 @@ describe("ToolOutput.formatErrorForLlm", () => {
     it("T-ERR-01: session scope maps physical path to logical", () => {
         const cause = new AppError("VFS_NOT_FOUND", {path: physicalPath, detail: `Path not found: ${physicalPath}`});
         const err = new AppError("TOOL_FAILED", {toolName: "read", cause, detail: "Tool failed: read"});
-        const content = ToolOutput.formatErrorForLlm(err, { vfsScope: sessionScope });
+        const content = ToolOutput.formatErrorForLlm(err);
         assert.ok(content.includes("[NOT_FOUND]"));
         assert.ok(content.includes("/missing.txt"));
         assert.ok(!content.includes("/projects/"));
@@ -356,7 +350,6 @@ describe("ToolOutput.formatErrorForLlm", () => {
         const cause = ReplaceNotFoundError.build(physicalPath, "aa same bb same cc", "sameXXXXXXXX");
         const content = ToolOutput.formatErrorForLlm(
             new AppError("TOOL_FAILED", {toolName: "edit", cause, detail: "Tool failed: edit"}),
-            { vfsScope: sessionScope },
         );
         assert.ok(content.includes("[REPLACE_NOT_FOUND]"));
         assert.ok(content.includes("length=4"));
@@ -367,7 +360,6 @@ describe("ToolOutput.formatErrorForLlm", () => {
         const cause = new AppError("VFS_NOT_FOUND", {path: physicalPath, detail: `Path not found: ${physicalPath}`});
         const content = ToolOutput.formatErrorForLlm(
             new AppError("TOOL_FAILED", {toolName: "read", cause, detail: "x"}),
-            { vfsScope: sessionScope },
         );
         assert.ok(content.includes("[NOT_FOUND]"));
     });
@@ -376,7 +368,6 @@ describe("ToolOutput.formatErrorForLlm", () => {
         const cause = ReplaceNotFoundError.build(physicalPath, "prefix function hello() suffix", "function hello()tail");
         const content = ToolOutput.formatErrorForLlm(
             new AppError("TOOL_FAILED", {toolName: "read", cause, detail: "x"}),
-            { vfsScope: sessionScope },
         );
         assert.ok(content.includes("[REPLACE_NOT_FOUND]"));
         assert.ok(content.includes("function hello()"));
@@ -387,7 +378,6 @@ describe("ToolOutput.formatErrorForLlm", () => {
         const cause = ReplaceNotFoundError.build(physicalPath, "xx ab yy", "abZZZZZZ");
         const content = ToolOutput.formatErrorForLlm(
             new AppError("TOOL_FAILED", {toolName: "read", cause, detail: "x"}),
-            { vfsScope: sessionScope },
         );
         assert.ok(content.includes("Almost no matching text"));
     });
@@ -399,7 +389,6 @@ describe("ToolOutput.formatErrorForLlm", () => {
         const cause = new AppError("VFS_REPLACE_NOT_FOUND", {path: physicalPath, oldStringLength: 20, longestCommonSubstring: "你好世界测试", lcsLength: 6, lcsOccurrences: 1, oldStringPreview: '&ldquo;你好', fileHintPreview: '“你好', detail: `Replace string not found in ${physicalPath}`});
         const content = ToolOutput.formatErrorForLlm(
             new AppError("TOOL_FAILED", {toolName: "read", cause, detail: "x"}),
-            { vfsScope: sessionScope },
         );
         assert.ok(content.includes("Preview (first 100 chars, JSON-escaped)"));
         assert.ok(content.includes('oldString: "&ldquo;你好"'));

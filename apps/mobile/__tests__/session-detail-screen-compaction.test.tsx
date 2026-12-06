@@ -241,8 +241,8 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
         const jsonInFlight = JSON.stringify(tree.toJSON());
         expect(jsonInFlight).toContain('正在压缩…');
         expect(jsonInFlight).toContain('取消');
-        const scope = mockRuntime.abortRegistry.get(ABORT_KEY.compaction('s1'));
-        expect(scope).not.toBeNull();
+        // 注册表只对外给 has / abort（不暴露登记的 scope）：取消是否落到 scope，以收尾 toast 为准。
+        expect(mockRuntime.abortRegistry.has(ABORT_KEY.compaction('s1'))).toBe(true);
         expect(mockRunCompaction).not.toHaveBeenCalled();
 
         // 点取消入口 → 经注册表派发到 runManualCompaction 注册的 scope。
@@ -251,7 +251,6 @@ describe('SessionDetailScreen 手动压缩取消入口（T-S14）', () => {
             await flushPromises();
         });
         expect(abortSpy).toHaveBeenCalledWith(ABORT_KEY.compaction('s1'));
-        expect(scope!.reason).toBe('user-stop');
 
         // 深度读回 → beforeHide 检查点命中取消 → 边界 throw AbortError.create()。
         await act(async () => {

@@ -147,15 +147,14 @@ describe('useChatTabMessageActions 手动压缩取消入口（T-S14）', () => {
         // 确认框已自动确认：取消入口经 action toast 挂出（本屏反馈面就是 toast）。
         const cancelEntry = toastCalls().find(([, options]) => options?.actionLabel === '取消压缩');
         expect(cancelEntry).toBeDefined();
-        const scope = runtime.abortRegistry.get(ABORT_KEY.compaction('s1'));
-        expect(scope).not.toBeNull();
+        // 注册表只对外给 has / abort（不暴露登记的 scope）：取消是否落到 scope，以收尾 toast 为准。
+        expect(runtime.abortRegistry.has(ABORT_KEY.compaction('s1'))).toBe(true);
         // 入口检查点已过，正卡在「深度读回、hide 开始前」的可中断窗口。
         expect(mockRunCompaction).not.toHaveBeenCalled();
 
         // 点「取消压缩」→ 经注册表派发到 runManualCompaction 注册的 scope。
         act(() => cancelEntry![1]!.onAction!());
         expect(abortSpy).toHaveBeenCalledWith(ABORT_KEY.compaction('s1'));
-        expect(scope!.reason).toBe('user-stop');
 
         // 深度读回 → beforeHide 检查点命中取消 → 边界 throw AbortError.create()。
         await act(async () => {

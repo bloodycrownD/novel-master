@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { McpToolSlug } from "../../src/domain/mcp/logic/slugify-mcp-tool-name.js";
+import { McpToolSlug } from "../../src/domain/component/mcp/slugify-mcp-tool-name.js";
 
 describe("slugify-mcp-tool-name", () => {
     it("T-M3: 短名原样输出，字符集归一到 [a-zA-Z0-9_-]", () => {

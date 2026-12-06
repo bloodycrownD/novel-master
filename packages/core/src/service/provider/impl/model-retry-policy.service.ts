@@ -1,15 +1,15 @@
 /**
- * Default {@link ModelRetryPolicyService} backed by internal KKV.
+ * Default {@link ModelRetryPolicyService} backed by internal KKV（变更点 4：进 manager/provider）。
  *
  * KKV key: `policy`
  *
- * @module service/provider/impl/model-retry-policy.service
+ * @module domain/manager/provider/model-retry-policy.service
  */
 
 import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { KkvService } from "@/service/kkv/kkv.port.js";
-import type { ModelRetryPolicy, ModelRetryPolicyService } from "../model-retry-policy.port.js";
+import type { KkvService } from "@/domain/model/kkv/kkv.js";
+import type { ModelRetryPolicy, ModelRetryPolicyService } from "../port/model-retry-policy.port.js";
 
 /** KKV module for global model retry policy (provider transient failures). */
 const MODULE = "nm-model-retry";

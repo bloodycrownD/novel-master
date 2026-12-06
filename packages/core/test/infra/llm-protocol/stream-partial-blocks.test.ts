@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  StreamPartialBlocks  } from "../../../src/infra/llm-protocol/logic/stream-partial-blocks.js";
+import {  StreamPartialBlocks  } from "../../../src/domain/repo/llm/stream-partial-blocks.js";
 
 describe("buildStreamPartialBlocks", () => {
     it("T1: keeps partial thinking without empty text block", () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  HeuristicTokenCounter, CHARACTERS_PER_TOKEN_RATIO  } from "../../../src/infra/tokenizer/impl/heuristic-token-counter.js";
-import type { ChatMessageData } from "../../../src/domain/chat/model/message.js";
+import {  HeuristicTokenCounter, CHARACTERS_PER_TOKEN_RATIO  } from "../../../src/domain/manager/tokenizer/heuristic-token-counter.manager.js";
+import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
 
 function msg(role: ChatMessageData["role"], text: string): ChatMessageData {
     return {

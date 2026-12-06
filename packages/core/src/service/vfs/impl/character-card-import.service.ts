@@ -1,47 +1,47 @@
 /**
  * 默认角色卡导入：confirmed 门闸 + Phase A 路径校验 + Phase B 子树替换（对齐 ZIP）。
  *
- * @module service/vfs/impl/character-card-import.service
+ * @module domain/manager/vfs/character-card-import.service
  */
 
-import {LiveHeadRevisionSeeder} from "@/domain/vfs/logic/seed-live-head-revisions.js";
-import {VfsTreeCopy} from "@/domain/vfs/logic/vfs-tree-copy.js";
-import {Maintenance} from "@/domain/maintenance/maintenance-registry.js";
-import type {VfsEntryRepository} from "@/domain/vfs/repositories/vfs-entry.port.js";
-import {SqliteVfsEntryRepository} from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {SqliteVfsRevisionRepository} from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import {SqliteVfsContentStore} from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
-import type {MdTree} from "@/domain/character-card/model/character-card.js";
-import {CharacterCardToMdTree} from "@/domain/character-card/logic/character-card-to-md-tree.js";
+import {LiveHeadRevisionSeeder} from "@/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import {VfsTreeCopy} from "@/domain/manager/vfs/vfs-tree-copy.manager.js";
+import {Maintenance} from "@/infra/task-scheduler/maintenance-registry.js";
+import type {VfsEntryRepository} from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import {SqliteVfsEntryRepository} from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {SqliteVfsRevisionRepository} from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {SqliteVfsContentStore} from "@/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import type {MdTree} from "@/domain/model/character-card/character-card.js";
+import {CharacterCardToMdTree} from "@/domain/component/character-card/character-card-to-md-tree.js";
 import {
     CHARACTER_CARD_MAX_FILE_COUNT,
     CHARACTER_CARD_MAX_INPUT_BYTES,
     CHARACTER_CARD_MAX_SINGLE_FILE_BYTES,
     CHARACTER_CARD_MAX_TOTAL_CONTENT_BYTES,
-} from "@/domain/character-card/logic/character-card-limits.js";
+} from "@/domain/model/character-card/character-card-limits.js";
 import {AppError, AppErrorOps} from "@/errors/app-error.js";
 import {Result} from "@/errors/either.js";
 import {Encoding} from "@/common/encoding.js";
 import {Concurrency} from "@/common/concurrency.js";
 import type {TdbcConnection} from "@/infra/tdbc/ports/connection.port.js";
 import {TdbcTransaction} from "@/infra/tdbc/logic/transaction-helper.js";
-import {ParentDirs} from "@/domain/vfs/logic/ensure-parent-dirs.js";
-import {ImportTargetContext} from "@/service/vfs/logic/import-target-context.js";
-import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/domain/vfs/logic/vfs-zip-validate.js";
-import {VfsZipPath} from "@/domain/vfs/logic/vfs-zip-path.js";
-import {BackfillBaselineCheckpoints} from "@/domain/message-checkpoint/logic/backfill-baseline-checkpoints.js";
-import {SqliteMessageRepository} from "@/domain/chat/repositories/impl/sqlite-message.repository.js";
+import {ParentDirs} from "@/domain/manager/vfs/ensure-parent-dirs.manager.js";
+import {ImportTargetContext} from "@/domain/component/vfs/import-target-context.js";
+import {VFS_ZIP_MAX_ENTRY_PATH_LEN} from "@/domain/component/zip/vfs-zip-validate.js";
+import {VfsZipPath} from "@/domain/component/zip/vfs-zip-path.js";
+import {BackfillBaselineCheckpoints} from "@/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {SqliteMessageRepository} from "@/domain/repo/chat/impl/sqlite-message.repository.js";
 import {
     SqliteMessageCheckpointRepository
-} from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import type {SessionKkvService} from "@/service/session-kkv/session-kkv.port.js";
-import {SessionPromptCaches} from "@/service/session-kkv/logic/clear-session-prompt-caches.js";
-import {VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/domain/vfs/logic/vfs-import-chunk.js";
-import {ImportDirRules} from "@/service/vfs/logic/ensure-import-dir-rules.js";
-import {VfsImportMetrics} from "@/service/vfs/logic/vfs-import-metrics.js";
-import type {VfsIoTestHook} from "./vfs-io.service.js";
-import {SqliteWorkplaceRepository} from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
-import {ImportFailure} from "./import-failure.js";
+} from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type {SessionKkvService} from "@/domain/model/session-kkv/session-kkv.js";
+import {SessionPromptCaches} from "@/domain/manager/vfs/clear-session-prompt-caches.manager.js";
+import {VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK} from "@/domain/component/vfs/vfs-import-chunk.js";
+import {ImportDirRuleEnsurer} from "@/domain/manager/vfs/ensure-import-dir-rules.manager.js";
+import {VfsImportMetrics} from "@/domain/manager/vfs/vfs-import-metrics.manager.js";
+import type {VfsIoTestHook} from "@/domain/manager/vfs/vfs-io-test-hook.manager.js";
+import {SqliteWorkplaceRepository} from "@/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {ImportFailure} from "@/domain/manager/vfs/import-failure.manager.js";
 import {LogFactory} from "@/infra/log/logger.js";
 
 const log = LogFactory.create("vfs.character-card-import");
@@ -287,7 +287,7 @@ export class DefaultCharacterCardImportService {
         // （目录全集靠 `listDirectoryPathsUnderPrefix` 在调用时现扫）。
         try {
             await this.conn.transaction(async (tx) => {
-                await ImportDirRules.ensure({
+                await ImportDirRuleEnsurer.ensure({
                     vfsRepo: new SqliteVfsEntryRepository(tx),
                     // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层 this.conn 会撞
                     // 驱动层 AsyncMutex 不可重入——那是死锁不是报错。

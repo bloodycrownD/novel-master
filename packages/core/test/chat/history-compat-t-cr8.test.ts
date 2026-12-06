@@ -6,10 +6,10 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  MessageBodyText  } from "../../src/domain/chat/content/message-body-text.js";
-import {  PromptAssembler  } from "../../src/domain/chat/logic/prompt/prompt-assembler.js";
-import {  SessionKkvServiceFactory  } from "../../src/service/session-kkv/create-session-kkv-service.js";
-import {  AttachmentChip  } from "../../src/domain/chat/presentation/attachment-chip.js";
+import {  MessageBodyText  } from "../../src/domain/component/chat/content/message-body-text.js";
+import {  PromptAssembler  } from "../../src/domain/manager/chat/prompt-assembler.manager.js";
+import {  SessionKkvServiceFactory  } from "../../src/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  AttachmentChip  } from "../../src/domain/component/chat/presentation/attachment-chip.js";
 import {  CORE_CATALOGS  } from "../../src/i18n/index.js";
 import {  createTranslator  } from "../../src/common/i18n.js";
 
@@ -19,12 +19,12 @@ const formatStatusLabelFromAttachment = (a: Parameters<typeof AttachmentChip.fro
     const d = AttachmentChip.fromAttachment(a, options);
     return d == null ? null : (zhT(d as never) as string);
 };
-import type { ChatMessageData } from "../../src/domain/chat/model/message.js";
-import type { MessageAttachment } from "../../src/domain/chat/model/message-attachment.schema.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/domain/session-kkv/model/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "../../src/domain/workplace/logic/rule-snapshot-codec.js";
-import {  WorkplaceServiceFactory  } from "../../src/service/workplace/create-workplace-service.js";
-import {  RuleSnapshot  } from "../../src/service/workplace/refresh-rule-snapshot.js";
+import type { ChatMessageData } from "../../src/domain/model/chat/message.js";
+import type { MessageAttachment } from "../../src/domain/model/chat/message-attachment.schema.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec  } from "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  WorkplaceServiceFactory  } from "../../src/bootstrap/workplace/create-workplace-service.js";
+import {  RuleSnapshot  } from "../../src/domain/manager/workplace/refresh-rule-snapshot.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

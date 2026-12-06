@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks, type ChatMessageData  } from "@novel-master/core/chat";
 
 import {  PromptBuilder  } from "@novel-master/core/prompt";
-import {  OrphanToolResults  } from "../../../src/service/prompt/normalize-orphan-tool-results-for-llm.js";
+import {  OrphanToolResults  } from "../../../src/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
 
 describe("buildPromptLlmInputFromLayout tool pairing", () => {
     it("T6: synthetic template messages do not break tool_result pairing", async () => {

@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/errors/either.js";
 import {  DefaultModelRequestService  } from "../../src/service/provider/impl/model-request.service.js";
-import type { LlmChatRequest, LlmProtocolAdapter } from "../../src/infra/llm-protocol/ports/adapter.port.js";
-import type { ProviderRepository } from "../../src/domain/provider/repositories/provider.port.js";
-import type { SavedModelRepository } from "../../src/domain/provider/repositories/saved-model.port.js";
-import type { SecretStore } from "../../src/infra/sksp/ports/secret-store.port.js";
-import type { ModelRetryPolicyService } from "../../src/service/provider/model-retry-policy.port.js";
-import {  DefaultSavedModelSettings  } from "../../src/domain/provider/model/default-saved-model-settings.js";
-import type { SavedModelSettings } from "../../src/domain/provider/model/saved-model-settings.js";
+import type { LlmChatRequest, LlmProtocolAdapter } from "../../src/domain/repo/llm/port/adapter.port.js";
+import type { ProviderRepository } from "../../src/domain/repo/provider/port/provider.port.js";
+import type { SavedModelRepository } from "../../src/domain/repo/provider/port/saved-model.port.js";
+import type { SecretStore } from "../../src/domain/model/sksp/secret-store.js";
+import type { ModelRetryPolicyService } from "../../src/service/provider/port/model-retry-policy.port.js";
+import {  DefaultSavedModelSettings  } from "../../src/domain/manager/provider/default-saved-model-settings.manager.js";
+import type { SavedModelSettings } from "../../src/domain/model/provider/saved-model-settings.js";
 
 const secretStore: SecretStore = {
     get: async () => "k",

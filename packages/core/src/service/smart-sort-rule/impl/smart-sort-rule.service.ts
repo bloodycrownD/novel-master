@@ -1,19 +1,20 @@
 /**
- * Default smart sort rule service.
+ * Default smart sort rule service（变更点 4：CRUD / 排序 / 预览 / 重置进 manager/smart-sort-rule）。
  *
- * @module service/smart-sort-rule/impl/smart-sort-rule.service
+ * @module domain/manager/smart-sort-rule/smart-sort-rule.service
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { SmartSortRuleCompiler } from "@/domain/smart-sort-rule/logic/compile-smart-sort-rule.js";
-import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/domain/smart-sort-rule/model/smart-sort-rule-io.js";
-import { SmartSortRule, type SmartSortCaptureKind } from "@/domain/smart-sort-rule/model/smart-sort-rule.js";
-import { SmartSortRuleSchema, type CreateSmartSortRuleInput, type UpdateSmartSortRuleInput } from "@/domain/smart-sort-rule/model/smart-sort-rule.schema.js";
-import type { SmartSortRuleRepository } from "@/domain/smart-sort-rule/repositories/smart-sort-rule.port.js";
-import { SmartSort, type CompiledSmartSortRule, type SmartSortKeyCache } from "@/domain/workplace/logic/smart-sort.js";
-import type { SmartSortRuleMoveTarget, SmartSortRulePreviewDraft, SmartSortRulePreviewLine, SmartSortRulePreviewResult, SmartSortRuleService } from "../smart-sort-rule.port.js";
+import { SmartSortRuleCompiler } from "@/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
+import { SmartSortRuleIo, type SmartSortRuleBundleDocument } from "@/domain/model/smart-sort-rule/smart-sort-rule-io.js";
+import { SmartSortRule, type SmartSortCaptureKind } from "@/domain/model/smart-sort-rule/smart-sort-rule.js";
+import { SmartSortRuleSchema, type CreateSmartSortRuleInput, type UpdateSmartSortRuleInput } from "@/domain/model/smart-sort-rule/smart-sort-rule.schema.js";
+import type { SmartSortRuleRepository } from "@/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
+import { SmartSort, type CompiledSmartSortRule, type SmartSortKeyCache } from "@/domain/component/workplace/smart-sort.js";
+import type { SmartSortRuleMoveTarget, SmartSortRulePreviewDraft, SmartSortRulePreviewLine, SmartSortRulePreviewResult } from "@/domain/model/smart-sort-rule/smart-sort-rule-service-types.js";
+import type { SmartSortRuleService } from "../port/smart-sort-rule.port.js";
 
 /** resetDefaults 重灌用的内置 seed 行（结构兼容 bootstrap 常量）。 */
 interface SmartSortBuiltinSeedRow {

@@ -4,9 +4,9 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AttachmentXmlCodec  } from "@/domain/chat/logic/attachment/attachment-xml-codec.js";
-import {  annotateDraftSchema, type AnnotateDraft  } from "@/domain/chat/model/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/domain/chat/model/message-attachment.schema.js";
+import {  AttachmentXmlCodec  } from "@/domain/component/chat/attachment/attachment-xml-codec.js";
+import {  annotateDraftSchema, type AnnotateDraft  } from "@/domain/model/chat/annotate-draft.schema.js";
+import type { MessageAttachment } from "@/domain/model/chat/message-attachment.schema.js";
 
 describe("T-AR1 annotateDraftSchema 行列 decode/encode", () => {
     it("带行列的草稿合法；缺行列旧 JSON 仍合法；strict 拒未知键", () => {

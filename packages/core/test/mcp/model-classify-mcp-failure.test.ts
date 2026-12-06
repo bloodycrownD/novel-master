@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { Encoding } from "../../src/common/encoding.js";
-import { McpFailureClassifier } from "../../src/domain/mcp/logic/classify-mcp-failure.js";
-import { McpFailureOps } from "../../src/domain/mcp/model/mcp-failure.js";
+import { McpFailureClassifier } from "../../src/domain/component/mcp/classify-mcp-failure.js";
+import { McpFailureOps } from "../../src/domain/model/mcp/mcp-failure.js";
 
 describe("classify-mcp-failure", () => {
     it("T-M5: 智谱式 200 + {code:401} 业务码 → auth / reauthorize，detail 含原文", () => {

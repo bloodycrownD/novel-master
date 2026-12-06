@@ -12,8 +12,8 @@
 
 // per-domain 错误类已退役（统一 new AppError(key, params)），shim 只留双形态守卫。
 export {isVfsError} from '../../../packages/core/dist/errors/guards.js';
-export {VfsZipBuild} from '../../../packages/core/dist/domain/vfs/logic/vfs-zip-build.js';
-export {VfsZipParse} from '../../../packages/core/dist/domain/vfs/logic/vfs-zip-parse.js';
+export {VfsZipBuild} from '../../../packages/core/dist/domain/component/zip/vfs-zip-build.js';
+export {VfsZipParse} from '../../../packages/core/dist/domain/component/zip/vfs-zip-parse.js';
 export {VfsServiceFactory} from '../../../packages/core/dist/public/vfs.js';
 export {TdbcError} from '../../../packages/core/dist/infra/tdbc/errors.js';
 // db-backup 导入前的 SQLite 头校验（十七期下沉 core，desktop/mobile 同源）。
@@ -27,33 +27,33 @@ export {Result} from '../../../packages/core/dist/errors/either.js';
 // 路径前缀归一已收敛到 common/Path（ensureTrailingSlash 成员）；statusKey 随
 // CloudSyncPaths（infra/cloud-sync/logic/paths.js）导出，shim 消费者直连即可。
 export {CloudSyncCoordinator, CloudSyncStatusParser} from '../../../packages/core/dist/infra/cloud-sync/index.js';
-export type {KkvService} from '../../../packages/core/dist/service/kkv/kkv.port.js';
-export {DepthSlice} from '../../../packages/core/dist/domain/depth/logic/depth-slice.js';
-export {WorkplaceEval} from '../../../packages/core/dist/domain/workplace/logic/workplace-eval.js';
-export {DEFAULT_WORKPLACE_DIR_RULE} from '../../../packages/core/dist/domain/workplace/logic/default-dir-rule.js';
-export type {WorkplaceDirRule, WorkplaceListRow} from '../../../packages/core/dist/domain/workplace/model/workplace-types.js';
-export {TextBlocks} from '../../../packages/core/dist/domain/chat/content/text-blocks.js';
+export type {KkvService} from '../../../packages/core/dist/domain/model/kkv/kkv.js';
+export {DepthSlice} from '../../../packages/core/dist/domain/component/depth/depth-slice.js';
+export {WorkplaceEval} from '../../../packages/core/dist/domain/component/workplace/workplace-eval.js';
+export {DEFAULT_WORKPLACE_DIR_RULE} from '../../../packages/core/dist/domain/model/workplace/default-dir-rule.js';
+export type {WorkplaceDirRule, WorkplaceListRow} from '../../../packages/core/dist/domain/model/workplace/workplace-types.js';
+export {TextBlocks} from '../../../packages/core/dist/domain/component/chat/content/text-blocks.js';
 // 维护任务调度口（后台维护收敛 Step 7）：useChatTabScope 的删除流经它安排
 // purge-deleted 任务。shim 给 no-op stub——dist 窗口（workplace/agent 域暂红挡
 // build）收口后可切真实 re-export（maintenance-registry.js 窄文件），测试只关心
 // 「删除动作会触发调度」这一接线，不关心调度体。
 export const Maintenance = {schedule: (_conn: unknown, ..._ids: readonly string[]) => undefined} as const;
-export {ToolRegistry} from '../../../packages/core/dist/domain/tool/logic/tool-registry.js';
-export {ToolResultBlock} from '../../../packages/core/dist/domain/tool/logic/build-tool-result-block.js';
-export {BuiltinTools} from '../../../packages/core/dist/domain/tool/builtin/register-builtin-tools.js';
-export {AgentTools} from '../../../packages/core/dist/domain/agent/logic/resolve-agent-tools.js';
-export {AgentDefinitionValidator} from '../../../packages/core/dist/domain/agent/logic/validate-agent-definition.js';
+export {ToolRegistry} from '../../../packages/core/dist/domain/component/tool/tool-registry.js';
+export {ToolResultBlock} from '../../../packages/core/dist/domain/manager/tool/build-tool-result-block.manager.js';
+export {BuiltinTools} from '../../../packages/core/dist/domain/manager/tool/register-builtin-tools.manager.js';
+export {AgentTools} from '../../../packages/core/dist/domain/manager/agent/resolve-agent-tools.manager.js';
+export {AgentDefinitionValidator} from '../../../packages/core/dist/domain/component/agent/validate-agent-definition.js';
 export {AgentServiceFactory} from '../../../packages/core/dist/public/agent.js';
-export {ChatAgentSession} from '../../../packages/core/dist/service/agent/impl/chat-agent-session.js';
-export {AGENT_RUN_RESOLVE_KEYS, AgentRunShared} from '../../../packages/core/dist/service/agent/logic/agent-run-shared.js';
-export {AgentTurnRunner} from '../../../packages/core/dist/service/agent/logic/run-agent-turn.js';
-export type {AgentDefinition} from '../../../packages/core/dist/domain/agent/model/agent-definition.js';
-export type {AgentRunResult} from '../../../packages/core/dist/domain/agent/model/agent-run-result.js';
+export {ChatAgentSession} from '../../../packages/core/dist/service/agent/impl/chat-agent-session.service.js';
+export {AGENT_RUN_RESOLVE_KEYS, AgentRunShared} from '../../../packages/core/dist/domain/manager/agent/agent-run-shared.manager.js';
+export {AgentTurnRunner} from '../../../packages/core/dist/service/agent/impl/run-agent-turn.service.js';
+export type {AgentDefinition} from '../../../packages/core/dist/domain/model/agent/agent-definition.js';
+export type {AgentRunResult} from '../../../packages/core/dist/domain/model/agent/agent-run-result.js';
 // 搜索 curl 化（web-search-curl Step 7）：mobile 生产/测试实际引用的新导出
 // （生产走 metro 直连 dist barrel，本 shim 是 Jest 白名单——只补有引用的符号）。
-export {PRESET_ENGINE_TEMPLATES} from '../../../packages/core/dist/domain/tool/builtin/search/preset-templates.js';
-export {SearchEngine} from '../../../packages/core/dist/domain/tool/builtin/search/types.js';
-export {DEFAULT_USER_VFS_UNIFIED_TOOL_TURN, userVfsUnifiedToolTurnFlag} from '../../../packages/core/dist/domain/feature-flags/user-vfs-unified-tool-turn.js';
-export {USER_VFS_TURN_SPAN} from '../../../packages/core/dist/domain/chat/logic/vfs-turn/user-vfs-turn-view.js';
-export {USER_VFS_TURN_ACK_TEXT, userVfsTurnStorage} from '../../../packages/core/dist/domain/chat/logic/vfs-turn/user-vfs-turn-constants.js';
-export type {ParsedUserVfsAction, ParsedUserVfsEditHunk, UserVfsTurnView} from '../../../packages/core/dist/domain/chat/logic/vfs-turn/user-vfs-turn-view.js';
+export {PRESET_ENGINE_TEMPLATES} from '../../../packages/core/dist/domain/component/tool/search/preset-templates.js';
+export {SearchEngine} from '../../../packages/core/dist/domain/component/tool/search/types.js';
+export {DEFAULT_USER_VFS_UNIFIED_TOOL_TURN, userVfsUnifiedToolTurnFlag} from '../../../packages/core/dist/infra/config/user-vfs-unified-tool-turn.js';
+export {USER_VFS_TURN_SPAN} from '../../../packages/core/dist/domain/component/chat/vfs-turn/user-vfs-turn-view.js';
+export {USER_VFS_TURN_ACK_TEXT, userVfsTurnStorage} from '../../../packages/core/dist/domain/component/chat/vfs-turn/user-vfs-turn-constants.js';
+export type {ParsedUserVfsAction, ParsedUserVfsEditHunk, UserVfsTurnView} from '../../../packages/core/dist/domain/component/chat/vfs-turn/user-vfs-turn-view.js';

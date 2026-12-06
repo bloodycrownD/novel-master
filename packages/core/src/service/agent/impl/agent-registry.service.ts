@@ -1,5 +1,5 @@
 /**
- * Default {@link AgentRegistryService} implementation.
+ * Default {@link AgentRegistryService} implementation（变更点 4：两层合并、general 规则进 manager/agent）。
  *
  * 两层合并与 general 规则的单一归属（变更点 31 / §3.4）：清单 =
  * 全局 ∪ 项目层文件，项目层条目按展示名覆盖全局层（判据 = 文件内 name
@@ -8,21 +8,21 @@
  * 启动重种兜回）。三处虚拟 general 分支（list 合并 / upsert 拒同名 /
  * delete raw wire 拒删）随文件化拆除——general 是真实文件，不再有虚拟形态。
  *
- * @module service/agent/impl/agent-registry.service
+ * @module domain/manager/agent/agent-registry.service
  */
 
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { AgentYamlCodec } from "@/domain/agent/logic/agent-yaml-codec.js";
-import type { AgentDefinition, AgentDefinitionPatch } from "@/domain/agent/model/agent-definition.js";
+import { AgentYamlCodec } from "@/domain/component/agent/agent-yaml-codec.js";
+import type { AgentDefinition, AgentDefinitionPatch } from "@/domain/model/agent/agent-definition.js";
 import { Json } from "@/common/json.js";
-import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "@/domain/agent/repositories/agent-definition.port.js";
-import { AgentDefinitionValidator } from "@/domain/agent/logic/validate-agent-definition.js";
-import type { ValidateAgentDefinitionOptions } from "@/domain/agent/logic/validate-agent-definition.js";
-import type { PersistentState } from "@/service/persistent-state/persistent-state.port.js";
-import { GENERAL_AGENT_ID } from "../default-subagent-definition.js";
-import type { AgentRegistryService } from "../agent-registry.port.js";
-import type { AgentPromptLayout } from "@/domain/prompt/model/agent-prompt-layout.js";
+import type { AgentDefinitionEntry, AgentDefinitionLayer, AgentDefinitionRepository } from "@/domain/repo/agent/port/agent-definition.port.js";
+import { AgentDefinitionValidator } from "@/domain/component/agent/validate-agent-definition.js";
+import type { ValidateAgentDefinitionOptions } from "@/domain/component/agent/validate-agent-definition.js";
+import type { PersistentState } from "@/domain/repo/persistent-state/port/persistent-state.port.js";
+import { GENERAL_AGENT_ID } from "@/domain/model/agent/general-agent.js";
+import type { AgentRegistryService } from "../port/agent-registry.port.js";
+import type { AgentPromptLayout } from "@/domain/model/prompt/agent-prompt-layout.js";
 
 interface DefaultAgentRegistryServiceDeps {
     readonly repository: AgentDefinitionRepository;

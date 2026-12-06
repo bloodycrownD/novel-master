@@ -8,8 +8,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortScopeFactory  } from "@/domain/abort/logic/create-abort-scope.js";
-import type { AbortSignalView } from "@/domain/abort/model/abort-scope.js";
+import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
+import type { AbortSignalView } from "@/domain/component/abort/abort-scope.js";
 import type { AbortReason } from "@/errors/outcome.js";
 
 /** 等 onCancel 回调；1s 兜底避免实现回归时整条测试挂死。 */

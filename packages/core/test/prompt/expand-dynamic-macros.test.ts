@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  Result  } from "../../src/errors/either.js";
-import {  DynamicMacrosExpansion  } from "@/domain/prompt/logic/expand-dynamic-macros.js";
-import type { WorkplaceService } from "@/service/workplace/workplace.port.js";
+import {  DynamicMacrosExpansion  } from "@/domain/manager/prompt/expand-dynamic-macros.manager.js";
+import type { WorkplaceService } from "@/domain/model/workplace/workplace.js";
 
 describe("DynamicMacrosExpansion.expand", () => {
     it("T-WEC14：$filetree 展开只走实时 worktree.renderFileTree", async () => {

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrapErr  } from "../helpers/result-unwrap.js";
-import {  ImportTargetContext  } from "@/service/vfs/logic/import-target-context.js";
+import {  ImportTargetContext  } from "@/domain/component/vfs/import-target-context.js";
 import {  DefaultVfsZipIoService  } from "@/service/vfs/impl/vfs-zip-io.service.js";
 import {  DefaultCharacterCardImportService  } from "@/service/vfs/impl/character-card-import.service.js";
 import {  DefaultVfsBatchIoService  } from "@/service/vfs/impl/vfs-batch-io.service.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";

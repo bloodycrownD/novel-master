@@ -5,7 +5,7 @@ import {  SerializationDecode  } from "@novel-master/core";
 
 import {  compactionConditionsSchema, CompactionFactory  } from "@novel-master/core/compaction";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
-import {  createKkvService  } from "../../src/service/kkv/create-kkv-service.js";
+import {  createKkvService  } from "../../src/bootstrap/kkv/create-kkv-service.js";
 
 describe("compaction conditions v3 migration", () => {
     it("v2 KKV read-once migrates to v4 and writes back", async () => {

@@ -7,8 +7,8 @@
  * @module public/session-kkv
  */
 
-export { SessionKkvServiceFactory } from "../service/session-kkv/create-session-kkv-service.js";
-export type { SessionKkvService } from "../service/session-kkv/session-kkv.port.js";
+export { SessionKkvServiceFactory } from "../bootstrap/session-kkv/create-session-kkv-service.js";
+export type { SessionKkvService } from "../domain/model/session-kkv/session-kkv.js";
 export {
     SESSION_KKV_DOMAIN_FILE_CACHE,
     SESSION_KKV_DOMAIN_PROMPT_TOKENS,
@@ -20,4 +20,4 @@ export {
     RULE_SNAPSHOT_CANON_KEY,
     STREAM_METRICS_FINAL_RATE_KEY,
     USER_VFS_PENDING_QUEUE_KEY,
-} from "../domain/session-kkv/model/session-kkv-domains.js";
+} from "../domain/model/session-kkv/session-kkv-domains.js";

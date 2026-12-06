@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/errors/app-error.js";
-import type { ChatMessageData } from "../../../src/domain/chat/model/message.js";
-import {  OpenAiMapper  } from "../../../src/infra/llm-protocol/logic/openai-content-mapper.js";
-import {  ThinkingContext  } from "../../../src/service/prompt/apply-thinking-context-for-llm.js";
+import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
+import {  OpenAiMapper  } from "../../../src/domain/repo/llm/openai-content-mapper.js";
+import {  ThinkingContext  } from "../../../src/domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError，assert.throws 用例语义不变），调用点与断言语义零改动。

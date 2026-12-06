@@ -6,9 +6,9 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  RollbackErrorGuards  } from "@novel-master/core/message-checkpoint";
 
-import {  BackfillMissingRevision  } from "../../src/domain/message-checkpoint/logic/backfill-missing-revision.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
+import {  BackfillMissingRevision  } from "../../src/domain/manager/message-checkpoint/backfill-missing-revision.manager.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

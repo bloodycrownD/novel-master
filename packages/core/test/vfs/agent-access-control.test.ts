@@ -9,17 +9,17 @@ import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
-} from "../../src/infra/sql-template/generated/schema.generated.js";
+} from "../../src/generated/schema/schema.generated.js";
 import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
 import {  FilteringVfsService  } from "../../src/service/vfs/impl/filtering-vfs.service.js";
-import {  AgentAllowedPaths  } from "../../src/domain/vfs/logic/agent-allowed-paths.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  ToolPathPolicy  } from "../../src/domain/tool/logic/tool-path-policy.js";
-import {  ToolRegistry  } from "../../src/domain/tool/logic/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/tool/logic/tool-runner.js";
-import {  FileTools  } from "../../src/domain/tool/builtin/vfs-tools.js";
-import type {  BuiltinToolContext  } from "../../src/domain/tool/builtin/builtin-tool-context.js";
-import type { VfsContentStore } from "../../src/domain/vfs/content-store/vfs-content-store.port.js";
+import {  AgentAllowedPaths  } from "../../src/domain/component/vfs/agent-allowed-paths.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  ToolPathPolicy  } from "../../src/domain/component/tool/tool-path-policy.js";
+import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
+import {  FileTools  } from "../../src/domain/manager/tool/vfs-tools.manager.js";
+import type {  BuiltinToolContext  } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
+import type { VfsContentStore } from "../../src/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  Result  } from "../../src/errors/either.js";
 import {  AppError  } from "../../src/errors/app-error.js";
 

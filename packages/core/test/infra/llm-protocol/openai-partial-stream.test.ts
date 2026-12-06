@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  OpenAiMapper  } from "../../../src/infra/llm-protocol/logic/openai-content-mapper.js";
-import {  OpenAiSseParser  } from "../../../src/infra/llm-protocol/logic/openai-sse-parser.js";
+import {  OpenAiMapper  } from "../../../src/domain/repo/llm/openai-content-mapper.js";
+import {  OpenAiSseParser  } from "../../../src/domain/repo/llm/openai-sse-parser.js";
 
 describe("openAiStreamAccumulatorsToPartialBlocks", () => {
     it("keeps partial thinking without empty text block", () => {

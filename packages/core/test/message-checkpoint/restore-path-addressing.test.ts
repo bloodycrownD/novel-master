@@ -4,11 +4,11 @@ import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  DefaultVfsService  } from "@/service/vfs/impl/vfs.service.js";
 import {  RevisionAwareVfsService  } from "@/service/vfs/impl/revision-aware-vfs.service.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import {  RestorePath  } from "@/domain/message-checkpoint/logic/restore-path.js";
-import {  DeletedEntry  } from "@/domain/message-checkpoint/logic/revive-deleted-entry.js";
-import type { VfsContentStore } from "@/domain/vfs/content-store/vfs-content-store.port.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  RestorePath  } from "@/domain/manager/message-checkpoint/restore-path.manager.js";
+import {  DeletedEntry  } from "@/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
+import type { VfsContentStore } from "@/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
@@ -18,7 +18,7 @@ import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
-} from "../../src/infra/sql-template/generated/schema.generated.js";
+} from "../../src/generated/schema/schema.generated.js";
 
 /**
  * RestorePath / DeletedEntry 的 (path, version) 寻址定向测试（Step 4 收口）。

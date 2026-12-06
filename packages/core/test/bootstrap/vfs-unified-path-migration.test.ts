@@ -3,12 +3,12 @@ import { describe, it } from "node:test";
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { Hash } from "../../src/common/hash.js";
-import { AgentYamlCodec } from "../../src/domain/agent/logic/agent-yaml-codec.js";
-import { CheckpointPayload } from "../../src/domain/message-checkpoint/logic/checkpoint-payload.js";
-import { SkillFrontMatter } from "../../src/domain/skills/logic/parse-skill-front-matter.js";
-import { SKILL_NAME_PATTERN } from "../../src/domain/skills/model/skill-name.js";
-import { SqliteVfsContentStore } from "../../src/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
-import { DEFAULT_SUBAGENT_DEFINITION } from "../../src/service/agent/default-subagent-definition.js";
+import { AgentYamlCodec } from "../../src/domain/component/agent/agent-yaml-codec.js";
+import { CheckpointPayload } from "../../src/domain/component/message-checkpoint/checkpoint-payload.js";
+import { SkillFrontMatter } from "../../src/domain/component/skills/parse-skill-front-matter.js";
+import { SKILL_NAME_PATTERN } from "../../src/domain/model/skills/skill-name.js";
+import { SqliteVfsContentStore } from "../../src/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { DEFAULT_SUBAGENT_DEFINITION } from "../../src/domain/model/agent/general-agent.js";
 import { NovelMasterBootstrap } from "../../src/bootstrap/novel-master-bootstrap.js";
 import { SchemaMigrationsTable } from "../../src/bootstrap/schema-migrations/schema-migrations-table.js";
 import {

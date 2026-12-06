@@ -12,13 +12,13 @@
  */
 
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Maintenance  } from "@/domain/maintenance/maintenance-registry.js";
+import {  Maintenance  } from "@/infra/task-scheduler/maintenance-registry.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  type TdbcConnection  } from "@novel-master/core";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  SqliteSessionRepository  } from "@/domain/chat/repositories/impl/sqlite-session.repository.js";
+import {  SqliteSessionRepository  } from "@/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

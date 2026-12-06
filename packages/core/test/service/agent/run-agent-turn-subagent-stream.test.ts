@@ -23,9 +23,9 @@ import type { LlmChatResult } from "@novel-master/core/llm-protocol";
 import type {
     ModelRequestService,
     ModelRequestOptions,
-} from "@/service/provider/model-request.port.js";
-import type { UserVfsTurnService } from "@/service/chat/user-vfs-turn.port.js";
-import {  createKkvService  } from "@/service/kkv/create-kkv-service.js";
+} from "@/service/provider/port/model-request.port.js";
+import type { UserVfsTurnService } from "@/service/chat/port/user-vfs-turn.port.js";
+import {  createKkvService  } from "@/bootstrap/kkv/create-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";

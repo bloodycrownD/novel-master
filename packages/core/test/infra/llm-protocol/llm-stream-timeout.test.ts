@@ -22,7 +22,7 @@ import {  describe, it, mock, afterEach  } from "node:test";
 import {  AppErrorOps  } from "../../../src/errors/app-error.js";
 import {  LlmSseTransport, type SseByteHandler, type SseTransport  } from "../../../src/infra/llm-protocol/logic/llm-sse-transport.js";
 import {  STREAM_IDLE_TIMEOUT_MS  } from "../../../src/infra/llm-protocol/logic/stream-watchdog.js";
-import {  AnthropicProtocolAdapter  } from "../../../src/infra/llm-protocol/impl/anthropic.adapter.js";
+import {  AnthropicProtocolAdapter  } from "../../../src/domain/repo/llm/anthropic.adapter.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";
 

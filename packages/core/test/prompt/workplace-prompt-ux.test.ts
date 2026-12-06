@@ -17,8 +17,8 @@ import {  AppErrorOps  } from "@novel-master/core/errors";
 import {  agentDefinitionSchema  } from "@novel-master/core/agent";
 import {  DEFAULT_WORKPLACE_ASSISTANT_TEXT, WORKPLACE_TRUE_COMPAT_ASSISTANT_TEXT, PromptBuilder, MessageBodyText  } from "@novel-master/core/prompt";
 import {  WorkplaceDisplayAssembler, WorkplaceDisplay  } from "@novel-master/core/workplace";
-import {  AgentPromptLayoutValidate  } from "../../src/domain/prompt/logic/validate-agent-prompt-layout.js";
-import type { AgentPromptLayout } from "../../src/domain/prompt/model/agent-prompt-layout.js";
+import {  AgentPromptLayoutValidate  } from "../../src/domain/model/prompt/validate-agent-prompt-layout.js";
+import type { AgentPromptLayout } from "../../src/domain/model/prompt/agent-prompt-layout.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 

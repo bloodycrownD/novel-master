@@ -1,25 +1,26 @@
 /**
- * LLM chat request for saved models.
+ * LLM chat request for saved models（变更点 4：请求执行与重试矩阵进 manager/provider）。
  *
- * @module service/provider/impl/model-request.service
+ * @module domain/manager/provider/model-request.service
  */
 
 import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { ErrorGuards } from "@/errors/guards.js";
-import { SavedModelUuid } from "@/domain/provider/logic/assert-saved-model-uuid.js";
-import { ThinkingLevelPresets } from "@/domain/provider/logic/thinking-level-presets.js";
-import { ProviderApiKey } from "@/domain/provider/logic/resolve-provider-api-key.js";
-import type { SavedModelRepository } from "@/domain/provider/repositories/saved-model.port.js";
-import type { ProviderRepository } from "@/domain/provider/repositories/provider.port.js";
-import { Registry } from "@/infra/llm-protocol/logic/registry.js";
-import type { LlmChatResult, LlmProtocolAdapter, LlmProtocolKind, LlmStreamEvent } from "@/infra/llm-protocol/ports/adapter.port.js";
-import type { SecretStore } from "@/infra/sksp/ports/secret-store.port.js";
-import type { ModelRetryPolicy, ModelRetryPolicyService } from "../model-retry-policy.port.js";
-import type { ModelRequestOptions, ModelRequestService } from "../model-request.port.js";
+import { SavedModelUuid } from "@/domain/manager/provider/assert-saved-model-uuid.manager.js";
+import { ThinkingLevelPresets } from "@/domain/model/provider/thinking-level-presets.js";
+import { ProviderApiKey } from "@/domain/manager/provider/resolve-provider-api-key.manager.js";
+import type { SavedModelRepository } from "@/domain/repo/provider/port/saved-model.port.js";
+import type { ProviderRepository } from "@/domain/repo/provider/port/provider.port.js";
+import { Registry } from "@/domain/repo/llm/registry.js";
+import type { LlmChatResult, LlmProtocolKind, LlmStreamEvent } from "@/domain/model/llm/llm-protocol-types.js";
+import type { LlmProtocolAdapter } from "@/domain/repo/llm/port/adapter.port.js";
+import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
+import type { ModelRetryPolicy, ModelRetryPolicyService } from "../port/model-retry-policy.port.js";
+import type { ModelRequestOptions, ModelRequestService } from "../port/model-request.port.js";
 import { RequestAbort } from "@/infra/llm-protocol/logic/request-abort.js";
-import { AbortError } from "@/domain/abort/logic/create-abort-error.js";
-import { AbortScopeFactory } from "@/domain/abort/logic/create-abort-scope.js";
+import { AbortError } from "@/infra/abort/create-abort-error.js";
+import { AbortScopeFactory } from "@/domain/component/abort/create-abort-scope.js";
 
 interface DefaultModelRequestServiceDeps {
     readonly providers: ProviderRepository;

@@ -10,7 +10,7 @@
 import { Guards } from "@/common/guards.js";
 import { LogSanitize } from "@/infra/log/index.js";
 import { LogFactory } from "@/infra/log/logger.js";
-import type { FetchFn } from "../ports/adapter.port.js";
+import type { FetchFn } from "./http-util.js";
 
 const log = LogFactory.create("llm.fetch");
 

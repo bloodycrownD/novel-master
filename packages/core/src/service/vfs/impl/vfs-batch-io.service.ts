@@ -1,27 +1,27 @@
 /**
  * VFS 批量 ingest/export：plan + 非 session 事务 apply + session writer apply。
  *
- * @module service/vfs/impl/vfs-batch-io.service
+ * @module domain/manager/vfs/vfs-batch-io.service
  */
 
 import { Concurrency } from "@/common/concurrency.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
+import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
-import { ParentDirs } from "@/domain/vfs/logic/ensure-parent-dirs.js";
-import { VfsBatchPath } from "@/domain/vfs/logic/vfs-batch-path.js";
-import { WriteWithRevision } from "@/domain/vfs/logic/write-with-revision.js";
-import { ImportTargetContext } from "@/service/vfs/logic/import-target-context.js";
-import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
-import { SessionPromptCaches } from "@/service/session-kkv/logic/clear-session-prompt-caches.js";
+import { ParentDirs } from "@/domain/manager/vfs/ensure-parent-dirs.manager.js";
+import { VfsBatchPath } from "@/domain/component/vfs/vfs-batch-path.js";
+import { WriteWithRevision } from "@/domain/manager/vfs/write-with-revision.manager.js";
+import { ImportTargetContext } from "@/domain/component/vfs/import-target-context.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import { SessionPromptCaches } from "@/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import { Path } from "@/common/path.js";
-import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
-import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/domain/vfs/logic/vfs-import-chunk.js";
-import type { VfsIoTestHook } from "./vfs-io.service.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/domain/component/vfs/vfs-import-chunk.js";
+import type { VfsIoTestHook } from "@/domain/manager/vfs/vfs-io-test-hook.manager.js";
 import type {
     BatchApplyOptions,
     BatchApplyReport,
@@ -33,7 +33,7 @@ import type {
     BatchIngestPlanEntry,
     BatchIngestRawEntry,
     VfsIoService,
-} from "@/domain/vfs/ports/vfs-io.port.js";
+} from "@/domain/repo/vfs/port/vfs-io.port.js";
 
 /** @internal 单测钩子：事务写入中途失败以验证整批回滚；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
 export type VfsBatchImportTestHook = Pick<VfsIoTestHook, "throwOnWriteLogical" | "fixedShardSize">;

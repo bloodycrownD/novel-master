@@ -4,11 +4,11 @@
  * @module test/infra/tokenizer/registry-test-helpers
  */
 
-import type { LlmProvider } from "../../../src/domain/provider/model/provider.js";
-import type { SavedModel } from "../../../src/domain/provider/model/saved-model.js";
-import type { ProviderRepository } from "../../../src/domain/provider/repositories/provider.port.js";
-import type { SavedModelRepository } from "../../../src/domain/provider/repositories/saved-model.port.js";
-import type { LlmProtocolKind } from "../../../src/infra/llm-protocol/ports/adapter.port.js";
+import type { LlmProvider } from "../../../src/domain/model/provider/provider.js";
+import type { SavedModel } from "../../../src/domain/model/provider/saved-model.js";
+import type { ProviderRepository } from "../../../src/domain/repo/provider/port/provider.port.js";
+import type { SavedModelRepository } from "../../../src/domain/repo/provider/port/saved-model.port.js";
+import type { LlmProtocolKind } from "../../../src/domain/model/llm/llm-protocol-types.js";
 
 function stubProvider(
     id: string,

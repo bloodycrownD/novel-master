@@ -3,7 +3,7 @@ import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  CompactionFactory  } from "@novel-master/core/compaction";
-import {  createKkvService  } from "../../src/service/kkv/create-kkv-service.js";
+import {  createKkvService  } from "../../src/bootstrap/kkv/create-kkv-service.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
 
 const MODULE = "nm-compaction-conditions";

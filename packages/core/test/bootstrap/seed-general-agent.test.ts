@@ -10,9 +10,9 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { AgentYamlCodec } from "../../src/domain/agent/logic/agent-yaml-codec.js";
+import { AgentYamlCodec } from "../../src/domain/component/agent/agent-yaml-codec.js";
 import { BuiltinGeneralAgent, GENERAL_AGENT_FILE_PATH } from "../../src/bootstrap/agent/seed-general-agent.js";
-import { DEFAULT_SUBAGENT_DEFINITION } from "../../src/service/agent/default-subagent-definition.js";
+import { DEFAULT_SUBAGENT_DEFINITION } from "../../src/domain/model/agent/general-agent.js";
 import { openCheckpointDb, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 

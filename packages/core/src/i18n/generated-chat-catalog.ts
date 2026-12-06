@@ -7,7 +7,7 @@
  */
 
 import type { MessageCatalog } from "@/common/i18n.js";
-import type { ChatMessageKey } from "@/domain/chat/i18n/keys.js";
+import type { ChatMessageKey } from "@/domain/component/chat/i18n/keys.js";
 
 const ZH_CN: MessageCatalog<ChatMessageKey> = {
   "chat.rollback.confirm.backfill": "快照丢失，将使用最新内容修复。\n\n丢失快照的文件：\n{files}\n\n{tail}",

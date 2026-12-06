@@ -35,15 +35,15 @@ import {  describe, it  } from "node:test";
 
 import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition, type AgentTurnRuntimePort  } from "@novel-master/core/agent";
 import type { LlmChatResult } from "@novel-master/core/llm-protocol";
-import {  ChatAgentSession  } from "@/service/agent/impl/chat-agent-session.js";
-import type { MessageService } from "@/service/chat/message.port.js";
-import type { AgentAbortRegistry } from "@/service/agent/agent-abort-registry.port.js";
-import type { ModelRequestService, ModelRequestOptions } from "@/service/provider/model-request.port.js";
-import type { UserVfsTurnService } from "@/service/chat/user-vfs-turn.port.js";
+import {  ChatAgentSession  } from "@/service/agent/impl/chat-agent-session.service.js";
+import type { MessageService } from "@/service/chat/port/chat.port.js";
+import type { AgentAbortRegistry } from "@/service/agent/port/agent-abort-registry.port.js";
+import type { ModelRequestService, ModelRequestOptions } from "@/service/provider/port/model-request.port.js";
+import type { UserVfsTurnService } from "@/service/chat/port/user-vfs-turn.port.js";
 import type { VfsService } from "@novel-master/core/vfs";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/domain/session-kkv/model/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "@/domain/workplace/logic/rule-snapshot-codec.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/domain/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec  } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

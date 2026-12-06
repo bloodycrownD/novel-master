@@ -1,7 +1,7 @@
 /**
  * Default VFS ZIP IO: export scan + import transactional subtree replace.
  *
- * @module service/vfs/impl/vfs-zip-io.service
+ * @module domain/manager/vfs/vfs-zip-io.service
  */
 
 import { Concurrency } from "@/common/concurrency.js";
@@ -10,32 +10,32 @@ import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { ParentDirs } from "@/domain/vfs/logic/ensure-parent-dirs.js";
-import { VfsZipBuild } from "@/domain/vfs/logic/vfs-zip-build.js";
-import { VfsZipParse } from "@/domain/vfs/logic/vfs-zip-parse.js";
-import { VfsZipPath } from "@/domain/vfs/logic/vfs-zip-path.js";
-import { VfsZipValidate } from "@/domain/vfs/logic/vfs-zip-validate.js";
-import { LiveHeadRevisionSeeder } from "@/domain/vfs/logic/seed-live-head-revisions.js";
-import { VfsTreeCopy } from "@/domain/vfs/logic/vfs-tree-copy.js";
-import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
-import { ImportTargetContext } from "@/service/vfs/logic/import-target-context.js";
-import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
-import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import { SqliteVfsContentStore } from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
-import { BackfillBaselineCheckpoints } from "@/domain/message-checkpoint/logic/backfill-baseline-checkpoints.js";
-import { SqliteMessageRepository } from "@/domain/chat/repositories/impl/sqlite-message.repository.js";
-import { SqliteMessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
-import { SessionPromptCaches } from "@/service/session-kkv/logic/clear-session-prompt-caches.js";
-import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/domain/vfs/logic/vfs-import-chunk.js";
-import { ImportDirRules } from "@/service/vfs/logic/ensure-import-dir-rules.js";
-import { VfsImportMetrics } from "@/service/vfs/logic/vfs-import-metrics.js";
-import type { VfsIoTestHook } from "./vfs-io.service.js";
-import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
-import { ImportFailure } from "./import-failure.js";
+import { ParentDirs } from "@/domain/manager/vfs/ensure-parent-dirs.manager.js";
+import { VfsZipBuild } from "@/domain/component/zip/vfs-zip-build.js";
+import { VfsZipParse } from "@/domain/component/zip/vfs-zip-parse.js";
+import { VfsZipPath } from "@/domain/component/zip/vfs-zip-path.js";
+import { VfsZipValidate } from "@/domain/component/zip/vfs-zip-validate.js";
+import { LiveHeadRevisionSeeder } from "@/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import { VfsTreeCopy } from "@/domain/manager/vfs/vfs-tree-copy.manager.js";
+import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
+import { ImportTargetContext } from "@/domain/component/vfs/import-target-context.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import { SqliteVfsContentStore } from "@/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { BackfillBaselineCheckpoints } from "@/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import { SqliteMessageRepository } from "@/domain/repo/chat/impl/sqlite-message.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import { SessionPromptCaches } from "@/domain/manager/vfs/clear-session-prompt-caches.manager.js";
+import { VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK } from "@/domain/component/vfs/vfs-import-chunk.js";
+import { ImportDirRuleEnsurer } from "@/domain/manager/vfs/ensure-import-dir-rules.manager.js";
+import { VfsImportMetrics } from "@/domain/manager/vfs/vfs-import-metrics.manager.js";
+import type { VfsIoTestHook } from "@/domain/manager/vfs/vfs-io-test-hook.manager.js";
+import { SqliteWorkplaceRepository } from "@/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import { ImportFailure } from "@/domain/manager/vfs/import-failure.manager.js";
 import { LogFactory } from "@/infra/log/logger.js";
-import type { VfsExportZipOfPathsRequest } from "@/domain/vfs/ports/vfs-io.port.js";
+import type { VfsExportZipOfPathsRequest } from "@/domain/repo/vfs/port/vfs-io.port.js";
 
 const log = LogFactory.create("vfs.zip-io");
 /** @internal test hook for import transaction rollback verification；字段与 {@link VfsIoTestHook} 同源，缺字段时编译期报错 */
@@ -311,7 +311,7 @@ export class DefaultVfsZipIoService {
         // 未提交行 ⇒ 放进某一片会漏补后续片造出的目录。
         try {
             await this.conn.transaction(async (tx) => {
-                await ImportDirRules.ensure({
+                await ImportDirRuleEnsurer.ensure({
                     vfsRepo: new SqliteVfsEntryRepository(tx),
                     // 必须喂**段 R 这条事务**的 tx：在事务回调里用外层 this.conn 会
                     // 撞驱动层 AsyncMutex 不可重入——那是死锁不是报错。

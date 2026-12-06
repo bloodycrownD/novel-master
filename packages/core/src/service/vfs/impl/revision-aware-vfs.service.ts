@@ -6,25 +6,24 @@
  * `source` 随版本行落库、rename 按 §3.2 契约发同内容新版本行（旧路径历史保留
  * 在旧 path 下）、ref_count 手工账本全删。
  *
- * @module service/vfs/impl/revision-aware-vfs.service
+ * @module domain/manager/vfs/revision-aware-vfs.service
  */
 
-import { EntryNameValidator } from "@/domain/vfs/logic/validate-entry-name.js";
-import type { VfsContentStore } from "@/domain/vfs/content-store/vfs-content-store.port.js";
-import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
-import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
+import { EntryNameValidator } from "@/domain/component/vfs/validate-entry-name.js";
+import type { VfsContentStore } from "@/domain/repo/vfs/port/vfs-content-store.port.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import { Path } from "@/common/path.js";
-import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
-import type { WorkplaceRepository } from "@/domain/workplace/repositories/workplace.port.js";
-import { ReplaceResult } from "@/domain/vfs/logic/compute-replace-result.js";
-// WHY 反向 import：WriteWithRevision.write 已下沉到 domain 层（批量 ingest 复用
-// 同一条写路径，见 domain/vfs/logic/write-with-revision.ts），本文件的写路径必须
-// 引用共享实现。
-import { WriteWithRevision } from "@/domain/vfs/logic/write-with-revision.js";
-import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
-import { SqliteMessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import type { VfsRevisionSource } from "@/domain/vfs/model/vfs-revision.js";
+import { SqliteWorkplaceRepository } from "@/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import type { WorkplaceRepository } from "@/domain/repo/workplace/port/workplace.port.js";
+import { ReplaceResult } from "@/domain/component/vfs/compute-replace-result.js";
+// WHY 同层引用：WriteWithRevision.write 是共享写路径（批量 ingest 复用同一条写
+// 实现，见 domain/manager/vfs/write-with-revision.ts），本文件的写路径必须引用它。
+import { WriteWithRevision } from "@/domain/manager/vfs/write-with-revision.manager.js";
+import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
+import { SqliteMessageCheckpointRepository } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { VfsRevisionSource } from "@/domain/model/vfs/vfs-revision.js";
 import { assert } from "@/common/assert.js";
 import { AppError } from "@/errors/app-error.js";
 import { ErrorGuards } from "@/errors/guards.js";
@@ -32,7 +31,7 @@ import { Result } from "@/errors/either.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 
-import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsContentSize, VfsService } from "@/domain/vfs/ports/vfs-service.port.js";
+import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsContentSize, VfsService } from "@/domain/model/vfs/vfs-service.js";
 
 /** delete 链测试钩子（照 zip / 角色卡链的 createWorkplaceRepo 先例）。 */
 export type VfsDeleteTestHook = {

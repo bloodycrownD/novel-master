@@ -15,9 +15,9 @@
 
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  SessionKkvServiceFactory  } from "@/service/session-kkv/create-session-kkv-service.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/domain/session-kkv/model/session-kkv-domains.js";
-import {  RuleSnapshotCodec, type FileCachePayload  } from "@/domain/workplace/logic/rule-snapshot-codec.js";
+import {  SessionKkvServiceFactory  } from "@/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/domain/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec, type FileCachePayload  } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  decodedContentCache  } from "@/infra/content-cache/logic/decoded-content-cache.js";
 import {  openSqlCountingNovelMasterTestConnection, type SqlCounter  } from "../helpers/sql-counting-connection.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";

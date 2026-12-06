@@ -12,8 +12,8 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  MessageCheckpointFactory, type MessageRollbackServiceOptions  } from "../../src/service/message-checkpoint/message-checkpoint-factory.js";
-import type { RollbackProbe } from "../../src/service/message-checkpoint/message-rollback.port.js";
+import {  MessageCheckpointFactory, type MessageRollbackServiceOptions  } from "../../src/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import type { RollbackProbe } from "../../src/service/message-checkpoint/port/message-rollback.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

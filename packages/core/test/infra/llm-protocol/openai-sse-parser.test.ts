@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/errors/app-error.js";
-import {  OpenAiSseParser  } from "../../../src/infra/llm-protocol/logic/openai-sse-parser.js";
+import {  OpenAiSseParser  } from "../../../src/domain/repo/llm/openai-sse-parser.js";
 
 describe("openai-sse-parser", () => {
     it("SSE-DATA-NS-01: `data:` 无空格形态不再被整流静默丢弃", () => {

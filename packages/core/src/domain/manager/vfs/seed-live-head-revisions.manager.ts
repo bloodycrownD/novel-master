@@ -1,0 +1,145 @@
+/**
+ * 批量写入（角色卡 / ZIP / 项目复制）后的**纯版本播种**。
+ *
+ * 职责收窄（变更点 14）：只服务 replaceSubtree 链——ZIP / 角色卡 / 项目复制
+ * 与模板拉取；fork/copy 的版本行唯一执行主体是 `ForkCopySeeder.prepareTarget`
+ * （变更点 19）。统一路径 + 全局发号形态下播种 = 为每个 live head 走统一全局
+ * 发号入口新建 revision 行（content_hash 复用既有 blob，blob 触发器自动计数），
+ * 并把 entry head_version 重指向全局号；不再有任何 ref_count 维护。
+ * 「(entryId,version) 已存在跳过」的防双建去重在全局发号下天然失效——同一链上
+ * 不双建版本行由单一执行点（本模块被调用一次）保证。
+ *
+ * @module domain/manager/vfs/seed-live-head-revisions
+ */
+
+import { AppError } from "@/errors/app-error.js";
+import { Result } from "@/errors/either.js";
+import type { VfsContentStore } from "@/domain/repo/vfs/port/vfs-content-store.port.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsRevisionRepository } from "@/domain/repo/vfs/port/vfs-revision.port.js";
+import type { VfsRevisionSource } from "@/domain/model/vfs/vfs-revision.js";
+import { VfsExcludePrefixes } from "../../component/vfs/vfs-exclude-prefixes.js";
+
+export const LiveHeadRevisionSeeder = {
+    /**
+   * 为前缀下每个 live file head 播种 revision 行并重指向全局号。
+   *
+   * @returns Result.ok 新写入的 revision 行数
+   * @remarks `excludePrefixes` 非空时跳过排除前缀下的 head（隔离豁免，与
+   * replaceVfsSubtree 三侧对齐）。content_hash 为 NULL 的 file head 是
+   * tombstone-head 形态的受损行，不播种、不重指向（避免把 NULL hash 写回 head）。
+   */
+    async seedUnderPrefix(p: { entryRepo: VfsEntryRepository; revisionRepo: VfsRevisionRepository; pathPrefix: string; contentStore?: VfsContentStore; excludePrefixes?: readonly string[]; source: VfsRevisionSource }): Promise<Result<number, AppError>> {
+        const excludes = p.excludePrefixes ?? [];
+        const scanned = await p.entryRepo.scanFileEntriesWithMeta(p.pathPrefix);
+        if (!scanned.ok) return Result.err(scanned.error);
+        const heads = scanned.value.filter((h) => !VfsExcludePrefixes.isPathExcluded(h.path, excludes) && h.contentHash != null);
+        if (heads.length === 0) {
+            return Result.ok(0);
+        }
+
+        // 批量确保 blob 存在（同库复制时全部已存在）；缺失时逐个 ensureBlob
+        //（回退路径；同库复制不会走到）。
+        const hashes = [...new Set(heads.map((h) => h.contentHash!))];
+        if (p.contentStore != null) {
+            const existingBlobs = await p.contentStore.findExistingBlobHashes(hashes);
+            for (const hash of hashes.filter((h) => !existingBlobs.has(h))) {
+                await p.contentStore.ensureBlob(hash, null);
+            }
+        }
+
+        // 基准号 + 序数连续取号：同一事务内单调，不与任何并发写共享号段。
+        const base = (await p.revisionRepo.selectMaxVersion()) + 1;
+        let version = base;
+        for (const head of heads) {
+            const hash = head.contentHash!;
+            await p.revisionRepo.append({version, path: head.path, contentHash: hash, status: "active", mtimeMs: head.mtimeMs, source: p.source});
+            const pointed = await p.entryRepo.setHeadContentHash(head.path, {version, contentHash: hash, mtimeMs: head.mtimeMs});
+            if (!pointed.ok) return Result.err(pointed.error);
+            version += 1;
+        }
+        return Result.ok(heads.length);
+    },
+
+    /**
+   * 分片批量快路径（zip / 角色卡整子树替换后的新树）：片内路径全部无 entry 时，
+   * 把逐条路径每文件 6~7 条语句压成「每文件 1 次 blob put + 1 条批量 INSERT entry
+   * + 1 批全局号 revision 行」。
+   *
+   * 失败形态刻意收敛在写库开始之前：判定（{@link VfsEntryRepository.findExistingPaths}
+   * 非空）→ `ok("fallback")`，调用方回退 {@link LiveHeadRevisionSeeder.insertFileSeeding}
+   * （它能处理已存在 entry 的续号）；批量执行中的失败回 `Result.err`——调用方在事务
+   * 回调内 unwrapOrRollback 抛出回滚**整片**，不做片内回退。
+   *
+   * revision 播种只针对**本片**刚插入的文件集（全局发号下按前缀整扫会把前序
+   * 片已播种的 head 再播一遍，多片导入会双建版本行）。
+   */
+    async insertFreshFilesBatch(p: { entryRepo: VfsEntryRepository; revisionRepo: VfsRevisionRepository; contentStore: VfsContentStore; targetDir: string; files: ReadonlyArray<{readonly logicalPath: string; readonly content: string}>; source: VfsRevisionSource }): Promise<Result<"fallback" | "seeded", AppError>> {
+        const existing = await p.entryRepo.findExistingPaths(p.files.map((f) => f.logicalPath));
+        if (!existing.ok) return Result.err(existing.error);
+        if (existing.value.size > 0) {
+            return Result.ok("fallback");
+        }
+        // 父目录链一次补齐（逐条路径靠 ParentDirs.ensure 逐个建）：目录行缺失会让
+        // 段 R 的 listDirectoryPathsUnderPrefix 扫不到目录、目录规则行不补，VFS 导航也看不到目录。
+        const dirs = new Set<string>();
+        for (const file of p.files) {
+            const parts = file.logicalPath.split("/").filter(Boolean);
+            for (let i = 1; i < parts.length; i++) {
+                dirs.add(`/${parts.slice(0, i).join("/")}`);
+            }
+        }
+        const dirList = [...dirs];
+        if (dirList.length > 0) {
+            const existingDirs = await p.entryRepo.findExistingPaths(dirList);
+            if (!existingDirs.ok) return Result.err(existingDirs.error);
+            const newDirs = dirList.filter((d) => !existingDirs.value.has(d));
+            if (newDirs.length > 0) {
+                const insertedDirs = await p.entryRepo.batchInsertDirectoryEntries(newDirs);
+                if (!insertedDirs.ok) return Result.err(insertedDirs.error);
+            }
+        }
+        // blob 先落：revision 行的触发器要 bump blob ref_count，行必须已存在；
+        // put 幂等（同 hash 复用行），同片重复内容不会重复落行。
+        const mtimeMs = Date.now();
+        const base = (await p.revisionRepo.selectMaxVersion()) + 1;
+        const entries: Array<{path: string; contentHash: string; headVersion: number; mtimeMs: number}> = [];
+        const rows: Array<{version: number; path: string; contentHash: string; status: "active"; mtimeMs: number; source: VfsRevisionSource}> = [];
+        let version = base;
+        for (const file of p.files) {
+            const hash = await p.contentStore.put(file.content);
+            entries.push({path: file.logicalPath, contentHash: hash, headVersion: version, mtimeMs});
+            rows.push({version, path: file.logicalPath, contentHash: hash, status: "active", mtimeMs, source: p.source});
+            version += 1;
+        }
+        const inserted = await p.entryRepo.batchInsertFileEntriesWithHash(entries);
+        if (!inserted.ok) return Result.err(inserted.error);
+        for (const row of rows) {
+            await p.revisionRepo.append(row);
+        }
+        return Result.ok("seeded");
+    },
+
+    /**
+   * 插入文件并立即播种 revision（zip / 角色卡的逐条回退路径），对齐
+   * RevisionAwareVfsService 新建路径的全局发号语义。
+   */
+    async insertFileSeeding(p: { entryRepo: VfsEntryRepository; revisionRepo: VfsRevisionRepository; logicalPath: string; content: string; source: VfsRevisionSource }): Promise<Result<{ version: number }, AppError>> {
+        const found = await p.entryRepo.findByPath(p.logicalPath);
+        if (!found.ok) return Result.err(found.error);
+        const version = (await p.revisionRepo.selectMaxVersion()) + 1;
+        if (found.value != null) {
+            const updated = await p.entryRepo.update(p.logicalPath, p.content, version);
+            if (!updated.ok) return Result.err(updated.error);
+        } else {
+            const inserted = await p.entryRepo.insertAtVersion(p.logicalPath, p.content, version);
+            if (!inserted.ok) return Result.err(inserted.error);
+        }
+        const after = await p.entryRepo.findByPath(p.logicalPath);
+        if (!after.ok) return Result.err(after.error);
+        const contentHash = await p.entryRepo.findContentHash(p.logicalPath);
+        if (!contentHash.ok) return Result.err(contentHash.error);
+        await p.revisionRepo.append({version, path: p.logicalPath, contentHash: contentHash.value, status: "active", mtimeMs: after.value?.mtimeMs ?? Date.now(), source: p.source});
+        return Result.ok({ version });
+    },
+} as const;

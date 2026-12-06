@@ -6,6 +6,7 @@ Add Markdown (`.md`) files here. Nested directories are allowed.
 
 | 迭代 | 路径 | 说明 |
 |------|------|------|
+| **core-domain-three-layer-rework** | [Iterations/core-domain-three-layer-rework/](Iterations/core-domain-three-layer-rework/) | core domain 四层结构重构：`domain/{model,component,repo,manager}/<功能>` + 方向守卫（R1–R6）、infra 去业务、service 单功能业务进 manager |
 | **chat-rich-render** | [Iterations/chat-rich-render/](Iterations/chat-rich-render/) | 助手富文本开关 + 共享 RenderHTML；.md 预览恒开（PRD/SPEC） |
 | **mobile-fix-v2** | [Iterations/mobile-fix-v2/](Iterations/mobile-fix-v2/) | 消息管理、思考卡片、流式开关、Agent 脏状态修复、图标脚本（`feature/mobile-fix-v2`） |
 | **mobile-fix** | [Iterations/mobile-fix/](Iterations/mobile-fix/) | 会话默认名/重命名/新建不自动进对话（`apps/mobile` + Core `rename`） |

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AgentPromptLayoutWire  } from "../../src/domain/prompt/logic/agent-prompt-layout-wire.js";
+import {  AgentPromptLayoutWire  } from "../../src/domain/model/prompt/agent-prompt-layout-wire.js";
 import type {
     DynamicPromptBlock,
     PersistTextPromptBlock,
-} from "../../src/domain/prompt/model/agent-prompt-layout.js";
+} from "../../src/domain/model/prompt/agent-prompt-layout.js";
 
 describe("agent-prompt-layout-wire", () => {
     it("persist text 块 wire 形状", () => {

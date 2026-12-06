@@ -20,12 +20,12 @@
 import {  DefaultVfsBatchIoService  } from "../../src/service/vfs/impl/vfs-batch-io.service.js";
 import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
 import {  RevisionAwareVfsService  } from "../../src/service/vfs/impl/revision-aware-vfs.service.js";
-import {  CheckpointPayload  } from "@/domain/message-checkpoint/logic/checkpoint-payload.js";
+import {  CheckpointPayload  } from "@/domain/component/message-checkpoint/checkpoint-payload.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  SqliteMessageCheckpointRepository  } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import type { VfsService } from "@novel-master/core/vfs";
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";

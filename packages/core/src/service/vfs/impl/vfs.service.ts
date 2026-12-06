@@ -5,21 +5,21 @@
  * unsupported 失败（无 revision 层），生产 wiring 走 RevisionAwareVfsService；
  * `hardDelete` 维持走 `delete`；`renamePath` / `renamePrefix` 失败 unsupported。
  *
- * @module service/vfs/impl/vfs.service
+ * @module domain/manager/vfs/vfs.service
  */
 
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { ParentDirs } from "@/domain/vfs/logic/ensure-parent-dirs.js";
-import { ParentDir } from "@/domain/vfs/logic/parent-dir.js";
-import { EntryNameValidator } from "@/domain/vfs/logic/validate-entry-name.js";
-import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
-import type { VfsContentSize } from "@/domain/vfs/model/vfs-content-size.js";
-import { ReplaceResult } from "@/domain/vfs/logic/compute-replace-result.js";
+import { ParentDirs } from "@/domain/manager/vfs/ensure-parent-dirs.manager.js";
+import { ParentDir } from "@/domain/component/vfs/parent-dir.js";
+import { EntryNameValidator } from "@/domain/component/vfs/validate-entry-name.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsContentSize } from "@/domain/model/vfs/vfs-content-size.js";
+import { ReplaceResult } from "@/domain/component/vfs/compute-replace-result.js";
 import { Path } from "@/common/path.js";
-import { GlobMatch } from "../glob-match.js";
-import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService } from "@/domain/vfs/ports/vfs-service.port.js";
-import { VfsGrep } from "@/domain/vfs/logic/vfs-grep.js";
+import { GlobMatch } from "@/domain/component/vfs/glob-match.js";
+import type { VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService } from "@/domain/model/vfs/vfs-service.js";
+import { VfsGrep } from "@/domain/component/vfs/vfs-grep.js";
 
 /**
  * VFS service delegating persistence to {@link VfsEntryRepository}.

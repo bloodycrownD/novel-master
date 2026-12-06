@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { McpConfigParser } from "../../src/domain/mcp/logic/parse-mcp-server-config.js";
-import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerConfigOps } from "../../src/domain/mcp/model/mcp-server-config.js";
-import { McpFailureOps } from "../../src/domain/mcp/model/mcp-failure.js";
+import { McpConfigParser } from "../../src/domain/component/mcp/parse-mcp-server-config.js";
+import { MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpServerConfigOps } from "../../src/domain/model/mcp/mcp-server-config.js";
+import { McpFailureOps } from "../../src/domain/model/mcp/mcp-failure.js";
 
 describe("parse-mcp-server-config", () => {
     it("T-M1: 六种 type 写法归一（http / streamableHttp / streamable-http / streamable_http / stdio / sse）", () => {

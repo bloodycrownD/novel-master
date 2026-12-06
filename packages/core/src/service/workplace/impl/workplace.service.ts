@@ -4,26 +4,26 @@
  * 统一路径模型（变更点 35）：服务绑定工作区根绝对路径（rootPath），规则行以树内
  * 绝对路径为键；VFS 扫描、规则读取、缓存键共用该根。
  *
- * @module service/workplace/impl/workplace.service
+ * @module domain/manager/workplace/workplace.service
  */
 
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { ParentDir } from "@/domain/vfs/logic/parent-dir.js";
-import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
+import { ParentDir } from "@/domain/component/vfs/parent-dir.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
 import { Path } from "@/common/path.js";
-import type { WorkplaceRepository } from "@/domain/workplace/repositories/workplace.port.js";
-import { DEFAULT_WORKPLACE_DIR_RULE } from "@/domain/workplace/logic/default-dir-rule.js";
-import { WorkplaceTree } from "@/domain/workplace/logic/workplace-tree.js";
-import { WorkplaceMaterializeEngine } from "@/domain/workplace/logic/workplace-materialize-engine.js";
-import { WorkplaceFileTree } from "@/domain/workplace/logic/workplace-file-tree.js";
-import { WorkplaceRuleEngine } from "@/domain/workplace/logic/workplace-rule-engine.js";
-import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/domain/workplace/model/workplace-types.js";
-import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/domain/workplace/model/workplace-rule-view.js";
-import type { WorkplaceLiveView, WorkplaceMaterialized, WorkplacePersistBlock, WorkplaceService } from "../workplace.port.js";
-import type { SmartRuleRowsProvider, SmartRulesProvider } from "../workplace.port.js";
-import { WorkplaceViewCache, type WorkplaceViewCacheValue, type WorkplaceViewSigs } from "./workplace-view-cache.js";
+import type { WorkplaceRepository } from "@/domain/repo/workplace/port/workplace.port.js";
+import { DEFAULT_WORKPLACE_DIR_RULE } from "@/domain/model/workplace/default-dir-rule.js";
+import { WorkplaceTree } from "@/domain/component/workplace/workplace-tree.js";
+import { WorkplaceMaterializeEngine } from "@/domain/manager/workplace/workplace-materialize-engine.manager.js";
+import { WorkplaceFileTree } from "@/domain/component/workplace/workplace-file-tree.js";
+import { WorkplaceRuleEngine } from "@/domain/manager/workplace/workplace-rule-engine.manager.js";
+import type { SetDirRuleInput, SetFileRuleInput, WorkplaceDirEntry, WorkplaceDirRule, WorkplaceListRow } from "@/domain/model/workplace/workplace-types.js";
+import type { WorkplaceRuleContext, WorkplaceRuleView } from "@/domain/model/workplace/workplace-rule-view.js";
+import type { WorkplaceLiveView, WorkplaceMaterialized, WorkplacePersistBlock, WorkplaceService } from "@/domain/model/workplace/workplace.js";
+import type { SmartRuleRowsProvider, SmartRulesProvider } from "@/domain/model/workplace/workplace.js";
+import { WorkplaceViewCache, type WorkplaceViewCacheValue, type WorkplaceViewSigs } from "@/domain/manager/workplace/workplace-view-cache.manager.js";
 
 /** Dependencies for {@link DefaultWorkplaceService}. */
 interface WorkplaceServiceDeps {

@@ -6,7 +6,7 @@
 
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
-import { BootstrapProbeSql } from "@/infra/sql-template/generated/bootstrap_probe.mapper.generated.js";
+import { BootstrapProbeSql } from "@/generated/migration/bootstrap_probe.mapper.generated.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 
 /**

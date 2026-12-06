@@ -34,7 +34,7 @@ export {
 export {
     TokenFormat,
     // token-source-label：badge 参数契约随 namespace 一起转出
-    // （infra/tokenizer 与 public/provider 经 common/index 再导出）。
+    // （domain/tokenizer 与 public/provider 经 common/index 再导出）。
     type TokenSourceBadge,
 } from "./token-format.js";
 

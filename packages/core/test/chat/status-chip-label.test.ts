@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AttachmentChip  } from "../../src/domain/chat/presentation/attachment-chip.js";
+import {  AttachmentChip  } from "../../src/domain/component/chat/presentation/attachment-chip.js";
 import {  CORE_CATALOGS  } from "../../src/i18n/index.js";
 import {  createTranslator  } from "../../src/common/i18n.js";
 

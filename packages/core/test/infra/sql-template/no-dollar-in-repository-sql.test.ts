@@ -1,6 +1,9 @@
 /**
  * S10 (spec §测试策略): repository / sqlite sources must not use MyBatis `${…}`
  * string interpolation in SQL templates. Only `#{…}` bound placeholders are allowed.
+ *
+ * 收集面（spec 变更点 7 / Step 2）：domain/repo 下全部 .ts（契约与实现都查），
+ * 不认文件名前缀。夹具用例证明守卫有牙（T-L7）。
  */
 
 import assert from "node:assert/strict";
@@ -28,15 +31,8 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
 }
 
 function collectTargetFiles(): string[] {
-    const domainRoot = join(SRC_ROOT, "domain");
-    const repoFiles = walkTsFiles(domainRoot).filter((f) =>
-        f.replace(/\\/g, "/").includes("/repositories/"),
-    );
-    const sqliteFiles = walkTsFiles(SRC_ROOT).filter((f) => {
-        const base = f.replace(/\\/g, "/").split("/").pop() ?? "";
-        return base.startsWith("sqlite-") && base.endsWith(".ts");
-    });
-    return [...new Set([...repoFiles, ...sqliteFiles])];
+    // domain/repo 下全部 .ts（契约 port 与实现都查，不认文件名前缀）。
+    return walkTsFiles(join(SRC_ROOT, "domain", "repo"));
 }
 
 function extractTemplateLiterals(src: string): string[] {
@@ -160,5 +156,27 @@ describe("repository SQL template guard", () => {
       0,
       violations.length > 0 ? violations.join("\n") : undefined,
     );
+  });
+
+  it("新 repo 目录下全部 .ts（契约与实现）都被纳入扫描（T-L7）", () => {
+    const targets = new Set(collectTargetFiles());
+    const repoDirFiles = walkTsFiles(join(SRC_ROOT, "domain", "repo"));
+    assert.ok(repoDirFiles.length > 0, "domain/repo 目录为空，收集面无从验证");
+    for (const file of repoDirFiles) {
+      assert.ok(targets.has(file), `repo 文件未被纳入扫描：${relative(SRC_ROOT, file)}`);
+    }
+    for (const probe of ["domain/repo/vfs/port/vfs-entry.port.ts", "domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts", "domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts"]) {
+      assert.ok(targets.has(join(SRC_ROOT, ...probe.split("/"))), `契约/实现样例未被纳入扫描：${probe}`);
+    }
+  });
+
+  it("夹具：仓储 SQL 使用 MyBatis ${…} 的文件会被报出（守卫有牙，T-L7）", () => {
+    const bad = "const sql = `select * from t where a = \\${orderBy} and b = #{name}`;";
+    const good = "const sql = `select * from t where a = #{a} and b = #{b}`;";
+    assert.deepEqual(findViolations(bad, "fixture/repo/bad.ts"), [
+      "fixture/repo/bad.ts: MyBatis \\$\\{…} in SQL template literal",
+      "fixture/repo/bad.ts: literal ${…} in SQL template after JS interpolation stripped",
+    ]);
+    assert.deepEqual(findViolations(good, "fixture/repo/good.ts"), []);
   });
 });

@@ -8,8 +8,8 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AgentPromptLayoutNormalize, NORMALIZED_OPTIONAL_FIELDS, NORMALIZE_FIELD_SENTINELS  } from "../../src/domain/prompt/logic/normalize-agent-prompt-layout.js";
-import type { NormalizedOptionalField } from "../../src/domain/prompt/logic/normalize-agent-prompt-layout.js";
+import {  AgentPromptLayoutNormalize, NORMALIZED_OPTIONAL_FIELDS, NORMALIZE_FIELD_SENTINELS  } from "../../src/domain/model/prompt/normalize-agent-prompt-layout.js";
+import type { NormalizedOptionalField } from "../../src/domain/model/prompt/normalize-agent-prompt-layout.js";
 
 const OPTIONAL_FIELDS = Object.keys(
     NORMALIZED_OPTIONAL_FIELDS,

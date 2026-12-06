@@ -4,8 +4,8 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  ToolRegistry  } from "../../src/domain/tool/logic/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/tool/logic/tool-runner.js";
+import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
 
 describe("ToolRunner", () => {
     it("throws NOT_FOUND for missing tool", async () => {

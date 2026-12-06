@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  ThinkingBody  } from "../../../src/infra/llm-protocol/logic/apply-thinking-to-body.js";
-import {  OpenAiProtocolAdapter  } from "../../../src/infra/llm-protocol/impl/openai.adapter.js";
+import {  ThinkingBody  } from "../../../src/domain/repo/llm/apply-thinking-to-body.js";
+import {  OpenAiProtocolAdapter  } from "../../../src/domain/repo/llm/openai.adapter.js";
 
 function jsonResponse(): Response {
     return new Response(

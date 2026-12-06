@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiMapper  } from "../../../src/infra/llm-protocol/logic/gemini-content-mapper.js";
-import type { ChatMessageData } from "../../../src/domain/chat/model/message.js";
-import {  OrphanToolResults  } from "../../../src/service/prompt/normalize-orphan-tool-results-for-llm.js";
+import {  GeminiMapper  } from "../../../src/domain/repo/llm/gemini-content-mapper.js";
+import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
+import {  OrphanToolResults  } from "../../../src/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
 
 // 六期签名适配：chatMessagesToGeminiContents 返回 Result，本文件的既有断言
 // 全部跑在成功值上——本地同名 wrapper 拆包（失败原样抛出 AppError），调用点

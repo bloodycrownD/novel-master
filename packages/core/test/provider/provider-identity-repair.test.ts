@@ -8,11 +8,11 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ProviderIdentityRepair  } from "@/domain/provider/logic/provider-identity-repair.js";
-import {  SqliteProviderRepository  } from "@/domain/provider/repositories/impl/sqlite-provider.repository.js";
-import type { SecretStore } from "@/infra/sksp/ports/secret-store.port.js";
-import type { ProviderRepository } from "@/domain/provider/repositories/provider.port.js";
-import type { LlmProvider } from "@/domain/provider/model/provider.js";
+import {  ProviderIdentityRepair  } from "@/domain/manager/provider/provider-identity-repair.manager.js";
+import {  SqliteProviderRepository  } from "@/domain/repo/provider/impl/sqlite-provider.repository.js";
+import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
+import type { ProviderRepository } from "@/domain/repo/provider/port/provider.port.js";
+import type { LlmProvider } from "@/domain/model/provider/provider.js";
 import {  Result  } from "@/errors/either.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";

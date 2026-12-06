@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  CHAT_MESSAGE_KEYS  } from "../../src/domain/chat/i18n/keys.js";
+import {  CHAT_MESSAGE_KEYS  } from "../../src/domain/component/chat/i18n/keys.js";
 import {  CHAT_CATALOGS  } from "../../src/i18n/generated-chat-catalog.js";
 
 for (const locale of ["zh-CN", "en-US"]) {

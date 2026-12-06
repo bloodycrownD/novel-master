@@ -4,9 +4,9 @@ import {  AppErrorOps  } from "@/errors/app-error.js";
 import {  AppError  } from "@/errors/app-error.js";
 import {  Result  } from "@/errors/either.js";
 
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  Path  } from "@/common/path.js";
-import type { VfsContentStore } from "@/domain/vfs/content-store/vfs-content-store.port.js";
+import type { VfsContentStore } from "@/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -15,7 +15,7 @@ import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
-} from "../../src/infra/sql-template/generated/schema.generated.js";
+} from "../../src/generated/schema/schema.generated.js";
 
 /**
  * SqliteVfsEntryRepository 定向测试（统一路径新形态，Step 3）。

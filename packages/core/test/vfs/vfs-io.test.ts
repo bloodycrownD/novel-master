@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";
 import {  DefaultVfsIoService  } from "@novel-master/core/vfs";
-import {  VfsZipBuild  } from "../../src/domain/vfs/logic/vfs-zip-build.js";
-import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/domain/character-card/logic/character-card-limits.js";
-import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/domain/vfs/logic/vfs-zip-validate.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
+import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/domain/model/character-card/character-card-limits.js";
+import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/domain/component/zip/vfs-zip-validate.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  DefaultVfsZipIoService  } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

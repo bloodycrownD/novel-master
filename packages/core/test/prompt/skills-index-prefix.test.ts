@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
 
-import {  DEFAULT_SKILLS_INDEX_PREFIX, type AgentPromptLayout  } from "../../src/domain/prompt/model/agent-prompt-layout.js";
-import {  PromptBuilder  } from "../../src/service/prompt/render-prompt.js";
-import type { PromptRenderContext } from "../../src/domain/prompt/model/prompt-render-context.js";
+import {  DEFAULT_SKILLS_INDEX_PREFIX, type AgentPromptLayout  } from "../../src/domain/model/prompt/agent-prompt-layout.js";
+import {  PromptBuilder  } from "../../src/domain/manager/prompt/render-prompt.manager.js";
+import type { PromptRenderContext } from "../../src/domain/model/prompt/prompt-render-context.js";
 
 const ENTRIES = [
     { name: "demo", displayName: "演示技能", description: "演示", domain: "project" as const },

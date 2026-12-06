@@ -1,6 +1,6 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  SkspPlatform  } from "../../../src/infra/sksp/logic/platform.js";
+import {  SkspPlatform  } from "../../../src/domain/component/sksp/platform.js";
 
 describe("SKSP platform 解析（A-20）", () => {
     it("darwin → macos", () => {

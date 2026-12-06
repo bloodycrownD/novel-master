@@ -10,18 +10,19 @@ import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  ToolRegistry  } from "../../src/domain/tool/logic/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/tool/logic/tool-runner.js";
-import {  BuiltinTools  } from "../../src/domain/tool/builtin/register-builtin-tools.js";
-import {  SKILL_TOOL_NAME, skillTool  } from "../../src/domain/tool/builtin/skill-tool.js";
-import type { BuiltinToolContext } from "../../src/domain/tool/builtin/builtin-tool-context.js";
+import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
+import {  BuiltinTools  } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
+import {  skillTool  } from "../../src/domain/manager/tool/skill-tool.manager.js";
+import {  SKILL_TOOL_NAME  } from "../../src/domain/model/tool/tool.js";
+import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
 import type {
     EffectiveSkill,
-} from "../../src/domain/skills/logic/effective-skills.js";
+} from "../../src/domain/component/effective-skills/effective-skills.js";
 import type {
     SkillListItem,
     SkillService,
-} from "../../src/service/skills/skills.port.js";
+} from "../../src/service/skills/port/skills.port.js";
 
 /** 构造 fake SkillService：实现 skill 工具（仅 load）用到的服务方法，按调用记录断言。 */
 function fakeSkillService(overrides?: {

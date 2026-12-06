@@ -13,8 +13,8 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  SessionFiles  } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
+import {  SessionFiles  } from "../../src/domain/manager/message-checkpoint/list-session-files.manager.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 
 let db: CheckpointDb;
 

@@ -38,7 +38,7 @@ jest.mock('@novel-master/core', () => ({
     ).SqliteBackupHeader,
     // 导出链路已下沉 core：走真实实现（平台注入点仍由本测试的 mock 接管）。
     DatabaseBackupExport: jest.requireActual(
-        '../../../packages/core/dist/infra/db-backup/export-database-backup.js',
+        '../../../packages/core/dist/domain/manager/provider/export-database-backup.manager.js',
     ).DatabaseBackupExport,
     ProviderTableSnapshotIo: {
         dump: (...args: unknown[]) => mockDumpSnapshot(...args),
@@ -51,7 +51,7 @@ jest.mock('@novel-master/core', () => ({
 // core 导出实现按相对路径 import 本模块；mock 掉同一 dist 文件，让 scrub
 // 断言仍走本测试的 mock（与上面 barrel mock 指向同一个 jest.fn）。
 jest.mock(
-    '../../../packages/core/dist/infra/db-backup/provider-table-snapshot.js',
+    '../../../packages/core/dist/domain/repo/provider/provider-table-snapshot.js',
     () => ({
         ProviderTableSnapshotIo: {
             scrubInDatabase: (...args: unknown[]) => mockScrubInDatabase(...args),

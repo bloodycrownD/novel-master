@@ -2,7 +2,8 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  FsCommand, type FsToolInput  } from "../../src/domain/tool/logic/fs-command.js";
+import {  FsCommand, type FsToolInput  } from "../../src/domain/component/command/fs-command.js";
+import {  FsCommandOps  } from "../../src/domain/manager/tool/fs-command.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 describe("fs-command parser", () => {
@@ -100,17 +101,17 @@ describe("fs-command integration", () => {
 
         unwrap(await vfs.write(`${root}/a.txt`, "body"));
         unwrap(
-            await FsCommand.execute(
+            await FsCommandOps.execute(
                 vfs,
                 unwrap(FsCommand.parse({ action: "mv", from: `${root}/a.txt`, to: `${root}/b.txt` })),
             ),
         );
         assert.equal(unwrap(await vfs.read(`${root}/b.txt`)).content, "body");
 
-        unwrap(await FsCommand.execute(vfs, unwrap(FsCommand.parse({ action: "mkdir", path: `${root}/dir` }))));
+        unwrap(await FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "mkdir", path: `${root}/dir` }))));
         unwrap(await vfs.write(`${root}/dir/x.txt`, "x"));
         unwrap(
-            await FsCommand.execute(
+            await FsCommandOps.execute(
                 vfs,
                 unwrap(FsCommand.parse({
                     action: "cp",
@@ -123,7 +124,7 @@ describe("fs-command integration", () => {
         assert.equal(unwrap(await vfs.read(`${root}/copy/x.txt`)).content, "x");
 
         unwrap(
-            await FsCommand.execute(
+            await FsCommandOps.execute(
                 vfs,
                 unwrap(FsCommand.parse({ action: "rm", path: `${root}/copy`, recursive: true })),
             ),
@@ -142,7 +143,7 @@ describe("fs-command integration", () => {
         unwrap(await vfs.mkdir(`${root}/55`));
         unwrap(await vfs.write(`${root}/55/诗歌.txt`, "poem", { versionCheck: false }));
 
-        unwrap(await FsCommand.execute(vfs, unwrap(FsCommand.parse({ action: "rm", path: `${root}/55` }))));
+        unwrap(await FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "rm", path: `${root}/55` }))));
         await rejectsErr(() => vfs.list(`${root}/55`));
     });
 
@@ -157,7 +158,7 @@ describe("fs-command integration", () => {
         await vfs.write(`${root}/dir/a.txt`, "stay");
 
         await rejectsErr(() =>
-            FsCommand.execute(vfs, unwrap(FsCommand.parse({ action: "rmdir", path: `${root}/dir` }))),
+            FsCommandOps.execute(vfs, unwrap(FsCommand.parse({ action: "rmdir", path: `${root}/dir` }))),
         );
     });
 
@@ -171,7 +172,7 @@ describe("fs-command integration", () => {
             unwrap(await vfs.write(`${root}/f-${i}.txt`, "x"));
         }
         const out = unwrap(
-            await FsCommand.execute(
+            await FsCommandOps.execute(
                 vfs,
                 unwrap(FsCommand.parse({ action: "ls", path: root, recursive: true })),
             ),

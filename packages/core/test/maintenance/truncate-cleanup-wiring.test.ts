@@ -11,12 +11,18 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
-import { Maintenance } from "../../src/domain/maintenance/maintenance-registry.js";
-import { VersionCleanupTask } from "../../src/domain/maintenance/tasks/version-cleanup.js";
-import { SessionFiles } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
+import { Maintenance } from "../../src/infra/task-scheduler/maintenance-registry.js";
+import { createVersionCleanupTask } from "../../src/domain/manager/maintenance/version-cleanup.manager.js";
+import { SessionFiles } from "../../src/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import { createPersistentPreferences } from "../../src/service/persistent-preferences/create-persistent-preferences.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } from "../../src/service/persistent-preferences/impl/preference-keys.js";
+import { createPersistentPreferences } from "../../src/bootstrap/persistent-preferences/create-persistent-preferences.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "../../src/domain/model/persistent-preferences/preference-keys.js";
+
+/** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
+const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
+    const rawLimit = await createPersistentPreferences(conn).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+    return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
+});
 
 let db: CheckpointDb;
 let projectId: string;
@@ -127,7 +133,7 @@ describe("锚点删除链的清理安排（T-MT2）", () => {
     it("truncateMessagesAfter（transcript-effects 通道）：同款安排点", async () => {
         const m1 = await db.appendMessage(sessionId, "assistant", "tm1");
         const m2 = await db.appendMessage(sessionId, "assistant", "tm2");
-        const { ChatServiceFactory } = await import("../../src/service/chat/chat-service-factory.js");
+        const { ChatServiceFactory } = await import("../../src/bootstrap/chat/chat-service-factory.js");
         const effectsService = ChatServiceFactory.createMessageTranscriptEffects(db.conn);
         const anchor = await db.messages.get(m1.id);
         assert.ok(anchor.ok);

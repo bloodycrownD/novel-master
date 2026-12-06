@@ -8,10 +8,10 @@
  */
 import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/domain/session-kkv/model/session-kkv-domains.js";
-import {  sessionApiPromptTokenCache  } from "../../src/infra/tokenizer/logic/session-api-prompt-token-cache.js";
-import type { SessionKkvService } from "../../src/service/session-kkv/session-kkv.port.js";
-import {  SessionPromptCaches  } from "../../src/service/session-kkv/logic/clear-session-prompt-caches.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, SESSION_KKV_DOMAIN_USER_VFS_PENDING, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
+import {  sessionApiPromptTokenCache  } from "../../src/domain/repo/tokenizer/session-api-prompt-token-cache.js";
+import type { SessionKkvService } from "../../src/domain/model/session-kkv/session-kkv.js";
+import {  SessionPromptCaches  } from "../../src/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";

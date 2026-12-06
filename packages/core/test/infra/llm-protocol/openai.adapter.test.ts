@@ -26,7 +26,7 @@ mock.module("../../../src/infra/llm-protocol/logic/llm-sse-transport.js", {
 });
 
 const { OpenAiProtocolAdapter } = await import(
-    "../../../src/infra/llm-protocol/impl/openai.adapter.js"
+    "../../../src/domain/repo/llm/openai.adapter.js"
 );
 
 after(() => {

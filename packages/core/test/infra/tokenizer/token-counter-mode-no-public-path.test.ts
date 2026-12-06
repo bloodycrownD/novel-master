@@ -7,9 +7,9 @@ import {  describe, it  } from "node:test";
 import * as core from "@novel-master/core";
 import * as provider from "@novel-master/core/provider";
 import * as tokenizerPub from "@novel-master/core/tokenizer";
-import * as tokenizer from "../../../src/infra/tokenizer/index.js";
-import * as readPref from "../../../src/infra/tokenizer/logic/read-token-counter-mode-pref.js";
-import {  TOKEN_COUNTER_MODE_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS  } from "../../../src/domain/provider/model/token-counter-mode-options.js";
+import * as tokenizer from "../../../src/public/tokenizer.js";
+import * as readPref from "../../../src/domain/model/tokenizer/read-token-counter-mode-pref.js";
+import {  TOKEN_COUNTER_MODE_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS  } from "../../../src/domain/model/provider/token-counter-mode-options.js";
 
 const BANNED_EXPORTS = ["readTokenCounterModeFromPreferences"] as const;
 
@@ -31,11 +31,11 @@ describe("T9 tokenCounter.mode no public read path", () => {
             assertNotExported(core as Record<string, unknown>, name, "@novel-master/core");
         });
 
-        it(`${name} is not exported from infra/tokenizer`, () => {
+        it(`${name} is not exported from public/tokenizer`, () => {
             assertNotExported(
                 tokenizer as Record<string, unknown>,
                 name,
-                "infra/tokenizer",
+                "public/tokenizer",
             );
         });
 

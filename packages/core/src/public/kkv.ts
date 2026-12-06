@@ -8,5 +8,5 @@
  * @module public/kkv
  */
 
-export { createKkvService } from "../service/kkv/create-kkv-service.js";
-export type { KkvService } from "../service/kkv/kkv.port.js";
+export { createKkvService } from "../bootstrap/kkv/create-kkv-service.js";
+export type { KkvService } from "../domain/model/kkv/kkv.js";

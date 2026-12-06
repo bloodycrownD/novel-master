@@ -18,9 +18,9 @@ import {  isVfsError  } from "../../src/errors/guards.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  VfsZipBuild  } from "../../src/domain/vfs/logic/vfs-zip-build.js";
-import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/domain/vfs/logic/vfs-import-chunk.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
+import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/domain/component/vfs/vfs-import-chunk.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
 import type { VfsService } from "@novel-master/core/vfs";

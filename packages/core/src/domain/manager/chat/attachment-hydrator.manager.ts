@@ -1,0 +1,348 @@
+/**
+ * 用户消息附件 hydrate 领域服务。
+ *
+ * `seen`、`workplaceSeen`、`AttachBudget`、技能名解析器是整轮 prepare 共享的可变状态；
+ * 因此这里用对象持有状态，而不是继续堆一排把同一组参数传来传去的自由函数。
+ */
+
+import { RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, type WorkplaceDisplayStatus } from "@/domain/model/session-kkv/session-kkv-domains.js";
+import { FileCache } from "@/domain/manager/workplace/load-or-fill-file-cache.manager.js";
+import { RuleSnapshotCodec } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import { WorkplaceDisplay } from "@/domain/component/workplace/workplace-display.js";
+import type { VfsService } from "@/domain/model/vfs/vfs-service.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import { EffectiveSkills } from "@/domain/component/effective-skills/effective-skills.js";
+import type { EffectiveSkill } from "@/domain/component/effective-skills/effective-skills.js";
+import type { SkillFileContent, SkillListItem } from "@/domain/model/skills/skill-service-types.js";
+import type { AppError } from "@/errors/app-error.js";
+import type { Result } from "@/errors/either.js";
+import type { Outcome } from "@/errors/outcome.js";
+import type { LongTaskHooks } from "@/domain/component/abort/abort-scope.js";
+import type { SkillDomain } from "../../model/skills/skill.schema.js";
+
+/** hydrate 链消费的技能读窄切片（SkillService 两读口；接口本体在 service/skills/port）。 */
+interface HydratorSkillServiceSlice {
+    effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>>;
+    readSkillFile(domain: SkillDomain | undefined, name: string, path?: string, projectId?: string): Promise<Result<SkillFileContent, AppError>>;
+    listSkills(scope: "global" | { readonly projectId: string }, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
+}
+import { Guards } from "@/common/guards.js";
+
+import { MessageBodyText } from "../../component/chat/content/message-body-text.js";
+import { TextBlocks } from "../../component/chat/content/text-blocks.js";
+import type { ChatMessageData } from "../../model/chat/message.js";
+import type { MessageAttachment } from "../../model/chat/message-attachment.schema.js";
+import { AttachBudget, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE } from "../../component/chat/attachment/attach-budget.js";
+import { AttachmentXmlCodec } from "../../component/chat/attachment/attachment-xml-codec.js";
+import { UserVfsActionXml } from "@/domain/component/vfs/user-vfs-action-xml.js";
+import { promptPathSeen } from "../../component/chat/attachment/prompt-path-seen.js";
+import { AttachmentScanner } from "../../component/chat/attachment/attachment-scanner.js";
+import { DirAttachTreeRenderer } from "../../component/chat/attachment/render-dir-attach-tree.js";
+import { UserMessageFormatter } from "../../component/chat/prompt/user-message-formatter.js";
+
+/** hydrate 所需的最小运行时依赖。 */
+export interface AttachmentHydratorRuntime {
+    readonly sessionId: string;
+    readonly sessionKkv: SessionKkvService;
+    readonly vfs: VfsService;
+    readonly extraInfo?: string;
+    readonly skills?: HydratorSkillServiceSlice;
+    readonly projectId?: string;
+}
+
+/** skillAttach 不存在 / 读盘竞态失败时的一行提示。 */
+const SKILL_ATTACH_MISSING_NOTE = "技能不存在或已删除";
+
+async function resolveWorkplaceStatus(path: string, runtime: AttachmentHydratorRuntime): Promise<WorkplaceDisplayStatus> {
+    const raw = await runtime.sessionKkv.get(runtime.sessionId, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, RULE_SNAPSHOT_CANON_KEY);
+    if (raw == null || raw === "") return "full";
+    const entries = RuleSnapshotCodec.parseJson(raw);
+    if (!entries.ok) return "full";
+    return entries.value.find((entry) => entry.path === path)?.status ?? "full";
+}
+
+function resolveAttachFileStatus(path: string, type: MessageAttachment["type"]): WorkplaceDisplayStatus {
+    if (type === "image" || Guards.isBinaryFilePath(path)) return "filename";
+    return "full";
+}
+
+function isBinaryOrImageAttach(attachment: MessageAttachment): boolean {
+    if (attachment.type === "image" || attachment.type === "dir") return attachment.type === "image";
+    const path = attachment.path ?? "";
+    return Guards.isBinaryFilePath(path);
+}
+
+/** {@link fileRefAction} 入参：来源/路径/展示档与正文，可选字段为正文口径开关（原 FileRefActionOpts 展平）。 */
+type FileRefActionParams = {
+    /** 附件来源：workplace → workplaceChange，attach → userAttach。 */
+    readonly source: "attach" | "workplace";
+    /** 会话内逻辑路径（XML path 字段）。 */
+    readonly logicalPath: string;
+    /** 展示档（full / filename 等，透传进 XML display）。 */
+    readonly display: WorkplaceDisplayStatus;
+    /** 原始正文（未经行号重排的明文或已渲染正文）。 */
+    readonly rawContent: string;
+    /** 替代正文（二进制占位文案等）：非空时直接作正文，跳过渲染。 */
+    readonly noteText?: string;
+    /** 正文已渲染（legacy `<file>` 外壳剥出的行号正文）：跳过重排。 */
+    readonly bodyIsRendered?: boolean;
+    /** 超预算降级：正文换 OVERSIZED_ATTACH_NOTE 且压到 filename 档。 */
+    readonly oversized?: boolean;
+};
+
+/**
+ * 文件附件的唯一 action XML 出口：正文口径（行号正文 / 二进制文案 / 超限降级）
+ * 全部集中于此，避免各分支各写一份 `buildFileRefActionXml` 走形。
+ */
+function fileRefAction(p: FileRefActionParams): string {
+    const action = p.source === "workplace" ? ("workplaceChange" as const) : ("userAttach" as const);
+    if (p.noteText != null) {
+        return AttachmentXmlCodec.encodeFileRef({ action, path: p.logicalPath, content: p.noteText, display: p.display });
+    }
+    if (p.oversized === true) {
+        return AttachmentXmlCodec.encodeFileRef({
+            action,
+            path: p.logicalPath,
+            content: OVERSIZED_ATTACH_NOTE,
+            display: "filename",
+        });
+    }
+    const lineBody = p.bodyIsRendered === true ? p.rawContent : WorkplaceDisplay.renderFileBlockBody({ logicalPath: p.logicalPath, display: p.display, content: p.rawContent });
+    return AttachmentXmlCodec.encodeFileRef({ action, path: p.logicalPath, content: lineBody, display: p.display });
+}
+
+function isOversizedAttach(attachment: MessageAttachment, plainLength: number, budget: AttachBudget): boolean {
+    if (attachment.source === "workplace") return false;
+    if (isBinaryOrImageAttach(attachment)) return false;
+    return !budget.tryConsume(plainLength);
+}
+
+/** attach 源 `filename` 档的正文占位文案；workplace 源保留目录规则的 `1|basename`。 */
+function attachBinaryNote(attachment: MessageAttachment, status: WorkplaceDisplayStatus): string | undefined {
+    if (attachment.source === "workplace") return undefined;
+    return status === "filename" ? BINARY_ATTACH_NOTE : undefined;
+}
+
+/** 旧 `<file>` / `<dir>` 外壳只剥一层；返回内层正文与是否命中。 */
+function unwrapLegacyBody(content: string, tag: "file" | "dir"): { body: string; wrapped: boolean } {
+    const trimmed = content.trim();
+    if (!trimmed.startsWith(`<${tag} `) || !trimmed.endsWith(`</${tag}>`)) return { body: trimmed, wrapped: false };
+    const firstNl = trimmed.indexOf("\n");
+    const lastNl = trimmed.lastIndexOf("\n");
+    if (firstNl >= 0 && lastNl > firstNl) return { body: trimmed.slice(firstNl + 1, lastNl), wrapped: true };
+    const body = trimmed.replace(new RegExp(`^<${tag}\\b[^>]*>\\s*`, "i"), "").replace(new RegExp(`\\s*</${tag}>\\s*$`, "i"), "");
+    return { body, wrapped: true };
+}
+
+/** skillAttach 不存在提示行 XML（不写 seen：技能后续创建可自愈重附全文）。 */
+function buildSkillAttachMissingXml(name: string): string {
+    return UserVfsActionXml.build("skillAttach", { name, missing: true, note: SKILL_ATTACH_MISSING_NOTE });
+}
+
+/** 一轮 prepare 独占的附件 hydrate 状态。 */
+export class AttachmentHydrator {
+    /** 生效技能清单快照（惰性一次，变更点 30：双名归一的数据源）。 */
+    private skillSnapshot: Promise<readonly EffectiveSkill[]> | null = null;
+
+    constructor(private readonly runtime: AttachmentHydratorRuntime, private readonly seen: Set<string>, private readonly workplaceSeen: Set<string>, private readonly budget: AttachBudget) {}
+
+    /** 对单条非 hidden 用户输入消息做附件 hydrate 与 wrap。 */
+    /** nm-style: keep-local — 单条消息管线，状态全部来自本对象。 */
+    async hydrateMessage(message: ChatMessageData, isLatestUser: boolean): Promise<ChatMessageData> {
+        if (message.hidden) return message;
+        const effectiveExtraInfo = isLatestUser ? this.runtime.extraInfo : undefined;
+        const attachments = message.attachments ?? [];
+        const hasExtraInfo = typeof effectiveExtraInfo === "string" && effectiveExtraInfo.trim().length > 0;
+        if (attachments.length === 0 && !hasExtraInfo) return message;
+
+        const hydrated = [...attachments];
+        // 单条内固定 attach → workplace；保持落库数组序，只改各自内容。
+        for (let i = 0; i < attachments.length; i++) {
+            const attachment = attachments[i]!;
+            if (attachment.source === "attach") hydrated[i] = await this.hydrateAttach(attachment);
+        }
+        for (let i = 0; i < attachments.length; i++) {
+            const attachment = attachments[i]!;
+            if (attachment.source !== "workplace") continue;
+            const rawPath = attachment.path;
+            if (rawPath == null || rawPath === "") continue;
+            const logicalPath = promptPathSeen.tryNormalize(rawPath);
+            if (logicalPath == null) continue;
+            if (this.seen.has(logicalPath) || this.workplaceSeen.has(logicalPath)) {
+                hydrated[i] = { ...attachment, path: logicalPath, action: "workplaceChange", content: "" };
+                continue;
+            }
+            this.seen.add(logicalPath);
+            hydrated[i] = await this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath);
+        }
+
+        const plainText = MessageBodyText.fromBlocks(message.content.blocks);
+        return {
+            ...message,
+            content: TextBlocks.of(UserMessageFormatter.wrapForLlm(plainText, hydrated, effectiveExtraInfo)),
+            attachments: hydrated,
+        };
+    }
+
+    /** attach 源：目录每次树；文本首次全文 / 其后短提示；image/binary 不套短提示仍计 seen。 */
+    /** nm-style: keep-local — attach 分派阶段，分支共享本对象的 seen/budget。 */
+    private async hydrateAttach(attachment: MessageAttachment): Promise<MessageAttachment> {
+        if (attachment.action === "skillAttach") return this.hydrateSkill(attachment);
+        const rawPath = attachment.path;
+        if (rawPath == null || rawPath === "") return attachment;
+        const logicalPath = promptPathSeen.tryNormalize(rawPath);
+        if (logicalPath == null) return attachment;
+
+        if (attachment.type === "dir") {
+            let out: MessageAttachment;
+            if (attachment.content != null) {
+                if (attachment.content.includes("<action ")) {
+                    out = { ...attachment, path: logicalPath, action: attachment.action ?? "userAttach" };
+                } else {
+                    const { body } = unwrapLegacyBody(attachment.content, "dir");
+                    out = {
+                        ...attachment,
+                        path: logicalPath,
+                        action: "userAttach",
+                        content: AttachmentXmlCodec.encodeDirTree(logicalPath, body),
+                    };
+                }
+            } else {
+                const treeRequest = {
+                    sessionId: this.runtime.sessionId,
+                    sessionKkv: this.runtime.sessionKkv,
+                    vfs: this.runtime.vfs,
+                };
+                const tree = await DirAttachTreeRenderer.render(logicalPath, treeRequest);
+                out = {
+                    ...attachment,
+                    path: logicalPath,
+                    action: "userAttach",
+                    content: AttachmentXmlCodec.encodeDirTree(logicalPath, tree),
+                };
+            }
+            this.seen.add(logicalPath);
+            return out;
+        }
+
+        const alreadySeen = this.seen.has(logicalPath);
+        this.seen.add(logicalPath);
+        if (isBinaryOrImageAttach(attachment)) return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath);
+        if (alreadySeen) {
+            return {
+                ...attachment,
+                path: logicalPath,
+                action: "userAttach",
+                content: UserVfsActionXml.build("userAttach", { path: logicalPath, alreadyReferenced: true }),
+            };
+        }
+        return this.hydrateFileFull({ ...attachment, path: logicalPath }, logicalPath);
+    }
+
+    /** skillAttach：双名归一到身份 name；skill:{name} 命名空间 seen；首次全文 / 非首次短标记 / 缺失提示。 */
+    /** nm-style: keep-local — skillAttach 管线，读盘与 seen/budget 同属本对象。 */
+    private async hydrateSkill(attachment: MessageAttachment): Promise<MessageAttachment> {
+        const ref = attachment.skillName;
+        if (typeof ref !== "string" || ref === "") return attachment;
+        if (this.runtime.skills == null || this.runtime.projectId == null) return attachment;
+        const projectId = this.runtime.projectId;
+        const skills = this.runtime.skills;
+        this.skillSnapshot ??= (async () => {
+            const effective = await skills.effectiveSkills(projectId);
+            // 清单读取失败（已知失败）与旧 catch 同款兜底：按空清单收口，走「不存在提示」。
+            return effective.ok ? effective.value : [];
+        })();
+        // 双名归一（变更点 30 / A-4）：先按展示名精确匹配、再按 name 匹配，
+        // 归一目标 name 与 seen 去重键同键——否则迁移后 `$中文名` 引用在
+        // hydration 报「技能不存在」。未命中统一报「技能不存在」。
+        const resolved = EffectiveSkills.resolveRef(await this.skillSnapshot, ref);
+        if (resolved.name == null) {
+            return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
+        }
+        const name = resolved.name;
+        const key = AttachmentScanner.skillKey(name);
+        if (this.seen.has(key)) {
+            return {
+                ...attachment,
+                skillName: name,
+                action: "skillAttach",
+                content: UserVfsActionXml.build("skillAttach", { name, alreadyReferenced: true }),
+            };
+        }
+        // 读盘竞态兜底（判定存在但读取抛错）：Err 分支与 throw 透传都按
+        // 「不存在提示」收口，不写 seen——与 Result 化前的 catch-all 同语义。
+        let file: SkillFileContent;
+        try {
+            const fileResult = await skills.readSkillFile(undefined, name, undefined, projectId);
+            if (!fileResult.ok) {
+                return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
+            }
+            file = fileResult.value;
+        } catch {
+            return { ...attachment, action: "skillAttach", content: buildSkillAttachMissingXml(ref) };
+        }
+        this.seen.add(key);
+        const oversized = !this.budget.tryConsume(file.content.length);
+        return {
+            // 附件字段同步归一为身份 name：agent-runner 每步把 skillAttach 的
+            // skillName 回填进 referencedNames，归一后 $ 引用与 load 天然共享 seen。
+            ...attachment,
+            skillName: name,
+            action: "skillAttach",
+            content: UserVfsActionXml.build("skillAttach", {
+                name,
+                content: oversized ? OVERSIZED_ATTACH_NOTE : file.content,
+                ...(resolved.ambiguous ? { ambiguousDisplayName: ref } : {}),
+                ...(oversized ? { display: "filename" as const } : {}),
+            }),
+        };
+    }
+
+    /** 首次全文 hydrate（文本 / workplace / filename 档）→ action XML。 */
+    private async hydrateFileFull(attachment: MessageAttachment, logicalPath: string): Promise<MessageAttachment> {
+        const action = attachment.source === "workplace" ? ("workplaceChange" as const) : ("userAttach" as const);
+        if (attachment.content != null) {
+            if (attachment.content.includes("<action "))
+                return {
+                    ...attachment,
+                    path: logicalPath,
+                    action: attachment.action ?? action,
+                };
+            const status = attachment.source === "workplace" ? await resolveWorkplaceStatus(logicalPath, this.runtime) : resolveAttachFileStatus(logicalPath, attachment.type);
+            const { body: fileBody, wrapped: wasLegacyFile } = unwrapLegacyBody(attachment.content, "file");
+            let plainLength = fileBody.length;
+            if (wasLegacyFile) {
+                plainLength = 0;
+                for (const line of fileBody.split("\n")) plainLength += line.replace(/^\d+\|/, "").length;
+            }
+            const oversized = isOversizedAttach(attachment, plainLength, this.budget);
+            const noteText = attachBinaryNote(attachment, status);
+            const content = fileRefAction({ source: attachment.source === "workplace" ? "workplace" : "attach", logicalPath, display: status, rawContent: fileBody, bodyIsRendered: wasLegacyFile || undefined, oversized, noteText });
+            return { ...attachment, path: logicalPath, action, content };
+        }
+
+        const status = attachment.source === "workplace" ? await resolveWorkplaceStatus(logicalPath, this.runtime) : resolveAttachFileStatus(logicalPath, attachment.type);
+        const cacheRequest = {
+            sessionId: this.runtime.sessionId,
+            sessionKkv: this.runtime.sessionKkv,
+            vfs: this.runtime.vfs,
+            path: logicalPath,
+            status,
+        };
+        const cached = await FileCache.loadOrFill(cacheRequest);
+        const noteText = attachBinaryNote(attachment, status);
+        return {
+            ...attachment,
+            path: logicalPath,
+            action,
+            content: fileRefAction({
+                source: attachment.source === "workplace" ? "workplace" : "attach",
+                logicalPath,
+                display: status,
+                rawContent: cached.body,
+                oversized: isOversizedAttach(attachment, cached.body.length, this.budget),
+                noteText,
+            }),
+        };
+    }
+}

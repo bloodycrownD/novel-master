@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolAdapter  } from "../../../src/infra/llm-protocol/impl/anthropic.adapter.js";
-import {  AbortScopeFactory  } from "@/domain/abort/logic/create-abort-scope.js";
-import {  AnthropicSseParser  } from "../../../src/infra/llm-protocol/logic/anthropic-sse-parser.js";
+import {  AnthropicProtocolAdapter  } from "../../../src/domain/repo/llm/anthropic.adapter.js";
+import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
+import {  AnthropicSseParser  } from "../../../src/domain/repo/llm/anthropic-sse-parser.js";
 
 describe("anthropic partial stream", () => {
     it("finishAnthropicSsePartial: only thinking → thinking only", () => {

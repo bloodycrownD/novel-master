@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 
 import {  AgentToolPolicyValidator  } from "@novel-master/core/agent";
-import type { BuiltinToolContext } from "../../src/domain/tool/builtin/builtin-tool-context.js";
+import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
 
 function vfsRegistryNames(): Set<string> {
     const registry = new ToolRegistry<BuiltinToolContext>();

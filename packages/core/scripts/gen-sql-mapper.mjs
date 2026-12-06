@@ -3,9 +3,12 @@
  * SQL mapper XML → generated TS 映射。
  *
  * 从 `resources/sql/mapper/*.mapper.xml` 读取 MyBatis 形态的语句定义，展开
- * `<include ref>` 片段引用，产出 `src/infra/sql-template/generated/*.generated.ts`
- * 的 `as const` 模板映射 + 参数名清单。运行时零文件读取（generated 提交进仓，
- * 与 i18n catalog 同一模式）；XML 解析仅构建期使用。
+ * `<include ref>` 片段引用，产出各落点的 `*.generated.ts`（namespace → 目录见
+ * `NAMESPACE_TARGETS`：生成物不属于任何层，统一落核心层顶层 `generated/`，
+ * 按「生成方式 / 功能」分两级——业务表 mapper 进 `generated/sql/<功能>/`，
+ * 迁移机制相关 mapper 收敛 `generated/migration/`，建表语句落
+ * `generated/schema/`）的 `as const` 模板映射 + 参数名清单。
+ * 运行时零文件读取（generated 提交进仓，与 i18n catalog 同一模式）；XML 解析仅构建期使用。
  *
  * 规则：
  * - 语句标签：select / insert / update / delete；片段标签：sql（经 include 展开）。
@@ -28,7 +31,39 @@ const NL = String.fromCharCode(10);
 const here = dirname(fileURLToPath(import.meta.url));
 const coreRoot = join(here, "..");
 const mapperDir = join(coreRoot, "resources/sql/mapper");
-const outDir = join(coreRoot, "src/infra/sql-template/generated");
+
+/**
+ * namespace → 生成物落点（包内 src 相对路径）。生成物不属于任何一层：统一落
+ * 核心层顶层 `generated/` 专区，按「生成方式 / 功能」分两级（业务表按功能分目录，
+ * 迁移机制相关收敛 `generated/migration/`，建表语句落 `generated/schema/`）；
+ * 任何层的目录里不允许出现 `*.generated.ts`。表外 namespace 直接报错——新增
+ * mapper 必须先在本表登记落点，不允许静默落进默认目录。
+ */
+const NAMESPACE_TARGETS = {
+    chat_message: "generated/sql/chat",
+    chat_project: "generated/sql/chat",
+    chat_session: "generated/sql/chat",
+    usage_stats: "generated/sql/chat/usage-stats",
+    usage_record: "generated/sql/usage",
+    file_cache: "generated/sql/session-kkv",
+    session_kkv: "generated/sql/session-kkv",
+    kkv: "generated/sql/kkv",
+    llm_provider: "generated/sql/provider",
+    llm_saved_model: "generated/sql/provider",
+    message_checkpoint: "generated/sql/message-checkpoint",
+    session_run_state: "generated/sql/session-run-state",
+    skill_disabled_rule: "generated/sql/skills",
+    smart_sort_rule: "generated/sql/smart-sort-rule",
+    vfs_content_store: "generated/sql/vfs",
+    vfs_entry: "generated/sql/vfs",
+    vfs_revision: "generated/sql/vfs",
+    workplace_dir_rule: "generated/sql/workplace",
+    workplace_file_rule: "generated/sql/workplace",
+    sksp: "generated/sql/sksp",
+    schema_migrations: "generated/migration",
+    bootstrap_probe: "generated/migration",
+    vfs_unified_path_migration: "generated/migration",
+};
 
 /** snake_case namespace → PascalCase + Sql 导出名（chat_message → ChatMessageSql）。 */
 function pascalOf(namespace) {
@@ -120,7 +155,6 @@ if (mapperFiles.length === 0) {
   process.exit(1);
 }
 
-mkdirSync(outDir, { recursive: true });
 const checkMode = process.argv.includes("--check");
 let dirty = 0;
 
@@ -157,11 +191,13 @@ for (const file of mapperFiles) {
   }
 
   const lines = [];
+  const targetDir = NAMESPACE_TARGETS[namespace];
+  if (targetDir == null) throw new Error(`未知 namespace：${namespace}（NAMESPACE_TARGETS 无落点——新 mapper 必须先登记目标目录）`);
   lines.push("/**");
   lines.push(` * 自动生成：scripts/gen-sql-mapper.mjs 从 resources/sql/mapper/${basename(file)} 生成，勿手改。`);
   lines.push(` * namespace=${namespace}；语句 id 与 repo 方法同名；展开 include 后的完整模板文本。`);
   lines.push(" *");
-  lines.push(" * @module infra/sql-template/generated");
+  lines.push(` * @module ${targetDir}`);
   lines.push(" */");
   lines.push("");
   lines.push(`export const ${exportName} = {`);
@@ -188,7 +224,9 @@ for (const file of mapperFiles) {
   lines.push("} as const;");
   lines.push("");
 
-  const outFile = join(outDir, `${namespace}.mapper.generated.ts`);
+  const targetDirAbs = join(coreRoot, "src", targetDir);
+  mkdirSync(targetDirAbs, { recursive: true });
+  const outFile = join(targetDirAbs, `${namespace}.mapper.generated.ts`);
   const body = lines.join("\n").replace(/\n    `,\n    /g, "\n    `,\n    ");
   if (checkMode) {
     const current = existsSync(outFile) ? readFileSync(outFile, "utf8") : "";
@@ -205,7 +243,7 @@ for (const file of mapperFiles) {
 // ===== schema DDL：resources/sql/schema/*.sql → generated 数组（导出名 <DOMAIN>_SCHEMA_STATEMENTS） =====
 
 const schemaDir = join(coreRoot, "resources/sql/schema");
-const schemaOutFile = join(coreRoot, "src/infra/sql-template/generated/schema.generated.ts");
+const schemaOutFile = join(coreRoot, "src/generated/schema/schema.generated.ts");
 
 /** SQL 文本按分号切语句（-- 行注释内的分号不切分），空语句丢弃，注释随语句保留。 */
 function splitSqlStatements(text) {
@@ -256,6 +294,7 @@ function kebabToUpperSnake(name) {
 }
 
 if (existsSync(schemaDir)) {
+  mkdirSync(dirname(schemaOutFile), { recursive: true });
   const exports = [];
   for (const file of readdirSync(schemaDir).filter((f) => f.endsWith(".sql")).sort()) {
     const base = basename(file, ".sql");
@@ -277,7 +316,7 @@ ${lines.join(NL)}
     " * 每个域一个 .sql 文件（幂等 DDL，分号分隔），装配方逐条 tx.execute；",
     " * 空数组域（session-fs）不产文件、导出随消费点退役。",
     " *",
-    " * @module infra/sql-template/generated",
+    " * @module generated/schema",
     " */",
     "",
     exports.join(NL + NL),

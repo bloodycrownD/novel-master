@@ -11,8 +11,8 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  RestorePath  } from "../../src/domain/message-checkpoint/logic/restore-path.js";
-import {  SessionFiles  } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
+import {  RestorePath  } from "../../src/domain/manager/message-checkpoint/restore-path.manager.js";
+import {  SessionFiles  } from "../../src/domain/manager/message-checkpoint/list-session-files.manager.js";
 
 let db: CheckpointDb;
 

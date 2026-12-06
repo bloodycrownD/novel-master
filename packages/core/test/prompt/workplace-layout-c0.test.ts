@@ -12,7 +12,7 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 import {  agentDefinitionSchema  } from "@novel-master/core/agent";
 import {  AgentPromptLayout, PromptBuilder  } from "@novel-master/core/prompt";
 import {  WorkplaceDisplayAssembler  } from "@novel-master/core/workplace";
-import {  AgentDefinitionWire  } from "../../src/domain/agent/stored-config-validity/assess-agent-definition-wire.js";
+import {  AgentDefinitionWire  } from "../../src/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
 import {  createMemorySessionKkv, mockWorkplaceService  } from "../helpers/prompt-layout-test-helpers.js";
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);

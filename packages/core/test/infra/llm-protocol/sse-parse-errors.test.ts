@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../../src/errors/app-error.js";
-import {  SseParseErrors  } from "../../../src/infra/llm-protocol/logic/sse-parse-errors.js";
+import {  SseParseErrors  } from "../../../src/domain/repo/llm/sse-parse-errors.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";
 

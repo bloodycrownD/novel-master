@@ -1,8 +1,8 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE, BuiltinProviders  } from "../../src/domain/provider/logic/builtin-providers.js";
-import {  ProviderApiKey  } from "../../src/domain/provider/logic/resolve-provider-api-key.js";
-import type { SecretStore } from "@/infra/sksp/ports/secret-store.port.js";
+import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE, BuiltinProviders  } from "../../src/domain/model/provider/builtin-providers.js";
+import {  ProviderApiKey  } from "../../src/domain/manager/provider/resolve-provider-api-key.manager.js";
+import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
 
 function memorySecretStore(): SecretStore {
     const map = new Map<string, string>();
