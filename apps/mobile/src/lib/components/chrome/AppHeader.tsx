@@ -16,8 +16,8 @@ import {coreT} from '@/i18n/core';
 /** 顶栏内容区高度：48 minHeight + 10 paddingBottom */
 export const APP_HEADER_CONTENT_HEIGHT = 58;
 
-/** 保留白底顶栏的页面：主框架三个 + 对话转录类（正文不是卡片，灰底顶栏会突兀）。其余栈内页面默认与页面同灰底、不画分隔线。 */
-const HEADER_NOT_BLENDED: ReadonlySet<string> = new Set(['MainTabs', 'chat', 'profile', 'SessionDetail', 'SubagentSessionView']);
+/** 保留白底顶栏的页面：会话 / 项目工作区两个主页签 + 对话转录类（正文不是卡片，灰底顶栏会突兀）。「我的」页签正文是灰底上的卡片，顶栏与页面同灰底。 */
+const HEADER_NOT_BLENDED: ReadonlySet<string> = new Set(['MainTabs', 'chat', 'SessionDetail', 'SubagentSessionView']);
 
 function defaultBlendWithPage(pageKey: string): boolean {
     return !HEADER_NOT_BLENDED.has(pageKey);

@@ -1,4 +1,6 @@
 import React, {useEffect} from 'react';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {StyleSheet, Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
@@ -178,6 +180,14 @@ describe('AppHeader', () => {
     it('顶栏不再有主题切换按钮（明暗入口已迁到聊天配置页）', () => {
         const tree = renderHeader({pageKey: 'chat'});
         expect(tree.root.findAllByProps({accessibilityLabel: coreT({key: 'ui.nav.toggle_theme'})})).toHaveLength(0);
+    });
+
+    it('「我的」页签的顶栏与页面同灰底：白底名单里没有 profile（会话 / 工作区主页签与对话转录类才保留白底）', () => {
+        const source = readFileSync(join(__dirname, '../src/lib/components/chrome/AppHeader.tsx'), 'utf8');
+        const whitelist = /HEADER_NOT_BLENDED[^=]*=\s*new Set\(\[([^\]]*)\]/.exec(source)?.[1] ?? '';
+        expect(whitelist).toContain("'MainTabs'");
+        expect(whitelist).toContain("'chat'");
+        expect(whitelist).not.toContain("'profile'");
     });
 
     it('override 同时给 showMenu 与 action：右侧比返回键宽出的部分在左侧补齐，标题居中', () => {
