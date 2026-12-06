@@ -29,7 +29,7 @@ import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
-import {Tabs} from '@/ui/tabs/Tabs';
+import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';
 import {FormInputDialog} from '@/ui/dialog/FormInputDialog';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -172,12 +172,11 @@ export function ProviderDetailScreen() {
             <IconButton line="plus-square" tone="primary" onPress={() => setAddMenuVisible(true)} accessibilityLabel={coreT({key: "ui.provider.add_model_title"})} testID="provider-models-add-entry" />
         </PopoverMenu>
     );
-    // 页签是一张悬浮卡片，钉在顶栏下方：下面的表单 / 列表滚动时从它底下穿过（同对话 / 我的主页签）。
+    // 页签行是统一组件 FloatingTabRow，经 SettingsPage 的 topOverlay 悬浮钉住：下面的
+    // 表单 / 列表滚动时从它底下穿过（同对话 / 我的主页签）。
     // 多选只在模型页签存在，页签行在多选态禁用（退出多选走顶栏返回键 / 底部胶囊动作完成后的 batch.exit）。
     const tabRow = (
-        <View testID="provider-detail-tabs">
-            <Tabs options={tabOptions} value={activeTab} disabled={batch.active} onChange={value => { setActiveTab(value); batch.exit(); }} variant="card" testIDPrefix="provider-detail-tab" />
-        </View>
+        <FloatingTabRow options={tabOptions} value={activeTab} disabled={batch.active} onChange={value => { setActiveTab(value); batch.exit(); }} testIDPrefix="provider-detail-tab" testID="provider-detail-tabs" />
     );
     const batchMode = (
         <BatchMode

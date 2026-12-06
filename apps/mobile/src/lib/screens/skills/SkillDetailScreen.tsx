@@ -1,15 +1,19 @@
 /**
- * 技能详情页：内嵌技能文件浏览器（复用工作区同款 VfsFileManager；元信息展示与
- * 「编辑信息」入口已按 2026-09-12 用户拍板收敛至管理页行菜单单点）。
- *
- * - 列表数据来自 listSkills（按域），找不到技能（被并行删除等）时安全踢回管理页。
- * - 打开文件跳 FileEditor（统一路径模型：路径即身份，无需域引用）。
- * - 文件结构变化（新建/删除辅助文件）后刷新清单。
- * - 顶栏动作位只有「新建」（新建目录/新建文件，浮窗菜单派发给浏览器的 more 通道）；
- *   浏览器自己的「⋯ 更多」按钮隐藏（2026-12-06 拍板：技能页普通态不设「更多」，
- *   多选态沿用浏览器 BatchBar 的移动/删除/全选）。
+ * 技能详情页：内嵌技能文件浏览器，与「全部文件」页（GlobalTemplateScreen）同一套装配：
+ * - 页面顶栏是统一导航栏：普通态标题（技能展示名）+ 动作位「新建」（新建目录/新建文件
+ *   浮窗菜单，派发给浏览器的 more 通道），没有「更多」；多选态整套顶栏（「已选 N 项」+
+ *   全选 + 返回键退出多选）由统一多选框架 BatchMode 的 stack-header 槽接管，「新建」让位。
+ * - 跨级跳转靠常驻在列表上方的路径卡片（VfsPathCard，根一级 = 技能名）；
+ *   浏览器以 actionsInHost 运行，不画自己的上级行 / 批量条 / 「⋯ 更多」。
+ * - 返回三条：顶栏返回键直接退出本页（override 不接管 onBack）；系统返回（硬件返回键 /
+ *   侧滑）在子目录时逐级上翻，根目录才退出（useVfsBackNavigation 的 exitFromHeader 口径，
+ *   与「全部文件」页一致）。
+ * - 多选走统一多选框架（BatchMode：长按进入，底部操作胶囊 移动/删除）；SKILL.md 是技能
+ *   入口，删除/重命名/移动（含批量）由浏览器的 isProtectedPath 通道拦截。
+ * - 列表数据来自 listSkills（按域），找不到技能（被并行删除等）时安全踢回管理页；
+ *   打开文件跳 FileEditor（统一路径模型：路径即身份）。
  */
-import React, {forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState} from 'react';
+import React, {forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState, type ReactNode} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -20,6 +24,9 @@ import {Path} from '@novel-master/core/common';
 import {IconButton} from '@/ui/button/IconButton';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
+import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
+import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
+import {VfsBatchBridge} from '@/lib/components/batch/vfs-batch-bridge';
 import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {Services} from '@/lib/service/services';
@@ -36,9 +43,12 @@ type DetailRoute = RouteProp<RootStackParamList, 'SkillDetail'>;
 type SkillVfsBrowserProps = {
     readonly vfs: VfsService;
     readonly rootPath: string;
+    /** 顶栏标题与路径卡片根标签：技能展示名（缺省回落 name）。 */
+    readonly title: string;
+    /** 顶栏动作位的「新建」浮窗菜单（普通态；多选态由 BatchMode 换成全选开关）。 */
+    readonly headerAction: ReactNode;
     readonly onOpenFile: (path: string) => void;
     readonly onOpenFileHistory: (path: string) => void;
-    readonly onDirectoryChange: () => void;
     readonly isProtectedPath: (path: string) => string | null;
     readonly pathLabel: (path: string) => string;
 };
@@ -50,12 +60,35 @@ const SkillVfsBrowser = forwardRef<VfsFileManagerHandle, SkillVfsBrowserProps>(f
         rootPath: props.rootPath,
         onOpenFile: props.onOpenFile,
         onOpenFileHistory: props.onOpenFileHistory,
-        onDirectoryChange: props.onDirectoryChange,
         isProtectedPath: props.isProtectedPath,
         pathLabel: props.pathLabel,
     });
     useImperativeHandle(ref, () => fm.handle, [fm.handle]);
-    return <VfsFileManager fm={fm} hideMoreButton />;
+    // 勾选状态适配与底部胶囊动作（移动/删除）经 VfsBatchBridge：独立成页浏览器的统一多选接线单源。
+    const selection = VfsBatchBridge.selection(fm);
+    const rowIds = useMemo(() => fm.rows.map(row => row.path), [fm.rows]);
+    // 多选态底部胶囊占掉的高度：列表底部留出来，最后一项才不被盖住。
+    const batchInset = useBatchModeBottomInset(fm.batch.active);
+
+    return (
+        <View style={styles.fill}>
+            {/* 路径卡片常驻在列表上方（根一级 = 技能名）；跨级跳转靠它，浏览器不画自己的上级行。 */}
+            <View style={styles.pathWrap}>
+                <VfsPathCard rootLabel={props.title} crumbs={fm.crumbs} onGoTo={fm.goTo} />
+            </View>
+            {/* 路径由路径卡片承载、批量顶栏与操作胶囊由 BatchMode 承接：管理器以 actionsInHost 运行。 */}
+            <VfsFileManager fm={fm} actionsInHost bottomInset={batchInset} />
+            {/* 统一多选框架：长按进入 → 顶栏「已选 N 项」+ 全选、返回键退出；底部胶囊 移动/删除。 */}
+            <BatchMode
+                selection={selection}
+                allIds={rowIds}
+                actions={VfsBatchBridge.capsuleActions(fm)}
+                testIDPrefix="skill-detail-batch"
+                top="stack-header"
+                header={{title: props.title, action: props.headerAction}}
+            />
+        </View>
+    );
 });
 
 export function SkillDetailScreen() {
@@ -99,7 +132,9 @@ export function SkillDetailScreen() {
 
     // 标题 = 展示名（变更点 38：迁移后 name 是随机编号，界面统一显示 displayName，
     // 缺省回落 name；清单异步加载完成前先落 name，加载后随 item 更新）。
-    // 返回上翻三件套（header 覆盖/硬件返回/侧滑手势）见 hook 内注释。
+    // 路径卡片根标签与标题同名（对齐项目工作区「根显示项目名」的定法）。
+    const skillTitle = item?.displayName ?? name;
+
     const fileRef = useRef<VfsFileManagerHandle>(null);
     // 顶栏「新建」：浮窗菜单两项（新建目录/新建文件）直接借浏览器 moreMenu 的派发通道
     // （同名 prompt / 条目名校验链路），不在页面重写一套新建逻辑。
@@ -120,7 +155,10 @@ export function SkillDetailScreen() {
             <IconButton line="plus-square" tone="primary" onPress={() => setCreateMenuOpen(true)} accessibilityLabel={coreT({key: 'ui.common.new'})} testID="skill-detail-create" />
         </PopoverMenu>
     );
-    const {syncGestureEnabled} = useVfsBackNavigation(fileRef, navigation, {title: item?.displayName ?? name, action: headerAction});
+    // 顶栏（普通态 + 多选态）由 BatchMode 的 stack-header 槽唯一写 override；本 hook 只管
+    // 系统返回：子目录逐级上翻、根目录放行（退出本页），头部返回键不接管（exitFromHeader，
+    // 与「全部文件」页同口径——侧滑保持，子目录时侧滑 = 上翻）。
+    useVfsBackNavigation(fileRef, navigation, {exitFromHeader: true});
 
     const onScreenFocus = useCallback(() => {
         reload().catch(() => undefined);
@@ -131,8 +169,7 @@ export function SkillDetailScreen() {
     // 渲染期同步解包，解不开（路由参数非法）按路径错误处理：回落空态，不在渲染期抛异常。
     const joined = Path.join(VfsRoots.skillRoot(domain, projectId), name);
     const skillRoot = joined.ok ? joined.value : null;
-    // 技能子树直接复用文件浏览器（workplace 不传，纳入/目录规则菜单自动隐藏）。
-    // SKILL.md 是技能入口，拦截删除/重命名/移动，其余文件全功能开放（含新建目录）。
+
     const openFile = useCallback(
         (fullPath: string) => {
             navigation.navigate('FileEditor', {path: fullPath});
@@ -166,10 +203,10 @@ export function SkillDetailScreen() {
         <View style={[styles.root, {backgroundColor: tokens.background}]}>
             <SkillVfsBrowser
                 ref={fileRef}
+                title={skillTitle}
+                headerAction={headerAction}
                 vfs={vfs}
                 rootPath={skillRoot}
-                // 目录变化时同步侧滑手势开关：根目录开（侧滑退出），子目录关（防误退）。
-                onDirectoryChange={syncGestureEnabled}
                 onOpenFile={openFile}
                 onOpenFileHistory={openFileHistory}
                 // SKILL.md 入口的树内绝对路径保护判定（join 走核心层，入口文件名取核心层
@@ -193,5 +230,8 @@ export function SkillDetailScreen() {
 
 const styles = StyleSheet.create({
     root: {flex: 1},
+    fill: {flex: 1},
     center: {justifyContent: 'center'},
+    // 与「全部文件」页（GlobalTemplateScreen）同款：路径卡片的左右留白与上下留白。
+    pathWrap: {paddingHorizontal: 5, paddingTop: 6},
 });

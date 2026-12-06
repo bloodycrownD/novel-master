@@ -139,6 +139,16 @@ beforeEach(() => {
 });
 
 describe('SkillsSettingsScreen 页签与分组', () => {
+    it('页签行在悬浮层里、不随内容滚动（topOverlay 承载，与模型管理页同款；分组容器里没有页签）', async () => {
+        const renderer = await render();
+
+        const overlay = renderer.root.findAll(n => n.props && n.props.testID === 'skills-settings-top-overlay');
+        expect(overlay.length).toBeGreaterThan(0);
+        expect(overlay[0]!.findAll(n => n.props && n.props.testID === 'skills-settings-tabs').length).toBeGreaterThan(0);
+        const groups = renderer.root.findAll(n => n.props && n.props.testID === 'skills-settings-groups')[0]!;
+        expect(groups.findAll(n => n.props && n.props.testID === 'skills-settings-tabs')).toHaveLength(0);
+    });
+
     it('默认全局页签只列全局技能；切到项目页签按项目名分组', async () => {
         mockListProjects.mockResolvedValue([{id: 'p1', name: '小说甲'}, {id: 'p2', name: '随笔乙'}]);
         mockListSkills.mockImplementation(async (scope: unknown) => {

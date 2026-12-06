@@ -17,8 +17,9 @@ const detailSource = readFileSync(detailPath, 'utf8');
 const listSource = readFileSync(listPath, 'utf8');
 
 describe('ProviderDetailScreen (mobile) — T-T1', () => {
-    it('顶部有 Tabs，两个 tab（服务商配置 + 模型管理）', () => {
-        expect(detailSource).toMatch(/import \{Tabs\} from '@\/ui\/tabs\/Tabs'/);
+    it('顶部有页签行（统一悬浮组件 FloatingTabRow），两个 tab（服务商配置 + 模型管理）', () => {
+        // 页签行经统一组件承载（Tabs 卡片档在其内部），悬浮钉在 SettingsPage.topOverlay。
+        expect(detailSource).toMatch(/import \{FloatingTabRow\} from '@\/ui\/tabs\/FloatingTabRow'/);
         // i18n 迁移后锁 coreT descriptor 调用形态与键名（文案由 catalog 保证）。
         expect(detailSource).toMatch(/\{value: 'config', label: coreT\(\{key: "ui\.nav\.providers"\}\)\}/);
         expect(detailSource).toMatch(/\{value: 'models', label: coreT\(\{key: "ui\.nav\.model_management"\}\)\}/);

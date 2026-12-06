@@ -28,7 +28,7 @@ import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
-import {Tabs} from '@/ui/tabs/Tabs';
+import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';
 import {FormInputDialog, type FormInputField, type FormInputProblem} from '@/ui/dialog/FormInputDialog';
 import {NewSkillModal} from '@/lib/components/skills/NewSkillModal';
 import {Services} from '@/lib/service/services';
@@ -407,6 +407,35 @@ export function SkillsSettingsScreen() {
     const emptyRows = rows.length === 0;
     const firstLoad = loading && emptyRows;
 
+    // 页签行悬浮钉住（SettingsPage 的 topOverlay，与模型管理页同款）：页签卡片钉在滚动区
+    // 上方、列表内容从它底下滚过；多选态整行页签禁用（切 tab 自动退出批量的语义不变）。
+    // 右侧动作位是「?」说明按钮——页签说明从常驻文案改成行尾「?」入口；先例是 AppConfirm
+    // 省略 cancel（单按钮纯告知弹窗，ConfirmHost 渲染成 hideCancel 的 ConfirmDialog）。
+    const tabRow = (
+        <FloatingTabRow
+            options={TAB_OPTIONS}
+            value={tab}
+            disabled={batch.active}
+            onChange={next => { setTab(next); batch.exit(); }}
+            testIDPrefix="skills-settings-tab"
+            testID="skills-settings-tabs"
+            action={
+                <IconButton
+                    line="help"
+                    onPress={() => {
+                        void AppConfirm.confirm({
+                            title: coreT({key: "ui.skills.help_title"}),
+                            message: `${coreT({key: "ui.skills.global_tab_hint_mobile"})}\n${coreT({key: "ui.skills.project_tab_hint_mobile"})}`,
+                            confirm: {label: coreT({key: "ui.common.understood"})},
+                        });
+                    }}
+                    accessibilityLabel={coreT({key: "ui.skills.help_title"})}
+                    testID="skills-settings-help"
+                />
+            }
+        />
+    );
+
     let content: React.ReactNode;
     if (firstLoad) {
         content = <ListStateView kind="loading" testID="skills-settings-state" />;
@@ -430,24 +459,8 @@ export function SkillsSettingsScreen() {
                 testID="skills-settings"
                 bottomInset={batchInset}
                 refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+                topOverlay={tabRow}
             >
-                <View style={styles.tabRow}>
-                    <Tabs options={TAB_OPTIONS} value={tab} onChange={next => { setTab(next); batch.exit(); }} testIDPrefix="skills-settings-tab" variant="card" />
-                    {/* 页签说明从常驻文案改成行尾「?」入口；先例是 AppConfirm 省略 cancel
-                        （单按钮纯告知弹窗，ConfirmHost 渲染成 hideCancel 的 ConfirmDialog）。 */}
-                    <IconButton
-                        line="help"
-                        onPress={() => {
-                            void AppConfirm.confirm({
-                                title: coreT({key: "ui.skills.help_title"}),
-                                message: `${coreT({key: "ui.skills.global_tab_hint_mobile"})}\n${coreT({key: "ui.skills.project_tab_hint_mobile"})}`,
-                                confirm: {label: coreT({key: "ui.common.understood"})},
-                            });
-                        }}
-                        accessibilityLabel={coreT({key: "ui.skills.help_title"})}
-                        testID="skills-settings-help"
-                    />
-                </View>
                 {content}
             </SettingsPage>
             {batchMode}
@@ -484,6 +497,4 @@ const styles = StyleSheet.create({
     // 项目 tab 的分组块：组名小字 + 该组技能的独立卡片。
     groupBlock: {paddingTop: 8},
     groupLabel: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6, paddingBottom: 2},
-    // 页签一行：左侧分段开关、右侧「?」说明按钮。
-    tabRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
 });

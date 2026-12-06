@@ -15,7 +15,7 @@ import {Result, AppError} from '@novel-master/core/errors';
 import {AgentModeTab, type AgentSettingsTab} from '@/lib/hooks/agents';
 import * as storedConfig from '@novel-master/core/stored-config-validity';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
-import {Tabs} from '@/ui/tabs/Tabs';
+import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -258,12 +258,14 @@ export function AgentList({onCreate}: Props) {
             testID="agents-settings"
             bottomInset={batchInset}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+            topOverlay={
+                // 页签行悬浮钉住（与模型管理页 / 技能管理页同款）：
+                // 切 tab 退出批量模式（照技能管理页先例，两侧勾选集不互通）。
+                <FloatingTabRow options={TAB_OPTIONS} value={tab} testIDPrefix="agents-tab" disabled={batch.active} onChange={setTab} testID="agents-tabs" />
+            }
         >
-            <View>
-                {/* 切 tab 退出批量模式（照技能管理页先例，两侧勾选集不互通） */}
-                <Tabs options={TAB_OPTIONS} value={tab} variant="card" testIDPrefix="agents-tab" disabled={batch.active} onChange={setTab} />
-                <Text style={[styles.tabHint, {color: tokens.textSecondary}]}>{TAB_HINTS[tab]}</Text>
-            </View>
+            {/* 页签的当页说明小字：随内容滚动（页签本体在悬浮层里）。 */}
+            <Text style={[styles.tabHint, {color: tokens.textSecondary}]}>{TAB_HINTS[tab]}</Text>
             {listState}
             {listState == null ? (
                 <View style={styles.list}>
