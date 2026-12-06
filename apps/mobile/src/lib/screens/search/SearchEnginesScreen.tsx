@@ -1,9 +1,9 @@
 /**
  * 搜索配置列表页：全部已知引擎（六预置 + 自定义实例 + DDG）按
  * `readConfig().engines` 动态渲染 + 行内启用开关；点击行进详情页，长按行进入多选
- * （顶栏「已选 N 项」+ 全选，底部胶囊给上移 / 下移 / 删除——内置引擎不能删，选中项里
- * 有内置时「删除」置灰）；顶栏右侧「新建」与「?」帮助并排。自定义实例的单个删除入口
- * 在详情页顶栏。
+ * （顶栏「已选 N 项」+ 全选，底部胶囊给删除——内置引擎不能删，选中项里有内置时置灰）；
+ * 顶栏右侧「新建」与「?」帮助并排。自定义实例的单个删除入口在详情页顶栏。
+ * 不提供排序：智能体是自己从可用引擎里挑着用，顺序对它没有意义。
  *
  * 读写经服务注册表的 search 成员（core `createSearchConfigStore`
  * 装配）：对外状态只读配置读模型，不回显 key 明文。列表页不留长说明文案，
@@ -45,30 +45,12 @@ type SearchEngineEntry = SearchConfigPublic['engines'][number];
 
 const EMPTY_ROWS: readonly SearchEngineEntry[] = [];
 
-/** 多选态下「上移 / 下移」的落点：被选中的各往上（或往下）挪一位，相对顺序不变。 */
-function movedOrder(rows: readonly SearchEngineEntry[], selectedIds: ReadonlySet<string>, delta: -1 | 1): string[] | null {
-    const order = rows.map(row => row.id);
-    const indexes = order.map((id, index) => (selectedIds.has(id) ? index : -1)).filter(index => index >= 0);
-    const edge = delta === -1 ? 0 : order.length - 1;
-    // 有任何一项已经在边界上就整体不动（免得一部分挪了一部分没挪）。
-    if (indexes.length === 0 || indexes.includes(edge)) {
-        return null;
-    }
-    // 上移从上往下处理、下移从下往上处理，相邻两次交换才不会互相打架。
-    const visit = delta === -1 ? indexes : [...indexes].reverse();
-    for (const index of visit) {
-        const target = index + delta;
-        [order[index], order[target]] = [order[target], order[index]];
-    }
-    return order;
-}
-
 export function SearchEnginesScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<Nav>();
     const batch = useBatchSelection();
-    /** 排序 / 删除写库进行中（互斥连点）。 */
+    /** 删除写库进行中（互斥连点）。 */
     const [writing, setWriting] = useState(false);
     /** 开关写库进行中的引擎 id（互斥连点；用 ref 避免整表 disabled 态闪烁）。 */
     const togglingRef = useRef<string | undefined>(undefined);
@@ -93,25 +75,6 @@ export function SearchEnginesScreen() {
 
     const selectedIds = new Set(batch.selectedIds);
     const selectedRows = rows.filter(row => selectedIds.has(row.id));
-    const nextOrderUp = movedOrder(rows, selectedIds, -1);
-    const nextOrderDown = movedOrder(rows, selectedIds, 1);
-
-    /** 按多选态算好的新顺序整单写库并重读。 */
-    const applyOrder = async (order: string[] | null) => {
-        if (order == null || writing) {
-            return;
-        }
-        setWriting(true);
-        try {
-            await Services.get().search.setEngineOrder(order);
-            // 重读刷新：顺序与各引擎状态以库内新值为准。
-            await reload({silent: true});
-        } catch (cause) {
-            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.order_failed.mobile'}), cause), {kind: 'error'});
-        } finally {
-            setWriting(false);
-        }
-    };
 
     // nm-style: keep-local — 确认 → 逐个删除 → 退出多选 → 重读是一段带 await 的编排，内联进胶囊操作项会把那一行撑成一大段
     /** 删除选中的自定义实例：确认后逐个删，任一失败即停并提示，结束后退出多选并重读。 */
@@ -156,11 +119,7 @@ export function SearchEnginesScreen() {
                 action: <IconButton line="plus-square" tone="primary" testID="search-engines-create" accessibilityLabel={settingsTranslator({key: 'settings.search.list.create_custom'})} onPress={() => navigation.navigate('SearchEngineDetail')} />,
             }}
             allIds={rows.map(row => row.id)}
-            actions={[
-                {key: 'move-up', label: settingsTranslator({key: 'settings.search.list.menu.move_up'}), line: 'arrow-up', disabled: writing || nextOrderUp == null, onPress: () => void applyOrder(nextOrderUp)},
-                {key: 'move-down', label: settingsTranslator({key: 'settings.search.list.menu.move_down'}), line: 'arrow-down', disabled: writing || nextOrderDown == null, onPress: () => void applyOrder(nextOrderDown)},
-                {key: 'delete', label: settingsTranslator({key: 'settings.search.list.menu.delete'}), line: 'trash', danger: true, disabled: writing || selectedRows.some(row => row.isCustom !== true), onPress: () => void deleteSelected()},
-            ]}
+            actions={[{key: 'delete', label: settingsTranslator({key: 'settings.search.list.menu.delete'}), line: 'trash', danger: true, disabled: writing || selectedRows.some(row => row.isCustom !== true), onPress: () => void deleteSelected()}]}
             testIDPrefix="search-engines-batch"
             top="stack-header"
         />

@@ -520,6 +520,23 @@ describe("search 工具：描述快照（T-D1）", () => {
         assert.match(description, /设置 → 搜索配置/);
     });
 
+    it("没有可用引擎（快照为空）时 search 工具从本轮注册表摘掉：对模型就像没添加搜索工具", async () => {
+        const registry = new ToolRegistry<BuiltinToolContext>();
+        BuiltinTools.register(registry);
+        assert.notEqual(registry.get(SEARCH_TOOL_NAME), null);
+        const emptySnapshot = {resolveEngineChain: () => Promise.resolve(Result.ok([])), engineSnapshot: []};
+        AgentTurnRunner.applySearchToolAvailability(registry, emptySnapshot);
+        assert.equal(registry.get(SEARCH_TOOL_NAME), undefined, "快照为空 → 工具不再对模型可见");
+        // 注入了配置但还有可用引擎：工具留着；没注入配置的宿主（searchCtx 为空）：工具照旧。
+        const runnable = await AgentTurnRunner.assembleSearchToolContext(SearchConfig.createStore(fakeStores()));
+        const keptRegistry = new ToolRegistry<BuiltinToolContext>();
+        BuiltinTools.register(keptRegistry);
+        AgentTurnRunner.applySearchToolAvailability(keptRegistry, runnable);
+        assert.notEqual(keptRegistry.get(SEARCH_TOOL_NAME), null);
+        AgentTurnRunner.applySearchToolAvailability(keptRegistry, undefined);
+        assert.notEqual(keptRegistry.get(SEARCH_TOOL_NAME), null);
+    });
+
     it("回合内配置变更不刷新描述（下回合生效，照 skills 快照语义）", async () => {
         const { kkv, secretStore } = fakeStores();
         const store = SearchConfig.createStore({ kkv, secretStore });

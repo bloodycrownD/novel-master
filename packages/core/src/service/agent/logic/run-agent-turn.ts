@@ -34,6 +34,7 @@ import type {
 import type {McpConnectionManager} from "@/domain/mcp/ports/mcp-connection.port.js";
 import {SKILL_TOOL_NAME} from "@/domain/tool/builtin/skill-tool.js";
 import type {SearchConfigStore} from "@/domain/tool/builtin/search/search-config.js";
+import {SEARCH_TOOL_NAME} from "@/domain/tool/builtin/search/search-tool.js";
 import {ToolRegistry} from "@/domain/tool/logic/tool-registry.js";
 import {AgentAllowedPaths} from "@/domain/vfs/logic/agent-allowed-paths.js";
 import {FilteringVfsService} from "@/service/vfs/impl/filtering-vfs.service.js";
@@ -259,6 +260,9 @@ interface AgentTurnRunnerHelpers {
 
     assembleSearchToolContext(store: SearchConfigStore): Promise<BuiltinToolSearchContext>;
 
+    /** 没有可用引擎（快照为空）时把 `search` 工具从本轮注册表摘掉。 */
+    applySearchToolAvailability(registry: AgentToolRegistry, searchCtx: BuiltinToolSearchContext | undefined): void;
+
     assembleMcpTools(runtime: Pick<AgentTurnRuntimePort, "mcp">, registry: AgentToolRegistry): void;
 
     mapResolveError<T>(fn: () => Promise<Result<T, AppError>>): Promise<T>;
@@ -392,6 +396,19 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             resolveEngineChain: (inputEngine) => store.resolveEngineChain(inputEngine),
             engineSnapshot,
         };
+    },
+
+    /**
+     * 没有可用引擎时把 `search` 工具从本轮注册表摘掉（主 / 子两个装配点都调）：可用引擎 =
+     * 快照里那些「已启用且配置完整」的；全部关闭（或一个都没配好）时快照为空，此时对模型
+     * 来说就和没添加搜索工具一样——不出现在工具列表、不占上下文，而不是留一个只会回复
+     * 「当前没有可用引擎」的空壳。读取配置失败同样是空快照，一并按不可用处理。
+     * 没注入搜索配置的宿主（searchCtx 为空）不在这里判断，工具照旧。
+     */
+    applySearchToolAvailability(registry: AgentToolRegistry, searchCtx: BuiltinToolSearchContext | undefined): void {
+        if (searchCtx != null && searchCtx.engineSnapshot.length === 0) {
+            registry.unregister(SEARCH_TOOL_NAME);
+        }
     },
 
     /**
@@ -943,6 +960,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
                 // 打一条日志——「assembleSearchToolContext 打了日志但 toolCtx 里没有」这类
                 // 悬空现象可以靠这一条与下面「toolCtx 构造完成」的对账直接定位。
                 const mainSearchCtx = runtime.searchConfig != null ? await AgentTurnRunner.assembleSearchToolContext(runtime.searchConfig) : undefined;
+                AgentTurnRunner.applySearchToolAvailability(registry, mainSearchCtx);
                 searchLog.info("search 装配点结果", {
                     point: "main",
                     hasStore: runtime.searchConfig != null,
@@ -1384,6 +1402,7 @@ export const AgentTurnRunner: AgentTurnRunnerHelpers = {
             }
             // search 装配前置（排障插桩版，同主 run）：先算 ctx 再展开，结果与 toolCtx 对账。
             const childSearchCtx = runtime.searchConfig != null ? await AgentTurnRunner.assembleSearchToolContext(runtime.searchConfig) : undefined;
+            AgentTurnRunner.applySearchToolAvailability(registry, childSearchCtx);
             searchLog.info("search 装配点结果", {
                 point: "child",
                 hasStore: runtime.searchConfig != null,

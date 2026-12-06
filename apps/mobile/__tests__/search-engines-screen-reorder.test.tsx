@@ -254,7 +254,7 @@ async function enterBatch(root: TestRenderer.ReactTestInstance, engineId: string
 }
 
 /** 底部胶囊里某个操作项（上移 / 下移 / 删除），带按压回调的那个节点。 */
-function capsuleItem(root: TestRenderer.ReactTestInstance, key: 'move-up' | 'move-down' | 'delete'): TestRenderer.ReactTestInstance {
+function capsuleItem(root: TestRenderer.ReactTestInstance, key: 'delete'): TestRenderer.ReactTestInstance {
     // 置灰的操作项可能没有带 onPress 的节点：按 testID 取最外层那个，禁用态从它身上读。
     const item = root.findAll(node => node.props.testID === `search-engines-batch-${key}`)[0];
     expect(item).toBeDefined();
@@ -262,7 +262,7 @@ function capsuleItem(root: TestRenderer.ReactTestInstance, key: 'move-up' | 'mov
 }
 
 /** 按下胶囊里的某个操作项（取带按压回调的那个节点）。 */
-async function pressCapsuleItem(root: TestRenderer.ReactTestInstance, key: 'move-up' | 'move-down' | 'delete'): Promise<void> {
+async function pressCapsuleItem(root: TestRenderer.ReactTestInstance, key: 'delete'): Promise<void> {
     const item = root.findAll(node => node.props.testID === `search-engines-batch-${key}` && typeof node.props.onPress === 'function')[0];
     expect(item).toBeDefined();
     await act(async () => {
@@ -361,40 +361,15 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         expect(renderer.root.find(node => node.props.testID === 'search-engine-switch-custom:abc12345' && node.props.accessibilityState != null).props.accessibilityState.checked).toBe(true);
     });
 
-    it('多选上移：选中的行各往上挪一位，按动态 id 整单写库并重读', async () => {
+    it('不提供排序：行尾没有「更多」菜单，多选胶囊里只有删除，任何操作都不调 setEngineOrder', async () => {
         const {renderer} = await renderScreen();
-        const readsBefore = mockReadConfig.mock.calls.length;
-        // 行尾不再有「更多」菜单：长按进入多选，排序在底部胶囊。
         expect(renderer.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('search-engine-menu-'))).toHaveLength(0);
 
         await enterBatch(renderer.root, CUSTOM_ID);
-        await pressCapsuleItem(renderer.root, 'move-up');
-
-        expect(mockSetEngineOrder).toHaveBeenCalledTimes(1);
-        expect(mockSetEngineOrder).toHaveBeenCalledWith([CUSTOM_ID, 'bocha', 'duckduckgo', 'searxng', 'deepseek']);
-        // 上移后重读刷新（初始挂载一次 + 排序后一次）。
-        expect(mockReadConfig.mock.calls.length).toBe(readsBefore + 1);
-    });
-
-    it('多选下移：首位上移禁用、末位下移禁用；中间行下移后顺序含自定义 id', async () => {
-        let renderer!: TestRenderer.ReactTestRenderer;
-        // 首位 bocha：上移禁用、下移可用。
-        ({renderer} = await renderScreen());
-        await enterBatch(renderer.root, 'bocha');
-        expect(capsuleItem(renderer.root, 'move-up').props.accessibilityState.disabled).toBe(true);
-        expect(capsuleItem(renderer.root, 'move-down').props.accessibilityState.disabled).toBe(false);
-
-        // 末位 deepseek：下移禁用。
-        ({renderer} = await renderScreen());
-        await enterBatch(renderer.root, 'deepseek');
-        expect(capsuleItem(renderer.root, 'move-down').props.accessibilityState.disabled).toBe(true);
-        expect(capsuleItem(renderer.root, 'move-up').props.accessibilityState.disabled).toBe(false);
-
-        // 自定义实例（下标 1）下移 → 与 DDG 交换。
-        ({renderer} = await renderScreen());
-        await enterBatch(renderer.root, CUSTOM_ID);
-        await pressCapsuleItem(renderer.root, 'move-down');
-        expect(mockSetEngineOrder).toHaveBeenCalledWith(['bocha', 'duckduckgo', CUSTOM_ID, 'searxng', 'deepseek']);
+        // 胶囊里的操作项（去掉容器）：只剩删除。
+        const capsuleTestIds = [...new Set(renderer.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('search-engines-batch-')).map(node => node.props.testID as string))];
+        expect(capsuleTestIds.filter(testID => !testID.endsWith('-capsule'))).toEqual(['search-engines-batch-delete']);
+        expect(mockSetEngineOrder).not.toHaveBeenCalled();
     });
 
     it('多选删除：选中项里有内置引擎时「删除」置灰；只选自定义实例时可点，确认后逐个删并退出多选', async () => {
@@ -456,15 +431,5 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         expect(helpText).toContain('{{apiKey}}');
         expect(helpText).not.toContain('测试消耗配额');
         expect(helpText).not.toContain('curl');
-    });
-
-    it('排序写库失败：toast 报错，不静默吞掉', async () => {
-        mockSetEngineOrder.mockRejectedValueOnce(new Error('盘炸了'));
-        const {renderer} = await renderScreen();
-
-        await enterBatch(renderer.root, CUSTOM_ID);
-        await pressCapsuleItem(renderer.root, 'move-up');
-
-        expect(mockShowToast).toHaveBeenCalledWith('调整顺序失败：盘炸了', {kind: 'error'});
     });
 });
