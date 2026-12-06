@@ -4,7 +4,7 @@
  * 正则输入支持 /pattern/flags 字面量风格（core PatternInput.parse 单源）：
  * 正则行点开是单行输入框，输入文本进 draft.patternInput，解析结果同步进
  * draft.pattern/flags，测试/保存均消费解析值；输入框的校验与保存、测试同一口径
- * （core SmartSortRuleCompiler.validateDraft）。描述走全屏编辑页。
+ * （core SmartSortRuleCompiler.validateDraft）。描述全文展示在只读文本区，点行弹多行编辑弹窗。
  * 测试预览为正则匹配测试（fix ②：替代旧排序测试）：输入一段文本，
  * 点「测试」按钮手动触发（非实时联动），下方 monospace 区高亮渲染
  * 原文（匹配段 primary 变色，按 matches.index 切分——core 单源
@@ -35,7 +35,7 @@ import {HelpIcon} from '@/ui/icons/TabIcons';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
-import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
+import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {PreferencePickerRow, type PreferencePickerItem} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
@@ -345,7 +345,7 @@ export function SmartSortRuleEditorScreen() {
                         patchDraft({captureKind});
                         setTestOutcome(IDLE_OUTCOME);
                     }}} />
-                    <PreferenceLongTextRow testID="smart-sort-rule-description" accessibilityLabel={coreT({key: "ui.common.description"})} title={coreT({key: "ui.common.description"})} placeholder={coreT({key: "ui.smart_sort.desc_hint"})} preference={{mode: 'draft', value: draft.description, onChange: description => patchDraft({description})}} />
+                    <PreferenceLongTextBoxRow testID="smart-sort-rule-description" accessibilityLabel={coreT({key: "ui.common.description"})} title={coreT({key: "ui.common.description"})} placeholder={coreT({key: "ui.smart_sort.desc_hint"})} preference={{mode: 'draft', value: draft.description, onChange: description => patchDraft({description})}} />
                 </PreferenceGroup>
                 <SettingsCard title={coreT({key: "ui.common.test"})}>
                     <Text style={[styles.fieldLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.smart_sort.test_text_label"})}</Text>

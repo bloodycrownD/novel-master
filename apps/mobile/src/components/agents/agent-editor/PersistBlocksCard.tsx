@@ -1,7 +1,7 @@
 /**
  * 「持久化区」卡（comp-rest/C-3 自 AgentEditorForm 拆出）：
  * 区头「添加」入口 + text 块列表（名称/角色/内容）与空态提示。只在区域开启时渲染；
- * 块内容是长文本行，点行进全屏编辑页。
+ * 块内容是长文本行，点行弹多行编辑弹窗。
  */
 import React from 'react';
 import {Text, View} from 'react-native';
@@ -9,7 +9,7 @@ import type {PersistPromptBlock, PersistTextPromptBlock} from '@novel-master/cor
 import {AgentEditorState, PROMPT_REGION_LABELS, ROLE_OPTIONS} from '@/lib/hooks/agents';
 import {coreT} from '@/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
-import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
+import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
@@ -49,7 +49,7 @@ export function PersistBlocksCard({label, persist, setPersist, onAdd, onMove, on
                             <PreferencePickerRow testID={`agent-editor-persist-role-${index}`} accessibilityLabel={coreT({key: "ui.common.role"})} title={coreT({key: "ui.common.role"})} items={ROLE_OPTIONS} sheetTitle={coreT({key: "ui.agent.block_role_picker_title"})} preference={{mode: 'draft', value: block.role, onChange: role => setPersist(prev => AgentEditorState.mapPersistTextBlocks(prev, (b, i) => (i === index ? {...b, role} : b)))}} disabled={readOnly} />
                         </PreferenceGroup>
                         <View style={styles.blockContent}>
-                            <PreferenceLongTextRow testID={`agent-editor-persist-content-${index}`} accessibilityLabel={coreT({key: "ui.common.content"})} title={coreT({key: "ui.common.content"})} placeholder={coreT({key: "ui.agent.attach_macro_hint"})} preference={{mode: 'draft', value: block.content, onChange: v => setPersist(prev => AgentEditorState.mapPersistTextBlocks(prev, (b, i) => (i === index ? {...b, content: v} : b)))}} disabled={readOnly} />
+                            <PreferenceLongTextBoxRow testID={`agent-editor-persist-content-${index}`} accessibilityLabel={coreT({key: "ui.common.content"})} title={coreT({key: "ui.common.content"})} placeholder={coreT({key: "ui.agent.attach_macro_hint"})} preference={{mode: 'draft', value: block.content, onChange: v => setPersist(prev => AgentEditorState.mapPersistTextBlocks(prev, (b, i) => (i === index ? {...b, content: v} : b)))}} disabled={readOnly} />
                         </View>
                     </View>
                 ))}

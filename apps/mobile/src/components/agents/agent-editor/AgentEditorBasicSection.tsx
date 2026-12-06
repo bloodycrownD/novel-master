@@ -7,7 +7,7 @@ import {MODE_OPTIONS, type AgentMode} from '@/lib/hooks/agents';
 import {coreT} from '@/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
-import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
+import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 
@@ -29,7 +29,7 @@ export function AgentEditorBasicSection({name, onNameChange, mode, onModeChange,
         <PreferenceGroup title={coreT({key: "ui.agent.basic_info"})}>
             <PreferenceTextRow testID="agent-editor-name" accessibilityLabel={coreT({key: "ui.common.name"})} icon="edit" title={coreT({key: "ui.common.name"})} preference={{mode: 'draft', value: name, onChange: onNameChange}} disabled={readOnly} />
             <PreferencePickerRow testID="agent-editor-scope" accessibilityLabel={coreT({key: "ui.agent.scope"})} icon="branch" title={coreT({key: "ui.agent.scope"})} items={MODE_OPTIONS} sheetTitle={coreT({key: "ui.agent.scope_picker_title"})} preference={{mode: 'draft', value: mode, onChange: onModeChange}} disabled={readOnly} />
-            <PreferenceLongTextRow testID="agent-editor-description" accessibilityLabel={coreT({key: "ui.common.description"})} icon="doc" title={coreT({key: "ui.common.description"})} placeholder={coreT({key: "ui.agent.description_placeholder"})} preference={{mode: 'draft', value: description, onChange: onDescriptionChange}} disabled={readOnly} />
+            <PreferenceLongTextBoxRow testID="agent-editor-description" accessibilityLabel={coreT({key: "ui.common.description"})} title={coreT({key: "ui.common.description"})} placeholder={coreT({key: "ui.agent.description_placeholder"})} preference={{mode: 'draft', value: description, onChange: onDescriptionChange}} disabled={readOnly} />
             <PreferenceLinkRow testID="agent-editor-import-yaml" accessibilityLabel={coreT({key: "ui.agent.import_yaml"})} icon="import" title={coreT({key: "ui.agent.import_yaml"})} onPress={onImportYaml} disabled={readOnly} />
             <PreferenceLinkRow testID="agent-editor-export-yaml" accessibilityLabel={coreT({key: "ui.agent.export_yaml"})} icon="export" title={coreT({key: "ui.agent.export_yaml"})} onPress={onExportYaml} disabled={readOnly} />
         </PreferenceGroup>

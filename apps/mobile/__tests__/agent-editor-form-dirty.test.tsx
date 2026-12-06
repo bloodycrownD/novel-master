@@ -258,8 +258,9 @@ describe('AgentEditor dirty 链路（T-AD1）', () => {
         });
         expect(onDirtyChange).toHaveBeenLastCalledWith(false);
 
-        // 驱动动态区块内容的内联输入（表单里第一个 multiline TextInput 即块内容）
-        const multilineInputs = tree.root.findAllByProps({multiline: true});
+        // 驱动动态区块内容的内联输入（表单里第一个 multiline TextInput 即块内容；
+        // 长文本盒行关着的 TextInputDialog 复合实例同样带 multiline prop，挑挂了 onChangeText 的才是真输入框）
+        const multilineInputs = tree.root.findAllByProps({multiline: true}).filter(node => typeof node.props.onChangeText === 'function');
         expect(multilineInputs.length).toBeGreaterThanOrEqual(1);
         await act(async () => {
             multilineInputs[0]!.props.onChangeText('内联改了一笔');

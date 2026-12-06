@@ -1,21 +1,17 @@
 /**
- * ui/preference-row 文本行：单行文本行（弹窗编辑 / 校验 / 密码遮挡 / 未填）与长文本行
- * （全屏编辑页：右上返回、底部「完成」）的渲染、交互、提交状态。
+ * ui/preference-row 文本行：单行文本行（弹窗编辑 / 校验 / 密码遮挡 / 未填）的渲染、
+ * 交互、提交状态。长文本盒行（PreferenceLongTextBoxRow）的用例在 preference-long-text-box.test.tsx。
  * coreT 在 jest 下回显 key（带参数写成 `key|name`），样式取真实浅色 token。
  */
 import React, {useState} from 'react';
-import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
+import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {AppError, Result} from '@novel-master/core/errors';
-import {Modal, Platform, StyleSheet, Text as RNText, TextInput as RNTextInput} from 'react-native';
+import {StyleSheet, Text as RNText, TextInput as RNTextInput} from 'react-native';
 import {Button as PaperButton} from 'react-native-paper';
-import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import {AppDialog} from '@/ui/dialog/AppDialog';
-import {LineIcon} from '@/ui/icons/line-icons';
-import {BackIcon} from '@/ui/icons/TabIcons';
-import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {UiHost, UI_TOKENS, treeText} from '../helpers/ui-test-utils';
 
@@ -40,7 +36,7 @@ function rowOf(renderer: TestRenderer.ReactTestRenderer) {
 
 /** 行的可点外壳（Pressable 复合实例）：onPress 从这里取；宿主 View 不带 onPress。 */
 function rowPressable(renderer: TestRenderer.ReactTestRenderer) {
-    return renderer.root.findAll(n => n.props.testID === 'row' && typeof n.type === 'function' && 'onPress' in n.props && n.type !== PreferenceTextRow && n.type !== PreferenceLongTextRow)[0];
+    return renderer.root.findAll(n => n.props.testID === 'row' && typeof n.type === 'function' && 'onPress' in n.props && n.type !== PreferenceTextRow)[0];
 }
 
 function textNode(renderer: TestRenderer.ReactTestRenderer, text: string) {
@@ -74,11 +70,11 @@ function CommitHost({initial, onCommit, children}: {initial: string; onCommit: (
     return <>{children({mode: 'commit', value, onCommit: async next => { const result = await onCommit(next); if (result.ok) setValue(next); return result; }})}</>;
 }
 
-function commitSetup(row: 'text' | 'long', title: string, onCommit: (next: string) => Promise<Result<void, AppError>>, initial: string) {
+function commitSetup(title: string, onCommit: (next: string) => Promise<Result<void, AppError>>, initial: string) {
     let renderer!: TestRenderer.ReactTestRenderer;
     const element = (
         <CommitHost initial={initial} onCommit={onCommit}>
-            {preference => (row === 'text' ? <PreferenceTextRow testID="row" accessibilityLabel="名称" title={title} preference={preference} /> : <PreferenceLongTextRow testID="row" accessibilityLabel="说明" title={title} preference={preference} />)}
+            {preference => <PreferenceTextRow testID="row" accessibilityLabel="名称" title={title} preference={preference} />}
         </CommitHost>
     );
     act(() => {
@@ -225,7 +221,7 @@ describe('PreferenceTextRow · 立即生效', () => {
     it('发起时 toast「已保存」；成功后父级追上，值保持新值', async () => {
         let resolve!: (r: Result<void, AppError>) => void;
         const onCommit = jest.fn().mockImplementationOnce(() => new Promise<Result<void, AppError>>(res => { resolve = res; }));
-        const {renderer} = commitSetup('text', '名称', onCommit, '旧');
+        const {renderer} = commitSetup('名称', onCommit, '旧');
         act(() => {
             rowPressable(renderer).props.onPress();
         });
@@ -248,7 +244,7 @@ describe('PreferenceTextRow · 立即生效', () => {
     it('失败：值回到旧值，再 toast「设置失败」', async () => {
         const error = new AppError('KKV_NOT_FOUND', {detail: 'x'});
         const onCommit = jest.fn().mockResolvedValue(Result.err(error));
-        const {renderer} = commitSetup('text', '名称', onCommit, '旧');
+        const {renderer} = commitSetup('名称', onCommit, '旧');
         act(() => {
             rowPressable(renderer).props.onPress();
         });
@@ -267,158 +263,9 @@ describe('PreferenceTextRow · 立即生效', () => {
     });
 });
 
-describe('PreferenceLongTextRow · 渲染与交互', () => {
-    const setup = (props: Partial<React.ComponentProps<typeof PreferenceLongTextRow>> = {}, value = '') => {
-        const onChange = jest.fn();
-        const view = mount(<PreferenceLongTextRow testID="row" accessibilityLabel="说明" title="说明" preference={draft(value, onChange)} {...props} />);
-        const open = () => {
-            act(() => {
-                rowPressable(view.renderer).props.onPress();
-            });
-        };
-        const input = (text: string) => {
-            act(() => {
-                view.renderer.root.findByProps({testID: 'row-editor-input'}).props.onChangeText(text);
-            });
-        };
-        const done = () => {
-            act(() => {
-                view.renderer.root.findAllByType(PaperButton).find(n => n.props.testID === 'row-editor-done')?.props.onPress?.();
-            });
-        };
-        return {...view, onChange, open, input, done};
-    };
-
-    it('空值显示「未填」；短值原样；含换行的值折成单行', () => {
-        expect(textNode(setup().renderer, 'ui.common.unfilled')).toBeDefined();
-        expect(textNode(setup({}, '国内直连，速度稳定。').renderer, '国内直连，速度稳定。')).toBeDefined();
-        expect(textNode(setup({}, '第一行\n第二行').renderer, '第一行 第二行')).toBeDefined();
-    });
-
-    it('点行进编辑页：回填当前值，改后点完成 → onChange 并关闭', () => {
-        const {renderer, onChange, open, input, done} = setup({}, '旧说明');
-        open();
-        expect(renderer.root.findByProps({testID: 'row-editor-input'}).props.value).toBe('旧说明');
-        input('新说明');
-        done();
-        expect(onChange).toHaveBeenCalledWith('新说明');
-        expect(renderer.root.findAllByType(Modal)).toHaveLength(0);
-        expect(renderer.root.findAllByType(Modal)).toHaveLength(0);
-    });
-
-    it('placeholder：透传给编辑页输入区；不传是 undefined', () => {
-        const withHint = setup({placeholder: 'https://example.com/mcp'});
-        withHint.open();
-        expect(withHint.renderer.root.findByProps({testID: 'row-editor-input'}).props.placeholder).toBe('https://example.com/mcp');
-        const plain = setup();
-        plain.open();
-        expect(plain.renderer.root.findByProps({testID: 'row-editor-input'}).props.placeholder).toBeUndefined();
-    });
-
-    it('autoCapitalize / autoCorrect：透传给编辑页输入区', () => {
-        const raw = setup({autoCapitalize: 'none', autoCorrect: false}, 'https://example.com');
-        raw.open();
-        const input = raw.renderer.root.findByProps({testID: 'row-editor-input'}).props;
-        expect(input.autoCapitalize).toBe('none');
-        expect(input.autoCorrect).toBe(false);
-    });
-
-    it('点右上返回键：不调 onChange，页面关闭，值不变', () => {
-        const {renderer, onChange, open, input} = setup({}, '旧说明');
-        open();
-        input('临时');
-        act(() => {
-            renderer.root.findByProps({testID: 'row-editor-back'}).props.onPress();
-        });
-        expect(onChange).not.toHaveBeenCalled();
-        expect(renderer.root.findAllByType(Modal)).toHaveLength(0);
-        expect(textNode(renderer, '旧说明')).toBeDefined();
-    });
-
-    it('草稿模式不 toast；有值时不显示 help', () => {
-        const {onChange, open, done} = setup({help: '说明的说明'}, '旧说明');
-        open();
-        done();
-        expect(onChange).not.toHaveBeenCalled();
-        expect(mockShowToast).not.toHaveBeenCalled();
-        expect(textNode(mount(<PreferenceLongTextRow testID="row" accessibilityLabel="说明" title="说明" help="说明的说明" preference={draft('x', jest.fn())} />).renderer, '说明的说明')).toBeUndefined();
-    });
-
-    it('validate 返回错误：toast 该文案，不调 onChange，编辑页不关', () => {
-        const {renderer, onChange, open, done} = setup({validate: value => (value.length < 3 ? '至少三个字' : undefined)}, '旧');
-        open();
-        act(() => {
-            renderer.root.findByProps({testID: 'row-editor-input'}).props.onChangeText('ab');
-        });
-        done();
-        expect(mockShowToast).toHaveBeenCalledWith('至少三个字', {kind: 'error'});
-        expect(onChange).not.toHaveBeenCalled();
-        expect(renderer.root.findByProps({testID: 'row-editor-input'})).toBeDefined();
-    });
-});
-
-describe('PreferenceLongTextRow · 立即生效', () => {
-    it('点完成 toast「已保存」', async () => {
-        const onCommit = jest.fn().mockResolvedValue(Result.ok(undefined));
-        const {renderer} = commitSetup('long', '说明', onCommit, '旧');
-        act(() => {
-            rowPressable(renderer).props.onPress();
-        });
-        act(() => {
-            renderer.root.findByProps({testID: 'row-editor-input'}).props.onChangeText('新');
-        });
-        act(() => {
-            renderer.root.findAllByType(PaperButton).find(n => n.props.testID === 'row-editor-done')?.props.onPress?.();
-        });
-        expect(onCommit).toHaveBeenCalledWith('新');
-        expect(mockShowToast).toHaveBeenLastCalledWith('ui.common.field_saved|说明', {kind: 'success'});
-        await flush();
-    });
-});
-
-describe('PreferenceLongTextRow · 编辑页的键盘避让按平台分支', () => {
-    const originalOS = Platform.OS;
-    const editor = () => mount(<PreferenceLongTextRow testID="row" accessibilityLabel="说明" title="说明" preference={draft('旧说明', jest.fn())} />);
-    afterEach(() => {
-        Platform.OS = originalOS;
-    });
-
-    // Android：RN Modal 的独立窗口自带 adjustResize，这里不再套第二层避让。
-    it('android：没有 KeyboardAvoidingView，输入区与「完成」都在', () => {
-        Platform.OS = 'android';
-        const {renderer} = editor();
-        act(() => {
-            rowPressable(renderer).props.onPress();
-        });
-        expect(renderer.root.findAllByType(KeyboardAvoidingView)).toHaveLength(0);
-        expect(renderer.root.findByProps({testID: 'row-editor-input'})).toBeDefined();
-        expect(renderer.root.findByProps({testID: 'row-editor-done'})).toBeDefined();
-    });
-
-    it('ios：KeyboardAvoidingView 存在且 behavior 为 padding', () => {
-        Platform.OS = 'ios';
-        const {renderer} = editor();
-        act(() => {
-            rowPressable(renderer).props.onPress();
-        });
-        const avoiding = renderer.root.findAllByType(KeyboardAvoidingView);
-        expect(avoiding).toHaveLength(1);
-        expect(avoiding[0].props.behavior).toBe('padding');
-    });
-
-    it('返回键是单线图标 back，不再是 TabIcons 的 BackIcon', () => {
-        const {renderer} = editor();
-        act(() => {
-            rowPressable(renderer).props.onPress();
-        });
-        expect(renderer.root.findByProps({testID: 'row-editor-back'}).findAllByType(LineIcon)[0].props.name).toBe('back');
-        expect(renderer.root.findAllByType(BackIcon)).toHaveLength(0);
-    });
-});
-
 describe('源码约束', () => {
     const dir = join(__dirname, '../../src/ui');
-    const files = ['preference-row/PreferenceTextRow.tsx', 'preference-row/PreferenceLongTextRow.tsx', 'preference-row/PreferenceTextEditorScreen.tsx', 'dialog/TextInputDialog.tsx'];
+    const files = ['preference-row/PreferenceTextRow.tsx', 'dialog/TextInputDialog.tsx'];
     it('不写颜色字面量，不碰 Services / lib 业务层', () => {
         for (const file of files) {
             const source = readFileSync(join(dir, file), 'utf8');
