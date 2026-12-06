@@ -125,7 +125,6 @@ zh-CN:
   search.detail.connection_section.mobile: 连接
   search.detail.create_action.desktop: 创建
   search.detail.create_action.mobile: 创建引擎
-  search.detail.delete_action.mobile: 删除此自定义引擎
   search.detail.delete_confirm.desktop: 确定删除「{name}」吗？
   search.detail.delete_hint.desktop: 删除后该引擎的模板、密钥与本机保存的实例地址会一并清除。
   search.detail.delete_hint.mobile: 删除后模板配置与已存密钥一并清除，不可恢复
@@ -366,7 +365,6 @@ en-US:
   search.detail.connection_section.mobile: Connection
   search.detail.create_action.desktop: Create
   search.detail.create_action.mobile: Create engine
-  search.detail.delete_action.mobile: Delete this custom engine
   search.detail.delete_confirm.desktop: "Delete \"{name}\"?"
   search.detail.delete_hint.desktop: Deleting clears this engine's template, API Key, and the instance URL saved on this device.
   search.detail.delete_hint.mobile: Deleting clears the template configuration and the saved API Key; this cannot be undone
