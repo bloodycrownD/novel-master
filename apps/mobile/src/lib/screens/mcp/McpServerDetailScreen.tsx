@@ -28,9 +28,11 @@ import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {IconButton} from '@/ui/button/IconButton';
 import {McpDeleteConfirmDialog} from '@/lib/components/mcp/McpDeleteConfirmDialog';
+import {McpStatusLabel} from '@/lib/components/mcp/mcp-status-label';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
 import {DraftFields} from '@/ui/preference-row/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
+import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
 import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
 import {PreferencePickerRow, type PreferencePickerItem} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
@@ -379,14 +381,21 @@ export function McpServerDetailScreen() {
                 />
             }
         >
-            <PreferenceGroup testID="mcp-server-connection" title={settingsTranslator({key: 'settings.mcp.detail.connection_section'})}>
+            <PreferenceGroup testID="mcp-server-connection">
+                <PreferenceGroupHeader
+                    title={settingsTranslator({key: 'settings.mcp.detail.connection_section'})}
+                    status={isCreate || status == null ? undefined : settingsTranslator({key: McpStatusLabel.key(status)})}
+                    statusTone={status?.state === 'ready' ? 'success' : 'tertiary'}
+                    testID="mcp-server-connection-header"
+                />
                 <PreferenceTextRow testID="mcp-server-id" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.id_label'})} title={settingsTranslator({key: 'settings.mcp.detail.id_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.id_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={DraftFields.of(draft, patchDraft, 'id')} />
                 <PreferenceTextRow testID="mcp-server-description" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.description_label'})} title={settingsTranslator({key: 'settings.mcp.detail.description_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.description_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={DraftFields.of(draft, patchDraft, 'description')} />
                 <PreferenceSegmentRow testID="mcp-server-transport" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.transport_label'})} title={settingsTranslator({key: 'settings.mcp.detail.transport_label'})} options={TRANSPORT_OPTIONS} preference={DraftFields.of(draft, patchDraft, 'transport')} />
                 <PreferenceLongTextRow testID="mcp-server-url" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.url_label'})} title={settingsTranslator({key: 'settings.mcp.detail.url_label'})} placeholder={settingsTranslator({key: 'settings.mcp.detail.url_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={DraftFields.of(draft, patchDraft, 'url')} />
                 <PreferenceStepperRow testID="mcp-server-timeout" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} title={settingsTranslator({key: 'settings.mcp.detail.timeout_label'})} help={settingsTranslator({key: 'settings.mcp.detail.timeout_hint.mobile'})} min={TIMEOUT_MIN_SECONDS} max={TIMEOUT_MAX_SECONDS} step={TIMEOUT_STEP_SECONDS} preference={{mode: 'draft', value: Number.parseInt(draft.timeoutSeconds, 10) || MCP_DEFAULT_TIMEOUT_MS / 1000, onChange: next => patchDraft({timeoutSeconds: String(next)})}} />
             </PreferenceGroup>
-            <PreferenceGroup testID="mcp-server-auth" title={settingsTranslator({key: 'settings.mcp.detail.auth_section'})}>
+            <PreferenceGroup testID="mcp-server-auth">
+                <PreferenceGroupHeader title={settingsTranslator({key: 'settings.mcp.detail.auth_section'})} status={AUTH_OPTIONS.find(option => option.value === draft.authType)?.label} testID="mcp-server-auth-header" />
                 <PreferencePickerRow testID="mcp-server-auth-type" accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} title={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} items={AUTH_OPTIONS} sheetTitle={settingsTranslator({key: 'settings.mcp.detail.auth_label'})} preference={DraftFields.of(draft, patchDraft, 'authType')} />
                 {isBearer ? (
                     <>
@@ -439,7 +448,8 @@ export function McpServerDetailScreen() {
                 ) : null}
             </PreferenceGroup>
             {!isCreate ? (
-                <PreferenceGroup testID="mcp-server-tools" title={settingsTranslator({key: 'settings.mcp.detail.tools_section'})} hint={settingsTranslator({key: 'settings.mcp.detail.tools_hint'})}>
+                <PreferenceGroup testID="mcp-server-tools">
+                    <PreferenceGroupHeader title={settingsTranslator({key: 'settings.mcp.detail.tools_section'})} testID="mcp-server-tools-header" />
                     <PreferenceRow
                         testID="mcp-server-test-connection"
                         accessibilityLabel={settingsTranslator({key: 'settings.mcp.detail.test_connection'})}

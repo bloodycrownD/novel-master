@@ -140,6 +140,17 @@ beforeEach(() => {
     mockOauthStart.mockResolvedValue({ok: true, value: undefined});
 });
 
+describe('McpServerDetailScreen · 分组卡片头（与服务商配置表单同款）', () => {
+    it('三个分组的组名都是卡内第一行，带状态小字：连接组是连接状态、认证组是当前认证方式、工具组不带', async () => {
+        const renderer = await render();
+        // 带该 testID 的实例有两个（组件实例与它渲染的 View），只取最外层那个的文本。
+        const headerTexts = (testID: string) => renderer.root.findAll(node => node.props?.testID === testID)[0].findAll(child => child.type === 'Text').map(node => String(node.props.children));
+        expect(headerTexts('mcp-server-connection-header')).toEqual([t('settings.mcp.detail.connection_section')]);
+        expect(headerTexts('mcp-server-auth-header')).toEqual([t('settings.mcp.detail.auth_section'), t('settings.mcp.detail.auth_none')]);
+        expect(headerTexts('mcp-server-tools-header')).toEqual([t('settings.mcp.detail.tools_section')]);
+    });
+});
+
 describe('McpServerDetailScreen · 连接组', () => {
     it('编辑模式回填：ID / 描述 / 地址行显示已存值，超时步进器显示 120，传输分段选中 http', async () => {
         const renderer = await render();

@@ -28,6 +28,7 @@ import {ListStateView} from '@/ui/list-card/ListStateView';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {McpDeleteConfirmDialog} from '@/lib/components/mcp/McpDeleteConfirmDialog';
+import {McpStatusLabel} from '@/lib/components/mcp/mcp-status-label';
 import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useFocusListReload} from '@/lib/hooks/common/useFocusListReload';
@@ -40,7 +41,6 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
 import {LogFactory} from '@novel-master/core/log';
-import type {SettingsMessageKey} from '@novel-master/core/settings';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -52,21 +52,6 @@ interface McpServerRow {
 
 const EMPTY_ROWS: readonly McpServerRow[] = [];
 const log = LogFactory.create('mcp.servers');
-
-/** 列表状态标签：已连接 / 连接中 / 已断开 / 未连接（从未尝试与已失败同标「未连接」；失败原因另由副标题直显 failure.detail）。 */
-const statusLabelKey = (status: McpServerStatus): SettingsMessageKey => {
-    switch (status.state) {
-        case 'ready':
-            return 'settings.mcp.list.connected';
-        case 'connecting':
-            return 'settings.mcp.list.connecting';
-        // 已断开复用详情页的键（list.disconnected 的键值是「未连接」，别接错）。
-        case 'disconnected':
-            return 'settings.mcp.detail.status_disconnected';
-        default:
-            return 'settings.mcp.list.disconnected';
-    }
-};
 
 export function McpServersScreen() {
     const {tokens} = useTheme();
@@ -183,7 +168,7 @@ export function McpServersScreen() {
                     const description = item.config.description.trim();
                     const failureText = item.status.failure?.detail ?? null;
                     const subtitle = [description.length > 0 ? description : null, failureText].filter(part => part != null).join(' · ');
-                    const statusLabel = settingsTranslator({key: statusLabelKey(item.status)});
+                    const statusLabel = settingsTranslator({key: McpStatusLabel.key(item.status)});
                     return (
                         <ListCard
                             key={item.config.id}
