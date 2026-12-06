@@ -107,7 +107,8 @@ zh-CN:
   search.auth.key_store_hint.mobile: 保存时写入本机密钥库
   search.auth.new_key_label.desktop: 新 API Key（留空则不修改）
   search.auth.section_title.mobile: 认证
-  search.auth.style.custom_header.mobile: 自定义请求头
+  search.auth.style.bearer.mobile: API Key
+  search.auth.style.custom_header.mobile: 自定义
   search.auth.style.none.mobile: 无认证
   search.auth.style_hint.mobile: 密钥只在发送瞬间注入；配置里只有 {{apiKey}} 占位符
   search.auth.style_label.mobile: 认证方式
@@ -347,7 +348,8 @@ en-US:
   search.auth.key_store_hint.mobile: Written to the local keystore when you save
   search.auth.new_key_label.desktop: New API Key (leave empty to keep the current one)
   search.auth.section_title.mobile: Authentication
-  search.auth.style.custom_header.mobile: Custom request header
+  search.auth.style.bearer.mobile: API Key
+  search.auth.style.custom_header.mobile: Custom
   search.auth.style.none.mobile: No authentication
   search.auth.style_hint.mobile: The key is injected only at send time; the configuration holds just the {{apiKey}} placeholder
   search.auth.style_label.mobile: Authentication method

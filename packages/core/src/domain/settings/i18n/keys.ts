@@ -102,6 +102,7 @@ const SETTINGS_MESSAGE_KEYS = [
     "settings.search.auth.style_label.mobile",
     "settings.search.auth.style_hint.mobile",
     "settings.search.auth.style_picker.mobile",
+    "settings.search.auth.style.bearer.mobile",
     "settings.search.auth.style.custom_header.mobile",
     "settings.search.auth.style.none.mobile",
     "settings.search.auth.header_name_label.mobile",

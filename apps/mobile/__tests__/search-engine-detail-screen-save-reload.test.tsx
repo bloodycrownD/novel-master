@@ -528,10 +528,13 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             expect('apiKey' in payload).toBe(false);
         });
 
-        it('认证方式选择：切到自定义请求头并填头名，保存的 headers 带该头且无 Bearer', async () => {
+        it('认证方式选择：切到「自定义」并填头名，保存的 headers 带该头且无 Bearer', async () => {
             const {renderer} = await renderScreen();
             const styleRow = rowOf(renderer.root, 'search-engine-auth-style');
-            expect(styleRow.props.items.map((item: {value: string; label: string}) => item.label)).toEqual(['Authorization: Bearer', settingsTranslator({key: 'settings.search.auth.style.custom_header.mobile'}), settingsTranslator({key: 'settings.search.auth.style.none.mobile'})]);
+            // 叫法与 MCP / 服务商统一：API Key（= Authorization: Bearer）/ 自定义 / 无认证。
+            expect(styleRow.props.items.map((item: {value: string; label: string}) => item.label)).toEqual([settingsTranslator({key: 'settings.search.auth.style.bearer.mobile'}), settingsTranslator({key: 'settings.search.auth.style.custom_header.mobile'}), settingsTranslator({key: 'settings.search.auth.style.none.mobile'})]);
+            expect(settingsTranslator({key: 'settings.search.auth.style.bearer.mobile'})).toBe('API Key');
+            expect(settingsTranslator({key: 'settings.search.auth.style.custom_header.mobile'})).toBe('自定义');
             await typeIntoRow(renderer.root, 'search-engine-name', '我的搜索');
             await typeIntoRow(renderer.root, 'search-engine-url', 'https://api.example.com/search');
             await typeIntoRow(renderer.root, 'search-engine-auth-style', 'header');

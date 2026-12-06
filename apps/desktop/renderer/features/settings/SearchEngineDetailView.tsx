@@ -195,8 +195,8 @@ export function SearchEngineDetailView({ nav }: { nav: SettingsNavHandle }) {
     const needsKey = form.authStyle !== "none";
     const needsBaseUrl = form.url.includes("{{baseUrl}}") || Object.values(form.headers).some((value) => value.includes("{{baseUrl}}"));
     const authStyleOptions: ReadonlyArray<{ readonly value: AuthStyle; readonly label: string }> = [
-        // Bearer 为请求头格式串（非 catalog 文案），双端字面同款
-        { value: "bearer", label: "Authorization: Bearer" },
+        // 叫法与 MCP / 服务商的认证方式统一（API Key = Authorization: Bearer）。
+        { value: "bearer", label: settingsTranslator({ key: "settings.search.auth.style.bearer.mobile" }) },
         { value: "header", label: settingsTranslator({ key: "settings.search.auth.style.custom_header.mobile" }) },
         { value: "none", label: settingsTranslator({ key: "settings.search.auth.style.none.mobile" }) },
     ];

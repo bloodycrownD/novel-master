@@ -457,7 +457,7 @@ describe("T-U2 搜索引擎详情页", () => {
         assert.ok(methodSelect != null, "模板表单应平铺出 method 下拉");
         assert.equal(propIsTrue(methodSelect as TestInstance, "disabled"), true, "预置 method 下拉应禁用");
         // 认证方式三态下拉存在且预置只读
-        const authSelect = findSelectWithOption(renderer.root, "Authorization: Bearer");
+        const authSelect = findSelectWithOption(renderer.root, "API Key");
         assert.ok(authSelect != null, "应有认证方式三态下拉");
         assert.equal(propIsTrue(authSelect as TestInstance, "disabled"), true, "预置认证方式应只读");
         const urlInput = findByPlaceholder(renderer.root, "https://api.example.com/search");
@@ -475,7 +475,7 @@ describe("T-U2 搜索引擎详情页", () => {
         // B-1：预置模板字段（method / URL / 认证方式 / 参数说明）内置只读，既有覆盖不被整键替换
         const methodSelect = findSelectWithOption(renderer.root, "POST");
         assert.equal(propIsTrue(methodSelect as TestInstance, "disabled"), true, "预置 method 下拉应禁用");
-        const authSelect = findSelectWithOption(renderer.root, "Authorization: Bearer");
+        const authSelect = findSelectWithOption(renderer.root, "API Key");
         assert.equal(propIsTrue(authSelect as TestInstance, "disabled"), true, "预置认证方式应只读");
         assert.equal(propString(authSelect as TestInstance, "value"), "bearer", "出厂模板 Authorization Bearer 应反推为 bearer");
         const urlInput = findByPlaceholder(renderer.root, "https://api.example.com/search");
@@ -561,7 +561,7 @@ describe("T-U2 搜索引擎详情页", () => {
         assert.ok(methodSelect != null, "自定义引擎应有 method 下拉");
         assert.equal(propIsTrue(methodSelect as TestInstance, "disabled"), false, "自定义引擎 method 应可编辑");
         // fixture 模板 Authorization Bearer → 加载时反推为 bearer 三态
-        let authSelect = findSelectWithOption(renderer.root, "Authorization: Bearer");
+        let authSelect = findSelectWithOption(renderer.root, "API Key");
         assert.ok(authSelect != null, "缺少认证方式三态下拉");
         assert.equal(propString(authSelect as TestInstance, "value"), "bearer");
 
@@ -599,7 +599,7 @@ describe("T-U2 搜索引擎详情页", () => {
         assert.equal(payload.template.url, CUSTOM_ENGINE.template.url);
 
         // 再切无认证：头名输入消失，认证头清空（CR2 P2-9 v3 形态：草稿无 {{apiKey}} 引用放行保存）
-        authSelect = findSelectWithOption(renderer.root, "Authorization: Bearer");
+        authSelect = findSelectWithOption(renderer.root, "API Key");
         await act(async () => {
             invokeProp(authSelect as TestInstance, "onChange", { target: { value: "none" } });
         });
@@ -666,7 +666,7 @@ describe("T-U2 搜索引擎详情页", () => {
             const methodSelect = findSelectWithOption(renderer.root, "POST");
             assert.equal(propString(methodSelect as TestInstance, "value"), "POST");
             // v3：curl 的 Authorization 头反推为 bearer 三态，密钥替换为 {{apiKey}} 后进 key 草稿
-            const authSelect = findSelectWithOption(renderer.root, "Authorization: Bearer");
+            const authSelect = findSelectWithOption(renderer.root, "API Key");
             assert.equal(propString(authSelect as TestInstance, "value"), "bearer", "curl 认证头应反推为 bearer");
             const keyInput = renderer.root.findAll((node) => node.type === "input" && node.props.type === "password").at(0);
             assert.equal(propString(keyInput as TestInstance, "value"), "sk-abcdef123456789012");

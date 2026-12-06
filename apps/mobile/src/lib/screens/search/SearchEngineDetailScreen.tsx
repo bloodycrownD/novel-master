@@ -132,7 +132,7 @@ export function SearchEngineDetailScreen() {
     // 认证方式三档的译文在渲染期求值（ui-copy/i18n-1）；引用稳住，选择弹层不会反复重拉。
     const authStyleOptions = useMemo<AuthStyleOption[]>(
         () => [
-            {value: 'bearer', label: 'Authorization: Bearer', icon: 'lock'},
+            {value: 'bearer', label: settingsTranslator({key: 'settings.search.auth.style.bearer.mobile'}), icon: 'lock'},
             {value: 'header', label: settingsTranslator({key: 'settings.search.auth.style.custom_header.mobile'}), icon: 'code'},
             {value: 'none', label: settingsTranslator({key: 'settings.search.auth.style.none.mobile'}), icon: 'ban'},
         ],
