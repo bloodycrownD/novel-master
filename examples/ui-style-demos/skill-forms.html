@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>技能 · 新建 / 编辑信息 / 移动文件 三张表单</title>
+<title>技能 · 新建 / 编辑信息 / 移动文件（第二版）</title>
 <style>
   :root {
     --primary: #4AA3FF;
@@ -15,7 +15,6 @@
     --line: #EEF0F4;
     --field: #F3F5F9;
     --danger: #F5484D;
-    --warn: #E8A23A;
     --r-card: 18px;
     --r-field: 12px;
   }
@@ -37,102 +36,63 @@
   .appbar { height: 52px; display: flex; align-items: center; padding: 0 8px 8px 12px; flex: none; }
   .appbar .btn { width: 40px; height: 40px; display: grid; place-items: center; flex: none; }
   .appbar svg { width: 24px; height: 24px; stroke: var(--primary); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .appbar .title { flex: 1; text-align: center; font-size: 18px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .appbar .textbtn { flex: none; min-width: 40px; padding: 0 8px; text-align: center; font-size: 15px; font-weight: 600; color: var(--primary); }
+  .appbar .title { flex: 1; text-align: center; font-size: 18px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+  .appbar .textbtn { flex: none; min-width: 40px; padding: 0 10px; text-align: center; font-size: 15px; font-weight: 600; color: var(--primary); }
   .appbar .textbtn.off { color: #C9DEF5; }
-  .body { flex: 1; overflow: hidden; padding: 4px 16px 110px; }
+  .body { flex: 1; overflow: hidden; padding: 6px 12px 110px; }
 
-  /* 分组：小字组名 + 一张卡片；行高 52 */
-  .group { margin-bottom: 18px; }
-  .group > .gl { display: flex; align-items: baseline; justify-content: space-between; padding: 0 6px 6px; }
-  .group > .gl span { font-size: 12px; font-weight: 600; color: var(--text-2); letter-spacing: .3px; }
-  .group > .gl em { font-style: normal; font-size: 12px; color: var(--text-3); }
-  .card { background: var(--card); border-radius: var(--r-card); overflow: hidden; }
-  .row { min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; position: relative; }
-  .row + .row::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: var(--line); }
-  .row .l { flex: none; font-size: 15px; color: var(--text); }
-  .row .v { flex: 1; min-width: 0; text-align: right; font-size: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* ===== 表单：与服务商配置 / MCP 详情页同一套偏好行 ===== */
+  .group { background: var(--card); border-radius: var(--r-card); padding: 4px 0 6px; margin-bottom: 12px; overflow: hidden; }
+  .ghead { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 8px; }
+  .ghead .t { font-size: 15px; font-weight: 600; color: var(--text); }
+  .ghead .s { font-size: 12px; color: var(--text-3); display: flex; align-items: center; gap: 6px; }
+  .ghead .s svg { width: 18px; height: 18px; stroke: var(--primary); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .row { display: flex; align-items: center; min-height: 50px; padding: 0 18px; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
+  .row .k { width: 84px; flex: none; }
+  .row .v { flex: 1; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
   .row .v.ph { color: var(--text-3); }
-  .row .v.mut { color: var(--text-2); }
-  .row .chev { flex: none; width: 16px; height: 16px; stroke: var(--text-3); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .row.tap:active { background: #F7F9FC; }
-  /* 行内输入：标签在上小字、输入在下的填充框 */
-  .row.input { display: block; padding: 10px 16px 12px; }
-  .row.input label { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); margin: 0 2px 6px; }
-  .row.input label i { font-style: normal; color: var(--text-3); }
-  .field { background: var(--field); border-radius: var(--r-field); border: 1.5px solid transparent; display: flex; align-items: center; gap: 8px; padding: 10px 12px; min-height: 42px; }
-  .field.focus { border-color: var(--primary); background: #fff; }
-  .field.err { border-color: var(--danger); }
-  .field input { flex: 1; border: 0; outline: 0; background: transparent; font: 15px/21px inherit; color: var(--text); padding: 0; }
-  .field.mono input { font: 13px/18px ui-monospace, Menlo, Consolas, monospace; color: var(--text-2); }
-  .field.area { display: block; min-height: 78px; }
-  .field.area .ph { color: var(--text-3); font-size: 15px; line-height: 21px; }
-  .field.area .txt { color: var(--text); font-size: 15px; line-height: 21px; }
-  .hint { font-size: 12px; color: var(--text-3); margin: 6px 2px 0; }
-  .hint.err { color: var(--danger); }
-  /* 文件条目（已选 zip） */
-  .file { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
-  .file .ic { flex: none; width: 34px; height: 34px; border-radius: 9px; background: #EAF4FF; display: grid; place-items: center; }
-  .file .ic svg { width: 18px; height: 18px; stroke: var(--primary); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .file .n { font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .file .s { font-size: 12px; color: var(--text-2); }
-  .file .x { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; }
-  .file .x svg { width: 14px; height: 14px; stroke: var(--text-2); stroke-width: 2.2; fill: none; stroke-linecap: round; }
-  .tag { flex: none; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #F1F3F7; color: var(--text-2); }
-  .tag.ok { background: #E6F7EE; color: #1E9E5A; }
-  .tag.warn { background: #FFF3E0; color: #C77A12; }
+  .row .v.filled { color: var(--text); }
+  .row .v.mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+  .row .chev { width: 18px; height: 18px; flex: none; margin-left: 6px; }
+  .row .chev svg { width: 18px; height: 18px; stroke: var(--text-3); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .row.static .v { padding-right: 24px; }
+  .segctl { margin-left: auto; display: inline-flex; background: #ECEFF4; border-radius: 999px; padding: 3px; }
+  .segctl span { font-size: 13px; padding: 4px 14px; border-radius: 999px; color: var(--text-2); }
+  .segctl span.on { background: var(--primary); color: #fff; font-weight: 600; }
 
-  /* 路径卡片（面包屑） */
-  .crumbs { background: var(--card); border-radius: var(--r-card); min-height: 48px; display: flex; align-items: center; gap: 2px; padding: 0 12px; margin: 2px 0 10px; font-size: 14px; white-space: nowrap; overflow: hidden; }
-  .crumbs span { color: var(--primary); padding: 6px 6px; }
-  .crumbs span.cur { color: var(--text); font-weight: 600; }
-  .crumbs i { flex: none; width: 12px; height: 12px; stroke: var(--text-3); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; margin: 0 1px; }
+  /* ===== 文件浏览器：与技能文件页 / 全部文件页同一套 ===== */
+  .crumb-card { height: 52px; background: var(--card); border-radius: 16px; display: flex; align-items: center; padding: 0 6px 0 10px; margin: 0 0 10px; overflow: hidden; }
+  .crumb-card .chip { flex: none; height: 34px; display: flex; align-items: center; padding: 0 10px; border-radius: 10px; font-size: 14px; color: var(--text-2); white-space: nowrap; }
+  .crumb-card .chip.root { padding-left: 2px; }
+  .crumb-card .chip.current { background: var(--primary); color: #fff; font-weight: 600; padding: 0 14px; }
+  .crumb-card .chev { flex: none; width: 16px; height: 16px; }
+  .crumb-card .chev svg { width: 16px; height: 16px; stroke: var(--text-3); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .frow { display: flex; align-items: center; gap: 12px; min-height: 56px; background: var(--card); border-radius: 16px; padding: 0 14px 0 16px; margin-bottom: 8px; }
+  .frow svg.ic { flex: none; width: 22px; height: 22px; stroke: #F2B84B; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .frow .n { flex: 1; min-width: 0; font-size: 15px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .frow .sub { font-size: 12px; color: var(--text-3); margin-left: 6px; }
+  .frow .chev { flex: none; width: 16px; height: 16px; }
+  .frow .chev svg { width: 16px; height: 16px; stroke: var(--text-3); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .frow.dis { opacity: .45; }
+  .frow.up svg.ic { stroke: var(--text-2); }
 
-  /* 目标条 */
-  .target { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; padding: 11px 14px; border-radius: var(--r-card); background: #EAF4FF; }
-  .target svg { flex: none; width: 20px; height: 20px; stroke: var(--primary); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .target .k { font-size: 12px; color: var(--text-2); }
-  .target .p { font-size: 15px; font-weight: 600; color: var(--text); }
-
-  /* 目录行 */
-  .dir { background: var(--card); border-radius: 14px; min-height: 54px; display: flex; align-items: center; gap: 12px; padding: 0 14px 0 16px; margin-bottom: 8px; }
-  .dir svg { flex: none; width: 22px; height: 22px; stroke: #F2B84B; stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .dir .n { flex: 1; min-width: 0; font-size: 15px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dir .chev { flex: none; width: 16px; height: 16px; stroke: var(--text-3); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .dir.dis { opacity: .45; }
-  .dir.up svg { stroke: var(--text-2); }
-  .dir.up .n { color: var(--text-2); }
-  .empty { text-align: center; font-size: 13px; color: var(--text-3); padding: 22px 0 8px; }
-
-  /* 底部胶囊 */
+  /* ===== 底部胶囊 ===== */
   .capsule { position: absolute; left: 16px; right: 16px; bottom: 18px; height: 74px; background: var(--card); border-radius: 999px; box-shadow: 0 8px 24px rgba(20,30,60,.18); padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
   .capsule .go { flex: 1; height: 50px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 15px; font-weight: 600; display: grid; place-items: center; }
   .capsule .go.off { background: #C9DEF5; }
 
-  /* 弹窗 */
+  /* ===== 输入弹窗：与设置页「文字行」点开的弹窗同一套 ===== */
   .scrim { position: absolute; inset: 0; background: rgba(17,24,39,.16); display: flex; align-items: center; justify-content: center; padding: 0 28px; }
-  .scrim.dim { background: rgba(17,24,39,.32); }
   .dialog { width: 100%; background: var(--card); border-radius: 20px; padding: 22px 20px 14px; box-shadow: 0 18px 50px rgba(10,20,50,.25); }
   .dialog h3 { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); }
+  .dialog .lab { font-size: 12px; color: var(--text-2); margin: 16px 2px 6px; }
+  .field { background: var(--field); border-radius: var(--r-field); border: 1.5px solid transparent; display: flex; align-items: center; padding: 10px 12px; min-height: 44px; }
+  .field.focus { border-color: var(--primary); background: #fff; }
+  .field input, .field textarea { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; font-size: 15px; line-height: 21px; color: var(--text); resize: none; padding: 0; }
+  .field.area { display: block; height: 112px; }
   .dialog .btns { display: flex; align-items: center; justify-content: flex-end; gap: 18px; padding: 14px 6px 4px; font-size: 14px; }
   .dialog .btns .cancel { color: var(--text); padding: 8px 10px; }
   .dialog .btns .ok { color: #fff; background: var(--primary); padding: 8px 22px; border-radius: 999px; }
-  .dialog .btns .ok.disabled { background: #C9DEF5; }
-  .dlg-card { background: var(--card); border-radius: 22px; width: 100%; overflow: hidden; }
-  .dlg-card h3 { margin: 0; padding: 20px 22px 12px; font-size: 17px; font-weight: 600; color: var(--text); }
-  .opt { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 22px; font-size: 15px; color: var(--text); position: relative; }
-  .opt + .opt::before { content: ""; position: absolute; left: 22px; right: 0; top: 0; height: 1px; background: var(--line); }
-  .opt .ck { margin-left: auto; width: 20px; height: 20px; display: grid; place-items: center; }
-  .opt .ck svg { width: 18px; height: 18px; stroke: var(--primary); stroke-width: 2.4; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .opt .sub { margin-left: auto; font-size: 13px; color: var(--text-2); }
-  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 22px 22px 0 0; padding: 6px 0 26px; box-shadow: 0 -10px 40px rgba(10,20,50,.22); }
-  .sheet .grab { width: 36px; height: 4px; border-radius: 2px; background: #DDE1E8; margin: 6px auto 12px; }
-  .sheet h3 { margin: 0; padding: 2px 20px 10px; font-size: 17px; font-weight: 600; color: var(--text); }
-  .sheet .inner { padding: 0 16px; }
-  .sheet .btns { display: flex; gap: 10px; padding: 12px 16px 0; }
-  .sheet .btns span { flex: 1; height: 44px; border-radius: 999px; display: grid; place-items: center; font-size: 15px; font-weight: 600; }
-  .sheet .btns .c { background: #F1F3F7; color: var(--text); }
-  .sheet .btns .o { background: var(--primary); color: #fff; }
 
   .note { margin-top: 26px; background: #fff; border-radius: 14px; padding: 18px 20px; font-size: 14px; line-height: 1.8; color: #374151; max-width: 1100px; }
   .note h2 { font-size: 15px; margin: 0 0 8px; color: var(--text); }
@@ -142,15 +102,15 @@
 </head>
 <body>
 <div class="page">
-  <h1>技能 · 新建 / 编辑信息 / 移动文件</h1>
+  <h1>技能 · 新建 / 编辑信息 / 移动文件（第二版）</h1>
   <p class="lead">
-    三张表单的候选样式。统一口径：<b>凡是超过三个字段、或带文件 / 目录选择的表单，做成独立表单页</b>（二级页面，顶部「返回 · 标题 · 主操作」，
-    分组卡片与服务商配置页同款）；只有一两个字段的才用居中小弹窗。<b>路径一律只显示相对根目录的部分</b>，绝不露 <code>/meta/skills/…</code> 这类内部完整路径。
+    按上一轮的意见重画：<b>范围</b>用 MCP「认证方式」那种卡片的做法，分段按钮选「全局 / 项目」，进入时按当前页签自动填好；
+    新建只有三样东西（范围、名称、描述），<b>没有别的内容</b>；行、卡片、输入弹窗全部是<b>设置页现有的那一套</b>；
+    移动文件<b>直接复用文件浏览器</b>。
   </p>
 
-  <!-- ============ 一、新建技能 ============ -->
-  <h2 class="sec">一、新建技能 · 独立表单页（推荐）</h2>
-  <p class="sec-lead">现在是手写的底部大面板。改成二级表单页后，字段按「放哪 / 叫什么 / 初始内容」分三组，键盘弹起不再挤压，导入的 zip 也有地方展示。</p>
+  <h2 class="sec">一、新建技能</h2>
+  <p class="sec-lead">从「全局技能」页签点新建，范围默认是全局；从「项目技能」页签点新建，范围默认是项目并要求选一个项目。想换范围，在第一张卡里切一下就行。</p>
   <div class="phones">
 
     <div class="col">
@@ -163,38 +123,18 @@
         </div>
         <div class="body">
           <div class="group">
-            <div class="gl"><span>放到哪里</span></div>
-            <div class="card">
-              <div class="row"><span class="l">位置</span><span class="v mut">全局技能</span></div>
-            </div>
+            <div class="ghead"><span class="t">范围</span></div>
+            <div class="row"><span class="k">范围</span><span class="segctl"><span class="on">全局</span><span>项目</span></span></div>
           </div>
           <div class="group">
-            <div class="gl"><span>基本信息</span></div>
-            <div class="card">
-              <div class="row input">
-                <label>展示名<i>必填</i></label>
-                <div class="field focus"><input value="润色"></div>
-              </div>
-              <div class="row input">
-                <label>技能名称<i>目录名，自动生成，可改</i></label>
-                <div class="field mono"><input value="polish" readonly></div>
-              </div>
-              <div class="row input">
-                <label>描述<i>告诉智能体什么时候用它</i></label>
-                <div class="field area"><span class="ph">例如：对选中的段落做语言润色，保持原意</span></div>
-              </div>
-            </div>
-          </div>
-          <div class="group">
-            <div class="gl"><span>初始内容</span><em>二选一</em></div>
-            <div class="card">
-              <div class="row"><span class="l">空白模板</span><span class="v mut">只有 SKILL.md</span><span class="ck"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#4AA3FF" stroke="none"/><path d="M8.5 12.3l2.4 2.4 4.6-5"/></svg></span></div>
-              <div class="row tap"><span class="l">从 ZIP 导入</span><span class="v ph">选择文件</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-            </div>
+            <div class="ghead"><span class="t">基本信息</span></div>
+            <div class="row"><span class="k">展示名</span><span class="v ph">请输入</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="row static"><span class="k">技能名称</span><span class="v ph">填好展示名后自动生成</span></div>
+            <div class="row"><span class="k">描述</span><span class="v ph">可选</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
           </div>
         </div>
       </div>
-      <div class="cap"><b>1A · 全局页签下新建</b>「位置」只有一种可能，就不给选择器，直接显示。名称随展示名自动生成（拼音 / 英文），名称重复时在这里就地报错。右上「创建」在展示名为空时置灰。</div>
+      <div class="cap"><b>1A · 从全局页签进入</b>范围默认「全局」，没有别的要选。展示名必填，技能名称跟着自动生成（目录名，不用手填）。展示名为空时右上「创建」置灰。</div>
     </div>
 
     <div class="col">
@@ -207,79 +147,26 @@
         </div>
         <div class="body">
           <div class="group">
-            <div class="gl"><span>放到哪里</span></div>
-            <div class="card">
-              <div class="row tap"><span class="l">所属项目</span><span class="v">长夜余火</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-            </div>
+            <div class="ghead"><span class="t">范围</span></div>
+            <div class="row"><span class="k">范围</span><span class="segctl"><span>全局</span><span class="on">项目</span></span></div>
+            <div class="row"><span class="k">所属项目</span><span class="v filled">长夜余火</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
           </div>
           <div class="group">
-            <div class="gl"><span>基本信息</span><em>已从 zip 预填，可改</em></div>
-            <div class="card">
-              <div class="row input">
-                <label>展示名<i>必填</i></label>
-                <div class="field"><input value="章节大纲"></div>
-              </div>
-              <div class="row input">
-                <label>技能名称<i>目录名</i></label>
-                <div class="field mono"><input value="outline" readonly></div>
-              </div>
-              <div class="row input">
-                <label>描述</label>
-                <div class="field area"><span class="txt">按既有设定生成章节大纲，输出三级结构。</span></div>
-              </div>
-            </div>
-          </div>
-          <div class="group">
-            <div class="gl"><span>初始内容</span><em>二选一</em></div>
-            <div class="card">
-              <div class="row tap"><span class="l">空白模板</span><span class="v ph">只有 SKILL.md</span></div>
-              <div class="row">
-                <span class="file">
-                  <span class="ic"><svg viewBox="0 0 24 24"><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/></svg></span>
-                  <span><span class="n">outline-skill.zip</span><br><span class="s">SKILL.md + 3 个文件 · 12 KB</span></span>
-                </span>
-                <span class="tag ok">已预填</span>
-                <span class="x"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span>
-              </div>
-            </div>
+            <div class="ghead"><span class="t">基本信息</span></div>
+            <div class="row"><span class="k">展示名</span><span class="v filled">章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="row static"><span class="k">技能名称</span><span class="v filled mono">outline</span></span></div>
+            <div class="row"><span class="k">描述</span><span class="v filled">按既有设定生成章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
           </div>
         </div>
+        <div class="capsule"><span class="go">创建</span></div>
       </div>
-      <div class="cap"><b>1B · 项目页签下新建 + 已选 zip</b>「所属项目」是一行，点开弹居中选项（见 1C）。选了 zip 之后这一行变成文件条目，展示名和描述已被预填，组名右侧注明。点叉回到「空白模板」。</div>
-    </div>
-
-    <div class="col">
-      <div class="phone">
-        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
-        <div class="appbar" style="filter:blur(.4px)">
-          <span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
-          <span class="title">新建技能</span>
-          <span class="textbtn off">创建</span>
-        </div>
-        <div class="body" style="filter:blur(.4px)">
-          <div class="group">
-            <div class="gl"><span>放到哪里</span></div>
-            <div class="card"><div class="row"><span class="l">所属项目</span><span class="v ph">请选择</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div></div>
-          </div>
-        </div>
-        <div class="scrim">
-          <div class="dlg-card">
-            <h3>所属项目</h3>
-            <div class="opt">长夜余火<span class="ck"><svg viewBox="0 0 24 24"><path d="M5.5 12.5l4.2 4.2 8.8-9.4"/></svg></span></div>
-            <div class="opt">诡秘之主</div>
-            <div class="opt">无名笔记<span class="sub">无</span></div>
-            <div class="opt">素材库</div>
-          </div>
-        </div>
-      </div>
-      <div class="cap"><b>1C · 所属项目选择</b>项目不超过一屏时弹居中选项卡，当前项右侧打勾；项目多了才换成底部带搜索的列表。和「选择所属项目」刚换上的统一选择弹窗是同一个。</div>
+      <div class="cap"><b>1B · 从项目页签进入（或把范围切到项目）</b>卡片里多出一行「所属项目」，点开是统一的选择弹窗。和 MCP 认证方式一样：选了哪种，下面就跟着出现哪种要填的行。</div>
     </div>
 
   </div>
 
-  <!-- ============ 二、编辑技能信息 ============ -->
   <h2 class="sec">二、编辑技能信息</h2>
-  <p class="sec-lead">换成通用弹窗后三个字段挤在一张小卡片里，描述只有两三行高。给出两个方向：<b>A</b> 和新建用同一个表单页（只是标题和入口不同）；<b>B</b> 保留弹窗但只放最常改的一项。</p>
+  <p class="sec-lead">和新建是同一张页面，区别只有：标题是技能名、范围只读、底部是「保存」。每一行点开弹输入框，和设置页的改法一样。</p>
   <div class="phones">
 
     <div class="col">
@@ -287,37 +174,30 @@
         <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
         <div class="appbar">
           <span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
-          <span class="title">技能信息</span>
+          <span class="title">润色</span>
         </div>
-        <div class="body">
+        <div class="body" style="filter:blur(.4px)">
           <div class="group">
-            <div class="gl"><span>基本信息</span></div>
-            <div class="card">
-              <div class="row input">
-                <label>展示名</label>
-                <div class="field"><input value="润色"></div>
-              </div>
-              <div class="row input">
-                <label>技能名称<i>内置技能不可改</i></label>
-                <div class="field mono" style="background:#F7F8FA"><input value="polish" readonly style="color:#B5BAC4"></input></div>
-              </div>
-              <div class="row input">
-                <label>描述</label>
-                <div class="field area"><span class="txt">对选中的段落做语言润色，保持原意与人物声线。</span></div>
-              </div>
-            </div>
+            <div class="ghead"><span class="t">范围</span></div>
+            <div class="row"><span class="k">范围</span><span class="v filled">全局技能</span></div>
           </div>
           <div class="group">
-            <div class="gl"><span>位置</span><em>只读</em></div>
-            <div class="card">
-              <div class="row"><span class="l">位置</span><span class="v mut">全局技能</span></div>
-              <div class="row"><span class="l">文件</span><span class="v mut">SKILL.md + 2</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-            </div>
+            <div class="ghead"><span class="t">基本信息</span></div>
+            <div class="row"><span class="k">展示名</span><span class="v filled">润色</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="row static"><span class="k">技能名称</span><span class="v mono">polish</span></div>
+            <div class="row"><span class="k">描述</span><span class="v filled">对选中的段落做语言润色</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
           </div>
         </div>
-        <div class="capsule"><span class="go">保存</span></div>
+        <div class="scrim">
+          <div class="dialog">
+            <h3>描述</h3>
+            <div class="lab">告诉智能体什么时候用它</div>
+            <div class="field area focus"><textarea>对选中的段落做语言润色，保持原意与人物声线。</textarea></div>
+            <div class="btns"><span class="cancel">取消</span><span class="ok">确定</span></div>
+          </div>
+        </div>
       </div>
-      <div class="cap"><b>2A · 表单页（推荐）</b>和新建是同一张页面，描述框有完整高度。位置只读（改归属不在这次范围）；「文件」一行直达技能文件页。底部一颗「保存」，没有改动时置灰。<br><br>另一种做法是不要保存按钮、改一格存一格，但「改名」会连带移动目录和改写 SKILL.md，做成即时保存后想反悔就难了，所以这里保留了保存。</div>
+      <div class="cap"><b>2A · 编辑信息</b>范围只读；展示名和描述点开弹输入框（描述是多行、随内容增高），弹窗确认后才写回页面。改完点底部「保存」。</div>
     </div>
 
     <div class="col">
@@ -325,36 +205,30 @@
         <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
         <div class="appbar">
           <span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
-          <span class="title">润色</span>
-          <span class="btn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+          <span class="title">章节大纲</span>
         </div>
         <div class="body">
-          <div class="crumbs"><span class="cur">润色</span></div>
-          <div class="dir"><svg viewBox="0 0 24 24"><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/></svg><span class="n">SKILL.md</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-          <div class="dir"><svg viewBox="0 0 24 24"><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/></svg><span class="n">examples.md</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-        </div>
-        <div class="scrim">
-          <div class="dialog">
-            <h3>技能信息</h3>
-            <div class="fl">
-              <div class="card" style="margin-top:14px">
-                <div class="row tap"><span class="l">展示名</span><span class="v">润色</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-                <div class="row"><span class="l">技能名称</span><span class="v mut">polish</span><span class="tag">内置</span></div>
-                <div class="row tap"><span class="l">描述</span><span class="v" style="max-width:150px;color:var(--text-2);font-size:13px">对选中的段落做语言润色，保…</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-              </div>
-            </div>
-            <div class="btns"><span class="cancel">关闭</span></div>
+          <div class="group">
+            <div class="ghead"><span class="t">范围</span></div>
+            <div class="row"><span class="k">范围</span><span class="v filled">项目技能</span></div>
+            <div class="row"><span class="k">所属项目</span><span class="v filled">长夜余火</span></div>
+          </div>
+          <div class="group">
+            <div class="ghead"><span class="t">基本信息</span></div>
+            <div class="row"><span class="k">展示名</span><span class="v filled">章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="row static"><span class="k">技能名称</span><span class="v mono">outline</span></div>
+            <div class="row"><span class="k">描述</span><span class="v filled">按既有设定生成章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
           </div>
         </div>
+        <div class="capsule"><span class="go">保存</span></div>
       </div>
-      <div class="cap"><b>2B · 对比：弹窗只做「入口清单」</b>弹窗里不直接编辑，每一行点开再弹单字段输入框、存一格。<br>缺点很直接：改三样东西要点六次，而且「改名」仍然要面对即时保存的问题。列出来是为了说明为什么不推荐。</div>
+      <div class="cap"><b>2B · 编辑项目技能</b>范围和所属项目都只读（改归属不在这次范围）。没有改动时「保存」置灰。</div>
     </div>
 
   </div>
 
-  <!-- ============ 三、移动文件 ============ -->
-  <h2 class="sec">三、移动文件</h2>
-  <p class="sec-lead">现在的弹窗里塞了一棵目录树，还把内部完整路径显示出来了。<b>A</b> 做成独立页面：上面是面包屑，中间是当前层的文件夹，底部一颗「移到这里」；<b>B</b> 是弹窗内的简化版，作对比。</p>
+  <h2 class="sec">三、移动文件 = 文件浏览器</h2>
+  <p class="sec-lead">不再单独设计。就是技能文件页那个文件浏览器，只开目录、不显示文件，底部胶囊换成「移到这里」。</p>
   <div class="phones">
 
     <div class="col">
@@ -365,59 +239,27 @@
           <span class="title">移动到</span>
         </div>
         <div class="body">
-          <div class="target">
-            <svg viewBox="0 0 24 24"><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/></svg>
-            <span><span class="k">要移动的文件</span><br><span class="p">第一章.md</span></span>
-            <span class="tag" style="margin-left:auto">共 1 项</span>
+          <div class="crumb-card">
+            <span class="chip root">润色</span>
+            <span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
+            <span class="chip current">参考资料</span>
           </div>
-          <div class="crumbs"><span>润色</span><i viewBox="0 0 24 24"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" stroke="#B5BAC4" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></i><span class="cur">参考资料</span></div>
-          <div class="dir up"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg><span class="n">上一级</span></div>
-          <div class="dir"><svg viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span class="n">人物卡</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-          <div class="dir"><svg viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span class="n">世界观</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-          <div class="dir dis"><svg viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span class="n">第一章</span><span class="tag">不能移到自己的子目录</span></div>
+          <div class="frow up"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg><span class="n">上一级</span></div>
+          <div class="frow"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span class="n">人物卡</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+          <div class="frow"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span class="n">世界观</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+          <div class="frow dis"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span class="n">第一章<span class="sub">要移动的文件在自己里面</span></span></div>
         </div>
         <div class="capsule"><span class="go">移到这里</span></div>
       </div>
-      <div class="cap"><b>3A · 目录选择页（推荐）</b>顶部蓝条固定显示「在移动什么」，多选时写「共 N 项」。面包屑只显示技能根以下的部分，点任一级直接跳。只列文件夹；文件自己的子目录置灰并说明原因；当前位置就是原位置时「移到这里」置灰。</div>
-    </div>
-
-    <div class="col">
-      <div class="phone">
-        <div class="status"><span>8:30</span><span class="icons"><i></i><i></i><i></i></span></div>
-        <div class="appbar" style="filter:blur(.4px)">
-          <span class="btn"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></span>
-          <span class="title">润色</span>
-        </div>
-        <div class="body" style="filter:blur(.4px)">
-          <div class="crumbs"><span class="cur">润色</span></div>
-          <div class="dir"><svg viewBox="0 0 24 24" style="stroke:#8A8F99"><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/></svg><span class="n">第一章.md</span><span class="ck" style="margin-left:auto"><svg viewBox="0 0 24 24" style="stroke:#4AA3FF" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.3l2.4 2.4 4.6-5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
-          <div class="dir"><svg viewBox="0 0 24 24" style="stroke:#8A8F99"><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/></svg><span class="n">人物卡.md</span><span class="ck" style="margin-left:auto"><svg viewBox="0 0 24 24" style="stroke:#4AA3FF" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.3l2.4 2.4 4.6-5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
-        </div>
-        <div class="scrim dim">
-          <div class="sheet">
-            <div class="grab"></div>
-            <h3>移动 2 个文件到</h3>
-            <div class="inner">
-              <div class="crumbs" style="background:var(--field)"><span>润色</span><i><svg width="12" height="12" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" stroke="#B5BAC4" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></i><span class="cur">参考资料</span></div>
-              <div class="dir" style="background:var(--field);margin-bottom:6px"><svg viewBox="0 0 24 24" style="stroke:#8A8F99"><path d="M12 19V5M5 12l7-7 7 7"/></svg><span class="n">上一级</span></div>
-              <div class="dir" style="background:var(--field);margin-bottom:6px"><svg viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span class="n">人物卡</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-              <div class="dir" style="background:var(--field)"><svg viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span class="n">世界观</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-            </div>
-            <div class="btns"><span class="c">取消</span><span class="o">移到这里</span></div>
-          </div>
-        </div>
-      </div>
-      <div class="cap"><b>3B · 对比：底部面板</b>同样的内容塞进底部面板。层叠导航（进一层、回上一级）在面板里进行时，面板背后是多选态的列表，两层状态叠在一起容易迷失；文件夹一多面板就要内部滚动。<br>如果保留弹窗，这是能做到的最清爽的程度——路径问题解决了，但「浏览」的别扭还在。</div>
+      <div class="cap"><b>3A · 就是文件浏览器</b>导航栏、面包屑、目录行全部和技能文件页一样，只列文件夹。面包屑只显示技能根以下的部分。被移动文件的子目录置灰；当前位置就是原位置时「移到这里」置灰。</div>
     </div>
 
   </div>
 
   <div class="note">
-    <h2>几点说明</h2>
-    <p><b>为什么都往「独立页」走。</b>这三张表单的共同点是：字段不止一两个，或者需要在界面里「逛」（选文件、逛目录）。弹窗的宽度固定、高度受限，一放多就挤，键盘一弹更挤。独立页有整屏空间，顶栏放返回和主操作，底部胶囊放提交，和多选框架是同一套观感。</p>
-    <p><b>路径的显示规则。</b>只在面包屑里出现，而且是相对当前技能根的：第一级是技能名，后面是用户自己建的文件夹名。文件管理器内部那串完整路径不出现在任何文字里。</p>
-    <p><b>新建和编辑共用一张页面。</b>区别只有三处：标题、「位置」能不能改、底部按钮文案。这样两个入口的行为一致，以后加字段只改一处。</p>
-    <p><b>没有画的。</b>键盘弹起后的避让、名称重复的就地报错样式、项目很多时的搜索列表——这些都有现成实现，不影响选方向。</p>
+    <h2>两处要你定</h2>
+    <p><b>编辑的「保存」。</b>设置页的规矩是改一格存一格、没有保存按钮。但技能改名会连带移动目录和改写 SKILL.md，做成存一格就反悔不了，所以我留了「保存」。如果你更想保持一致，去掉保存、每行弹窗点确定就直接生效，也可以。</p>
+    <p><b>技能名称那一行。</b>现在只读、自动生成。要不要允许手改？</p>
   </div>
 </div>
 </body>
