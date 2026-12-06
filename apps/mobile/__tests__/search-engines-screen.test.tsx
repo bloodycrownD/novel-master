@@ -13,7 +13,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SearchConfigPublic} from '@novel-master/core';
 import {settingsTranslator} from '@/i18n/settings';
-import {UiHost, openPopoverMenu, popoverItemLabels, treeText} from './helpers/ui-test-utils';
+import {UiHost, treeText} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', bgSecondary: '#eee', surface: '#f8f8f8', surfaceElevated: '#fff', surfaceVariant: '#eee', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#dcecff', danger: '#f00', success: '#0a0', alwaysWhite: '#fff', radiusFull: 999};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
@@ -161,14 +161,18 @@ describe('SearchEnginesScreen 列表屏', () => {
         expect(mockShowToast).not.toHaveBeenCalled();
     });
 
-    it('行菜单的「删除」只出现在自定义实例上', async () => {
+    it('行尾只有开关、没有「更多」菜单；长按进入多选，行尾换成勾选框', async () => {
         const renderer = await render();
-
-        const bochaCard = await openPopoverMenu(renderer.root, 'search-engine-menu-bocha', 'search-engine-menu-content-bocha');
-        expect(popoverItemLabels(bochaCard)).toEqual([t('settings.search.list.menu.move_up'), t('settings.search.list.menu.move_down')]);
-
-        const customCard = await openPopoverMenu(renderer.root, `search-engine-menu-${CUSTOM_ID}`, `search-engine-menu-content-${CUSTOM_ID}`);
-        expect(popoverItemLabels(customCard)).toEqual([t('settings.search.list.menu.move_up'), t('settings.search.list.menu.move_down'), t('settings.search.list.menu.delete')]);
+        expect(renderer.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('search-engine-menu-'))).toHaveLength(0);
+        expect(has(renderer.root, `search-engine-switch-${CUSTOM_ID}`)).toBe(true);
+        await act(async () => {
+            tappable(renderer.root, `search-engine-row-${CUSTOM_ID}`).props.onLongPress();
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+        });
+        expect(has(renderer.root, `search-engine-check-${CUSTOM_ID}`)).toBe(true);
+        expect(has(renderer.root, `search-engine-switch-${CUSTOM_ID}`)).toBe(false);
     });
 
     it('「新建」在顶栏动作位：顶栏与页面同底色、与「?」帮助按钮并存，点击 navigate(\'SearchEngineDetail\')；headerAction 行不再渲染', async () => {

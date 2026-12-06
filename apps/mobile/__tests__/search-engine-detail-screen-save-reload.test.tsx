@@ -37,6 +37,11 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 const mockShowToast = jest.fn();
 const mockGoBack = jest.fn();
 const mockSetStackOverride = jest.fn();
+/** 交给顶栏的配置序列（标题、动作位）；顶栏本体不在本树里，从这里取动作位。 */
+const mockHeaderOverrides: {action?: React.ReactNode}[] = [];
+const mockConfirm = jest.fn();
+// 删除确认走命令式入口：只记录请求，由各用例决定用户选了什么。
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockConfirm(...args)}}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 路由参数可变：默认 bocha（需 key 的预置引擎），create 用例置 undefined。
@@ -56,7 +61,10 @@ jest.mock('@react-navigation/native', () => {
 });
 
 jest.mock('@/lib/hooks/common/HeaderContext', () => ({
-    useStackOverrideSetter: () => mockSetStackOverride,
+    useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => {
+        mockSetStackOverride(override);
+        mockHeaderOverrides.push(override ?? {});
+    },
 }));
 
 // searchConfig store（core `SearchConfigStore` 形状）：readConfig 的 bocha
@@ -213,6 +221,8 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         mockShowToast.mockReset();
         mockGoBack.mockReset();
         mockSetStackOverride.mockReset();
+        mockHeaderOverrides.length = 0;
+        mockConfirm.mockReset();
         mockSaveEngineKey.mockReset().mockResolvedValue(undefined);
         mockClearEngineKey.mockReset().mockResolvedValue(undefined);
         mockCreateCustomEngine.mockReset().mockResolvedValue(undefined);
@@ -554,33 +564,45 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
         expect(rowOf(renderer.root, 'search-engine-auth-style').props.preference.value).toBe('bearer');
     });
 
-    it('自定义实例删除：点行先弹确认，确认后发 deleteCustomEngine、toast 并返回', async () => {
+    it('自定义实例删除：顶栏有「删除」，点它先弹确认（命令式入口），确认后发 deleteCustomEngine、toast 并返回；取消则什么都不做', async () => {
         mockRouteParams = {engineId: 'custom:abc12345'};
         mockReadConfig.mockImplementation(async () => ({ok: true, value: makeCustomConfig()}));
         const {renderer} = await renderScreen();
-        const deleteRow = rowOf(renderer.root, 'search-engine-delete');
-        expect(deleteRow.props.icon).toBe('trash');
-        expect(deleteRow.props.confirm).toEqual({title: '删除自定义引擎', message: settingsTranslator({key: 'settings.search.detail.delete_notice.mobile', params: {name: '我的搜索'}})});
+        // 页面里不再有删除行：删除入口在顶栏动作位（顶栏本体不在本树里，从交给顶栏的配置上取）。
+        expect(renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-delete').length).toBe(0);
+        const action = mockHeaderOverrides.at(-1)?.action as React.ReactElement<{onPress: () => void}> | undefined;
+        expect(action?.props.testID).toBe('search-engine-detail-delete');
 
-        // 按内层可点行（danger=true 的 PreferenceRow，不是危险行外壳）触发：外壳的 onPress 是确认后的动作，行点击先弹确认。
-        const rowPress = renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-delete' && typeof n.props.onPress === 'function' && n.props.danger === true)[0];
-        expect(rowPress).toBeDefined();
+        mockConfirm.mockResolvedValueOnce('cancel');
         await act(async () => {
-            rowPress.props.onPress();
-        });
-        expect(mockDeleteCustomEngine).not.toHaveBeenCalled();
-        // 确认框（ui ConfirmDialog）的确认按钮：默认文案「确定」，按文案定位。
-        expect(treeText(renderer.root)).toContain(settingsTranslator({key: 'settings.search.detail.delete_title'}));
-        const confirmLabel = coreT({key: 'ui.common.confirm'});
-        const confirmButtons = renderer.root.findAll(n => typeof n.props.onPress === 'function' && treeText(n) === confirmLabel);
-        expect(confirmButtons.length).toBeGreaterThanOrEqual(1);
-        await act(async () => {
-            confirmButtons[0].props.onPress();
+            action!.props.onPress();
             await flush();
         });
+        expect(mockConfirm).toHaveBeenCalledWith({
+            title: '删除自定义引擎',
+            message: settingsTranslator({key: 'settings.search.detail.delete_notice.mobile', params: {name: '我的搜索'}}),
+            cancel: {label: settingsTranslator({key: 'settings.search.list.cancel.mobile'})},
+            confirm: {label: settingsTranslator({key: 'settings.search.detail.delete_action.mobile'}), danger: true},
+        });
+        expect(mockDeleteCustomEngine).not.toHaveBeenCalled();
 
+        mockConfirm.mockResolvedValueOnce('confirm');
+        await act(async () => {
+            action!.props.onPress();
+            await flush();
+        });
         expect(mockDeleteCustomEngine).toHaveBeenCalledWith('custom:abc12345');
         expect(mockShowToast).toHaveBeenCalledWith('已删除自定义引擎', {kind: 'success'});
         expect(mockGoBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('预置引擎与新建模式的顶栏没有「删除」', async () => {
+        mockRouteParams = {engineId: 'bocha'};
+        const preset = await renderScreen();
+        expect(preset.renderer.root.findAll(n => n.props && n.props.testID === 'search-engine-detail-delete').length).toBe(0);
+        expect(mockHeaderOverrides.at(-1)?.action).toBeUndefined();
+        mockRouteParams = undefined;
+        await renderScreen();
+        expect(mockHeaderOverrides.at(-1)?.action).toBeUndefined();
     });
 });

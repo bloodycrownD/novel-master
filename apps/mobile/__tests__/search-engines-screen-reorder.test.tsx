@@ -20,7 +20,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SearchConfigPublic} from '@novel-master/core';
 import {settingsTranslator} from '@/i18n/settings';
-import {openPopoverMenu, pressPopoverItem} from './helpers/ui-test-utils';
+import './helpers/ui-test-utils';
 
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
@@ -81,7 +81,7 @@ jest.mock('@/lib/components/provider/ApiKeyStatusTag', () => {
     };
 });
 
-// 行菜单已统一到 PopoverMenu（真实组件渲染）：入口 `search-engine-menu-<id>`，卡片 `search-engine-menu-content-<id>`。
+// 行尾没有「更多」菜单：长按进入多选，排序（上移 / 下移）与删除在底部胶囊，按 testID 定位操作项。卡片 `search-engine-menu-content-<id>`。
 
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
@@ -94,6 +94,11 @@ jest.mock('@/ui/toast/toast-context', () => ({
 }));
 
 const mockSetStackOverride = jest.fn();
+const mockConfirm = jest.fn();
+
+// 确认弹窗（删除自定义实例走命令式入口）与返回键退出多选：只记录调用。
+jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockConfirm(...args)}}));
+jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 
 // 顶栏 override：记录调用参数，供标题栏「?」帮助按钮断言。
 jest.mock('@/lib/hooks/common/HeaderContext', () => ({
@@ -238,22 +243,30 @@ function rowTitles(root: TestRenderer.ReactTestInstance): string[] {
 
 const t = (key: Parameters<typeof settingsTranslator>[0]['key']) => settingsTranslator({key});
 
-/** 打开指定引擎的行菜单（点行尾「更多」图标按钮），返回浮窗卡片。 */
-async function openMenu(root: TestRenderer.ReactTestInstance, engineId: string): Promise<TestRenderer.ReactTestInstance> {
-    return openPopoverMenu(root, `search-engine-menu-${engineId}`, `search-engine-menu-content-${engineId}`);
-}
-
-/** 断言当前打开菜单里某项（按文案定位）的禁用态。 */
-function menuItemDisabled(card: TestRenderer.ReactTestInstance, label: string): boolean {
-    const item = card.findAll(node => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function').at(-1);
-    expect(item).toBeDefined();
-    return item!.props.accessibilityState.disabled === true;
-}
-
-/** 按文案触发当前菜单的某项（onClose 先收起菜单，动作随 onPress 派发）。 */
-async function selectMenuItem(card: TestRenderer.ReactTestInstance, label: string): Promise<void> {
+/** 长按一行进入多选并勾上它。 */
+async function enterBatch(root: TestRenderer.ReactTestInstance, engineId: string): Promise<void> {
     await act(async () => {
-        pressPopoverItem(card, label);
+        rowById(root, engineId).props.onLongPress();
+        for (let i = 0; i < 10; i++) {
+            await Promise.resolve();
+        }
+    });
+}
+
+/** 底部胶囊里某个操作项（上移 / 下移 / 删除），带按压回调的那个节点。 */
+function capsuleItem(root: TestRenderer.ReactTestInstance, key: 'move-up' | 'move-down' | 'delete'): TestRenderer.ReactTestInstance {
+    // 置灰的操作项可能没有带 onPress 的节点：按 testID 取最外层那个，禁用态从它身上读。
+    const item = root.findAll(node => node.props.testID === `search-engines-batch-${key}`)[0];
+    expect(item).toBeDefined();
+    return item;
+}
+
+/** 按下胶囊里的某个操作项（取带按压回调的那个节点）。 */
+async function pressCapsuleItem(root: TestRenderer.ReactTestInstance, key: 'move-up' | 'move-down' | 'delete'): Promise<void> {
+    const item = root.findAll(node => node.props.testID === `search-engines-batch-${key}` && typeof node.props.onPress === 'function')[0];
+    expect(item).toBeDefined();
+    await act(async () => {
+        item.props.onPress();
         for (let i = 0; i < 10; i++) {
             await Promise.resolve();
         }
@@ -283,6 +296,7 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         mockSetEnabled.mockReset().mockResolvedValue(undefined);
         mockSetEngineOrder.mockReset().mockResolvedValue(undefined);
         mockDeleteCustomEngine.mockReset().mockResolvedValue(undefined);
+        mockConfirm.mockReset().mockResolvedValue('cancel');
     });
 
     it('按 readConfig().engines 顺序动态渲染预置 / 自定义 / DDG 行', async () => {
@@ -347,12 +361,14 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         expect(renderer.root.find(node => node.props.testID === 'search-engine-switch-custom:abc12345' && node.props.accessibilityState != null).props.accessibilityState.checked).toBe(true);
     });
 
-    it('行菜单上移：交换相邻位后按动态 id 整单写库并重读', async () => {
+    it('多选上移：选中的行各往上挪一位，按动态 id 整单写库并重读', async () => {
         const {renderer} = await renderScreen();
         const readsBefore = mockReadConfig.mock.calls.length;
+        // 行尾不再有「更多」菜单：长按进入多选，排序在底部胶囊。
+        expect(renderer.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith('search-engine-menu-'))).toHaveLength(0);
 
-        const card = await openMenu(renderer.root, CUSTOM_ID);
-        await selectMenuItem(card, t('settings.search.list.menu.move_up'));
+        await enterBatch(renderer.root, CUSTOM_ID);
+        await pressCapsuleItem(renderer.root, 'move-up');
 
         expect(mockSetEngineOrder).toHaveBeenCalledTimes(1);
         expect(mockSetEngineOrder).toHaveBeenCalledWith([CUSTOM_ID, 'bocha', 'duckduckgo', 'searxng', 'deepseek']);
@@ -360,23 +376,47 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         expect(mockReadConfig.mock.calls.length).toBe(readsBefore + 1);
     });
 
-    it('行菜单下移：末位禁用；中间行下移后顺序含自定义 id', async () => {
-        const {renderer} = await renderScreen();
-
-        // 首位上移禁用、下移可用。
-        const bochaCard = await openMenu(renderer.root, 'bocha');
-        expect(menuItemDisabled(bochaCard, t('settings.search.list.menu.move_up'))).toBe(true);
-        expect(menuItemDisabled(bochaCard, t('settings.search.list.menu.move_down'))).toBe(false);
+    it('多选下移：首位上移禁用、末位下移禁用；中间行下移后顺序含自定义 id', async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        // 首位 bocha：上移禁用、下移可用。
+        ({renderer} = await renderScreen());
+        await enterBatch(renderer.root, 'bocha');
+        expect(capsuleItem(renderer.root, 'move-up').props.accessibilityState.disabled).toBe(true);
+        expect(capsuleItem(renderer.root, 'move-down').props.accessibilityState.disabled).toBe(false);
 
         // 末位 deepseek：下移禁用。
-        const deepseekCard = await openMenu(renderer.root, 'deepseek');
-        expect(menuItemDisabled(deepseekCard, t('settings.search.list.menu.move_down'))).toBe(true);
-        expect(menuItemDisabled(deepseekCard, t('settings.search.list.menu.move_up'))).toBe(false);
+        ({renderer} = await renderScreen());
+        await enterBatch(renderer.root, 'deepseek');
+        expect(capsuleItem(renderer.root, 'move-down').props.accessibilityState.disabled).toBe(true);
+        expect(capsuleItem(renderer.root, 'move-up').props.accessibilityState.disabled).toBe(false);
 
         // 自定义实例（下标 1）下移 → 与 DDG 交换。
-        const customCard = await openMenu(renderer.root, CUSTOM_ID);
-        await selectMenuItem(customCard, t('settings.search.list.menu.move_down'));
+        ({renderer} = await renderScreen());
+        await enterBatch(renderer.root, CUSTOM_ID);
+        await pressCapsuleItem(renderer.root, 'move-down');
         expect(mockSetEngineOrder).toHaveBeenCalledWith(['bocha', 'duckduckgo', CUSTOM_ID, 'searxng', 'deepseek']);
+    });
+
+    it('多选删除：选中项里有内置引擎时「删除」置灰；只选自定义实例时可点，确认后逐个删并退出多选', async () => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        mockConfirm.mockResolvedValue('confirm');
+        ({renderer} = await renderScreen());
+        await enterBatch(renderer.root, 'bocha');
+        expect(capsuleItem(renderer.root, 'delete').props.accessibilityState.disabled).toBe(true);
+
+        ({renderer} = await renderScreen());
+        await enterBatch(renderer.root, CUSTOM_ID);
+        expect(capsuleItem(renderer.root, 'delete').props.accessibilityState.disabled).toBe(false);
+        await pressCapsuleItem(renderer.root, 'delete');
+        expect(mockConfirm).toHaveBeenCalledWith({
+            title: '删除自定义引擎',
+            message: settingsTranslator({key: 'settings.search.detail.delete_notice.mobile', params: {name: '我的搜索'}}),
+            cancel: {label: t('settings.search.list.cancel.mobile')},
+            confirm: {label: t('settings.search.list.menu.delete'), danger: true},
+        });
+        expect(mockDeleteCustomEngine).toHaveBeenCalledWith(CUSTOM_ID);
+        // 删完退出多选：行尾回到开关。
+        expect(renderer.root.findAll(node => node.props.testID === `search-engine-switch-${CUSTOM_ID}` && node.props.accessibilityState != null).length).toBeGreaterThan(0);
     });
 
     it('点击行 navigate 详情页（DDG 兜底无详情页：点击无反应；自定义实例携带动态 id）', async () => {
@@ -422,8 +462,8 @@ describe('SearchEnginesScreen 列表屏（web-search-curl 动态清单）', () =
         mockSetEngineOrder.mockRejectedValueOnce(new Error('盘炸了'));
         const {renderer} = await renderScreen();
 
-        const card = await openMenu(renderer.root, CUSTOM_ID);
-        await selectMenuItem(card, t('settings.search.list.menu.move_up'));
+        await enterBatch(renderer.root, CUSTOM_ID);
+        await pressCapsuleItem(renderer.root, 'move-up');
 
         expect(mockShowToast).toHaveBeenCalledWith('调整顺序失败：盘炸了', {kind: 'error'});
     });

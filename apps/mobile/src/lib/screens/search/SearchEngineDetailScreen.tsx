@@ -17,19 +17,21 @@
  * 不回显 key 明文。
  */
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, StyleSheet, View} from 'react-native';
 import type {ReactNode} from 'react';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SearchEngine, type SearchConfigPublic, type SearchEngineTemplate} from '@novel-master/core';
 import type {SettingsMessageKey} from '@novel-master/core/settings';
-import {SettingsCard} from '@/ui/preference-row/SettingsCard';
+import {IconButton} from '@/ui/button/IconButton';
+import {PreferenceGroupHeader} from '@/ui/preference-row/PreferenceGroupHeader';
+import {AppConfirm} from '@/lib/app-confirm';
+import type {LineIconName} from '@/ui/icons/line-icons';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
 import {DraftFields} from '@/ui/preference-row/preference-value';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
-import {PreferenceLongTextRow} from '@/ui/preference-row/PreferenceLongTextRow';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {PreferenceSegmentRow} from '@/ui/preference-row/PreferenceSegmentRow';
@@ -64,7 +66,7 @@ interface TemplateDraft {
 /** 认证方式：Bearer / 自定义请求头 / 无认证。 */
 type AuthStyle = 'bearer' | 'header' | 'none';
 
-type AuthStyleOption = {value: AuthStyle; label: string};
+type AuthStyleOption = {value: AuthStyle; label: string; icon: LineIconName};
 
 // FIX-25：create 模式预填基线与 desktop EMPTY_FORM 对齐（POST + JSON 内容头），
 // 首次保存只需补显示名与请求 URL。
@@ -127,19 +129,12 @@ export function SearchEngineDetailScreen() {
     const draftNeedsBaseUrl = draft.url.includes('{{baseUrl}}') || Object.values(draft.headers).some(value => value.includes('{{baseUrl}}'));
     const draftNeedsKey = draft.authStyle !== 'none';
 
-    // 详情页标题用引擎名（自定义实例回落到配置读模型 name）。
-    const syncHeader = useCallback(() => {
-        setStackOverride({title});
-        return () => setStackOverride(undefined);
-    }, [setStackOverride, title]);
-    useFocusEffect(syncHeader);
-
     // 认证方式三档的译文在渲染期求值（ui-copy/i18n-1）；引用稳住，选择弹层不会反复重拉。
     const authStyleOptions = useMemo<AuthStyleOption[]>(
         () => [
-            {value: 'bearer', label: 'Authorization: Bearer'},
-            {value: 'header', label: settingsTranslator({key: 'settings.search.auth.style.custom_header.mobile'})},
-            {value: 'none', label: settingsTranslator({key: 'settings.search.auth.style.none.mobile'})},
+            {value: 'bearer', label: 'Authorization: Bearer', icon: 'lock'},
+            {value: 'header', label: settingsTranslator({key: 'settings.search.auth.style.custom_header.mobile'}), icon: 'code'},
+            {value: 'none', label: settingsTranslator({key: 'settings.search.auth.style.none.mobile'}), icon: 'ban'},
         ],
         [],
     );
@@ -370,6 +365,45 @@ export function SearchEngineDetailScreen() {
         }
     };
 
+    /** 删除自定义实例（顶栏「删除」）：确认后删模板 / 密钥 / 排序项，成功回列表；失败留在本页并提示。 */
+    const removeCustomEngine = useCallback(async () => {
+        if (engineId == null || !isCustom || writeOp != null) {
+            return;
+        }
+        // FIX-23：读模型 name 优先（拍板 5）。
+        const label = SearchEngineMeta.engineTitle(engineId, entry?.name);
+        const picked = await AppConfirm.confirm({
+            title: settingsTranslator({key: 'settings.search.detail.delete_title'}),
+            message: settingsTranslator({key: 'settings.search.detail.delete_notice.mobile', params: {name: label}}),
+            cancel: {label: settingsTranslator({key: 'settings.search.list.cancel.mobile'})},
+            confirm: {label: settingsTranslator({key: 'settings.search.detail.delete_action.mobile'}), danger: true},
+        });
+        if (picked !== 'confirm') {
+            return;
+        }
+        setWriteOp('delete');
+        try {
+            await Services.get().search.deleteCustomEngine(engineId);
+            showToast(settingsTranslator({key: 'settings.search.toast.custom_engine_deleted.mobile'}), {kind: 'success'});
+            navigation.goBack();
+        } catch (cause) {
+            showToast(ToastMessage.toast(settingsTranslator({key: 'settings.search.toast.delete_failed.mobile'}), cause), {kind: 'error'});
+        } finally {
+            setWriteOp(null);
+        }
+    }, [engineId, isCustom, writeOp, entry?.name, navigation, showToast]);
+
+    // 详情页标题用引擎名（自定义实例回落到配置读模型 name）；编辑自定义实例时右侧给「删除」
+    // （预置引擎不能删、新建模式没有可删的对象，都不给）。
+    const syncHeader = useCallback(() => {
+        setStackOverride({
+            title,
+            action: isCustom ? <IconButton line="trash" tone="danger" accessibilityLabel={settingsTranslator({key: 'settings.search.detail.delete_action.mobile'})} testID="search-engine-detail-delete" onPress={() => void removeCustomEngine()} /> : undefined,
+        });
+        return () => setStackOverride(undefined);
+    }, [setStackOverride, title, isCustom, removeCustomEngine]);
+    useFocusEffect(syncHeader);
+
     if (loading) {
         return (
             <View style={[styles.centered, {backgroundColor: tokens.background}]}>
@@ -390,20 +424,23 @@ export function SearchEngineDetailScreen() {
     const patchDraft = (next: Partial<TemplateDraft>) => setDraft(current => ({...current, ...next}));
     const hasSavedKey = !isCreate && entry?.hasKey === true;
     const t = (key: SettingsMessageKey, params?: Record<string, string>) => settingsTranslator({key, params});
-    // 模板表单（连接 / 认证 / 参数说明；内置引擎名称与方法只读）。
+    // 模板表单（连接 / 认证 / 参数说明；内置引擎名称与方法只读）：组名是卡内第一行并带状态，
+    // 与服务商配置、MCP 详情同一套。
     const templateCard = (
         <>
-            <PreferenceGroup testID="search-engine-connection" title={t('settings.search.detail.connection_section.mobile')}>
-                <PreferenceTextRow testID="search-engine-name" accessibilityLabel={t('settings.search.detail.name_label.mobile')} title={t('settings.search.detail.name_label.mobile')} help={t(nameLocked ? 'settings.search.detail.name_locked_hint.mobile' : 'settings.search.detail.name_hint.mobile')} placeholder={t('settings.search.detail.name_placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'name')} />
+            <PreferenceGroup testID="search-engine-connection">
+                <PreferenceGroupHeader title={t('settings.search.detail.connection_section.mobile')} status={draft.method} testID="search-engine-connection-header" />
+                <PreferenceTextRow testID="search-engine-name" accessibilityLabel={t('settings.search.detail.name_label.mobile')} title={t('settings.search.detail.name_label.mobile')} placeholder={t('settings.search.detail.name_placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'name')} />
                 <PreferenceSegmentRow testID="search-engine-method" accessibilityLabel={t('settings.search.detail.method_label.mobile')} title={t('settings.search.detail.method_label.mobile')} options={METHOD_OPTIONS} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'method')} />
-                <PreferenceLongTextRow testID="search-engine-url" accessibilityLabel={t('settings.search.detail.url_label.mobile')} title={t('settings.search.detail.url_label.mobile')} help={t(urlLocked ? 'settings.search.detail.url_locked_hint.mobile' : 'settings.search.detail.url_hint.mobile')} placeholder="https://api.example.com/search" autoCapitalize="none" autoCorrect={false} disabled={urlLocked} preference={DraftFields.of(draft, patchDraft, 'url')} />
-                {draftNeedsBaseUrl ? <PreferenceTextRow testID="search-engine-base-url" accessibilityLabel={t('settings.search.auth.base_url_label.mobile')} title={t('settings.search.auth.base_url_label.mobile')} help={t('settings.search.auth.base_url_hint.mobile')} placeholder="https://search.example.com" autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: baseUrlDraft, onChange: setBaseUrlDraft}} /> : null}
+                <PreferenceTextRow testID="search-engine-url" accessibilityLabel={t('settings.search.detail.url_label.mobile')} title={t('settings.search.detail.url_label.mobile')} placeholder="https://api.example.com/search" autoCapitalize="none" autoCorrect={false} disabled={urlLocked} preference={DraftFields.of(draft, patchDraft, 'url')} dialogOptions={{monospace: true, paste: true}} />
+                {draftNeedsBaseUrl ? <PreferenceTextRow testID="search-engine-base-url" accessibilityLabel={t('settings.search.auth.base_url_label.mobile')} title={t('settings.search.auth.base_url_label.mobile')} placeholder="https://search.example.com" autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: baseUrlDraft, onChange: setBaseUrlDraft}} dialogOptions={{monospace: true, paste: true}} /> : null}
             </PreferenceGroup>
-            <PreferenceGroup testID="search-engine-auth" title={t('settings.search.auth.section_title.mobile')}>
-                <PreferencePickerRow testID="search-engine-auth-style" accessibilityLabel={t('settings.search.auth.style_label.mobile')} title={t('settings.search.auth.style_label.mobile')} help={t('settings.search.auth.style_hint.mobile')} items={authStyleOptions} sheetTitle={t('settings.search.auth.style_picker.mobile')} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'authStyle')} />
-                {draft.authStyle === 'header' ? <PreferenceTextRow testID="search-engine-auth-header-name" accessibilityLabel={t('settings.search.auth.header_name_label.mobile')} title={t('settings.search.auth.header_name_label.mobile')} help={t('settings.search.auth.header_name_hint.mobile')} placeholder="X-API-Key" autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'authHeaderName')} /> : null}
+            <PreferenceGroup testID="search-engine-auth">
+                <PreferenceGroupHeader title={t('settings.search.auth.section_title.mobile')} trailingIcon={authStyleOptions.find(option => option.value === draft.authStyle)?.icon} testID="search-engine-auth-header" />
+                <PreferencePickerRow testID="search-engine-auth-style" accessibilityLabel={t('settings.search.auth.style_label.mobile')} title={t('settings.search.auth.style_label.mobile')} items={authStyleOptions} sheetTitle={t('settings.search.auth.style_picker.mobile')} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'authStyle')} />
+                {draft.authStyle === 'header' ? <PreferenceTextRow testID="search-engine-auth-header-name" accessibilityLabel={t('settings.search.auth.header_name_label.mobile')} title={t('settings.search.auth.header_name_label.mobile')} placeholder="X-API-Key" autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'authHeaderName')} /> : null}
                 {isCreate || isCustom || draftNeedsKey ? (
-                    <PreferenceTextRow testID="search-engine-api-key" accessibilityLabel="API Key" title="API Key" help={t(hasSavedKey ? 'settings.search.auth.key_saved_hint.mobile' : 'settings.search.auth.key_store_hint.mobile')} placeholder={hasSavedKey ? t('settings.search.auth.key_placeholder.mobile') : undefined} secure autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: apiKeyDraft, onChange: setApiKeyDraft}} />
+                    <PreferenceTextRow testID="search-engine-api-key" accessibilityLabel="API Key" title="API Key" placeholder={hasSavedKey ? t('settings.search.auth.key_placeholder.mobile') : undefined} secure autoCapitalize="none" autoCorrect={false} preference={{mode: 'draft', value: apiKeyDraft, onChange: setApiKeyDraft}} />
                 ) : null}
                 {hasSavedKey ? (
                     <PreferenceDangerRow
@@ -422,10 +459,10 @@ export function SearchEngineDetailScreen() {
                     />
                 ) : null}
             </PreferenceGroup>
-            <SettingsCard testID="search-engine-params" title={t('settings.search.params.title.mobile')}>
-                <Text style={[styles.fieldHint, {color: tokens.textTertiary}]}>{t(nameLocked ? 'settings.search.params.locked_hint.mobile' : 'settings.search.params.hint.mobile')}</Text>
-                <PreferenceLongTextRow testID="search-engine-param-hint" accessibilityLabel={t('settings.search.params.title.mobile')} title={t('settings.search.params.title.mobile')} placeholder={t('settings.search.params.placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'paramHint')} />
-            </SettingsCard>
+            <PreferenceGroup testID="search-engine-params">
+                <PreferenceGroupHeader title={t('settings.search.params.title.mobile')} testID="search-engine-params-header" />
+                <PreferenceTextRow testID="search-engine-param-hint" accessibilityLabel={t('settings.search.params.title.mobile')} title={t('settings.search.params.title.mobile')} placeholder={t('settings.search.params.placeholder.mobile')} autoCapitalize="none" autoCorrect={false} disabled={nameLocked} preference={DraftFields.of(draft, patchDraft, 'paramHint')} dialogOptions={{multiline: true}} />
+            </PreferenceGroup>
         </>
     );
     // 预置引擎有覆盖时，恢复默认模板一组排在模板表单前面。
@@ -433,7 +470,8 @@ export function SearchEngineDetailScreen() {
     if (!isCreate && !isCustom && config?.presetOverrides[engineId] === true) {
         bodyNode = (
             <>
-                <PreferenceGroup testID="search-engine-override" title={t('settings.search.detail.override_section.mobile')} hint={t('settings.search.detail.override_hint.mobile')}>
+                <PreferenceGroup testID="search-engine-override">
+                    <PreferenceGroupHeader title={t('settings.search.detail.override_section.mobile')} testID="search-engine-override-header" />
                     <PreferenceRow
                         testID="search-engine-reset"
                         accessibilityLabel={t('settings.search.detail.reset_action.mobile')}
@@ -459,31 +497,10 @@ export function SearchEngineDetailScreen() {
             footer={<SettingsFooter testID="search-engine-detail-footer" label={t(isCreate ? 'settings.search.detail.create_action.mobile' : 'settings.search.detail.save_action.mobile')} loading={writeOp === 'save'} disabled={writeOp != null} onPress={() => { handleSave().catch(() => undefined); }} />}
         >
             {bodyNode}
-            {isCustom ? (
-                <PreferenceGroup testID="search-engine-delete-group" title={t('settings.search.detail.delete_section')} hint={t('settings.search.detail.delete_hint.mobile')}>
-                    {/* 删除即清模板 / 密钥 / 排序项：点行先弹确认框。 */}
-                    <PreferenceDangerRow
-                        testID="search-engine-delete"
-                        accessibilityLabel={t('settings.search.detail.delete_action.mobile')}
-                        icon="trash"
-                        title={t(writeOp === 'delete' ? 'settings.search.list.deleting.mobile' : 'settings.search.detail.delete_action.mobile')}
-                        disabled={writeOp != null}
-                        confirm={{title: t('settings.search.detail.delete_title'), message: t('settings.search.detail.delete_notice.mobile', {name: title})}}
-                        onPress={() => {
-                            void runWrite('delete', async id => {
-                                await Services.get().search.deleteCustomEngine(id);
-                                showToast(t('settings.search.toast.custom_engine_deleted.mobile'), {kind: 'success'});
-                                navigation.goBack();
-                            });
-                        }}
-                    />
-                </PreferenceGroup>
-            ) : null}
         </SettingsPage>
     );
 }
 
 const styles = StyleSheet.create({
     centered: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-    fieldHint: {fontSize: 12, lineHeight: 16},
 });
