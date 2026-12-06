@@ -589,7 +589,7 @@ describe('SearchEngineDetailScreen 保存语义（web-search-curl 动态清单�
             title: '删除自定义引擎',
             message: settingsTranslator({key: 'settings.search.detail.delete_notice.mobile', params: {name: '我的搜索'}}),
             cancel: {label: settingsTranslator({key: 'settings.search.list.cancel.mobile'})},
-            confirm: {label: settingsTranslator({key: 'settings.search.detail.delete_action.mobile'}), danger: true},
+            confirm: {label: coreT({key: 'ui.common.delete'}), danger: true},
         });
         expect(mockDeleteCustomEngine).not.toHaveBeenCalled();
 

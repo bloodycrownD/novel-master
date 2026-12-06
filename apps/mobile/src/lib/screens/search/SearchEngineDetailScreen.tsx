@@ -376,7 +376,7 @@ export function SearchEngineDetailScreen() {
             title: settingsTranslator({key: 'settings.search.detail.delete_title'}),
             message: settingsTranslator({key: 'settings.search.detail.delete_notice.mobile', params: {name: label}}),
             cancel: {label: settingsTranslator({key: 'settings.search.list.cancel.mobile'})},
-            confirm: {label: settingsTranslator({key: 'settings.search.detail.delete_action.mobile'}), danger: true},
+            confirm: {label: coreT({key: 'ui.common.delete'}), danger: true},
         });
         if (picked !== 'confirm') {
             return;
@@ -398,7 +398,7 @@ export function SearchEngineDetailScreen() {
     const syncHeader = useCallback(() => {
         setStackOverride({
             title,
-            action: isCustom ? <IconButton line="trash" tone="danger" accessibilityLabel={settingsTranslator({key: 'settings.search.detail.delete_action.mobile'})} testID="search-engine-detail-delete" onPress={() => void removeCustomEngine()} /> : undefined,
+            action: isCustom ? <IconButton line="trash" tone="danger" accessibilityLabel={coreT({key: 'ui.common.delete'})} testID="search-engine-detail-delete" onPress={() => void removeCustomEngine()} /> : undefined,
         });
         return () => setStackOverride(undefined);
     }, [setStackOverride, title, isCustom, removeCustomEngine]);

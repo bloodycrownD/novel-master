@@ -74,7 +74,6 @@ const SETTINGS_MESSAGE_KEYS = [
     "settings.search.detail.delete_title",
     "settings.search.detail.delete_hint.mobile",
     "settings.search.detail.delete_hint.desktop",
-    "settings.search.detail.delete_action.mobile",
     "settings.search.detail.delete_notice.mobile",
     "settings.search.detail.delete_confirm.desktop",
     "settings.search.detail.create_action.mobile",
