@@ -23,6 +23,7 @@ import {AppConfirm} from '@/lib/app-confirm';
 import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {IconButton} from '@/ui/button/IconButton';
+import {HelpIcon} from '@/ui/icons/TabIcons';
 import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -207,12 +208,23 @@ export function SkillsSettingsScreen() {
         },
     });
 
-    // 顶栏与多选态整套交给 BatchMode：普通态灰底 + 「新建」（打开新建弹窗）；多选态顶栏换
-    // 「已选 N 项」+ 全选、返回键退出，底部胶囊只有删除（勾选集按 rowKey 映回行，删除文案按全局 / 项目分化）。
+    // 「?」说明入口：AppConfirm 省略 cancel（单按钮纯告知弹窗，ConfirmHost 渲染成 hideCancel 的
+    // ConfirmDialog）；页签说明从常驻文案收进这里。
+    const showHelp = () => {
+        void AppConfirm.confirm({
+            title: coreT({key: "ui.skills.help_title"}),
+            message: `${coreT({key: "ui.skills.global_tab_hint_mobile"})}\n${coreT({key: "ui.skills.project_tab_hint_mobile"})}`,
+            confirm: {label: coreT({key: "ui.common.understood"})},
+        });
+    };
+
+    // 顶栏与多选态整套交给 BatchMode：普通态灰底 + 动作位「新建」（打开新建弹窗）、菜单位「?」
+    // （排法同 MCP 配置页：新建在左、问号在右、同为主题色）；多选态顶栏换「已选 N 项」+ 全选、
+    // 返回键退出，底部胶囊只有删除（勾选集按 rowKey 映回行，删除文案按全局 / 项目分化）。
     const batchMode = (
         <BatchMode
             selection={batch}
-            header={{action: <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />}}
+            header={{showMenu: true, menuIcon: <HelpIcon color={tokens.primary} />, onMenu: showHelp, action: <IconButton line="plus-square" tone="primary" onPress={() => setCreateOpen(true)} accessibilityLabel={coreT({key: "ui.skills.new_title"})} testID="skills-settings-new" />}}
             allIds={rows.map(row => rowKey(row))}
             actions={[{key: 'delete', label: coreT({key: 'ui.common.delete'}), line: 'trash', danger: true, onPress: () => confirmDeleteRows(rows.filter(r => batch.isSelected(rowKey(r))))}]}
             testIDPrefix="skills-settings-batch"
@@ -409,8 +421,7 @@ export function SkillsSettingsScreen() {
 
     // 页签行悬浮钉住（SettingsPage 的 topOverlay，与模型管理页同款）：页签卡片钉在滚动区
     // 上方、列表内容从它底下滚过；多选态整行页签禁用（切 tab 自动退出批量的语义不变）。
-    // 右侧动作位是「?」说明按钮——页签说明从常驻文案改成行尾「?」入口；先例是 AppConfirm
-    // 省略 cancel（单按钮纯告知弹窗，ConfirmHost 渲染成 hideCancel 的 ConfirmDialog）。
+    // 「?」说明按钮在顶栏动作位（挨着「新建」），行里只有页签。
     const tabRow = (
         <FloatingTabRow
             options={TAB_OPTIONS}
@@ -419,20 +430,6 @@ export function SkillsSettingsScreen() {
             onChange={next => { setTab(next); batch.exit(); }}
             testIDPrefix="skills-settings-tab"
             testID="skills-settings-tabs"
-            action={
-                <IconButton
-                    line="help"
-                    onPress={() => {
-                        void AppConfirm.confirm({
-                            title: coreT({key: "ui.skills.help_title"}),
-                            message: `${coreT({key: "ui.skills.global_tab_hint_mobile"})}\n${coreT({key: "ui.skills.project_tab_hint_mobile"})}`,
-                            confirm: {label: coreT({key: "ui.common.understood"})},
-                        });
-                    }}
-                    accessibilityLabel={coreT({key: "ui.skills.help_title"})}
-                    testID="skills-settings-help"
-                />
-            }
         />
     );
 

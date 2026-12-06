@@ -205,10 +205,16 @@ describe('SkillsSettingsScreen 空态与批量', () => {
         mockListSkills.mockResolvedValue(completed([skill('polish')]));
         const renderer = await render();
 
-        // 「新建」在顶栏动作位（与页面同底色）；「管理」按钮退役，长按行进入批量。
+        // 顶栏排法同 MCP 配置页：动作位是「新建」、菜单位是主题色「?」（新建在左、问号在右）；
+        // 「管理」按钮退役，长按行进入批量。
         expect(has(renderer.root, 'skills-settings-manage')).toBe(false);
         expect(headerOverrides.at(-1)?.blendWithPage).toBe(true);
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-new'}});
+        expect(headerOverrides.at(-1)?.showMenu).toBe(true);
+        expect(headerOverrides.at(-1)?.menuIcon).toBeTruthy();
+        // 页签行里没有「?」。
+        const tabRowNow = renderer.root.find(n => n.props && n.props.testID === 'skills-settings-tabs');
+        expect(tabRowNow.findAll(n => n.props && n.props.testID === 'skills-settings-help')).toHaveLength(0);
         await act(async () => {
             tappable(renderer.root, 'skills-settings-row-polish').props.onLongPress();
         });
@@ -237,7 +243,7 @@ describe('SkillsSettingsScreen 空态与批量', () => {
 
         expect(headerOverrides.at(-1)?.title).toBeUndefined();
         expect(headerOverrides.at(-1)?.action).toMatchObject({props: {testID: 'skills-settings-new'}});
-        expect(has(renderer.root, 'skills-settings-menu-polish')).toBe(true);
+        expect(headerOverrides.at(-1)?.showMenu).toBe(true);
         expect(has(renderer.root, 'skills-settings-batch-capsule')).toBe(false);
     });
 
@@ -260,10 +266,12 @@ async function openRowMenu(root: TestRenderer.ReactTestInstance, name: string) {
 }
 
 describe('SkillsSettingsScreen 页签说明与行菜单「查看」', () => {
-    it('页签行尾「?」弹单按钮说明弹窗：两条页签说明并入弹窗（先例：AppConfirm 省略 cancel）', async () => {
+    it('顶栏菜单位「?」弹单按钮说明弹窗：两条页签说明并入弹窗（先例：AppConfirm 省略 cancel）', async () => {
         const renderer = await render();
 
-        await press(renderer.root, 'skills-settings-help');
+        await act(async () => {
+            (headerOverrides.at(-1)!.onMenu as () => void)();
+        });
 
         expect(mockAppConfirm).toHaveBeenCalledTimes(1);
         const request = mockAppConfirm.mock.calls[0]![0] as {title: string; message: string; cancel?: unknown; confirm: {label: string}};
