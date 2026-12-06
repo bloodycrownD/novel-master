@@ -44,8 +44,10 @@ const updateCompat = process.argv.includes('--update-compat');
  * ⇒ 旧 WebView 顶层 TypeError，编辑器不挂载、ready 不上报，宿主等不到握手
  * ⇒ chat 内联输入框白屏级无响应。根因是一串 barrel import：为了拿 3 个宏白名单
  * 字符串常量，经 `@novel-master/core/*` barrel 把 `infra/tdbc/index.js`（数据库驱动
- * 抽象层）和 `domain/provider/logic/builtin-providers.js` 一起拖进了 bundle，
- * 后者正是 `BUILTIN_DEFAULT_API_KEY_BY_KEY = Object.fromEntries(...)` 的来源。
+ * 抽象层）和 builtin providers 常量件一起拖进了 bundle，后者正是
+ * `BUILTIN_DEFAULT_API_KEY_BY_KEY = Object.fromEntries(...)` 的顶层执行来源
+ * （件当时住 `domain/provider/logic/builtin-providers.js`，现居
+ * `domain/model/provider/builtin-providers.ts`——历史病灶按当时路径记录）。
  *
  * 门 A（eslint 源码级）看不到 `packages/core/dist`，所以只有这道产物级门能对住病根。
  *
@@ -56,130 +58,37 @@ const updateCompat = process.argv.includes('--update-compat');
  * `Object\.hasOwn(?!Property)` 负向断言，否则 `Object.hasOwnProperty` 误伤。
  *
  * 白名单纪律：每条都要能回答「删了会怎样」（spec §X3.7 承诺的 review 摩擦）。
- * 60 条按**来源族**分块，每块给该族的存在理由；组内按字母序。要往里加条目时，
+ * 条目按**来源族**分块，每块给该族的存在理由；组内按字母序。要往里加条目时，
  * 先找到它所属的族并回答「这一族删了会怎样」，而不是随手 append 到数组末尾。
  * ⚠️ 白名单是**构建时**从 metafile 读的（每次 `bundleAppJs` 都传 `metafile: true`，
  * `assertCoreAllowlist` 紧跟其后同步执行），所以不存在「陈旧基线放行新直连」的面。
- * 收敛 chat-transcript 的传递闭包是独立议题（与性能波合并评估），本条只把它原样记成基线。
+ *
+ * 2026-12-06 整表重建：core domain 四层重构（model/component/repo/manager）把
+ * 旧表全部 core 路径挪位，按审查意见以新 dist 实测闭包重建。旧表 60 条里 54 条
+ * 是 composer 合成包时代经 `public/chat.js` barrel 拉入的传递闭包——web 源码
+ * 早已不再深引该 barrel（教训注释见 runtime/util/skill-tool-ref.ts 与
+ * vfs-tool-path.ts），实测闭包从 60 条收敛到 6 条；死条目一并清掉（含统一路径
+ * 重做前就遗留的 agent-tool 与 bocha/brave/searxng/tavily 四搜索引擎——引擎
+ * 已收编进 template-engine）。web 深引的 4 条展示件按新落位 component/chat
+ * 登记（specifier 仍走 `./domain/chat/presentation/*` 通配键，值已改指新位置）。
  */
 const WEBVIEW_CORE_ALLOWLIST = {
   'chat-transcript': [
-    // ── 族 1 · schema 与内建规则常量（纯数据、零顶层副作用）─────────────
-    // 这一档只导出 zod schema、内置规则与 domain 名单，不 import 数据库层、不在顶层做重活，
-    // 是「引用它不会把病根拖进产物」里最安全的一档。
-    // 删了会怎样：入参校验直接消失，或要在 React 侧重抄一份常量——重抄就是两处漂移的起点。
-    'common/guards.js',
-    // truncateText：ChatTranscriptBridge 经 common barrel 引入的小纯函数；
-    // 删了 webview 侧得重抄截断逻辑。
-    'common/text.js',
-    // tool-output-limits / curl 在 webview 内也要按 UTF-8 字节算预算；
-    // 删了会退化成按字符数估算，中文/emoji 场景会超预算。
+    // ── 族 1 · 转录渲染展示件（web 深引本体）─────────────────────────────
+    // row-logic / tool-logic 渲染消息行时逐叶子深引的展示纯件；attachment-chip
+    // 的 rename/move 分类引 attachment-path、action 词表取 chip-keys。
+    // 删了会怎样：@file chip 判定失效、chip 文案退化为裸 path、工具摘要退化成原始 key。
+    'domain/component/chat/message/attachment-path.js',
+    'domain/component/chat/presentation/attachment-chip.js',
+    'domain/component/chat/presentation/chip-keys.js',
+    'domain/component/chat/presentation/tool-summary.js',
+
+    // ── 族 2 · 展示件传递依赖（core 内部随族 1 带进）─────────────────────
+    // attachment-chip / tool-summary 内部引 Text.truncateText 截断，text.js
+    // 又按 UTF-8 字节引 encoding.js（中文/emoji 场景按字符数估算会超预算）。
+    // 删了会怎样：webview 侧得重抄截断与字节预算——重抄就是两处漂移的起点。
     'common/encoding.js',
-    'bootstrap/skills/skills-schema.js',
-    'bootstrap/smart-sort-rule/builtin-smart-sort-rules.js',
-    'bootstrap/smart-sort-rule/smart-sort-rule-schema.js',
-    'bootstrap/workplace/workplace-schema.js',
-    'domain/agent/model/agent-definition.schema.js',
-    'domain/chat/model/annotate-draft.schema.js',
-    'domain/chat/model/composer-draft.schema.js',
-    'domain/chat/model/message-attachment.schema.js',
-    'domain/chat/model/project-agent-config.schema.js',
-    'domain/chat/model/session-agent-config.schema.js',
-    'domain/session-kkv/model/session-kkv-domains.js',
-    'domain/smart-sort-rule/model/smart-sort-rule-io.js',
-    'domain/smart-sort-rule/model/smart-sort-rule.js',
-    'domain/smart-sort-rule/model/smart-sort-rule.schema.js',
-    'infra/sql-template/index.js',
-
-    // ── 族 2 · 会话工具实现传递闭包（domain/tool/**）─────────────────────
-    // webview 内联输入框要能跑 vfs 读写 / 搜索 / 技能 / 子代理 / curl 这一整套工具；
-    // 工具实现之间互相 import，只能按「叶子逐个 deep-import」记基线。
-    // 删了会怎样：@file/@path 引用与工具调用在 webview 侧直接失效。
-    // ⚠️ 收敛它（把工具实现拆成不依赖 core 的独立包）是独立议题，本门禁内不做。
-    'domain/tool/builtin/agent-tool.js',
-    'domain/tool/builtin/curl-tool.js',
-    'domain/tool/builtin/overflow-sink.js',
-    'domain/tool/builtin/search/engines/bocha.js',
-    'domain/tool/builtin/search/engines/brave.js',
-    'domain/tool/builtin/search/engines/dispatch.js',
-    'domain/tool/builtin/search/engines/duckduckgo.js',
-    'domain/tool/builtin/search/engines/searxng.js',
-    'domain/tool/builtin/search/engines/tavily.js',
-    'domain/tool/builtin/search/search-tool.js',
-    'domain/tool/builtin/search/types.js',
-    'domain/tool/builtin/skill-tool.js',
-    'domain/tool/builtin/subagent-tool.js',
-    'domain/tool/builtin/vfs-tools.js',
-    'domain/tool/logic/skill-read-truncation.js',
-    'domain/tool/logic/tool-output-limits.js',
-
-    // ── 族 3 · 持久化、编解码与正文缓存族 ────────────────────────────────
-    // 「先把内容取回来再渲染」的前置链：规则读写、工作区快照编解码、正文解码缓存、VFS 仓储。
-    // 删了会怎样：webview 侧只剩壳，数据要么不显示要么整份重解码。
-    // ⚠️ `infra/tdbc/index.js` 是 N-P0-01 病灶所在的数据库抽象层，被 core barrel 传递带进来；
-    // 白名单显式记账是为了「让它看得见」，不是「认可它」——真要摘掉得先让读写不经这层。
-    'domain/vfs/repositories/impl/normalize-path.js',
-    'domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js',
-    'domain/workplace/logic/rule-snapshot-codec.js',
-    'infra/content-cache/logic/decoded-content-cache.js',
-    'infra/tdbc/index.js',
-    'service/vfs/impl/vfs.service.js',
-    'service/vfs/logic/ensure-import-dir-rules.js',
-
-    // ── 族 4 · 会话渲染与提示词组装族 ────────────────────────────────────
-    // 把消息、prompt 布局、附件树、技能清单渲染出来；`public/chat.js` 是这条链的聚合入口。
-    // 删了会怎样：chat-transcript 页面能挂载但内容全空。
-    // ⚠️ 病根 `domain/provider/logic/builtin-providers.js`
-    //    （`BUILTIN_DEFAULT_API_KEY_BY_KEY = Object.fromEntries(...)`，顶层执行）
-    //    **刻意不在**本白名单里——它一旦被 barrel 拖进来就是老 WebView 白屏，门 B 会直接打红。
-    'domain/character-card/logic/character-card-limits.js',
-    'domain/chat/logic/attachment/render-dir-attach-tree.js',
-    // p27 presentation/chat 降级 domain/chat/presentation（descriptor 化；chip-keys 为 action 词表）。
-    'domain/chat/presentation/attachment-chip.js',
-    'domain/chat/presentation/chip-keys.js',
-    // attachment-chip 的 rename/move 分类依赖；删了 chip 文案退化为裸 path。
-    'domain/chat/logic/message/attachment-path.js',
-    'domain/chat/presentation/tool-summary.js',
-    'domain/chat/logic/vfs-turn/user-vfs-turn-view.js',
-    // action XML 唯一 codec：user-vfs-turn-view 解析 VFS 操作卡片正文；删了卡片无内容。
-    'domain/vfs/logic/user-vfs-action-xml.js',
-    // 批注草稿 store：webview composer 经 public/chat 传递消费；删了批注草案丢失。
-    'domain/chat/logic/chat-annotate-draft-store.js',
-    'domain/message-checkpoint/logic/restore-path.js',
-    'domain/prompt/logic/agent-prompt-layout-wire.js',
-    'domain/prompt/logic/normalize-agent-prompt-layout.js',
-    'domain/prompt/logic/validate-agent-prompt-layout.js',
-    'domain/prompt/logic/validate-dynamic-macros.js',
-    'domain/prompt/model/agent-prompt-layout.js',
-    'domain/skills/model/skill-name.js',
-    'infra/prompt-template/macro-scan.js',
-    'public/chat.js',
-    'service/chat/impl/usage-stats.service.js',
-
-    // ── 族 5 · 错误文案族 ────────────────────────────────────────────────
-    // 工具与 vfs/prompt 的用户可见报错措辞。
-    // 删了会怎样：报错退化成原始 key 或空串，用户看不懂。
-    'errors/agent-config-errors.js',
-    'errors/prompt-errors.js',
-    'errors/tool-errors.js',
-    'errors/vfs-errors.js',
-
-    // ── 族 6 · 独立入口增量（composer-native-2026-10 Step 2）─────────────
-    // chat-transcript 从合成包拆回独立入口后，runtime 闭包里新实测到的依赖
-    // （构建期 metafile 实测：合成包时代这批经 dock/typeahead 路径进包，
-    // 独立入口不再带 dock，但下列 5 条仍被转录侧传递闭包拉进）。
-    // 删了会怎样：@路径附件 chip 判定、重复路径提示在 webview 侧失效。
-    // ⚠️ `composer-at-path.js` 刻意**不**在本组——它是 dock/typeahead 的
-    // @ 查询纯函数，仅合成包（含 dock）的闭包消费，独立入口实测未拉入。
-    // （原 `pack-codec.js` / `vfs-path-mapper.js` 两条已随统一路径重做退役：
-    // webview 不再解码 pack 内容、路径映射消失，白名单死条目删除。）
-    'common/file.js',
-    'domain/chat/logic/attachment/prompt-path-seen.js',
-    'domain/chat/logic/attachment/attachment-scanner.js',
-    // public/chat 的 attachmentXmlCodec 导出链：codec → coerce/xml；删了回滚/批注发送侧构造直接断。
-    'domain/chat/logic/attachment/attachment-xml-codec.js',
-    'common/coerce.js',
-    'common/xml.js',
+    'common/text.js',
   ],
   // 实测 0 个 core 模块（annotorious 是 node_modules，不算）。
   'rich-document': [],

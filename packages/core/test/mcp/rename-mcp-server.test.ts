@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
-import { McpServerRename } from "../../src/domain/mcp/logic/rename-mcp-server.js";
-import { McpConfigStoreFactory, type McpConfigStoreDeps } from "../../src/infra/mcp/impl/mcp-config-store.js";
-import type { McpServerConfig } from "../../src/domain/mcp/model/mcp-server-config.js";
+import { McpServerRename } from "../../src/domain/manager/mcp/rename-mcp-server.js";
+import { McpConfigStoreFactory, type McpConfigStoreDeps } from "../../src/domain/repo/mcp/mcp-config-store.js";
+import type { McpServerConfig } from "../../src/domain/model/mcp/mcp-server-config.js";
 import { AppError, AppErrorOps } from "../../src/errors/app-error.js";
 import { Result } from "../../src/errors/either.js";
 import type { SecretStore } from "../../src/infra/sksp/ports/secret-store.port.js";

@@ -1,25 +1,25 @@
-export type { AgentDefinition, AgentDefinitionPatch } from "../domain/agent/model/agent-definition.js";
+export type { AgentDefinition, AgentDefinitionPatch } from "../domain/model/agent/agent-definition.js";
 export {
     agentDefinitionSchema,
     promptsDocumentSchema,
-} from "../domain/agent/model/agent-definition.schema.js";
+} from "../domain/model/agent/agent-definition.schema.js";
 export {
     AgentDefinitionValidator,
     type ValidateAgentDefinitionOptions,
-} from "../domain/agent/logic/validate-agent-definition.js";
-export { AgentYamlCodec } from "../domain/agent/logic/agent-yaml-codec.js";
-export { AgentTools } from "../domain/agent/logic/resolve-agent-tools.js";
-export { AgentToolPolicyValidator } from "../domain/agent/logic/validate-agent-tool-policy.js";
-export type { AgentToolPolicy } from "../domain/agent/model/agent-definition.js";
-export type { AgentSession } from "../domain/agent/session/agent-session.port.js";
+} from "../domain/component/agent/validate-agent-definition.js";
+export { AgentYamlCodec } from "../domain/component/agent/agent-yaml-codec.js";
+export { AgentTools } from "../domain/manager/agent/resolve-agent-tools.js";
+export { AgentToolPolicyValidator } from "../domain/component/agent/validate-agent-tool-policy.js";
+export type { AgentToolPolicy } from "../domain/model/agent/agent-definition.js";
+export type { AgentSession } from "../domain/model/agent/agent-session.port.js";
 export type {
     AgentRunResult,
     ModelRoundSummary,
-} from "../domain/agent/model/agent-run-result.js";
+} from "../domain/model/agent/agent-run-result.js";
 export {
     DoomLoopDetector,
     type DoomLoopConfig,
-} from "../domain/agent/logic/doom-loop.js";
+} from "../domain/component/agent/doom-loop.js";
 export { ChatAgentSession } from "../service/agent/impl/chat-agent-session.js";
 export type {
     AgentRunner,
@@ -50,4 +50,4 @@ export {
     type AssembleAgentRunnerDepsInput,
 } from "../service/agent/logic/assemble-agent-runner-deps.js";
 export { DEFAULT_AGENT_MAX_STEPS } from "../service/agent/logic/agent-run-max-steps.js";
-export { DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID } from "../service/agent/default-subagent-definition.js";
+export { DEFAULT_SUBAGENT_DEFINITION, GENERAL_AGENT_ID } from "../domain/model/agent/general-agent.js";

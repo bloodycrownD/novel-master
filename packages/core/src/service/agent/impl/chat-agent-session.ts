@@ -4,15 +4,15 @@
  * @module service/agent/impl/chat-agent-session
  */
 
-import type { MessageContent } from "@/domain/chat/model/message.js";
-import type { ChatMessageData } from "@/domain/chat/model/message.js";
-import type { MessageUsage } from "@/domain/chat/model/message-usage.js";
+import type { MessageContent } from "@/domain/model/chat/message.js";
+import type { ChatMessageData } from "@/domain/model/chat/message.js";
+import type { MessageUsage } from "@/domain/model/chat/message-usage.js";
 import type { MessageService } from "@/service/chat/message.port.js";
-import type { MessageAttachment } from "@/domain/chat/model/message-attachment.schema.js";
+import type { MessageAttachment } from "@/domain/model/chat/message-attachment.schema.js";
 import { assert } from "@/common/assert.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
-import type { AgentSession } from "@/domain/agent/session/agent-session.port.js";
+import type { AgentSession } from "@/domain/model/agent/agent-session.port.js";
 
 /** {@link ChatAgentSession.append} 的消息选项（透传 `MessageService.append`）。 */
 interface ChatAgentSessionAppendOptions {

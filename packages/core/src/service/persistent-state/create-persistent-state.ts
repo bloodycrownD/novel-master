@@ -7,7 +7,7 @@
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { createKkvService } from "@/service/kkv/create-kkv-service.js";
 import { SessionKkvServiceFactory } from "@/service/session-kkv/create-session-kkv-service.js";
-import { DefaultPersistentState } from "./impl/persistent-state.service.js";
+import { DefaultPersistentState } from "@/domain/manager/persistent-state/persistent-state.service.js";
 import type { PersistentState } from "./persistent-state.port.js";
 
 /** PersistentState 工厂集合。 */

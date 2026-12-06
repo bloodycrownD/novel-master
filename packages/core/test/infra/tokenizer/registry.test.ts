@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  DefaultTokenCounterRegistry, HeuristicTokenCounter, TokenizerFamilyResolver  } from "../../../src/infra/tokenizer/index.js";
+import {  DefaultTokenCounterRegistry, HeuristicTokenCounter, TokenizerFamilyResolver  } from "../../../src/public/tokenizer.js";
 import {  emptyRegistryDeps  } from "./registry-test-helpers.js";
 
 describe("TokenCounterRegistry", () => {

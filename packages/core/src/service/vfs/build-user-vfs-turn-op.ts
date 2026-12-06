@@ -4,8 +4,8 @@
  * @module service/vfs/build-user-vfs-turn-op
  */
 
-import { attachmentPath } from "@/domain/chat/logic/message/attachment-path.js";
-import { UserVfsSaveMapping } from "@/domain/vfs/logic/user-vfs-save-mapping.js";
+import { attachmentPath } from "@/domain/component/chat/message/attachment-path.js";
+import { UserVfsSaveMapping } from "@/domain/component/vfs/user-vfs-save-mapping.js";
 import type { UserVfsTurnOp, UserVfsTurnToolSpec } from "@/service/chat/user-vfs-turn.port.js";
 
 /** 工具 ID 自增序号（模块内 holder，对象管理）。 */

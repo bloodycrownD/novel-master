@@ -4,13 +4,13 @@
  * @module service/message-checkpoint/message-checkpoint-factory
  */
 
-import { SqliteMessageRepository } from "@/domain/chat/repositories/impl/sqlite-message.repository.js";
-import type { TruncateTailDeps } from "@/domain/message-checkpoint/logic/truncate-tail-in-transaction.js";
-import type { CheckpointRepoDeps } from "@/domain/message-checkpoint/model/checkpoint-repo-deps.js";
-import { SqliteMessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import { SqliteSessionKkvRepository } from "@/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.js";
-import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
+import { SqliteMessageRepository } from "@/domain/repo/chat/sqlite-message.repository.js";
+import type { TruncateTailDeps } from "@/domain/manager/message-checkpoint/truncate-tail-in-transaction.js";
+import type { CheckpointRepoDeps } from "@/domain/manager/message-checkpoint/checkpoint-repo-deps.js";
+import { SqliteMessageCheckpointRepository } from "@/domain/repo/message-checkpoint/sqlite-message-checkpoint.repository.js";
+import { SqliteSessionKkvRepository } from "@/domain/repo/session-kkv/sqlite-session-kkv.repository.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/sqlite-vfs-revision.repository.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { DefaultMessageCheckpointService } from "./impl/message-checkpoint.service.js";
 import { DefaultMessageRollbackService } from "./impl/message-rollback.service.js";

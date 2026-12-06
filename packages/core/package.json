@@ -99,16 +99,16 @@
       "import": "./dist/infra/sksp/node.js"
     },
     "./nmtp": {
-      "types": "./dist/infra/nmtp/index.d.ts",
-      "import": "./dist/infra/nmtp/index.js"
+      "types": "./dist/public/nmtp.d.ts",
+      "import": "./dist/public/nmtp.js"
     },
     "./tokenizer": {
-      "types": "./dist/infra/tokenizer/index.d.ts",
-      "import": "./dist/infra/tokenizer/index.js"
+      "types": "./dist/public/tokenizer.d.ts",
+      "import": "./dist/public/tokenizer.js"
     },
     "./llm-protocol": {
-      "types": "./dist/infra/llm-protocol/index.d.ts",
-      "import": "./dist/infra/llm-protocol/index.js"
+      "types": "./dist/public/llm-protocol.d.ts",
+      "import": "./dist/public/llm-protocol.js"
     },
     "./log": {
       "types": "./dist/infra/log/index.d.ts",
@@ -131,8 +131,8 @@
       "import": "./dist/public/skills.js"
     },
     "./stored-config-validity": {
-      "types": "./dist/domain/agent/stored-config-validity/index.d.ts",
-      "import": "./dist/domain/agent/stored-config-validity/index.js"
+      "types": "./dist/domain/component/agent/stored-config-validity/index.d.ts",
+      "import": "./dist/domain/component/agent/stored-config-validity/index.js"
     },
     "./i18n": {
       "types": "./dist/i18n/index.d.ts",
@@ -147,8 +147,8 @@
       "import": "./dist/i18n/generated-settings-catalog.js"
     },
     "./domain/chat/presentation/*": {
-      "types": "./dist/domain/chat/presentation/*",
-      "import": "./dist/domain/chat/presentation/*"
+      "types": "./dist/domain/component/chat/presentation/*",
+      "import": "./dist/domain/component/chat/presentation/*"
     }
   },
   "scripts": {

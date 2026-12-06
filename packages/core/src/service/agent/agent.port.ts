@@ -4,10 +4,10 @@
  * @module service/agent/agent.port
  */
 
-import type { AgentDefinition } from "@/domain/agent/model/agent-definition.js";
-import type { AgentRunResult } from "@/domain/agent/model/agent-run-result.js";
-import type { AbortScope } from "@/domain/abort/model/abort-scope.js";
-import type { LlmStreamEvent } from "@/infra/llm-protocol/ports/adapter.port.js";
+import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
+import type { AgentRunResult } from "@/domain/model/agent/agent-run-result.js";
+import type { AbortScope } from "@/domain/component/abort/abort-scope.js";
+import type { LlmStreamEvent } from "@/domain/model/llm/adapter.port.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
 

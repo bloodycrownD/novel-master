@@ -26,12 +26,12 @@
  * @module service/compaction-conditions/run-compaction
  */
 
-import { DepthSlice } from "@/domain/depth/logic/depth-slice.js";
-import { HideMessageRange } from "@/domain/depth/logic/resolve-hide-message-range.js";
-import { DEFAULT_HIDE_START_DEPTH } from "@/domain/compaction-conditions/model/compaction-conditions.js";
-import type { LongTaskHooks } from "@/domain/abort/model/abort-scope.js";
-import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/domain/session-kkv/model/session-kkv-domains.js";
-import { SessionApiPromptTokenEntry } from "@/infra/tokenizer/logic/session-api-prompt-token-store.js";
+import { DepthSlice } from "@/domain/component/depth/depth-slice.js";
+import { HideMessageRange } from "@/domain/manager/depth/resolve-hide-message-range.js";
+import { DEFAULT_HIDE_START_DEPTH } from "@/domain/model/compaction-conditions/compaction-conditions.js";
+import type { LongTaskHooks } from "@/domain/component/abort/abort-scope.js";
+import { SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT } from "@/domain/model/session-kkv/session-kkv-domains.js";
+import { SessionApiPromptTokenEntry } from "@/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import type { MessageService } from "@/service/chat/message.port.js";
 import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
 import { LogFactory } from "@/infra/log/logger.js";

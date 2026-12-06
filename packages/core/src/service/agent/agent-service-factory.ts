@@ -4,13 +4,13 @@
  * @module service/agent/agent-service-factory
  */
 
-import type { AgentSession } from "@/domain/agent/session/agent-session.port.js";
-import type { ToolRegistry } from "@/domain/tool/logic/tool-registry.js";
-import type { BuiltinToolContext } from "@/domain/tool/builtin/builtin-tool-context.js";
-import type { ChatMessageData } from "@/domain/chat/model/message.js";
+import type { AgentSession } from "@/domain/model/agent/agent-session.port.js";
+import type { ToolRegistry } from "@/domain/component/tool/tool-registry.js";
+import type { BuiltinToolContext } from "@/domain/manager/tool/builtin-tool-context.js";
+import type { ChatMessageData } from "@/domain/model/chat/message.js";
 
-import type { ProviderRepository } from "@/domain/provider/repositories/provider.port.js";
-import type { SavedModelRepository } from "@/domain/provider/repositories/saved-model.port.js";
+import type { ProviderRepository } from "@/domain/repo/provider/provider.port.js";
+import type { SavedModelRepository } from "@/domain/repo/provider/saved-model.port.js";
 import type { ModelRequestService } from "../provider/model-request.port.js";
 import type { SimpleEventBus } from "@/common/events.js";
 import type { SessionKkvService } from "../session-kkv/session-kkv.port.js";
@@ -24,12 +24,15 @@ import type { AgentStreamRegistry, AgentStreamRegistryHandle } from "./agent-str
 import type { SkillService } from "@/service/skills/skills.port.js";
 import { DefaultAgentRunner } from "./impl/agent-runner.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { FileAgentDefinitionRepository } from "@/domain/agent/repositories/impl/file-based-agent-definition.repository.js";
+import { FileAgentDefinitionRepository } from "@/domain/repo/agent/file-based-agent-definition.repository.js";
+import { DefaultVfsService } from "@/domain/manager/vfs/vfs.service.js";
+import { RevisionAwareVfsService } from "@/domain/manager/vfs/revision-aware-vfs.service.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
 import type { PersistentState } from "../persistent-state/persistent-state.port.js";
-import { DefaultAgentRegistryService } from "./impl/agent-registry.service.js";
+import { DefaultAgentRegistryService } from "@/domain/manager/agent/agent-registry.service.js";
 import type { AgentRegistryService } from "./agent-registry.port.js";
-import { AbortScopeFactory } from "@/domain/abort/logic/create-abort-scope.js";
-import type { AbortScope } from "@/domain/abort/model/abort-scope.js";
+import { AbortScopeFactory } from "@/domain/component/abort/create-abort-scope.js";
+import type { AbortScope } from "@/domain/component/abort/abort-scope.js";
 import type { AgentAbortRegistry } from "./agent-abort-registry.port.js";
 
 export interface CreateAgentRunnerDeps {
@@ -78,13 +81,21 @@ export const AgentServiceFactory = {
     },
 
     /**
+   * 组装文件后端的 Agent 定义仓储（变更点 3：VFS 能力改构造注入后，RevisionAware
+   * 包装的装配编排从 repository 上移到本装配点；写侧 source='user' 口径不变）。
+   */
+    createFileAgentDefinitionRepository(conn: TdbcConnection): FileAgentDefinitionRepository {
+        return new FileAgentDefinitionRepository(new RevisionAwareVfsService(conn, new DefaultVfsService(new SqliteVfsEntryRepository(conn)), { source: "user" }));
+    },
+
+    /**
    * 创建文件后端的 Agent 注册表服务（变更点 31：定义落 meta/agents/*.yaml）。
    *
    * @param conn - NovelMasterBootstrap.bootstrap 之后已打开的连接
    * @param state - 可选；注入时 {@link AgentRegistryService.delete} 会重置当前指针
    */
     createRegistry(conn: TdbcConnection, state?: PersistentState): AgentRegistryService {
-        return new DefaultAgentRegistryService({ repository: new FileAgentDefinitionRepository(conn), state });
+        return new DefaultAgentRegistryService({ repository: AgentServiceFactory.createFileAgentDefinitionRepository(conn), state });
     },
 
     /**

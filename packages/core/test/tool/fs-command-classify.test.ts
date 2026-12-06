@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  FsCommand  } from "../../src/domain/tool/logic/fs-command.js";
+import {  FsCommand  } from "../../src/domain/component/command/fs-command.js";
+import {  FsCommandOps  } from "../../src/domain/manager/tool/fs-command.js";
 
 describe("FsCommand.classify", () => {
     it("ls 只读", () => {
@@ -72,17 +73,17 @@ describe("FsCommand.classify", () => {
 describe("FsCommand.classifyMutatingToolCall", () => {
     it("write/edit 返回 path", () => {
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("write", { path: "/a.txt", content: "x" }),
+            FsCommandOps.classifyMutatingToolCall("write", { path: "/a.txt", content: "x" }),
             { mutating: true, paths: ["/a.txt"] },
         );
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("edit", { path: "/b.txt", old: "a", new: "b" }),
+            FsCommandOps.classifyMutatingToolCall("edit", { path: "/b.txt", old: "a", new: "b" }),
             { mutating: true, paths: ["/b.txt"] },
         );
     });
 
     it("write/edit 空 path 突变但无路径", () => {
-        assert.deepEqual(FsCommand.classifyMutatingToolCall("write", { content: "x" }), {
+        assert.deepEqual(FsCommandOps.classifyMutatingToolCall("write", { content: "x" }), {
             mutating: true,
             paths: null,
         });
@@ -90,20 +91,20 @@ describe("FsCommand.classifyMutatingToolCall", () => {
 
     it("fs ls 只读", () => {
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("fs", { action: "ls", path: "/" }),
+            FsCommandOps.classifyMutatingToolCall("fs", { action: "ls", path: "/" }),
             { mutating: false, paths: null },
         );
     });
 
     it("fs 无 action 非突变", () => {
-        assert.deepEqual(FsCommand.classifyMutatingToolCall("fs", {}), {
+        assert.deepEqual(FsCommandOps.classifyMutatingToolCall("fs", {}), {
             mutating: false,
             paths: null,
         });
     });
 
     it("read 等非突变 tool", () => {
-        assert.deepEqual(FsCommand.classifyMutatingToolCall("read", { path: "/a" }), {
+        assert.deepEqual(FsCommandOps.classifyMutatingToolCall("read", { path: "/a" }), {
             mutating: false,
             paths: null,
         });
@@ -112,7 +113,7 @@ describe("FsCommand.classifyMutatingToolCall", () => {
     it("skill write/edit 返回带 domain 的合成键", () => {
         // write 缺省 domain=project（与 skill-tool 的 write 分支同口径）
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("skill", {
+            FsCommandOps.classifyMutatingToolCall("skill", {
                 action: "write",
                 name: "demo",
                 content: "x",
@@ -120,7 +121,7 @@ describe("FsCommand.classifyMutatingToolCall", () => {
             { mutating: true, paths: ["skill:project:/meta/skills/demo/SKILL.md"] },
         );
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("skill", {
+            FsCommandOps.classifyMutatingToolCall("skill", {
                 action: "edit",
                 name: "demo",
                 domain: "global",
@@ -131,7 +132,7 @@ describe("FsCommand.classifyMutatingToolCall", () => {
         );
         // 嵌套相对路径归一化后进键（与 service 层 resolveSkillRelPath 同内核）
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("skill", {
+            FsCommandOps.classifyMutatingToolCall("skill", {
                 action: "edit",
                 name: "demo",
                 domain: "global",
@@ -145,20 +146,20 @@ describe("FsCommand.classifyMutatingToolCall", () => {
 
     it("skill load/read/list 只读；非法输入保守突变不排队", () => {
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("skill", { action: "load", name: "demo" }),
+            FsCommandOps.classifyMutatingToolCall("skill", { action: "load", name: "demo" }),
             { mutating: false, paths: null },
         );
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("skill", { action: "read", name: "demo" }),
+            FsCommandOps.classifyMutatingToolCall("skill", { action: "read", name: "demo" }),
             { mutating: false, paths: null },
         );
-        assert.deepEqual(FsCommand.classifyMutatingToolCall("skill", { action: "list" }), {
+        assert.deepEqual(FsCommandOps.classifyMutatingToolCall("skill", { action: "list" }), {
             mutating: false,
             paths: null,
         });
         // edit 缺 domain（schema 会拒）→ 突变但不排队
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("skill", {
+            FsCommandOps.classifyMutatingToolCall("skill", {
                 action: "edit",
                 name: "demo",
                 oldString: "a",
@@ -168,7 +169,7 @@ describe("FsCommand.classifyMutatingToolCall", () => {
         );
         // path 带 .. → 突变但不排队
         assert.deepEqual(
-            FsCommand.classifyMutatingToolCall("skill", {
+            FsCommandOps.classifyMutatingToolCall("skill", {
                 action: "edit",
                 name: "demo",
                 domain: "global",

@@ -15,12 +15,18 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { VersionCleanupTask } from "../../src/domain/maintenance/tasks/version-cleanup.js";
-import { SessionFiles } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
+import { createVersionCleanupTask } from "../../src/domain/manager/maintenance/version-cleanup.js";
+import { SessionFiles } from "../../src/domain/manager/message-checkpoint/list-session-files.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT } from "../../src/service/persistent-preferences/impl/preference-keys.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention } from "../../src/service/persistent-preferences/impl/preference-keys.js";
 import { createPersistentPreferences } from "../../src/service/persistent-preferences/create-persistent-preferences.js";
-import { SqliteMessageCheckpointRepository } from "../../src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
+import { SqliteMessageCheckpointRepository } from "../../src/domain/repo/message-checkpoint/sqlite-message-checkpoint.repository.js";
+
+/** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
+const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
+    const rawLimit = await createPersistentPreferences(conn).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+    return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
+});
 
 let db: CheckpointDb;
 let projectId: string;

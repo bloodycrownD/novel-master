@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AbortError } from "../../src/domain/abort/logic/create-abort-error.js";
+import { AbortError } from "../../src/infra/abort/create-abort-error.js";
 import { HttpMcpTransport } from "../../src/infra/mcp/impl/http-mcp-transport.js";
 import { McpTransportError } from "../../src/infra/mcp/ports/mcp-transport.port.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/client";

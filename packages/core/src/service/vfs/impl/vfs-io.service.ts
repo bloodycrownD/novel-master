@@ -11,8 +11,8 @@
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/domain/character-card/logic/character-card-limits.js";
-import { VfsZipPath } from "@/domain/vfs/logic/vfs-zip-path.js";
+import { CHARACTER_CARD_MAX_INPUT_BYTES } from "@/domain/model/character-card/character-card-limits.js";
+import { VfsZipPath } from "@/domain/component/zip/vfs-zip-path.js";
 import type {
     BatchApplyOptions,
     BatchApplyReport,
@@ -25,34 +25,13 @@ import type {
     VfsImportOutcome,
     VfsImportRequest,
     VfsIoService,
-} from "@/domain/vfs/ports/vfs-io.port.js";
-import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
-import type { WorkplaceRepository } from "@/domain/workplace/repositories/workplace.port.js";
-import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
-import { DefaultVfsZipIoService } from "./vfs-zip-io.service.js";
-import { DefaultVfsBatchIoService } from "./vfs-batch-io.service.js";
-import { DefaultCharacterCardImportService } from "./character-card-import.service.js";
-
-/** @internal 合并 zip / 批量 / 角色卡三组旧测试钩子；zip 与角色卡共用除 throwOnWriteLogical 外的字段。 */
-export type VfsIoTestHook = {
-    /** zip / 角色卡分片写故障注入（逐条路径；注入片强制走逐条以便命中） */
-    readonly throwOnInsertLogical?: string;
-    /** 批量 apply 通道故障注入 */
-    readonly throwOnWriteLogical?: string;
-    /** @internal 固定每片文件数：传了就每片恒为该值、不看实测耗时（需要确定片数的用例用） */
-    readonly fixedShardSize?: number;
-    /** @internal called immediately before deleteVfsPrefix in phase B */
-    readonly onBeforeDeletePrefix?: () => void;
-    /** @internal 快路径不可用注入：分片强制走逐条路径 */
-    readonly disableFastPath?: boolean;
-    /** @internal 快路径命中回调 */
-    readonly onFastPath?: () => void;
-    /**
-   * @internal 替换事务内 workplace repo（故障注入：让补规则行语句真失败）。
-   * 缺省时用 SqliteWorkplaceRepository(tx)。
-   */
-    readonly createWorkplaceRepo?: (conn: TdbcConnection) => WorkplaceRepository;
-};
+} from "@/domain/model/vfs/vfs-io.port.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.port.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
+import { DefaultVfsZipIoService } from "@/domain/manager/vfs/vfs-zip-io.service.js";
+import { DefaultVfsBatchIoService } from "@/domain/manager/vfs/vfs-batch-io.service.js";
+import { DefaultCharacterCardImportService } from "@/domain/manager/vfs/character-card-import.service.js";
+import type { VfsIoTestHook } from "@/domain/manager/vfs/vfs-io-test-hook.js";
 
 type DefaultVfsIoServiceOptions = {
     readonly testHook?: VfsIoTestHook;

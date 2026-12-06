@@ -6,16 +6,16 @@ import {  Result  } from "../../../src/errors/either.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { AgentDefinition } from "@/domain/agent/model/agent-definition.js";
+import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
 import {  AppErrorOps  } from "@/errors/app-error.js";
 import {  AgentTurnRunner, type AgentTurnRuntimePort  } from "@/service/agent/logic/run-agent-turn.js";
 import type { UserVfsTurnService } from "@/service/chat/user-vfs-turn.port.js";
-import {  userVfsUnifiedToolTurnFlag  } from "@/domain/feature-flags/user-vfs-unified-tool-turn.js";
-import {  UserMessageFormatter  } from "@/domain/chat/logic/prompt/user-message-formatter.js";
-import {  AttachmentXmlCodec  } from "@/domain/chat/logic/attachment/attachment-xml-codec.js";
-import {  AttachmentScanner  } from "@/domain/chat/logic/attachment/attachment-scanner.js";
-import {  messageAttachmentSchema, type MessageAttachment  } from "@/domain/chat/model/message-attachment.schema.js";
-import type { AnnotateDraft } from "@/domain/chat/model/annotate-draft.schema.js";
+import {  userVfsUnifiedToolTurnFlag  } from "@/infra/config/user-vfs-unified-tool-turn.js";
+import {  UserMessageFormatter  } from "@/domain/component/chat/prompt/user-message-formatter.js";
+import {  AttachmentXmlCodec  } from "@/domain/component/chat/attachment/attachment-xml-codec.js";
+import {  AttachmentScanner  } from "@/domain/component/chat/attachment/attachment-scanner.js";
+import {  messageAttachmentSchema, type MessageAttachment  } from "@/domain/model/chat/message-attachment.schema.js";
+import type { AnnotateDraft } from "@/domain/model/chat/annotate-draft.schema.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 
 const sampleDefinition: AgentDefinition = {

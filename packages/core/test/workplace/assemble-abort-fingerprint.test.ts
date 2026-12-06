@@ -16,13 +16,13 @@ import {  describe, it  } from "node:test";
 
 import {  SessionKkvServiceFactory  } from "../../src/service/session-kkv/create-session-kkv-service.js";
 import {  WorkplaceServiceFactory  } from "../../src/service/workplace/create-workplace-service.js";
-import {  WorkplaceDisplayAssembler  } from "../../src/service/workplace/assemble-workplace-display.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/domain/session-kkv/model/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "../../src/domain/workplace/logic/rule-snapshot-codec.js";
-import {  FileCache  } from "../../src/domain/workplace/logic/load-or-fill-file-cache.js";
+import {  WorkplaceDisplayAssembler  } from "../../src/domain/manager/workplace/assemble-workplace-display.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec  } from "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  FileCache  } from "../../src/domain/manager/workplace/load-or-fill-file-cache.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import type { AgentPromptLayout } from "../../src/domain/prompt/model/agent-prompt-layout.js";
-import type { VfsService } from "../../src/domain/vfs/ports/vfs-service.port.js";
+import type { AgentPromptLayout } from "../../src/domain/model/prompt/agent-prompt-layout.js";
+import type { VfsService } from "../../src/domain/model/vfs/vfs-service.port.js";
 
 novelMasterTestFixture();
 

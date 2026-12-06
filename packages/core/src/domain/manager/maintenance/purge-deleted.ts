@@ -1,0 +1,170 @@
+/**
+ * purge-deleted：后台清理全部已软删项目与会话（§3.5 任务清单，来源
+ * `BackgroundPurge` 骨架连 `SessionDataPurge` 搬入 + session/project.service 的
+ * purgeDeleted 收编）。
+ *
+ * 骨架纪律原样保留：队列=listQueue() 按 handled 去重，逐项小事务（项目项内是
+ * 「每会话一个小事务 + 末事务」），失败不中断整批（记日志继续下一项，失败项保留
+ * 软删标记下次启动重试），每批清完重列队列续清。单飞守卫由调度器的 in-flight
+ * 去重承担（同名任务安排多次 = 跑一次）。
+ *
+ * 清理体全貌（变更点 34）＝ 删 checkpoint 锚点行 + 按会话/项目路径前缀删
+ * vfs_revision 行（范围含根自身、上界按后继公式；整体删除不走保留上限，blob 由
+ * 触发器接管回收）+ 按前缀删 vfs_entry 行（messages / kkv / workplace 各步不变）。
+ * 末尾双 GC 兜底语义保留（标记与清理之间被杀的项）：队列清空后改为安排
+ * blob-gc / file-cache-gc，并同批安排 version-cleanup / checkpoint-record-gc
+ * （安排点②含 purge 链，G-2——锚点行没了，孤儿 record 必须有人接手）。
+ *
+ * @module domain/manager/maintenance/purge-deleted
+ */
+
+import { Path } from "@/common/path.js";
+import { SqliteMessageRepository } from "@/domain/repo/chat/sqlite-message.repository.js";
+import { SqliteProjectRepository } from "@/domain/repo/chat/sqlite-project.repository.js";
+import { SqliteSessionRepository } from "@/domain/repo/chat/sqlite-session.repository.js";
+import { SqliteSkillDisabledRuleRepository } from "@/domain/repo/skills/sqlite-skill-disabled-rule.repository.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/sqlite-vfs-revision.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/domain/repo/message-checkpoint/sqlite-message-checkpoint.repository.js";
+import { SqliteSessionKkvRepository } from "@/domain/repo/session-kkv/sqlite-session-kkv.repository.js";
+import { SqliteSessionRunStateRepository } from "@/domain/repo/session-run-state/sqlite-session-run-state.repository.js";
+import { SqliteWorkplaceRepository } from "@/domain/repo/workplace/sqlite-workplace.repository.js";
+import { LogFactory } from "@/infra/log/logger.js";
+import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
+import type { MaintenanceTask } from "@/infra/task-scheduler/maintenance-registry.js";
+import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
+
+const log = LogFactory.create("maintenance.purge-deleted");
+
+/**
+ * 会话数据公共五步清（不含 run_state、不含 chat_session 行删除）。必须在事务内调。
+ *
+ * 行缺失时各项都是按 id 的空操作——项目 purge 连带清「已删未清会话」与异步复制
+ * 重做（resumeCopies 步骤 2）都靠它幂等清残留。
+ */
+// nm-style: keep-public — 变更点 34 搬入的公共清理体：session.service 的复制占位残留清理（cancelPlaceholder）与本任务的会话/项目清理共用，内联会复制三份。
+export const SessionDataPurge = {
+    async clear(tx: TdbcConnection, projectId: string, sessionId: string): Promise<void> {
+        await new SqliteMessageRepository(tx).deleteBySession(sessionId);
+        // 删锚点行 + 按会话路径前缀删 revision 行（变更点 34，收口在 deleteData）。
+        await new SqliteMessageCheckpointRepository(tx).deleteCheckpointsForSession(sessionId);
+        const root = `/projects/${projectId}/sessions/${sessionId}`;
+        await new SqliteVfsRevisionRepository(tx).deleteUnderPrefix(root, Path.subtreeRangeEnd(root));
+        await new SqliteSessionKkvRepository(tx).clearSession(sessionId);
+        // 统一路径模型：entry 按会话子树绝对前缀删除（版本行已在上一步按前缀删掉）。
+        await new SqliteVfsEntryRepository(tx).deleteRecursiveIfAny(Path.stripTrailingSlash(root));
+        // workplace 规则行与 VFS 同一绝对路径坐标系（变更点 35），按会话子树前缀清理
+        //（含该会话 meta 子树的规则行）。
+        await new SqliteWorkplaceRepository(tx).deleteRulesUnderPrefix(`/projects/${projectId}/sessions/${sessionId}`);
+    },
+} as const;
+
+export const PurgeDeletedTask: MaintenanceTask = {
+    id: "purge-deleted",
+    async run({ conn, onProgress }) {
+        let purged = 0;
+        let batch = 0;
+        const report = async (): Promise<void> => {
+            await onProgress?.({ batch, purged });
+        };
+
+        // 先清项目队列：项目 purge 连带清该项目全部会话的数据（含未标记删除的）。
+        const handled = new Set<string>();
+        let projects = (await new SqliteProjectRepository(conn).listDeleted()).filter((item) => !handled.has(item.id));
+        while (projects.length > 0) {
+            for (const project of projects) {
+                handled.add(project.id);
+                try {
+                    const removed = await purgeProject(conn, project.id);
+                    purged += removed;
+                    batch += 1;
+                    await report();
+                } catch (error) {
+                    log.warn("已删项目清理失败（下次启动重试）", { projectId: project.id, error });
+                }
+            }
+            // 清理进行中新标记的项要在这一次里清掉，不等下次启动。
+            projects = (await new SqliteProjectRepository(conn).listDeleted()).filter((item) => !handled.has(item.id));
+        }
+
+        // 再清会话队列：未被项目 purge 连带删行的会话逐个整树清理。
+        const handledSessions = new Set<string>();
+        let sessions = (await new SqliteSessionRepository(conn).listDeleted()).filter((item) => !handledSessions.has(item.id));
+        while (sessions.length > 0) {
+            for (const session of sessions) {
+                handledSessions.add(session.id);
+                    try {
+                    await conn.transaction(async (tx) => {
+                        await SessionDataPurge.clear(tx, session.projectId, session.id);
+                        // 行可能已被项目 purge 连带硬删：按 id 删除落空是合法空操作。
+                        await new SqliteSessionRepository(tx).delete(session.id);
+                    });
+                    purged += 1;
+                    batch += 1;
+                    await report();
+                } catch (error) {
+                    log.warn("已删会话清理失败（下次启动重试）", { sessionId: session.id, error });
+                }
+            }
+            sessions = (await new SqliteSessionRepository(conn).listDeleted()).filter((item) => !handledSessions.has(item.id));
+        }
+
+        // 队列清空后的兜底安排：双 GC（标记与清理之间被杀的项只剩这里能回收）
+        // + version-cleanup / checkpoint-record-gc（锚点行没了，孤儿 record 与
+        // 无引用版本必须有人接手，G-2）。
+        Maintenance.schedule(conn, "blob-gc", "file-cache-gc", "version-cleanup", "checkpoint-record-gc");
+        return { done: true };
+    },
+} as const;
+
+/**
+ * 单个已删项目的清理：每会话一个小事务清数据（中途被杀后重启从剩下的会话继续，
+ * 已清的会话重复清是空操作）+ 末事务收尾（忙碌守卫返 0 等下一轮）。
+ *
+ * @returns 是否删掉了项目行（进度计数的 1/0）
+ */
+// nm-style: keep-local — 单项目清理的独立 IO 管线（逐会话小事务可续跑 + 末事务收尾事务序），内联会把事务边界状态机拆进任务主循环。
+async function purgeProject(conn: TdbcConnection, projectId: string): Promise<number> {
+    const purgedSessions = new Set<string>();
+    let pending = await listAllSessions(conn, projectId);
+    while (pending.length > 0) {
+        for (const session of pending) {
+            await conn.transaction(async (tx) => {
+                await SessionDataPurge.clear(tx, projectId, session.id);
+            });
+            purgedSessions.add(session.id);
+        }
+        // 标记之后仍可能有会话建到该项目下，清完这一批再列一次。
+        pending = (await listAllSessions(conn, projectId)).filter((s) => !purgedSessions.has(s.id));
+    }
+
+    return await conn.transaction(async (tx) => {
+        // 忙碌检查漏掉「标记之后才写运行状态行」的生成任务时保留标记等下一轮。
+        if (await new SqliteSessionRunStateRepository(tx).countActiveByProject(projectId) > 0) return 0;
+        // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理。
+        await new SqliteSessionRunStateRepository(tx).deleteByProject(projectId);
+        await new SqliteSessionRepository(tx).deleteByProject(projectId);
+        // 项目 scope 只剩 meta（会话都有自己的 scope）；技能负清单行一并清理，
+        // 避免留下指向已删项目的孤儿禁用行。
+        await new SqliteSkillDisabledRuleRepository(tx).removeScope(`project:${projectId}`);
+        // 统一路径模型：项目 workplace 与 meta 的版本行随整体删除按前缀直接删
+        // （变更点 34：整体删除不走保留上限，blob 由触发器在删行时接管回收），
+        // 再各按绝对前缀删 entry——漏掉 entry 会让已删项目的文件残留树中、head
+        // 指向已删 revision 行形成永久孤儿（entry 无任何 GC 机制）。
+        const workplaceRoot = `/projects/${projectId}/workplace`;
+        await new SqliteVfsRevisionRepository(tx).deleteUnderPrefix(workplaceRoot, Path.subtreeRangeEnd(workplaceRoot));
+        const metaRoot = `/projects/${projectId}/meta`;
+        await new SqliteVfsRevisionRepository(tx).deleteUnderPrefix(metaRoot, Path.subtreeRangeEnd(metaRoot));
+        // entry 按项目前缀整体删（含 `/projects/{pid}` 根自身与 sessions 层级目录行）——
+        // 只删 workplace/meta 两个子前缀会留下孤儿目录行（entry 无任何 GC 机制，永久残留）。
+        await new SqliteVfsEntryRepository(tx).deleteRecursiveIfAny(Path.stripTrailingSlash(`/projects/${projectId}`));
+        // workplace 规则行按项目子树前缀清理（变更点 35；会话级规则已随上面逐会话清掉）。
+        await new SqliteWorkplaceRepository(tx).deleteRulesUnderPrefix(`/projects/${projectId}`);
+        return await new SqliteProjectRepository(tx).delete(projectId) ? 1 : 0;
+    });
+}
+
+/** 该项目的全部会话（含子 agent 会话、含已软删行）：purge 连带清「已删未清会话」的前提。 */
+async function listAllSessions(conn: TdbcConnection, projectId: string): Promise<ReadonlyArray<{ id: string }>> {
+    return await new SqliteSessionRepository(conn).listAllByProject(projectId);
+}

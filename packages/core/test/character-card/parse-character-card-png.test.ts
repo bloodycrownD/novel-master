@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  CharacterCardToMdTree  } from "../../src/domain/character-card/logic/character-card-to-md-tree.js";
+import {  CharacterCardToMdTree  } from "../../src/domain/component/character-card/character-card-to-md-tree.js";
 import {  buildBrokenPngBytes, buildPngWithOnlyItxtChara, buildPngWithOnlyZtxtChara, buildPngWithTextChara  } from "./helpers/png-chara-fixture.js";
 
 const SAMPLE_CARD = {

@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import type { AgentDefinition } from "@/domain/agent/model/agent-definition.js";
-import type { AgentRunResult } from "@/domain/agent/model/agent-run-result.js";
+import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
+import type { AgentRunResult } from "@/domain/model/agent/agent-run-result.js";
 import type { AppError } from "@/errors/app-error.js";
 import {  Result  } from "@/errors/either.js";
-import type { ChatMessageData } from "@/domain/chat/model/message.js";
-import {  subagentTool, type TaskToolInput, type TaskToolOutput  } from "@/domain/tool/builtin/subagent-tool.js";
+import type { ChatMessageData } from "@/domain/model/chat/message.js";
+import {  subagentTool, type TaskToolInput, type TaskToolOutput  } from "@/domain/manager/tool/subagent-tool.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "@/domain/tool/builtin/builtin-tool-context.js";
+} from "@/domain/manager/tool/builtin-tool-context.js";
 import type { AgentRegistryService } from "@/service/agent/agent-registry.port.js";
 import type { MessageService } from "@/service/chat/message.port.js";
 import type { SessionService } from "@/service/chat/session.port.js";

@@ -2,12 +2,12 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  DefaultVfsIoService  } from "@novel-master/core/vfs";
-import {  VfsZipBuild  } from "../../src/domain/vfs/logic/vfs-zip-build.js";
+import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
 import {  Concurrency  } from "../../src/common/concurrency.js";
-import {  LiveHeadRevisionSeeder  } from "../../src/domain/vfs/logic/seed-live-head-revisions.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
-import {  SqliteVfsContentStore  } from "../../src/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
+import {  LiveHeadRevisionSeeder  } from "../../src/domain/manager/vfs/seed-live-head-revisions.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-revision.repository.js";
+import {  SqliteVfsContentStore  } from "../../src/domain/repo/vfs/sqlite-vfs-content-store.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

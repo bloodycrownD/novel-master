@@ -6,7 +6,7 @@
 
 import type { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { TokenizerOverride } from "@/infra/tokenizer/logic/resolve-tokenizer-family.js";
+import type { TokenizerOverride } from "@/domain/model/tokenizer/tokenizer-override.js";
 import type { ProviderModelService } from "../provider-model.port.js";
 
 /** 读口只需 getTokenCounterMode 这一个能力。 */

@@ -20,50 +20,50 @@
  * @module service/agent/logic/run-agent-turn
  */
 
-import {AgentTools} from "@/domain/agent/logic/resolve-agent-tools.js";
-import {AgentDefinitionValidator} from "@/domain/agent/logic/validate-agent-definition.js";
-import type {AgentDefinition} from "@/domain/agent/model/agent-definition.js";
-import type {AgentRunResult} from "@/domain/agent/model/agent-run-result.js";
-import {BuiltinTools} from "@/domain/tool/builtin/register-builtin-tools.js";
+import {AgentTools} from "@/domain/manager/agent/resolve-agent-tools.js";
+import {AgentDefinitionValidator} from "@/domain/component/agent/validate-agent-definition.js";
+import type {AgentDefinition} from "@/domain/model/agent/agent-definition.js";
+import type {AgentRunResult} from "@/domain/model/agent/agent-run-result.js";
+import {BuiltinTools} from "@/domain/manager/tool/register-builtin-tools.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSearchContext,
     BuiltinToolSkillsContext,
     RunChildAgentOptions
-} from "@/domain/tool/builtin/builtin-tool-context.js";
-import type {McpConnectionManager} from "@/domain/mcp/ports/mcp-connection.port.js";
-import {SKILL_TOOL_NAME} from "@/domain/tool/builtin/skill-tool.js";
-import type {SearchConfigStore} from "@/domain/tool/builtin/search/search-config.js";
-import {ToolRegistry} from "@/domain/tool/logic/tool-registry.js";
-import {AgentAllowedPaths} from "@/domain/vfs/logic/agent-allowed-paths.js";
+} from "@/domain/manager/tool/builtin-tool-context.js";
+import type {McpConnectionManager} from "@/domain/model/mcp/mcp-connection.port.js";
+import {SKILL_TOOL_NAME} from "@/domain/model/tool/tool.js";
+import type {SearchConfigStore} from "@/domain/manager/tool/search/search-config.js";
+import {ToolRegistry} from "@/domain/component/tool/tool-registry.js";
+import {AgentAllowedPaths} from "@/domain/component/vfs/agent-allowed-paths.js";
 import {FilteringVfsService} from "@/service/vfs/impl/filtering-vfs.service.js";
 import type {SimpleEventBus} from "@/common/events.js";
 import {AppError, AppErrorOps} from "@/errors/app-error.js";
-import {AbortScopeFactory} from "@/domain/abort/logic/create-abort-scope.js";
-import type {AbortScope} from "@/domain/abort/model/abort-scope.js";
+import {AbortScopeFactory} from "@/domain/component/abort/create-abort-scope.js";
+import type {AbortScope} from "@/domain/component/abort/abort-scope.js";
 import type {CoreMessageKey} from "@/i18n/keys.js";
 import {Result} from "@/errors/either.js";
-import {TextBlocks} from "@/domain/chat/content/text-blocks.js";
+import {TextBlocks} from "@/domain/component/chat/content/text-blocks.js";
 
 import {
     EVENT_AGENT_RUN_FAILED,
     EVENT_AGENT_RUN_FINISHED,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED
-} from "@/domain/events/model/event-types.js";
-import type {SendAnnotateDraft} from "@/domain/chat/model/annotate-draft.schema.js";
-import type {ComposerDraftTokenRange} from "@/domain/chat/model/composer-draft.schema.js";
-import type {MessageAttachment} from "@/domain/chat/model/message-attachment.schema.js";
-import {AttachmentXmlCodec} from "@/domain/chat/logic/attachment/attachment-xml-codec.js";
-import {AttachmentScanner} from "@/domain/chat/logic/attachment/attachment-scanner.js";
+} from "@/domain/model/events/event-types.js";
+import type {SendAnnotateDraft} from "@/domain/model/chat/annotate-draft.schema.js";
+import type {ComposerDraftTokenRange} from "@/domain/model/chat/composer-draft.schema.js";
+import type {MessageAttachment} from "@/domain/model/chat/message-attachment.schema.js";
+import {AttachmentXmlCodec} from "@/domain/component/chat/attachment/attachment-xml-codec.js";
+import {AttachmentScanner} from "@/domain/component/chat/attachment/attachment-scanner.js";
 import type {CompactionConditionEvaluator} from "@/service/compaction-conditions/compaction-factory.js";
-import {CoordinatedWrite} from "@/service/coordinated-write.js";
+import {CoordinatedWrite} from "@/domain/component/common/coordinated-write.js";
 import type {MessageCheckpointService} from "@/service/message-checkpoint/message-checkpoint.port.js";
 import type {MessageService} from "@/service/chat/message.port.js";
 import type {SessionService} from "@/service/chat/session.port.js";
 import type {ModelRequestService} from "@/service/provider/model-request.port.js";
-import type {LlmStreamEvent} from "@/infra/llm-protocol/ports/adapter.port.js";
-import type {ProviderRepository} from "@/domain/provider/repositories/provider.port.js";
-import type {SavedModelRepository} from "@/domain/provider/repositories/saved-model.port.js";
+import type {LlmStreamEvent} from "@/domain/model/llm/adapter.port.js";
+import type {ProviderRepository} from "@/domain/repo/provider/provider.port.js";
+import type {SavedModelRepository} from "@/domain/repo/provider/saved-model.port.js";
 import type {VfsService} from "@/service/vfs/vfs.port.js";
 import type {WorkplaceService} from "@/service/workplace/workplace.port.js";
 import type {ProjectService} from "@/service/chat/project.port.js";

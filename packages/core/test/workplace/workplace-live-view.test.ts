@@ -1,11 +1,11 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteWorkplaceRepository  } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
-import {  DefaultWorkplaceService  } from "@/service/workplace/impl/workplace.service.js";
-import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/domain/workplace/logic/default-dir-rule.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import {  SqliteWorkplaceRepository  } from "@/domain/repo/workplace/sqlite-workplace.repository.js";
+import {  DefaultWorkplaceService  } from "@/domain/manager/workplace/workplace.service.js";
+import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/domain/model/workplace/default-dir-rule.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 function createSpyingWorkplaceService(

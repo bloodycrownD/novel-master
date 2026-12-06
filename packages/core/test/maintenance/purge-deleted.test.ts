@@ -19,9 +19,9 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { type Row, type TdbcConnection } from "@novel-master/core";
 import { AppError } from "@/errors/app-error.js";
-import { PurgeDeletedTask } from "../../src/domain/maintenance/tasks/purge-deleted.js";
-import { SqliteSessionRepository } from "../../src/domain/chat/repositories/impl/sqlite-session.repository.js";
-import { SqliteWorkplaceRepository } from "../../src/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
+import { PurgeDeletedTask } from "../../src/domain/manager/maintenance/purge-deleted.js";
+import { SqliteSessionRepository } from "../../src/domain/repo/chat/sqlite-session.repository.js";
+import { SqliteWorkplaceRepository } from "../../src/domain/repo/workplace/sqlite-workplace.repository.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { createFailureInjector } from "../helpers/failure-injection.js";
 

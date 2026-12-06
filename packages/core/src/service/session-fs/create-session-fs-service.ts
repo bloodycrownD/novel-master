@@ -5,8 +5,8 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { SqliteMessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import { SqliteVfsRevisionRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-revision.repository.js";
+import { SqliteMessageCheckpointRepository } from "@/domain/repo/message-checkpoint/sqlite-message-checkpoint.repository.js";
+import { SqliteVfsRevisionRepository } from "@/domain/repo/vfs/sqlite-vfs-revision.repository.js";
 import { Path } from "@/common/path.js";
 import { MessageCheckpointFactory } from "@/service/message-checkpoint/message-checkpoint-factory.js";
 import type { RollbackProbe } from "@/service/message-checkpoint/message-rollback.port.js";

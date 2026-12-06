@@ -6,12 +6,12 @@
 
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
-import type { ValidateAgentDefinitionOptions } from "@/domain/agent/logic/validate-agent-definition.js";
-import type { ChatProject } from "@/domain/chat/model/project.js";
+import type { ValidateAgentDefinitionOptions } from "@/domain/component/agent/validate-agent-definition.js";
+import type { ChatProject } from "@/domain/model/chat/project.js";
 import type {
     ProjectAgentConfig,
     ProjectAgentConfigPatch,
-} from "@/domain/chat/model/project-agent-config.js";
+} from "@/domain/model/chat/project-agent-config.js";
 
 /** Project CRUD and copy operations. */
 export interface ProjectService {

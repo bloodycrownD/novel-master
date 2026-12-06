@@ -4,7 +4,7 @@
  * @module service/message-checkpoint/message-checkpoint.port
  */
 
-import type { AbortScope } from "@/domain/abort/model/abort-scope.js";
+import type { AbortScope } from "@/domain/component/abort/abort-scope.js";
 
 /**
  * Captures the session work tree after Agent mutating tools complete.

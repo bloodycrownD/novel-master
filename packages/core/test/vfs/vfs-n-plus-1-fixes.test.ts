@@ -13,9 +13,9 @@ import {  after, before, describe, it  } from "node:test";
 
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 
-import {  SqliteVfsContentStore  } from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
-import {  VfsTreeCopy  } from "@/domain/vfs/logic/vfs-tree-copy.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsContentStore  } from "@/domain/repo/vfs/sqlite-vfs-content-store.js";
+import {  VfsTreeCopy  } from "@/domain/manager/vfs/vfs-tree-copy.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 /** 带 SQL 计数的测试上下文：conn 是装饰过的，counter 和它一对一。 */

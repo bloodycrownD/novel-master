@@ -20,4 +20,4 @@ export {
     RULE_SNAPSHOT_CANON_KEY,
     STREAM_METRICS_FINAL_RATE_KEY,
     USER_VFS_PENDING_QUEUE_KEY,
-} from "../domain/session-kkv/model/session-kkv-domains.js";
+} from "../domain/model/session-kkv/session-kkv-domains.js";

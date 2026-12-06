@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  DoomLoopDetector  } from "../../src/domain/agent/logic/doom-loop.js";
+import {  DoomLoopDetector  } from "../../src/domain/component/agent/doom-loop.js";
 import {  AppError  } from "../../src/errors/app-error.js";
 import type { Result } from "../../src/errors/either.js";
 

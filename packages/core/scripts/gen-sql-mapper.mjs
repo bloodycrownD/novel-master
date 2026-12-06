@@ -3,9 +3,10 @@
  * SQL mapper XML → generated TS 映射。
  *
  * 从 `resources/sql/mapper/*.mapper.xml` 读取 MyBatis 形态的语句定义，展开
- * `<include ref>` 片段引用，产出 `src/infra/sql-template/generated/*.generated.ts`
- * 的 `as const` 模板映射 + 参数名清单。运行时零文件读取（generated 提交进仓，
- * 与 i18n catalog 同一模式）；XML 解析仅构建期使用。
+ * `<include ref>` 片段引用，产出各落点的 `*.generated.ts`（namespace → 目录见
+ * `NAMESPACE_TARGETS`：业务表跟随功能仓储进 `domain/repo/<功能>/`，机制 / 探针
+ * 生成物留 `infra/sql-template/generated`）的 `as const` 模板映射 + 参数名清单。
+ * 运行时零文件读取（generated 提交进仓，与 i18n catalog 同一模式）；XML 解析仅构建期使用。
  *
  * 规则：
  * - 语句标签：select / insert / update / delete；片段标签：sql（经 include 展开）。
@@ -29,6 +30,38 @@ const here = dirname(fileURLToPath(import.meta.url));
 const coreRoot = join(here, "..");
 const mapperDir = join(coreRoot, "resources/sql/mapper");
 const outDir = join(coreRoot, "src/infra/sql-template/generated");
+
+/**
+ * namespace → 生成物落点（包内 src 相对路径）。业务表 mapper 跟随功能仓储
+ * （`domain/repo/<功能>/`，变更点 5 拍板）；机制 / 探针 / 迁移生成物留
+ * `infra/sql-template/generated`。表外 namespace 直接报错——新增 mapper 必须先在
+ * 本表登记落点，不允许静默落进默认目录。
+ */
+const NAMESPACE_TARGETS = {
+    chat_message: "domain/repo/chat",
+    chat_project: "domain/repo/chat",
+    chat_session: "domain/repo/chat",
+    usage_stats: "domain/repo/chat/usage-stats",
+    usage_record: "domain/repo/usage",
+    file_cache: "domain/repo/session-kkv",
+    session_kkv: "domain/repo/session-kkv",
+    kkv: "domain/repo/kkv",
+    llm_provider: "domain/repo/provider",
+    llm_saved_model: "domain/repo/provider",
+    message_checkpoint: "domain/repo/message-checkpoint",
+    session_run_state: "domain/repo/session-run-state",
+    skill_disabled_rule: "domain/repo/skills",
+    smart_sort_rule: "domain/repo/smart-sort-rule",
+    vfs_content_store: "domain/repo/vfs",
+    vfs_entry: "domain/repo/vfs",
+    vfs_revision: "domain/repo/vfs",
+    workplace_dir_rule: "domain/repo/workplace",
+    workplace_file_rule: "domain/repo/workplace",
+    sksp: "infra/sql-template/generated",
+    schema_migrations: "infra/sql-template/generated",
+    bootstrap_probe: "infra/sql-template/generated",
+    vfs_unified_path_migration: "infra/sql-template/generated",
+};
 
 /** snake_case namespace → PascalCase + Sql 导出名（chat_message → ChatMessageSql）。 */
 function pascalOf(namespace) {
@@ -157,11 +190,13 @@ for (const file of mapperFiles) {
   }
 
   const lines = [];
+  const targetDir = NAMESPACE_TARGETS[namespace];
+  if (targetDir == null) throw new Error(`未知 namespace：${namespace}（NAMESPACE_TARGETS 无落点——新 mapper 必须先登记目标目录）`);
   lines.push("/**");
   lines.push(` * 自动生成：scripts/gen-sql-mapper.mjs 从 resources/sql/mapper/${basename(file)} 生成，勿手改。`);
   lines.push(` * namespace=${namespace}；语句 id 与 repo 方法同名；展开 include 后的完整模板文本。`);
   lines.push(" *");
-  lines.push(" * @module infra/sql-template/generated");
+  lines.push(` * @module ${targetDir}`);
   lines.push(" */");
   lines.push("");
   lines.push(`export const ${exportName} = {`);
@@ -188,7 +223,9 @@ for (const file of mapperFiles) {
   lines.push("} as const;");
   lines.push("");
 
-  const outFile = join(outDir, `${namespace}.mapper.generated.ts`);
+  const targetDirAbs = join(coreRoot, "src", targetDir);
+  mkdirSync(targetDirAbs, { recursive: true });
+  const outFile = join(targetDirAbs, `${namespace}.mapper.generated.ts`);
   const body = lines.join("\n").replace(/\n    `,\n    /g, "\n    `,\n    ");
   if (checkMode) {
     const current = existsSync(outFile) ? readFileSync(outFile, "utf8") : "";

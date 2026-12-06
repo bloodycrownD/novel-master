@@ -17,4 +17,4 @@ export type {
     SessionRunStatus,
     SessionRunStateTokenSource,
     StreamTokenSource,
-} from "../domain/session-run-state/model/session-run-state.js";
+} from "../domain/model/session-run-state/session-run-state.js";

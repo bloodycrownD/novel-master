@@ -44,9 +44,9 @@ import { BuiltinProviders } from "./provider/seed-builtin-providers.js";
 import { BuiltinSmartSortRules } from "./smart-sort-rule/builtin-smart-sort-rules.js";
 import { BuiltinSkills } from "./skills/seed-builtin-skills.js";
 import { BuiltinGeneralAgent } from "./agent/seed-general-agent.js";
-// bootstrap 是内置任务的组装入口（index 顶层注册六个任务）；维护任务依赖链上的
-// 模块一律直引 maintenance-registry.js，避免 index 组装层反向卷入循环 import。
-import { Maintenance } from "@/domain/maintenance/index.js";
+// bootstrap 是内置任务的组装入口（service/maintenance 顶层注册六个任务）；维护
+// 任务依赖链上的模块一律直引 maintenance-registry.js，避免组装层反向卷入循环 import。
+import { Maintenance } from "@/service/maintenance/index.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
 import type { SchemaMigrationHooks } from "./schema-migrations/schema-migration.types.js";

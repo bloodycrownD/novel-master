@@ -7,23 +7,23 @@
  * @module service/prompt/render-prompt
  */
 
-import { ChatMessage } from "../../domain/chat/logic/message/chat-message.js";
-import type { ChatMessageData } from "../../domain/chat/model/message.js";
+import { ChatMessage } from "../../domain/component/chat/message/chat-message.js";
+import type { ChatMessageData } from "../../domain/model/chat/message.js";
 import type { MessageLike } from "../../common/i18n.js";
 import { Text } from "../../common/text.js";
-import { TextBlocks } from "../../domain/chat/content/text-blocks.js";
-import { MessageBodyText, flushTextCard } from "../../domain/chat/content/message-body-text.js";
-import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "../../domain/chat/model/content-block.js";
-import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "../../domain/prompt/model/agent-prompt-layout.js";
-import { DynamicMacrosExpansion } from "../../domain/prompt/logic/expand-dynamic-macros.js";
-import type { LlmExportZones } from "../../domain/prompt/logic/normalize-for-llm-export.js";
-import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "../../domain/prompt/model/prompt-render-context.js";
-import { ToolResultBlock } from "../../domain/tool/logic/build-tool-result-block.js";
-import { ToolOutput } from "../../domain/tool/logic/format-tool-output.js";
+import { TextBlocks } from "../../domain/component/chat/content/text-blocks.js";
+import { MessageBodyText, flushTextCard } from "../../domain/component/chat/content/message-body-text.js";
+import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "../../domain/model/chat/content-block.js";
+import { AgentPromptLayout, DEFAULT_SKILLS_INDEX_PREFIX } from "../../domain/model/prompt/agent-prompt-layout.js";
+import { DynamicMacrosExpansion } from "../../domain/manager/prompt/expand-dynamic-macros.js";
+import type { LlmExportZones } from "../../domain/manager/prompt/normalize-for-llm-export.js";
+import type { PromptLlmInput, PromptRenderContext, PromptSkillIndexEntry } from "../../domain/model/prompt/prompt-render-context.js";
+import { ToolResultBlock } from "../../domain/manager/tool/build-tool-result-block.js";
+import { ToolOutput } from "../../domain/manager/tool/format-tool-output.js";
 import type { AppError } from "../../errors/app-error.js";
 import { Result } from "../../errors/either.js";
 
-export type { PromptLlmInput, PromptRenderContext } from "../../domain/prompt/model/prompt-render-context.js";
+export type { PromptLlmInput, PromptRenderContext } from "../../domain/model/prompt/prompt-render-context.js";
 
 /** One segment from the single assembly traversal (preview / serialize / preview turns). */
 interface PromptAssemblySegment {
@@ -279,7 +279,7 @@ async function buildPromptPreviewSegmentsFromLayout(layout: AgentPromptLayout, c
 /**
  * CLI 预览与 token 计数用的 role 前缀纯文本。
  *
- * 跨包契约：infra/tokenizer 以 `serializePromptLlmInput` 别名转发本实现
+ * 跨包契约：public/tokenizer 入口以 `serializePromptLlmInput` 转发本实现
  * （`PromptBuilder.cliText`），三端 token 面（含 tokenizer-driver-node/rn）消费。
  */
 async function formatPromptLlmInputForCliFromLayout(layout: AgentPromptLayout, ctx: PromptRenderContext, options?: PromptAssemblyOptions): Promise<Result<string, AppError>> {

@@ -5,11 +5,11 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import { SqliteSmartSortRuleRepository } from "@/domain/smart-sort-rule/repositories/impl/sqlite-smart-sort-rule.repository.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import { SqliteSmartSortRuleRepository } from "@/domain/repo/smart-sort-rule/sqlite-smart-sort-rule.repository.js";
 import { SmartSortRuleServiceFactory } from "@/service/smart-sort-rule/create-smart-sort-rule.service.js";
-import { SqliteWorkplaceRepository } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
-import { DefaultWorkplaceService } from "./impl/workplace.service.js";
+import { SqliteWorkplaceRepository } from "@/domain/repo/workplace/sqlite-workplace.repository.js";
+import { DefaultWorkplaceService } from "@/domain/manager/workplace/workplace.service.js";
 import type { WorkplaceService } from "./workplace.port.js";
 
 /** Workplace service 工厂集合。 */

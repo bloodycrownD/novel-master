@@ -21,23 +21,23 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  AppError, AppErrorOps  } from "@/errors/app-error.js";
-import type { AgentDefinition } from "@/domain/agent/model/agent-definition.js";
-import type { ChatMessageData } from "@/domain/chat/model/message.js";
-import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "@/domain/chat/model/message-attachment.schema.js";
-import {  subagentTool, TASK_SESSION_RESUME_MAX_MESSAGES  } from "@/domain/tool/builtin/subagent-tool.js";
+import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
+import type { ChatMessageData } from "@/domain/model/chat/message.js";
+import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "@/domain/model/chat/message-attachment.schema.js";
+import {  subagentTool, TASK_SESSION_RESUME_MAX_MESSAGES  } from "@/domain/manager/tool/subagent-tool.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "@/domain/tool/builtin/builtin-tool-context.js";
+} from "@/domain/manager/tool/builtin-tool-context.js";
 import type { AgentRegistryService } from "@/service/agent/agent-registry.port.js";
 import type { MessageService } from "@/service/chat/message.port.js";
 import type { SessionService } from "@/service/chat/session.port.js";
-import type { ChatSession } from "@/domain/chat/model/session.js";
+import type { ChatSession } from "@/domain/model/chat/session.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  MessageBodyText  } from "@/domain/chat/content/message-body-text.js";
-import {  ATTACH_PROMPT_CHAR_BUDGET  } from "@/domain/chat/logic/attachment/attach-budget.js";
-import {  PromptAssembler  } from "@/domain/chat/logic/prompt/prompt-assembler.js";
+import {  MessageBodyText  } from "@/domain/component/chat/content/message-body-text.js";
+import {  ATTACH_PROMPT_CHAR_BUDGET  } from "@/domain/component/chat/attachment/attach-budget.js";
+import {  PromptAssembler  } from "@/domain/manager/chat/prompt-assembler.js";
 import {  SessionKkvServiceFactory  } from "@/service/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

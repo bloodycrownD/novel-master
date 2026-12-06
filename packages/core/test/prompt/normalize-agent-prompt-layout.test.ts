@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AgentPromptLayoutNormalize  } from "../../src/domain/prompt/logic/normalize-agent-prompt-layout.js";
-import type { AgentPromptLayout } from "../../src/domain/prompt/model/agent-prompt-layout.js";
-import {  AgentDefinitionWire  } from "../../src/domain/agent/stored-config-validity/assess-agent-definition-wire.js";
+import {  AgentPromptLayoutNormalize  } from "../../src/domain/model/prompt/normalize-agent-prompt-layout.js";
+import type { AgentPromptLayout } from "../../src/domain/model/prompt/agent-prompt-layout.js";
+import {  AgentDefinitionWire  } from "../../src/domain/component/agent/stored-config-validity/assess-agent-definition-wire.js";
 
 const BASE_LAYOUT: AgentPromptLayout = {
     persist: [],

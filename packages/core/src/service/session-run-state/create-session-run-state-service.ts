@@ -5,7 +5,7 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { SqliteSessionRunStateRepository } from "@/domain/session-run-state/repositories/impl/sqlite-session-run-state.repository.js";
+import { SqliteSessionRunStateRepository } from "@/domain/repo/session-run-state/sqlite-session-run-state.repository.js";
 import type { SessionRunStateService } from "./session-run-state.port.js";
 
 /**

@@ -5,10 +5,10 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import { DefaultVfsService } from "@/service/vfs/impl/vfs.service.js";
-import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.service.js";
-import { SkillsService } from "./impl/skills.service.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import { DefaultVfsService } from "@/domain/manager/vfs/vfs.service.js";
+import { RevisionAwareVfsService } from "@/domain/manager/vfs/revision-aware-vfs.service.js";
+import { SkillsService } from "@/domain/manager/skills/skills.service.js";
 import type { SkillService } from "./skills.port.js";
 
 /** Skills service 工厂集合。 */

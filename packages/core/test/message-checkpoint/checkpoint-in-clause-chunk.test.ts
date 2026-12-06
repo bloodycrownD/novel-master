@@ -23,8 +23,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import {  CheckpointPayload  } from "../../src/domain/message-checkpoint/logic/checkpoint-payload.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/domain/repo/message-checkpoint/sqlite-message-checkpoint.repository.js";
+import {  CheckpointPayload  } from "../../src/domain/component/message-checkpoint/checkpoint-payload.js";
 import type {  TdbcConnection  } from "../../src/infra/tdbc/ports/connection.port.js";
 import type {  Row  } from "../../src/infra/tdbc/types.js";
 

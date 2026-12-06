@@ -16,16 +16,16 @@
  */
 
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  Maintenance  } from "../../src/domain/maintenance/maintenance-registry.js";
+import {  Maintenance  } from "../../src/infra/task-scheduler/maintenance-registry.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  beforeEach, describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import type { ChatMessageData } from "../../src/domain/chat/model/message.js";
-import {  SqliteMessageRepository  } from "../../src/domain/chat/repositories/impl/sqlite-message.repository.js";
-import {  SqliteUsageRecordRepository  } from "../../src/domain/usage/repositories/impl/sqlite-usage-record.repository.js";
-import {  UsageRecord  } from "../../src/domain/usage/logic/build-usage-record.js";
+import type { ChatMessageData } from "../../src/domain/model/chat/message.js";
+import {  SqliteMessageRepository  } from "../../src/domain/repo/chat/sqlite-message.repository.js";
+import {  SqliteUsageRecordRepository  } from "../../src/domain/repo/usage/sqlite-usage-record.repository.js";
+import {  UsageRecord  } from "../../src/domain/component/usage/build-usage-record.js";
 import {  DefaultUsageStatsService  } from "../../src/service/chat/impl/usage-stats.service.js";
 import type { UsageStatsRange } from "../../src/service/chat/usage-stats.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

@@ -6,8 +6,8 @@ import {  TextBlocks  } from "@novel-master/core/chat";
 
 import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
 import {  TemplatePullServiceFactory  } from "../../src/service/template/create-template-pull-service.js";
-import {  SqliteMessageCheckpointRepository  } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import {  WorkplaceDisplayAssembler  } from "@/service/workplace/assemble-workplace-display.js";
+import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/sqlite-message-checkpoint.repository.js";
+import {  WorkplaceDisplayAssembler  } from "@/domain/manager/workplace/assemble-workplace-display.js";
 import {  SessionKkvServiceFactory  } from "@/service/session-kkv/create-session-kkv-service.js";
 // CR-F03：本文件原先用「让出 5 次 setImmediate」等 assemble 的 fire-and-forget
 // file_cache 回填。回填写入经 load-or-fill-file-cache 的 scheduleBackfill 推迟到
@@ -18,8 +18,8 @@ import {  SessionKkvServiceFactory  } from "@/service/session-kkv/create-session
 //
 // ⚠️ 该 pending 集合是**按进程共享**的：settle 会连带等掉本进程其它用例的在途
 // 回填。这在本文件无害（多等而已），但别把它当「只等本次组装」。
-import {  FileCache  } from "@/domain/workplace/logic/load-or-fill-file-cache.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "@/domain/session-kkv/model/session-kkv-domains.js";
+import {  FileCache  } from "@/domain/manager/workplace/load-or-fill-file-cache.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "@/domain/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 

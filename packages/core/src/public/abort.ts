@@ -8,9 +8,9 @@
  * @module public/abort
  */
 
-export type { AbortScope, AbortSignalView, LongTaskHooks } from "../domain/abort/model/abort-scope.js";
-export { ABORT_KEY } from "../domain/abort/model/abort-key.js";
-export { AbortScopeFactory } from "../domain/abort/logic/create-abort-scope.js";
-export { AbortError } from "../domain/abort/logic/create-abort-error.js";
-export { AbortRegistryFactory } from "../domain/abort/logic/create-abort-registry.js";
-export type { AbortRegistry } from "../domain/abort/ports/abort-registry.port.js";
+export type { AbortScope, AbortSignalView, LongTaskHooks } from "../domain/component/abort/abort-scope.js";
+export { ABORT_KEY } from "../domain/component/abort/abort-key.js";
+export { AbortScopeFactory } from "../domain/component/abort/create-abort-scope.js";
+export { AbortError } from "../infra/abort/create-abort-error.js";
+export { AbortRegistryFactory } from "../domain/component/abort/create-abort-registry.js";
+export type { AbortRegistry } from "../domain/component/abort/abort-registry.port.js";

@@ -6,10 +6,10 @@
  * @module service/agent/impl/ephemeral-overlay-agent-session
  */
 
-import type { AgentSession } from "@/domain/agent/session/agent-session.port.js";
-import type { ChatMessageData, MessageContent } from "@/domain/chat/model/message.js";
-import type { MessageUsage } from "@/domain/chat/model/message-usage.js";
-import type { MessageAttachment } from "@/domain/chat/model/message-attachment.schema.js";
+import type { AgentSession } from "@/domain/model/agent/agent-session.port.js";
+import type { ChatMessageData, MessageContent } from "@/domain/model/chat/message.js";
+import type { MessageUsage } from "@/domain/model/chat/message-usage.js";
+import type { MessageAttachment } from "@/domain/model/chat/message-attachment.schema.js";
 import type { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 

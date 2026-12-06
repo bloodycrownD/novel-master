@@ -11,8 +11,8 @@ import {  getEventListeners  } from "node:events";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 
-import {  ToolRunner  } from "../../src/domain/tool/logic/tool-runner.js";
-import {  ToolRegistry  } from "../../src/domain/tool/logic/tool-registry.js";
+import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.js";
+import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
 import {  Result  } from "../../src/errors/either.js";
 
 describe("ToolRunner：回合取消竞速（A-24）", () => {

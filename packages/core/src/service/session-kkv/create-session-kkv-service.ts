@@ -5,7 +5,7 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { SqliteSessionKkvRepository } from "@/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.js";
+import { SqliteSessionKkvRepository } from "@/domain/repo/session-kkv/sqlite-session-kkv.repository.js";
 import type { SessionKkvService } from "./session-kkv.port.js";
 
 /** Session KKV service 工厂集合。 */

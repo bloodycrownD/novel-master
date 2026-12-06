@@ -3,9 +3,9 @@ import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/errors/either.js";
 import {  PreviewThinkingContext  } from "../../src/service/prompt/resolve-preview-thinking-context.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import type { SavedModel } from "../../src/domain/provider/model/saved-model.js";
-import type { LlmProvider } from "../../src/domain/provider/model/provider.js";
-import type { ThinkingLevel } from "../../src/domain/provider/model/saved-model-settings.js";
+import type { SavedModel } from "../../src/domain/model/provider/saved-model.js";
+import type { LlmProvider } from "../../src/domain/model/provider/provider.js";
+import type { ThinkingLevel } from "../../src/domain/model/provider/saved-model-settings.js";
 
 function makeSaved(id: string, thinkingLevel: ThinkingLevel): SavedModel {
     return {

@@ -3,8 +3,8 @@
  */
 import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
-import {  chatAnnotateDraftStore  } from "../../src/domain/chat/logic/chat-annotate-draft-store.js";
-import type { MessageAttachment } from "../../src/domain/chat/model/message-attachment.schema.js";
+import {  chatAnnotateDraftStore  } from "../../src/domain/manager/chat/chat-annotate-draft-store.js";
+import type { MessageAttachment } from "../../src/domain/model/chat/message-attachment.schema.js";
 
 afterEach(() => {
     chatAnnotateDraftStore.resetForTests();

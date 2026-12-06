@@ -7,7 +7,7 @@
  * @module test/helpers/register-node-tokenizer-driver-for-tests
  */
 
-import {  TokenizerRegistry  } from "../../src/infra/nmtp/index.js";
+import {  TokenizerRegistry  } from "../../src/public/nmtp.js";
 import {  PromptLlmInputCounter  } from "../../../tokenizer-driver-node/src/count-prompt-llm-input.js";
 import {  NodeTokenizerLoader  } from "../../../tokenizer-driver-node/src/node-tokenizer-loader.js";
 import {  NODE_DRIVER_NAME  } from "../../../tokenizer-driver-node/src/register.js";

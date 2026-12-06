@@ -12,19 +12,19 @@
  * @module test/message-checkpoint/backfill-transaction-scope
  */
 
-import {  DefaultVfsZipIoService  } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
-import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/domain/vfs/logic/vfs-import-chunk.js";
+import {  DefaultVfsZipIoService  } from "../../src/domain/manager/vfs/vfs-zip-io.service.js";
+import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/domain/component/vfs/vfs-import-chunk.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  SqliteWorkplaceRepository  } from "@/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
-import type { WorkplaceRepository } from "@/domain/workplace/repositories/workplace.port.js";
-import type { WorkplaceDirRule } from "@/domain/workplace/model/workplace-types.js";
-import {  VfsZipBuild  } from "../../src/domain/vfs/logic/vfs-zip-build.js";
+import {  SqliteWorkplaceRepository  } from "@/domain/repo/workplace/sqlite-workplace.repository.js";
+import type { WorkplaceRepository } from "@/domain/repo/workplace/workplace.port.js";
+import type { WorkplaceDirRule } from "@/domain/model/workplace/workplace-types.js";
+import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
 import {  MessageCheckpointFactory  } from "@novel-master/core/message-checkpoint";
-import {  SqliteVfsEntryRepository  } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  probeTransactions, type TransactionProbe  } from "../helpers/transaction-probe.js";

@@ -12,9 +12,9 @@
  * @module service/prompt/normalize-orphan-tool-results-for-llm
  */
 
-import { MessageBodyText } from "@/domain/chat/content/message-body-text.js";
-import type { ContentBlock } from "@/domain/chat/model/content-block.js";
-import type { ChatMessageData } from "@/domain/chat/model/message.js";
+import { MessageBodyText } from "@/domain/component/chat/content/message-body-text.js";
+import type { ContentBlock } from "@/domain/model/chat/content-block.js";
+import type { ChatMessageData } from "@/domain/model/chat/message.js";
 
 /** 孤儿 tool_result / tool_use 归一化集合（compaction-safe view-time transform）。 */
 export const OrphanToolResults = {

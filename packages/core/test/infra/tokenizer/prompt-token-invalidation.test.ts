@@ -18,13 +18,13 @@
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import {  TextBlocks  } from "../../../src/domain/chat/content/text-blocks.js";
-import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../../src/domain/session-kkv/model/session-kkv-domains.js";
-import {  sessionApiPromptTokenCache  } from "../../../src/infra/tokenizer/logic/session-api-prompt-token-cache.js";
-import {  SessionApiPromptTokenEntry  } from "../../../src/infra/tokenizer/logic/session-api-prompt-token-store.js";
+import {  TextBlocks  } from "../../../src/domain/component/chat/content/text-blocks.js";
+import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../../src/domain/model/session-kkv/session-kkv-domains.js";
+import {  sessionApiPromptTokenCache  } from "../../../src/domain/repo/tokenizer/session-api-prompt-token-cache.js";
+import {  SessionApiPromptTokenEntry  } from "../../../src/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  ChatServiceFactory  } from "../../../src/service/chat/chat-service-factory.js";
-import {  SessionPromptCaches  } from "../../../src/service/session-kkv/logic/clear-session-prompt-caches.js";
-import {  Maintenance  } from "../../../src/domain/maintenance/maintenance-registry.js";
+import {  SessionPromptCaches  } from "../../../src/domain/manager/vfs/clear-session-prompt-caches.js";
+import {  Maintenance  } from "../../../src/infra/task-scheduler/maintenance-registry.js";
 import type { SessionKkvService } from "../../../src/service/session-kkv/session-kkv.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 

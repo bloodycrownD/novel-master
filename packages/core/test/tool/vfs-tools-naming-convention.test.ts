@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  FileTools  } from "../../src/domain/tool/builtin/vfs-tools.js";
+import {  FileTools  } from "../../src/domain/manager/tool/vfs-tools.js";
 
 describe("write 工具命名约定说明（M1-41）", () => {
     const write = FileTools.create().find((t) => t.name === "write");

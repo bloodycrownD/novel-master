@@ -15,7 +15,7 @@ import { afterEach, describe, it } from "node:test";
 import { NovelMasterBootstrap, TdbcOpen, type TdbcConnection } from "@novel-master/core";
 import { AppError, Result } from "@novel-master/core/errors";
 import { BetterSqlite3Register, BETTER_SQLITE3_DRIVER_NAME } from "@novel-master/tdbc-driver-better-sqlite3";
-import { DatabaseBackupExport } from "../../src/infra/db-backup/export-database-backup.js";
+import { DatabaseBackupExport } from "../../src/domain/manager/provider/export-database-backup.js";
 
 const tempDirs: string[] = [];
 

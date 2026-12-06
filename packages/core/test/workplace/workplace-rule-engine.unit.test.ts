@@ -1,8 +1,8 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceRuleEngine  } from "@/domain/workplace/logic/workplace-rule-engine.js";
-import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/domain/workplace/logic/default-dir-rule.js";
+import {  WorkplaceRuleEngine  } from "@/domain/manager/workplace/workplace-rule-engine.js";
+import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/domain/model/workplace/default-dir-rule.js";
 
 const ROOT = "/workplace";
 

@@ -1,10 +1,10 @@
 import {  NovelMasterBootstrap, createPersistentPreferences, PersistentStateFactory, SerializationDecode, TdbcOpen, type PersistentPreferences, type PersistentState, type TdbcConnection  } from "@novel-master/core";
 import {  agentDefinitionSchema, AgentServiceFactory, type AgentRegistryService  } from "@novel-master/core/agent";
 import {  ChatServiceFactory, type MessageService, type ProjectService, type SessionService  } from "@novel-master/core/chat";
-import {  SqliteProjectRepository  } from "../../src/domain/chat/repositories/impl/sqlite-project.repository.js";
-import {  SqliteSessionRepository  } from "../../src/domain/chat/repositories/impl/sqlite-session.repository.js";
-import {  SqliteMessageRepository  } from "../../src/domain/chat/repositories/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteProjectRepository  } from "../../src/domain/repo/chat/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "../../src/domain/repo/chat/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "../../src/domain/repo/chat/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
 import {  DefaultProjectService  } from "../../src/service/chat/impl/project.service.js";
 import {  DefaultSessionService  } from "../../src/service/chat/impl/session.service.js";
 import {  MessageCheckpointFactory, type MessageCheckpointService  } from "@novel-master/core/message-checkpoint";

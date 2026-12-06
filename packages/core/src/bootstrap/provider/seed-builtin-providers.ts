@@ -7,8 +7,8 @@
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
-import { LlmProviderSql } from "@/infra/sql-template/generated/llm_provider.mapper.generated.js";
-import { BUILTIN_PROVIDER_ROWS } from "@/domain/provider/logic/builtin-providers.js";
+import { LlmProviderSql } from "@/domain/repo/provider/llm_provider.mapper.generated.js";
+import { BUILTIN_PROVIDER_ROWS } from "@/domain/model/provider/builtin-providers.js";
 
 /**
  * 内置服务商 seed 操作族。

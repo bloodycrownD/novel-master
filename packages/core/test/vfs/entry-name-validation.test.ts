@@ -12,14 +12,14 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/service/vfs/impl/revision-aware-vfs.service.js";
+import {  DefaultVfsService  } from "../../src/domain/manager/vfs/vfs.service.js";
+import {  RevisionAwareVfsService  } from "../../src/domain/manager/vfs/revision-aware-vfs.service.js";
 import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
 import {  Result  } from "../../src/errors/either.js";
-import {  VfsErrorForUser  } from "../../src/domain/vfs/logic/format-vfs-error-for-user.js";
+import {  VfsErrorForUser  } from "../../src/domain/component/vfs/format-vfs-error-for-user.js";
 import {  tCore  } from "../helpers/core-i18n.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import type { VfsContentStore } from "../../src/domain/vfs/content-store/vfs-content-store.port.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import type { VfsContentStore } from "../../src/domain/repo/vfs/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";

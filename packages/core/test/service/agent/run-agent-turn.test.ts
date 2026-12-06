@@ -3,13 +3,13 @@ import {  outcomeValue  } from "../../helpers/outcome-value.js";
 import {  Result  } from "../../../src/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { AgentDefinition } from "@/domain/agent/model/agent-definition.js";
-import {  userVfsUnifiedToolTurnFlag  } from "@/domain/feature-flags/user-vfs-unified-tool-turn.js";
+import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
+import {  userVfsUnifiedToolTurnFlag  } from "@/infra/config/user-vfs-unified-tool-turn.js";
 import {  AppErrorOps  } from "@/errors/app-error.js";
 import {  AgentTurnRunner, type AgentTurnRuntimePort  } from "@/service/agent/logic/run-agent-turn.js";
-import {  AttachmentScanner  } from "@/domain/chat/logic/attachment/attachment-scanner.js";
-import type { ComposerDraftTokenRange } from "@/domain/chat/model/composer-draft.schema.js";
-import type { MessageAttachment } from "@/domain/chat/model/message-attachment.schema.js";
+import {  AttachmentScanner  } from "@/domain/component/chat/attachment/attachment-scanner.js";
+import type { ComposerDraftTokenRange } from "@/domain/model/chat/composer-draft.schema.js";
+import type { MessageAttachment } from "@/domain/model/chat/message-attachment.schema.js";
 import type { UserVfsTurnService } from "@/service/chat/user-vfs-turn.port.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 

@@ -4,9 +4,9 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "../../src/domain/chat/model/message.js";
-import {  LlmExport  } from "../../src/domain/prompt/logic/normalize-for-llm-export.js";
-import {  MessageBodyText  } from "../../src/domain/prompt/logic/message-body.js";
+import type { ChatMessageData } from "../../src/domain/model/chat/message.js";
+import {  LlmExport  } from "../../src/domain/manager/prompt/normalize-for-llm-export.js";
+import {  MessageBodyText  } from "../../src/domain/component/chat/content/message-body-text.js";
 
 function msg(
     role: string,

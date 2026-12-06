@@ -1,7 +1,7 @@
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ParentDir  } from "@/domain/vfs/logic/parent-dir.js";
+import {  ParentDir  } from "@/domain/component/vfs/parent-dir.js";
 import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

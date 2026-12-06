@@ -16,7 +16,7 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  createSessionRunStateService  } from "../../src/service/session-run-state/create-session-run-state-service.js";
 import {  ChatServiceFactory  } from "../../src/service/chat/chat-service-factory.js";
-import type { SessionRunState } from "../../src/domain/session-run-state/model/session-run-state.js";
+import type { SessionRunState } from "../../src/domain/model/session-run-state/session-run-state.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

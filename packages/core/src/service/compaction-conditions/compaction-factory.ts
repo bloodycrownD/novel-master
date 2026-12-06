@@ -5,18 +5,18 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import type { AgentSession } from "@/domain/agent/session/agent-session.port.js";
-import { CompositeConditionTrigger } from "@/domain/compaction-conditions/triggers/composite-trigger.js";
-import { VisibleFloorTrigger } from "@/domain/compaction-conditions/triggers/visible-floor.trigger.js";
-import { TokenRatioConditionTrigger } from "@/domain/compaction-conditions/triggers/token-ratio.trigger.js";
-import type { CompactionConditionTrigger, CompactionEvaluationContext } from "@/domain/compaction-conditions/ports/compaction-condition-trigger.port.js";
-import { DEFAULT_HIDE_START_DEPTH } from "@/domain/compaction-conditions/model/compaction-conditions.js";
-import type { TokenCounterRegistry } from "@/infra/tokenizer/ports/token-counter-registry.port.js";
+import type { AgentSession } from "@/domain/model/agent/agent-session.port.js";
+import { CompositeConditionTrigger } from "@/domain/component/compaction-conditions/composite-trigger.js";
+import { VisibleFloorTrigger } from "@/domain/component/compaction-conditions/visible-floor.trigger.js";
+import { TokenRatioConditionTrigger } from "@/domain/manager/compaction-conditions/token-ratio.trigger.js";
+import type { CompactionConditionTrigger, CompactionEvaluationContext } from "@/domain/model/compaction-conditions/compaction-condition-trigger.port.js";
+import { DEFAULT_HIDE_START_DEPTH } from "@/domain/model/compaction-conditions/compaction-conditions.js";
+import type { TokenCounterRegistry } from "@/domain/model/tokenizer/token-counter-registry.port.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { ProviderModelService } from "@/service/provider/provider-model.port.js";
 import { createKkvService } from "@/service/kkv/create-kkv-service.js";
-import { DefaultCompactionConditionsStore } from "./impl/compaction-conditions-store.service.js";
+import { DefaultCompactionConditionsStore } from "@/domain/manager/compaction-conditions/compaction-conditions-store.service.js";
 import type { CompactionConditionsStore } from "./compaction-conditions-store.port.js";
 
 /**

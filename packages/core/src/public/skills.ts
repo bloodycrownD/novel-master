@@ -15,24 +15,24 @@ export type {
     SkillFileContent,
     SkillLocation,
 } from "../service/skills/skills.port.js";
-export { EffectiveSkills } from "../domain/skills/logic/effective-skills.js";
+export { EffectiveSkills } from "../domain/component/effective-skills/effective-skills.js";
 export type {
     EffectiveSkill,
     EffectiveSkillsInput,
-} from "../domain/skills/logic/effective-skills.js";
-export { SkillFrontMatter } from "../domain/skills/logic/parse-skill-front-matter.js";
-export { SkillFrontMatterValues } from "../domain/skills/logic/with-skill-front-matter-values.js";
-export { NewSkillDoc } from "../domain/skills/logic/build-new-skill-doc.js";
-export { SkillZip } from "../domain/skills/logic/preview-skill-zip.js";
-export type { SkillZipPreview } from "../domain/skills/logic/preview-skill-zip.js";
+} from "../domain/component/effective-skills/effective-skills.js";
+export { SkillFrontMatter } from "../domain/component/skills/parse-skill-front-matter.js";
+export { SkillFrontMatterValues } from "../domain/component/skills/with-skill-front-matter-values.js";
+export { NewSkillDoc } from "../domain/component/skills/build-new-skill-doc.js";
+export { SkillZip } from "../domain/component/skills/preview-skill-zip.js";
+export type { SkillZipPreview } from "../domain/component/skills/preview-skill-zip.js";
 export type {
     SkillDomain,
     SkillSummary,
-} from "../domain/skills/model/skill.schema.js";
-export { skillFrontMatterSchema } from "../domain/skills/model/skill.schema.js";
+} from "../domain/model/skills/skill.schema.js";
+export { skillFrontMatterSchema } from "../domain/model/skills/skill.schema.js";
 // 归属例外（check-public-ownership）：skills 域概念，bootstrap 只是定义处。
 export { BUILTIN_SKILL_NAMES } from "../bootstrap/skills/seed-builtin-skills.js";
 export {
     SKILL_NAME_PATTERN,
     SkillName,
-} from "../domain/skills/model/skill-name.js";
+} from "../domain/model/skills/skill-name.js";

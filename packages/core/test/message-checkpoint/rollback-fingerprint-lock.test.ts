@@ -33,7 +33,7 @@ import { unwrap, rejectsErr } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { MessageCheckpointFactory } from "../../src/service/message-checkpoint/message-checkpoint-factory.js";
-import { SessionFiles } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
+import { SessionFiles } from "../../src/domain/manager/message-checkpoint/list-session-files.js";
 import { isSessionFsError } from "../../src/errors/guards.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";

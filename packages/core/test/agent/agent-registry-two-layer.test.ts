@@ -3,9 +3,9 @@ import {  describe, it  } from "node:test";
 
 import {  AgentServiceFactory  } from "@novel-master/core/agent";
 import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  AgentYamlCodec } from "../../src/domain/agent/logic/agent-yaml-codec.js";
-import {  projectAgentsDir } from "../../src/domain/agent/repositories/impl/file-based-agent-definition.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import {  AgentYamlCodec } from "../../src/domain/component/agent/agent-yaml-codec.js";
+import {  projectAgentsDir } from "../../src/domain/repo/agent/file-based-agent-definition.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 

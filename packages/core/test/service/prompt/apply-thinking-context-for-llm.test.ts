@@ -5,8 +5,8 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "../../../src/domain/chat/model/message.js";
-import type { ContentBlock } from "../../../src/domain/chat/model/content-block.js";
+import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
+import type { ContentBlock } from "../../../src/domain/model/chat/content-block.js";
 import {  ThinkingContext  } from "../../../src/service/prompt/apply-thinking-context-for-llm.js";
 
 function msg(

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SerializationDecode, SerializationEncode  } from "@novel-master/core";
 import {  agentDefinitionSchema  } from "@novel-master/core/agent";
-import {  AGENT_LIST_LABELS, AgentDefinitionWire, DefaultAgentDefinition, STORED_CONFIG_LABELS  } from "../../src/domain/agent/stored-config-validity/index.js";
-import {  FileAgentDefinitionRepository  } from "../../src/domain/agent/repositories/impl/file-based-agent-definition.repository.js";
+import {  AGENT_LIST_LABELS, AgentDefinitionWire, DefaultAgentDefinition, STORED_CONFIG_LABELS  } from "../../src/domain/component/agent/stored-config-validity/index.js";
+import {  FileAgentDefinitionRepository  } from "../../src/domain/repo/agent/file-based-agent-definition.repository.js";
 import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
@@ -108,7 +108,7 @@ novelMasterTestFixture();
 describe("getRawWire + assess 集成", () => {
     it("FileAgentDefinitionRepository.getRawWireAt 不校验 schema，可 assess", async () => {
         const ctx = getNovelMasterTestContext();
-        const repo = new FileAgentDefinitionRepository(ctx.conn);
+        const repo = new FileAgentDefinitionRepository(new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
         const vfs = new RevisionAwareVfsService(ctx.conn, new DefaultVfsService(new SqliteVfsEntryRepository(ctx.conn)));
         // 直写一个 schema 校验必败的 YAML（wire 本身合法）——健康检查要在坏定义上给出 invalid。
         const legacyYaml = "schemaVersion: 1\nname: broken\nprompts:\n  blocks: {}\n";

@@ -1,7 +1,7 @@
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  VfsMove  } from "../../src/domain/vfs/logic/vfs-move.js";
+import {  VfsMove  } from "../../src/domain/component/vfs/vfs-move.js";
 import {  Path  } from "../../src/common/path.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";

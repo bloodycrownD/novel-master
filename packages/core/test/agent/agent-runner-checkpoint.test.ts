@@ -7,7 +7,7 @@ import {  describe, it, mock  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/errors/either.js";
 import {  AgentServiceFactory, type AgentDefinition, type  CreateAgentRunnerDeps  } from "@novel-master/core/agent";
-import {  InMemoryAgentSession  } from "../../src/domain/agent/session/impl/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../src/domain/component/agent/in-memory-agent-session.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  type ModelRequestService  } from "@novel-master/core/provider";

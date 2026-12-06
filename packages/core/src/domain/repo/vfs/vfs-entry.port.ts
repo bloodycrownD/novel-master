@@ -1,0 +1,210 @@
+/**
+ * VFS entry repository port (core-internal).
+ *
+ * 统一路径模型：全库一棵树，`path` 即对外绝对路径且全局唯一（`UNIQUE(path)`），
+ * 不再有 scope 维度。三类核心读语句（变更点 13）：点查（`path = ?`）、parent
+ * 等值列目录（`WHERE parent_path = ?`，读出行数恰为直接下级数）、范围子树
+ * （`path >= root AND path < succ(root + '/')`，含根自身等值分支）。`entry_id`
+ * 为内部行号，仅仓储层内部使用，不再被检查点 / 历史引用。
+ *
+ * @module domain/repo/vfs/vfs-entry.port
+ */
+
+import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
+import type { AppError } from "@/errors/app-error.js";
+import type { Result } from "@/errors/either.js";
+import type { VfsEntry } from "../../model/vfs/vfs-entry.js";
+import type { VfsContentSize } from "../../model/vfs/vfs-content-size.js";
+import type { VfsListEntry } from "../../model/vfs/vfs-list-entry.js";
+import type { VfsDeleteOptions, VfsListOptions } from "../../model/vfs/vfs-options.js";
+
+/**
+ * Persistence contract for vfs_entry rows. Implemented by SQLite adapter only.
+ *
+ * 错误通道迁移四期：路径归一化失败、`VFS_NOT_FOUND` 等已知失败走 `Result.err`，
+ * 调用方逐层接力（`if (!r.ok) return r`）；事务回调内需回滚时由调用方 throw。
+ */
+export interface VfsEntryRepository {
+    /**
+   * 列目录。非递归走 parent 等值语句（行数 = 直接下级数，验收「列目录开销只与
+   * 这一层有关」）；`recursive: true` 走范围子树语句（含 dir 自身行的豁免由实现
+   * 侧剔除），`maxDepth` 限制相对深度。
+   */
+    list(dir: string, options?: VfsListOptions): Promise<Result<VfsListEntry[], AppError>>;
+
+    findByPath(path: string): Promise<Result<VfsEntry | null, AppError>>;
+
+    /**
+   * 读取文件行的 `content_hash`（不解正文）。
+   *
+   * @returns 目录行 / 无 hash / 路径不存在时为 `null`
+   */
+    findContentHash(path: string): Promise<Result<string | null, AppError>>;
+
+    /**
+   * 批量读取文件行的 `content_hash`（不解正文）。
+   *
+   * @returns 键为规范化绝对 path；目录行 / 无 hash / 路径不存在时值为 `null`
+   */
+    findContentHashesByPaths(paths: ReadonlyArray<string>): Promise<Result<Map<string, string | null>, AppError>>;
+
+    /**
+   * 按路径轻量探测文件 content 大小（不读正文，供读取侧降级闸门使用）。
+   *
+   * SQL 只取长度：内联行用 `length(content)`（字符数）；正文在 content store
+   * 的行查 `vfs_content_blob.byte_len`（压缩侧字节，明文下界）。
+   *
+   * @returns 目录行 / 路径不存在 / blob 缺失等无法探测的情形返回 `null`，
+   *   由调用方决定回退行为
+   */
+    findContentSizeByPath(path: string): Promise<Result<VfsContentSize | null, AppError>>;
+
+    insert(path: string, content: string): Promise<Result<{ version: number }, AppError>>;
+
+    /**
+   * 以已有 content_hash 插入文件行（不 put；`content=NULL`）。
+   *
+   * @remarks tree-copy / seed 共享 blob 时使用。
+   */
+    insertWithContentHash(path: string, contentHash: string): Promise<Result<{ version: number }, AppError>>;
+
+    /**
+   * 按路径原位重建文件 entry 行（回滚 / 文件历史对已硬删 entry 的复活专用）。
+   *
+   * @remarks 统一路径模型下恢复一律按路径进行（PRD 已决），entry_id 由
+   *   AUTOINCREMENT 新分配、不再被检查点 / 历史引用；content 置 NULL、共享既有
+   *   blob；head_version / mtime_ms 取目标版本。
+   */
+    reviveEntryAtVersion(input: { path: string; contentHash: string; headVersion: number; mtimeMs: number }): Promise<Result<void, AppError>>;
+
+    /**
+   * Inserts a new file entry at an explicit head version.
+   *
+   * @remarks Used when re-creating a path whose vfs_entry was removed but revision history remains.
+   */
+    insertAtVersion(path: string, content: string, version: number): Promise<Result<{ version: number }, AppError>>;
+
+    insertDirectory(path: string): Promise<Result<void, AppError>>;
+
+    /**
+   * 更新文件内容并按 nextVersion 落 head。
+   *
+   * @param nextVersion - 新 head 版本号，由 service 层按全局发号语义分配，
+   *   写入为 last-write-wins，不做版本比对。
+   */
+    update(path: string, content: string, nextVersion: number): Promise<Result<{ version: number }, AppError>>;
+
+    /**
+   * 以已有 content_hash 更新文件行（不 put；`content=NULL`）。
+   *
+   * @param nextVersion - 同 {@link update}，由 service 层分配。
+   */
+    updateWithContentHash(path: string, contentHash: string, nextVersion: number): Promise<Result<{ version: number }, AppError>>;
+
+    /**
+   * 不升版写回 live head（补偿专用）。
+   *
+   * @remarks
+   * entry 已存在 → 按指定 version / content_hash / mtime 写回，不 `version+1`；
+   * entry 不存在 → 按指定 version + content_hash 插入（`content=NULL`）。
+   * 禁止补偿路径复用会 bump 的 {@link update}。
+   */
+    setHeadContentHash(path: string, input: { version: number; contentHash: string; mtimeMs: number }): Promise<Result<void, AppError>>;
+
+    /**
+   * 删除 entry 行；递归模式下连子树一起删（含目录行自身）。
+   *
+   * @returns 实际删除的行数（changes）；命中 0 行时返回 `Result.err(VFS_NOT_FOUND)`。
+   */
+    delete(path: string, options: VfsDeleteOptions): Promise<Result<number, AppError>>;
+
+    /**
+   * 递归删除前缀子树下所有 entry；前缀下无任何 entry 时静默返回 0。
+   *
+   * @remarks
+   * 与 {@link delete} 的 `recursive:true` 分支的区别：后者在 `changes()===0` 时返回
+   * `Result.err(VFS_NOT_FOUND)`，而本方法先用 {@link listEntriesUnderPrefix} 探测，空前缀直接返回，
+   * 避免 `deleteVfsPrefix` / purge 链对空目录报错中断 revision GC。
+   *
+   * 命名说明：本仓库其他批量方法统一用 `batchXxx` 前缀，这里用 `deleteRecursiveIfAny`
+   * 是刻意的语义型命名——强调「有则递归删、空则静默」的容错语义，而非单纯的「批量」。
+   * 作为约定例外保留。
+   *
+   * @returns 实际删除的行数（探测为空时返回 0）
+   */
+    deleteRecursiveIfAny(prefix: string): Promise<Result<number, AppError>>;
+
+    /** 全树文件路径（glob 用）。 */
+    listAllPaths(): Promise<string[]>;
+
+    listDirectoryPathsUnderPrefix(pathPrefix: string): Promise<string[]>;
+
+    /** Lists directory paths with mtimes under a prefix (dir time sort, spec D7). */
+    listDirectoryMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>>;
+
+    listEntriesUnderPrefix(pathPrefix: string): Promise<VfsListEntry[]>;
+
+    /** Lists file paths and mtimes under a prefix without reading `content`. */
+    listFileMetaUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ path: string; mtimeMs: number }>>;
+
+    /**
+   * 计算全树 vfs_entry 行的有序聚合签名（workplace 读时校验缓存用）。
+   *
+   * 实现：范围语句按 path 排序后拼接 `path:head_version:mtime_ms`；
+   * 不过滤 `entry_kind`（mkdir 空目录也必须改变签名）。两串相等 ⟺ 行集合逐行相等。
+   *
+   * @remarks 相比三元组指纹（count/max mtime/max version），本签名对
+   *   rename / 回滚 / 树拷贝等保留 mtime 的写路径均敏感。
+   */
+    computeEntrySignature(): Promise<string>;
+
+    /**
+   * Lists live file heads under a path prefix (for checkpoint capture / GC)。
+   */
+    listFileHeadsUnderPrefix(pathPrefix: string): Promise<ReadonlyArray<{ entryId: number; path: string; headVersion: number; mtimeMs: number }>>;
+
+    scanContents(pathPrefix?: string): Promise<Result<ReadonlyArray<{ entryId: number; path: string; content: string }>, AppError>>;
+
+    /**
+   * 单事务内重命名单个 entry 的路径（path 与 parent_path 同一条 UPDATE；
+   * parent_path 按新路径在语句内派生，不作调用方参数）。
+   *
+   * @remarks 需在调用方事务的连接上执行；事务回调内需回滚时由调用方 throw。
+   */
+    renamePathInScope(tx: TdbcConnection, oldPath: string, newPath: string): Promise<Result<void, AppError>>;
+
+    /**
+   * 单事务内批量改写目录前缀下所有子 entry 的 path 与 parent_path（同一条
+   * UPDATE，范围含被改目录行自身——等值分支）。
+   *
+   * @remarks 需在调用方事务的连接上执行。
+   */
+    renamePrefixInScope(tx: TdbcConnection, oldPrefix: string, newPrefix: string): Promise<void>;
+
+    /**
+   * 扫描前缀下所有文件 entry 的元数据（不解正文）。
+   *
+   * @returns 包含 entryId, path, contentHash, headVersion, mtimeMs 的列表
+   */
+    scanFileEntriesWithMeta(pathPrefix?: string): Promise<Result<ReadonlyArray<{ entryId: number; path: string; contentHash: string | null; headVersion: number; mtimeMs: number }>, AppError>>;
+
+    /** 批量检查哪些路径已存在（文件或目录行）。 */
+    findExistingPaths(paths: ReadonlyArray<string>): Promise<Result<Set<string>, AppError>>;
+
+    /**
+     * 批量插入文件 entry（共享 blob，content=NULL）。
+     *
+     * @remarks 每条 entry 的 `headVersion` 由调用方显式传入：全局发号形态下
+     *   head 必须指向同事务内落好的 revision 行（导入快路径按全局基准号 +
+     *   序数传入）；树拷贝的新建场景传占位 1，由 replaceSubtree 链尾的
+     *   LiveHeadRevisionSeeder 统一重指向全局号。
+     *   使用 conn.batch 在一个原生调用内完成所有 INSERT。
+     */
+    batchInsertFileEntriesWithHash(entries: ReadonlyArray<{ path: string; contentHash: string; headVersion: number; mtimeMs: number }>): Promise<Result<void, AppError>>;
+
+    /** 批量插入目录 entry（head_version=0, content_hash=NULL）。 */
+    batchInsertDirectoryEntries(paths: ReadonlyArray<string>): Promise<Result<void, AppError>>;
+}
+
+/** re-export entry kind type for impl convenience. */
+export type { VfsEntryKind } from "../../model/vfs/vfs-entry.js";

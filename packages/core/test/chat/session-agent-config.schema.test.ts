@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SerializationDecode  } from "@/common/serialization/decode.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
-import {  sessionAgentConfigSchema  } from "../../src/domain/chat/model/session-agent-config.schema.js";
+import {  sessionAgentConfigSchema  } from "../../src/domain/model/chat/session-agent-config.schema.js";
 import type { ZodType } from "zod";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error（assert.throws 的抛错契约保持不变）。 */

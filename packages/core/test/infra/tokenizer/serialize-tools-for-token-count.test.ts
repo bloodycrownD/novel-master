@@ -16,8 +16,8 @@ import {  describe, it  } from "node:test";
 import {  registerNodeTokenizerDriverForTests  } from "../../helpers/register-node-tokenizer-driver-for-tests.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  EncodingCache  } from "../../../../tokenizer-driver-node/src/impl/encoding-cache.js";
-import type { LlmToolDefinition } from "../../../src/infra/llm-protocol/ports/adapter.port.js";
-import {  PromptLlmInputCount, DefaultTokenCounterRegistry, serializePromptLlmInput, TokenCountTools, ChunkSplitter  } from "../../../src/infra/tokenizer/index.js";
+import type { LlmToolDefinition } from "../../../src/domain/model/llm/adapter.port.js";
+import {  PromptLlmInputCount, DefaultTokenCounterRegistry, serializePromptLlmInput, TokenCountTools, ChunkSplitter  } from "../../../src/public/tokenizer.js";
 import {  emptyRegistryDeps  } from "./registry-test-helpers.js";
 
 const TOOLS: readonly LlmToolDefinition[] = [

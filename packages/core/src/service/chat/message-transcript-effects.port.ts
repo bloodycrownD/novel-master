@@ -4,17 +4,17 @@
  * hide / show 不在这里：它们是 `MessageService.hideRange` / `showRange` 的
  * 纯委托包装，runtime 已直接暴露 messages，调用方直连即可。
  *
+ * `SetMessageFloorResult` 类型本体在 `domain/manager/chat/message-floor-compensation`，
+ * 本文件保留既有导入路径（消费方不变）。
+ *
  * @module service/chat/message-transcript-effects.port
  */
 
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
 
-/** 消息置位操作结果。 */
-export interface SetMessageFloorResult {
-    readonly hiddenCount: number;
-    readonly shownCount: number;
-}
+export type { SetMessageFloorResult } from "@/domain/manager/chat/message-floor-compensation.js";
+import type { SetMessageFloorResult } from "@/domain/manager/chat/message-floor-compensation.js";
 
 /** 消息 tail 截断 / 置位的统一副作用服务。 */
 export interface MessageTranscriptEffectsService {

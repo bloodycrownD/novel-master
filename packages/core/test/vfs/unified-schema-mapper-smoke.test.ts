@@ -16,11 +16,11 @@ import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-mast
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
 import { TdbcTemplate } from "../../src/infra/tdbc/logic/template-helper.js";
 import { SqlTemplateParser } from "../../src/infra/sql-template/index.js";
-import { VfsEntrySql } from "../../src/infra/sql-template/generated/vfs_entry.mapper.generated.js";
-import { VfsRevisionSql } from "../../src/infra/sql-template/generated/vfs_revision.mapper.generated.js";
-import { MessageCheckpointSql } from "../../src/infra/sql-template/generated/message_checkpoint.mapper.generated.js";
-import { WorkplaceDirRuleSql } from "../../src/infra/sql-template/generated/workplace_dir_rule.mapper.generated.js";
-import { WorkplaceFileRuleSql } from "../../src/infra/sql-template/generated/workplace_file_rule.mapper.generated.js";
+import { VfsEntrySql } from "../../src/domain/repo/vfs/vfs_entry.mapper.generated.js";
+import { VfsRevisionSql } from "../../src/domain/repo/vfs/vfs_revision.mapper.generated.js";
+import { MessageCheckpointSql } from "../../src/domain/repo/message-checkpoint/message_checkpoint.mapper.generated.js";
+import { WorkplaceDirRuleSql } from "../../src/domain/repo/workplace/workplace_dir_rule.mapper.generated.js";
+import { WorkplaceFileRuleSql } from "../../src/domain/repo/workplace/workplace_file_rule.mapper.generated.js";
 import {
     CHAT_SCHEMA_STATEMENTS,
     MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,

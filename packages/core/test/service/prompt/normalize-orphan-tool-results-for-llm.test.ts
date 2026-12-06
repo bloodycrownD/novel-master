@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "../../../src/domain/chat/model/message.js";
+import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
 import {  OrphanToolResults  } from "../../../src/service/prompt/normalize-orphan-tool-results-for-llm.js";
 
 describe("normalizeOrphanToolResultsForLlm", () => {

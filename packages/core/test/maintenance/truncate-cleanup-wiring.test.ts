@@ -11,12 +11,18 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
-import { Maintenance } from "../../src/domain/maintenance/maintenance-registry.js";
-import { VersionCleanupTask } from "../../src/domain/maintenance/tasks/version-cleanup.js";
-import { SessionFiles } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
+import { Maintenance } from "../../src/infra/task-scheduler/maintenance-registry.js";
+import { createVersionCleanupTask } from "../../src/domain/manager/maintenance/version-cleanup.js";
+import { SessionFiles } from "../../src/domain/manager/message-checkpoint/list-session-files.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { createPersistentPreferences } from "../../src/service/persistent-preferences/create-persistent-preferences.js";
-import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } from "../../src/service/persistent-preferences/impl/preference-keys.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "../../src/service/persistent-preferences/impl/preference-keys.js";
+
+/** 与 service/maintenance 装配点同款的保留上限读取口（读偏好 + parse 统一口径）。 */
+const VersionCleanupTask = createVersionCleanupTask(async (conn) => {
+    const rawLimit = await createPersistentPreferences(conn).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+    return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
+});
 
 let db: CheckpointDb;
 let projectId: string;

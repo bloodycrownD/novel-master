@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it, mock  } from "node:test";
 
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  TemplateEngine  } from "../../src/domain/tool/builtin/search/engines/template-engine.js";
+import {  TemplateEngine  } from "../../src/domain/repo/tool/search/engines/template-engine.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
-import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/domain/tool/logic/tool-output-limits.js";
+import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/domain/component/tool/tool-output-limits.js";
 import {  Encoding  } from "../../src/common/encoding.js";
-import type { ResolvedEngineConfig, SearchEngineTemplate } from "../../src/domain/tool/builtin/search/types.js";
+import type { ResolvedEngineConfig, SearchEngineTemplate } from "../../src/domain/component/tool/search/types.js";
 
 /** 构造记录调用参数的 mock fetchFn：按序回放预设 Response（照 search-engines 旧测试先例）。 */
 function makeFetch(responses: readonly Response[]): typeof globalThis.fetch & {

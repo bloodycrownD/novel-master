@@ -11,7 +11,7 @@
 
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { AgentDefinition } from "@/domain/agent/model/agent-definition.js";
+import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
 import type { ProjectService } from "@/service/chat/project.port.js";
 import { type AgentRunRuntimePort } from "./agent-run-shared.js";
 

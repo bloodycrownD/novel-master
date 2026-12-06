@@ -6,7 +6,7 @@ import {  Result  } from "../../../src/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  AgentServiceFactory, type AgentDefinition  } from "@novel-master/core/agent";
-import {  InMemoryAgentSession  } from "../../../src/domain/agent/session/impl/in-memory-agent-session.js";
+import {  InMemoryAgentSession  } from "../../../src/domain/component/agent/in-memory-agent-session.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  SimpleEventBus  } from "@novel-master/core/events";
 import {  BuiltinTools, ToolRegistry, type BuiltinToolContext  } from "@novel-master/core";

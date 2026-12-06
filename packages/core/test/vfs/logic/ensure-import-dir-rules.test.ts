@@ -14,12 +14,13 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "../../../src/domain/vfs/repositories/vfs-entry.port.js";
-import type { WorkplaceDirRule } from "../../../src/domain/workplace/model/workplace-types.js";
-import type { WorkplaceRepository } from "../../../src/domain/workplace/repositories/workplace.port.js";
-import {  ImportDirRules  } from "../../../src/service/vfs/logic/ensure-import-dir-rules.js";
-import {  SqliteWorkplaceRepository  } from "../../../src/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import type { VfsEntryRepository } from "../../../src/domain/repo/vfs/vfs-entry.port.js";
+import type { WorkplaceDirRule } from "../../../src/domain/model/workplace/workplace-types.js";
+import type { WorkplaceRepository } from "../../../src/domain/repo/workplace/workplace.port.js";
+import {  ImportDirRules  } from "../../../src/domain/component/vfs/import-dir-rules.js";
+import {  ImportDirRuleEnsurer  } from "../../../src/domain/manager/vfs/ensure-import-dir-rules.js";
+import {  SqliteWorkplaceRepository  } from "../../../src/domain/repo/workplace/sqlite-workplace.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
 import {  WorkplaceServiceFactory  } from "../../../src/service/workplace/create-workplace-service.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  openCheckpointDb, checkpointTestId  } from "../../helpers/checkpoint-db.js";
@@ -61,14 +62,14 @@ function makeStubs(options?: {
     return { vfsRepo, workplaceRepo, calls };
 }
 
-describe("ImportDirRules.ensure（stub 单测）", () => {
+describe("ImportDirRuleEnsurer.ensure（stub 单测）", () => {
     it("按 targetDir 派生：目录全集与既有行都按同一绝对前缀求差", async () => {
         const target = "/projects/p1/sessions/s1/workplace/角色";
         const { vfsRepo, workplaceRepo, calls } = makeStubs({
             directories: ["/projects/p1/sessions/s1/workplace", target],
             existingRules: [unwrap(ImportDirRules.buildDefault(target))],
         });
-        await ImportDirRules.ensure({ vfsRepo, workplaceRepo, directoryPath: target });
+        await ImportDirRuleEnsurer.ensure({ vfsRepo, workplaceRepo, directoryPath: target });
         // 目录全集查询与既有行读取共用 targetDir 前缀（无 scope 键，变更点 35）
         assert.deepEqual(calls.vfsPrefix, [target]);
         assert.deepEqual(calls.listedPrefixes, [target]);
@@ -85,7 +86,7 @@ describe("ImportDirRules.ensure（stub 单测）", () => {
                 { ...unwrap(ImportDirRules.buildDefault(`${target}/开场`)), ruleEnabled: false },
             ],
         });
-        await ImportDirRules.ensure({ vfsRepo, workplaceRepo, directoryPath: target });
+        await ImportDirRuleEnsurer.ensure({ vfsRepo, workplaceRepo, directoryPath: target });
         assert.equal(calls.upserted.length, 0);
     });
 
@@ -97,7 +98,7 @@ describe("ImportDirRules.ensure（stub 单测）", () => {
                 { ...unwrap(ImportDirRules.buildDefault(`${target}/世界书`)), ruleEnabled: false },
             ],
         });
-        await ImportDirRules.ensure({ vfsRepo, workplaceRepo, directoryPath: target });
+        await ImportDirRuleEnsurer.ensure({ vfsRepo, workplaceRepo, directoryPath: target });
         assert.deepEqual(
             calls.upserted.map((rule) => rule.dirPath),
             [target, `${target}/开场`],
@@ -121,7 +122,7 @@ describe("ImportDirRules.ensure（stub 单测）", () => {
         };
         try {
             await assert.doesNotReject(
-                ImportDirRules.ensure({ vfsRepo, workplaceRepo, directoryPath: "/projects/p1/sessions/s1/workplace" })
+                ImportDirRuleEnsurer.ensure({ vfsRepo, workplaceRepo, directoryPath: "/projects/p1/sessions/s1/workplace" })
             );
         } finally {
             console.warn = originalWarn;
@@ -130,7 +131,7 @@ describe("ImportDirRules.ensure（stub 单测）", () => {
     });
 });
 
-describe("ImportDirRules.ensure（真实库半面，Step 12 落位）", () => {
+describe("ImportDirRuleEnsurer.ensure（真实库半面，Step 12 落位）", () => {
     it("T-WP1④: 目录链按 targetDir 派生 upsert dir_rule，行与 setDirRule 产物逐字段等价", async () => {
         const db = await openCheckpointDb();
         const projectId = checkpointTestId("proj");
@@ -142,7 +143,7 @@ describe("ImportDirRules.ensure（真实库半面，Step 12 落位）", () => {
         await db.writeWorkplaceFile(projectId, sessionId, "角色/开场/正文.md", "x");
         await db.writeWorkplaceFile(projectId, sessionId, "世界书.md", "y");
 
-        await ImportDirRules.ensure({
+        await ImportDirRuleEnsurer.ensure({
             vfsRepo: new SqliteVfsEntryRepository(db.conn),
             workplaceRepo: new SqliteWorkplaceRepository(db.conn),
             directoryPath: workplaceRoot,
@@ -185,7 +186,7 @@ describe("ImportDirRules.ensure（真实库半面，Step 12 落位）", () => {
         // 预置一条显式 rule_off 行
         unwrap(await repo.upsertDirRule({ ...unwrap(ImportDirRules.buildDefault(`${workplaceRoot}/角色`)), ruleEnabled: false }));
 
-        await ImportDirRules.ensure({
+        await ImportDirRuleEnsurer.ensure({
             vfsRepo: new SqliteVfsEntryRepository(db.conn),
             workplaceRepo: repo,
             directoryPath: workplaceRoot,

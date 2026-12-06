@@ -5,9 +5,9 @@ import type { AppError } from "../../src/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  ToolRegistry  } from "../../src/domain/tool/logic/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/tool/logic/tool-runner.js";
-import {  ToolPathPolicy  } from "../../src/domain/tool/logic/tool-path-policy.js";
+import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.js";
+import {  ToolPathPolicy  } from "../../src/domain/component/tool/tool-path-policy.js";
 import {  Path  } from "../../src/common/path.js";
 
 /**

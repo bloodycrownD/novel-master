@@ -6,7 +6,7 @@ import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  RollbackErrorGuards  } from "@novel-master/core/message-checkpoint";
 import {  isSessionFsError  } from "../../src/errors/guards.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

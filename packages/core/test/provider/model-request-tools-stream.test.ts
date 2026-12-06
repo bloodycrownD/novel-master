@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolAdapter  } from "../../src/infra/llm-protocol/impl/anthropic.adapter.js";
-import {  OpenAiProtocolAdapter  } from "../../src/infra/llm-protocol/impl/openai.adapter.js";
-import {  GeminiProtocolAdapter  } from "../../src/infra/llm-protocol/impl/gemini.adapter.js";
+import {  AnthropicProtocolAdapter  } from "../../src/domain/repo/llm/anthropic.adapter.js";
+import {  OpenAiProtocolAdapter  } from "../../src/domain/repo/llm/openai.adapter.js";
+import {  GeminiProtocolAdapter  } from "../../src/domain/repo/llm/gemini.adapter.js";
 import {  ToolRegistry, BuiltinTools  } from "@novel-master/core";
 
 import {  ToolDefinitions  } from "@novel-master/core/llm-protocol";

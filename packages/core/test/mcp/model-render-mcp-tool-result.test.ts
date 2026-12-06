@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { McpToolResultRenderer } from "../../src/domain/mcp/logic/render-mcp-tool-result.js";
-import { McpToolAdapter } from "../../src/domain/mcp/logic/to-nm-tool.js";
-import type { BuiltinToolContext } from "../../src/domain/tool/builtin/builtin-tool-context.js";
-import { TOOL_OUTPUT_MAX_BYTES } from "../../src/domain/tool/logic/tool-output-limits.js";
-import { ToolRegistry } from "../../src/domain/tool/logic/tool-registry.js";
-import { ToolRunner } from "../../src/domain/tool/logic/tool-runner.js";
-import { ToolDefinitions } from "../../src/infra/llm-protocol/logic/tool-definitions.js";
+import { McpToolResultRenderer } from "../../src/domain/component/mcp/render-mcp-tool-result.js";
+import { McpToolAdapter } from "../../src/domain/manager/mcp/to-nm-tool.js";
+import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.js";
+import { TOOL_OUTPUT_MAX_BYTES } from "../../src/domain/component/tool/tool-output-limits.js";
+import { ToolRegistry } from "../../src/domain/component/tool/tool-registry.js";
+import { ToolRunner } from "../../src/domain/manager/tool/tool-runner.js";
+import { ToolDefinitions } from "../../src/domain/repo/llm/tool-definitions.js";
 import { Result } from "../../src/errors/either.js";
-import type { McpFailure } from "../../src/domain/mcp/model/mcp-failure.js";
-import type { McpToolSnapshot } from "../../src/domain/mcp/model/mcp-tool-snapshot.js";
+import type { McpFailure } from "../../src/domain/model/mcp/mcp-failure.js";
+import type { McpToolSnapshot } from "../../src/domain/model/mcp/mcp-tool-snapshot.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 
 const SNAPSHOT: McpToolSnapshot = {serverId: "db", toolName: "query", toolDescription: "执行 SQL 查询"};

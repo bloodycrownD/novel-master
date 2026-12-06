@@ -21,7 +21,7 @@
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { Path } from "@/common/path.js";
-import type { VfsContentSize, VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService } from "@/domain/vfs/ports/vfs-service.port.js";
+import type { VfsContentSize, VfsGrepMatch, VfsGrepOptions, VfsListEntry, VfsReadResult, VfsService } from "@/domain/model/vfs/vfs-service.port.js";
 
 /** delete 的 options 类型从端口派生（ruleScope 形态跟随端口，不直接引过渡符号）。 */
 type VfsDeleteOptions = Parameters<VfsService["delete"]>[1];

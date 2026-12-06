@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { isSessionFsError } from "../../src/errors/guards.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import { SessionFiles } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
+import { SessionFiles } from "../../src/domain/manager/message-checkpoint/list-session-files.js";
 
 let db: CheckpointDb;
 

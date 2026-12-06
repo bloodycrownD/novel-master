@@ -18,9 +18,9 @@
 
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
-import { SmartSortRuleSql } from "@/infra/sql-template/generated/smart_sort_rule.mapper.generated.js";
+import { SmartSortRuleSql } from "@/domain/repo/smart-sort-rule/smart_sort_rule.mapper.generated.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import type { SmartSortCaptureKind } from "@/domain/smart-sort-rule/model/smart-sort-rule.js";
+import type { SmartSortCaptureKind } from "@/domain/model/smart-sort-rule/smart-sort-rule.js";
 
 /**
  * 内置规则 seed 行（pattern 按 spec 附录 A 定案；description 为描述文字）.

@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SKILL_ID_PATTERN, SKILL_NAME_PATTERN, SKILL_NAME_PATTERN_SOURCE, SkillName  } from "@/domain/skills/model/skill-name.js";
+import {  SKILL_ID_PATTERN, SKILL_NAME_PATTERN, SKILL_NAME_PATTERN_SOURCE, SkillName  } from "@/domain/model/skills/skill-name.js";
 
 import {  tCore  } from "../helpers/core-i18n.js";
 

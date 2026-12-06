@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  SqliteWorkplaceRepository  } from "../../src/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
+import {  SqliteWorkplaceRepository  } from "../../src/domain/repo/workplace/sqlite-workplace.repository.js";
 import {  WorkplaceServiceFactory  } from "../../src/service/workplace/create-workplace-service.js";
 
 describe("WorkplaceRepository 新键形往返（T-WP1①）", () => {

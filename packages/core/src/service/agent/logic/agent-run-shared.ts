@@ -4,8 +4,8 @@
  * @module service/agent/logic/agent-run-shared
  */
 
-import type { AgentDefinition } from "@/domain/agent/model/agent-definition.js";
-import type { SessionAgentConfig } from "@/domain/chat/model/session-agent-config.js";
+import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
+import type { SessionAgentConfig } from "@/domain/model/chat/session-agent-config.js";
 import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import type { ErrorKey } from "@/errors/error-codes.js";
 import { Result } from "@/errors/either.js";

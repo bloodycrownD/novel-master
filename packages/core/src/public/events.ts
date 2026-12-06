@@ -13,7 +13,7 @@ export {
     EVENT_AGENT_STREAM_USAGE,
     EVENT_AGENT_STEP_COMMITTED,
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
-} from "../domain/events/model/event-types.js";
+} from "../domain/model/events/event-types.js";
 export type {
     AgentRunStartedPayload,
     AgentRunFinishedPayload,
@@ -25,4 +25,4 @@ export type {
     AgentStepCommittedPayload,
     AgentStepCommittedPhase,
     SubagentChildSessionCreatedPayload,
-} from "../domain/events/model/event-types.js";
+} from "../domain/model/events/event-types.js";

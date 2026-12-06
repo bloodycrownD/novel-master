@@ -21,8 +21,8 @@
  * @module service/prompt/apply-thinking-context-for-llm
  */
 
-import type { ChatMessageData } from "@/domain/chat/model/message.js";
-import type { LlmProtocolKind } from "@/infra/llm-protocol/ports/adapter.port.js";
+import type { ChatMessageData } from "@/domain/model/chat/message.js";
+import type { LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
 
 /** 剥离选项。 */
 export interface ThinkingContextOptions {

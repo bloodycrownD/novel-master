@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  AppError  } from "../../src/errors/app-error.js";
-import {  VfsErrorForUser  } from "../../src/domain/vfs/logic/format-vfs-error-for-user.js";
+import {  VfsErrorForUser  } from "../../src/domain/component/vfs/format-vfs-error-for-user.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 /** descriptor → 经测试 translator 渲染后的中文文案（key 直读 zh-CN catalog）。 */

@@ -10,11 +10,11 @@ export type {
     VfsListEntry,
     VfsReadResult,
     VfsService,
-} from "@/domain/vfs/ports/vfs-service.port.js";
+} from "@/domain/model/vfs/vfs-service.port.js";
 export type {
     VfsIoService,
     VfsImportFormat,
     VfsImportRequest,
     VfsImportOutcome,
     VfsExportRequest,
-} from "@/domain/vfs/ports/vfs-io.port.js";
+} from "@/domain/model/vfs/vfs-io.port.js";

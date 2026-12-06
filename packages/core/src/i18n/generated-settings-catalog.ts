@@ -7,7 +7,7 @@
  */
 
 import type { MessageCatalog } from "@/common/i18n.js";
-import type { SettingsMessageKey } from "@/domain/settings/i18n/keys.js";
+import type { SettingsMessageKey } from "@/domain/component/settings/i18n/keys.js";
 
 const ZH_CN: MessageCatalog<SettingsMessageKey> = {
   "settings.long_task.cancel": "取消",

@@ -9,7 +9,7 @@
  * @module service/message-checkpoint/checkpoint-repo-wiring
  */
 
-import { TruncateTail, type TruncateTailDeps, type TruncateTailParams } from "@/domain/message-checkpoint/logic/truncate-tail-in-transaction.js";
+import { TruncateTail, type TruncateTailDeps, type TruncateTailParams } from "@/domain/manager/message-checkpoint/truncate-tail-in-transaction.js";
 
 export type { TruncateTailDeps, TruncateTailParams };
 export { TruncateTail };

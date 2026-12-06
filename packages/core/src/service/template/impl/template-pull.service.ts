@@ -8,13 +8,13 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { SqliteSessionRepository } from "@/domain/chat/repositories/impl/sqlite-session.repository.js";
+import { SqliteSessionRepository } from "@/domain/repo/chat/sqlite-session.repository.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
-import { SessionWorkspaceInit } from "@/service/template/logic/initialize-session-workspace.js";
-import { SessionWorkspacePush } from "@/service/template/logic/push-session-workspace.js";
-import { SessionPromptCaches } from "@/service/session-kkv/logic/clear-session-prompt-caches.js";
+import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
+import { SessionWorkspaceInit } from "@/domain/manager/template/initialize-session-workspace.js";
+import { SessionWorkspacePush } from "@/domain/manager/template/push-session-workspace.js";
+import { SessionPromptCaches } from "@/domain/manager/vfs/clear-session-prompt-caches.js";
 import { SessionKkvServiceFactory } from "@/service/session-kkv/create-session-kkv-service.js";
 import type { TemplatePullService } from "../template-pull.port.js";
 

@@ -22,7 +22,7 @@ import type { SqlValue } from "@/infra/tdbc/types.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
 import { VfsUnifiedPathMigrationSql } from "@/infra/sql-template/generated/vfs_unified_path_migration.mapper.generated.js";
-import { CheckpointPayload } from "@/domain/message-checkpoint/logic/checkpoint-payload.js";
+import { CheckpointPayload } from "@/domain/component/message-checkpoint/checkpoint-payload.js";
 import { LegacyReader } from "./legacy-reader.js";
 import type { AnchorBuildStat } from "./legacy-table-rebuild.js";
 import type { MigrationStats } from "./migration-stats.js";

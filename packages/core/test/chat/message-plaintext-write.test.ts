@@ -23,12 +23,12 @@ import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  SqliteMessageRepository  } from "../../src/domain/chat/repositories/impl/sqlite-message.repository.js";
+import {  SqliteMessageRepository  } from "../../src/domain/repo/chat/sqlite-message.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import type {
     ChatMessageData,
     MessageContent,
-} from "../../src/domain/chat/model/message.js";
+} from "../../src/domain/model/chat/message.js";
 
 novelMasterTestFixture();
 

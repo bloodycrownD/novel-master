@@ -17,7 +17,7 @@ import {  beforeEach, describe, it  } from "node:test";
 import {  Tiktoken  } from "js-tiktoken/lite";
 import * as cl100kRanksModule from "js-tiktoken/ranks/cl100k_base";
 import {  ChunkSplitter  } from "../../../src/infra/tokenizer/logic/chunk-splitter.js";
-import {  TokenChunkCache, tokenChunkCache  } from "../../../src/infra/tokenizer/logic/token-chunk-cache.js";
+import {  TokenChunkCache, tokenChunkCache  } from "../../../src/domain/repo/tokenizer/token-chunk-cache.js";
 
 /** ranks 命名空间取默认导出兼容形态（ESM default vs CJS 命名导出）。 */
 function unwrapRanks(mod: unknown): unknown {

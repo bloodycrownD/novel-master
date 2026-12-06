@@ -26,7 +26,7 @@ import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-mast
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
 import { TdbcTemplate } from "../../src/infra/tdbc/logic/template-helper.js";
 import { SqlTemplateParser } from "../../src/infra/sql-template/index.js";
-import { VfsEntrySql } from "../../src/infra/sql-template/generated/vfs_entry.mapper.generated.js";
+import { VfsEntrySql } from "../../src/domain/repo/vfs/vfs_entry.mapper.generated.js";
 import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,

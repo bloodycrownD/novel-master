@@ -15,7 +15,7 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 }
 import {  AgentServiceFactory, agentDefinitionSchema, AgentTurnRunner, type AgentDefinition, type AgentTurnRuntimePort  } from "@novel-master/core/agent";
 import {  ChatServiceFactory, MessageMetadata, TextBlocks  } from "@novel-master/core/chat";
-import {  userVfsUnifiedToolTurnFlag  } from "@/domain/feature-flags/user-vfs-unified-tool-turn.js";
+import {  userVfsUnifiedToolTurnFlag  } from "@/infra/config/user-vfs-unified-tool-turn.js";
 import {  SessionKkvServiceFactory  } from "../../../src/service/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 

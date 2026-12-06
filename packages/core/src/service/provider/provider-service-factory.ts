@@ -6,14 +6,15 @@
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import type { SecretStore } from "@/infra/sksp/ports/secret-store.port.js";
-import { SqliteProviderRepository } from "@/domain/provider/repositories/impl/sqlite-provider.repository.js";
-import { KkvModelSuggestionRepository } from "@/domain/provider/repositories/impl/kkv-model-suggestion.repository.js";
-import { SqliteSavedModelRepository } from "@/domain/provider/repositories/impl/sqlite-saved-model.repository.js";
+import { SqliteProviderRepository } from "@/domain/repo/provider/sqlite-provider.repository.js";
+import { KkvModelSuggestionRepository } from "@/domain/repo/provider/kkv-model-suggestion.repository.js";
+import { SqliteSavedModelRepository } from "@/domain/repo/provider/sqlite-saved-model.repository.js";
 import { createKkvService } from "@/service/kkv/create-kkv-service.js";
-import { DefaultProviderService } from "./impl/provider.service.js";
-import { DefaultProviderModelService } from "./impl/provider-model.service.js";
-import { DefaultModelRequestService } from "./impl/model-request.service.js";
-import { DefaultModelRetryPolicyService } from "./impl/model-retry-policy.service.js";
+import { DefaultProviderService } from "@/domain/manager/provider/provider.service.js";
+import { DefaultProviderModelService } from "@/domain/manager/provider/provider-model.service.js";
+import { DefaultModelRequestService } from "@/domain/manager/provider/model-request.service.js";
+import { DefaultModelRetryPolicyService } from "@/domain/manager/provider/model-retry-policy.service.js";
+import { AgentServiceFactory } from "@/service/agent/agent-service-factory.js";
 import type { ProviderService } from "./provider.port.js";
 import type { ProviderModelService } from "./provider-model.port.js";
 import type { ModelRequestService } from "./model-request.port.js";
@@ -46,6 +47,9 @@ export const ProviderServiceFactory = {
             savedModels: savedRepo,
             secretStore,
             conn,
+            // agent 定义仓储装配（变更点 3）：RevisionAware 包装在本装配点完成，
+            // manager 每次 delete 现取（保持「调用点现造」时序）。
+            createAgentRepo: (c) => AgentServiceFactory.createFileAgentDefinitionRepository(c),
         });
 
         const retryPolicies = ProviderServiceFactory.createRetryPolicy(conn);
@@ -57,6 +61,7 @@ export const ProviderServiceFactory = {
             savedModels: savedRepo,
             secretStore,
             conn,
+            createAgentRepo: (c) => AgentServiceFactory.createFileAgentDefinitionRepository(c),
         });
 
         const modelRequests = new DefaultModelRequestService({

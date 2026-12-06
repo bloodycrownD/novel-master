@@ -5,7 +5,7 @@
  * agent 事件常量 + 9 个载荷类型（见下方 agentEventNames / agentTypes 列表），core 一旦
  * 漏导就会抛错。不再绑定到 npm script，也不再生成 `shared/agent-event-types.ts`。
  *
- * 源：packages/core/src/domain/events/model/event-types.ts
+ * 源：packages/core/src/domain/model/events/event-types.ts
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -15,7 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../..");
 const sourcePath = path.join(
   repoRoot,
-  "packages/core/src/domain/events/model/event-types.ts",
+  "packages/core/src/domain/model/events/event-types.ts",
 );
 
 

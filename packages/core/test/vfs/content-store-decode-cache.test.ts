@@ -12,10 +12,10 @@
 
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  SqliteVfsContentStore  } from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
+import {  SqliteVfsContentStore  } from "@/domain/repo/vfs/sqlite-vfs-content-store.js";
 import {  SessionKkvServiceFactory  } from "@/service/session-kkv/create-session-kkv-service.js";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/domain/session-kkv/model/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "@/domain/workplace/logic/rule-snapshot-codec.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/domain/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec  } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  decodedContentCache  } from "@/infra/content-cache/logic/decoded-content-cache.js";
 import {  openSqlCountingNovelMasterTestConnection, type SqlCounter  } from "../helpers/sql-counting-connection.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";

@@ -6,40 +6,32 @@
 
 import { Random } from "@/common/random.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { MessageContentParse } from "@/domain/chat/content/parse-message-content.js";
-import type { MessageContent } from "@/domain/chat/model/content-block.js";
-import type { ChatMessageData, ChatMessageHeader } from "@/domain/chat/model/message.js";
-import { ChatMessage } from "@/domain/chat/logic/message/chat-message.js";
-import type { ChatSession } from "@/domain/chat/model/session.js";
-import { messageAttachmentsSchema } from "@/domain/chat/model/message-attachment.schema.js";
-import type { MessageRepository } from "@/domain/chat/repositories/message.port.js";
-import type { SessionRepository } from "@/domain/chat/repositories/session.port.js";
-import type { VfsEntryRepository } from "@/domain/vfs/repositories/vfs-entry.port.js";
-import { ForkCopySeeder } from "@/domain/chat/logic/fork-copy-seeder.js";
-import { SessionFiles } from "@/domain/message-checkpoint/logic/list-session-files.js";
-import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
-import type { LongTaskHooks } from "@/domain/abort/model/abort-scope.js";
-import { AbortError } from "@/domain/abort/logic/create-abort-error.js";
+import { MessageContentParse } from "@/domain/component/chat/content/parse-message-content.js";
+import type { MessageContent } from "@/domain/model/chat/content-block.js";
+import type { ChatMessageData, ChatMessageHeader } from "@/domain/model/chat/message.js";
+import { ChatMessage } from "@/domain/component/chat/message/chat-message.js";
+import type { ChatSession } from "@/domain/model/chat/session.js";
+import { messageAttachmentsSchema } from "@/domain/model/chat/message-attachment.schema.js";
+import type { MessageRepository } from "@/domain/repo/chat/message.port.js";
+import type { SessionRepository } from "@/domain/repo/chat/session.port.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
+import type { LongTaskHooks } from "@/domain/component/abort/abort-scope.js";
 import type { Outcome } from "@/errors/outcome.js";
-import { VfsTreeCopy } from "@/domain/vfs/logic/vfs-tree-copy.js";
-import { SqliteVfsContentStore } from "@/domain/vfs/content-store/impl/sqlite-vfs-content-store.js";
-import { Maintenance } from "@/domain/maintenance/maintenance-registry.js";
-import { SqliteMessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/impl/sqlite-message-checkpoint.repository.js";
-import type { MessageCheckpointRepository } from "@/domain/message-checkpoint/repositories/message-checkpoint.port.js";
-import { SqliteSessionKkvRepository } from "@/domain/session-kkv/repositories/impl/sqlite-session-kkv.repository.js";
-import { SESSION_KKV_DOMAIN_BACKFILL_CURSOR, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/domain/session-kkv/model/session-kkv-domains.js";
+import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
+import type { MessageCheckpointRepository } from "@/domain/repo/message-checkpoint/message-checkpoint.port.js";
+import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/domain/model/session-kkv/session-kkv-domains.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import { SessionApiPromptTokenEntry } from "@/infra/tokenizer/logic/session-api-prompt-token-store.js";
+import { SessionApiPromptTokenEntry } from "@/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { SessionKkvServiceFactory } from "@/service/session-kkv/create-session-kkv-service.js";
 import { TruncateTail } from "@/service/message-checkpoint/checkpoint-repo-wiring.js";
 import { MessageCheckpointFactory } from "@/service/message-checkpoint/message-checkpoint-factory.js";
-import { SqliteSessionRepository } from "@/domain/chat/repositories/impl/sqlite-session.repository.js";
-import { SqliteMessageRepository } from "@/domain/chat/repositories/impl/sqlite-message.repository.js";
-import { SqliteVfsEntryRepository } from "@/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import { SqliteUsageRecordRepository } from "@/domain/usage/repositories/impl/sqlite-usage-record.repository.js";
+import { SqliteMessageRepository } from "@/domain/repo/chat/sqlite-message.repository.js";
 import { LogFactory } from "@/infra/log/logger.js";
-import { UsageRecord } from "@/domain/usage/logic/build-usage-record.js";
+import { UsageRecord } from "@/domain/component/usage/build-usage-record.js";
+import { MessageLedger } from "@/domain/manager/chat/message-ledger.js";
+import { MessageDeletionChain } from "@/domain/manager/chat/message-deletion-chain.js";
+import { MessageFork } from "@/domain/manager/chat/message-fork.js";
 import type { MessageService } from "../message.port.js";
 
 const log = LogFactory.create("chat.message");
@@ -156,27 +148,10 @@ export class DefaultMessageService implements MessageService {
             ...(attachments != null ? { attachments } : {}),
             ...(options?.usage != null ? { usage: options.usage } : {}),
         };
-        // 记账点（唯一）：带 token 真值的 assistant 消息与账本行同事务落库——
-        // chat_message 九列照写不停写（上下文占用 chip 与 session_run_state 依赖
-        // 它，那是「会话内容属性」，随会话删），usage_record 另起一行作「账本」
-        // （永续，删除链不碰），统计读口改打账本后数字不再随删除归零。
-        // 无 token 真值（prompt/completion 皆空）与无 usage 的消息不写账本。
-        // 两条分支都在事务内触碰会话 updated_at_ms（会话活动时间 = 列表相对时间
-        // 与回退规则的依据；只更新消息所属行，子会话的消息不冒泡到父会话）。
+        // 记账点（唯一）的事务体（消息 + 账本同事务）在 MessageLedger。
         const usageRecord = UsageRecord.buildFromMessage(message);
         await this.deps.conn.transaction(async (tx) => {
-            // 事务内必须用 tx 句柄建仓储：根连接在事务持有连接互斥锁期间不可用
-            //（tdbc 驱动 mutex 语义），与 delete() 的多表同事务写法一致。
-            const messages = new SqliteMessageRepository(tx);
-            const sessions = new SqliteSessionRepository(tx);
-            if (usageRecord == null) {
-                await messages.insert(message);
-                await sessions.touchUpdatedAt(sessionId, createdAtMs);
-            } else {
-                await messages.insert(message);
-                await new SqliteUsageRecordRepository(tx).insert(usageRecord);
-                await sessions.touchUpdatedAt(sessionId, createdAtMs);
-            }
+            await MessageLedger.appendInTransaction(tx, { message, usageRecord });
         });
         // 消息「增」不再失效 API 占用（统计优先口径，2026-09-29 真机复验拍板）：
         // 纯追加由读口的「基线 + anchorSeq 之后追加消息的增量估算」覆盖（metric
@@ -205,20 +180,7 @@ export class DefaultMessageService implements MessageService {
         }
 
         await this.deps.conn.transaction(async (tx) => {
-            const messages = new SqliteMessageRepository(tx);
-            const checkpoints = new SqliteMessageCheckpointRepository(tx);
-
-            const deleted = await messages.delete(id);
-            if (!deleted) {
-                throw new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${id}`, kind: "message", id, messageId: id });
-            }
-
-            // 发生删除即清 backfill 游标：消息删除改变计数口径（count < 游标或圈段
-            // 位移），残留会让下次 backfill 判定错位——清掉走保守全量自愈。
-            await new SqliteSessionKkvRepository(tx).clearDomain(message.sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR);
-            // 变更点 24：单条删除链 = 删锚点 + 提交后安排清理——事务内不再做任何
-            // revision 行删除，被删锚点释放的版本交清理任务。
-            await checkpoints.deleteCheckpointsForMessages(message.sessionId, [id]);
+            await MessageDeletionChain.deleteInTransaction(tx, { sessionId: message.sessionId, messageId: id });
         });
         // 提交后安排清理（§3.5 安排点②）：被删锚点释放的版本行交 version-cleanup
         // 现算回收，孤儿 record 交 checkpoint-record-gc。
@@ -254,98 +216,9 @@ export class DefaultMessageService implements MessageService {
         return Result.ok(message.value);
     }
 
-    async fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>> {
-        const source = await this.deps.sessions.findById(sessionId);
-        if (source == null) {
-            return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }) };
-        }
-        // 复制中 / 复制失败的会话不能作为 fork 来源（含半批数据）。
-        if (source.copyStatus != null) {
-            return { kind: "failed", error: new AppError("SESSION_COPYING", { detail: `session is being copied: ${sessionId}` }) };
-        }
-        const upTo = await this.deps.messages.findById(upToMessageId);
-        if (upTo == null || upTo.sessionId !== sessionId) {
-            return { kind: "failed", error: new AppError("CHAT_NOT_FOUND", { detail: `message not found: ${upToMessageId}`, kind: "message", id: upToMessageId, sessionId, messageId: upToMessageId }) };
-        }
-        // 上界收窄读口：fork 的全部消费都落在「锚点及更早」方向，锚点之后的
-        // 整条尾巴是纯浪费。旧形态是 listBySession 全量读 + 事务内 filter 丢弃。
-        const allRead = await this.deps.messages.listBySessionUpToSeq(sessionId, upTo.seq, hooks);
-        if (allRead.kind === "failed") return { kind: "failed", error: allRead.error };
-        // 中断沿返回值上行（Outcome 通道）：cancelled/replaced 原样透传，事务回调内的
-        // 中断仍走 throw 回滚（平台强制），由 repository 出口转回 Outcome。
-        if (allRead.kind !== "completed") return allRead;
-        const all = allRead.value;
-        if (all.length === 0) {
-            // 空集合守卫**必须在开事务之前**：上界读口在事务外，锚点之前的消息一条都
-            // 没有时直接拒绝，不为一个必然回滚的动作开事务。
-            return { kind: "failed", error: new AppError("CHAT_INVALID_ARGUMENT", { detail: "No messages to fork up to the given id" }) };
-        }
-        // 标题编号走不过滤语句（含已删、含子会话）：已标记未 purge 的行在下面内存里
-        // 跳过，编号不受它们影响；含子会话则让子会话的 ckpt 标题也参与去重。
-        const projectSessions = await this.deps.sessions.listAllByProject(source.projectId);
-        const forkBaseTitle = source.title?.trim() || "会话";
-        const forkTitlePattern = new RegExp(`^${forkBaseTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_ckpt_(\\d+)$`);
-        let maxForkIndex = 0;
-        for (const session of projectSessions) {
-            if (session.deletedAtMs != null || session.title == null || session.title === "") {
-                continue;
-            }
-            const match = session.title.match(forkTitlePattern);
-            if (match) {
-                maxForkIndex = Math.max(maxForkIndex, Number.parseInt(match[1]!, 10));
-            }
-        }
-        const forkTitle = `${forkBaseTitle}_ckpt_${maxForkIndex + 1}`;
-        const forkTransaction = this.deps.conn.transaction(async (tx) => {
-            const r = { sessions: new SqliteSessionRepository(tx), messages: new SqliteMessageRepository(tx), vfs: new SqliteVfsEntryRepository(tx) };
-            // 上界读口的返回集合与旧的 all.filter(m => m.seq <= upTo.seq) 逐条等价，
-            // 零新增过滤语义（含 hidden 行——fork 要 Preserve hidden state）。
-            const toCopy = all;
-            const now = Date.now();
-            const forked: ChatSession = {
-                id: Random.uuid(),
-                projectId: source.projectId,
-                title: forkTitle,
-                // P2-13：fork 出的是独立主会话，不继承源会话的 parent 关系。
-                parentSessionId: null,
-                createdAtMs: now,
-                updatedAtMs: now,
-                deletedAtMs: null,
-                copyStatus: null,
-                copySourceSessionId: null,
-                copySourceSeq: null,
-            };
-            await r.sessions.insert(forked);
-            // 刻意不复制 session_kkv（SPEC：fork/copy 不复制 kkv）
-            // 刻意不复制 composer_draft_json（维持现状）
-            // agent_config_json：继承源会话配置（与 copy 一致）。必须走 repo 层——
-            // NULL 静默跳过；service 层 getSessionAgentConfig 对 NULL 会抛且不在本事务上。
-            const sourceAgentConfigJson = await r.sessions.getSessionAgentConfig(source.id);
-            if (sourceAgentConfigJson != null) {
-                await r.sessions.setSessionAgentConfig(forked.id, sourceAgentConfigJson, now);
-            }
-            // 顺序钉死：VFS → prepareTarget(REV + RULE) → seedMessages(MSG ids + CK)
-            // 统一路径模型：workplace 子树前缀复制 …/sessions/{src}/workplace → …/{fork}/workplace
-            // （变更点 25：会话 meta/ 不复制、不进 record）。
-            // 事务边界（平台协议例外）：VFS 复制与批量写入的中断/失败都必须抛错，
-            // 才能让驱动整体回滚——直接 return Outcome 会 commit 半写 fork。
-            const copyOptions = { contentStore: new SqliteVfsContentStore(tx), hooks };
-            const vfsCopied = await VfsTreeCopy.copyTree({ repo: r.vfs, from: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, source.id) }, to: { pathPrefix: SessionFiles.workplaceRoot(source.projectId, forked.id) }, ...copyOptions });
-            if (vfsCopied.kind === "failed") throw vfsCopied.error;
-            if (vfsCopied.kind !== "completed") throw AbortError.create();
-
-            // seed 失败靠抛错回滚（总纲 §五例外 2）：事务回调内 return r 不回滚会留下半写 fork，
-            // 解包字收口在 unwrapOrRollback（门⑦），异常穿出 transaction 由调用链端点 catch 收口。
-            await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.prepareTarget(tx, { projectId: source.projectId, sourceSessionId: source.id, targetSessionId: forked.id }));
-
-            let seq = 1;
-            // 逐条 INSERT 改成先构造数组再一次 batchInsert，把 M 次 round-trip 收敛成 1 次。
-            // Preserve hidden state when forking。
-            const forkedMessages: ChatMessageData[] = toCopy.map((msg) => ({ ...msg, id: Random.uuid(), sessionId: forked.id, seq: seq++ }));
-            await TdbcTransaction.unwrapOrRollback(await ForkCopySeeder.seedMessages(tx, { projectId: source.projectId, targetSessionId: forked.id, messages: forkedMessages, hooks }));
-            return forked;
-        });
-        return { kind: "completed", value: await forkTransaction };
+    /** nm-style: keep-public — MessageService 端口方法（runtime.messages 跨端契约）；fork 状态机权威在 MessageFork。 */
+    fork(sessionId: string, upToMessageId: string, hooks?: LongTaskHooks): Promise<Outcome<ChatSession>> {
+        return MessageFork.fork({ conn: this.deps.conn, sessions: this.deps.sessions, messages: this.deps.messages }, { sessionId, upToMessageId, hooks });
     }
 
     async hide(messageId: string): Promise<Result<void, AppError>> {
@@ -408,21 +281,10 @@ export class DefaultMessageService implements MessageService {
         }
 
         if (afterMessageId == null) {
-            // anchor 为 null → 清空整 session：产出「要删的消息 id」这一删除链素材。
-            // 窄投影读口（1 列 id）替掉原来的 21 列全量读，且**移进写事务**——旧形态
-            // 读在事务外，读到 id 集合之后新 append 的消息会被 deleteBySession 删掉、
-            // 但它的 checkpoint 不在 ids 里 ⇒ 孤儿 checkpoint。产出的 ids 就是要删的
-            // 写集合，按「产出写集合的读必须留在事务内」处理。
+            // anchor 为 null → 清空整 session：清空事务体（产出写集合的读留在事务内）
+            // 在 MessageDeletionChain.clearSessionInTransaction。
             await this.deps.conn.transaction(async (tx) => {
-                const messages = new SqliteMessageRepository(tx);
-                const checkpoints = new SqliteMessageCheckpointRepository(tx);
-                const ids = await messages.listIdsBySession(sessionId);
-                if (ids.length > 0) {
-                    // 发生删除即清 backfill 游标（清空重聊场景 seq 全量复用，防线同 delete）。
-                    await new SqliteSessionKkvRepository(tx).clearDomain(sessionId, SESSION_KKV_DOMAIN_BACKFILL_CURSOR);
-                    await checkpoints.deleteCheckpointsForMessages(sessionId, ids);
-                }
-                await messages.deleteBySession(sessionId);
+                await MessageDeletionChain.clearSessionInTransaction(tx, sessionId);
             });
             // 清空整 session 也删了全部锚点：提交后安排清理（安排点②）。
             Maintenance.schedule(this.deps.conn, "version-cleanup", "checkpoint-record-gc");

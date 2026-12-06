@@ -90,7 +90,7 @@ module.exports = {
     '^@novel-master/core$': '<rootDir>/test-utils/core-shim.ts',
     '^@novel-master/core/domain/chat/presentation/(.*)$': path.join(
       repoRoot,
-      'packages/core/dist/domain/chat/presentation/$1',
+      'packages/core/dist/domain/component/chat/presentation/$1',
     ),
     '^@novel-master/core/chat$': path.join(
       repoRoot,
@@ -164,7 +164,7 @@ module.exports = {
     ),
     '^@novel-master/core/nmtp$': path.join(
       repoRoot,
-      'packages/core/dist/infra/nmtp/index.js',
+      'packages/core/dist/public/nmtp.js',
     ),
     '^@novel-master/core/sksp$': path.join(
       repoRoot,
@@ -200,11 +200,11 @@ module.exports = {
     // 同 nmtp/tdbc 口径直连 dist 真实文件。
     '^@novel-master/core/tokenizer$': path.join(
       repoRoot,
-      'packages/core/dist/infra/tokenizer/index.js',
+      'packages/core/dist/public/tokenizer.js',
     ),
     '^@novel-master/core/llm-protocol$': path.join(
       repoRoot,
-      'packages/core/dist/infra/llm-protocol/index.js',
+      'packages/core/dist/public/llm-protocol.js',
     ),
     // 日志端口：同其它 core 子路径直连 dist 真实文件（RN preset 的
     // customExportConditions 不含 import，未映射的子路径在 jest-resolve 就抛）。
@@ -256,7 +256,7 @@ module.exports = {
     // 直连 dist 真实文件，同其它 core 子路径口径。
     '^@novel-master/core/stored-config-validity$': path.join(
       repoRoot,
-      'packages/core/dist/domain/agent/stored-config-validity/index.js',
+      'packages/core/dist/domain/component/agent/stored-config-validity/index.js',
     ),
     '^@novel-master/core/session-fs$': path.join(
       repoRoot,

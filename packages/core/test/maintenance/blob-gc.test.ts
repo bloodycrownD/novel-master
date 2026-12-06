@@ -14,15 +14,15 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
-import { Maintenance } from "../../src/domain/maintenance/maintenance-registry.js";
-import { BlobGcTask } from "../../src/domain/maintenance/tasks/blob-gc.js";
+import { Maintenance } from "../../src/infra/task-scheduler/maintenance-registry.js";
+import { BlobGcTask } from "../../src/domain/manager/maintenance/blob-gc.js";
 import { SkillsServiceFactory } from "../../src/service/skills/create-skills-service.js";
-import { DefaultVfsZipIoService } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
-import { DefaultCharacterCardImportService } from "../../src/service/vfs/impl/character-card-import.service.js";
-import { DefaultVfsBatchIoService } from "../../src/service/vfs/impl/vfs-batch-io.service.js";
-import { SqliteVfsEntryRepository } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import { VfsZipBuild } from "../../src/domain/vfs/logic/vfs-zip-build.js";
-import { SessionFiles } from "../../src/domain/message-checkpoint/logic/list-session-files.js";
+import { DefaultVfsZipIoService } from "../../src/domain/manager/vfs/vfs-zip-io.service.js";
+import { DefaultCharacterCardImportService } from "../../src/domain/manager/vfs/character-card-import.service.js";
+import { DefaultVfsBatchIoService } from "../../src/domain/manager/vfs/vfs-batch-io.service.js";
+import { SqliteVfsEntryRepository } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import { VfsZipBuild } from "../../src/domain/component/zip/vfs-zip-build.js";
+import { SessionFiles } from "../../src/domain/manager/message-checkpoint/list-session-files.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 

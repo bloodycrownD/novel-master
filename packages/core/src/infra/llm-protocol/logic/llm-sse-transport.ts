@@ -43,7 +43,7 @@
 import { Text } from "@/common/text.js";
 import { AppError } from "@/errors/app-error.js";
 import { LogFactory } from "@/infra/log/logger.js";
-import type { FetchFn } from "../ports/adapter.port.js";
+import type { FetchFn } from "./http-util.js";
 import { SseChunkEmitter } from "./sse-chunk-emitter.js";
 import { SseDispatch } from "./dispatch-sse-chunk.js";
 import { HttpUtil } from "./http-util.js";

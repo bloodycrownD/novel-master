@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiMapper  } from "../../../src/infra/llm-protocol/logic/gemini-content-mapper.js";
-import type { ChatMessageData } from "../../../src/domain/chat/model/message.js";
+import {  GeminiMapper  } from "../../../src/domain/repo/llm/gemini-content-mapper.js";
+import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
 import {  OrphanToolResults  } from "../../../src/service/prompt/normalize-orphan-tool-results-for-llm.js";
 
 // 六期签名适配：chatMessagesToGeminiContents 返回 Result，本文件的既有断言

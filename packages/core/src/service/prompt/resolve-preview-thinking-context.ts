@@ -15,10 +15,10 @@
  * @module service/prompt/resolve-preview-thinking-context
  */
 
-import { LlmProtocol } from "@/domain/provider/logic/infer-llm-protocol-from-model-id.js";
-import type { SavedModelRepository } from "@/domain/provider/repositories/saved-model.port.js";
-import type { ProviderRepository } from "@/domain/provider/repositories/provider.port.js";
-import type { LlmProtocolKind } from "@/infra/llm-protocol/ports/adapter.port.js";
+import { LlmProtocol } from "@/domain/manager/provider/infer-llm-protocol-from-model-id.js";
+import type { SavedModelRepository } from "@/domain/repo/provider/saved-model.port.js";
+import type { ProviderRepository } from "@/domain/repo/provider/provider.port.js";
+import type { LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
 import type { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { PersistentPreferences } from "../persistent-preferences/persistent-preferences.port.js";

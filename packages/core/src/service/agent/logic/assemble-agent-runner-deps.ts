@@ -4,10 +4,10 @@
  * @module service/agent/logic/assemble-agent-runner-deps
  */
 
-import type { BuiltinToolContext } from "@/domain/tool/builtin/builtin-tool-context.js";
-import type { ToolRegistry } from "@/domain/tool/logic/tool-registry.js";
-import type { ProviderRepository } from "@/domain/provider/repositories/provider.port.js";
-import type { SavedModelRepository } from "@/domain/provider/repositories/saved-model.port.js";
+import type { BuiltinToolContext } from "@/domain/manager/tool/builtin-tool-context.js";
+import type { ToolRegistry } from "@/domain/component/tool/tool-registry.js";
+import type { ProviderRepository } from "@/domain/repo/provider/provider.port.js";
+import type { SavedModelRepository } from "@/domain/repo/provider/saved-model.port.js";
 import { assert } from "@/common/assert.js";
 import type { CompactionConditionEvaluator } from "@/service/compaction-conditions/compaction-factory.js";
 import type { CreateAgentRunnerDeps } from "../agent-service-factory.js";

@@ -5,7 +5,7 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { SqliteKkvRepository } from "@/domain/kkv/repositories/impl/sqlite-kkv.repository.js";
+import { SqliteKkvRepository } from "@/domain/repo/kkv/sqlite-kkv.repository.js";
 import { DefaultKkvService } from "./impl/kkv.service.js";
 import type { KkvService } from "./kkv.port.js";
 

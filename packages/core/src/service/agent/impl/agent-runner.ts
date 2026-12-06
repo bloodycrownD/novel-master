@@ -6,40 +6,40 @@
 
 import { assert } from "@/common/assert.js";
 import { Text } from "@/common/text.js";
-import type { ChatMessageData } from "@/domain/chat/model/message.js";
-import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/domain/chat/model/content-block.js";
-import type { AgentSession } from "@/domain/agent/session/agent-session.port.js";
-import { DoomLoopDetector } from "@/domain/agent/logic/doom-loop.js";
-import { ToolResultBlock } from "@/domain/tool/logic/build-tool-result-block.js";
-import { ToolUseMutation } from "@/domain/tool/logic/tool-use-mutates-workspace.js";
-import type { AgentRunResult, ModelRoundSummary } from "@/domain/agent/model/agent-run-result.js";
-import type { ToolRegistry } from "@/domain/tool/logic/tool-registry.js";
-import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/domain/tool/logic/tool-runner.js";
-import type { BuiltinToolContext } from "@/domain/tool/builtin/builtin-tool-context.js";
+import type { ChatMessageData } from "@/domain/model/chat/message.js";
+import type { ToolResultBlock as ChatToolResultBlock, ToolUseBlock } from "@/domain/model/chat/content-block.js";
+import type { AgentSession } from "@/domain/model/agent/agent-session.port.js";
+import { DoomLoopDetector } from "@/domain/component/agent/doom-loop.js";
+import { ToolResultBlock } from "@/domain/manager/tool/build-tool-result-block.js";
+import { ToolUseMutation } from "@/domain/component/tool/tool-use-mutates-workspace.js";
+import type { AgentRunResult, ModelRoundSummary } from "@/domain/model/agent/agent-run-result.js";
+import type { ToolRegistry } from "@/domain/component/tool/tool-registry.js";
+import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/domain/manager/tool/tool-runner.js";
+import type { BuiltinToolContext } from "@/domain/manager/tool/builtin-tool-context.js";
 import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { MessageCheckpointService } from "@/service/message-checkpoint/message-checkpoint.port.js";
-import { ToolDefinitions } from "@/infra/llm-protocol/logic/tool-definitions.js";
-import { LastPromptUsage } from "@/infra/tokenizer/logic/pick-last-prompt-usage.js";
-import { SessionApiPromptTokenEntry } from "@/infra/tokenizer/logic/session-api-prompt-token-store.js";
+import { ToolDefinitions } from "@/domain/repo/llm/tool-definitions.js";
+import { LastPromptUsage } from "@/domain/manager/tokenizer/pick-last-prompt-usage.js";
+import { SessionApiPromptTokenEntry } from "@/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import type { ModelRequestOptions, ModelRequestService } from "../../provider/model-request.port.js";
 import { PromptBuilder } from "../../prompt/render-prompt.js";
 import { OrphanToolResults } from "../../prompt/normalize-orphan-tool-results-for-llm.js";
 import { ThinkingContext } from "../../prompt/apply-thinking-context-for-llm.js";
-import { LlmExport } from "@/domain/prompt/logic/normalize-for-llm-export.js";
-import { PromptAssembler } from "@/domain/chat/logic/prompt/prompt-assembler.js";
+import { LlmExport } from "@/domain/manager/prompt/normalize-for-llm-export.js";
+import { PromptAssembler } from "@/domain/manager/chat/prompt-assembler.js";
 import type { SkillService } from "@/service/skills/skills.port.js";
-import { LlmProtocol } from "@/domain/provider/logic/infer-llm-protocol-from-model-id.js";
-import type { ProviderRepository } from "@/domain/provider/repositories/provider.port.js";
-import type { SavedModelRepository } from "@/domain/provider/repositories/saved-model.port.js";
+import { LlmProtocol } from "@/domain/manager/provider/infer-llm-protocol-from-model-id.js";
+import type { ProviderRepository } from "@/domain/repo/provider/provider.port.js";
+import type { SavedModelRepository } from "@/domain/repo/provider/saved-model.port.js";
 import { LogFactory } from "@/infra/log/logger.js";
 import type { AgentRunOptions, AgentRunner as AgentRunnerPort } from "../agent.port.js";
-import { AbortScopeFactory } from "@/domain/abort/logic/create-abort-scope.js";
+import { AbortScopeFactory } from "@/domain/component/abort/create-abort-scope.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.js";
 import type { SimpleEventBus } from "@/common/events.js";
 import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
-import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/service/workplace/assemble-workplace-display.js";
-import type { CompactionEvaluationContext } from "@/domain/compaction-conditions/ports/compaction-condition-trigger.port.js";
+import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayDeps, type AssembleWorkplaceDisplayOptions } from "@/domain/manager/workplace/assemble-workplace-display.js";
+import type { CompactionEvaluationContext } from "@/domain/model/compaction-conditions/compaction-condition-trigger.port.js";
 import type { WorkplaceService } from "@/service/workplace/workplace.port.js";
 
 import type { CompactionConditionEvaluator } from "@/service/compaction-conditions/compaction-factory.js";
@@ -56,8 +56,8 @@ import {
     EVENT_AGENT_STREAM_THINKING_DELTA,
     EVENT_AGENT_STREAM_TOOL_USE,
     EVENT_AGENT_STREAM_USAGE,
-} from "@/domain/events/model/event-types.js";
-import type { LlmStreamEvent } from "@/infra/llm-protocol/ports/adapter.port.js";
+} from "@/domain/model/events/event-types.js";
+import type { LlmStreamEvent } from "@/domain/model/llm/adapter.port.js";
 import { Random } from "@/common/random.js";
 import { DEFAULT_AGENT_MAX_STEPS } from "../logic/agent-run-max-steps.js";
 

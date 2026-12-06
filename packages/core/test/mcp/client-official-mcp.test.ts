@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AbortError } from "../../src/domain/abort/logic/create-abort-error.js";
+import { AbortError } from "../../src/infra/abort/create-abort-error.js";
 import { OfficialMcpClient } from "../../src/infra/mcp/impl/official-mcp-client.js";
 import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "../../src/infra/mcp/ports/mcp-transport.port.js";
 

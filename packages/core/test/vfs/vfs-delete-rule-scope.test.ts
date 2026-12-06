@@ -12,12 +12,12 @@ import {  describe, it  } from "node:test";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/errors/either.js";
 import {  AppError  } from "../../src/errors/app-error.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/vfs/repositories/impl/sqlite-vfs-entry.repository.js";
-import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/service/vfs/impl/revision-aware-vfs.service.js";
-import {  SqliteWorkplaceRepository  } from "../../src/domain/workplace/repositories/impl/sqlite-workplace.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import {  DefaultVfsService  } from "../../src/domain/manager/vfs/vfs.service.js";
+import {  RevisionAwareVfsService  } from "../../src/domain/manager/vfs/revision-aware-vfs.service.js";
+import {  SqliteWorkplaceRepository  } from "../../src/domain/repo/workplace/sqlite-workplace.repository.js";
 import {  WorkplaceServiceFactory  } from "../../src/service/workplace/create-workplace-service.js";
-import type {  WorkplaceRepository  } from "../../src/domain/workplace/repositories/workplace.port.js";
+import type {  WorkplaceRepository  } from "../../src/domain/repo/workplace/workplace.port.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
 
 describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {
