@@ -272,7 +272,7 @@ describe('ProviderDetailScreen', () => {
         expect(renderer.root.findAll(node => node.props.testID === 'provider-detail-batch-capsule')).toHaveLength(0);
     });
 
-    it('⑦ 模型启用开关：拨动行尾开关调 setEnabled(m1, false)，成功后重载列表', async () => {
+    it('⑦ 模型启用开关：拨动行尾开关调 setEnabled(m1, false)，成功后只翻本行状态、不重载列表', async () => {
         const renderer = await renderScreen();
         await press(renderer, 'provider-detail-tab-models');
         // 复合节点带 value、内层 Pressable 带 onPress（两者同 testID）。
@@ -283,13 +283,16 @@ describe('ProviderDetailScreen', () => {
             pressable.props.onPress();
         });
         expect(mockSetEnabled).toHaveBeenCalledWith('m1', false);
+        // 写库后只翻本行状态，不重载列表（不出现加载指示）。
+        expect(sw.props.value).toBe(false);
+        expect(mockSavedList).toHaveBeenCalledTimes(1);
     });
 
-    it('⑦b 已关闭的模型：「已关闭」徽标进副标题行，开关停在关位、可重新打开', async () => {
+    it('⑦b 已关闭的模型：没有「已关闭」徽标，开关停在关位、可重新打开', async () => {
         mockSavedList.mockResolvedValue(Result.ok([{...savedModel, enabled: false}]));
         const renderer = await renderScreen();
         await press(renderer, 'provider-detail-tab-models');
-        expect(treeText(host(renderer, 'provider-model-row-m1'))).toContain('已关闭');
+        expect(treeText(host(renderer, 'provider-model-row-m1'))).not.toContain('已关闭');
         const sw = renderer.root.findByProps({testID: 'provider-model-row-m1-switch'});
         expect(sw.props.value).toBe(false);
         const pressable = renderer.root.findAll(node => node.props.testID === 'provider-model-row-m1-switch' && typeof node.props.onPress === 'function')[0];
@@ -297,6 +300,7 @@ describe('ProviderDetailScreen', () => {
             pressable.props.onPress();
         });
         expect(mockSetEnabled).toHaveBeenCalledWith('m1', true);
+        expect(sw.props.value).toBe(true);
     });
 
     it('⑦c 启用的模型没有「已关闭」徽标；多选态开关让位给 checkbox', async () => {

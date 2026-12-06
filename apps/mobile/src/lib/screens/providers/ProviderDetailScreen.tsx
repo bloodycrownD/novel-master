@@ -26,7 +26,6 @@ import {BatchMode, useBatchModeBottomInset} from '@/lib/components/batch/BatchMo
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
-import {Badge} from '@/ui/badge/Badge';
 import {PreferenceSwitch} from '@/ui/preference-row/PreferenceSwitch';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
@@ -73,7 +72,7 @@ export function ProviderDetailScreen() {
     useDismissOverlaysOnBlur(dismissAllOverlays);
 
     // rows/loading/reload + 聚焦重载走共用 hook；加载失败渲染错误态 + 重试。
-    const {rows, loading, error, reload} = useFocusListReload<ModelRow[]>({
+    const {rows, loading, error, reload, setRows} = useFocusListReload<ModelRow[]>({
         fetcher: useCallback(async () => {
             if (!providerId) {
                 // 缺路由参数：空态兜底（fetcher 返回 null 由 hook 落到 fallbackValue）
@@ -206,8 +205,6 @@ export function ProviderDetailScreen() {
             <View testID="provider-models-group">
                 {rows.map(item => {
                     const label = SavedModelDisplayName.format(providerName ?? '', item.modelName);
-                    // 「已关闭」徽标放副标题行（标题行让给行尾开关）；不用 body 槽——ListCard 的 body 与默认布局互斥。
-                    const closedBadge = item.enabled ? undefined : <Badge tone="warning" variant="soft">{coreT({key: "ui.provider.disabled_tag"})}</Badge>;
                     return (
                         <ListCard
                             key={item.savedModelId}
@@ -217,8 +214,6 @@ export function ProviderDetailScreen() {
                             tintByName={label}
                             title={label}
                             subtitle={item.subtitle || undefined}
-                            badges={closedBadge}
-                            badgesOnSubtitle={closedBadge != null}
                             selected={batch.active && batch.isSelected(item.savedModelId)}
                             onPress={() => (batch.active ? batch.toggle(item.savedModelId) : navigation.navigate('ModelSampling', {savedModelId: item.savedModelId}))}
                             onLongPress={() => batch.longPress(item.savedModelId)}
@@ -226,14 +221,14 @@ export function ProviderDetailScreen() {
                                 batch.active ? (
                                     <BatchCheckbox checked={batch.isSelected(item.savedModelId)} onToggle={() => batch.toggle(item.savedModelId)} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-check`} />
                                 ) : (
-                                    // 启用 / 关闭开关：拨动调 setEnabled，成功后整表重载带出新状态；
-                                    // 关闭的模型留在列表里（savedList 不过滤），可重新打开。
+                                    // 启用 / 关闭开关：拨动调 setEnabled 写库，成功后只翻这一行的本地状态，不重载列表
+                                    // （重载会拉起加载指示，被开关本身挡住）；关闭的模型留在列表里，可重新打开。
                                     <PreferenceSwitch value={item.enabled} onChange={next => {
                                         (async () => {
                                             const updated = await Services.get().providers.providerModels.setEnabled(item.savedModelId, next);
                                             // nm-throw: keep — UI 回调解包边界：失败位转 throw 交调用点 .catch toast（React 回调，调用方改不动）
                                             if (!updated.ok) throw updated.error;
-                                            await reload();
+                                            setRows(current => current.map(row => (row.savedModelId === item.savedModelId ? {...row, enabled: next} : row)));
                                         })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.set_failed"}), err), {kind: 'error'}));
                                     }} accessibilityLabel={label} testID={`provider-model-row-${item.savedModelId}-switch`} />
                                 )
