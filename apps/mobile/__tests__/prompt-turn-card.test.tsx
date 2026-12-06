@@ -9,8 +9,8 @@ import React from 'react';
 import type {MessageLike} from '@novel-master/core/i18n';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {PromptTurnCard} from '@/lib/components/prompt/PromptTurnCard';
-import {promptTurnDetailSlot} from '@/lib/components/prompt/prompt-turn-callback';
+import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
+import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
 

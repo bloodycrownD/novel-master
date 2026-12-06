@@ -27,7 +27,7 @@ jest.mock('@react-navigation/native', () => {
 });
 
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
+jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: () => undefined}));
 
 const mockShowToast = jest.fn();
@@ -38,7 +38,7 @@ const mockList = jest.fn(async () => Result.ok([{id: 'P1', displayName: '网关�
 const mockSavedList = jest.fn(async () => Result.ok([]));
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: {providers: {list: mockList, edit: mockEdit}, providerModels: {savedList: mockSavedList}}})}}));
 
-import {ProvidersScreen} from '@/lib/screens/providers/ProvidersScreen';
+import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
 import {coreT} from '@/i18n/core';
 import {treeText, UiHost, openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 

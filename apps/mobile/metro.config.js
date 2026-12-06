@@ -43,8 +43,8 @@ if (!coreChatSource.includes('ChatMessage')) {
   );
 }
 const zodRoot = path.resolve(monorepoRoot, 'node_modules/zod');
-const awsXmlParserShim = path.resolve(__dirname, 'src/shims/aws-xml-parser.js');
-const nodeFsShim = path.resolve(__dirname, 'src/shims/node-fs.js');
+const awsXmlParserShim = path.resolve(__dirname, 'shims/aws-xml-parser.js');
+const nodeFsShim = path.resolve(__dirname, 'shims/node-fs.js');
 const readableStream = require.resolve('readable-stream', {paths: [__dirname]});
 const bufferModule = require.resolve('buffer/', {paths: [__dirname]});
 /** AWS SDK browser/native builds still import Node built-ins (e.g. node:stream). */

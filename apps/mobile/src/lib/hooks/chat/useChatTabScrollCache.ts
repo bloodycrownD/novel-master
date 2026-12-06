@@ -14,7 +14,7 @@
  * - `legacy_cache_discarded` 遥测分支随之删除：没有「读错版本」这回事了。
  */
 import {useCallback} from 'react';
-import type {ChatTranscriptScrollSnapshot} from '@/lib/components/chat/ChatTranscriptBridge';
+import type {ChatTranscriptScrollSnapshot} from '@/components/chat/ChatTranscriptBridge';
 import {ChatTranscriptScrollCache} from '@/lib/service/chat/chat-transcript-scroll-cache';
 
 type UseChatTabScrollCacheParams = {

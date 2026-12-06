@@ -59,7 +59,7 @@ jest.mock(
     }),
 );
 
-jest.mock('@/db/connection', () => {
+jest.mock('@/lib/infra/db/connection', () => {
     const legacy = {
     checkpointMobileDatabase: (...args: unknown[]) => mockCheckpoint(...args),
     closeMobileConnection: (...args: unknown[]) => mockClose(...args),
@@ -72,7 +72,7 @@ jest.mock('@/db/connection', () => {
     return {...legacy, MobileDb: {checkpointMobileDatabase: legacy.checkpointMobileDatabase, pauseReopen: legacy.pauseReopen, resumeReopen: legacy.resumeReopen, closeMobileConnection: legacy.closeMobileConnection, getMobileConnection: legacy.getMobileConnection, registerMobileOpSqliteDriver: legacy.registerMobileOpSqliteDriver}};
 });
 
-jest.mock('@/db/db-file-path', () => ({
+jest.mock('@/lib/infra/db/db-file-path', () => ({
     MobileDatabaseFilePath: {resolve: (...args: unknown[]) => mockGetPath(...args)},
 }));
 

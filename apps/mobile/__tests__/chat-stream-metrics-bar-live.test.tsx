@@ -30,7 +30,7 @@ let mockManager: SessionStreamUnitManager | undefined;
 /** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。 */
 const mockGetSessionUsageDetail = jest.fn();
 
-jest.mock('../src/lib/components/app/useRuntime', () => ({
+jest.mock('../src/components/app/useRuntime', () => ({
     useRuntime: () => ({
         sessionStreamUnitManager: mockManager,
     }),
@@ -71,9 +71,9 @@ jest.mock('../src/ui/dialog/AppModal', () => {
 });
 
 // eslint-disable-next-line import/first
-import {ChatStreamMetricsBarLive} from '../src/lib/components/chat/ChatStreamMetricsBarLive';
+import {ChatStreamMetricsBarLive} from '../src/components/chat/ChatStreamMetricsBarLive';
 // eslint-disable-next-line import/first
-import {ChatStreamMetricsBar} from '../src/lib/components/chat/ChatStreamMetricsBar';
+import {ChatStreamMetricsBar} from '../src/components/chat/ChatStreamMetricsBar';
 
 function buildHarness(): {
     manager: SessionStreamUnitManager;

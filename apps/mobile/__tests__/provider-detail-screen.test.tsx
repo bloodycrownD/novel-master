@@ -27,7 +27,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 const mockSetStackOverride = jest.fn();
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
+jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
 
@@ -47,7 +47,7 @@ const mockShowToast = jest.fn();
 
 // 自定义模型 / 重命名走真实弹窗组件（FormInputDialog / TextPromptModal）；行菜单是真实 PopoverMenu。
 
-import {ProviderDetailScreen} from '@/lib/screens/providers/ProviderDetailScreen';
+import {ProviderDetailScreen} from '@/screens/providers/ProviderDetailScreen';
 import {coreT} from '@/i18n/core';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 

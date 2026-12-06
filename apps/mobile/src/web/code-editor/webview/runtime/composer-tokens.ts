@@ -14,7 +14,7 @@
  * 是普通文本，不该被胶囊化。
  */
 import {Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate} from '@codemirror/view';
-import {ComposerHighlight} from '@/lib/components/chat/composer-highlight';
+import {ComposerHighlight} from '@/lib/logic/chat/composer-highlight';
 
 /**
  * composer 变体伪路径：激活胶囊扩展（语言仍按 .md → markdown 高亮）。

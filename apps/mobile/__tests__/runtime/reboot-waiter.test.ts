@@ -9,7 +9,7 @@ import {
     RebootWaiter,
     type RebootSettler,
     type RebootWaiterSlot,
-} from '@/lib/components/app/reboot-waiter';
+} from '@/bootstrap/reboot-waiter';
 
 interface FakeRuntime {
     readonly id: string;

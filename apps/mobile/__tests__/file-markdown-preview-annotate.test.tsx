@@ -9,7 +9,7 @@ import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
-jest.mock('@/lib/components/app/novel-master-context', () => ({
+jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
@@ -38,7 +38,7 @@ jest.mock('@/ui/webview-host/rich-document/RichDocumentWebView', () => ({
     }),
 }));
 
-jest.mock('@/lib/components/chat/MessageEditModal', () => ({
+jest.mock('@/components/chat/MessageEditModal', () => ({
     MessageEditModal: () => null,
 }));
 
@@ -60,7 +60,7 @@ jest.mock('@/ui/rich-content/prepare-transcript-rich-html', () => {
     return {...legacy, TranscriptRichHtml: {prepare: legacy.prepareTranscriptRichHtml}};
 });
 
-import {FileMarkdownPreview} from '@/lib/components/vfs/FileMarkdownPreview';
+import {FileMarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
 
 const mockRichDocumentWebView = RichDocumentWebView as jest.MockedFunction<

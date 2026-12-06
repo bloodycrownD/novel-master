@@ -12,7 +12,7 @@ description: novel-master 的 React Native 代码风格（apps/mobile 的目录�
 
 ## 1. nm-code-style 哪些管 mobile、哪些不管
 
-mobile 的 `lib/`（service、manager、repository、hooks）、`db/`、`shell/` 里不带 JSX 的 `.ts` 逻辑代码是普通 TypeScript，**nm-code-style 全部适用**：private 方法内联、签名一行、不写链式三元、错误走 `Result`、不变量走 assert、裸导出与 OOP 化。
+mobile 的 `lib/`（logic、service、manager、repository、hooks、infra）、`bootstrap/`、`shell/` 里不带 JSX 的 `.ts` 逻辑代码是普通 TypeScript，**nm-code-style 全部适用**：private 方法内联、签名一行、不写链式三元、错误走 `Result`、不变量走 assert、裸导出与 OOP 化。
 
 `.tsx` 组件与 `use*` hook 是 React 的函数式范式，nm-code-style 里「把散落函数聚成 namespace / 对象」这一条不适用：组件必须是函数，hook 不能在 class 里调用 [官方]。其它各条（签名一行、不写链式三元、不变量走 assert）照常适用。
 
@@ -54,57 +54,79 @@ mobile 的 `lib/`（service、manager、repository、hooks）、`db/`、`shell/`
 
 ## 6. 目录与放置
 
-结构是**按层分、层在前功能在后**（用户 2026-12-02 定，[约定]）。2026-12 目录归位已完成（提交 b6e010d51、c89aa89fb、40f684dcd）：`components/`、`screens/`、`services/`、`hooks/`、`theme/`、`storage/`、`utils/`、`config-forms/`、`debug/`、`navigation/`、`runtime/`、`vfs/` 等老目录全部退役，守卫里残留的老目录断言留作反向禁区，防复辟。只有 app 组装层不可复用，其余层都可能被多个页面复用；要守的边界是**非业务组件（`ui/`）与业务组件（`lib/components/`）不混**，而不是让功能之间互相看不见。
+结构是**按层分、层在前功能在后**（用户 2026-12-02 定，[约定]）。2026-12 目录归位（提交 b6e010d51、c89aa89fb、40f684dcd）把散落老目录收进 lib/；**二次归位（2026-12-06，chore/mobile-layout）把界面层搬回 src 顶层**：`screens/`、`components/` 出 lib 住 src，`lib/` 收纯逻辑（`lib/logic/<功能>/` 的纯函数 + manager / repository / service / hooks），启动装配独立成 `src/bootstrap/`，SQLite 与 AWS 运行时替身进 `lib/infra/`，Metro 打包替身出 src 进 `apps/mobile/shims/`。要守的边界：**非业务组件（`ui/`）与业务组件（`components/`）不混**；`lib/` 是纯逻辑区——零 `.tsx`、零 react / react-native 运行时值（hooks 层除外），守卫见 `__tests__/lib/placement-rules.test.ts` 与 `__tests__/chat-sessions-static-guard.test.ts`。
 
 ```text
 apps/mobile/src/
 ├── App.tsx                     根组件：runtime 装配、ThemeProvider → PaperProvider、导航、加载/失败屏
 ├── polyfills.ts                全局 polyfill（应用根 index.js 最先 import）
+├── bootstrap/                  启动装配（唯一不可复用的组装层）：create-mobile-runtime、
+│                               setup-llm-fetch、mcp-slice、mobile-sksp、reboot-waiter，
+│                               启动时调用一次，把零件拼起来；React provider / context
+│                               不住这里（它们随 novel-master-context / useRuntime 留
+│                               components/app）
 ├── shell/                      应用组装（唯一不可复用）
 │   ├── navigation/             根导航组装三件：RootNavigator、MainTabBar、StackScreenLayout
 │   └── providers/              根级包装：ThemeProvider、PaperThemeBridge、ToastHost
-├── ui/                         非业务组件层：只收 props / children，不 import lib 业务层的运行时值与 shell
-│   ├── button/  dialog/  sheet/  drawer/  popover-menu/  batch/  list-card/
-│   │   preference-row/  toast/ …       通用控件封装（含 paper 封装），按控件类别分目录
+├── screens/<feature>/          页面（业务组合顶，不被任何层引用）
+├── components/<feature>/       业务组件；app/（novel-master-context + useRuntime）、
+│   │                           context/（ChatTabNavContext、HeaderContext 两个带界面的
+│   │                           context，从 hooks 搬来）、chrome/（AppHeader、header-config）
+│   └── <feature>/ 内的纯函数旁件判归 lib/logic/<功能>/（见下「分拣标准」），
+│       样式文件（*.styles.ts、*-style.ts、dock-style.ts）、界面桥接 / 句柄
+│       （ChatTranscriptBridge、ComposerInputBridge 等）、组件旁 hook（useXxx.ts）
+│       留在组件旁
+├── ui/                         非业务组件层：只收 props / children，不 import 业务层的
+│   │                           运行时值与 shell
+│   ├── button/  dialog/  sheet/  …   通用控件封装（含 paper 封装），按控件类别分目录
 │   ├── theme/                  token（由种子色生成）、nm token → paper 主题、useTheme
-│   └── editor-shell/  webview-host/  rich-content/ …   纯净层目录（WebView 宿主、富文本渲染）
-├── lib/                        业务层，按 <层>/<功能>/ 分，逐层只准向下
-│   ├── screens/<feature>/      页面
-│   ├── components/<feature>/   业务组件；chrome/（AppHeader、header-config）、app/（运行时装配簇）
-│   ├── hooks/<feature>/        页面与组件的状态逻辑；common/（跨功能 hook、HeaderContext、路由参数契约）
-│   ├── service/                统一出口 services.ts / service-set.port.ts
-│   │   └── <feature>/          对 core 的一组操作，返回 Result；types.ts 放这里
+│   └── editor-shell/  webview-host/  rich-content/ …   纯净层目录
+├── lib/                        纯逻辑区（零 .tsx、零 react/react-native 运行时值；
+│   │                           hooks 层豁免——它就是 React 层）
+│   ├── logic/<feature>/        纯函数（给数据出数据，不做 IO、不调服务）：
+│   │                           chat（composer / transcript / message 纯函数 15 件）、
+│   │                           agents、mcp、provider、skills、usage-stats、vfs；
+│   │                           对桥接类型的 type 引用是登记债（placement-rules 的
+│   │                           MIGRATION_DEBT_OLD_UI），随桥类型下沉清掉
+│   ├── hooks/<feature>/        页面与组件的状态逻辑；common/（跨功能 hook、路由参数契约）
+│   ├── service/                统一出口 services.ts / service-set.port.ts；<feature>/ 对
+│   │                           core 的一组操作，返回 Result；types.ts 放这里
 │   ├── manager/                跨功能流程编排（非 React）；runtime.port.ts 等契约类型
-│   ├── repository/
-│   │   ├── port/               仓储契约（纯类型，零运行时导出）
-│   │   ├── impl/               实现：封装 core 服务、本地文件、KKV、系统文件选择器
-│   │   ├── repository-factory.ts 唯一 import impl 值的地方
-│   │   └── repositories.ts     运行时注册表：启动时 provide，各层 get
-│   ├── common/                 跨功能通用纯函数与常量（零 React）
-│   ├── errors/  icons/         错误格式化、图标清单（按类别归位，不作杂物筐）
-│   └── app-toast.ts            零 React 依赖的模块级 toast 桥（service 层弹提示用）
-├── db/                         SQLite 连接、库文件路径、常量
+│   ├── repository/             port/（契约）+ impl/（实现）+ factory + 注册表
+│   ├── infra/                  平台基础设施：db/（SQLite 连接、库文件路径、常量）、
+│   │                           aws/（AWS SDK 的 RN 运行时替身，js 保持 js）
+│   ├── common/  errors/  icons/  跨功能纯函数与常量、错误格式化、图标清单
+│   └── app-toast.ts            零 React 依赖的模块级 toast 桥
 ├── i18n/                       各域文案入口，catalog 由 core 构建期生成（YAML 唯一真源）
-├── shims/                      Node 内置模块、AWS SDK 的 RN shim
 ├── types/                      全局 .d.ts
 └── web/                        WebView 前端源（见 §8）
+apps/mobile/shims/              Metro 打包替身（src 外）：node-fs.js、aws-xml-parser.js，
+                                由 metro.config.js 按路径引用
 ```
 
-依赖方向只有一条，逐层只准向下：`shell → lib/screens → lib/components → lib/hooks → lib/service → lib/manager → lib/repository/port`，末端接 core / 本地文件 / KKV；`lib/` 不许反向 import `shell/`。守卫在 `__tests__/chat-sessions-static-guard.test.ts`（T-U0 ui 纯度、T-U1 层方向、T-U2 仓储 port/impl）与 `__tests__/lib/placement-rules.test.ts`（老目录禁区、toast 真源）。
+**纯函数分拣标准**（决定一件不带 JSX 的 .ts 去 logic 还是留组件旁）：
+
+1. 纯函数（给数据出数据，不做 IO、不调服务）→ `lib/logic/<功能>/`，如 `chat/message-blocks.ts`、`chat/transcript-stream-projection.ts`、`chat/composer-send-state.ts`、`usage-stats/format.ts`、`agents/prompt-collapse.ts`、`mcp/mcp-status-label.ts`。
+2. 样式文件（只导出 StyleSheet / 样式常量）→ 留 `components/` 对应功能目录，和用它的组件在一起。
+3. 带状态的类 / 对象但只是界面的桥接 / 句柄（ChatTranscriptBridge、ComposerInputBridge、ChatTranscriptWebViewHandle）→ 留 `components/`。
+4. hook 文件（`useXxx.ts`）→ 留 `components/`（组件旁）或 `lib/hooks/<功能>/`。
+5. manager 里会调核心层做编排的留 manager；纯函数挪 `lib/logic/<功能>/`（如 vfs 三个纯函数）。
+
+依赖方向只有一条，逐层只准向下：`shell → screens → components → hooks → service → manager → repository/port`，末端接 core / 本地文件 / KKV；`components/` 不许反向 import `screens/`，`lib/`（含 hooks）不许 import `components/`、`screens/` 的运行时值。守卫在 `__tests__/chat-sessions-static-guard.test.ts`（T-U0 ui 纯度、T-U1 层方向、T-U2 仓储 port/impl、二次归位落位清单）与 `__tests__/lib/placement-rules.test.ts`（老目录禁区、toast 真源、lib 零 tsx / 零 React）。
 
 新文件放哪，按顺序问三个问题：
 
-1. **是不是业务？** 非业务组件进 `ui/`，业务的进 `lib/`。
-2. **是哪一层？** 页面 `screens`、业务组件 `components`、状态逻辑 `hooks`、core 出口 `service`、跨功能编排 `manager`、持久化出口 `repository`。
+1. **是不是业务？** 非业务组件进 `ui/`，业务的进 `components/`，不是组件的进 `lib/`（纯函数进 `lib/logic/<功能>/`）。
+2. **是哪一层？** 页面 `screens`、业务组件 `components`、状态逻辑 `hooks`、core 出口 `service`、跨功能编排 `manager`、持久化出口 `repository`、启动装配 `bootstrap`、平台基建 `lib/infra`。
 3. **是哪个功能？** 功能名（`appearance`、`chat`、`projects`、`vfs`…）在各层保持一致，它只是子目录名，不是边界。
 
 放置规则：
 
 - **同层之间不同功能可以直接互相引用**，不需要先提升。
-- **`ui/` 是非业务组件层**：谁都能用，自己不 import `shell/`，对 `lib/` 业务层不产生运行时值依赖（type-only 豁免；`lib/manager`、`lib/repository` 连类型导入都不许，守卫钉着）。业务组件不许放进 `ui/`，非业务组件不许放进 `lib/components/`。
+- **`ui/` 是非业务组件层**：谁都能用，自己不 import `shell/`，对 `components/`、`screens/`、`lib/` 业务层不产生运行时值依赖（type-only 豁免；`lib/manager`、`lib/repository` 连类型导入都不许，守卫钉着）。业务组件不许放进 `ui/`，非业务组件不许放进 `components/`。
 - **通用件的落点**：跨功能复用的非业务组件进 `ui/<类别>`；跨功能的纯函数、常量进 `lib/common/`；零 React 依赖的模块级桥（`app-toast`）留 `lib/` 顶层。只被一个功能用的不提前下沉，归那个功能的目录；`lib/errors`、`lib/icons` 按类别归位，不作杂物筐。
-- **契约类型的落点**：仓储契约在 `lib/repository/port/`；运行时等跨功能契约在 `lib/manager/*.port.ts`；单个功能的类型在该功能的 `service/<feature>/types.ts`；跨功能 hook 与路由参数契约在 `lib/hooks/common/`。使用方依赖类型一律从契约文件取。
-- **React 相关的东西不进 `lib/manager`、`lib/repository` 和基础设施（`lib/common`、`lib/errors`、`lib/icons`、`app-toast`）**：组件、hook、context 只在 `lib/screens`、`lib/components`、`lib/hooks`、`ui`、`shell`。
+- **契约类型的落点**：仓储契约在 `lib/repository/port/`；运行时跨功能契约在 `lib/manager/*.port.ts`；单个功能的类型在该功能的 `service/<feature>/types.ts`；跨功能 hook 与路由参数契约在 `lib/hooks/common/`。使用方依赖类型一律从契约文件取。
+- **React 相关的东西不进 `lib/`（hooks 层除外）**：组件、hook、context 只在 `screens`、`components`、`lib/hooks`、`ui`、`shell`。`lib/logic`、`lib/manager`、`lib/repository`、`lib/common`、`lib/errors`、`lib/icons`、`lib/infra` 连 react-native 平台 API 也不许新增（存量 Platform / AppState / Linking 引用登记在 placement-rules 的 ALLOWED_RN_API_FILES，只减不增）。
 - **仓储分 port / impl，使用方只经工厂取**：`port/` 只放类型（契约 + `RepositorySet`）；`impl/` 的实现只有 `RepositoryFactory` 与运行时注册表 `Repositories` 可以 import 值（其余各层与 shell 只许 type-only）。应用启动时 `Repositories.provide(RepositoryFactory.create(runtime))`，各层写 `Repositories.get().vfs.…`，依赖类型从 `port/` 取。repository 以参数只收它封装的那几个 core 服务对象，不持整个 runtime。
 - 界面一律用 `ui/` 里的封装组件拼，不再手写 `View` + `Text` 拼通用控件；paper 没有的控件（如底部菜单）在 `ui/` 里自己封装，不各页面各写一份。
 - 只被一个组件用到的子组件、辅助函数和它放同一目录 [社区]；样式跟组件文件走，不单独建样式文件 [社区]。

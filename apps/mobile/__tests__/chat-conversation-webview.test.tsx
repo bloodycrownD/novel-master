@@ -19,18 +19,18 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppState, Linking, Platform, Text} from 'react-native';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {CONVERSATION_BRIDGE_V} from '@/lib/components/chat/ChatConversationBridge';
-import type {TranscriptStreamingMessage} from '@/lib/components/chat/ChatTranscriptBridge';
+import {CONVERSATION_BRIDGE_V} from '@/components/chat/ChatConversationBridge';
+import type {TranscriptStreamingMessage} from '@/components/chat/ChatTranscriptBridge';
 import {
     ChatConversationWebView,
     type ChatConversationWebViewHandle,
-} from '@/lib/components/chat/ChatConversationWebView';
+} from '@/components/chat/ChatConversationWebView';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
 } from '../test-utils/react-native-webview-mock';
-import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '@/lib/components/chat/chat-transcript-selection-menu';
-import {TranscriptLabelsFactory} from '@/lib/components/chat/transcript-labels'
+import {CHAT_TRANSCRIPT_SELECTION_MENU_ITEMS} from '@/lib/logic/chat/chat-transcript-selection-menu';
+import {TranscriptLabelsFactory} from '@/lib/logic/chat/transcript-labels'
 import {CORE_CATALOGS} from '@novel-master/core/i18n';
 import {coreT} from '@/i18n/core';
 import {
@@ -405,7 +405,7 @@ describe('ChatConversationWebView · ready 握手与兜底', () => {
         // DEFAULT 兜底），键集走源码契约提取——不为测试假导出，也不复制键单造成双漂移面。
         // p27 附件 chip descriptor 化：键域扩 label.attachment.*（action 词 + chip 模板 + attach_ref）。
         const zh = CORE_CATALOGS['zh-CN']!;
-        const labelsSrc = readFileSync(join(__dirname, '../src/lib/components/chat/transcript-labels.ts'), 'utf8');
+        const labelsSrc = readFileSync(join(__dirname, '../src/lib/logic/chat/transcript-labels.ts'), 'utf8');
         const keysArray = labelsSrc.slice(labelsSrc.indexOf('const UI_LABEL_KEYS'), labelsSrc.indexOf('] as const;'));
         const bridgeKeys = [...keysArray.matchAll(/'((?:ui|label)\.[a-z0-9_.]+)'/g)].map(match => match[1]);
         const zhUi = Object.fromEntries(bridgeKeys.map(key => [key, zh[key]]));

@@ -28,13 +28,13 @@ jest.mock('@react-navigation/native', () => {
 });
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
+jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => () => undefined}));
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
 jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabelText: jest.fn().mockResolvedValue('gpt-4')}})},
 }));
 
-import {AgentList} from '@/lib/components/agents/AgentList';
+import {AgentList} from '@/components/agents/AgentList';
 
 // 确认弹窗桥替身：默认按「无选择」收场（取消侧，组件不继续动作）。
 const mockAppConfirm = jest.fn();

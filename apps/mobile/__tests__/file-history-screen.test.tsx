@@ -23,7 +23,7 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: mockRouteParams}),
 }));
 
-jest.mock('@/lib/components/app/useRuntime', () => ({
+jest.mock('@/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -77,7 +77,7 @@ jest.mock('react-native', () => {
     };
 });
 
-import {FileHistoryScreen} from '@/lib/screens/files/FileHistoryScreen';
+import {FileHistoryScreen} from '@/screens/files/FileHistoryScreen';
 
 const entry = (version: number, patch: Partial<FileHistoryEntry> = {}) =>
     ({version, mtimeMs: 1_700_000_000_000, status: 'live', isCurrent: version === 2, source: 'user', ...patch}) as unknown as FileHistoryEntry;

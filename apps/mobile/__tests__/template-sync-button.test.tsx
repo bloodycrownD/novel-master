@@ -26,7 +26,7 @@ const mockRuntime = {
     sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
 };
 
-jest.mock('@/lib/components/app/useRuntime', () => ({
+jest.mock('@/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -70,7 +70,7 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 
-jest.mock('@/lib/components/vfs/DirectoryRuleSheet', () => ({
+jest.mock('@/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
@@ -104,7 +104,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
     VfsIoRepository: {pickImportBytes: jest.fn(), importBytes: jest.fn(), exportBytes: jest.fn()},
 }));
 
-import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
+import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {Path} from '@novel-master/core/common';
 

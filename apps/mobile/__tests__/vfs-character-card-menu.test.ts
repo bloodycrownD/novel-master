@@ -3,7 +3,7 @@
  * 第三张导入形式 sheet + 三分支文案独立）。
  *
  * Step 13 起按新归属分散：菜单常量与 sheet 装配在 ui/vfs-file-manager 纯组件；
- * Step 7 拆壳后确认文案 builder 在 lib/manager/vfs-import-copy（VfsImportCopy），
+ * Step 7 拆壳后确认文案 builder 在 lib/logic/vfs/vfs-import-copy（VfsImportCopy），
  * 确认编排按关注点拆进 lib/hooks/vfs 的子 hook（导入导出在 useVfsTransfer，
  * 经编排壳的 askConfirm 弹统一 ConfirmDialog）。周事维度由 vfs-file-manager.*
  * 系列 TestRenderer 测试覆盖，此处保留源码契约（tests/G-3 豁免）。
@@ -25,11 +25,11 @@ function flatSrc(...parts: string[]): string {
     return readSrc(...parts).replace(/\s+/g, ' ');
 }
 
-const UI_SRC = 'src/lib/components/vfs/VfsFileManager.tsx';
+const UI_SRC = 'src/components/vfs/VfsFileManager.tsx';
 const HOOK_SRC = 'src/lib/hooks/vfs/useVfsFileManager.ts';
 const TRANSFER_SRC = 'src/lib/hooks/vfs/useVfsTransfer.ts';
 const ENTRY_SRC = 'src/lib/hooks/vfs/useVfsEntryActions.ts';
-const IMPORT_COPY_SRC = 'src/lib/manager/vfs-import-copy.ts';
+const IMPORT_COPY_SRC = 'src/lib/logic/vfs/vfs-import-copy.ts';
 
 describe('vfs 导入导出菜单源码契约（vfs-import-export-menu / Step 5）', () => {
     it('T-MM1：「导入」「导出」为模块级同源常量，旧三项字面量全部退役', () => {

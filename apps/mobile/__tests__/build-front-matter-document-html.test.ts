@@ -1,4 +1,4 @@
-import {FrontMatterDocumentHtml} from '@/lib/components/vfs/build-front-matter-document-html';
+import {FrontMatterDocumentHtml} from '@/lib/logic/vfs/build-front-matter-document-html';
 
 describe('buildFrontMatterDocumentHtml', () => {
     it('renders key/value rows and escapes HTML', () => {

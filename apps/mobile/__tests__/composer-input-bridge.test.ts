@@ -1,4 +1,4 @@
-import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge} from '@/lib/components/chat/ComposerInputBridge';
+import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge} from '@/components/chat/ComposerInputBridge';
 // 单源一致性：web 侧模型（webview bundle 打包真源）同文件参与断言
 import {BRIDGE_V} from '@web/composer-input/webview/runtime/model';
 

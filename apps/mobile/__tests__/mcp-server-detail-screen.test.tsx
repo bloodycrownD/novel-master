@@ -32,7 +32,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 const mockHeaderOverrides: {action?: React.ReactNode}[] = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => mockHeaderOverrides.push(override ?? {})}));
+jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => mockHeaderOverrides.push(override ?? {})}));
 
 const HTTP_CONFIG: McpServerConfig = {id: 'demo', description: '演示服务器', enabled: true, transport: {type: 'http', url: 'https://example.com/mcp'}, timeoutMs: 120_000, auth: {type: 'none'}};
 const TOOLS: readonly McpToolSnapshot[] = [{serverId: 'demo', toolName: 'a', toolDescription: '工具 A'}, {serverId: 'demo', toolName: 'b', toolDescription: ''}] as unknown as readonly McpToolSnapshot[];
@@ -75,7 +75,7 @@ jest.mock('@/lib/service/services', () => ({
     },
 }));
 
-import {McpServerDetailScreen} from '@/lib/screens/mcp/McpServerDetailScreen';
+import {McpServerDetailScreen} from '@/screens/mcp/McpServerDetailScreen';
 
 /** 最外层带该 testID 且挂了按压回调（onPress，或步进器 / 分段档位的 onPressIn）的节点。 */
 function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {

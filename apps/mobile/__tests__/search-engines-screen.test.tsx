@@ -24,7 +24,7 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / showMenu / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
@@ -52,7 +52,7 @@ const mockSearchStore = {
 
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({search: mockSearchStore})}}));
 
-import {SearchEnginesScreen} from '@/lib/screens/search/SearchEnginesScreen';
+import {SearchEnginesScreen} from '@/screens/search/SearchEnginesScreen';
 
 const CUSTOM_ID = 'custom:abc12345';
 

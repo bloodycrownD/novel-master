@@ -1,6 +1,6 @@
-import {ComposerHighlight} from '@/lib/components/chat/composer-highlight';
+import {ComposerHighlight} from '@/lib/logic/chat/composer-highlight';
 import {AtomicRangeDelete} from '@/lib/common/atomic-range-delete';
-import {PromptMacroInput} from '@/lib/components/agents/prompt-macro-input'
+import {PromptMacroInput} from '@/lib/logic/agents/prompt-macro-input'
 
 /** 模拟退格一次：删掉 cursor 前一字 */
 function backspaceOnce(value: string, cursor: number): string {

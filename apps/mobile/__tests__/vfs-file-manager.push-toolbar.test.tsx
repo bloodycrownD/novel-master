@@ -72,7 +72,7 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 
-jest.mock('@/lib/components/vfs/DirectoryRuleSheet', () => ({
+jest.mock('@/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
@@ -85,11 +85,11 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/lib/components/app/useRuntime', () => ({
+jest.mock('@/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
+import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 
 function flushPromises(): Promise<void> {

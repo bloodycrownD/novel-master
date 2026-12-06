@@ -6,7 +6,7 @@
  */
 
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {useNovelMaster} from '@/lib/components/app/novel-master-context';
+import {useNovelMaster} from '@/components/app/novel-master-context';
 import {coreT} from '@/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {Services} from '@/lib/service/services';

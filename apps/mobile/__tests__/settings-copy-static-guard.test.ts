@@ -2,8 +2,8 @@
  * 设置域文案静态守卫：注释之外不许出现中日韩文字。
  *
  * 用户可见文案一律走 i18n（coreT / settingsTranslator），源码里直接写中文会绕过 catalog。
- * 范围 = src/ui、src/lib、src/shell 整目录（2026-12 段三收尾后老 screens/ 已整体并入
- * lib/screens，整目录直扫已覆盖）。
+ * 范围 = src/ui、src/lib、src/shell 整目录 + 二次归位后的 src/screens、src/components、
+ * src/bootstrap 三个顶层目录（2026-12 二次归位后界面层住 src 顶层，整目录直扫已覆盖）。
  * 注释用 TypeScript AST 剥掉，字符串里的 `//`、模板串、正则字面量不会被误当注释。
  */
 import {existsSync, readFileSync, readdirSync, statSync} from 'fs';
@@ -17,8 +17,8 @@ const CJK = /[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/;
 const JSX_COMMENT = /\{\/\*[\s\S]*?\*\/\}/g;
 const ts = require('../../../node_modules/typescript') as typeof import('typescript');
 
-/** 整目录直扫的根（2026-12 段三收尾后老 screens/ 整体并入 lib/screens，设置相关组件都在 lib/ 与 ui/ 下，整目录直扫已覆盖）。 */
-const SCAN_DIRS = ['ui', 'lib', 'shell'];
+/** 整目录直扫的根（二次归位后界面层住 src 顶层：screens、components、bootstrap 与 lib/、ui/、shell/ 并扫）。 */
+const SCAN_DIRS = ['ui', 'lib', 'shell', 'screens', 'components', 'bootstrap'];
 
 type Hit = {line: number; text: string};
 
@@ -28,31 +28,35 @@ const EXEMPTIONS = new Map<string, string[]>([
     ['src/lib/service/services.ts', ['Services 未注入：']],
     // assert 不变量文案。
     ['src/lib/service/storage/storage.service.ts', ['run 未接入取消来源']],
+    // 平台边界 / 编程期诊断（db 三件随二次归位进 lib/infra/db 后进入扫描面；
+    // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
+    ['src/lib/infra/db/connection.ts', ['} 失败:`', '数据库导出失败：有其他操作正在读取数据库，WAL 未截断，请稍后重试']],
+    ['src/lib/infra/db/db-file-path.ts', ['无法定位应用数据库目录']],
     // 开发日志（log.warn），不进 toast。
-    ['src/lib/screens/mcp/McpServerDetailScreen.tsx', ['意外中止']],
-    ['src/lib/screens/mcp/McpServersScreen.tsx', ['意外中止']],
+    ['src/screens/mcp/McpServerDetailScreen.tsx', ['意外中止']],
+    ['src/screens/mcp/McpServersScreen.tsx', ['意外中止']],
     // assert 不变量文案。
-    ['src/lib/components/chat/ChatTabProvider.tsx', ['useChatTabContext 须在 ChatTabProvider 内使用']],
+    ['src/components/chat/ChatTabProvider.tsx', ['useChatTabContext 须在 ChatTabProvider 内使用']],
     ['src/lib/repository/repositories.ts', ['Repositories 未注入']],
     // hook 契约护栏（渲染期抛给错误边界的编程错误诊断），同 ChatTabProvider 口径。
-    ['src/lib/hooks/chat/ChatTabNavContext.tsx', ['useChatTabNavigation 须在 ChatTabNavigationProvider 内使用']],
+    ['src/components/context/ChatTabNavContext.tsx', ['useChatTabNavigation 须在 ChatTabNavigationProvider 内使用']],
     // 平台边界 throw（react-native-blob-util / 仅 android·ios 有 WebView 资产布局）：
     // 装配期编程诊断，经错误边界展示，不进常规文案。
     ['src/lib/common/webview-asset-uri.ts', ['react-native-blob-util.fs.dirs 不可用', '无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）', 'WebView 资产 URI 不支持平台: ${', 'WebView 资产目录 URI 不支持平台: ${']],
     // 降级告警走 log.warn（logcat 诊断），不进 toast。
-    ['src/lib/components/app/mcp-slice.ts', ['MCP 配置读取失败，按空镜像降级: ${']],
+    ['src/bootstrap/mcp-slice.ts', ['MCP 配置读取失败，按空镜像降级: ${']],
     // 平台不支持加密存储驱动的编程期诊断。
-    ['src/lib/components/app/mobile-sksp.ts', ['当前平台（${', '）暂不支持加密存储驱动`']],
+    ['src/bootstrap/mobile-sksp.ts', ['当前平台（${', '）暂不支持加密存储驱动`']],
     // LLM 传输装配的开发日志（log.info / log.warn），logcat 诊断不进 toast。
-    ['src/lib/components/app/setup-llm-fetch.ts', ['native SSE transport 注册结果: 成功(registered)', 'native SSE transport 注册结果: 失败(isAvailable=false, methodFace=${', 'LlmSseNative request 底座不可用，非流式请求回落 globalThis.fetch']],
+    ['src/bootstrap/setup-llm-fetch.ts', ['native SSE transport 注册结果: 成功(registered)', 'native SSE transport 注册结果: 失败(isAvailable=false, methodFace=${', 'LlmSseNative request 底座不可用，非流式请求回落 globalThis.fetch']],
     // runtime 重建的 reject 文案：经错误屏 / 失败 toast 展示的存量文案（目录归位前的
     // src/runtime 不在扫描面，纯搬迁不改文案，i18n 化随装配收口另做）。
-    ['src/lib/components/app/novel-master-context.tsx', ['重建 runtime 超时，请重试', '重建 runtime 已取消，请重试']],
+    ['src/components/app/novel-master-context.tsx', ['重建 runtime 超时，请重试', '重建 runtime 已取消，请重试']],
     // 会话默认名「新会话N」的取值本体（命名前缀常量与解析正则），非界面文案。
     ['src/lib/service/chat/session-default-title.ts', ['新会话']],
     // runtime 未就绪的 toast 存量文案（组件分拣把文件搬进 lib 后进入扫描面；
     // 纯搬迁不改文案，i18n 化随聊天页收口另做）。
-    ['src/lib/components/chat/useChatComposerController.ts', ['运行时尚未就绪，请稍后重试']],
+    ['src/components/chat/useChatComposerController.ts', ['运行时尚未就绪，请稍后重试']],
     // assert 不变量 / 平台边界 throw（段三把 services/ 并进 lib/service 后进入扫描面；
     // 纯搬迁不改文案，编程期诊断经错误边界展示，不进常规文案）。
     ['src/lib/service/chat/prompt-preview.service.ts', ['prompt preview 未传 shouldBail，弃权不应出现']],
@@ -121,7 +125,7 @@ describe('设置域源码注释之外不出现中日韩文字', () => {
         }
         const files = scanSources().map(toMobileRel);
         expect(files.length).toBeGreaterThan(150);
-        for (const expected of ['src/ui/preference-row/PreferenceRow.tsx', 'src/ui/icons/line-icons.tsx', 'src/lib/screens/profile/ProfileTabScreen.tsx', 'src/lib/screens/providers/ProvidersScreen.tsx', 'src/lib/screens/about/AboutScreen.tsx', 'src/lib/screens/appearance/ThemePickerScreen.tsx', 'src/lib/components/provider/ProviderConfigForm.tsx']) {
+        for (const expected of ['src/ui/preference-row/PreferenceRow.tsx', 'src/ui/icons/line-icons.tsx', 'src/screens/profile/ProfileTabScreen.tsx', 'src/screens/providers/ProvidersScreen.tsx', 'src/screens/about/AboutScreen.tsx', 'src/screens/appearance/ThemePickerScreen.tsx', 'src/components/provider/ProviderConfigForm.tsx']) {
             expect(files).toContain(expected);
         }
     });

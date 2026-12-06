@@ -28,7 +28,7 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / showMenu / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined}));
@@ -61,7 +61,7 @@ const mockMcp = {
 
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({mcp: {mcp: mockMcp}})}}));
 
-import {McpServersScreen} from '@/lib/screens/mcp/McpServersScreen';
+import {McpServersScreen} from '@/screens/mcp/McpServersScreen';
 
 function serverConfig(id: string, patch: Partial<McpServerConfig> = {}): McpServerConfig {
     return {id, description: '', enabled: true, transport: {type: 'http', url: `https://${id}.example.com/mcp`}, timeoutMs: 120000, auth: {type: 'none'}, ...patch};

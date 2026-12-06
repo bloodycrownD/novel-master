@@ -1,7 +1,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {MessageEditModal} from '@/lib/components/chat/MessageEditModal';
+import {MessageEditModal} from '@/components/chat/MessageEditModal';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

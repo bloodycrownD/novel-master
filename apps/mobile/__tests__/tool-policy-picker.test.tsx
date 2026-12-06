@@ -17,7 +17,7 @@ import {UiHost, treeText} from './helpers/ui-test-utils';
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: {text: '#111', textSecondary: '#666', textTertiary: '#999', surface: '#fff', surfaceVariant: '#eee', border: '#ccc', borderLight: '#ddd', primary: '#007aff', alwaysWhite: '#fff', radiusFull: 999}})}));
 
-import {ToolPolicyPicker} from '@/lib/components/agents/ToolPolicyPicker';
+import {ToolPolicyPicker} from '@/components/agents/ToolPolicyPicker';
 
 function renderPicker(props: {selected: string[]; onChange: (s: string[]) => void; disabled?: boolean}) {
     let renderer!: TestRenderer.ReactTestRenderer;

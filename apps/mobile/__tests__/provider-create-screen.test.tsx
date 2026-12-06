@@ -41,7 +41,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({providers: {providers: {create: mockCreate}}})},
 }));
 
-import {ProviderCreateScreen} from '@/lib/screens/providers/ProviderCreateScreen';
+import {ProviderCreateScreen} from '@/screens/providers/ProviderCreateScreen';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 /** 点某一行弹出输入框，输入文本后点「确定」。 */

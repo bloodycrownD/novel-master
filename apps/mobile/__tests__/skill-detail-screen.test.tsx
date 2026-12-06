@@ -48,7 +48,7 @@ jest.mock('@react-navigation/native', () => ({
 
 // 标题断言载体：顶栏内容（普通态 + 多选态）经 useStackOverrideSetter 写入统一导航栏。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 
@@ -114,7 +114,7 @@ jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
     },
 }));
 
-import {SkillDetailScreen} from '@/lib/screens/skills/SkillDetailScreen';
+import {SkillDetailScreen} from '@/screens/skills/SkillDetailScreen';
 import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
 import {coreT} from '@/i18n/core';
 
@@ -129,7 +129,7 @@ function lastOverride(): Record<string, unknown> | undefined {
 }
 
 const capturedVfsManagerProps: Array<Record<string, unknown>> = [];
-jest.mock('@/lib/components/vfs/VfsFileManager', () => ({
+jest.mock('@/components/vfs/VfsFileManager', () => ({
     VfsFileManager: (props: Record<string, unknown>) => {
         capturedVfsManagerProps.push(props);
         return null;

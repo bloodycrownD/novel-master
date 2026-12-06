@@ -40,7 +40,7 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
     useDismissOverlaysOnBlur: (_dismiss: () => void) => undefined,
 }));
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => () => undefined,
 }));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({
@@ -120,7 +120,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({providers: mockFake.runtime})},
 }));
 
-import {ProvidersScreen} from '@/lib/screens/providers/ProvidersScreen';
+import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
 import {UiHost, openPopoverMenu, pressPopoverItem} from './helpers/ui-test-utils';
 
 /** 冲干净 deleteProviderOne 里那一串 await（确认回填后的删除链不会被 act 等到）。 */

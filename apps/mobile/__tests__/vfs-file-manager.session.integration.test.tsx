@@ -146,7 +146,7 @@ jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
     },
 }));
 
-jest.mock('../src/lib/components/vfs/DirectoryRuleSheet', () => ({
+jest.mock('../src/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: ({
         visible,
         onSave,
@@ -202,7 +202,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => {
 });
 
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository'
-import {VfsFileManager} from '../src/lib/components/vfs/VfsFileManager';
+import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 import {coreT} from '@/i18n/core';
 import {AppError} from '@novel-master/core/errors';
@@ -283,7 +283,7 @@ const mockRuntime = {
     },
 };
 
-jest.mock('../src/lib/components/app/useRuntime', () => ({
+jest.mock('../src/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

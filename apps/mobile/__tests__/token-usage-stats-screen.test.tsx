@@ -186,14 +186,14 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/lib/components/chrome/AppHeader', () => {
+jest.mock('@/components/chrome/AppHeader', () => {
     const mockReact = require('react');
     return {
         AppHeader: () => mockReact.createElement('View', {testID: 'app-header'}),
     };
 });
 
-jest.mock('@/lib/components/agents/AgentPickerModal', () => {
+jest.mock('@/components/agents/AgentPickerModal', () => {
     const mockReact = require('react');
     return {
         AgentPickerModal: () =>
@@ -206,7 +206,7 @@ jest.mock('@/lib/components/agents/AgentPickerModal', () => {
 // 保饼图扇区可查可点）。本文件原来的局部替身只导出 Path / Circle / G / Text，
 // 单线图标（Rect / Ellipse）上线后入口页会渲染出 undefined，故不再局部覆盖。
 
-jest.mock('@/lib/components/provider/ModelPickerModal', () => {
+jest.mock('@/components/provider/ModelPickerModal', () => {
     const mockReact = require('react');
     return {
         ModelPickerModal: () =>
@@ -217,12 +217,12 @@ jest.mock('@/lib/components/provider/ModelPickerModal', () => {
 // 页面给底部悬浮的主导航胶囊留白时要读安全区；测试没有 SafeAreaProvider，给零边距。
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
 
-import {TokenUsageStatsScreen} from '@/lib/screens/usage-stats/TokenUsageStatsScreen';
-import {UsageStats} from '@/lib/components/usage-stats/format'
+import {TokenUsageStatsScreen} from '@/screens/usage-stats/TokenUsageStatsScreen';
+import {UsageStats} from '@/lib/logic/usage-stats/format'
 import {DateTime} from '@novel-master/core/common';
 import {MonthRangePickerSheet} from '@/ui/sheet/MonthRangePickerSheet';
-import {PieChart} from '@/lib/components/usage-stats/PieChart';
-import {ProfileTabScreen} from '@/lib/screens/profile/ProfileTabScreen';
+import {PieChart} from '@/components/usage-stats/PieChart';
+import {ProfileTabScreen} from '@/screens/profile/ProfileTabScreen';
 
 const MS_PER_DAY = 86_400_000;
 

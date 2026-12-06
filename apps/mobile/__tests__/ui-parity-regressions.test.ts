@@ -48,7 +48,7 @@ describe('弹窗遮罩还原（4ba1c73 等价）', () => {
 
 describe('SkillPicker 面板观感还原', () => {
     it('sheetOverride：maxHeight 80% + 圆角 16', () => {
-        const src = read('src/lib/components/skills/SkillPicker.tsx');
+        const src = read('src/components/skills/SkillPicker.tsx');
         expect(src).toMatch(/maxHeight:\s*'80%'/);
         expect(src).toMatch(/borderTopLeftRadius:\s*16/);
         expect(src).toMatch(/cancelColor=\{tokens\.text\}/);
@@ -66,7 +66,7 @@ describe('EditorScreenShell 标题字号', () => {
         expect(read('src/ui/editor-shell/EditorScreenShell.tsx')).toMatch(
             /titleFontSize = 13/,
         );
-        expect(read('src/lib/screens/files/FileEditorScreen.tsx')).toMatch(
+        expect(read('src/screens/files/FileEditorScreen.tsx')).toMatch(
             /titleFontSize=\{14\}/,
         );
     });

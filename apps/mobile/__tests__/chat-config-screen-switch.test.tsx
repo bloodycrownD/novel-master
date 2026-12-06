@@ -54,7 +54,7 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/lib/components/app/useRuntime', () => ({
+jest.mock('@/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -70,7 +70,7 @@ jest.mock('@/lib/service/services', () => ({
     },
 }));
 
-import {ChatConfigScreen} from '@/lib/screens/chat/ChatConfigScreen';
+import {ChatConfigScreen} from '@/screens/chat/ChatConfigScreen';
 import {coreT} from '@/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 

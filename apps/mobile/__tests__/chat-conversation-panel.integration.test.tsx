@@ -23,7 +23,7 @@ jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
     }),
 }));
 
-jest.mock('../src/lib/components/vfs/VfsFileManager', () => {
+jest.mock('../src/components/vfs/VfsFileManager', () => {
     const React = require('react');
     return {
         VfsFileManager: () => {
@@ -40,7 +40,7 @@ jest.mock('../src/lib/components/vfs/VfsFileManager', () => {
 
 // ChatMetaBar 的可交互骨架（au/B-1 / au/G-4 用例的断言面）：把 onPressAgent
 // 暴露为可按压节点，测试经 testID 触发；meta 仅供透传，不消费。
-jest.mock('../src/lib/components/chat/ChatMetaBar', () => {
+jest.mock('../src/components/chat/ChatMetaBar', () => {
     const mockReact = require('react');
     return {
         ChatMetaBar: (props: {onPressAgent?: () => void}) =>
@@ -50,7 +50,7 @@ jest.mock('../src/lib/components/chat/ChatMetaBar', () => {
             }),
     };
 });
-jest.mock('../src/lib/components/chat/ChatStreamMetricsBarLive', () => ({
+jest.mock('../src/components/chat/ChatStreamMetricsBarLive', () => ({
     ChatStreamMetricsBarLive: () => null,
 }));
 
@@ -61,7 +61,7 @@ jest.mock('../src/lib/components/chat/ChatStreamMetricsBarLive', () => ({
 // 命令式通道（中断现场走流式行投影），mock 的 ref 方法面随之为空。
 const mockWebViewPropsList: Array<Record<string, unknown>> = [];
 const mockWebViewLifecycle: string[] = [];
-jest.mock('../src/lib/components/chat/ChatConversationWebView', () => {
+jest.mock('../src/components/chat/ChatConversationWebView', () => {
     const mockReact = require('react');
     return {
         ChatConversationWebView: mockReact.forwardRef((props: unknown) => {
@@ -81,7 +81,7 @@ jest.mock('../src/lib/components/chat/ChatConversationWebView', () => {
 // 面板测试关心的是布局/接线/中断现场，controller 内部行为由
 // use-chat-composer-controller.test.tsx 单独覆盖，这里只把外部依赖喂到不抛。
 const mockRuntime: Record<string, any> = {};
-jest.mock('../src/lib/components/app/useRuntime', () => ({
+jest.mock('../src/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 jest.mock('../src/lib/service/projects/project-composer-status.service', () => {
@@ -100,7 +100,7 @@ jest.mock('react-native-safe-area-context', () => ({
 // null——dock 内部行为（胶囊/粘贴门控）由 native-composer*.test.tsx 覆盖。
 const mockComposerSetText = jest.fn();
 const mockComposerPropsList: Array<Record<string, unknown>> = [];
-jest.mock('../src/lib/components/chat/NativeChatComposer', () => {
+jest.mock('../src/components/chat/NativeChatComposer', () => {
     const mockReact = require('react');
     return {
         NativeChatComposer: mockReact.forwardRef(
@@ -117,19 +117,19 @@ jest.mock('../src/lib/components/chat/NativeChatComposer', () => {
     };
 });
 // 两个 RN Modal 选择器（面板直挂）：只挡掉真实 Modal 依赖。
-jest.mock('../src/lib/components/vfs/FileReferencePicker', () => ({
+jest.mock('../src/components/vfs/FileReferencePicker', () => ({
     FileReferencePicker: () => null,
 }));
-jest.mock('../src/lib/components/skills/SkillPicker', () => ({
+jest.mock('../src/components/skills/SkillPicker', () => ({
     SkillPicker: () => null,
 }));
-jest.mock('../src/lib/components/chat/MessageEditModal', () => ({
+jest.mock('../src/components/chat/MessageEditModal', () => ({
     MessageEditModal: () => null,
 }));
-jest.mock('../src/lib/components/provider/ModelPickerModal', () => ({
+jest.mock('../src/components/provider/ModelPickerModal', () => ({
     ModelPickerModal: () => null,
 }));
-jest.mock('../src/lib/components/agents/AgentPickerModal', () => ({
+jest.mock('../src/components/agents/AgentPickerModal', () => ({
     AgentPickerModal: () => null,
 }));
 jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
@@ -173,7 +173,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-import {ChatConversationPanel} from '@/lib/components/chat/ChatConversationPanel';
+import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {ChatComposerDraft} from '../src/lib/manager/chat-composer-draft';
 import {ComposerDraftSchema} from '@novel-master/core/chat';
@@ -343,7 +343,7 @@ function makeMockContext(
     };
 }
 
-jest.mock('@/lib/components/chat/ChatTabProvider', () => ({
+jest.mock('@/components/chat/ChatTabProvider', () => ({
     useChatTabContext: jest.fn(),
 }));
 
@@ -359,11 +359,11 @@ jest.mock('@/lib/hooks/chat/useChatTabController', () => ({
     }),
 }));
 
-jest.mock('@/lib/components/chat/ChatTabNavigationProvider', () => ({
+jest.mock('@/components/chat/ChatTabNavigationProvider', () => ({
     useChatTabWorkspaceBackState: () => jest.fn(),
 }));
 
-import {useChatTabContext} from '@/lib/components/chat/ChatTabProvider';
+import {useChatTabContext} from '@/components/chat/ChatTabProvider';
 
 const mockUseChatTabContext = useChatTabContext as jest.MockedFunction<
     typeof useChatTabContext
@@ -506,8 +506,8 @@ describe('ChatConversationPanel · 流式投影接线（T-SP28）', () => {
     // 扫描锁住两个屏幕不再 import/调用旧合成提交通道。
     it('T-SP28: 面板与子会话屏不再引用 useInterruptedPartialCommit', () => {
         for (const rel of [
-            '../src/lib/components/chat/ChatConversationPanel.tsx',
-            '../src/lib/screens/chat/SubagentSessionScreen.tsx',
+            '../src/components/chat/ChatConversationPanel.tsx',
+            '../src/screens/chat/SubagentSessionScreen.tsx',
         ]) {
             const source = readFileSync(join(__dirname, rel), 'utf8');
             expect(source).not.toContain('useInterruptedPartialCommit');

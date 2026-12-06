@@ -14,20 +14,20 @@ import {join} from 'node:path';
 
 /** 本轮改动文件（相对 apps/mobile）；缺一个都会让扫描面缩水。 */
 const CHANGED_FILES = [
-    'src/lib/components/chat/ChatConversationBridge.ts',
-    'src/lib/components/chat/ChatConversationWebView.tsx',
-    'src/lib/components/chat/ChatTranscriptBridge.ts',
-    'src/lib/components/chat/ChatTranscriptWebViewHandle.ts',
-    'src/lib/components/chat/message-blocks.ts',
-    'src/lib/components/chat/chat-conversation-update-plan.ts',
-    'src/lib/components/chat/transcript-stream-projection.ts',
-    'src/lib/components/chat/transcript-labels.ts',
+    'src/components/chat/ChatConversationBridge.ts',
+    'src/components/chat/ChatConversationWebView.tsx',
+    'src/components/chat/ChatTranscriptBridge.ts',
+    'src/components/chat/ChatTranscriptWebViewHandle.ts',
+    'src/lib/logic/chat/message-blocks.ts',
+    'src/lib/logic/chat/chat-conversation-update-plan.ts',
+    'src/lib/logic/chat/transcript-stream-projection.ts',
+    'src/lib/logic/chat/transcript-labels.ts',
     'src/lib/service/chat/session-stream-unit.ts',
     'src/lib/service/chat/session-stream-unit-manager.service.ts',
     'src/lib/service/chat/session-stream-webview-adapter.ts',
-    'src/lib/components/chat/ChatTabProvider.tsx',
-    'src/lib/components/chat/ChatConversationPanel.tsx',
-    'src/lib/screens/chat/SubagentSessionScreen.tsx',
+    'src/components/chat/ChatTabProvider.tsx',
+    'src/components/chat/ChatConversationPanel.tsx',
+    'src/screens/chat/SubagentSessionScreen.tsx',
 ];
 
 /** 裸 console 调用（注释先行剥掉，避免文档里的示例命中）。 */

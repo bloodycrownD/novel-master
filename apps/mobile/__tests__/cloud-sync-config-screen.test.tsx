@@ -43,7 +43,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({cloudSync: mockCloudSync})},
 }));
 
-import {CloudSyncConfigScreen} from '@/lib/screens/cloud-sync/CloudSyncConfigScreen';
+import {CloudSyncConfigScreen} from '@/screens/cloud-sync/CloudSyncConfigScreen';
 
 const SAVED_CONFIG = {endpoint: 'https://s3.example.com', bucket: 'nm', region: 'us-east-1', pathPrefix: 'novel-master', accessKeyId: 'ak', secretKeySet: false, forcePathStyle: false, deviceLabel: 'phone'};
 

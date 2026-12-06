@@ -14,7 +14,7 @@ import {chatTranslator} from '@/i18n/chat';
 import {coreT} from '@/i18n/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
-import {MessageEdit} from '@/lib/components/chat/message-edit';
+import {MessageEdit} from '@/lib/logic/chat/message-edit';
 import {RollbackErrorGuards} from '@novel-master/core/message-checkpoint';
 import {chatAnnotateDraftStore} from '@novel-master/core/chat';
 import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';

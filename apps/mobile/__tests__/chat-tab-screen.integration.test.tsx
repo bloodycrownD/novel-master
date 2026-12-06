@@ -11,7 +11,7 @@ import {
 } from '@novel-master/core/events';
 import {SessionStreamUnitManager} from '../src/lib/service/chat/session-stream-unit-manager.service';
 import {SessionViewCache} from '../src/lib/service/chat/chat-session-view-cache';
-import {ChatConversationBridge} from '../src/lib/components/chat/ChatConversationBridge'
+import {ChatConversationBridge} from '../src/components/chat/ChatConversationBridge'
 import {makeTranscriptReadyPayload} from '../test-utils/transcript-ready';
 import {
     clearMockWebViewPostMessages,
@@ -68,7 +68,7 @@ function conversationMessages(
     root: TestRenderer.ReactTestInstance,
 ): readonly unknown[] {
     return root.findByType(
-        require('../src/lib/components/chat/ChatConversationWebView')
+        require('../src/components/chat/ChatConversationWebView')
             .ChatConversationWebView as React.ComponentType<{messages: unknown[]}>,
     ).props.messages;
 }
@@ -258,7 +258,7 @@ jest.mock('@novel-master/core', () => ({
     Maintenance: {schedule: jest.fn()},
 }));
 
-jest.mock('../src/lib/components/app/useRuntime', () => ({
+jest.mock('../src/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -272,7 +272,7 @@ jest.mock('@/lib/hooks/common/useMobileScope', () => ({
     }),
 }));
 
-jest.mock('../src/lib/hooks/common/HeaderContext', () => ({
+jest.mock('../src/components/context/HeaderContext', () => ({
     useHeaderContext: () => ({setChat: jest.fn()}),
     // BatchMode（会话批量顶栏/胶囊）经 useStackOverrideSetter 取栈顶栏定制位：桩一个空 setter。
     useStackOverrideSetter: () => () => undefined,
@@ -282,7 +282,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: (...args: any[]) => mockShowToast(...args)}),
 }));
 
-jest.mock('../src/lib/components/app/novel-master-context', () => ({
+jest.mock('../src/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({
         appUi: {get: jest.fn(async () => 'false')},
         richRenderEpoch: 0,
@@ -373,10 +373,10 @@ jest.mock(
 
 // AppHeader 换替身但要把 subrow 插槽渲染出来：ChatSubrow（新建会话按钮）
 // 挂在 subrow prop 里，mock 成 null 会让整条 subrow 接线观察不到。
-jest.mock('../src/lib/components/chrome/AppHeader', () => ({
+jest.mock('../src/components/chrome/AppHeader', () => ({
     AppHeader: (props: any) => props.subrow ?? null,
 }));
-jest.mock('../src/lib/components/chat/ChatMetaBar', () => ({
+jest.mock('../src/components/chat/ChatMetaBar', () => ({
     ChatMetaBar: () => null,
 }));
 jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
@@ -385,22 +385,22 @@ jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
         return null;
     },
 }));
-jest.mock('@/lib/components/projects/ProjectDrawer', () => ({
+jest.mock('@/components/projects/ProjectDrawer', () => ({
     ProjectDrawer: () => null,
 }));
-jest.mock('@/lib/components/chat/ChatSubrow', () => ({
+jest.mock('@/components/chat/ChatSubrow', () => ({
     ChatSubrow: (props: any) => {
         mockChatSubrowProps = props;
         return null;
     },
 }));
-jest.mock('@/lib/components/chat/SessionRowMenu', () => ({
+jest.mock('@/components/chat/SessionRowMenu', () => ({
     SessionRowMenu: (props: any) => {
         mockSessionRowMenuPropsList.push(props);
         return null;
     },
 }));
-jest.mock('../src/lib/components/provider/ModelPickerModal', () => ({
+jest.mock('../src/components/provider/ModelPickerModal', () => ({
     ModelPickerModal: () => null,
 }));
 // useVfsFileManager mock 的稳定句柄：canGoUp 是 jest.fn，用例可改写返回值，
@@ -429,7 +429,7 @@ const mockVfsHandle = {
 jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
     useVfsFileManager: () => ({handle: mockVfsHandle, toolbar: mockVfsToolbar, batch: {active: false, selectedIds: new Set(), selectedCount: 0, movePickerOpen: false, exit: () => undefined, toggle: () => undefined, longPress: () => undefined, isSelected: () => false, setMovePickerOpen: () => undefined}, rows: [], loading: false, currentPath: '/', rootPath: '/', pathText: '/', crumbs: [], goTo: () => undefined, canGoUp: false, readOnly: false, hasWorkplace: false, menuPath: null, menuRow: undefined, importSheetTarget: null, dirRuleOpen: false, dirRuleInitial: undefined, prompt: null, confirm: null, movePickerBlockedPaths: [], pull: null, push: null, actions: {onGoUp: () => undefined, onOpenDir: () => undefined, onOpenFile: () => undefined, onRowToggle: () => undefined, onRowLongPress: () => undefined, onRowMenuOpen: () => undefined, onEntityMenuSelect: () => undefined, onImportSheetOpen: () => undefined, onImportFormSelect: () => undefined, onBatchDelete: () => undefined, onBatchMoveOpen: () => undefined, onMovePickerClose: () => undefined, onMovePickerConfirm: () => undefined, onDirRuleClose: () => undefined, onDirRuleSave: async () => undefined, onPromptCancel: () => undefined, onPromptSubmit: () => undefined, onConfirmAccept: () => undefined, onConfirmCancel: () => undefined, onMenuClose: () => undefined, onImportSheetClose: () => undefined}}),
 }));
-jest.mock('../src/lib/components/vfs/VfsFileManager', () => ({
+jest.mock('../src/components/vfs/VfsFileManager', () => ({
     VfsFileManager: () => null,
 }));
 jest.mock('../src/ui/dialog/TextInputDialog', () => ({
@@ -445,15 +445,15 @@ jest.mock('../src/ui/dialog/ConfirmDialog', () => ({
     },
 }));
 
-jest.mock('../src/lib/components/chat/MessageEditModal', () => ({
+jest.mock('../src/components/chat/MessageEditModal', () => ({
     MessageEditModal: () => null,
 }));
-jest.mock('../src/lib/components/agents/AgentPickerModal', () => ({
+jest.mock('../src/components/agents/AgentPickerModal', () => ({
     AgentPickerModal: () => null,
 }));
 
-import {ChatTabScreen} from '@/lib/screens/chat/ChatTabScreen';
-import {ChatSubrow} from '@/lib/components/chat/ChatSubrow';
+import {ChatTabScreen} from '@/screens/chat/ChatTabScreen';
+import {ChatSubrow} from '@/components/chat/ChatSubrow';
 
 /**
  * 会话行 ⋮ 菜单（SessionRowMenu mock 的 props，按 sessionId 认领）。
@@ -982,7 +982,7 @@ describe('ChatTabScreen integration', () => {
         // 会话列表面板恒渲染（靠 visible 收起）。
         const {
             ChatConversationPanel,
-        } = require('@/lib/components/chat/ChatConversationPanel');
+        } = require('@/components/chat/ChatConversationPanel');
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {
             tree = mountScreen();
@@ -1050,8 +1050,8 @@ describe('ChatTabScreen integration', () => {
     it('切到项目工作区时会话列表必须被隐藏、工作区显示；切回来时相反（隐藏面板的渲染跳过不能漏掉「变隐藏」那一次）', async () => {
         // 面板用 React.memo 在「保持隐藏」期间跳过父级重渲染；若把「变隐藏」那一次也跳过，
         // 隐藏样式永远写不上，两个面板会叠在一起。
-        const {SessionListPanel} = jest.requireActual('@/lib/components/chat/SessionListPanel') as typeof import('@/lib/components/chat/SessionListPanel');
-        const {WorkspacePanel} = jest.requireActual('@/lib/components/chat/WorkspacePanel') as typeof import('@/lib/components/chat/WorkspacePanel');
+        const {SessionListPanel} = jest.requireActual('@/components/chat/SessionListPanel') as typeof import('@/components/chat/SessionListPanel');
+        const {WorkspacePanel} = jest.requireActual('@/components/chat/WorkspacePanel') as typeof import('@/components/chat/WorkspacePanel');
         const hidden = (node: React.ReactTestInstance): boolean => {
             const flat = StyleSheet.flatten(node.props.style as unknown as Record<string, unknown> | undefined);
             return flat?.display === 'none';

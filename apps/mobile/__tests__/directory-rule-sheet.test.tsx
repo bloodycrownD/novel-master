@@ -11,7 +11,7 @@
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {DirectoryRuleSheet} from '@/lib/components/vfs/DirectoryRuleSheet';
+import {DirectoryRuleSheet} from '@/components/vfs/DirectoryRuleSheet';
 
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),

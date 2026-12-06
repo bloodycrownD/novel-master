@@ -24,7 +24,7 @@ const mockRuntime = {
     vfsIo: () => ({}) as Record<string, never>,
 };
 
-jest.mock('../src/lib/components/app/useRuntime', () => ({
+jest.mock('../src/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 

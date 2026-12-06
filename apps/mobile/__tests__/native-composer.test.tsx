@@ -9,18 +9,18 @@
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import type { ReactTestRenderer } from 'react-test-renderer';
-import type { ConversationTheme } from '../src/lib/components/chat/ChatConversationBridge';
+import type { ConversationTheme } from '../src/components/chat/ChatConversationBridge';
 import {
     NativeChatComposer,
     COMPOSER_HEIGHT_EPSILON,
     COMPOSER_PLACEHOLDER_WITH_MODEL,
     COMPOSER_PLACEHOLDER_WITHOUT_MODEL,
     type NativeChatComposerInstance,
-} from '../src/lib/components/chat/NativeChatComposer';
-import type { NativeChatComposerProps } from '../src/lib/components/chat/NativeChatComposer';
-import {ComposerHighlight} from '../src/lib/components/chat/composer-highlight';
-import {TokenRanges} from '../src/lib/components/chat/native-composer/token-ranges'
-import { composerInputMetrics } from '../src/lib/components/chat/native-composer/dock-style';
+} from '../src/components/chat/NativeChatComposer';
+import type { NativeChatComposerProps } from '../src/components/chat/NativeChatComposer';
+import {ComposerHighlight} from '../src/lib/logic/chat/composer-highlight';
+import {TokenRanges} from '../src/lib/logic/chat/token-ranges'
+import { composerInputMetrics } from '../src/components/chat/native-composer/dock-style';
 import {AtomicRangeDelete} from '../src/lib/common/atomic-range-delete';
 import {
     EnrichedMarkdownTextInput,

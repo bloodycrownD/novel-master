@@ -8,7 +8,7 @@ import {Result} from '@novel-master/core/errors';
 import type {VfsService} from '@novel-master/core/vfs';
 import type {WorkplaceService} from '@novel-master/core/workplace';
 import {VfsRowMapper, type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
-import {VfsDirectChildrenOrder} from './vfs-direct-children-order';
+import {VfsDirectChildrenOrder} from '../logic/vfs/vfs-direct-children-order';
 
 /** {@link VfsListManager.reloadRows} 的参数：单树服务与目标目录。 */
 type ReloadRowsParams = {

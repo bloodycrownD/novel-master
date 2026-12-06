@@ -16,7 +16,7 @@ import {describe, expect, it} from '@jest/globals';
 
 const PROVIDER_PATH = join(
     __dirname,
-    '../src/lib/components/chat/ChatTabProvider.tsx',
+    '../src/components/chat/ChatTabProvider.tsx',
 );
 
 /** 守卫词表：以 Step 6/7 实际清空的运行态标识为准。 */
@@ -64,7 +64,7 @@ describe('中断现场解锁输入（静态守卫）', () => {
 // （运行态来自 useSessionList 经 activity 订阅）。读源码字符串匹配，含注释。
 describe('T-M8: 会话管理分层静态守卫', () => {
     const SCOPE_PATH = join(__dirname, '../src/lib/hooks/chat/useChatTabScope.ts');
-    const PANEL_PATH = join(__dirname, '../src/lib/components/chat/SessionListPanel.tsx');
+    const PANEL_PATH = join(__dirname, '../src/components/chat/SessionListPanel.tsx');
 
     it('useChatTabScope.ts 源码不含 runtime.sessions（会话口经参数注入 service）', () => {
         const source = readFileSync(SCOPE_PATH, 'utf8');

@@ -50,7 +50,7 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverl
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
@@ -65,8 +65,8 @@ const mockProviders = {list: jest.fn().mockResolvedValue({ok: true, value: []}),
 const mockProviderModels = {savedList: jest.fn().mockResolvedValue([])};
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents, providers: mockProviders, providerModels: mockProviderModels})}}));
 
-import {AgentsSettingsScreen} from '@/lib/screens/agents/AgentsSettingsScreen';
-import {AgentEditorForm} from '@/lib/components/agents/AgentEditorForm';
+import {AgentsSettingsScreen} from '@/screens/agents/AgentsSettingsScreen';
+import {AgentEditorForm} from '@/components/agents/AgentEditorForm';
 
 const wireById: Record<string, unknown> = {
     // general 是真实文件条目（listAgentIds 固定首位，Step 15 / 变更点 38）。

@@ -9,11 +9,11 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import React from 'react';
 import {StyleSheet, Text, TextInput} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ExpandablePromptInput} from '@/lib/components/agents/ExpandablePromptInput';
+import {ExpandablePromptInput} from '@/components/agents/ExpandablePromptInput';
 import {
     PROMPT_INLINE_MAX_HEIGHT,
     PROMPT_INLINE_MAX_LINES,
-} from '@/lib/components/agents/prompt-collapse';
+} from '@/lib/logic/agents/prompt-collapse';
 import {lightTheme} from '@/ui/theme/tokens';
 
 jest.mock('@/ui/theme/ThemeContext', () => {

@@ -41,7 +41,7 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverl
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/ui/dialog/TextPromptModal', () => ({TextPromptModal: () => null}));
@@ -50,7 +50,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({agents: {registry: {listAgentIds: mockListAgentIds, getRawWire: mockGetRawWire}, state: {getCurrentModelId: jest.fn().mockResolvedValue({ok: true, value: null})}}, providers: {modelLabelText: jest.fn().mockResolvedValue('gpt-4')}})},
 }));
 
-import {AgentList} from '@/lib/components/agents/AgentList';
+import {AgentList} from '@/components/agents/AgentList';
 import {createAgentsService} from '@/lib/service/agents/agents.service';
 
 // mode 三档 + 缺省 + invalid 各一条：invalid 行无 def → 双边显示。

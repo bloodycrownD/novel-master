@@ -16,7 +16,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 const mockSetStackOverride = jest.fn();
 const mockAddBackHandler = jest.fn(() => ({remove: jest.fn()}));
 
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,
 }));
 

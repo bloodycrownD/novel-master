@@ -11,7 +11,7 @@
  * SessionStreamWebviewHandle 的回调参数为 unknown（线上形状由单元模块
  * 定义），本适配器用显式类型判定收窄——不用 `as` 双重断言。
  */
-import type {ChatTranscriptWebViewHandle} from '@/lib/components/chat/ChatTranscriptWebViewHandle';
+import type {ChatTranscriptWebViewHandle} from '@/components/chat/ChatTranscriptWebViewHandle';
 import {Guards} from '@novel-master/core/common';
 import type {StreamWireChunk} from './stream-wire-queue';
 import type {

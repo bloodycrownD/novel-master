@@ -21,7 +21,7 @@ import {
     type ChatMessageData,
     type MessageAttachment,
 } from '@novel-master/core/chat';
-import {MessageBlocks} from '@/lib/components/chat/message-blocks'
+import {MessageBlocks} from '@/lib/logic/chat/message-blocks'
 import {MessageRow} from '@/web/chat-transcript/webview/ui/render/MessageRow';
 import {AttachGroup} from '@/web/chat-transcript/webview/ui/render/AttachGroup';
 import {DEFAULT_LABELS} from '@/web/chat-transcript/webview/ui/labels';

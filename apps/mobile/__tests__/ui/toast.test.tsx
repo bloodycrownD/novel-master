@@ -7,7 +7,7 @@ import {ToastHost} from '@/shell/providers/ToastHost';
 import {useToast} from '@/ui/toast/toast-context';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
 
-jest.mock('@/lib/components/chrome/AppHeader', () => ({APP_HEADER_CONTENT_HEIGHT: 48}));
+jest.mock('@/components/chrome/AppHeader', () => ({APP_HEADER_CONTENT_HEIGHT: 48}));
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
     return {useTheme: () => ({tokens: Tokens.forMode('light')})};

@@ -1,7 +1,7 @@
 import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {FileEditorScreen} from '@/lib/screens/files/FileEditorScreen';
+import {FileEditorScreen} from '@/screens/files/FileEditorScreen';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 
 const mockDismiss = jest.fn();
@@ -37,7 +37,7 @@ jest.mock('@react-navigation/native', () => ({
     }),
 }));
 
-jest.mock('@/lib/components/app/useRuntime', () => ({
+jest.mock('@/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -101,7 +101,7 @@ jest.mock('@/lib/service/files/files.service', () => {
     return {...legacy, FilesService: {sessionSaveFile: legacy.sessionSaveVfsFile}};
 });
 
-jest.mock('@/lib/components/vfs/FileMarkdownPreview', () => {
+jest.mock('@/components/vfs/FileMarkdownPreview', () => {
     const mockReact = require('react');
     return {
         FileMarkdownPreview: (props: Record<string, unknown>) =>

@@ -8,13 +8,13 @@ import {ActivityIndicator, Button, StatusBar, StyleSheet, Text, View} from 'reac
 import {KeyboardProvider} from 'react-native-keyboard-controller';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {coreT} from '@/i18n/core';
-import {NovelMasterProvider, useNovelMaster} from '@/lib/components/app/novel-master-context';
+import {NovelMasterProvider, useNovelMaster} from '@/components/app/novel-master-context';
 import {ThemeProvider} from './shell/providers/ThemeProvider';
 import {PaperThemeBridge} from './shell/providers/PaperThemeBridge';
 import {useTheme} from './ui/theme/ThemeContext';
 import {ToastHost} from '@/shell/providers/ToastHost';
 import {ConfirmHost} from '@/shell/providers/ConfirmHost';
-import {UpdateCheckHost} from '@/lib/components/updates/UpdateCheckHost';
+import {UpdateCheckHost} from '@/components/updates/UpdateCheckHost';
 import {RootNavigator} from '@/shell/navigation/RootNavigator';
 
 function AppContent() {

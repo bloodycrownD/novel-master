@@ -12,7 +12,7 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ChatSubrow} from '@/lib/components/chat/ChatSubrow';
+import {ChatSubrow} from '@/components/chat/ChatSubrow';
 import {BatchHeader} from '@/ui/batch/BatchHeader';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 

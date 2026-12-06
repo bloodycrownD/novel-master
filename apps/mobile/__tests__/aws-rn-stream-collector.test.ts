@@ -12,7 +12,7 @@ require('@/polyfills');
 const {
     collectResponseBytes,
     toSdkResponseBody,
-} = require('@/shims/aws-rn-stream-collector');
+} = require('@/lib/infra/aws/aws-rn-stream-collector');
 
 describe('aws-rn-stream-collector', () => {
     it('collectResponseBytes 读取 Blob 文本', async () => {

@@ -49,7 +49,7 @@ const mockNavigate = jest.fn();
  */
 const mockNavigation = {navigate: mockNavigate, setOptions: jest.fn()};
 
-jest.mock('../src/lib/components/app/useRuntime', () => ({
+jest.mock('../src/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -118,7 +118,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: jest.fn()}),
 }));
 
-jest.mock('../src/lib/components/app/novel-master-context', () => ({
+jest.mock('../src/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: null}),
 }));
 
@@ -130,7 +130,7 @@ jest.mock('../src/lib/components/app/novel-master-context', () => ({
 // 哑组件**记录 props**：`transcriptOnly` 变体本身零断言时，宿主哪天真忘了传这个
 // 位（退回主对话形态：无 dock 时多出全选/粘贴死按钮、还判降级横幅）不会有任何
 // 红灯。渲染仍返 null，与旧哑元同形态，不干扰本套件的指标条断言。
-jest.mock('../src/lib/components/chat/ChatConversationWebView', () => {
+jest.mock('../src/components/chat/ChatConversationWebView', () => {
     const ReactModule = require('react');
     return {
         // 两个形参（props / ref）都给上：forwardRef 的 render 函数少一个形参时
@@ -144,8 +144,8 @@ jest.mock('../src/lib/components/chat/ChatConversationWebView', () => {
     };
 });
 
-import {SubagentSessionScreen} from '../src/lib/screens/chat/SubagentSessionScreen';
-import {promptTurnDetailSlot} from '../src/lib/components/prompt/prompt-turn-callback';
+import {SubagentSessionScreen} from '../src/screens/chat/SubagentSessionScreen';
+import {promptTurnDetailSlot} from '../src/components/prompt/prompt-turn-callback';
 
 function buildHarness(): {
     manager: SessionStreamUnitManager;

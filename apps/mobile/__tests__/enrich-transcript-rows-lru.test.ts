@@ -5,8 +5,8 @@
  *   二次命中不重算且 textHtml 仍为 undefined
  */
 import {jest} from '@jest/globals';
-import {EnrichTranscriptRows} from '@/lib/components/chat/enrich-transcript-rows'
-import type {TranscriptRow} from '@/lib/components/chat/ChatTranscriptBridge';
+import {EnrichTranscriptRows} from '@/components/chat/enrich-transcript-rows'
+import type {TranscriptRow} from '@/components/chat/ChatTranscriptBridge';
 
 const mockPrepare = jest.fn((content: string) => `<p>${content}</p>`);
 

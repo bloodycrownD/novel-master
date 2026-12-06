@@ -77,8 +77,8 @@ describe('VFS 路径使用静态守卫（vfs-path-interface §5.5）', () => {
         const sources = collectFiles(SRC).map(toMobileRel);
         expect(sources.length).toBeGreaterThan(0);
         expect(sources).toContain('src/lib/manager/runtime.port.ts');
-        expect(sources).toContain('src/lib/components/app/create-mobile-runtime.ts');
-        expect(sources).toContain('src/lib/components/vfs/FileReferencePicker.tsx');
+        expect(sources).toContain('src/bootstrap/create-mobile-runtime.ts');
+        expect(sources).toContain('src/components/vfs/FileReferencePicker.tsx');
         expect(sources).toContain('src/lib/hooks/vfs/useVfsFileManager.ts');
         expect(sources).toContain('src/lib/service/chat/chat-link-nav.ts');
     });

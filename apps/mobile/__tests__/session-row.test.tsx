@@ -6,7 +6,7 @@ import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {ChatSession} from '@novel-master/core/chat';
-import {SessionRow} from '@/lib/components/chat/SessionRow';
+import {SessionRow} from '@/components/chat/SessionRow';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

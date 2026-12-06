@@ -1,5 +1,5 @@
 import {describe, expect, it} from '@jest/globals';
-import {FileAnnotateGate} from '@/lib/components/vfs/file-annotate-gate'
+import {FileAnnotateGate} from '@/lib/logic/vfs/file-annotate-gate'
 
 // 统一路径模型（Step 15）：门闩不再认 scope 枚举，会话身份由宿主以
 // sessionId 传入（路由参数或会话 workplace 路径前缀反解后的产物）。

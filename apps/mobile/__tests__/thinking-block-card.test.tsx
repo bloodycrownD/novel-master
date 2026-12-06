@@ -1,7 +1,7 @@
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ThinkingBlockCard} from '@/lib/components/chat/ThinkingBlockCard';
+import {ThinkingBlockCard} from '@/components/chat/ThinkingBlockCard';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

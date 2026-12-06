@@ -67,7 +67,7 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: () => undefined,
 }));
 
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useHeaderContext: () => ({setStackOverride: jest.fn()}),
     useStackOverrideSetter: () => jest.fn(),
 }));
@@ -110,7 +110,7 @@ jest.mock('@/ui/dialog/ModalShell', () => ({
     ModalShell: () => null,
 }));
 
-import {SmartSortRuleEditorScreen} from '@/lib/screens/smart-sort/SmartSortRuleEditorScreen';
+import {SmartSortRuleEditorScreen} from '@/screens/smart-sort/SmartSortRuleEditorScreen';
 
 const TEST_TEXT_PLACEHOLDER = '输入测试文本';
 const IDLE_HINT = '点击「测试」查看匹配结果';

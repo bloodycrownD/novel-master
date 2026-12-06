@@ -14,11 +14,11 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Platform} from 'react-native';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {ChatConversationBridge} from '@/lib/components/chat/ChatConversationBridge'
+import {ChatConversationBridge} from '@/components/chat/ChatConversationBridge'
 import {
     ChatConversationWebView,
     type ChatConversationWebViewHandle,
-} from '@/lib/components/chat/ChatConversationWebView';
+} from '@/components/chat/ChatConversationWebView';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,

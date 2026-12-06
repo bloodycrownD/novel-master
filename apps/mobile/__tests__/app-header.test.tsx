@@ -5,14 +5,14 @@ import {StyleSheet, Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {AppHeader} from '@/lib/components/chrome/AppHeader';
+import {AppHeader} from '@/components/chrome/AppHeader';
 import {
     HeaderProvider,
     useHeaderContext,
     useStackOverrideSetter,
-} from '@/lib/hooks/common/HeaderContext';
-import type {HeaderOverride} from '@/lib/hooks/common/HeaderContext';
-import type {ChatTabNavigationContextValue} from '@/lib/hooks/chat/ChatTabNavContext';
+} from '@/components/context/HeaderContext';
+import type {HeaderOverride} from '@/components/context/HeaderContext';
+import type {ChatTabNavigationContextValue} from '@/components/context/ChatTabNavContext';
 
 const mockNavState = {
     chatSubview: 'list' as 'list' | 'conversation',
@@ -81,7 +81,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }));
 
-jest.mock('@/lib/hooks/chat/ChatTabNavContext', () => ({
+jest.mock('@/components/context/ChatTabNavContext', () => ({
     useChatTabNavigationOptional: () => mockChatNav,
 }));
 
@@ -183,7 +183,7 @@ describe('AppHeader', () => {
     });
 
     it('「我的」页签的顶栏与页面同灰底：白底名单里没有 profile（会话 / 工作区主页签与对话转录类才保留白底）', () => {
-        const source = readFileSync(join(__dirname, '../src/lib/components/chrome/AppHeader.tsx'), 'utf8');
+        const source = readFileSync(join(__dirname, '../src/components/chrome/AppHeader.tsx'), 'utf8');
         const whitelist = /HEADER_NOT_BLENDED[^=]*=\s*new Set\(\[([^\]]*)\]/.exec(source)?.[1] ?? '';
         expect(whitelist).toContain("'MainTabs'");
         expect(whitelist).toContain("'chat'");

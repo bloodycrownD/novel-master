@@ -18,8 +18,8 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-import {HeaderProvider, useHeaderContext, useStackOverrideSetter, type HeaderOverride} from '@/lib/hooks/common/HeaderContext';
-import {BatchMode} from '@/lib/components/batch/BatchMode';
+import {HeaderProvider, useHeaderContext, useStackOverrideSetter, type HeaderOverride} from '@/components/context/HeaderContext';
+import {BatchMode} from '@/components/batch/BatchMode';
 
 type Props = {active: boolean; selectedCount: number; onExit: () => void};
 

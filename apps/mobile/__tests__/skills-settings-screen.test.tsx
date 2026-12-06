@@ -52,7 +52,7 @@ jest.mock('@react-navigation/native', () => ({
 
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
@@ -61,7 +61,7 @@ jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
 const newSkillModalProps: {visible: boolean; domain: string}[] = [];
-jest.mock('@/lib/components/skills/NewSkillModal', () => ({
+jest.mock('@/components/skills/NewSkillModal', () => ({
     NewSkillModal: (props: {visible: boolean; domain: string}) => {
         newSkillModalProps[0] = props;
         return null;
@@ -78,7 +78,7 @@ jest.mock('@/ui/dialog/FormInputDialog', () => ({
     },
 }));
 
-import {SkillsSettingsScreen} from '@/lib/screens/skills/SkillsSettingsScreen';
+import {SkillsSettingsScreen} from '@/screens/skills/SkillsSettingsScreen';
 
 const skill = (name: string, patch: Partial<SkillListItem> = {}) => ({name, description: '', valid: true, ...patch}) as unknown as SkillListItem;
 

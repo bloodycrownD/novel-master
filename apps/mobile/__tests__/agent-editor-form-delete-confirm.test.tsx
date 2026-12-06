@@ -38,7 +38,7 @@ jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mock
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({goBack: mockGoBack, push: jest.fn()})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-import {AgentEditorForm} from '@/lib/components/agents/AgentEditorForm';
+import {AgentEditorForm} from '@/components/agents/AgentEditorForm';
 
 // 确认弹窗桥替身：默认按「无选择」收场（取消侧，组件不继续动作）。
 const mockAppConfirm = jest.fn();

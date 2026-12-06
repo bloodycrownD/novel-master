@@ -16,10 +16,10 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const src = readFileSync(
-    join(__dirname, '..', 'src', 'lib', 'components', 'skills', 'NewSkillModal.tsx'),
+    join(__dirname, '..', 'src', 'components', 'skills', 'NewSkillModal.tsx'),
     'utf8',
 );
-const skillUiSrc = readFileSync(join(__dirname, '..', 'src', 'lib', 'components', 'skills', 'skill-ui.ts'), 'utf8');
+const skillUiSrc = readFileSync(join(__dirname, '..', 'src', 'lib', 'logic', 'skills', 'skill-ui.ts'), 'utf8');
 
 describe('NewSkillModal ZIP 导入源码契约（CR D-1）', () => {
     it('D-1：vfsIo.import 之前过保留名新建门，拒绝时不落盘', () => {
@@ -51,8 +51,9 @@ describe('NewSkillModal ZIP 导入源码契约（CR D-1）', () => {
 describe('NewSkillModal 消费 core 单源（front matter 重写回收）', () => {
     it('经 skill-ui 再导出消费 SkillFrontMatterValues，无私有实现', () => {
         // nm style 单行化后仍是「从 skill-ui 具名导入」：成员顺序不再是前置条件。
+        // （skill-ui 已随二次归位进 lib/logic/skills，import 路径同步。）
         expect(src).toMatch(
-            /import \{[^}]*SkillFrontMatterValues[^}]*\} from '\.\/skill-ui'/,
+            /import \{[^}]*SkillFrontMatterValues[^}]*\} from '\.\.\/\.\.\/lib\/logic\/skills\/skill-ui'/,
         );
         // 私有实现已删：不得再出现旧签名的函数定义
         expect(src).not.toMatch(

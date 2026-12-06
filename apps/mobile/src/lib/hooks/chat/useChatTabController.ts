@@ -16,7 +16,7 @@ import {useCallback, useRef} from 'react';
 import {WorkplaceBlockService} from '@/lib/service/vfs/workplace-block.service';
 import {SnapshotCompleteSignal} from '@/lib/service/chat/snapshot-complete-signal';
 import {coreT} from '@/i18n/core';
-import {useChatTabContext} from '@/lib/components/chat/ChatTabProvider';
+import {useChatTabContext} from '@/components/chat/ChatTabProvider';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
 
 export function useChatTabController() {

@@ -48,7 +48,7 @@ jest.mock('@react-navigation/native', () => ({
 
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / showMenu / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
@@ -67,7 +67,7 @@ function capsuleNode(root: TestRenderer.ReactTestRenderer, testID: string): Test
 
 const capsuleItem = (root: TestRenderer.ReactTestRenderer, testID: string) => root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function')[0]!;
 
-import {SmartSortRulesScreen} from '@/lib/screens/smart-sort/SmartSortRulesScreen';
+import {SmartSortRulesScreen} from '@/screens/smart-sort/SmartSortRulesScreen';
 
 const rule = (ruleId: string, patch: Partial<SmartSortRule> = {}) => ({ruleId, name: ruleId, pattern: '(\\d+)', flags: '', captureKind: 'smart', description: '', enabled: true, sortOrder: 0, createdAtMs: 0, updatedAtMs: 0, ...patch}) as SmartSortRule;
 

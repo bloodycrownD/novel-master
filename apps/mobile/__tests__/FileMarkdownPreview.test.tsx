@@ -4,7 +4,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 
-jest.mock('@/lib/components/app/novel-master-context', () => ({
+jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: {get: jest.fn()}}),
 }));
 
@@ -38,7 +38,7 @@ jest.mock('@/ui/webview-host/rich-document/RichDocumentWebView', () => ({
     }),
 }));
 
-import {FileMarkdownPreview} from '@/lib/components/vfs/FileMarkdownPreview';
+import {FileMarkdownPreview} from '@/components/vfs/FileMarkdownPreview';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
 import {RICH_CONTENT_MAX_CHARS, RICH_DOCUMENT_WEBVIEW_MAX_CHARS} from '@/ui/rich-content/rich-content-limits';
 
