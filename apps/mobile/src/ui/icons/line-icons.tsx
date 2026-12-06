@@ -5,7 +5,7 @@
 import React from 'react';
 import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
 
-export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'lock' | 'shield' | 'ban' | 'eye' | 'eye-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle' | 'toggle';
+export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'lock' | 'shield' | 'ban' | 'eye' | 'eye-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle' | 'toggle' | 'claude' | 'gemma';
 
 const CLOUD_PATH = 'M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17 18z';
 
@@ -176,6 +176,17 @@ const LINE_ICON_PATHS: Record<LineIconName, (color: string) => React.ReactNode> 
         </>
     ),
     shield: () => <Path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6zM12 8v4.5M12 15.6v.2" />,
+    // Anthropic 标志：长短交错的放射星芒（中心留空）。
+    claude: () => <Path d="M12 8.8V3M10.1 9.4L7.9 6.3M9 11l-5.1-1.6M9 13l-3.7 1.2M10.1 14.6l-3.4 4.7M12 15.2V19M13.9 14.6l3.1 4.3M15 13l3.7 1.2M15 11l5.6-1.8M13.9 9.4l2.2-3.1" />,
+    // Gemma 标志：四瓣圆角花瓣（单瓣上下各留中轴，绕中心旋转三次）。
+    gemma: () => (
+        <>
+            <Ellipse cx={12} cy={6.8} rx={3} ry={4.3} />
+            <Ellipse cx={12} cy={6.8} rx={3} ry={4.3} transform="rotate(90 12 12)" />
+            <Ellipse cx={12} cy={6.8} rx={3} ry={4.3} transform="rotate(180 12 12)" />
+            <Ellipse cx={12} cy={6.8} rx={3} ry={4.3} transform="rotate(270 12 12)" />
+        </>
+    ),
     ban: () => (
         <>
             <Circle cx={12} cy={12} r="8.5" />

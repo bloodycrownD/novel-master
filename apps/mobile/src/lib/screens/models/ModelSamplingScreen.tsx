@@ -32,8 +32,8 @@ import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 
 type SamplingRoute = RouteProp<RootStackParamList, 'ModelSampling'>;
 
-/** 计数方式选项在选择弹窗里的图标（图标库是通用线性图标，按「自动 / 编码器 / 对话模型 / 词表」取义）。 */
-const COUNTER_MODE_ICONS: Partial<Record<TokenizerOverride, LineIconName>> = {auto: 'sparkles', tiktoken: 'code', claude: 'chat', gemma: 'layers'};
+/** 计数方式选项在选择弹窗里的图标：自动 / tiktoken 取通用线性图标，Claude / Gemma 用各自的厂商标志。 */
+const COUNTER_MODE_ICONS: Partial<Record<TokenizerOverride, LineIconName>> = {auto: 'sparkles', tiktoken: 'code', claude: 'claude', gemma: 'gemma'};
 
 export function ModelSamplingScreen() {
     const {showToast} = useToast();
