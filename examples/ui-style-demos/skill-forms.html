@@ -95,6 +95,14 @@
   .dialog .btns .ok { color: #fff; background: var(--primary); padding: 8px 22px; border-radius: 999px; }
 
   /* ===== 浮窗菜单：与文件浏览器顶栏「新建」弹出的菜单同一套 ===== */
+  /* ===== 长文本项：一行「字段名 + 铅笔」，下面一块只读的文本区把全文摊开展示；点铅笔（或文本区）弹输入弹窗 ===== */
+  .lrow { padding: 10px 18px 14px; border-top: 1px solid var(--line); }
+  .lrow .lt { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+  .lrow .lt .k { font-size: 15px; color: var(--text); }
+  .lrow .lt svg { width: 20px; height: 20px; stroke: var(--text-2); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .lrow .lbox { margin-top: 6px; background: var(--field); border-radius: var(--r-field); padding: 10px 12px; font-size: 14px; line-height: 21px; color: var(--text); white-space: pre-wrap; word-break: break-all; min-height: 42px; }
+  .lrow .lbox.ph { color: var(--text-3); }
+
   .pop { position: absolute; top: 96px; right: 12px; width: 170px; background: var(--card); border-radius: 14px; box-shadow: 0 12px 36px rgba(10,20,50,.22); padding: 6px; z-index: 3; }
   .pop .pi { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; color: var(--text); }
   .pop .pi svg { width: 20px; height: 20px; stroke: var(--text); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -162,7 +170,10 @@
             <div class="ghead"><span class="t">基本信息</span></div>
             <div class="row"><span class="k">展示名</span><span class="v ph">请输入</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
             <div class="row static"><span class="k">技能名称</span><span class="v ph">填好展示名后自动生成</span></div>
-            <div class="row"><span class="k">描述</span><span class="v ph">可选</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="lrow">
+              <div class="lt"><span class="k">描述</span><svg viewBox="0 0 24 24"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 7l3 3"/></svg></div>
+              <div class="lbox ph">例如：对选中的段落做语言润色，保持原意</div>
+            </div>
           </div>
         </div>
       </div>
@@ -187,7 +198,10 @@
             <div class="ghead"><span class="t">基本信息</span></div>
             <div class="row"><span class="k">展示名</span><span class="v filled">章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
             <div class="row static"><span class="k">技能名称</span><span class="v filled mono">outline</span></span></div>
-            <div class="row"><span class="k">描述</span><span class="v filled">按既有设定生成章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="lrow">
+              <div class="lt"><span class="k">描述</span><svg viewBox="0 0 24 24"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 7l3 3"/></svg></div>
+              <div class="lbox">按既有设定生成章节大纲</div>
+            </div>
           </div>
         </div>
         <div class="capsule"><span class="go">创建</span></div>
@@ -236,10 +250,13 @@
             <div class="row"><span class="k">所属项目</span><span class="v filled">长夜余火</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
           </div>
           <div class="group">
-            <div class="ghead"><span class="t">基本信息</span><span class="s">已从压缩包读出，可改</span></div>
+            <div class="ghead"><span class="t">基本信息</span></div>
             <div class="row"><span class="k">展示名</span><span class="v filled">章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
             <div class="row static"><span class="k">技能名称</span><span class="v filled mono">outline</span></div>
-            <div class="row"><span class="k">描述</span><span class="v filled">按既有设定生成章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="lrow">
+              <div class="lt"><span class="k">描述</span><svg viewBox="0 0 24 24"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 7l3 3"/></svg></div>
+              <div class="lbox">按既有设定生成章节大纲</div>
+            </div>
           </div>
         </div>
         <div class="capsule"><span class="go">导入</span></div>
@@ -269,7 +286,10 @@
             <div class="ghead"><span class="t">基本信息</span></div>
             <div class="row"><span class="k">展示名</span><span class="v filled">润色</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
             <div class="row static"><span class="k">技能名称</span><span class="v mono">polish</span></div>
-            <div class="row"><span class="k">描述</span><span class="v filled">对选中的段落做语言润色</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="lrow">
+              <div class="lt"><span class="k">描述</span><svg viewBox="0 0 24 24"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 7l3 3"/></svg></div>
+              <div class="lbox">对选中的段落做语言润色，保持原意与人物声线。不改情节、不增删信息，只调整措辞和节奏，让句子更顺。</div>
+            </div>
           </div>
         </div>
         <div class="scrim">
@@ -301,7 +321,10 @@
             <div class="ghead"><span class="t">基本信息</span></div>
             <div class="row"><span class="k">展示名</span><span class="v filled">章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
             <div class="row static"><span class="k">技能名称</span><span class="v mono">outline</span></div>
-            <div class="row"><span class="k">描述</span><span class="v filled">按既有设定生成章节大纲</span><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></div>
+            <div class="lrow">
+              <div class="lt"><span class="k">描述</span><svg viewBox="0 0 24 24"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 7l3 3"/></svg></div>
+              <div class="lbox">按既有设定生成章节大纲</div>
+            </div>
           </div>
         </div>
         <div class="capsule"><span class="go">保存</span></div>
