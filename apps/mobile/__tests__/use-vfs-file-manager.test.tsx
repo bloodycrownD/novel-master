@@ -372,6 +372,40 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         }
     });
 
+    it('路径展示只取根以下各级：根以上的 /projects/<项目>/workplace 不展示，goTo("/") 回到根', async () => {
+        const listImpl = fakeVfs.list.getMockImplementation()!;
+        const root = '/projects/p1/workplace';
+        let fmSeen: ReturnType<typeof useVfsFileManager> | null = null;
+        function HandleHost() {
+            const fm = useVfsFileManager({vfs: fakeVfs as never, rootPath: root, onOpenFile: jest.fn()});
+            fmSeen = fm;
+            return <VfsFileManager fm={fm} />;
+        }
+        const underRoot = (path: string) => ({ok: true, value: (listByPath[path === root ? '/' : path.slice(root.length)] ?? []).map(entry => ({...entry, path: `${root}${entry.path}`}))});
+        fakeVfs.list.mockImplementation(async (path: string) => (path.startsWith(root) ? underRoot(path) : listImpl(path)));
+        try {
+            await act(async () => {
+                tree = TestRenderer.create(<HandleHost />);
+                await flushPromises();
+            });
+            expect(fmSeen!.crumbs).toEqual([]);
+            expect(tree!.root.findAllByProps({testID: 'vfs-current-path'})[0].props.children).toBe('/');
+            await act(async () => {
+                tree!.root.findByProps({testID: 'vfs-row-item-sub'}).props.onPress();
+                await flushPromises();
+            });
+            expect(fmSeen!.crumbs).toEqual([{label: 'sub', path: `${root}/sub`}]);
+            expect(tree!.root.findAllByProps({testID: 'vfs-current-path'})[0].props.children).toBe('/sub');
+            await act(async () => {
+                fmSeen!.goTo('/');
+                await flushPromises();
+            });
+            expect(fmSeen!.currentPath).toBe(root);
+        } finally {
+            fakeVfs.list.mockImplementation(listImpl);
+        }
+    });
+
     it('批量删除：长按进批量 → 确认弹窗（danger）→ 逐项删除并刷新', async () => {
         await renderHost();
         await longPressRow('note.md');

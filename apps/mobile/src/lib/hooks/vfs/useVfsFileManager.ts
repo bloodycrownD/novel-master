@@ -16,7 +16,6 @@ import {coreT} from '@/i18n/core';
 import {useRuntime} from '@/lib/components/app/useRuntime';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useToast} from '@/ui/toast/toast-context';
-import {VfsRowMapper} from '@/lib/common/vfs-row-mapper';
 import {useVfsBatch} from '@/lib/hooks/vfs/use-vfs-batch';
 import {useVfsDirNavigation} from '@/lib/hooks/vfs/useVfsDirNavigation';
 import {useVfsEntryActions} from '@/lib/hooks/vfs/useVfsEntryActions';
@@ -164,19 +163,19 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         exit: batch.exit,
     }), [batch, entry.confirmBatchDelete]);
 
-    // 面包屑：根以下每段一级，label 走缓存（查不到回退段名）；只影响展示。
-    const crumbs = useMemo(
-        () =>
-            nav.currentPath
-                .split('/')
-                .slice(1)
-                .filter(Boolean)
-                .map((seg, i, all) => {
-                    const path = `/${all.slice(0, i + 1).join('/')}`;
-                    return {label: nav.labelByPath.get(path) ?? seg, path};
-                }),
-        [nav.currentPath, nav.labelByPath],
-    );
+    // 路径展示只取根以下各级：根以上的 /projects/<项目>/workplace 是统一路径的内部结构，不给用户看。
+    // label 走缓存（按绝对路径查，查不到回退段名）；只影响展示，跳转仍用绝对路径。
+    const belowRoot = useMemo(() => {
+        const prefix = root.endsWith('/') ? root : `${root}/`;
+        const segments = nav.currentPath === root || !nav.currentPath.startsWith(prefix) ? [] : nav.currentPath.slice(prefix.length).split('/').filter(Boolean);
+        let acc = root.endsWith('/') ? root.slice(0, -1) : root;
+        const crumbs = segments.map(seg => {
+            acc = `${acc}/${seg}`;
+            return {label: nav.labelByPath.get(acc) ?? seg, path: acc};
+        });
+        return {crumbs, pathText: `/${crumbs.map(crumb => crumb.label).join('/')}`};
+    }, [nav.currentPath, nav.labelByPath, root]);
+    const goTo = useCallback((path: string) => nav.setCurrentPath(path === '/' ? root : path), [nav.setCurrentPath, root]);
 
     const handle = useMemo<VfsFileManagerHandle>(
         () => ({
@@ -193,9 +192,9 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         rows: nav.rows,
         loading: nav.loading,
         currentPath: nav.currentPath,
-        pathText: pathLabel ? pathLabel(nav.currentPath) : VfsRowMapper.pathWithLabels(nav.currentPath, nav.labelByPath),
-        crumbs,
-        goTo: nav.setCurrentPath,
+        pathText: pathLabel ? pathLabel(nav.currentPath) : belowRoot.pathText,
+        crumbs: belowRoot.crumbs,
+        goTo,
         canGoUp: nav.canGoUp,
         readOnly: readOnly ?? false,
         hasWorkplace: workplace != null,

@@ -38,29 +38,6 @@ export namespace VfsRowMapper {
         return parentLogicalPath(childPath) === dirPath;
     }
 
-    /**
-   * 面包屑展示：用缓存的名字逐段替换路径中的段（如项目/会话 UUID → 名称）。
-   *
-   * @remarks labelByPath 由导航过程中每次 list 的合成目录行携带（label 字段），
-   * 查不到的段回退原文；只影响展示，不改导航与逻辑路径。
-   */
-    // nm-style: keep-public — vfs-row-mapper.test.ts 直接 import 断言面包屑逐段替换，测试锁名
-    export function pathWithLabels(path: string, labelByPath: ReadonlyMap<string, string>): string {
-        if (path === '/') {
-            return '/';
-        }
-        const segments = path.split('/');
-        let acc = '';
-        const mappedSegments = segments.map((seg, i) => {
-            if (i === 0) {
-                return '';
-            }
-            acc = `${acc}/${seg}`;
-            return labelByPath.get(acc) ?? seg;
-        });
-        return mappedSegments.join('/');
-    }
-
     /** Directory rule on/off badge for list rows. */
     export function dirRuleBadge(ruleEnabled: boolean): VfsRowBadge {
         return ruleEnabled ? {label: coreT({key: "ui.common.on"}), tone: 'in'} : {label: coreT({key: "ui.common.off"}), tone: 'muted'};
