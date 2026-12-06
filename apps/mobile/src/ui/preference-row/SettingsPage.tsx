@@ -29,20 +29,34 @@ type Props = {
     refreshControl?: ReactElement<RefreshControlProps>;
     /** 额外加到滚动区底部的留白（tab 页传底栏高度）。 */
     bottomInset?: number;
+    /**
+     * 钉在滚动区顶部的悬浮层（如页签卡片）：盖在内容上方、不随内容滚动，内容从它下面开始、
+     * 滚动时从它底下穿过（与底部动作栏同一个做法：量高度给滚动区留白）。左右各留 12，与内容同宽。
+     */
+    topOverlay?: ReactNode;
 };
 
-export function SettingsPage({children, testID, headerAction, footer, refreshControl, bottomInset = 0}: Props) {
+export function SettingsPage({children, testID, headerAction, footer, refreshControl, bottomInset = 0, topOverlay}: Props) {
     const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     // 动作栏是绝对定位的，不在滚动区的文档流里：量出它的实际高度，滚动区底部留出「高度 + 24」，
     // 最后一组才不会被盖住下半截。
     const [footerHeight, setFooterHeight] = useState(0);
+    const [topOverlayHeight, setTopOverlayHeight] = useState(0);
+    // 滚动区顶部留白：普通页面 2；有顶部按钮行时不留；有悬浮层时给「悬浮层高度 + 12」，第一组卡片才不被盖住。
+    let paddingTop = 2;
+    if (headerAction) {
+        paddingTop = 0;
+    }
+    if (topOverlay) {
+        paddingTop = topOverlayHeight + 12;
+    }
 
     const scroll = (
         <ScrollView
             testID={`${testID}-scroll`}
             style={styles.fill}
-            contentContainerStyle={[styles.content, {paddingBottom: (footer ? footerHeight + 24 : 96 + insets.bottom) + bottomInset, paddingTop: headerAction ? 0 : 2}]}
+            contentContainerStyle={[styles.content, {paddingBottom: (footer ? footerHeight + 24 : 96 + insets.bottom) + bottomInset, paddingTop}]}
             refreshControl={refreshControl}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : undefined}
@@ -68,6 +82,11 @@ export function SettingsPage({children, testID, headerAction, footer, refreshCon
             ) : (
                 scroll
             )}
+            {topOverlay ? (
+                <View style={styles.topOverlayWrap} pointerEvents="box-none" testID={`${testID}-top-overlay`} onLayout={event => setTopOverlayHeight(event.nativeEvent.layout.height)}>
+                    {topOverlay}
+                </View>
+            ) : null}
             {footer ? (
                 <View style={[styles.footerWrap, {paddingBottom: insets.bottom, borderTopColor: tokens.borderLight}]} pointerEvents="box-none" onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}>
                     {footer}
@@ -84,4 +103,6 @@ const styles = StyleSheet.create({
     groups: {gap: 22},
     headerActionRow: {flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 4, paddingBottom: 2},
     footerWrap: {position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: StyleSheet.hairlineWidth},
+    // 顶部悬浮层：贴在滚动区上沿，左右各留 12 与内容同宽；背景透明，内容从它底下穿过。
+    topOverlayWrap: {position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 12, paddingTop: 8},
 });

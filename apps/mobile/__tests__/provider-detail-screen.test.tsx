@@ -96,6 +96,15 @@ describe('ProviderDetailScreen', () => {
         mockSave.mockReset().mockResolvedValue(Result.ok(savedModel));
     });
 
+    it('⓪ 页签是一张悬浮卡片：钉在滚动区顶部的悬浮层里、不在随内容滚动的分组容器里（内容从它底下穿过）', async () => {
+        const renderer = await renderScreen();
+        const overlay = renderer.root.findAll(n => n.props && n.props.testID === 'provider-detail-top-overlay');
+        expect(overlay.length).toBeGreaterThan(0);
+        expect(overlay[0].findAll(n => n.props && n.props.testID === 'provider-detail-tabs').length).toBeGreaterThan(0);
+        const groups = renderer.root.findAll(n => n.props && n.props.testID === 'provider-detail-groups')[0];
+        expect(groups.findAll(n => n.props && n.props.testID === 'provider-detail-tabs')).toHaveLength(0);
+    });
+
     it('① 默认在配置页签；切到模型页签后表单消失、模型行出现', async () => {
         const renderer = await renderScreen();
         expect(host(renderer, 'provider-form-name')).toBeDefined();
