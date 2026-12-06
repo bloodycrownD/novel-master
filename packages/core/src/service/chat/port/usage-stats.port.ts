@@ -1,0 +1,69 @@
+/**
+ * Usage stats 端口契约本体（对外服务接口；数据类型在 domain/model/chat/usage-stats）。
+ *
+ * @module service/chat/port/usage-stats.port
+ */
+
+import type { AppError } from "@/errors/app-error.js";
+import type { Result } from "@/errors/either.js";
+import type { SessionUsageDetail, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsSummary } from "@/domain/model/chat/usage-stats.js";
+
+/** 数据类型统一自 model 转出（既有导入路径不变）。 */
+export type { SessionUsageDetail, SessionUsageLastRequest, UsageStatsBucket, UsageStatsFilter, UsageStatsModelRow, UsageStatsRange, UsageStatsRequestPage, UsageStatsRequestPageQuery, UsageStatsRequestRow, UsageStatsSummary } from "@/domain/model/chat/usage-stats.js";
+
+/**
+ * Token 用量统计聚合服务。
+ *
+ * 聚合与流水读口的数据源是 usage_record（独立用量账本，按请求粒度，账本与
+ * 内容分离——删除会话/消息/回滚截尾都不删账本行，统计数字因此不随内容消失）。
+ */
+export interface UsageStatsService {
+    /** 范围内汇总（`filter.range` 缺省时为全历史）。 */
+    getSummary(filter: UsageStatsFilter): Promise<Result<UsageStatsSummary, AppError>>;
+
+    /**
+   * 按本地时区天边界切桶，`fromDay` 到 `toDay` 逐日稠密产出（无数据日
+   * 为零值桶）；`filter.range` 必填，否则以 `err` 返回 `CHAT_INVALID_ARGUMENT`。
+   */
+    getDailyBuckets(filter: UsageStatsFilter): Promise<Result<UsageStatsBucket[], AppError>>;
+
+    /**
+   * 指定本地日期（`YYYY-MM-DD`）的 24 个小时桶（只应用 `filter.model` 与 `filter.providerId`，
+   * 时间范围由 `dayLocalDate` 本身界定；DST 日按实际构造出的桶边界为准）。
+   */
+    getHourlyBuckets(
+        dayLocalDate: string,
+        filter: UsageStatsFilter
+    ): Promise<Result<UsageStatsBucket[], AppError>>;
+
+    /**
+   * 分模型汇总（非配置模型与未记录行归并为 `modelName` 为 null 的「其他」桶；
+   * `filter.range` 缺省时为全历史）。
+   */
+    getModelBreakdown(filter: UsageStatsFilter): Promise<Result<UsageStatsModelRow[], AppError>>;
+
+    /**
+   * 请求流水分页：按时间倒序逐条列出范围（与模型筛选同口径）内的
+   * LLM 请求记录，供「流水」页签展示；`filter.range` 缺省时为全历史。
+   */
+    listRequestUsage(
+        filter: UsageStatsFilter,
+        page: UsageStatsRequestPageQuery
+    ): Promise<Result<UsageStatsRequestPage, AppError>>;
+
+    /**
+   * 可选模型列表：来自当前服务商配置的已保存模型（vendor_model_id 去重，
+   * 与全局模型选择器同源），不从历史消息 distinct——历史已下线模型不出现；
+   * 「其他」桶由 UI 侧补齐。
+   */
+    listModels(): Promise<string[]>;
+
+    /**
+   * 会话维度用量详情（metric-detail-sheet 弹窗）：最近一条 usage 行 +
+   * 可见消息数 + 工具调用数（会话 KKV 缓存优先，miss 现算回填）。会话
+   * 累计输入/输出已移除（2026-09-29 拍板，含 hidden 的累计对用户无意义）。
+   * 不进 `UsageStatsFilter`——filter 服务统计页时间轴语义，会话详情是
+   * 独立读型（spec 拍板）。
+   */
+    getSessionUsageDetail(sessionId: string): Promise<Result<SessionUsageDetail, AppError>>;
+}

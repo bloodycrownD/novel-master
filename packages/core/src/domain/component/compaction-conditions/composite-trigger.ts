@@ -4,10 +4,10 @@
  * @module domain/component/compaction-conditions/composite-trigger
  */
 
-import type { AgentSession } from "@/domain/model/agent/agent-session.port.js";
+import type { AgentSession } from "@/domain/model/agent/agent-session.js";
 import type { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { CompactionEvaluationContext, CompactionConditionTrigger } from "../../model/compaction-conditions/compaction-condition-trigger.port.js";
+import type { CompactionEvaluationContext, CompactionConditionTrigger } from "../../model/compaction-conditions/compaction-condition-trigger.js";
 
 /** Any child satisfied → trigger fires. */
 export class CompositeConditionTrigger implements CompactionConditionTrigger {

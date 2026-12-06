@@ -1,11 +1,11 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SessionKkvServiceFactory  } from "../../src/service/session-kkv/create-session-kkv-service.js";
+import {  SessionKkvServiceFactory  } from "../../src/bootstrap/session-kkv/create-session-kkv-service.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  Maintenance  } from "../../src/infra/task-scheduler/maintenance-registry.js";
-import {  FileCacheGcTask  } from "../../src/domain/manager/maintenance/file-cache-gc.js";
+import {  FileCacheGcTask  } from "../../src/domain/manager/maintenance/file-cache-gc.manager.js";
 import type { TdbcConnection } from "@novel-master/core";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

@@ -13,13 +13,13 @@ import {  agentDefinitionSchema, AgentServiceFactory  } from "@novel-master/core
 import {  SavedModelDisplayName  } from "../../src/domain/model/provider/format-saved-model-display-name.js";
 import {  SavedModel  } from "../../src/domain/model/provider/saved-model.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/domain/model/provider/builtin-providers.js";
-import {  ProviderServiceFactory  } from "../../src/service/provider/provider-service-factory.js";
+import {  ProviderServiceFactory  } from "../../src/bootstrap/provider/provider-service-factory.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import {  SavedModelSettings  } from "../../src/domain/model/provider/saved-model-settings.js";
-import type { SecretStore } from "@/infra/sksp/ports/secret-store.port.js";
+import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
-import {  PersistentStateFactory  } from "../../src/service/persistent-state/create-persistent-state.js";
+import {  PersistentStateFactory  } from "../../src/bootstrap/persistent-state/create-persistent-state.js";
 
 function memorySecretStore(): SecretStore {
     const map = new Map<string, string>();

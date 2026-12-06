@@ -1,8 +1,8 @@
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/domain/model/provider/builtin-providers.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  ProviderServiceFactory  } from "../../src/service/provider/provider-service-factory.js";
-import type { SecretStore } from "@/infra/sksp/ports/secret-store.port.js";
+import {  ProviderServiceFactory  } from "../../src/bootstrap/provider/provider-service-factory.js";
+import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
 import {  Registry  } from "../../src/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";

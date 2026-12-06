@@ -18,13 +18,13 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  BackfillBaselineCheckpoints  } from "@/domain/manager/message-checkpoint/backfill-baseline-checkpoints.js";
+import {  BackfillBaselineCheckpoints  } from "@/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
 import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
-import type { MessageRepository } from "@/domain/repo/chat/message.port.js";
-import type { MessageCheckpointRepository } from "@/domain/repo/message-checkpoint/message-checkpoint.port.js";
-import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
+import type { MessageRepository } from "@/domain/repo/chat/port/message.port.js";
+import type { MessageCheckpointRepository } from "@/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
 import type { ChatMessageHeader } from "@/domain/model/chat/message.js";
-import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/sqlite-message-checkpoint.repository.js";
+import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
 import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR  } from "@/domain/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

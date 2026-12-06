@@ -8,7 +8,7 @@
  */
 
 import type { TokenizerOverride } from "./tokenizer-override.js";
-import type { TokenizerFamily } from "./token-counter.port.js";
+import type { TokenizerFamily } from "./tokenizer-family.js";
 
 const VALID_FAMILIES: ReadonlySet<string> = new Set([
     "auto",

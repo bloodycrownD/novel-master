@@ -9,7 +9,7 @@
 
 import { Guards } from "@/common/guards.js";
 import type { ContentBlock } from "@/domain/model/chat/content-block.js";
-import type { DegradedToolCall, LlmStreamEvent } from "@/domain/model/llm/adapter.port.js";
+import type { DegradedToolCall, LlmStreamEvent } from "@/domain/model/llm/llm-protocol-types.js";
 import type { AnthropicToolNameWire } from "@/infra/llm-protocol/logic/anthropic-tool-names.js";
 import { StreamPartialBlocks } from "./stream-partial-blocks.js";
 import { SseJsonEvents } from "./sse-json-events.js";

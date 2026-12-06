@@ -4,17 +4,17 @@ import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/domain/model/agent/agent-run-result.js";
 import type { ChatMessageData } from "@/domain/model/chat/message.js";
-import {  subagentTool  } from "@/domain/manager/tool/subagent-tool.js";
+import {  subagentTool  } from "@/domain/manager/tool/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
-} from "@/domain/manager/tool/builtin-tool-context.js";
-import {  ToolRunner  } from "@/domain/manager/tool/tool-runner.js";
+} from "@/domain/manager/tool/builtin-tool-context.manager.js";
+import {  ToolRunner  } from "@/domain/manager/tool/tool-runner.manager.js";
 import {  ToolRegistry  } from "@/domain/component/tool/tool-registry.js";
 import {  Result  } from "@/errors/either.js";
-import type { AgentRegistryService } from "@/service/agent/agent-registry.port.js";
-import type { MessageService } from "@/service/chat/message.port.js";
-import type { SessionService } from "@/service/chat/session.port.js";
+import type { AgentRegistryService } from "@/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "@/service/chat/port/chat.port.js";
+import type { SessionService } from "@/service/chat/port/chat.port.js";
 
 const generalDef: AgentDefinition = {
     name: "general",

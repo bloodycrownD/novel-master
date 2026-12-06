@@ -7,8 +7,8 @@
 import { AppError, AppErrorOps } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { Path } from "@/common/path.js";
-import type { VfsRestorePort } from "../../model/vfs/vfs-restore.port.js";
-import type { VfsService } from "../../model/vfs/vfs-service.port.js";
+import type { VfsRestorePort } from "../../model/vfs/vfs-restore.js";
+import type { VfsService } from "../../model/vfs/vfs-service.js";
 
 /** mkdirIgnoreExistingDirectory 的失败载荷：`VFS_NOT_A_DIRECTORY` + 端口透传。 */
 type VfsNotADirectoryError = AppError;

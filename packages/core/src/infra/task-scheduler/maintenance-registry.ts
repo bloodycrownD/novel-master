@@ -43,7 +43,7 @@ export interface MaintenanceTask {
 /** 单批小事务的默认预算（§3.5 分批纪律：每批 ≤100 行小事务、批间让步）。 */
 const DEFAULT_BATCH_BUDGET = 100;
 
-/** 任务注册表（模块级）：内置任务由 `./index.ts` 组装注册，register 覆盖同 id。 */
+/** 任务注册表（模块级）：内置任务由 bootstrap 启动段装配注册，register 覆盖同 id。 */
 const tasks = new Map<MaintenanceTaskId, MaintenanceTask>();
 
 /** 模块级 in-flight 守卫：同名任务进行中不重入（收敛式语义，漏一轮下一轮补上）。 */
@@ -53,6 +53,12 @@ export const Maintenance = {
     /** 注册（或覆盖）一个任务实现；同 id 覆盖语义供测试注入替身。 */
     register(task: MaintenanceTask): void {
         tasks.set(task.id, task);
+    },
+
+    // nm-style: keep-public — bootstrap 启动段装配据此跳过已注册任务（本模块私有 tasks Map 的只读快照，唯一生产消费方在模块外，内联即泄露 Map），测试 5 处契约断言。
+    /** 已注册任务 id 快照（只读）：装配段据此跳过已注册任务，重复启动不重复注册。 */
+    registeredIds(): readonly MaintenanceTaskId[] {
+        return [...tasks.keys()];
     },
 
     /**

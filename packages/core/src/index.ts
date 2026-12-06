@@ -35,10 +35,11 @@ export type { ZlibCodecAccelerator } from "./domain/component/common/zlib-accele
  * 后台维护任务收敛域（§3.5）：任务注册表 + 调度器（同名去重 / after-commit
  * 触发 / 分批 / 进度回调）与六个内置任务（version-cleanup / blob-gc /
  * file-cache-gc / checkpoint-record-gc / checkpoint-backfill / purge-deleted）。
+ * 内置任务清单由 bootstrap 启动段就地显式装配（重复启动幂等）；
  * 两端「删除动作后安排 purge-deleted」走 `Maintenance.schedule(conn, "purge-deleted")`。
  */
-export { Maintenance } from "./service/maintenance/index.js";
-export type { MaintenanceProgress, MaintenanceRunContext, MaintenanceTask, MaintenanceTaskId } from "./service/maintenance/index.js";
+export { Maintenance } from "./domain/manager/maintenance/index.js";
+export type { MaintenanceProgress, MaintenanceRunContext, MaintenanceTask, MaintenanceTaskId } from "./domain/manager/maintenance/index.js";
 
 /**
  * 数据备份：导出时清除、导入时保留 provider 三表。
@@ -46,7 +47,7 @@ export type { MaintenanceProgress, MaintenanceRunContext, MaintenanceTask, Maint
 export { DB_BACKUP_PROVIDER_TABLES } from "./domain/repo/provider/provider-tables.js";
 export type { ProviderBackupTableName, ProviderTableSnapshot } from "./domain/repo/provider/provider-tables.js";
 export { ProviderTableSnapshotIo } from "./domain/repo/provider/provider-table-snapshot.js";
-export { DatabaseBackupExport } from "./domain/manager/provider/export-database-backup.js";
+export { DatabaseBackupExport } from "./domain/manager/provider/export-database-backup.manager.js";
 export { SqliteBackupHeader } from "./infra/db-backup/index.js";
 
 /**
@@ -59,7 +60,7 @@ export { SqliteBackupHeader } from "./infra/db-backup/index.js";
  * store 收敛为纯 blob），pack 历史格式解码只剩迁移体 `vfs-unified-path-v1`
  * 的 `legacy-pack-codec`（存量库升级抽回用）。
  */
-export { DbMaintenance } from "./domain/manager/maintenance/db-maintenance.service.js";
+export { DbMaintenance } from "./domain/manager/maintenance/db-maintenance.manager.js";
 export type { DatabaseMaintenanceResult, DbMaintenanceService, StorageStats } from "./infra/db-maintenance/index.js";
 
 /**
@@ -97,17 +98,17 @@ export type {
 /**
  * 偏好与持久状态：对 KKV 的稳定封装（非 UI 模块直连 KKV）。
  */
-export { PersistentStateFactory } from "./service/persistent-state/create-persistent-state.js";
-export type { PersistentState } from "./service/persistent-state/persistent-state.port.js";
-export { createPersistentPreferences } from "./service/persistent-preferences/create-persistent-preferences.js";
-export type { PersistentPreferences } from "./service/persistent-preferences/persistent-preferences.port.js";
+export { PersistentStateFactory } from "./bootstrap/persistent-state/create-persistent-state.js";
+export type { PersistentState } from "./domain/repo/persistent-state/port/persistent-state.port.js";
+export { createPersistentPreferences } from "./bootstrap/persistent-preferences/create-persistent-preferences.js";
+export type { PersistentPreferences } from "./service/persistent-preferences/port/persistent-preferences.port.js";
 export {
     PREFERENCES_MODULE,
     PREF_KEY_CHAT_LLM_STREAM,
     PREF_KEY_CHAT_SUBAGENT_STREAM,
     PREF_KEY_CHAT_THINKING_CONTEXT,
     PREF_KEY_VFS_USER_VFS_UNIFIED_TOOL_TURN,
-} from "./service/persistent-preferences/impl/preference-keys.js";
+} from "./domain/model/persistent-preferences/preference-keys.js";
 export {
     WORKSPACE_STATE_MODULE,
     KEY_CURRENT_PROJECT_ID,
@@ -121,17 +122,17 @@ export {
  */
 export type { Tool, ExternalTool, RegisteredTool } from "./domain/model/tool/tool.js";
 export { ToolRegistry } from "./domain/component/tool/tool-registry.js";
-export { ToolRunner } from "./domain/manager/tool/tool-runner.js";
-export type { ToolCall, ParallelToolOutcome } from "./domain/manager/tool/tool-runner.js";
-export { ToolResultBlock } from "./domain/manager/tool/build-tool-result-block.js";
-export type { BuildToolResultBlockMeta } from "./domain/manager/tool/build-tool-result-block.js";
-export { FileTools } from "./domain/manager/tool/vfs-tools.js";
+export { ToolRunner } from "./domain/manager/tool/tool-runner.manager.js";
+export type { ToolCall, ParallelToolOutcome } from "./domain/manager/tool/tool-runner.manager.js";
+export { ToolResultBlock } from "./domain/manager/tool/build-tool-result-block.manager.js";
+export type { BuildToolResultBlockMeta } from "./domain/manager/tool/build-tool-result-block.manager.js";
+export { FileTools } from "./domain/manager/tool/vfs-tools.manager.js";
 export { FILE_TOOL_NAMES, FILE_OPEN_TOOL_NAMES, MUTATING_FILE_TOOL_NAMES } from "./domain/model/tool/file-tool-names.js";
-export { BuiltinTools } from "./domain/manager/tool/register-builtin-tools.js";
+export { BuiltinTools } from "./domain/manager/tool/register-builtin-tools.manager.js";
 export { ToolUseMutation } from "./domain/component/tool/tool-use-mutates-workspace.js";
 export { TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_BYTES, TOOL_OUTPUT_MAX_MATCHES } from "./domain/component/tool/tool-output-limits.js";
 export type { FileToolName } from "./domain/model/tool/file-tool-names.js";
-export type { BuiltinToolContext, VfsToolContext } from "./domain/manager/tool/builtin-tool-context.js";
+export type { BuiltinToolContext, VfsToolContext } from "./domain/manager/tool/builtin-tool-context.manager.js";
 /**
  * `search` 工具与搜索引擎配置（SKSP ref + KKV `nm-search` 模块）。
  *
@@ -153,8 +154,8 @@ export type { BuiltinToolContext, VfsToolContext } from "./domain/manager/tool/b
  */
 export type { SearchResponse, SearchResult, SearchToolOptions, SearchOversizeOutput, ResolvedEngineConfig, SearchEngineTemplate, CustomEngineDef } from "./domain/component/tool/search/types.js";
 export { SearchEngine } from "./domain/component/tool/search/types.js";
-export type { SearchConfigPublic, SearchConfigStore } from "./domain/manager/tool/search/search-config.js";
-export { SearchConfig, SEARCH_KKV_MODULE } from "./domain/manager/tool/search/search-config.js";
+export type { SearchConfigPublic, SearchConfigStore } from "./domain/manager/tool/search/search-config.manager.js";
+export { SearchConfig, SEARCH_KKV_MODULE } from "./domain/manager/tool/search/search-config.manager.js";
 export { PRESET_ENGINE_TEMPLATES } from "./domain/component/tool/search/preset-templates.js";
 export { CurlImport } from "./domain/component/tool/search/curl-import.js";
 export type { CurlCommandDraft, CurlParseError } from "./domain/component/tool/search/curl-import.js";

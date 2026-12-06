@@ -5,10 +5,10 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
 
 import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
-import {  TemplatePullServiceFactory  } from "../../src/service/template/create-template-pull-service.js";
-import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/sqlite-message-checkpoint.repository.js";
-import {  WorkplaceDisplayAssembler  } from "@/domain/manager/workplace/assemble-workplace-display.js";
-import {  SessionKkvServiceFactory  } from "@/service/session-kkv/create-session-kkv-service.js";
+import {  TemplatePullServiceFactory  } from "../../src/bootstrap/template/create-template-pull-service.js";
+import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  WorkplaceDisplayAssembler  } from "@/domain/manager/workplace/assemble-workplace-display.manager.js";
+import {  SessionKkvServiceFactory  } from "@/bootstrap/session-kkv/create-session-kkv-service.js";
 // CR-F03：本文件原先用「让出 5 次 setImmediate」等 assemble 的 fire-and-forget
 // file_cache 回填。回填写入经 load-or-fill-file-cache 的 scheduleBackfill 推迟到
 // `setTimeout(0)` **宏任务**，而 setImmediate 跑在 check 队列——同一轮里连让 5 次
@@ -18,7 +18,7 @@ import {  SessionKkvServiceFactory  } from "@/service/session-kkv/create-session
 //
 // ⚠️ 该 pending 集合是**按进程共享**的：settle 会连带等掉本进程其它用例的在途
 // 回填。这在本文件无害（多等而已），但别把它当「只等本次组装」。
-import {  FileCache  } from "@/domain/manager/workplace/load-or-fill-file-cache.js";
+import {  FileCache  } from "@/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY  } from "@/domain/model/session-kkv/session-kkv-domains.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

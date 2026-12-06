@@ -7,7 +7,7 @@
  * @module domain/model/provider/protocol-sampling-defaults
  */
 
-import type { LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
+import type { LlmProtocolKind } from "@/domain/model/llm/llm-protocol-types.js";
 import type { ModelSamplingParams } from "./model-sampling-params.js";
 
 /** OpenAI-compatible display / budget defaults. */

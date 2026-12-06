@@ -7,7 +7,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
 
 import {  DEFAULT_SKILLS_INDEX_PREFIX, type AgentPromptLayout  } from "../../src/domain/model/prompt/agent-prompt-layout.js";
-import {  PromptBuilder  } from "../../src/service/prompt/render-prompt.js";
+import {  PromptBuilder  } from "../../src/domain/manager/prompt/render-prompt.manager.js";
 import type { PromptRenderContext } from "../../src/domain/model/prompt/prompt-render-context.js";
 
 const ENTRIES = [

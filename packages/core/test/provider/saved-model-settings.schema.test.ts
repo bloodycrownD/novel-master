@@ -1,7 +1,7 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
 import {  SavedModelSettingsJson  } from "../../src/domain/model/provider/saved-model-settings-from-json.js";
-import {  DefaultSavedModelSettings  } from "../../src/domain/manager/provider/default-saved-model-settings.js";
+import {  DefaultSavedModelSettings  } from "../../src/domain/manager/provider/default-saved-model-settings.manager.js";
 import {  SavedModelSettings  } from "../../src/domain/model/provider/saved-model-settings.js";
 
 function readSettings(raw: unknown): SavedModelSettings {

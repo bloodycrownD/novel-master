@@ -14,13 +14,13 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
-import {  SqliteWorkplaceRepository  } from "@/domain/repo/workplace/sqlite-workplace.repository.js";
-import {  SqliteSmartSortRuleRepository  } from "@/domain/repo/smart-sort-rule/sqlite-smart-sort-rule.repository.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteWorkplaceRepository  } from "@/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  SqliteSmartSortRuleRepository  } from "@/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
 import {  SmartSortRuleCompiler  } from "@/domain/component/smart-sort-rule/compile-smart-sort-rule.js";
-import {  DefaultWorkplaceService  } from "@/domain/manager/workplace/workplace.service.js";
-import {  WorkplaceViewCache  } from "@/domain/manager/workplace/workplace-view-cache.js";
+import {  DefaultWorkplaceService  } from "@/service/workplace/impl/workplace.service.js";
+import {  WorkplaceViewCache  } from "@/domain/manager/workplace/workplace-view-cache.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 /**

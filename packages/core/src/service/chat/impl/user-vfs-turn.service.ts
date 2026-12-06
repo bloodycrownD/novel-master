@@ -4,22 +4,22 @@
  * @module service/chat/impl/user-vfs-turn.service
  */
 
-import type { MessageRepository } from "@/domain/repo/chat/message.port.js";
-import type { SessionRepository } from "@/domain/repo/chat/session.port.js";
+import type { MessageRepository } from "@/domain/repo/chat/port/message.port.js";
+import type { SessionRepository } from "@/domain/repo/chat/port/session.port.js";
 import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
-import type { MessageCheckpointRepository } from "@/domain/repo/message-checkpoint/message-checkpoint.port.js";
-import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
-import type { VfsRevisionRepository } from "@/domain/repo/vfs/vfs-revision.port.js";
-import type { BuiltinToolContext } from "@/domain/manager/tool/builtin-tool-context.js";
-import type { ToolRunner } from "@/domain/manager/tool/tool-runner.js";
-import { MutatingPaths } from "@/domain/manager/tool/extract-mutating-paths.js";
-import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/domain/manager/vfs/restore-mutating-path-heads.js";
+import type { MessageCheckpointRepository } from "@/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import type { VfsRevisionRepository } from "@/domain/repo/vfs/port/vfs-revision.port.js";
+import type { BuiltinToolContext } from "@/domain/manager/tool/builtin-tool-context.manager.js";
+import type { ToolRunner } from "@/domain/manager/tool/tool-runner.manager.js";
+import { MutatingPaths } from "@/domain/manager/tool/extract-mutating-paths.manager.js";
+import { MutatingPathHeads, MutatingPathRestoreCompositeError } from "@/domain/manager/vfs/restore-mutating-path-heads.manager.js";
 import { AppError } from "@/errors/app-error.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import type { MessageCheckpointService } from "@/service/message-checkpoint/message-checkpoint.port.js";
-import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
-import type { MessageService } from "../message.port.js";
-import type { UserVfsTurnExecuteResult, UserVfsTurnOp, UserVfsTurnService } from "../user-vfs-turn.port.js";
+import type { MessageCheckpointService } from "@/service/message-checkpoint/port/message-checkpoint.port.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import type { MessageService } from "../port/chat.port.js";
+import type { UserVfsTurnExecuteResult, UserVfsTurnOp, UserVfsTurnService } from "../port/user-vfs-turn.port.js";
 
 /** {@link DefaultUserVfsTurnService} 依赖。 */
 export interface UserVfsTurnServiceDeps {

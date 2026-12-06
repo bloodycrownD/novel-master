@@ -58,7 +58,7 @@ description: novel-master 的代码优化与重构原则。写新代码、重构
 - **单行转手 wrapper 删掉**：函数体只有 `return f(x)`、没有策略/校验/前缀/默认值/依赖隔离时，直接把 `f` 暴露给调用点。先例：`resolveSavedModelId`、`generateAgentRunId`、`mergeAgentDefinitionPatch` 都被删过。
 - 只有一个消费者的通用类型机器不要上：为 `AgentDefinition` 写递归 `MergePatch<T>` 是标准 RFC 写法，但这里只有一个模型，显式 patch interface 更好读。判断标准是**消费者数量 + 模型稳定性**，不是"标准不标准"。
 - 包装层只有在增加**策略、校验、默认值、协议转换，或隔离不稳定依赖**时才值得保留。
-- 判据看"它认识谁"，不看"谁在调它"：逻辑跟数据模型走。合并规则认识 `AgentDefinition`，就放 `domain/agent/logic`；tool 只是入口，不是语义所有者。
+- 判据看"它认识谁"，不看"谁在调它"：逻辑跟数据模型走。合并规则认识 `AgentDefinition`，就放 `domain/component/agent`（纯逻辑归 component，业务编排放 manager）；tool 只是入口，不是语义所有者。
 - YAGNI：没有生产者的错误码、没有调用方的别名、没有第二消费者的抽象，直接删，不占号不占文件。
 
 ### 4.1 假引用与假公开
@@ -73,7 +73,7 @@ description: novel-master 的代码优化与重构原则。写新代码、重构
 2. 生产引用为 0 → 假公开或死代码，先撤 public 导出，再决定删不删；
 3. 只有 1 处生产引用 → 先撤 public 导出；不是跨层契约就直接内联；
 4. 只有测试直接 import → 不构成保留理由；测试改走公开入口/service，或随内联删除；
-5. service→domain 这类跨层唯一入口可以保留**一个内部 export**，但它不该出现在 public allowlist 里。
+5. service→domain 这类跨层唯一入口可以保留**一个内部 export**，但它不该出现在 public allowlist 里。service 对 manager 的**薄门面**同理——它是跨层唯一入口（R4 下外部进入 manager 的合法通道），允许保留，不按单行转手 wrapper 删。
 
 `nm-style check` hygiene 段的 verdict 与处理（旧 inline / methods / find-fake-exports 三检测器已并成一段）：
 
@@ -127,11 +127,11 @@ grep -rnE "^export const [a-zA-Z_][a-zA-Z0-9_]* *(:[^=]+)?= *[A-Z][a-zA-Z0-9_]*\
 
 `public/<域>.ts` 的每个符号，实现文件应该属于同一域。跨域塞进来的标志是注释里出现「**避免新增子路径依赖**」「**就近转出**」——那是桶子按便利塞的自白。
 
-先例：`public/format.ts` 装着 `createIncrementalTokenCounter`（实现于 `infra/tokenizer/logic/`）和 `StreamTokenSource`（实现于 `domain/session-run-state/model/`）。
+先例（2026-11-18，p22 公开面归属收口）：format 门面曾装着 `createIncrementalTokenCounter` 与 `StreamTokenSource`（实现分别在 tokenizer 机制与 session-run-state 域）；收口把跨域 re-export 清到 0，`StreamTokenSource` 现住 `public/session-run-state.ts`（实现 `domain/model/session-run-state/session-run-state.ts`），rollback 守卫四件现住 `public/message-checkpoint.ts`。
 
 **为什么这是病而不只是不好看**：读 `import { X } from "@novel-master/core/format"` 的人会以为 X 是 format 域的东西，找实现时在 `domain/format/` 里找不到；而这个 barrel 会随时间越装越杂，最后没有任何归属含义。
 
-处理：符号移到正确的 barrel（已有则加，没有则新建 `public/<域>.ts` 并在 `package.json` 的 `exports` 登记子路径），然后改所有消费方的 import 路径。**这类改动不碰任何逻辑，但会波及大量文件**——先穷举消费方清单再动手。
+处理：符号移到正确的 barrel（已有则加，没有则新建 `public/<域>.ts` 并在 `package.json` 的 `exports` 登记子路径），然后改所有消费方的 import 路径。**这类改动不碰任何逻辑，但会波及大量文件**——先穷举消费方清单再动手。归属有机器门守着：`npm run check:public-ownership`（来源域 ≠ 门面名且不命中例外表即红）。
 
 ## 5. 通用工具与命名
 
@@ -211,7 +211,7 @@ const WORKPLACE_LINE_PREFIX = /^ *│/;                  // 留在 render-prompt
 
 判据：**函数体 1-3 行、只做字符串/数组/数字变换、不引用任何实体类型、不构造错误** → 通用能力候选。哪怕只有一个调用方，只要它「不认识任何业务概念」，就该进 `common/`。
 
-**域内校验函数不适用本判据**：`domain/chat/content/parse-message-content.ts` 的 `requireString(obj, key, label): Result<string, ContentError>` 是**域内校验**——它既做形态判定又负责构造带错误码的业务错误，`label` 是它自己的错误文案素材，不是从工具漏过去的业务概念。这类函数保留，内部可以复用 `Coerce.pickText`，但不要为了「通用」把 `label` 拿掉。
+**域内校验函数不适用本判据**：`domain/component/chat/content/parse-message-content.ts` 的 `requireString(obj, key, label): Result<string, ContentError>` 是**域内校验**——它既做形态判定又负责构造带错误码的业务错误，`label` 是它自己的错误文案素材，不是从工具漏过去的业务概念。这类函数保留，内部可以复用 `Coerce.pickText`，但不要为了「通用」把 `label` 拿掉。
 
 **为什么不能一刀切**：`Coerce.nonEmptyText` 是「trim 后非空则返回原串」，而 `requireString` 是「是字符串且非空串」（不 trim）——两者在 `"  "` 这种输入上结果不同。强行统一会改行为。
 
@@ -257,6 +257,18 @@ nm-style baseline write dup --baseline D:/tmp/dup.json     # named 里一方 exp
 - 校验不可信输入（LLM JSON、YAML、IPC）时，先把字段读进 `const x: unknown = ...` 再判断；直接对已声明类型判断，TS 收窄后会把运行时守卫判成 unreachable。
 - 不要用类型断言掩盖运行时形状；断言只用于"边界已验过"的地方。
 - 去掉冗余形状检查：要求 `obj.a` / `obj.b` 都是数组，已经能拒绝字符串、数组、数字，不必再先查 `typeof obj === "object"` 和 `Array.isArray(obj)`。
+
+### 6.1 接口归位（2026-12-06 拍板）
+
+**接口（`*.port.ts`）只为「可替换的 IO」与「对外稳定契约」存在**；管理器是编排层、组件是共用零件，都不需要接口与实现分离；模型层只放数据类型。落点三问：
+
+- 描述表读写 / 外部调用 / 平台驱动 → `domain/repo/<功能>/port/`，实现在 `repo/<功能>/impl/`（仓储统一 `*.repository.ts`；llm 适配器、search 引擎等非仓储实现留功能目录根部）。
+- 服务层对外的稳定接口（ProviderService、SessionService 这类）→ `service/<功能>/port/`，实现类在 `service/<功能>/impl/`（统一 `*.service.ts`）；文件里混着的数据类型进 `model/<功能>/`。
+- 被低层（model/component 纯件）注入消费的能力契约留 `model/<功能>/`，文件名不带 `.port`（如 `model/vfs/vfs-service.ts`）——挪 repo/service 会造低层向上违规；manager 对 service 契约的注入消费用**就地窄切片**（`BuiltinToolContext` 的 `SubagentRegistrySlice` 先例），不引 service port。
+
+结构守卫（`test/architecture/domain-layer-direction.test.ts`）：`domain/{model,component,manager}/**` 无 `*.port.ts`；`repo/<功能>/` 与 `service/<功能>/` 一级子目录只有 `port/`、`impl/`；`service/**` 无 logic 目录；`manager/**` 只允许 `*.manager.ts`。装配（wire 驱动、装任务、拼工厂）一律是 `bootstrap/` 的显式函数，由启动链调用，不用 import 副作用。
+
+**生成物专区 `generated/`**（2026-12-06 拍板）：`*.generated.ts` 一律不进任何层的目录，统一住核心层顶层 `generated/`——生成物专区，与层无关，按「生成方式 / 功能」分两级目录：业务表 mapper `generated/sql/<功能>/`、迁移机制 `generated/migration/`、建表语句 `generated/schema/`；将来 protobuf 等其他生成物也放这里（如 `generated/protobuf/`）。generated/ 是最底层：里面的文件不引用业务代码（domain/service），而任何层都可以引它。守卫三条断言在 `test/architecture/domain-layer-direction.test.ts`；mapper 落点登记在 `packages/core/scripts/gen-sql-mapper.mjs` 的 NAMESPACE_TARGETS（表外 namespace 直接报错，`--check` 守生成一致）。
 
 ## 7. 验证节奏
 
@@ -355,7 +367,7 @@ nm-style gate bare                             # bare-exports 基线门禁（新
 - 方法名用**动词**：`scanAtPaths`、`evaluate`、`encodeFileRef`、`seed`
 - 不再写 `xxxForPrompt` / `xxxFromAttachment` / `prepareXxxForYyy` 这类把上下文全塞进函数名的自由函数
 - 同一前缀反复出现在多个导出上，说明它应该是模块/对象，不是函数前缀
-- `Manager` / `Helper` / `Util` / `Service` 只在确实表达角色时使用；说不清职责就不要加
+- `Manager` / `Helper` / `Util` / `Service` 只在确实表达角色时使用；`Manager` 的角色 = 单个功能内部的业务编排——调用 repo、组合 component、承载事务边界（对齐 §9.1 的 Application Service，如 `manager/chat` 的 `ProjectLifecycle`）；说不清职责就不要加
 - DTO / Record / Entity 分工明确：`ChatMessageRecord`（DB 行）、`ChatMessageDto`（IPC）、`ChatMessage`（实体）
 - **名字必须能自解释深浅语义**：`isAppError(e, key)` 是浅查自身 `instanceof`，沿 cause 链深查的是另一件事——两者并存时必须改名（如 `matchesAppErrorCodeDeep`），否则调用方必然误引
 

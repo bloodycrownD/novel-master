@@ -1252,7 +1252,7 @@ describe("T-PL7 wire 不变（三段结构判据）", () => {
         // `render-prompt.ts`（`PromptBuilder.previewTurns`），模块边界不再成立，
         // 改为按文件内区段断言：wire 成员区段（preview turns 标记之前）不得引用剥离函数。
         const src = readFileSync(
-            join(import.meta.dirname, "../../src/service/prompt/render-prompt.ts"),
+            join(import.meta.dirname, "../../src/domain/manager/prompt/render-prompt.manager.ts"),
             "utf8"
         );
         const previewTurnsAt = src.indexOf("// ==== Preview turns");

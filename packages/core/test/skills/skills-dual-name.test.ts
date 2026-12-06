@@ -22,7 +22,7 @@ import {  describe, it  } from "node:test";
 import {  openCheckpointDb  } from "../helpers/checkpoint-db.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
-import {  SkillsServiceFactory  } from "../../src/service/skills/create-skills-service.js";
+import {  SkillsServiceFactory  } from "../../src/bootstrap/skills/create-skills-service.js";
 import {  EffectiveSkills  } from "../../src/domain/component/effective-skills/effective-skills.js";
 import {  SKILLS_ROOT  } from "../../src/domain/component/skills/skill-paths.js";
 

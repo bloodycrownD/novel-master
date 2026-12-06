@@ -11,16 +11,16 @@ import { DEFAULT_PROJECT_AGENT_CONFIG, type ProjectAgentConfig, type ProjectAgen
 import { projectAgentConfigSchema } from "@/domain/model/chat/project-agent-config.schema.js";
 import { AgentDefinitionValidator } from "@/domain/component/agent/validate-agent-definition.js";
 import type { ValidateAgentDefinitionOptions } from "@/domain/component/agent/validate-agent-definition.js";
-import type { ProjectRepository } from "@/domain/repo/chat/project.port.js";
-import type { SessionRepository } from "@/domain/repo/chat/session.port.js";
-import type { MessageRepository } from "@/domain/repo/chat/message.port.js";
-import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
-import { ProjectLifecycle } from "@/domain/manager/chat/project-lifecycle.js";
+import type { ProjectRepository } from "@/domain/repo/chat/port/project.port.js";
+import type { SessionRepository } from "@/domain/repo/chat/port/session.port.js";
+import type { MessageRepository } from "@/domain/repo/chat/port/message.port.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import { ProjectLifecycle } from "@/domain/manager/chat/project-lifecycle.manager.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { SerializationDecode } from "@/common/serialization/decode.js";
 import { ErrorGuards } from "@/errors/guards.js";
-import type { ProjectService } from "../project.port.js";
+import type { ProjectService } from "../port/project.port.js";
 
 /** Dependencies for {@link DefaultProjectService}. */
 interface ProjectServiceDeps {

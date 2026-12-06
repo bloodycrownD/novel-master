@@ -4,7 +4,7 @@
  * @module domain/model/provider/builtin-providers
  */
 
-import type { LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
+import type { LlmProtocolKind } from "@/domain/model/llm/llm-protocol-types.js";
 
 /** 内置 provider 种子行，与 PRD 内置表一致。 */
 type BuiltinProviderSeedRow = {

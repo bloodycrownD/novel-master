@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
-import {  WriteWithRevision  } from "@/domain/manager/vfs/write-with-revision.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "@/domain/repo/vfs/sqlite-vfs-revision.repository.js";
+import {  WriteWithRevision  } from "@/domain/manager/vfs/write-with-revision.manager.js";
+import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
@@ -12,7 +12,7 @@ import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
-} from "../../src/infra/sql-template/generated/schema.generated.js";
+} from "../../src/generated/schema/schema.generated.js";
 
 /**
  * WriteWithRevision.write 定向测试（统一路径 + 全局发号形态，Step 4）。

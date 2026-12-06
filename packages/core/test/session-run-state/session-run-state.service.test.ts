@@ -12,7 +12,7 @@
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  createSessionRunStateService  } from "../../src/service/session-run-state/create-session-run-state-service.js";
+import {  createSessionRunStateService  } from "../../src/bootstrap/session-run-state/create-session-run-state-service.js";
 import type { SessionRunState } from "../../src/domain/model/session-run-state/session-run-state.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 

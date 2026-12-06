@@ -12,5 +12,4 @@ export type { AbortScope, AbortSignalView, LongTaskHooks } from "../domain/compo
 export { ABORT_KEY } from "../domain/component/abort/abort-key.js";
 export { AbortScopeFactory } from "../domain/component/abort/create-abort-scope.js";
 export { AbortError } from "../infra/abort/create-abort-error.js";
-export { AbortRegistryFactory } from "../domain/component/abort/create-abort-registry.js";
-export type { AbortRegistry } from "../domain/component/abort/abort-registry.port.js";
+export { AbortRegistryFactory, AbortRegistry } from "../domain/component/abort/abort-registry.js";

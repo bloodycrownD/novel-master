@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/errors/either.js";
-import {  PreviewThinkingContext  } from "../../src/service/prompt/resolve-preview-thinking-context.js";
+import {  PreviewThinkingContext  } from "../../src/service/prompt/impl/resolve-preview-thinking-context.service.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import type { SavedModel } from "../../src/domain/model/provider/saved-model.js";
 import type { LlmProvider } from "../../src/domain/model/provider/provider.js";

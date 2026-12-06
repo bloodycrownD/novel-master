@@ -8,7 +8,7 @@
 
 import { Guards } from "@/common/guards.js";
 import type { ContentBlock } from "@/domain/model/chat/content-block.js";
-import type { DegradedToolCall, LlmStreamEvent } from "@/domain/model/llm/adapter.port.js";
+import type { DegradedToolCall, LlmStreamEvent } from "@/domain/model/llm/llm-protocol-types.js";
 import { GeminiMapper } from "./gemini-content-mapper.js";
 import { InlineThinkingParser } from "./inline-thinking-parser.js";
 import { StreamPartialBlocks } from "./stream-partial-blocks.js";

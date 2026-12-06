@@ -14,9 +14,9 @@
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { LogFactory } from "@/infra/log/logger.js";
 import { AgentYamlCodec } from "@/domain/component/agent/agent-yaml-codec.js";
-import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
-import { DefaultVfsService } from "@/domain/manager/vfs/vfs.service.js";
-import { RevisionAwareVfsService } from "@/domain/manager/vfs/revision-aware-vfs.service.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { DefaultVfsService } from "@/service/vfs/impl/vfs.service.js";
+import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.service.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/domain/model/agent/general-agent.js";
 import { Result } from "@/errors/either.js";
 import type { AppError } from "@/errors/app-error.js";

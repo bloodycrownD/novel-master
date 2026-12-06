@@ -12,7 +12,7 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  MessageBodyText  } from "../../src/domain/component/chat/content/message-body-text.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/domain/component/chat/attachment/attach-budget.js";
-import {  PromptAssembler  } from "../../src/domain/manager/chat/prompt-assembler.js";
+import {  PromptAssembler  } from "../../src/domain/manager/chat/prompt-assembler.manager.js";
 import type { ChatMessageData } from "../../src/domain/model/chat/message.js";
 import type { MessageAttachment } from "../../src/domain/model/chat/message-attachment.schema.js";
 import type {
@@ -21,8 +21,8 @@ import type {
 import type {
     SkillFileContent,
     SkillService,
-} from "../../src/service/skills/skills.port.js";
-import {  SessionKkvServiceFactory  } from "../../src/service/session-kkv/create-session-kkv-service.js";
+} from "../../src/service/skills/port/skills.port.js";
+import {  SessionKkvServiceFactory  } from "../../src/bootstrap/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

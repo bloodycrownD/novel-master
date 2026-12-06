@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AgentTools } from "../../src/domain/manager/agent/resolve-agent-tools.js";
+import { AgentTools } from "../../src/domain/manager/agent/resolve-agent-tools.manager.js";
 import { AgentDefinitionValidator } from "../../src/domain/component/agent/validate-agent-definition.js";
 import type { AgentDefinition } from "../../src/domain/model/agent/agent-definition.js";
 import { FileToolNames } from "../../src/domain/model/tool/file-tool-names.js";
-import { BuiltinTools } from "../../src/domain/manager/tool/register-builtin-tools.js";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.js";
+import { BuiltinTools } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
+import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
 import { ToolRegistry } from "../../src/domain/component/tool/tool-registry.js";
-import type { McpConnectionManager } from "../../src/domain/model/mcp/mcp-connection.port.js";
+import type { McpConnectionManager } from "../../src/domain/repo/mcp/port/mcp-connection.port.js";
 import type { McpToolSnapshot } from "../../src/domain/model/mcp/mcp-tool-snapshot.js";
 import { ToolDefinitions } from "../../src/domain/repo/llm/tool-definitions.js";
 import { Result } from "../../src/errors/either.js";

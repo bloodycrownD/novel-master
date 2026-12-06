@@ -7,7 +7,7 @@
  */
 
 import { Guards } from "@/common/guards.js";
-import type { LlmProtocolKind, LlmTokenUsage } from "@/domain/model/llm/adapter.port.js";
+import type { LlmProtocolKind, LlmTokenUsage } from "@/domain/model/llm/llm-protocol-types.js";
 
 /** 各协议 usage 的字段落点（声明式，无独有算法）。 */
 type UsageShape = {

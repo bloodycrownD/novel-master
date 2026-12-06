@@ -11,9 +11,9 @@
  */
 
 export { ApplicationModelId } from "../domain/component/provider/application-model-id.js";
-export { SavedModelUuid } from "../domain/manager/provider/assert-saved-model-uuid.js";
+export { SavedModelUuid } from "../domain/manager/provider/assert-saved-model-uuid.manager.js";
 export { SavedModelDisplayName } from "../domain/model/provider/format-saved-model-display-name.js";
-export { LlmProtocol } from "../domain/manager/provider/infer-llm-protocol-from-model-id.js";
+export { LlmProtocol } from "../domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
 export type { LlmProvider } from "../domain/model/provider/provider.js";
 export { ProviderModel } from "../domain/model/provider/provider.js";
 export type {
@@ -47,27 +47,27 @@ export type {
 } from "../domain/model/provider/model-thinking-params.js";
 export { ThinkingWire } from "../domain/model/provider/resolve-thinking-wire.js";
 export { ThinkingLevelPresets } from "../domain/model/provider/thinking-level-presets.js";
-export { DefaultSavedModelSettings } from "../domain/manager/provider/default-saved-model-settings.js";
+export { DefaultSavedModelSettings } from "../domain/manager/provider/default-saved-model-settings.manager.js";
 export { SavedModelSettingsJson } from "../domain/model/provider/saved-model-settings-from-json.js";
 export {
     TOKEN_COUNTER_MODE_SELECT_OPTIONS,
 } from "../domain/model/provider/token-counter-mode-options.js";
-export { TokenCounterMode } from "../service/provider/logic/resolve-token-counter-mode-for-model.js";
+export { TokenCounterMode } from "../service/provider/impl/resolve-token-counter-mode-for-model.service.js";
 export type {
     ModelRetryPolicy,
     ModelRetryPolicyService,
-} from "../service/provider/model-retry-policy.port.js";
-export { ProviderServiceFactory } from "../service/provider/provider-service-factory.js";
-export type { ProviderServiceBundle } from "../service/provider/provider-service-factory.js";
+} from "../service/provider/port/model-retry-policy.port.js";
+export { ProviderServiceFactory } from "../bootstrap/provider/provider-service-factory.js";
+export type { ProviderServiceBundle } from "../bootstrap/provider/provider-service-factory.js";
 export type {
     ProviderService,
     ProviderListItem,
     CreateProviderInput,
     EditProviderPatch,
-} from "../service/provider/provider.port.js";
-export type { ProviderModelService } from "../service/provider/provider-model.port.js";
+} from "../service/provider/port/provider.port.js";
+export type { ProviderModelService } from "../service/provider/port/provider-model.port.js";
 export type {
     ModelRequestService,
     ModelRequestOptions,
-} from "../service/provider/model-request.port.js";
+} from "../service/provider/port/model-request.port.js";
 export { SerializationZodToJsonSchema } from "@/common/serialization/zod-to-json-schema.js";

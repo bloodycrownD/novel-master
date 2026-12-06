@@ -29,11 +29,11 @@ export { PatternInput } from "../domain/component/smart-sort-rule/parse-pattern-
 export type { ParsedPatternInput } from "../domain/component/smart-sort-rule/parse-pattern-input.js";
 // 归属例外（check-public-ownership）：SmartSortRuleCompiler.compile 的返回类型，不可拆。
 export type { CompiledSmartSortRule } from "../domain/component/workplace/smart-sort.js";
-export { SmartSortRuleServiceFactory } from "../service/smart-sort-rule/create-smart-sort-rule.service.js";
-export type { SmartSortRuleService } from "../service/smart-sort-rule/smart-sort-rule.port.js";
+export { SmartSortRuleServiceFactory } from "../bootstrap/smart-sort-rule/create-smart-sort-rule.service.js";
+export type { SmartSortRuleService } from "../service/smart-sort-rule/port/smart-sort-rule.port.js";
 export type {
     SmartSortRuleMoveTarget,
     SmartSortRulePreviewDraft,
     SmartSortRulePreviewLine,
     SmartSortRulePreviewResult,
-} from "../service/smart-sort-rule/smart-sort-rule.port.js";
+} from "../service/smart-sort-rule/port/smart-sort-rule.port.js";

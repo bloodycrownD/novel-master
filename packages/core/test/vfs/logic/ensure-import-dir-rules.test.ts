@@ -14,14 +14,14 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "../../../src/domain/repo/vfs/vfs-entry.port.js";
+import type { VfsEntryRepository } from "../../../src/domain/repo/vfs/port/vfs-entry.port.js";
 import type { WorkplaceDirRule } from "../../../src/domain/model/workplace/workplace-types.js";
-import type { WorkplaceRepository } from "../../../src/domain/repo/workplace/workplace.port.js";
+import type { WorkplaceRepository } from "../../../src/domain/repo/workplace/port/workplace.port.js";
 import {  ImportDirRules  } from "../../../src/domain/component/vfs/import-dir-rules.js";
-import {  ImportDirRuleEnsurer  } from "../../../src/domain/manager/vfs/ensure-import-dir-rules.js";
-import {  SqliteWorkplaceRepository  } from "../../../src/domain/repo/workplace/sqlite-workplace.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
-import {  WorkplaceServiceFactory  } from "../../../src/service/workplace/create-workplace-service.js";
+import {  ImportDirRuleEnsurer  } from "../../../src/domain/manager/vfs/ensure-import-dir-rules.manager.js";
+import {  SqliteWorkplaceRepository  } from "../../../src/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  WorkplaceServiceFactory  } from "../../../src/bootstrap/workplace/create-workplace-service.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import {  openCheckpointDb, checkpointTestId  } from "../../helpers/checkpoint-db.js";
 

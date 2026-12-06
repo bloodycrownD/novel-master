@@ -18,7 +18,7 @@
 
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
-import { SmartSortRuleSql } from "@/domain/repo/smart-sort-rule/smart_sort_rule.mapper.generated.js";
+import { SmartSortRuleSql } from "@/generated/sql/smart-sort-rule/smart_sort_rule.mapper.generated.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import type { SmartSortCaptureKind } from "@/domain/model/smart-sort-rule/smart-sort-rule.js";
 

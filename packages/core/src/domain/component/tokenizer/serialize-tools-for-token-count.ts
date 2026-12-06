@@ -24,7 +24,7 @@
  * @module domain/component/tokenizer/serialize-tools-for-token-count
  */
 
-import type { LlmToolDefinition } from "@/domain/model/llm/adapter.port.js";
+import type { LlmToolDefinition } from "@/domain/model/llm/llm-protocol-types.js";
 
 export const TokenCountTools = {
     /**

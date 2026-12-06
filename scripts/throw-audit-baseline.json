@@ -1,7 +1,7 @@
 {
   "note": "throw-audit 基线（p26 R3）。站点键 = 文件 + 站点原文空白归一（语句六形态取 throw 语句、T8 取调用原文、T7 转抛 helper 定义站点取合成文本 `never-throw helper: <名>`）；disposition：ALLOWED（白名单三类）/ BOUNDARY（合法边界转码，理由必填）/ KEEP（nm-throw: keep 存量）/ UNTRIAGED（定性不了的欠账——gate 不拦但报告显数）。gate 拦矩阵判 VIOLATION/VIOLATION-B/BOUNDARY 且未登记的站点；重建：nm-style throw-audit --write-baseline。",
   "toolVersion": "0.1.0",
-  "generatedAt": "2026-12-06T00:52:41.027Z",
+  "generatedAt": "2026-12-06T05:45:34.184Z",
   "includeTests": false,
   "sites": {
     "apps/desktop/renderer/components/MermaidMarkdown.tsx#throw err;": {
@@ -652,6 +652,12 @@
       "disposition": "KEEP",
       "reason": "S3 第三方 SDK 边界：GetObject 响应缺 Body 属服务端异常，由上层基础设施错误收口。"
     },
+    "packages/core/src/bootstrap/agent/assemble-agent-runner-deps.ts#throw read.error;": {
+      "form": "T1",
+      "line": 70,
+      "disposition": "KEEP",
+      "reason": "Outcome→throw 转码：同 chat-agent-session 口径，交 runner catch 收口。"
+    },
     "packages/core/src/bootstrap/schema-migrations/vfs-unified-path-v1/agent-materializer.ts#throw written.error;": {
       "form": "T1",
       "line": 43,
@@ -778,275 +784,239 @@
       "disposition": "KEEP",
       "reason": "e2e 专用短路钩子，刻意走 reject 模拟「更新检查失败」错误态；update-check 属 infra 适配层。"
     },
-    "packages/core/src/domain/manager/chat/fork-copy-seeder.ts#throw inserted.error;": {
+    "packages/core/src/domain/component/sksp/row-binary.ts#throw new SkspError(\"DB_ERROR\", \"Invalid ciphertext column type\");": {
+      "form": "T5",
+      "line": 23,
+      "disposition": "KEEP",
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
+    },
+    "packages/core/src/domain/component/sksp/row-binary.ts#throw new SkspError(\"DECRYPT_FAILED\", `Missing IV for ${ref}`, { ref });": {
+      "form": "T5",
+      "line": 31,
+      "disposition": "KEEP",
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
+    },
+    "packages/core/src/domain/component/sksp/row-binary.ts#throw new SkspError(\"DB_ERROR\", \"Invalid iv column type\");": {
+      "form": "T5",
+      "line": 40,
+      "disposition": "KEEP",
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
+    },
+    "packages/core/src/domain/manager/chat/fork-copy-seeder.manager.ts#throw inserted.error;": {
       "form": "T1",
       "line": 140,
       "disposition": "KEEP",
       "reason": "事务内失败必须抛错驱动回滚，改 return Result 会让外层事务 commit 半批消息"
     },
-    "packages/core/src/domain/manager/chat/fork-copy-seeder.ts#throw AbortError.create();": {
+    "packages/core/src/domain/manager/chat/fork-copy-seeder.manager.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 142,
       "disposition": "KEEP",
       "reason": "中断同理必须抛错回滚；Err/中断由调用链端点的 repository 出口转回 Outcome"
     },
-    "packages/core/src/domain/manager/chat/message-deletion-chain.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `message not found: ${messageId}`, kind: \"message\", id: messageId, messageId });": {
+    "packages/core/src/domain/manager/chat/message-deletion-chain.manager.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `message not found: ${messageId}`, kind: \"message\", id: messageId, messageId });": {
       "form": "T3",
       "line": 36,
       "disposition": "KEEP",
       "reason": "deleteInTransaction 的契约是「已在事务内」，消息不存在即抛错整体回滚；事务回调通道没有 Result 形态可改"
     },
-    "packages/core/src/domain/manager/chat/message-fork.ts#throw vfsCopied.error;": {
+    "packages/core/src/domain/manager/chat/message-fork.manager.ts#throw vfsCopied.error;": {
       "form": "T1",
       "line": 120,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/domain/manager/chat/message-fork.ts#throw AbortError.create();": {
+    "packages/core/src/domain/manager/chat/message-fork.manager.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 121,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/domain/manager/chat/project-lifecycle.ts#throw ensured.error;": {
+    "packages/core/src/domain/manager/chat/project-lifecycle.manager.ts#throw ensured.error;": {
       "form": "T1",
       "line": 32,
       "disposition": "KEEP",
       "reason": "事务回调内失败靠抛错回滚（同 delete / copy 的边界形态），方法边界收进 Err。"
     },
-    "packages/core/src/domain/manager/chat/project-lifecycle.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `project not found or already deleted: ${ids.join(\",\")}`, kind: \"project\", id: ids.join(\",\") });": {
+    "packages/core/src/domain/manager/chat/project-lifecycle.manager.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `project not found or already deleted: ${ids.join(\",\")}`, kind: \"project\", id: ids.join(\",\") });": {
       "form": "T3",
       "line": 53,
       "disposition": "KEEP",
       "reason": "deleteInTransaction 的契约是「已在事务内」，项目不存在/已标记即抛错整体回滚；事务回调通道没有 Result 形态可改"
     },
-    "packages/core/src/domain/manager/chat/project-lifecycle.ts#throw new AppError(\"PROJECT_BUSY\");": {
+    "packages/core/src/domain/manager/chat/project-lifecycle.manager.ts#throw new AppError(\"PROJECT_BUSY\");": {
       "form": "T3",
       "line": 59,
       "disposition": "KEEP",
       "reason": "仍有生成中会话即抛错整体回滚（PROJECT_BUSY 是调用方要透给 UI 的业务态）；事务回调通道没有 Result 形态可改"
     },
-    "packages/core/src/domain/manager/chat/session-copy-machine.ts#throw vfsCopied.error;": {
+    "packages/core/src/domain/manager/chat/session-copy-machine.manager.ts#throw vfsCopied.error;": {
       "form": "T1",
       "line": 183,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/domain/manager/chat/session-copy-machine.ts#throw AbortError.create();": {
+    "packages/core/src/domain/manager/chat/session-copy-machine.manager.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 194,
       "disposition": "KEEP",
       "reason": "来源在边界读后被删是复制取消信号：异步复制任务返回 void，无 Result 通道可改，由 resumeCopies 收口转占位 failed"
     },
-    "packages/core/src/domain/manager/chat/session-copy-machine.ts#throw sourceRead.error;": {
+    "packages/core/src/domain/manager/chat/session-copy-machine.manager.ts#throw sourceRead.error;": {
       "form": "T1",
       "line": 192,
       "disposition": "KEEP",
       "reason": "异步复制任务返回 void，无 Result 通道可改；边界读失败必须抛错，由 resumeCopies 统一收口转占位 failed"
     },
-    "packages/core/src/domain/manager/chat/session-copy-machine.ts#throw new CopyCancelledError();": {
+    "packages/core/src/domain/manager/chat/session-copy-machine.manager.ts#throw new CopyCancelledError();": {
       "form": "T5",
       "line": 200,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/domain/manager/chat/session-copy-machine.ts#throw error;": {
+    "packages/core/src/domain/manager/chat/session-copy-machine.manager.ts#throw error;": {
       "form": "T6",
       "line": 217,
       "disposition": "KEEP",
       "reason": "非取消错误原样上抛交 resumeCopies 收口（占位标 failed），吞掉会丢失败原因"
     },
-    "packages/core/src/domain/manager/chat/session-tree-deletion.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `session not found or already deleted: ${unique.join(\",\")}`, kind: \"session\", id: unique.join(\",\") });": {
+    "packages/core/src/domain/manager/chat/session-tree-deletion.manager.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `session not found or already deleted: ${unique.join(\",\")}`, kind: \"session\", id: unique.join(\",\") });": {
       "form": "T3",
       "line": 42,
       "disposition": "KEEP",
       "reason": "deleteTrees 的契约是「已在事务内」，会话不存在/已标记即抛错整体回滚；事务回调通道没有 Result 形态可改"
     },
-    "packages/core/src/domain/manager/chat/session-tree-deletion.ts#throw new AppError(\"INFRA_UNEXPECTED_ERROR\", { detail: \"countActiveBySessionIds > 0 but no starting/running session found\" });": {
+    "packages/core/src/domain/manager/chat/session-tree-deletion.manager.ts#throw new AppError(\"INFRA_UNEXPECTED_ERROR\", { detail: \"countActiveBySessionIds > 0 but no starting/running session found\" });": {
       "form": "T3",
       "line": 61,
       "disposition": "KEEP",
       "reason": "事务内失败必须抛错驱动回滚：计数>0 却定位不到生成中的会话，是读与计数之间行被并发改写的不变量破坏；静默放行会误删生成中的会话"
     },
-    "packages/core/src/domain/manager/chat/session-tree-deletion.ts#throw new AppError(\"SESSION_BUSY\", { detail: `session still generating: ${busyId}`, id: busyId });": {
+    "packages/core/src/domain/manager/chat/session-tree-deletion.manager.ts#throw new AppError(\"SESSION_BUSY\", { detail: `session still generating: ${busyId}`, id: busyId });": {
       "form": "T3",
       "line": 64,
       "disposition": "KEEP",
       "reason": "仍有生成中会话即抛错整体回滚（SESSION_BUSY 是调用方要透给 UI 的业务态）；事务回调通道没有 Result 形态可改"
     },
-    "packages/core/src/domain/manager/compaction-conditions/compaction-conditions-store.service.ts#throw invalidSchemaError(validated.error);": {
-      "form": "T6",
-      "line": 92,
-      "disposition": "KEEP",
-      "reason": "端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改"
-    },
-    "packages/core/src/domain/manager/compaction-conditions/compaction-conditions-store.service.ts#throw error;": {
-      "form": "T6",
-      "line": 105,
-      "disposition": "KEEP",
-      "reason": "端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改"
-    },
-    "packages/core/src/domain/manager/maintenance/version-cleanup.ts#throw files.error;": {
+    "packages/core/src/domain/manager/maintenance/version-cleanup.manager.ts#throw files.error;": {
       "form": "T1",
       "line": 54,
       "disposition": "KEEP",
       "reason": "读失败必须按任务失败收场：吞掉会按「无当前版本」续跑、把全部 live head 当成可清理候选（误删）；失败交 schedule/runAllAtStartup 吞错通道兜住"
     },
-    "packages/core/src/domain/manager/message-checkpoint/rollback-flow.ts#throw new AppError(\"SESSION_FS_ROLLBACK_CONFLICT\", { descriptor: { key: \"error.session_fs.rollback_conflict\", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } }, expectedMessageCount: plan.maxVersionSnapshot, actualMessageCount: currentMaxVersion, sessionId, messageId: anchorMessageId, });": {
+    "packages/core/src/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_CONFLICT\", { descriptor: { key: \"error.session_fs.rollback_conflict\", params: { expected_message_count: plan.maxVersionSnapshot, actual_message_count: currentMaxVersion } }, expectedMessageCount: plan.maxVersionSnapshot, actualMessageCount: currentMaxVersion, sessionId, messageId: anchorMessageId, });": {
       "form": "T3",
       "line": 447,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/domain/manager/message-checkpoint/rollback-flow.ts#throw new AppError(\"SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED\", { descriptor: { key: \"error.session_fs.vfs_restore_failed\", params: { detail } }, sessionId, messageId: anchorMessageId });": {
+    "packages/core/src/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_VFS_RESTORE_FAILED\", { descriptor: { key: \"error.session_fs.vfs_restore_failed\", params: { detail } }, sessionId, messageId: anchorMessageId });": {
       "form": "T3",
       "line": 468,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/domain/manager/message-checkpoint/rollback-flow.ts#throw new AppError(\"SESSION_FS_ROLLBACK_TAIL_DRIFT\", { descriptor: { key: \"error.session_fs.rollback_tail_drift\", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } }, expectedMessageCount: plan.tailMessageIds.length, actualMessageCount: actualTailIds.length, sessionId, messageId: anchorMessageId, });": {
+    "packages/core/src/domain/manager/message-checkpoint/rollback-flow.manager.ts#throw new AppError(\"SESSION_FS_ROLLBACK_TAIL_DRIFT\", { descriptor: { key: \"error.session_fs.rollback_tail_drift\", params: { expected_message_count: plan.tailMessageIds.length, actual_message_count: actualTailIds.length } }, expectedMessageCount: plan.tailMessageIds.length, actualMessageCount: actualTailIds.length, sessionId, messageId: anchorMessageId, });": {
       "form": "T3",
       "line": 484,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/domain/manager/message-checkpoint/truncate-tail-in-transaction.ts#throw tailRead.error;": {
+    "packages/core/src/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.ts#throw tailRead.error;": {
       "form": "T1",
-      "line": 50,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（transaction）"
+      "line": 51,
+      "disposition": "KEEP",
+      "reason": "事务回滚边界：已知失败抛错触发整体回滚，事务外调用没有回滚面。"
     },
-    "packages/core/src/domain/manager/message-checkpoint/truncate-tail-in-transaction.ts#throw AbortError.create();": {
+    "packages/core/src/domain/manager/message-checkpoint/truncate-tail-in-transaction.manager.ts#throw AbortError.create();": {
       "form": "T2",
-      "line": 52,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（transaction）"
-    },
-    "packages/core/src/domain/manager/persistent-state/persistent-state.service.ts#throw error;": {
-      "form": "T6",
-      "line": 134,
+      "line": 53,
       "disposition": "KEEP",
-      "reason": "端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改"
+      "reason": "取消哨兵：hooks 未注入时中断分支不可达，命中即调用链被改动，按事务边界语义转抛。"
     },
-    "packages/core/src/domain/manager/provider/model-request.service.ts#throw error;": {
-      "form": "T6",
-      "line": 225,
+    "packages/core/src/domain/manager/sksp/aes-gcm.manager.ts#throw new SkspError(\"ENCRYPT_FAILED\", `AES encrypt failed for ${ref}`, { ref, cause });": {
+      "form": "T5",
+      "line": 31,
       "disposition": "KEEP",
-      "reason": "取消是控制流不是失败：AbortError 沿 reject 透传（平台协议例外，AbortSignal 链路无 Result 通道），不进 Result。"
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
     },
-    "packages/core/src/domain/manager/skills/skills.service.ts#throw new AppError(\"SKILL_MISSING_PROJECT_ID\", { descriptor: { key: \"error.skill.missing_project_id\", params: { skill_name: location.name } }, skillName: location.name });": {
-      "form": "T3",
-      "line": 397,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（transaction）"
+    "packages/core/src/domain/manager/sksp/aes-gcm.manager.ts#throw new Error(\"ciphertext too short\");": {
+      "form": "T4",
+      "line": 41,
+      "disposition": "KEEP",
+      "reason": "OS 加密解密边界：密文短于 GCM tag 属输入损坏检错，随即由 SkspError 收口。"
     },
-    "packages/core/src/domain/manager/skills/skills.service.ts#throw new AppError(\"SKILL_ALREADY_EXISTS\", { descriptor: { key: \"error.skill.already_exists\", params: { skill_name: newName! } }, skillName: newName! });": {
-      "form": "T3",
-      "line": 490,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（transaction）"
+    "packages/core/src/domain/manager/sksp/aes-gcm.manager.ts#throw new SkspError(\"DECRYPT_FAILED\", `AES decrypt failed for ${ref}. Re-run: nm provider edit --apiKey`, { ref, cause });": {
+      "form": "T5",
+      "line": 50,
+      "disposition": "KEEP",
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
     },
-    "packages/core/src/domain/manager/smart-sort-rule/smart-sort-rule.service.ts#throw new AppError(\"SMART_SORT_RULE_NOT_FOUND\", { detail: `Rule not found: ${ruleId}`, ruleId });": {
-      "form": "T3",
-      "line": 216,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（transaction）"
+    "packages/core/src/domain/manager/sksp/sksp-node-factory.manager.ts#throw new SkspError(operation === \"encrypt\" ? \"ENCRYPT_FAILED\" : \"DECRYPT_FAILED\", operation === \"encrypt\" ? `${displayName} is only available on ${platform}` : `${displayName} decrypt failed for ${ref} (not on ${platform}). Re-run: nm provider edit --apiKey`, { ref });": {
+      "form": "T5",
+      "line": 101,
+      "disposition": "KEEP",
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
     },
-    "packages/core/src/domain/manager/template/initialize-session-workspace.ts#throw ensured.error;": {
+    "packages/core/src/domain/manager/sksp/sksp-node-factory.manager.ts#throw new SkspError(\"DECRYPT_FAILED\", `Invalid master key in ${label} for ${ref}. Re-run: nm provider edit --apiKey`, { ref });": {
+      "form": "T5",
+      "line": 111,
+      "disposition": "KEEP",
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
+    },
+    "packages/core/src/domain/manager/sksp/sksp-node-factory.manager.ts#throw cause;": {
+      "form": "T6",
+      "line": 121,
+      "disposition": "KEEP",
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
+    },
+    "packages/core/src/domain/manager/sksp/sksp-node-factory.manager.ts#throw new SkspError(code, code === \"ENCRYPT_FAILED\" ? `${label} access failed for ${ref}` : `${label} access failed for ${ref}. Re-run: nm provider edit --apiKey`, { ref, cause });": {
+      "form": "T5",
+      "line": 124,
+      "disposition": "KEEP",
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
+    },
+    "packages/core/src/domain/manager/template/initialize-session-workspace.manager.ts#throw ensured.error;": {
       "form": "T1",
       "line": 60,
       "disposition": "KEEP",
       "reason": "本函数是事务回调（session.service 事务内调用），契约"
     },
-    "packages/core/src/domain/manager/vfs/character-card-import.service.ts#throw new AppError(\"VFS_CHARACTER_CARD_INVALID_PATH\", {detail: `character card target path is a file, not a directory: ${directoryPath}`});": {
-      "form": "T3",
-      "line": 191,
+    "packages/core/src/domain/model/sksp/sksp-error.ts#throw new SkspError(\"INVALID_REF\", `Invalid secret ref: ${ref}`, { ref });": {
+      "form": "T5",
+      "line": 37,
       "disposition": "KEEP",
-      "reason": "平台强制 P2：事务回调内抛错驱动整体回滚；外层 catch 把 AppError 原形收进 Result.err。"
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
     },
-    "packages/core/src/domain/manager/vfs/character-card-import.service.ts#throw error;": {
-      "form": "T6",
-      "line": 277,
-      "disposition": "KEEP",
-      "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
-    },
-    "packages/core/src/domain/manager/vfs/character-card-import.service.ts#throw new Error(\"test import failure\");": {
-      "form": "T4",
-      "line": 253,
-      "disposition": "KEEP",
-      "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
-    },
-    "packages/core/src/domain/manager/vfs/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `Path not found: ${normalized}` });": {
-      "form": "T3",
-      "line": 158,
-      "disposition": "KEEP",
-      "reason": "平台强制 P2：事务回调内失败靠抛错回滚，域失败由方法边界 catch 收进 Result.err。"
-    },
-    "packages/core/src/domain/manager/vfs/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `cannot resetHeadToVersion: entry missing for ${normalized}` });": {
-      "form": "T3",
-      "line": 210,
-      "disposition": "KEEP",
-      "reason": "平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。"
-    },
-    "packages/core/src/domain/manager/vfs/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `cannot resetHeadToVersion: revision missing or deleted for ${normalized}@${version}` });": {
-      "form": "T3",
-      "line": 216,
-      "disposition": "KEEP",
-      "reason": "平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。"
-    },
-    "packages/core/src/domain/manager/vfs/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalizedFrom, detail: `Path not found: ${normalizedFrom}` });": {
-      "form": "T3",
-      "line": 297,
-      "disposition": "KEEP",
-      "reason": "平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。"
-    },
-    "packages/core/src/domain/manager/vfs/vfs-batch-io.service.ts#throw new AppError(\"VFS_NOT_A_DIRECTORY\", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical });": {
-      "form": "T3",
-      "line": 215,
-      "disposition": "ALLOWED",
-      "reason": "白名单自动判定（transaction）"
-    },
-    "packages/core/src/domain/manager/vfs/vfs-batch-io.service.ts#throw new Error(\"test batch ingest failure\");": {
-      "form": "T4",
-      "line": 246,
-      "disposition": "KEEP",
-      "reason": "测试故障注入点：故意裸抛模拟事务内未知失败（失败 message 进批次报告），非业务错误。"
-    },
-    "packages/core/src/domain/manager/vfs/vfs-zip-io.service.ts#throw new AppError(\"VFS_NOT_A_DIRECTORY\", { path: logical, detail: `Not a directory: ${logical}` });": {
-      "form": "T3",
-      "line": 61,
-      "disposition": "KEEP",
-      "reason": "平台强制 P2：本函数只在 import 段 B0 的 conn.transaction 回调内调用（见上方 JSDoc），"
-    },
-    "packages/core/src/domain/manager/vfs/vfs-zip-io.service.ts#throw error;": {
-      "form": "T6",
-      "line": 300,
-      "disposition": "KEEP",
-      "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
-    },
-    "packages/core/src/domain/manager/vfs/vfs-zip-io.service.ts#throw new Error(\"test import failure\");": {
-      "form": "T4",
-      "line": 277,
-      "disposition": "KEEP",
-      "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
-    },
-    "packages/core/src/domain/repo/chat/sqlite-message.repository.ts#throw corruptMessageRow(row, \"content_json\", content.error);": {
+    "packages/core/src/domain/repo/chat/impl/sqlite-message.repository.ts#throw corruptMessageRow(row, \"content_json\", content.error);": {
       "form": "T6",
       "line": 75,
       "disposition": "KEEP",
       "reason": "repository 读边界约定：存储行损坏转 CHAT_MESSAGE_CORRUPT 抛出，损坏数据没有可继续的业务语义，由调用侧 catch 收口展示。"
     },
-    "packages/core/src/domain/repo/chat/sqlite-message.repository.ts#throw corruptMessageRow(row, \"raw_json\", error);": {
+    "packages/core/src/domain/repo/chat/impl/sqlite-message.repository.ts#throw corruptMessageRow(row, \"raw_json\", error);": {
       "form": "T6",
       "line": 95,
       "disposition": "KEEP",
       "reason": "repository 读边界约定：raw_json 解析失败转 CHAT_MESSAGE_CORRUPT 抛出，由调用侧 catch 收口展示（同 rowToMessage 口径）。"
     },
-    "packages/core/src/domain/repo/chat/sqlite-message.repository.ts#throw AbortError.create();": {
+    "packages/core/src/domain/repo/chat/impl/sqlite-message.repository.ts#throw AbortError.create();": {
       "form": "T2",
       "line": 337,
       "disposition": "KEEP",
       "reason": "平台强制（P1 事务回滚）：batchInsert 中断以 throw 让驱动整体回滚，不留半写批；interrupt 台账在出口转回 Outcome。"
+    },
+    "packages/core/src/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts#throw invalidSchemaError(validated.error);": {
+      "form": "T6",
+      "line": 92,
+      "disposition": "KEEP",
+      "reason": "端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改"
+    },
+    "packages/core/src/domain/repo/compaction-conditions/impl/compaction-conditions-store.repository.ts#throw error;": {
+      "form": "T6",
+      "line": 105,
+      "disposition": "KEEP",
+      "reason": "端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改"
     },
     "packages/core/src/domain/repo/llm/anthropic-sse-parser.ts#throw asserted.error;": {
       "form": "T1",
@@ -1138,19 +1108,31 @@
       "disposition": "KEEP",
       "reason": "OAuthClientProvider 契约边界：codeVerifier(): Promise<string> 无 Result 通道，缺失只能以异常上行、由官方 auth() 收口。"
     },
+    "packages/core/src/domain/repo/persistent-state/impl/persistent-state.repository.ts#throw error;": {
+      "form": "T6",
+      "line": 134,
+      "disposition": "KEEP",
+      "reason": "端口签名是 Promise<void>、没有失败位（port 注明由 apps 按异常收口）；要改 Result 须先改端口与两端调用方，不在这条调用链里单点改"
+    },
     "packages/core/src/domain/repo/provider/provider-table-snapshot.ts#throw validation.error;": {
       "form": "T1",
-      "line": 89,
+      "line": 90,
       "disposition": "KEEP",
       "reason": "restore 入口校验解包：调用方 db-backup 双端在本方法边界 catch 收编"
     },
-    "packages/core/src/domain/repo/vfs/sqlite-vfs-content-store.ts#throw new AppError(\"VFS_CONTENT_BLOB_MISSING\", { detail: `vfs_content_blob 缺失且无可回退明文: ${contentHash}`, contentHash });": {
+    "packages/core/src/domain/repo/sksp/base-sqlite-secret-store.ts#throw new SkspError(\"DECRYPT_FAILED\", `Unsupported algo for ${ref}. Re-run: nm provider edit --apiKey`, { ref });": {
+      "form": "T5",
+      "line": 41,
+      "disposition": "KEEP",
+      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.ts、secret-store.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
+    },
+    "packages/core/src/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.ts#throw new AppError(\"VFS_CONTENT_BLOB_MISSING\", { detail: `vfs_content_blob 缺失且无可回退明文: ${contentHash}`, contentHash });": {
       "form": "T3",
       "line": 183,
       "disposition": "KEEP",
       "reason": "port 契约锁定：vfs-content-store.port.ts ensureBlob 声明 Promise<string> + @throws NOT_FOUND；"
     },
-    "packages/core/src/domain/repo/vfs/sqlite-vfs-entry.repository.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: oldBase, detail: `Path not found: ${oldBase}` });": {
+    "packages/core/src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: oldBase, detail: `Path not found: ${oldBase}` });": {
       "form": "T3",
       "line": 549,
       "disposition": "KEEP",
@@ -1240,78 +1222,6 @@
       "disposition": "KEEP",
       "reason": "官方 SDK Transport.send 只以 reject 报错（无 Result 通道），不支持的 content-type 转 McpTransportError 带 raw。"
     },
-    "packages/core/src/infra/sksp/impl/base-sqlite-secret-store.ts#throw new SkspError(\"DECRYPT_FAILED\", `Unsupported algo for ${ref}. Re-run: nm provider edit --apiKey`, { ref });": {
-      "form": "T5",
-      "line": 41,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/impl/sksp-node-factory.ts#throw new SkspError(operation === \"encrypt\" ? \"ENCRYPT_FAILED\" : \"DECRYPT_FAILED\", operation === \"encrypt\" ? `${displayName} is only available on ${platform}` : `${displayName} decrypt failed for ${ref} (not on ${platform}). Re-run: nm provider edit --apiKey`, { ref });": {
-      "form": "T5",
-      "line": 99,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/impl/sksp-node-factory.ts#throw new SkspError(\"DECRYPT_FAILED\", `Invalid master key in ${label} for ${ref}. Re-run: nm provider edit --apiKey`, { ref });": {
-      "form": "T5",
-      "line": 109,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/impl/sksp-node-factory.ts#throw cause;": {
-      "form": "T6",
-      "line": 119,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/impl/sksp-node-factory.ts#throw new SkspError(code, code === \"ENCRYPT_FAILED\" ? `${label} access failed for ${ref}` : `${label} access failed for ${ref}. Re-run: nm provider edit --apiKey`, { ref, cause });": {
-      "form": "T5",
-      "line": 122,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/logic/aes-gcm.ts#throw new SkspError(\"ENCRYPT_FAILED\", `AES encrypt failed for ${ref}`, { ref, cause });": {
-      "form": "T5",
-      "line": 26,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/logic/aes-gcm.ts#throw new Error(\"ciphertext too short\");": {
-      "form": "T4",
-      "line": 36,
-      "disposition": "KEEP",
-      "reason": "OS 加密解密边界：密文短于 GCM tag 属输入损坏检错，随即由 SkspError 收口。"
-    },
-    "packages/core/src/infra/sksp/logic/aes-gcm.ts#throw new SkspError(\"DECRYPT_FAILED\", `AES decrypt failed for ${ref}. Re-run: nm provider edit --apiKey`, { ref, cause });": {
-      "form": "T5",
-      "line": 45,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/logic/row-binary.ts#throw new SkspError(\"DB_ERROR\", \"Invalid ciphertext column type\");": {
-      "form": "T5",
-      "line": 23,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/logic/row-binary.ts#throw new SkspError(\"DECRYPT_FAILED\", `Missing IV for ${ref}`, { ref });": {
-      "form": "T5",
-      "line": 31,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/logic/row-binary.ts#throw new SkspError(\"DB_ERROR\", \"Invalid iv column type\");": {
-      "form": "T5",
-      "line": 40,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
-    "packages/core/src/infra/sksp/sksp-error.ts#throw new SkspError(\"INVALID_REF\", `Invalid secret ref: ${ref}`, { ref });": {
-      "form": "T5",
-      "line": 37,
-      "disposition": "KEEP",
-      "reason": "SKSP 的 SkspCryptoStrategy / SecretStore 端口是 Promise reject 契约（sksp-strategy.port.ts、secret-store.port.ts 签名都不是 Result），兄弟实现同口径；最终由桌面 provider IPC handler 的 catch 收口"
-    },
     "packages/core/src/infra/tdbc/logic/open.ts#throw parsed.error;": {
       "form": "T1",
       "line": 68,
@@ -1336,59 +1246,149 @@
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
     },
-    "packages/core/src/service/agent/impl/agent-runner.ts#throw appended.error;": {
+    "packages/core/src/service/agent/impl/agent-runner.service.ts#throw appended.error;": {
       "form": "T1",
       "line": 697,
       "disposition": "KEEP",
       "reason": "占位落库失败不把成功 run 翻成 FAILED：喂同函数本地"
     },
-    "packages/core/src/service/agent/impl/agent-runner.ts#throw e;": {
+    "packages/core/src/service/agent/impl/agent-runner.service.ts#throw e;": {
       "form": "T6",
       "line": 293,
       "disposition": "KEEP",
-      "reason": "主 catch 最终出口的未知异常按转码矩阵保持 reject（Result 的 E 只装业务失败，不谎报），由 IPC 入口壳收口。"
+      "reason": "主收尾出口的未知异常按转码矩阵保持 reject（Result 的 E 只装业务失败，不谎报），由 IPC 入口壳收口。"
     },
-    "packages/core/src/service/agent/impl/chat-agent-session.ts#throw read.error;": {
+    "packages/core/src/service/agent/impl/chat-agent-session.service.ts#throw read.error;": {
       "form": "T1",
       "line": 49,
       "disposition": "KEEP",
-      "reason": "AgentSession.list port 契约（总纲 §五7c）：已知失败抛出交 agent-runner 主 catch 收口；list 消费点在 runner 步进循环内，Result 化只会把 unwrap-throw 挪进 runner。"
+      "reason": "Outcome→throw 转码：已知失败抛出交 runner catch 统一收口（见上注释）。"
     },
-    "packages/core/src/service/agent/logic/assemble-agent-runner-deps.ts#throw read.error;": {
+    "packages/core/src/service/agent/impl/run-agent-turn.service.ts#throw result.error;": {
       "form": "T1",
-      "line": 70,
+      "line": 424,
       "disposition": "KEEP",
-      "reason": "AgentSession.list 同款契约（总纲 §五7c）：listVisibleSessionMessages dep 与 chat-agent-session 是同一契约两端。"
+      "reason": "Result→throw 边界 adapter（三端 resolve 包装同一转码口径，p17 C5 合并产物）。"
     },
-    "packages/core/src/service/agent/logic/run-agent-turn.ts#throw result.error;": {
-      "form": "T1",
-      "line": 425,
-      "disposition": "KEEP",
-      "reason": "runner 收口漏斗（总纲 §五7a）：throw 喂同函数 catch 的统一收口——FAILED('') 补发 + onRunFailed 记账，直接 return 会跳过终态事件；mapResolveError 是 desktop rejection 契约的 OrThrow 边界。"
-    },
-    "packages/core/src/service/agent/logic/run-agent-turn.ts#throw error;": {
+    "packages/core/src/service/agent/impl/run-agent-turn.service.ts#throw error;": {
       "form": "T6",
-      "line": 580,
+      "line": 579,
       "disposition": "KEEP",
-      "reason": "定性欠账（2026-11-26，用户指出）：返回 Result 的函数内部用「转抛 helper + 内层 catch 再抛」把已知失败送进主 catch 做统一收尾——这是靠异常做控制流，不是平台契约；应提成具名的失败收尾函数并 return Result.err（Outcome / Result 能表达），连同 raiseRunError 的 13 处与 rethrowRunFailure 的调用点一起改，另起一轮"
+      "reason": "主收尾出口的未知异常按转码矩阵保持 reject（Result 的 E 只装业务失败，不谎报），由 IPC 入口壳收口。"
     },
-    "packages/core/src/service/agent/logic/run-agent-turn.ts#throw new AppError(\"AGENT_MESSAGE_EMPTY\");": {
+    "packages/core/src/service/agent/impl/run-agent-turn.service.ts#throw new AppError(\"AGENT_MESSAGE_EMPTY\");": {
       "form": "T3",
-      "line": 671,
+      "line": 670,
       "disposition": "KEEP",
-      "reason": "runner 收口漏斗（总纲 §五7a）：throw 喂同函数 catch 的统一收口——FAILED('') 补发 + onRunFailed 记账，直接 return 会跳过终态事件；mapResolveError 是 desktop rejection 契约的 OrThrow 边界。"
+      "reason": "同上漏斗。"
     },
-    "packages/core/src/service/agent/logic/run-agent-turn.ts#throw tailRead.error;": {
+    "packages/core/src/service/agent/impl/run-agent-turn.service.ts#throw tailRead.error;": {
       "form": "T1",
-      "line": 660,
+      "line": 659,
       "disposition": "KEEP",
-      "reason": "runner 收口漏斗（总纲 §五7a）：throw 喂同函数 catch 的统一收口——FAILED('') 补发 + onRunFailed 记账，直接 return 会跳过终态事件；mapResolveError 是 desktop rejection 契约的 OrThrow 边界。"
+      "reason": "同上漏斗（p26 门⑦边界登记）。"
     },
     "packages/core/src/service/chat/impl/message.service.ts#throw new AppError(\"CHAT_NOT_FOUND\", { detail: `message not found: ${messageId}`, kind: \"message\", id: messageId, messageId });": {
       "form": "T3",
       "line": 209,
       "disposition": "ALLOWED",
       "reason": "白名单自动判定（transaction）"
+    },
+    "packages/core/src/service/provider/impl/model-request.service.ts#throw error;": {
+      "form": "T6",
+      "line": 225,
+      "disposition": "KEEP",
+      "reason": "取消是控制流不是失败：AbortError 沿 reject 透传（平台协议例外，AbortSignal 链路无 Result 通道），不进 Result。"
+    },
+    "packages/core/src/service/skills/impl/skills.service.ts#throw new AppError(\"SKILL_MISSING_PROJECT_ID\", { descriptor: { key: \"error.skill.missing_project_id\", params: { skill_name: location.name } }, skillName: location.name });": {
+      "form": "T3",
+      "line": 398,
+      "disposition": "ALLOWED",
+      "reason": "白名单自动判定（transaction）"
+    },
+    "packages/core/src/service/skills/impl/skills.service.ts#throw new AppError(\"SKILL_ALREADY_EXISTS\", { descriptor: { key: \"error.skill.already_exists\", params: { skill_name: newName! } }, skillName: newName! });": {
+      "form": "T3",
+      "line": 491,
+      "disposition": "ALLOWED",
+      "reason": "白名单自动判定（transaction）"
+    },
+    "packages/core/src/service/smart-sort-rule/impl/smart-sort-rule.service.ts#throw new AppError(\"SMART_SORT_RULE_NOT_FOUND\", { detail: `Rule not found: ${ruleId}`, ruleId });": {
+      "form": "T3",
+      "line": 217,
+      "disposition": "ALLOWED",
+      "reason": "白名单自动判定（transaction）"
+    },
+    "packages/core/src/service/vfs/impl/character-card-import.service.ts#throw new AppError(\"VFS_CHARACTER_CARD_INVALID_PATH\", {detail: `character card target path is a file, not a directory: ${directoryPath}`});": {
+      "form": "T3",
+      "line": 191,
+      "disposition": "KEEP",
+      "reason": "平台强制 P2：事务回调内抛错驱动整体回滚；外层 catch 把 AppError 原形收进 Result.err。"
+    },
+    "packages/core/src/service/vfs/impl/character-card-import.service.ts#throw error;": {
+      "form": "T6",
+      "line": 277,
+      "disposition": "KEEP",
+      "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
+    },
+    "packages/core/src/service/vfs/impl/character-card-import.service.ts#throw new Error(\"test import failure\");": {
+      "form": "T4",
+      "line": 253,
+      "disposition": "KEEP",
+      "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
+    },
+    "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `Path not found: ${normalized}` });": {
+      "form": "T3",
+      "line": 158,
+      "disposition": "KEEP",
+      "reason": "平台强制 P2：事务回调内失败靠抛错回滚，域失败由方法边界 catch 收进 Result.err。"
+    },
+    "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `cannot resetHeadToVersion: entry missing for ${normalized}` });": {
+      "form": "T3",
+      "line": 210,
+      "disposition": "KEEP",
+      "reason": "平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。"
+    },
+    "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalized, detail: `cannot resetHeadToVersion: revision missing or deleted for ${normalized}@${version}` });": {
+      "form": "T3",
+      "line": 216,
+      "disposition": "KEEP",
+      "reason": "平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。"
+    },
+    "packages/core/src/service/vfs/impl/revision-aware-vfs.service.ts#throw new AppError(\"VFS_NOT_FOUND\", { path: normalizedFrom, detail: `Path not found: ${normalizedFrom}` });": {
+      "form": "T3",
+      "line": 297,
+      "disposition": "KEEP",
+      "reason": "平台强制 P2：事务回调内抛错驱动回滚，域失败由方法边界 catch 收进 Result.err。"
+    },
+    "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts#throw new AppError(\"VFS_NOT_A_DIRECTORY\", { detail: `path is a file, not a directory: ${dirLogical}`, path: dirLogical });": {
+      "form": "T3",
+      "line": 215,
+      "disposition": "ALLOWED",
+      "reason": "白名单自动判定（transaction）"
+    },
+    "packages/core/src/service/vfs/impl/vfs-batch-io.service.ts#throw new Error(\"test batch ingest failure\");": {
+      "form": "T4",
+      "line": 246,
+      "disposition": "KEEP",
+      "reason": "测试故障注入点：故意裸抛模拟事务内未知失败（失败 message 进批次报告），非业务错误。"
+    },
+    "packages/core/src/service/vfs/impl/vfs-zip-io.service.ts#throw new AppError(\"VFS_NOT_A_DIRECTORY\", { path: logical, detail: `Not a directory: ${logical}` });": {
+      "form": "T3",
+      "line": 61,
+      "disposition": "KEEP",
+      "reason": "平台强制 P2：本函数只在 import 段 B0 的 conn.transaction 回调内调用（见上方 JSDoc），"
+    },
+    "packages/core/src/service/vfs/impl/vfs-zip-io.service.ts#throw error;": {
+      "form": "T6",
+      "line": 300,
+      "disposition": "KEEP",
+      "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
+    },
+    "packages/core/src/service/vfs/impl/vfs-zip-io.service.ts#throw new Error(\"test import failure\");": {
+      "form": "T4",
+      "line": 277,
+      "disposition": "KEEP",
+      "reason": "测试故障注入点：调用方按 \"test import failure\" 原文案直供抛回（用例断言该 message），非业务错误。"
     },
     "packages/llm-sse-native/src/native.ts#throw new Error(\"LlmSseNative 模块不可用（非 Android 或未 autolink）；请先经 NativeSse.isAvailable() 判定\",);": {
       "form": "T4",

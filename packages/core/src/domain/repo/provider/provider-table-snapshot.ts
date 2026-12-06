@@ -18,10 +18,11 @@
 import { Coerce } from "@/common/coerce.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
+import type { LlmProtocolKind } from "@/domain/model/llm/llm-protocol-types.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import type { Row } from "@/infra/tdbc/types.js";
 import { DB_BACKUP_PROVIDER_TABLES, type ProviderBackupTableName, type ProviderTableSnapshot } from "./provider-tables.js";
+
 
 /** restore 时插入顺序：先父表再子表，与 FK 一致。 */
 const RESTORE_TABLE_ORDER: readonly ProviderBackupTableName[] = ["llm_provider", "llm_saved_model", "sksp_secrets"];

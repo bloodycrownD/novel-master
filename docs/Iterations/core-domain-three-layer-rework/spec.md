@@ -224,7 +224,7 @@ mapper namespace → 目标目录（generated/ 实有 20 业务表 + 4+1 机制�
 | `smart_sort_rule` | `domain/repo/smart-sort-rule` |
 | `vfs_content_store`、`vfs_entry`、`vfs_revision` | `domain/repo/vfs` |
 | `workplace_dir_rule`、`workplace_file_rule` | `domain/repo/workplace` |
-| `sksp`、`schema`、`schema_migrations`、`bootstrap_probe`、`vfs_unified_path_migration` | **留 `infra/sql-template/generated` 不动**：前四个是机制 / 探针生成物；`vfs_unified_path_migration` 的消费方全在 bootstrap/schema-migrations（迁移设施），不归 repo/vfs |
+| `sksp`、`schema`、`schema_migrations`、`bootstrap_probe`、`vfs_unified_path_migration` | **留 `infra/sql-template/generated` 不动**（本行是 Step 12 阶段性口径；最终这四类与 sksp 一起由后续「生成物归位」节点搬走：三个迁移相关的收敛到 `src/generated/migration/`，建表语句落 `src/generated/schema/`，sksp 落 `src/generated/sql/sksp/`，以本表上方头段为准）：前四个是机制 / 探针生成物；`vfs_unified_path_migration` 的消费方全在 bootstrap/schema-migrations（迁移设施），不归 repo/vfs |
 
 ### 6. 对外契约保持不变
 - `src/public/*.ts`（22 个入口）只改内部 import 指向，导出符号与名字不动。

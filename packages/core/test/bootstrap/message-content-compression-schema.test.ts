@@ -13,7 +13,7 @@ import {  NovelMasterBootstrap, TdbcOpen, type TdbcConnection  } from "@novel-ma
 import {  SCHEMA_BOOT_VERSION  } from "../../src/bootstrap/novel-master-bootstrap.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import type { Row } from "../../src/infra/tdbc/types.js";
-import {  SqliteMessageRepository  } from "../../src/domain/repo/chat/sqlite-message.repository.js";
+import {  SqliteMessageRepository  } from "../../src/domain/repo/chat/impl/sqlite-message.repository.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
 /**

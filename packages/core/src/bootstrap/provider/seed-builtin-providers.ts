@@ -7,7 +7,7 @@
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
-import { LlmProviderSql } from "@/domain/repo/provider/llm_provider.mapper.generated.js";
+import { LlmProviderSql } from "@/generated/sql/provider/llm_provider.mapper.generated.js";
 import { BUILTIN_PROVIDER_ROWS } from "@/domain/model/provider/builtin-providers.js";
 
 /**

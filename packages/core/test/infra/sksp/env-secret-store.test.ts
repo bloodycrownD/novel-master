@@ -1,7 +1,7 @@
 import {  describe, it, beforeEach, afterEach  } from "node:test";
 import assert from "node:assert/strict";
-import {  SkspRefToEnv  } from "../../../src/infra/sksp/logic/ref-to-env.js";
-import {  SkspFactory  } from "../../../src/infra/sksp/impl/sksp-factory.js";
+import {  SkspRefToEnv  } from "../../../src/domain/component/sksp/ref-to-env.js";
+import {  SkspFactory  } from "../../../src/domain/manager/sksp/sksp-factory.manager.js";
 
 describe("refToEnvVar", () => {
     it("maps provider apiKey refs", () => {

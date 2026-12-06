@@ -20,18 +20,18 @@ export {
 } from "../domain/component/chat/content/message-body-text.js";
 export { AgentPromptLayoutValidate } from "../domain/model/prompt/validate-agent-prompt-layout.js";
 export { AgentPromptLayoutNormalize } from "../domain/model/prompt/normalize-agent-prompt-layout.js";
-export { LlmExport } from "../domain/manager/prompt/normalize-for-llm-export.js";
-export type { LlmExportZones } from "../domain/manager/prompt/normalize-for-llm-export.js";
-export { ThinkingContext } from "../service/prompt/apply-thinking-context-for-llm.js";
-export type { ThinkingContextOptions } from "../service/prompt/apply-thinking-context-for-llm.js";
-export { PreviewThinkingContext } from "../service/prompt/resolve-preview-thinking-context.js";
-export type { ResolvePreviewThinkingContextInput } from "../service/prompt/resolve-preview-thinking-context.js";
+export { LlmExport } from "../domain/manager/prompt/normalize-for-llm-export.manager.js";
+export type { LlmExportZones } from "../domain/manager/prompt/normalize-for-llm-export.manager.js";
+export { ThinkingContext } from "../domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
+export type { ThinkingContextOptions } from "../domain/manager/prompt/apply-thinking-context-for-llm.manager.js";
+export { PreviewThinkingContext } from "../service/prompt/impl/resolve-preview-thinking-context.service.js";
+export type { ResolvePreviewThinkingContextInput } from "../service/prompt/impl/resolve-preview-thinking-context.service.js";
 export {
     ALLOWED_DYNAMIC_ROOT_MACROS,
     DynamicMacros,
 } from "../domain/model/prompt/validate-dynamic-macros.js";
-export { DynamicMacrosExpansion } from "../domain/manager/prompt/expand-dynamic-macros.js";
-export { PromptBuilder } from "../service/prompt/render-prompt.js";
+export { DynamicMacrosExpansion } from "../domain/manager/prompt/expand-dynamic-macros.manager.js";
+export { PromptBuilder } from "../domain/manager/prompt/render-prompt.manager.js";
 export type {
     PromptAssemblyOptions,
     PromptPreviewTurn,
@@ -40,8 +40,8 @@ export type {
     PromptTurnCardData,
     PromptWorkplaceCardData,
     PromptWorkplaceFileCardData,
-} from "../service/prompt/render-prompt.js";
-export { PromptPreviewTurns } from "../service/prompt/prompt-preview-turns.js";
+} from "../domain/manager/prompt/render-prompt.manager.js";
+export { PromptPreviewTurns } from "../domain/component/prompt/prompt-preview-turns.js";
 export type {
     PromptRenderContext,
     PromptSkillIndexEntry,

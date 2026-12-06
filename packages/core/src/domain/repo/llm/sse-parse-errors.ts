@@ -8,7 +8,7 @@ import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { ContentBlock } from "@/domain/model/chat/content-block.js";
 import { LogFactory } from "@/infra/log/logger.js";
-import type { DegradedToolCall, LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
+import type { DegradedToolCall, LlmProtocolKind } from "@/domain/model/llm/llm-protocol-types.js";
 
 const log = LogFactory.create("llm.sse-parse");
 

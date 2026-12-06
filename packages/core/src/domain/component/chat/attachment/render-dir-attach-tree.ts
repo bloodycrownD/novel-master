@@ -6,8 +6,8 @@
  */
 
 import {Encoding} from "@/common/encoding.js";
-import type {VfsService} from "@/domain/model/vfs/vfs-service.port.js";
-import type {SessionKkvService} from "@/domain/model/session-kkv/session-kkv.port.js";
+import type {VfsService} from "@/domain/model/vfs/vfs-service.js";
+import type {SessionKkvService} from "@/domain/model/session-kkv/session-kkv.js";
 
 /** 单次目录树拼装 UTF-8 上限（SPEC：512KiB）。 */
 const ATTACH_DIR_TREE_MAX_UTF8_BYTES = 512 * 1024;

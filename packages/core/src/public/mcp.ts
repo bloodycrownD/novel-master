@@ -1,13 +1,13 @@
-export type {McpConnectionManager, McpOAuth} from "../domain/model/mcp/mcp-connection.port.js";
+export type {McpConnectionManager, McpOAuth} from "../domain/repo/mcp/port/mcp-connection.port.js";
 export type {McpToolSnapshot, McpServerStatus, McpServerState} from "../domain/model/mcp/mcp-tool-snapshot.js";
 export type {McpFailure, McpFailureKind, McpFailureAction} from "../domain/model/mcp/mcp-failure.js";
 export type {McpServerConfig, McpTransportType, McpAuthType, McpAuthConfig, McpTransportConfig} from "../domain/model/mcp/mcp-server-config.js";
 export {McpServerConfigOps, MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS} from "../domain/model/mcp/mcp-server-config.js";
 export {McpConfigParser} from "../domain/component/mcp/parse-mcp-server-config.js";
-export {McpServerRename} from "../domain/manager/mcp/rename-mcp-server.js";
-export {McpConnectionManagerFactory, type McpConnectionManagerDeps} from "../domain/manager/mcp/create-mcp-connection-manager.js";
+export {McpServerRename} from "../domain/manager/mcp/rename-mcp-server.manager.js";
+export {McpConnectionManagerFactory, type McpConnectionManagerDeps} from "../domain/manager/mcp/create-mcp-connection-manager.manager.js";
 export type {McpHttpRequest, McpHttpResponse, McpRequestFn} from "../infra/mcp/ports/mcp-transport.port.js";
-export {McpConfigStoreFactory} from "../domain/repo/mcp/mcp-config-store.js";
-export {McpSecretRefs, type McpConfigStore, type McpDisabledTools, type McpRenameOutcome} from "../domain/model/mcp/mcp-config-store.port.js";
+export {McpConfigStoreFactory} from "../domain/repo/mcp/impl/mcp-config-store.repository.js";
+export {McpSecretRefs, type McpConfigStore, type McpDisabledTools, type McpRenameOutcome} from "../domain/repo/mcp/port/mcp-config-store.port.js";
 export {McpOAuthFactory} from "../domain/repo/mcp/mcp-oauth-provider.js";
 export {McpToolSlug} from "../domain/component/mcp/slugify-mcp-tool-name.js";

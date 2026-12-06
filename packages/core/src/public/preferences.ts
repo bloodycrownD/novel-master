@@ -8,4 +8,4 @@
  * @module public/preferences
  */
 
-export { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention } from "../service/persistent-preferences/impl/preference-keys.js";
+export { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VFS_VERSION_RETENTION_DEFAULT, VfsVersionRetention } from "../domain/model/persistent-preferences/preference-keys.js";

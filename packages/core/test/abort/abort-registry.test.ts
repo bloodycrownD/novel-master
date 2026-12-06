@@ -2,13 +2,13 @@
  * T-S8：泛化 `AbortRegistry` 的登记/中断/释放语义。
  *
  * 与 `signal-view.test.ts` 区分：那一份测的是裸 `AbortSignal` 的只读适配，
- * 本文件才锁 registry 自身——abort(key) 只取消该 key、abortAll 取消全部、
- * unregister 所有权比对、register 覆盖 vs tryRegister 冲突。
+ * 本文件才锁 registry 自身——abort(key) 只取消该 key、unregister 所有权比对、
+ * register 覆盖 vs tryRegister 冲突。
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortRegistryFactory  } from "@/domain/component/abort/create-abort-registry.js";
+import {  AbortRegistryFactory  } from "@/domain/component/abort/abort-registry.js";
 import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
 import {  ABORT_KEY  } from "@/domain/component/abort/abort-key.js";
 
@@ -43,21 +43,6 @@ describe("AbortRegistry 泛化语义（T-S8）", () => {
         assert.equal(scope.checkpoint()?.kind, "cancelled");
     });
 
-    it("abortAll(reason) 取消全部登记项，且不改变登记表", () => {
-        const registry = AbortRegistryFactory.create();
-        const first = AbortScopeFactory.create();
-        const second = AbortScopeFactory.create();
-        registry.register(ABORT_KEY.backup("r1"), first);
-        registry.register(ABORT_KEY.dbMaintenance("m1"), second);
-
-        registry.abortAll("shutdown");
-
-        assert.equal(first.reason, "shutdown");
-        assert.equal(second.reason, "shutdown");
-        assert.equal(registry.has(ABORT_KEY.backup("r1")), true);
-        assert.equal(registry.has(ABORT_KEY.dbMaintenance("m1")), true);
-    });
-
     it("unregister 所有权比对：旧 scope 的反注册不误删覆盖后的新 scope", () => {
         const registry = AbortRegistryFactory.create();
         const oldScope = AbortScopeFactory.create();
@@ -67,7 +52,6 @@ describe("AbortRegistry 泛化语义（T-S8）", () => {
 
         registry.unregister(ABORT_KEY.compaction("s1"), oldScope);
         assert.equal(registry.has(ABORT_KEY.compaction("s1")), true);
-        assert.equal(registry.get(ABORT_KEY.compaction("s1")), newScope);
 
         registry.unregister(ABORT_KEY.compaction("s1"), newScope);
         assert.equal(registry.has(ABORT_KEY.compaction("s1")), false);
@@ -90,15 +74,13 @@ describe("AbortRegistry 泛化语义（T-S8）", () => {
         assert.equal(registry.has("same-key"), false);
     });
 
-    it("tryRegister / registerIfAbsent 冲突返回 false 且不覆盖既有 scope", () => {
+    it("tryRegister 冲突返回 false 且不覆盖既有 scope", () => {
         const registry = AbortRegistryFactory.create();
         const winner = AbortScopeFactory.create();
         const loser = AbortScopeFactory.create();
 
         assert.equal(registry.tryRegister("k", winner), true);
         assert.equal(registry.tryRegister("k", loser), false);
-        assert.equal(registry.registerIfAbsent("k", loser), false);
-        assert.equal(registry.get("k"), winner);
 
         // 败方照常走 finally：所有权比对不删赢家。
         registry.unregister("k", loser);
@@ -107,15 +89,5 @@ describe("AbortRegistry 泛化语义（T-S8）", () => {
         assert.equal(registry.has("k"), false);
         // 释放后可重新 claim。
         assert.equal(registry.tryRegister("k", loser), true);
-    });
-
-    it("entries() 暴露当前登记项（应用退出侧 abortAll 的遍历底表）", () => {
-        const registry = AbortRegistryFactory.create();
-        const scope = AbortScopeFactory.create();
-        registry.register(ABORT_KEY.agent("s1"), scope);
-        const entries = [...registry.entries()];
-        assert.equal(entries.length, 1);
-        assert.equal(entries[0]![0], ABORT_KEY.agent("s1"));
-        assert.equal(entries[0]![1], scope);
     });
 });

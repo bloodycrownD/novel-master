@@ -11,7 +11,7 @@ import {  TextBlocks  } from "@novel-master/core/chat";
 import {  PromptBuilder  } from "@novel-master/core/prompt";
 import {  MessageBodyText  } from "../../src/domain/component/chat/content/message-body-text.js";
 import {  ChatMessage  } from "../../src/domain/component/chat/message/chat-message.js";
-import {  PromptAssembler  } from "../../src/domain/manager/chat/prompt-assembler.js";
+import {  PromptAssembler  } from "../../src/domain/manager/chat/prompt-assembler.manager.js";
 import {  UserMessageFormatter  } from "../../src/domain/component/chat/prompt/user-message-formatter.js";
 const PROMPT_FILE_SEEN_SHORT_TIP = "该文件前文已引用，无需读取或加载";
 import {  DirAttachTreeRenderer  } from "../../src/domain/component/chat/attachment/render-dir-attach-tree.js";
@@ -20,7 +20,7 @@ import type { MessageAttachment } from "../../src/domain/model/chat/message-atta
 import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/domain/component/chat/attachment/attach-budget.js";
 import {  RuleSnapshotCodec  } from "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  SessionKkvServiceFactory  } from "../../src/service/session-kkv/create-session-kkv-service.js";
+import {  SessionKkvServiceFactory  } from "../../src/bootstrap/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

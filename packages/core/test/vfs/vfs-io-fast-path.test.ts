@@ -4,10 +4,10 @@ import {  describe, it, mock  } from "node:test";
 import {  DefaultVfsIoService  } from "@novel-master/core/vfs";
 import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
 import {  Concurrency  } from "../../src/common/concurrency.js";
-import {  LiveHeadRevisionSeeder  } from "../../src/domain/manager/vfs/seed-live-head-revisions.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-revision.repository.js";
-import {  SqliteVfsContentStore  } from "../../src/domain/repo/vfs/sqlite-vfs-content-store.js";
+import {  LiveHeadRevisionSeeder  } from "../../src/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  SqliteVfsContentStore  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

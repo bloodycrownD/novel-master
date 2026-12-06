@@ -9,7 +9,7 @@
  * @module domain/component/vfs/vfs-entry-ops
  */
 
-import type { VfsService } from "../../model/vfs/vfs-service.port.js";
+import type { VfsService } from "../../model/vfs/vfs-service.js";
 
 export const VfsEntryOps = {
     /** 新建文件（默认空内容）。 */

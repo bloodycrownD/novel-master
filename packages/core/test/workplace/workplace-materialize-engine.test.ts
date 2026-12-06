@@ -2,9 +2,9 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
-import {  WorkplaceRuleEngine  } from "@/domain/manager/workplace/workplace-rule-engine.js";
-import {  WorkplaceMaterializeEngine  } from "@/domain/manager/workplace/workplace-materialize-engine.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import {  WorkplaceRuleEngine  } from "@/domain/manager/workplace/workplace-rule-engine.manager.js";
+import {  WorkplaceMaterializeEngine  } from "@/domain/manager/workplace/workplace-materialize-engine.manager.js";
 import {  DEFAULT_WORKPLACE_DIR_RULE  } from "@/domain/model/workplace/default-dir-rule.js";
 
 const ROOT = "/projects/p1/workplace";

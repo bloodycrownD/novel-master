@@ -6,7 +6,7 @@
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
-import { SchemaMigrationsSql } from "@/infra/sql-template/generated/schema_migrations.mapper.generated.js";
+import { SchemaMigrationsSql } from "@/generated/migration/schema_migrations.mapper.generated.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
 
 const TABLE = "schema_migrations";

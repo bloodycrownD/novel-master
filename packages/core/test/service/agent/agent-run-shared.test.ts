@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 import {  AppError, AppErrorOps  } from "@/errors/app-error.js";
 import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
 import type { SessionAgentConfig } from "@/domain/model/chat/session-agent-config.js";
-import {  AgentRunShared, type AgentRunRuntimePort  } from "@/service/agent/logic/agent-run-shared.js";
+import {  AgentRunShared, type AgentRunRuntimePort  } from "@/domain/manager/agent/agent-run-shared.manager.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 import {  rejectsErr, unwrap  } from "../../helpers/result-unwrap.js";
 

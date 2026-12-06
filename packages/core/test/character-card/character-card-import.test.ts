@@ -11,12 +11,12 @@ import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix
 import {  buildBrokenPngBytes, buildPngWithTextChara  } from "./helpers/png-chara-fixture.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT, SESSION_KKV_DOMAIN_USER_VFS_PENDING  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
 import {  sessionApiPromptTokenCache  } from "../../src/domain/repo/tokenizer/session-api-prompt-token-cache.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsContentStore  } from "../../src/domain/repo/vfs/sqlite-vfs-content-store.js";
-import {  SqliteWorkplaceRepository  } from "../../src/domain/repo/workplace/sqlite-workplace.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsContentStore  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  SqliteWorkplaceRepository  } from "../../src/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type { WorkplaceDirRule } from "../../src/domain/model/workplace/workplace-types.js";
-import type { WorkplaceRepository } from "../../src/domain/repo/workplace/workplace.port.js";
-import {  DefaultCharacterCardImportService  } from "../../src/domain/manager/vfs/character-card-import.service.js";
+import type { WorkplaceRepository } from "../../src/domain/repo/workplace/port/workplace.port.js";
+import {  DefaultCharacterCardImportService  } from "../../src/service/vfs/impl/character-card-import.service.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";

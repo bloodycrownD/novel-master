@@ -8,7 +8,7 @@
  */
 
 import type { ContentBlock } from "@/domain/model/chat/content-block.js";
-import type { LlmStreamEvent } from "@/domain/model/llm/adapter.port.js";
+import type { LlmStreamEvent } from "@/domain/model/llm/llm-protocol-types.js";
 
 type StreamPartialToolUse = {
     readonly id: string;

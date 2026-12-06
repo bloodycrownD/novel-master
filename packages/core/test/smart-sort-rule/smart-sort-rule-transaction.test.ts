@@ -18,9 +18,9 @@ import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
 import {  BUILTIN_SMART_SORT_RULE_ROWS  } from "@/bootstrap/smart-sort-rule/builtin-smart-sort-rules.js";
 import {  SmartSortRule  } from "@/domain/model/smart-sort-rule/smart-sort-rule.js";
-import {  SqliteSmartSortRuleRepository  } from "@/domain/repo/smart-sort-rule/sqlite-smart-sort-rule.repository.js";
-import type { SmartSortRuleRepository } from "@/domain/repo/smart-sort-rule/smart-sort-rule.port.js";
-import {  DefaultSmartSortRuleService  } from "@/domain/manager/smart-sort-rule/smart-sort-rule.service.js";
+import {  SqliteSmartSortRuleRepository  } from "@/domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.js";
+import type { SmartSortRuleRepository } from "@/domain/repo/smart-sort-rule/port/smart-sort-rule.port.js";
+import {  DefaultSmartSortRuleService  } from "@/service/smart-sort-rule/impl/smart-sort-rule.service.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 

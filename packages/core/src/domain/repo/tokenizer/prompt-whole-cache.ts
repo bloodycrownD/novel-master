@@ -34,8 +34,8 @@
 
 import { PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS } from "@/domain/model/session-kkv/session-kkv-domains.js";
 import { LogFactory } from "@/infra/log/logger.js";
-import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.port.js";
-import type { TokenCounterKind } from "@/domain/model/tokenizer/token-counter.port.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import type { TokenCounterKind } from "@/domain/model/tokenizer/tokenizer-family.js";
 
 const log = LogFactory.create("tokenizer.prompt-whole-cache");
 

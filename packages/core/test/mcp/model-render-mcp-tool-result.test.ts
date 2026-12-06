@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { McpToolResultRenderer } from "../../src/domain/component/mcp/render-mcp-tool-result.js";
-import { McpToolAdapter } from "../../src/domain/manager/mcp/to-nm-tool.js";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.js";
+import { McpToolAdapter } from "../../src/domain/manager/mcp/to-nm-tool.manager.js";
+import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "../../src/domain/component/tool/tool-output-limits.js";
 import { ToolRegistry } from "../../src/domain/component/tool/tool-registry.js";
-import { ToolRunner } from "../../src/domain/manager/tool/tool-runner.js";
+import { ToolRunner } from "../../src/domain/manager/tool/tool-runner.manager.js";
 import { ToolDefinitions } from "../../src/domain/repo/llm/tool-definitions.js";
 import { Result } from "../../src/errors/either.js";
 import type { McpFailure } from "../../src/domain/model/mcp/mcp-failure.js";

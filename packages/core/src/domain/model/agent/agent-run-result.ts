@@ -4,7 +4,7 @@
  * @module domain/model/agent/agent-run-result
  */
 
-import type { LlmTokenUsage } from "@/domain/model/llm/adapter.port.js";
+import type { LlmTokenUsage } from "@/domain/model/llm/llm-protocol-types.js";
 
 /** Summary of one model round-trip within a run. */
 export interface ModelRoundSummary {

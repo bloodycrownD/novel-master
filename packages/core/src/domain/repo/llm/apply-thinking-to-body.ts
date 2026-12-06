@@ -5,7 +5,7 @@
  */
 
 import type { ModelThinkingParams } from "@/domain/model/provider/model-thinking-params.js";
-import type { LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
+import type { LlmProtocolKind } from "@/domain/model/llm/llm-protocol-types.js";
 
 type ThinkingOf<P extends LlmProtocolKind> = Extract<ModelThinkingParams, { protocol: P }>;
 

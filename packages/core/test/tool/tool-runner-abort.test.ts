@@ -11,7 +11,7 @@ import {  getEventListeners  } from "node:events";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 
-import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.js";
+import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
 import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
 import {  Result  } from "../../src/errors/either.js";
 

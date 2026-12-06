@@ -23,7 +23,7 @@
       "@novel-master/core/workplace": ["./src/public/workplace.ts"],
       "@novel-master/core/format": ["./src/public/format.ts"],
       "@novel-master/core/tdbc": ["./src/infra/tdbc/index.ts"],
-      "@novel-master/core/sksp": ["./src/infra/sksp/index.ts"],
+      "@novel-master/core/sksp": ["./src/public/sksp.ts"],
       "@novel-master/core/nmtp": ["./src/public/nmtp.ts"],
       "@novel-master/core/tokenizer": ["./src/public/tokenizer.ts"],
       "@novel-master/core/llm-protocol": ["./src/public/llm-protocol.ts"],

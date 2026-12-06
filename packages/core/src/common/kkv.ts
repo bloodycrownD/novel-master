@@ -10,7 +10,7 @@
 
 import {AppErrorOps, type AppError} from "../errors/app-error.js";
 import {Result} from "../errors/either.js";
-import type {KkvService} from "../service/kkv/kkv.port.js";
+import type {KkvService} from "../domain/model/kkv/kkv.js";
 
 export const Kkv = {
     /** 读值：`KKV_NOT_FOUND` 归一为 `undefined`（Ok），其余失败沿 `Result.err` 原样接力。 */

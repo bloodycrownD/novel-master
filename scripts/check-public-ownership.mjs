@@ -127,6 +127,12 @@ const EXCEPTIONS = [
     why: "nmtp 是 tokenizer 驱动包的协议入口（变更点 6 拍板迁 public），TokenizerDriver 契约与 TokenizerRegistry 实例按 R4 住 manager/tokenizer",
   },
   {
+    barrel: "tokenizer",
+    domains: ["domain/manager/prompt"],
+    symbols: ["serializePromptLlmInput"],
+    why: "token 计数 parity 取值点（PromptBuilder.cliText）按 R1-04 收口与 PromptBuilder 同居 manager/prompt，tokenizer 门面是驱动包与三端的统一出口（manager:tokenizer -> manager:prompt 走 R3 登记）",
+  },
+  {
     barrel: "llm-protocol",
     domains: ["domain/model/llm", "domain/repo/llm"],
     why: "llm-protocol 是 LLM 协议驱动包的统一入口（变更点 6 拍板迁 public），adapter 纯类型住 model/llm、ToolDefinitions 与 registry 住 repo/llm（R4），入口对两者都可引",

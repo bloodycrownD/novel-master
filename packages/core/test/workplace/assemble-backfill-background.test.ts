@@ -19,16 +19,16 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { SessionKkvService } from "../../src/service/session-kkv/session-kkv.port.js";
+import type { SessionKkvService } from "../../src/domain/model/session-kkv/session-kkv.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
-import {  FileCache  } from "../../src/domain/manager/workplace/load-or-fill-file-cache.js";
+import {  FileCache  } from "../../src/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  RuleSnapshotCodec  } from "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { Hash } from "@/common/hash.js";
-import type { VfsService } from "../../src/domain/model/vfs/vfs-service.port.js";
+import type { VfsService } from "../../src/domain/model/vfs/vfs-service.js";
 import type { AgentPromptLayout } from "../../src/domain/model/prompt/agent-prompt-layout.js";
-import {  SessionKkvServiceFactory  } from "../../src/service/session-kkv/create-session-kkv-service.js";
-import {  WorkplaceServiceFactory  } from "../../src/service/workplace/create-workplace-service.js";
-import {  WorkplaceDisplayAssembler  } from "../../src/domain/manager/workplace/assemble-workplace-display.js";
+import {  SessionKkvServiceFactory  } from "../../src/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  WorkplaceServiceFactory  } from "../../src/bootstrap/workplace/create-workplace-service.js";
+import {  WorkplaceDisplayAssembler  } from "../../src/domain/manager/workplace/assemble-workplace-display.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -239,7 +239,7 @@ describe("workplace 冷 miss 回填后台化", () => {
         process.on("unhandledRejection", onUnhandled);
         try {
             // deferBackfillWrite: set 必抛——返回仍须是正文，不能冒泡
-            const { FileCache: FileCacheMod } = await import("../../src/domain/manager/workplace/load-or-fill-file-cache.js");
+            const { FileCache: FileCacheMod } = await import("../../src/domain/manager/workplace/load-or-fill-file-cache.manager.js");
             const payload = await FileCacheMod.fillFromVfs(deps, { deferBackfillWrite: true });
             assert.equal(payload.body, "失败静默正文");
             await FileCache.settlePendingBackfills();
@@ -269,7 +269,7 @@ describe("workplace 冷 miss 回填后台化", () => {
                 await inner.set(s, d, k, v);
             },
         };
-        const { FileCache: FileCacheMod } = await import("../../src/domain/manager/workplace/load-or-fill-file-cache.js");
+        const { FileCache: FileCacheMod } = await import("../../src/domain/manager/workplace/load-or-fill-file-cache.manager.js");
         const payload = await FileCacheMod.fillFromVfs(
             {
                 sessionId: "bf6",

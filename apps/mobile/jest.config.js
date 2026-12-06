@@ -168,7 +168,7 @@ module.exports = {
     ),
     '^@novel-master/core/sksp$': path.join(
       repoRoot,
-      'packages/core/dist/infra/sksp/index.js',
+      'packages/core/dist/public/sksp.js',
     ),
     '^@novel-master/core/kkv$': path.join(
       repoRoot,

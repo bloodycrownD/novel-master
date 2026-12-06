@@ -6,7 +6,7 @@
  * @module domain/component/tokenizer/resolve-tokenizer-family
  */
 
-import type { TokenizerFamily } from "@/domain/model/tokenizer/token-counter.port.js";
+import type { TokenizerFamily } from "@/domain/model/tokenizer/tokenizer-family.js";
 import type { TokenizerOverride } from "@/domain/model/tokenizer/tokenizer-override.js";
 
 /** GPT instruct/completion models that map to tiktoken by exact id. */
@@ -28,7 +28,7 @@ const TEXT_COMPLETION_MODELS = [
     "text-embedding-ada-002",
 ] as const;
 
-// nm-style note: namespace 不叫 TokenizerFamily——model/tokenizer 的 token-counter.port.ts 已有同名类型，
+// nm-style note: namespace 不叫 TokenizerFamily——model/tokenizer 的 tokenizer-family.ts 已有同名类型，
 // barrel 同名导出会撞，按内容主体加 Resolver 修饰。
 
 export const TokenizerFamilyResolver = {

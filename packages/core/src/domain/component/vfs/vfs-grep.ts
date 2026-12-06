@@ -6,7 +6,7 @@
 
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { VfsGrepMatch, VfsGrepOptions } from "../../model/vfs/vfs-service.port.js";
+import type { VfsGrepMatch, VfsGrepOptions } from "../../model/vfs/vfs-service.js";
 
 export type { VfsGrepOptions };
 

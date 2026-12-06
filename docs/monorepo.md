@@ -37,7 +37,7 @@
 ## `@novel-master/core` 导出与分层
 
 - **子路径 export**（`package.json` `exports`）：`./tdbc`、`./sksp`、`./nmtp`、`./front-matter`、`./kkv` — 宿主按需 import，避免从根 `index.ts` 拉全量桶。
-- **Repository 实现目标目录**：仓储实现跟着功能走，放 `domain/repo/<功能>`（`*.port.ts` 契约与 `sqlite-*.repository.ts` 实现同居，mapper 生成物随仓储）；`infra/` 只剩机制，对 domain / service 零引用（D2 裁决，方向守卫 `test/architecture/domain-layer-direction.test.ts` 机器可验证）。
+- **Repository 实现目标目录**：仓储实现跟着功能走，放 `domain/repo/<功能>/`（契约在 `port/`、实现统一 `impl/*.repository.ts`）；mapper 与 schema 生成物不随仓储，统一住核心层顶层 `generated/` 专区（按「生成方式 / 功能」分两级——业务表 `generated/sql/<功能>/`、迁移机制 `generated/migration/`、建表语句 `generated/schema/`，生成的代码不属于任何层）；`infra/` 只剩机制，对 domain / service 零引用（D2 裁决，方向守卫 `test/architecture/domain-layer-direction.test.ts` 机器可验证）。
 
 ## `@novel-master/core` 路径别名
 

@@ -5,13 +5,13 @@ import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
 import {  Result  } from "../../src/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
-import {  DefaultModelRequestService  } from "../../src/domain/manager/provider/model-request.service.js";
-import type { LlmProtocolAdapter } from "../../src/domain/repo/llm/adapter.port.js";
-import type { ProviderRepository } from "../../src/domain/repo/provider/provider.port.js";
-import type { SavedModelRepository } from "../../src/domain/repo/provider/saved-model.port.js";
-import type { SecretStore } from "../../src/infra/sksp/ports/secret-store.port.js";
-import type { ModelRetryPolicyService } from "../../src/service/provider/model-retry-policy.port.js";
-import {  DefaultSavedModelSettings  } from "../../src/domain/manager/provider/default-saved-model-settings.js";
+import {  DefaultModelRequestService  } from "../../src/service/provider/impl/model-request.service.js";
+import type { LlmProtocolAdapter } from "../../src/domain/repo/llm/port/adapter.port.js";
+import type { ProviderRepository } from "../../src/domain/repo/provider/port/provider.port.js";
+import type { SavedModelRepository } from "../../src/domain/repo/provider/port/saved-model.port.js";
+import type { SecretStore } from "../../src/domain/model/sksp/secret-store.js";
+import type { ModelRetryPolicyService } from "../../src/service/provider/port/model-retry-policy.port.js";
+import {  DefaultSavedModelSettings  } from "../../src/domain/manager/provider/default-saved-model-settings.manager.js";
 
 const providerRepo: ProviderRepository = {
     list: async () => Result.ok([]),

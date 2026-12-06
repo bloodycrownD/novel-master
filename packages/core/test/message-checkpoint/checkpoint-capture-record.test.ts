@@ -12,8 +12,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  MessageCheckpointFactory  } from "../../src/service/message-checkpoint/message-checkpoint-factory.js";
-import {  SessionFiles  } from "../../src/domain/manager/message-checkpoint/list-session-files.js";
+import {  MessageCheckpointFactory  } from "../../src/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import {  SessionFiles  } from "../../src/domain/manager/message-checkpoint/list-session-files.manager.js";
 
 describe("capture 紧凑记录（T-RB4）", () => {
     it("同树去重：连续两条消息树相同 → 两条锚点指向同一条 record", async () => {

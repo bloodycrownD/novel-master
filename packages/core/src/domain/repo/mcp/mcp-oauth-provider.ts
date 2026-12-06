@@ -24,11 +24,11 @@ import { Guards } from "@/common/guards.js";
 import { Json } from "@/common/json.js";
 import { Random } from "@/common/random.js";
 import type { McpAuthType, McpServerConfig } from "@/domain/model/mcp/mcp-server-config.js";
-import { McpSecretRefs } from "@/domain/model/mcp/mcp-config-store.port.js";
-import type { McpOAuth } from "@/domain/model/mcp/mcp-connection.port.js";
+import { McpSecretRefs } from "@/domain/repo/mcp/port/mcp-config-store.port.js";
+import type { McpOAuth } from "@/domain/repo/mcp/port/mcp-connection.port.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { SecretStore } from "@/infra/sksp/ports/secret-store.port.js";
+import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
 
 /** `mcp/{serverId}/oauth` 单键的持久化形状；undefined 字段经 JSON.stringify 消失即删除语义。 */
 interface McpOAuthPersisted {

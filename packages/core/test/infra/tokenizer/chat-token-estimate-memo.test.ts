@@ -16,7 +16,7 @@ import {  beforeEach, describe, it  } from "node:test";
 import {  registerNodeTokenizerDriverForTests  } from "../../helpers/register-node-tokenizer-driver-for-tests.js";
 import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
 import {  DefaultTokenCounterRegistry, CurrentPromptTokens, sessionApiPromptTokenCache  } from "../../../src/public/tokenizer.js";
-import {  ChatTokenEstimateMemo  } from "../../../src/domain/manager/tokenizer/chat-token-estimate-memo.js";
+import {  ChatTokenEstimateMemo  } from "../../../src/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
 import type { PromptRenderContext } from "../../../src/domain/model/prompt/prompt-render-context.js";
 import {  emptyRegistryDeps  } from "./registry-test-helpers.js";
 

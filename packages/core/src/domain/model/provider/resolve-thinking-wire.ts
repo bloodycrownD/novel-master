@@ -9,7 +9,7 @@
  * @module domain/model/provider/resolve-thinking-wire
  */
 
-import type { LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
+import type { LlmProtocolKind } from "@/domain/model/llm/llm-protocol-types.js";
 import { ANTHROPIC_SAMPLING_DEFAULTS, GEMINI_SAMPLING_DEFAULTS, OPENAI_SAMPLING_DEFAULTS } from "@/domain/model/provider/protocol-sampling-defaults.js";
 import type { SavedModelSamplingSettings } from "@/domain/model/provider/saved-model-settings.js";
 

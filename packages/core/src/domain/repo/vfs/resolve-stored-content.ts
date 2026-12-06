@@ -9,7 +9,7 @@
 
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { VfsContentStore } from "./vfs-content-store.port.js";
+import type { VfsContentStore } from "./port/vfs-content-store.port.js";
 
 // legacy-port: VfsContentStore — phase 4（get 失败走 Result，本层透传）
 

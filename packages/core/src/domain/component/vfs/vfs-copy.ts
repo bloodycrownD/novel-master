@@ -7,7 +7,7 @@
 import { Path } from "@/common/path.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { VfsService } from "../../model/vfs/vfs-service.port.js";
+import type { VfsService } from "../../model/vfs/vfs-service.js";
 import { VfsMove } from "./vfs-move.js";
 
 export type CopyVfsPathOptions = {

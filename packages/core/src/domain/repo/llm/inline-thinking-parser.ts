@@ -7,7 +7,7 @@
  * @module domain/repo/llm/inline-thinking-parser
  */
 
-import type { LlmStreamEvent } from "@/domain/model/llm/adapter.port.js";
+import type { LlmStreamEvent } from "@/domain/model/llm/llm-protocol-types.js";
 
 export const InlineThinkingParser = {
     /**

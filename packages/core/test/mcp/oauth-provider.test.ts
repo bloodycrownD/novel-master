@@ -3,9 +3,9 @@ import { describe, it } from "node:test";
 
 import { auth, type FetchLike } from "@modelcontextprotocol/client";
 import type { McpServerConfig } from "../../src/domain/model/mcp/mcp-server-config.js";
-import { McpSecretRefs } from "../../src/domain/model/mcp/mcp-config-store.port.js";
+import { McpSecretRefs } from "../../src/domain/repo/mcp/port/mcp-config-store.port.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
-import type { SecretStore } from "../../src/infra/sksp/ports/secret-store.port.js";
+import type { SecretStore } from "../../src/domain/model/sksp/secret-store.js";
 import { McpOAuthFactory, McpOAuthProvider } from "../../src/domain/repo/mcp/mcp-oauth-provider.js";
 
 /** 内存 fake SecretStore：明文落 Map，断言直接读（照 store-config.test.ts 先例）。 */

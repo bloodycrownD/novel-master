@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
-import {  OrphanToolResults  } from "../../../src/service/prompt/normalize-orphan-tool-results-for-llm.js";
+import {  OrphanToolResults  } from "../../../src/domain/manager/prompt/normalize-orphan-tool-results-for-llm.manager.js";
 
 describe("normalizeOrphanToolResultsForLlm", () => {
     it("converts tool_result to text when assistant tool_use is not visible", () => {

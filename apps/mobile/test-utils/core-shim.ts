@@ -27,7 +27,7 @@ export {Result} from '../../../packages/core/dist/errors/either.js';
 // 路径前缀归一已收敛到 common/Path（ensureTrailingSlash 成员）；statusKey 随
 // CloudSyncPaths（infra/cloud-sync/logic/paths.js）导出，shim 消费者直连即可。
 export {CloudSyncCoordinator, CloudSyncStatusParser} from '../../../packages/core/dist/infra/cloud-sync/index.js';
-export type {KkvService} from '../../../packages/core/dist/service/kkv/kkv.port.js';
+export type {KkvService} from '../../../packages/core/dist/domain/model/kkv/kkv.js';
 export {DepthSlice} from '../../../packages/core/dist/domain/component/depth/depth-slice.js';
 export {WorkplaceEval} from '../../../packages/core/dist/domain/component/workplace/workplace-eval.js';
 export {DEFAULT_WORKPLACE_DIR_RULE} from '../../../packages/core/dist/domain/model/workplace/default-dir-rule.js';
@@ -39,14 +39,14 @@ export {TextBlocks} from '../../../packages/core/dist/domain/component/chat/cont
 // 「删除动作会触发调度」这一接线，不关心调度体。
 export const Maintenance = {schedule: (_conn: unknown, ..._ids: readonly string[]) => undefined} as const;
 export {ToolRegistry} from '../../../packages/core/dist/domain/component/tool/tool-registry.js';
-export {ToolResultBlock} from '../../../packages/core/dist/domain/manager/tool/build-tool-result-block.js';
-export {BuiltinTools} from '../../../packages/core/dist/domain/manager/tool/register-builtin-tools.js';
-export {AgentTools} from '../../../packages/core/dist/domain/manager/agent/resolve-agent-tools.js';
+export {ToolResultBlock} from '../../../packages/core/dist/domain/manager/tool/build-tool-result-block.manager.js';
+export {BuiltinTools} from '../../../packages/core/dist/domain/manager/tool/register-builtin-tools.manager.js';
+export {AgentTools} from '../../../packages/core/dist/domain/manager/agent/resolve-agent-tools.manager.js';
 export {AgentDefinitionValidator} from '../../../packages/core/dist/domain/component/agent/validate-agent-definition.js';
 export {AgentServiceFactory} from '../../../packages/core/dist/public/agent.js';
-export {ChatAgentSession} from '../../../packages/core/dist/service/agent/impl/chat-agent-session.js';
-export {AGENT_RUN_RESOLVE_KEYS, AgentRunShared} from '../../../packages/core/dist/service/agent/logic/agent-run-shared.js';
-export {AgentTurnRunner} from '../../../packages/core/dist/service/agent/logic/run-agent-turn.js';
+export {ChatAgentSession} from '../../../packages/core/dist/service/agent/impl/chat-agent-session.service.js';
+export {AGENT_RUN_RESOLVE_KEYS, AgentRunShared} from '../../../packages/core/dist/domain/manager/agent/agent-run-shared.manager.js';
+export {AgentTurnRunner} from '../../../packages/core/dist/service/agent/impl/run-agent-turn.service.js';
 export type {AgentDefinition} from '../../../packages/core/dist/domain/model/agent/agent-definition.js';
 export type {AgentRunResult} from '../../../packages/core/dist/domain/model/agent/agent-run-result.js';
 // 搜索 curl 化（web-search-curl Step 7）：mobile 生产/测试实际引用的新导出

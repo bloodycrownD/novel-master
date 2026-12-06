@@ -19,7 +19,7 @@ import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
-import { BootstrapProbeSql } from "@/infra/sql-template/generated/bootstrap_probe.mapper.generated.js";
+import { BootstrapProbeSql } from "@/generated/migration/bootstrap_probe.mapper.generated.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
 import type { CoreMessageDescriptor } from "@/i18n/keys.js";
 import { LogFactory } from "@/infra/log/logger.js";
@@ -39,14 +39,23 @@ import {
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
     WORKPLACE_SCHEMA_STATEMENTS,
-} from "@/infra/sql-template/generated/schema.generated.js";
+} from "@/generated/schema/schema.generated.js";
 import { BuiltinProviders } from "./provider/seed-builtin-providers.js";
 import { BuiltinSmartSortRules } from "./smart-sort-rule/builtin-smart-sort-rules.js";
 import { BuiltinSkills } from "./skills/seed-builtin-skills.js";
 import { BuiltinGeneralAgent } from "./agent/seed-general-agent.js";
-// bootstrap 是内置任务的组装入口（service/maintenance 顶层注册六个任务）；维护
-// 任务依赖链上的模块一律直引 maintenance-registry.js，避免组装层反向卷入循环 import。
-import { Maintenance } from "@/service/maintenance/index.js";
+// bootstrap 是核心层的组装根：内置维护任务在下方启动维护段就地显式装配（先查
+// registeredIds 再逐个 register，重复启动幂等），不用 import 副作用；维护任务依赖链上
+// 的模块一律直引 maintenance-registry.js，避免组装层反向卷入循环 import。
+import { Maintenance } from "@/domain/manager/maintenance/index.js";
+import { BlobGcTask } from "@/domain/manager/maintenance/blob-gc.manager.js";
+import { CheckpointBackfillTask } from "@/domain/manager/maintenance/checkpoint-backfill.manager.js";
+import { CheckpointRecordGcTask } from "@/domain/manager/maintenance/checkpoint-record-gc.manager.js";
+import { FileCacheGcTask } from "@/domain/manager/maintenance/file-cache-gc.manager.js";
+import { PurgeDeletedTask } from "@/domain/manager/maintenance/purge-deleted.manager.js";
+import { createVersionCleanupTask } from "@/domain/manager/maintenance/version-cleanup.manager.js";
+import { createPersistentPreferences } from "@/bootstrap/persistent-preferences/create-persistent-preferences.js";
+import { PREF_KEY_VFS_VERSION_RETENTION_LIMIT, VfsVersionRetention } from "@/domain/model/persistent-preferences/preference-keys.js";
 import { SchemaColumnAlign } from "./schema-align/align-schema-columns.js";
 import { SchemaMigrations, SchemaMigrationsTable } from "./schema-migrations/index.js";
 import type { SchemaMigrationHooks } from "./schema-migrations/schema-migration.types.js";
@@ -427,13 +436,27 @@ export const NovelMasterBootstrap = {
             log.warn("general.yaml 补种失败（不阻断启动，下次启动重试）", { error });
         }
 
-        // 启动维护段（变更点 9）：挂 Maintenance.runAllAtStartup，替代退役的
+        // 启动维护段（变更点 9）：显式装配六个内置任务（驱动注册之后、任何
+        // Maintenance.schedule / runAllAtStartup 之前，重复调用幂等），再挂
+        // Maintenance.runAllAtStartup，替代退役的
         // IntegrityRepairRegistry 注册点——六个内置任务（version-cleanup / blob-gc /
         // file-cache-gc / checkpoint-record-gc / checkpoint-backfill / purge-deleted）
         // 各执行一次，承接上次运行途中被中断的工作；单任务失败只记日志不阻断启动，
         // 任务全部幂等，下次启动重试。purge-deleted 的两端启动触发点（desktop
         // connection / mobile startup-cleanup）由本段承接，不再各自显式调用。
         try {
+            // 就地装配六个内置任务（幂等）：已登记的任务跳过，重复启动不重复注册；
+            // version-cleanup 的保留上限读取口在装配时注入，run 时每次现读（T-GC2）。
+            const registered = new Set(Maintenance.registeredIds());
+            for (const task of [BlobGcTask, FileCacheGcTask, CheckpointRecordGcTask, CheckpointBackfillTask, PurgeDeletedTask]) {
+                if (!registered.has(task.id)) Maintenance.register(task);
+            }
+            if (!registered.has("version-cleanup")) {
+                Maintenance.register(createVersionCleanupTask(async (runConn) => {
+                    const rawLimit = await createPersistentPreferences(runConn).getPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT);
+                    return VfsVersionRetention.parse(rawLimit.ok ? rawLimit.value : undefined);
+                }));
+            }
             await Maintenance.runAllAtStartup(conn);
         } catch (error) {
             log.warn("启动维护任务执行失败（不阻断启动，下次启动重试）", { error });

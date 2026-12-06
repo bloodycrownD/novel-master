@@ -10,7 +10,7 @@
  * @module domain/component/command/fs-command
  */
 
-import type { VfsListEntry } from "@/domain/model/vfs/vfs-service.port.js";
+import type { VfsListEntry } from "@/domain/model/vfs/vfs-service.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 

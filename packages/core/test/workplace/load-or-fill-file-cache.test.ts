@@ -8,9 +8,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  Result  } from "../../src/errors/either.js";
-import {  FileCache  } from "../../src/domain/manager/workplace/load-or-fill-file-cache.js";
+import {  FileCache  } from "../../src/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
-import type { VfsService } from "../../src/domain/model/vfs/vfs-service.port.js";
+import type { VfsService } from "../../src/domain/model/vfs/vfs-service.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  CHARACTER_CARD_BLOB_COMPRESSED_GATE_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES  } from "../../src/domain/model/character-card/character-card-limits.js";

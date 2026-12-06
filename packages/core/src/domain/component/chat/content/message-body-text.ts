@@ -4,7 +4,7 @@
  * @module domain/component/chat/content/message-body-text
  */
 
-import { ToolOutput } from "@/domain/manager/tool/format-tool-output.js";
+import { ToolOutput } from "@/domain/manager/tool/format-tool-output.manager.js";
 import type { ContentBlock } from "../../../model/chat/content-block.js";
 import type { ChatMessageData } from "../../../model/chat/message.js";
 

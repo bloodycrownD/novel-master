@@ -6,11 +6,11 @@ import {  describe, it  } from "node:test";
 import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
 import {  userVfsUnifiedToolTurnFlag  } from "@/infra/config/user-vfs-unified-tool-turn.js";
 import {  AppErrorOps  } from "@/errors/app-error.js";
-import {  AgentTurnRunner, type AgentTurnRuntimePort  } from "@/service/agent/logic/run-agent-turn.js";
+import {  AgentTurnRunner, type AgentTurnRuntimePort  } from "@/service/agent/impl/run-agent-turn.service.js";
 import {  AttachmentScanner  } from "@/domain/component/chat/attachment/attachment-scanner.js";
 import type { ComposerDraftTokenRange } from "@/domain/model/chat/composer-draft.schema.js";
 import type { MessageAttachment } from "@/domain/model/chat/message-attachment.schema.js";
-import type { UserVfsTurnService } from "@/service/chat/user-vfs-turn.port.js";
+import type { UserVfsTurnService } from "@/service/chat/port/user-vfs-turn.port.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 
 /** 发送侧（mobile）区间扫描口径：逐区间 slice 单独扫（D9）。 */

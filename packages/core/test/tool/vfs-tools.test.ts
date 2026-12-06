@@ -2,18 +2,18 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.js";
-import {  FileTools  } from "../../src/domain/manager/tool/vfs-tools.js";
+import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
+import {  FileTools  } from "../../src/domain/manager/tool/vfs-tools.manager.js";
 import {  FileToolNames, MUTATING_FILE_TOOL_NAMES  } from "../../src/domain/model/tool/file-tool-names.js";
-import {  BuiltinTools  } from "../../src/domain/manager/tool/register-builtin-tools.js";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.js";
-import {  WorkplaceServiceFactory  } from "../../src/service/workplace/create-workplace-service.js";
-import {  SessionKkvServiceFactory  } from "../../src/service/session-kkv/create-session-kkv-service.js";
+import {  BuiltinTools  } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
+import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
+import {  WorkplaceServiceFactory  } from "../../src/bootstrap/workplace/create-workplace-service.js";
+import {  SessionKkvServiceFactory  } from "../../src/bootstrap/session-kkv/create-session-kkv-service.js";
 import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
 import {  Result  } from "../../src/errors/either.js";
 
 import {  TOOL_OUTPUT_MAX_BYTES, TOOL_OUTPUT_MAX_LINES, TOOL_OUTPUT_MAX_MATCHES  } from "../../src/domain/component/tool/tool-output-limits.js";
-import {  ToolOutput  } from "../../src/domain/manager/tool/format-tool-output.js";
+import {  ToolOutput  } from "../../src/domain/manager/tool/format-tool-output.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 function toolCtx(

@@ -22,10 +22,10 @@ import {  TextBlocks  } from "../../../src/domain/component/chat/content/text-bl
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../../src/domain/model/session-kkv/session-kkv-domains.js";
 import {  sessionApiPromptTokenCache  } from "../../../src/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  SessionApiPromptTokenEntry  } from "../../../src/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import {  ChatServiceFactory  } from "../../../src/service/chat/chat-service-factory.js";
-import {  SessionPromptCaches  } from "../../../src/domain/manager/vfs/clear-session-prompt-caches.js";
+import {  ChatServiceFactory  } from "../../../src/bootstrap/chat/chat-service-factory.js";
+import {  SessionPromptCaches  } from "../../../src/domain/manager/vfs/clear-session-prompt-caches.manager.js";
 import {  Maintenance  } from "../../../src/infra/task-scheduler/maintenance-registry.js";
-import type { SessionKkvService } from "../../../src/service/session-kkv/session-kkv.port.js";
+import type { SessionKkvService } from "../../../src/domain/model/session-kkv/session-kkv.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

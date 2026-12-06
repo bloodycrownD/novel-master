@@ -12,8 +12,8 @@
 
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  SqliteVfsContentStore  } from "@/domain/repo/vfs/sqlite-vfs-content-store.js";
-import {  SessionKkvServiceFactory  } from "@/service/session-kkv/create-session-kkv-service.js";
+import {  SqliteVfsContentStore  } from "@/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  SessionKkvServiceFactory  } from "@/bootstrap/session-kkv/create-session-kkv-service.js";
 import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/domain/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  decodedContentCache  } from "@/infra/content-cache/logic/decoded-content-cache.js";

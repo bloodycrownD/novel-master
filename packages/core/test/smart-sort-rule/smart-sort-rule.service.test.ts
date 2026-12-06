@@ -4,7 +4,7 @@ import {  beforeEach, describe, it  } from "node:test";
 import {  AppErrorOps  } from "@/errors/app-error.js";
 import {  BuiltinSmartSortRules  } from "@/bootstrap/smart-sort-rule/builtin-smart-sort-rules.js";
 import {  SmartSortRule  } from "@/domain/model/smart-sort-rule/smart-sort-rule.js";
-import {  SmartSortRuleServiceFactory  } from "@/service/smart-sort-rule/create-smart-sort-rule.service.js";
+import {  SmartSortRuleServiceFactory  } from "@/bootstrap/smart-sort-rule/create-smart-sort-rule.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

@@ -8,19 +8,19 @@ import type { ChatMessageData } from "@/domain/model/chat/message.js";
 import {  TextBlock, ToolResultBlock  } from "@/domain/model/chat/content-block.js";
 import {  Result  } from "@/errors/either.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "@/domain/manager/tool/subagent-tool.js";
+import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "@/domain/manager/tool/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "@/domain/manager/tool/builtin-tool-context.js";
-import {  AgentTools  } from "@/domain/manager/agent/resolve-agent-tools.js";
+} from "@/domain/manager/tool/builtin-tool-context.manager.js";
+import {  AgentTools  } from "@/domain/manager/agent/resolve-agent-tools.manager.js";
 import {  ToolRegistry  } from "@/domain/component/tool/tool-registry.js";
-import {  BuiltinTools  } from "@/domain/manager/tool/register-builtin-tools.js";
-import type { AgentRegistryService } from "@/service/agent/agent-registry.port.js";
-import type { MessageService } from "@/service/chat/message.port.js";
-import type { SessionService } from "@/service/chat/session.port.js";
-import type { VfsService } from "@/domain/model/vfs/vfs-service.port.js";
+import {  BuiltinTools  } from "@/domain/manager/tool/register-builtin-tools.manager.js";
+import type { AgentRegistryService } from "@/service/agent/port/agent-registry.port.js";
+import type { MessageService } from "@/service/chat/port/chat.port.js";
+import type { SessionService } from "@/service/chat/port/chat.port.js";
+import type { VfsService } from "@/domain/model/vfs/vfs-service.js";
 
 const generalDef: AgentDefinition = {
     name: "general",

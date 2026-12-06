@@ -24,9 +24,9 @@
  * @module domain/repo/tool/overflow-sink
  */
 
-import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.port.js";
-import type { WorkplaceService } from "@/domain/model/workplace/workplace.port.js";
-import type { VfsService } from "@/domain/model/vfs/vfs-service.port.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import type { WorkplaceService } from "@/domain/model/workplace/workplace.js";
+import type { VfsService } from "@/domain/model/vfs/vfs-service.js";
 import { SESSION_KKV_DOMAIN_FILE_CACHE } from "@/domain/model/session-kkv/session-kkv-domains.js";
 import { RuleSnapshotCodec } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import { ImportDirRules } from "@/domain/component/vfs/import-dir-rules.js";

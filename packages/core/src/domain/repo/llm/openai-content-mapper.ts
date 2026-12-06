@@ -11,7 +11,7 @@ import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { ContentBlock } from "@/domain/model/chat/content-block.js";
 import type { ChatMessageData } from "@/domain/model/chat/message.js";
-import type { DegradedToolCall, LlmStreamEvent } from "@/domain/model/llm/adapter.port.js";
+import type { DegradedToolCall, LlmStreamEvent } from "@/domain/model/llm/llm-protocol-types.js";
 import { InlineThinkingParser } from "./inline-thinking-parser.js";
 import { StreamPartialBlocks } from "./stream-partial-blocks.js";
 import { ToolArguments } from "@/infra/llm-protocol/logic/tool-arguments-parse.js";

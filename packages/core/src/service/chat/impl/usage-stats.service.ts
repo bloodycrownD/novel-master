@@ -7,7 +7,7 @@
  */
 
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { UsageStatsAggregator } from "@/domain/manager/chat/usage-stats.js";
+import { UsageStatsAggregator } from "@/domain/manager/chat/usage-stats.manager.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type {
@@ -19,7 +19,7 @@ import type {
     UsageStatsRequestPageQuery,
     UsageStatsService,
     UsageStatsSummary,
-} from "../usage-stats.port.js";
+} from "../port/usage-stats.port.js";
 
 /** TDBC-backed 默认统计服务（变更点 4 / Step 8：编排 manager，业务规则在 UsageStatsAggregator）。 */
 export class DefaultUsageStatsService implements UsageStatsService {

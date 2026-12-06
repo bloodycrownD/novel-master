@@ -12,7 +12,7 @@ export type {
     LlmStreamEvent,
     LlmTokenUsage,
     LlmChatResult,
-} from "../domain/model/llm/adapter.port.js";
+} from "../domain/model/llm/llm-protocol-types.js";
 export { ToolDefinitions } from "../domain/repo/llm/tool-definitions.js";
 export { Registry } from "../domain/repo/llm/registry.js";
 export { DebugFetch } from "../infra/llm-protocol/logic/debug-fetch.js";

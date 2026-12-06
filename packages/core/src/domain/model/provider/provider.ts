@@ -4,7 +4,7 @@
  * @module domain/model/provider/provider
  */
 
-import type { LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
+import type { LlmProtocolKind } from "@/domain/model/llm/llm-protocol-types.js";
 
 export interface LlmProvider {
     readonly id: string;

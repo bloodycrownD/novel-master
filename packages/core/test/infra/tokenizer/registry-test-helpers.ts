@@ -6,9 +6,9 @@
 
 import type { LlmProvider } from "../../../src/domain/model/provider/provider.js";
 import type { SavedModel } from "../../../src/domain/model/provider/saved-model.js";
-import type { ProviderRepository } from "../../../src/domain/repo/provider/provider.port.js";
-import type { SavedModelRepository } from "../../../src/domain/repo/provider/saved-model.port.js";
-import type { LlmProtocolKind } from "../../../src/domain/model/llm/adapter.port.js";
+import type { ProviderRepository } from "../../../src/domain/repo/provider/port/provider.port.js";
+import type { SavedModelRepository } from "../../../src/domain/repo/provider/port/saved-model.port.js";
+import type { LlmProtocolKind } from "../../../src/domain/model/llm/llm-protocol-types.js";
 
 function stubProvider(
     id: string,

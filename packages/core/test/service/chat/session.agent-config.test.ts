@@ -83,16 +83,16 @@ describe("SessionService agent config（v2，T-S3）", () => {
             "../../../src/service/chat/impl/session.service.js"
         );
         const { SqliteProjectRepository } = await import(
-            "../../../src/domain/repo/chat/sqlite-project.repository.js"
+            "../../../src/domain/repo/chat/impl/sqlite-project.repository.js"
         );
         const { SqliteSessionRepository } = await import(
-            "../../../src/domain/repo/chat/sqlite-session.repository.js"
+            "../../../src/domain/repo/chat/impl/sqlite-session.repository.js"
         );
         const { SqliteMessageRepository } = await import(
-            "../../../src/domain/repo/chat/sqlite-message.repository.js"
+            "../../../src/domain/repo/chat/impl/sqlite-message.repository.js"
         );
         const { SqliteVfsEntryRepository } = await import(
-            "../../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js"
+            "../../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js"
         );
         // port 已改返回 Result<string | undefined, AppError>，stub 同形
         const emptyState = {
@@ -236,7 +236,7 @@ describe("SessionService agent config（v2，T-S3）", () => {
 
         // 直接把列改回 NULL 模拟未迁移的老数据
         const { SqliteSessionRepository } = await import(
-            "../../../src/domain/repo/chat/sqlite-session.repository.js"
+            "../../../src/domain/repo/chat/impl/sqlite-session.repository.js"
         );
         const repo = new SqliteSessionRepository(ctx.conn);
         await repo.setSessionAgentConfig(session.id, null, Date.now());

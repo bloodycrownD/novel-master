@@ -3,7 +3,7 @@
  * string interpolation in SQL templates. Only `#{…}` bound placeholders are allowed.
  *
  * 收集面（spec 变更点 7 / Step 2）：domain/repo 下全部 .ts（契约与实现都查），
- * 迁移过渡期同时认旧的 repositories 目录（`/repositories/` 字面匹配）；不认文件名前缀。夹具用例证明守卫有牙（T-L7）。
+ * 不认文件名前缀。夹具用例证明守卫有牙（T-L7）。
  */
 
 import assert from "node:assert/strict";
@@ -31,14 +31,8 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
 }
 
 function collectTargetFiles(): string[] {
-    const domainRoot = join(SRC_ROOT, "domain");
-    // 新收集面：domain/repo 下全部 .ts（契约 port 与实现都查，不认文件名前缀）。
-    // 旧分支 /repositories/ 认 smart-sort-rule 等未迁功能，迁移完成后删。
-    const legacyRepoFiles = walkTsFiles(domainRoot).filter((f) =>
-        f.replace(/\\/g, "/").includes("/repositories/"),
-    );
-    const newRepoFiles = statSync(join(domainRoot, "repo"), { throwIfNoEntry: false }) ? walkTsFiles(join(domainRoot, "repo")) : [];
-    return [...new Set([...newRepoFiles, ...legacyRepoFiles])];
+    // domain/repo 下全部 .ts（契约 port 与实现都查，不认文件名前缀）。
+    return walkTsFiles(join(SRC_ROOT, "domain", "repo"));
 }
 
 function extractTemplateLiterals(src: string): string[] {
@@ -171,7 +165,7 @@ describe("repository SQL template guard", () => {
     for (const file of repoDirFiles) {
       assert.ok(targets.has(file), `repo 文件未被纳入扫描：${relative(SRC_ROOT, file)}`);
     }
-    for (const probe of ["domain/repo/vfs/vfs-entry.port.ts", "domain/repo/vfs/sqlite-vfs-entry.repository.ts", "domain/repo/smart-sort-rule/sqlite-smart-sort-rule.repository.ts"]) {
+    for (const probe of ["domain/repo/vfs/port/vfs-entry.port.ts", "domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts", "domain/repo/smart-sort-rule/impl/sqlite-smart-sort-rule.repository.ts"]) {
       assert.ok(targets.has(join(SRC_ROOT, ...probe.split("/"))), `契约/实现样例未被纳入扫描：${probe}`);
     }
   });

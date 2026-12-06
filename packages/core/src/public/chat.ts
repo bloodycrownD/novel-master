@@ -37,7 +37,7 @@ export {
     ATTACH_PROMPT_CHAR_BUDGET,
 } from "../domain/component/chat/attachment/attach-budget.js";
 export { UserMessageFormatter } from "../domain/component/chat/prompt/user-message-formatter.js";
-export { PromptAssembler } from "../domain/manager/chat/prompt-assembler.js";
+export { PromptAssembler } from "../domain/manager/chat/prompt-assembler.manager.js";
 export { attachmentPath } from "../domain/component/chat/message/attachment-path.js";
 export { AttachmentXmlCodec } from "../domain/component/chat/attachment/attachment-xml-codec.js";
 export { promptPathSeen } from "../domain/component/chat/attachment/prompt-path-seen.js";
@@ -61,15 +61,15 @@ export { ComposerSendPolicy } from "../domain/component/chat/composer/composer-s
 export { composerChips } from "../domain/component/chat/composer/composer-chips.js";
 export { composerAtPath } from "../domain/component/chat/composer/composer-at-path.js";
 export type { AtPathRef } from "../domain/component/chat/composer/composer-at-path.js";
-export { chatAnnotateDraftStore } from "../domain/manager/chat/chat-annotate-draft-store.js";
+export { chatAnnotateDraftStore } from "../domain/manager/chat/chat-annotate-draft-store.manager.js";
 export {
     USER_VFS_TURN_ACK_TEXT,
     userVfsTurnStorage,
 } from "../domain/component/chat/vfs-turn/user-vfs-turn-constants.js";
 export { ChatMessage } from "../domain/component/chat/message/chat-message.js";
 export type { ChatMessageDescriptor, ChatMessageKey } from "../domain/component/chat/i18n/keys.js";
-export { ChatServiceFactory } from "../service/chat/chat-service-factory.js";
-export type { ChatServicesSessionDeps } from "../service/chat/chat-service-factory.js";
+export { ChatServiceFactory } from "../bootstrap/chat/chat-service-factory.js";
+export type { ChatServicesSessionDeps } from "../bootstrap/chat/chat-service-factory.js";
 // 归属例外（check-public-ownership）：VFS 工具卡路径解析，desktop/mobile
 // 的 transcript 消费方都在 chat 门面取（domain/tool 无独立出口）。
 export { VfsToolFilePath } from "../domain/component/tool/vfs-tool-file-path.js";
@@ -80,10 +80,9 @@ export type {
     UserVfsTurnOp,
     UserVfsTurnToolSpec,
     UserVfsTurnExecuteResult,
-} from "../service/chat/user-vfs-turn.port.js";
-export type { ProjectService } from "../service/chat/project.port.js";
-export type { SessionService } from "../service/chat/session.port.js";
-export type { MessageService } from "../service/chat/message.port.js";
+} from "../service/chat/port/user-vfs-turn.port.js";
+export type { SessionService, MessageService } from "../service/chat/port/chat.port.js";
+export type { ProjectService } from "../service/chat/port/project.port.js";
 export type {
     UsageStatsService,
     UsageStatsRange,
@@ -96,11 +95,11 @@ export type {
     UsageStatsRequestPageQuery,
     SessionUsageDetail,
     SessionUsageLastRequest,
-} from "../service/chat/usage-stats.port.js";
+} from "../service/chat/port/usage-stats.port.js";
 export type {
     MessageTranscriptEffectsService,
     SetMessageFloorResult,
-} from "../service/chat/message-transcript-effects.port.js";
+} from "../service/chat/port/message-transcript-effects.port.js";
 // chat 域展示层（domain/chat/presentation；原 presentation/chat 顶级层降级并入）。
 export {ToolSummary} from "../domain/component/chat/presentation/tool-summary.js";
 export {AttachmentChip} from "../domain/component/chat/presentation/attachment-chip.js";

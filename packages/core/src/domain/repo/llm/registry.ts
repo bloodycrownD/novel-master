@@ -9,8 +9,8 @@
 
 import { assert } from "@/common/assert.js";
 import type { FetchFn } from "@/infra/llm-protocol/logic/http-util.js";
-import type { LlmProtocolKind } from "@/domain/model/llm/adapter.port.js";
-import type { LlmProtocolAdapter } from "./adapter.port.js";
+import type { LlmProtocolKind } from "@/domain/model/llm/llm-protocol-types.js";
+import type { LlmProtocolAdapter } from "./port/adapter.port.js";
 import { AnthropicProtocolAdapter } from "./anthropic.adapter.js";
 import { GeminiProtocolAdapter } from "./gemini.adapter.js";
 import { OpenAiProtocolAdapter } from "./openai.adapter.js";

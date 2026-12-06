@@ -10,7 +10,7 @@ import type { MessageUsage } from "@/domain/model/chat/message-usage.js";
 import type { MessageAttachment } from "@/domain/model/chat/message-attachment.schema.js";
 import type { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
-import type { AgentSession } from "../../model/agent/agent-session.port.js";
+import type { AgentSession } from "../../model/agent/agent-session.js";
 
 /**
  * Ephemeral session storing messages in memory.

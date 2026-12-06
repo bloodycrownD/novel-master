@@ -44,7 +44,7 @@ mock.module("../../src/domain/component/session-kkv/file-cache-blob-codec.js", {
 
 // 3) mock 之后再动态 import 被测链路（顺序不可换）。
 const { SessionKkvServiceFactory } = await import(
-    "../../src/service/session-kkv/create-session-kkv-service.js"
+    "../../src/bootstrap/session-kkv/create-session-kkv-service.js"
 );
 const { SESSION_KKV_DOMAIN_FILE_CACHE } = await import(
     "../../src/domain/model/session-kkv/session-kkv-domains.js"
@@ -54,12 +54,12 @@ const { RuleSnapshotCodec } = await import(
 );
 const {
     WorkplaceDisplayAssembler,
-} = await import("../../src/domain/manager/workplace/assemble-workplace-display.js");
+} = await import("../../src/domain/manager/workplace/assemble-workplace-display.manager.js");
 const { WorkplaceServiceFactory } = await import(
-    "../../src/service/workplace/create-workplace-service.js"
+    "../../src/bootstrap/workplace/create-workplace-service.js"
 );
 const { FileCache } = await import(
-    "../../src/domain/manager/workplace/load-or-fill-file-cache.js"
+    "../../src/domain/manager/workplace/load-or-fill-file-cache.manager.js"
 );
 const { openNovelMasterTestConnection } = await import("../helpers/novel-master.js");
 

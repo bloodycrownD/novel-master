@@ -25,13 +25,13 @@ import type {
     VfsImportOutcome,
     VfsImportRequest,
     VfsIoService,
-} from "@/domain/model/vfs/vfs-io.port.js";
-import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.port.js";
-import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
-import { DefaultVfsZipIoService } from "@/domain/manager/vfs/vfs-zip-io.service.js";
-import { DefaultVfsBatchIoService } from "@/domain/manager/vfs/vfs-batch-io.service.js";
-import { DefaultCharacterCardImportService } from "@/domain/manager/vfs/character-card-import.service.js";
-import type { VfsIoTestHook } from "@/domain/manager/vfs/vfs-io-test-hook.js";
+} from "@/domain/repo/vfs/port/vfs-io.port.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import { DefaultVfsZipIoService } from "./vfs-zip-io.service.js";
+import { DefaultVfsBatchIoService } from "./vfs-batch-io.service.js";
+import { DefaultCharacterCardImportService } from "./character-card-import.service.js";
+import type { VfsIoTestHook } from "@/domain/manager/vfs/vfs-io-test-hook.manager.js";
 
 type DefaultVfsIoServiceOptions = {
     readonly testHook?: VfsIoTestHook;

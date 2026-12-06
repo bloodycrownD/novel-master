@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import type { SessionKkvService } from "../../../src/service/session-kkv/session-kkv.port.js";
+import type { SessionKkvService } from "../../../src/domain/model/session-kkv/session-kkv.js";
 import {  PROMPT_WHOLE_CACHE_KEY, SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY  } from "../../../src/domain/model/session-kkv/session-kkv-domains.js";
 import {  promptWholeCache  } from "../../../src/domain/repo/tokenizer/prompt-whole-cache.js";
 

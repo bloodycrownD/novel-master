@@ -7,8 +7,8 @@
  * @module public/session-kkv
  */
 
-export { SessionKkvServiceFactory } from "../service/session-kkv/create-session-kkv-service.js";
-export type { SessionKkvService } from "../service/session-kkv/session-kkv.port.js";
+export { SessionKkvServiceFactory } from "../bootstrap/session-kkv/create-session-kkv-service.js";
+export type { SessionKkvService } from "../domain/model/session-kkv/session-kkv.js";
 export {
     SESSION_KKV_DOMAIN_FILE_CACHE,
     SESSION_KKV_DOMAIN_PROMPT_TOKENS,

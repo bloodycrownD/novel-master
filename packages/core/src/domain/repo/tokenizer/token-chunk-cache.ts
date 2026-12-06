@@ -43,8 +43,8 @@
 import { Hash } from "@/common/hash.js";
 import { SESSION_KKV_DOMAIN_TOKEN_CHUNKS, TOKEN_CHUNKS_CACHE_KEY } from "@/domain/model/session-kkv/session-kkv-domains.js";
 import { LogFactory } from "@/infra/log/logger.js";
-import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.port.js";
-import type { TokenizerFamily } from "@/domain/model/tokenizer/token-counter.port.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import type { TokenizerFamily } from "@/domain/model/tokenizer/tokenizer-family.js";
 import type { TokenizerOverride } from "@/domain/model/tokenizer/tokenizer-override.js";
 
 const log = LogFactory.create("tokenizer.chunk-cache");

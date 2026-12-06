@@ -1,6 +1,7 @@
 /**
  * 取消错误构造：全仓唯一权威定义处（自 `infra/llm-protocol/logic/request-abort.ts`
- * 上移，原文件保留 re-export 兼容）。只依赖全局 `DOMException` / `Error`，无分层问题。
+ * 上移，原文件转发已删——request-abort 与 cloud-sync-coordinator 改直引本件，
+ * infra 与 domain 共用，domain → infra 向下合法）。只依赖全局 `DOMException` / `Error`。
  *
  * 定位（p29 裁决）：`AbortError` 是**平台线格式，不是错误通道，也不是控制流通道**。
  * - 不是 AppError：全仓 catch 方零个把它当业务失败消费——全部转回控制流

@@ -8,21 +8,21 @@
  * @module service/message-checkpoint/impl/message-rollback.service
  */
 
-import { RollbackFlow, type RollbackOptions } from "@/domain/manager/message-checkpoint/rollback-flow.js";
-import type { CheckpointRepoDeps } from "@/domain/manager/message-checkpoint/checkpoint-repo-deps.js";
-import type { MessageRepository } from "@/domain/repo/chat/message.port.js";
-import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import { RollbackFlow, type RollbackOptions } from "@/domain/manager/message-checkpoint/rollback-flow.manager.js";
+import type { CheckpointRepoDeps } from "@/domain/manager/message-checkpoint/checkpoint-repo-deps.manager.js";
+import type { MessageRepository } from "@/domain/repo/chat/port/message.port.js";
+import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { SessionApiPromptTokenEntry } from "@/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import { SESSION_KKV_DOMAIN_USAGE_STATS, USAGE_STATS_TOOL_USE_COUNT_KEY } from "@/domain/model/session-kkv/session-kkv-domains.js";
-import { DefaultVfsService } from "@/domain/manager/vfs/vfs.service.js";
-import { RevisionAwareVfsService } from "@/domain/manager/vfs/revision-aware-vfs.service.js";
-import { SessionKkvServiceFactory } from "@/service/session-kkv/create-session-kkv-service.js";
+import { DefaultVfsService } from "@/service/vfs/impl/vfs.service.js";
+import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.service.js";
+import { SessionKkvServiceFactory } from "@/bootstrap/session-kkv/create-session-kkv-service.js";
 import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
 import { LogFactory } from "@/infra/log/logger.js";
-import type { MessageRollbackService, RollbackProbe } from "../message-rollback.port.js";
+import type { MessageRollbackService, RollbackProbe } from "../port/message-rollback.port.js";
 
 const log = LogFactory.create("message-checkpoint.rollback");
 

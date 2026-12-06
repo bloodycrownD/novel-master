@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  type TdbcConnection  } from "@novel-master/core";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  SqliteSessionRepository  } from "@/domain/repo/chat/sqlite-session.repository.js";
+import {  SqliteSessionRepository  } from "@/domain/repo/chat/impl/sqlite-session.repository.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

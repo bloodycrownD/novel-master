@@ -8,7 +8,7 @@
  */
 
 import { Guards } from "@/common/guards.js";
-import type { LlmStreamEvent } from "@/domain/model/llm/adapter.port.js";
+import type { LlmStreamEvent } from "@/domain/model/llm/llm-protocol-types.js";
 import { OpenAiMapper } from "./openai-content-mapper.js";
 import { SseJsonEvents } from "./sse-json-events.js";
 import { SseLineBuffer } from "@/infra/llm-protocol/logic/sse-line-buffer.js";

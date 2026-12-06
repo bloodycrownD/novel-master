@@ -13,8 +13,8 @@
 import { MessageBodyText } from "@/domain/component/chat/content/message-body-text.js";
 import { TextBlocks } from "@/domain/component/chat/content/text-blocks.js";
 import type { FetchFn } from "@/infra/llm-protocol/logic/http-util.js";
-import type { LlmChatResult, LlmListModelsResult } from "@/domain/model/llm/adapter.port.js";
-import type { LlmChatRequest, LlmProtocolAdapter } from "./adapter.port.js";
+import type { LlmChatResult, LlmListModelsResult } from "@/domain/model/llm/llm-protocol-types.js";
+import type { LlmChatRequest, LlmProtocolAdapter } from "./port/adapter.port.js";
 import { OpenAiMapper } from "./openai-content-mapper.js";
 import { RequestAbort } from "@/infra/llm-protocol/logic/request-abort.js";
 import { TextOnlyContent } from "./text-only-content.js";

@@ -20,7 +20,7 @@ import {  CurrentPromptTokens, sessionApiPromptTokenCache  } from "@novel-master
 import {  type LlmChatResult  } from "@novel-master/core/llm-protocol";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 import {  type VfsService  } from "@novel-master/core/vfs";
-import type { MessageService } from "../../src/service/chat/message.port.js";
+import type { MessageService } from "../../src/service/chat/port/chat.port.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import {  registerNodeTokenizerDriverForTests  } from "../helpers/register-node-tokenizer-driver-for-tests.js";
@@ -28,11 +28,11 @@ import {  DefaultTokenCounterRegistry  } from "../../src/public/tokenizer.js";
 import {  SessionApiPromptTokenEntry  } from "../../src/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_PROMPT_TOKENS, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
 import {  RuleSnapshotCodec  } from "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  ChatTokenEstimateMemo  } from "../../src/domain/manager/tokenizer/chat-token-estimate-memo.js";
-import type { SessionKkvService } from "../../src/service/session-kkv/session-kkv.port.js";
+import {  ChatTokenEstimateMemo  } from "../../src/domain/manager/tokenizer/chat-token-estimate-memo.manager.js";
+import type { SessionKkvService } from "../../src/domain/model/session-kkv/session-kkv.js";
 import {  EVENT_AGENT_STEP_COMMITTED, type AgentStepCommittedPayload  } from "../../src/domain/model/events/event-types.js";
 import {  emptyRegistryDeps  } from "../infra/tokenizer/registry-test-helpers.js";
-import {  TokenRatioConditionTrigger  } from "../../src/domain/manager/compaction-conditions/token-ratio.trigger.js";
+import {  TokenRatioConditionTrigger  } from "../../src/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
 
 const RUN_MODEL_ID = "anthropic/claude";
 const PROJECT_ID = "p-token-cache";

@@ -25,9 +25,9 @@
 
 import { SqlTemplateParser } from "@/infra/sql-template/index.js";
 import { TdbcTemplate } from "@/infra/tdbc/logic/template-helper.js";
-import { KkvSql } from "@/domain/repo/kkv/kkv.mapper.generated.js";
+import { KkvSql } from "@/generated/sql/kkv/kkv.mapper.generated.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import { SkillsServiceFactory } from "@/service/skills/create-skills-service.js";
+import { SkillsServiceFactory } from "@/bootstrap/skills/create-skills-service.js";
 import { AppErrorOps, type AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 

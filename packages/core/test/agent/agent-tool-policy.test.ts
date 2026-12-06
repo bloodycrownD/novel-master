@@ -6,7 +6,7 @@ import {  AgentTools, AgentDefinitionValidator, AgentToolPolicyValidator, type A
 import {  AppError, AppErrorOps  } from "@novel-master/core/errors";
 
 import {  ToolDefinitions  } from "@novel-master/core/llm-protocol";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.js";
+import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
 import {  rejectsErr  } from "../helpers/result-unwrap.js";
 
 const BASE_DEF: AgentDefinition = {

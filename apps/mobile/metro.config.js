@@ -16,14 +16,14 @@ const coreDistSmokeFiles = [
   'domain/model/compaction-conditions/compaction-conditions.schema.js',
   'domain/model/workplace/default-dir-rule.js',
   'domain/component/tokenizer/resolve-context-window.js',
-  'domain/manager/tokenizer/count-prompt-llm-input.js',
+  'domain/manager/tokenizer/count-prompt-llm-input.manager.js',
   'domain/component/tokenizer/count-openai-style-message.js',
   'domain/repo/tokenizer/prompt-whole-cache.js',
   'domain/repo/tokenizer/token-chunk-cache.js',
   'infra/tokenizer/encoding-registry.js',
   'infra/log/index.js',
-  'domain/manager/tokenizer/registry.js',
-  'service/compaction-conditions/compaction-factory.js',
+  'domain/manager/tokenizer/registry.manager.js',
+  'bootstrap/compaction-conditions/compaction-factory.js',
 ];
 for (const rel of coreDistSmokeFiles) {
   const abs = path.join(coreDistRoot, rel);

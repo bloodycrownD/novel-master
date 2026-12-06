@@ -7,14 +7,14 @@
  * @module public/skills
  */
 
-export { SkillsServiceFactory } from "../service/skills/create-skills-service.js";
+export { SkillsServiceFactory } from "../bootstrap/skills/create-skills-service.js";
 export type {
     SkillService,
     SkillListScope,
     SkillListItem,
     SkillFileContent,
     SkillLocation,
-} from "../service/skills/skills.port.js";
+} from "../service/skills/port/skills.port.js";
 export { EffectiveSkills } from "../domain/component/effective-skills/effective-skills.js";
 export type {
     EffectiveSkill,

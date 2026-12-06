@@ -20,7 +20,7 @@ import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.
 import {  type VfsService  } from "@novel-master/core/vfs";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import {  SimpleEventBus, EVENT_AGENT_STREAM_USAGE  } from "@novel-master/core/events";
-import type { SavedModelRepository } from "../../src/domain/repo/provider/saved-model.port.js";
+import type { SavedModelRepository } from "../../src/domain/repo/provider/port/saved-model.port.js";
 import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/domain/model/provider/builtin-providers.js";
 
 const RUN_MODEL_ID = "anthropic/claude";

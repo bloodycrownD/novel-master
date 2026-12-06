@@ -32,9 +32,9 @@
 import { z } from "zod";
 import { Encoding } from "@/common/encoding.js";
 import { Text } from "@/common/text.js";
-import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.port.js";
-import type { WorkplaceService } from "@/domain/model/workplace/workplace.port.js";
-import type { VfsService } from "@/domain/model/vfs/vfs-service.port.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import type { WorkplaceService } from "@/domain/model/workplace/workplace.js";
+import type { VfsService } from "@/domain/model/vfs/vfs-service.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { CURL_DEFAULT_TIMEOUT_SECONDS, CURL_INPUT_SCHEMA, CURL_MAX_RESPONSE_BYTES, type CurlToolInput, type CurlToolOutput } from "../../component/tool/curl-tool-schema.js";

@@ -8,13 +8,13 @@ import { Result } from "@/errors/either.js";
 import { AppError } from "@/errors/app-error.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { SessionApiPromptTokenEntry } from "@/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import { TruncateTail } from "@/service/message-checkpoint/checkpoint-repo-wiring.js";
-import { MessageCheckpointFactory } from "@/service/message-checkpoint/message-checkpoint-factory.js";
+import { TruncateTail } from "@/bootstrap/message-checkpoint/checkpoint-repo-wiring.js";
+import { MessageCheckpointFactory } from "@/bootstrap/message-checkpoint/message-checkpoint-factory.js";
 import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
-import { MessageFloorCompensation, type SetMessageFloorResult } from "@/domain/manager/chat/message-floor-compensation.js";
-import type { SessionKkvService } from "@/service/session-kkv/session-kkv.port.js";
-import type { MessageService } from "../message.port.js";
-import type { MessageTranscriptEffectsService } from "../message-transcript-effects.port.js";
+import { MessageFloorCompensation, type SetMessageFloorResult } from "@/domain/manager/chat/message-floor-compensation.manager.js";
+import type { SessionKkvService } from "@/domain/model/session-kkv/session-kkv.js";
+import type { MessageService } from "../port/chat.port.js";
+import type { MessageTranscriptEffectsService } from "../port/message-transcript-effects.port.js";
 
 /** {@link DefaultMessageTranscriptEffectsService} 依赖。 */
 interface MessageTranscriptEffectsServiceDeps {

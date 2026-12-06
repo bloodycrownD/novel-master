@@ -10,7 +10,7 @@ import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import type { ContentBlock, ToolResultBlock, ToolUseBlock } from "@/domain/model/chat/content-block.js";
 import type { ChatMessageData } from "@/domain/model/chat/message.js";
-import type { LlmToolDefinition } from "@/domain/model/llm/adapter.port.js";
+import type { LlmToolDefinition } from "@/domain/model/llm/llm-protocol-types.js";
 
 type GeminiPart = Record<string, unknown>;
 type GeminiContent = { role: string; parts: GeminiPart[] };

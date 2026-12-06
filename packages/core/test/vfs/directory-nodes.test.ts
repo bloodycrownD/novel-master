@@ -3,9 +3,9 @@ import {  AppError  } from "@/errors/app-error.js";
 import {  Result  } from "@/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  DefaultVfsService  } from "../../src/domain/manager/vfs/vfs.service.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
-import type { VfsContentStore } from "../../src/domain/repo/vfs/vfs-content-store.port.js";
+import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type { VfsContentStore } from "../../src/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -14,7 +14,7 @@ import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
-} from "../../src/infra/sql-template/generated/schema.generated.js";
+} from "../../src/generated/schema/schema.generated.js";
 
 /**
  * VFS 目录节点行为定向测试（DefaultVfsService，统一路径形态）。

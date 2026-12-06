@@ -4,6 +4,6 @@
  * @module domain/model/tokenizer/tokenizer-override
  */
 
-import type { TokenizerFamily } from "./token-counter.port.js";
+import type { TokenizerFamily } from "./tokenizer-family.js";
 
 export type TokenizerOverride = TokenizerFamily | "auto" | "heuristic";

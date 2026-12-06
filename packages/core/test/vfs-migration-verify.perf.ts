@@ -26,16 +26,16 @@ import { TdbcOpen } from "@/infra/tdbc/index.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { NovelMasterBootstrap } from "@/bootstrap/novel-master-bootstrap.js";
-import { MessageCheckpointFactory } from "@/service/message-checkpoint/message-checkpoint-factory.js";
+import { MessageCheckpointFactory } from "@/bootstrap/message-checkpoint/message-checkpoint-factory.js";
 import { CheckpointPayload } from "@/domain/component/message-checkpoint/checkpoint-payload.js";
-import { SessionFiles } from "@/domain/manager/message-checkpoint/list-session-files.js";
+import { SessionFiles } from "@/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { SKILL_ID_PATTERN } from "@/domain/model/skills/skill-name.js";
 import { SkillFrontMatter } from "@/domain/component/skills/parse-skill-front-matter.js";
 import { AgentYamlCodec } from "@/domain/component/agent/agent-yaml-codec.js";
 import { SerializationDecode } from "@/common/serialization/decode.js";
 import { agentDefinitionSchema } from "@/domain/model/agent/agent-definition.schema.js";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@/domain/model/agent/general-agent.js";
-import { SqliteVfsContentStore } from "@/domain/repo/vfs/sqlite-vfs-content-store.js";
+import { SqliteVfsContentStore } from "@/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import { LegacyPackCodec } from "@/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
 
 /** 验证工作目录（相对 packages/core；正本副本 / crash 副本 / 空库 / 报告都在这里）。 */

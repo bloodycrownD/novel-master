@@ -6,9 +6,9 @@
 
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
-import type { RollbackOptions } from "@/service/message-checkpoint/message-rollback.port.js";
-import type { MessageRollbackService } from "@/service/message-checkpoint/message-rollback.port.js";
-import type { SessionFsService } from "../session-fs.port.js";
+import type { RollbackOptions } from "@/service/message-checkpoint/port/message-rollback.port.js";
+import type { MessageRollbackService } from "@/service/message-checkpoint/port/message-rollback.port.js";
+import type { SessionFsService } from "../port/session-fs.port.js";
 
 /** Dependencies for {@link DefaultSessionFsService}. */
 interface SessionFsServiceDeps {

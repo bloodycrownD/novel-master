@@ -10,22 +10,22 @@ import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import type { ChatSession } from "@/domain/model/chat/session.js";
 import type { SessionAgentConfig, SessionAgentConfigPatch } from "@/domain/model/chat/session-agent-config.js";
 import { sessionAgentConfigSchema } from "@/domain/model/chat/session-agent-config.schema.js";
-import type { ProjectRepository } from "@/domain/repo/chat/project.port.js";
-import type { SessionRepository } from "@/domain/repo/chat/session.port.js";
-import type { MessageRepository } from "@/domain/repo/chat/message.port.js";
-import type { VfsEntryRepository } from "@/domain/repo/vfs/vfs-entry.port.js";
-import { SessionCopyMachine } from "@/domain/manager/chat/session-copy-machine.js";
-import { SessionTreeDeletion } from "@/domain/manager/chat/session-tree-deletion.js";
-import { TemplatePullServiceFactory } from "@/service/template/create-template-pull-service.js";
+import type { ProjectRepository } from "@/domain/repo/chat/port/project.port.js";
+import type { SessionRepository } from "@/domain/repo/chat/port/session.port.js";
+import type { MessageRepository } from "@/domain/repo/chat/port/message.port.js";
+import type { VfsEntryRepository } from "@/domain/repo/vfs/port/vfs-entry.port.js";
+import { SessionCopyMachine } from "@/domain/manager/chat/session-copy-machine.manager.js";
+import { SessionTreeDeletion } from "@/domain/manager/chat/session-tree-deletion.manager.js";
+import { TemplatePullServiceFactory } from "@/bootstrap/template/create-template-pull-service.js";
 import { AppError } from "@/errors/app-error.js";
 import { Result } from "@/errors/either.js";
 import { SerializationDecode } from "@/common/serialization/decode.js";
-import { SessionKkvServiceFactory } from "@/service/session-kkv/create-session-kkv-service.js";
+import { SessionKkvServiceFactory } from "@/bootstrap/session-kkv/create-session-kkv-service.js";
 import { SessionApiPromptTokenEntry } from "@/domain/repo/tokenizer/session-api-prompt-token-store.js";
-import { SessionWorkspaceInit } from "@/domain/manager/template/initialize-session-workspace.js";
-import { AgentRunShared } from "@/service/agent/logic/agent-run-shared.js";
-import { ChatServiceFactory } from "../chat-service-factory.js";
-import type { SessionService } from "../session.port.js";
+import { SessionWorkspaceInit } from "@/domain/manager/template/initialize-session-workspace.manager.js";
+import { AgentRunShared } from "@/domain/manager/agent/agent-run-shared.manager.js";
+import { ChatServiceFactory } from "@/bootstrap/chat/chat-service-factory.js";
+import type { SessionService } from "../port/chat.port.js";
 
 /** 永远写非 null wire JSON（agentId 必填，schema 校验已保证非空）。toWire 失败沿 `Result.err` 上递（五期门⑦）。 */
 function serializeSessionAgentConfigForStorage(config: SessionAgentConfig): Result<string, AppError> {

@@ -7,22 +7,22 @@
  */
 
 export type {
-    TokenCounter,
     TokenCounterKind,
     TokenizerFamily,
-} from "../domain/model/tokenizer/token-counter.port.js";
+} from "../domain/model/tokenizer/tokenizer-family.js";
+export type { TokenCounter } from "../domain/repo/tokenizer/port/token-counter.port.js";
 export type { TokenizerOverride } from "../domain/model/tokenizer/tokenizer-override.js";
 export type {
     TokenCounterRegistry,
     ForVendorModelOptions,
-} from "../domain/model/tokenizer/token-counter-registry.port.js";
+} from "../domain/repo/tokenizer/port/token-counter-registry.port.js";
 export {
     HeuristicTokenCounter,
     CHARACTERS_PER_TOKEN_RATIO,
-} from "../domain/manager/tokenizer/heuristic-token-counter.js";
+} from "../domain/manager/tokenizer/heuristic-token-counter.manager.js";
 export {
     DefaultTokenCounterRegistry,
-} from "../domain/manager/tokenizer/create-default-registry.js";
+} from "../domain/manager/tokenizer/create-default-registry.manager.js";
 export {
     TokenizerFamilyResolver,
 } from "../domain/component/tokenizer/resolve-tokenizer-family.js";
@@ -40,12 +40,12 @@ export {
     PromptLlmInputCount,
     type CountPromptLlmInputParams,
     type PromptTokenCountResult,
-} from "../domain/manager/tokenizer/count-prompt-llm-input.js";
+} from "../domain/manager/tokenizer/count-prompt-llm-input.manager.js";
 export {
     sessionApiPromptTokenCache,
 } from "../domain/repo/tokenizer/session-api-prompt-token-cache.js";
 export { SessionApiPromptTokenEntry } from "../domain/repo/tokenizer/session-api-prompt-token-store.js";
-export { LastPromptUsage } from "../domain/manager/tokenizer/pick-last-prompt-usage.js";
+export { LastPromptUsage } from "../domain/manager/tokenizer/pick-last-prompt-usage.manager.js";
 export {
     promptWholeCache,
     type PromptWholeCacheEntry,
@@ -61,11 +61,11 @@ export {
     CurrentPromptTokens,
     type ResolvedPromptTokens,
     type ResolveCurrentPromptTokensOptions,
-} from "../domain/manager/tokenizer/resolve-current-prompt-tokens.js";
-export { PromptTokens } from "../domain/manager/tokenizer/resolve-prompt-tokens-with-backfill.js";
-// 跨包契约名（token 计数 parity）：driver / 三端 token 面共用；别名值住
-// tokenizer-serializer（入口与 manager/tokenizer 消费方的公共下游，防入口环）。
-export { serializePromptLlmInput } from "./tokenizer-serializer.js";
+} from "../domain/manager/tokenizer/resolve-current-prompt-tokens.manager.js";
+export { PromptTokens } from "../domain/manager/tokenizer/resolve-prompt-tokens-with-backfill.manager.js";
+// 跨包契约名（token 计数 parity）：driver / 三端 token 面共用；取值点
+// （PromptBuilder.cliText）住 manager/prompt，与实现同居（R1-04 收口）。
+export { serializePromptLlmInput } from "../domain/manager/prompt/serialize-prompt-llm-input.manager.js";
 export { TokenCountTools } from "../domain/component/tokenizer/serialize-tools-for-token-count.js";
 export {
     ChatTokenCount,
@@ -85,5 +85,5 @@ export {
 export {
     TokenCounterModePref,
 } from "../domain/model/tokenizer/read-token-counter-mode-pref.js";
-export { TokenizerRegistry } from "../domain/manager/tokenizer/registry.js";
-export type { TokenizerDriver } from "../domain/manager/tokenizer/tokenizer-driver.port.js";
+export { TokenizerRegistry } from "../domain/manager/tokenizer/registry.manager.js";
+export type { TokenizerDriver } from "../domain/repo/tokenizer/port/tokenizer-driver.port.js";

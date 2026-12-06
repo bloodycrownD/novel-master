@@ -5,8 +5,8 @@
  */
 
 import type { ChatMessageData } from "@/domain/model/chat/message.js";
-import type { VfsService } from "@/domain/model/vfs/vfs-service.port.js";
-import type { WorkplaceService } from "@/domain/model/workplace/workplace.port.js";
+import type { VfsService } from "@/domain/model/vfs/vfs-service.js";
+import type { WorkplaceService } from "@/domain/model/workplace/workplace.js";
 
 /** 技能索引条目（生产方预解析；render-prompt 只做纯拼装，无 IO）。 */
 export interface PromptSkillIndexEntry {

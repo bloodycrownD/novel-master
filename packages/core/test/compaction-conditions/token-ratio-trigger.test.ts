@@ -5,11 +5,11 @@ import {  TokenizerRegistry  } from "../../src/public/nmtp.js";
 import {  PromptLlmInputCounter as NodePromptLlmInputCounter  } from "../../../tokenizer-driver-node/src/count-prompt-llm-input.js";
 import {  NodeTokenizerLoader  } from "../../../tokenizer-driver-node/src/node-tokenizer-loader.js";
 import {  NODE_DRIVER_NAME  } from "../../../tokenizer-driver-node/src/register.js";
-import {  TokenRatioConditionTrigger  } from "../../src/domain/manager/compaction-conditions/token-ratio.trigger.js";
+import {  TokenRatioConditionTrigger  } from "../../src/domain/manager/compaction-conditions/token-ratio-trigger.manager.js";
 import {  sessionApiPromptTokenCache  } from "../../src/domain/repo/tokenizer/session-api-prompt-token-cache.js";
 import {  SessionApiPromptTokenEntry  } from "../../src/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
-import type { SessionKkvService } from "../../src/service/session-kkv/session-kkv.port.js";
+import type { SessionKkvService } from "../../src/domain/model/session-kkv/session-kkv.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  InMemoryAgentSession  } from "../../src/domain/component/agent/in-memory-agent-session.js";
 

@@ -4,12 +4,12 @@
  * @module service/message-checkpoint/impl/message-checkpoint.service
  */
 
-import { CheckpointCapture } from "@/domain/manager/message-checkpoint/checkpoint-capture.js";
-import { BackfillRunner } from "@/domain/manager/message-checkpoint/backfill-runner.js";
-import { MessageCheckpointFactory } from "@/service/message-checkpoint/message-checkpoint-factory.js";
+import { CheckpointCapture } from "@/domain/manager/message-checkpoint/checkpoint-capture.manager.js";
+import { BackfillRunner } from "@/domain/manager/message-checkpoint/backfill-runner.manager.js";
+import { MessageCheckpointFactory } from "@/bootstrap/message-checkpoint/message-checkpoint-factory.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import type { AbortScope } from "@/domain/component/abort/abort-scope.js";
-import type { MessageCheckpointService } from "../message-checkpoint.port.js";
+import type { MessageCheckpointService } from "../port/message-checkpoint.port.js";
 
 /** Dependencies for {@link DefaultMessageCheckpointService}. */
 interface MessageCheckpointServiceDeps {

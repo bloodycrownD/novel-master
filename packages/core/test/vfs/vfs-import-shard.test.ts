@@ -11,8 +11,8 @@
  * @module test/vfs/vfs-import-shard
  */
 
-import {  DefaultVfsZipIoService  } from "../../src/domain/manager/vfs/vfs-zip-io.service.js";
-import {  DefaultVfsService  } from "../../src/domain/manager/vfs/vfs.service.js";
+import {  DefaultVfsZipIoService  } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
+import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
 import {  AppErrorOps  } from "../../src/errors/app-error.js";
 import {  isVfsError  } from "../../src/errors/guards.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
 import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/domain/component/vfs/vfs-import-chunk.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
 import type { VfsService } from "@novel-master/core/vfs";

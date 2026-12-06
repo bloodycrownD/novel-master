@@ -91,12 +91,12 @@
       "import": "./dist/infra/tdbc/index.js"
     },
     "./sksp": {
-      "types": "./dist/infra/sksp/index.d.ts",
-      "import": "./dist/infra/sksp/index.js"
+      "types": "./dist/public/sksp.d.ts",
+      "import": "./dist/public/sksp.js"
     },
     "./sksp-node": {
-      "types": "./dist/infra/sksp/node.d.ts",
-      "import": "./dist/infra/sksp/node.js"
+      "types": "./dist/public/sksp-node.d.ts",
+      "import": "./dist/public/sksp-node.js"
     },
     "./nmtp": {
       "types": "./dist/public/nmtp.d.ts",

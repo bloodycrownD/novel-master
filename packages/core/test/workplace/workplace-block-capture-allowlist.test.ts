@@ -32,7 +32,7 @@ const FORBIDDEN_CAPTURE_PATTERNS: readonly { label: string; re: RegExp }[] = [
 
 /** 须经 assembleWorkplaceDisplay 的生产入口（相对 CORE_SRC）。 */
 const MUST_ASSEMBLE = [
-    "service/agent/impl/agent-runner.ts",
+    "service/agent/impl/agent-runner.service.ts",
 ] as const;
 
 async function collectTsFiles(dir: string): Promise<string[]> {

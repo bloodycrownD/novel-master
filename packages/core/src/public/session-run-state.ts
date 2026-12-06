@@ -7,11 +7,11 @@
  * @module public/session-run-state
  */
 
-export { createSessionRunStateService } from "../service/session-run-state/create-session-run-state-service.js";
+export { createSessionRunStateService } from "../bootstrap/session-run-state/create-session-run-state-service.js";
 export type {
     SessionRunStateService,
     SessionRunStateSettleInput,
-} from "../service/session-run-state/session-run-state.port.js";
+} from "../service/session-run-state/port/session-run-state.port.js";
 export type {
     SessionRunState,
     SessionRunStatus,

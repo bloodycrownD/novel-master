@@ -3,12 +3,12 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  MissingRevisions  } from "../../src/domain/manager/message-checkpoint/detect-missing-revisions.js";
-import {  RestorePath, type RestorePathPrefetch  } from "../../src/domain/manager/message-checkpoint/restore-path.js";
-import type { VfsContentStore } from "../../src/domain/repo/vfs/vfs-content-store.port.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/domain/repo/vfs/sqlite-vfs-revision.repository.js";
-import type { VfsRevisionRepository } from "../../src/domain/repo/vfs/vfs-revision.port.js";
-import type { VfsRestorePort } from "../../src/domain/model/vfs/vfs-restore.port.js";
+import {  MissingRevisions  } from "../../src/domain/manager/message-checkpoint/detect-missing-revisions.manager.js";
+import {  RestorePath, type RestorePathPrefetch  } from "../../src/domain/manager/message-checkpoint/restore-path.manager.js";
+import type { VfsContentStore } from "../../src/domain/repo/vfs/port/vfs-content-store.port.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import type { VfsRevisionRepository } from "../../src/domain/repo/vfs/port/vfs-revision.port.js";
+import type { VfsRestorePort } from "../../src/domain/model/vfs/vfs-restore.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
