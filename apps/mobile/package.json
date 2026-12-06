@@ -65,6 +65,7 @@
     "react-native-get-random-values": "^1.11.0",
     "react-native-image-crop-picker": "^0.52.0",
     "react-native-keyboard-controller": "^1.22.2",
+    "react-native-nitro-modules": "^0.37.2",
     "react-native-paper": "^5.15.5",
     "react-native-reanimated": "4.5.3",
     "react-native-safe-area-context": "^5.5.2",
