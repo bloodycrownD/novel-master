@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "@jest/globals";
 
-import {AgentToolCatalog, BUILTIN_TOOL_CATALOG} from "@/lib/service/agents/agent-tool-catalog";
+import {AgentToolCatalog, BUILTIN_TOOL_CATALOG} from "@/lib/logic/agents/agent-tool-catalog";
 
 /**
  * T-AG5 / T-MO4：catalog 计数同步锁。

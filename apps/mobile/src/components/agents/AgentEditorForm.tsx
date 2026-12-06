@@ -13,7 +13,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
 // nm-style: keep-local — 本文件的具名导入（core/config-forms 名称较长）单行化后均超 80 列，
 // prettier 必拆回；按可读性保留拆行。
-import {AgentEditorState, PROMPT_REGION_LABELS} from '@/lib/hooks/agents';
+import {AgentEditorState, PROMPT_REGION_LABELS} from '@/lib/logic/agents/agent-editor-state';
 import {DefaultAgentDefinition, STORED_CONFIG_LABELS, StoredConfigLabels} from '@novel-master/core/stored-config-validity';
 import {BuiltinTools, ToolRegistry} from '@novel-master/core';
 

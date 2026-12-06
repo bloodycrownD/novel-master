@@ -3,7 +3,7 @@
  * 模式单选 + 白/黑名单清单。
  */
 import React from 'react';
-import {TOOL_MODE_OPTIONS, type ToolsMode} from '@/lib/hooks/agents';
+import {TOOL_MODE_OPTIONS, type ToolsMode} from '@/lib/logic/agents/agent-editor-state';
 import {coreT} from '@/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';

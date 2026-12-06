@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/prompt';
-import {AgentEditorState, PROMPT_REGION_LABELS, WORKPLACE_ASSISTANT_TEXT_LABEL, WORKPLACE_BLOCK_LABEL} from '@/lib/hooks/agents';
+import {AgentEditorState, PROMPT_REGION_LABELS, WORKPLACE_ASSISTANT_TEXT_LABEL, WORKPLACE_BLOCK_LABEL} from '@/lib/logic/agents/agent-editor-state';
 import {coreT} from '@/i18n/core';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';

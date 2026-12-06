@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "@jest/globals";
-import {PROMPT_REGION_LABELS, AgentEditorState} from '@/lib/service/agents/agent-editor-state';
-import {AgentToolCatalog} from '@/lib/service/agents/agent-tool-catalog';
+import {PROMPT_REGION_LABELS, AgentEditorState} from '@/lib/logic/agents/agent-editor-state';
+import {AgentToolCatalog} from '@/lib/logic/agents/agent-tool-catalog';
 import { AgentPromptLayoutValidate, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/prompt";
 
 it("PROMPT_REGION_LABELS 三区主文案为中文且无 wire 英文主标签", () => {

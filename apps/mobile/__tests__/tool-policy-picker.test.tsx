@@ -10,7 +10,7 @@
 import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {BUILTIN_TOOL_CATALOG} from '@/lib/service/agents/agent-tool-catalog';
+import {BUILTIN_TOOL_CATALOG} from '@/lib/logic/agents/agent-tool-catalog';
 import {coreT} from '@/i18n/core';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 

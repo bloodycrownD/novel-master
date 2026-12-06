@@ -12,7 +12,7 @@ import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {AgentDefinition} from '@novel-master/core/agent';
 import {Result, AppError} from '@novel-master/core/errors';
-import {AgentModeTab, type AgentSettingsTab} from '@/lib/hooks/agents';
+import {AgentModeTab, type AgentSettingsTab} from '@/lib/logic/agents/agent-mode-tab';
 import * as storedConfig from '@novel-master/core/stored-config-validity';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {FloatingTabRow} from '@/ui/tabs/FloatingTabRow';

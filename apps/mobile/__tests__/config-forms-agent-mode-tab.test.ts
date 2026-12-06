@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import {AgentModeTab} from '@/lib/service/agents/agent-mode-tab';
+import {AgentModeTab} from '@/lib/logic/agents/agent-mode-tab';
 import { it } from "@jest/globals";
 
 // 走 barrel 导入，顺带锁 lib/hooks/agents/index.ts 的具名导出面。
-import { agentModeMatchesTab } from "@/lib/hooks/agents";
+import { agentModeMatchesTab } from "@/lib/logic/agents/agent-mode-tab";
 import { DEFAULT_SUBAGENT_DEFINITION } from "@novel-master/core/agent";
 import { API_KEY_STATUS_LABELS } from "@/lib/logic/provider/ui-labels";
 

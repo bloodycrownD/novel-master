@@ -20,8 +20,8 @@
  * 落 shell/navigation/，HeaderContext / 路由参数契约落 lib/hooks/common/，
  * ChatTabNavContext 落 lib/hooks/chat/，navigation-container-ref 落 lib/manager/，
  * storage 三件落 lib/manager 与 lib/service/<功能>，utils 四件落 lib/icons、
- * lib/service/chat 与 lib/common，config-forms 六件落 lib/service/agents 与
- * lib/hooks/agents（barrel），run-timing / callback-slot / model-key /
+ * lib/service/chat 与 lib/common，config-forms 四件纯逻辑落 lib/logic/agents
+ * （原 lib/hooks/agents 转发桶已删，消费方直引），run-timing / callback-slot / model-key /
  * format-relative-time / webview-asset-uri 落 lib/common，webview-host 其余九件
  * 落 ui/webview-host/；theme/ 两个 re-export 壳删除，消费方直引
  * ui/theme 与 shell/providers 真源。
@@ -508,7 +508,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'components/context')).sort()).toEqual(['ChatTabNavContext.tsx', 'HeaderContext.tsx']);
         expect(readdirSync(join(SRC, 'bootstrap')).sort()).toEqual(['create-mobile-runtime.ts', 'mcp-slice.ts', 'mobile-sksp.ts', 'reboot-waiter.ts', 'setup-llm-fetch.ts']);
         expect(readdirSync(join(SRC, 'lib/logic')).sort()).toEqual(['agents', 'chat', 'mcp', 'provider', 'skills', 'usage-stats', 'vfs']);
-        expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['prompt-collapse.ts', 'prompt-macro-input.ts']);
+        expect(readdirSync(join(SRC, 'lib/logic/agents')).sort()).toEqual(['agent-editor-state.ts', 'agent-mode-tab.ts', 'agent-tool-catalog.ts', 'allocate-agent-display-name.ts', 'prompt-collapse.ts', 'prompt-macro-input.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/chat')).sort()).toEqual(['chat-conversation-update-plan.ts', 'chat-transcript-selection-menu.ts', 'composer-at-path.ts', 'composer-highlight.ts', 'composer-send-scan.ts', 'composer-send-state.ts', 'composer-token-insert.ts', 'message-blocks.ts', 'message-edit.ts', 'prepare-stream-tail-html.ts', 'send-button.ts', 'snapshot-chunk-bounds.ts', 'token-ranges.ts', 'transcript-labels.ts', 'transcript-stream-projection.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/mcp')).sort()).toEqual(['mcp-status-label.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/provider')).sort()).toEqual(['ui-labels.ts']);
@@ -516,7 +516,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'lib/logic/usage-stats')).sort()).toEqual(['format.ts']);
         expect(readdirSync(join(SRC, 'lib/logic/vfs')).sort()).toEqual(['build-front-matter-document-html.ts', 'file-annotate-gate.ts', 'vfs-direct-children-order.ts', 'vfs-import-copy.ts', 'vfs-inclusion-cycle.ts']);
         expect(readdirSync(join(SRC, 'lib/infra/db')).sort()).toEqual(['connection.ts', 'constants.ts', 'db-file-path.ts']);
-        expect(readdirSync(join(SRC, 'lib/infra/aws')).sort()).toEqual(['aws-rn-fetch-handler.js', 'aws-rn-s3-client.ts', 'aws-rn-stream-collector.js']);
+        expect(readdirSync(join(SRC, 'lib/infra/aws')).sort()).toEqual(['aws-rn-fetch-handler.ts', 'aws-rn-s3-client.ts', 'aws-rn-stream-collector.ts']);
         expect(readdirSync(join(REPO_ROOT, 'shims')).sort()).toEqual(['aws-xml-parser.js', 'node-fs.js']);
     });
 

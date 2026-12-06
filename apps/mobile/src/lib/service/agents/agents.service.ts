@@ -11,8 +11,8 @@ import type {PersistentState} from '@novel-master/core';
 import {Result, type AppError} from '@novel-master/core/errors';
 import type {ProviderModelService, ProviderService} from '@novel-master/core/provider';
 import type {SessionService} from '@novel-master/core/chat';
-import {AgentEditorState, type AgentMode} from './agent-editor-state';
-import {AllocateAgentDisplayName} from './allocate-agent-display-name';
+import {AgentEditorState, type AgentMode} from '@/lib/logic/agents/agent-editor-state';
+import {AllocateAgentDisplayName} from '@/lib/logic/agents/allocate-agent-display-name';
 import {YamlDocumentManager} from '@/lib/manager/yaml-document.manager';
 
 export interface AgentsServiceDeps {
