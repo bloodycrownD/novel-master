@@ -9,7 +9,7 @@ import React from 'react';
 import {Platform} from 'react-native';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
-import {ChatConversationWebView} from '@/lib/components/chat/ChatConversationWebView';
+import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {RichDocumentWebView} from '@/ui/webview-host/rich-document/RichDocumentWebView';
 import {CodeEditorWebView} from '@/ui/webview-host/code-editor/CodeEditorWebView';
 import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/ui/webview-host/rich-document/uri';

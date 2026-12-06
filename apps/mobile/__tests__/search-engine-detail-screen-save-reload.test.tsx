@@ -60,7 +60,7 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => {
         mockSetStackOverride(override);
         mockHeaderOverrides.push(override ?? {});
@@ -98,7 +98,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({search: mockSearchStore})},
 }));
 
-import {SearchEngineDetailScreen} from '@/lib/screens/search/SearchEngineDetailScreen';
+import {SearchEngineDetailScreen} from '@/screens/search/SearchEngineDetailScreen';
 
 /** 动态读模型 fixture：bocha 的 hasKey 跟随 saveEngineKey 调用次数；patch 可覆写 presetOverrides 等顶层字段。 */
 function makeConfig(patch: Partial<SearchConfigPublic> = {}): SearchConfigPublic {

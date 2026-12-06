@@ -10,8 +10,8 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {PromptWorkplaceCardData} from '@novel-master/core/prompt';
-import {PromptWorkplaceCard} from '@/lib/components/prompt/PromptWorkplaceCard';
-import {promptTurnDetailSlot} from '@/lib/components/prompt/prompt-turn-callback';
+import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
+import {promptTurnDetailSlot} from '@/components/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
 const mockOnToggleFile = jest.fn();

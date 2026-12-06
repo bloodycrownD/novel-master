@@ -177,7 +177,7 @@ describe('T-X: manager idle 消息路径的会话作用域守卫（串会话竞�
  */
 describe('P1-3: ChatTabProvider 的 streamRowIds 消费侧非空优先', () => {
     const source = readFileSync(
-        join(__dirname, '../src/lib/components/chat/ChatTabProvider.tsx'),
+        join(__dirname, '../src/components/chat/ChatTabProvider.tsx'),
         'utf8',
     );
 

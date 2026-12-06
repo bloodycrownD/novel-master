@@ -79,7 +79,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-import {AgentPickerModal} from '@/lib/components/agents/AgentPickerModal';
+import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 
 
 /** 递归收集渲染树里全部展示文本（避开 toJSON 的循环引用）。 */

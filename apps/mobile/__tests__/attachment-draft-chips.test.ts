@@ -2,7 +2,7 @@
  * AttachmentDraftChips：状态 chip 文案壳（判定/partition 见 core T-X2-1）。
  */
 import {describe, expect, it, jest} from '@jest/globals';
-import {AttachmentChipLabel} from '@/lib/components/chat/AttachmentDraftChips';
+import {AttachmentChipLabel} from '@/components/chat/AttachmentDraftChips';
 import type {MessageAttachment} from '@novel-master/core/chat';
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

@@ -33,7 +33,7 @@ jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({
 }));
 // 顶栏覆盖：这里不包 HeaderProvider，记下页面写出的覆盖内容供断言。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({
@@ -57,7 +57,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({providers: mockRuntime})},
 }));
 
-import {ProvidersScreen} from '@/lib/screens/providers/ProvidersScreen';
+import {ProvidersScreen} from '@/screens/providers/ProvidersScreen';
 import {coreT} from '@/i18n/core';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 

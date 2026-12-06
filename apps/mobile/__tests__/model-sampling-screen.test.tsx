@@ -23,7 +23,7 @@ jest.mock('@react-navigation/native', () => ({useFocusEffect: (cb: () => void | 
 
 /** 顶栏覆盖的写入序列：取最后一个非 undefined 的 action 就是当前顶栏动作。 */
 const mockHeaderOverrides: Array<{action?: React.ReactNode} | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => mockHeaderOverrides.push(override)}));
+jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => (override?: {action?: React.ReactNode}) => mockHeaderOverrides.push(override)}));
 const mockConfirm = jest.fn();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (request: unknown) => mockConfirm(request)}}));
 
@@ -43,7 +43,7 @@ jest.mock('@/lib/service/services', () => ({Services: {get: () => ({providers: m
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 const mockShowToast = jest.fn();
 
-import {ModelSamplingScreen} from '@/lib/screens/models/ModelSamplingScreen';
+import {ModelSamplingScreen} from '@/screens/models/ModelSamplingScreen';
 import {treeText, UiHost} from './helpers/ui-test-utils';
 
 async function press(renderer: TestRenderer.ReactTestRenderer, testID: string) {

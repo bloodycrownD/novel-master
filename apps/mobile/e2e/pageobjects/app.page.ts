@@ -57,7 +57,7 @@ const byTestId = (testId: string): string =>
  * elementClick 点不动，只能改点「面板右界之外、header 之下的空白」。
  *
  * ⚠️ **MASK_TAP_Y_RATIO 与抽屉 header 高度强耦合**：y 取的是 header 下沿之下那一小段
- * 空白，抽屉 header 一改高（真源是 `src/lib/components/chrome/AppHeader.tsx` 的
+ * 空白，抽屉 header 一改高（真源是 `src/components/chrome/AppHeader.tsx` 的
  * `APP_HEADER_CONTENT_HEIGHT`，当前 58），0.09 就会落进 header / 面板内容区，
  * 点击重新被面板吃掉，抽屉关不掉。改 header 高度时**必须同步复核 MASK_TAP_Y_RATIO**。
  *

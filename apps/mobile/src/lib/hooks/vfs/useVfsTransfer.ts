@@ -16,7 +16,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';
 import {Repositories} from '@/lib/repository/repositories';
-import {VfsImportCopy} from '@/lib/manager/vfs-import-copy';
+import {VfsImportCopy} from '@/lib/logic/vfs/vfs-import-copy';
 import {type ExportBytesParams} from '@/lib/repository/port/vfs-io.port';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/hooks/vfs/types';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';

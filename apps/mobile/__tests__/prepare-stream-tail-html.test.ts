@@ -1,4 +1,4 @@
-import {StreamTailHtml} from '@/lib/components/chat/prepare-stream-tail-html'
+import {StreamTailHtml} from '@/lib/logic/chat/prepare-stream-tail-html'
 import {RICH_CONTENT_MAX_CHARS} from '@/ui/rich-content/rich-content-limits';
 
 describe('prepareStreamTailHtml', () => {

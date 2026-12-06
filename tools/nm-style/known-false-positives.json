@@ -404,7 +404,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/lib/components/provider/ProviderConfigForm.tsx",
+      "file": "apps/mobile/src/components/provider/ProviderConfigForm.tsx",
       "symbol": "ProviderConfigForm.onCommit",
       "category": "callback-prop",
       "reason": "Preference API 的 onCommit 回调槽位：preference-value.ts 的 CommitPreference 契约要求调用点在对象字面量里传 onCommit 箭头（PreferenceTextRow / PreferenceSegmentRow 经 usePreferenceCommit 消费），属性本身就是终值而非待内联的单点函数；内联无从谈起（回调的调用方在偏好行基座里，不在本文件）。",
@@ -412,7 +412,7 @@
     },
     {
       "rule": "hygiene",
-      "file": "apps/mobile/src/lib/screens/chat/ChatTabScreen.tsx",
+      "file": "apps/mobile/src/screens/chat/ChatTabScreen.tsx",
       "symbol": "workspaceSelection.exit",
       "category": "port-adapter",
       "reason": "BatchSelectionView 适配器成员：VfsFileManagerHandle.batch 挂在 projectVfsRef（ref 不触发渲染），exit 只能在调用时经 ref 解引用转发，无法直引；lambda 转手是适配的本质（不做包装策略、只对齐 BatchMode 的 selection 接口），现场注释明示「适配器身份只随快照换，exit 不随勾选抖动」。与 project.repository 的端口适配器条目同类。",
@@ -433,6 +433,686 @@
       "category": "port-factory",
       "reason": "同 rn register 的 factories.tiktoken / factories.heuristic：TokenCounterFactory 契约的直接实现体就是「() => new SentencepieceFamilyCounter()」，class 构造器是 new 签名、forFamily 以 factory(deps) 函数调用形态消费，箭头是 class 与调用签名之间的必需适配，没有可内联的原函数；「调用点直呼 g」的修法对注册口工厂不成立（prod 0c/0r 是按名计数数不到 forFamily(\"gemma\") 动态查表的盲区）。",
       "basis": "packages/core/src/domain/repo/tokenizer/port/tokenizer-family-registry.port.ts 的 TokenCounterFactory 类型声明；family-registry.manager.ts forFamily 经 factories[family] 调用；与既有 port-factory 两条（rn register factories.tiktoken / factories.heuristic）同构。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/bootstrap/reboot-waiter.ts",
+      "symbol": "RebootWaiter.rebindGeneration",
+      "line": 100,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/bootstrap/reboot-waiter.ts",
+      "symbol": "RebootWaiter.claim",
+      "line": 115,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/bootstrap/reboot-waiter.ts",
+      "symbol": "RebootWaiter.createSlot",
+      "line": 69,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/bootstrap/reboot-waiter.ts",
+      "symbol": "RebootWaiter.arm",
+      "line": 79,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "symbol": "useAgentEditorFormState.movePersist",
+      "line": 421,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "symbol": "useAgentEditorFormState.moveDynamic",
+      "line": 422,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "symbol": "useAgentEditorFormState.deletePersist",
+      "line": 435,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "symbol": "useAgentEditorFormState.deleteDynamic",
+      "line": 448,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "symbol": "useAgentEditorFormState.addPersistTextBlock",
+      "line": 449,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/agents/agent-editor/useAgentEditorFormState.ts",
+      "symbol": "useAgentEditorFormState.addDynamicBlock",
+      "line": 450,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/app/novel-master-context.tsx",
+      "symbol": "formatBootstrapError",
+      "line": 60,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/AttachmentDraftChips.tsx",
+      "symbol": "AttachmentDraftChips",
+      "line": 34,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ChatConversationBridge.ts",
+      "symbol": "ChatConversationBridge.decodeConversationUpstream",
+      "line": 223,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ChatConversationBridge.ts",
+      "symbol": "ChatConversationBridge.readReadyCapabilities",
+      "line": 254,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ChatConversationBridge.ts",
+      "symbol": "ChatConversationBridge.parseConversationScrollSnapshot",
+      "line": 261,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ChatConversationWebView.tsx",
+      "symbol": "transcriptHandle.forceSnapshot",
+      "line": 1229,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ChatStreamMetricsBarLive.tsx",
+      "symbol": "sync",
+      "line": 79,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ChatTabProvider.tsx",
+      "symbol": "value.onNeedModel",
+      "line": 488,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ChatTabProvider.tsx",
+      "symbol": "value.onRefreshChatMeta",
+      "line": 489,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ComposerInputWebView.tsx",
+      "symbol": "ComposerInputTheme.sameSelection",
+      "line": 101,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ComposerInputWebView.tsx",
+      "symbol": "createComposerHandle",
+      "line": 317,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ComposerInputWebView.tsx",
+      "symbol": "ComposerInputTheme.toNativeSelectionEvent",
+      "line": 89,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ComposerInputWebView.tsx",
+      "symbol": "ComposerInputTheme.finiteOrNull",
+      "line": 97,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/enrich-transcript-rows.ts",
+      "symbol": "EnrichTranscriptRows.clearRichHtmlCacheForTests",
+      "line": 37,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/MessageEditModal.tsx",
+      "symbol": "handleConfirm",
+      "line": 61,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/native-composer/dock-style.ts",
+      "symbol": "DockStyle.resolveDockBottomPadding",
+      "line": 97,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/NativeChatComposer.tsx",
+      "symbol": "createComposerHandle",
+      "line": 400,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/NativeChatComposer.tsx",
+      "symbol": "SendIcon",
+      "line": 677,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/NativeChatComposer.tsx",
+      "symbol": "TerminateIcon",
+      "line": 687,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/chat/ThinkingBlockCard.tsx",
+      "symbol": "ThinkingBlockCard",
+      "line": 28,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/context/ChatTabNavContext.tsx",
+      "symbol": "useChatTabNavigation",
+      "line": 44,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/context/ChatTabNavContext.tsx",
+      "symbol": "useChatTabNavigationOptional",
+      "line": 53,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/skills/NewSkillModal.tsx",
+      "symbol": "handleImport",
+      "line": 112,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/skills/NewSkillModal.tsx",
+      "symbol": "handleCreate",
+      "line": 148,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/usage-stats/MetricDetailSheet.tsx",
+      "symbol": "EmptyRow",
+      "line": 165,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/usage-stats/PieChart.tsx",
+      "symbol": "PieChartVisual.arcPoint",
+      "line": 54,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/vfs/DirectoryRuleSheet.tsx",
+      "symbol": "handleSave",
+      "line": 85,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/vfs/FileMarkdownPreview.tsx",
+      "symbol": "newAnnotateId",
+      "line": 65,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/vfs/FileReferencePicker.tsx",
+      "symbol": "selectCurrentDir",
+      "line": 144,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/vfs/FileReferencePicker.tsx",
+      "symbol": "handleConfirm",
+      "line": 156,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/vfs/FileReferencePicker.tsx",
+      "symbol": "PickerRows.listPickerDirectoryChildRows",
+      "line": 54,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/infra/aws/aws-rn-s3-client.ts",
+      "symbol": "AwsRnS3Client.createConfig",
+      "line": 16,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/infra/db/db-file-path.ts",
+      "symbol": "MobileDatabaseFilePath.clearCache",
+      "line": 77,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/agents/prompt-macro-input.ts",
+      "symbol": "PromptMacroInput.tryAtomicMacroDelete",
+      "line": 112,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/agents/prompt-macro-input.ts",
+      "symbol": "PromptMacroInput.splitPromptMacroSegments",
+      "line": 80,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/composer-highlight.ts",
+      "symbol": "ComposerHighlight.splitTokenSegments",
+      "line": 52,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/composer-send-scan.ts",
+      "symbol": "ComposerSendScan.scanComposerTokenRangesForSend",
+      "line": 53,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/composer-send-state.ts",
+      "symbol": "ComposerSendState.findLastVisibleMessage",
+      "line": 15,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/composer-send-state.ts",
+      "symbol": "ComposerSendState.derive",
+      "line": 26,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/message-blocks.ts",
+      "symbol": "MessageBlocks.turnToolResultsComplete",
+      "line": 138,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/message-blocks.ts",
+      "symbol": "MessageBlocks.isTurnToolExecuting",
+      "line": 184,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/message-blocks.ts",
+      "symbol": "MessageBlocks.resolveToolResultsMessageId",
+      "line": 99,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/message-edit.ts",
+      "symbol": "MessageEdit.applyTextEditToMessage",
+      "line": 17,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/snapshot-chunk-bounds.ts",
+      "symbol": "SnapshotChunkBounds.planSnapshotChunkBounds",
+      "line": 43,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/chat/snapshot-chunk-bounds.ts",
+      "symbol": "SnapshotChunkBounds.planRowChunkBounds",
+      "line": 54,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/skills/skill-ui.ts",
+      "symbol": "SkillUi.domainBadgeColor",
+      "line": 26,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/usage-stats/format.ts",
+      "symbol": "UsageStats.providerModelFilterOptionKey",
+      "line": 121,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/usage-stats/format.ts",
+      "symbol": "UsageStats.isCustomRangeValid",
+      "line": 70,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/usage-stats/format.ts",
+      "symbol": "UsageStats.resolveRangeDays",
+      "line": 81,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/lib/logic/vfs/file-annotate-gate.ts",
+      "symbol": "FileAnnotateGate.shouldEnable",
+      "line": 15,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/about/AboutScreen.tsx",
+      "symbol": "showUpdateAlert",
+      "line": 23,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/chat/ChatTabScreen.tsx",
+      "symbol": "ChatTabScreenInner",
+      "line": 44,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/chat/ChatTabScreen.tsx",
+      "symbol": "ChatTabScreenContent",
+      "line": 69,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/chat/RealPromptScreen.tsx",
+      "symbol": "PromptTurnRow",
+      "line": 182,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/cloud-sync/CloudSyncConfigScreen.tsx",
+      "symbol": "handleSave",
+      "line": 105,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/cloud-sync/CloudSyncConfigScreen.tsx",
+      "symbol": "handleTest",
+      "line": 86,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/cloud-sync/CloudSyncProgressScreen.tsx",
+      "symbol": "run",
+      "line": 104,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/cloud-sync/CloudSyncProgressScreen.tsx",
+      "symbol": "onBack",
+      "line": 86,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/cloud-sync/CloudSyncStorageScreen.tsx",
+      "symbol": "syncStatusNotice",
+      "line": 129,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/cloud-sync/CloudSyncStorageScreen.tsx",
+      "symbol": "formatSyncTime",
+      "line": 61,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/cloud-sync/CloudSyncStorageScreen.tsx",
+      "symbol": "formatSyncResultLabel",
+      "line": 74,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/cloud-sync/CloudSyncStorageScreen.tsx",
+      "symbol": "syncStatusContent",
+      "line": 99,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/files/FileEditorScreen.tsx",
+      "symbol": "handleSave",
+      "line": 125,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/mcp/McpServerDetailScreen.tsx",
+      "symbol": "handleSave",
+      "line": 309,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/mcp/McpServersScreen.tsx",
+      "symbol": "connectRow",
+      "line": 124,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/models/ModelSamplingScreen.tsx",
+      "symbol": "handleResetSamplingDefaults",
+      "line": 135,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/providers/ProviderDetailScreen.tsx",
+      "symbol": "handleAdd",
+      "line": 117,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/providers/ProvidersScreen.tsx",
+      "symbol": "handleDelete",
+      "line": 129,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/skills/SkillPanelScreen.tsx",
+      "symbol": "openDetail",
+      "line": 112,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/skills/SkillsSettingsScreen.tsx",
+      "symbol": "openDetail",
+      "line": 169,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/skills/SkillsSettingsScreen.tsx",
+      "symbol": "runSkillZipExport",
+      "line": 224,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/smart-sort/SmartSortRuleEditorScreen.tsx",
+      "symbol": "collectFields",
+      "line": 174,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/smart-sort/SmartSortRuleEditorScreen.tsx",
+      "symbol": "handleSave",
+      "line": 217,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/smart-sort/SmartSortRuleEditorScreen.tsx",
+      "symbol": "toDraft",
+      "line": 395,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/screens/usage-stats/TokenUsageStatsScreen.tsx",
+      "symbol": "onRangeConfirm",
+      "line": 318,
+      "category": "relocate-scan-surface",
+      "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
     }
   ],
   "suppressPrefixes": [],

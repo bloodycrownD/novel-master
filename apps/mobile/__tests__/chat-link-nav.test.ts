@@ -189,7 +189,7 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
     });
 
     it('ChatConversationPanel：接 onLinkClick（唯一一处接线）', () => {
-        const src = rnSrc('lib/components/chat/ChatConversationPanel.tsx');
+        const src = rnSrc('components/chat/ChatConversationPanel.tsx');
         // Step 8：原断言写的是 `onLinkClick={scope.openChatLink}`，而面板里这行一直
         // 是 `ctx.scope.…`（子组件走 ctx 直取），字面量对不上——一条一直红着的陈旧
         // 断言。同时「legacy 纯文本路不接」这半句随 legacy 转录引擎退役作废：转录面
@@ -199,7 +199,7 @@ describe('openChatLink 接线源码契约 (T-L5)', () => {
     });
 
     it('SubagentSessionScreen：session 探测与打开均用 parentSessionId', () => {
-        const src = rnSrc('lib/screens/chat/SubagentSessionScreen.tsx');
+        const src = rnSrc('screens/chat/SubagentSessionScreen.tsx');
         // 探测口径：session 根用父会话（子会话共享父工作区），根按编号经核心层
         // VfsRoots 取（vfs-path-interface：不自拼模板）
         expect(src).toMatch(

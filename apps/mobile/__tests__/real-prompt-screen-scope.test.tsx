@@ -16,7 +16,7 @@
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {RealPromptScreen} from '@/lib/screens/chat/RealPromptScreen';
+import {RealPromptScreen} from '@/screens/chat/RealPromptScreen';
 
 const mockBuildSegments = jest.fn(async () => ({
     ok: true as const,
@@ -56,7 +56,7 @@ jest.mock('@react-navigation/native', () => {
 // （表现为 "Cannot log after tests are done" 噪声刷屏）。
 const mockRuntime = {};
 
-jest.mock('@/lib/components/app/useRuntime', () => ({
+jest.mock('@/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -92,7 +92,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
 
 // 轮卡自带 useNavigation（顶层禁用的红线只约束屏组件），这里整族桩掉：
 // FlatList 桩不渲染 row，本来也渲染不到，桩掉只为免掉重依赖树。
-jest.mock('@/lib/components/prompt/PromptTurnCard', () => {
+jest.mock('@/components/prompt/PromptTurnCard', () => {
     const mockReact = require('react');
     return {
         PromptTurnCard: () => mockReact.createElement('View', {}),
@@ -100,14 +100,14 @@ jest.mock('@/lib/components/prompt/PromptTurnCard', () => {
     };
 });
 
-jest.mock('@/lib/components/prompt/PromptToolGroupCard', () => {
+jest.mock('@/components/prompt/PromptToolGroupCard', () => {
     const mockReact = require('react');
     return {
         PromptToolGroupCard: () => mockReact.createElement('View', {}),
     };
 });
 
-jest.mock('@/lib/components/prompt/PromptTurnLeafCard', () => {
+jest.mock('@/components/prompt/PromptTurnLeafCard', () => {
     const mockReact = require('react');
     return {
         PromptTurnLeafCard: () => mockReact.createElement('View', {}),

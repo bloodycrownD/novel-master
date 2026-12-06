@@ -148,7 +148,7 @@ describe('mermaid 全屏查看器 RN 返回键契约 (T-MF4)', () => {
     it('ChatConversationWebView 两消息上浮；hook 拦截位在 menu 前；RichDocumentWebView 自注册 BackHandler', () => {
         // chat：两消息照 menuOpened→onWebMenuOpenChange 先例上浮。
         // transcript-converge 后 chat 侧宿主是统一组件 ChatConversationWebView。
-        const chatWeb = rnSrc('lib/components/chat/ChatConversationWebView.tsx');
+        const chatWeb = rnSrc('components/chat/ChatConversationWebView.tsx');
         // handleUpstream 已从 if 链改成 switch：两条 mermaid 消息走
         // case + handleMermaidVisibility(true/false)，上浮回调不变。
         expect(chatWeb).toContain("case 'mermaidViewerOpened':");
@@ -180,13 +180,13 @@ describe('mermaid 全屏查看器 RN 返回键契约 (T-MF4)', () => {
 
     it('chat 链路把 mermaid viewer 开关态接到 useAndroidChatBackHandler（照 menu 同款模式）', () => {
         // Provider：拦截态 + 下发信号 + 关闭回调（照 webMenuOpen/webMenuCloseSignal 先例）
-        const provider = rnSrc('lib/components/chat/ChatTabProvider.tsx');
+        const provider = rnSrc('components/chat/ChatTabProvider.tsx');
         expect(provider).toContain('mermaidViewerOpen');
         expect(provider).toContain('mermaidViewerCloseSignal');
         expect(provider).toContain('closeMermaidViewer');
 
         // ConversationPanel：两 props 从 context 下传到 ChatTranscriptWebView
-        const panel = rnSrc('lib/components/chat/ChatConversationPanel.tsx');
+        const panel = rnSrc('components/chat/ChatConversationPanel.tsx');
         expect(panel).toContain(
             'mermaidViewerCloseSignal={mermaidViewerCloseSignal}',
         );
@@ -196,12 +196,12 @@ describe('mermaid 全屏查看器 RN 返回键契约 (T-MF4)', () => {
 
         // NavigationProvider：closeMermaidViewer 转发（照 closeMessageMenu 先例）
         const navProvider = rnSrc(
-            'lib/components/chat/ChatTabNavigationProvider.tsx',
+            'components/chat/ChatTabNavigationProvider.tsx',
         );
         expect(navProvider).toContain('closeMermaidViewer: ctx.closeMermaidViewer');
 
         // Screen：back state 拦截位 + 关闭动作接线
-        const screen = rnSrc('lib/screens/chat/ChatTabScreen.tsx');
+        const screen = rnSrc('screens/chat/ChatTabScreen.tsx');
         expect(screen).toContain('mermaidViewerOpen: ctx.mermaidViewerOpen');
         expect(screen).toContain(
             'closeMermaidViewer: nav.actions.closeMermaidViewer',

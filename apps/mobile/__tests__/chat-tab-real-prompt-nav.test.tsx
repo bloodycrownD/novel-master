@@ -44,7 +44,7 @@ function makeCtx(overrides: Record<string, unknown> = {}): unknown {
 // 只允许引用 mock 前缀的变量（防未初始化捕获）。
 const mockCtxHolder: {current: unknown} = {current: makeCtx()};
 
-jest.mock('@/lib/components/chat/ChatTabProvider', () => ({
+jest.mock('@/components/chat/ChatTabProvider', () => ({
     useChatTabContext: () => mockCtxHolder.current,
 }));
 

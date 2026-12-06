@@ -3,7 +3,7 @@ import {
     userVfsTurnStorage,
     type ChatMessageData,
 } from '@novel-master/core/chat';
-import {type BuildChatListItemsOptions, MessageBlocks} from '@/lib/components/chat/message-blocks'
+import {type BuildChatListItemsOptions, MessageBlocks} from '@/lib/logic/chat/message-blocks'
 
 function msg(
     id: string,

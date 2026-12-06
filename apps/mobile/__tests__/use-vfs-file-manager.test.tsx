@@ -103,7 +103,7 @@ jest.mock('../src/ui/sheet/BottomSheetMenu', () => ({
     },
 }));
 
-jest.mock('../src/lib/components/vfs/DirectoryRuleSheet', () => ({
+jest.mock('../src/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
@@ -158,7 +158,7 @@ jest.mock('../src/ui/dialog/ChoiceDialog', () => ({
 /** 批量移动目标目录选择器：捕获 onConfirmDir（包装自 FileReferencePicker）。 */
 let capturedMovePicker: {onConfirmDir: (targetDir: string) => void} | undefined;
 
-jest.mock('../src/lib/components/vfs/FileReferencePicker', () => ({
+jest.mock('../src/components/vfs/FileReferencePicker', () => ({
     FileReferencePicker: ({visible, onConfirmDir}: {visible: boolean; onConfirmDir: (targetDir: string) => void}) => {
         if (visible) {
             capturedMovePicker = {onConfirmDir};
@@ -182,7 +182,7 @@ const mockRuntime = {
     },
 };
 
-jest.mock('../src/lib/components/app/useRuntime', () => ({
+jest.mock('../src/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -191,7 +191,7 @@ jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
 }));
 
 import {VfsIoRepository} from '@/lib/repository/impl/vfs-io.repository';
-import {VfsFileManager} from '../src/lib/components/vfs/VfsFileManager';
+import {VfsFileManager} from '../src/components/vfs/VfsFileManager';
 import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';

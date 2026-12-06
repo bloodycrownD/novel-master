@@ -5,7 +5,7 @@
 import React, {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {APP_HEADER_CONTENT_HEIGHT} from '@/lib/components/chrome/AppHeader';
+import {APP_HEADER_CONTENT_HEIGHT} from '@/components/chrome/AppHeader';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {Scheme} from '@/ui/theme/scheme';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';

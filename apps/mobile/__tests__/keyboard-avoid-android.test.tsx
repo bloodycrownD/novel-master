@@ -21,7 +21,7 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 
 import {TextPromptModal} from '@/ui/dialog/TextPromptModal';
-import {DirectoryRuleSheet} from '@/lib/components/vfs/DirectoryRuleSheet';
+import {DirectoryRuleSheet} from '@/components/vfs/DirectoryRuleSheet';
 import {useAndroidModalKeyboardAvoid} from '@/ui/dialog/useAndroidModalKeyboardAvoid';
 
 // ── 公共 mock：theme / AppModal ────────────────────────────────────────────

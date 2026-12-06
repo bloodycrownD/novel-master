@@ -2,7 +2,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Linking} from 'react-native';
 import {describe, expect, it, jest} from '@jest/globals';
-import {AboutScreen} from '@/lib/screens/about/AboutScreen';
+import {AboutScreen} from '@/screens/about/AboutScreen';
 
 const mockUpdates = {
     app: {version: '0.0.0-test', links: {repo: 'https://repo', releases: 'https://releases', license: 'https://license'}},

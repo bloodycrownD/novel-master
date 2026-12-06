@@ -56,11 +56,11 @@ jest.mock('@/ui/sheet/BottomSheetMenu', () => ({
     BottomSheetMenu: () => null,
 }));
 
-jest.mock('@/lib/components/vfs/DirectoryRuleSheet', () => ({
+jest.mock('@/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
-jest.mock('@/lib/components/vfs/FileReferencePicker', () => ({
+jest.mock('@/components/vfs/FileReferencePicker', () => ({
     FileReferencePicker: () => null,
 }));
 
@@ -72,11 +72,11 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/lib/components/app/useRuntime', () => ({
+jest.mock('@/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-import {VfsFileManager} from '@/lib/components/vfs/VfsFileManager';
+import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {useVfsFileManager} from '@/lib/hooks/vfs/useVfsFileManager';
 
 // 物理树 list 的 mock：每层目录返回一个子目录行，带 label 的行模拟

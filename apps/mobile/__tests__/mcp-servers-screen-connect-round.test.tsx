@@ -38,7 +38,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 const mockSetStackOverride = jest.fn();
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,
 }));
 
@@ -87,7 +87,7 @@ jest.mock('@/lib/service/services', () => ({
     Services: {get: () => ({mcp: {mcp: mockMcp}})},
 }));
 
-import {McpServersScreen} from '@/lib/screens/mcp/McpServersScreen';
+import {McpServersScreen} from '@/screens/mcp/McpServersScreen';
 
 function serverConfig(id: string): McpServerConfig {
     return {id, description: '', enabled: true, transport: {type: 'http', url: `https://${id}.example.com/mcp`}, timeoutMs: 120000, auth: {type: 'none'}};

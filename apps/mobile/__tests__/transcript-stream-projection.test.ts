@@ -6,8 +6,8 @@
  */
 import {describe, expect, it} from '@jest/globals';
 import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
-import type {TranscriptRow} from '@/lib/components/chat/ChatTranscriptBridge';
-import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/components/chat/transcript-stream-projection'
+import type {TranscriptRow} from '@/components/chat/ChatTranscriptBridge';
+import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection'
 
 function view(
     streamRows: SessionStreamUnitView['streamRows'],

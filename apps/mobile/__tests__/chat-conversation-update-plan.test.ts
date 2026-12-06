@@ -11,7 +11,7 @@
  */
 import {describe, expect, it} from '@jest/globals';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {ChatConversationUpdatePlan} from '@/lib/components/chat/chat-conversation-update-plan'
+import {ChatConversationUpdatePlan} from '@/lib/logic/chat/chat-conversation-update-plan'
 
 function message(
     id: string,

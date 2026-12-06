@@ -17,7 +17,7 @@ jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: jest.
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => true}));
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: {text: '#111', textSecondary: '#666', textTertiary: '#999', surface: '#fff', surfaceVariant: '#eee', border: '#ccc', borderLight: '#ddd', primary: '#007aff', alwaysWhite: '#fff', radiusFull: 999}})}));
 
-import {AgentEditorToolsSection} from '@/lib/components/agents/agent-editor/AgentEditorToolsSection';
+import {AgentEditorToolsSection} from '@/components/agents/agent-editor/AgentEditorToolsSection';
 
 function renderMode(mode: 'default' | 'allow' | 'deny'): string {
     let renderer!: TestRenderer.ReactTestRenderer;

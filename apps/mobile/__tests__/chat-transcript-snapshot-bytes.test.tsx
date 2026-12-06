@@ -24,9 +24,9 @@ import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Platform} from 'react-native';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import {ChatConversationBridge} from '@/lib/components/chat/ChatConversationBridge'
-import {ChatConversationWebView} from '@/lib/components/chat/ChatConversationWebView';
-import {SnapshotChunkBounds} from '@/lib/components/chat/snapshot-chunk-bounds'
+import {ChatConversationBridge} from '@/components/chat/ChatConversationBridge'
+import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
+import {SnapshotChunkBounds} from '@/lib/logic/chat/snapshot-chunk-bounds'
 import {resetRollbackTiming} from '@/lib/common/run-timing';
 import {
     clearMockWebViewPostMessages,

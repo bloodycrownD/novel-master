@@ -18,7 +18,7 @@ import {ABORT_KEY, AbortError, AbortRegistryFactory} from '@novel-master/core/ab
 import {createStorageService} from '@/lib/service/storage/storage.service';
 import {Services} from '@/lib/service/services';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
-import {StorageConfigScreen} from '@/lib/screens/storage/StorageConfigScreen';
+import {StorageConfigScreen} from '@/screens/storage/StorageConfigScreen';
 
 const TOKENS = {
     background: '#fff',
@@ -61,7 +61,7 @@ jest.mock('@/lib/service/storage/db-backup.service', () => ({
 jest.mock('@novel-master/core', () => ({
     DbMaintenance: {create: () => ({getStorageStats: async () => ({reclaimableBytes: 1024}), runDatabaseMaintenance: (...args: unknown[]) => mockRunDatabaseMaintenance(...args)})},
 }));
-jest.mock('@/db/db-file-path', () => ({MobileDatabaseFilePath: {resolve: async () => '/db/novel_master'}}));
+jest.mock('@/lib/infra/db/db-file-path', () => ({MobileDatabaseFilePath: {resolve: async () => '/db/novel_master'}}));
 jest.mock('@/lib/repository/repositories', () => ({Repositories: {get: () => ({fileIo: {blobFs: () => ({stat: async () => ({size: '2048'})})}})}}));
 
 jest.mock('@/lib/service/storage/log-export', () => ({LogExport: {export: () => mockExportMobileLogs()}}));
@@ -70,7 +70,7 @@ jest.mock('@/lib/service/cloud-sync/cloud-sync-config.store', () => ({
     createCloudSyncConfigStore: () => ({getLocalStatus: () => mockGetCloudSyncLocalStatus()}),
 }));
 
-jest.mock('@/lib/components/app/novel-master-context', () => ({
+jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({retry: mockRetry}),
 }));
 
@@ -237,7 +237,7 @@ describe('StorageConfigScreen 长任务取消入口 — Step 14', () => {
     });
 
     it('取消行文案走 settings.long_task.cancel descriptor（双端共享同一 key）', () => {
-        const source = readFileSync(join(__dirname, '../src/lib/screens/storage/StorageConfigScreen.tsx'), 'utf8');
+        const source = readFileSync(join(__dirname, '../src/screens/storage/StorageConfigScreen.tsx'), 'utf8');
         expect(source).toMatch(/settingsTranslator\(\{key: 'settings\.long_task\.cancel'\}\)/);
     });
 

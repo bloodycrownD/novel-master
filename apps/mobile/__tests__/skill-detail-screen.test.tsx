@@ -39,12 +39,12 @@ jest.mock('@react-navigation/native', () => ({
 
 // 标题断言载体：useVfsBackNavigation 是本屏唯一的 header override 写入方。
 const mockSetStackOverride = jest.fn();
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
+jest.mock('@/components/context/HeaderContext', () => ({useStackOverrideSetter: () => mockSetStackOverride}));
 
 jest.mock('@/ui/list-card/ListStateView', () => ({ListStateView: () => null}));
 // VfsFileManager 的 props 全量捕获：断言技能页带 hideMoreButton（顶栏只开新建、浏览器内「⋯」退位）。
 const vfsManagerProps: Array<Record<string, unknown>> = [];
-jest.mock('@/lib/components/vfs/VfsFileManager', () => ({
+jest.mock('@/components/vfs/VfsFileManager', () => ({
     VfsFileManager: (props: Record<string, unknown>) => {
         vfsManagerProps.push(props);
         return null;
@@ -54,7 +54,7 @@ jest.mock('@/lib/hooks/vfs/useVfsFileManager', () => ({
     useVfsFileManager: () => ({handle: {canGoUp: () => false, toolbar: {moreMenu: null}}}),
 }));
 
-import {SkillDetailScreen} from '@/lib/screens/skills/SkillDetailScreen';
+import {SkillDetailScreen} from '@/screens/skills/SkillDetailScreen';
 
 const skillItem = (patch: Partial<SkillListItem> = {}) => ({name: 'skill-8f3a2c', description: '', valid: true, files: [], ...patch}) as unknown as SkillListItem;
 

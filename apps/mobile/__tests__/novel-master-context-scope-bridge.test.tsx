@@ -54,11 +54,11 @@ jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
         syncAppVersionForRichRender: jest.fn(async () => ({ok: true as const, value: 1})),
     },
 }));
-jest.mock('../src/lib/components/app/create-mobile-runtime', () => ({
+jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
     MobileRuntimeFactory: {create: jest.fn(async () => ({ok: true as const, value: mockRuntime}))},
 }));
 
-const {NovelMasterProvider, useNovelMaster} = require('@/lib/components/app/novel-master-context');
+const {NovelMasterProvider, useNovelMaster} = require('@/components/app/novel-master-context');
 const managerModule = require('@/lib/service/chat/session-stream-unit-manager.service');
 
 /** 会话行：ChatSession 形状 + copyStatus（core 落地前测试先行）。 */

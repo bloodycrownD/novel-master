@@ -7,7 +7,7 @@
  * 预览走 FileMarkdownPreview（内存草稿，无 VFS），编辑器伪路径 prompt.md。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {ComposerTokenInsert} from '@/lib/components/chat/composer-token-insert';
+import {ComposerTokenInsert} from '@/lib/logic/chat/composer-token-insert';
 import React from 'react';
 import {Platform} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -139,7 +139,7 @@ jest.mock('@/ui/webview-host/code-editor/CodeEditorWebView', () => {
     };
 });
 
-jest.mock('@/lib/components/app/novel-master-context', () => ({
+jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({
         status: mockRuntimeHolder.runtime == null ? 'loading' : 'ready',
         runtime: mockRuntimeHolder.runtime,
@@ -148,7 +148,7 @@ jest.mock('@/lib/components/app/novel-master-context', () => ({
 
 // 工厂在 import 期执行，jest.fn 常量那时还未初始化（TDZ）——包一层函数把
 // 引用延迟到渲染期，mockFilePickerComponent 才拿得到真值。
-jest.mock('@/lib/components/vfs/FileReferencePicker', () => ({
+jest.mock('@/components/vfs/FileReferencePicker', () => ({
     FileReferencePicker: (props: {
         visible: boolean;
         projectId: string;
@@ -156,7 +156,7 @@ jest.mock('@/lib/components/vfs/FileReferencePicker', () => ({
         onConfirm: (atPathTokens: string[]) => void;
     }) => mockFilePickerComponent(props),
 }));
-jest.mock('@/lib/components/skills/SkillPicker', () => ({
+jest.mock('@/components/skills/SkillPicker', () => ({
     SkillPicker: (props: {
         visible: boolean;
         projectId: string;
@@ -164,7 +164,7 @@ jest.mock('@/lib/components/skills/SkillPicker', () => ({
     }) => mockSkillPickerComponent(props),
 }));
 
-jest.mock('@/lib/components/vfs/FileMarkdownPreview', () => ({
+jest.mock('@/components/vfs/FileMarkdownPreview', () => ({
     FileMarkdownPreview: (props: {
         path: string;
         content: string;
@@ -183,7 +183,7 @@ jest.mock('@/ui/segmented-control/SegmentedControl', () => ({
     },
 }));
 
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useHeaderContext: () => ({setStackOverride: jest.fn()}),
     useStackOverrideSetter: () => jest.fn(),
 }));
@@ -220,7 +220,7 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }));
 
-import {PromptEditorScreen} from '@/lib/screens/chat/PromptEditorScreen';
+import {PromptEditorScreen} from '@/screens/chat/PromptEditorScreen';
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 
 function renderScreen() {

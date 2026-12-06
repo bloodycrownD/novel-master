@@ -11,7 +11,7 @@ import {type InclusionMode, type SetDirRuleInput, type WorkplaceService} from '@
 import type {MobileNovelMasterRuntime} from './runtime.port';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {VfsInclusionCycle} from './vfs-inclusion-cycle';
+import {VfsInclusionCycle} from '../logic/vfs/vfs-inclusion-cycle';
 import {Repositories} from '@/lib/repository/repositories';
 import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vfs-turn.manager';
 

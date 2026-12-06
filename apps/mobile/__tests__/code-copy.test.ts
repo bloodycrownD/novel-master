@@ -65,7 +65,7 @@ describe('copyCode dist 产物契约 (T-CB21)', () => {
 describe('copyCode 双宿主 RN 源码契约 (T-CB22)', () => {
     it('两宿主 handleMessage 含 copyCode 分支且落 Clipboard.setString；两 bridge 含消息类型', () => {
         // chat 侧宿主换成统一组件 ChatConversationWebView（transcript-converge）。
-        const chat = rnSrc('lib/components/chat/ChatConversationWebView.tsx');
+        const chat = rnSrc('components/chat/ChatConversationWebView.tsx');
         const rich = rnSrc('ui/webview-host/rich-document/RichDocumentWebView.tsx');
         // handleMessage 分支：decode 后判 copyCode，非空 code 落原生剪贴板。
         // chat 宿主已改成 switch（case 'copyCode' + handleCopyCode），
@@ -83,7 +83,7 @@ describe('copyCode 双宿主 RN 源码契约 (T-CB22)', () => {
             expect(host).toContain("from '@react-native-clipboard/clipboard'");
         }
         // 桥消息类型定义：webview 侧 post 的 copyCode 在类型联合里有登记
-        expect(rnSrc('lib/components/chat/ChatTranscriptBridge.ts')).toContain(
+        expect(rnSrc('components/chat/ChatTranscriptBridge.ts')).toContain(
             "BridgeEnvelope<'copyCode'",
         );
         expect(rnSrc('ui/webview-host/rich-document/RichDocumentBridge.ts')).toContain(

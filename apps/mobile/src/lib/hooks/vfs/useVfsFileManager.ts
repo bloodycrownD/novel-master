@@ -14,7 +14,7 @@ import {type VfsService} from '@novel-master/core/vfs';
 import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {useRuntime} from '@/lib/components/app/useRuntime';
+import {useRuntime} from '@/components/app/useRuntime';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useToast} from '@/ui/toast/toast-context';
 import {useVfsBatch} from '@/lib/hooks/vfs/use-vfs-batch';

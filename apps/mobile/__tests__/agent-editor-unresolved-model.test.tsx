@@ -76,19 +76,19 @@ jest.mock('@/ui/dialog/AppModal', () => {
 });
 
 // 动态块内容的宏输入壳是 WebView 输入框，换成记录 onChange 的 TextInput 替身。
-jest.mock('@/lib/components/agents/PromptMacroTextInput', () => {
+jest.mock('@/components/agents/PromptMacroTextInput', () => {
     const mockReact = require('react');
     return {PromptMacroTextInput: (props: {value: string; onChangeText: (text: string) => void}) => mockReact.createElement('TextInput', {multiline: true, value: props.value, onChangeText: props.onChangeText})};
 });
 
 // PromptEditor 相关的重依赖 stub（本文件只挂 AgentEditorScreen，静默降级即可）。
-jest.mock('@/lib/components/app/novel-master-context', () => ({useNovelMaster: () => ({status: 'loading', runtime: null})}));
-jest.mock('@/lib/components/vfs/FileMarkdownPreview', () => ({FileMarkdownPreview: () => null}));
+jest.mock('@/components/app/novel-master-context', () => ({useNovelMaster: () => ({status: 'loading', runtime: null})}));
+jest.mock('@/components/vfs/FileMarkdownPreview', () => ({FileMarkdownPreview: () => null}));
 jest.mock('@/ui/segmented-control/SegmentedControl', () => ({SegmentedControl: () => null}));
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({useHeaderContext: () => ({setStackOverride: jest.fn()}), useStackOverrideSetter: () => jest.fn()}));
+jest.mock('@/components/context/HeaderContext', () => ({useHeaderContext: () => ({setStackOverride: jest.fn()}), useStackOverrideSetter: () => jest.fn()}));
 jest.mock('@/lib/hooks/common/useBatchBackExit', () => ({useBatchBackExit: jest.fn()}));
 
-import {AgentEditorScreen} from '@/lib/screens/agents/AgentEditorScreen';
+import {AgentEditorScreen} from '@/screens/agents/AgentEditorScreen';
 
 /** 保存栏主按钮（最外层带该 testID 且挂了按压回调的节点）。 */
 function saveButton(root: TestRenderer.ReactTestInstance) {

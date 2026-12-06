@@ -231,7 +231,7 @@ describe('reportRecogitoCreateFromSelection（mobile/B-1 / G-1）', () => {
         expect(collectSrc).toContain('__nmCollectRecogitoSelection');
         expect(collectSrc).not.toMatch(/__nmCollectAnnotateSelection\s*=/);
 
-        const previewSrc = readFileSync(join(__dirname, '../src/lib/components/vfs/FileMarkdownPreview.tsx'), 'utf8');
+        const previewSrc = readFileSync(join(__dirname, '../src/components/vfs/FileMarkdownPreview.tsx'), 'utf8');
         expect(previewSrc).toMatch(/handleRecogitoCreate/);
         expect(previewSrc).not.toMatch(/payload\.quote\.trim\s*\(/);
     });

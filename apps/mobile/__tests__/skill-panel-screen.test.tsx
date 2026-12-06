@@ -54,19 +54,19 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 
 // 顶栏覆盖：记下页面写出的覆盖内容供断言（blendWithPage / action）。
 const headerOverrides: Array<Record<string, unknown> | undefined> = [];
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 
 const modalProps: {visible: boolean}[] = [];
-jest.mock('@/lib/components/skills/NewSkillModal', () => ({
+jest.mock('@/components/skills/NewSkillModal', () => ({
     NewSkillModal: (props: {visible: boolean}) => {
         modalProps[0] = props;
         return null;
     },
 }));
 
-import {SkillPanelScreen} from '@/lib/screens/skills/SkillPanelScreen';
+import {SkillPanelScreen} from '@/screens/skills/SkillPanelScreen';
 
 function has(root: TestRenderer.ReactTestInstance, testID: string) {
     return root.findAll(n => n.props && n.props.testID === testID).length > 0;

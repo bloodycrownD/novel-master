@@ -20,7 +20,7 @@ jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
-import {ProviderConfigForm, type ProviderConfigPatch} from '@/lib/components/provider/ProviderConfigForm';
+import {ProviderConfigForm, type ProviderConfigPatch} from '@/components/provider/ProviderConfigForm';
 import {UI_TOKENS, treeText, UiHost} from './helpers/ui-test-utils';
 
 const provider = {

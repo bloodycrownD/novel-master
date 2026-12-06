@@ -33,7 +33,7 @@ jest.mock('@novel-master/core', () => ({
 
 jest.mock('@/lib/service/storage/db-backup.service', () => ({createDbBackupService: () => ({})}));
 
-jest.mock('@/db/db-file-path', () => ({
+jest.mock('@/lib/infra/db/db-file-path', () => ({
     MobileDatabaseFilePath: {resolve: (...args: unknown[]) => mockGetPath(...args)},
 }));
 

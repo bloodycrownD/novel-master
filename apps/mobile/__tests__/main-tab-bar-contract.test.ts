@@ -15,7 +15,7 @@ import {MainTabBarMetrics} from '@/ui/main-tab-bar-metrics';
 
 const SRC = join(__dirname, '../src');
 const ROOT_NAVIGATOR = join(SRC, 'shell/navigation/RootNavigator.tsx');
-const CHAT_TAB_SCREEN = join(SRC, 'lib/screens/chat/ChatTabScreen.tsx');
+const CHAT_TAB_SCREEN = join(SRC, 'screens/chat/ChatTabScreen.tsx');
 const MAIN_TAB_BAR = join(SRC, 'shell/navigation/MainTabBar.tsx');
 
 /** 每个根滚动容器都必须调用 bottomClearance 留白，缺一处末项就被胶囊盖住。 */

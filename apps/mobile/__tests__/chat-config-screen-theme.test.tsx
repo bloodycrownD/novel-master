@@ -90,7 +90,7 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/lib/components/app/useRuntime', () => ({
+jest.mock('@/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
@@ -118,17 +118,17 @@ jest.mock('@/lib/service/services', () => ({
     },
 }));
 
-jest.mock('@/lib/components/app/novel-master-context', () => ({
+jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({appUi: mockAppUi, status: 'ready'}),
 }));
 
-import {ProfileTabScreen} from '@/lib/screens/profile/ProfileTabScreen';
+import {ProfileTabScreen} from '@/screens/profile/ProfileTabScreen';
 
 // 入口页的顶栏与两个弹层不需要渲染。
-jest.mock('@/lib/components/chrome/AppHeader', () => ({AppHeader: () => null}));
+jest.mock('@/components/chrome/AppHeader', () => ({AppHeader: () => null}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: () => undefined}));
-jest.mock('@/lib/components/provider/ModelPickerModal', () => ({ModelPickerModal: () => null}));
-jest.mock('@/lib/components/agents/AgentPickerModal', () => ({AgentPickerModal: () => null}));
+jest.mock('@/components/provider/ModelPickerModal', () => ({ModelPickerModal: () => null}));
+jest.mock('@/components/agents/AgentPickerModal', () => ({AgentPickerModal: () => null}));
 
 // 入口页在焦点上读当前模型 / 智能体名称。
 const mockGetCurrentModelId = jest.fn();

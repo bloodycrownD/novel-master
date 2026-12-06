@@ -87,7 +87,7 @@ jest.mock('@/ui/dialog/AppModal', () => {
 });
 
 // 动态块内容的宏输入壳是 WebView 输入框，换成记录 onChange 的 TextInput 替身。
-jest.mock('@/lib/components/agents/PromptMacroTextInput', () => {
+jest.mock('@/components/agents/PromptMacroTextInput', () => {
     const mockReact = require('react');
     return {PromptMacroTextInput: (props: {value: string; onChangeText: (text: string) => void}) => mockReact.createElement('TextInput', {multiline: true, value: props.value, onChangeText: props.onChangeText})};
 });
@@ -107,18 +107,18 @@ jest.mock('@/ui/webview-host/code-editor/CodeEditorWebView', () => {
 
 // PromptEditorScreen 的选择器可用判据走 useNovelMaster（composer 变体专用；
 // 本文件只测 form 变体，stub 成「runtime 未就绪」即可——选择器静默降级）。
-jest.mock('@/lib/components/app/novel-master-context', () => ({useNovelMaster: () => ({status: 'loading', runtime: null})}));
+jest.mock('@/components/app/novel-master-context', () => ({useNovelMaster: () => ({status: 'loading', runtime: null})}));
 
 // R5：PromptEditorScreen 预览态依赖（内部 RichDocumentWebView/core 依赖重，stub 掉）。
-jest.mock('@/lib/components/vfs/FileMarkdownPreview', () => ({FileMarkdownPreview: () => null}));
+jest.mock('@/components/vfs/FileMarkdownPreview', () => ({FileMarkdownPreview: () => null}));
 
 jest.mock('@/ui/segmented-control/SegmentedControl', () => ({SegmentedControl: () => null}));
 
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({useHeaderContext: () => ({setStackOverride: jest.fn()}), useStackOverrideSetter: () => jest.fn()}));
+jest.mock('@/components/context/HeaderContext', () => ({useHeaderContext: () => ({setStackOverride: jest.fn()}), useStackOverrideSetter: () => jest.fn()}));
 
-import {AgentEditorScreen} from '@/lib/screens/agents/AgentEditorScreen';
-import {AgentEditorForm} from '@/lib/components/agents/AgentEditorForm';
-import {PromptEditorScreen} from '@/lib/screens/chat/PromptEditorScreen';
+import {AgentEditorScreen} from '@/screens/agents/AgentEditorScreen';
+import {AgentEditorForm} from '@/components/agents/AgentEditorForm';
+import {PromptEditorScreen} from '@/screens/chat/PromptEditorScreen';
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
 

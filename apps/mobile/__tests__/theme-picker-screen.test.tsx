@@ -9,7 +9,7 @@ import {APP_UI_KEY_THEME_SEED_COLOR} from '@/lib/repository/app-ui-keys';
 import {Scheme} from '@/ui/theme/scheme';
 import {useTheme, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 import {ThemeProvider} from '@/shell/providers/ThemeProvider';
-import {ThemePickerScreen} from '@/lib/screens/appearance/ThemePickerScreen';
+import {ThemePickerScreen} from '@/screens/appearance/ThemePickerScreen';
 
 const store = new Map<string, string>();
 const mockAppUi = {
@@ -21,7 +21,7 @@ const mockAppUi = {
 const mockShowToast = jest.fn();
 let ctx: ThemeContextValue | undefined;
 
-jest.mock('@/lib/components/app/novel-master-context', () => ({
+jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => ({status: 'ready'}),
 }));
 

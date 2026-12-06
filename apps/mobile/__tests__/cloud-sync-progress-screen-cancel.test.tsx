@@ -16,7 +16,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AbortError} from '@novel-master/core/abort';
 import {CloudSyncProgressUi} from '@/lib/service/cloud-sync/cloud-sync-progress-ui';
-import {CloudSyncProgressScreen} from '@/lib/screens/cloud-sync/CloudSyncProgressScreen';
+import {CloudSyncProgressScreen} from '@/screens/cloud-sync/CloudSyncProgressScreen';
 
 const CANCEL_ROW = 'cloud-sync-progress-cancel';
 
@@ -72,15 +72,15 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/lib/components/app/useRuntime', () => ({
+jest.mock('@/components/app/useRuntime', () => ({
     useRuntime: () => mockRuntime,
 }));
 
-jest.mock('@/lib/components/app/novel-master-context', () => ({
+jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => mockNovelMaster,
 }));
 
-jest.mock('@/lib/hooks/common/HeaderContext', () => ({
+jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => mockSetStackOverride,
 }));
 
@@ -90,7 +90,7 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: {op: mockOp}}),
 }));
 
-jest.mock('@/lib/components/cloud-sync/CloudSyncProgressPanel', () => {
+jest.mock('@/components/cloud-sync/CloudSyncProgressPanel', () => {
     const mockReact = require('react');
     return {
         CloudSyncProgressPanel: (props: {title: string; state: unknown}) =>
@@ -213,7 +213,7 @@ describe('CloudSyncProgressScreen 取消入口 — Step 14', () => {
     });
 
     it('取消行文案走 settings.long_task.cancel descriptor（双端共享同一 key）', () => {
-        const source = readFileSync(join(__dirname, '../src/lib/screens/cloud-sync/CloudSyncProgressScreen.tsx'), 'utf8');
+        const source = readFileSync(join(__dirname, '../src/screens/cloud-sync/CloudSyncProgressScreen.tsx'), 'utf8');
         expect(source).toMatch(/settingsTranslator\(\{key: 'settings\.long_task\.cancel'\}\)/);
     });
 });

@@ -15,7 +15,7 @@ import {CloudSyncProgressLog, type CloudSyncProgress} from './cloud-sync-progres
 import type {CloudSyncProgressListener} from './cloud-sync-progress-ui';
 import {S3ObjectStorage} from '@novel-master/cloud-sync-driver-s3';
 import {HeadBucketCommand, ListObjectsV2Command} from '@aws-sdk/client-s3';
-import {AwsRnS3Client} from '@/shims/aws-rn-s3-client';
+import {AwsRnS3Client} from '@/lib/infra/aws/aws-rn-s3-client';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import {Buffer} from 'buffer';
 import type {S3StorageConfig} from '@novel-master/cloud-sync-driver-s3';

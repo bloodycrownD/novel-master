@@ -62,19 +62,19 @@ jest.mock('@react-navigation/native', () => {
 
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 
-jest.mock('@/lib/components/chrome/AppHeader', () => ({AppHeader: () => null}));
+jest.mock('@/components/chrome/AppHeader', () => ({AppHeader: () => null}));
 jest.mock('@/lib/hooks/common/useDismissOverlaysOnBlur', () => ({useDismissOverlaysOnBlur: jest.fn()}));
 
 // 两个弹层只断言 visible 与 onSelected 接线，不渲染内部列表。
 const mockModelPicker = jest.fn();
 const mockAgentPicker = jest.fn();
-jest.mock('@/lib/components/provider/ModelPickerModal', () => ({
+jest.mock('@/components/provider/ModelPickerModal', () => ({
     ModelPickerModal: (props: {visible: boolean}) => {
         mockModelPicker(props);
         return null;
     },
 }));
-jest.mock('@/lib/components/agents/AgentPickerModal', () => ({
+jest.mock('@/components/agents/AgentPickerModal', () => ({
     AgentPickerModal: (props: {visible: boolean}) => {
         mockAgentPicker(props);
         return null;
@@ -111,7 +111,7 @@ jest.mock('@/lib/service/services', () => ({
     },
 }));
 
-import {ProfileTabScreen} from '@/lib/screens/profile/ProfileTabScreen';
+import {ProfileTabScreen} from '@/screens/profile/ProfileTabScreen';
 import {UiHost, treeText} from './helpers/ui-test-utils';
 import {coreT} from '@/i18n/core';
 

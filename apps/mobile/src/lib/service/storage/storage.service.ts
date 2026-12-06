@@ -15,7 +15,7 @@ import {assert} from '@novel-master/core/common';
 import {Result} from '@novel-master/core/errors';
 import type {KkvService} from '@novel-master/core/kkv';
 import type {SecretStore} from '@novel-master/core/sksp';
-import {MobileDatabaseFilePath} from '@/db/db-file-path';
+import {MobileDatabaseFilePath} from '@/lib/infra/db/db-file-path';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {Repositories} from '@/lib/repository/repositories';
 import {createDbBackupService, type DbBackupServiceDeps} from './db-backup.service';
