@@ -147,7 +147,8 @@ describe('McpServerDetailScreen · 分组卡片头（与服务商配置表单同
         const headerTexts = (testID: string) => renderer.root.findAll(node => node.props?.testID === testID)[0].findAll(child => child.type === 'Text').map(node => String(node.props.children));
         expect(headerTexts('mcp-server-connection-header')).toEqual([t('settings.mcp.detail.connection_section')]);
         expect(headerTexts('mcp-server-auth-header')).toEqual([t('settings.mcp.detail.auth_section')]);
-        expect(renderer.root.findAll(node => node.props?.testID === 'mcp-server-auth-header')[0].findAll(node => node.props.testID === 'line-icon-ban')).toHaveLength(1);
+        // 行尾图标（Svg 会带嵌套的同 testID 节点，按「有」判定）。
+        expect(renderer.root.findAll(node => node.props?.testID === 'mcp-server-auth-header')[0].findAll(node => node.props.testID === 'line-icon-ban').length).toBeGreaterThan(0);
         expect(headerTexts('mcp-server-tools-header')).toEqual([t('settings.mcp.detail.tools_section')]);
     });
 });
