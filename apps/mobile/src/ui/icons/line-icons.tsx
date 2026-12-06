@@ -5,7 +5,7 @@
 import React from 'react';
 import Svg, {Circle, Ellipse, Path, Rect} from 'react-native-svg';
 
-export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'eye' | 'eye-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle' | 'toggle';
+export type LineIconName = 'back' | 'chevron' | 'dots' | 'cpu' | 'user' | 'folder' | 'chat' | 'plug' | 'sliders' | 'search' | 'sparkles' | 'sort' | 'chart' | 'cloud' | 'database' | 'info' | 'bell' | 'bell-off' | 'sun' | 'contrast' | 'palette' | 'zap' | 'branch' | 'thought' | 'doc' | 'shrink' | 'layers' | 'plus' | 'plus-square' | 'panel-left' | 'edit' | 'copy' | 'link' | 'trash' | 'refresh' | 'book' | 'package' | 'code' | 'upload' | 'download' | 'import' | 'export' | 'x' | 'globe' | 'broom' | 'restore' | 'cloud-download' | 'check' | 'key-off' | 'lock' | 'shield' | 'ban' | 'eye' | 'eye-off' | 'arrow-up' | 'arrow-down' | 'checklist' | 'checklist-blank' | 'folder-move' | 'folder-plus' | 'file-plus' | 'check-circle' | 'alert-circle' | 'toggle';
 
 const CLOUD_PATH = 'M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17 18z';
 
@@ -165,8 +165,21 @@ const LINE_ICON_PATHS: Record<LineIconName, (color: string) => React.ReactNode> 
     ),
     'key-off': () => (
         <>
-            <Circle cx={8} cy={15} r={4} />
+            <Circle cx={8} cy={15} r="4" />
             <Path d="M11 12l2 2M4 4l16 16" />
+        </>
+    ),
+    lock: () => (
+        <>
+            <Rect x={5} y={10.5} width={14} height={10} rx={2.5} />
+            <Path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5" />
+        </>
+    ),
+    shield: () => <Path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6zM12 8v4.5M12 15.6v.2" />,
+    ban: () => (
+        <>
+            <Circle cx={12} cy={12} r="8.5" />
+            <Path d="M6 6l12 12" />
         </>
     ),
     eye: () => (

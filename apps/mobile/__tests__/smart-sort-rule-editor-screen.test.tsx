@@ -96,6 +96,16 @@ jest.mock('@/ui/dialog/PickerListModal', () => ({
     },
 }));
 
+// 居中选项弹窗（选项少的选择行走它）只记 items：测试直接按下某个选项。
+const choiceProps: {items: {label: string; onPress: () => void}[]}[] = [];
+
+jest.mock('@/ui/dialog/ChoiceDialog', () => ({
+    ChoiceDialog: (props: {items: {label: string; onPress: () => void}[]}) => {
+        choiceProps[0] = props;
+        return null;
+    },
+}));
+
 jest.mock('@/ui/dialog/ModalShell', () => ({
     ModalShell: () => null,
 }));
@@ -194,9 +204,9 @@ describe('SmartSortRuleEditorScreen 测试结果区（dtcli/B-1 mobile 侧）', 
     it('换捕获数字档位后旧结果清空，结果区回 idle 占位文案', async () => {
         const tree = await renderWithMatchResult();
 
-        expect(pickerProps[0]).toBeDefined();
+        expect(choiceProps[0]).toBeDefined();
         await act(async () => {
-            pickerProps[0]!.onPick({value: 'fixed_min', label: '固定最小'});
+            choiceProps[0]!.items.find(item => item.label === '固定最小')!.onPress();
         });
         expect(hasText(tree.root, IDLE_HINT)).toBe(true);
         expect(hasText(tree.root, '共 2 处匹配')).toBe(false);

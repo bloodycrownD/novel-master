@@ -74,9 +74,9 @@ const TRANSPORT_OPTIONS: ReadonlyArray<{value: 'http' | 'sse'; label: string}> =
 
 /** 认证方式三档（选择行的选项，顺序与文案不变）。 */
 const AUTH_OPTIONS: ReadonlyArray<PreferencePickerItem<AuthTypeOption>> = [
-    {value: 'none', label: settingsTranslator({key: 'settings.mcp.detail.auth_none'})},
-    {value: 'bearer', label: settingsTranslator({key: 'settings.mcp.detail.auth_bearer.mobile'})},
-    {value: 'oauth', label: settingsTranslator({key: 'settings.mcp.detail.auth_oauth'})},
+    {value: 'none', label: settingsTranslator({key: 'settings.mcp.detail.auth_none'}), icon: 'ban'},
+    {value: 'bearer', label: settingsTranslator({key: 'settings.mcp.detail.auth_bearer.mobile'}), icon: 'lock'},
+    {value: 'oauth', label: settingsTranslator({key: 'settings.mcp.detail.auth_oauth'}), icon: 'shield'},
 ];
 
 /** 超时步进器：秒，下限取 core 的最小超时，上限与步长是界面口径。 */

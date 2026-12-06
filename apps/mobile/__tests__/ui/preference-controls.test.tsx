@@ -18,6 +18,7 @@ import {PreferenceStepperRow} from '@/ui/preference-row/PreferenceStepperRow';
 import {PreferenceSwitchRow} from '@/ui/preference-row/PreferenceSwitchRow';
 import type {Preference} from '@/ui/preference-row/preference-value';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
+import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
 
 jest.mock('@/ui/theme/ThemeContext', () => {
     const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
@@ -399,18 +400,34 @@ describe('PreferencePickerRow', () => {
     const options = (renderer: Renderer) => [...new Set(renderer.root.findAll(n => typeof n.props.testID === 'string' && n.props.testID.startsWith(`${id}-option-`)).map(n => n.props.testID))];
     const search = (renderer: Renderer) => renderer.root.find(n => n.props.testID === 'picker-search' && typeof n.props.onChangeText === 'function');
 
-    it('52 草稿：点行弹层出现，选 deepseek → onChange 并关闭', async () => {
+    it('52 草稿：选项少不带搜索时弹居中选项弹窗（不弹底部列表），选 deepseek → onChange 并关闭', async () => {
         const onChange = jest.fn();
         const renderer = mount(pickRow({mode: 'draft', value: 'zhipu', onChange}));
-        expect(renderer.root.findByType(PickerListModal).props.visible).toBe(false);
+        expect(renderer.root.findAllByType(PickerListModal)).toHaveLength(0);
+        // 关闭时组件整个不渲染内容，只剩 visible=false 的壳。
+        expect(renderer.root.findByType(ChoiceDialog).props.visible).toBe(false);
         await openSheet(renderer);
-        expect(renderer.root.findByType(PickerListModal).props.visible).toBe(true);
+        const dialog = renderer.root.findByType(ChoiceDialog);
+        expect(dialog.props.visible).toBe(true);
+        expect(dialog.props.title).toBe('选择服务商');
+        expect(dialog.props.items.map((item: {label: string; testID: string; selected: boolean}) => [item.testID, item.label, item.selected])).toEqual([
+            [`${id}-option-zhipu`, '智普', true],
+            [`${id}-option-deepseek`, 'DeepSeek', false],
+        ]);
         act(() => {
-            tappable(renderer, `${id}-option-deepseek`).props.onPress();
+            dialog.props.items[1].onPress();
         });
         expect(onChange).toHaveBeenCalledWith('deepseek');
-        expect(renderer.root.findByType(PickerListModal).props.visible).toBe(false);
+        expect(renderer.root.findByType(ChoiceDialog).props.visible).toBe(false);
         expect(mockShowToast).not.toHaveBeenCalled();
+    });
+
+    it('52b 选项多、带说明或要搜索时仍弹底部列表', () => {
+        const many = Array.from({length: 7}, (_, index) => ({value: `p${index}`, label: `P${index}`}));
+        const base = {testID: id, accessibilityLabel: '服务商', title: '服务商', sheetTitle: '选择服务商', preference: {mode: 'draft', value: 'zhipu', onChange: jest.fn()} as Preference<Provider['value']>};
+        expect(mount(<UiHost><PreferencePickerRow {...base} items={many} /></UiHost>).root.findAllByType(PickerListModal)).toHaveLength(1);
+        expect(mount(<UiHost><PreferencePickerRow {...base} items={[{value: 'zhipu', label: '智普', help: '说明'}]} /></UiHost>).root.findAllByType(PickerListModal)).toHaveLength(1);
+        expect(mount(<UiHost><PreferencePickerRow {...base} items={PROVIDERS} searchable /></UiHost>).root.findAllByType(PickerListModal)).toHaveLength(1);
     });
 
     it('53 searchable：按 label 与 keywords 过滤；关闭再打开后搜索框清空', async () => {
@@ -442,14 +459,14 @@ describe('PreferencePickerRow', () => {
         expect(texts(renderer)).toContain('ui.common.no_options');
     });
 
-    it('55 选中项带「当前」徽标', async () => {
-        const renderer = mount(pickRow({mode: 'draft', value: 'deepseek', onChange: jest.fn()}));
+    it('55 选中项带「当前」徽标（底部列表）', async () => {
+        const renderer = mount(pickRow({mode: 'draft', value: 'deepseek', onChange: jest.fn()}, true));
         await openSheet(renderer);
         expect(renderer.root.findAllByType(Badge).map(n => treeText(n))).toEqual(['ui.common.current']);
     });
 
     it('56 立即生效失败：行上值文字回到原 label 并提示', async () => {
-        const renderer = mount(pickRow({mode: 'commit', value: 'zhipu', onCommit: async () => err()}));
+        const renderer = mount(pickRow({mode: 'commit', value: 'zhipu', onCommit: async () => err()}, true));
         await openSheet(renderer);
         act(() => {
             tappable(renderer, `${id}-option-deepseek`).props.onPress();
@@ -484,7 +501,7 @@ describe('PreferencePickerRow', () => {
     it('59 load 引用稳定：行重渲染三次，传给 PickerListModal 的 load 不变', async () => {
         const render = (title: string) => (
             <UiHost>
-                <PreferencePickerRow testID={id} accessibilityLabel="服务商" title={title} sheetTitle="选择服务商" items={PROVIDERS} preference={{mode: 'draft', value: 'zhipu', onChange: jest.fn()}} />
+                <PreferencePickerRow testID={id} accessibilityLabel="服务商" title={title} sheetTitle="选择服务商" items={PROVIDERS} searchable preference={{mode: 'draft', value: 'zhipu', onChange: jest.fn()}} />
             </UiHost>
         );
         let renderer!: Renderer;
