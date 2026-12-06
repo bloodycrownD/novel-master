@@ -3,6 +3,9 @@
  *
  * 行为断言用 sentinel token（mock useTheme 返回各不相同的值）：
  * 组件内写死颜色字面量或接错 token 都会变红；静态断言再兜一层源码无颜色字面量。
+ * exp/unistyles：Badge 改吃 unistyles variants——官方 mocks 会把 variants 整体剥掉，
+ * 本文件把 react-native-unistyles 换成会解析 variants 的替身（test-utils/unistyles-variant-resolver），
+ * 并注册 sentinel 主题，映射表断言保持原样。
  */
 import React from 'react';
 import {StyleSheet, Text} from 'react-native';
@@ -10,6 +13,7 @@ import {readFileSync} from 'fs';
 import {join} from 'path';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
+import {StyleSheet as VariantStyleSheet} from 'react-native-unistyles';
 import {Badge} from '@/ui/badge/Badge';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {Scheme} from '@/ui/theme/scheme';
@@ -52,6 +56,11 @@ jest.mock('react-native-paper', () => {
 
 const TABS_PATH = join(__dirname, '../src/ui/tabs/Tabs.tsx');
 const BADGE_PATH = join(__dirname, '../src/ui/badge/Badge.tsx');
+
+// exp/unistyles：Badge 的色面走 unistyles variants（jest 全局替身 test-utils/unistyles-jest-mock
+// 会就地解析）。这里把注册表覆盖成 sentinel 主题（解析取首个注册主题），tone×variant → token
+// 的映射表断言「来自哪个 token」而不是「来自某个 token」；下一测试文件的 setupFiles 会刷新注册表。
+VariantStyleSheet.configure({themes: {light: SENTINEL, dark: SENTINEL}});
 
 const HEX_LITERAL = /#[0-9a-fA-F]{3,8}\b/;
 const FUNC_LITERAL = /\brgba?\s*\(/;

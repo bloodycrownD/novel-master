@@ -40,7 +40,13 @@ module.exports = {
     'src/runtime/**',
   ],
 
-  setupFiles: ['react-native-gesture-handler/jestSetup'],
+  // unistyles 官方顺序要求：mocks 先给 stub，配置文件（注册明暗主题）必须在 mocks 之后；
+  // 否则 StyleSheet.configure 拿不到 stub。mock 语义：StyleSheet.create 用首个注册主题解析。
+  // exp/unistyles 换成 test-utils/unistyles-jest-mock（官方 mocks 的超集）：官方按文档把
+  // variants / compoundVariants 整体剥掉、useVariants 原样返回，迁移到 variants 的组件
+  // （Badge）在 Jest 下拿不到色面，tone×variant → token 的映射 guard 无法断言；替身在
+  // 官方 stub 面之上按库语义就地解析 variants，其余行为与官方一致。
+  setupFiles: ['react-native-gesture-handler/jestSetup', '<rootDir>/test-utils/unistyles-jest-mock.ts', '<rootDir>/src/ui/theme/unistyles.ts'],
   moduleNameMapper: {
     '^react-native-reanimated$':
       '<rootDir>/test-utils/react-native-reanimated-mock.tsx',

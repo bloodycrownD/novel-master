@@ -381,7 +381,7 @@ export function TokenUsageStatsScreen() {
     } else if (pageTab === 'summary') {
         contentNode = <SummaryTab summary={summary} modelRows={modelRows} providerLabels={providerLabels} rangeLabel={rangeLabel} tokens={tokens} />;
     } else if (pageTab === 'requests') {
-        contentNode = <RequestsTab reqRows={reqRows} reqTotal={reqTotal} reqPage={reqPage} reqLoading={reqLoading} reqDirty={reqDirtyRef.current} onLoadRequests={loadRequests} tokens={tokens} />;
+        contentNode = <RequestsTab reqRows={reqRows} reqTotal={reqTotal} reqPage={reqPage} reqLoading={reqLoading} reqDirty={reqDirtyRef.current} onLoadRequests={loadRequests} />;
     } else {
         contentNode = (
             <DetailTab

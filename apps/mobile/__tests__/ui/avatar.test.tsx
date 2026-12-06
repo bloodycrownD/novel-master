@@ -1,5 +1,7 @@
 /**
- * ui/avatar/Avatar：有图显示图片、无图显示兜底内容，尺寸与配色取 props / token。
+ * ui/avatar/Avatar：有图显示图片、无图显示兜底内容，尺寸取 props、配色取 unistyles 主题。
+ * exp/unistyles：Avatar 改吃 unistyles 样式表（jest 走官方 mocks，解析首个注册主题
+ * = setupFiles 注册的默认浅色，与 UI_TOKENS 同源），不再 mock useTheme。
  */
 import React from 'react';
 import {describe, expect, it} from '@jest/globals';
@@ -7,13 +9,6 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Image, Text, View} from 'react-native';
 import {Avatar} from '@/ui/avatar/Avatar';
 import {UI_TOKENS, treeText} from '../helpers/ui-test-utils';
-
-jest.mock('@/ui/theme/ThemeContext', () => {
-    const {Tokens} = jest.requireActual(
-        '@/ui/theme/tokens',
-    ) as typeof import('@/ui/theme/tokens');
-    return {useTheme: () => ({tokens: Tokens.forMode('light')})};
-});
 
 function render(node: React.ReactElement) {
     let renderer!: TestRenderer.ReactTestRenderer;
@@ -24,6 +19,9 @@ function render(node: React.ReactElement) {
 }
 
 const BOX = {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
     width: 40,
     height: 40,
     borderRadius: 10,
@@ -43,19 +41,22 @@ describe('Avatar', () => {
         expect(image.props.style).toEqual({width: '100%', height: '100%'});
         expect(root.findAllByType(Text)).toHaveLength(0);
         const box = root.findByType(View);
-        expect(box.props.style[1]).toEqual(BOX);
+        expect(box.props.style).toEqual(BOX);
     });
 
     it('无图：渲染兜底内容，容器 40dp 正方形、圆角 10、底色 surfaceVariant', () => {
         const root = render(<Avatar fallback={<Text>📚</Text>} />);
         expect(root.findAllByType(Image)).toHaveLength(0);
         expect(treeText(root)).toBe('📚');
-        expect(root.findByType(View).props.style[1]).toEqual(BOX);
+        expect(root.findByType(View).props.style).toEqual(BOX);
     });
 
     it('自定义尺寸按四分之一取圆角', () => {
         const root = render(<Avatar size={64} fallback={<Text>📖</Text>} />);
-        expect(root.findByType(View).props.style[1]).toEqual({
+        expect(root.findByType(View).props.style).toEqual({
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
             width: 64,
             height: 64,
             borderRadius: 16,
