@@ -53,14 +53,14 @@ export function ProfileTabScreen() {
     // 「通知权限」行三态：checking 兼作首帧占位与手动申请中的防重入标记。
     const [notificationPermission, setNotificationPermission] = useState<'authorized' | 'denied' | 'checking'>('checking');
 
-    const {value: richText, reload: reloadRichText, preference: richTextPreference} = usePreferenceSource(
+    const {reload: reloadRichText, preference: richTextPreference} = usePreferenceSource(
         useCallback(async () => Result.ok(await Services.get().chatConfig.richText.read()), []),
         useCallback(async next => {
             const saved = await Services.get().chatConfig.richText.write(next);
             return saved.ok ? Result.ok(undefined) : Result.err(saved.error instanceof Error ? saved.error : new Error(String(saved.error)));
         }, []),
     );
-    const {value: notifications, reload: reloadNotifications, preference: notificationPreference} = usePreferenceSource(
+    const {reload: reloadNotifications, preference: notificationPreference} = usePreferenceSource(
         useCallback(async () => Result.ok(await Services.get().chatConfig.notifications.read()), []),
         useCallback(async next => {
             const saved = await Services.get().chatConfig.notifications.write(next);
@@ -247,7 +247,6 @@ export function ProfileTabScreen() {
                         accessibilityLabel={coreT({key: "ui.chat_config.rich_text"})}
                         title={coreT({key: "ui.chat_config.rich_text"})}
                         icon="doc"
-                        help={richText ? coreT({key: "ui.chat_config.rich_text_on"}) : coreT({key: "ui.chat_config.rich_text_off"})}
                         preference={richTextPreference}
                     />
                     <PreferenceSwitchRow
@@ -255,7 +254,6 @@ export function ProfileTabScreen() {
                         accessibilityLabel={coreT({key: "ui.chat_config.notifications"})}
                         title={coreT({key: "ui.chat_config.notifications"})}
                         icon="bell"
-                        help={notifications ? coreT({key: "ui.chat_config.notifications_on"}) : coreT({key: "ui.chat_config.notifications_off"})}
                         preference={notificationPreference}
                     />
                     {Platform.OS === 'android' ? (

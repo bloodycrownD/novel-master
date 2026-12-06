@@ -16,7 +16,7 @@
     tab_summary: Summary
     tab_charts: Charts
     tab_requests: Requests
-    empty_db: No usage data yet. Token usage accumulates from when recording shipped; stats appear here after you start chatting. Cache-hit-rate data is recorded from this version; rate and first-token latency data accumulate from this version.
+    empty_db: No usage data yet.
     empty_filtered: No usage data in this filter range. Adjust the time range or model filter and retry.
     empty_range: No data in this range
     overview_title: "Overview · {range}"

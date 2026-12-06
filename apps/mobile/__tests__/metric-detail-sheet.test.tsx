@@ -150,16 +150,16 @@ describe('MetricDetailSheet (mobile) — 打开自取与两段渲染', () => {
         expect(line).toContain('缓存命中率67%');
     });
 
-    it('会话累计段：可见消息数 / 工具调用 + 口径脚注（累计输入输出已移除）', async () => {
+    it('会话累计段：可见消息数 / 工具调用（累计输入输出与口径脚注已移除）', async () => {
         // 错误通道迁移二期后走 Result（`!ok` 即 throw）。
         mockGetSessionUsageDetail.mockResolvedValue({ok: true, value: DETAIL});
         const {texts} = await renderSheet();
         const line = texts.join('');
         expect(line).toContain('消息数（可见）11');
         expect(line).toContain('工具调用4');
-        expect(line).toContain('消息数为可见口径 · 工具调用含已隐藏消息');
-        // cr-md-1：弹窗内标注「最近请求」与指标条整轮读数不同源（与 desktop 同文）。
-        expect(line).toContain('最近请求为单步真值，与指标条整轮读数不同源');
+        // 口径脚注两行（footnote_visible / footnote_recent）已随解释性小字清理移除（2026-12-04）。
+        expect(line).not.toContain('消息数为可见口径');
+        expect(line).not.toContain('最近请求为单步真值');
         // 累计输入/输出行已随 totals 字段移除（2026-09-29 拍板）——负向断言锁死。
         expect(line).not.toContain('累计输入');
         expect(line).not.toContain('累计输出');

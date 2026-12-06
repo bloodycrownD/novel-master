@@ -73,12 +73,6 @@ export type AgentEditorFormInput = {
 /** 常驻工作区在编辑器中的类型标签（菜单与徽章；不展示 wire 槽位名）。 */
 export const WORKPLACE_BLOCK_LABEL = coreT({ key: "ui.agent.workplace_label" });
 
-/** 常驻工作区开启态说明（仅讲可编辑项；机制描述留给关闭态）。 */
-export const WORKPLACE_BLOCK_HINT = coreT({ key: "ui.agent.workplace_hint" });
-
-/** 常驻工作区关闭态说明。 */
-export const WORKPLACE_DISABLED_HINT = coreT({ key: "ui.agent.workplace_disabled_hint" });
-
 /** 常驻工作区助手确认语字段标签。 */
 export const WORKPLACE_ASSISTANT_TEXT_LABEL = coreT({ key: "ui.agent.assistant_text_label" });
 
@@ -98,17 +92,12 @@ export const PROMPT_REGION_LABELS = {
     systemPromptTitle: coreT({ key: "ui.agent.system_prompt_label" }),
     persistBlocks: coreT({ key: "ui.agent.persist_blocks_label" }),
     dynamicBlocks: coreT({ key: "ui.agent.dynamic_blocks_label" }),
-    persistRegionHint: coreT({ key: "ui.agent.persist_macro_hint" }),
     layoutOrder: coreT({ key: "ui.agent.layout_order" }),
     layoutOrderPrefix: coreT({ key: "ui.agent.layout_order_prefix" }),
     layoutOrderPrefixShort: coreT({ key: "ui.agent.layout_order_prefix_short" }),
-    systemDisabledHint: coreT({ key: "ui.agent.system_disabled_hint" }),
-    persistDisabledHint: coreT({ key: "ui.agent.persist_disabled_hint" }),
-    dynamicDisabledHint: coreT({ key: "ui.agent.dynamic_disabled_hint" }),
     systemPlaceholder: coreT({ key: "ui.agent.system_placeholder" }),
     systemPlaceholderShort: coreT({ key: "ui.agent.system_placeholder" }),
     maxStepsLabel: coreT({ key: "ui.agent.max_steps_label" }),
-    maxStepsHint: coreT({ key: "ui.agent.max_steps_hint" }),
     emptyPersistHint: coreT({ key: "ui.agent.blocks_empty_hint" }),
     emptyDynamicHint: coreT({ key: "ui.agent.blocks_empty_hint" }),
     chat: coreT({ key: "ui.agent.chat_blocks_label" }),
@@ -118,15 +107,9 @@ export const PROMPT_REGION_LABELS = {
     skills: coreT({ key: "ui.agent.skills_label" }),
     skillsTag: coreT({ key: "ui.transcript.open_kind.skill" }),
     skillsBlocks: coreT({ key: "ui.agent.skills_blocks_label" }),
-    skillsReadonlyHint: coreT({ key: "ui.agent.skills_readonly_hint" }),
-    skillsDisabledHint: coreT({ key: "ui.agent.skills_disabled_hint" }),
 } as const;
 
 export const AgentEditorState = {
-    blockTypeLabel: (_type: PersistPromptBlock["type"] | DynamicPromptBlock["type"]): string => {
-        return coreT({ key: "ui.common.text" });
-    },
-
     persistTextBlocksFromEditor: (persist: readonly PersistPromptBlock[]): PersistTextPromptBlock[] => {
         return persist.filter((block): block is PersistTextPromptBlock => block.type === "text");
     },
@@ -145,6 +128,7 @@ export const AgentEditorState = {
         return textBlocks.map(mapper);
     },
 
+    // nm-style: keep-public — 持久块「有序文本视图」不变量的两个操作（移动/删除）共用同一过滤与越界守卫，内联会把不变量拆到调用点。
     movePersistTextBlock: (persist: readonly PersistPromptBlock[], textIndex: number, direction: -1 | 1): PersistTextPromptBlock[] => {
         const blocks = [...AgentEditorState.splitPersistBlocksForEditor(persist).blocks];
         const target = textIndex + direction;
@@ -157,6 +141,7 @@ export const AgentEditorState = {
         return blocks;
     },
 
+    // nm-style: keep-public — 同 movePersistTextBlock：删除也作用在「只含 text 块」的过滤视图上。
     deletePersistTextBlock: (persist: readonly PersistPromptBlock[], textIndex: number): PersistTextPromptBlock[] => {
         const { textBlocks } = AgentEditorState.splitPersistBlocksForEditor(persist);
         return textBlocks.filter((_, index) => index !== textIndex);
@@ -165,6 +150,7 @@ export const AgentEditorState = {
     /**
    * 常驻工作区开关变更：关保持文案；开且文案 trim 空则预填默认确认语（T-WP8）。
    */
+    // nm-style: keep-public — 承载「开且空文案必须预填默认确认语」的 W9/T-WP8 不变量，唯一调用点是状态机入口而非逻辑归宿。
     withWorkplaceToggle: (enabled: boolean, workplaceAssistantText: string): Pick<AgentEditorFormInput, "workplaceEnabled" | "workplaceAssistantText"> => {
         if (!enabled) {
             return {
@@ -179,6 +165,7 @@ export const AgentEditorState = {
     },
 
     /** 新建 Agent 默认 Prompt 表单片段。 */
+    // nm-style: keep-public — 出厂缺省形状是表单初始化与 agents.service 建条目共用的默认值契约，不是单点转手。
     createDefaultAgentEditorPrompts: (): Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "workplaceAssistantText" | "customAttachEnabled" | "customAttachText" | "persist" | "dynamic"> => {
         return {
             systemEnabled: false,
@@ -200,6 +187,7 @@ export const AgentEditorState = {
     },
 
     /** 统计与区域开关绑定的有效 Prompt 来源数量（每区至多计 1）。 */
+    // nm-style: keep-public — 「至少保留一个 Prompt 来源」校验的不变量载体（prompt_block_min 门），build 与测试都锚定这条口径。
     countEffectiveFormPromptSources: (input: Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "persistEnabled" | "dynamicEnabled" | "workplaceEnabled" | "workplaceAssistantText" | "persist" | "dynamic">): number => {
         let count = 0;
         if (input.systemEnabled && input.systemContent.trim() !== "") {
@@ -218,6 +206,7 @@ export const AgentEditorState = {
     },
 
     /** 统计表单中有效 Prompt 来源数量（删除块时校验下限）。 */
+    // nm-style: keep-public — 删除块时的下限守卫：exclude* 参数与计数口径是一对不变量，拆到调用点会让「删一块后仍须 ≥1」失去单源。
     countFormPromptSources: (input: Pick<AgentEditorFormInput, "systemEnabled" | "systemContent" | "workplaceEnabled" | "workplaceAssistantText" | "persist" | "dynamic">, options?: { excludePersistTextIndex?: number; excludeDynamicIndex?: number }): number => {
         let count = 0;
         if (input.systemEnabled && input.systemContent.trim() !== "") {
@@ -232,6 +221,7 @@ export const AgentEditorState = {
         return count;
     },
 
+    // nm-style: keep-public — 新建块的出厂形状（名称序号、role 缺省）是持久/动态两入口共享的默认值契约。
     createDefaultPersistTextBlock: (index: number): PersistTextPromptBlock => {
         return {
             name: `persist-${index + 1}`,
@@ -241,6 +231,7 @@ export const AgentEditorState = {
         };
     },
 
+    // nm-style: keep-public — 同 createDefaultPersistTextBlock：动态块出厂形状的默认值契约。
     createDefaultDynamicTextBlock: (index: number): DynamicPromptBlock => {
         return {
             name: `dynamic-${index + 1}`,
@@ -329,6 +320,7 @@ export const AgentEditorState = {
         });
     },
 
+    // nm-style: keep-public — 表单→AgentDefinition 的整条校验状态机（W9 空文案门 / 布局校验 / UUID 格式 / 工具策略），单点调用但承载全部落库不变量。
     buildAgentDefinitionFromForm: (input: AgentEditorFormInput): { ok: true; definition: AgentDefinition } | { ok: false; message: string } => {
         if (!input.name.trim()) {
             return { ok: false, message: coreT({ key: "ui.agent.name_required" }) };

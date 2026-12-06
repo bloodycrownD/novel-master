@@ -170,7 +170,6 @@
 # —— en-US ——
   storage:
     space_section: 存储空间
-    space_desc: 数据库文件体积与清理可回收的空间
     db_size: 库体积
     reclaimable: 可回收
     cloud_entry: 云端配置

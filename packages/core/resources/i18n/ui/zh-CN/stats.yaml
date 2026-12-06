@@ -16,7 +16,7 @@
     tab_summary: 汇总
     tab_charts: 图表
     tab_requests: 流水
-    empty_db: 库里还没有任何用量数据。Token 用量自记录功能上线起开始积累，发起对话后这里会展示统计；缓存命中率数据自本版本起开始记录；速率与首字延迟数据自本版本起开始积累。
+    empty_db: 还没有用量数据
     empty_filtered: 当前筛选范围内暂无用量数据，可调整时间范围或模型筛选后再试。
     empty_range: 该区间无数据
     overview_title: "总览 · {range}"

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "@jest/globals";
-import {PROMPT_REGION_LABELS, WORKPLACE_BLOCK_HINT, WORKPLACE_DISABLED_HINT, AgentEditorState} from '@/lib/service/agents/agent-editor-state';
+import {PROMPT_REGION_LABELS, AgentEditorState} from '@/lib/service/agents/agent-editor-state';
 import {AgentToolCatalog} from '@/lib/service/agents/agent-tool-catalog';
 import { AgentPromptLayoutValidate, DEFAULT_WORKPLACE_ASSISTANT_TEXT } from "@novel-master/core/prompt";
 
@@ -9,20 +9,13 @@ it("PROMPT_REGION_LABELS 三区主文案为中文且无 wire 英文主标签", (
     assert.equal(PROMPT_REGION_LABELS.apiSystemField, "系统提示词");
     assert.equal(PROMPT_REGION_LABELS.systemPromptTitle, "系统提示词");
     assert.equal(PROMPT_REGION_LABELS.maxStepsLabel, "最大步数");
-    assert.equal(PROMPT_REGION_LABELS.maxStepsHint, "限制单轮任务中模型与工具的往返次数；未填写时默认为 20。");
     assert.equal(PROMPT_REGION_LABELS.emptyPersistHint, "暂无块，点击添加");
     assert.equal(PROMPT_REGION_LABELS.emptyDynamicHint, "暂无块，点击添加");
-    assert.equal(PROMPT_REGION_LABELS.systemDisabledHint, "关闭时不写入系统提示词。");
-    assert.equal(PROMPT_REGION_LABELS.persistDisabledHint, "关闭后持久区内容不会发送给 AI，已填写的内容仍保留。");
-    assert.equal(PROMPT_REGION_LABELS.dynamicDisabledHint, "关闭后动态区内容不会发送给 AI，已填写的内容仍保留。");
     assert.equal(PROMPT_REGION_LABELS.chatTag, "会话消息");
     assert.equal(PROMPT_REGION_LABELS.layoutOrder, "系统 → 技能索引 → 常驻工作区 → 持久区 → 会话历史 → 动态区");
     assert.equal(PROMPT_REGION_LABELS.skills, "技能索引");
     assert.equal(PROMPT_REGION_LABELS.skillsTag, "技能");
     assert.equal(PROMPT_REGION_LABELS.skillsBlocks, "技能索引区");
-    assert.equal(PROMPT_REGION_LABELS.skillsReadonlyHint, "运行时注入生效技能索引。");
-    assert.equal(PROMPT_REGION_LABELS.skillsDisabledHint, "关闭后不注入索引且不注册 skill 工具；手动引用 skill 不受影响。");
-    assert.equal(PROMPT_REGION_LABELS.persistRegionHint, "持久区禁止使用宏。");
     // lifecycle 常驻开关已下线：文案表不再有 dynamicLifecycleOnceHint。
     assert.equal("dynamicLifecycleOnceHint" in PROMPT_REGION_LABELS, false);
 
@@ -39,11 +32,6 @@ it("PROMPT_REGION_LABELS 三区主文案为中文且无 wire 英文主标签", (
         assert.doesNotMatch(value, /\bCore\b/);
         assert.doesNotMatch(value, /\brun\b/i);
     }
-});
-
-it("WORKPLACE_BLOCK_HINT 新文案", () => {
-    assert.equal(WORKPLACE_BLOCK_HINT, "可编辑助手确认语。");
-    assert.equal(WORKPLACE_DISABLED_HINT, "关闭时不注入项目文件树。");
 });
 
 it("buildToolsPolicyFromSelection returns undefined for default mode", () => {

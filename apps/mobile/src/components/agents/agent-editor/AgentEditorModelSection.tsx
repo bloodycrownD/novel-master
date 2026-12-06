@@ -18,7 +18,7 @@ type Props = {
 export function AgentEditorModelSection({value, onChange, options, readOnly = false}: Props) {
     return (
         <PreferenceGroup title={coreT({key: "ui.common.model"})}>
-            <PreferencePickerRow testID="agent-editor-model" accessibilityLabel={coreT({key: "ui.agent.model_dedicated"})} icon="cpu" title={coreT({key: "ui.agent.model_dedicated"})} help={coreT({key: "ui.agent.model_follow_hint"})} items={options} sheetTitle={coreT({key: "ui.agent.model_picker_title"})} emptyLabel={coreT({key: "ui.agent.model_follow_option"})} emptyText={coreT({key: "ui.agent.no_models_hint"})} preference={{mode: 'draft', value, onChange}} disabled={readOnly} />
+            <PreferencePickerRow testID="agent-editor-model" accessibilityLabel={coreT({key: "ui.agent.model_dedicated"})} icon="cpu" title={coreT({key: "ui.agent.model_dedicated"})} items={options} sheetTitle={coreT({key: "ui.agent.model_picker_title"})} emptyLabel={coreT({key: "ui.agent.model_follow_option"})} emptyText={coreT({key: "ui.agent.no_models_hint"})} preference={{mode: 'draft', value, onChange}} disabled={readOnly} />
         </PreferenceGroup>
     );
 }

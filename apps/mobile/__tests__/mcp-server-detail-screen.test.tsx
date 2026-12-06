@@ -205,18 +205,17 @@ describe('McpServerDetailScreen · 新建模式', () => {
 });
 
 describe('McpServerDetailScreen · 认证组', () => {
-    it('bearer 且已存密钥：密钥行显示「已保存」提示，清除密钥行走密钥库删除并提示', async () => {
+    it('bearer 且已存密钥：密钥行打码，清除密钥行走密钥库删除并提示', async () => {
         mockConfig = {...HTTP_CONFIG, auth: {type: 'bearer', secretRef: 'mcp/demo/bearer'}};
         mockHasSecret.mockResolvedValue(true);
         const renderer = await render();
         const keyRow = rowOf(renderer.root, 'mcp-server-api-key');
-        expect(keyRow.props.help).toBe(t('settings.mcp.detail.api_key_saved_hint'));
         expect(keyRow.props.secure).toBe(true);
         await press(renderer.root, 'mcp-server-clear-key');
         expect(mockDeleteSecret).toHaveBeenCalledWith('mcp/demo/bearer');
         expect(mockShowToast).toHaveBeenCalledWith(t('settings.mcp.toast.key_cleared'), {kind: 'success'});
-        // 清除后「已保存」提示换成「留空不改」的入库提示，清除行消失
-        expect(rowOf(renderer.root, 'mcp-server-api-key').props.help).toBe(t('settings.mcp.detail.api_key_store_hint'));
+        // 清除后密钥行保留（入库提示走占位符），清除行消失
+        expect(has(renderer.root, 'mcp-server-api-key')).toBe(true);
         expect(has(renderer.root, 'mcp-server-clear-key')).toBe(false);
     });
 

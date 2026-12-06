@@ -99,8 +99,6 @@
     builtin_note_desktop: 内置智能体，不可编辑——general 为出厂内置的通用子代理，运行时虚拟注入（不落库），主智能体可随时委派调用。
     edit_title: "编辑 {name}{dirty}"
     unsaved_suffix: " · 未保存"
-    list_primary_hint: 主智能体可直接选用作为对话主体；标注「全部」的智能体在两个 tab 均可用。
-    list_subagent_hint: 子智能体由主智能体通过任务委派调用；标注「全部」的智能体在两个 tab 均可用。
     list_primary_empty: 暂无主智能体，点击「新建」创建。
     list_subagent_empty: 暂无子智能体，点击「新建」创建。
     list_workspace_suffix: "{label} · 工作区"
@@ -237,7 +235,7 @@
     session_enabled_stat: "{enabled}/{valid} 启用"
     session_empty: 暂无技能。点击「新建」创建项目技能，或在设置·技能管理页维护全局技能。
     session_toggle_aria: "{action}技能 {name}（仅当前项目）"
-    panel_empty_mobile: 当前项目还没有可用技能。技能是可复用的说明文档，创建后进入提示词索引，模型会按描述决定是否使用。
+    panel_empty_mobile: 当前项目还没有可用技能
     # —— 波 3-2a 补键：面板开关失败与 desktop 辅助文件表单校验（SkillPanelScreen + SkillDetailView） ——
     enable_failed: 启用失败
     disable_failed: 关闭失败
@@ -268,7 +266,6 @@
     mode_filename: 文件名
     mode_header: 文件头
     file_full_aria: "查看文件全文 {path}"
-    viewer_hint_mobile: 在聊天工作区调整纳入规则可改变预览内容。点轮卡头部就地展开，点子卡进入全屏阅读。
     viewer_hint_desktop: 在会话工作区调整纳入规则可改变预览内容。点轮卡头部就地展开，点子卡进入全屏阅读。
     fullscreen_aria: "{title}详情"
     input_label: 入参

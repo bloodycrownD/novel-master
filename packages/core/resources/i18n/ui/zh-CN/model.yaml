@@ -48,7 +48,6 @@
     models_deleted_count: "已删除 {count} 个模型"
     empty_hint: 暂无服务商，点击右上角「添加」创建。
     empty_hint_desktop: 暂无服务商，点击上方按钮添加。
-    builtin_protocol_hint: 内置服务商不可修改协议。
     models_meta: "{count} 个模型 · "
     models_saved_meta: "{count} 个已保存模型"
     detail_tab_aria: 服务商详情 tab
@@ -112,7 +111,6 @@
     section_hint_plain: 展示协议推荐默认值；保存后以本页为准。
     # —— 风格稿 sampling-config 改版：厂商 ID 行标签、组名右侧状态小字 ——
     vendor_id_label: 厂商 ID
-    status_local_count_only: 只影响本地计数
     status_protocol_default: 协议默认
     status_customized: 已自定义
     # —— 波 3-2a 补键：表单校验与缺参守卫（ModelSamplingScreen 校验 + 缺模型缺 savedModelId） ——
@@ -127,25 +125,16 @@
   # —— chat_config：聊天/工作区配置（mobile ChatConfigScreen + desktop WorkspaceSettingsView） ——
   chat_config:
     stream_parent: 父会话流式
-    stream_parent_on: 主对话回复边生成边显示（推荐）
-    stream_parent_off: 主对话回复完成后一次性显示
     stream_sub: 子会话流式
-    stream_sub_on: 子智能体回复边生成边显示
-    stream_sub_off: 子智能体回复完成后一次性显示
     thinking_prompt: 思考提示词
     thinking_prompt_hint: 开启后，模型的思考内容进入后续提示词，关闭则不进入。
     rich_text: 富文本消息
-    rich_text_on: 用户与助手消息解析 Markdown/HTML
-    rich_text_off: 聊天消息显示为纯文本
     notifications: 消息通知
-    notifications_on: 进入应用即常驻状态栏保活，生成中显示状态，结束后台提醒
-    notifications_off: 无常驻通知、无提醒（生成行为不受影响）
     notification_permission: 通知权限
     perm_granted: 已授权
     perm_denied: 未授权
     perm_pending: 申请中…
     compact_section: 压缩配置
-    compact_hint: 满足 token 比例阈值时自动压缩；隐藏起始深度对自动和手动压缩均生效。
     hidden_start_depth: 隐藏起始深度
     auto_compact: 启用自动压缩
     token_ratio: Token 比例
@@ -209,7 +198,6 @@
     name_example: 如 中文序号章节
     name_example_desktop: 如 中文卷章复合
     regex_label: 正则表达式
-    regex_hint: 支持 /正则/flags 格式，如 /第(\d+)章/i
     regex_example: "如 /第([0-9〇零一二两三四五六七八九十百千]+)章/i"
     capture_label: 捕获数字
     capture_smart_hint: 从捕获组提取序号，中文数字自动转换
@@ -219,7 +207,6 @@
     capture_aria: "捕获数字 {label}"
     capture_empty: 暂无可选捕获方式
     desc_hint: 描述这条规则匹配什么，如 匹配 第X章 形式的标题
-    test_hint_mobile: 输入一段文本，点击「测试」后显示全部匹配与每处匹配的提取序号。
     test_hint_desktop: 输入一段文本，点击「测试」后原文内高亮显示全部匹配段，并给出匹配计数。
     test_text_label: 测试文本
     test_text_placeholder: 输入测试文本

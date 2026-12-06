@@ -150,16 +150,16 @@ export function CloudSyncConfigScreen() {
     return (
         <SettingsPage testID="cloud-sync-config" footer={<SettingsFooter label={coreT({key: "ui.cloud_sync.save_config"})} loading={saving} disabled={testing} testID="cloud-sync-config-save" onPress={() => { handleSave().catch(() => undefined); }} />}>
             <PreferenceGroup title={coreT({key: "ui.cloud_sync.s3_section"})}>
-                <PreferenceTextRow testID="cloud-sync-config-endpoint" accessibilityLabel="Endpoint" title="Endpoint" help={coreT({key: "ui.cloud_sync.endpoint_hint"})} preference={draft('endpoint')} placeholder="https://s3.example.com" autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-endpoint" accessibilityLabel="Endpoint" title="Endpoint" preference={draft('endpoint')} placeholder="https://s3.example.com" autoCapitalize="none" autoCorrect={false} />
                 <PreferenceTextRow testID="cloud-sync-config-bucket" accessibilityLabel="Bucket" title="Bucket" preference={draft('bucket')} autoCapitalize="none" autoCorrect={false} />
-                <PreferenceTextRow testID="cloud-sync-config-region" accessibilityLabel={coreT({key: "ui.cloud_sync.region_label"})} title={coreT({key: "ui.cloud_sync.region_label"})} help={coreT({key: "ui.cloud_sync.minio_optional_hint"})} preference={draft('region')} autoCapitalize="none" autoCorrect={false} />
-                <PreferenceTextRow testID="cloud-sync-config-prefix" accessibilityLabel={coreT({key: "ui.cloud_sync.prefix_label"})} title={coreT({key: "ui.cloud_sync.prefix_label"})} help={coreT({key: "ui.cloud_sync.prefix_hint"})} preference={draft('pathPrefix')} autoCapitalize="none" autoCorrect={false} />
-                <PreferenceSwitchRow testID="cloud-sync-config-path-style" accessibilityLabel="Path style" title="Path style" help={coreT({key: "ui.cloud_sync.path_style_hint"})} preference={draft('forcePathStyle')} />
+                <PreferenceTextRow testID="cloud-sync-config-region" accessibilityLabel={coreT({key: "ui.cloud_sync.region_label"})} title={coreT({key: "ui.cloud_sync.region_label"})} preference={draft('region')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-prefix" accessibilityLabel={coreT({key: "ui.cloud_sync.prefix_label"})} title={coreT({key: "ui.cloud_sync.prefix_label"})} preference={draft('pathPrefix')} autoCapitalize="none" autoCorrect={false} />
+                <PreferenceSwitchRow testID="cloud-sync-config-path-style" accessibilityLabel="Path style" title="Path style" preference={draft('forcePathStyle')} />
             </PreferenceGroup>
 
-            <PreferenceGroup title={coreT({key: "ui.cloud_sync.credentials_section"})} hint={coreT({key: "ui.cloud_sync.test_note"})}>
+            <PreferenceGroup title={coreT({key: "ui.cloud_sync.credentials_section"})}>
                 <PreferenceTextRow testID="cloud-sync-config-access-key" accessibilityLabel="Access Key ID" title="Access Key ID" preference={draft('accessKeyId')} autoCapitalize="none" autoCorrect={false} />
-                <PreferenceTextRow testID="cloud-sync-config-secret-key" accessibilityLabel="Secret Access Key" title="Secret Access Key" help={secretKeySet ? coreT({key: "ui.cloud_sync.secret_saved_hint"}) : coreT({key: "ui.cloud_sync.secret_create_hint"})} preference={draft('secretAccessKey')} placeholder={secretKeySet ? coreT({key: "ui.cloud_sync.secret_placeholder"}) : undefined} secure autoCapitalize="none" autoCorrect={false} />
+                <PreferenceTextRow testID="cloud-sync-config-secret-key" accessibilityLabel="Secret Access Key" title="Secret Access Key" preference={draft('secretAccessKey')} placeholder={secretKeySet ? coreT({key: "ui.cloud_sync.secret_placeholder"}) : undefined} secure autoCapitalize="none" autoCorrect={false} />
                 <PreferenceTextRow testID="cloud-sync-config-device-label" accessibilityLabel={coreT({key: "ui.cloud_sync.device_label"})} title={coreT({key: "ui.cloud_sync.device_label"})} preference={draft('deviceLabel')} placeholder={coreT({key: "ui.cloud_sync.device_hint"})} />
                 <PreferenceRow testID="cloud-sync-config-test" accessibilityLabel={coreT({key: "ui.cloud_sync.test_connection"})} icon="plug" title={testing ? coreT({key: "ui.cloud_sync.testing"}) : coreT({key: "ui.cloud_sync.test_connection"})} disabled={testing || saving} onPress={() => { handleTest().catch(() => undefined); }} />
             </PreferenceGroup>

@@ -1036,8 +1036,9 @@ describe('T-S7 TokenUsageStatsScreen 筛选与渲染', () => {
         const renderer = await renderScreen();
         expect(findByTestId(renderer.root, 'empty-cold-start')).toBeTruthy();
         const json = JSON.stringify(renderer.toJSON());
-        expect(json).toContain('自记录功能上线起开始积累');
+        expect(json).toContain('还没有用量数据');
         expect(json).not.toContain('该区间无数据');
+        expect(json).not.toContain('自记录功能上线起开始积累');
         // 今日卡全删：库全空空态也不渲染（T-M3）。
         expect(findByTestId(renderer.root, 'today-card')).toBeUndefined();
         // 库全空优先级不变（回归锁）：冷启动引导拦全部页签，切流水页签

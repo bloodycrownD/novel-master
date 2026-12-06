@@ -7,7 +7,7 @@
  * 长按行进入多选；「新建」在顶栏动作位（多选态让位）。
  */
 import React, {useCallback, useMemo, useState} from 'react';
-import {RefreshControl, StyleSheet, Text, View} from 'react-native';
+import {RefreshControl, StyleSheet, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {AgentDefinition} from '@novel-master/core/agent';
@@ -28,7 +28,6 @@ import {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {Services} from '@/lib/service/services';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {AgentEditorFormState} from './agent-editor/useAgentEditorFormState';
@@ -53,11 +52,6 @@ const TAB_OPTIONS: ReadonlyArray<{value: AgentSettingsTab; label: string}> = [
     {value: 'subagent', label: coreT({key: "ui.agent.subagent_tab"})},
 ];
 
-const TAB_HINTS: Record<AgentSettingsTab, string> = {
-    primary: coreT({key: "ui.agent.list_primary_hint"}),
-    subagent: coreT({key: "ui.agent.list_subagent_hint"}),
-};
-
 const EMPTY_TEXTS: Record<AgentSettingsTab, string> = {
     primary: coreT({key: "ui.agent.list_primary_empty"}),
     subagent: coreT({key: "ui.agent.list_subagent_empty"}),
@@ -75,7 +69,6 @@ type Props = {
 };
 
 export function AgentList({onCreate}: Props) {
-    const {tokens} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<Nav>();
     const [tab, setTab] = useState<AgentSettingsTab>('primary');
@@ -264,8 +257,6 @@ export function AgentList({onCreate}: Props) {
                 <FloatingTabRow options={TAB_OPTIONS} value={tab} testIDPrefix="agents-tab" disabled={batch.active} onChange={setTab} testID="agents-tabs" />
             }
         >
-            {/* 页签的当页说明小字：随内容滚动（页签本体在悬浮层里）。 */}
-            <Text style={[styles.tabHint, {color: tokens.textSecondary}]}>{TAB_HINTS[tab]}</Text>
             {listState}
             {listState == null ? (
                 <View style={styles.list}>
@@ -363,11 +354,4 @@ export function AgentList({onCreate}: Props) {
 const styles = StyleSheet.create({
     // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与页签、两侧的留白。
     list: {paddingTop: 8},
-    tabHint: {
-        paddingHorizontal: 12,
-        paddingTop: 6,
-        paddingBottom: 2,
-        fontSize: 12,
-        lineHeight: 16,
-    },
 });

@@ -165,7 +165,6 @@ export function RealPromptScreen() {
                     windowSize={7}
                     removeClippedSubviews
                     ListEmptyComponent={<Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.prompt.empty_prompt"})}</Text>}
-                    ListFooterComponent={<Text style={[styles.hint, {color: tokens.textSecondary}]}>{coreT({key: "ui.prompt.viewer_hint_mobile"})}</Text>}
                     renderItem={({item}) => <PromptTurnRow turn={item} openTurnIds={openTurnIds} openGroupIds={openGroupIds} onToggleTurn={toggleTurn} onToggleGroup={toggleGroup} />}
                 />
         );
@@ -179,6 +178,7 @@ export function RealPromptScreen() {
 }
 
 /** 一轮的渲染：统一轮卡 + 展开区的有序卡片流（工具组卡 / 叶子卡）。 */
+// nm-style: keep-local — React 组件不可内联进组件函数体（no-unstable-nested-components），单引用模块级组件是唯一合法形态。
 function PromptTurnRow({
     turn,
     openTurnIds,
@@ -223,5 +223,4 @@ const styles = StyleSheet.create({
     error: {padding: 16, fontSize: 14},
     list: {flex: 1},
     content: {padding: 16, paddingBottom: 32},
-    hint: {marginTop: 8, fontSize: 13},
 });

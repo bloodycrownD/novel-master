@@ -163,7 +163,6 @@
 
   storage:
     space_section: Storage
-    space_desc: Database file size and reclaimable space
     db_size: Database size
     reclaimable: Reclaimable
     cloud_entry: Cloud settings

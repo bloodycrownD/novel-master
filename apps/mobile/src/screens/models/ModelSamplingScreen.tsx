@@ -231,7 +231,7 @@ export function ModelSamplingScreen() {
                 {vendorModelId ? <PreferenceRow testID="model-sampling-vendor-id" accessibilityLabel={coreT({key: "ui.sampling.vendor_id_label"})} title={coreT({key: "ui.sampling.vendor_id_label"})} value={vendorModelId} disabled /> : null}
             </PreferenceGroup>
             <PreferenceGroup testID="model-sampling-budget">
-                <PreferenceGroupHeader title={coreT({key: "ui.sampling.internal_budget_section"})} status={coreT({key: "ui.sampling.status_local_count_only"})} testID="model-sampling-budget-header" />
+                <PreferenceGroupHeader title={coreT({key: "ui.sampling.internal_budget_section"})} testID="model-sampling-budget-header" />
                 <PreferenceTextRow testID="model-sampling-context" accessibilityLabel={contextLabel} title={contextLabel} keyboardType="number-pad" placeholder="0" preference={{mode: 'commit', value: String(SavedModelSettings.contextWindowTokens(saved.settings)), onCommit: next => commitSettings({contextWindowTokens: Number(next)})}} validate={value => (Number.isInteger(Number(value)) && Number(value) > 0 ? undefined : coreT({key: "ui.sampling.context_limit_positive"}))} />
                 <PreferencePickerRow testID="model-sampling-counter" accessibilityLabel={counterLabel} title={counterLabel} items={tokenCounterItems} sheetTitle={coreT({key: "ui.sampling.token_counter_label"})} preference={{mode: 'commit', value: SavedModelSettings.tokenCounterMode(saved.settings), onCommit: next => commitSettings({tokenCounterMode: next})}} />
             </PreferenceGroup>

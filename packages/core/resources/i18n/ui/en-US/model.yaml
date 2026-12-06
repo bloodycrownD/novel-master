@@ -48,7 +48,6 @@
     models_deleted_count: "Deleted {count} models"
     empty_hint: "No providers. Tap \"Add\" in the top right to create one."
     empty_hint_desktop: No providers. Use the button above to add one.
-    builtin_protocol_hint: Built-in providers cannot change protocol.
     models_meta: "{count} models · "
     models_saved_meta: "{count} saved models"
     detail_tab_aria: Provider details tabs
@@ -111,7 +110,6 @@
     section_hint_plain: Shows protocol-recommended defaults; after saving this page takes precedence.
     # sampling-config style revamp: vendor ID row label and group header status text
     vendor_id_label: Vendor ID
-    status_local_count_only: Local counting only
     status_protocol_default: Protocol defaults
     status_customized: Customized
     # p27 R6 wave 3-2a: form validations and missing-param guards (ModelSamplingScreen validations + missing model/savedModelId)
@@ -125,25 +123,16 @@
     custom_enabled: Custom sampling parameters
   chat_config:
     stream_parent: Parent streaming
-    stream_parent_on: Main conversation replies stream as generated (recommended)
-    stream_parent_off: Main conversation replies appear at once when finished
     stream_sub: Subagent streaming
-    stream_sub_on: Subagent replies stream as generated
-    stream_sub_off: Subagent replies appear at once when finished
     thinking_prompt: Thinking in prompt
     thinking_prompt_hint: "When on, the model's thinking content enters later prompts; off excludes it."
     rich_text: Rich text messages
-    rich_text_on: User and assistant messages parse Markdown/HTML
-    rich_text_off: Chat messages render as plain text
     notifications: Message notifications
-    notifications_on: "Keeps a persistent status-bar notification while the app runs, shows progress during generation, and reminds when finished"
-    notifications_off: No persistent notification or reminders (generation behavior unchanged)
     notification_permission: Notification permission
     perm_granted: Granted
     perm_denied: Denied
     perm_pending: Requesting…
     compact_section: Compaction settings
-    compact_hint: Auto-compacts when the token ratio threshold is met; hidden start depth applies to both auto and manual compaction.
     hidden_start_depth: Hidden start depth
     auto_compact: Enable auto-compaction
     token_ratio: Token ratio
@@ -206,7 +195,6 @@
     name_example: e.g. Chinese numeral chapter
     name_example_desktop: e.g. Chinese volume-chapter combo
     regex_label: Regular expression
-    regex_hint: "Supports the /regex/flags form, e.g. /第(\\d+)章/i"
     regex_example: "e.g. /第([0-9〇零一二两三四五六七八九十百千]+)章/i"
     capture_label: Capture number
     capture_smart_hint: Extracts the number from capture groups; Chinese numerals convert automatically
@@ -216,7 +204,6 @@
     capture_aria: "Capture number {label}"
     capture_empty: No capture modes available
     desc_hint: "Describe what this rule matches, e.g. titles like 第X章"
-    test_hint_mobile: "Enter text and tap \"Test\" to show all matches and each extracted number."
     test_hint_desktop: "Enter text and tap \"Test\" to highlight all matched segments inline and show the match count."
     test_text_label: Test text
     test_text_placeholder: Enter test text

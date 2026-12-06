@@ -176,20 +176,14 @@
   cloud_sync:
     save_config: Save settings
     s3_section: S3-compatible storage
-    endpoint_hint: "Include https://"
     bucket_hint: Optional (MinIO)
     prefix_label: Path prefix
-    prefix_hint: Must end with /; normalized on save
-    path_style_hint: Required for MinIO; turn off for official Aliyun OSS endpoints
     credentials_section: Credentials
-    secret_saved_hint: Saved; leave empty to keep the existing key
-    secret_create_hint: Written to SKSP on save
     secret_placeholder: Leave empty to keep the stored key
     device_label: Device name (optional)
     device_hint: Helps identify this machine
     testing: Testing…
     test_connection: Test connection
-    test_note: Test connection only checks bucket access; it does not pull or push.
     connected_done: Connected
     config_saved: Settings saved
     config_saved_desktop: Cloud sync settings saved
@@ -207,7 +201,6 @@
     push_done: Push completed
     pull_done: Pull completed
     sync_status: Sync status
-    status_desc: Shows how local and cloud revs align
     status_desc_desktop: Shows how local and cloud revs align; save settings before pulling/pushing.
     agent_active_note: Agent running; sync actions are disabled.
     local_status: Local and cloud revs are aligned.
@@ -265,7 +258,6 @@
     access_key_required: Access Key is required
     # p27 wave 3c-a: wave 3-2 MISS backfill (M3 push button / MinIO / Region + D3 pull confirm and cloud-newer desktop variants)
     push_action: Push
-    minio_optional_hint: Leave empty for MinIO
     region_label: Region
     pull_confirm_title: Confirm pull
     pull_confirm_msg_desktop: "Pulling will replace the local database with the cloud snapshot (local providers and API Keys are kept). Continue?"

@@ -177,7 +177,6 @@ export function CloudSyncStorageScreen() {
         <SettingsPage testID="cloud-sync-storage">
             <PreferenceMetricCard
                 title={coreT({key: "ui.cloud_sync.sync_status"})}
-                hint={coreT({key: "ui.cloud_sync.status_desc"})}
                 message={syncStatus.message}
                 metrics={syncStatus.metrics}
                 notice={syncStatusNotice()}

@@ -265,22 +265,6 @@ export function SmartSortRuleEditorScreen() {
         );
     }
 
-    // 捕获档提示文案：smart / fixed_min（前 N 字）/ 其余（后 N 字）
-    let captureHint: string;
-    switch (draft.captureKind) {
-        case 'smart': {
-            captureHint = coreT({key: "ui.smart_sort.capture_smart_hint"});
-            break;
-        }
-        case 'fixed_min': {
-            captureHint = coreT({key: "ui.smart_sort.capture_hint_before"});
-            break;
-        }
-        default: {
-            captureHint = coreT({key: "ui.smart_sort.capture_hint_after"});
-        }
-    }
-
     // 匹配结果区：待测提示 / 报错红字 / 命中（高亮 + 元组小字 + 计数）/ 正则非法
     let resultNode: ReactNode;
     if (testOutcome.kind === 'idle') {
@@ -337,7 +321,6 @@ export function SmartSortRuleEditorScreen() {
                         testID="smart-sort-rule-regex"
                         accessibilityLabel={coreT({key: "ui.smart_sort.regex_label"})}
                         title={coreT({key: "ui.smart_sort.regex_label"})}
-                        help={coreT({key: "ui.smart_sort.regex_hint"})}
                         placeholder={coreT({key: "ui.smart_sort.regex_example"})}
                         autoCapitalize="none"
                         autoCorrect={false}
@@ -357,14 +340,14 @@ export function SmartSortRuleEditorScreen() {
                             setTestOutcome(IDLE_OUTCOME);
                         }}}
                     />
-                    <PreferencePickerRow testID="smart-sort-rule-capture" accessibilityLabel={coreT({key: "ui.smart_sort.capture_label"})} title={coreT({key: "ui.smart_sort.capture_label"})} help={captureHint} items={CAPTURE_KIND_OPTIONS} sheetTitle={coreT({key: "ui.smart_sort.capture_picker_title"})} preference={{mode: 'draft', value: draft.captureKind, onChange: captureKind => {
+                    <PreferencePickerRow testID="smart-sort-rule-capture" accessibilityLabel={coreT({key: "ui.smart_sort.capture_label"})} title={coreT({key: "ui.smart_sort.capture_label"})} items={CAPTURE_KIND_OPTIONS} sheetTitle={coreT({key: "ui.smart_sort.capture_picker_title"})} preference={{mode: 'draft', value: draft.captureKind, onChange: captureKind => {
                         // 档位影响 tuple 提取，旧结果同样失效（dtcli/B-1，照 changeTestText 范式）。
                         patchDraft({captureKind});
                         setTestOutcome(IDLE_OUTCOME);
                     }}} />
                     <PreferenceLongTextRow testID="smart-sort-rule-description" accessibilityLabel={coreT({key: "ui.common.description"})} title={coreT({key: "ui.common.description"})} placeholder={coreT({key: "ui.smart_sort.desc_hint"})} preference={{mode: 'draft', value: draft.description, onChange: description => patchDraft({description})}} />
                 </PreferenceGroup>
-                <SettingsCard title={coreT({key: "ui.common.test"})} hint={coreT({key: "ui.smart_sort.test_hint_mobile"})}>
+                <SettingsCard title={coreT({key: "ui.common.test"})}>
                     <Text style={[styles.fieldLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.smart_sort.test_text_label"})}</Text>
                     <TextInput testID="smart-sort-rule-test-text" style={[styles.testInput, {color: tokens.text, borderColor: tokens.border, backgroundColor: tokens.background}]} multiline value={testText} onChangeText={changeTestText} placeholder={coreT({key: "ui.smart_sort.test_text_placeholder"})} placeholderTextColor={tokens.textTertiary} textAlignVertical="top" />
                     <Button mode="outlined" tone="primary" onPress={runMatchTest} testID="smart-sort-rule-test-run">

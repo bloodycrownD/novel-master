@@ -49,7 +49,6 @@ export function PersistBlocksCard({label, persist, setPersist, onAdd, onMove, on
                             <PreferencePickerRow testID={`agent-editor-persist-role-${index}`} accessibilityLabel={coreT({key: "ui.common.role"})} title={coreT({key: "ui.common.role"})} items={ROLE_OPTIONS} sheetTitle={coreT({key: "ui.agent.block_role_picker_title"})} preference={{mode: 'draft', value: block.role, onChange: role => setPersist(prev => AgentEditorState.mapPersistTextBlocks(prev, (b, i) => (i === index ? {...b, role} : b)))}} disabled={readOnly} />
                         </PreferenceGroup>
                         <View style={styles.blockContent}>
-                            <Text style={[styles.hint, {color: tokens.textSecondary}]}>{PROMPT_REGION_LABELS.persistRegionHint}</Text>
                             <PreferenceLongTextRow testID={`agent-editor-persist-content-${index}`} accessibilityLabel={coreT({key: "ui.common.content"})} title={coreT({key: "ui.common.content"})} placeholder={coreT({key: "ui.agent.attach_macro_hint"})} preference={{mode: 'draft', value: block.content, onChange: v => setPersist(prev => AgentEditorState.mapPersistTextBlocks(prev, (b, i) => (i === index ? {...b, content: v} : b)))}} disabled={readOnly} />
                         </View>
                     </View>

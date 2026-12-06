@@ -92,7 +92,6 @@ export function StorageConfigScreen() {
         <SettingsPage testID="storage-config">
             <PreferenceMetricCard
                 title={coreT({key: "ui.storage.space_section"})}
-                hint={coreT({key: "ui.storage.space_desc"})}
                 metrics={[
                     {label: coreT({key: "ui.storage.db_size"}), value: formatStorageBytes(dbFileBytes)},
                     {label: coreT({key: "ui.storage.reclaimable"}), value: formatStorageBytes(dbReclaimBytes)},

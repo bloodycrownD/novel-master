@@ -167,8 +167,6 @@ const SETTINGS_MESSAGE_KEYS = [
     // —— mcp：MCP 服务器配置页（双端共用；spec mcp-support Step 14） ——
     "settings.mcp.detail.api_key_label",
     "settings.mcp.detail.api_key_placeholder.mobile",
-    "settings.mcp.detail.api_key_saved_hint",
-    "settings.mcp.detail.api_key_store_hint",
     "settings.mcp.detail.auth_bearer.desktop",
     "settings.mcp.detail.auth_bearer.mobile",
     "settings.mcp.detail.auth_label",
@@ -204,7 +202,6 @@ const SETTINGS_MESSAGE_KEYS = [
     "settings.mcp.detail.test_connection",
     "settings.mcp.detail.testing",
     "settings.mcp.detail.timeout_hint.desktop",
-    "settings.mcp.detail.timeout_hint.mobile",
     "settings.mcp.detail.timeout_label",
     "settings.mcp.detail.tools_hint",
     "settings.mcp.detail.tools_section",

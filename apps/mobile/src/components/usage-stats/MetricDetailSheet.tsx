@@ -114,12 +114,6 @@ export function MetricDetailSheet({visible, sessionId, contextTokenLabel, onClos
                     <Row label={coreT({key: "ui.stats.visible_messages"})} value={String(detail?.visibleMessageCount ?? 0)} tokens={tokens} />
                     <Row label={coreT({key: "ui.stats.tool_calls"})} value={String(detail?.toolUseCount ?? 0)} tokens={tokens} />
                     <Row label={coreT({key: "ui.session.context_usage"})} value={contextTokenLabel ?? '—'} tokens={tokens} />
-                    {/* 口径脚注第二行（cr-md-1）：「最近请求」是单步真值，与指标条
-              整轮读数不同源——文案与 desktop 侧同文，勿单侧改写。 */}
-                    <Text testID="metric-detail-sheet-footnote" style={[styles.footnote, {color: tokens.textTertiary}]}>
-                        {coreT({key: "ui.stats.footnote_visible"})}
-                    </Text>
-                    <Text style={[styles.footnoteLine2, {color: tokens.textTertiary}]}>{coreT({key: "ui.stats.footnote_recent"})}</Text>
                 </ScrollView>
         );
     }
@@ -162,6 +156,7 @@ function Row({label, value, tokens}: {label: string; value: string; tokens: Them
     );
 }
 
+// nm-style: keep-local — React 组件不可内联进组件函数体（no-unstable-nested-components），单引用模块级组件是唯一合法形态。
 function EmptyRow({text, tokens}: {text: string; tokens: ThemeTokensShape}) {
     return <Text style={{color: tokens.textSecondary, fontSize: 13, paddingVertical: 6}}>{text}</Text>;
 }
@@ -184,13 +179,5 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         gap: 12,
         paddingVertical: 5,
-    },
-    footnote: {
-        fontSize: 11,
-        marginTop: 12,
-    },
-    footnoteLine2: {
-        fontSize: 11,
-        marginTop: 2,
     },
 });

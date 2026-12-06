@@ -10,7 +10,6 @@ export const styles = StyleSheet.create({
     invalidDetail: {fontSize: 11, lineHeight: 16},
     invalidText: {gap: 10},
     invalidActions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 4},
-    hint: {fontSize: 13, lineHeight: 18},
     blockList: {gap: 12},
     blockCard: {borderWidth: 1, borderLeftWidth: 3, borderRadius: 10, overflow: 'hidden', gap: 10},
     blockHeader: {flexDirection: 'row', alignItems: 'center', minHeight: 40, gap: 8, paddingHorizontal: 12},

@@ -101,12 +101,12 @@ export function ChatConfigScreen() {
     return (
         <SettingsPage testID="chat-config">
             <PreferenceGroup>
-                <PreferenceSwitchRow testID="chat-config-stream-parent" accessibilityLabel={coreT({key: 'ui.chat_config.stream_parent'})} icon="zap" title={coreT({key: 'ui.chat_config.stream_parent'})} help={llmStream.value ? coreT({key: 'ui.chat_config.stream_parent_on'}) : coreT({key: 'ui.chat_config.stream_parent_off'})} preference={llmStream.preference} />
-                <PreferenceSwitchRow testID="chat-config-stream-sub" accessibilityLabel={coreT({key: 'ui.chat_config.stream_sub'})} icon="branch" title={coreT({key: 'ui.chat_config.stream_sub'})} help={subagentStream.value ? coreT({key: 'ui.chat_config.stream_sub_on'}) : coreT({key: 'ui.chat_config.stream_sub_off'})} preference={subagentStream.preference} />
-                <PreferenceSwitchRow testID="chat-config-thinking-prompt" accessibilityLabel={coreT({key: 'ui.chat_config.thinking_prompt'})} icon="thought" title={coreT({key: 'ui.chat_config.thinking_prompt'})} help={coreT({key: 'ui.chat_config.thinking_prompt_hint'})} preference={thinkingContext.preference} />
+                <PreferenceSwitchRow testID="chat-config-stream-parent" accessibilityLabel={coreT({key: 'ui.chat_config.stream_parent'})} icon="zap" title={coreT({key: 'ui.chat_config.stream_parent'})} preference={llmStream.preference} />
+                <PreferenceSwitchRow testID="chat-config-stream-sub" accessibilityLabel={coreT({key: 'ui.chat_config.stream_sub'})} icon="branch" title={coreT({key: 'ui.chat_config.stream_sub'})} preference={subagentStream.preference} />
+                <PreferenceSwitchRow testID="chat-config-thinking-prompt" accessibilityLabel={coreT({key: 'ui.chat_config.thinking_prompt'})} icon="thought" title={coreT({key: 'ui.chat_config.thinking_prompt'})} preference={thinkingContext.preference} />
             </PreferenceGroup>
 
-            <PreferenceGroup testID="chat-config-compaction" title={coreT({key: 'ui.chat_config.compact_section'})} hint={coreT({key: 'ui.chat_config.compact_hint'})}>
+            <PreferenceGroup testID="chat-config-compaction" title={coreT({key: 'ui.chat_config.compact_section'})}>
                 <PreferenceTextRow
                     testID="chat-config-compaction-hidden-depth"
                     accessibilityLabel={coreT({key: 'ui.chat_config.hidden_start_depth'})}

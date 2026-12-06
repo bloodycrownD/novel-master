@@ -123,7 +123,7 @@ export function ProviderConfigForm(props: ProviderConfigFormProps) {
             <PreferenceGroup testID="provider-form-connect">
                 <PreferenceGroupHeader title={coreT({key: 'ui.provider.connect_section'})} />
                 <PreferenceTextRow testID="provider-form-name" accessibilityLabel={coreT({key: 'ui.provider.name_label'})} title={coreT({key: 'ui.provider.name_label'})} placeholder={coreT({key: 'ui.provider.name_placeholder'})} autoCapitalize="none" autoCorrect={false} preference={textPreference('displayName')} validate={requireFilled} />
-                <PreferenceSegmentRow testID="provider-form-protocol" accessibilityLabel={coreT({key: 'ui.provider.protocol_label'})} title={coreT({key: 'ui.provider.protocol_label'})} help={isBuiltin ? coreT({key: 'ui.provider.builtin_protocol_hint'}) : undefined} options={PROTOCOLS.map(protocol => ({value: protocol, label: protocol}))} preference={protocolPreference} disabled={isBuiltin} />
+                <PreferenceSegmentRow testID="provider-form-protocol" accessibilityLabel={coreT({key: 'ui.provider.protocol_label'})} title={coreT({key: 'ui.provider.protocol_label'})} options={PROTOCOLS.map(protocol => ({value: protocol, label: protocol}))} preference={protocolPreference} disabled={isBuiltin} />
                 <PreferenceTextRow testID="provider-form-base-url" accessibilityLabel={coreT({key: 'ui.provider.base_url_label'})} title={coreT({key: 'ui.provider.base_url_label'})} placeholder="https://api.example.com/v1" autoCapitalize="none" autoCorrect={false} preference={textPreference('baseUrl')} validate={requireFilled} dialogOptions={{monospace: true, paste: true}} />
             </PreferenceGroup>
             <PreferenceGroup testID="provider-form-auth">
@@ -140,7 +140,6 @@ export function ProviderConfigForm(props: ProviderConfigFormProps) {
             <TextInputDialog
                 visible={apiKeyDialogOpen}
                 title={coreT({key: 'ui.provider.api_key_label'})}
-                subtitle={props.mode === 'draft' ? coreT({key: 'ui.provider.api_key_sksp_hint'}) : coreT({key: 'ui.provider.api_key_keep_hint'})}
                 label={coreT({key: 'ui.provider.api_key_label'})}
                 autoCapitalize="none"
                 autoCorrect={false}

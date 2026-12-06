@@ -8,8 +8,6 @@ zh-CN:
   # —— mcp：MCP 服务器配置页（双端共用；spec mcp-support Step 14） ——
   mcp.detail.api_key_label: API Key
   mcp.detail.api_key_placeholder.mobile: 留空保留已存密钥
-  mcp.detail.api_key_saved_hint: 已保存；留空则保留原密钥
-  mcp.detail.api_key_store_hint: 保存时写入本机密钥库
   mcp.detail.auth_bearer.desktop: Bearer Token
   mcp.detail.auth_bearer.mobile: API Key
   mcp.detail.auth_label: 认证方式
@@ -45,7 +43,6 @@ zh-CN:
   mcp.detail.test_connection: 测试连接
   mcp.detail.testing: 测试中…
   mcp.detail.timeout_hint.desktop: 单位：毫秒
-  mcp.detail.timeout_hint.mobile: 单位：秒
   mcp.detail.timeout_label: 超时时间
   mcp.detail.tools_hint: 关闭的工具不会出现在 AI 的工具列表里
   mcp.detail.tools_section: 工具
@@ -248,8 +245,6 @@ en-US:
   long_task.maintenance_uninterruptible: Maintenance in progress; cannot be interrupted
   mcp.detail.api_key_label: API Key
   mcp.detail.api_key_placeholder.mobile: Leave empty to keep the saved key
-  mcp.detail.api_key_saved_hint: Saved; leave empty to keep the current key
-  mcp.detail.api_key_store_hint: Written to the local keystore when you save
   mcp.detail.auth_bearer.desktop: Bearer Token
   mcp.detail.auth_bearer.mobile: API Key
   mcp.detail.auth_label: Authentication method
@@ -285,7 +280,6 @@ en-US:
   mcp.detail.test_connection: Test connection
   mcp.detail.testing: Testing…
   mcp.detail.timeout_hint.desktop: In milliseconds
-  mcp.detail.timeout_hint.mobile: In seconds
   mcp.detail.timeout_label: Timeout
   mcp.detail.tools_hint: Tools turned off are not shown in the AI's tool list
   mcp.detail.tools_section: Tools

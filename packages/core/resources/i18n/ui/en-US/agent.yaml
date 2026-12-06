@@ -99,8 +99,6 @@
     builtin_note_desktop: "Built-in agent, not editable — general is a factory built-in generic subagent, virtually injected at runtime (not persisted); the primary agent can delegate to it anytime."
     edit_title: "Edit {name}{dirty}"
     unsaved_suffix: " · unsaved"
-    list_primary_hint: "Primary agents can be picked directly as the conversation; agents tagged \"All\" are available in both tabs."
-    list_subagent_hint: "Subagents are invoked by the primary agent via task delegation; agents tagged \"All\" are available in both tabs."
     list_primary_empty: "No primary agents. Tap \"New\" to create one."
     list_subagent_empty: "No subagents. Tap \"New\" to create one."
     list_workspace_suffix: "{label} · Workspace"
@@ -236,7 +234,7 @@
     session_enabled_stat: "{enabled}/{valid} enabled"
     session_empty: "No skills yet. Tap \"New\" to create project skills, or maintain global skills in Settings → Skill management."
     session_toggle_aria: "{action} skill {name} (this project only)"
-    panel_empty_mobile: No skills in this project yet. Skills are reusable instruction docs; after creation they enter the prompt index and the model decides usage by description.
+    panel_empty_mobile: No skills in this project yet.
     # p27 R6 wave 3-2a: panel toggle failures and desktop aux-file form validations (SkillPanelScreen + SkillDetailView)
     enable_failed: Failed to enable
     disable_failed: Failed to disable
@@ -266,7 +264,6 @@
     mode_filename: File name
     mode_header: File header
     file_full_aria: "View full file {path}"
-    viewer_hint_mobile: Adjust inclusion rules in the chat workspace to change preview content. Tap a turn header to expand in place; tap a child card for full-screen reading.
     viewer_hint_desktop: Adjust inclusion rules in the session workspace to change preview content. Click a turn header to expand in place; click a child card for full-screen reading.
     fullscreen_aria: "{title} details"
     input_label: Input
