@@ -41,6 +41,7 @@ export type {
     ProviderService,
     ProviderListItem,
     EditProviderPatch,
+    CreateProviderInput,
 } from "./service/provider/port.js";
 export type { ProviderModelService } from "./service/provider/port.js";
 export type {

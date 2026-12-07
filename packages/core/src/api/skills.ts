@@ -13,6 +13,7 @@ export type {
     SkillListScope,
     SkillListItem,
     SkillLocation,
+    SkillMoveTarget,
 } from "./service/skills/port.js";
 export type { EffectiveSkill } from "../internal/domain/component/effective-skills/effective-skills.js";
 export { SkillFrontMatterValues } from "../internal/domain/component/skills/with-skill-front-matter-values.js";

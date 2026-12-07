@@ -20,4 +20,11 @@ export { PatternInput } from "../internal/domain/component/smart-sort-rule/parse
 // 归属例外（check-public-ownership）：SmartSortRuleCompiler.compile 的返回类型，不可拆。
 export type { CompiledSmartSortRule } from "../internal/domain/component/workplace/smart-sort.js";
 export { SmartSortRuleServiceFactory } from "../internal/bootstrap/smart-sort-rule/create-smart-sort-rule.service.js";
-export type { SmartSortRuleService } from "./service/smart-sort-rule/port.js";
+export type {
+    SmartSortRuleService,
+    SmartSortRuleMoveTarget,
+} from "./service/smart-sort-rule/port.js";
+export type {
+    CreateSmartSortRuleInput,
+    UpdateSmartSortRuleInput,
+} from "../internal/domain/model/smart-sort-rule/smart-sort-rule.schema.js";

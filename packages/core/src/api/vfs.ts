@@ -18,6 +18,7 @@ export { VfsZipArchive } from "../internal/domain/component/zip/vfs-zip-archive.
 export type {
     VfsIoService,
     VfsImportFormat,
+    VfsImportRequest,
     VfsImportOutcome,
     VfsExportRequest,
     BatchIngestRawEntry,
@@ -25,7 +26,7 @@ export type {
     BatchExportSkip,
     BatchIngestWriter,
 } from "../internal/domain/repo/vfs/port/vfs-io.port.js";
-export type { VfsService } from "../internal/domain/model/vfs/vfs-service.js";
+export type { VfsService, VfsReadResult } from "../internal/domain/model/vfs/vfs-service.js";
 // entry 仓库 + 统一 IO 服务出口：两端 runtime 的单树装配入口（VfsServiceFactory
 // 退役后 desktop/mobile 自行 new 这两件；VfsServiceFactory.createIo 的装配口径
 // ——repo 自建 + sessionKkv 注入——由各端 runtime 承接）。

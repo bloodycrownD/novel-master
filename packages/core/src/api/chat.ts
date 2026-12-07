@@ -10,6 +10,10 @@ export type {
     AnnotateDraft,
     SendAnnotateDraft,
 } from "../internal/domain/model/chat/annotate-draft.schema.js";
+export type {
+    SessionAgentConfig,
+    SessionAgentConfigPatch,
+} from "../internal/domain/model/chat/session-agent-config.js";
 export { ComposerDraftSchema } from "../internal/domain/model/chat/composer-draft.schema.js";
 export type {
     /** Composer 草稿中的确认胶囊区间（`[start, end)`，UTF-16 码元偏移）。 */
@@ -61,6 +65,8 @@ export type {
     UsageStatsBucket,
     UsageStatsModelRow,
     UsageStatsRequestRow,
+    UsageStatsRequestPage,
+    UsageStatsRequestPageQuery,
     SessionUsageDetail,
 } from "./service/chat/port.js";
 export type { MessageTranscriptEffectsService } from "./service/chat/port.js";

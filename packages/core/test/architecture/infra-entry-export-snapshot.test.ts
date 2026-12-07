@@ -64,6 +64,7 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
         "LogFilePolicy",
         "LogLevel",
         "LogRecord",
+        "Logger",
     ],
 };
 
