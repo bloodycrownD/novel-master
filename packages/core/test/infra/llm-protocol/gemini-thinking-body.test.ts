@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  ThinkingBody  } from "../../../src/domain/repo/llm/apply-thinking-to-body.js";
-import {  GeminiProtocolAdapter  } from "../../../src/domain/repo/llm/gemini.adapter.js";
+import {  ThinkingBody  } from "../../../src/internal/domain/repo/llm/apply-thinking-to-body.js";
+import {  GeminiProtocolAdapter  } from "../../../src/internal/domain/repo/llm/gemini.adapter.js";
 
 describe("Gemini thinking body", () => {
     it("ThinkingBody.apply('gemini') 写入 thinkingConfig", () => {

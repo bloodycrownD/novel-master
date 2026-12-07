@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  FrontMatter, WorkplaceDisplay  } from "@novel-master/core/workplace";
+import {  FrontMatter  } from "@/internal/domain/component/workplace/front-matter.js";
+import {  WorkplaceDisplay  } from "@/internal/domain/component/workplace/workplace-display.js";
 import {  FrontMatter as MarkdownFrontMatter  } from "@novel-master/core/common";
 
 describe("worktree display", () => {

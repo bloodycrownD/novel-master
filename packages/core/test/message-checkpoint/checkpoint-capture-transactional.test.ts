@@ -13,11 +13,11 @@
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId, type CheckpointDb  } from "../helpers/checkpoint-db.js";
-import {  MessageCheckpointFactory  } from "../../src/bootstrap/message-checkpoint/message-checkpoint-factory.js";
-import {  SessionFiles  } from "../../src/domain/manager/message-checkpoint/list-session-files.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type {  TdbcConnection  } from "../../src/infra/tdbc/ports/connection.port.js";
-import type {  Row  } from "../../src/infra/tdbc/types.js";
+import {  MessageCheckpointFactory  } from "../../src/internal/bootstrap/message-checkpoint/message-checkpoint-factory.js";
+import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type {  TdbcConnection  } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type {  Row  } from "../../src/internal/infra/tdbc/types.js";
 
 let db: CheckpointDb;
 

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrapErr  } from "../helpers/result-unwrap.js";
-import {  ImportTargetContext  } from "@/domain/component/vfs/import-target-context.js";
-import {  DefaultVfsZipIoService  } from "@/service/vfs/impl/vfs-zip-io.service.js";
-import {  DefaultCharacterCardImportService  } from "@/service/vfs/impl/character-card-import.service.js";
-import {  DefaultVfsBatchIoService  } from "@/service/vfs/impl/vfs-batch-io.service.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  ImportTargetContext  } from "@/internal/domain/component/vfs/import-target-context.js";
+import {  DefaultVfsZipIoService  } from "@/api/service/vfs/impl/vfs-zip-io.service.js";
+import {  DefaultCharacterCardImportService  } from "@/api/service/vfs/impl/character-card-import.service.js";
+import {  DefaultVfsBatchIoService  } from "@/api/service/vfs/impl/vfs-batch-io.service.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 
 /**
  * 导入目标六根白名单定向测试（变更点 17 的 Step 4 段）。

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ParseSseFrames } from "../../src/infra/mcp/logic/parse-sse-frames.js";
+import { ParseSseFrames } from "../../src/internal/infra/mcp/logic/parse-sse-frames.js";
 
 const responseFrame = (id: number): string => `data: {"jsonrpc":"2.0","id":${id},"result":{"tools":[]}}`;
 

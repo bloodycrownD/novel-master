@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  OpenAiMapper  } from "../../../src/domain/repo/llm/openai-content-mapper.js";
-import type { LlmStreamEvent } from "../../../src/domain/model/llm/llm-protocol-types.js";
+import {  OpenAiMapper  } from "../../../src/internal/domain/repo/llm/openai-content-mapper.js";
+import type { LlmStreamEvent } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 
 function createStreamState() {
     return {

@@ -4,9 +4,9 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AttachmentXmlCodec  } from "@/domain/component/chat/attachment/attachment-xml-codec.js";
-import {  AnnotateDraftSchema, type AnnotateDraft  } from "@/domain/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/domain/model/chat/message-attachment.schema.js";
+import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
+import {  AnnotateDraftSchema, type AnnotateDraft  } from "@/internal/domain/model/chat/annotate-draft.schema.js";
+import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
 
 /** 手工构造历史消息批注伪 path 附件（发送管线已移除消息形 builder）。 */
 function fakeMessageAnnotateAttachment(

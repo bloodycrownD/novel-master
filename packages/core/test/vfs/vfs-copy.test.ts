@@ -1,8 +1,8 @@
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  VfsCopy  } from "../../src/domain/component/vfs/vfs-copy.js";
+import {  VfsCopy  } from "../../src/internal/domain/component/vfs/vfs-copy.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

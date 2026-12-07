@@ -13,7 +13,8 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  NewSkillDoc, SkillFrontMatter  } from "@novel-master/core/skills";
+import {  NewSkillDoc  } from "@novel-master/core/skills";
+import {  SkillFrontMatter  } from "../../src/internal/domain/component/skills/parse-skill-front-matter.js";
 
 describe("NewSkillDoc.build（wave-e H3）", () => {
     it("description 含半角冒号时产出的 front matter 可被 SkillFrontMatter.parse 解析", () => {

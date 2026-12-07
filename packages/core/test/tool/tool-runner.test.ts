@@ -1,11 +1,11 @@
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
-import {  Result  } from "../../src/errors/either.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  Result  } from "../../src/internal/errors/either.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
+import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 
 describe("ToolRunner", () => {
     it("throws NOT_FOUND for missing tool", async () => {

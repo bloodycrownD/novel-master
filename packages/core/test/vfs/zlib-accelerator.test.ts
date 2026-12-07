@@ -20,11 +20,11 @@ import assert from "node:assert/strict";
 import {  afterEach, describe, it  } from "node:test";
 import {  deflateSync, inflateSync  } from "node:zlib";
 import {  unzlibSync, zlibSync  } from "fflate";
-import {  ZlibAccelerator, type ZlibCodecAccelerator  } from "../../src/domain/component/common/zlib-accelerator.js";
-import {  ZlibCodec  } from "../../src/domain/component/common/zlib-codec.js";
-import {  LegacyPackCodec  } from "../../src/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
+import {  ZlibAccelerator, type ZlibCodecAccelerator  } from "../../src/internal/domain/component/common/zlib-accelerator.js";
+import {  ZlibCodec  } from "../../src/internal/domain/component/common/zlib-codec.js";
+import {  LegacyPackCodec  } from "../../src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
 import {  encodeFossilChainPack, encodeZlibConcatPack  } from "../helpers/pack-fixtures.js";
-import type { Result } from "../../src/errors/either.js";
+import type { Result } from "../../src/internal/errors/either.js";
 import {  LogFactory  } from "@novel-master/core/log";
 
 /** 纯 logic 的 Result 解包：成功取 value，失败直接让用例红。 */

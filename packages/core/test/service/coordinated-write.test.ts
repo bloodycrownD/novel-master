@@ -13,9 +13,9 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  CoordinatedWrite  } from "@/domain/component/common/coordinated-write.js";
-import {  AppError  } from "@/errors/app-error.js";
-import {  Result  } from "../../src/errors/either.js";
+import {  CoordinatedWrite  } from "@/internal/domain/component/common/coordinated-write.js";
+import {  AppError  } from "@/internal/errors/app-error.js";
+import {  Result  } from "../../src/internal/errors/either.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 
 /** 断言 run() 返回指定 key 的 Err 并收窄 error 类型。 */

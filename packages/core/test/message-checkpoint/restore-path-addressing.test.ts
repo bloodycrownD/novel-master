@@ -2,23 +2,23 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  rejectsErr, unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  memoryContentStore  } from "../helpers/memory-content-store.js";
-import {  DefaultVfsService  } from "@/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "@/service/vfs/impl/revision-aware-vfs.service.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  RestorePath  } from "@/domain/manager/message-checkpoint/restore-path.manager.js";
-import {  DeletedEntry  } from "@/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
-import type { VfsContentStore } from "@/domain/repo/vfs/port/vfs-content-store.port.js";
+import {  DefaultVfsService  } from "@/api/service/vfs/impl/vfs.service.js";
+import {  RevisionAwareVfsService  } from "@/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  RestorePath  } from "@/internal/domain/manager/message-checkpoint/restore-path.manager.js";
+import {  DeletedEntry  } from "@/internal/domain/manager/message-checkpoint/revive-deleted-entry.manager.js";
+import type { VfsContentStore } from "@/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {
     MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,
     SESSION_KKV_SCHEMA_STATEMENTS,
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
-} from "../../src/generated/schema/schema.generated.js";
+} from "../../src/internal/generated/schema/schema.generated.js";
 
 /**
  * RestorePath / DeletedEntry 的 (path, version) 寻址定向测试（Step 4 收口）。

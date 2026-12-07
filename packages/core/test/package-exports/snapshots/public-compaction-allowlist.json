@@ -1,8 +1,5 @@
 [
   "Compaction",
   "CompactionFactory",
-  "DEFAULT_HIDE_START_DEPTH",
-  "DepthSlice",
-  "HideMessageRange",
-  "compactionConditionsSchema"
+  "DEFAULT_HIDE_START_DEPTH"
 ]

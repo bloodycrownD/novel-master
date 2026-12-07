@@ -28,14 +28,14 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  NovelMasterBootstrap, TdbcOpen, type TdbcConnection  } from "@novel-master/core";
-import {  SCHEMA_BOOT_VERSION  } from "../../src/bootstrap/novel-master-bootstrap.js";
+import {  SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  SqliteVfsRevisionRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsContentStore  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import {  VfsTreeCopy  } from "../../src/domain/manager/vfs/vfs-tree-copy.manager.js";
-import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/service/vfs/impl/revision-aware-vfs.service.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
+import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
+import {  RevisionAwareVfsService  } from "../../src/api/service/vfs/impl/revision-aware-vfs.service.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 // vfs-revision.sql 的触发器 DDL 已随统一路径重做迁 resources/sql/schema/vfs-revision.sql；

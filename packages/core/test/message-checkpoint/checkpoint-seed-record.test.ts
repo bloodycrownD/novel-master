@@ -9,9 +9,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  ForkCopySeeder  } from "../../src/domain/manager/chat/fork-copy-seeder.manager.js";
-import {  SessionFiles  } from "../../src/domain/manager/message-checkpoint/list-session-files.manager.js";
-import {  VfsTreeCopy  } from "../../src/domain/manager/vfs/vfs-tree-copy.manager.js";
+import {  ForkCopySeeder  } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
+import {  SessionFiles  } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import {  VfsTreeCopy  } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 
 describe("fork/copy 同 record 播种（变更点 25）", () => {
     it("seedMessages：全部消息锚点指向同一条 record，payload 为 workplace 相对路径", async () => {

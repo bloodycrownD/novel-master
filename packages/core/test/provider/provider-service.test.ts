@@ -2,16 +2,16 @@ import {  unwrap, unwrapErr, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
-import {  ProviderServiceFactory  } from "../../src/bootstrap/provider/provider-service-factory.js";
-import {  DefaultProviderService  } from "../../src/service/provider/impl/provider.service.js";
-import {  createKkvService  } from "../../src/bootstrap/kkv/create-kkv-service.js";
-import {  KkvModelSuggestionRepository  } from "../../src/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
-import {  SqliteSavedModelRepository  } from "../../src/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
-import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE  } from "../../src/domain/model/provider/builtin-providers.js";
-import {  SavedModel  } from "../../src/domain/model/provider/saved-model.js";
-import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
-import {  Registry  } from "../../src/domain/repo/llm/registry.js";
+import {  ProviderServiceFactory  } from "../../src/internal/bootstrap/provider/provider-service-factory.js";
+import {  DefaultProviderService  } from "../../src/api/service/provider/impl/provider.service.js";
+import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
+import {  KkvModelSuggestionRepository  } from "../../src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
+import {  SqliteSavedModelRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  BUILTIN_PROVIDER_UUID_OPENAI, BUILTIN_PROVIDER_UUID_OPENCODE  } from "../../src/internal/domain/model/provider/builtin-providers.js";
+import {  SavedModel  } from "../../src/internal/domain/model/provider/saved-model.js";
+import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 function memorySecretStore(): SecretStore {

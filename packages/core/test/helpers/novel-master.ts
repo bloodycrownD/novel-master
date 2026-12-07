@@ -1,12 +1,16 @@
-import {  NovelMasterBootstrap, createPersistentPreferences, PersistentStateFactory, SerializationDecode, TdbcOpen, type PersistentPreferences, type PersistentState, type TdbcConnection  } from "@novel-master/core";
-import {  agentDefinitionSchema, AgentServiceFactory, type AgentRegistryService  } from "@novel-master/core/agent";
+import {  NovelMasterBootstrap, createPersistentPreferences, PersistentStateFactory, TdbcOpen, type PersistentPreferences, type PersistentState, type TdbcConnection  } from "@novel-master/core";
+// api/internal 重组：SerializationDecode 已随根面收窄退出公开面（plan §3），core 内部消费改从源模块取。
+import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
+import {  AgentServiceFactory, type AgentRegistryService  } from "@novel-master/core/agent";
+// api/internal 重组：agentDefinitionSchema 已随 /agent 桶收窄退出公开面（plan §3），改从源模块取。
+import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  ChatServiceFactory, type MessageService, type ProjectService, type SessionService  } from "@novel-master/core/chat";
-import {  SqliteProjectRepository  } from "../../src/domain/repo/chat/impl/sqlite-project.repository.js";
-import {  SqliteSessionRepository  } from "../../src/domain/repo/chat/impl/sqlite-session.repository.js";
-import {  SqliteMessageRepository  } from "../../src/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  DefaultProjectService  } from "../../src/service/chat/impl/project.service.js";
-import {  DefaultSessionService  } from "../../src/service/chat/impl/session.service.js";
+import {  SqliteProjectRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import {  SqliteSessionRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import {  SqliteMessageRepository  } from "../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  DefaultProjectService  } from "../../src/api/service/chat/impl/project.service.js";
+import {  DefaultSessionService  } from "../../src/api/service/chat/impl/session.service.js";
 import {  MessageCheckpointFactory, type MessageCheckpointService  } from "@novel-master/core/message-checkpoint";
 import {  SessionFsServiceFactory, type SessionFsService  } from "@novel-master/core/session-fs";
 import {  SessionKkvServiceFactory, type SessionKkvService  } from "@novel-master/core/session-kkv";

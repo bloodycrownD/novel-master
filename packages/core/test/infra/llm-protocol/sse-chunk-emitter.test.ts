@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock, afterEach  } from "node:test";
-import {  SseChunkEmitter, DEFAULT_TICK_MS  } from "../../../src/infra/llm-protocol/logic/sse-chunk-emitter.js";
+import {  SseChunkEmitter, DEFAULT_TICK_MS  } from "../../../src/internal/infra/llm-protocol/logic/sse-chunk-emitter.js";
 
 afterEach(() => {
     mock.timers.reset();

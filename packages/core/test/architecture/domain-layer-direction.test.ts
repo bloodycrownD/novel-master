@@ -2,8 +2,10 @@
  * domain 层方向守卫（spec docs/Iterations/core-domain-three-layer-rework §总体方案·引用规则 R1–R5）。
  *
  * 层序自下而上：infra → domain/model → domain/component → domain/repo → domain/manager → service。
- * 守卫范围是 src 的 domain/、infra/、service/ 三棵子树；public/、bootstrap/、errors/、common/、i18n/
- * 是对外桶与横向支撑，不参与分层。type-only 引用不豁免（变更点 3 明确把 type-only 列为整改项）。
+ * 守卫范围是 src 的 internal/domain/、internal/infra/、api/service/ 三棵子树（api/internal 重组
+ * 起 domain/infra/service 平移进 src/internal/ 与 src/api/service/，前缀解包后规则不变）；
+ * api/ 其余文件（桶/factory/model 出口）是声明面、internal 其余子树是横向支撑，不参与分层。
+ * type-only 引用不豁免（变更点 3 明确把 type-only 列为整改项）。
  *
  * 两个账本：
  * - R3_CROSS_MANAGER_ALLOWED —— manager 跨功能引用的放行登记表（R3 的逐处登记）；
@@ -82,6 +84,12 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
 const COMPONENT_PUBLIC_THEMES = new Set(["abort", "command", "zip", "skills", "rule-snapshot-codec", "effective-skills", "common"]);
 
 function layerOf(rel: string): Layer | null {
+    // api/internal 重组：internal/ 前缀解包后按原规则判定（夹具旧布局无前缀，同样适用）。
+    // service 平移进 src/api/service/：api/ 前缀解包后 service/ 判 service 层，
+    // 规则与 src/service 时代逐条一致；api/ 其余文件（桶 / factory / model 出口）
+    // 是声明面，不参与分层（返回 null）。
+    if (rel.startsWith("internal/")) rel = rel.slice("internal/".length);
+    if (rel.startsWith("api/")) rel = rel.slice("api/".length);
     const seg = (i: number) => rel.split("/")[i] ?? "";
     if (rel.startsWith("infra/")) return { kind: "infra", key: "infra" };
     if (rel.startsWith("service/")) return { kind: "service", key: "service" };
@@ -152,7 +160,7 @@ function walkDirs(dir: string, out: string[] = []): string[] {
 
 /** T-L1：domain 树下的旧层目录（`domain/<功能>/<旧层>` 布局回潮）。 */
 function collectLegacyDirs(rootDir: string): string[] {
-    const domainDir = join(rootDir, "domain");
+    const domainDir = join(rootDir, "internal/domain");
     if (!existsSync(domainDir)) return [];
     const violations: string[] = [];
     for (const entry of readdirSync(domainDir, { withFileTypes: true })) {
@@ -186,7 +194,7 @@ function collectLegacyDirs(rootDir: string): string[] {
 
 /** T-L6：component 层纯度违规（IO 原语 import / fetch 调用）。 */
 function collectComponentPurityViolations(rootDir: string): { key: string; line: number }[] {
-    const componentDir = join(rootDir, "domain/component");
+    const componentDir = join(rootDir, "internal/domain/component");
     if (!existsSync(componentDir)) return [];
     const violations: { key: string; line: number }[] = [];
     for (const file of walkTsFiles(componentDir)) {
@@ -247,31 +255,32 @@ function collectViolations(rootDir: string): { violations: Violation[]; dangling
  */
 const MIGRATION_DEBT = new Map<string, string>([
     // —— 接口归位节点（2026-12-06）：搬移落位产生的结构债（清一项删一项）——
-    ["domain/component/chat/content/message-body-text.ts -> @/domain/manager/tool/format-tool-output.manager.js", "R2/向上：Step 4 拆分遗留（format-tool-output 认识 tool 输出形状），接口归位改名后键随路径更新；解决需拆工具输出格式化段进 component，暂记"],
-    ["domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/domain/manager/provider/assert-saved-model-uuid.manager.js", "向上：persistent-state 仓储落 repo 后复用 SavedModelUuid.isFormat 指针格式校验（Step 7 R3 登记的延续）；解决需把指针格式校验下沉 model，暂记"],
-    ["domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/domain/repo/tokenizer/session-api-prompt-token-store.js", "R2 跨功能：persistent-state 落 repo 后复用 tokenizer 的 session-api token 读口（双删挂点）；解决需抽共用读口或注入，暂记"],
-    ["domain/repo/tokenizer/port/count-prompt-llm-input.port.ts -> ../../provider/port/saved-model.port.js", "R2 跨功能：驱动计数契约的 savedModels Pick 切片跨引 provider 仓储（Step 9 拍板的契约形态随接口落 repo 后显形）；解决需抽窄读取接口或注入，暂记"],
+    // 键内路径随 api/internal 重组第一步的前缀表改写（domain/ → internal/domain/、@/domain/ → @/internal/domain/），账目规模与语义不变。
+    ["internal/domain/component/chat/content/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "R2/向上：Step 4 拆分遗留（format-tool-output 认识 tool 输出形状），接口归位改名后键随路径更新；解决需拆工具输出格式化段进 component，暂记"],
+    ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/manager/provider/assert-saved-model-uuid.manager.js", "向上：persistent-state 仓储落 repo 后复用 SavedModelUuid.isFormat 指针格式校验（Step 7 R3 登记的延续）；解决需把指针格式校验下沉 model，暂记"],
+    ["internal/domain/repo/persistent-state/impl/persistent-state.repository.ts -> @/internal/domain/repo/tokenizer/session-api-prompt-token-store.js", "R2 跨功能：persistent-state 落 repo 后复用 tokenizer 的 session-api token 读口（双删挂点）；解决需抽共用读口或注入，暂记"],
+    ["internal/domain/repo/tokenizer/port/count-prompt-llm-input.port.ts -> ../../provider/port/saved-model.port.js", "R2 跨功能：驱动计数契约的 savedModels Pick 切片跨引 provider 仓储（Step 9 拍板的契约形态随接口落 repo 后显形）；解决需抽窄读取接口或注入，暂记"],
     // —— move-map gaps G-3：组件主题值级跨引，按拍板 3 调整主题前暂记（R2）——
-    ["domain/component/smart-sort-rule/compile-smart-sort-rule.ts -> @/domain/component/workplace/smart-sort.js", "G-3：拍板3 按实际合并调整主题（SmartSort 收共用主题或 match/compile 随 SmartSort 同主题），调整前暂记"],
-    ["domain/component/smart-sort-rule/match-smart-sort-pattern.ts -> @/domain/component/workplace/smart-sort.js", "G-3：同上"],
+    ["internal/domain/component/smart-sort-rule/compile-smart-sort-rule.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：拍板3 按实际合并调整主题（SmartSort 收共用主题或 match/compile 随 SmartSort 同主题），调整前暂记"],
+    ["internal/domain/component/smart-sort-rule/match-smart-sort-pattern.ts -> @/internal/domain/component/workplace/smart-sort.js", "G-3：同上"],
     // G-4（workplace-tree -> parent-dir）已随 vfs-path-interface 节点清偿：ParentDir 删除，
     // 父目录公式收进 common 的 Path.dirname，跨功能引用随之消失。
     // —— vfs-path-interface §5.2（2026-12-06）：技能根并入 VfsRoots，SKILLS_ROOT 单源
     // 迁 component/vfs/vfs-roots；依赖单向 skills → vfs（与上面四处先例同族，待拍板 3）——
-    ["domain/component/skills/skill-paths.ts -> @/domain/component/vfs/vfs-roots.js", "R2 跨主题：技能根常量单源收进 vfs-roots（VfsRoots.skillRoot 要认技能根，反向引会成环），依赖单向 skills → vfs；同 G-3 族待拍板 3 主题调整，暂记"],
+    ["internal/domain/component/skills/skill-paths.ts -> @/internal/domain/component/vfs/vfs-roots.js", "R2 跨主题：技能根常量单源收进 vfs-roots（VfsRoots.skillRoot 要认技能根，反向引会成环），依赖单向 skills → vfs；同 G-3 族待拍板 3 主题调整，暂记"],
     // —— component 层其余 R2 / 向上引用（共用件候选按拍板 3）——
-    ["domain/component/chat/attachment/attachment-xml-codec.ts -> @/domain/component/vfs/user-vfs-action-xml.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
-    ["domain/component/chat/vfs-turn/user-vfs-turn-view.ts -> ../../vfs/action-xml-to-tool-uses.js", "R2 跨主题：同上，暂记"],
-    ["domain/component/chat/vfs-turn/user-vfs-turn-view.ts -> ../../vfs/user-vfs-action-xml.js", "R2 跨主题：同上，暂记"],
+    ["internal/domain/component/chat/attachment/attachment-xml-codec.ts -> @/internal/domain/component/vfs/user-vfs-action-xml.js", "R2 跨主题：vfs action XML 解析被 chat 引，共用件候选（拍板3），暂记"],
+    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.ts -> ../../vfs/action-xml-to-tool-uses.js", "R2 跨主题：同上，暂记"],
+    ["internal/domain/component/chat/vfs-turn/user-vfs-turn-view.ts -> ../../vfs/user-vfs-action-xml.js", "R2 跨主题：同上，暂记"],
     // Step 4 归层复核结论：format-tool-output 认识 vfs/tool 输出形状（引 component/vfs 的
     // VfsErrorForLlm），落 component/tool 会与 component/vfs 形成 R2 跨主题（vfs 非公共
     // 主题）、落 component/chat 则反向依赖 tool 输出知识——两向都造新违规，维持
     // manager/tool 现位，留拍板 3 主题合并调整时一并处理。
-    ["domain/component/chat/content/message-body-text.ts -> @/domain/manager/tool/format-tool-output.manager.js", "向上引用 component:chat → manager：Step 4 复核两向落位均造新 R2 跨主题，留拍板 3 主题调整处理（接口归位改名后键随路径更新）"],
+    ["internal/domain/component/chat/content/message-body-text.ts -> @/internal/domain/manager/tool/format-tool-output.manager.js", "向上引用 component:chat → manager：Step 4 复核两向落位均造新 R2 跨主题，留拍板 3 主题调整处理（接口归位改名后键随路径更新）"],
     // —— tokenizer 纯件落 component 与 spec 拍板的 port 落点（repo/tokenizer/port）的
     //    结构张力（风格审查 r2 暴露；port 上移 model 归接口归位后续节点）——
-    ["domain/component/tokenizer/heuristic-token-counter.ts -> @/domain/repo/tokenizer/port/token-counter.port.js", "向上引用 component:tokenizer → repo：CR r2 finding 2 拍板无状态纯计算件落 component（implements TokenCounter），而 port 本体住 repo/tokenizer/port 是 spec 文件清单拍板（跨包契约、双驱动实现）；按 §6.1「被低层注入消费的能力契约留 model」上移 port 牵动双驱动包与 public 面，归接口归位后续节点，暂记"],
-    ["domain/component/tokenizer/chunk-count.ts -> @/domain/repo/tokenizer/port/token-chunk-cache.port.js", "向上引用 component:tokenizer → repo：style1 拍板 L2 块计数主体落 component（类型位消费 TokenChunkCachePort），上轮定向测试未含本守卫漏登记；同 heuristic 条，port 落点调整归接口归位后续节点，暂记（键随文件改名 count-chunks-with-cache → chunk-count 更新，违规本体不变）"],
+    ["internal/domain/component/tokenizer/heuristic-token-counter.ts -> @/internal/domain/repo/tokenizer/port/token-counter.port.js", "向上引用 component:tokenizer → repo：CR r2 finding 2 拍板无状态纯计算件落 component（implements TokenCounter），而 port 本体住 repo/tokenizer/port 是 spec 文件清单拍板（跨包契约、双驱动实现）；按 §6.1「被低层注入消费的能力契约留 model」上移 port 牵动双驱动包与 public 面，归接口归位后续节点，暂记"],
+    ["internal/domain/component/tokenizer/chunk-count.ts -> @/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js", "向上引用 component:tokenizer → repo：style1 拍板 L2 块计数主体落 component（类型位消费 TokenChunkCachePort），上轮定向测试未含本守卫漏登记；同 heuristic 条，port 落点调整归接口归位后续节点，暂记（键随文件改名 count-chunks-with-cache → chunk-count 更新，违规本体不变）"],
 ]);
 
 function fixtureRoot(files: Record<string, string>): string {
@@ -373,12 +382,12 @@ describe("守卫有牙（夹具）", () => {
 
     it("T-L1：旧层目录（logic / repositories / content 出现在非 component 层）被报出；repo/<功能>/{port,impl} 一级子目录放行", () => {
         const root = fixtureRoot({
-            "domain/model/tool/t.ts": "export const T = 1;",
-            "domain/repo/tool/port/tool.port.ts": "export const P = 1;",
-            "domain/repo/tool/impl/sqlite-x.repository.ts": "export const X = 1;",
-            "domain/repo/tool/legacy/logic/old.ts": "export const O = 1;",
-            "domain/manager/tool/content/store.ts": "export const S = 1;",
-            "domain/component/chat/content/body.ts": "export const B = 1;",
+            "internal/domain/model/tool/t.ts": "export const T = 1;",
+            "internal/domain/repo/tool/port/tool.port.ts": "export const P = 1;",
+            "internal/domain/repo/tool/impl/sqlite-x.repository.ts": "export const X = 1;",
+            "internal/domain/repo/tool/legacy/logic/old.ts": "export const O = 1;",
+            "internal/domain/manager/tool/content/store.ts": "export const S = 1;",
+            "internal/domain/component/chat/content/body.ts": "export const B = 1;",
         });
         try {
             const legacy = collectLegacyDirs(root);
@@ -398,9 +407,9 @@ describe("守卫有牙（夹具）", () => {
     it("T-L6：component 内 TdbcConnection / node: import / fetch( 调用被报出；纯净文件放行", () => {
         const { keys } = (() => {
             const root = fixtureRoot({
-                "domain/component/tool/dirty.ts": `import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";\nimport { KkvSql } from "@/generated/sql/kkv/kkv.mapper.generated.js";\nimport { readFileSync } from "node:fs";\nexport async function go() {\n  const r = fetch("http://example.com");\n  return r;\n}`,
-                "domain/component/tool/clean.ts": "export const clean = 1;",
-                "domain/component/tool/fetchish.ts": "export const doFetch = (u: string) => u;",
+                "internal/domain/component/tool/dirty.ts": `import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";\nimport { KkvSql } from "@/generated/sql/kkv/kkv.mapper.generated.js";\nimport { readFileSync } from "node:fs";\nexport async function go() {\n  const r = fetch("http://example.com");\n  return r;\n}`,
+                "internal/domain/component/tool/clean.ts": "export const clean = 1;",
+                "internal/domain/component/tool/fetchish.ts": "export const doFetch = (u: string) => u;",
             });
             try {
                 return { keys: collectComponentPurityViolations(root).map((v) => v.key) };
@@ -412,8 +421,8 @@ describe("守卫有牙（夹具）", () => {
         assert.equal(keys.some((k) => k.includes("mapper.generated")), true, "mapper.generated import 要被抓出");
         assert.equal(keys.some((k) => k.includes("node:fs")), true, "node: 内置模块 import 要被抓出");
         assert.equal(keys.some((k) => k.includes("fetch(\"http://example.com\")")), true, "fetch( 调用要被抓出");
-        assert.equal(keys.some((k) => k.startsWith("domain/component/tool/clean.ts")), false, "纯净文件放行");
-        assert.equal(keys.some((k) => k.startsWith("domain/component/tool/fetchish.ts")), false, "doFetch 等命名变体不是 fetch 调用");
+        assert.equal(keys.some((k) => k.startsWith("internal/domain/component/tool/clean.ts")), false, "纯净文件放行");
+        assert.equal(keys.some((k) => k.startsWith("internal/domain/component/tool/fetchish.ts")), false, "doFetch 等命名变体不是 fetch 调用");
     });
 
     it("T-L5：domain 任何层引 service、infra 引 domain/service、向上引用被报出；向下与 service → domain/infra 放行", () => {
@@ -454,7 +463,7 @@ function walkDirRel(rootDir: string, dir: string = rootDir, out: string[] = []):
 describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
     it("结构①：domain/{model,component,manager}/** 下不允许出现 *.port.ts", () => {
         const offenders = ["model", "component", "manager"]
-            .flatMap((layer) => walkTsFiles(join(SRC_ROOT, "domain", layer)))
+            .flatMap((layer) => walkTsFiles(join(SRC_ROOT, "internal/domain", layer)))
             .map((f) => relative(SRC_ROOT, f).replace(/\\/g, "/"))
             .filter((rel) => rel.endsWith(".port.ts"));
         assert.deepEqual(offenders, [], "接口（*.port.ts）只为可替换的 IO（repo/<功能>/port）与对外稳定契约（service/<功能>/port）存在，model/component/manager 不允许出现");
@@ -465,7 +474,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
         // （port/impl 孙目录 + 自有 mapper 生成物）；tool/search 是搜索引擎组
         // （engines 三层分组，非旧层目录）。其余功能一律只有 port/ 与 impl/。
         const EXEMPT_SUBGROUPS = new Set(["usage-stats", "search"]);
-        const repoDir = join(SRC_ROOT, "domain/repo");
+        const repoDir = join(SRC_ROOT, "internal/domain/repo");
         const offenders = readdirSync(repoDir, { withFileTypes: true })
             .filter((e) => e.isDirectory())
             .flatMap((feat) => walkDirRel(join(repoDir, feat.name), join(repoDir, feat.name)).filter((rel) => !rel.includes("/")))
@@ -475,7 +484,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
     });
 
     it("结构③：service/<功能>/ 一级子目录只允许 port/ 与 impl/", () => {
-        const serviceDir = join(SRC_ROOT, "service");
+        const serviceDir = join(SRC_ROOT, "api/service");
         const offenders = readdirSync(serviceDir, { withFileTypes: true })
             .filter((e) => e.isDirectory())
             .flatMap((feat) => walkDirRel(join(serviceDir, feat.name), join(serviceDir, feat.name)).filter((rel) => !rel.includes("/")))
@@ -484,7 +493,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
     });
 
     it("结构④：service/** 下不允许出现 logic 目录", () => {
-        const serviceDir = join(SRC_ROOT, "service");
+        const serviceDir = join(SRC_ROOT, "api/service");
         const offenders = readdirSync(serviceDir, { withFileTypes: true })
             .filter((e) => e.isDirectory())
             .flatMap((feat) => walkDirRel(join(serviceDir, feat.name), join(serviceDir, feat.name)))
@@ -493,7 +502,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
     });
 
     it("命名①：domain/manager/** 下只允许 *.manager.ts（index.ts 除外）", () => {
-        const managerDir = join(SRC_ROOT, "domain/manager");
+        const managerDir = join(SRC_ROOT, "internal/domain/manager");
         const offenders = walkTsFiles(managerDir)
             .map((f) => relative(managerDir, f).replace(/\\/g, "/"))
             .filter((rel) => !rel.endsWith(".manager.ts") && rel.split("/").pop() !== "index.ts");
@@ -501,7 +510,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
     });
 
     it("命名②：domain/repo/*/impl/ 下只允许 *.repository.ts", () => {
-        const repoDir = join(SRC_ROOT, "domain/repo");
+        const repoDir = join(SRC_ROOT, "internal/domain/repo");
         const offenders = readdirSync(repoDir, { withFileTypes: true })
             .filter((e) => e.isDirectory())
             .flatMap((feat) => {
@@ -514,7 +523,7 @@ describe("接口归位结构守卫（用户 2026-12-06 拍板）", () => {
     });
 
     it("命名③：service/*/impl/ 下只允许 *.service.ts 与 index.ts", () => {
-        const serviceDir = join(SRC_ROOT, "service");
+        const serviceDir = join(SRC_ROOT, "api/service");
         const offenders = readdirSync(serviceDir, { withFileTypes: true })
             .filter((e) => e.isDirectory())
             .flatMap((feat) => {
@@ -565,6 +574,33 @@ describe("test 树 import 存在性守卫", () => {
     });
 });
 
+describe("api 声明面引用守卫（api/internal 重组）", () => {
+    it("api/** 文件的 import 只落 api/**（内部组织件）或 internal/**（转出源），不得引其它 src 子树", () => {
+        // plan §1 规则：api 是声明面，只能从 internal 转出类型/工厂/工具，外加 api
+        // 内部的组织引用（根出口 → api/factory、桶 → api/service port）。桶之间横向
+        // 引用、或引 domain/bootstrap 等未收口子树，都说明声明面混进了业务依赖。
+        const apiDir = join(SRC_ROOT, "api");
+        const offenders: string[] = [];
+        for (const file of walkTsFiles(apiDir)) {
+            const rel = relative(SRC_ROOT, file).replace(/\\/g, "/");
+            for (const { spec, line } of importSpecs(readFileSync(file, "utf8"))) {
+                if (!spec.startsWith("./") && !spec.startsWith("../") && !spec.startsWith("@/")) continue;
+                const target = resolveTarget(SRC_ROOT, file, spec);
+                if (target == null) continue; // 悬空 import 由编译期与 test 树存在性守卫兜底
+                const targetRel = relative(SRC_ROOT, target).replace(/\\/g, "/");
+                if (!targetRel.startsWith("api/") && !targetRel.startsWith("internal/")) {
+                    offenders.push(`${rel}(${line}) -> ${spec}（落 ${targetRel}）`);
+                }
+            }
+        }
+        assert.deepEqual(
+            offenders,
+            [],
+            "api/ 声明面出现越界引用（只许 internal 转出与 api 内部组织，plan §1）",
+        );
+    });
+});
+
 /**
  * 生成物专区守卫（用户 2026-12-06 两轮纠正）：生成物不属于任何层，统一落核心层
  * 顶层 `generated/`，按「生成方式 / 功能」分两级（业务表 `generated/sql/<功能>/`、
@@ -576,9 +612,9 @@ describe("test 树 import 存在性守卫", () => {
 
 /** 生成物专区违规收集：三条规则共用。 */
 function collectGeneratedZoneViolations(rootDir: string): { outsideZone: string[]; handwrittenInZone: string[]; businessImports: string[] } {
-    const genDir = join(rootDir, "generated");
+    const genDir = join(rootDir, "internal/generated");
     const outsideZone: string[] = [];
-    for (const tree of ["domain", "infra", "service"]) {
+    for (const tree of ["internal/domain", "internal/infra", "api/service"]) {
         const dir = join(rootDir, tree);
         if (!existsSync(dir)) continue;
         for (const file of walkTsFiles(dir)) {
@@ -597,7 +633,7 @@ function collectGeneratedZoneViolations(rootDir: string): { outsideZone: string[
             const target = resolveTarget(rootDir, file, spec);
             if (target == null) continue;
             const targetRel = relative(rootDir, target).replace(/\\/g, "/");
-            if (targetRel.startsWith("domain/") || targetRel.startsWith("service/")) {
+            if (targetRel.startsWith("internal/domain/") || targetRel.startsWith("api/service/")) {
                 businessImports.push(`generated/${rel}(${line}) -> ${spec}`);
             }
         }
@@ -619,17 +655,17 @@ describe("生成物专区守卫（generated/）", () => {
 
     it("有牙（夹具）：generated/ 内引 domain 业务代码、层的目录里出现生成物，都要被抓出", () => {
         const root = fixtureRoot({
-            "generated/sql/kkv/kkv.mapper.generated.ts": "export const KkvSql = {};",
-            "generated/sql/kkv/handwritten.ts": "export const X = 1;",
-            "generated/sql/x/a.generated.ts": `import type { KkvRepository } from "@/domain/repo/kkv/port/kkv.port.js";`,
-            "domain/repo/kkv/port/kkv.port.ts": "export interface KkvRepository {}",
-            "domain/repo/kkv/impl/stray.mapper.generated.ts": "export const Stray = 1;",
+            "internal/generated/sql/kkv/kkv.mapper.generated.ts": "export const KkvSql = {};",
+            "internal/generated/sql/kkv/handwritten.ts": "export const X = 1;",
+            "internal/generated/sql/x/a.generated.ts": `import type { KkvRepository } from "@/internal/domain/repo/kkv/port/kkv.port.js";`,
+            "internal/domain/repo/kkv/port/kkv.port.ts": "export interface KkvRepository {}",
+            "internal/domain/repo/kkv/impl/stray.mapper.generated.ts": "export const Stray = 1;",
         });
         try {
             const { outsideZone, handwrittenInZone, businessImports } = collectGeneratedZoneViolations(root);
-            assert.deepEqual(outsideZone, ["domain/repo/kkv/impl/stray.mapper.generated.ts"], "层目录里的生成物要被抓出");
+            assert.deepEqual(outsideZone, ["internal/domain/repo/kkv/impl/stray.mapper.generated.ts"], "层目录里的生成物要被抓出");
             assert.deepEqual(handwrittenInZone, ["sql/kkv/handwritten.ts"], "generated/ 里的手写文件要被抓出");
-            assert.deepEqual(businessImports, ["generated/sql/x/a.generated.ts(1) -> @/domain/repo/kkv/port/kkv.port.js"], "generated/ 引业务代码要被抓出");
+            assert.deepEqual(businessImports, ["generated/sql/x/a.generated.ts(1) -> @/internal/domain/repo/kkv/port/kkv.port.js"], "generated/ 引业务代码要被抓出");
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -664,13 +700,13 @@ function collectImportClosure(entryRel: string): Set<string> {
 describe("密钥保管（sksp）归位守卫", () => {
     it("sksp 四层落位：domain/{model,component,repo,manager}/sksp 四目录齐全", () => {
         const missing = ["model", "component", "repo", "manager"]
-            .filter((layer) => !existsSync(join(SRC_ROOT, "domain", layer, "sksp")))
-            .map((layer) => `domain/${layer}/sksp`);
+            .filter((layer) => !existsSync(join(SRC_ROOT, "internal/domain", layer, "sksp")))
+            .map((layer) => `internal/domain/${layer}/sksp`);
         assert.deepEqual(missing, [], "密钥保管是 domain 功能，四层目录必须齐全（infra 下不留 sksp）");
     });
 
     it("./sksp 入口依赖闭包零 node: 内置模块（RN 图安全；node 加密件只许进 ./sksp-node 闭包）", () => {
-        const closure = collectImportClosure("public/sksp.ts");
+        const closure = collectImportClosure("api/sksp.ts");
         const offenders = [...closure].filter((rel) => /from\s+["'](?:node:[\w/]+|(?:fs|path|crypto|zlib|url|util|os|stream|events|http|https|net|child_process|async_hooks|worker_threads))["']/.test(readFileSync(join(SRC_ROOT, rel), "utf8")));
         assert.deepEqual(
             offenders,

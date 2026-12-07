@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  RequestAbort  } from "../../../src/infra/llm-protocol/logic/request-abort.js";
-import {  AbortError  } from "../../../src/infra/abort/create-abort-error.js";
+import {  RequestAbort  } from "../../../src/internal/infra/llm-protocol/logic/request-abort.js";
+import {  AbortError  } from "../../../src/internal/infra/abort/create-abort-error.js";
 
 describe("request-abort", () => {
     it("isAbortLikeError matches Error.name AbortError without DOMException", () => {

@@ -11,20 +11,21 @@
  * @module test/service/agent/run-agent-turn-mcp-placeholder.test
  */
 
-import {  Result  } from "../../../src/errors/either.js";
-import type { AppError } from "../../../src/errors/app-error.js";
+import {  Result  } from "../../../src/internal/errors/either.js";
+import type { AppError } from "../../../src/internal/errors/app-error.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition, type  AgentTurnRuntimePort  } from "@novel-master/core/agent";
-import type { LlmChatResult } from "@novel-master/core/llm-protocol";
+import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
+import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  type LlmChatResult  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
 import type { McpConnectionManager } from "@novel-master/core/mcp";
 import type {
     ModelRequestService,
     ModelRequestOptions,
-} from "@/service/provider/port/model-request.port.js";
-import type { UserVfsTurnService } from "@/service/chat/port/user-vfs-turn.port.js";
+} from "@/api/service/provider/port.js";
+import type { UserVfsTurnService } from "@/api/service/chat/port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

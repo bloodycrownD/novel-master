@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  VfsToolFilePath  } from "../../src/domain/component/tool/vfs-tool-file-path.js";
+import {  VfsToolFilePath  } from "../../src/internal/domain/component/tool/vfs-tool-file-path.js";
 
 describe("VfsToolFilePath.resolve", () => {
     it("相对路径被拒（「相对路径补 /」宽容入口已随统一路径退役）", () => {

@@ -8,9 +8,9 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TokenizerFamilyRegistry } from "../../../src/domain/manager/tokenizer/family-registry.manager.js";
-import {  CHARACTERS_PER_TOKEN_RATIO, HeuristicTokenCounter  } from "../../../src/domain/component/tokenizer/heuristic-token-counter.js";
-import {  TokenizerFamilyResolver  } from "../../../src/domain/component/tokenizer/resolve-tokenizer-family.js";
+import { TokenizerFamilyRegistry } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
+import {  CHARACTERS_PER_TOKEN_RATIO, HeuristicTokenCounter  } from "../../../src/internal/domain/component/tokenizer/heuristic-token-counter.js";
+import {  TokenizerFamilyResolver  } from "../../../src/internal/domain/component/tokenizer/resolve-tokenizer-family.js";
 import {  counterFactoryDeps, fakeCounterFactory, mountTokenizerRegistryForTests  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
 
 describe("TokenizerFamilyRegistry（T-T1 注册中心语义）", () => {

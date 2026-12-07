@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
 
-import {  AgentToolPolicyValidator  } from "@novel-master/core/agent";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
+import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/validate-agent-tool-policy.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 
 function vfsRegistryNames(): Set<string> {
     const registry = new ToolRegistry<BuiltinToolContext>();

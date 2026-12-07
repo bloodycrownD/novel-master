@@ -7,8 +7,8 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GeminiSseParser  } from "../../../src/domain/repo/llm/gemini-sse-parser.js";
-import {  GeminiMapper  } from "../../../src/domain/repo/llm/gemini-content-mapper.js";
+import {  GeminiSseParser  } from "../../../src/internal/domain/repo/llm/gemini-sse-parser.js";
+import {  GeminiMapper  } from "../../../src/internal/domain/repo/llm/gemini-content-mapper.js";
 
 type Block = { type: string } & Record<string, unknown>;
 

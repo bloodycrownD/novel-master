@@ -31,9 +31,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";
-import {  VfsZipParse  } from "../../src/domain/component/zip/vfs-zip-parse.js";
-import {  SkillZip  } from "@/domain/component/skills/preview-skill-zip.js";
-import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_ENTRY_PATH_LEN, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/domain/component/zip/vfs-zip-validate.js";
+import {  VfsZipParse  } from "../../src/internal/domain/component/zip/vfs-zip-parse.js";
+import {  SkillZip  } from "@/internal/domain/component/skills/preview-skill-zip.js";
+import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_ENTRY_PATH_LEN, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
 
 const EOCD_SIG = 0x06054b50;
 

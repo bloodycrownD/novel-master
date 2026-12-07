@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode, SerializationEncode  } from "@novel-master/core";
-import {  agentDefinitionSchema  } from "@novel-master/core/agent";
-import {  AGENT_LIST_LABELS, AgentDefinitionWire, DefaultAgentDefinition, STORED_CONFIG_LABELS  } from "../../src/domain/component/agent/stored-config-validity/index.js";
-import {  FileAgentDefinitionRepository  } from "../../src/domain/repo/agent/impl/file-based-agent-definition.repository.js";
+import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
+import {  SerializationEncode  } from "../../src/internal/common/serialization/encode.js";
+import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  AGENT_LIST_LABELS, AgentDefinitionWire, DefaultAgentDefinition, STORED_CONFIG_LABELS  } from "../../src/internal/domain/component/agent/stored-config-validity/index.js";
+import {  FileAgentDefinitionRepository  } from "../../src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.js";
 import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";

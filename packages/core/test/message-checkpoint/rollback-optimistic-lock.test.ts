@@ -5,7 +5,7 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  SessionFsServiceFactory  } from "@novel-master/core/session-fs";
 import type { TdbcConnection } from "@novel-master/core";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 // T-SC11（A-22 乐观锁）：resolveRollbackPlan 多次 await 读与 conn.transaction 写之间

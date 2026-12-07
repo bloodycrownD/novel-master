@@ -7,9 +7,9 @@ import {  describe, it  } from "node:test";
 import * as core from "@novel-master/core";
 import * as provider from "@novel-master/core/provider";
 import * as tokenizerPub from "@novel-master/core/tokenizer";
-import * as tokenizer from "../../../src/public/tokenizer.js";
-import * as readPref from "../../../src/domain/model/tokenizer/read-token-counter-mode-pref.js";
-import {  TOKEN_COUNTER_MODE_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS  } from "../../../src/domain/model/provider/token-counter-mode-options.js";
+import * as tokenizer from "../../../src/api/tokenizer.js";
+import * as readPref from "../../../src/internal/domain/model/tokenizer/read-token-counter-mode-pref.js";
+import {  TOKEN_COUNTER_MODE_OPTIONS, TOKEN_COUNTER_MODE_SELECT_OPTIONS  } from "../../../src/internal/domain/model/provider/token-counter-mode-options.js";
 
 const BANNED_EXPORTS = ["readTokenCounterModeFromPreferences"] as const;
 
@@ -31,11 +31,11 @@ describe("T9 tokenCounter.mode no public read path", () => {
             assertNotExported(core as Record<string, unknown>, name, "@novel-master/core");
         });
 
-        it(`${name} is not exported from public/tokenizer`, () => {
+        it(`${name} is not exported from api/tokenizer`, () => {
             assertNotExported(
                 tokenizer as Record<string, unknown>,
                 name,
-                "public/tokenizer",
+                "api/tokenizer",
             );
         });
 
@@ -55,11 +55,14 @@ describe("T9 tokenCounter.mode no public read path", () => {
         assert.equal(mainEntry.TOKEN_COUNTER_MODE_PREF_KEY, undefined);
     });
 
-    it("saved-model 校验只剩 isValid 走 tokenizer 公开面，解析器与 pref 键已收窄", () => {
-        // isValidTokenCounterModePref 已从 provider 门面撤到 tokenizer 公开面；
-        // provider 上它与解析器、pref 键一样保持 undefined。
+    it("saved-model 校验的 isValid 契约仍在（锚源模块），公开面已随 api/internal 重组收窄", () => {
+        // TokenCounterModePref 原从 tokenizer 公开面出 isValid；api/internal 重组按
+        // plan §3 收窄清单把它撤出公开面（零外部消费），isValid 契约锚回源模块
+        // read-token-counter-mode-pref；公开面上它、provider 上解析器与 pref 键
+        // 一样保持 undefined——收窄与原「provider 不再出校验」守卫同时锁死。
         const tokenizerSurface = tokenizerPub as Record<string, unknown>;
-        assert.equal(typeof (tokenizerSurface.TokenCounterModePref as { isValid?: unknown } | undefined)?.isValid, "function");
+        assert.equal(tokenizerSurface.TokenCounterModePref, undefined);
+        assert.equal(typeof readPref.TokenCounterModePref.isValid, "function");
         const pub = provider as Record<string, unknown>;
         assert.equal(pub.isValidTokenCounterModePref, undefined);
         assert.equal(pub.parseTokenCounterModePref, undefined);

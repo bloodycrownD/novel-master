@@ -4,8 +4,8 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
-import {  ReplaceNotFoundError  } from "../../src/domain/component/vfs/compute-replace-not-found-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  ReplaceNotFoundError  } from "../../src/internal/domain/component/vfs/compute-replace-not-found-error.js";
 
 describe("ReplaceNotFoundError.build", () => {
     it("details 里带上 oldString 和 fileHint 的文本预览", () => {

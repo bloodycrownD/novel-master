@@ -9,9 +9,9 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  ChatServiceFactory, TextBlocks, type SessionService  } from "@novel-master/core/chat";
-import {  SqliteMessageRepository  } from "@/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  Result  } from "@/errors/either.js";
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  Result  } from "@/internal/errors/either.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 

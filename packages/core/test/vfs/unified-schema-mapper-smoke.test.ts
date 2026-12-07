@@ -13,14 +13,14 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TdbcOpen } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
-import { TdbcTemplate } from "../../src/infra/tdbc/logic/template-helper.js";
-import { SqlTemplateParser } from "../../src/infra/sql-template/index.js";
-import { VfsEntrySql } from "../../src/generated/sql/vfs/vfs_entry.mapper.generated.js";
-import { VfsRevisionSql } from "../../src/generated/sql/vfs/vfs_revision.mapper.generated.js";
-import { MessageCheckpointSql } from "../../src/generated/sql/message-checkpoint/message_checkpoint.mapper.generated.js";
-import { WorkplaceDirRuleSql } from "../../src/generated/sql/workplace/workplace_dir_rule.mapper.generated.js";
-import { WorkplaceFileRuleSql } from "../../src/generated/sql/workplace/workplace_file_rule.mapper.generated.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/template-helper.js";
+import { SqlTemplateParser } from "../../src/internal/infra/sql-template/index.js";
+import { VfsEntrySql } from "../../src/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
+import { VfsRevisionSql } from "../../src/internal/generated/sql/vfs/vfs_revision.mapper.generated.js";
+import { MessageCheckpointSql } from "../../src/internal/generated/sql/message-checkpoint/message_checkpoint.mapper.generated.js";
+import { WorkplaceDirRuleSql } from "../../src/internal/generated/sql/workplace/workplace_dir_rule.mapper.generated.js";
+import { WorkplaceFileRuleSql } from "../../src/internal/generated/sql/workplace/workplace_file_rule.mapper.generated.js";
 import {
     CHAT_SCHEMA_STATEMENTS,
     MESSAGE_CHECKPOINT_SCHEMA_STATEMENTS,
@@ -28,7 +28,7 @@ import {
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
     WORKPLACE_SCHEMA_STATEMENTS,
-} from "../../src/generated/schema/schema.generated.js";
+} from "../../src/internal/generated/schema/schema.generated.js";
 
 /** §3.1 后继公式：rangeEnd = succ(rootPath + '/')。 */
 function rangeEndOf(rootPath: string): string {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@novel-master/core";
+import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
 import type { ZodType } from "zod";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error（assert.throws 的抛错契约保持不变）。 */
@@ -9,8 +9,8 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
     if (!r.ok) throw r.error;
     return r.value;
 }
-import {  projectAgentConfigSchema, projectAgentModeSchema  } from "../../src/domain/model/chat/project-agent-config.schema.js";
-import {  agentDefinitionSchema  } from "@novel-master/core/agent";
+import {  projectAgentConfigSchema, projectAgentModeSchema  } from "../../src/internal/domain/model/chat/project-agent-config.schema.js";
+import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  AppErrorOps  } from "@novel-master/core/errors";
 import {  tCore  } from "../helpers/core-i18n.js";
 

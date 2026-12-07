@@ -1,12 +1,12 @@
 import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/domain/model/provider/builtin-providers.js";
+import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../src/internal/domain/model/provider/builtin-providers.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  ProviderServiceFactory  } from "../../src/bootstrap/provider/provider-service-factory.js";
-import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
-import {  Registry  } from "../../src/domain/repo/llm/registry.js";
+import {  ProviderServiceFactory  } from "../../src/internal/bootstrap/provider/provider-service-factory.js";
+import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 function memorySecretStore(): SecretStore {
     const map = new Map<string, string>();

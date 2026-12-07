@@ -3,7 +3,7 @@ import {  describe, it  } from "node:test";
 
 import {  AgentServiceFactory, AgentYamlCodec  } from "@novel-master/core/agent";
 import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 

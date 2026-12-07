@@ -1,6 +1,6 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  SkspEnvOverride  } from "../../../src/domain/component/sksp/env-override.js";
+import {  SkspEnvOverride  } from "../../../src/internal/domain/component/sksp/env-override.js";
 
 /**
  * T-DS4：resolveSkspEnvOverride parity 套件。

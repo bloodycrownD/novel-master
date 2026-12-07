@@ -8,10 +8,10 @@
  */
 
 import {  createDelta  } from "fossil-delta";
-import {  VFS_PACK_FORMAT_FOSSIL_CHAIN_V1, VFS_PACK_FORMAT_ZLIB_CONCAT_V1, type VfsPackSpan  } from "../../src/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
-import {  ZlibCodec  } from "../../src/domain/component/common/zlib-codec.js";
-import {  AppError  } from "../../src/errors/app-error.js";
-import {  Result  } from "../../src/errors/either.js";
+import {  VFS_PACK_FORMAT_FOSSIL_CHAIN_V1, VFS_PACK_FORMAT_ZLIB_CONCAT_V1, type VfsPackSpan  } from "../../src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/legacy-pack-codec.js";
+import {  ZlibCodec  } from "../../src/internal/domain/component/common/zlib-codec.js";
+import {  AppError  } from "../../src/internal/errors/app-error.js";
+import {  Result  } from "../../src/internal/errors/either.js";
 
 /** 编码产物：pack 流字节 + 各成员区间（pack 为明文切片区间；fossil 为段区间）。 */
 export interface VfsPackEncodeResult {

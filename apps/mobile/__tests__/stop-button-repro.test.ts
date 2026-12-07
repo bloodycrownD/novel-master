@@ -20,7 +20,7 @@ jest.mock('react-native', () => ({
     NativeEventEmitter: class {},
 }));
 
-import {LlmSseTransport} from '../../../packages/core/dist/infra/llm-protocol/logic/llm-sse-transport.js';
+import {LlmSseTransport} from '../../../packages/core/dist/internal/infra/llm-protocol/logic/llm-sse-transport.js';
 import {NativeSseTransport} from '@novel-master/llm-sse-native';
 
 interface Recorded {

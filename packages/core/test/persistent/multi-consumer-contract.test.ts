@@ -2,7 +2,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  createPersistentPreferences, PersistentStateFactory  } from "@novel-master/core";
-import {  createKkvService  } from "../../src/bootstrap/kkv/create-kkv-service.js";
+import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 

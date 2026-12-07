@@ -4,10 +4,10 @@ import {  tmpdir  } from "node:os";
 import {  join  } from "node:path";
 import {  describe, it  } from "node:test";
 import {  NovelMasterBootstrap, TdbcOpen, ProviderTableSnapshotIo, type ProviderTableSnapshot, type TdbcConnection  } from "@novel-master/core";
-import {  NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION  } from "../../src/bootstrap/novel-master-bootstrap.js";
+import {  NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  AppErrorOps  } from "@novel-master/core/errors";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  ErrorMessage  } from "../../src/i18n/error-message.js";
+import {  ErrorMessage  } from "../../src/internal/i18n/error-message.js";
 import {  execLegacySavedModelTable, seedLegacySavedModelRows  } from "../bootstrap/helpers/legacy-db-fixtures.js";
 
 const NOW_MS = 1_700_000_000_000;

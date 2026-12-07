@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { CheckpointBackfillTask } from "../../src/domain/manager/maintenance/checkpoint-backfill.manager.js";
+import { CheckpointBackfillTask } from "../../src/internal/domain/manager/maintenance/checkpoint-backfill.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 
 let db: CheckpointDb;

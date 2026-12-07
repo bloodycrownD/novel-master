@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import {  after, describe, it  } from "node:test";
 
-import {  EncodingRegistry, type EncodingHandle  } from "../../../src/infra/tokenizer/encoding-registry.js";
+import {  EncodingRegistry, type EncodingHandle  } from "../../../src/internal/infra/tokenizer/encoding-registry.js";
 
 /** 规格常量（registry 不再导出，测试按规格值本地锁定）。 */
 const ENCODING_RETRY_TTL_MS = 5 * 60 * 1000;

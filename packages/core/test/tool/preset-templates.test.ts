@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  TemplateEngine  } from "../../src/domain/repo/tool/search/engines/template-engine.js";
-import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "../../src/domain/component/tool/search/preset-templates.js";
-import {  SearchEngine, type SearchResponse, type  SearchToolOptions  } from "../../src/domain/component/tool/search/types.js";
+import {  TemplateEngine  } from "../../src/internal/domain/repo/tool/search/engines/template-engine.js";
+import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "../../src/internal/domain/component/tool/search/preset-templates.js";
+import {  SearchEngine, type SearchResponse, type  SearchToolOptions  } from "../../src/internal/domain/component/tool/search/types.js";
 
 const QUERY = "测试 查询";
 

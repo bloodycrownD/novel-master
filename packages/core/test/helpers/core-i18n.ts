@@ -8,9 +8,9 @@
  */
 import {  readFileSync, readdirSync  } from "node:fs";
 import * as YAML from "yaml";
-import {  createTranslator  } from "../../src/common/i18n.js";
-import {  Catalog  } from "../../src/i18n/catalog.js";
-import type { CoreMessageKey } from "../../src/i18n/keys.js";
+import {  createTranslator  } from "../../src/internal/common/i18n.js";
+import {  Catalog  } from "../../src/internal/i18n/catalog.js";
+import type { CoreMessageKey } from "../../src/internal/i18n/keys.js";
 
 const CATALOG_DIR = new URL("../../resources/i18n/", import.meta.url);
 

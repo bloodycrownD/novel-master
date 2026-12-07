@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {  describe, it  } from 'node:test';
-import {  RunLifecycle  } from '../../../src/domain/component/agent/agent-run-lifecycle-helpers.js';
+import {  RunLifecycle  } from '../../../src/internal/domain/component/agent/agent-run-lifecycle-helpers.js';
 
 describe('RunLifecycle.shouldAccept', () => {
     it('activeRunId 为空时拒绝', () => {

@@ -38,7 +38,7 @@ export async function deleteAndPurge(projectId: string): Promise<void> {
     const { projects, conn } = getNovelMasterTestContext();
     if (!(await projects.delete([projectId])).ok) throw new Error(`delete failed: ${projectId}`);
     // purgeDeleted 端口已收编进 maintenance 的 purge-deleted 任务（变更点 34）。
-    const { Maintenance } = await import("../../src/infra/task-scheduler/maintenance-registry.js");
+    const { Maintenance } = await import("../../src/internal/infra/task-scheduler/maintenance-registry.js");
     await Maintenance.runOne(conn, "purge-deleted");
 }
 

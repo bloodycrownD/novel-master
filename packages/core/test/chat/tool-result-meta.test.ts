@@ -15,8 +15,8 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import type { ToolResultBlock } from "@/domain/model/chat/content-block.js";
-import {  MessageContentParse  } from "@/domain/component/chat/content/parse-message-content.js";
+import type { ToolResultBlock } from "@/internal/domain/model/chat/content-block.js";
+import {  MessageContentParse  } from "@/internal/domain/component/chat/content/parse-message-content.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

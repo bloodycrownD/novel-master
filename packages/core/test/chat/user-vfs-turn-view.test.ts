@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  MessageBodyText  } from "../../src/domain/component/chat/content/message-body-text.js";
-import {  UserVfsTurns, USER_VFS_TURN_ACK_TEXT  } from "../../src/domain/component/chat/vfs-turn/user-vfs-turn-view.js";
-import {  userVfsTurnStorage  } from "../../src/domain/component/chat/vfs-turn/user-vfs-turn-constants.js";
-import type { ChatMessageData } from "../../src/domain/model/chat/message.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/content/message-body-text.js";
+import {  UserVfsTurns, USER_VFS_TURN_ACK_TEXT  } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-view.js";
+import {  userVfsTurnStorage  } from "../../src/internal/domain/component/chat/vfs-turn/user-vfs-turn-constants.js";
+import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
 
 function msg(
     id: string,

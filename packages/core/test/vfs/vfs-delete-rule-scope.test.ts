@@ -10,14 +10,14 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/errors/either.js";
-import {  AppError  } from "../../src/errors/app-error.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/service/vfs/impl/revision-aware-vfs.service.js";
-import {  SqliteWorkplaceRepository  } from "../../src/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  WorkplaceServiceFactory  } from "../../src/bootstrap/workplace/create-workplace-service.js";
-import type {  WorkplaceRepository  } from "../../src/domain/repo/workplace/port/workplace.port.js";
+import {  Result  } from "../../src/internal/errors/either.js";
+import {  AppError  } from "../../src/internal/errors/app-error.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
+import {  RevisionAwareVfsService  } from "../../src/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  WorkplaceServiceFactory  } from "../../src/internal/bootstrap/workplace/create-workplace-service.js";
+import type {  WorkplaceRepository  } from "../../src/internal/domain/repo/workplace/port/workplace.port.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
 
 describe("VfsService.delete 带 cleanupRules 的同事务规则清理", () => {

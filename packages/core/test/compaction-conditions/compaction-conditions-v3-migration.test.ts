@@ -1,11 +1,12 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@novel-master/core";
+import {  SerializationDecode  } from "@/internal/common/serialization/decode.js";
 
-import {  compactionConditionsSchema, CompactionFactory  } from "@novel-master/core/compaction";
+import {  CompactionFactory  } from "@novel-master/core/compaction";
+import {  compactionConditionsSchema  } from "../../src/internal/domain/model/compaction-conditions/compaction-conditions.schema.js";
 import {  openNovelMasterTestConnection  } from "../helpers/novel-master.js";
-import {  createKkvService  } from "../../src/bootstrap/kkv/create-kkv-service.js";
+import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
 
 describe("compaction conditions v3 migration", () => {
     it("v2 KKV read-once migrates to v4 and writes back", async () => {

@@ -18,10 +18,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { type Row, type TdbcConnection } from "@novel-master/core";
-import { AppError } from "@/errors/app-error.js";
-import { PurgeDeletedTask } from "../../src/domain/manager/maintenance/purge-deleted.manager.js";
-import { SqliteSessionRepository } from "../../src/domain/repo/chat/impl/sqlite-session.repository.js";
-import { SqliteWorkplaceRepository } from "../../src/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import { AppError } from "@/internal/errors/app-error.js";
+import { PurgeDeletedTask } from "../../src/internal/domain/manager/maintenance/purge-deleted.manager.js";
+import { SqliteSessionRepository } from "../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js";
+import { SqliteWorkplaceRepository } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 import { createFailureInjector } from "../helpers/failure-injection.js";
 
@@ -90,8 +90,8 @@ async function assertSessionGone(projectId: string, sessionId: string): Promise<
 describe("purge-deleted 任务", () => {
     it("清理体全貌：锚点 / 消息 / kkv / entry / revision / workplace 规则行前缀全清，整体删除不受保留上限约束", async () => {
         const a = await seedSessionWithData("pg");
-        const { createPersistentPreferences } = await import("../../src/bootstrap/persistent-preferences/create-persistent-preferences.js");
-        const { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } = await import("../../src/domain/model/persistent-preferences/preference-keys.js");
+        const { createPersistentPreferences } = await import("../../src/internal/bootstrap/persistent-preferences/create-persistent-preferences.js");
+        const { PREF_KEY_VFS_VERSION_RETENTION_LIMIT } = await import("../../src/internal/domain/model/persistent-preferences/preference-keys.js");
         const prefs = createPersistentPreferences(db.conn);
         await prefs.setPreference(PREF_KEY_VFS_VERSION_RETENTION_LIMIT, "1");
         try {

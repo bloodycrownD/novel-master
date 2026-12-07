@@ -2,21 +2,23 @@
  * CLI ↔ runAgentTurn 行为 parity（T-R2 / T-R2-CLI / T-R2-cont）。
  */
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Result  } from "../../../src/errors/either.js";
+import {  Result  } from "../../../src/internal/errors/either.js";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@novel-master/core";
+import {  SerializationDecode  } from "../../../src/internal/common/serialization/decode.js";
 import type { ZodType } from "zod";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error。 */
 function decode<T>(raw: unknown, schema: ZodType<T>): T {
     return unwrap(SerializationDecode.decode(raw, schema));
 }
-import {  AgentServiceFactory, agentDefinitionSchema, AgentTurnRunner, type AgentDefinition, type AgentTurnRuntimePort  } from "@novel-master/core/agent";
+import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
+import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
 import {  ChatServiceFactory, MessageMetadata, TextBlocks  } from "@novel-master/core/chat";
-import {  userVfsUnifiedToolTurnFlag  } from "@/infra/config/user-vfs-unified-tool-turn.js";
-import {  SessionKkvServiceFactory  } from "../../../src/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
+import {  SessionKkvServiceFactory  } from "../../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

@@ -6,7 +6,7 @@ import {  describe, it  } from "node:test";
 // （tsconfig.json 只含 src/**）不受影响。
 import {  Tiktoken  } from "js-tiktoken/lite";
 import * as cl100kRanksModule from "js-tiktoken/ranks/cl100k_base";
-import {  TokenizerTextCount  } from "../../../src/infra/tokenizer/logic/count-text-with-tokenizer.js";
+import {  TokenizerTextCount  } from "../../../src/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
 
 /** ranks 命名空间取默认导出兼容形态（ESM default vs CJS 命名导出）。 */
 function unwrapRanks(mod: unknown): unknown {
@@ -194,7 +194,7 @@ describe("countTextWithIncrementalTokenizer（整段文本真分词器计数）"
 
     it("整段一次计数 ≈ 同文本分块 push 的末值（同一套切分口径）", async () => {
         const { IncrementalTokenCounter } = await import(
-            "../../../src/infra/tokenizer/logic/incremental-token-counter.js"
+            "../../../src/internal/infra/tokenizer/logic/incremental-token-counter.js"
         );
         const text = ZH_PASSAGE;
         const oneShot = TokenizerTextCount.count(cl100kEncode, text);

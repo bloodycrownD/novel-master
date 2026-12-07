@@ -4,7 +4,7 @@ import { AppError } from "@novel-master/core/errors";
 import { AbortError } from "@novel-master/core/abort";
 import { ErrorMessage } from "@novel-master/core/i18n";
 import { coreT } from "../shared/logic/core-i18n.js";
-import { AssertionError } from "../../../packages/core/src/common/assert.js";
+import { AssertionError } from "../../../packages/core/src/internal/common/assert.js";
 import { FormatIpcError } from "../src/main/ipc/format-ipc-error.js";
 
 describe("formatIpcError", () => {

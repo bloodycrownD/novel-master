@@ -1,16 +1,16 @@
 import {  rejectsErr, unwrap, unwrapErr  } from "../../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Result  } from "../../../src/errors/either.js";
+import {  Result  } from "../../../src/internal/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
-import {  userVfsUnifiedToolTurnFlag  } from "@/infra/config/user-vfs-unified-tool-turn.js";
-import {  AppErrorOps  } from "@/errors/app-error.js";
-import {  AgentTurnRunner, type AgentTurnRuntimePort  } from "@/service/agent/impl/run-agent-turn.service.js";
-import {  AttachmentScanner  } from "@/domain/component/chat/attachment/attachment-scanner.js";
-import type { ComposerDraftTokenRange } from "@/domain/model/chat/composer-draft.schema.js";
-import type { MessageAttachment } from "@/domain/model/chat/message-attachment.schema.js";
-import type { UserVfsTurnService } from "@/service/chat/port/user-vfs-turn.port.js";
+import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import {  userVfsUnifiedToolTurnFlag  } from "@/internal/infra/config/user-vfs-unified-tool-turn.js";
+import {  AppErrorOps  } from "@/internal/errors/app-error.js";
+import {  AgentTurnRunner, type AgentTurnRuntimePort  } from "@/api/service/agent/impl/run-agent-turn.service.js";
+import {  AttachmentScanner  } from "@/internal/domain/component/chat/attachment/attachment-scanner.js";
+import type { ComposerDraftTokenRange } from "@/internal/domain/model/chat/composer-draft.schema.js";
+import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
+import type { UserVfsTurnService } from "@/api/service/chat/port.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 
 /** 发送侧（mobile）区间扫描口径：逐区间 slice 单独扫（D9）。 */

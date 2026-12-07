@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  NovelMasterBootstrap, TdbcOpen  } from "@novel-master/core";
 import {  SkillsServiceFactory  } from "@novel-master/core/skills";
-import {  AGENT_CONFIG_SKILL_MD, AGENT_CONFIG_SEED_VERSION, BuiltinSkills  } from "../../src/bootstrap/skills/seed-builtin-skills.js";
+import {  AGENT_CONFIG_SKILL_MD, AGENT_CONFIG_SEED_VERSION, BuiltinSkills  } from "../../src/internal/bootstrap/skills/seed-builtin-skills.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
 async function openMemory() {

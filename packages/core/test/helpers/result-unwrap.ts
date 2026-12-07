@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import type { AppError } from "../../src/errors/app-error.js";
-import type { Result } from "../../src/errors/either.js";
-import type { Outcome } from "../../src/errors/outcome.js";
+import type { AppError } from "../../src/internal/errors/app-error.js";
+import type { Result } from "../../src/internal/errors/either.js";
+import type { Outcome } from "../../src/internal/errors/outcome.js";
 
 /**
  * 测试边界解包：`Ok` 返回 value，`Err` 直接 `throw r.error`（等价边界写法

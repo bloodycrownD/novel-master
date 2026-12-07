@@ -1,18 +1,18 @@
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  afterEach, describe, it, mock  } from "node:test";
 
-import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
-import {  BuiltinTools  } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
-import {  curlTool  } from "../../src/domain/repo/tool/curl-tool.js";
-import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/domain/component/tool/tool-output-limits.js";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
-import {  ToolOutput  } from "../../src/domain/manager/tool/format-tool-output.manager.js";
-import {  ToolResultBlock  } from "../../src/domain/manager/tool/build-tool-result-block.manager.js";
-import {  AgentTools  } from "../../src/domain/manager/agent/resolve-agent-tools.manager.js";
-import type { AgentDefinition } from "../../src/domain/model/agent/agent-definition.js";
+import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import {  curlTool  } from "../../src/internal/domain/repo/tool/curl-tool.js";
+import {  TOOL_OUTPUT_MAX_BYTES  } from "../../src/internal/domain/component/tool/tool-output-limits.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
+import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
+import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+import type { AgentDefinition } from "../../src/internal/domain/model/agent/agent-definition.js";
 
 afterEach(() => {
     mock.timers.reset();

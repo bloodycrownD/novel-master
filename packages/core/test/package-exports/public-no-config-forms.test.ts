@@ -6,7 +6,7 @@ import {  describe, it  } from "node:test";
 /** 已知 config-forms 泄漏；收敛后从此清单移除。 */
 const KNOWN_LEAKS = new Set<string>();
 
-const PUBLIC_DIR = join(import.meta.dirname, "../../src/public");
+const PUBLIC_DIR = join(import.meta.dirname, "../../src/api");
 const SRC_DIR = join(import.meta.dirname, "../../src");
 
 describe("public/* 架构守卫", () => {

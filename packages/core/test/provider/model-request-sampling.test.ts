@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  OpenAiProtocolAdapter  } from "../../src/domain/repo/llm/openai.adapter.js";
-import {  AnthropicProtocolAdapter  } from "../../src/domain/repo/llm/anthropic.adapter.js";
+import {  OpenAiProtocolAdapter  } from "../../src/internal/domain/repo/llm/openai.adapter.js";
+import {  AnthropicProtocolAdapter  } from "../../src/internal/domain/repo/llm/anthropic.adapter.js";
 
 describe("adapter sampling", () => {
     it("T9: OpenAI sampling merged into request body", async () => {

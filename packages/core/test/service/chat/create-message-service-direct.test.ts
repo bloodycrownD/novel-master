@@ -13,12 +13,12 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import type { TdbcConnection } from "../../../src/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../../src/internal/infra/tdbc/ports/connection.port.js";
 
 let projectCtorCalls = 0;
 let sessionCtorCalls = 0;
 
-mock.module("../../../src/service/chat/impl/project.service.js", {
+mock.module("../../../src/api/service/chat/impl/project.service.js", {
     namedExports: {
         DefaultProjectService: class {
             constructor() {
@@ -29,7 +29,7 @@ mock.module("../../../src/service/chat/impl/project.service.js", {
     },
 });
 
-mock.module("../../../src/service/chat/impl/session.service.js", {
+mock.module("../../../src/api/service/chat/impl/session.service.js", {
     namedExports: {
         DefaultSessionService: class {
             constructor() {
@@ -40,9 +40,9 @@ mock.module("../../../src/service/chat/impl/session.service.js", {
     },
 });
 
-const { ChatServiceFactory } = await import("../../../src/bootstrap/chat/chat-service-factory.js");
+const { ChatServiceFactory } = await import("../../../src/internal/bootstrap/chat/chat-service-factory.js");
 // message.service 未被 mock，动态 import 拿到的是真实类，供 instanceof 正向锚定。
-const { DefaultMessageService } = await import("../../../src/service/chat/impl/message.service.js");
+const { DefaultMessageService } = await import("../../../src/api/service/chat/impl/message.service.js");
 
 describe("ChatServiceFactory.createMessage 直构（不经 bundle）", () => {
     it("返回 DefaultMessageService 实例，且全程不构造 Project/Session service", () => {

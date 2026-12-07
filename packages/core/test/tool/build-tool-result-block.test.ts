@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppError  } from "../../src/errors/app-error.js";
-import {  ToolResultBlock  } from "../../src/domain/manager/tool/build-tool-result-block.manager.js";
+import {  AppError  } from "../../src/internal/errors/app-error.js";
+import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
 
 describe("ToolResultBlock.build", () => {
     it("R1: success outcome sets ok true and formats content", () => {

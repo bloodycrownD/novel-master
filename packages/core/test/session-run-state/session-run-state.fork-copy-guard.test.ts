@@ -14,9 +14,9 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  createSessionRunStateService  } from "../../src/bootstrap/session-run-state/create-session-run-state-service.js";
-import {  ChatServiceFactory  } from "../../src/bootstrap/chat/chat-service-factory.js";
-import type { SessionRunState } from "../../src/domain/model/session-run-state/session-run-state.js";
+import {  createSessionRunStateService  } from "../../src/internal/bootstrap/session-run-state/create-session-run-state-service.js";
+import {  ChatServiceFactory  } from "../../src/internal/bootstrap/chat/chat-service-factory.js";
+import type { SessionRunState } from "../../src/internal/domain/model/session-run-state/session-run-state.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

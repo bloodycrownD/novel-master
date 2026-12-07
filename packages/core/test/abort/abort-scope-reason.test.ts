@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 
 describe("AbortScopeFactory.create：reason 来源与首因锁定（T-S1）", () => {
     it("初始状态：reason 为 null、signal 未中断、无 deadline", () => {

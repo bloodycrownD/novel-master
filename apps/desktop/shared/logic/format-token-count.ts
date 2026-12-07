@@ -1,6 +1,6 @@
 /**
  * token 数量紧凑格式化（999 以下原样 / K / M 一位小数压缩）。
- * 结构等价复制自 packages/core/src/common/format-token-count.ts 的 formatTokenCount
+ * 结构等价复制自 packages/core/src/internal/common/token-format.ts 的 formatTokenCount
  * ——renderer 禁止 import core（eslint X1 门禁），desktop 侧副本统一放 shared/logic。
  * 两份实现需保持行为一致：修改任一份时同步另一份。
  */

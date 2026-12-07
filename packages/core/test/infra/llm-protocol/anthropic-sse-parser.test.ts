@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppErrorOps  } from "../../../src/errors/app-error.js";
-import {  AnthropicSseParser  } from "../../../src/domain/repo/llm/anthropic-sse-parser.js";
-import {  UsageParser  } from "../../../src/domain/repo/llm/usage-parser.js";
+import {  AppErrorOps  } from "../../../src/internal/errors/app-error.js";
+import {  AnthropicSseParser  } from "../../../src/internal/domain/repo/llm/anthropic-sse-parser.js";
+import {  UsageParser  } from "../../../src/internal/domain/repo/llm/usage-parser.js";
 
 describe("anthropic-sse-parser", () => {
     it("SSE-DATA-NS-01: `data:` 无空格形态不再被整流静默丢弃", () => {

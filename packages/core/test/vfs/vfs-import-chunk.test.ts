@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/domain/component/vfs/vfs-import-chunk.js";
+import {  VfsImportChunk, ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";
 
 /** 分片大小上界（与实现共用常量，防止测试悄悄跟实现漂移）。 */
 const CHUNK = ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK;

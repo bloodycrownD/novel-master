@@ -22,7 +22,7 @@ import {  after, before, describe, it  } from "node:test";
 
 import {  ChatServiceFactory, TextBlocks, type SessionService  } from "@novel-master/core/chat";
 import type { TdbcConnection } from "@novel-master/core";
-import {  Result  } from "../../src/errors/either.js";
+import {  Result  } from "../../src/internal/errors/either.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

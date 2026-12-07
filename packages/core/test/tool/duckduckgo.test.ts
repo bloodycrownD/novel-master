@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  Duckduckgo  } from "../../src/domain/repo/tool/search/engines/duckduckgo.js";
-import type { ResolvedEngineConfig } from "../../src/domain/component/tool/search/types.js";
+import {  Duckduckgo  } from "../../src/internal/domain/repo/tool/search/engines/duckduckgo.js";
+import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/types.js";
 
 /** 与实现内联字面量保持同步的请求形状断言基线（实现侧常量已撤 export）。 */
 const DDG_SEARCH_URL = "https://html.duckduckgo.com/html/";

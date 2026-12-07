@@ -1,0 +1,68 @@
+/**
+ * Token-ratio compaction condition (v3; uses persisted context window).
+ *
+ * 读数来源经注入（与其 resolveContextWindow 同款）——压缩触发器不反向依赖
+ * service；安全系数只认读数的 `estimated` 标记，不做 counterKind 字符串比对。
+ *
+ * @module domain/manager/compaction-conditions/token-ratio.trigger
+ */
+
+import type { AgentSession } from "@/internal/domain/model/agent/agent-session.js";
+import type { ResolvedPromptTokens } from "@/internal/domain/model/tokenizer/resolved-prompt-tokens.js";
+import type { AppError } from "@/internal/errors/app-error.js";
+import { Result } from "@/internal/errors/either.js";
+import type { Outcome } from "@/internal/errors/outcome.js";
+import type { CompactionEvaluationContext, CompactionConditionTrigger } from "../../model/compaction-conditions/compaction-condition-trigger.js";
+
+export interface TokenRatioTriggerOptions {
+    readonly tokenRatio: number;
+    readonly resolveContextWindow: (evaluation: CompactionEvaluationContext) => Promise<Result<number | null, AppError>>;
+    /** 用量读口注入（bootstrap 接线到 PromptTokenUsage.resolve；override 解析与 params 组装在闭包内完成）。 */
+    readonly resolvePromptUsage: (evaluation: CompactionEvaluationContext) => Promise<Outcome<ResolvedPromptTokens>>;
+    /**
+   * 当计数走估算档（estimated:true）时，effective 阈值再乘这个系数（< 1）。
+   * 估算读数容易低估真实 token 数，所以把阈值压低、让压缩更早触发，
+   * 避免因计数不准而冲破上下文窗口。默认 {@link DEFAULT_HEURISTIC_SAFETY_FACTOR}。
+   */
+    readonly heuristicSafetyFactor?: number;
+}
+
+/**
+ * 估算档的默认保守系数：阈值打到精确档的 85%，
+ * 留出 15% 的缓冲吸收估算误差。仅当读数 `estimated === true` 时生效。
+ */
+const DEFAULT_HEURISTIC_SAFETY_FACTOR = 0.85;
+
+/** Fires when full prompt tokens exceed `floor(contextWindow * tokenRatio)`. */
+export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
+    constructor(private readonly options: TokenRatioTriggerOptions) {}
+
+    async shouldTrigger(_session: AgentSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
+        const contextWindow = await this.options.resolveContextWindow(evaluation);
+        if (!contextWindow.ok) return Result.err(contextWindow.error);
+        if (contextWindow.value == null) {
+            return Result.ok(false);
+        }
+
+        // 压缩评估路径必传 tools：本地估算含 tools 段后与 API 口径可比（闭包组装
+        // params 时带上）。sessionKkv 交给读口做跨重启的 API 值恢复。preferEstimate：
+        // 无统计可用时读口直接估算折算——压缩判定**绝不**为本地计数阻塞 run
+        // （glm 原生整串大上下文单次 ~5.8s，切模型/回滚后首个 step 会踩）；估算档
+        // 自动乘保守系数，方向安全。
+        const tokenRead = await this.options.resolvePromptUsage(evaluation);
+        if (tokenRead.kind !== "completed") {
+            // 中途弃权沿返回值到达（错误通道迁移二期；本触发器不透传 shouldBail，
+            // 恒不到）：不触发压缩，绝不为阈值判定阻塞 run。
+            return Result.ok(false);
+        }
+        const { tokenCount, estimated } = tokenRead.value;
+
+        // 非精确计数（估算档——preferEstimate 的 heuristic+CJK 下限估算，或家族
+        // 计数器的降级估读）不精确、可能低估，触发保守阈值：把比例阈值再乘一个
+        // < 1 的安全系数，让压缩比精确计数更早发生。只认 estimated 标记（D5），
+        // 不比对 counterKind 字符串。
+        const safetyFactor = estimated ? this.options.heuristicSafetyFactor ?? DEFAULT_HEURISTIC_SAFETY_FACTOR : 1;
+        const effective = Math.floor(contextWindow.value * this.options.tokenRatio * safetyFactor);
+        return Result.ok(tokenCount > effective);
+    }
+}

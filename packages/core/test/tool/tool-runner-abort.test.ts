@@ -4,16 +4,16 @@
  * 监听 signal——否则 waiting 中的回合会被慢工具（curl / search 等长请求）
  * 占住线程、停止按钮点不动。
  */
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  getEventListeners  } from "node:events";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
 
-import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
-import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
-import {  Result  } from "../../src/errors/either.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import {  Result  } from "../../src/internal/errors/either.js";
 
 describe("ToolRunner：回合取消竞速（A-24）", () => {
     it("工具永不返回时，在途取消不再抛 AbortError：call 沿 Result.err(TOOL_CANCELLED) 返回（不等工具）", async () => {

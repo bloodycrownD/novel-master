@@ -1,9 +1,10 @@
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@novel-master/core";
+import {  SerializationDecode  } from "../../../src/internal/common/serialization/decode.js";
 import type { ZodType } from "zod";
-import {  AgentServiceFactory, agentDefinitionSchema, AgentProjectResolver  } from "@novel-master/core/agent";
+import {  AgentServiceFactory, AgentProjectResolver  } from "@novel-master/core/agent";
+import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  AppErrorOps  } from "@novel-master/core/errors";
 import type { AgentDefinition } from "@novel-master/core/agent";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";

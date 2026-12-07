@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { McpRequestHeaders } from "../../src/infra/mcp/logic/build-request-headers.js";
+import { McpRequestHeaders } from "../../src/internal/infra/mcp/logic/build-request-headers.js";
 
 describe("McpRequestHeaders.build", () => {
     it("固定携带 Content-Type 与双类型 Accept", () => {

@@ -11,9 +11,9 @@
  */
 import assert from "node:assert/strict";
 import {  beforeEach, describe, it  } from "node:test";
-import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../../src/domain/model/session-kkv/session-kkv-domains.js";
-import {  sessionApiPromptTokenCache  } from "../../../src/domain/repo/tokenizer/session-api-prompt-token-cache.js";
-import {  SessionApiPromptTokenEntry  } from "../../../src/domain/repo/tokenizer/session-api-prompt-token-store.js";
+import {  PROMPT_TOKENS_LAST_USAGE_KEY, SESSION_KKV_DOMAIN_PROMPT_TOKENS  } from "../../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  sessionApiPromptTokenCache  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-cache.js";
+import {  SessionApiPromptTokenEntry  } from "../../../src/internal/domain/repo/tokenizer/session-api-prompt-token-store.js";
 import {  createMemorySessionKkv  } from "../../helpers/prompt-layout-test-helpers.js";
 
 const SESSION_ID = "sess-prompt-token-store";

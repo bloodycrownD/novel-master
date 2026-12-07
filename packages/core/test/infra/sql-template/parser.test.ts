@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqlTemplateError  } from "@/infra/sql-template/errors.js";
-import {  SqlTemplateParse  } from "@/infra/sql-template/parser.js";
+import {  SqlTemplateError  } from "@/internal/infra/sql-template/errors.js";
+import {  SqlTemplateParse  } from "@/internal/infra/sql-template/parser.js";
 
 describe("parser", () => {
     it("builds AST for nested if", () => {

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolAdapter  } from "../../src/domain/repo/llm/anthropic.adapter.js";
-import {  OpenAiProtocolAdapter  } from "../../src/domain/repo/llm/openai.adapter.js";
-import {  GeminiProtocolAdapter  } from "../../src/domain/repo/llm/gemini.adapter.js";
+import {  AnthropicProtocolAdapter  } from "../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  OpenAiProtocolAdapter  } from "../../src/internal/domain/repo/llm/openai.adapter.js";
+import {  GeminiProtocolAdapter  } from "../../src/internal/domain/repo/llm/gemini.adapter.js";
 import {  ToolRegistry, BuiltinTools  } from "@novel-master/core";
 
-import {  ToolDefinitions  } from "@novel-master/core/llm-protocol";
+import {  ToolDefinitions  } from "../../src/internal/domain/repo/llm/tool-definitions.js";
 
 describe("ModelRequest tools + stream (adapters)", () => {
     it("Anthropic chat sends tools in request body", async () => {

@@ -20,13 +20,13 @@ import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 
 // 1) 先拿真实 codec 引用（mock 注册前的模块缓存，供透传）。
-const realCodec = await import("../../src/domain/component/session-kkv/file-cache-blob-codec.js");
+const realCodec = await import("../../src/internal/domain/component/session-kkv/file-cache-blob-codec.js");
 
 let compressCalls = 0;
 let hashCalls = 0;
 
 // 2) 注册 spy（namedExports 必须补齐全，否则其它导出是 undefined）。
-mock.module("../../src/domain/component/session-kkv/file-cache-blob-codec.js", {
+mock.module("../../src/internal/domain/component/session-kkv/file-cache-blob-codec.js", {
     namedExports: {
         FileCacheBlobCodec: {
             hashPayload: (value: string) => {
@@ -44,22 +44,22 @@ mock.module("../../src/domain/component/session-kkv/file-cache-blob-codec.js", {
 
 // 3) mock 之后再动态 import 被测链路（顺序不可换）。
 const { SessionKkvServiceFactory } = await import(
-    "../../src/bootstrap/session-kkv/create-session-kkv-service.js"
+    "../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js"
 );
 const { SESSION_KKV_DOMAIN_FILE_CACHE } = await import(
-    "../../src/domain/model/session-kkv/session-kkv-domains.js"
+    "../../src/internal/domain/model/session-kkv/session-kkv-domains.js"
 );
 const { RuleSnapshotCodec } = await import(
-    "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js"
+    "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js"
 );
 const {
     WorkplaceDisplayAssembler,
-} = await import("../../src/domain/manager/workplace/assemble-workplace-display.manager.js");
+} = await import("../../src/internal/domain/manager/workplace/assemble-workplace-display.manager.js");
 const { WorkplaceServiceFactory } = await import(
-    "../../src/bootstrap/workplace/create-workplace-service.js"
+    "../../src/internal/bootstrap/workplace/create-workplace-service.js"
 );
 const { FileCache } = await import(
-    "../../src/domain/manager/workplace/load-or-fill-file-cache.manager.js"
+    "../../src/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js"
 );
 const { openNovelMasterTestConnection } = await import("../helpers/novel-master.js");
 

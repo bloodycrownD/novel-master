@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplaceFileTree  } from "@novel-master/core/workplace";
+import {  WorkplaceFileTree  } from "@/internal/domain/component/workplace/workplace-file-tree.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 describe("worktree file tree", () => {

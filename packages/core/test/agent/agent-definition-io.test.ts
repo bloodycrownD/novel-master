@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode, SerializationEncode, SerializationParseText, SerializationStringifyText  } from "@novel-master/core";
+import {  SerializationParseText, SerializationStringifyText  } from "@novel-master/core";
+import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
+import {  SerializationEncode  } from "../../src/internal/common/serialization/encode.js";
 import type { ZodType } from "zod";
 
-import {  agentDefinitionSchema, promptsDocumentSchema, type AgentDefinition  } from "@novel-master/core/agent";
+import {  type AgentDefinition  } from "@novel-master/core/agent";
+import {  agentDefinitionSchema, promptsDocumentSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  AppErrorOps  } from "@novel-master/core/errors";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 

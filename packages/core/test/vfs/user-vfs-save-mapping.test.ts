@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  UserVfsSaveMapping  } from "../../src/domain/component/vfs/user-vfs-save-mapping.js";
+import {  UserVfsSaveMapping  } from "../../src/internal/domain/component/vfs/user-vfs-save-mapping.js";
 
 describe("UserVfsSaveMapping.mapToToolUses", () => {
     it("内容相等时返回 noop", () => {

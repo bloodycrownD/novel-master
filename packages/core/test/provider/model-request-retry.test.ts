@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/domain/model/provider/builtin-providers.js";
-import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
-import {  Result  } from "../../src/errors/either.js";
+import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
+import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  Result  } from "../../src/internal/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
-import {  DefaultModelRequestService  } from "../../src/service/provider/impl/model-request.service.js";
-import type { LlmProtocolAdapter } from "../../src/domain/repo/llm/port/adapter.port.js";
-import type { ProviderRepository } from "../../src/domain/repo/provider/port/provider.port.js";
-import type { SavedModelRepository } from "../../src/domain/repo/provider/port/saved-model.port.js";
-import type { SecretStore } from "../../src/domain/model/sksp/secret-store.js";
-import type { ModelRetryPolicyService } from "../../src/service/provider/port/model-retry-policy.port.js";
-import {  DefaultSavedModelSettings  } from "../../src/domain/manager/provider/default-saved-model-settings.manager.js";
+import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
+import {  DefaultModelRequestService  } from "../../src/api/service/provider/impl/model-request.service.js";
+import type { LlmProtocolAdapter } from "../../src/internal/domain/repo/llm/port/adapter.port.js";
+import type { ProviderRepository } from "../../src/internal/domain/repo/provider/port/provider.port.js";
+import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { ModelRetryPolicyService } from "../../src/api/service/provider/port.js";
+import {  DefaultSavedModelSettings  } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 
 const providerRepo: ProviderRepository = {
     list: async () => Result.ok([]),

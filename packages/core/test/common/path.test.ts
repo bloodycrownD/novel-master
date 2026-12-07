@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Path } from "@/common/path.js";
+import { Path } from "@/internal/common/path.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 
 describe("Path.join", () => {

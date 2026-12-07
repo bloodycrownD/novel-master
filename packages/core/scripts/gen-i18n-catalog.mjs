@@ -1,5 +1,5 @@
 /**
- * 从 resources/i18n/*.yaml 生成 src/i18n/generated-catalog.ts（内嵌对象）。
+ * 从 resources/i18n/*.yaml 生成 src/internal/i18n/generated-catalog.ts（内嵌对象）。
  *
  * 各宿主（desktop main/renderer、mobile、cli）无法在渲染进程/同步路径读盘，
  * 也没有 yaml loader：catalog 以构建期内嵌的 TS 模块进 bundle（spec §2.4 的
@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const catalogDir = join(here, "../resources/i18n");
-const outFile = join(here, "../src/i18n/generated-catalog.ts");
+const outFile = join(here, "../src/internal/i18n/generated-catalog.ts");
 
 /** 与 parseCoreCatalog 同构的展平：中间节点必须 mapping、叶子必须 string。 */
 function flatten(node, prefix, out) {
@@ -120,7 +120,7 @@ function domainBody(keyType, keyImport, zh, en, exportName, moduleId) {
  * @module i18n/${moduleId}
  */
 
-import type { MessageCatalog } from "@/common/i18n.js";
+import type { MessageCatalog } from "@/internal/common/i18n.js";
 ${keyImport}
 
 const ZH_CN: MessageCatalog<${keyType}> = ${literal(zh, 2)} satisfies Record<${keyType}, string>;
@@ -138,7 +138,7 @@ export const ${exportName} = {
 writeFileSync(outFile, domainBody("CoreMessageKey", 'import type { CoreMessageKey } from "./keys.js";', domains.core, domainsEn.core, "CORE_CATALOGS", "generated-catalog"), "utf8");
 // keys.ts 在 VFS 统一路径重构后住 domain/component/{chat,settings}/i18n/（搬目录时
 // 本脚本的两行 import 模板曾漏改，2026-12-06 模型启用开关迭代重生成时修正）。
-writeFileSync(join(here, "../src/i18n/generated-chat-catalog.ts"), domainBody("ChatMessageKey", 'import type { ChatMessageKey } from "@/domain/component/chat/i18n/keys.js";', domains.chat, domainsEn.chat, "CHAT_CATALOGS", "generated-chat-catalog"), "utf8");
-writeFileSync(join(here, "../src/i18n/generated-settings-catalog.ts"), domainBody("SettingsMessageKey", 'import type { SettingsMessageKey } from "@/domain/component/settings/i18n/keys.js";', domains.settings, domainsEn.settings, "SETTINGS_CATALOGS", "generated-settings-catalog"), "utf8");
+writeFileSync(join(here, "../src/internal/i18n/generated-chat-catalog.ts"), domainBody("ChatMessageKey", 'import type { ChatMessageKey } from "@/internal/domain/component/chat/i18n/keys.js";', domains.chat, domainsEn.chat, "CHAT_CATALOGS", "generated-chat-catalog"), "utf8");
+writeFileSync(join(here, "../src/internal/i18n/generated-settings-catalog.ts"), domainBody("SettingsMessageKey", 'import type { SettingsMessageKey } from "@/internal/domain/component/settings/i18n/keys.js";', domains.settings, domainsEn.settings, "SETTINGS_CATALOGS", "generated-settings-catalog"), "utf8");
 console.log("generated: catalog / chat / settings");
 console.log(`generated ${outFile} (zh-CN ${Object.keys(zhCn).length} keys, en-US ${Object.keys(enUs).length} keys)`);

@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  BuiltinTools, ToolRegistry, ToolRunner  } from "@novel-master/core";
+import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 
-import {  AgentTools, AgentDefinitionValidator, AgentToolPolicyValidator, type AgentDefinition, type  AgentToolPolicy  } from "@novel-master/core/agent";
+import {  AgentTools, AgentDefinitionValidator, type AgentDefinition, type  AgentToolPolicy  } from "@novel-master/core/agent";
+import {  AgentToolPolicyValidator  } from "../../src/internal/domain/component/agent/validate-agent-tool-policy.js";
 import {  AppError, AppErrorOps  } from "@novel-master/core/errors";
 
-import {  ToolDefinitions  } from "@novel-master/core/llm-protocol";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
+import {  ToolDefinitions  } from "../../src/internal/domain/repo/llm/tool-definitions.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  rejectsErr  } from "../helpers/result-unwrap.js";
 
 const BASE_DEF: AgentDefinition = {

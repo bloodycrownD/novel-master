@@ -13,10 +13,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap  } from "../../helpers/result-unwrap.js";
-import type { LlmToolDefinition } from "../../../src/domain/model/llm/llm-protocol-types.js";
-import {  PromptLlmInputCount, serializePromptLlmInput, TokenCountTools  } from "../../../src/public/tokenizer.js";
+import type { LlmToolDefinition } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  PromptLlmInputCount, serializePromptLlmInput, TokenCountTools  } from "../../../src/api/tokenizer.js";
 import {  mountTokenizerRegistryForTests, chunkCountingFakeFactory  } from "../../helpers/mount-tokenizer-registry-for-tests.js";
-import {  TokenizerFamilyRegistry  } from "../../../src/domain/manager/tokenizer/family-registry.manager.js";
+import {  TokenizerFamilyRegistry  } from "../../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
 
 const TOOLS: readonly LlmToolDefinition[] = [
     {

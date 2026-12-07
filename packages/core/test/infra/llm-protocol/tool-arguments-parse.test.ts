@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ToolArguments  } from "../../../src/infra/llm-protocol/logic/tool-arguments-parse.js";
+import {  ToolArguments  } from "../../../src/internal/infra/llm-protocol/logic/tool-arguments-parse.js";
 
 describe("tool-arguments-parse", () => {
     it("空字符串返回空对象", () => {

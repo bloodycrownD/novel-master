@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {  describe, it, beforeEach  } from "node:test";
-import {  AssertionError  } from "@/common/assert.js";
-import {  TdbcError  } from "@/infra/tdbc/errors.js";
-import {  TdbcOpen  } from "@/infra/tdbc/logic/open.js";
-import {  TdbcRegistry  } from "@/infra/tdbc/logic/registry.js";
-import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
-import type { TdbcDriver } from "@/infra/tdbc/ports/driver.port.js";
+import {  AssertionError  } from "@/internal/common/assert.js";
+import {  TdbcError  } from "@/internal/infra/tdbc/errors.js";
+import {  TdbcOpen  } from "@/internal/infra/tdbc/logic/open.js";
+import {  TdbcRegistry  } from "@/internal/infra/tdbc/logic/registry.js";
+import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import type { TdbcDriver } from "@/internal/infra/tdbc/ports/driver.port.js";
 
 function mockDriver(name: string, connection: TdbcConnection): TdbcDriver {
     return {

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import type { ChatMessageData } from "@/domain/model/chat/message.js";
-import {  AnthropicMapper  } from "@/domain/repo/llm/anthropic-content-mapper.js";
-import {  OpenAiMapper  } from "@/domain/repo/llm/openai-content-mapper.js";
-import {  GeminiMapper  } from "@/domain/repo/llm/gemini-content-mapper.js";
+import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import {  AnthropicMapper  } from "@/internal/domain/repo/llm/anthropic-content-mapper.js";
+import {  OpenAiMapper  } from "@/internal/domain/repo/llm/openai-content-mapper.js";
+import {  GeminiMapper  } from "@/internal/domain/repo/llm/gemini-content-mapper.js";
 
 // 六期签名适配：两个 mapper 返回 Result，本地同名 wrapper 拆包（失败原样抛出
 // AppError），调用点与断言语义零改动。

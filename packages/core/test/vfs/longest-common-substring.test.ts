@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  Text  } from "../../src/common/text.js";
-import {  MAX_LCS_SNIPPET_CHARS, MIN_LCS_LENGTH  } from "../../src/domain/component/vfs/longest-common-substring.js";
+import {  Text  } from "../../src/internal/common/text.js";
+import {  MAX_LCS_SNIPPET_CHARS, MIN_LCS_LENGTH  } from "../../src/internal/domain/component/vfs/longest-common-substring.js";
 
 describe("longestCommonSubstring", () => {
     it("T-LCS-01: finds non-empty substring for whitespace difference", () => {

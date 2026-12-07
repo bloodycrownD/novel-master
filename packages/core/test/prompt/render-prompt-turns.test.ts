@@ -3,16 +3,18 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  readFileSync  } from "node:fs";
 import {  join  } from "node:path";
 import {  describe, it  } from "node:test";
-import {  TextBlocks, UserMessageFormatter, type ChatMessageData, type  ContentBlock  } from "@novel-master/core/chat";
-import {  AttachmentXmlCodec  } from "@/domain/component/chat/attachment/attachment-xml-codec.js";
+import {  TextBlocks, type ChatMessageData, type  ContentBlock  } from "@novel-master/core/chat";
+import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat/prompt/user-message-formatter.js";
+import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 /** DTO 断言 helper：summaryText 为 MessageLike、metaText 为 MessageLike[]（G3.5），渲染后比对。 */
 const summaryOf = (m: unknown) => tCore(m as Parameters<typeof tCore>[0]);
 const metaOf = (parts: readonly unknown[]) => parts.map((m) => summaryOf(m)).join(" · ");
-import {  UserVfsActionXml  } from "@/domain/component/vfs/user-vfs-action-xml.js";
+import {  UserVfsActionXml  } from "@/internal/domain/component/vfs/user-vfs-action-xml.js";
 
-import {  PromptBuilder, MessageBodyText, type AgentPromptLayout, type  PromptPreviewTurn, type  PromptRenderContext, type  PromptToolGroupCardData, type  PromptTurnCardData  } from "@novel-master/core/prompt";
+import {  PromptBuilder, MessageBodyText, type AgentPromptLayout, type  PromptPreviewTurn, type  PromptRenderContext, type  PromptToolGroupCardData  } from "@novel-master/core/prompt";
+import {  type PromptTurnCardData  } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
@@ -1252,7 +1254,7 @@ describe("T-PL7 wire 不变（三段结构判据）", () => {
         // `render-prompt.ts`（`PromptBuilder.previewTurns`），模块边界不再成立，
         // 改为按文件内区段断言：wire 成员区段（preview turns 标记之前）不得引用剥离函数。
         const src = readFileSync(
-            join(import.meta.dirname, "../../src/domain/manager/prompt/render-prompt.manager.ts"),
+            join(import.meta.dirname, "../../src/internal/domain/manager/prompt/render-prompt.manager.ts"),
             "utf8"
         );
         const previewTurnsAt = src.indexOf("// ==== Preview turns");

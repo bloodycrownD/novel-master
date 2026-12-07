@@ -4,9 +4,9 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AttachmentXmlCodec  } from "@/domain/component/chat/attachment/attachment-xml-codec.js";
-import {  annotateDraftSchema, type AnnotateDraft  } from "@/domain/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/domain/model/chat/message-attachment.schema.js";
+import {  AttachmentXmlCodec  } from "@/internal/domain/component/chat/attachment/attachment-xml-codec.js";
+import {  annotateDraftSchema, type AnnotateDraft  } from "@/internal/domain/model/chat/annotate-draft.schema.js";
+import type { MessageAttachment } from "@/internal/domain/model/chat/message-attachment.schema.js";
 
 describe("T-RG1 annotateDraftSchema renderStart/renderEnd", () => {
     it("接受合法半开渲染坐标；缺省旧草稿仍合法", () => {
