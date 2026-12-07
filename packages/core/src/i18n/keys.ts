@@ -1264,6 +1264,10 @@ const UI_MESSAGE_KEYS = [
     "ui.skills.load_switch_aria_global",
     "ui.skills.valid_tag",
 
+    // skills：范围并进基本信息卡 + 编辑态范围可搬移（SkillFormScreen 范围行）
+    "ui.skills.scope_picker_title",
+    "ui.skills.moved_done",
+
     // skills：波 3c-a 补键（波 3-2 MISS 收尾：M2 加载失败/NewSkillModal 校验/删除确认 frame + D1/D2 辅助文件）
     "ui.skills.load_failed",
     "ui.skills.aux_deleted",

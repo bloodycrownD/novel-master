@@ -259,6 +259,9 @@
     load_switch_aria: "Toggle loading of skill {name}"
     load_switch_aria_global: "Toggle loading of global skill {name}"
     valid_tag: Valid
+    # scope row merged into basic-info card + scope movable in edit mode (SkillFormScreen scope row)
+    scope_picker_title: Select scope
+    moved_done: Moved
   prompt:
     turn_aria: "{action} {role} turn, {summary}"
     tool_group_aria: "{action} tool calls {name}"

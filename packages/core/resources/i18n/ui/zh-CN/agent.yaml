@@ -260,6 +260,9 @@
     load_switch_aria: "技能 {name} 加载开关"
     load_switch_aria_global: "全局技能 {name} 加载开关"
     valid_tag: 有效
+    # —— 范围并进基本信息卡 + 编辑态范围可搬移（SkillFormScreen 范围行） ——
+    scope_picker_title: 选择范围
+    moved_done: 已移动
   # —— smart_sort：智能排序规则（mobile SmartSort* + desktop SettingsViews 规则库/编辑器） ——
   prompt:
     turn_aria: "{action}{role}轮，{summary}"

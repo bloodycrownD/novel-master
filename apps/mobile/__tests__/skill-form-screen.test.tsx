@@ -6,9 +6,12 @@
  *   清空后恢复跟随；纯中文生成不出建议值时留空待填（占位符引导，不就地报错）；
  * - 导入模式：压缩包卡带文件名、展示名/描述按包预填；创建落盘走查重 + goBack 返回上一页；
  *   提交失败只 toast 核心层错误（不假成功、不返回）；
- * - 编辑模式：范围只读，展示名 / 技能名称 / 描述三行就地提交（点确定即落库：
- *   updateSkillInfo 单字段提交，改名走 newName；失败只弹「设置失败」toast，无行下红字）；
- *   顶栏动作位两按钮：跳技能文件页 + 红色删除（确认后删除并返回上一页）。
+ * - 编辑模式：范围并进基本信息卡第一行（可点值行弹目标范围选择：选当前范围无
+ *   操作、选新范围调 moveSkill 且成功后范围行 / 跳文件页 / 后续写入定位跟进新
+ *   范围、失败弹核心层错误且范围保持原值、移动期间范围行与三字段禁用），展示名 /
+ *   技能名称 / 描述三行就地提交（点确定即落库：updateSkillInfo 单字段提交，改名走
+ *   newName；失败只弹「设置失败」toast，无行下红字）；顶栏动作位两按钮：跳技能
+ *   文件页（external 缺角方框 + 箭头图标）+ 红色删除（确认后删除并返回上一页）。
  *
  * 行组件（PreferenceRow 家族）不 mock：输入类行断言走行实例的 preference.value /
  * preference.onChange（draft）/ preference.onCommit（commit）；弹窗内的输入行为由
@@ -34,6 +37,7 @@ const mockUpdateSkillInfo = jest.fn();
 const mockAssertReserved = jest.fn();
 const mockVfsImport = jest.fn();
 const mockDeleteSkill = jest.fn();
+const mockMoveSkill = jest.fn();
 
 /** listSkills 返回的是 Outcome（不是 Result）：成功分支带 kind: 'completed'。 */
 const completed = <T,>(value: T) => ({kind: 'completed' as const, value});
@@ -47,6 +51,7 @@ jest.mock('@/lib/service/services', () => ({
             updateSkillInfo: (...args: unknown[]) => mockUpdateSkillInfo(...args),
             assertSkillNameNotReservedForCreate: (...args: unknown[]) => mockAssertReserved(...args),
             deleteSkill: (...args: unknown[]) => mockDeleteSkill(...args),
+            moveSkill: (...args: unknown[]) => mockMoveSkill(...args),
         }),
         vfsIo: {import: (...args: unknown[]) => mockVfsImport(...args)},
     }})},
@@ -105,6 +110,20 @@ function capsuleButton(root: TestRenderer.ReactTestInstance, testID: string): Te
 /** 最外层带该 testID 且挂了 onPress 回调的可用节点。 */
 function tappable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
     const nodes = root.findAll(n => n.props && n.props.testID === testID && typeof n.props.onPress === 'function');
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0];
+}
+
+/** 该 testID 元素子树内按出现顺序收集的 testID 清单（断言行序用：范围行是基本信息卡第一行）。 */
+function orderedTestIDs(root: TestRenderer.ReactTestInstance, testID: string): string[] {
+    const nodes = root.findAll(n => n.props && n.props.testID === testID);
+    expect(nodes.length).toBeGreaterThanOrEqual(1);
+    return nodes[0]!.findAll(n => n.props && n.props.testID != null).map(n => n.props.testID as string);
+}
+
+/** 行的可点宿主节点（Pressable 层：accessibilityState 在这层；禁用时这层的 onPress 被卸掉）。 */
+function rowPressable(root: TestRenderer.ReactTestInstance, testID: string): TestRenderer.ReactTestInstance {
+    const nodes = root.findAll(n => n.props && n.props.testID === testID && n.props.accessibilityState != null);
     expect(nodes.length).toBeGreaterThanOrEqual(1);
     return nodes[0];
 }
@@ -194,6 +213,7 @@ beforeEach(() => {
     mockRouteParams = {mode: 'create', fromTab: 'global'};
     mockAppConfirm.mockResolvedValue(null);
     mockDeleteSkill.mockResolvedValue({ok: true, value: undefined});
+    mockMoveSkill.mockResolvedValue({ok: true, value: undefined});
     mockListProjects.mockResolvedValue([{id: 'p1', name: '长夜余火'}, {id: 'p2', name: '诡秘之主'}]);
     mockListSkills.mockResolvedValue(completed([]));
     // writeSkillDoc 解包 w.ok：mock 回 Result 形态（成功带 value）。
@@ -203,13 +223,20 @@ beforeEach(() => {
     mockVfsImport.mockResolvedValue({ok: true, value: undefined});
 });
 
-describe('SkillFormScreen 范围卡（风格稿 1A/1B）', () => {
-    it('从全局页签进入范围默认全局，没有所属项目行；切到项目出现所属项目行', async () => {
+describe('SkillFormScreen 范围行（基本信息卡第一行，风格稿 1A/1B）', () => {
+    it('从全局页签进入范围默认全局，没有所属项目行；范围行在基本信息卡内、展示名行之前；切到项目出现所属项目行', async () => {
         mockRouteParams = {mode: 'create', fromTab: 'global'};
         const renderer = await render();
 
         expect(has(renderer.root, 'skill-form-scope-segment')).toBe(true);
         expect(has(renderer.root, 'skill-form-project')).toBe(false);
+        // 独立范围卡已删（卡与卡头 testID 随卡消失）。
+        expect(has(renderer.root, 'skill-form-scope')).toBe(false);
+        expect(has(renderer.root, 'skill-form-scope-header')).toBe(false);
+        // 范围行是基本信息卡第一行：分段行在展示名行之前。
+        const basicIDs = orderedTestIDs(renderer.root, 'skill-form-basic');
+        expect(basicIDs.indexOf('skill-form-scope-segment')).toBeGreaterThan(-1);
+        expect(basicIDs.indexOf('skill-form-scope-segment')).toBeLessThan(basicIDs.indexOf('skill-form-display-name'));
 
         // 切分段到「项目」→ 所属项目行出现（PreferencePickerRow）。
         const segment = rowPropsOf(renderer.root, PreferenceSegmentRow, 'skill-form-scope-segment');
@@ -448,11 +475,21 @@ describe('SkillFormScreen 编辑模式（就地提交，风格稿 2A/2B）', () 
         return render();
     };
 
-    it('范围卡只读无分段；技能名称行显示原目录名；标题用展示名；底部无胶囊按钮', async () => {
+    it('范围行在基本信息卡第一行（无分段、值行可点、显示当前范围）；技能名称行显示原目录名；标题用展示名；底部无胶囊按钮', async () => {
         const renderer = await openEdit();
 
         expect(has(renderer.root, 'skill-form-scope-segment')).toBe(false);
         expect(has(renderer.root, 'skill-form-scope-value')).toBe(true);
+        // 独立范围卡已删；范围值行显示当前范围（全局）且可点。
+        expect(has(renderer.root, 'skill-form-scope')).toBe(false);
+        expect(has(renderer.root, 'skill-form-scope-header')).toBe(false);
+        expect(rowPropsOf(renderer.root, PreferenceRow, 'skill-form-scope-value').value).toBe(coreT({key: 'ui.skills.domain_tag_global'}));
+        expect(typeof rowPressable(renderer.root, 'skill-form-scope-value').props.onPress).toBe('function');
+        expect(rowPressable(renderer.root, 'skill-form-scope-value').props.accessibilityState).toEqual({disabled: false});
+        // 范围值行在展示名行之前（卡的第一行）。
+        const basicIDs = orderedTestIDs(renderer.root, 'skill-form-basic');
+        expect(basicIDs.indexOf('skill-form-scope-value')).toBeGreaterThan(-1);
+        expect(basicIDs.indexOf('skill-form-scope-value')).toBeLessThan(basicIDs.indexOf('skill-form-display-name'));
         expect(rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-skill-name').preference.value).toBe('outline');
         // 顶栏标题 = 展示名。
         expect(headerOverrides.at(-1)?.title).toBe('章节大纲');
@@ -576,11 +613,13 @@ describe('SkillFormScreen 编辑模式（就地提交，风格稿 2A/2B）', () 
         expect(has(renderer.root, 'skill-form-display-name-error')).toBe(false);
     });
 
-    it('顶栏动作位两按钮：跳技能文件页（doc）+ 删除（trash）；create/import 无动作位', async () => {
+    it('顶栏动作位两按钮：跳技能文件页（external 缺角方框箭头图标）+ 删除（trash）；create/import 无动作位', async () => {
         const renderer = await openEdit();
 
         const action = headerOverrides.at(-1)!.action;
         expect(findElementByTestID(action, 'skill-form-open-files')).toBeTruthy();
+        // 跳转按钮用新画的 external 图标（不再是 doc）。
+        expect((findElementByTestID(action, 'skill-form-open-files') as unknown as {props: {line?: string}}).props.line).toBe('external');
         expect(findElementByTestID(action, 'skill-form-delete')).toBeTruthy();
 
         // create 模式动作位为空。
@@ -647,15 +686,107 @@ describe('SkillFormScreen 编辑模式（就地提交，风格稿 2A/2B）', () 
         expect(renderer2).toBeDefined();
     });
 
-    it('项目技能编辑：范围卡多一行只读的所属项目；定位带 projectId', async () => {
+    it('项目技能编辑：范围值行显示「项目 · 项目名」（原只读所属项目行并入值行）；定位带 projectId', async () => {
         mockRouteParams = {mode: 'edit', domain: 'project', name: 'outline', projectId: 'p2'};
         mockListSkills.mockResolvedValue(completed([skillItem()]));
         const renderer = await render();
 
-        expect(has(renderer.root, 'skill-form-project-value')).toBe(true);
-        expect(rowPropsOf(renderer.root, PreferenceRow, 'skill-form-project-value').value).toBe('诡秘之主');
+        expect(has(renderer.root, 'skill-form-project-value')).toBe(false);
+        expect(rowPropsOf(renderer.root, PreferenceRow, 'skill-form-scope-value').value).toBe(`项目 · 诡秘之主`);
         // 项目域定位带 projectId。
         expect(mockListSkills).toHaveBeenCalledWith({projectId: 'p2'});
+    });
+});
+
+describe('SkillFormScreen 编辑态范围搬移（moveSkill）', () => {
+    const openEditGlobal = async () => {
+        mockRouteParams = {mode: 'edit', domain: 'global', name: 'outline'};
+        mockListSkills.mockResolvedValue(completed([skillItem({displayName: '章节大纲'})]));
+        return render();
+    };
+
+    it('点范围行弹目标范围选择：选项是全局 + 全部项目', async () => {
+        const renderer = await openEditGlobal();
+        await press(renderer.root, 'skill-form-scope-value');
+
+        expect(has(renderer.root, 'skill-form-scope-move-option-global')).toBe(true);
+        expect(has(renderer.root, 'skill-form-scope-move-option-p1')).toBe(true);
+        expect(has(renderer.root, 'skill-form-scope-move-option-p2')).toBe(true);
+    });
+
+    it('选当前范围：只关弹窗，不调 moveSkill、不变范围', async () => {
+        const renderer = await openEditGlobal();
+        await press(renderer.root, 'skill-form-scope-value');
+        await press(renderer.root, 'skill-form-scope-move-option-global');
+
+        expect(mockMoveSkill).not.toHaveBeenCalled();
+        expect(has(renderer.root, 'skill-form-scope-move-option-global')).toBe(false); // 弹窗已关
+        expect(rowPropsOf(renderer.root, PreferenceRow, 'skill-form-scope-value').value).toBe(coreT({key: 'ui.skills.domain_tag_global'}));
+    });
+
+    it('选不同范围：moveSkill 参数正确；成功后值行、跳文件页与后续改名定位都跟进新范围', async () => {
+        const renderer = await openEditGlobal();
+        await press(renderer.root, 'skill-form-scope-value');
+        await press(renderer.root, 'skill-form-scope-move-option-p1');
+
+        expect(mockMoveSkill).toHaveBeenCalledTimes(1);
+        expect(mockMoveSkill).toHaveBeenCalledWith({domain: 'global', name: 'outline'}, {domain: 'project', projectId: 'p1'});
+        expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.skills.moved_done'}), {kind: 'success'});
+        expect(rowPropsOf(renderer.root, PreferenceRow, 'skill-form-scope-value').value).toBe(`项目 · 长夜余火`);
+
+        // 跳文件页带新范围定位。
+        await act(async () => {
+            findElementByTestID(headerOverrides.at(-1)!.action, 'skill-form-open-files')!.props.onPress!();
+        });
+        await flush();
+        expect(mockNavigate).toHaveBeenLastCalledWith('SkillDetail', {domain: 'project', name: 'outline', projectId: 'p1'});
+
+        // 后续改名写入新位置（不会写回旧位置）。
+        await act(async () => {
+            await rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-skill-name').preference.onCommit('new-name');
+        });
+        await flush();
+        expect(mockUpdateSkillInfo).toHaveBeenLastCalledWith({domain: 'project', projectId: 'p1', name: 'outline'}, {newName: 'new-name'});
+    });
+
+    it('移动期间范围行与三字段禁用（防重复点击），完成后恢复并跟进新范围', async () => {
+        const renderer = await openEditGlobal();
+        let resolveMove!: (r: {ok: boolean; value?: unknown}) => void;
+        mockMoveSkill.mockImplementation(() => new Promise(resolve => { resolveMove = resolve; }));
+
+        await press(renderer.root, 'skill-form-scope-value');
+        await press(renderer.root, 'skill-form-scope-move-option-p1');
+
+        // 在途：范围行宿主卸掉 onPress（禁用），三字段的 commit preference 摘掉（行禁用）。
+        expect(rowPressable(renderer.root, 'skill-form-scope-value').props.onPress).toBeUndefined();
+        expect(rowPressable(renderer.root, 'skill-form-scope-value').props.accessibilityState).toEqual({disabled: true});
+        expect(rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-skill-name').preference).toBeUndefined();
+
+        await act(async () => {
+            resolveMove({ok: true, value: undefined});
+        });
+        await flush();
+
+        expect(typeof rowPressable(renderer.root, 'skill-form-scope-value').props.onPress).toBe('function');
+        expect(rowPressable(renderer.root, 'skill-form-scope-value').props.accessibilityState).toEqual({disabled: false});
+        expect(rowPropsOf(renderer.root, PreferenceTextRow, 'skill-form-skill-name').preference).toBeDefined();
+        expect(rowPropsOf(renderer.root, PreferenceRow, 'skill-form-scope-value').value).toBe(`项目 · 长夜余火`);
+    });
+
+    it('搬移失败（目标范围已有同名技能）：弹核心层错误文案，范围保持原值、定位不变', async () => {
+        mockMoveSkill.mockResolvedValue({ok: false, error: new AppError('SKILL_ALREADY_EXISTS', {descriptor: {key: 'error.skill.move_target_exists', params: {skill_name: 'outline'}}})});
+        const renderer = await openEditGlobal();
+        await press(renderer.root, 'skill-form-scope-value');
+        await press(renderer.root, 'skill-form-scope-move-option-p1');
+
+        expect(String(mockShowToast.mock.calls.at(-1)![0])).toContain(coreT({key: 'error.skill.move_target_exists', params: {skill_name: 'outline'}}));
+        expect(rowPropsOf(renderer.root, PreferenceRow, 'skill-form-scope-value').value).toBe(coreT({key: 'ui.skills.domain_tag_global'}));
+        // 跳文件页仍带旧定位。
+        await act(async () => {
+            findElementByTestID(headerOverrides.at(-1)!.action, 'skill-form-open-files')!.props.onPress!();
+        });
+        await flush();
+        expect(mockNavigate).toHaveBeenLastCalledWith('SkillDetail', {domain: 'global', name: 'outline'});
     });
 });
 

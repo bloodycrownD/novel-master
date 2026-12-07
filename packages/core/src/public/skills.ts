@@ -14,6 +14,7 @@ export type {
     SkillListItem,
     SkillFileContent,
     SkillLocation,
+    SkillMoveTarget,
 } from "../service/skills/port/skills.port.js";
 export { EffectiveSkills } from "../domain/component/effective-skills/effective-skills.js";
 export type {
