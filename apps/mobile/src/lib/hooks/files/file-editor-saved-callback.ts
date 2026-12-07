@@ -10,7 +10,7 @@
  * 语义（编辑回填）与取值时机都不同。
  */
 
-import {CallbackSlot} from '@/lib/common/callback-slot';
+import {CallbackSlot} from '@/lib/platform/callback-slot';
 
 /**
  * 模块级单槽：push 前 `set`（每次打开都覆盖新回调）、挂载时 `take`

@@ -12,7 +12,7 @@
  */
 import type {UsageStatsRange} from '@novel-master/core/chat';
 import {DateTime, TokenFormat} from '@novel-master/core/common';
-import {ModelKey} from '@/lib/common/model-key';
+import {ModelKey} from '@/lib/logic/providers/model-key';
 
 /** 时间范围筛选种类；custom 需经 MonthRangePickerSheet 选定区间。 */
 export type RangeKind = 'today' | 'last7' | 'last30' | 'custom';

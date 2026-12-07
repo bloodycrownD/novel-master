@@ -6,7 +6,7 @@
  * `CallbackSlot` 传递（表单页换文件重选后也写回这里再走同一条读通道）。
  */
 import type {SkillZipPreview} from '@novel-master/core/skills';
-import {CallbackSlot} from '@/lib/common/callback-slot';
+import {CallbackSlot} from '@/lib/platform/callback-slot';
 
 /** 导入表单载荷：zip 字节（创建时落盘）+ 文件名（压缩包卡展示）+ 预检结果（预填）。 */
 export type SkillImportPayload = {

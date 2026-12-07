@@ -16,8 +16,8 @@
  * editor.ts（CodeEditor）区分，域前缀自解释。
  */
 import {ComposerHighlight} from '@/lib/logic/chat/composer-highlight';
-import {type AtomicDeleteRange, AtomicRangeDelete} from '@/lib/common/atomic-range-delete';
-import {Html} from '@/lib/common/html';
+import {type AtomicDeleteRange, AtomicRangeDelete} from '@/lib/logic/webview-host/composer-input/atomic-range-delete';
+import {Html} from '@/lib/logic/webview-host/composer-input/html';
 import {PromptMacroInput} from '@/lib/logic/agents/prompt-macro-input';
 import {ClampIndex} from '@web/shared/clamp-index';
 import {post} from './bridge';

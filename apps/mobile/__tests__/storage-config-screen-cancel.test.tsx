@@ -79,10 +79,6 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({navigate: jest.fn()}),
 }));
 
-jest.mock('@/lib/manager/agent-activity', () => ({
-    agentActivity: {isActive: () => false, subscribe: () => () => undefined},
-}));
-
 // SettingsPage 读安全区给底部留白；测试没有 SafeAreaProvider，给零边距。
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
 
@@ -103,6 +99,9 @@ beforeEach(() => {
     Services.provide({
         storage: createStorageService({conn: {}, abortRegistry, kkv: {}, secretStore: {}} as never),
         cloudSync: {config: {getLocalStatus: () => mockGetCloudSyncLocalStatus()}},
+        // agentActivity 窄口（service-set.port 的 isActive/subscribe）：agent 不活跃替身，
+        // 与片6 收编前 @/lib/manager/agent-activity 的直引 mock 同形状。
+        agentActivity: {isActive: () => false, subscribe: () => () => undefined},
     } as never);
     mockGetCloudSyncLocalStatus.mockResolvedValue({
         ok: true,

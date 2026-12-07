@@ -1,5 +1,5 @@
 import {ComposerHighlight} from '@/lib/logic/chat/composer-highlight';
-import {AtomicRangeDelete} from '@/lib/common/atomic-range-delete';
+import {AtomicRangeDelete} from '@/lib/logic/webview-host/composer-input/atomic-range-delete';
 import {PromptMacroInput} from '@/lib/logic/agents/prompt-macro-input'
 
 /** 模拟退格一次：删掉 cursor 前一字 */

@@ -1,7 +1,7 @@
 /**
  * 批量操作胶囊（风格稿「方案 A」）：悬浮在屏幕底部，与主导航「对话 / 我的」切换
  * 胶囊同一位置、同一外形（几何对齐 MainTabBarMetrics，占用期间主导航整条让位，
- * 见 lib/manager/bottom-capsule-occupancy），内容换成「图标在上、文字在下」的操作项。
+ * 见 lib/hooks/common/bottom-capsule-occupancy），内容换成「图标在上、文字在下」的操作项。
  * 依赖选中项的操作在没选中时置灰（disabled 卸掉 onPress，禁用态不能靠调用方自觉）。
  * 带 menu 的操作项点开的是锚在这颗操作项上、从上方升起的浮窗菜单（PopoverMenu）。
  * LineIcon 的 color 是 props（非样式），经 useUnistyles 取主题值；文字色以同一计算

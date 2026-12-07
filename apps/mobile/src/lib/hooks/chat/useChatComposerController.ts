@@ -38,13 +38,15 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAnimatedReaction, runOnJS} from 'react-native-reanimated';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {coreT} from '@/i18n/core';
-import {chatAnnotateDraftStore, ComposerSendPolicy, AttachmentScanner, type MessageAttachment} from '@novel-master/core/chat';
+import {ComposerSendPolicy, AttachmentScanner, type MessageAttachment} from '@novel-master/core/chat';
 import {assert} from '@novel-master/core/common';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import type {AgentRunScope} from '@/lib/service/agents/agent-run.service';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
+import {AnnotateDraftService} from '@/lib/service/chat/annotate-draft.service';
+import {MessagesService} from '@/lib/service/chat/messages.service';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {FormatError} from '@/lib/errors/format-error';
-import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
+import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 import {composerAtPath} from '../../logic/chat/composer-at-path';
 import {ComposerTokenInsert} from '../../logic/chat/composer-token-insert';
@@ -84,7 +86,7 @@ type ConversationComposerState = {
     /** 键盘态（RN 侧 `useReanimatedKeyboardAnimation` 派生）。 */
     readonly keyboardUp: boolean;
 };
-import {resetRunTiming, timingLog} from '@/lib/common/run-timing';
+import {resetRunTiming, timingLog} from '@/lib/platform/run-timing';
 
 /** ⛶ 全屏编辑入口载荷：当前输入文本原样带给父层（父层负责导航与保存回填）。 */
 export type ComposerFullscreenPayload = {text: string};
@@ -193,7 +195,9 @@ export function useChatComposerController({
     setComposerText,
 }: UseChatComposerControllerOptions): ChatComposerController {
     const insets = useSafeAreaInsets();
-    const runtime = useRuntime();
+    // runtime 经 holder 取（片5：useRuntime 退役）；重建后 holder 换新实例，
+    // runtimeRef 随渲染镜像最新值，与原 context 注入语义一致。
+    const runtime = RuntimeHolder.get();
     const {sessionId} = scope;
 
     const initial = ChatComposerDraft.readState(sessionId);
@@ -260,7 +264,7 @@ export function useChatComposerController({
     const setComposerTextRef = useRef(setComposerText);
     setComposerTextRef.current = setComposerText;
 
-    const hasAnnotateDrafts = chatAnnotateDraftStore.has(sessionId);
+    const hasAnnotateDrafts = AnnotateDraftService.has(sessionId);
     void annotateEpoch;
 
     /* ------------------------------------------------------------------ *
@@ -432,7 +436,7 @@ export function useChatComposerController({
     }, [sessionId, syncFromDraft]);
 
     useEffect(() => {
-        return chatAnnotateDraftStore.subscribe(changedSessionId => {
+        return AnnotateDraftService.subscribe(changedSessionId => {
             if (changedSessionId !== sessionId) {
                 return;
             }
@@ -526,10 +530,10 @@ export function useChatComposerController({
                 }
                 const stream = streamPref.value;
                 timingLog('pref-read done');
-                const annotateDrafts = chatAnnotateDraftStore.list(sessionId);
+                const annotateDrafts = AnnotateDraftService.list(sessionId);
                 // 门禁由 manager 的 per-session 单元拒绝（返回明确错误），run 本体
                 // fire-and-forget；refcount 与收尾归 manager。
-                const manager = runtime.sessionStreamUnitManager;
+                const manager = MessagesService.streamUnits();
                 // invariant：Provider 仅在 manager 装配完成后才置 status='ready'（类型亦非可空），此分支不可达
                 assert(manager != null, '运行时尚未就绪，请稍后重试');
                 const started = manager.startRun(sessionId, scope.projectId, content, {
@@ -544,7 +548,7 @@ export function useChatComposerController({
                     annotateDrafts: annotateDrafts.length > 0 ? annotateDrafts : undefined,
                     onUserMessageAppended: () => {
                         // append 成功后再清输入 + 批注，避免失败时丢草稿
-                        chatAnnotateDraftStore.clear(sessionId);
+                        AnnotateDraftService.clear(sessionId);
                         clearComposerNow();
                         void Promise.resolve(streamHandlersRef.current.onMessagesChanged()).catch(() => undefined);
                     },
@@ -604,8 +608,8 @@ export function useChatComposerController({
 
     const terminate = useCallback(() => {
         // 经 manager 的 abort 语义（retain/freeze 时序由 core 负责；收尾照常走事件路径）。
-        runtime.sessionStreamUnitManager.stop(ABORT_KEY.agent(sessionId));
-    }, [runtime, sessionId]);
+        MessagesService.streamUnits().stop(ABORT_KEY.agent(sessionId));
+    }, [sessionId]);
 
     /** 发送三分支（现网 `ChatComposer.tsx:500-538` 逐字保留）。 */
     const send = useCallback(async () => {

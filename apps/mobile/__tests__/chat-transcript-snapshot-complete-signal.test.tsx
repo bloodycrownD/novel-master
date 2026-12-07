@@ -79,7 +79,7 @@ jest.mock('@/lib/service/chat/chat-transcript-telemetry', () => {
     return {...legacy, ChatTranscriptTelemetry: {emit: legacy.emitChatTranscriptTelemetry}};
 });
 
-jest.mock('@/lib/common/yield-quantum', () => {
+jest.mock('@/lib/platform/yield-quantum', () => {
     const legacy = {
     createQuantumYield: () => () =>
         new Promise<void>(resolve => {

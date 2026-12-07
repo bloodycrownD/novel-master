@@ -8,8 +8,8 @@ import {AppError} from '@novel-master/core/errors';
 import {VfsMove} from '@novel-master/core/vfs';
 import {type WorkplaceDirEntry} from '@novel-master/core/workplace';
 import {VfsRepository} from '@/lib/repository/impl/vfs.repository';
-import {VfsListManager} from '@/lib/manager/vfs-list.manager';
-import {VfsEntryManager} from '@/lib/manager/vfs-entry.manager';
+import {VfsListManager} from '@/lib/service/vfs/vfs-list.service';
+import {VfsEntryManager} from '@/lib/service/vfs/vfs-entry.service';
 import {asVfs, FakeVfs, makeRuntime, seededVfs} from './helpers/vfs-file-manager-fakes';
 
 describe('vfs 改名/移动冲突（core VfsMove.move 直呼）', () => {

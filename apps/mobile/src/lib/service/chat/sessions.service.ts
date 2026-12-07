@@ -4,10 +4,13 @@
  * （startCopy 内部随后触发 resumeCopies），忙碌与复制中靠错误码区分。
  */
 import {ABORT_KEY} from '@novel-master/core/abort';
-import type {ChatSession, SessionService} from '@novel-master/core/chat';
+import type {ChatSession, ComposerDraftTokenRange, SessionService} from '@novel-master/core/chat';
 import {AppError, Result} from '@novel-master/core/errors';
-import {SessionLifecycleManager} from '@/lib/manager/session-lifecycle.manager';
+import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
+import {SessionLifecycleManager} from '@/lib/service/chat/session-lifecycle.service';
 import {RepositoryFactory} from '@/lib/repository/repository-factory';
+import {ChatAgentMeta} from './chat-agent-meta';
 import {SessionDefaultTitle} from './session-default-title';
 
 /** activity() 的一次快照：活跃（生成中）与中断集合，外加变更订阅口。 */
@@ -95,4 +98,43 @@ export function createSessionsService(deps: SessionsServiceDeps): SessionsServic
             subscribe: deps.subscribe,
         }),
     };
+}
+
+/**
+ * 会话侧的 namespace 直引面（评审新2 配套，files 服务同款）：屏幕只调这里的
+ * 方法，不直接持有 runtime——成员是屏幕实际调用过的 runtime.sessions 并集
+ * （get/rename）、会话 agent meta 装载（SessionDetailScreen）与全屏编辑的草稿
+ * 落库（ChatTabScreen），全部是 RuntimeHolder 上的同参薄委托，行为与错误通道
+ * 逐字不变。不进 ServiceSet（评审新2：合入点守卫的 Services.get() 消费方双向
+ * toEqual 不动）。
+ */
+export namespace SessionsApi {
+    /** 读单个会话。 */
+    export function get(id: string): Promise<Result<ChatSession, AppError>> {
+        return RuntimeHolder.get().sessions.get(id);
+    }
+
+    /** 项目内在用会话列表（通知点按路径的 scope 调和判活源）。 */
+    export function listByProject(projectId: string): Promise<Result<ChatSession[], AppError>> {
+        return RuntimeHolder.get().sessions.listByProject(projectId);
+    }
+
+    /** 重命名会话。 */
+    export function rename(id: string, title: string): Promise<Result<ChatSession, AppError>> {
+        return RuntimeHolder.get().sessions.rename(id, title);
+    }
+
+    /** 会话 agent meta（智能体名 / 生效模型标签）：ChatAgentMeta.load 的手机端出口，runtime 由服务内自取。
+   * nm-style: keep-public — 界面/hook 的唯一出口（界面禁触 RuntimeHolder，守卫规则三），不内联。
+   */
+    export function loadAgentMeta(projectId: string, sessionId: string): Promise<Result<ChatAgentMeta, AppError>> {
+        return ChatAgentMeta.load(RuntimeHolder.get(), projectId, sessionId);
+    }
+
+    /** 全屏编辑回填的草稿落库（ChatComposerDraft.write）：sessions 持久化句柄由服务内部注入。
+   * nm-style: keep-public — 界面/hook 的唯一出口（界面禁触 RuntimeHolder，守卫规则三），不内联。
+   */
+    export function writeComposerDraft(sessionId: string | undefined, text: string, tokenRanges?: readonly ComposerDraftTokenRange[]): void {
+        ChatComposerDraft.write(sessionId, text, RuntimeHolder.get().sessions, tokenRanges);
+    }
 }

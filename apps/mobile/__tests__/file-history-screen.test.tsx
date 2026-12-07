@@ -14,17 +14,11 @@ const mockDismiss = jest.fn();
 const mockList = jest.fn();
 const mockRestore = jest.fn();
 
-const mockRuntime = {vfs: () => undefined};
-
 // 路由参数可变：归属根用例与「不属于任何业务根」用例各自覆盖。
 const mockRouteParams: {path: string} = {path: '/projects/p1/sessions/s9/workplace/notes/a.md'};
 
 jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({params: mockRouteParams}),
-}));
-
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
 }));
 
 jest.mock('@/lib/service/files/file-history.service', () => ({

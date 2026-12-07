@@ -6,7 +6,7 @@ import { chatAnnotateDraftStore } from '@novel-master/core/chat';
 
 const mockReplace = jest.fn();
 
-jest.mock('@/lib/manager/chat-composer-draft', () => ({
+jest.mock('@/lib/service/chat/composer-draft.service', () => ({
     ChatComposerDraft: {
         applyComposerStatusAttachmentsReplace: (...args: unknown[]) =>
             mockReplace(...args),

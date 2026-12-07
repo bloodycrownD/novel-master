@@ -53,14 +53,17 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
+// hook 的 core 服务对象经 RuntimeHolder 现取：vfs/workplace 返回同一批 fake（listDir 断言不变），
+// workplace 再补会话删除清理用的 deleteRules 口。
 const mockRuntime = {
+    vfs: () => fakeVfs,
     vfsIo: {} as Record<string, never>,
-    workplace: jest.fn(() => ({deleteRules: async () => ({ok: true as const, value: undefined})})),
+    workplace: jest.fn(() => ({...fakeWorkplace, deleteRules: async () => ({ok: true as const, value: undefined})})),
     sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
 };
 
-jest.mock('../src/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/runtime-holder', () => ({
+    RuntimeHolder: {get: () => mockRuntime},
 }));
 
 jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({

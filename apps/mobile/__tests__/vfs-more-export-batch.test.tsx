@@ -20,12 +20,16 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
+// hook 的 core 服务对象（vfs / workplace / vfsIo）经 RuntimeHolder 现取：
+// vfs/workplace 返回同一批 fake（listDir / 断言不变），vfsIo 走仓库替身。
 const mockRuntime = {
+    vfs: () => fakeVfs,
     vfsIo: () => ({}) as Record<string, never>,
+    workplace: () => fakeWorkplace,
 };
 
-jest.mock('../src/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/runtime-holder', () => ({
+    RuntimeHolder: {get: () => mockRuntime},
 }));
 
 jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({

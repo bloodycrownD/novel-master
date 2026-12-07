@@ -9,7 +9,6 @@
  */
 import {useCallback, useMemo, useRef, useState} from 'react';
 import {type AgentDefinition} from '@novel-master/core/agent';
-import {BuiltinTools, ToolRegistry} from '@novel-master/core';
 import type {DynamicPromptBlock} from '@novel-master/core/prompt';
 import type {PersistPromptBlock} from '@novel-master/core/prompt';
 import {DEFAULT_SKILLS_INDEX_PREFIX} from '@novel-master/core/prompt';
@@ -178,11 +177,7 @@ export function useAgentEditorFormState(agentId: string, agents: AgentsService, 
             return Result.err(new Error(built.message));
         }
         try {
-            const probe = new ToolRegistry();
-            BuiltinTools.register(probe);
-            await agents.registry.upsert(agentId, built.definition, {
-                registeredToolNames: probe.list(),
-            });
+            await agents.registry.upsert(agentId, built.definition, {registeredToolNames: agents.builtinToolNames()});
         } catch (error) {
             return Result.err(error instanceof Error ? error : new Error(String(error)));
         }

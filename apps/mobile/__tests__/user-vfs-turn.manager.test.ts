@@ -2,7 +2,7 @@
  * tests/G-5：user-vfs-turn.manager 会话 scope 编排单测（自 vfs-operations.service
  * 拆分）。mock userVfsTurn 端口记录 op，断言 buildUserVfs*Op 的编排与透明传参。
  */
-import {UserVfsTurnManager} from '@/lib/manager/user-vfs-turn.manager';
+import {UserVfsTurnManager} from '@/lib/service/vfs/user-vfs-turn.service';
 import {asVfs, FakeVfs, makeRuntime, seededVfs} from './helpers/vfs-file-manager-fakes';
 
 describe('user-vfs-turn 会话 scope 编排（mock userVfsTurn 端口）', () => {

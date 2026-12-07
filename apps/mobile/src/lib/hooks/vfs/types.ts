@@ -2,10 +2,10 @@
  * 文件浏览器控制器 hook 的对外类型：宿主句柄、hook 入参、渲染给纯组件的控制器。
  * 类型单收一处，hook 实现文件只放行为（spec D 节目录树）。
  */
-import {type VfsService} from '@novel-master/core/vfs';
-import {type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
-import {type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
+import {type SetDirRuleInput} from '@novel-master/core/workplace';
+import {type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
+import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';
 
 /** 命名弹窗（新建文件 / 新建目录 / 重命名）的状态：由 ui/dialog/TextInputDialog 渲染（VfsFileManager 装配）。 */
 export type VfsPromptState = {
@@ -96,13 +96,13 @@ export type VfsFileManagerHandle = {
 export type VfsFileManagerParams = {
     /** 浏览边界：单树服务上的一棵子树根（列表导航、面包屑与「上翻到根」的止点）。 */
     rootPath: string;
-    /** 单树 VFS 服务（统一路径模型唯一服务，全部方法收绝对路径）。 */
-    vfs: VfsService;
+    /** 单树 VFS 的手机端句柄（统一路径模型唯一服务，全部方法收绝对路径）。 */
+    vfs: VfsServiceHandle;
     /**
-   * 工作区服务（纳入状态/目录规则/排序元数据）。可选：非工作区子树（如技能目录）
+   * 工作区服务的手机端句柄（纳入状态/目录规则/排序元数据）。可选：非工作区子树（如技能目录）
    * 不传，列表退化为纯 VFS 排序，纳入/目录规则相关菜单自动隐藏。
    */
-    workplace?: WorkplaceService;
+    workplace?: WorkplaceHandle;
     /** 会话子树才有：session 域写通道（userVfsTurn）与规则快照刷新按它判定。 */
     sessionId?: string;
     onOpenFile: (path: string) => void;

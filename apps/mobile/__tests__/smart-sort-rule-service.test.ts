@@ -28,8 +28,9 @@ describe('smart-sort-rule service', () => {
         jest.clearAllMocks();
     });
 
-    it('直接露出 core 规则服务', () => {
-        expect(createSmartSortRuleService({rule: mockRule as never}).rule).toBe(mockRule);
+    it('rule 成员委托传入的 core 规则服务（手机端窄句柄）', async () => {
+        await createSmartSortRuleService({rule: mockRule as never}).rule.listRules();
+        expect(mockRule.listRules).toHaveBeenCalledTimes(1);
     });
 
     it('导入：文档选择器取消返回 ok(null)，不落库', async () => {

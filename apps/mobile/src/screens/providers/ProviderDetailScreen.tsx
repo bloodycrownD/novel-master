@@ -20,7 +20,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {ModelKey} from '@/lib/common/model-key';
+import {ModelKey} from '@/lib/logic/providers/model-key';
 import {IconButton} from '@/ui/button/IconButton';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';

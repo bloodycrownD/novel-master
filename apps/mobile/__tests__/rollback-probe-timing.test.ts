@@ -15,7 +15,7 @@ import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 const {
     resetRollbackTiming,
     rollbackTimingLog,
-} = require('../src/lib/common/run-timing');
+} = require('@/lib/platform/run-timing');
 
 describe('rollback timing 轴（T-R0）', () => {
     let logSpy: jest.SpiedFunction<typeof console.log>;
@@ -52,7 +52,7 @@ describe('rollback timing 轴（T-R0）', () => {
         // 直接 require 新模块实例模拟「本轮回滚尚未开始」的窗口外状态：
         // 模块级 rollbackT0 初始为 0。
         jest.resetModules();
-        const fresh = require('../src/lib/common/run-timing');
+        const fresh = require('@/lib/platform/run-timing');
         fresh.rollbackTimingLog('snapshot all chunks done');
         expect(logSpy).not.toHaveBeenCalled();
     });
@@ -91,7 +91,7 @@ describe('rollback timing 窗口上限（B-01）', () => {
     });
 
     it('窗口内（<10s）正常打点——elapsed 相对 t0 可读', () => {
-        const fresh = require('../src/lib/common/run-timing');
+        const fresh = require('@/lib/platform/run-timing');
         fresh.resetRollbackTiming();
         logSpy.mockClear();
 
@@ -105,7 +105,7 @@ describe('rollback timing 窗口上限（B-01）', () => {
     });
 
     it('窗口超时（>10s）自动失效——首个超窗站点把 t0 复位为 0 且零输出', () => {
-        const fresh = require('../src/lib/common/run-timing');
+        const fresh = require('@/lib/platform/run-timing');
         fresh.resetRollbackTiming();
         logSpy.mockClear();
 
@@ -120,7 +120,7 @@ describe('rollback timing 窗口上限（B-01）', () => {
     });
 
     it('恰好 10s 边界仍打点（判定为 > 而非 >=，窗口内含端点）', () => {
-        const fresh = require('../src/lib/common/run-timing');
+        const fresh = require('@/lib/platform/run-timing');
         fresh.resetRollbackTiming();
         logSpy.mockClear();
 

@@ -19,8 +19,6 @@ import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
 const mockBuildTurns = jest.fn(async () => [] as unknown[]);
-/** 稳定引用的 runtime 桩（见下方 useRuntime 注释）。 */
-const mockRuntime = {};
 /**
  * 最近一次注册的 useFocusEffect 回调（focus 桩自己登记，供用例手动模拟
  * 「聚焦回流」）。只留最新一个：模拟回流只需最新那个。
@@ -47,12 +45,6 @@ jest.mock('@react-navigation/native', () => {
         },
     };
 });
-
-// ⚠️ 必须返回**稳定引用**：runtime 一变，屏内 load 的 useCallback 依赖就变，
-// useEffect 跟着重跑 → setState → 重渲染 → 又是新 runtime，死循环直到 OOM。
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
-}));
 
 jest.mock('@/lib/service/chat/prompt-preview.service', () => {
     const legacy = {

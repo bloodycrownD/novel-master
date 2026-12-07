@@ -7,8 +7,6 @@ import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {Path, Number} from '@novel-master/core/common';
 import {VfsRoots} from '@novel-master/core/vfs';
-import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -38,7 +36,6 @@ function formatFileMtime(ms: number): string {
 export function FileEditorScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const route = useRoute<FileEditorRoute>();
     const {path, sessionId: routeSessionId} = route.params;
     // 会话身份：路由显式携带优先，缺省按路径向核心层反解（§3.6：从全部文件页打开
@@ -80,9 +77,11 @@ export function FileEditorScreen() {
         return () => clearTimeout(timer);
     }, [heavyPreviewReady]);
 
-    // vfs 工厂每次调用返回新实例：memo 系在 runtime 上，避免 read/save effect
-    // 的 vfs 依赖随渲染轮换引用而无限重跑（浏览器宿主走 ref 模式无此问题）。
-    const vfs = useMemo(() => runtime.vfs(), [runtime]);
+    // vfs 手机端句柄经 files 服务出口取（runtime 由 holder 持有，界面不可见）：
+    // 服务出口每次调用返回新实例，memo 一次避免 read/save effect 的 vfs 依赖随
+    // 渲染轮换引用而无限重跑；rebuild 时 boot 会先置 loading 卸载整棵导航树，
+    // memo 随卸载作废，不会握住旧 runtime 的服务（浏览器宿主走 ref 模式无此问题）。
+    const vfs = useMemo(() => FilesService.sessionVfs(), []);
 
     useEffect(() => {
         let cancelled = false;
@@ -131,8 +130,8 @@ export function FileEditorScreen() {
         codeEditorRef.current?.blur();
         setSaving(true);
         try {
-            if (sessionId != null && userVfsUnifiedToolTurnFlag.isEnabled()) {
-                const saved = await FilesService.sessionSaveFile({runtime, sessionId, vfs, path, content, lastKnownContent: savedContent});
+            if (sessionId != null && FilesService.unifiedToolTurnEnabled()) {
+                const saved = await FilesService.sessionSaveFile({sessionId, path, content, lastKnownContent: savedContent});
                 if (!saved.ok) {
                     showToast(ToastMessage.toast(coreT({key: "ui.common.save_failed"}), saved.error), {kind: 'error'});
                     return;

@@ -39,15 +39,6 @@ const mockRuntime = {
     state: {getCurrentModelId: jest.fn().mockResolvedValue(null)},
 };
 
-jest.mock('@novel-master/core', () => ({
-    BuiltinTools: {register: jest.fn()},
-    ToolRegistry: class {
-        list() {
-            return ['read'];
-        }
-    },
-}));
-
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', bgSecondary: '#f5f5f5', border: '#ddd', borderLight: '#ddd', primary: '#007aff', danger: '#ff3b30', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12, warning: '#ff9500', primaryContainer: '#e0f0ff', onPrimaryContainer: '#003355', success: '#34c759'};
 jest.mock('@/ui/theme/ThemeContext', () => ({useTheme: () => ({tokens: TOKENS})}));
 
@@ -56,7 +47,8 @@ const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。
-const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, exportYaml: jest.fn(), importYaml: jest.fn()};
+// builtinToolNames 是探针的手机端出口（服务成员），替身与旧 ToolRegistry 桩同值。
+const mockAgents = {registry: mockRuntime.agentRegistry, state: mockRuntime.state, providers: mockRuntime.providers, providerModels: mockRuntime.providerModels, builtinToolNames: jest.fn(() => ['read']), exportYaml: jest.fn(), importYaml: jest.fn()};
 
 jest.mock('@/lib/service/services', () => ({Services: {get: () => ({agents: mockAgents})}}));
 

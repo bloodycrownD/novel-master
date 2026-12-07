@@ -15,7 +15,7 @@ import {CodeEditorWebView} from '@/ui/webview-host/code-editor/CodeEditorWebView
 import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/rich-document/uri';
 import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/code-editor/uri';
 import {CHAT_TRANSCRIPT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/chat-transcript/uri';
-import {WebviewAssetUri} from '@/lib/common/webview-asset-uri'
+import {WebviewAssetUri} from '@/lib/platform/webview-asset-uri'
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({

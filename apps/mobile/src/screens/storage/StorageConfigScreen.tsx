@@ -21,7 +21,6 @@ import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {Services} from '@/lib/service/services';
-import {agentActivity} from '@/lib/manager/agent-activity';
 import {AppConfirm} from '@/lib/app-confirm';
 
 type BackupTask = 'export' | 'import';
@@ -66,8 +65,8 @@ export function StorageConfigScreen() {
     const formatStorageBytes = (bytes: number | null): string => (bytes == null ? '—' : Number.formatBytes(Math.max(0, bytes), STORAGE_BYTES));
 
     useEffect(() => {
-        setAgentActive(agentActivity.isActive());
-        return agentActivity.subscribe(setAgentActive);
+        setAgentActive(Services.get().agentActivity.isActive());
+        return Services.get().agentActivity.subscribe(setAgentActive);
     }, []);
 
     // 刷新单通道：只挂 useFocusEffect（依赖 refreshMaintenanceStats）。

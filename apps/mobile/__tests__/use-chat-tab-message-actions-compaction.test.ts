@@ -24,6 +24,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 import {ABORT_KEY, AbortRegistryFactory} from '@novel-master/core/abort';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 const mockRunCompaction = jest.fn();
 const mockGetHideStartDepth = jest.fn();
@@ -92,10 +93,12 @@ function makeRuntime() {
 }
 
 function mountActions(runtime: unknown) {
+    // 片5：hook 的 runtime 形参退役，改经 RuntimeHolder 注入（取消派发仍达
+    // makeRuntime 的真实 abortRegistry，断言意图不变）。
+    RuntimeHolder.set(runtime as Parameters<typeof RuntimeHolder.set>[0]);
     let api!: ReturnType<typeof useChatTabMessageActions>;
     function Harness() {
         api = useChatTabMessageActions({
-            runtime: runtime as never,
             projectId: 'p1',
             sessionId: 's1',
             chatMessages: [],

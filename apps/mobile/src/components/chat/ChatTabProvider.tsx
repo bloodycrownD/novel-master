@@ -31,8 +31,7 @@ import React, {
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ChatMessageData} from '@novel-master/core/chat';
-import type {VfsService} from '@novel-master/core/vfs';
-import type {WorkplaceService} from '@novel-master/core/workplace';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.service';
 /**
  * 主会话 webview 句柄类型（chat-webview-unify Step 7 起为**统一宿主**的句柄：
  * 转录七方法一字未改，外加一个 M7 命令式 `setComposerText`）。
@@ -52,15 +51,13 @@ import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit
 import {SessionStreamWebviewAdapter} from '@/lib/service/chat/session-stream-webview-adapter';
 import {ComposerSendState} from '@/lib/logic/chat/composer-send-state';
 import {useToast, type ToastOptions} from '@/ui/toast/toast-context';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useNovelMaster} from '@/components/app/novel-master-context';
-import {agentActivity} from '@/lib/manager/agent-activity';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {ChatTranscriptEngine} from '@/lib/service/chat/chat-transcript-engine';
-import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/lib/repository/app-ui-keys';
-import {Repositories} from '@/lib/repository/repositories';
+import {MessagesService} from '@/lib/service/chat/messages.service';
+import {Services} from '@/lib/service/services';
 import {useChatTabMessages} from '@/lib/hooks/chat/useChatTabMessages';
 import {
     useChatTabScope,
@@ -107,9 +104,9 @@ type ChatTabContextValue = {
     readonly canResumeWithoutInput: boolean;
     readonly lastMessageIsPlainUserText: boolean;
     readonly draftRestoreToken: number;
-    /** 单树 VFS（统一路径模型）：会话/项目两域共用同一实例。 */
-    readonly vfs: VfsService | null;
-    readonly sessionWorktree: WorkplaceService | null;
+    /** 单树 VFS（统一路径模型）：会话/项目两域共用同一实例（手机端句柄）。 */
+    readonly vfs: VfsServiceHandle | null;
+    readonly sessionWorktree: WorkplaceHandle | null;
     readonly vfsRefreshKey: number;
     readonly hasWorkspaceModel: boolean;
     readonly bumpWorktreeUiToken: () => void;
@@ -167,7 +164,6 @@ type ChatTabContextValue = {
     readonly messages: ReturnType<typeof useChatTabMessages>;
     readonly navigation: Nav;
     readonly showToast: (message: string, options?: ToastOptions) => void;
-    readonly runtime: ReturnType<typeof useRuntime>;
     readonly setCurrentSession: (sessionId: string) => Promise<void>;
     readonly closeMessageMenu: () => void;
     /** 返回键关闭 mermaid 全屏查看器：复位拦截态并递增下发信号。 */
@@ -187,7 +183,6 @@ export function useChatTabContext(): ChatTabContextValue {
 
 export function ChatTabProvider({children}: {children: ReactNode}) {
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const {
         projectId,
         sessionId,
@@ -199,8 +194,6 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     const {appUi, richRenderEpoch} = useNovelMaster();
 
     const scope = useChatTabScope({
-        runtime,
-        sessions: runtime.sessions,
         appUi,
         projectId,
         sessionId,
@@ -223,7 +216,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         }
     }, [scope.chatSubview, sessionId, refreshChatMeta]);
 
-    const manager = runtime.sessionStreamUnitManager;
+    const manager = MessagesService.streamUnits();
 
     const [modelPickerOpen, setModelPickerOpen] = useState(false);
     const [agentPickerOpen, setAgentPickerOpen] = useState(false);
@@ -378,8 +371,8 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         [manager, sessionId, projectId, refreshChatTokenLabel],
     );
 
-    const [agentActive, setAgentActive] = useState(() => agentActivity.isActive());
-    useEffect(() => agentActivity.subscribe(setAgentActive), []);
+    const [agentActive, setAgentActive] = useState(() => Services.get().agentActivity.isActive());
+    useEffect(() => Services.get().agentActivity.subscribe(setAgentActive), []);
 
     const {setProjectDrawerOpen, setSessionDrawerOpen, sessionActions} = scope;
 
@@ -408,11 +401,9 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     useDismissOverlaysOnBlur(dismissAllOverlays);
 
     const refreshChatRichTextPref = useCallback(async () => {
-        if (appUi == null) {
-            return;
-        }
-        setChatRichTextEnabled(await Repositories.get().uiPref.readBoolPref(appUi, APP_UI_KEY_CHAT_RICH_TEXT, false));
-    }, [appUi]);
+        // 富文本偏好走 chatConfig 服务（同键同默认， Repositories 盲口随片5 清零）。
+        setChatRichTextEnabled(await Services.get().chatConfig.richText.read());
+    }, []);
 
     /**
    * 引擎键的读取入口（Step 8 后**只读不判**）：值恒为 `webview`，legacy-rn
@@ -429,8 +420,8 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         refreshChatMeta().catch(() => undefined);
         // 进聊天页触发（spec MCP 连接模型）：pending / disconnected 的 MCP 服务器
         // 后台补一轮连接，其余状态不动；不等结果、不引入 state（永不 reject）。
-        void runtime.mcp.connectionManager.connectUnconnected();
-    }, [refreshChatRichTextPref, refreshChatTranscriptEngine, refreshChatMeta, runtime]);
+        void MessagesService.backgroundConnectMcp();
+    }, [refreshChatRichTextPref, refreshChatTranscriptEngine, refreshChatMeta]);
 
     useFocusEffect(refreshOnFocus);
 
@@ -493,7 +484,6 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
             messages,
             navigation,
             showToast,
-            runtime,
             setCurrentSession,
             closeMessageMenu,
             closeMermaidViewer,
@@ -527,7 +517,6 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
             onLoadOlderMessages,
             navigation,
             showToast,
-            runtime,
             setCurrentSession,
             closeMessageMenu,
             closeMermaidViewer,

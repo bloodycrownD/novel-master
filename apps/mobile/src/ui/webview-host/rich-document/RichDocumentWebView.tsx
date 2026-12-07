@@ -17,7 +17,7 @@ import {RichDocumentLabelsFactory} from '@/lib/logic/webview-host/rich-document/
 import {coreT} from '@/i18n/core';
 import {RICH_DOCUMENT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/rich-document/uri';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
-import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
+import {WebviewAssetUri} from '@/lib/platform/webview-asset-uri';
 import {WebviewThemeInject} from '@/lib/logic/webview-host/webview-theme-inject';
 import {useTheme} from '@/ui/theme/ThemeContext';
 

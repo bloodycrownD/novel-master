@@ -4,7 +4,9 @@
  * 依赖方向只有一条：shell → screens → components → hooks → service → manager →
  * repository → core；screens 与 components 现住 src 顶层，hooks 及以下留 lib/；
  * logic 是组件旁纯函数层，被 components / hooks / manager 引用，自己不碰界面与
- * 服务层；ui/ 是纯组件层。lib/ 从此是纯逻辑区：不允许出现 .tsx，也不允许
+ * 服务层；lib/platform 是手机侧平台工具层（mobile-boundary 片6 新建：让出事件
+ * 循环、导航回调槽、开发期耗时打点、内嵌网页资源地址），不引
+ * service/manager/repository；ui/ 是纯组件层。lib/ 从此是纯逻辑区：不允许出现 .tsx，也不允许
  * import React / react-native 的运行时值（hooks 层除外——它是 React 层本身；
  * 平台 API 的存量引用见下方 ALLOWED_RN_API_FILES，只减不增）。本文件守 lib/ 对
  * 界面层的边界 + toast 落位（ui/ 对业务层的边界由
@@ -53,14 +55,14 @@ function isTypeOnlyImport(statement: string): boolean {
 // useVfsBackNavigation 对 HeaderContext 的引用也加入登记）；service 层对组件层
 // 桥类型的 type 引用（session-stream-webview-adapter）同批登记。
 // （useChatTabScope / useChatTabScrollCache / useVfsFileManager 三条债已随 2026-12
-// components 收口清掉：prompt-turn-callback、ChatTranscriptBridge、useRuntime 都
-// 搬进了 lib/；新增 useRuntime 读 novel-master-context 一条。）
+// components 收口清掉：prompt-turn-callback、ChatTranscriptBridge 都搬进了 lib/；
+// useRuntime「读 novel-master-context」一条已随 mobile-boundary 片1 收尾退役——
+// hook 文件删除，从这里删行。）
 const MIGRATION_DEBT_HOOKS_UI = new Set<string>([
     'lib/hooks/chat/useChatTabController.ts',
     'lib/hooks/common/useMobileScope.ts',
     'lib/hooks/updates/useAutoUpdateCheck.ts',
     'lib/hooks/vfs/useVfsBackNavigation.ts',
-    'lib/hooks/app/useRuntime.ts',
     'lib/service/chat/session-stream-webview-adapter.ts',
 ]);
 
@@ -70,7 +72,7 @@ const MIGRATION_DEBT_HOOKS_UI = new Set<string>([
  * 不许再添（守卫只放行清单内的文件）。清掉一处删一行。
  */
 const ALLOWED_RN_API_FILES: Record<string, readonly string[]> = {
-    'lib/common/webview-asset-uri.ts': ['Platform'],
+    'lib/platform/webview-asset-uri.ts': ['Platform'],
     'lib/manager/agent-finished-notification.manager.ts': ['AppState', 'Platform'],
     'lib/infra/db/connection.ts': ['AppState'],
     'lib/service/chat/session-stream-unit-manager.service.ts': ['AppState'],

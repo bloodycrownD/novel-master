@@ -276,17 +276,20 @@ const setDirRule = jest.fn(async () => ({ok: true as const, value: undefined}));
 // 纳入状态切换走 workplace.setFileRule（Step 13 起 manager 直调规则仓储口）。
 const setFileRule = jest.fn(async () => ({ok: true as const, value: undefined}));
 
+// hook 的 core 服务对象（vfs / workplace / vfsIo / sessionKkv）经 RuntimeHolder 现取：
+// vfs / workplace 返回同一批 FAKE（listDir / setFileRule 等断言不变）。
 const mockRuntime = {
+    vfs: () => FAKE_VFS,
     vfsIo: () => ({}) as Record<string, never>,
-    workplace: jest.fn(),
+    workplace: jest.fn(() => FAKE_WORKPLACE),
     sessionKkv: {
         clearSession: jest.fn(async () => undefined),
         listKeys: jest.fn(async () => []),
     },
 };
 
-jest.mock('../src/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/runtime-holder', () => ({
+    RuntimeHolder: {get: () => mockRuntime},
 }));
 
 function flushPromises(): Promise<void> {

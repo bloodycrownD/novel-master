@@ -7,7 +7,7 @@
  *   极大 intervalMs 恒直通（等价使用方注入同步 resolve mock 的场景）。
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {YieldQuantum} from '@/lib/common/yield-quantum'
+import {YieldQuantum} from '@/lib/platform/yield-quantum'
 
 const BASE = 1_000_000;
 

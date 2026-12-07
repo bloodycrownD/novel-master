@@ -1,27 +1,20 @@
 /**
- * React context: mobile runtime bootstrap, UI prefs, and workspace scope.
+ * React context: boot state machine, UI prefs, and workspace scope. 装配本体收在
+ * `bootstrap/app-entry` 的 startMobileApp（mobile-boundary 片1：界面壳只 import 这一个
+ * bootstrap 文件），本组件只留 React 状态机——boot 状态、重建等待者、失败终屏、
+ * ready 后的桥注入与 scope 指针操作。
  *
  * @module components/app/novel-master-context
  */
 
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {MobileDb} from '@/lib/infra/db/connection';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
-import {MobileRuntimeFactory} from '../../bootstrap/create-mobile-runtime';
-import mobilePackage from '../../../package.json';
-import {MobileScope, type MobileScopeSnapshot} from '@/lib/manager/mobile-scope.manager';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
-import {RebootWaiter, type RebootWaiterSlot} from '../../bootstrap/reboot-waiter';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
-import {StartupCleanupManager} from '@/lib/manager/startup-cleanup.manager';
-import {RepositoryFactory} from '@/lib/repository/repository-factory';
-import {Repositories} from '@/lib/repository/repositories';
-import {ServiceFactory} from '@/lib/service/service-factory';
+import {MobileScope} from '@/lib/service/scope/scope.service';
+import {RebootWaiter, type RebootWaiterSlot} from '@/lib/logic/app/reboot-waiter';
+import {SessionsApi} from '@/lib/service/chat/sessions.service';
 import {Services} from '@/lib/service/services';
-import {createSessionRunStateService} from '@novel-master/core/session-run-state';
 import {StreamTokenEstimator} from '@/lib/service/chat/stream-token-estimator';
 import {AppToast} from '@/lib/app-toast';
-import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
+import {startMobileApp, type AppHandle} from '../../bootstrap/app-entry';
 
 type RuntimeStatus = 'loading' | 'ready' | 'error';
 
@@ -34,8 +27,7 @@ const REBOOT_WAIT_TIMEOUT_MS = 60_000;
 
 interface NovelMasterContextValue {
     status: RuntimeStatus;
-    runtime: MobileNovelMasterRuntime | undefined;
-    appUi: UiPrefStore | undefined;
+    appUi: AppHandle['appUi'] | undefined;
     /** Rich-text remount generation; bumps when app package version changes. */
     richRenderEpoch: number;
     error: string | undefined;
@@ -48,8 +40,8 @@ interface NovelMasterContextValue {
    * 新 runtime**。云同步 pull 换库之后必须用新 runtime 记账（旧的已关连接），
    * 所以给它这个可等待形态。
    */
-    retryAndWait: () => Promise<MobileNovelMasterRuntime>;
-    scope: MobileScopeSnapshot;
+    retryAndWait: () => Promise<AppHandle['runtime']>;
+    scope: AppHandle['scope'];
     setCurrentProject: (projectId: string) => Promise<void>;
     setCurrentSession: (sessionId: string) => Promise<void>;
     refreshScope: () => Promise<void>;
@@ -57,46 +49,35 @@ interface NovelMasterContextValue {
 
 const NovelMasterContext = createContext<NovelMasterContextValue | undefined>(undefined);
 
-function formatBootstrapError(err: unknown): string {
-    if (err instanceof Error) {
-        return err.message;
-    }
-    return String(err);
-}
-
-/** boot effect 的错误屏 setter 组（failBootstrap 的 render 作用域捕获进参）。 */
+/** boot 等待者的 reject 终端：按代号 settle，代际不一致时安全 no-op。 */
 type BootstrapFailUi = {
-    setRuntime: React.Dispatch<React.SetStateAction<MobileNovelMasterRuntime | undefined>>;
-    setAppUi: React.Dispatch<React.SetStateAction<UiPrefStore | undefined>>;
+    setRuntime: React.Dispatch<React.SetStateAction<AppHandle['runtime'] | undefined>>;
+    setAppUi: React.Dispatch<React.SetStateAction<AppHandle['appUi'] | undefined>>;
     setError: React.Dispatch<React.SetStateAction<string | undefined>>;
     setStatus: React.Dispatch<React.SetStateAction<RuntimeStatus>>;
 };
 
-/** boot 等待者的 reject 终端：按代号 settle，代际不一致时安全 no-op。 */
-function rejectRebootWaiter(slot: RebootWaiterSlot<MobileNovelMasterRuntime>, bootToken: number, err: unknown): void {
-    RebootWaiter.settle(slot, bootToken, {kind: 'reject', error: err});
-}
-
 /**
  * bootstrap 失败统一终端（错误通道迁移四期）：装配/读偏好/scope 装载的
- * Result.err 与平台 reject 共用——错误屏 + reject 等待者。
+ * Result.err 与平台 reject 共用——错误屏 + reject 等待者（按代号 settle，
+ * 代际不一致时安全 no-op）。
  */
-function failBootstrap(cancelled: boolean, ui: BootstrapFailUi, slot: RebootWaiterSlot<MobileNovelMasterRuntime>, bootToken: number, err: unknown): void {
+function failBootstrap(cancelled: boolean, ui: BootstrapFailUi, slot: RebootWaiterSlot<AppHandle['runtime']>, bootToken: number, err: unknown): void {
     if (!cancelled) {
         ui.setRuntime(undefined);
         ui.setAppUi(undefined);
-        ui.setError(formatBootstrapError(err));
+        ui.setError(err instanceof Error ? err.message : String(err));
         ui.setStatus('error');
     }
-    rejectRebootWaiter(slot, bootToken, err);
+    RebootWaiter.settle(slot, bootToken, {kind: 'reject', error: err});
 }
 
 export function NovelMasterProvider({children}: {children: ReactNode}) {
     const [status, setStatus] = useState<RuntimeStatus>('loading');
-    const [runtime, setRuntime] = useState<MobileNovelMasterRuntime | undefined>();
-    const [appUi, setAppUi] = useState<UiPrefStore | undefined>();
+    const [runtime, setRuntime] = useState<AppHandle['runtime'] | undefined>();
+    const [appUi, setAppUi] = useState<AppHandle['appUi'] | undefined>();
     const [error, setError] = useState<string | undefined>();
-    const [scope, setScope] = useState<MobileScopeSnapshot>({
+    const [scope, setScope] = useState<AppHandle['scope']>({
         projectId: undefined,
         sessionId: undefined,
     });
@@ -107,8 +88,8 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
     // 登记的代号会停在上一代，等于没有归属判定。
     const bootTokenRef = useRef(0);
     // 当前 runtime / scope 的同步镜像——桥闭包（React 外）读最新值用。
-    const runtimeRef = useRef<MobileNovelMasterRuntime | undefined>(undefined);
-    const scopeRef = useRef<MobileScopeSnapshot>(scope);
+    const runtimeRef = useRef<AppHandle['runtime'] | undefined>(undefined);
+    const scopeRef = useRef<AppHandle['scope']>(scope);
     runtimeRef.current = runtime;
     scopeRef.current = scope;
 
@@ -130,16 +111,16 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
     // 代际一致。原先这里是「单个全局槽 + 无归属」，已被 cleanup 标记 cancelled
     // 的**旧** effect 在 cancelled 收尾处或 .catch 里 reject 时，读到的是
     // **新一代**的 waiter ⇒ 重建明明成功，调用方却收到失败（云同步报「拉取
-    // 失败」、lastSyncedRev 不推进）。规则真源见 ./reboot-waiter 纯函数模块。
+    // 失败」、lastSyncedRev 不推进）。规则真源见 lib/logic/app/reboot-waiter 纯函数模块。
     // 注意这里直接用 useRef<Waiter | null>(null)：`RefObject` 自身就满足
     // RebootWaiterSlot 的 `{current}` 契约，不必再包一层对象（包一层会多出
     // 一层嵌套，settle 侧读到的就不是 waiter 了）。
-    const rebootWaiterRef = useRef<RebootWaiter<MobileNovelMasterRuntime> | null>(null);
+    const rebootWaiterRef = useRef<RebootWaiter<AppHandle['runtime']> | null>(null);
 
-    const retryAndWait = useCallback((): Promise<MobileNovelMasterRuntime> => {
-        return new Promise<MobileNovelMasterRuntime>((resolve, reject) => {
+    const retryAndWait = useCallback((): Promise<AppHandle['runtime']> => {
+        return new Promise<AppHandle['runtime']>((resolve, reject) => {
             const nextGeneration = bootTokenRef.current + 1;
-            const outcome = RebootWaiter.arm<MobileNovelMasterRuntime>(rebootWaiterRef, nextGeneration, {resolve, reject});
+            const outcome = RebootWaiter.arm<AppHandle['runtime']>(rebootWaiterRef, nextGeneration, {resolve, reject});
             if (outcome === 'joined') {
                 // 槽已被占用：**复用**（挂到既有 waiter 上），绝不覆盖。
                 // 覆盖会让先到那个调用方的 promise 彻底失主、只能等超时兜底；
@@ -180,70 +161,21 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         const failUi: BootstrapFailUi = {setRuntime, setAppUi, setError, setStatus};
 
         const bootstrapPromise = (async () => {
-            if (bootToken > 0) {
-                // 对齐 desktop main 的先 detach 模式：重建前先销毁旧 Manager
-                // （退订事件总线 + 按记录清零模块级 refcount + 停前台服务 + 在途
-                // 写通尽力落盘），再销毁旧连接。模块级 agent-activity 不随 runtime
-                // 重建归零，必须 dispose 显式清零。
-                runtimeRef.current?.sessionStreamUnitManager.dispose();
-                // MCP 常驻连接随旧 runtime 一起收：显式关闭并向服务器发会话结束请求。
-                // 移动端没有「应用退出」钩子，进程被系统回收时连接随进程结束。
-                await runtimeRef.current?.mcp.connectionManager.closeAll();
-                await MobileDb.closeMobileConnection();
-            }
-            const rtResult = await MobileRuntimeFactory.create();
-            if (!rtResult.ok) {
-                failBootstrap(cancelled, failUi, rebootWaiterRef, bootToken, rtResult.error);
+            // 装配整段收在 bootstrap/app-entry（mobile-boundary 片1）：建 runtime、装会话流
+            // 单元管理器（构造注入 core 的 session_run_state 服务）、装载 scope、建 UI 偏好、
+            // 注册仓储/服务/runtime holder、启动清理；重建前的先 detach 收旧资源与取消
+            // 轮询命中时的收尾也在那边。各装配步失败沿 Result.err 上行，走下面的失败终端。
+            const app = await startMobileApp({rebuild: bootToken > 0, previous: runtimeRef.current, isCancelled: () => cancelled});
+            if (!app.ok) {
+                failBootstrap(cancelled, failUi, rebootWaiterRef, bootToken, app.error);
                 return;
             }
-            const rt = rtResult.value;
-            // 装配契约：runtime 创建完成后实例化 Manager 并挂到 runtime 上
-            // （Manager 生命周期跟随 runtime；桥在下方 ready 后的 effect 注入）。
-            // 构造注入 core 的 session_run_state 服务——持久化开跑（写通/水合/
-            // settled 投影），注入即自动 kick 重启水合。
-            const runtime: MobileNovelMasterRuntime = Object.assign(rt, {
-                sessionStreamUnitManager: new SessionStreamUnitManager({
-                    runtime: rt,
-                    runStateService: createSessionRunStateService(rt.conn),
-                    // 实时 token 估算（stream-metrics-native ②）：这里只**装配工厂**；编码表
-                    // 在会话切换时空闲预热，估算器本体在单元 `begin()`（run 起手）同步兜底建
-                    // （正文/思考各一条，编码名按会话模型解析，未就绪按 cl100k 兜底）。
-                    tokenEstimatorFactory: sessionId => StreamTokenEstimator.createForSession(rt, sessionId),
-                }),
-            });
-            const loaded = await MobileScope.load(runtime);
-            if (!loaded.ok) {
-                failBootstrap(cancelled, failUi, rebootWaiterRef, bootToken, loaded.error);
-                return;
-            }
-            const ui = Repositories.get().uiPref.create(runtime.kkv);
-            const epoch = await Repositories.get().uiPref.syncAppVersionForRichRender(ui, mobilePackage.version);
-            if (!epoch.ok) {
-                failBootstrap(cancelled, failUi, rebootWaiterRef, bootToken, epoch.error);
-                return;
-            }
-            if (cancelled) {
-                // svc/B-2：此刻 Manager 已构造（事件订阅、AppState 订阅、通知点按
-                // 注册均已生效），直接 return 会泄漏——对齐 bootToken>0 分支的
-                // 先 detach 模式：先 dispose（退订 + 清 refcount + 停前台服务 +
-                // 写通尽力落盘），再销毁数据库连接。
-                runtime.sessionStreamUnitManager.dispose();
-                await MobileDb.closeMobileConnection();
-                // 同样必须 reject：调用方（云同步 pull）不能永挂在 await 上，
-                // 否则它持有的 busy 令牌永不 release。
-                rejectRebootWaiter(rebootWaiterRef, bootToken, new Error('重建 runtime 已取消，请重试'));
-                return;
-            }
-            setRuntime(runtime);
-            setAppUi(ui);
-            setRichRenderEpoch(epoch.value);
-            setScope(loaded.value);
-            const repositories = RepositoryFactory.create(runtime);
-            Repositories.provide(repositories);
-            Services.provide(ServiceFactory.create(runtime, ui));
-            StartupCleanupManager.run(repositories.session, ui, repositories.fileIo).catch(() => undefined);
+            setRuntime(app.value.runtime);
+            setAppUi(app.value.appUi);
+            setRichRenderEpoch(app.value.richRenderEpoch);
+            setScope(app.value.scope);
             setStatus('ready');
-            RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime});
+            RebootWaiter.settle(rebootWaiterRef, bootToken, {kind: 'resolve', runtime: app.value.runtime});
         })();
         bootstrapPromise.catch(err => failBootstrap(cancelled, failUi, rebootWaiterRef, bootToken, err));
 
@@ -287,7 +219,9 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
                 // 通知点按路径的 scope 同步：先校验目标在当前项目在用列表内，不在
                 // （已删 / 已被调和掉）就走 refreshScope 调和、不直接写指针（调和失败
                 // 静默保持原 scope，用户落到对话页的原当前会话，可接受的退化）。
-                const alive = await rt.sessions.listByProject(projectId);
+                // 会话读走手机端服务出口（SessionsApi，runtime 由服务内自取），
+                // 组件不直触核心包 SessionService（mobile-boundary 红线 2）。
+                const alive = await SessionsApi.listByProject(projectId);
                 if (!alive.ok) {
                     await refreshScope();
                     return;
@@ -311,7 +245,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
                 return;
             }
             try {
-                await AgentFinishedNotification.setResidentEnabled(true);
+                await Services.get().notifications.setResidentEnabled(true);
             } catch (err) {
                 console.error('keepalive: resident boot failed', err);
             }
@@ -366,10 +300,12 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
         [runtime, scope.projectId],
     );
 
+    // runtime 不进 context value（mobile-boundary 片1 收尾）：界面拿不到核心
+    // runtime（成员全是核心包服务），lib 层取 runtime 的唯一口是 RuntimeHolder；
+    // runtime state 只在本组件内驱动装配与桥注入。
     const value = useMemo<NovelMasterContextValue>(
         () => ({
             status,
-            runtime,
             appUi,
             richRenderEpoch,
             error,
@@ -380,7 +316,7 @@ export function NovelMasterProvider({children}: {children: ReactNode}) {
             setCurrentSession,
             refreshScope,
         }),
-        [status, runtime, appUi, richRenderEpoch, error, retry, retryAndWait, scope, setCurrentProject, setCurrentSession, refreshScope],
+        [status, appUi, richRenderEpoch, error, retry, retryAndWait, scope, setCurrentProject, setCurrentSession, refreshScope],
     );
 
     // 加载屏与失败屏由 shell 层（App.tsx 的 AppContent，在 ThemeProvider 之下）按 status 渲染，

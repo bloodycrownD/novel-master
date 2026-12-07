@@ -81,9 +81,9 @@ jest.mock('../src/components/chat/ChatConversationWebView', () => {
 // 面板测试关心的是布局/接线/中断现场，controller 内部行为由
 // use-chat-composer-controller.test.tsx 单独覆盖，这里只把外部依赖喂到不抛。
 const mockRuntime: Record<string, any> = {};
-jest.mock('../src/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
-}));
+// 片5：面板链不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
+// （installMockRuntime 里 set，holder 持同一 mockRuntime 对象）。
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 jest.mock('../src/lib/service/projects/project-composer-status.service', () => {
     const legacy = {
     projectComposerStatusForSession: jest.fn(async () => []),
@@ -175,7 +175,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
 
 import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import {ChatComposerDraft} from '../src/lib/manager/chat-composer-draft';
+import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
 import {ComposerDraftSchema} from '@novel-master/core/chat';
 import {AttachmentChip} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
@@ -189,6 +189,7 @@ const chipText = (d: ReturnType<typeof AttachmentChip.fromAttachment>): string =
  * 只保证它挂上去不抛、且草稿 store 不跨用例残留。
  */
 function installMockRuntime(): void {
+    RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
     Object.assign(mockRuntime, {
         preferences: {
             getLlmStreamEnabled: jest.fn(async () => ({ok: true as const, value: true})),

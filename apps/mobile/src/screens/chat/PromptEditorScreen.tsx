@@ -76,7 +76,7 @@ export function PromptEditorScreen() {
     const codeEditorRef = useRef<CodeEditorWebViewHandle>(null);
 
     /* ---- composer 变体的 tag 插入链（选择器；form 变体不参与） ---- */
-    const {runtime} = useNovelMaster();
+    const {status} = useNovelMaster();
     /** 光标（`@`/`$` 半截查询识别用；来自 web 选区上报）。
    * 初值＝文末：进全屏不点正文直接插 token 时落在末尾（与 web 侧 mount 默认
    * 选区成对——CM 挂载不触发 selectionChange，RN 侧若停在 0 会插到整篇开头）。 */
@@ -103,9 +103,9 @@ export function PromptEditorScreen() {
     const [pathPickerOpen, setPathPickerOpen] = useState(false);
 
     /** 选择器可用（按钮 disabled 与 Picker 挂载共用判据）：composer 变体、路由
-   * 带齐 scope 且 runtime 就绪（选择器内部走 useRuntime 会抛——未就绪时静默
-   * 降级，旧调用方缺参同理）。 */
-    const canOpenPicker = isComposer && projectId != null && sessionId != null && runtime != null;
+   * 带齐 scope 且装配就绪（status==='ready'——选择器内部经 lib 自取 runtime，
+   * 未就绪时静默降级，旧调用方缺参同理）。 */
+    const canOpenPicker = isComposer && projectId != null && sessionId != null && status === 'ready';
     /** 活跃的 `@`/`$` 半截查询：Picker 确认时从查询起点替换到光标（不残留半截）。 */
     const activeAt = canOpenPicker ? composerAtPath.detectQuery(draft, cursor) : null;
     const activeSkill = canOpenPicker ? composerAtPath.detectQuery(draft, cursor, '$') : null;
@@ -300,8 +300,8 @@ export function PromptEditorScreen() {
                     )
                 }
             />
-            {/* 挂载判据与按钮 disabled 同源（canOpenPicker）：选择器内部走
-          useRuntime()，未就绪渲染即抛——缺 scope / runtime 时静默降级不挂载。 */}
+            {/* 挂载判据与按钮 disabled 同源（canOpenPicker）：选择器内部经
+          lib 自取 runtime，未就绪渲染即抛——缺 scope / 未就绪时静默降级不挂载。 */}
             {canOpenPicker ? (
                 <>
                     <FileReferencePicker visible={pathPickerOpen} projectId={projectId} sessionId={sessionId} onClose={() => setPathPickerOpen(false)} onConfirm={insertPathTokens} />

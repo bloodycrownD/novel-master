@@ -39,6 +39,9 @@ const mockSetThinkingContextEnabled = jest.fn();
 const mockGetConditions = jest.fn();
 const mockSetConditions = jest.fn();
 
+// mockRuntime 是喂给 createChatConfigService 的偏好/压缩条件替身（下方 Services mock
+// 用它装配真实服务）；ChatConfigScreen 自 mobile-boundary 片6 起不再经 useRuntime
+// 取 runtime（就绪判定走 status），原 useRuntime 的 jest.mock 死替身已随 hook 退役删除。
 const mockRuntime = {
     preferences: {
         getLlmStreamEnabled: mockGetLlmStreamEnabled,
@@ -53,10 +56,6 @@ const mockRuntime = {
         setConditions: mockSetConditions,
     },
 };
-
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
-}));
 
 const mockAppUi = {get: jest.fn(), set: jest.fn()};
 

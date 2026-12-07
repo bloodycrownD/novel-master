@@ -6,7 +6,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 
-const {MobileScope} = require('@/lib/manager/mobile-scope.manager');
+const {MobileScope} = require('@/lib/service/scope/scope.service');
 
 /** 会话行：ChatSession 形状 + copyStatus（core 落地前测试先行）。 */
 type SessionRow = {

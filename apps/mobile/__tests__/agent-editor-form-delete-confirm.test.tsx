@@ -20,15 +20,6 @@ const mockListAgentIds = jest.fn();
 const mockGoBack = jest.fn();
 const mockShowToast = jest.fn();
 
-jest.mock('@novel-master/core', () => ({
-    BuiltinTools: {register: jest.fn()},
-    ToolRegistry: class {
-        list() {
-            return ['read'];
-        }
-    },
-}));
-
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 
 // 固定引用：hook 的 useCallback 以 agents 对象为依赖，get() 每次返回新对象会无限重跑加载。

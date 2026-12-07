@@ -2,14 +2,14 @@
  * 会话 scope 用户 VFS 操作：经 UserVfsTurnService 执行（写盘即时）与 userVfsTurn
  * 包装的会话域编排（新建/改名/保存，锚点 diff）。纯 VFS 部分在 vfs.repository。
  *
- * @module lib/manager/user-vfs-turn.manager
+ * @module lib/service/vfs/user-vfs-turn.service
  */
 import {type UserVfsTurnOp} from '@novel-master/core/chat';
 import {UserVfsSaveBaseline, UserVfsTurnOps, type VfsService} from '@novel-master/core/vfs';
 
 import {Result} from '@novel-master/core/errors';
-import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
-import type {MobileNovelMasterRuntime} from './runtime.port';
+import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import type {MobileNovelMasterRuntime} from '../../manager/runtime.port';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 
 /** {@link UserVfsTurnManager.executeSessionOp} 选项。 */

@@ -3,7 +3,7 @@
  *
  * 扫描 `apps/mobile/src/**`（排除 `src/web/**`）：`src/web` 的 `main.ts` /
  * `ToolGroup.tsx` / `snapshot.ts` 是 web bundle 装配/诊断的唯一出口（无 logger 依赖），
- * 按 §7.3 保留并在 spec 清单登记。`lib/common/run-timing.ts`（`__DEV__` 门控）与
+ * 按 §7.3 保留并在 spec 清单登记。`lib/platform/run-timing.ts`（`__DEV__` 门控）与
  * `services/log-sink.mobile.ts`（日志落盘 sink 本尊）两个白名单单独固定；
  * 其余业务文件按实测基线**只允许下降**。
  *
@@ -19,7 +19,7 @@ const SRC_ROOT = join(__dirname, '../src');
 
 /** 白名单：需保留的系统级 console（固定计数，不参与业务 30 处预算）。 */
 const WHITELIST_BASELINE: Readonly<Record<string, number>> = {
-    'src/lib/common/run-timing.ts': 5,
+    'src/lib/platform/run-timing.ts': 5,
     'src/lib/service/storage/log-sink.mobile.ts': 1,
 };
 
@@ -37,9 +37,9 @@ const BUSINESS_BASELINE: Readonly<Record<string, number>> = {
     'src/lib/service/cloud-sync/cloud-sync-progress-log.ts': 1,
     'src/lib/service/chat/run-state-writethrough.ts': 1,
     'src/lib/service/chat/session-prompt-input.service.ts': 5,
-    'src/lib/manager/user-vfs-turn.manager.ts': 1,
+    'src/lib/service/vfs/user-vfs-turn.service.ts': 1,
     'src/lib/repository/impl/ui-pref.repository.ts': 1,
-    'src/lib/manager/chat-composer-draft.ts': 1,
+    'src/lib/service/chat/composer-draft.service.ts': 1,
     'src/lib/service/appearance/appearance.service.ts': 1,
 };
 

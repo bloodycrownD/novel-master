@@ -14,7 +14,7 @@
  * 校验，形状刻意贴合 `useRef` 的 `{current}`；本槽只有「一次一个、读完即清」
  * 语义，直接暴露 `set` / `take` 两个闭包。
  *
- * @module lib/common/callback-slot
+ * @module lib/platform/callback-slot
  */
 
 /** 单槽回调的存取面；`take` 后槽回到空态。 */

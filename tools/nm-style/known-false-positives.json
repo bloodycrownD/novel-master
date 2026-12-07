@@ -1177,6 +1177,14 @@
       "line": 318,
       "category": "relocate-scan-surface",
       "reason": "二次归位（chore/mobile-layout）纯搬迁：文件从 lib/ 搬进新家后首次进入 nm-style --changed 扫描面，债为搬迁前即存在的存量（纯迁移不改逻辑），随该文件所属功能重构时内联/收口清掉，清一处删一行。"
+    },
+    {
+      "rule": "hygiene",
+      "file": "apps/mobile/src/components/app/novel-master-context.tsx",
+      "symbol": "app.isCancelled",
+      "category": "callback-prop",
+      "reason": "startMobileApp 的取消轮询回调：闭包包住 boot effect 的 cancelled 标志，状态属调用方（React effect 局部变量），物理上不可内联进 bootstrap/app-entry——内联即把取消判定状态搬进装配层，改行为。keep 注释也挂不上：实参位置的箭头与语句上方注释之间隔着同语句的其他实参 token，directives 的锚点上溯在 PropertyAssignment 即停（rule-conflict：单行调用参数 vs 注释只能贴实参的多行形态互斥，同 raceWithCancel 先例）。",
+      "basis": "novel-master-context.tsx 的 startMobileApp 调用（isCancelled: () => cancelled 实参，boot effect 内）；契约声明 bootstrap/app-entry.ts 的 StartMobileAppParams.isCancelled；tools/nm-style/src/lib/directives.ts:44-49 撞 PropertyAssignment 锚即停。"
     }
   ],
   "suppressPrefixes": [],

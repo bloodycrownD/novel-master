@@ -17,6 +17,7 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {ChatAgentMeta} from '../src/lib/service/chat/chat-agent-meta'
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
@@ -132,6 +133,8 @@ async function mountScopeHarness(
     runtime: any,
     initial: {projectId?: string; sessionId?: string},
 ) {
+    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
+    RuntimeHolder.set(runtime);
     let api: ReturnType<typeof useChatTabScope> | undefined;
     const Harness = ({
         projectId = initial.projectId,
@@ -141,8 +144,6 @@ async function mountScopeHarness(
         sessionId?: string;
     }) => {
         api = useChatTabScope({
-            runtime,
-            sessions: runtime.sessions,
             appUi: undefined,
             projectId,
             sessionId,
@@ -191,6 +192,7 @@ describe('useChatTabScope 查询并行化（T-C1）', () => {
             await new Promise(resolve => setTimeout(resolve, 1300));
             await flushMicrotasks();
         });
+        RuntimeHolder.clear();
     });
 
     describe('reloadLists', () => {

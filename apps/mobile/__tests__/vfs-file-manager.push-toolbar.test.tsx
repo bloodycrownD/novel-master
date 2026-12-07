@@ -78,8 +78,9 @@ jest.mock('@/components/vfs/DirectoryRuleSheet', () => ({
     DirectoryRuleSheet: () => null,
 }));
 
+// hook 的 core 服务对象经 RuntimeHolder 现取：vfs 返回与宿主同一形状的 fake。
 const mockRuntime = {
-    sessions: {pushSessionTemplate: jest.fn(), pullSessionTemplate: jest.fn()},
+    vfs: () => ({list: jest.fn(async () => []), relativePath: (path: string, base: string) => Path.relative(base, path)}),
     workplace: jest.fn(),
     sessionKkv: {
         clearSession: jest.fn(async () => undefined),
@@ -87,8 +88,8 @@ const mockRuntime = {
     },
 };
 
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/runtime-holder', () => ({
+    RuntimeHolder: {get: () => mockRuntime},
 }));
 
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
