@@ -27,13 +27,14 @@ export interface StorageStats {
 /**
  * `runDatabaseMaintenance` 的结果。
  *
- * 回收量口径：`before` 在维护链路的缓存 GC **之后**、checkpoint/VACUUM
- * 之前采样（GC 删除孤儿 blob 行释放的页此时已挂 freelist），`after` 在
- * VACUUM 完成后采样（freelist 已归零）——因此 `reclaimedBytes` 涵盖
- * 「存量 freelist + 本次 GC 释放页」两部分，与文件实际收缩量对应。
+ * 回收量口径：`before` 在维护链路的两个清理步（注册表孤儿行清理 / 缓存
+ * GC）**之后**、checkpoint/VACUUM 之前采样（清理删除的行释放的页此时已挂
+ * freelist），`after` 在 VACUUM 完成后采样（freelist 已归零）——因此
+ * `reclaimedBytes` 涵盖「存量 freelist + 本次清理释放页」两部分，与文件
+ * 实际收缩量对应。
  */
 export interface DatabaseMaintenanceResult {
-    /** 缓存 GC 之后、VACUUM 之前的存储统计。 */
+    /** 清理步（孤儿行 / 缓存 GC）之后、VACUUM 之前的存储统计。 */
     readonly before: StorageStats;
     /** VACUUM 完成后的存储统计（freelistPages 应为 0）。 */
     readonly after: StorageStats;
@@ -46,7 +47,8 @@ export interface DbMaintenanceService {
     /** 采样当前存储统计（只读 PRAGMA，无副作用）。 */
     getStorageStats(): Promise<StorageStats>;
     /**
-   * 执行数据清理维护链路：缓存 GC → 防御性 WAL checkpoint → VACUUM。
+   * 执行数据清理维护链路：技能注册表孤儿行清理 → 缓存 GC → 防御性 WAL
+   * checkpoint → VACUUM。
    *
    * 必须在**事务外**调用（SQLite 原生拒绝事务内 VACUUM，事务中调用会
    * 得到错误而非静默）；并发安全由 tdbc 驱动层的连接级互斥串行保证。

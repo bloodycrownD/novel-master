@@ -4,8 +4,10 @@
  * 文件读写走单树 VfsService（两域绝对前缀 `/meta/skills/{name}/` 与
  * `/projects/{pid}/meta/skills/{name}/`），整目录删除走 repo 层
  * `sweepRevisionsUnderScope`（同 project copy 的装配），启停状态走
- * `skill_register` 注册表 repository；listSkills 扫描出口顺手对账
- * 注册表行集（发现新技能插行 enabled=1 / 消失技能删行，绝不碰 enabled）。
+ * `skill_register` 注册表 repository——纯「范围 + 技能名 → 是否启用」的
+ * 开关表，只在用户拨开关时写入（无行 = 启用），没有任何同步/对账逻辑；
+ * 目录里技能的出现与消失不需要行，残留的孤儿行由 skill-register-gc
+ * 后台任务低频清理。
  *
  * @module domain/manager/skills/skills.service
  */
@@ -36,7 +38,7 @@ import type { EffectiveSkill } from "@/domain/component/effective-skills/effecti
 import type { SkillDomain } from "@/domain/model/skills/skill.schema.js";
 import { SkillName } from "@/domain/model/skills/skill-name.js";
 import { SqliteSkillRegisterRepository } from "@/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import type { SkillRegisterRepository, SkillRegisterRow } from "@/domain/repo/skills/port/skill-register.port.js";
+import type { SkillRegisterRepository } from "@/domain/repo/skills/port/skill-register.port.js";
 import { DefaultVfsService } from "@/service/vfs/impl/vfs.service.js";
 import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.service.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
@@ -52,8 +54,6 @@ interface SkillsServiceDeps {
     readonly vfs: VfsService;
     /** 注册表 repository（缺省用 SQLite 实现；测试注入缝）。 */
     readonly register?: SkillRegisterRepository;
-    /** 事务内注册表仓储工厂（对账写回的 tx 现造通道；缺省 tx => new SqliteSkillRegisterRepository(tx)，测试可覆盖注入故障）。 */
-    readonly registerForTx?: (tx: TdbcConnection) => SkillRegisterRepository;
 }
 
 /**
@@ -92,7 +92,7 @@ function skillRootOfDomain(domain: SkillDomain, projectId?: string): Result<stri
  * 位置 → 注册表 scopeKey。
  *
  * `skill_register` 行的 scopeKey 语义固定为 `'global'` 或 `project:{pid}`
- * （setDisabled / listSkills 对账 / effectiveSkills / 项目删除的 removeScope
+ * （setDisabled / listSkills / effectiveSkills / 项目删除的 removeScope
  * 同源），与 VFS 重定位到 meta 域无关，不得跟随改写。
  */
 function skillScopeKey(scope: SkillListScope): string {
@@ -219,8 +219,8 @@ export class SkillsService implements SkillService {
             filesBySkill.set(skillName, files);
         }
 
-        // 扫描条目先拼 front matter 元数据与有效性；enabled 由扫描出口的对账名单拼上
-        //（本范围的注册表行），所以中间数组不带该字段。
+        // 扫描条目先拼 front matter 元数据与有效性；enabled 由本范围的注册表关闭
+        // 名单拼上（无行 = 启用），所以中间数组不带该字段。
         const items: Omit<SkillListItem, "enabled">[] = [];
         for (const [name, files] of filesBySkill) {
             // 每个技能一条同步检查点：命中即收成中断，不返回半份清单。
@@ -272,77 +272,16 @@ export class SkillsService implements SkillService {
             });
         }
         items.sort((a, b) => a.name.localeCompare(b.name));
-        // 扫描出口顺手对账注册表（R4）：只插删行、绝不碰 enabled；读/写失败降级不上抛。
-        const disabledNames = await this.reconcileRegister(skillScopeKey(scope), root.value, [...filesBySkill.keys()]);
+        // 注册表只回答「本范围哪些名字被关了」（无行 = 启用）；读失败降级为空集
+        //（按全启用显示，不上抛——listSkills 的既有契约是已知失败走 Outcome、方法主体不抛）。
+        let disabledNames: ReadonlySet<string>;
+        try {
+            disabledNames = new Set(await this.register.listDisabledNames(skillScopeKey(scope)));
+        } catch (error) {
+            log.warn("注册表关闭名单读取失败（按无行=启用显示）", { scopeKey: skillScopeKey(scope), error });
+            disabledNames = new Set<string>();
+        }
         return { kind: "completed", value: items.map((item) => ({ ...item, enabled: !disabledNames.has(item.name) })) };
-    }
-
-    /**
-   * listSkills 扫描出口的注册表对账（R4，注册表与文件一致性的唯一维护机制）：
-   * diff 只看名字——scanned 有而表没有 → 插行（enabled=1），表有而 scanned 没有 →
-   * 删行；绝不写既有行的 enabled。稳态（无差异）不开事务、零写。
-   *
-   * 交错窗口（扫描读完 VFS 到对账事务拿锁之间；拿锁后 mutex 串行无交错）的
-   * 删除/改名由 tx 内候选的 VFS 目录存在性复核收口：toInsert 候选目录已不在 →
-   * 跳过不插（不复核会把删除交错删掉的行插回成孤儿）；toDelete 候选目录仍在 →
-   * 跳过不删（不复核会把 renameByName 刚迁来的行删掉、用户关闭状态被静默重置）。
-   * tx 内重读行集只能修正行侧，scanned 清单不重采——插回/误删必须靠复核收口。
-   * 事务回调内只用 tx 现造仓储（事务纪律：根连接仓储会与外层事务互等死锁）。
-   *
-   * 失败降级（不上抛——listSkills 的既有契约是已知失败走 Outcome 返回值、方法
-   * 主体不抛，上抛会把「扫描本身完好」的情形一路打成聊天回合装配失败）：第 1 步
-   * 行集读失败取空集（表状态未知，按「无行 = 启用」默认口径显示）；第 4 步写回
-   * 事务失败用第 1 步读到的行集拼名单（写前快照仍有效）。注册表滞后至多一个
-   * 刷新周期，由下次扫描对账自愈；失败分支没有写发生，不破坏任何已落库状态。
-   */
-    // nm-style: keep-local — 注册表对账的独立 IO 管线（读行集 → diff 门 → 事务内复核写回 → 双失败降级通道），
-    // listSkills 的扫描管线单点调用它；内联会把对账的失败语义拆进扫描主流程（purgeProject 同款理由）。
-    private async reconcileRegister(scopeKey: string, skillRoot: string, scanned: readonly string[]): Promise<ReadonlySet<string>> {
-        const disabledOf = (rows: readonly SkillRegisterRow[]): Set<string> => new Set(rows.filter((row) => !row.enabled).map((row) => row.skillName));
-        let rows: SkillRegisterRow[];
-        try {
-            rows = await this.register.listScopeRows(scopeKey);
-        } catch (error) {
-            log.warn("注册表行集读取失败（按无行=启用显示，下次扫描对账自愈）", { scopeKey, error });
-            return new Set<string>();
-        }
-        const rowNames = new Set(rows.map((row) => row.skillName));
-        const scannedSet = new Set(scanned);
-        const toInsert = scanned.filter((name) => !rowNames.has(name));
-        const toDelete = rows.filter((row) => !scannedSet.has(row.skillName)).map((row) => row.skillName);
-        // 稳态：无差异不开事务、零写（effectiveSkills 每回合两域各跑一次对账，diff 门把写放大归零）。
-        if (toInsert.length === 0 && toDelete.length === 0) {
-            return disabledOf(rows);
-        }
-        try {
-            await this.deps.conn.transaction(async (tx) => {
-                const entryRepo = new SqliteVfsEntryRepository(tx);
-                // 事务内的注册表仓储必须 tx 现造（根连接仓储会与外层事务互等死锁）；
-                // registerForTx 工厂可覆盖，供测试注入写回故障（T-R4-7）。
-                const register = this.deps.registerForTx?.(tx) ?? new SqliteSkillRegisterRepository(tx);
-                const current = await register.listScopeRows(scopeKey);
-                const currentNames = new Set(current.map((row) => row.skillName));
-                const inserts = scanned.filter((name) => !currentNames.has(name));
-                const deletes = current.filter((row) => !scannedSet.has(row.skillName)).map((row) => row.skillName);
-                for (const name of inserts) {
-                    if (await this.skillDirExists(entryRepo, `${skillRoot}/${name}`)) await register.insertScanRow(scopeKey, name);
-                }
-                for (const name of deletes) {
-                    if (!(await this.skillDirExists(entryRepo, `${skillRoot}/${name}`))) await register.removeRow(scopeKey, name);
-                }
-            });
-        } catch (error) {
-            log.warn("注册表对账写回失败（扫描结果照常返回，下次扫描对账自愈）", { scopeKey, error });
-            return disabledOf(rows);
-        }
-        // 写回成功后重读一次算名单：读之后、拿锁之前并发落入的 setEnabled 行
-        // 写前行集里没有；已删掉的行不再被误报关闭。
-        try {
-            return disabledOf(await this.register.listScopeRows(scopeKey));
-        } catch (error) {
-            log.warn("注册表行集回读失败（用写前行集拼 enabled）", { scopeKey, error });
-            return disabledOf(rows);
-        }
     }
 
     async effectiveSkills(projectId: string): Promise<Result<EffectiveSkill[], AppError>> {

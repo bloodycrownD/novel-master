@@ -6,18 +6,14 @@
  */
 
 export const SkillRegisterSql = {
-    listScopeRows: `SELECT skill_name, enabled
-    FROM skill_register
-    WHERE scope_key = #{scopeKey}
-    ORDER BY skill_name
-`,
     listDisabledNames: `SELECT skill_name
     FROM skill_register
     WHERE scope_key = #{scopeKey} AND enabled = 0
     ORDER BY skill_name
 `,
-    insertScanRow: `INSERT OR IGNORE INTO skill_register (scope_key, skill_name, enabled)
-    VALUES (#{scopeKey}, #{skillName}, 1)
+    listAllRows: `SELECT scope_key, skill_name, enabled
+    FROM skill_register
+    ORDER BY scope_key, skill_name
 `,
     setEnabledUpdate: `UPDATE skill_register
     SET enabled = #{enabled}
@@ -50,9 +46,8 @@ export const SkillRegisterSql = {
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const SkillRegisterSqlParams = {
-    listScopeRows: ["scopeKey"],
     listDisabledNames: ["scopeKey"],
-    insertScanRow: ["scopeKey", "skillName"],
+    listAllRows: [],
     setEnabledUpdate: ["enabled", "scopeKey", "skillName"],
     setEnabledInsert: ["scopeKey", "skillName", "enabled"],
     removeRow: ["scopeKey", "skillName"],

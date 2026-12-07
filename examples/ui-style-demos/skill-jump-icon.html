@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>技能编辑页 · 「跳转技能文件」图标候选</title>
+<style>
+  :root {
+    --bg: #f2f2f7; --card: #fff; --text: #000; --text2: #8e8e93; --text3: #c7c7cc; --primary: #007aff; --danger: #ff3b30; --sep: rgba(60, 60, 67, .29);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e9ee; font: 15px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #111; }
+  .page { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .lead { margin: 0 0 24px; color: #555; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+  .opt { background: var(--card); border-radius: 14px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .opt.rec { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e5f1ff; color: var(--primary); margin-bottom: 10px; }
+  .phone { background: var(--bg); border-radius: 22px; border: 1px solid #d8d8dc; overflow: hidden; }
+  .bar { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; height: 52px; background: var(--card); border-bottom: .5px solid var(--sep); }
+  .bar .side { display: flex; align-items: center; gap: 14px; padding: 0 12px; }
+  .bar .side.right { justify-content: flex-end; }
+  .bar .title { text-align: center; font-size: 17px; font-weight: 600; }
+  .bar svg { display: block; }
+  .body { padding: 16px 16px 28px; }
+  .card { background: var(--card); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
+  .card h3 { font-size: 15px; font-weight: 600; margin: 0; padding: 12px 16px; border-bottom: .5px solid var(--sep); }
+  .row { display: flex; align-items: center; min-height: 46px; padding: 0 16px; border-bottom: .5px solid var(--sep); }
+  .row:last-child { border-bottom: 0; }
+  .row .k { width: 84px; color: var(--text); flex: none; }
+  .row .v { flex: 1; color: var(--text2); text-align: right; }
+  .seg { display: inline-flex; background: #e5e5ea; border-radius: 9px; padding: 2px; }
+  .seg span { padding: 4px 14px; border-radius: 7px; font-size: 13px; }
+  .seg .on { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .big { display: flex; align-items: center; justify-content: center; height: 84px; margin: 6px 0 10px; background: #fafafa; border-radius: 12px; }
+  .note { font-size: 13px; color: #555; margin: 10px 0 0; }
+  .note b { color: #111; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>技能编辑页 · 「跳转技能文件」图标候选</h1>
+  <p class="lead">上面是该图标单独放大的样子，下面是它在真实顶栏里的位置（左：返回；右：跳转 + 红色删除）。全部是现有图标库的线性风格，线宽 1.8。你说的「像 6」应该是 <b>A 链条</b>（两个环相扣）。</p>
+
+  <div class="grid">
+
+    <section class="opt rec">
+      <span class="tag">推荐</span>
+      <div class="big"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></div>
+      <b>B · 外部跳转（方框 + 斜箭头）</b>
+      <p class="note">业界通用的「跳到别处」符号。一个方框代表当前页，箭头冲出去代表离开这里。和「删除」「分享」都不混淆。</p>
+      <div class="phone">
+        <div class="bar">
+          <div class="side"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div class="title">编辑技能</div>
+          <div class="side right">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="opt">
+      <div class="big"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg></div>
+      <b>A · 链条（你说的「像 6」）</b>
+      <p class="note">项目里现成的 <code>link</code> 图标。它一般表示「这是一个链接 / 复制链接」，表示「跳转过去」稍弱一点，但也能看懂。</p>
+      <div class="phone">
+        <div class="bar">
+          <div class="side"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div class="title">编辑技能</div>
+          <div class="side right">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="opt">
+      <div class="big"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/></svg></div>
+      <b>C · 新窗口打开（缺角方框 + 箭头）</b>
+      <p class="note">和 B 是同一家族，区别是方框右上角是开口的。含义更偏「在新窗口打开」，在手机上这个区别不太说得通。</p>
+      <div class="phone">
+        <div class="bar">
+          <div class="side"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div class="title">编辑技能</div>
+          <div class="side right">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/></svg>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="opt">
+      <div class="big"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/></svg></div>
+      <b>D · 打开的文件夹</b>
+      <p class="note">强调「去技能的文件夹」。缺点是和文件浏览器入口长得像，而且不表达「跳转」。</p>
+      <div class="phone">
+        <div class="bar">
+          <div class="side"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div class="title">编辑技能</div>
+          <div class="side right">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/></svg>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="opt">
+      <div class="big"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></div>
+      <b>E · 斜箭头（无方框）</b>
+      <p class="note">最简洁的「去那里」。但一个光秃秃的斜箭头在顶栏里容易被理解成「展开」或「全屏」。</p>
+      <div class="phone">
+        <div class="bar">
+          <div class="side"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div class="title">编辑技能</div>
+          <div class="side right">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="opt">
+      <div class="big"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg></div>
+      <b>F · 文档（现在用的）</b>
+      <p class="note">现状。只表示「有个文件」，完全看不出是「跳过去」的动作。</p>
+      <div class="phone">
+        <div class="bar">
+          <div class="side"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+          <div class="title">编辑技能</div>
+          <div class="side right">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <h1 style="margin-top:40px">顺带 · 范围并进基本信息卡（你的第 2 点）</h1>
+  <p class="lead">范围作为基本信息的第一行，编辑时也可以点（弹出目标范围；选「项目」再选项目）。下面是编辑态的样子。</p>
+  <div class="phone" style="max-width:390px">
+    <div class="bar">
+      <div class="side"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+      <div class="title">编辑技能</div>
+      <div class="side right">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      </div>
+    </div>
+    <div class="body">
+      <div class="card">
+        <h3>基本信息</h3>
+        <div class="row"><span class="k">范围</span><span class="v">项目 · 我的小说 <span style="color:var(--text3)">›</span></span></div>
+        <div class="row"><span class="k">技能名称</span><span class="v" style="color:var(--text)">weekly-report <span style="color:var(--text3)">›</span></span></div>
+        <div class="row"><span class="k">显示名称</span><span class="v" style="color:var(--text)">周报助手 <span style="color:var(--text3)">›</span></span></div>
+        <div class="row"><span class="k">描述</span></div>
+        <div style="padding:0 16px 14px"><div style="background:#e5e5ea;border-radius:12px;padding:10px 12px;color:var(--text2);font-size:14px">根据本周的对话记录整理出周报草稿…</div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">新建态同款：范围行下面用分段按钮选「全局 / 项目」，选项目时再多一行选项目——只是从单独的卡搬进基本信息卡的第一行。</p>
+</div>
+</body>
+</html>

@@ -16,21 +16,16 @@ export class SqliteSkillRegisterRepository implements SkillRegisterRepository {
 
     constructor(private readonly conn: TdbcConnection) {}
 
-    /** nm-style: keep-public — 实现 SkillRegisterRepository.listScopeRows 端口方法；内联会把查询 SQL 搬进调用层。 */
-    async listScopeRows(scopeKey: string): Promise<SkillRegisterRow[]> {
-        const rows = await TdbcTemplate.query<{ skill_name: string; enabled: number }>(this.conn, this.parser, SkillRegisterSql.listScopeRows, { scopeKey });
-        return rows.map((row) => ({ skillName: String(row.skill_name), enabled: Number(row.enabled) !== 0 }));
-    }
-
     /** nm-style: keep-public — 实现 SkillRegisterRepository.listDisabledNames 端口方法；内联会把查询 SQL 搬进调用层。 */
     async listDisabledNames(scopeKey: string): Promise<string[]> {
         const rows = await TdbcTemplate.query<{ skill_name: string }>(this.conn, this.parser, SkillRegisterSql.listDisabledNames, { scopeKey });
         return rows.map((row) => String(row.skill_name));
     }
 
-    /** nm-style: keep-public — 实现 SkillRegisterRepository.insertScanRow 端口方法；内联会把写回 SQL 搬进调用层。 */
-    async insertScanRow(scopeKey: string, skillName: string): Promise<void> {
-        await TdbcTemplate.execute(this.conn, this.parser, SkillRegisterSql.insertScanRow, { scopeKey, skillName });
+    /** nm-style: keep-public — 实现 SkillRegisterRepository.listAllRows 端口方法；内联会把查询 SQL 搬进调用层。 */
+    async listAllRows(): Promise<SkillRegisterRow[]> {
+        const rows = await TdbcTemplate.query<{ scope_key: string; skill_name: string; enabled: number }>(this.conn, this.parser, SkillRegisterSql.listAllRows, {});
+        return rows.map((row) => ({ scopeKey: String(row.scope_key), skillName: String(row.skill_name), enabled: Number(row.enabled) !== 0 }));
     }
 
     async setEnabled(scopeKey: string, skillName: string, enabled: boolean): Promise<void> {

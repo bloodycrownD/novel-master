@@ -1,6 +1,7 @@
 # 技能注册表技术方案（skill_register 替代 skill_disabled_rule）
 
 > 负责人需求 R1–R7 已拍板，本方案只负责忠实落地；执行者照第 4/7/10 章的清单与签名级变更编码即可。
+> **修订（2026-12-07，负责人拍板）**：扫描后对账机制整体去除——注册表降格为纯「范围 + 技能名 → 是否启用」的开关表，只在用户拨开关时写入；应用内改名的单条 UPDATE 行迁移保留；agent 直改目录名留下的孤儿行不清理不报错，由手动「数据清理」链新增的 skill-register-gc 步骤低频清走。涉及对账的章节（§0 R4 行、§3、§4.1、§5、§7.1、§8、§9、§10.3、§12 R4、§14、§15）已按本修订同步改写。
 > **基线声明（2026-12-07）**：分支 ui-tuning，工作区 HEAD `1c4c01109`。文中核心层与桌面端的行号是上一轮审查时核实过的（个别可能漂 1~3 行，以符号名定位为准）；mobile 的路径以执行时工作区为准（`screens/skills/`、`components/skills/`、`lib/service/skills/` 若在执行时已搬迁，import 路径以届时工作区为准，引用关系不变）。
 > 硬约束：本方案不含任何 git 写操作、gradle / adb / Metro / 启动应用操作；执行者也一样。
 > 编码风格依据 `.agents/skills/nm-code-style/SKILL.md`（已通读）；分层与生成物专区依据 `packages/core/ARCHITECTURE.md`。
@@ -14,7 +15,7 @@
 | R1 退役 skill_disabled_rule，改一张技能注册表 | 新表 `skill_register` + 新仓储 `SkillRegisterRepository`；旧表 DDL/旧仓储/旧 mapper 物理删除 | §2、§4.1、§4.4、§10 | §12 T-R1-1/2/3 |
 | R2 唯一标识 = 范围 + 技能名（目录名），不引入生成 id | PK `(scope_key, skill_name)`；skill_name 口径 = **目录名**（见 §2.2 论证） | §2.2 | §12 T-R2-1/2 |
 | R3 只存唯一键/范围/enabled 三列，不存可从文件读出的字段 | 列集恰为三列（唯一键两列 + 是否启用）；展示名/描述/路径/有效无效一律实时读文件 | §2.1、§3 | §12 T-R3-1 |
-| R4 列表实时读 VFS，一致性由现有扫描顺手维护，不另起同步 | listSkills 出口「diff 后写回」，稳态零写；扫描写回只插删行（插新行 enabled=1 / 删消失行），**绝不碰 enabled**；交错窗口靠候选存在性复核收口 | §5、§9 | §12 T-R4-1…8 |
+| R4 列表实时读 VFS；注册表不维护与目录的一致性（修订：对账机制整体去除） | 注册表只回答「哪些名字被关了」；listSkills 扫描目录 + 一次 `listDisabledNames`，读失败降级全启用显示；目录里技能的出现/消失不需要行，孤儿行由手动清理链的 skill-register-gc 低频清走 | §5、§8.7、§9 | §12 R4（修订后） |
 | R5 全局范围开关；同名覆盖顺序不变 | scope_key 值域扩 `'global'`；setDisabled 扩 SkillListScope（project 域空 projectId 拒绝）；禁用判定按「范围 + 名」分走——关全局只关全局那份，项目同名副本不受影响（§6） | §4.2、§6 | §12 T-R5-1…6 |
 | R6 启用状态随整库走，备份/云同步零改动 | 注册表是普通业务表，随整库文件被备份/云同步照常携带；不进 dump/scrub/restore 表集，备份链路零改动（拍板记录见 §15 第 2 条） | 零改动（原第 11 章废弃） | 零新增 |
 | R7 老数据迁移：已关闭记录原样带入，不得重新打开 | SCHEMA_BOOT_VERSION 24→25 + `skill-register-v1` 迁移体：搬行（enabled=0）→ DROP 旧表，单事务可重入 | §10 | §12 T-R7-1…5 |
@@ -91,7 +92,7 @@
 ### 1.7 与本方案相关的两条机制事实
 
 - **listSkills 已经算出 valid**：`skills.service.ts:216-265` 逐技能读 SKILL.md 并 `SkillFrontMatter.parse`；无效三类：缺 SKILL.md（`:229-239` `error.skill.entry_file_missing`）、front matter name ≠ 目录名（`:244-254` `error.skill.name_dir_mismatch`，条目以**目录名**为身份保留）、schema 不过（front_matter_missing/unparsable/field_invalid）。技能根目录不存在（VFS_NOT_FOUND）返回空数组（`:187-189`）；每技能边界一次 `hooks.checkpoint()`（`:217-220`）。
-- **VFS 直改绕过 SkillService**：文件浏览器直改 SKILL.md / 增删目录、LLM 工具直写（`agent-allowed-paths` 把 `/meta/skills` 与 projectMeta 放进 LLM 可写前缀）、ZIP 导入落盘走 `vfsIo.import`——这些路径只有等下一次 listSkills 才被看见。R4 的「扫描顺手维护注册表」与它们天然对齐（改动发生 → 下次扫描对账），不需要也不应该另起同步机制。
+- **VFS 直改绕过 SkillService**：文件浏览器直改 SKILL.md / 增删目录、LLM 工具直写（`agent-allowed-paths` 把 `/meta/skills` 与 projectMeta 放进 LLM 可写前缀）、ZIP 导入落盘走 `vfsIo.import`——这些路径只有等下一次 listSkills 才被看见。修订后注册表不再维护与目录的一致性（对账已去除），这些直改留下的孤儿行由 skill-register-gc 兜底（§8.7），不需要也不应该另起同步机制。
 
 ---
 
@@ -135,11 +136,11 @@ CREATE TABLE IF NOT EXISTS skill_register (
 
 | 列 | 真数据属性 | 写入方与时机 | 读方 |
 |---|---|---|---|
-| `scope_key` | 身份的一部分；`'global'` 或 `'project:{pid}'`，不随 VFS 路径改写（继承 `skills.service.ts:88-94` 注释口径） | 随行插入（扫描写回 / 迁移 / 项目复制） | 一切按范围读的查询 |
-| `skill_name` | 身份的一部分；= 技能目录名。改名技能时由 rename 跟随 | 随行插入；`updateSkillInfo` 改名时迁移 | 同上 |
-| `enabled` | **真数据**；用户开关。1=启用，0=关闭；**无行 = 启用**（默认启用口径与旧负清单「无行=启用」一致，迁移语义无缝） | 仅 `SkillService.setDisabled`（行尾开关）写入/修改；扫描写回插行恒 enabled=1、绝不碰既有行的它 | ① `effectiveSkills` 取两域 `enabled=0` 名单、按条目范围分走判定（§6）；② `listSkills` 出口拼 `SkillListItem.enabled`（只看本范围行） |
+| `scope_key` | 身份的一部分；`'global'` 或 `'project:{pid}'`，不随 VFS 路径改写（继承 `skills.service.ts:88-94` 注释口径） | 随行写入（开关 / 改名迁移 / 项目复制） | 一切按范围读的查询 |
+| `skill_name` | 身份的一部分；= 技能目录名。应用内改名时由 renameByName 跟随 | 随开关落行；`updateSkillInfo` 改名时迁移 | 同上 |
+| `enabled` | **真数据**；用户开关。1=启用，0=关闭；**无行 = 启用**（默认启用口径与旧负清单「无行=启用」一致，迁移语义无缝） | 仅 `SkillService.setDisabled`（行尾开关）写入/修改 | ① `effectiveSkills` 取两域 `enabled=0` 名单、按条目范围分走判定（§6）；② `listSkills` 出口拼 `SkillListItem.enabled`（只看本范围行） |
 
-行的生命周期：扫描发现新技能 → 插行（enabled=1）；技能从该范围消失 → 删行；改名 → 行随 rename 迁移；删技能/删项目 → 连带删行；项目复制 → 行整域复制（enabled 随行带）；云同步/备份 → 零改动，本表随整库文件走（R6 拍板记录见 §15 第 2 条）。
+行的生命周期（修订后）：只在用户拨开关时落行/改列（`setDisabled`）；应用内改名 → 行随 renameByName 迁移一次（单条 UPDATE，用户显式操作，值得保留状态）；删技能/删项目 → 连带删行（deleteSkill / purge 事务内，保留不动）；项目复制 → 行整域复制（enabled 随行带）；agent 直接改目录名不经上述任何一条路 → 旧行自然成为孤儿行、新名字无行 = 开启（预期行为），孤儿行不清理不报错，由手动「数据清理」链的 skill-register-gc 低频清走（§8.7）；云同步/备份 → 零改动，本表随整库文件走（R6 拍板记录见 §15 第 2 条）。
 
 ---
 
@@ -150,19 +151,17 @@ CREATE TABLE IF NOT EXISTS skill_register (
 新端口 `packages/core/src/domain/repo/skills/port/skill-register.port.ts`（旧 port 文件删除）；新实现 `packages/core/src/domain/repo/skills/impl/sqlite-skill-register.repository.ts`（旧 impl 文件删除）。签名（全部一行式，遵循 nm-code-style §2）：
 
 ```ts
-/** 注册表行（diff 与快照读取用）。 */
-export interface SkillRegisterRow { readonly skillName: string; readonly enabled: boolean; }
+/** 注册表行（全表枚举用）。 */
+export interface SkillRegisterRow { readonly scopeKey: string; readonly skillName: string; readonly enabled: boolean; }
 
 export interface SkillRegisterRepository {
-    /** 列某域全部行（扫描 diff 与 enabled 拼装用）。 */
-    listScopeRows(scopeKey: string): Promise<SkillRegisterRow[]>;
-    /** 列某域已关闭的技能名（enabled=0 行；effectiveSkills 用）。 */
+    /** 列某域已关闭的技能名（enabled=0 行；listSkills / effectiveSkills 用）。 */
     listDisabledNames(scopeKey: string): Promise<string[]>;
-    /** 扫描写回：插一行扫描到的技能（enabled=1；已存在时无操作，保住既有 enabled）。 */
-    insertScanRow(scopeKey: string, skillName: string): Promise<void>;
+    /** 列全表行（跨 scope；孤儿行清理 skill-register-gc 用）。 */
+    listAllRows(): Promise<SkillRegisterRow[]>;
     /** 开关：落关闭/开启（行不存在时兜底插行，INSERT OR REPLACE）。 */
     setEnabled(scopeKey: string, skillName: string, enabled: boolean): Promise<void>;
-    /** 删一行（deleteSkill project 域连带）。 */
+    /** 删一行（deleteSkill project 域连带 / 孤儿行清理）。 */
     removeRow(scopeKey: string, skillName: string): Promise<void>;
     /** 清空某域全部行（项目删除）。 */
     removeScope(scopeKey: string): Promise<void>;
@@ -175,15 +174,15 @@ export interface SkillRegisterRepository {
 }
 ```
 
-旧 7 方法 → 新方法的对应：`upsert(scopeKey, name)`（落禁用行）→ `setEnabled(scopeKey, name, false)`；`remove` → `removeRow`（deleteSkill 用）——注意 `setEnabled(…, true)` 在行存在时走 UPDATE enabled=1，与旧 `remove` 的「无行可删=保持无行」不同：开关路径必须允诺「开 = 表里这行明确 enabled=1」，两种状态（无行 / 有行 enabled=1）在所有读方（`listDisabledNames` 只看 enabled=0）下等价，无行为差异。`listDisabledNames`、`removeScope`、`removeAllScopesByName`、`renameByName`、`copyScopeRules` 语义同名保留。
+旧 7 方法 → 新方法的对应：`upsert(scopeKey, name)`（落禁用行）→ `setEnabled(scopeKey, name, false)`；`remove` → `removeRow`（deleteSkill 用）——注意 `setEnabled(…, true)` 在行存在时走 UPDATE enabled=1，与旧 `remove` 的「无行可删=保持无行」不同：开关路径必须允诺「开 = 表里这行明确 enabled=1」，两种状态（无行 / 有行 enabled=1）在所有读方（`listDisabledNames` 只看 enabled=0）下等价，无行为差异。`listDisabledNames`、`removeScope`、`removeAllScopesByName`、`renameByName`、`copyScopeRules` 语义同名保留。修订（2026-12-07）：原方案的 `listScopeRows`（扫描 diff 用）与 `insertScanRow`（扫描写回插行）随对账机制一并去除，改设 `listAllRows()`（全表枚举，孤儿行清理专用读口）。
 
-mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 生成）：`listScopeRows`（SELECT skill_name, enabled WHERE scope_key=? ORDER BY skill_name）、`listDisabledNames`（SELECT skill_name WHERE scope_key=? AND enabled=0 ORDER BY skill_name）、`insertScanRow`（INSERT OR IGNORE，enabled=1）、`setEnabledUpdate` + `setEnabledInsert`（两语句形态，镜像 `renameByNameUpdate/Delete` 先例：先 `UPDATE skill_register SET enabled=? WHERE scope_key=? AND skill_name=?`，再 `INSERT OR REPLACE INTO skill_register (scope_key, skill_name, enabled) VALUES (?,?,?)`——OR REPLACE 无条件执行即可，行存在时被整行替换为 enabled=目标值 的行，行不存在时兜底插行；表只有三列，无被替换掉的旁列）、`removeRow`、`removeScope`、`removeAllScopesByName`、`renameByNameUpdate`、`renameByNameDelete`、`copyScopeRules`（INSERT OR IGNORE SELECT，enabled 随行带）。模板能力 `<if test>` / `<foreach>` 均为 `SqlTemplateParser` 现成能力（`chat-project.mapper.xml:28` 的 foreach 先例）。
+mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 生成）：`listDisabledNames`（SELECT skill_name WHERE scope_key=? AND enabled=0 ORDER BY skill_name）、`listAllRows`（SELECT scope_key, skill_name, enabled 全表 ORDER BY scope_key, skill_name）、`setEnabledUpdate` + `setEnabledInsert`（两语句形态，镜像 `renameByNameUpdate/Delete` 先例：先 `UPDATE skill_register SET enabled=? WHERE scope_key=? AND skill_name=?`，再 `INSERT OR REPLACE INTO skill_register (scope_key, skill_name, enabled) VALUES (?,?,?)`——OR REPLACE 无条件执行即可，行存在时被整行替换为 enabled=目标值 的行，行不存在时兜底插行；表只有三列，无被替换掉的旁列）、`removeRow`、`removeScope`、`removeAllScopesByName`、`renameByNameUpdate`、`renameByNameDelete`、`copyScopeRules`（INSERT OR IGNORE SELECT，enabled 随行带）。模板能力 `<if test>` / `<foreach>` 均为 `SqlTemplateParser` 现成能力（`chat-project.mapper.xml:28` 的 foreach 先例）。
 
 ### 4.2 SkillService 端口（`service/skills/port/skills.port.ts`）
 
 | 方法 | 变更 | 说明 |
 |---|---|---|
-| `listSkills(scope, hooks?)` | 返回类型不变（`Outcome<SkillListItem[]>`），条目增字段 | `SkillListItem` 增 `readonly enabled: boolean`（`domain/model/skills/skill-service-types.ts:13-16`）：**该范围内此技能是否启用（注册表 enabled；无行 = 启用）**。实现见 §5——扫描结束顺手对账后拼出，这就是下游「一次拿到全部技能 + valid + enabled」的接口，不另设新方法 |
+| `listSkills(scope, hooks?)` | 返回类型不变（`Outcome<SkillListItem[]>`），条目增字段 | `SkillListItem` 增 `readonly enabled: boolean`（`domain/model/skills/skill-service-types.ts:13-16`）：**该范围内此技能是否启用（注册表 enabled；无行 = 启用）**。实现见 §5——扫描结束后一次读本范围关闭名单拼出，这就是下游「一次拿到全部技能 + valid + enabled」的接口，不另设新方法 |
 | `effectiveSkills(projectId)` | 签名不变，禁用判定改按「范围 + 名」 | R5 拍板（§15 第 1 条）：`Promise.all` 四路——两域 `listSkills` + 两域 `listDisabledNames`；两份名单**不并集**，分开传给 `EffectiveSkills.compute`（§6）。项目条目只看项目名单；全局条目对两份名单并查（全局行关闭、或本项目有同名关闭行，都算关闭）——后者专为保住「会话技能页对全局条目拨开关写当前项目行」的现状行为 |
 | `setDisabled(projectId, name, disabled)` | **签名变更**：`(scope: SkillListScope, name: string, disabled: boolean)` | `SkillListScope = "global" | {projectId}`（`skill-service-types.ts:10`）。global 传 `"global"`（R5 全局页签开关），project 传 `{projectId}`。方法名与 disabled 参数极性不变，调用方改动最小。**project 域空 projectId 校验（本方案新增，补旧缺口）**：`scope !== "global"` 且 projectId 缺省/空串时返回 `Result.err(SKILL_MISSING_PROJECT_ID)`——与同文件 `skillRootOfDomain` 的同款校验（`skills.service.ts:75-83`）对齐；旧 `setDisabled`（`:363-373`）无此校验、空串会拼出 `scope_key='project:'` 脏行，而 purge 按真实 pid 清 scope（`purge-deleted.manager.ts:150`）、该脏行无任何按 scope 的清理通道，故校验必须在构造 scopeKey 之前拦截。`skillScopeKey` 本身保持纯构造（listSkills 侧由 `skillRootOf` 先行校验，同款分层） |
 | `readSkillFile / writeSkillFile / assertSkillNameNotReservedForCreate / deleteSkill / updateSkillInfo` | 签名不变 | 内部把事务内 `new SqliteSkillDisabledRuleRepository(tx)` 换成 `new SqliteSkillRegisterRepository(tx)`；`disabledScopeKeyOfProject` 收进统一的 `skillScopeKey(scope: SkillListScope): string`（返回 `'global'` 或 `` `project:${pid}` ``，保留「不得跟随 VFS 改写」注释口径） |
@@ -211,30 +210,21 @@ mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 
 
 ---
 
-## 5. 扫描写回（注册表与文件一致性的唯一维护机制，R4）
+## 5. 注册表读路径与写入点（修订：对账去除后的口径）
 
-### 5.1 挂点与算法
+### 5.1 读路径（不变的部分）
 
-挂在 `SkillsService.listSkills`（`skills.service.ts:178-268`）的**成功出口**：items 排序后（`:266`）、返回前。新增私有方法 `reconcileRegister(scopeKey: string, scanned: ReadonlyArray<{name: string}>): Promise<ReadonlySet<string>>`（表无 valid 列，diff 只看名字），返回该范围的禁用名单供 `enabled` 拼装：
+`listSkills` 扫描目录拼条目（front matter 元数据与有效性照旧实时现算）后，一次 `listDisabledNames(scopeKey)` 取本范围关闭名单拼 `enabled`（无行 = 启用）；读失败降级为空集——warn 日志、按全启用显示、不上抛（`listSkills` 的既有契约是已知失败走 `Outcome` 返回值、方法主体不抛，上抛会把「扫描本身完好」的情形一路打成聊天回合装配失败）。`effectiveSkills` 同理：两域 `listSkills` + 两域 `listDisabledNames` 四路并发、两份名单不并集（§6）。读路径不依赖「表里有全部技能的行」——条目集合来自 VFS 扫描，表只提供关闭名字；孤儿行不在 VFS 就不进清单。
 
-1. 事务外 `listScopeRows(scopeKey)` 读现行行集（一次 SELECT）。
-2. 内存 diff，只有两类差异：`toInsert` = scanned 有而表没有（插新行，enabled=1）；`toDelete` = 表有而 scanned 没有（删消失行）。
-3. **无差异 → 不开事务、不写**，直接用第 1 步的行集算禁用名单返回（稳态写 = 0；diff 本身是内存操作）。
-4. 有差异 → `this.deps.conn.transaction(async (tx) => { … })`：事务内用 tx 现造 `SqliteSkillRegisterRepository` 重读行集、重算 diff，然后**对 toInsert / toDelete 候选逐个做 VFS 目录存在性复核**（tx 现造 `SqliteVfsEntryRepository` 走 `listEntriesUnderPrefix`，形态同 `skills.service.ts:576-579` 的 `skillDirExists`；查的是 `vfs_entry` 表、tx 直通不经 mutex，§9.2 的死锁红线仍守）：toInsert 候选的目录已不存在（扫描后被删）→ 跳过不插；toDelete 候选的目录仍存在（`renameByName` 刚把行迁到新名）→ 跳过不删。复核通过才逐条 apply（`insertScanRow` / `removeRow`）。**scanned 清单来自事务外的扫描、事务内不重采——重读行集只能修正行侧，插回/误删必须靠存在性复核收口**（窗口分析见 §9.2 第 2 条）。技能数正常规模（几十）、候选通常 0~几个，逐条幂等键操作 + 每候选一次目录行查询即可；若想走批量，`TdbcTemplate.insertMultiValues`（`template-helper.ts:56`，900 变量分块）配 `<foreach collection="rows">` 语句是现成先例（`legacy-table-rebuild.ts:125`）。
-5. 用 apply 后的行集（或重读一次）算 `disabledNames` 返回；`listSkills` 把 items 映射成 `{...item, enabled: !disabledNames.has(item.name)}`。
+### 5.2 写入点（只有三类）
 
-**失败分支（不上抛，降级返回；覆盖读写两处）**：对账给 `listSkills` 引入了旧实现没有的 DB 失败面（旧 `listSkills` `:178-268` 只碰 VFS），共两处——第 1 步事务外的 `listScopeRows` 读、第 4 步事务写。两处都必须降级，不得把错误上抛：`listSkills` 的既有契约是已知失败走 `Outcome` 返回值、方法主体不抛（`:190-193`「其余清单读取失败沿返回值接力（五期门⑦），由调用方收口」），`effectiveSkills`（`:270-277`）也不接异常；一旦上抛，注册表的一次失败会把「扫描本身完好」的情形一路打成聊天回合装配失败（`run-agent-turn.service.ts:938-941` 把 Err 交 finishTurnFailure）与两端列表页报错。落地：`reconcileRegister` 整体包 try/catch（含第 1 步读），失败时 `LogFactory.create("skills")` 记 warn 日志、扫描结果照常返回 `Outcome.completed`；`disabledNames` 按失败点分口径——**第 4 步写失败**：用第 1 步事务外读到的行集拼（行集在写前读到，仍是有效快照）；**第 1 步读失败**：取空集，全部条目按 `enabled=true` 显示（读失败时表状态未知，按「无行 = 启用」的默认口径走；不跳过 enabled 字段——`SkillListItem.enabled` 必填，DTO 同构）。注册表由此滞后至多一个刷新周期，由下次扫描对账自愈（与 §9.2 第 3 条同一自愈通道）；读/写失败都不破坏任何已落库状态（失败分支没有写发生），用户已关闭的行仍在表中、下次扫描正常读回。事务里不会有业务 `AppError`（纯 SQL 操作），无需 `unwrapTxDomainError` 解包——`updateSkillInfo` `:540-546` 的解包收口是业务错误透传通道，这里用不上。
+1. **用户拨开关**：`setDisabled` → `setEnabled`（无行 = 开启，行 enabled=0 = 关闭；对外签名与语义不变）。
+2. **应用内改名迁行**：`updateSkillInfo` 事务内 `renameByName` 一次（UPDATE OR IGNORE + 清旧行）——用户显式操作、值得保留状态，且它是一句 SQL，不是同步机制。agent 直接改目录名不经这条路，旧行自然成为孤儿行，新名字无行 = 开启——预期行为。
+3. **连带清理**：删技能（deleteSkill 事务内 `removeRow` / `removeAllScopesByName`）、删项目（purge 事务内 `removeScope`）保留不动；项目复制 `copyScopeRules` 保留不动。
 
-### 5.2 明确不写回的分支（防止误清空）
+### 5.3 孤儿行（对账去除后的残留物）
 
-- VFS 根目录不存在（VFS_NOT_FOUND → 空清单，`skills.service.ts:187-189`）：**跳过对账**。保守不删——该范围理论上不该有行（删技能/删项目都有连带清理），真出现孤儿留给有清单的下次扫描。
-- 清单读取失败（`Outcome.failed`）：跳过。
-- `hooks.checkpoint()` 命中（cancelled/replaced，`skills.service.ts:217-220`）：跳过——半份清单不写。
-- 对账失败（第 1 步行集读失败 / 第 4 步写回事务失败）：**降级不上抛**——记 warn 日志、扫描结果照常返回；写失败用第 1 步行集拼 `enabled`，读失败取空集全部按启用显示（详见 §5.1「失败分支」）。
-
-### 5.3 为什么这样能守住一致性（R4 的「顺手维护」口径）
-
-每次 listSkills 本来就遍历每个技能并解析 SKILL.md，「有哪些技能」在那一步是现成的（valid 同样在那一步现算，供列表条目使用）；写回只维护行集（有哪些技能），挂在同一次扫描的出口，VFS 直改 / ZIP 落盘 / LLM 工具改动的可见时机不变（改动发生 → 下次扫描对账）。**不引入新的扫描时机、不设后台对账任务**。`effectiveSkills`（聊天热路径）每次调两域 listSkills，各自触发一次对账——稳态（无差异）下只多两 SELECT，写为零。
+目录里已没有对应技能的行（agent 直删目录 / 直改目录名）不清理、不报错：列表条目来自 VFS 扫描，孤儿行不进清单（不会出现「可开关的幽灵行」）；`listDisabledNames` 只取 enabled=0 行，孤儿 enabled=0 行的唯一可见效果是「同名技能再次出现时保持关闭」——这是修订后设计的明确行为（T-REG-3 锁住，见 §12）。悬空孤儿行由手动「数据清理」链的 `SkillRegisterGc.purgeOrphanRows` 低频清走（§8.7）：删「目录里已没有对应名字的行」与「范围已不存在的行」，只删行、绝不改 enabled，无孤儿零写入。
 
 ---
 
@@ -259,7 +249,7 @@ mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 
 | 4 | `src/generated/schema/schema.generated.ts`、`src/generated/sql/skills/*` | 只随脚本重生成，不手改 |
 | 5 | `src/domain/repo/skills/port/skill-register.port.ts` | 新建（§4.1）；删 `skill-disabled-rule.port.ts` |
 | 6 | `src/domain/repo/skills/impl/sqlite-skill-register.repository.ts` | 新建（参照旧 impl 的 TdbcTemplate + parser 形态）；删 `sqlite-skill-disabled-rule.repository.ts` |
-| 7 | `src/service/skills/impl/skills.service.ts` | deps/getter 换 register（`:50`、`:123-125`）；`skillScopeKey(scope)` 取代 `disabledScopeKeyOfProject`（`:88-94`）；`listSkills` 出口接 `reconcileRegister` + enabled 拼装（§5）；`effectiveSkills` 四路两名单（§6）；**`updateSkillInfo` 内的展示名查重门（`:457`）也调 `EffectiveSkills.compute`**——入参换成两份名单后这里传两个空集（查重只关心合并后的条目，与关闭名单无关）；`setDisabled` 换 scope 签名 + `setEnabled`（`:363-373`），**入口补 project 域空 projectId 校验（`SKILL_MISSING_PROJECT_ID`，先例 `skillRootOfDomain` `:75-83`）**；`deleteSkill`（`:397-405`）与 `updateSkillInfo`（`:487`、`:532-538`）事务内换新仓储；头注释「负清单」表述改注册表 |
+| 7 | `src/service/skills/impl/skills.service.ts` | deps/getter 换 register（`:50`、`:123-125`）；`skillScopeKey(scope)` 取代 `disabledScopeKeyOfProject`（`:88-94`）；`listSkills` 出口一次 `listDisabledNames` 拼 enabled + 读失败降级（§5；修订后无 `reconcileRegister`）；`effectiveSkills` 四路两名单（§6）；**`updateSkillInfo` 内的展示名查重门（`:457`）也调 `EffectiveSkills.compute`**——入参换成两份名单后这里传两个空集（查重只关心合并后的条目，与关闭名单无关）；`setDisabled` 换 scope 签名 + `setEnabled`（`:363-373`），**入口补 project 域空 projectId 校验（`SKILL_MISSING_PROJECT_ID`，先例 `skillRootOfDomain` `:75-83`）**；`deleteSkill`（`:397-405`）与 `updateSkillInfo`（`:487`、`:532-538`）事务内换新仓储；头注释「负清单」表述改注册表 |
 | 8 | `src/service/skills/port/skills.port.ts` | `setDisabled` 签名（§4.2）、`SkillListItem` 再导出自动带 enabled、`@remarks` 表名表述 |
 | 9 | `src/domain/model/skills/skill-service-types.ts` | `SkillListItem` 增 `readonly enabled: boolean`（`:13-16`） |
 | 10 | `src/domain/component/effective-skills/effective-skills.ts` | 输入改两份名单 `globalDisabledNames` / `projectDisabledNames`，判定按条目范围分走（§6）；同名覆盖与 `effective` 公式不动，函数仍为纯函数 |
@@ -269,6 +259,7 @@ mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 
 | 14 | `src/bootstrap/schema-migrations/index.ts` | `SCHEMA_MIGRATIONS` 增 `SkillRegisterV1`（排在 `VfsUnifiedPathV1` 之后） |
 | 15 | `src/bootstrap/schema-migrations/skill-register-v1.ts` | 新建迁移体（§10.3） |
 | 16 | `src/public/skills.ts` | 零改动（无新增公开符号；`SkillListItem` 已导出，enabled 随类型走） |
+| 16b | `src/domain/manager/maintenance/skill-register-gc.manager.ts`（修订后新增） | 孤儿行清理管理器 `SkillRegisterGc.purgeOrphanRows(conn)`（§8.7）；挂进 `db-maintenance.manager.ts` 的 `runDatabaseMaintenance` 第一步 |
 
 不碰：`src/generated/migration/vfs_unified_path_migration.mapper.generated.ts`、`vfs-unified-path-v1/*`（§4.4）。
 
@@ -306,7 +297,7 @@ mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 
 | 34 | `test/vfs-migration-verify.perf.ts:139` | 导出比对表清单换 `skill_register`（或两边对照按迁移阶段区分——该脚本核对 v23 迁移，若其 bootstrap 现在会连带跑 v25 迁移，比对基线取搬行后状态） |
 | 35 | `test/package-exports/snapshots/public-skills-allowlist.json` | 零改动（无新公开符号）；`main-entry-allowlist.json:33` 亦零改动——本方案不动备份链路，不更名 `ProviderTableSnapshotIo`（§15 第 2 条） |
 | 37 | `test/skills/effective-skills.test.ts` | 入参改两份名单（§4.3）；按 §12 新增 compute 级用例（T-R5-7） |
-| 36 | `test/architecture/domain-layer-direction.test.ts` | 零改动预期（新仓储住 `repo/skills/{port,impl}/`、对账逻辑住 service 层，全部合法）；跑一遍确认 |
+| 36 | `test/architecture/domain-layer-direction.test.ts` | 零改动预期（新仓储住 `repo/skills/{port,impl}/`、孤儿行清理管理器住 `manager/maintenance/`，全部合法）；跑一遍确认 |
 
 ---
 
@@ -314,7 +305,7 @@ mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 
 
 ### 8.1 改名（`updateSkillInfo`，`skills.service.ts:427-548`）
 
-事务内目录迁移后照旧走 `renameByName`（新仓储同名方法，UPDATE OR IGNORE + 清旧行）：project 域迁 `(project:{pid}, from→to)` 单行；global 域迁所有域（含 `'global'` 域自身——旧口径 `renameByName(null,…)` 本来就是全 scope）。`skills.service.ts:529-531` 文档化的孤儿边界（global X 与 project P 的 X 并存时改 global 名连带迁 (P,X) 行）**原样继承**，注释保留。改名只迁行、不改任何列值。**目标行已存在时的行为（新表与旧表不同，必须写进代码注释）**：UPDATE OR IGNORE 保留目标行及其 `enabled`、删掉源行，源行的 `enabled` 随之丢弃。旧端口注释「禁用行无附加数据，两行等价，合并不丢信息」在新表不成立，注释随代码改写。触发前提很窄：改名前的事务内目录查重只查目录不查注册表行（`skills.service.ts:491`），所以只有「目标名的目录已不在、但它的注册表行还没被下一次扫描清掉」这个窗口里（§9.2 第 3 条）才会撞上；撞上时改名后的技能沿用残留行的开关状态。主路径由目录查重门拦住，此边界接受并记录。
+事务内目录迁移后照旧走 `renameByName`（新仓储同名方法，UPDATE OR IGNORE + 清旧行）：project 域迁 `(project:{pid}, from→to)` 单行；global 域迁所有域（含 `'global'` 域自身——旧口径 `renameByName(null,…)` 本来就是全 scope）。`skills.service.ts:529-531` 文档化的孤儿边界（global X 与 project P 的 X 并存时改 global 名连带迁 (P,X) 行）**原样继承**，注释保留。改名只迁行、不改任何列值。**目标行已存在时的行为（新表与旧表不同，必须写进代码注释）**：UPDATE OR IGNORE 保留目标行及其 `enabled`、删掉源行，源行的 `enabled` 随之丢弃。旧端口注释「禁用行无附加数据，两行等价，合并不丢信息」在新表不成立，注释随代码改写。触发前提很窄（修订后口径）：目标名的残留行只可能来自 agent 直接改目录名留下的孤儿行（没有扫描对账去清它，§5.3）；撞上时改名后的技能沿用残留行的开关状态。主路径由目录查重门拦住，此边界接受并记录。
 
 ### 8.2 删除技能（`deleteSkill`，`skills.service.ts:375-412`）
 
@@ -322,22 +313,28 @@ mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 
 
 ### 8.3 删除项目（软删 + purge）
 
-软删不动表；物理清除 `purge-deleted.manager.ts:150` `removeScope(project:{pid})` 连带清行——与旧口径相同。**注意**：purge 删行的同时项目技能目录也被删（`:155-161`），两边同步消失，不会产生「扫描发现目录没了」的对账窗口。
+软删不动表；物理清除 `purge-deleted.manager.ts:150` `removeScope(project:{pid})` 连带清行——与旧口径相同。**注意**：purge 删行的同时项目技能目录也被删（`:155-161`），两边同步消失，不会产生孤儿行。
 
 ### 8.4 项目复制（`project-lifecycle.manager.ts:104`）
 
-`copyScopeRules(from, to)` 整域复制，enabled 随行带——复制出的项目保留源项目的启停状态（D1 语义原样保留，`test/skills/project-copy-skills.test.ts` 锁住）。源范围有而副本扫描时没有的技能不存在（整树都拷了），对账不会误删。
+`copyScopeRules(from, to)` 整域复制，enabled 随行带——复制出的项目保留源项目的启停状态（D1 语义原样保留，`test/skills/project-copy-skills.test.ts` 锁住）。源范围有而副本扫描时没有的技能不存在（整树都拷了），副本行集与目录天然一致。
 
 ### 8.5 导入（三条通道）
 
-- **新建 / 编辑**（`writeSkillFile` / `updateSkillInfo`）：不碰注册表——目录出现/消失由下一次 listSkills 扫描对账（R4 口径；新建后各端列表页都会立刻刷新，无需写路径插手）。**内置技能 seed 是同款通道**：启动段经 `writeSkillFile` 的 `builtinSeed` 通道种入 global 域（`skills.service.ts:348` 豁免门、`novel-master-bootstrap.ts:423-432` 事务后公共路径），同样只写 VFS、不碰注册表，被删内置技能补种后由下次扫描建行。
-- **ZIP 导入**（mobile `SkillFormScreen.tsx:242` `vfsIo.import` 直写 VFS）：同上，落盘不经 SkillService，靠下次扫描对账。
-- **文件浏览器 / LLM 工具直改**：同上。
-- 对账延时的一致性代价：改动发生到下一次列表刷新之间，注册表短暂滞后；所有读方（列表页、effectiveSkills）都以「扫描结果 ∪ 注册表 enabled」为准，滞后窗口内 `enabled` 仍按旧行走——技能刚建出来时无行 = 启用，符合直觉。
+- **新建 / 编辑**（`writeSkillFile` / `updateSkillInfo`）：不碰注册表——修订后注册表无行 = 启用，目录出现不需要行（新建后各端列表页都会立刻刷新）。**内置技能 seed 是同款通道**：启动段经 `writeSkillFile` 的 `builtinSeed` 通道种入 global 域（`skills.service.ts:348` 豁免门、`novel-master-bootstrap.ts:423-432` 事务后公共路径），同样只写 VFS、不碰注册表。
+- **ZIP 导入**（mobile `SkillFormScreen.tsx:242` `vfsIo.import` 直写 VFS）：同上，落盘不经 SkillService、不碰注册表（无行 = 启用）。
+- **文件浏览器 / LLM 工具直改**：同上；直删 / 直改目录名留下的孤儿行见 §5.3 / §8.7。
+- 一致性口径：注册表里没有「目录里有哪些技能」的信息，也不需要——所有读方（列表页、effectiveSkills）都以「扫描结果 ∪ 注册表关闭名单」为准；同名技能再次出现时沿用残留行的关闭状态（预期行为，T-REG-3）。
 
 ### 8.6 云同步落盘 / 备份导入（整库替换）
 
 替换进来的库文件自带它自己版本的 `skill_register`（若来自 v25+ 快照）——注册表是普通业务表、随整库文件一起被替换，启用状态随库走（R6 拍板口径，§15 第 2 条）。若替换进来的是 v24 旧库文件：慢路径 canonical DDL 建出空 `skill_register` → runPending 里 `skill-register-v1` 未登记 → 执行搬行（旧表行 → enabled=0）→ DROP 旧表 → user_version 升 25。**旧备份导入后负清单状态不丢**（§10.1 场景推演）。
+
+### 8.7 孤儿行清理（修订后新增：手动「数据清理」链的一步）
+
+`domain/manager/maintenance/skill-register-gc.manager.ts` 的 `SkillRegisterGc.purgeOrphanRows(conn)` 挂在 `DbMaintenance.create(conn).runDatabaseMaintenance()` 的第一步（缓存 GC 之前、`before` 存储采样之前）。算法：`listAllRows()` 列全表 → global 行探测 `/meta/skills/{name}`、`project:{pid}` 行按在用项目集合（`ProjectRepository.list()` 只出未删行）探测 `/projects/{pid}/meta/skills/{name}`（根换算复用 `VfsRoots.skillRoot`，不自己拼路径；存在性直接查 `vfs_entry` 前缀，无注入缝）→「目录里没有该名字」「范围已不存在（项目已删/软删，无恢复通道）」「scope 形态未知」三类按孤儿收走 → 单事务批量 `removeRow`。只删行、绝不改 enabled；无孤儿零写入。
+
+**执行时机**：用户点「存储配置 → 数据清理 → 清理数据库空间」按钮（mobile `lib/service/storage/storage.service.ts` 的 `maintenance.run`、desktop `db-maintenance.service.ts`），以及启动期收尾的 `DbMaintenance.runStartupOnce`（同一条链、进程内至多一次的既有去重闸）。**与 purge-deleted 的关系**：删技能/删项目在删除事务内的 `removeRow` / `removeAllScopesByName` / `removeScope` 是主清（同步、随删除走），skill-register-gc 是兜底扫（只兜 agent 直改不经 service 的残留与历史遗留），两者并存、职责不重叠。不进 BackgroundPurge 调度、不新增设置项、不改按钮文案（现有「回收缓存冗余并压缩数据库文件」的描述足以覆盖）。
 
 ---
 
@@ -347,19 +344,13 @@ mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 
 
 每进程一条活动连接、每连接一把 FIFO `AsyncMutex`（`packages/core/src/infra/tdbc/logic/async-mutex.ts`；better-sqlite3 驱动 execute/query/transaction 全部 `mutex.run` 包裹，事务持锁横跨 BEGIN→COMMIT）。所以两端所有 DB 操作天然串行，不存在两条语句真并发，只有「请求粒度的交错」。tx 句柄（TransactionalConnection）的操作**不再进 mutex**（`connection.ts` 注释「Runs execute without mutex」）。
 
-### 9.2 红线与边界
+### 9.2 红线与边界（修订后）
 
-1. **死锁红线**：`reconcileRegister` 的事务回调内**只能用 tx 现造的仓储**（注册表仓储 + 存在性复核用的 `SqliteVfsEntryRepository(tx)`）；复用捕获根 conn 的 `this.deps.vfs` 或缺省 getter 的仓储会与外层事务互等死锁（`ARCHITECTURE.md:65` 事务纪律；先例注释 `skills.service.ts:419-421`、落地样板 `:487,499`——事务内 tx 现造 VFS 正是该先例的形态）。
-2. **交错窗口的真实边界**：窗口 = 「listSkills 读完 VFS（scanned 已固定在内存）」到「对账事务拿到连接 mutex」之间。事务持锁横跨 BEGIN→COMMIT（`packages/tdbc-driver-better-sqlite3/src/connection.ts:43-69`，`transaction` 整体在 `mutex.run` 内执行）——**拿锁之后不可能再有写者插进重读与提交之间**，「重读之后、提交之前被删」这类窗口不存在。落在窗口内的写者分三类，防线各不相同：
-   - **开关写**（setDisabled 只 UPDATE enabled）：防线①（写回只插删行，绝不写 enabled）+ INSERT OR IGNORE 对它有效——与插删行正交，互不打回。
-   - **删除**（deleteSkill 删目录 + 删行）：scanned 仍含该技能、重读行集已无该行 → diff 判 toInsert。**事务内重读重比对 toInsert 方向无效**（scanned 不重采，重读的只是行集）——不复核就会把行插回。防线 = §5.1 步骤 4 的目录存在性复核（目录已不存在 → 不插）。
-   - **改名**（updateSkillInfo 事务：目录迁移 + renameByName 迁行）——**窗口里最重的一种**：scanned 含旧名、重读行集含 `(scope,new)` → diff 判 toInsert=旧名、toDelete=`(scope,new)`。不复核就会把 renameByName 刚迁来的行（可能 `enabled=0`）删掉、插回旧名 `enabled=1` 孤儿行；下次扫描 VFS 只有新名 → 删孤儿行、重建 `(scope,new)` 且 `enabled=1`——**用户已关闭的开关被静默重置，不可自愈**。防线 = 同一处存在性复核：toDelete 候选 `(scope,new)` 目录仍在 → 不删；toInsert 候选旧名目录已不在 → 不插。
-   - 复核落在锁内执行、锁后无交错，锁前落窗的删除/改名都被复核拦下——**复核落地后对账写回的交错窗口收口**。残余只剩「对账提交之后、listSkills 返回之前」的写者，那影响的是本已陈旧的扫描快照本身（listSkills 的既有快照语义），不是注册表问题。
-3. **孤儿行的真实后果（对账不复核时的兜底认知）**：listSkills 的 items 来自 VFS 扫描（`skills.service.ts:196-214` 的 filesBySkill），孤儿行不在 VFS 就不进 items——**列表不会出现「可开关的幽灵行」**；且对账插回的孤儿行恒 `enabled=1`（insertScanRow 的语句形态），不进 `listDisabledNames`（只取 `enabled=0` 行），也不会误伤 effectiveSkills 的禁用判定。孤儿行只脏表，由下一次有清单的扫描删除。至于「目录被文件浏览器绕过 service 直删、`enabled=0` 行暂留」：这是负清单时代就存在的既有路径（直删不经 deleteSkill 的连带清理），同样由下次扫描自愈，不是本方案引入的窗口。
-4. **两个并发列表请求**（mobile 设置页 global+每项目并行、desktop 管理页同款）：不同 scope 的对账互不相干（scope_key 隔离）；同 scope 两个对账串行执行后第二个 diff 为空，零写。
-5. **对账事务持锁代价**：稳态零事务；有差异时一个短事务（SELECT + 少量候选的存在性查询 + 几条幂等写），技能数几十的库持锁微秒~毫秒级，期间排队的 IPC 请求顺延执行，可接受。这是「只在有差异时写」的价值：`effectiveSkills` 在每次主回合 + 每个子代理装配各跑两域对账（`run-agent-turn.service.ts:938-941,1358-1366`），若每次都开写事务，写放大会落在聊天热路径上——diff 门把它归零。
-6. **`listSkills` 返回的 enabled 的轻微滞后**：禁用名单取自对账读取的行集；并发开关发生在读取之后、返回之前的窗口内，本次返回的 enabled 可能差一拍，UI 下次聚焦刷新即校正（mobile 面板本身是乐观更新 + 聚焦静默刷新，`SkillPanelScreen.tsx:89-113`）。不为此加锁。
-7. **`effectiveSkills` 四路并发的先后顺序**：两域 `listSkills`（含对账写回）与两域「列关闭名单」是 `Promise.all` 并发，名单可能在某域对账写回之前读出。这不产生条目与表的可见错配：被对账删掉的行对应的技能必然不在本次扫描的条目里，被插回的行恒 `enabled=1`、不进关闭名单；剩下的只有「四个读之间被别的请求写入」造成的一拍滞后，与第 6 条同类、下次调用自愈。不要为排序加锁或改成串行。
+1. **死锁红线**：事务回调内**只能用 tx 现造的仓储**（`updateSkillInfo` / `deleteSkill` 事务内的注册表仓储与 VFS 仓储照旧）；复用捕获根 conn 的仓储会与外层事务互等死锁（`ARCHITECTURE.md:65` 事务纪律）。`skill-register-gc` 跑在事务外的根连接上（单事务批量删），不经 mutex 嵌套。
+2. **原对账窗口分析整体失效**：没有扫描写回，就不存在「扫描读完 VFS 到对账拿锁」的窗口；原第 1~5 条（候选存在性复核、diff 门、持锁代价、并发列表对账互不相干）随对账机制删除一并作废。
+3. **孤儿行的真实后果**：listSkills 的 items 来自 VFS 扫描，孤儿行不在 VFS 就不进 items——**列表不会出现「可开关的幽灵行」**；孤儿 enabled=0 行只影响「同名技能再次出现时保持关闭」（预期行为，T-REG-3 锁住），悬空行由 skill-register-gc 低频清走（§8.7）。
+4. **`listSkills` 返回的 enabled 的轻微滞后**：关闭名单取自读取时的行集；并发开关发生在读取之后、返回之前的窗口内，本次返回的 enabled 可能差一拍，UI 下次聚焦刷新即校正（mobile 面板本身是乐观更新 + 聚焦静默刷新，`SkillPanelScreen.tsx:89-113`）。不为此加锁。
+5. **`effectiveSkills` 四路并发的先后顺序**：两域 `listSkills` 与两域「列关闭名单」是 `Promise.all` 并发，四路读之间被别的请求写入只造成一拍滞后，与第 4 条同类、下次调用自愈。不要为排序加锁或改成串行。
 
 ---
 
@@ -393,7 +384,7 @@ mapper 语句集（`skill-register.mapper.xml`，全部经 `gen-sql-mapper.mjs` 
 4. **行数对账（DROP 前置核对，不可省）**：`COUNT(*)` 旧表与 `skill_register` 各一次，两数不等即抛错——整个 bootstrap 事务回滚、迁移登记不落库（`schema-migrations/index.ts:60-79` 失败语义）。DROP 旧表是不可逆点（§13），搬行若被 INSERT OR IGNORE 静默吞掉部分行，DROP 后无任何补救；一行 SQL 的廉价双保险把「静默吞行 + DROP 掩盖」堵死在迁移阶段。
 5. **DROP 旧表**：`DROP TABLE IF EXISTS skill_disabled_rule`，走 DDL 常量 + `TdbcTemplate.execute`（DDL 通道豁免 mapper 的先例：`migration-ddl.ts:4-7`）。
 
-整个迁移跑在 bootstrap 单事务内，任何一步抛错 → 整个 bootstrap 事务回滚 → 数据库保持迁移前完整状态（`vfs-unified-path-v1/index.ts:9-14` 的失败语义）。`INSERT OR IGNORE` 兜重复执行；迁移不写任何扫描派生值，首次 listSkills 对账负责把行集跟上现实（§5）。
+整个迁移跑在 bootstrap 单事务内，任何一步抛错 → 整个 bootstrap 事务回滚 → 数据库保持迁移前完整状态（`vfs-unified-path-v1/index.ts:9-14` 的失败语义）。`INSERT OR IGNORE` 兜重复执行；迁移不写任何派生值，迁移后可能的孤儿行无害——读路径只取 enabled=0 行、无行 = 启用（§5），悬空行由 skill-register-gc 低频清走（§8.7）。
 
 ### 10.4 退役路线（记录在案，本轮不做）
 
@@ -426,24 +417,19 @@ tag 升过基线后，`skill-register-v1` 按第五轮退役同款退役：源�
 
 - **T-R3-1**（并入 T-R1-2 的列集断言）：表中不存在 displayName/description/path 类列；`SkillListItem` 的展示元数据在直接改 SKILL.md 后的下次 listSkills 立即变化（证明列表元数据走实时读，不来自表）。
 
-### R4 扫描顺手维护
+### R4 注册表读路径与孤儿行（修订后）
 
-- **T-R4-1**（`skills.service.test.ts` 新增）：绕过 service 直写 VFS 建一个技能目录（`vfs.write(/meta/skills/x/SKILL.md)`），首次 `listSkills("global")` 后注册表出现 `('global','x',enabled=1)` 行。
-- **T-R4-2**（同上）：直删该目录后再次 listSkills，行被删除；直改 SKILL.md 使 front matter 无效后再次 listSkills，**行仍在**（对账按名字 diff，与有效性无关；表无 valid 列，无效只体现在返回条目的 `SkillListItem.valid` 上）。
-- **T-R4-3**（同上，防吞开关）：`setDisabled({projectId}, x, true)` 后重写该项目 SKILL.md 并再次 listSkills（触发一次对账），该行 `enabled=0` 保持不变（写回只插删行，不碰 enabled）。
-- **T-R4-4**（同上，稳态零写）：连续两次 listSkills，第二次不产生任何写（可用行集快照/写计数断言，或以「重复执行幂等」的最弱断言兜底：第二次后行集与第一次相同）。
-- **T-R4-5**（同上，不误清空）：技能根目录不存在（fresh 项目未建目录）时 listSkills 返回空且注册表行不被清（先手工插一行再断言行仍在）。
-- **T-R4-6**（`skills.service.test.ts` 新增，**改名/删除落在扫描后、对账拿锁前的行为锁**）：用 deps 注入缝（`SkillsServiceDeps.register?: SkillRegisterRepository`）包一层带闸门的仓储——`listScopeRows` 首次调用时挂起，放行前先执行 `updateSkillInfo` 改名（或直删 VFS 目录），精确复现「scanned 含旧名、行集已迁为 (scope,new) / 已删」的交错；放行后断言：① renameByName 迁来的 `(scope,new)` 行仍在且 `enabled=0`（不被对账当「扫描没有」删掉，关闭状态不被重置）；② 旧名行不被插回；③ 删除交错下被删技能的行不被插回。没有存在性复核（§5.1 步骤 4）时 ①② 必红。
-- **T-R4-6 实现提示**：闸门必须挂在向外层仓储委托**之前**——第 1 步读行集经根连接的 mutex，挂起点若落在委托期间，mutex 被占住，随后注入的 `updateSkillInfo` 事务会等自己而死锁。
-- **T-R4-7**（`skills.service.test.ts` 新增，写回失败降级）。**注入点注意**：第 4 步 apply 用的是「tx 现造 `SqliteSkillRegisterRepository`」（§5.1），不走 deps 注入缝，所以在缝上让 `insertScanRow` 抛错注不进故障、测试会空转变假绿。可用的注入点二选一：连接层故障注入（先查 `test/helpers/` 下有没有现成的失败注入样板，有就用）；没有的话让 `SkillsServiceDeps` 提供一个「事务内注册表仓储工厂」的可覆盖项（生产缺省值就是 `tx => new SqliteSkillRegisterRepository(tx)`），测试覆盖它返回 `insertScanRow` 必抛的仓储。做法：先直写 VFS 建新技能使 diff 非空，再调 `listSkills`——断言返回仍是 `Outcome.completed`、条目齐全（新技能的 `enabled` 按第 1 步行集拼出 = true），**错误不向调用方抛**；随后一次正常 `listSkills` 把漏写的行补齐（自愈，§5.1「失败分支」）。
-- **T-R4-8**（`skills.service.test.ts` 新增，行集读失败降级）：deps 注入缝让 `listScopeRows` 抛错，调 `listSkills`——断言返回仍是 `Outcome.completed`、条目齐全且 `enabled` 全为 true（空集口径，§5.1「失败分支」），**错误不向调用方抛**（旧 `listSkills` 不碰 DB，这条失败面是本方案新增的，必须锁死）；随后一次正常 `listSkills` 恢复 enabled 真值。
+- **T-R4-8**（`skills.service.test.ts`，注册表读失败降级）：deps 注入缝让 `listDisabledNames` 抛错，调 `listSkills`——断言返回仍是 `Outcome.completed`、条目齐全且 `enabled` 全为 true（空集口径，§5.1），**错误不向调用方抛**；随后一次正常 `listSkills` 恢复 enabled 真值。
+- **T-REG-3**（`skills.service.test.ts`，新设计行为锁）：`setDisabled` 落关闭行后 agent 直删目录——目录消失后行仍在（孤儿行 enabled=0 不动、不报错、不进清单）；同名技能再次出现（直建目录）仍是关闭状态（无行才启用，残留关闭行继续生效）。
+- **T-SKGC**（`test/maintenance/skill-register-gc.test.ts`，孤儿行清理）：孤儿行被删；在用技能行保留（enabled=0 / enabled=1 两种显式行都不被碰）；范围已不存在（项目软删）的行被删、global 范围行不受影响、scope 形态未知的行收走；无孤儿零写入（`total_changes` 不变）；手动清理链 `runDatabaseMaintenance` 全链跑通并清掉孤儿。
+- 原 T-R4-1…7（扫描插行 / 消失删行 / 对账不碰 enabled / 稳态零写 / VFS_NOT_FOUND 跳过对账 / 闸门交错 / 写回失败降级）随对账机制删除一并失去意义，用例已删除；其中「fresh 项目 listSkills 返回空清单」由既有 `empty-state.test.ts` 覆盖，「无效技能保留条目」由清单侧既有用例覆盖，无覆盖损失。
 
 ### R5 全局范围
 
 - **T-R5-1**（`skills.service.test.ts` 新增）：`setDisabled("global", g, true)` 后（g 无任何项目副本），任意两个项目的 `effectiveSkills` 中 g 都 `disabled=true, effective=false`；`setDisabled("global", g, false)` 恢复。
 - **T-R5-2**（同上）：`setDisabled({projectId:p1}, x, true)` 只影响 p1 的 effectiveSkills，p2 不受影响（现成行为回归锁）。
 - **T-R5-3**（同上）：global 与 p1 同名技能 y，`setDisabled("global", y, true)` 后：p1 的**项目条目** y 不受影响（`disabled=false`、`effective=true`，并按同名覆盖标 `overridden`；全局原件被剔除、不出现在输出里，`effective-skills.ts:64`）——「关全局只关全局那份」；没有项目副本的项目里，全局条目 y `disabled=true`；`setDisabled("global", y, false)` 恢复（同名覆盖顺序回归锁）。
-- **T-R5-4**（`skills-schema.test.ts` 或 service 测试）：scope_key 值域 `'global'` 的行与 `project:{pid}` 行按 PK 隔离（`listScopeRows("global")` 不含项目行，反之亦然）。
+- **T-R5-4**（`skills-schema.test.ts` 或 service 测试）：scope_key 值域 `'global'` 的行与 `project:{pid}` 行按 PK 隔离（直查表断言：global 行不含项目行，反之亦然）。
 - **T-R5-5**（`skills.service.test.ts` 新增，空 projectId 拒绝）：`setDisabled({projectId: ""}, x, true)` 返回 `Result.err(SKILL_MISSING_PROJECT_ID)`，且注册表**无 `scope_key='project:'` 的脏行**（校验发生在构造 scopeKey 之前，§4.2）；`setDisabled("global", x, true)` 不受该校验影响。
 - **T-R5-6**（`skills.service.test.ts` 新增，会话面板写法的现状锁）：y 只存在于 global 域时，`setDisabled({projectId: p1}, y, true)`（会话面板对全局条目拨开关的写法，§7.2 #21）后：p1 的 effectiveSkills 中全局条目 y `disabled=true`（判定第二条：global 条目也看项目名单，§6），p2 的 y 不受影响；`setDisabled({projectId: p1}, y, false)` 恢复。
 - **T-R5-7**（`test/skills/effective-skills.test.ts` 新增，compute 纯函数级，入参直接构造）：① 项目条目只看项目名单——名字只在全局名单里时，项目条目 `disabled=false`；② 全局条目两份名单并查——名字只在项目名单里时 `disabled=true`；③ `disabledByGlobal`：全局条目命中全局名单为 true，仅命中项目名单为 false，项目条目恒为 false。
@@ -480,13 +466,11 @@ tag 升过基线后，`skill-register-v1` 按第五轮退役同款退役：源�
 
 | # | 风险 | 缓解 |
 |---|---|---|
-| 1 | 对账写回落在聊天热路径（effectiveSkills 每回合两域各跑一次）造成写放大/持锁 | diff 门：无差异零写零事务（§5.1 第 3 步）；稳态只剩每域一 SELECT。风险剩余量：技能数极大（数百）时单次 diff 与 SELECT 变长——目前规模不成立，方案不为其加缓存（R4 拍板口径） |
-| 2 | 「扫描→写回」窗口与开关/删除/改名交错 | 窗口 = 「扫描读完 VFS」到「对账事务拿锁」（锁后 mutex 串行无交错，`connection.ts:43-69`）。开关交错由「写回不碰 enabled」防住；删除/改名交错由 toInsert/toDelete 候选的 VFS 目录存在性复核收口（§5.1 步骤 4、§9.2 第 2 条）——不复核的后果是改名场景下用户关闭状态被静默重置（不可自愈），属必修防线不是可选优化；T-R4-6 行为锁兜底 |
-| 3 | listSkills 的 VFS_NOT_FOUND 早退分支漏对账造成孤儿行滞留 | 保守跳过（§5.2）+ 删技能/删项目均有连带清理，孤儿只可能来自极端路径，且有清单的下次扫描自愈 |
-| 4 | 桌面 `SkillsToggleRequest` DTO 变更漏改 renderer 调用 | 编译期必红（shared 类型）；调用点唯一（SessionSkillPanel.tsx:64），§7.2 #21 已列 |
-| 5 | mobile 逐项目 N+1 列表在对账加读后请求数翻倍感知 | 每域只多一 SELECT（内存 diff），且 mobile 设置页 N+1 的收口归下游界面方案，不归本表 |
-| 6 | 迁移撞号（并行迭代同时 bump） | 以主干现值为准顺延的既定纪律（§10.2） |
-| 7 | `vfs-migration-verify.perf.ts` 等校验脚本对新旧表清单的假设漂移 | §7.4 #34 已列入改造；跑该脚本核对 |
+| 1 | 孤儿行悬空（agent 直删/直改名后 enabled=0 行滞留） | 读路径天然免疫：孤儿行不进清单（条目来自 VFS 扫描），唯一可见效果是「同名技能再次出现时保持关闭」（预期行为，T-REG-3 锁住）；悬空行由手动「数据清理」链的 skill-register-gc 低频清走（§8.7） |
+| 2 | 桌面 `SkillsToggleRequest` DTO 变更漏改 renderer 调用 | 编译期必红（shared 类型）；调用点唯一（SessionSkillPanel.tsx:64），§7.2 #21 已列 |
+| 3 | mobile 逐项目 N+1 列表的请求耗时感知 | listSkills 每域只多一 SELECT（读关闭名单），且 mobile 设置页 N+1 的收口归下游界面方案，不归本表 |
+| 4 | 迁移撞号（并行迭代同时 bump） | 以主干现值为准顺延的既定纪律（§10.2） |
+| 5 | `vfs-migration-verify.perf.ts` 等校验脚本对新旧表清单的假设漂移 | §7.4 #34 已列入改造；跑该脚本核对 |
 
 ---
 
@@ -499,3 +483,4 @@ tag 升过基线后，`skill-register-v1` 按第五轮退役同款退役：源�
 3. **表不设 valid 列，只存是否启用**（负责人拍板）：新表三列 = 唯一键两列 + enabled。列表页的有效/无效来自每次 listSkills 实时扫描（`SkillListItem.valid`），表里的 valid 列没有任何读方，按「不存可实时读出的字段」同一口径去掉；「迁移后存量行 valid 初值」之问随之消失（搬行只插 `scope_key, skill_name, enabled=0`，§10.3）。
 4. **桌面 `SkillsToggleRequest` DTO 形态（前轮已定）**：扩 `domain` + 可空 `projectId`（镜像 `SkillsListRequest`，§7.2 #18/#19）——一个通道一个语义，桌面管理页全局页签将来接开关时零新增通道；桌面会话面板固定传 `domain: 'project'`（§7.2 #21），桌面全局开关 UI 入口何时接、是否接，归下游界面方案定。
 5. **mobile 设置页 N+1 列表的收口（前轮已定）**：本方案只在每域补一 SELECT；「global 一次 + 每项目一次」合并成单请求属查询面优化，归下游界面方案，不在本表方案扩 API。
+6. **扫描后对账机制整体去除（2026-12-07 负责人拍板，本文档 §5/§8/§9/§12/§14 已按此修订）**：技能列表本来就是每次实时扫描 VFS 得到的，注册表只该回答「哪些技能被用户关了」，对账（扫描插删行 + 存在性复核 + 双失败降级）是多余的同步逻辑。注册表降格为纯开关表：写入点只剩用户拨开关、应用内改名的单条 UPDATE 迁行（一句 SQL 不是同步机制）、删除/复制连带；agent 直接改目录名的旧行为孤儿行——新名无行 = 开启是合理行为，孤儿行由手动「数据清理」链的 skill-register-gc 兜底清走（§8.7），不进后台调度。

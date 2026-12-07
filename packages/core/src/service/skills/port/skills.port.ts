@@ -22,8 +22,10 @@ export type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem,
  *
  * @remarks 读写经单树 VfsService 落 `vfs_entry`（两域绝对前缀
  * `/meta/skills/{name}/` 与 `/projects/{pid}/meta/skills/{name}/`）；
- * 启停状态读写技能注册表 `skill_register`（listSkills 扫描出口顺手对账
- * 行集：发现新技能插行 enabled=1 / 消失技能删行，绝不碰既有行 enabled）。
+ * 启停状态读写技能注册表 `skill_register`——纯「范围 + 技能名 → 是否启用」
+ * 的开关表，只在用户拨开关时写入（无行 = 启用），与目录清单没有一致性
+ * 维护逻辑；目录里消失的技能的行留作孤儿，由手动「数据清理」链的
+ * skill-register-gc 低频清走。
  * 已知失败（校验不通过、技能不存在、builtin 保护、缺 projectId）走
  * `Result.err(AppError)`；未知异常（含事务回滚与 TdbcError 解包）仍走 throw。
  */
@@ -32,10 +34,10 @@ export interface SkillService {
    * 技能清单（含 files 相对路径、front matter 元数据、有效性、本范围是否启用）。
    *
    * 已知失败走返回值（五期门⑦）：清单读取的非 NOT_FOUND 失败（IO / DB 异常）
-   * 收 `Outcome.failed`；技能根目录不存在不算失败，返回空数组（此时跳过
-   * 注册表对账，保守不删行）。`hooks.checkpoint` 在每个技能边界同步判停，
-   * 命中返回 `Outcome.cancelled` / `Outcome.replaced`（中断不是错误），不返回
-   * 半份清单、也不写回（半份清单不进注册表）。条目 `enabled` 只看本范围行。
+   * 收 `Outcome.failed`；技能根目录不存在不算失败，返回空数组。注册表关闭
+   * 名单读失败时降级为全启用显示（不上抛）。`hooks.checkpoint` 在每个技能
+   * 边界同步判停，命中返回 `Outcome.cancelled` / `Outcome.replaced`（中断不是
+   * 错误），不返回半份清单。条目 `enabled` 只看本范围行。
    */
     listSkills(scope: SkillListScope, hooks?: LongTaskHooks): Promise<Outcome<SkillListItem[]>>;
 
