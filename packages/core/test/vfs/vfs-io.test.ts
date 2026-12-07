@@ -1,14 +1,14 @@
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unzipSync, zipSync  } from "fflate";
 import {  DefaultVfsIoService  } from "@novel-master/core/vfs";
-import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
-import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/domain/model/character-card/character-card-limits.js";
-import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/domain/component/zip/vfs-zip-validate.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  DefaultVfsZipIoService  } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
+import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
+import {  CHARACTER_CARD_MAX_INPUT_BYTES  } from "../../src/internal/domain/model/character-card/character-card-limits.js";
+import {  VFS_ZIP_MAX_ENTRY_COUNT, VFS_ZIP_MAX_UNCOMPRESSED_BYTES  } from "../../src/internal/domain/component/zip/vfs-zip-validate.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  DefaultVfsZipIoService  } from "../../src/api/service/vfs/impl/vfs-zip-io.service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

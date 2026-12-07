@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  GeminiProtocolAdapter  } from "../../../src/domain/repo/llm/gemini.adapter.js";
-import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
+import {  GeminiProtocolAdapter  } from "../../../src/internal/domain/repo/llm/gemini.adapter.js";
+import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 
 describe("gemini partial stream", () => {
     it("abort mid-stream returns partial text blocks", async () => {

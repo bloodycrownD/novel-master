@@ -3,152 +3,152 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./dist/api/index.js",
+  "types": "./dist/api/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./dist/api/index.d.ts",
+      "import": "./dist/api/index.js"
     },
     "./abort": {
-      "types": "./dist/public/abort.d.ts",
-      "import": "./dist/public/abort.js"
+      "types": "./dist/api/abort.d.ts",
+      "import": "./dist/api/abort.js"
     },
     "./common": {
-      "types": "./dist/common/index.d.ts",
-      "import": "./dist/common/index.js"
+      "types": "./dist/api/common/index.d.ts",
+      "import": "./dist/api/common/index.js"
     },
     "./agent": {
-      "types": "./dist/public/agent.d.ts",
-      "import": "./dist/public/agent.js"
+      "types": "./dist/api/agent.d.ts",
+      "import": "./dist/api/agent.js"
     },
     "./chat": {
-      "types": "./dist/public/chat.d.ts",
-      "import": "./dist/public/chat.js"
+      "types": "./dist/api/chat.d.ts",
+      "import": "./dist/api/chat.js"
     },
     "./settings": {
-      "types": "./dist/public/settings.d.ts",
-      "import": "./dist/public/settings.js"
+      "types": "./dist/api/settings.d.ts",
+      "import": "./dist/api/settings.js"
     },
     "./preferences": {
-      "types": "./dist/public/preferences.d.ts",
-      "import": "./dist/public/preferences.js"
+      "types": "./dist/api/preferences.d.ts",
+      "import": "./dist/api/preferences.js"
     },
     "./compaction": {
-      "types": "./dist/public/compaction.d.ts",
-      "import": "./dist/public/compaction.js"
+      "types": "./dist/api/compaction.d.ts",
+      "import": "./dist/api/compaction.js"
     },
     "./errors": {
-      "types": "./dist/public/errors.d.ts",
-      "import": "./dist/public/errors.js"
+      "types": "./dist/api/common/errors.d.ts",
+      "import": "./dist/api/common/errors.js"
     },
     "./events": {
-      "types": "./dist/public/events.d.ts",
-      "import": "./dist/public/events.js"
+      "types": "./dist/api/events.d.ts",
+      "import": "./dist/api/events.js"
     },
     "./feature-flags": {
-      "types": "./dist/public/feature-flags.d.ts",
-      "import": "./dist/public/feature-flags.js"
+      "types": "./dist/api/feature-flags.d.ts",
+      "import": "./dist/api/feature-flags.js"
     },
     "./prompt": {
-      "types": "./dist/public/prompt.d.ts",
-      "import": "./dist/public/prompt.js"
+      "types": "./dist/api/prompt.d.ts",
+      "import": "./dist/api/prompt.js"
     },
     "./provider": {
-      "types": "./dist/public/provider.d.ts",
-      "import": "./dist/public/provider.js"
+      "types": "./dist/api/provider.d.ts",
+      "import": "./dist/api/provider.js"
     },
     "./smart-sort-rule": {
-      "types": "./dist/public/smart-sort-rule.d.ts",
-      "import": "./dist/public/smart-sort-rule.js"
+      "types": "./dist/api/smart-sort-rule.d.ts",
+      "import": "./dist/api/smart-sort-rule.js"
     },
     "./message-checkpoint": {
-      "types": "./dist/public/message-checkpoint.d.ts",
-      "import": "./dist/public/message-checkpoint.js"
+      "types": "./dist/api/message-checkpoint.d.ts",
+      "import": "./dist/api/message-checkpoint.js"
     },
     "./session-fs": {
-      "types": "./dist/public/session-fs.d.ts",
-      "import": "./dist/public/session-fs.js"
+      "types": "./dist/api/session-fs.d.ts",
+      "import": "./dist/api/session-fs.js"
     },
     "./vfs": {
-      "types": "./dist/public/vfs.d.ts",
-      "import": "./dist/public/vfs.js"
+      "types": "./dist/api/vfs.d.ts",
+      "import": "./dist/api/vfs.js"
     },
     "./workplace": {
-      "types": "./dist/public/workplace.d.ts",
-      "import": "./dist/public/workplace.js"
+      "types": "./dist/api/workplace.d.ts",
+      "import": "./dist/api/workplace.js"
     },
     "./format": {
-      "types": "./dist/public/format.d.ts",
-      "import": "./dist/public/format.js"
+      "types": "./dist/api/format.d.ts",
+      "import": "./dist/api/format.js"
     },
     "./mcp": {
-      "types": "./dist/public/mcp.d.ts",
-      "import": "./dist/public/mcp.js"
+      "types": "./dist/api/mcp.d.ts",
+      "import": "./dist/api/mcp.js"
     },
     "./tdbc": {
-      "types": "./dist/infra/tdbc/index.d.ts",
-      "import": "./dist/infra/tdbc/index.js"
+      "types": "./dist/api/driver/tdbc.d.ts",
+      "import": "./dist/api/driver/tdbc.js"
     },
     "./sksp": {
-      "types": "./dist/public/sksp.d.ts",
-      "import": "./dist/public/sksp.js"
+      "types": "./dist/api/sksp.d.ts",
+      "import": "./dist/api/sksp.js"
     },
     "./sksp-node": {
-      "types": "./dist/public/sksp-node.d.ts",
-      "import": "./dist/public/sksp-node.js"
+      "types": "./dist/api/driver/sksp-node.d.ts",
+      "import": "./dist/api/driver/sksp-node.js"
     },
     "./nmtp": {
-      "types": "./dist/public/nmtp.d.ts",
-      "import": "./dist/public/nmtp.js"
+      "types": "./dist/api/driver/nmtp.d.ts",
+      "import": "./dist/api/driver/nmtp.js"
     },
     "./tokenizer": {
-      "types": "./dist/public/tokenizer.d.ts",
-      "import": "./dist/public/tokenizer.js"
+      "types": "./dist/api/tokenizer.d.ts",
+      "import": "./dist/api/tokenizer.js"
     },
     "./llm-protocol": {
-      "types": "./dist/public/llm-protocol.d.ts",
-      "import": "./dist/public/llm-protocol.js"
+      "types": "./dist/api/llm-protocol.d.ts",
+      "import": "./dist/api/llm-protocol.js"
     },
     "./log": {
-      "types": "./dist/infra/log/index.d.ts",
-      "import": "./dist/infra/log/index.js"
+      "types": "./dist/api/common/log.d.ts",
+      "import": "./dist/api/common/log.js"
     },
     "./kkv": {
-      "types": "./dist/public/kkv.d.ts",
-      "import": "./dist/public/kkv.js"
+      "types": "./dist/api/kkv.d.ts",
+      "import": "./dist/api/kkv.js"
     },
     "./session-kkv": {
-      "types": "./dist/public/session-kkv.d.ts",
-      "import": "./dist/public/session-kkv.js"
+      "types": "./dist/api/session-kkv.d.ts",
+      "import": "./dist/api/session-kkv.js"
     },
     "./session-run-state": {
-      "types": "./dist/public/session-run-state.d.ts",
-      "import": "./dist/public/session-run-state.js"
+      "types": "./dist/api/session-run-state.d.ts",
+      "import": "./dist/api/session-run-state.js"
     },
     "./skills": {
-      "types": "./dist/public/skills.d.ts",
-      "import": "./dist/public/skills.js"
+      "types": "./dist/api/skills.d.ts",
+      "import": "./dist/api/skills.js"
     },
     "./stored-config-validity": {
-      "types": "./dist/domain/component/agent/stored-config-validity/index.d.ts",
-      "import": "./dist/domain/component/agent/stored-config-validity/index.js"
+      "types": "./dist/api/model/agent/stored-config-validity/index.d.ts",
+      "import": "./dist/api/model/agent/stored-config-validity/index.js"
     },
     "./i18n": {
-      "types": "./dist/i18n/index.d.ts",
-      "import": "./dist/i18n/index.js"
+      "types": "./dist/api/common/i18n.d.ts",
+      "import": "./dist/api/common/i18n.js"
     },
     "./i18n/catalog/chat": {
-      "types": "./dist/i18n/generated-chat-catalog.d.ts",
-      "import": "./dist/i18n/generated-chat-catalog.js"
+      "types": "./dist/api/common/i18n/catalog/chat.d.ts",
+      "import": "./dist/api/common/i18n/catalog/chat.js"
     },
     "./i18n/catalog/settings": {
-      "types": "./dist/i18n/generated-settings-catalog.d.ts",
-      "import": "./dist/i18n/generated-settings-catalog.js"
+      "types": "./dist/api/common/i18n/catalog/settings.d.ts",
+      "import": "./dist/api/common/i18n/catalog/settings.js"
     },
     "./domain/chat/presentation/*": {
-      "types": "./dist/domain/component/chat/presentation/*",
-      "import": "./dist/domain/component/chat/presentation/*"
+      "types": "./dist/api/model/chat/presentation/*",
+      "import": "./dist/api/model/chat/presentation/*"
     }
   },
   "scripts": {

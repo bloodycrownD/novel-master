@@ -1,6 +1,6 @@
 import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
-import {  GeminiProtocolAdapter  } from "../../src/domain/repo/llm/gemini.adapter.js";
+import {  GeminiProtocolAdapter  } from "../../src/internal/domain/repo/llm/gemini.adapter.js";
 
 describe("GeminiProtocolAdapter HTTP", () => {
     it("listModels uses GET /models with key query param", async () => {

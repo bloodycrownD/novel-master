@@ -1,6 +1,6 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  ApplicationModelId  } from "../../src/domain/component/provider/application-model-id.js";
+import {  ApplicationModelId  } from "../../src/internal/domain/component/provider/application-model-id.js";
 
 describe("application model id", () => {
     it("splits on first slash only", () => {

@@ -1,7 +1,7 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  CloudSyncLease  } from "../../src/infra/cloud-sync/logic/lock.js";
-import type { CloudSyncLock } from "../../src/infra/cloud-sync/model/cloud-sync-status.js";
+import {  CloudSyncLease  } from "../../src/internal/infra/cloud-sync/logic/lock.js";
+import type { CloudSyncLock } from "../../src/internal/infra/cloud-sync/model/cloud-sync-status.js";
 
 const DEVICE_A = "device-a";
 const DEVICE_B = "device-b";

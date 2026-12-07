@@ -1,10 +1,10 @@
-import {  Result  } from "../../../src/errors/either.js";
+import {  Result  } from "../../../src/internal/errors/either.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppError, AppErrorOps  } from "@/errors/app-error.js";
-import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
-import type { SessionAgentConfig } from "@/domain/model/chat/session-agent-config.js";
-import {  AgentRunShared, type AgentRunRuntimePort  } from "@/domain/manager/agent/agent-run-shared.manager.js";
+import {  AppError, AppErrorOps  } from "@/internal/errors/app-error.js";
+import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { SessionAgentConfig } from "@/internal/domain/model/chat/session-agent-config.js";
+import {  AgentRunShared, type AgentRunRuntimePort  } from "@/internal/domain/manager/agent/agent-run-shared.manager.js";
 import {  tCore  } from "../../helpers/core-i18n.js";
 import {  rejectsErr, unwrap  } from "../../helpers/result-unwrap.js";
 

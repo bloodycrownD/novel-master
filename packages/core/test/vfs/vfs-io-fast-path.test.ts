@@ -2,12 +2,12 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 import {  DefaultVfsIoService  } from "@novel-master/core/vfs";
-import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
-import {  Concurrency  } from "../../src/common/concurrency.js";
-import {  LiveHeadRevisionSeeder  } from "../../src/domain/manager/vfs/seed-live-head-revisions.manager.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  SqliteVfsContentStore  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
+import {  Concurrency  } from "../../src/internal/common/concurrency.js";
+import {  LiveHeadRevisionSeeder  } from "../../src/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();
@@ -25,7 +25,7 @@ function filesZip(count: number): Uint8Array {
  * revision 对账视图（统一路径模型：版本行直接记 path、version 全局 PK、ref_count
  * 已退役；排除 mtime——批量路径用片时刻，逐条用各文件时刻）。范围谓词含前缀根自身。
  */
-async function revisionLedger(conn: import("../../src/infra/tdbc/ports/connection.port.js").TdbcConnection, rootPath: string) {
+async function revisionLedger(conn: import("../../src/internal/infra/tdbc/ports/connection.port.js").TdbcConnection, rootPath: string) {
     const rows = await conn.query<{path: string; version: number; content_hash: string | null; status: string}>(
         `SELECT path AS path, version AS version, content_hash AS content_hash, status AS status
     FROM vfs_revision

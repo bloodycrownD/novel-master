@@ -4,9 +4,9 @@ import {  describe, it  } from "node:test";
 import {  AgentServiceFactory  } from "@novel-master/core/agent";
 import {  AppErrorOps  } from "@novel-master/core/errors";
 import {  DefaultVfsService, RevisionAwareVfsService  } from "@novel-master/core/vfs";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  BuiltinGeneralAgent, GENERAL_AGENT_FILE_PATH  } from "../../src/bootstrap/agent/seed-general-agent.js";
-import {  GENERAL_AGENT_ID } from "../../src/domain/model/agent/general-agent.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  BuiltinGeneralAgent, GENERAL_AGENT_FILE_PATH  } from "../../src/internal/bootstrap/agent/seed-general-agent.js";
+import {  GENERAL_AGENT_ID } from "../../src/internal/domain/model/agent/general-agent.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 

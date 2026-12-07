@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@novel-master/core";
+import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
 import type { ZodType } from "zod";
 
-import {  AgentDefinitionValidator, agentDefinitionSchema  } from "@novel-master/core/agent";
-import type { AgentDefinition, ValidateAgentDefinitionOptions } from "@novel-master/core/agent";
+import {  AgentDefinitionValidator  } from "@novel-master/core/agent";
+import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  AgentDefinition  } from "@novel-master/core/agent";
+import {  ValidateAgentDefinitionOptions  } from "../../src/internal/domain/component/agent/validate-agent-definition.js";
 import {  AppErrorOps  } from "@novel-master/core/errors";
 import type { ErrorKey } from "@novel-master/core/errors";
 import {  tCore  } from "../helpers/core-i18n.js";

@@ -11,10 +11,10 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
-import { Maintenance } from "../../src/domain/manager/maintenance/index.js";
-import type { MaintenanceTask } from "../../src/infra/task-scheduler/maintenance-registry.js";
-import { createVersionCleanupTask } from "../../src/domain/manager/maintenance/version-cleanup.manager.js";
-import { SessionFiles } from "../../src/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { Maintenance } from "../../src/internal/domain/manager/maintenance/index.js";
+import type { MaintenanceTask } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
+import { createVersionCleanupTask } from "../../src/internal/domain/manager/maintenance/version-cleanup.manager.js";
+import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 
 /** 测试用任务实例：上限读取口固定回落缺省（本文件的用例不写偏好行）。 */

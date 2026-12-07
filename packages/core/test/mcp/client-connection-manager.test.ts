@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AbortError } from "../../src/infra/abort/create-abort-error.js";
-import { AssertionError } from "../../src/common/assert.js";
-import type { McpFailure } from "../../src/domain/model/mcp/mcp-failure.js";
-import type { McpServerConfig } from "../../src/domain/model/mcp/mcp-server-config.js";
-import type { McpToolSnapshot } from "../../src/domain/model/mcp/mcp-tool-snapshot.js";
-import { McpConnectionManagerFactory } from "../../src/domain/manager/mcp/create-mcp-connection-manager.manager.js";
-import type { McpConnectionManager } from "../../src/domain/repo/mcp/port/mcp-connection.port.js";
-import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "../../src/infra/mcp/ports/mcp-transport.port.js";
-import type { Result } from "../../src/errors/either.js";
-import type { Interrupt } from "../../src/errors/outcome.js";
+import { AbortError } from "../../src/internal/infra/abort/create-abort-error.js";
+import { AssertionError } from "../../src/internal/common/assert.js";
+import type { McpFailure } from "../../src/internal/domain/model/mcp/mcp-failure.js";
+import type { McpServerConfig } from "../../src/internal/domain/model/mcp/mcp-server-config.js";
+import type { McpToolSnapshot } from "../../src/internal/domain/model/mcp/mcp-tool-snapshot.js";
+import { McpConnectionManagerFactory } from "../../src/internal/domain/manager/mcp/create-mcp-connection-manager.manager.js";
+import type { McpConnectionManager } from "../../src/internal/domain/repo/mcp/port/mcp-connection.port.js";
+import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "../../src/internal/infra/mcp/ports/mcp-transport.port.js";
+import type { Result } from "../../src/internal/errors/either.js";
+import type { Interrupt } from "../../src/internal/errors/outcome.js";
 
 /** tools/call 第 n 次的回法（越界按 ok）。refused = 请求函数抛错（没有 HTTP 响应）；hang = 永不响应也永不中止（RequestTimeout 用例靠官方超时赢）。 */
 type ToolCallBehavior = "ok" | "refused" | "hang" | "is-error" | "http404" | "http401" | "http403" | "http429" | "http500";

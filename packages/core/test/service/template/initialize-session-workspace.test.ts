@@ -20,11 +20,11 @@ import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  SkillsServiceFactory  } from "@novel-master/core/skills";
 import {  WorkplaceServiceFactory  } from "@novel-master/core/workplace";
-import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { VfsListEntry } from "@/domain/model/vfs/vfs-service.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  SqliteVfsRevisionRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
-import {  SessionWorkspaceInit  } from "@/domain/manager/template/initialize-session-workspace.manager.js";
+import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { VfsListEntry } from "@/internal/domain/model/vfs/vfs-service.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsRevisionRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import {  SessionWorkspaceInit  } from "@/internal/domain/manager/template/initialize-session-workspace.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

@@ -15,13 +15,13 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  MessageCheckpointFactory  } from "@novel-master/core/message-checkpoint";
-import {  BackfillBaselineCheckpoints  } from "@/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
-import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import type { MessageCheckpointRepository } from "@/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
-import {  SqliteMessageRepository  } from "@/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type { ChatMessageHeader } from "@/domain/model/chat/message.js";
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import {  BackfillBaselineCheckpoints  } from "@/internal/domain/manager/message-checkpoint/backfill-baseline-checkpoints.manager.js";
+import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import type { MessageCheckpointRepository } from "@/internal/domain/repo/message-checkpoint/port/message-checkpoint.port.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type { ChatMessageHeader } from "@/internal/domain/model/chat/message.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 
 interface Counters {

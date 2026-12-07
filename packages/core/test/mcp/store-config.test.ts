@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
-import { McpConfigStoreFactory, type McpConfigStoreDeps } from "../../src/domain/repo/mcp/impl/mcp-config-store.repository.js";
-import type { McpServerConfig } from "../../src/domain/model/mcp/mcp-server-config.js";
-import { McpSecretRefs } from "../../src/domain/repo/mcp/port/mcp-config-store.port.js";
-import { AppError, AppErrorOps } from "../../src/errors/app-error.js";
-import { Result } from "../../src/errors/either.js";
-import type { SecretStore } from "../../src/domain/model/sksp/secret-store.js";
-import type { KkvService } from "../../src/domain/model/kkv/kkv.js";
+import { McpConfigStoreFactory, type McpConfigStoreDeps } from "../../src/internal/domain/repo/mcp/impl/mcp-config-store.repository.js";
+import type { McpServerConfig } from "../../src/internal/domain/model/mcp/mcp-server-config.js";
+import { McpSecretRefs } from "../../src/internal/domain/repo/mcp/port/mcp-config-store.port.js";
+import { AppError, AppErrorOps } from "../../src/internal/errors/app-error.js";
+import { Result } from "../../src/internal/errors/either.js";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { KkvService } from "../../src/internal/domain/model/kkv/kkv.js";
 
 /** 内存 fake SecretStore：明文落 Map，断言直接读。 */
 function fakeSecretStore(): SecretStore & { readonly map: Map<string, string> } {

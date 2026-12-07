@@ -96,127 +96,123 @@ module.exports = {
     '^@novel-master/core$': '<rootDir>/test-utils/core-shim.ts',
     '^@novel-master/core/domain/chat/presentation/(.*)$': path.join(
       repoRoot,
-      'packages/core/dist/domain/component/chat/presentation/$1',
+      'packages/core/dist/api/model/chat/presentation/$1',
     ),
     '^@novel-master/core/chat$': path.join(
       repoRoot,
-      'packages/core/dist/public/chat.js',
+      'packages/core/dist/api/chat.js',
     ),
     '^@novel-master/core/i18n/catalog/chat$': path.join(
       repoRoot,
-      'packages/core/dist/i18n/generated-chat-catalog.js',
+      'packages/core/dist/api/common/i18n/catalog/chat.js',
     ),
     '^@novel-master/core/i18n/catalog/settings$': path.join(
       repoRoot,
-      'packages/core/dist/i18n/generated-settings-catalog.js',
+      'packages/core/dist/api/common/i18n/catalog/settings.js',
     ),
     '^@novel-master/core/common$': path.join(
       repoRoot,
-      'packages/core/dist/common/index.js',
+      'packages/core/dist/api/common/index.js',
     ),
     // tsconfig paths 里 @web/* 指向 src/web/*（WebView 运行时源码），Jest 需同样映射。
     '^@web/(.*)$': '<rootDir>/src/web/$1',
-    '^@novel-master/core/regex$': path.join(
-      repoRoot,
-      'packages/core/dist/public/regex.js',
-    ),
     // smart-sort-rule 公共入口（match/高亮切分/parse 单源）：同其它 core 子路径
     // 直连 dist 真实文件，避开 workspace symlink 的 exports 解析歧义。
     '^@novel-master/core/smart-sort-rule$': path.join(
       repoRoot,
-      'packages/core/dist/public/smart-sort-rule.js',
+      'packages/core/dist/api/smart-sort-rule.js',
     ),
     '^@novel-master/core/agent$': path.join(
       repoRoot,
-      'packages/core/dist/public/agent.js',
+      'packages/core/dist/api/agent.js',
     ),
     // 取消域 barrel（ABORT_KEY / AbortRegistry / createAbortScope 等）：
     // exports 只声明 import 条件，Jest 的 require 解析不到，同其它 core
     // 子路径直连 dist 真实文件。
     '^@novel-master/core/abort$': path.join(
       repoRoot,
-      'packages/core/dist/public/abort.js',
+      'packages/core/dist/api/abort.js',
     ),
     '^@novel-master/core/format$': path.join(
       repoRoot,
-      'packages/core/dist/public/format.js',
+      'packages/core/dist/api/format.js',
     ),
     '^@novel-master/core/events$': path.join(
       repoRoot,
-      'packages/core/dist/public/events.js',
+      'packages/core/dist/api/events.js',
     ),
     '^@novel-master/core/compaction$': path.join(
       repoRoot,
-      'packages/core/dist/public/compaction.js',
+      'packages/core/dist/api/compaction.js',
     ),
     // 偏好键常量公共出口（vfs.versionRetentionLimit，Step 17）：同其它 core
     // 子路径直连 dist 真实文件。
     '^@novel-master/core/preferences$': path.join(
       repoRoot,
-      'packages/core/dist/public/preferences.js',
+      'packages/core/dist/api/preferences.js',
     ),
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@novel-master/core/workplace$': path.join(
       repoRoot,
-      'packages/core/dist/public/workplace.js',
+      'packages/core/dist/api/workplace.js',
     ),
     '^@novel-master/core/feature-flags$': path.join(
       repoRoot,
-      'packages/core/dist/public/feature-flags.js',
+      'packages/core/dist/api/feature-flags.js',
     ),
     '^@novel-master/core/vfs$': path.join(
       repoRoot,
-      'packages/core/dist/public/vfs.js',
+      'packages/core/dist/api/vfs.js',
     ),
     '^@novel-master/core/nmtp$': path.join(
       repoRoot,
-      'packages/core/dist/public/nmtp.js',
+      'packages/core/dist/api/driver/nmtp.js',
     ),
     '^@novel-master/core/sksp$': path.join(
       repoRoot,
-      'packages/core/dist/public/sksp.js',
+      'packages/core/dist/api/sksp.js',
     ),
     '^@novel-master/core/kkv$': path.join(
       repoRoot,
-      'packages/core/dist/public/kkv.js',
+      'packages/core/dist/api/kkv.js',
     ),
     // 技能单源（front matter 重写等）：渲染链（skill-ui 再导出）真正加载
     // 该子路径；直连 dist 真实文件（yaml 依赖已由上方 ^yaml$ 强制 CJS）。
     '^@novel-master/core/skills$': path.join(
       repoRoot,
-      'packages/core/dist/public/skills.js',
+      'packages/core/dist/api/skills.js',
     ),
     '^@novel-master/core/message-checkpoint$': path.join(
       repoRoot,
-      'packages/core/dist/public/message-checkpoint.js',
+      'packages/core/dist/api/message-checkpoint.js',
     ),
     '^@novel-master/core/session-kkv$': path.join(
       repoRoot,
-      'packages/core/dist/public/session-kkv.js',
+      'packages/core/dist/api/session-kkv.js',
     ),
     '^@novel-master/core/session-run-state$': path.join(
       repoRoot,
-      'packages/core/dist/public/session-run-state.js',
+      'packages/core/dist/api/session-run-state.js',
     ),
     '^@novel-master/core/tdbc$': path.join(
       repoRoot,
-      'packages/core/dist/infra/tdbc/index.js',
+      'packages/core/dist/api/driver/tdbc.js',
     ),
     // token 计数 / LLM 协议层直映子出口（p22 public-surface-ownership）：
     // 同 nmtp/tdbc 口径直连 dist 真实文件。
     '^@novel-master/core/tokenizer$': path.join(
       repoRoot,
-      'packages/core/dist/public/tokenizer.js',
+      'packages/core/dist/api/tokenizer.js',
     ),
     '^@novel-master/core/llm-protocol$': path.join(
       repoRoot,
-      'packages/core/dist/public/llm-protocol.js',
+      'packages/core/dist/api/llm-protocol.js',
     ),
     // 日志端口：同其它 core 子路径直连 dist 真实文件（RN preset 的
     // customExportConditions 不含 import，未映射的子路径在 jest-resolve 就抛）。
     '^@novel-master/core/log$': path.join(
       repoRoot,
-      'packages/core/dist/infra/log/index.js',
+      'packages/core/dist/api/common/log.js',
     ),
     '^@novel-master/sksp-android$': path.join(
       repoRoot,
@@ -262,19 +258,19 @@ module.exports = {
     // 直连 dist 真实文件，同其它 core 子路径口径。
     '^@novel-master/core/stored-config-validity$': path.join(
       repoRoot,
-      'packages/core/dist/domain/component/agent/stored-config-validity/index.js',
+      'packages/core/dist/api/model/agent/stored-config-validity/index.js',
     ),
     '^@novel-master/core/session-fs$': path.join(
       repoRoot,
-      'packages/core/dist/public/session-fs.js',
+      'packages/core/dist/api/session-fs.js',
     ),
     '^@novel-master/core/prompt$': path.join(
       repoRoot,
-      'packages/core/dist/public/prompt.js',
+      'packages/core/dist/api/prompt.js',
     ),
     '^@novel-master/core/provider$': path.join(
       repoRoot,
-      'packages/core/dist/public/provider.js',
+      'packages/core/dist/api/provider.js',
     ),
     // MCP 子入口（spec Step 13/14）：完整 barrel 直连 dist 真实文件（exports 只声明
     // import 条件，Jest 的 require 解析不到，漏写会在 jest-resolve 就抛）。此前曾映射到
@@ -284,7 +280,7 @@ module.exports = {
     // （见下），barrel 恢复完整放行。
     '^@novel-master/core/mcp$': path.join(
       repoRoot,
-      'packages/core/dist/public/mcp.js',
+      'packages/core/dist/api/mcp.js',
     ),
     // pkce-challenge 的 exports 顶层只有 workerd/browser/node/default 四个条件、没有
     // require，RN preset 的 customExportConditions（['require','react-native']）命中
@@ -304,14 +300,14 @@ module.exports = {
     // （mobile 运行时经 android assets 读取，见 spec G4.4）。
     '^@novel-master/core/i18n$': path.join(
       repoRoot,
-      'packages/core/dist/i18n/index.js',
+      'packages/core/dist/api/common/i18n.js',
     ),
     // 错误通道三期新增的 public/errors 子入口（AppError / Result / Outcome）：
     // 同其它 core 子路径直连 dist 真实文件，exports 只声明 import 条件，
     // Jest 的 require 解析不到，漏写会让 format-error 等套件解析失败。
     '^@novel-master/core/errors$': path.join(
       repoRoot,
-      'packages/core/dist/public/errors.js',
+      'packages/core/dist/api/common/errors.js',
     ),
   },
 };

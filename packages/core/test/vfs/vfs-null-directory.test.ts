@@ -1,13 +1,13 @@
 /**
  * T-NULL-DIR：目录行 content_hash 双 NULL；读路径不解 ContentStore、不泄漏 `"null"`。
  */
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  readFileSync  } from "node:fs";
 import {  fileURLToPath  } from "node:url";
 import path from "node:path";
-import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
@@ -44,8 +44,8 @@ describe("directory NULL content contract", () => {
 
     it("T-NULL-DIR 负向：repo 源码禁止 String(row.content) / String(null) 伪串路径", () => {
         const here = path.dirname(fileURLToPath(import.meta.url));
-        const entrySrc = readFileSync(path.resolve(here, "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts"), "utf8");
-        const revisionSrc = readFileSync(path.resolve(here, "../../src/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts"), "utf8");
+        const entrySrc = readFileSync(path.resolve(here, "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts"), "utf8");
+        const revisionSrc = readFileSync(path.resolve(here, "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts"), "utf8");
         assert.equal(entrySrc.includes("String(row.content)"), false);
         assert.equal(revisionSrc.includes("String(row.content)"), false);
         assert.equal(entrySrc.includes("String(null)"), false);

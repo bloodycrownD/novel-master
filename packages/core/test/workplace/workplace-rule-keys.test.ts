@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  SqliteWorkplaceRepository  } from "../../src/domain/repo/workplace/impl/sqlite-workplace.repository.js";
-import {  WorkplaceServiceFactory  } from "../../src/bootstrap/workplace/create-workplace-service.js";
+import {  SqliteWorkplaceRepository  } from "../../src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  WorkplaceServiceFactory  } from "../../src/internal/bootstrap/workplace/create-workplace-service.js";
 
 describe("WorkplaceRepository 新键形往返（T-WP1①）", () => {
     it("dir_rule 以 dir_path 为主键 upsert/find/list 往返一致，ON CONFLICT 覆盖不新增行", async () => {

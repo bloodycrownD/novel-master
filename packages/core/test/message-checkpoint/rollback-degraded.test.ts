@@ -2,11 +2,11 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  RollbackErrorGuards  } from "@novel-master/core/message-checkpoint";
-import {  isSessionFsError  } from "../../src/errors/guards.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  isSessionFsError  } from "../../src/internal/errors/guards.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

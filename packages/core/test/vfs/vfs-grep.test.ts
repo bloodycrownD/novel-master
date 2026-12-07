@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  VfsGrep  } from "../../src/domain/component/vfs/vfs-grep.js";
+import {  VfsGrep  } from "../../src/internal/domain/component/vfs/vfs-grep.js";
 
 function grep(...args: Parameters<typeof VfsGrep.grepContents>) {
     const result = VfsGrep.grepContents(...args);

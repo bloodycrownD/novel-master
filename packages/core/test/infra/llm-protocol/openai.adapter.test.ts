@@ -19,14 +19,14 @@ const postSseMock = mock.fn(
     },
 );
 
-mock.module("../../../src/infra/llm-protocol/logic/llm-sse-transport.js", {
+mock.module("../../../src/internal/infra/llm-protocol/logic/llm-sse-transport.js", {
     namedExports: {
         LlmSseTransport: { post: postSseMock },
     },
 });
 
 const { OpenAiProtocolAdapter } = await import(
-    "../../../src/domain/repo/llm/openai.adapter.js"
+    "../../../src/internal/domain/repo/llm/openai.adapter.js"
 );
 
 after(() => {

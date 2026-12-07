@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  UserVfsActionXml  } from "../../src/domain/component/vfs/user-vfs-action-xml.js";
+import {  UserVfsActionXml  } from "../../src/internal/domain/component/vfs/user-vfs-action-xml.js";
 
 describe("user-vfs-action-xml", () => {
     it("build → parse round-trip，保留特殊字符与换行", () => {

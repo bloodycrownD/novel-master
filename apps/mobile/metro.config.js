@@ -12,22 +12,22 @@ const coreDistRoot = path.resolve(monorepoRoot, 'packages/core/dist');
 const coreSrcRoot = path.resolve(monorepoRoot, 'packages/core/src');
 /** Metro resolves `@novel-master/core` to dist; stale dist misses new domain modules. */
 const coreDistSmokeFiles = [
-  'index.js',
-  'public/chat.js',
-  'public/provider.js',
-  'domain/model/compaction-conditions/compaction-conditions.schema.js',
-  'domain/model/workplace/default-dir-rule.js',
-  'domain/component/tokenizer/resolve-context-window.js',
-  'domain/manager/tokenizer/count-prompt-llm-input.manager.js',
-  'domain/component/tokenizer/count-openai-style-message.js',
-  'domain/repo/tokenizer/prompt-whole-cache.js',
-  'domain/repo/tokenizer/token-chunk-cache.js',
-  'infra/tokenizer/encoding-registry.js',
-  'infra/log/index.js',
+  'api/index.js',
+  'api/chat.js',
+  'api/provider.js',
+  'internal/domain/model/compaction-conditions/compaction-conditions.schema.js',
+  'internal/domain/model/workplace/default-dir-rule.js',
+  'internal/domain/component/tokenizer/resolve-context-window.js',
+  'internal/domain/manager/tokenizer/count-prompt-llm-input.manager.js',
+  'internal/domain/component/tokenizer/count-openai-style-message.js',
+  'internal/domain/repo/tokenizer/prompt-whole-cache.js',
+  'internal/domain/repo/tokenizer/token-chunk-cache.js',
+  'internal/infra/tokenizer/encoding-registry.js',
+  'internal/infra/log/index.js',
   // exp/unistyles：基线的清单条目 registry.manager.js 已随 ui-tuning 重命名（registry →
   // family-registry），冒烟基线里没有这个文件、bundle 冒烟起不来；按现名对齐。
-  'domain/manager/tokenizer/family-registry.manager.js',
-  'bootstrap/compaction-conditions/compaction-factory.js',
+  'internal/domain/manager/tokenizer/family-registry.manager.js',
+  'internal/bootstrap/compaction-conditions/compaction-factory.js',
 ];
 for (const rel of coreDistSmokeFiles) {
   const abs = path.join(coreDistRoot, rel);
@@ -38,7 +38,7 @@ for (const rel of coreDistSmokeFiles) {
     );
   }
 }
-const coreChatJs = path.join(coreDistRoot, 'public/chat.js');
+const coreChatJs = path.join(coreDistRoot, 'api/chat.js');
 const coreChatSource = fs.readFileSync(coreChatJs, 'utf8');
 if (!coreChatSource.includes('ChatMessage')) {
   throw new Error(

@@ -15,18 +15,20 @@
  */
 
 import assert from "node:assert/strict";
-import {  Result  } from "../../src/errors/either.js";
+import {  Result  } from "../../src/internal/errors/either.js";
 import {  describe, it  } from "node:test";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  AgentServiceFactory, type AgentDefinition, type  CreateAgentRunnerDeps  } from "@novel-master/core/agent";
-import {  InMemoryAgentSession  } from "../../src/domain/component/agent/in-memory-agent-session.js";
+import {  AgentServiceFactory, type AgentDefinition  } from "@novel-master/core/agent";
+import {  type CreateAgentRunnerDeps  } from "../../src/internal/bootstrap/agent/agent-service-factory.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 import {  EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, SimpleEventBus, type AgentRunFailedPayload, type  AgentRunFinishedPayload  } from "@novel-master/core/events";
-import {  BuiltinTools, ToolRegistry, type BuiltinToolContext  } from "@novel-master/core";
+import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
+import {  type BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  type ModelRequestService  } from "@novel-master/core/provider";
-import {  type LlmChatResult  } from "@novel-master/core/llm-protocol";
-import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
+import {  type LlmChatResult  } from "../../src/internal/domain/model/llm/llm-protocol-types.js";
+import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  createMemorySessionKkv  } from "../helpers/prompt-layout-test-helpers.js";
 import {  noopSavedModelRepository  } from "../helpers/noop-saved-model-repo.js";
 import type { VfsService } from "@novel-master/core/vfs";

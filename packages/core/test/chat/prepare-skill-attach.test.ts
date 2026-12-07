@@ -5,24 +5,24 @@
  * 置位压缩重置随可见窗口继承 / skills 未接线原样带过 /
  * seen 共享方向 B：assistant 已 load 过的技能，后续 $ 引用走短标记。
  */
-import {  Result  } from "../../src/errors/either.js";
+import {  Result  } from "../../src/internal/errors/either.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  MessageBodyText  } from "../../src/domain/component/chat/content/message-body-text.js";
-import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/domain/component/chat/attachment/attach-budget.js";
-import {  PromptAssembler  } from "../../src/domain/manager/chat/prompt-assembler.manager.js";
-import type { ChatMessageData } from "../../src/domain/model/chat/message.js";
-import type { MessageAttachment } from "../../src/domain/model/chat/message-attachment.schema.js";
+import {  MessageBodyText  } from "../../src/internal/domain/component/chat/content/message-body-text.js";
+import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attach-budget.js";
+import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
+import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
+import type { MessageAttachment } from "../../src/internal/domain/model/chat/message-attachment.schema.js";
 import type {
     EffectiveSkill,
-} from "../../src/domain/component/effective-skills/effective-skills.js";
+} from "../../src/internal/domain/component/effective-skills/effective-skills.js";
 import type {
     SkillFileContent,
     SkillService,
-} from "../../src/service/skills/port/skills.port.js";
-import {  SessionKkvServiceFactory  } from "../../src/bootstrap/session-kkv/create-session-kkv-service.js";
+} from "../../src/api/service/skills/port.js";
+import {  SessionKkvServiceFactory  } from "../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

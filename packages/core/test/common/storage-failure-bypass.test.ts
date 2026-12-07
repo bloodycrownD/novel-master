@@ -19,12 +19,12 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SerializationParseText  } from "@novel-master/core";
-import {  SmartSortRuleIo  } from "@novel-master/core/smart-sort-rule";
+import {  SmartSortRuleIo  } from "../../src/internal/domain/model/smart-sort-rule/smart-sort-rule-io.js";
 // TdbcError 与 Errors.normalizeSmartSortImport 同源（src）：barrel 走 dist 副本，
 // 跨模块副本 instanceof 会漏判、DB 故障会被误套「YAML 无效」标签（本文件 D1 的牙齿）。
-import {  TdbcError  } from "../../src/infra/tdbc/errors.js";
-import {  Errors  } from "../../src/common/index.js";
-import {  ErrorMessage  } from "../../src/i18n/error-message.js";
+import {  TdbcError  } from "../../src/internal/infra/tdbc/errors.js";
+import {  Errors  } from "../../src/internal/common/index.js";
+import {  ErrorMessage  } from "../../src/internal/i18n/error-message.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 describe("YAML 导入通道的错误标签反转判据（normalizeSmartSortImportError）", () => {

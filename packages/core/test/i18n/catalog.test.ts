@@ -5,10 +5,10 @@
 import assert from "node:assert/strict";
 import {  readFileSync, readdirSync } from "node:fs";
 import {  describe, it  } from "node:test";
-import {  Catalog  } from "../../src/i18n/catalog.js";
-import {  CORE_MESSAGE_KEYS, CORE_MESSAGE_KEY_PATTERN, ERROR_KEY_DOMAINS, LABEL_KEY_DOMAINS, UI_KEY_DOMAINS, type CoreMessageKey  } from "../../src/i18n/keys.js";
+import {  Catalog  } from "../../src/internal/i18n/catalog.js";
+import {  CORE_MESSAGE_KEYS, CORE_MESSAGE_KEY_PATTERN, ERROR_KEY_DOMAINS, LABEL_KEY_DOMAINS, UI_KEY_DOMAINS, type CoreMessageKey  } from "../../src/internal/i18n/keys.js";
 import {  tCore  } from "../helpers/core-i18n.js";
-import {  CORE_CATALOGS  } from "../../src/i18n/generated-catalog.js";
+import {  CORE_CATALOGS  } from "../../src/internal/i18n/generated-catalog.js";
 
 const CATALOG_DIR = new URL("../../resources/i18n/", import.meta.url);
 // i18n 按域拆分：catalog/{error,label,ui,chat,settings}.yaml，文件名 = 组；每文件顶层 locale 段。
@@ -69,8 +69,8 @@ function paramsOf(template: string): string[] {
     return [...template.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!).sort();
 }
 
-import { CHAT_CATALOGS } from "../../src/i18n/generated-chat-catalog.js";
-import { SETTINGS_CATALOGS } from "../../src/i18n/generated-settings-catalog.js";
+import { CHAT_CATALOGS } from "../../src/internal/i18n/generated-chat-catalog.js";
+import { SETTINGS_CATALOGS } from "../../src/internal/i18n/generated-settings-catalog.js";
 
 describe("generated catalog（构建期内嵌防漂移）", () => {
     it("CORE_CATALOGS 与 YAML 解析结果逐 key 一致（改 YAML 后须重跑 gen 脚本）", () => {

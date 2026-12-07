@@ -19,10 +19,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  NovelMasterBootstrap, TdbcOpen, type TdbcConnection  } from "@novel-master/core";
-import {  BASELINE_MIGRATION_IDS, SCHEMA_BOOT_VERSION  } from "../../src/bootstrap/novel-master-bootstrap.js";
+import {  BASELINE_MIGRATION_IDS, SCHEMA_BOOT_VERSION  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  ErrorMessage  } from "../../src/i18n/error-message.js";
-import {  SchemaMigrationsTable  } from "../../src/bootstrap/schema-migrations/schema-migrations-table.js";
+import {  ErrorMessage  } from "../../src/internal/i18n/error-message.js";
+import {  SchemaMigrationsTable  } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
 import {  execLegacyVfsEntryTable  } from "./helpers/legacy-db-fixtures.js";
 
 const INDEX_NAME = "idx_vfs_entry_content_hash";

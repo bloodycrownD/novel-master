@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppError  } from "../../src/errors/app-error.js";
-import {  ReplaceNotFoundError  } from "../../src/domain/component/vfs/compute-replace-not-found-error.js";
-import {  ToolOutput  } from "../../src/domain/manager/tool/format-tool-output.manager.js";
+import {  AppError  } from "../../src/internal/errors/app-error.js";
+import {  ReplaceNotFoundError  } from "../../src/internal/domain/component/vfs/compute-replace-not-found-error.js";
+import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
 
 // entry_id 化后 vfsError.path 已是纯逻辑路径，不再含物理前缀
 // （统一路径模型退役了 formatErrorForLlm 的 vfsScope 参数与 VfsScope 类型）。

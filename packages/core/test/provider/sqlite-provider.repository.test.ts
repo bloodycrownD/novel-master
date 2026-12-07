@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqliteProviderRepository  } from "../../src/domain/repo/provider/impl/sqlite-provider.repository.js";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  SqliteProviderRepository  } from "../../src/internal/domain/repo/provider/impl/sqlite-provider.repository.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 

@@ -8,14 +8,14 @@
  * @module test/helpers/mount-tokenizer-registry-for-tests
  */
 
-import { TokenizerFamilyRegistry } from "../../src/domain/manager/tokenizer/family-registry.manager.js";
-import { ChunkSplitter } from "../../src/infra/tokenizer/logic/chunk-splitter.js";
-import { TokenizerTextCount } from "../../src/infra/tokenizer/logic/count-text-with-tokenizer.js";
-import type { TokenCountReading } from "../../src/domain/repo/tokenizer/port/token-counter.port.js";
-import type { TokenChunkCachePort } from "../../src/domain/repo/tokenizer/port/token-chunk-cache.port.js";
-import type { TokenCounterFactory, TokenCounterFactoryDeps } from "../../src/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
-import type { TokenizerFamily } from "../../src/domain/model/tokenizer/tokenizer-family.js";
-import type { TokenizerOverride } from "../../src/domain/model/tokenizer/tokenizer-override.js";
+import { TokenizerFamilyRegistry } from "../../src/internal/domain/manager/tokenizer/family-registry.manager.js";
+import { ChunkSplitter } from "../../src/internal/infra/tokenizer/logic/chunk-splitter.js";
+import { TokenizerTextCount } from "../../src/internal/infra/tokenizer/logic/count-text-with-tokenizer.js";
+import type { TokenCountReading } from "../../src/internal/domain/repo/tokenizer/port/token-counter.port.js";
+import type { TokenChunkCachePort } from "../../src/internal/domain/repo/tokenizer/port/token-chunk-cache.port.js";
+import type { TokenCounterFactory, TokenCounterFactoryDeps } from "../../src/internal/domain/repo/tokenizer/port/tokenizer-family-registry.port.js";
+import type { TokenizerFamily } from "../../src/internal/domain/model/tokenizer/tokenizer-family.js";
+import type { TokenizerOverride } from "../../src/internal/domain/model/tokenizer/tokenizer-override.js";
 
 /** 假计数器工厂的观测面：每次构造收到的 deps 与每次 countText 收到的文本。 */
 export interface FakeCounterProbe {

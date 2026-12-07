@@ -4,10 +4,10 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqliteVfsContentStore  } from "@/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import {  SqliteVfsEntryRepository  } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { Hash } from "@/common/hash.js";
-import {  ZlibCodec, VFS_CONTENT_ENCODING_ZLIB_B64, VFS_CONTENT_ENCODING_ZLIB  } from "@/domain/component/common/zlib-codec.js";
+import {  SqliteVfsContentStore  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  SqliteVfsEntryRepository  } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { Hash } from "@/internal/common/hash.js";
+import {  ZlibCodec, VFS_CONTENT_ENCODING_ZLIB_B64, VFS_CONTENT_ENCODING_ZLIB  } from "@/internal/domain/component/common/zlib-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 

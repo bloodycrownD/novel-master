@@ -1,7 +1,7 @@
 import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
-import type { ChatMessageData } from "../../src/domain/model/chat/message.js";
-import {  OpenAiProtocolAdapter  } from "../../src/domain/repo/llm/openai.adapter.js";
+import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
+import {  OpenAiProtocolAdapter  } from "../../src/internal/domain/repo/llm/openai.adapter.js";
 
 describe("OpenAiProtocolAdapter HTTP", () => {
     it("listModels uses GET /models with bearer auth", async () => {

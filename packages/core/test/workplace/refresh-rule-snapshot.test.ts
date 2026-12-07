@@ -4,11 +4,11 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SessionKkvServiceFactory  } from "../../src/bootstrap/session-kkv/create-session-kkv-service.js";
-import {  WorkplaceServiceFactory  } from "../../src/bootstrap/workplace/create-workplace-service.js";
-import {  RuleSnapshot  } from "../../src/domain/manager/workplace/refresh-rule-snapshot.manager.js";
-import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/domain/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "../../src/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  SessionKkvServiceFactory  } from "../../src/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import {  WorkplaceServiceFactory  } from "../../src/internal/bootstrap/workplace/create-workplace-service.js";
+import {  RuleSnapshot  } from "../../src/internal/domain/manager/workplace/refresh-rule-snapshot.manager.js";
+import {  RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_FILE_CACHE, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "../../src/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec  } from "../../src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

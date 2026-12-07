@@ -10,25 +10,26 @@
  */
 
 import {  outcomeValue  } from "../../helpers/outcome-value.js";
-import {  Result  } from "../../../src/errors/either.js";
+import {  Result  } from "../../../src/internal/errors/either.js";
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
 import {  TextBlocks  } from "@novel-master/core/chat";
-import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition, type AgentTurnRuntimePort  } from "@novel-master/core/agent";
-import type { LlmChatResult, LlmStreamEvent } from "@novel-master/core/llm-protocol";
-import type { ModelRequestService, ModelRequestOptions } from "@/service/provider/port/model-request.port.js";
-import {  SqliteMessageCheckpointRepository  } from "@/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/domain/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
-import type { AbortScope } from "@/domain/component/abort/abort-scope.js";
-import type { AgentAbortRegistry } from "@/service/agent/port/agent-abort-registry.port.js";
-import type { AgentStreamRegistry, AgentStreamRegistryHandle } from "@/service/agent/port/agent-stream-registry.port.js";
-import type { SkillService } from "@/service/skills/port/skills.port.js";
-import {  AppError, AppErrorOps  } from "@/errors/app-error.js";
-import type { UserVfsTurnService } from "@/service/chat/port/user-vfs-turn.port.js";
+import {  AgentServiceFactory, AgentTurnRunner, type AgentDefinition  } from "@novel-master/core/agent";
+import {  type AgentTurnRuntimePort  } from "../../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  type LlmChatResult, type LlmStreamEvent  } from "../../../src/internal/domain/model/llm/llm-protocol-types.js";
+import type { ModelRequestService, ModelRequestOptions } from "@/api/service/provider/port.js";
+import {  SqliteMessageCheckpointRepository  } from "@/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  BACKFILL_CURSOR_LAST_SCANNED_COUNT_KEY, SESSION_KKV_DOMAIN_BACKFILL_CURSOR, RULE_SNAPSHOT_CANON_KEY, SESSION_KKV_DOMAIN_RULE_SNAPSHOT  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
+import type { AbortScope } from "@/internal/domain/component/abort/abort-scope.js";
+import type { AgentAbortRegistry } from "@/api/service/agent/port.js";
+import type { AgentStreamRegistry, AgentStreamRegistryHandle } from "@/api/service/agent/port.js";
+import type { SkillService } from "@/api/service/skills/port.js";
+import {  AppError, AppErrorOps  } from "@/internal/errors/app-error.js";
+import type { UserVfsTurnService } from "@/api/service/chat/port.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

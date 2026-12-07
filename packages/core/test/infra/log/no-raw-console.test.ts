@@ -8,21 +8,21 @@ import {  describe, it  } from "node:test";
  * C1 守卫：core 的 `src/**` 里不得出现裸 console 调用。
  *
  * 口径与 spec §1.1 一致——**调用形态**正则（带 `\s*\(`），注释里裸写
- * `console.warn` 不算命中。白名单两名成员：
- * - `src/infra/log/logger.ts`：内置 console sink 自身，sink 里再调 logger 会在
+ * `console.warn` 不算命中。白名单三名成员（路径随 api/internal 重组第一步平移进 src/internal/）：
+ * - `src/internal/infra/log/logger.ts`：内置 console sink 自身，sink 里再调 logger 会在
  *   失败路径无限递归；
- * - `src/domain/component/abort/create-abort-scope.ts`：spec §二 明确要求的
+ * - `src/internal/domain/component/abort/create-abort-scope.ts`：spec §二 明确要求的
  *   「memoize 命中不一致时 dev 下打一条 console.warn」——domain 层不得依赖
  *   infra/log（分层硬约束），且该调用有 `isDevEnvironment()` 闸门，不进生产日志链。
  */
 const CALL_FORM = /\bconsole\.(log|info|warn|error|debug|trace)\s*\(/;
 const SRC_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "src");
 const ALLOWED = new Set([
-    "infra/log/logger.ts",
-    "domain/component/abort/create-abort-scope.ts",
+    "internal/infra/log/logger.ts",
+    "internal/domain/component/abort/create-abort-scope.ts",
     // common/events.ts：SimpleEventBus 的 onHandlerError 默认兜底告警（common 不依赖
     // infra/log，需要接 logger 的装配点注入回调覆盖）；与 create-abort-scope 同款分层约束豁免。
-    "common/events.ts",
+    "internal/common/events.ts",
 ]);
 
 function collectTsFiles(dir: string): string[] {
@@ -60,7 +60,7 @@ describe("C1 no-raw-console 守卫", () => {
         }
         // 扫描面守卫：文件没收集到会静默恒真。
         assert.ok(scanned.length > 100, `扫描面异常：只收到 ${scanned.length} 个文件`);
-        assert.ok(scanned.includes("infra/log/logger.ts"), "内置 console sink 应在扫描面内（白名单的唯一成员）");
+        assert.ok(scanned.includes("internal/infra/log/logger.ts"), "内置 console sink 应在扫描面内（白名单的唯一成员）");
         assert.deepEqual(offenders, [], `core 裸 console 调用点（应改走 createLogger）：${offenders.join(", ")}`);
     });
 });

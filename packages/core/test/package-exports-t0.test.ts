@@ -4,12 +4,17 @@ import {  describe, it  } from "node:test";
 import * as coreMain from "@novel-master/core";
 import {  createKkvService  } from "@novel-master/core/kkv";
 import {  AgentServiceFactory, AgentProjectResolver  } from "@novel-master/core/agent";
-import type { ResolvedAgentForProject } from "@novel-master/core/agent";
-import {  ChatServiceFactory, sessionAgentConfigSchema  } from "@novel-master/core/chat";
+// api/internal 重组：ResolvedAgentForProject 已随 /agent 桶收窄退出公开面（plan §3），
+// 类型契约改从源模块锁定（行为断言不变）。
+import type { ResolvedAgentForProject } from "../src/api/service/agent/impl/resolve-agent-for-project.service.js";
+import {  ChatServiceFactory  } from "@novel-master/core/chat";
+// sessionAgentConfigSchema 与两个 type 不同源文件：schema 在 .schema.ts，类型在 .ts。
+// （本文件在 test/ 根、depth 1：源模块相对路径是一层 ../；plan §7 里的 ../../ 是按子目录层级笔误。）
+import {  sessionAgentConfigSchema  } from "../src/internal/domain/model/chat/session-agent-config.schema.js";
 import type {
     SessionAgentConfig,
     SessionAgentConfigPatch,
-} from "@novel-master/core/chat";
+} from "../src/internal/domain/model/chat/session-agent-config.js";
 import {  CompactionFactory  } from "@novel-master/core/compaction";
 import {  PromptBuilder  } from "@novel-master/core/prompt";
 import {  ProviderServiceFactory  } from "@novel-master/core/provider";

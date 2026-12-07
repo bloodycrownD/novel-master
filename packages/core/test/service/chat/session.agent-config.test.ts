@@ -1,12 +1,12 @@
 import {  unwrap, rejectsErr  } from "../../helpers/result-unwrap.js";
-import {  Result  } from "../../../src/errors/either.js";
+import {  Result  } from "../../../src/internal/errors/either.js";
 import assert from "node:assert/strict";
 
 // PersistentState.setCurrentModelId 会校验 UUID，测试里统一用这个常量。
 const TEST_SAVED_MODEL_A = "11111111-1111-4111-8111-111111111111";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@novel-master/core";
-import {  agentDefinitionSchema  } from "@novel-master/core/agent";
+import {  SerializationDecode  } from "../../../src/internal/common/serialization/decode.js";
+import {  agentDefinitionSchema  } from "../../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  AppErrorOps  } from "@novel-master/core/errors";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 
@@ -80,19 +80,19 @@ describe("SessionService agent config（v2，T-S3）", () => {
         // 直接验证空 registry + 空 state 的 service 行为：
         // 构造一个临时 session service 实例（用空 registry），看 create 是否抛。
         const { DefaultSessionService } = await import(
-            "../../../src/service/chat/impl/session.service.js"
+            "../../../src/api/service/chat/impl/session.service.js"
         );
         const { SqliteProjectRepository } = await import(
-            "../../../src/domain/repo/chat/impl/sqlite-project.repository.js"
+            "../../../src/internal/domain/repo/chat/impl/sqlite-project.repository.js"
         );
         const { SqliteSessionRepository } = await import(
-            "../../../src/domain/repo/chat/impl/sqlite-session.repository.js"
+            "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js"
         );
         const { SqliteMessageRepository } = await import(
-            "../../../src/domain/repo/chat/impl/sqlite-message.repository.js"
+            "../../../src/internal/domain/repo/chat/impl/sqlite-message.repository.js"
         );
         const { SqliteVfsEntryRepository } = await import(
-            "../../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js"
+            "../../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js"
         );
         // port 已改返回 Result<string | undefined, AppError>，stub 同形
         const emptyState = {
@@ -236,7 +236,7 @@ describe("SessionService agent config（v2，T-S3）", () => {
 
         // 直接把列改回 NULL 模拟未迁移的老数据
         const { SqliteSessionRepository } = await import(
-            "../../../src/domain/repo/chat/impl/sqlite-session.repository.js"
+            "../../../src/internal/domain/repo/chat/impl/sqlite-session.repository.js"
         );
         const repo = new SqliteSessionRepository(ctx.conn);
         await repo.setSessionAgentConfig(session.id, null, Date.now());

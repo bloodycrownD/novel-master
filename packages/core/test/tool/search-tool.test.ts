@@ -2,23 +2,23 @@ import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
 
-import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
-import {  BuiltinTools  } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
-import {  SEARCH_TOOL_NAME, searchTool  } from "../../src/domain/manager/tool/search/search-tool.manager.js";
-import {  SEARCH_NOT_CONFIGURED_MESSAGE, SearchDispatch  } from "../../src/domain/repo/tool/search/engines/dispatch.js";
-import {  AgentTurnRunner  } from "../../src/service/agent/impl/run-agent-turn.service.js";
-import {  SearchConfig, type SearchConfigPublic, type  SearchConfigStore  } from "../../src/domain/manager/tool/search/search-config.manager.js";
-import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "../../src/domain/component/tool/search/preset-templates.js";
-import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
-import {  Result  } from "../../src/errors/either.js";
-import type { KkvService } from "../../src/domain/model/kkv/kkv.js";
-import type { SecretStore } from "../../src/domain/model/sksp/secret-store.js";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
-import type { ResolvedEngineConfig } from "../../src/domain/component/tool/search/types.js";
-import {  ToolOutput  } from "../../src/domain/manager/tool/format-tool-output.manager.js";
-import {  ToolResultBlock  } from "../../src/domain/manager/tool/build-tool-result-block.manager.js";
-import type { ParallelToolOutcome } from "../../src/domain/manager/tool/tool-runner.manager.js";
+import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import {  SEARCH_TOOL_NAME, searchTool  } from "../../src/internal/domain/manager/tool/search/search-tool.manager.js";
+import {  SEARCH_NOT_CONFIGURED_MESSAGE, SearchDispatch  } from "../../src/internal/domain/repo/tool/search/engines/dispatch.js";
+import {  AgentTurnRunner  } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  SearchConfig, type SearchConfigPublic, type  SearchConfigStore  } from "../../src/internal/domain/manager/tool/search/search-config.manager.js";
+import {  DUCKDUCKGO_ENGINE_META, PRESET_ENGINE_TEMPLATES  } from "../../src/internal/domain/component/tool/search/preset-templates.js";
+import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  Result  } from "../../src/internal/errors/either.js";
+import type { KkvService } from "../../src/internal/domain/model/kkv/kkv.js";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import type { ResolvedEngineConfig } from "../../src/internal/domain/component/tool/search/types.js";
+import {  ToolOutput  } from "../../src/internal/domain/manager/tool/format-tool-output.manager.js";
+import {  ToolResultBlock  } from "../../src/internal/domain/manager/tool/build-tool-result-block.manager.js";
+import type { ParallelToolOutcome } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
 
 /** 内存 fake（同 search-config.test.ts，工具 e2e 装配用）。 */
 function fakeStores(): { kkv: KkvService; secretStore: SecretStore } {

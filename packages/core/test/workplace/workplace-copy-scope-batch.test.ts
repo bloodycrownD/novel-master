@@ -17,14 +17,14 @@ import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
 import {  TdbcOpen, type TdbcConnection  } from "@novel-master/core";
-import {  NovelMasterBootstrap  } from "../../src/bootstrap/novel-master-bootstrap.js";
+import {  NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
 
-import {  SqliteWorkplaceRepository  } from "@/domain/repo/workplace/impl/sqlite-workplace.repository.js";
+import {  SqliteWorkplaceRepository  } from "@/internal/domain/repo/workplace/impl/sqlite-workplace.repository.js";
 import type {
     WorkplaceDirRule,
     WorkplaceFileRule,
-} from "@/domain/model/workplace/workplace-types.js";
+} from "@/internal/domain/model/workplace/workplace-types.js";
 
 import {  CountingTdbcConnection, SqlCounter  } from "../helpers/sql-counting-connection.js";
 

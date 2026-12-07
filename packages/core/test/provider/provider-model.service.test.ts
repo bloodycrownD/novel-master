@@ -8,18 +8,19 @@ function decode<T>(raw: unknown, schema: ZodType<T>): T {
 import {  describe, it, mock  } from "node:test";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
-import {  SerializationDecode  } from "@novel-master/core";
-import {  agentDefinitionSchema, AgentServiceFactory  } from "@novel-master/core/agent";
-import {  SavedModelDisplayName  } from "../../src/domain/model/provider/format-saved-model-display-name.js";
-import {  SavedModel  } from "../../src/domain/model/provider/saved-model.js";
-import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/domain/model/provider/builtin-providers.js";
-import {  ProviderServiceFactory  } from "../../src/bootstrap/provider/provider-service-factory.js";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
-import {  SavedModelSettings  } from "../../src/domain/model/provider/saved-model-settings.js";
-import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
-import {  Registry  } from "../../src/domain/repo/llm/registry.js";
+import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
+import {  AgentServiceFactory  } from "@novel-master/core/agent";
+import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
+import {  SavedModelDisplayName  } from "../../src/internal/domain/model/provider/format-saved-model-display-name.js";
+import {  SavedModel  } from "../../src/internal/domain/model/provider/saved-model.js";
+import {  BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
+import {  ProviderServiceFactory  } from "../../src/internal/bootstrap/provider/provider-service-factory.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  SavedModelSettings  } from "../../src/internal/domain/model/provider/saved-model-settings.js";
+import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
+import {  Registry  } from "../../src/internal/domain/repo/llm/registry.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
-import {  PersistentStateFactory  } from "../../src/bootstrap/persistent-state/create-persistent-state.js";
+import {  PersistentStateFactory  } from "../../src/internal/bootstrap/persistent-state/create-persistent-state.js";
 
 function memorySecretStore(): SecretStore {
     const map = new Map<string, string>();

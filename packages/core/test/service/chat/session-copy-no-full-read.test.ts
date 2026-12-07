@@ -37,12 +37,12 @@ import {  unwrap  } from "../../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 import {  ChatServiceFactory, TextBlocks, type SessionService  } from "@novel-master/core/chat";
-import {  SqliteMessageRepository  } from "@/domain/repo/chat/impl/sqlite-message.repository.js";
-import {  Result  } from "@/errors/either.js";
+import {  SqliteMessageRepository  } from "@/internal/domain/repo/chat/impl/sqlite-message.repository.js";
+import {  Result  } from "@/internal/errors/either.js";
 import {  openSqlCountingNovelMasterTestConnection  } from "../../helpers/sql-counting-connection.js";
 import {  testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
-import type { TdbcConnection } from "../../../src/infra/tdbc/ports/connection.port.js";
-import type { Row } from "../../../src/infra/tdbc/types.js";
+import type { TdbcConnection } from "../../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { Row } from "../../../src/internal/infra/tdbc/types.js";
 
 type Ctx = Awaited<ReturnType<typeof openSqlCountingNovelMasterTestConnection>>;
 

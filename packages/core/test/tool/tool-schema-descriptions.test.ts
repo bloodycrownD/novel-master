@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  BuiltinTools, ToolRegistry  } from "@novel-master/core";
-import {  ToolDefinitions  } from "@novel-master/core/llm-protocol";
+import {  ToolDefinitions  } from "../../src/internal/domain/repo/llm/tool-definitions.js";
 
 describe("ToolDefinitions.fromRegistry parameter descriptions", () => {
     it("edit tool schema includes property descriptions for LLM", () => {

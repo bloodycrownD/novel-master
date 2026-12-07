@@ -8,10 +8,10 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import type { ChatMessageData } from "../../src/domain/model/chat/message.js";
-import type { ContentBlock } from "../../src/domain/model/chat/content-block.js";
-import {  HideMessageRange  } from "../../src/domain/manager/depth/resolve-hide-message-range.manager.js";
-import {  DepthSlice  } from "../../src/domain/component/depth/depth-slice.js";
+import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
+import type { ContentBlock } from "../../src/internal/domain/model/chat/content-block.js";
+import {  HideMessageRange  } from "../../src/internal/domain/manager/depth/resolve-hide-message-range.manager.js";
+import {  DepthSlice  } from "../../src/internal/domain/component/depth/depth-slice.js";
 
 function filterVisible(messages: readonly ChatMessageData[]): ChatMessageData[] {
     return messages.filter((message) => !message.hidden);

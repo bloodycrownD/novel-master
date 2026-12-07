@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {  describe, it  } from "node:test";
-import { BuiltinTools } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
-import { ToolRegistry } from "../../src/domain/component/tool/tool-registry.js";
-import { ToolDefinitions } from "../../src/domain/repo/llm/tool-definitions.js";
+import { BuiltinTools } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import { ToolRegistry } from "../../src/internal/domain/component/tool/tool-registry.js";
+import { ToolDefinitions } from "../../src/internal/domain/repo/llm/tool-definitions.js";
 
 /**
  * T-T8：自带工具的 `fromRegistry` 输出与工具类型拆分（Tool / ExternalTool）前的

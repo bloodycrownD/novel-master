@@ -2,8 +2,8 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ChatAgentSession  } from "@novel-master/core/agent";
-import {  InMemoryAgentSession  } from "../../src/domain/component/agent/in-memory-agent-session.js";
+import {  ChatAgentSession  } from "../../src/api/service/agent/impl/chat-agent-session.service.js";
+import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/in-memory-agent-session.js";
 
 import {  TextBlocks  } from "@novel-master/core/chat";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

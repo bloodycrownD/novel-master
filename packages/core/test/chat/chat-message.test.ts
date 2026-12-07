@@ -4,9 +4,9 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ChatMessage  } from "../../src/domain/component/chat/message/chat-message.js";
-import {  MessageAttachmentSchema  } from "../../src/domain/model/chat/message-attachment.schema.js";
-import type { ChatMessageData } from "../../src/domain/model/chat/message.js";
+import {  ChatMessage  } from "../../src/internal/domain/component/chat/message/chat-message.js";
+import {  MessageAttachmentSchema  } from "../../src/internal/domain/model/chat/message-attachment.schema.js";
+import type { ChatMessageData } from "../../src/internal/domain/model/chat/message.js";
 
 function makeMsg(
     role: string,

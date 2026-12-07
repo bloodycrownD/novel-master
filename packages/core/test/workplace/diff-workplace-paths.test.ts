@@ -3,8 +3,8 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  WorkplacePaths  } from "@/domain/component/workplace/diff-workplace-paths.js";
-import {  RuleSnapshotCodec  } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  WorkplacePaths  } from "@/internal/domain/component/workplace/diff-workplace-paths.js";
+import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
 
 describe("diffWorkplacePaths (T-RD1 / T-RD2)", () => {
     it("T-RD1: live 有新 path、cache 无 → 返回该 path；全命中（含 attach 已写 key）→ []", () => {

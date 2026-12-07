@@ -21,10 +21,10 @@
 
 import assert from "node:assert/strict";
 import {  describe, it, mock, afterEach  } from "node:test";
-import {  LlmSseTransport, type SseByteHandler, type SseTransport  } from "../../../src/infra/llm-protocol/logic/llm-sse-transport.js";
-import {  STREAM_IDLE_TIMEOUT_MS  } from "../../../src/infra/llm-protocol/logic/stream-watchdog.js";
-import {  AppErrorOps  } from "../../../src/errors/app-error.js";
-import {  RequestAbort  } from "../../../src/infra/llm-protocol/logic/request-abort.js";
+import {  LlmSseTransport, type SseByteHandler, type SseTransport  } from "../../../src/internal/infra/llm-protocol/logic/llm-sse-transport.js";
+import {  STREAM_IDLE_TIMEOUT_MS  } from "../../../src/internal/infra/llm-protocol/logic/stream-watchdog.js";
+import {  AppErrorOps  } from "../../../src/internal/errors/app-error.js";
+import {  RequestAbort  } from "../../../src/internal/infra/llm-protocol/logic/request-abort.js";
 
 const SSE_URL = "https://api.example.com/v1/chat/completions";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SqlTemplateExpression  } from "@/infra/sql-template/expression.js";
-import {  SqlTemplateError  } from "@/infra/sql-template/errors.js";
+import {  SqlTemplateExpression  } from "@/internal/infra/sql-template/expression.js";
+import {  SqlTemplateError  } from "@/internal/infra/sql-template/errors.js";
 
 describe("expression", () => {
     it("normalizes MyBatis and/or/not", () => {

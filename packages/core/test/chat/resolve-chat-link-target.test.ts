@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ChatLinkResolver  } from "../../src/domain/component/chat/resolve-chat-link-target.js";
+import {  ChatLinkResolver  } from "../../src/internal/domain/component/chat/resolve-chat-link-target.js";
 import {  tCore  } from "../helpers/core-i18n.js";
 
 describe("resolveChatLinkTarget (T-L1)", () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolAdapter  } from "../../src/domain/repo/llm/anthropic.adapter.js";
-import {  AnthropicMapper  } from "../../src/domain/repo/llm/anthropic-content-mapper.js";
+import {  AnthropicProtocolAdapter  } from "../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  AnthropicMapper  } from "../../src/internal/domain/repo/llm/anthropic-content-mapper.js";
 
 describe("anthropic content mapper", () => {
     it("drops empty text segments from API response", () => {

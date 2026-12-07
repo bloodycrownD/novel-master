@@ -1,14 +1,14 @@
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  Result  } from "../../src/errors/either.js";
-import type { AppError } from "../../src/errors/app-error.js";
+import {  Result  } from "../../src/internal/errors/either.js";
+import type { AppError } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
-import {  ToolPathPolicy  } from "../../src/domain/component/tool/tool-path-policy.js";
-import {  Path  } from "../../src/common/path.js";
+import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-path-policy.js";
+import {  Path  } from "../../src/internal/common/path.js";
 
 /**
  * A-14 / T-SC9：agent 试图写 allowedPaths 之外的路径，必须被 ToolRunner 拒掉。

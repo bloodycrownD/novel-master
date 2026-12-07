@@ -8,9 +8,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SqliteSavedModelRepository } from "../../src/domain/repo/provider/impl/sqlite-saved-model.repository.js";
-import { DefaultSavedModelSettings } from "../../src/domain/manager/provider/default-saved-model-settings.manager.js";
-import type { SavedModel } from "../../src/domain/model/provider/saved-model.js";
+import { SqliteSavedModelRepository } from "../../src/internal/domain/repo/provider/impl/sqlite-saved-model.repository.js";
+import { DefaultSavedModelSettings } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
+import type { SavedModel } from "../../src/internal/domain/model/provider/saved-model.js";
 import { getNovelMasterTestContext, novelMasterTestFixture } from "../helpers/novel-master-fixture.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 

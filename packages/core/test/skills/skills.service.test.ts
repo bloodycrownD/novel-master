@@ -11,15 +11,15 @@
 
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  outcomeValue  } from "../helpers/outcome-value.js";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  SkillsServiceFactory  } from "@novel-master/core/skills";
-import {  SkillsService  } from "../../src/service/skills/impl/skills.service.js";
-import {  SqliteSkillRegisterRepository  } from "../../src/domain/repo/skills/impl/sqlite-skill-register.repository.js";
-import type {  SkillRegisterRepository  } from "../../src/domain/repo/skills/port/skill-register.port.js";
-import {  AGENT_CONFIG_SKILL_MD  } from "../../src/bootstrap/skills/seed-builtin-skills.js";
-import {  SqliteVfsContentStore  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import {  SkillsService  } from "../../src/api/service/skills/impl/skills.service.js";
+import {  SqliteSkillRegisterRepository  } from "../../src/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
+import type {  SkillRegisterRepository  } from "../../src/internal/domain/repo/skills/port/skill-register.port.js";
+import {  AGENT_CONFIG_SKILL_MD  } from "../../src/internal/bootstrap/skills/seed-builtin-skills.js";
+import {  SqliteVfsContentStore  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
 
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  tCore  } from "../helpers/core-i18n.js";

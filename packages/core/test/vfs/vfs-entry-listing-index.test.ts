@@ -23,15 +23,15 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import { TdbcOpen } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
-import { TdbcTemplate } from "../../src/infra/tdbc/logic/template-helper.js";
-import { SqlTemplateParser } from "../../src/infra/sql-template/index.js";
-import { VfsEntrySql } from "../../src/generated/sql/vfs/vfs_entry.mapper.generated.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/template-helper.js";
+import { SqlTemplateParser } from "../../src/internal/infra/sql-template/index.js";
+import { VfsEntrySql } from "../../src/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
-} from "../../src/generated/schema/schema.generated.js";
+} from "../../src/internal/generated/schema/schema.generated.js";
 
 /** §3.1 后继公式：rangeEnd = succ(rootPath + '/')，即对「rootPath + '/'」整体取末字节 +1。 */
 function rangeEndOf(rootPath: string): string {

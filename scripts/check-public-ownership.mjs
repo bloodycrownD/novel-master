@@ -10,10 +10,12 @@
  * 的来源域必须与门面同名，除非命中下面 EXCEPTIONS 表（带理由）。
  *
  * 检查：
- *   对每个 packages/core/src/public/<name>.ts，提取所有 `export { X } from "<相对路径>"`
+ *   对每个 packages/core/src/api/<name>.ts（根桶 index.ts 不扫：它全域转出、无单一域，
+ *   旧布局的对应物 src/index.ts 同样不在 public/ 下），提取所有 `export { X } from "<相对路径>"`
  *   （含 `export type` 与内联 `type X` 形态），按路径判来源域：
  *     ./x.js                                      → 门面自身的同目录拆分文件，视为同域
  *     @/…                                         → 先归一成 ../…（@/ 即 src/）再按下行判
+ *     ../internal/… / @/internal/…                → 剥掉 internal/ 前缀（api/internal 重组后实现住 internal）再按下行判
  *     errors / common / presentation / bootstrap  → 首段本身
  *     domain/{model,component,repo,manager}/<域>  → 第三段（域，domain 四层布局）
  *     domain/<d> / service/<d> / infra/<d>        → 第二段 d
@@ -33,7 +35,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PUBLIC_DIR = path.join(repoRoot, "packages/core/src/public");
+const PUBLIC_DIR = path.join(repoRoot, "packages/core/src/api");
 const printExceptions = process.argv.includes("--print");
 
 /**
@@ -46,8 +48,8 @@ const printExceptions = process.argv.includes("--print");
 const EXCEPTIONS = [
   {
     barrel: "compaction",
-    domains: ["domain/component/depth", "domain/manager/depth", "domain/model/compaction-conditions", "service/compaction-conditions"],
-    why: "depth / compaction-conditions 是 compaction 的实现细节，对外语义统一是 compaction",
+    domains: ["domain/component/depth", "domain/manager/depth", "domain/model/compaction-conditions", "domain/repo/compaction-conditions"],
+    why: "depth / compaction-conditions 是 compaction 的实现细节，对外语义统一是 compaction（store 端口原在 service/compaction-conditions，api/internal 重组后落 domain/repo）",
   },
   {
     barrel: "vfs",
@@ -87,9 +89,9 @@ const EXCEPTIONS = [
   },
   {
     barrel: "preferences",
-    domains: ["service/persistent-preferences"],
+    domains: ["domain/model/persistent-preferences"],
     symbols: ["PREF_KEY_VFS_VERSION_RETENTION_LIMIT", "VFS_VERSION_RETENTION_DEFAULT", "VfsVersionRetention"],
-    why: "偏好键常量与保留上限住 persistent-preferences 服务实现，对外语义统一是 preferences 门面（基线期即如此，存量登记）",
+    why: "偏好键常量与保留上限住 persistent-preferences（原 service 实现，api/internal 重组后落 domain/model），对外语义统一是 preferences 门面（基线期即如此，存量登记）",
   },
   {
     barrel: "feature-flags",
@@ -150,7 +152,7 @@ const DOMAIN_LAYERS = ["model", "component", "repo", "manager"];
 /** 来源路径 → 域标识（与门面名可比）。返回 {kind, domain, full}：kind 为顶层域 / domain|service|infra / public-sibling。 */
 function sourceDomain(rel) {
   if (rel.startsWith("./")) return { kind: "public-sibling", domain: null, full: rel };
-  const seg = rel.replace(/^@\//, "../").replace(/^\.\.\//, "").split("/");
+  const seg = rel.replace(/^@\//, "../").replace(/^\.\.\//, "").replace(/^internal\//, "").split("/");
   if (["errors", "common", "presentation", "bootstrap"].includes(seg[0])) {
     return { kind: seg[0], domain: seg[0], full: seg[0] };
   }
@@ -175,6 +177,8 @@ const exceptionHits = [];
 let totalSymbols = 0;
 
 for (const file of readdirSync(PUBLIC_DIR).filter((f) => f.endsWith(".ts")).sort()) {
+  // 根桶 index.ts 跳过：全域转出无单一域（旧布局的 src/index.ts 也不在 public/ 下，从不参与扫描）。
+  if (file === "index.ts") continue;
   const barrel = file.replace(/\.ts$/, "");
   const src = readFileSync(path.join(PUBLIC_DIR, file), "utf8");
   const re = /export\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"([^"]+)"/g;

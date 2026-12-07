@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode  } from "@novel-master/core";
+import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
 
-import {  AgentServiceFactory, agentDefinitionSchema  } from "@novel-master/core/agent";
+import {  AgentServiceFactory  } from "@novel-master/core/agent";
+import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  AppError, AppErrorOps  } from "@novel-master/core/errors";
 import type { AgentDefinition } from "@novel-master/core/agent";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

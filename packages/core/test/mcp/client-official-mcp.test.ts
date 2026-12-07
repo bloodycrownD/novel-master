@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AbortError } from "../../src/infra/abort/create-abort-error.js";
-import { OfficialMcpClient } from "../../src/infra/mcp/impl/official-mcp-client.js";
-import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "../../src/infra/mcp/ports/mcp-transport.port.js";
+import { AbortError } from "../../src/internal/infra/abort/create-abort-error.js";
+import { OfficialMcpClient } from "../../src/internal/infra/mcp/impl/official-mcp-client.js";
+import type { McpHttpRequest, McpHttpResponse, McpRequestFn } from "../../src/internal/infra/mcp/ports/mcp-transport.port.js";
 
 const MCP_URL = "https://mcp.example.com/mcp";
 const NEVER_ABORTED = new AbortController().signal;

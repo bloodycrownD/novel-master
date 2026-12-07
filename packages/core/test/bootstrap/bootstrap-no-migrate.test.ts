@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import {  readdir, readFile  } from "node:fs/promises";
 import {  join  } from "node:path";
 import {  describe, it  } from "node:test";
-import {  SCHEMA_MIGRATIONS  } from "../../src/bootstrap/schema-migrations/index.js";
+import {  SCHEMA_MIGRATIONS  } from "../../src/internal/bootstrap/schema-migrations/index.js";
 
 const CORE_SRC = join(import.meta.dirname, "../../src");
-const SCHEMA_MIGRATIONS_DIR = join(CORE_SRC, "bootstrap/schema-migrations");
+const SCHEMA_MIGRATIONS_DIR = join(CORE_SRC, "internal/bootstrap/schema-migrations");
 
 /** 递归收集 core 源码目录下全部 .ts 文件。 */
 async function collectTsFiles(dir: string): Promise<string[]> {
@@ -43,7 +43,7 @@ describe("bootstrap 无历史 migrate（T-B2 / T-SM10）", () => {
             if (!normalized.includes("/migrate-")) {
                 return false;
             }
-            return !normalized.includes("/bootstrap/schema-migrations/");
+            return !normalized.includes("/internal/bootstrap/schema-migrations/");
         });
         assert.deepEqual(
             migrateFiles,

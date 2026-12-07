@@ -12,23 +12,23 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
-import {  RevisionAwareVfsService  } from "../../src/service/vfs/impl/revision-aware-vfs.service.js";
-import {  AppError, AppErrorOps  } from "../../src/errors/app-error.js";
-import {  Result  } from "../../src/errors/either.js";
-import {  VfsErrorForUser  } from "../../src/domain/component/vfs/format-vfs-error-for-user.js";
+import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
+import {  RevisionAwareVfsService  } from "../../src/api/service/vfs/impl/revision-aware-vfs.service.js";
+import {  AppError, AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  Result  } from "../../src/internal/errors/either.js";
+import {  VfsErrorForUser  } from "../../src/internal/domain/component/vfs/format-vfs-error-for-user.js";
 import {  tCore  } from "../helpers/core-i18n.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import type { VfsContentStore } from "../../src/domain/repo/vfs/port/vfs-content-store.port.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
-} from "../../src/generated/schema/schema.generated.js";
+} from "../../src/internal/generated/schema/schema.generated.js";
 
 /** 内存版 VfsContentStore（hash 为递增确定性串）。 */
 function memoryContentStore(): VfsContentStore {

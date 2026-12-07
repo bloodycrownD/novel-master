@@ -7,11 +7,11 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import {  AnthropicProtocolAdapter  } from "../../src/domain/repo/llm/anthropic.adapter.js";
-import {  ThinkingLevelPresets  } from "../../src/domain/model/provider/thinking-level-presets.js";
-import {  ANTHROPIC_BODY_DEFAULT_MAX_TOKENS  } from "../../src/domain/model/provider/resolve-thinking-wire.js";
-import {  ANTHROPIC_SAMPLING_DEFAULTS  } from "../../src/domain/model/provider/protocol-sampling-defaults.js";
-import type { SavedModelSamplingSettings } from "../../src/domain/model/provider/saved-model-settings.js";
+import {  AnthropicProtocolAdapter  } from "../../src/internal/domain/repo/llm/anthropic.adapter.js";
+import {  ThinkingLevelPresets  } from "../../src/internal/domain/model/provider/thinking-level-presets.js";
+import {  ANTHROPIC_BODY_DEFAULT_MAX_TOKENS  } from "../../src/internal/domain/model/provider/resolve-thinking-wire.js";
+import {  ANTHROPIC_SAMPLING_DEFAULTS  } from "../../src/internal/domain/model/provider/protocol-sampling-defaults.js";
+import type { SavedModelSamplingSettings } from "../../src/internal/domain/model/provider/saved-model-settings.js";
 
 const samplingOff: SavedModelSamplingSettings = { enabled: false };
 

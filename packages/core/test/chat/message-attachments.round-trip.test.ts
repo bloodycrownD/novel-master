@@ -7,7 +7,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  TextBlocks  } from "@novel-master/core/chat";
-import type { MessageAttachment } from "../../src/domain/model/chat/message.js";
+import type { MessageAttachment } from "../../src/internal/domain/model/chat/message.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

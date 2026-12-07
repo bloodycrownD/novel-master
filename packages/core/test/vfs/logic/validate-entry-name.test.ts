@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  EntryNameValidator  } from "../../../src/domain/component/vfs/validate-entry-name.js";
+import {  EntryNameValidator  } from "../../../src/internal/domain/component/vfs/validate-entry-name.js";
 
 describe("EntryNameValidator.validate", () => {
     describe("拒绝", () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AnthropicMapper  } from "../../../src/domain/repo/llm/anthropic-content-mapper.js";
-import type { ChatMessageData } from "../../../src/domain/model/chat/message.js";
+import {  AnthropicMapper  } from "../../../src/internal/domain/repo/llm/anthropic-content-mapper.js";
+import type { ChatMessageData } from "../../../src/internal/domain/model/chat/message.js";
 
 describe("anthropic thinking signature", () => {
     it("parses thinking block with signature", () => {

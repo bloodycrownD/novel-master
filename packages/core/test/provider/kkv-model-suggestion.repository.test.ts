@@ -1,8 +1,8 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  createKkvService  } from "../../src/bootstrap/kkv/create-kkv-service.js";
-import {  KkvModelSuggestionRepository  } from "../../src/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
+import {  createKkvService  } from "../../src/internal/bootstrap/kkv/create-kkv-service.js";
+import {  KkvModelSuggestionRepository  } from "../../src/internal/domain/repo/provider/impl/kkv-model-suggestion.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 

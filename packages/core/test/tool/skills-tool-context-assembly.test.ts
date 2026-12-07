@@ -9,23 +9,23 @@
  * effectiveSkills 失败沿 Result.err 交回不吞；deny skill 后不注入闭包且
  * 不产生预算 IO（D4 联动）。
  */
-import {  Result  } from "../../src/errors/either.js";
-import {  AppError  } from "../../src/errors/app-error.js";
+import {  Result  } from "../../src/internal/errors/either.js";
+import {  AppError  } from "../../src/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
-import {  BuiltinTools  } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
-import {  SKILL_TOOL_NAME  } from "../../src/domain/model/tool/tool.js";
+import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import {  SKILL_TOOL_NAME  } from "../../src/internal/domain/model/tool/tool.js";
 import type {
     EffectiveSkill,
-} from "../../src/domain/component/effective-skills/effective-skills.js";
+} from "../../src/internal/domain/component/effective-skills/effective-skills.js";
 import type {
     SkillService,
-} from "../../src/service/skills/port/skills.port.js";
-import {  AgentTurnRunner  } from "../../src/service/agent/impl/run-agent-turn.service.js";
-import {  AgentTools  } from "../../src/domain/manager/agent/resolve-agent-tools.manager.js";
-import type { AgentDefinition } from "../../src/domain/model/agent/agent-definition.js";
+} from "../../src/api/service/skills/port.js";
+import {  AgentTurnRunner  } from "../../src/api/service/agent/impl/run-agent-turn.service.js";
+import {  AgentTools  } from "../../src/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+import type { AgentDefinition } from "../../src/internal/domain/model/agent/agent-definition.js";
 
 /** 空 SkillService 壳：装配面只数 effectiveSkills 调用，其余方法不可达。 */
 function spySkillService(): SkillService & { readonly calls: string[] } {

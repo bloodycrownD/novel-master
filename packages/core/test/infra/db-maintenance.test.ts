@@ -5,10 +5,10 @@ import {  join  } from "node:path";
 import {  after, before, describe, it  } from "node:test";
 import {  NovelMasterBootstrap, TdbcOpen, DbMaintenance, type TdbcConnection  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/domain/model/session-kkv/session-kkv-domains.js";
-import {  RuleSnapshotCodec  } from "@/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
-import {  SessionKkvServiceFactory  } from "@/bootstrap/session-kkv/create-session-kkv-service.js";
-import type { DbMaintenanceService } from "@/infra/db-maintenance/index.js";
+import {  SESSION_KKV_DOMAIN_FILE_CACHE  } from "@/internal/domain/model/session-kkv/session-kkv-domains.js";
+import {  RuleSnapshotCodec  } from "@/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.js";
+import {  SessionKkvServiceFactory  } from "@/internal/bootstrap/session-kkv/create-session-kkv-service.js";
+import type { DbMaintenanceService } from "@/internal/infra/db-maintenance/index.js";
 
 /**
  * T-DM 系列必须用**临时文件库**：`:memory:` 库的 VACUUM 是 no-op、

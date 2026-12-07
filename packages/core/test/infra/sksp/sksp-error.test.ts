@@ -1,6 +1,6 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
-import {  SkspError, SkspRefAssert  } from "../../../src/domain/model/sksp/sksp-error.js";
+import {  SkspError, SkspRefAssert  } from "../../../src/internal/domain/model/sksp/sksp-error.js";
 
 describe("assertValidRef", () => {
     it("accepts normal refs", () => {

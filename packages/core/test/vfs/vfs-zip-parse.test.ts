@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import iconv from "iconv-lite";
 import {  strToU8, zipSync  } from "fflate";
-import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
-import {  VfsZipFilenameDecode, ZIP_GPBF_UTF8_EFS  } from "../../src/domain/component/zip/vfs-zip-filename-decode.js";
-import {  VfsZipParse  } from "../../src/domain/component/zip/vfs-zip-parse.js";
+import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
+import {  VfsZipFilenameDecode, ZIP_GPBF_UTF8_EFS  } from "../../src/internal/domain/component/zip/vfs-zip-filename-decode.js";
+import {  VfsZipParse  } from "../../src/internal/domain/component/zip/vfs-zip-parse.js";
 import {  buildGbkFilenameZip  } from "./helpers/gbk-zip-fixture.js";
 
 const EOCD_SIGNATURE = 0x06054b50;

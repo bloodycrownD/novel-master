@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortScopeFactory  } from "@/domain/component/abort/create-abort-scope.js";
+import {  AbortScopeFactory  } from "@/internal/domain/component/abort/create-abort-scope.js";
 
 describe("onCancel 与 dispose 生命周期（T-S7）", () => {
     it("deadline 到点自动 abort(\"timeout\") 并通知 onCancel", async () => {

@@ -12,7 +12,7 @@
  * @module test/helpers/transaction-probe
  */
 
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 
 /** 一条被记录下来的语句。 */
 export interface ProbedStatement {

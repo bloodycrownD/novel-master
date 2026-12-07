@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { TdbcOpen, type TdbcConnection } from "@novel-master/core";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
-import { Hash } from "../../src/common/hash.js";
-import { AgentYamlCodec } from "../../src/domain/component/agent/agent-yaml-codec.js";
-import { CheckpointPayload } from "../../src/domain/component/message-checkpoint/checkpoint-payload.js";
-import { SkillFrontMatter } from "../../src/domain/component/skills/parse-skill-front-matter.js";
-import { SKILL_NAME_PATTERN } from "../../src/domain/model/skills/skill-name.js";
-import { SqliteVfsContentStore } from "../../src/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
-import { DEFAULT_SUBAGENT_DEFINITION } from "../../src/domain/model/agent/general-agent.js";
-import { NovelMasterBootstrap } from "../../src/bootstrap/novel-master-bootstrap.js";
-import { SchemaMigrationsTable } from "../../src/bootstrap/schema-migrations/schema-migrations-table.js";
+import { Hash } from "../../src/internal/common/hash.js";
+import { AgentYamlCodec } from "../../src/internal/domain/component/agent/agent-yaml-codec.js";
+import { CheckpointPayload } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
+import { SkillFrontMatter } from "../../src/internal/domain/component/skills/parse-skill-front-matter.js";
+import { SKILL_NAME_PATTERN } from "../../src/internal/domain/model/skills/skill-name.js";
+import { SqliteVfsContentStore } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { DEFAULT_SUBAGENT_DEFINITION } from "../../src/internal/domain/model/agent/general-agent.js";
+import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
+import { SchemaMigrationsTable } from "../../src/internal/bootstrap/schema-migrations/schema-migrations-table.js";
 import {
     execLegacyVfsEntryTable,
     execFiveDomainLegacyDdl,
@@ -462,7 +462,7 @@ describe("vfs-unified-path-v1 存量迁移（T-MIG1 / T-MIG2 / T-MIG3 / T-MIG5 /
         assert.equal(await snapshotMigrationOwnedTables(connA), beforeRerun, "已迁移库重跑 no-op");
         // 迁移体对新形态库直跑也是 no-op（幂等自检，不依赖登记判重）。
         await connA.transaction(async (tx) => {
-            const { VfsUnifiedPathV1 } = await import("../../src/bootstrap/schema-migrations/vfs-unified-path-v1/index.js");
+            const { VfsUnifiedPathV1 } = await import("../../src/internal/bootstrap/schema-migrations/vfs-unified-path-v1/index.js");
             await VfsUnifiedPathV1.up(tx);
         });
         assert.equal(await snapshotMigrationOwnedTables(connA), beforeRerun, "迁移体对新形态自检 no-op（可重入）");

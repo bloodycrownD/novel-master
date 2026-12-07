@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  ChatMessage  } from "../../src/domain/component/chat/message/chat-message.js";
+import {  ChatMessage  } from "../../src/internal/domain/component/chat/message/chat-message.js";
 import {  TextBlocks  } from "@novel-master/core/chat";
 import type { ChatMessageData, MessageAttachment } from "@novel-master/core/chat";
 

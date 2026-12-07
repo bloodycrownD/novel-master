@@ -2,11 +2,11 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  z  } from "zod";
-import {  SqliteMessageCheckpointRepository  } from "../../src/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
-import {  BuiltinTools  } from "../../src/domain/manager/tool/register-builtin-tools.manager.js";
-import type { BuiltinToolContext } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+import {  BuiltinTools  } from "../../src/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import type { BuiltinToolContext } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
 novelMasterTestFixture();

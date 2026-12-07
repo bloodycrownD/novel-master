@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it, mock, afterEach  } from "node:test";
-import {  StreamWatchdog, STREAM_IDLE_TIMEOUT_MS  } from "../../../src/infra/llm-protocol/logic/stream-watchdog.js";
+import {  StreamWatchdog, STREAM_IDLE_TIMEOUT_MS  } from "../../../src/internal/infra/llm-protocol/logic/stream-watchdog.js";
 
 // 注意：必须无参全量 enable——本 Node 版本的 apis 选项不支持单独指定
 // "clearTimeout"，而只 mock setTimeout 会让 clearTimeout 仍是真实实现，

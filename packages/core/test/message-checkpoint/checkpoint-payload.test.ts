@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  CheckpointPayload  } from "../../src/domain/component/message-checkpoint/checkpoint-payload.js";
+import {  CheckpointPayload  } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 
 describe("CheckpointPayload.encode / decode", () => {
     it("基本往返：条目按存储串排序、\\x1E 分隔、version\\x1F路径", () => {

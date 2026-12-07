@@ -1,0 +1,46 @@
+/**
+ * Workplace 物化引擎：从 RuleView 读取正文并拼接持久块。
+ *
+ * @module domain/manager/workplace/workplace-materialize-engine
+ */
+
+import { AppError } from "@/internal/errors/app-error.js";
+import { Result } from "@/internal/errors/either.js";
+import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
+import { WorkplaceDisplay } from "../../component/workplace/workplace-display.js";
+import type { WorkplaceRuleView } from "../../model/workplace/workplace-rule-view.js";
+
+export const WorkplaceMaterializeEngine = {
+    /**
+   * 从规则视图物化持久 workplace 块文本。
+   * 按 DFS 文件行顺序遍历；仅对非 hidden 且 full/header 档位读取 VFS 正文。
+   */
+    // nm-style: keep-public — evaluate → materialize 两步管线的物化侧：RuleView（纯规则）与正文读取（IO）分层，workplace.service 单点调用是管线分层，单测直接对拍物化产物。
+    async materializeBlockFromView(view: WorkplaceRuleView, vfs: VfsEntryRepository, mtimeByPath: ReadonlyMap<string, number>): Promise<Result<string, AppError>> {
+        const blocks: string[] = [];
+        for (const row of view.rows) {
+            if (row.kind !== "file") {
+                continue;
+            }
+            const display = view.displayByPath.get(row.path) ?? row.displayState;
+            if (display === "hidden") {
+                continue;
+            }
+            let content = "";
+            if (display === "full" || display === "header") {
+                // 统一路径模型：path 即对外绝对路径，单树点查无 scope 维度
+                const entry = await vfs.findByPath(row.path);
+                if (!entry.ok) return Result.err(entry.error);
+                content = entry.value?.content ?? "";
+            }
+            const block = WorkplaceDisplay.renderFileBlock({
+                logicalPath: row.path,
+                mtimeMs: mtimeByPath.get(row.path) ?? 0,
+                display,
+                content,
+            });
+            blocks.push(block);
+        }
+        return Result.ok(WorkplaceDisplay.joinFileBlocks(blocks));
+    },
+} as const;

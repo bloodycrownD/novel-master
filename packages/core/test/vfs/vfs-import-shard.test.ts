@@ -11,18 +11,18 @@
  * @module test/vfs/vfs-import-shard
  */
 
-import {  DefaultVfsZipIoService  } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
-import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
-import {  isVfsError  } from "../../src/errors/guards.js";
+import {  DefaultVfsZipIoService  } from "../../src/api/service/vfs/impl/vfs-zip-io.service.js";
+import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
+import {  isVfsError  } from "../../src/internal/errors/guards.js";
 import {  rejectsErr, unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
-import {  VfsZipBuild  } from "../../src/domain/component/zip/vfs-zip-build.js";
-import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/domain/component/vfs/vfs-import-chunk.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  VfsZipBuild  } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
+import {  ZIP_AND_CARD_IMPORT_TXN_FILE_CHUNK  } from "../../src/internal/domain/component/vfs/vfs-import-chunk.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import type { VfsService } from "@novel-master/core/vfs";
 import {  openNovelMasterTestConnection, type NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";

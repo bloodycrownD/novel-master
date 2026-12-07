@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  SerializationDecode, SerializationEncode  } from "@novel-master/core";
+import {  SerializationDecode  } from "../../src/internal/common/serialization/decode.js";
+import {  SerializationEncode  } from "../../src/internal/common/serialization/encode.js";
 import type { ZodType } from "zod";
 import {  AppErrorOps  } from "@novel-master/core/errors";
 
-import {  agentDefinitionSchema  } from "@novel-master/core/agent";
+import {  agentDefinitionSchema  } from "../../src/internal/domain/model/agent/agent-definition.schema.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 
 /** decode 已改返回 Result（四期签名）：测试内统一解包——Ok 取 value，Err 抛 error（assert.throws 的抛错契约保持不变）。 */

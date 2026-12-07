@@ -1,26 +1,26 @@
-import {  AppErrorOps  } from "@/errors/app-error.js";
+import {  AppErrorOps  } from "@/internal/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import type { AgentDefinition } from "@/domain/model/agent/agent-definition.js";
-import type { AgentRunResult } from "@/domain/model/agent/agent-run-result.js";
-import type { ChatMessageData } from "@/domain/model/chat/message.js";
-import {  TextBlock, ToolResultBlock  } from "@/domain/model/chat/content-block.js";
-import {  Result  } from "@/errors/either.js";
+import type { AgentDefinition } from "@/internal/domain/model/agent/agent-definition.js";
+import type { AgentRunResult } from "@/internal/domain/model/agent/agent-run-result.js";
+import type { ChatMessageData } from "@/internal/domain/model/chat/message.js";
+import {  TextBlock, ToolResultBlock  } from "@/internal/domain/model/chat/content-block.js";
+import {  Result  } from "@/internal/errors/either.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
-import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "@/domain/manager/tool/subagent-tool.manager.js";
+import {  subagentTool, SUBAGENT_STOP_REASON_USER  } from "@/internal/domain/manager/tool/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
     BuiltinToolSubagentContext,
     RunChildAgentOptions,
-} from "@/domain/manager/tool/builtin-tool-context.manager.js";
-import {  AgentTools  } from "@/domain/manager/agent/resolve-agent-tools.manager.js";
-import {  ToolRegistry  } from "@/domain/component/tool/tool-registry.js";
-import {  BuiltinTools  } from "@/domain/manager/tool/register-builtin-tools.manager.js";
-import type { AgentRegistryService } from "@/service/agent/port/agent-registry.port.js";
-import type { MessageService } from "@/service/chat/port/chat.port.js";
-import type { SessionService } from "@/service/chat/port/chat.port.js";
-import type { VfsService } from "@/domain/model/vfs/vfs-service.js";
+} from "@/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import {  AgentTools  } from "@/internal/domain/manager/agent/resolve-agent-tools.manager.js";
+import {  ToolRegistry  } from "@/internal/domain/component/tool/tool-registry.js";
+import {  BuiltinTools  } from "@/internal/domain/manager/tool/register-builtin-tools.manager.js";
+import type { AgentRegistryService } from "@/api/service/agent/port.js";
+import type { MessageService } from "@/api/service/chat/port.js";
+import type { SessionService } from "@/api/service/chat/port.js";
+import type { VfsService } from "@/internal/domain/model/vfs/vfs-service.js";
 
 const generalDef: AgentDefinition = {
     name: "general",

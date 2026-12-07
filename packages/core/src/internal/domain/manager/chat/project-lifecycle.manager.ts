@@ -1,0 +1,109 @@
+/**
+ * 项目事务与复制链（project.service 的事务体收口）。
+ *
+ * 三个成员都是「已在事务内」的业务体：失败靠抛错驱动整体回滚（平台协议例外），
+ * 事务边界与错误收口在 service（project.service 的 try/catch → Result）。
+ * 事务回调内必须用回调传入的 tx 现造仓储——外层根连接在事务持有连接互斥锁
+ * 期间不可用（tdbc 驱动 mutex 语义），那是死锁不是报错。
+ *
+ * @module domain/manager/chat/project-lifecycle
+ */
+
+import { Random } from "@/internal/common/random.js";
+import type { ChatProject } from "@/internal/domain/model/chat/project.js";
+import { AppError } from "@/internal/errors/app-error.js";
+import type { TdbcConnection } from "@/internal/infra/tdbc/ports/connection.port.js";
+import { SqliteProjectRepository } from "@/internal/domain/repo/chat/impl/sqlite-project.repository.js";
+import { SqliteVfsEntryRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { SqliteVfsRevisionRepository } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.js";
+import { SqliteVfsContentStore } from "@/internal/domain/repo/vfs/impl/sqlite-vfs-content-store.repository.js";
+import { SqliteSessionRunStateRepository } from "@/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.js";
+import { SqliteSkillRegisterRepository } from "@/internal/domain/repo/skills/impl/sqlite-skill-register.repository.js";
+import { VfsTreeCopy } from "@/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
+import { LiveHeadRevisionSeeder } from "@/internal/domain/manager/vfs/seed-live-head-revisions.manager.js";
+import { ParentDirs } from "@/internal/domain/manager/vfs/ensure-parent-dirs.manager.js";
+import { VfsRoots } from "@/internal/domain/component/vfs/vfs-roots.js";
+import type { VfsEntryRepository } from "@/internal/domain/repo/vfs/port/vfs-entry.port.js";
+
+/** 项目层三级同构目录行（prd.md:83-95 / 迁移体 §6.1 步骤 4 的补种集同口径）：项目根 + meta / workplace / sessions 三个子层。 */
+async function ensureProjectDirs(vfs: VfsEntryRepository, projectId: string): Promise<void> {
+    for (const dir of [VfsRoots.projectRoot(projectId), VfsRoots.projectMeta(projectId), VfsRoots.projectWorkplace(projectId), VfsRoots.projectSessionsDir(projectId)]) {
+        const ensured = await ParentDirs.ensureDir(vfs, dir);
+        // nm-throw: keep — 事务回调内失败靠抛错回滚（同 delete / copy 的边界形态），方法边界收进 Err。
+        if (!ensured.ok) throw ensured.error;
+    }
+}
+
+export const ProjectLifecycle = {
+    /** 项目行与 VFS 三级同构目录行同一事务：目录行此前要等首个会话的
+     * SessionWorkspaceInit（含父链）或首次写文件才建出，只建项目不建会话时
+     * 文件浏览器列 /projects 看不到它。失败抛错整体回滚（同 delete 边界形态）。 */
+    async createInTransaction(tx: TdbcConnection, project: ChatProject): Promise<void> {
+        const projects = new SqliteProjectRepository(tx);
+        await projects.insert(project);
+        await ensureProjectDirs(new SqliteVfsEntryRepository(tx), project.id);
+    },
+
+    /** 项目软删守卫 + run_state 清理，同一事务：任一 id 不存在 / 已标记，或任一项目仍有
+     * starting/running 会话，抛错整体回滚。 */
+    async deleteInTransaction(tx: TdbcConnection, ids: readonly string[]): Promise<void> {
+        const projects = new SqliteProjectRepository(tx);
+        const alive = await projects.countAlive(ids);
+        if (alive !== ids.length) {
+            // nm-throw: keep — deleteInTransaction 的契约是「已在事务内」，项目不存在/已标记即抛错整体回滚；事务回调通道没有 Result 形态可改
+            throw new AppError("CHAT_NOT_FOUND", { detail: `project not found or already deleted: ${ids.join(",")}`, kind: "project", id: ids.join(",") });
+        }
+        const runStates = new SqliteSessionRunStateRepository(tx);
+        for (const id of ids) {
+            if (await runStates.countActiveByProject(id) > 0) {
+                // nm-throw: keep — 仍有生成中会话即抛错整体回滚（PROJECT_BUSY 是调用方要透给 UI 的业务态）；事务回调通道没有 Result 形态可改
+                throw new AppError("PROJECT_BUSY");
+            }
+        }
+        await projects.markDeleted(ids, Date.now());
+        // 留着 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
+        for (const id of ids) await runStates.deleteByProject(id);
+    },
+
+    /**
+     * 项目复制链（同事务）：副本名去重 → insert → agent config 克隆 → 三级同构
+     * 目录行 → workplace / meta 整树拷贝 → 注册表行按 scope_key 复制（enabled
+     * 随行带）→ live-head revision 播种。返回副本行。
+     */
+    async copyInTransaction(tx: TdbcConnection, params: { readonly source: ChatProject; readonly sourceAgentConfigJson: string | null }): Promise<ChatProject> {
+        const { source, sourceAgentConfigJson } = params;
+        const projects = new SqliteProjectRepository(tx);
+        const vfs = new SqliteVfsEntryRepository(tx);
+        const revisions = new SqliteVfsRevisionRepository(tx);
+        const now = Date.now();
+        // 副本名去重：依次尝试「原名 (copy)」「原名 (copy) 2」…，取第一个未被占用的。
+        const taken = new Set((await projects.list()).map((p) => p.name));
+        let name = `${source.name} (copy)`;
+        for (let n = 2; taken.has(name); n += 1) {
+            name = `${source.name} (copy) ${n}`;
+        }
+        const copy: ChatProject = {
+            id: Random.uuid(),
+            name,
+            createdAtMs: now,
+            updatedAtMs: now,
+        };
+        await projects.insert(copy);
+        if (sourceAgentConfigJson != null) {
+            const clonedJson = JSON.stringify(JSON.parse(sourceAgentConfigJson));
+            await projects.updateAgentConfig(copy.id, clonedJson, now);
+        }
+        // 副本同样先落三级同构目录行（空项目复制后文件浏览器也要能看到它），
+        // 再做整树拷贝（copyTree 目录段跳过源根自身，目标根行由本步建出）。
+        await ensureProjectDirs(vfs, copy.id);
+        // 统一路径模型：项目模板 workplace 与 meta 各按绝对前缀整树拷贝
+        //（D1：项目复制携带技能文件）；注册表行不往 VFS，需按 scope_key 显式复制。
+        const contentStore = new SqliteVfsContentStore(tx);
+        await VfsTreeCopy.copyTree({ repo: vfs, from: { pathPrefix: VfsRoots.projectWorkplace(source.id) }, to: { pathPrefix: VfsRoots.projectWorkplace(copy.id) }, contentStore });
+        await VfsTreeCopy.copyTree({ repo: vfs, from: { pathPrefix: VfsRoots.projectMeta(source.id) }, to: { pathPrefix: VfsRoots.projectMeta(copy.id) }, contentStore });
+        await new SqliteSkillRegisterRepository(tx).copyScopeRules(`project:${source.id}`, `project:${copy.id}`);
+        await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: VfsRoots.projectWorkplace(copy.id), contentStore, source: "system" });
+        await LiveHeadRevisionSeeder.seedUnderPrefix({ entryRepo: vfs, revisionRepo: revisions, pathPrefix: VfsRoots.projectMeta(copy.id), contentStore, source: "system" });
+        return copy;
+    },
+} as const;

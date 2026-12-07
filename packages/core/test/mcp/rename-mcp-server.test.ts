@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
-import { McpServerRename } from "../../src/domain/manager/mcp/rename-mcp-server.manager.js";
-import { McpConfigStoreFactory, type McpConfigStoreDeps } from "../../src/domain/repo/mcp/impl/mcp-config-store.repository.js";
-import type { McpServerConfig } from "../../src/domain/model/mcp/mcp-server-config.js";
-import { AppError, AppErrorOps } from "../../src/errors/app-error.js";
-import { Result } from "../../src/errors/either.js";
-import type { SecretStore } from "../../src/domain/model/sksp/secret-store.js";
-import type { KkvService } from "../../src/domain/model/kkv/kkv.js";
+import { McpServerRename } from "../../src/internal/domain/manager/mcp/rename-mcp-server.manager.js";
+import { McpConfigStoreFactory, type McpConfigStoreDeps } from "../../src/internal/domain/repo/mcp/impl/mcp-config-store.repository.js";
+import type { McpServerConfig } from "../../src/internal/domain/model/mcp/mcp-server-config.js";
+import { AppError, AppErrorOps } from "../../src/internal/errors/app-error.js";
+import { Result } from "../../src/internal/errors/either.js";
+import type { SecretStore } from "../../src/internal/domain/model/sksp/secret-store.js";
+import type { KkvService } from "../../src/internal/domain/model/kkv/kkv.js";
 
 /**
  * McpServerRename.withAfterStep（换 ID 编排，rewrite-mcp-tool-references 精简后

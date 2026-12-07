@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  GlobMatch  } from "@/domain/component/vfs/glob-match.js";
+import {  GlobMatch  } from "@/internal/domain/component/vfs/glob-match.js";
 
 describe("matchGlob", () => {
     it("matches single-segment wildcards", () => {

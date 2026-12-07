@@ -19,13 +19,13 @@ import { outcomeValue } from "../helpers/outcome-value.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
-import { Maintenance } from "../../src/infra/task-scheduler/maintenance-registry.js";
-import { SessionFiles } from "../../src/domain/manager/message-checkpoint/list-session-files.manager.js";
-import { ForkCopySeeder } from "../../src/domain/manager/chat/fork-copy-seeder.manager.js";
-import { VfsTreeCopy } from "../../src/domain/manager/vfs/vfs-tree-copy.manager.js";
+import { Maintenance } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
+import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { ForkCopySeeder } from "../../src/internal/domain/manager/chat/fork-copy-seeder.manager.js";
+import { VfsTreeCopy } from "../../src/internal/domain/manager/vfs/vfs-tree-copy.manager.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
-import type { Row } from "../../src/infra/tdbc/types.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type { Row } from "../../src/internal/infra/tdbc/types.js";
 
 let db: CheckpointDb;
 

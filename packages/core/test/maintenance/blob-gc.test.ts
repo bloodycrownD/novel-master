@@ -14,15 +14,15 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
-import { Maintenance } from "../../src/infra/task-scheduler/maintenance-registry.js";
-import { BlobGcTask } from "../../src/domain/manager/maintenance/blob-gc.manager.js";
-import { SkillsServiceFactory } from "../../src/bootstrap/skills/create-skills-service.js";
-import { DefaultVfsZipIoService } from "../../src/service/vfs/impl/vfs-zip-io.service.js";
-import { DefaultCharacterCardImportService } from "../../src/service/vfs/impl/character-card-import.service.js";
-import { DefaultVfsBatchIoService } from "../../src/service/vfs/impl/vfs-batch-io.service.js";
-import { SqliteVfsEntryRepository } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import { VfsZipBuild } from "../../src/domain/component/zip/vfs-zip-build.js";
-import { SessionFiles } from "../../src/domain/manager/message-checkpoint/list-session-files.manager.js";
+import { Maintenance } from "../../src/internal/infra/task-scheduler/maintenance-registry.js";
+import { BlobGcTask } from "../../src/internal/domain/manager/maintenance/blob-gc.manager.js";
+import { SkillsServiceFactory } from "../../src/internal/bootstrap/skills/create-skills-service.js";
+import { DefaultVfsZipIoService } from "../../src/api/service/vfs/impl/vfs-zip-io.service.js";
+import { DefaultCharacterCardImportService } from "../../src/api/service/vfs/impl/character-card-import.service.js";
+import { DefaultVfsBatchIoService } from "../../src/api/service/vfs/impl/vfs-batch-io.service.js";
+import { SqliteVfsEntryRepository } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import { VfsZipBuild } from "../../src/internal/domain/component/zip/vfs-zip-build.js";
+import { SessionFiles } from "../../src/internal/domain/manager/message-checkpoint/list-session-files.manager.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { openCheckpointDb, checkpointTestId, type CheckpointDb } from "../helpers/checkpoint-db.js";
 

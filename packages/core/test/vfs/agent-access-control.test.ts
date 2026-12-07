@@ -1,27 +1,27 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AppErrorOps  } from "../../src/errors/app-error.js";
+import {  AppErrorOps  } from "../../src/internal/errors/app-error.js";
 import {  unwrap, rejectsErr  } from "../helpers/result-unwrap.js";
 import {  TdbcOpen  } from "@novel-master/core";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
-import type { TdbcConnection } from "../../src/infra/tdbc/ports/connection.port.js";
+import type { TdbcConnection } from "../../src/internal/infra/tdbc/ports/connection.port.js";
 import {
     VFS_CONTENT_BLOB_SCHEMA_STATEMENTS,
     VFS_REVISION_SCHEMA_STATEMENTS,
     VFS_SCHEMA_STATEMENTS,
-} from "../../src/generated/schema/schema.generated.js";
-import {  DefaultVfsService  } from "../../src/service/vfs/impl/vfs.service.js";
-import {  FilteringVfsService  } from "../../src/service/vfs/impl/filtering-vfs.service.js";
-import {  AgentAllowedPaths  } from "../../src/domain/component/vfs/agent-allowed-paths.js";
-import {  SqliteVfsEntryRepository  } from "../../src/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
-import {  ToolPathPolicy  } from "../../src/domain/component/tool/tool-path-policy.js";
-import {  ToolRegistry  } from "../../src/domain/component/tool/tool-registry.js";
-import {  ToolRunner  } from "../../src/domain/manager/tool/tool-runner.manager.js";
-import {  FileTools  } from "../../src/domain/manager/tool/vfs-tools.manager.js";
-import type {  BuiltinToolContext  } from "../../src/domain/manager/tool/builtin-tool-context.manager.js";
-import type { VfsContentStore } from "../../src/domain/repo/vfs/port/vfs-content-store.port.js";
-import {  Result  } from "../../src/errors/either.js";
-import {  AppError  } from "../../src/errors/app-error.js";
+} from "../../src/internal/generated/schema/schema.generated.js";
+import {  DefaultVfsService  } from "../../src/api/service/vfs/impl/vfs.service.js";
+import {  FilteringVfsService  } from "../../src/api/service/vfs/impl/filtering-vfs.service.js";
+import {  AgentAllowedPaths  } from "../../src/internal/domain/component/vfs/agent-allowed-paths.js";
+import {  SqliteVfsEntryRepository  } from "../../src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
+import {  ToolPathPolicy  } from "../../src/internal/domain/component/tool/tool-path-policy.js";
+import {  ToolRegistry  } from "../../src/internal/domain/component/tool/tool-registry.js";
+import {  ToolRunner  } from "../../src/internal/domain/manager/tool/tool-runner.manager.js";
+import {  FileTools  } from "../../src/internal/domain/manager/tool/vfs-tools.manager.js";
+import type {  BuiltinToolContext  } from "../../src/internal/domain/manager/tool/builtin-tool-context.manager.js";
+import type { VfsContentStore } from "../../src/internal/domain/repo/vfs/port/vfs-content-store.port.js";
+import {  Result  } from "../../src/internal/errors/either.js";
+import {  AppError  } from "../../src/internal/errors/app-error.js";
 
 /**
  * 访问规则定向测试（spec Step 8 / §3.3，T-ACC1 + T-ACC2）。

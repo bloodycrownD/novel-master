@@ -1,11 +1,7 @@
 [
   "CORE_CATALOGS",
   "CORE_MESSAGE_KEYS",
-  "CORE_MESSAGE_KEY_PATTERN",
-  "ERROR_KEY_DOMAINS",
   "ErrorMessage",
   "LABEL_KEY_DOMAINS",
-  "LocalizedMessage",
-  "UI_KEY_DOMAINS",
   "createTranslator"
 ]

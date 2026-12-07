@@ -29,7 +29,7 @@ const bindNativeFetch = (deps: LlmNativeRequestDeps): typeof globalThis.fetch =>
 // post fetch 分支消费路径，这里 deep-import dist 产物（与 moduleNameMapper
 // 指向的 dist 同一文件实例，模块级注册位共享）。
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const sseTransport = require('../../../packages/core/dist/infra/llm-protocol/logic/llm-sse-transport.js') as {
+const sseTransport = require('../../../packages/core/dist/internal/infra/llm-protocol/logic/llm-sse-transport.js') as {
     LlmSseTransport: {
         post: (
             p: {url: string; init: RequestInit; onChunk: (chunk: string) => void; fetchFn?: typeof globalThis.fetch},
@@ -478,7 +478,7 @@ describe('llm-native-fetch-shim (T-N4)', () => {
         // 产物做黑盒断言（与上方 llm-sse-transport deep-import 同一口径；dist 重建
         // 后本组即该判据的护栏）。
         // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const {DebugFetch} = require('../../../packages/core/dist/infra/llm-protocol/logic/debug-fetch.js') as {
+        const {DebugFetch} = require('../../../packages/core/dist/internal/infra/llm-protocol/logic/debug-fetch.js') as {
             DebugFetch: {
                 createLoggingFetch: (
                     base: typeof globalThis.fetch,

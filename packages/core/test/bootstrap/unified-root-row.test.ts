@@ -57,7 +57,7 @@ describe("bootstrap 根行种子（T-LS1b）", () => {
     });
 
     it("重复 bootstrap 幂等：根行不重复、不报错", async () => {
-        const { NovelMasterBootstrap } = await import("../../src/bootstrap/novel-master-bootstrap.js");
+        const { NovelMasterBootstrap } = await import("../../src/internal/bootstrap/novel-master-bootstrap.js");
         await NovelMasterBootstrap.bootstrap(db.conn);
         const rows = await db.conn.query<{ n: number }>("SELECT COUNT(*) AS n FROM vfs_entry WHERE path = '/'");
         assert.equal(Number(rows[0]!.n), 1);

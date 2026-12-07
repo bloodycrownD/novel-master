@@ -23,10 +23,10 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  SqliteMessageCheckpointRepository  } from "../../src/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
-import {  CheckpointPayload  } from "../../src/domain/component/message-checkpoint/checkpoint-payload.js";
-import type {  TdbcConnection  } from "../../src/infra/tdbc/ports/connection.port.js";
-import type {  Row  } from "../../src/infra/tdbc/types.js";
+import {  SqliteMessageCheckpointRepository  } from "../../src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.js";
+import {  CheckpointPayload  } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
+import type {  TdbcConnection  } from "../../src/internal/infra/tdbc/ports/connection.port.js";
+import type {  Row  } from "../../src/internal/infra/tdbc/types.js";
 
 /** 单块变量数上限（含固定变量 sessionId）。与仓储里 `IN_LIST_MAX_VARS` 同值。 */
 const MAX_VARS_PER_CHUNK = 900;

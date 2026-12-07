@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  performance  } from "node:perf_hooks";
 import {  openCheckpointDb, checkpointTestId  } from "../helpers/checkpoint-db.js";
-import {  CheckpointPayload  } from "../../src/domain/component/message-checkpoint/checkpoint-payload.js";
+import {  CheckpointPayload  } from "../../src/internal/domain/component/message-checkpoint/checkpoint-payload.js";
 
 const MESSAGE_COUNT = 500;
 const FILE_COUNT = 200;

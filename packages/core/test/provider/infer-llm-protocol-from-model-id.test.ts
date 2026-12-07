@@ -1,10 +1,10 @@
 import {  describe, it  } from "node:test";
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
-import {  LlmProtocol  } from "../../src/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
-import {  BUILTIN_KEY_TO_UUID, BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/domain/model/provider/builtin-providers.js";
-import {  ProviderServiceFactory  } from "../../src/bootstrap/provider/provider-service-factory.js";
-import type { SecretStore } from "@/domain/model/sksp/secret-store.js";
+import {  LlmProtocol  } from "../../src/internal/domain/manager/provider/infer-llm-protocol-from-model-id.manager.js";
+import {  BUILTIN_KEY_TO_UUID, BUILTIN_PROVIDER_UUID_OPENAI  } from "../../src/internal/domain/model/provider/builtin-providers.js";
+import {  ProviderServiceFactory  } from "../../src/internal/bootstrap/provider/provider-service-factory.js";
+import type { SecretStore } from "@/internal/domain/model/sksp/secret-store.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture  } from "../helpers/novel-master-fixture.js";
 
 function memorySecretStore(): SecretStore {

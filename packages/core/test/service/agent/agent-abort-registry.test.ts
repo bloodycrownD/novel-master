@@ -13,7 +13,7 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AgentServiceFactory  } from "@/bootstrap/agent/agent-service-factory.js";
+import {  AgentServiceFactory  } from "@/internal/bootstrap/agent/agent-service-factory.js";
 
 describe("AgentAbortRegistry", () => {
     describe("T-R1 register/abort/unregister/has + 所有权校验", () => {

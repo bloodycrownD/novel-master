@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  afterEach, beforeEach, describe, it  } from "node:test";
-import {  DebugFetch  } from "../../../src/infra/llm-protocol/logic/debug-fetch.js";
+import {  DebugFetch  } from "../../../src/internal/infra/llm-protocol/logic/debug-fetch.js";
 import {  LogFactory  } from "@novel-master/core/log";
 import type { LogRecord } from "@novel-master/core/log";
 

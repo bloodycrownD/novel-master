@@ -2,23 +2,34 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  collectNamedExports  } from "./helpers/export-snapshot.js";
 
+// api/internal 重组：扩到全部 27 个桶键 + i18n（特殊出口），扩列是加强不是放松（plan §7）。
 const SUBPATHS = [
+    "abort",
     "agent",
     "chat",
     "compaction",
     "errors",
     "events",
     "feature-flags",
+    "format",
     "i18n",
     "kkv",
+    "llm-protocol",
+    "mcp",
     "message-checkpoint",
+    "nmtp",
     "preferences",
     "prompt",
     "provider",
     "session-fs",
+    "session-kkv",
+    "session-run-state",
     "settings",
     "skills",
+    "sksp",
+    "sksp-node",
     "smart-sort-rule",
+    "tokenizer",
     "vfs",
     "workplace",
 ] as const;

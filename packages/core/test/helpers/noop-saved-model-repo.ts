@@ -1,7 +1,7 @@
-import {  Result  } from "../../src/errors/either.js";
-import type { SavedModelRepository } from "../../src/domain/repo/provider/port/saved-model.port.js";
-import type { SavedModel } from "../../src/domain/model/provider/saved-model.js";
-import { DefaultSavedModelSettings } from "../../src/domain/manager/provider/default-saved-model-settings.manager.js";
+import {  Result  } from "../../src/internal/errors/either.js";
+import type { SavedModelRepository } from "../../src/internal/domain/repo/provider/port/saved-model.port.js";
+import type { SavedModel } from "../../src/internal/domain/model/provider/saved-model.js";
+import { DefaultSavedModelSettings } from "../../src/internal/domain/manager/provider/default-saved-model-settings.manager.js";
 
 /**
  * Minimal stub for agent-runner tests：对任意 id 返回一条**启用**的假实体。

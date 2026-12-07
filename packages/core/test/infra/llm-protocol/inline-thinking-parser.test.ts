@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  InlineThinkingParser  } from "../../../src/domain/repo/llm/inline-thinking-parser.js";
+import {  InlineThinkingParser  } from "../../../src/internal/domain/repo/llm/inline-thinking-parser.js";
 
 describe("inline-thinking-parser", () => {
     it("emitDirectTextDelta 直通写入 textParts 并发出 text-delta", () => {

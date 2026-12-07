@@ -4,9 +4,9 @@
 
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  AttachmentChip  } from "../../src/domain/component/chat/presentation/attachment-chip.js";
-import {  CORE_CATALOGS  } from "../../src/i18n/index.js";
-import {  createTranslator  } from "../../src/common/i18n.js";
+import {  AttachmentChip  } from "../../src/internal/domain/component/chat/presentation/attachment-chip.js";
+import {  CORE_CATALOGS  } from "../../src/internal/i18n/index.js";
+import {  createTranslator  } from "../../src/internal/common/i18n.js";
 
 const zhT = createTranslator(CORE_CATALOGS, "zh-CN");
 

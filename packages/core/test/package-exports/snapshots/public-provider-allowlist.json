@@ -1,22 +1,14 @@
 [
   "ANTHROPIC_SAMPLING_DEFAULTS",
-  "ApplicationModelId",
-  "DefaultSavedModelSettings",
   "GEMINI_SAMPLING_DEFAULTS",
-  "LlmProtocol",
   "OPENAI_SAMPLING_DEFAULTS",
   "ProtocolSamplingDefaults",
-  "ProviderModel",
   "ProviderServiceFactory",
   "SavedModel",
   "SavedModelDisplayName",
   "SavedModelSettings",
-  "SavedModelSettingsJson",
   "SavedModelUuid",
-  "SerializationZodToJsonSchema",
   "THINKING_LEVEL_SELECT_OPTIONS",
   "TOKEN_COUNTER_MODE_SELECT_OPTIONS",
-  "ThinkingLevelPresets",
-  "ThinkingWire",
   "TokenCounterMode"
 ]
