@@ -17,7 +17,6 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 // prettier 必拆回；按可读性保留拆行。
 import {AgentEditorState, PROMPT_REGION_LABELS} from '@/lib/logic/agents/agent-editor-state';
 import {DefaultAgentDefinition, STORED_CONFIG_LABELS, StoredConfigLabels} from '@novel-master/core/stored-config-validity';
-import {BuiltinTools, ToolRegistry} from '@novel-master/core';
 import {Result} from '@novel-master/core/errors';
 
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
@@ -134,16 +133,12 @@ export function AgentEditorForm(props: Props) {
             void (async () => {
                 setRecovering(true);
                 try {
-                    const {registry} = Services.get().agents;
+                    const {registry, builtinToolNames} = Services.get().agents;
                     const raw = await registry.getRawWire(agentId);
                     const displayName = AgentEditorFormState.agentDisplayNameFromWire(raw, agentId);
                     const baseName = displayName.trim() || agentId;
                     const def = DefaultAgentDefinition.build(baseName);
-                    const probe = new ToolRegistry();
-                    BuiltinTools.register(probe);
-                    await registry.upsert(agentId, def, {
-                        registeredToolNames: probe.list(),
-                    });
+                    await registry.upsert(agentId, def, {registeredToolNames: builtinToolNames()});
                     await loadAgent();
                     await onSaved?.();
                     showToast(coreT({key: "ui.agent.template_overwritten"}), {kind: 'success'});

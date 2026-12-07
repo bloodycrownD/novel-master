@@ -5,21 +5,19 @@
  */
 import {useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction} from 'react';
 import {Path} from '@novel-master/core/common';
-import {type VfsService} from '@novel-master/core/vfs';
-import {type WorkplaceService} from '@novel-master/core/workplace';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';
-import {Repositories} from '@/lib/repository/repositories';
-import {VfsListManager} from '@/lib/manager/vfs-list.manager';
-import {type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import {VfsRepositoryApi} from '@/lib/service/vfs/vfs-repository.service';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
+import {VfsListManager} from '@/lib/service/vfs/vfs-list.service';
+import {type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
+import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';
 
-/** {@link useVfsDirNavigation} 的参数：单树服务与浏览边界根由壳传入。 */
+/** {@link useVfsDirNavigation} 的参数：单树服务句柄与浏览边界根由壳传入。 */
 export type UseVfsDirNavigationParams = {
-    readonly vfs: VfsService;
-    readonly workplace?: WorkplaceService;
-    readonly runtime: MobileNovelMasterRuntime;
+    readonly vfs: VfsServiceHandle;
+    readonly workplace?: WorkplaceHandle;
     readonly root: string;
     /** 会话子树才有：refreshSnapshotQuiet 只在会话子树刷新规则快照。 */
     readonly sessionId?: string;
@@ -48,19 +46,22 @@ export type VfsDirNavigation = {
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：currentPath/rows/loading 与 labelByPath 缓存 ref、reload 序号 ref 各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigation {
-    const {vfs, workplace, runtime, root, sessionId, showToast, onDirectoryChange} = p;
+    const {workplace, root, sessionId, showToast, onDirectoryChange} = p;
     const [currentPath, setCurrentPath] = useState(root);
     const [rows, setRows] = useState<MappedVfsRow[]>([]);
     const [loading, setLoading] = useState(true);
-    const vfsRef = useRef(vfs);
     const workplaceRef = useRef(workplace);
     const reloadSeqRef = useRef(0);
     // 面包屑名字缓存：无 workplace 宿主每次 list 的合成目录行携带 label（项目名/
     // 会话名），逐段累积，供顶栏路径展示替换 UUID；只影响展示，不参与导航。
     // 有 workplace 的工作区子树走 listDir 不带 label，路径展示用路径末段。
     const labelByPathRef = useRef(new Map<string, string>());
-    vfsRef.current = vfs;
-    workplaceRef.current = workplace;
+    // core 服务对象由 holder 现取（工厂每次返回同配置新实例，身份无语义）；
+    // workplace 的在场判定与根路径仍来自句柄 prop。
+    const reloadRows = useCallback(async () => {
+        const rt = RuntimeHolder.get();
+        return VfsListManager.reloadRows({vfs: rt.vfs(), workplace: workplaceRef.current != null ? rt.workplace(workplaceRef.current.rootPath) : null, path: currentPath, labelByPath: labelByPathRef.current});
+    }, [currentPath]);
 
     useEffect(() => {
         setCurrentPath(root);
@@ -87,7 +88,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
         const seq = ++reloadSeqRef.current;
         setLoading(true);
         try {
-            const loaded = await VfsListManager.reloadRows({vfs: vfsRef.current, workplace: workplaceRef.current, path: currentPath, labelByPath: labelByPathRef.current});
+            const loaded = await reloadRows();
             if (seq !== reloadSeqRef.current) {
                 return;
             }
@@ -101,7 +102,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
                 setLoading(false);
             }
         }
-    }, [currentPath, showToast]);
+    }, [reloadRows, showToast]);
 
     /**
      * 静默刷新：不置 loading、不整表替换——重新取一次列表后逐行对比，内容没变的行保留原对象，
@@ -110,7 +111,7 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
      */
     const reloadQuiet = useCallback(async () => {
         const seq = ++reloadSeqRef.current;
-        const loaded = await VfsListManager.reloadRows({vfs: vfsRef.current, workplace: workplaceRef.current, path: currentPath, labelByPath: labelByPathRef.current});
+        const loaded = await reloadRows();
         if (seq !== reloadSeqRef.current) {
             return;
         }
@@ -129,19 +130,20 @@ export function useVfsDirNavigation(p: UseVfsDirNavigationParams): VfsDirNavigat
                 return unchanged ? row : next;
             }),
         );
-    }, [currentPath, showToast]);
+    }, [reloadRows, showToast]);
 
     /** 刷新会话规则快照（session 域才有；失败静默，不阻断列表刷新）。 */
     const refreshSnapshotQuiet = useCallback(async () => {
-        if (sessionId == null || workplace == null) {
+        const current = workplaceRef.current;
+        if (sessionId == null || current == null) {
             return;
         }
         try {
-            await Repositories.get().vfs.refreshRuleSnapshot({sessionId, sessionKkv: runtime.sessionKkv, workplace});
+            await VfsRepositoryApi.refreshRuleSnapshot({sessionId, rootPath: current.rootPath});
         } catch {
             // ignore
         }
-    }, [runtime, sessionId, workplace]);
+    }, [sessionId]);
 
     const reloadAfterRuleChange = useCallback(async () => {
         await reload();

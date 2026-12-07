@@ -12,7 +12,6 @@ import {PreferenceLinkRow} from '@/ui/preference-row/PreferenceLinkRow';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {coreT} from '@/i18n/core';
 import {Services} from '@/lib/service/services';
-import {agentActivity} from '@/lib/manager/agent-activity';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 
@@ -162,8 +161,8 @@ export function CloudSyncStorageScreen() {
     }, [syncControlsDisabled, navigation]);
 
     useEffect(() => {
-        setAgentActive(agentActivity.isActive());
-        return agentActivity.subscribe(setAgentActive);
+        setAgentActive(Services.get().agentActivity.isActive());
+        return Services.get().agentActivity.subscribe(setAgentActive);
     }, []);
 
     const onScreenFocus = useCallback(() => {

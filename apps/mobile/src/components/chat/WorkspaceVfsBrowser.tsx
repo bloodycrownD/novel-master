@@ -6,17 +6,17 @@
 import React, {useEffect, useMemo, useRef} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
-import {type VfsService, VfsRoots} from '@novel-master/core/vfs';
-import type {WorkplaceService} from '@novel-master/core/workplace';
+import {VfsRoots} from '@novel-master/core/vfs';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
+import {type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';
 import {coreT} from '@/i18n/core';
 import {VfsFileManager} from '@/components/vfs/VfsFileManager';
 
 type Props = {
     projectId: string;
-    vfs: VfsService;
-    workplace: WorkplaceService;
+    vfs: VfsServiceHandle;
+    workplace: WorkplaceHandle;
     onOpenFile: (path: string) => void;
     /** 文件历史屏入口：文件行菜单「历史」项的回调（宿主导航）。 */
     onOpenFileHistory: (path: string) => void;

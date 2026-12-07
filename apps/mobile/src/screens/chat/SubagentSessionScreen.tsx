@@ -38,10 +38,9 @@ import type {ChatConversationWebViewHandle} from '@/components/chat/ChatConversa
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
-import {useNovelMaster} from '@/components/app/novel-master-context';
-import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/lib/repository/app-ui-keys';
-import {Repositories} from '@/lib/repository/repositories';
+import {FilesService} from '@/lib/service/files/files.service';
+import {MessagesService} from '@/lib/service/chat/messages.service';
+import {Services} from '@/lib/service/services';
 import {ChatLinkNav} from '@/lib/service/chat/chat-link-nav';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
@@ -58,12 +57,10 @@ const SUBAGENT_HANDLE_ID = 'subagent-transcript';
 
 export function SubagentSessionScreen() {
     const {showToast} = useToast();
-    const runtime = useRuntime();
-    const {appUi} = useNovelMaster();
     const navigation = useNavigation();
     const route = useRoute<ScreenRoute>();
     const {sessionId, projectId, parentSessionId} = route.params;
-    const manager = runtime.sessionStreamUnitManager;
+    const manager = MessagesService.streamUnits();
 
     const [messages, setMessages] = useState<readonly ChatMessageData[]>([]);
     const [initialLoading, setInitialLoading] = useState(true);
@@ -106,7 +103,7 @@ export function SubagentSessionScreen() {
                 }
             }
             try {
-                const read = await runtime.messages.listBySession(sessionId);
+                const read = await MessagesService.listBySession(sessionId);
                 // nm-throw: keep — UI 回调解包边界：失败位转 throw 交本地 catch toast（React 回调，调用方改不动）
                 if (read.kind === 'failed') throw read.error;
                 // 未注入 hooks：中断分支不可达；真出现时按「本次不采纳」保留空面。
@@ -133,14 +130,10 @@ export function SubagentSessionScreen() {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- mount/会话变化时水合一次；后续刷新由投影自驱
     }, [sessionId, hasUnit]);
 
-    // 继承主会话的富文本偏好
+    // 继承主会话的富文本偏好（chatConfig 服务：同键同默认，Repositories 盲口随片5 清零）
     useEffect(() => {
-        if (appUi == null) {
-            return;
-        }
-        const prefRead = Repositories.get().uiPref.readBoolPref(appUi, APP_UI_KEY_CHAT_RICH_TEXT, false);
-        prefRead.then(setRichTextEnabled).catch(() => undefined);
-    }, [appUi]);
+        Services.get().chatConfig.richText.read().then(setRichTextEnabled).catch(() => undefined);
+    }, []);
 
     // ===== webview 句柄 attach（ready 后挂进单元——注入/流式推送的落点） =====
     const [webviewReadyEpoch, setWebviewReadyEpoch] = useState(0);
@@ -199,7 +192,7 @@ export function SubagentSessionScreen() {
     const onLinkClick = useCallback(
         (href: string) => {
             void ChatLinkNav.resolveChatLinkIntent(href, {
-                vfs: runtime.vfs(),
+                vfs: FilesService.sessionVfs(),
                 sessionRoot: VfsRoots.sessionWorkplace(projectId, parentSessionId),
                 projectRoot: VfsRoots.projectWorkplace(projectId),
             }).then(
@@ -225,7 +218,7 @@ export function SubagentSessionScreen() {
                 },
             );
         },
-        [runtime, navigation, projectId, parentSessionId],
+        [navigation, projectId, parentSessionId],
     );
 
     // 技能卡片跳详情：与主会话 useChatTabScope 的 openSkillDetail 同实现。

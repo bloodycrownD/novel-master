@@ -5,8 +5,7 @@
  */
 import React from 'react';
 import {View} from 'react-native';
-import type {VfsService} from '@novel-master/core/vfs';
-import type {WorkplaceService} from '@novel-master/core/workplace';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.service';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import type {VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
 import {workspacePanelStyles} from '@/styles/components/chat/workspace-panel.styles';
@@ -14,9 +13,9 @@ import {WorkspaceVfsBrowser} from '@/components/chat/WorkspaceVfsBrowser';
 
 type Props = {
     projectId: string;
-    /** 项目 VFS 数据源与工作区服务；由宿主（ChatTabProvider 装配面）注入，本组件不取 runtime。 */
-    vfs: VfsService;
-    workplace: WorkplaceService;
+    /** 项目 VFS 数据源与工作区服务（手机端句柄）；由宿主（ChatTabProvider 装配面）注入，本组件不取 runtime。 */
+    vfs: VfsServiceHandle;
+    workplace: WorkplaceHandle;
     /** 工作区 UI 令牌；变化即重挂内层浏览器、路径回到根。 */
     vfsRefreshKey: number;
     onOpenFile: (path: string) => void;

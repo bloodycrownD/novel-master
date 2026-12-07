@@ -1,6 +1,7 @@
 /**
- * MCP 设置域服务：core 的 MCP 切片与 SKSP 原样露出，OAuth（发起 / 授权状态 / deep link
- * 监听）的依赖绑定住在服务里不进页面。
+ * MCP 设置域服务：core 的 MCP 切片与 SKSP 经手机端窄口露出（成员名保留、类型换
+ * McpRuntimeHandle / BearerSecretHandle，工厂体内闭包薄委托），OAuth（发起 / 授权
+ * 状态 / deep link 监听）的依赖绑定住在服务里不进页面。
  *
  * MCP OAuth deep link 回调（spec mcp-support Step 13 / §八）。
  *
@@ -20,6 +21,7 @@
 import {Linking} from 'react-native';
 import {AppError, Result} from '@novel-master/core/errors';
 import {McpSecretRefs} from '@novel-master/core/mcp';
+import type {McpServerStatus, McpToolSnapshot} from '@novel-master/core/mcp';
 import type {SecretStore} from '@novel-master/core/sksp';
 import {AppToast} from '@/lib/app-toast';
 import {settingsTranslator} from '@/i18n/settings';
@@ -31,6 +33,26 @@ const MCP_OAUTH_REDIRECT_URL = 'nm://oauth/callback';
 
 /** 待回调的 serverId（进程内单例；undefined = 无进行中的授权）。 */
 const pendingAuthorization = {serverId: undefined as string | undefined};
+
+/** 连接管理器的手机端窄口：界面三口（工具缓存 / 状态面 / 自动补连）；invalidate / connect 等内部口不外漏。 */
+export interface McpConnectionHandle {
+    /** 详情页工具卡读取面：不过滤开关、不看连接状态的原样缓存；从没连过或已作废返回空数组。 */
+    serverTools(serverId: string): readonly McpToolSnapshot[];
+    /** server 级状态唯一读取面。 */
+    serverStatuses(): readonly McpServerStatus[];
+    /** 对 pending / disconnected 的服务器自动补一轮连接（发起后不等结果）。 */
+    connectUnconnected(): Promise<void>;
+}
+
+/** MCP 切片的手机端窄口：切片自有成员保留，connectionManager 收窄到界面三口；oauth 不经此成员外漏（走服务的 oauth 成员）。 */
+export type McpRuntimeHandle = Omit<McpRuntimeSlice, 'connectionManager' | 'oauth'> & {readonly connectionManager: McpConnectionHandle};
+
+/** SKSP bearer 密钥的手机端窄口：has / set / delete（ref 一律 McpSecretRefs.bearer(id)；get 不外漏，oauth 判定走服务的 oauth.authorized）。 */
+export interface BearerSecretHandle {
+    has(ref: string): Promise<boolean>;
+    set(ref: string, plain: string): Promise<void>;
+    delete(ref: string): Promise<boolean>;
+}
 
 export interface McpServiceDeps {
     readonly mcp: McpRuntimeSlice;
@@ -82,9 +104,32 @@ export function createMcpService(deps: McpServiceDeps) {
         AppToast.show(settingsTranslator({key: 'settings.mcp.toast.oauth_callback_ok'}), 'success');
     };
 
+    const mcp: McpRuntimeHandle = {
+        reload: () => deps.mcp.reload(),
+        servers: () => deps.mcp.servers(),
+        save: config => deps.mcp.save(config),
+        create: config => deps.mcp.create(config),
+        rename: (serverId, config, afterRename) => deps.mcp.rename(serverId, config, afterRename),
+        setEnabled: (serverId, enabled) => deps.mcp.setEnabled(serverId, enabled),
+        connect: serverId => deps.mcp.connect(serverId),
+        remove: serverId => deps.mcp.remove(serverId),
+        disabledTools: serverId => deps.mcp.disabledTools(serverId),
+        setToolDisabled: (serverId, toolName, disabled) => deps.mcp.setToolDisabled(serverId, toolName, disabled),
+        connectionManager: {
+            serverTools: serverId => deps.mcp.connectionManager.serverTools(serverId),
+            serverStatuses: () => deps.mcp.connectionManager.serverStatuses(),
+            connectUnconnected: () => deps.mcp.connectionManager.connectUnconnected(),
+        },
+    };
+    const secretStore: BearerSecretHandle = {
+        has: ref => deps.secretStore.has(ref),
+        set: (ref, plain) => deps.secretStore.set(ref, plain),
+        delete: ref => deps.secretStore.delete(ref),
+    };
+
     return {
-        mcp: deps.mcp,
-        secretStore: deps.secretStore,
+        mcp,
+        secretStore,
         oauth: {
         /**
      * 发起授权：core start → 系统浏览器；openURL 失败（无浏览器 / scheme 被拦）

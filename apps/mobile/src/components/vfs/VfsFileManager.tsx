@@ -25,7 +25,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerController} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type MenuItem} from '@/lib/hooks/vfs/types';
-import {type MappedVfsRow} from '@/lib/common/vfs-row-mapper';
+import {type MappedVfsRow} from '@/lib/logic/vfs/vfs-row-mapper';
 import {ParentDirIcon, SyncPullIcon, SyncPushIcon} from '@/ui/vfs-file-manager/VfsIcons';
 import {VfsRow} from '@/ui/vfs-file-manager/VfsRow';
 import {VfsTransferBanner} from '@/ui/vfs-file-manager/VfsTransferBanner';

@@ -30,8 +30,8 @@ import {MobileSksp} from './mobile-sksp';
 import {LlmFetchSetup} from './setup-llm-fetch';
 import {McpRuntimeFactory} from './mcp-slice';
 import {McpRequestAdapter} from '@/lib/service/mcp/mcp-request-adapter';
-import {rollbackTimingLog} from '@/lib/common/run-timing';
-import {YieldQuantum} from '@/lib/common/yield-quantum';
+import {rollbackTimingLog} from '@/lib/platform/run-timing';
+import {YieldQuantum} from '@/lib/platform/yield-quantum';
 import type {MobileRuntimeCore} from '@/lib/manager/runtime.port';
 
 /** lazy evaluator 单槽：首调创建并写回，后续复用（惰性初始化 memo）。 */

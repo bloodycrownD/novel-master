@@ -21,7 +21,9 @@ import type {MainTabParamList, RootStackParamList} from '@/lib/hooks/common/type
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 import {TokenRanges} from '@/lib/logic/chat/token-ranges';
 import {ComposerHighlight} from '@/lib/logic/chat/composer-highlight';
-import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
+import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {MessagesService} from '@/lib/service/chat/messages.service';
+import {SessionsApi} from '@/lib/service/chat/sessions.service';
 import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import {ChatSubrow} from '@/components/chat/ChatSubrow';
 import {ChatTabNavigationProvider, useChatTabWorkspaceBackState} from '@/components/chat/ChatTabNavigationProvider';
@@ -137,7 +139,7 @@ function ChatTabScreenContent() {
                 await setCurrentSession(session.id);
                 // 会话切换防闪：view cache 命中即同步采纳进 manager 的 idle 消息面
                 // （Step 7 收口：原 hook 的 hydrateFromSessionCache 等价迁移）。
-                ctx.runtime.sessionStreamUnitManager.hydrateSessionMessages(session.id, projectId);
+                MessagesService.streamUnits().hydrateSessionMessages(session.id, projectId);
                 ctx.setChatSubview('conversation');
                 ctx.setConversationPanel('chat');
             })();
@@ -273,7 +275,6 @@ function ChatTabScreenContent() {
     // scopeReady 判据决定要不要注入，让 ⛶ 走既有 disabled 通路而不是变成点了
     // 没反应的死按钮。
     const setDraftRestoreToken = ctx.messages.setDraftRestoreToken;
-    const runtime = ctx.runtime;
     const onOpenComposerFullscreen = useCallback(
         (payload: {text: string}) => {
             const targetSessionId = ctx.sessionId;
@@ -290,7 +291,7 @@ function ChatTabScreenContent() {
             // 预处理），允许下一次水化兜底扫描一次（与旧版本草稿同语义）。
             promptEditorOnSavedSlot.set(text => {
                 const previous = ChatComposerDraft.readState(targetSessionId);
-                ChatComposerDraft.write(targetSessionId, text, runtime.sessions, previous.tokenRanges !== undefined ? TokenRanges.remapTokenRanges({prev: previous.text, next: text, ranges: previous.tokenRanges}) : undefined);
+                SessionsApi.writeComposerDraft(targetSessionId, text, previous.tokenRanges !== undefined ? TokenRanges.remapTokenRanges({prev: previous.text, next: text, ranges: previous.tokenRanges}) : undefined);
                 setDraftRestoreToken(token => token + 1);
             });
             // D10 全屏守卫：进入全屏时的确认胶囊区间随路由带入（与 initialText 同一
@@ -316,7 +317,7 @@ function ChatTabScreenContent() {
                 tokenRanges: remappedRanges,
             });
         },
-        [ctx.projectId, ctx.sessionId, runtime, setDraftRestoreToken, navigation],
+        [ctx.projectId, ctx.sessionId, setDraftRestoreToken, navigation],
     );
 
     const sessionRenameModal = (

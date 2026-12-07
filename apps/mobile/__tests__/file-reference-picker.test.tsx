@@ -62,16 +62,14 @@ jest.mock('@/ui/dialog/AppModal', () => {
     };
 });
 
-jest.mock('@/lib/hooks/app/useRuntime', () => {
-    const runtime = {
-        workplace: () => ({
+// 选择器改经 files 服务的 openWorkplace 出口（runtime 由 holder 持有，界面不可见）。
+jest.mock('@/lib/service/files/files.service', () => ({
+    FilesService: {
+        openWorkplace: () => ({
             buildListRows: (...args: unknown[]) => mockBuildListRows(...args),
         }),
-    };
-    return {
-        useRuntime: () => runtime,
-    };
-});
+    },
+}));
 
 // at-ref 的工作区根是会话子树绝对路径（统一路径模型），fixture 行路径同口径。
 const ROOT = '/projects/p1/sessions/s1/workplace';

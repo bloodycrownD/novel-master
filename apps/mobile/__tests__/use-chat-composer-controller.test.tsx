@@ -23,7 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 // 打点桩：本文件只关心行为，run-timing 的 console 输出会把断言日志淹掉。
-jest.mock('../src/lib/common/run-timing', () => ({
+jest.mock('../src/lib/platform/run-timing', () => ({
     resetRunTiming: () => undefined,
     timingLog: () => undefined,
     resetRollbackTiming: () => undefined,
@@ -62,18 +62,15 @@ const mockStartRun = jest.fn(
 const mockStopRun = jest.fn();
 
 const mockRuntime: Record<string, any> = {};
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-jest.mock('../src/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
-}));
 
 import {useChatComposerController} from '../src/lib/hooks/chat/useChatComposerController';
+import {RuntimeHolder} from '../src/lib/service/runtime-holder';
 
 type ChatComposerController = ReturnType<typeof useChatComposerController>;
 type UseChatComposerControllerOptions = Parameters<
     typeof useChatComposerController
 >[0];
-import {ChatComposerDraft} from '../src/lib/manager/chat-composer-draft';
+import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
 import {TokenRanges} from '../src/lib/logic/chat/token-ranges';
 import {chatAnnotateDraftStore} from '@novel-master/core/chat';
 import {ABORT_KEY} from '@novel-master/core/abort';
@@ -175,6 +172,9 @@ beforeEach(() => {
             stop: mockStopRun,
         },
     });
+    // 片5：hook 不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
+    // （holder 持同一 mockRuntime 对象，beforeEach 的属性改挂照常被读到）。
+    RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
 });
 
 afterEach(async () => {
@@ -184,6 +184,7 @@ afterEach(async () => {
         });
     }
     __setKeyboardHeightForTests(0);
+    RuntimeHolder.clear();
 });
 
 describe('useChatComposerController · send 三分支路由', () => {

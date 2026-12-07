@@ -10,7 +10,6 @@
  */
 import {Platform} from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
-import {RnFileIo} from '@/lib/repository/impl/rn-file-io.repository';
 
 export type WebViewAssetPackageId = 'rich-document' | 'code-editor' | 'composer-input' | 'chat-transcript';
 
@@ -39,7 +38,10 @@ export const WebviewAssetUri = {
             return `file:///android_asset/webview/${pkg}/index.html`;
         }
         if (Platform.OS === 'ios') {
-            return RnFileIo.toFileUri(`${WebviewAssetUri.iosMainBundleDir()}/WebViewDist/${pkg}/index.html`);
+            // 镜像 RnFileIo.toFileUri（lib/repository/impl/rn-file-io.repository.ts:21）——
+            // platform 禁引 repository，改一处同步另一处。
+            const path = `${WebviewAssetUri.iosMainBundleDir()}/WebViewDist/${pkg}/index.html`;
+            return path.startsWith('file://') ? path : `file://${path}`;
         }
         // nm-throw: keep — 平台边界：仅 android/ios 有 WebView 资产布局，同步 API 无失败位
         throw new Error(`WebView 资产 URI 不支持平台: ${Platform.OS}`);
@@ -53,7 +55,10 @@ export const WebviewAssetUri = {
             return `file:///android_asset/webview/${pkg}/`;
         }
         if (Platform.OS === 'ios') {
-            return RnFileIo.toFileUri(`${WebviewAssetUri.iosMainBundleDir()}/WebViewDist/${pkg}/`);
+            // 镜像 RnFileIo.toFileUri（lib/repository/impl/rn-file-io.repository.ts:21）——
+            // platform 禁引 repository，改一处同步另一处。
+            const path = `${WebviewAssetUri.iosMainBundleDir()}/WebViewDist/${pkg}/`;
+            return path.startsWith('file://') ? path : `file://${path}`;
         }
         // nm-throw: keep — 平台边界：仅 android/ios 有 WebView 资产布局，同步 API 无失败位
         throw new Error(`WebView 资产目录 URI 不支持平台: ${Platform.OS}`);

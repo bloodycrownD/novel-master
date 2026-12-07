@@ -18,14 +18,12 @@ import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';
 import {PromptTurnLeafCard} from '@/components/prompt/PromptTurnLeafCard';
 import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {PromptPreviewService} from '@/lib/service/chat/prompt-preview.service';
 import {coreT} from '@/i18n/core';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {realPromptStyles as styles} from '@/styles/screens/chat/RealPromptScreen.styles';
 
 export function RealPromptScreen() {
-    const runtime = useRuntime();
     // scope 优先取路由参数、缺省回落到全局 scope（AM-3）：
     // 只读 useMobileScope() 会在「后台通知栈外改 scope、栈顶却还停在别的会话详情页」
     // 时展示**别的会话**的提示词，而屏上不出现任何会话名、用户无从察觉。
@@ -107,7 +105,7 @@ export function RealPromptScreen() {
             }
             try {
                 const previewScope = {projectId, sessionId};
-                const built = await PromptPreviewService.buildRealTurns(runtime, previewScope);
+                const built = await PromptPreviewService.buildRealTurns(previewScope);
                 if (requestId !== requestIdRef.current) {
                     return; // 过期响应：新一轮取数已在途，丢弃本轮结果。
                 }
@@ -131,7 +129,7 @@ export function RealPromptScreen() {
                 }
             }
         },
-        [runtime, projectId, sessionId],
+        [projectId, sessionId],
     );
 
     // 重载单通道：只挂 useFocusEffect（依赖 load），不再并挂 useEffect——挂载由

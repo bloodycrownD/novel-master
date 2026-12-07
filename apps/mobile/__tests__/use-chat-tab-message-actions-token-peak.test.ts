@@ -16,6 +16,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {type ChatMessageData} from '@novel-master/core/chat';
 import {SnapshotCompleteSignal} from '../src/lib/service/chat/snapshot-complete-signal'
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 const mockRollbackToMessage = jest.fn();
 const mockReloadMessages = jest.fn();
@@ -62,10 +63,11 @@ type MountOptions = {
 };
 
 function mountActions(chatMessages: ChatMessageData[], options?: MountOptions) {
+    // 片5：hook 的 runtime 形参退役，改经 RuntimeHolder 注入。
+    RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
     let api: ReturnType<typeof useChatTabMessageActions> | undefined;
     function Harness() {
         api = useChatTabMessageActions({
-            runtime: mockRuntime as any,
             projectId: 'p1',
             sessionId: 's1',
             chatMessages,

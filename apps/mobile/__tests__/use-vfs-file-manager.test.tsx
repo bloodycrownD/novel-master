@@ -161,23 +161,34 @@ jest.mock('../src/ui/dialog/ChoiceDialog', () => ({
 // 同一条路），测试里把 ref 换成替身，断言 navigate 载荷。
 const mockNavigate = jest.fn();
 
+// 模板同步两口已收进 files 服务（runtime 由 holder 持有，hooks 经 holder 取 core 值）：
+// 拉取/推送断言落在这两个替身上（断言意图与原 sessions.pull/pushSessionTemplate 一致）。
+const mockPullTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
+const mockPushTemplate = jest.fn(async () => ({ok: true as const, value: undefined}));
+jest.mock('@/lib/service/files/files.service', () => ({
+    FilesService: {
+        sessionTemplatePull: (...args: unknown[]) => mockPullTemplate(...args),
+        sessionTemplatePush: (...args: unknown[]) => mockPushTemplate(...args),
+        unifiedToolTurnEnabled: jest.fn(() => false),
+    },
+}));
+
 const mockRuntime = {
+    vfs: () => fakeVfs,
     vfsIo: () => ({}) as Record<string, never>,
     // userVfsTurn 通道（会话子树）删除后的规则清理走 runtime.workplace(rootPath)；
-    // 非会话子树删除的规则清理已并入 core 删除事务（cleanupRules），不经这里。stub 保留空清理口。
-    workplace: jest.fn(() => ({deleteRules: async () => ({ok: true as const, value: undefined})})),
-    sessions: {
-        pullSessionTemplate: jest.fn(async () => ({ok: true as const, value: undefined})),
-        pushSessionTemplate: jest.fn(async () => ({ok: true as const, value: undefined})),
-    },
+    // 非会话子树删除的规则清理已并入 core 删除事务（cleanupRules），不经这里。
+    // hook 的 reload 也经 holder 取 workplace（listDir）：返回 fakeProjectWorkplace
+    // 的拷贝（同一批 jest.fn 引用）再补 deleteRules 清理口。
+    workplace: jest.fn(() => ({...fakeProjectWorkplace, deleteRules: async () => ({ok: true as const, value: undefined})})),
     sessionKkv: {
         clearSession: jest.fn(async () => undefined),
         listKeys: jest.fn(async () => []),
     },
 };
 
-jest.mock('../src/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/runtime-holder', () => ({
+    RuntimeHolder: {get: () => mockRuntime},
 }));
 
 jest.mock('@/lib/repository/impl/vfs-io.repository', () => ({
@@ -190,7 +201,7 @@ import {useVfsFileManager, type VfsFileManagerController, type VfsFileManagerHan
 import {type VfsBatchState} from '@/lib/hooks/vfs/use-vfs-batch';
 import {type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
-import {navigationContainerRef} from '@/lib/manager/navigation-container-ref';
+import {navigationContainerRef} from '@/lib/platform/navigation-container-ref';
 import {coreT} from '@/i18n/core';
 import {AppError, Result} from '@novel-master/core/errors';
 import {Path} from '@novel-master/core/common';
@@ -283,8 +294,8 @@ describe('useVfsFileManager（T-U3 五条路径 + key 重挂回根）', () => {
         mockFn(VfsIoRepository.pickImportBytes).mockReset();
         mockFn(VfsIoRepository.importBytes).mockReset();
         mockFn(VfsIoRepository.exportBytes).mockReset();
-        mockFn(mockRuntime.sessions.pullSessionTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
-        mockFn(mockRuntime.sessions.pushSessionTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
+        mockFn(mockPullTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
+        mockFn(mockPushTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
     });
 
     afterEach(() => {
@@ -1096,7 +1107,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         mockFn(VfsIoRepository.pickImportBytes).mockReset();
         mockFn(VfsIoRepository.importBytes).mockReset();
         mockFn(VfsIoRepository.exportBytes).mockReset();
-        mockFn(mockRuntime.sessions.pullSessionTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
+        mockFn(mockPullTemplate).mockReset().mockResolvedValue({ok: true as const, value: undefined});
     });
 
     afterEach(() => {
@@ -1178,7 +1189,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         const gate = new Promise<{ok: true; value: undefined}>(resolve => {
             release = resolve;
         });
-        mockFn(mockRuntime.sessions.pullSessionTemplate).mockReturnValue(gate as never);
+        mockFn(mockPullTemplate).mockReturnValue(gate as never);
         await renderTransferHost({pull: true});
 
         // 确认弹窗 → 确认 → runPull 开始（进入 in-flight）。
@@ -1197,7 +1208,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         });
         expect(fmCapture!.transfer).toEqual({kind: 'import'});
         expect(fmCapture!.toolbar.busy).toBe(true);
-        expect(mockFn(mockRuntime.sessions.pullSessionTemplate)).toHaveBeenCalledTimes(1);
+        expect(mockFn(mockPullTemplate)).toHaveBeenCalledTimes(1);
 
         // 拉取中再次触发：确认后 begin 失败，runPull 不执行。
         await act(async () => {
@@ -1208,7 +1219,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         await act(async () => {
             await flushPromises();
         });
-        expect(mockFn(mockRuntime.sessions.pullSessionTemplate)).toHaveBeenCalledTimes(1);
+        expect(mockFn(mockPullTemplate)).toHaveBeenCalledTimes(1);
 
         // 放行 → 结束归零 + toast。
         release({ok: true, value: undefined});
@@ -1232,7 +1243,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
 
         await pressTransferConfirm();
         await settle(tree!);
-        expect(mockFn(mockRuntime.sessions.pushSessionTemplate)).toHaveBeenCalledTimes(1);
+        expect(mockFn(mockPushTemplate)).toHaveBeenCalledTimes(1);
         expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.cloud_sync.push_done'}), {kind: 'success'});
         expect(fmCapture!.transfer).toBeNull();
     });
@@ -1268,7 +1279,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         expect(capturedConfirm!.confirmLabel).toBe(coreT({key: 'ui.vfs.sync_action'}));
         await pressTransferConfirm();
         await settle(tree!);
-        expect(mockFn(mockRuntime.sessions.pullSessionTemplate)).toHaveBeenCalledWith('s1');
+        expect(mockFn(mockPullTemplate)).toHaveBeenCalledWith('s1');
         expect(onPulled).toHaveBeenCalledTimes(1);
         expect(mockShowToast).toHaveBeenCalledWith(coreT({key: 'ui.vfs.sync_done'}), {kind: 'success'});
 
@@ -1280,7 +1291,7 @@ describe('T-M8/T-M9/T-M13：传输进行中状态与互斥', () => {
         expect(capturedConfirm!.confirmLabel).toBe(coreT({key: 'ui.cloud_sync.push_action'}));
         await pressTransferConfirm();
         await settle(tree!);
-        expect(mockFn(mockRuntime.sessions.pushSessionTemplate)).toHaveBeenCalledWith('s1');
+        expect(mockFn(mockPushTemplate)).toHaveBeenCalledWith('s1');
         expect(onPushed).toHaveBeenCalledTimes(1);
     });
 

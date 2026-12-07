@@ -34,7 +34,6 @@ import type {SessionStreamUnitView} from '../src/lib/service/chat/session-stream
 const CHILD_SESSION_ID = 'child-1';
 
 let mockManager: SessionStreamUnitManager | undefined;
-let mockRuntime: unknown;
 /** metric-detail-sheet 用例的 usageStats 自取 stub（子会话统计断言）。 */
 const mockGetSessionUsageDetail = jest.fn();
 /** ChatConversationWebView 哑组件收到的 props 流水（变体装配断言面）。 */
@@ -49,13 +48,17 @@ const mockNavigate = jest.fn();
  */
 const mockNavigation = {navigate: mockNavigate, setOptions: jest.fn()};
 
-jest.mock('../src/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+// 片5：屏幕改经 MessagesService.streamUnits() 取 manager（useRuntime 已退役），
+// 替身随之换到包内服务文件，manager 仍按用例经 mockManager 注入。
+jest.mock('../src/lib/service/chat/messages.service', () => ({
+    MessagesService: {streamUnits: () => mockManager},
 }));
 
-/** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。 */
+/** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。
+ *  片5：屏幕的富文本偏好改走 chatConfig.richText.read——旧链 appUi==null 时
+ *  跳过读取，这里替身同语义返回 false（richText 关）。 */
 jest.mock('../src/lib/service/services', () => ({
-    Services: {get: () => ({usageStats: {service: {getSessionUsageDetail: mockGetSessionUsageDetail}}})},
+    Services: {get: () => ({usageStats: {service: {getSessionUsageDetail: mockGetSessionUsageDetail}}, chatConfig: {richText: {read: async () => false}}})},
 }));
 
 jest.mock('@react-navigation/native', () => ({
@@ -237,7 +240,6 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
     afterEach(() => {
         mockManager?.dispose();
         mockManager = undefined;
-        mockRuntime = undefined;
         mockGetSessionUsageDetail.mockClear();
         mockChatWebViewProps.length = 0;
         mockNavigate.mockClear();
@@ -248,10 +250,6 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
     it('transcript-converge: 子会话屏以统一宿主的 transcriptOnly 变体装配', async () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockRuntime = {
-            sessionStreamUnitManager: h.manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
         driveConsumptiveRun(h.eventBus, 3);
 
         const {unmount} = await renderScreen();
@@ -282,10 +280,6 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
     it('活跃：消费型 run 运行中显示「生成中 · 输出 N tok」', async () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockRuntime = {
-            sessionStreamUnitManager: h.manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
         driveConsumptiveRun(h.eventBus, 3);
 
         const {texts, unmount} = await renderScreen();
@@ -299,10 +293,6 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
     it('终态：FINISHED 后冻结为「上次生成 · 历时 · 输出 N tok · N tok/s」', async () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockRuntime = {
-            sessionStreamUnitManager: h.manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
         driveConsumptiveRun(h.eventBus, 6);
         finishRun(h.eventBus);
 
@@ -318,10 +308,6 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
     it('中断（指标条可见）：「已中断」只在条上出现一次（不叠屏级横幅）', async () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockRuntime = {
-            sessionStreamUnitManager: h.manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
         // 重启水合现场：run 被杀 → interrupted 单元（常驻，无 settled 投影）。
         const unit = h.manager.adoptInterruptedUnit(CHILD_SESSION_ID, 'p1');
         unit.hydrateFromRunState({
@@ -350,10 +336,6 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
     it('中断（指标条不可见）：「已中断」由屏级横幅兜底，仍是单标识', async () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockRuntime = {
-            sessionStreamUnitManager: h.manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
         // starting 阶段被杀：起点与指标皆零 → 指标条全零守卫不渲染。
         const unit = h.manager.adoptInterruptedUnit(CHILD_SESSION_ID, 'p1');
         unit.hydrateFromRunState({
@@ -380,10 +362,6 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
     it('metric-detail-sheet：指标条可点开用量 sheet，数据按子会话自身 sessionId 统计', async () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockRuntime = {
-            sessionStreamUnitManager: h.manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
         // 冻结指标现场：指标条可见 → 详情入口存在。
         const unit = h.manager.adoptInterruptedUnit(CHILD_SESSION_ID, 'p1');
         unit.hydrateFromRunState({
@@ -462,7 +440,6 @@ describe('SubagentSessionScreen 卡片点击 handler 装配（子会话点卡片
     afterEach(() => {
         mockManager?.dispose();
         mockManager = undefined;
-        mockRuntime = undefined;
         mockGetSessionUsageDetail.mockClear();
         mockChatWebViewProps.length = 0;
         mockNavigate.mockClear();
@@ -478,10 +455,6 @@ describe('SubagentSessionScreen 卡片点击 handler 装配（子会话点卡片
     }> {
         const h = buildHarness();
         mockManager = h.manager;
-        mockRuntime = {
-            sessionStreamUnitManager: h.manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
         driveConsumptiveRun(h.eventBus, 3);
         const {unmount} = await renderScreen();
         return {
@@ -505,10 +478,6 @@ describe('SubagentSessionScreen 卡片点击 handler 装配（子会话点卡片
         // handler 写成内联箭头函数就会每次渲染换引用，整块 webview 跟着重挂。
         const h = buildHarness();
         mockManager = h.manager;
-        mockRuntime = {
-            sessionStreamUnitManager: h.manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
         driveConsumptiveRun(h.eventBus, 3);
         let tree!: TestRenderer.ReactTestRenderer;
         await act(async () => {
@@ -618,7 +587,6 @@ describe('F-B4 子会话屏兜底：force 回源 + 孙任务 pending 映射注�
     afterEach(() => {
         mockManager?.dispose();
         mockManager = undefined;
-        mockRuntime = undefined;
         mockGetSessionUsageDetail.mockClear();
         mockChatWebViewProps.length = 0;
         mockNavigate.mockClear();
@@ -628,10 +596,6 @@ describe('F-B4 子会话屏兜底：force 回源 + 孙任务 pending 映射注�
     it('挂载即 force 加载尾部，并把 pendingChildrenByTitle 传给 WebView', async () => {
         const h = buildHarness();
         mockManager = h.manager;
-        mockRuntime = {
-            sessionStreamUnitManager: h.manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
         const loadSpy = jest.spyOn(h.manager, 'loadSessionTailMessages');
         driveConsumptiveRun(h.eventBus, 2);
 
@@ -716,7 +680,6 @@ describe('SubagentSessionScreen 消费侧投影接线（P1-3/P2-5/P2-18c）', ()
     afterEach(() => {
         mockManager?.dispose();
         mockManager = undefined;
-        mockRuntime = undefined;
         mockGetSessionUsageDetail.mockClear();
         mockChatWebViewProps.length = 0;
         mockNavigate.mockClear();
@@ -726,10 +689,6 @@ describe('SubagentSessionScreen 消费侧投影接线（P1-3/P2-5/P2-18c）', ()
 
     function installManager(manager: SessionStreamUnitManager): void {
         mockManager = manager;
-        mockRuntime = {
-            sessionStreamUnitManager: manager,
-            usageStats: {getSessionUsageDetail: mockGetSessionUsageDetail},
-        };
     }
 
     it('P2-18c：streamingRows/streamRowIds 的内容真传到宿主（不止 defined/instanceof）', async () => {

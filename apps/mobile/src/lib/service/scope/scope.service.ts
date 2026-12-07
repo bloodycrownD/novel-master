@@ -1,12 +1,12 @@
 /**
  * Sync {@link PersistentState} project/session pointers with in-memory scope.
  *
- * @module lib/manager/mobile-scope.manager
+ * @module lib/service/scope/scope.service
  */
 
 import {Result, AppError} from '@novel-master/core/errors';
 import type {ChatSession} from '@novel-master/core/chat';
-import type {MobileNovelMasterRuntime} from './runtime.port';
+import type {MobileNovelMasterRuntime} from '../../manager/runtime.port';
 
 export interface MobileScopeSnapshot {
     projectId: string | undefined;

@@ -6,7 +6,7 @@
  * 本层只剩投递形态差异（mobile 落 storage，desktop 走 IPC 推送）。
  */
 import {chatAnnotateDraftStore, type MessageAttachment} from '@novel-master/core/chat';
-import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
+import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
 
 export namespace ProjectComposerStatusService {
     /** session 真源 → 状态条 attachments（仅 annotate chip）。 */

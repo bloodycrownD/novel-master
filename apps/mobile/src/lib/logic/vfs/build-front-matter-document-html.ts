@@ -2,7 +2,7 @@
  * Front Matter card HTML for RichDocumentWebView — mirrors RN FrontMatterCard layout
  * so FM and markdown body share one #doc scroll container.
  */
-import {Html} from '@/lib/common/html';
+import {Html} from '@/lib/logic/webview-host/composer-input/html';
 import {coreT} from '@/i18n/core';
 
 type FrontMatterDocumentInput = {

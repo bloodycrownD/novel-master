@@ -30,9 +30,9 @@
  */
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
 import {Platform, Text, View} from 'react-native';
-import {type VfsService, VfsRoots} from '@novel-master/core/vfs';
-import {type WorkplaceService} from '@novel-master/core/workplace';
+import {VfsRoots} from '@novel-master/core/vfs';
 import {AttachmentChip} from '@novel-master/core/chat';
+import type {VfsServiceHandle, WorkplaceHandle} from '@/lib/service/files/files.service';
 import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
@@ -87,8 +87,8 @@ const MODEL_MISSING_LABEL = coreT({key: "ui.provider.model_missing"});
  * 切会话以新 VFS list 旧目录 → 误弹「文件不存在或已被删除」（10-02 修复曾因
  * 未合入 main 丢失，v1.5.30~33 连续带病，勿再冲掉）。 */
 type SessionVfsBrowserProps = {
-    readonly vfs: VfsService;
-    readonly workplace: WorkplaceService;
+    readonly vfs: VfsServiceHandle;
+    readonly workplace: WorkplaceHandle;
     readonly rootPath: string;
     readonly sessionId: string;
     readonly onOpenFile: (path: string) => void;

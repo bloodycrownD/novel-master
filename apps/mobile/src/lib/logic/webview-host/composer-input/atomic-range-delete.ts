@@ -19,6 +19,10 @@ export namespace AtomicRangeDelete {
    *
    * 剥主体词后剩保留字 `try`（函数声明名不收保留字），故保留全名。
    *
+   * nm-style: keep-public — 生产唯一调用方是 composer 输入桥的删除分派，但六步
+   * 算法骨架（前缀推进 / 尾段对账 / 区间命中 / 覆盖让路）被 17 处单测直接钉住；
+   * 内联进调用方会让原子删契约失去纯函数层锚点——削弱断言，不内联。
+   *
    * @returns 整段删除后的新串；无需原子删拦截时返回 null
    */
     export function tryAtomicRangeDelete(prev: string, next: string, ranges: readonly AtomicDeleteRange[]): string | null {

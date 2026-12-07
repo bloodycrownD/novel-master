@@ -14,6 +14,8 @@
  */
 import {useCallback, useRef} from 'react';
 import {WorkplaceBlockService} from '@/lib/service/vfs/workplace-block.service';
+import {MessagesService} from '@/lib/service/chat/messages.service';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {SnapshotCompleteSignal} from '@/lib/service/chat/snapshot-complete-signal';
 import {coreT} from '@/i18n/core';
 import {useChatTabContext} from '@/components/chat/ChatTabProvider';
@@ -38,19 +40,18 @@ export function useChatTabController() {
     // partial 随投影清空——rollback/fork 后消息面以落库行为准）。
     const resetStreamingDisplay = useCallback(() => {
         if (ctx.sessionId != null) {
-            ctx.runtime.sessionStreamUnitManager.requestStreamReset(ctx.sessionId);
+            MessagesService.streamUnits().requestStreamReset(ctx.sessionId);
         }
-    }, [ctx.sessionId, ctx.runtime]);
+    }, [ctx.sessionId]);
 
     // 消息操作后的 force 回源刷新（Step 7 收口：直连 manager，消息面单一
     // 来源；force 语义与原 hook 的 reloadMessages(true) 等价）。
     const reloadMessages = useCallback(
-        (force = true) => (ctx.sessionId == null ? Promise.resolve(null) : ctx.runtime.sessionStreamUnitManager.loadSessionTailMessages(ctx.sessionId, {force, projectId: ctx.projectId})),
-        [ctx.sessionId, ctx.projectId, ctx.runtime],
+        (force = true) => (ctx.sessionId == null ? Promise.resolve(null) : MessagesService.streamUnits().loadSessionTailMessages(ctx.sessionId, {force, projectId: ctx.projectId})),
+        [ctx.sessionId, ctx.projectId],
     );
 
     const messageActions = useChatTabMessageActions({
-        runtime: ctx.runtime,
         projectId: ctx.projectId,
         sessionId: ctx.sessionId,
         chatMessages: ctx.chatMessages,
@@ -75,7 +76,7 @@ export function useChatTabController() {
         }
         void (async () => {
             try {
-                await WorkplaceBlockService.clearSessionKkv(ctx.runtime, {
+                await WorkplaceBlockService.clearSessionKkv(RuntimeHolder.get(), {
                     projectId: ctx.projectId!,
                     sessionId: ctx.sessionId!,
                 });

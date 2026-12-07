@@ -18,8 +18,8 @@ import {View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SKILL_ENTRY_FILE, type SkillListItem} from '@novel-master/core/skills';
-import type {VfsService} from '@novel-master/core/vfs';
 import {VfsRoots} from '@novel-master/core/vfs';
+import type {VfsServiceHandle} from '@/lib/service/files/files.service';
 import {Path} from '@novel-master/core/common';
 import {IconButton} from '@/ui/button/IconButton';
 import {ListStateView} from '@/ui/list-card/ListStateView';
@@ -41,7 +41,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'SkillDetail'>;
 
 type SkillVfsBrowserProps = {
-    readonly vfs: VfsService;
+    readonly vfs: VfsServiceHandle;
     readonly rootPath: string;
     /** 顶栏标题与路径卡片根标签：技能展示名（缺省回落 name）。 */
     readonly title: string;

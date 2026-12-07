@@ -8,11 +8,10 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import type {ToastOptions} from '@/ui/toast/toast-context';
 import {coreT} from '@/i18n/core';
 import {type VfsConfirmRequest, type VfsTransferTask} from '@/lib/hooks/vfs/types';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import {FilesService} from '@/lib/service/files/files.service';
 
 /** {@link useVfsTemplateSync} 的参数：宿主注入的回调随配置对象透传。 */
 export type UseVfsTemplateSyncParams = {
-    readonly runtime: MobileNovelMasterRuntime;
     /** 会话工作区的拉取入口：sessionId 即复制链的寻址键（spec §3.6 同树前缀复制）。 */
     readonly pullFromParent?: {
         sessionId: string;
@@ -40,7 +39,7 @@ export type VfsTemplateSync = {
 
 // nm-style: keep-public — spec D 节的子 hook 拆分：pullBusy/pushBusy 两个传输忙态各自成状态边界，壳内单点调用是编排壳既定形态；内联回壳会合并 useCallback 依赖图、扩大重挂语义（T-M11）敏感面
 export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync {
-    const {runtime, pullFromParent, pushToParent, readOnly, showToast, begin, end, askConfirm} = p;
+    const {pullFromParent, pushToParent, readOnly, showToast, begin, end, askConfirm} = p;
     const [pullBusy, setPullBusy] = useState(false);
     const [pushBusy, setPushBusy] = useState(false);
 
@@ -54,7 +53,7 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
         }
         setPullBusy(true);
         try {
-            const pulled = await runtime.sessions.pullSessionTemplate(pullFromParent.sessionId);
+            const pulled = await FilesService.sessionTemplatePull(pullFromParent.sessionId);
             if (!pulled.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.sync_failed"}), pulled.error), {kind: 'error'});
                 return;
@@ -67,7 +66,7 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
             setPullBusy(false);
             end();
         }
-    }, [pullFromParent, runtime, showToast, begin, end]);
+    }, [pullFromParent, showToast, begin, end]);
 
     const confirmPull = useCallback(() => {
         askConfirm({
@@ -91,7 +90,7 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
         }
         setPushBusy(true);
         try {
-            const pushed = await runtime.sessions.pushSessionTemplate(pushToParent.sessionId);
+            const pushed = await FilesService.sessionTemplatePush(pushToParent.sessionId);
             if (!pushed.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.push_failed"}), pushed.error), {kind: 'error'});
                 return;
@@ -104,7 +103,7 @@ export function useVfsTemplateSync(p: UseVfsTemplateSyncParams): VfsTemplateSync
             setPushBusy(false);
             end();
         }
-    }, [pushToParent, runtime, showToast, begin, end]);
+    }, [pushToParent, showToast, begin, end]);
 
     const confirmPush = useCallback(() => {
         askConfirm({

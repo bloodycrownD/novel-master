@@ -7,7 +7,6 @@ import {AppToast} from '@/lib/app-toast';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
 import type {SkillToolRef} from '@novel-master/core/chat';
-import type {SessionService} from '@novel-master/core/chat';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {Maintenance} from '@novel-master/core';
 import {ToastMessage} from '@/lib/errors/toast-message';
@@ -16,22 +15,23 @@ import {ChatAgentMeta as ChatAgentMetaService} from '@/lib/service/chat/chat-age
 import type {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
 import {ModelDisplayLabel} from '@/lib/service/providers/model-display-label';
 import * as promptTokens from '@/lib/service/chat/chat-prompt-tokens.service';
+import {FilesService, type VfsServiceHandle, type WorkplaceHandle} from '@/lib/service/files/files.service';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 // nm-style: keep-local — 三具名 + service 路径单行化超 80 列
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 import {ChatLinkNav} from '@/lib/service/chat/chat-link-nav';
 import {ChatLinkResolver} from '@novel-master/core/chat';
 import {VfsRoots} from '@novel-master/core/vfs';
-import {SessionLifecycleManager} from '@/lib/manager/session-lifecycle.manager';
+import {SessionLifecycleManager} from '@/lib/service/chat/session-lifecycle.service';
 import {Result, AppError} from '@novel-master/core/errors';
 import {coreT} from '@/i18n/core';
 import {createProjectsService} from '@/lib/service/projects/projects.service';
 import {createSessionsService} from '@/lib/service/chat/sessions.service';
 import {useSessionList} from '@/lib/hooks/chat/useSessionList';
 import {useSessionActions} from '@/lib/hooks/chat/useSessionActions';
-import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
+import type {UiPrefStore} from '@/lib/service/service-set.port';
 
 // nm-style: keep-local — 本文件的 React hooks（useEffect/useLayoutEffect/useCallback/
 // useMemo）、setTimeout 与两处带泛型的 useState 解构，在 prettier@80 下都会折行；
@@ -63,9 +63,6 @@ type ChatMetaInflight = {
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 type UseChatTabScopeParams = {
-    runtime: MobileNovelMasterRuntime;
-    /** core 会话口（由 Provider 从 runtime 显式注入）：sessionsService 的装配源。 */
-    sessions: SessionService;
     /** 外观偏好 KKV 口；项目自选 emoji 存这里（未就绪时图片图标仍可用）。 */
     appUi: UiPrefStore | undefined;
     projectId: string | undefined;
@@ -78,7 +75,11 @@ type UseChatTabScopeParams = {
 };
 
 // nm-style: keep-public — React hook 不能内联进组件（rules of hooks）；唯一调用方是 ChatTabProvider。
-export function useChatTabScope({runtime, sessions: coreSessions, appUi, projectId, sessionId, setCurrentProject, setCurrentSession, refreshScope, showToast, navigation}: UseChatTabScopeParams) {
+export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject, setCurrentSession, refreshScope, showToast, navigation}: UseChatTabScopeParams) {
+    // runtime 经 holder 取（片5：runtime 上游总切断）；重建（retry）后 holder 换新
+    // 实例，下面以 runtime 为依赖的 useMemo/useCallback 随之重建，与原 Provider
+    // 注入同一实例的语义一致。
+    const runtime = RuntimeHolder.get();
     const [projects, setProjects] = useState<ChatProject[]>([]);
     const [currentProject, setCurrentProjectMeta] = useState<ChatProject | undefined>();
     const [panel, setPanel] = useState<SessionListPanel>('sessions');
@@ -108,7 +109,7 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
     const sessionsService = useMemo(
         () =>
             createSessionsService({
-                sessions: coreSessions,
+                sessions: runtime.sessions,
                 activeSessionIds: () => runtime.sessionStreamUnitManager.activeSessionIds(),
                 interruptedSessionIds: () => runtime.sessionStreamUnitManager.interruptedSessionIds(),
                 subscribe: listener => runtime.sessionStreamUnitManager.subscribe(listener),
@@ -117,11 +118,11 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
                     SessionLifecycleManager.evict(targetSessionId, {
                         projectId: targetProjectId,
                         forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id),
-                        sessions: coreSessions,
+                        sessions: runtime.sessions,
                     }),
                 schedulePurge: () => Maintenance.schedule(runtime.conn, 'purge-deleted'),
             }),
-        [coreSessions, runtime],
+        [runtime],
     );
     const sessionList = useSessionList({service: sessionsService, projectId});
     const sessionActions = useSessionActions({
@@ -546,8 +547,8 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
     const backFromConversation = useCallback(() => setSubview('sessions'), []);
 
     const projectsService = useMemo(
-        () => createProjectsService({projects: runtime.projects, sessions: coreSessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id), schedulePurge: () => Maintenance.schedule(runtime.conn, 'purge-deleted')}),
-        [runtime, coreSessions],
+        () => createProjectsService({projects: runtime.projects, sessions: runtime.sessions, forgetSession: id => runtime.sessionStreamUnitManager.forgetSession(id), schedulePurge: () => Maintenance.schedule(runtime.conn, 'purge-deleted')}),
+        [runtime],
     );
 
     const handleCreateProject = useCallback(
@@ -713,13 +714,23 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
     );
 
     // 单树服务（统一路径模型）：会话/项目两域共用同一棵树，链接探测按会话/项目
-    // 两个 workplace 候选根依次进行（chat-link-nav 定序不变）。
-    const sharedVfs = useMemo(() => runtime.vfs(), [runtime]);
+    // 两个 workplace 候选根依次进行（chat-link-nav 定序不变）。props 链上只流
+    // 手机端句柄（片5 上游改道：VfsServiceHandle / WorkplaceHandle，files 服务
+    // 同参薄委托，行为不变）。runtime 仅作重建代际依赖（void 引用先例同
+    // useChatComposerController 的 annotateEpoch）：句柄工厂经 holder 自取同一
+    // 实例，但句柄捕获**创建时**的 core 服务实例，跨重建代际复用会绑到已关闭
+    // 的连接上，必须随 runtime 换新。
+    const sharedVfs = useMemo(() => {
+        void runtime;
+        return FilesService.sessionVfs();
+    }, [runtime]);
     const sessionWorktree = useMemo(
-        () =>
-            projectId != null && sessionId != null
-                ? runtime.workplace.forSession(projectId, sessionId)
-                : null,
+        () => {
+            void runtime;
+            return projectId != null && sessionId != null
+                ? FilesService.openWorkplace(VfsRoots.sessionWorkplace(projectId, sessionId))
+                : null;
+        },
         [runtime, projectId, sessionId],
     );
     const projectVfs = sharedVfs;
@@ -751,7 +762,13 @@ export function useChatTabScope({runtime, sessions: coreSessions, appUi, project
         },
         [sharedVfs, projectId, sessionId, openFileEditor],
     );
-    const projectWorktree = useMemo(() => (projectId != null ? runtime.workplace.forProject(projectId) : null), [runtime, projectId]);
+    const projectWorktree = useMemo(
+        () => {
+            void runtime;
+            return projectId != null ? FilesService.openWorkplace(VfsRoots.projectWorkplace(projectId)) : null;
+        },
+        [runtime, projectId],
+    );
 
     return {
         agentMeta,

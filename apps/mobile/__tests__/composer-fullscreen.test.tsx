@@ -190,9 +190,9 @@ jest.mock('@/ui/theme/ThemeContext', () => ({
     }),
 }));
 
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
-}));
+// 片5：Provider 链不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入
+// （beforeEach 里 set，holder 持同一 mockRuntime 对象，用例内的属性改挂照常被读到）。
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
@@ -223,6 +223,13 @@ jest.mock('@/components/app/novel-master-context', () => ({
         appUi: {get: jest.fn(async () => 'false')},
         richRenderEpoch: 0,
     }),
+}));
+
+// 片6：provider 的 agentActivity 与富文本偏好改经 Services 消费——替身服务注册表
+// 同语义：isActive 恒 false、subscribe 返回退订函数；richText.read 返回 false
+// （同上方 appUi 'false' 的旧链语义，富文本关）。
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({agentActivity: {isActive: () => false, subscribe: () => () => undefined}, chatConfig: {richText: {read: async () => false}}})},
 }));
 
 jest.mock('@/lib/service/chat/chat-agent-meta', () => {
@@ -346,7 +353,7 @@ jest.mock('@/components/skills/SkillPicker', () => ({
 (global as any).__DEV__ = false;
 
 import {ChatTabScreen} from '@/screens/chat/ChatTabScreen';
-import {ChatComposerDraft} from '@/lib/manager/chat-composer-draft';
+import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 
 /**
@@ -456,6 +463,7 @@ describe('T-FS2/T-FS3 全屏编辑链（ChatTabScreen → 面板 → NativeChatC
 
     beforeEach(() => {
         mockFocusInvoked = false;
+        RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
         mockNavigate.mockClear();
         mockGoBack.mockClear();
         mockBeforeRemoveHandlers.length = 0;

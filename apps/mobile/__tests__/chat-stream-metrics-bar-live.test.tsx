@@ -30,10 +30,10 @@ let mockManager: SessionStreamUnitManager | undefined;
 /** MetricDetailSheet 经 Services.get().usageStats.service 自取（弹窗用例注入 stub）。 */
 const mockGetSessionUsageDetail = jest.fn();
 
-jest.mock('../src/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => ({
-        sessionStreamUnitManager: mockManager,
-    }),
+// 片5：组件改经 MessagesService.streamUnits() 取 manager（useRuntime 已退役），
+// 替身随之换到包内服务文件，manager 仍按用例经 mockManager 注入。
+jest.mock('../src/lib/service/chat/messages.service', () => ({
+    MessagesService: {streamUnits: () => mockManager},
 }));
 
 jest.mock('../src/lib/service/services', () => ({

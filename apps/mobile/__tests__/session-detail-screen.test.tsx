@@ -70,9 +70,11 @@ let mockRouteParams: {projectId: string; sessionId: string} = {
     sessionId: 's1',
 };
 
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
-}));
+// 片5：屏幕不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入——
+// SessionsApi / MessagesService 的薄委托从 holder 取到同一 mockRuntime，
+// 上面的 sessions/state 断言面不变。
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
+RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -236,6 +238,9 @@ jest.mock('react-native', () => {
         // 阶段被提前 require，此时外部 const 尚在 TDZ，工厂抛错会回退真实模块），
         // 故内联 jest.fn()，断言处用 require('react-native') 取 emit（同 T-KB4 范式）。
         DeviceEventEmitter: {emit: jest.fn()},
+        // 片5：屏幕引 SessionsApi → sessions.service → SessionLifecycleManager →
+        // agent-finished-notification（模块顶层注册 AppState 监听），桩同签名空实现。
+        AppState: {addEventListener: jest.fn(() => ({remove: jest.fn()}))},
     };
 });
 

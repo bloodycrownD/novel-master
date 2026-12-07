@@ -1,9 +1,9 @@
 /**
  * 底部胶囊位占用的 React 侧：读（主导航整条让位）与写（批量操作胶囊占用/释放）。
- * store 本体在 lib/manager/bottom-capsule-occupancy（零 React）。
+ * store 本体在 lib/hooks/common/bottom-capsule-occupancy（零 React）。
  */
 import {useLayoutEffect, useSyncExternalStore} from 'react';
-import {bottomCapsuleOccupancy} from '@/lib/manager/bottom-capsule-occupancy';
+import {bottomCapsuleOccupancy} from './bottom-capsule-occupancy';
 
 // nm-style: keep-public — React hook 不能内联进组件、也不能收进对象（rules of hooks）；
 // 读写两个 hook 都是 lib/manager 占用登记的 React 侧边界，消费方是 MainTabBar 与批量胶囊宿主。

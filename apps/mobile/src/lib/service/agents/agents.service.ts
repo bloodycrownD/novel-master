@@ -1,15 +1,16 @@
 /**
  * 智能体域服务：空白智能体创建、选择器行数据与选中写入、当前智能体显示名、
- * YAML 导入导出。registry / state / sessions / providers / providerModels 是 core 服务，
- * 原样露出给页面；其余成员是带手机侧编排的闭包。
+ * YAML 导入导出、内置工具名单探针。registry / state / providers / providerModels
+ * 经手机端窄句柄露出（成员 = 界面与 hooks 实际调用过的核心方法并集，界面拿不到
+ * 核心服务对象）；其余成员是带手机侧编排的闭包。
  */
 import {BuiltinTools, ToolRegistry} from '@novel-master/core';
 import {AgentRunShared, AgentDefinitionValidator, AgentYamlCodec} from '@novel-master/core/agent';
-import type {AgentRegistryService} from '@novel-master/core/agent';
+import type {AgentDefinition, AgentRegistryService} from '@novel-master/core/agent';
 import {Errors} from '@novel-master/core/common';
 import type {PersistentState} from '@novel-master/core';
 import {Result, type AppError} from '@novel-master/core/errors';
-import type {ProviderModelService, ProviderService} from '@novel-master/core/provider';
+import type {ProviderListItem, ProviderModelService, ProviderService, SavedModel} from '@novel-master/core/provider';
 import type {SessionService} from '@novel-master/core/chat';
 import {AgentEditorState, type AgentMode} from '@/lib/logic/agents/agent-editor-state';
 import {AllocateAgentDisplayName} from '@/lib/logic/agents/allocate-agent-display-name';
@@ -24,6 +25,35 @@ export interface AgentsServiceDeps {
 }
 
 export type AgentsService = ReturnType<typeof createAgentsService>;
+
+// 窄句柄类型不出模块导出（消费方一律经 AgentsService / ServiceSet 取形状），只在本文件标注返回成员。
+interface AgentRegistryHandle {
+    /** 合并两层后的身份列表（仅 valid 文件；`general` 固定首位）。 */
+    listAgentIds(projectId?: string): Promise<readonly string[]>;
+    /** 按身份解析定义：项目层优先，未命中或 invalid 回落全局层；projectId 缺省只解析全局层。 */
+    get(projectId: string | undefined, agentId: string): Promise<Result<AgentDefinition, AppError>>;
+    /** 全局层 YAML wire（解析不校验 schema，供管理页健康检查）；缺失 → null。 */
+    getRawWire(agentId: string): Promise<unknown | null>;
+    /** 全局层写入；schema / 校验 / 同层展示名撞名等域校验失败收 `Result.err`。 */
+    upsert(agentId: string, def: AgentDefinition, options?: {registeredToolNames?: readonly string[]}): Promise<Result<void, AppError>>;
+    /** 删除指定 agent 定义文件；projectId 给定删项目层文件，缺省删全局层。 */
+    delete(agentId: string, projectId?: string): Promise<Result<void, AppError>>;
+}
+
+/** 工作区指针的手机端窄句柄：列表页解析工作区模型标签用的读口（当前模型指针）。 */
+interface AgentStateHandle {
+    getCurrentModelId(): Promise<Result<string | undefined, AppError>>;
+}
+
+/** 服务商清单的手机端窄句柄：编辑器表单装载服务商下拉用的读口。 */
+interface AgentProvidersHandle {
+    list(): Promise<Result<ProviderListItem[], AppError>>;
+}
+
+/** 可选模型清单的手机端窄句柄：编辑器表单装载「专属模型」下拉用的读口。 */
+interface AgentProviderModelsHandle {
+    selectableList(providerId: string): Promise<Result<SavedModel[], AppError>>;
+}
 
 export interface AgentPickerRow {
     readonly agentId: string;
@@ -172,13 +202,12 @@ export function createAgentsService(deps: AgentsServiceDeps) {
                     return Result.err(Errors.normalizeYaml(decoded.error, {key: 'error.agent.yaml_invalid'}));
                 }
                 const def = decoded.value;
-                const probe = new ToolRegistry();
-                BuiltinTools.register(probe);
-                const validation = await AgentDefinitionValidator.validate(def, {registeredToolNames: probe.list()});
+                const toolNames = builtinToolNames();
+                const validation = await AgentDefinitionValidator.validate(def, {registeredToolNames: toolNames});
                 if (!validation.ok) {
                     return Result.err(Errors.normalizeYaml(validation.error, {key: 'error.agent.yaml_invalid'}));
                 }
-                const saved = await registry.upsert(agentId, def, {registeredToolNames: probe.list()});
+                const saved = await registry.upsert(agentId, def, {registeredToolNames: toolNames});
                 if (!saved.ok) {
                     return Result.err(Errors.normalizeYaml(saved.error, {key: 'error.agent.yaml_invalid'}));
                 }
@@ -189,12 +218,30 @@ export function createAgentsService(deps: AgentsServiceDeps) {
         });
     }
 
+    /** 内置工具名单探针：同序 new ToolRegistry + BuiltinTools.register + list（与旧界面内联写法逐字一致，返回值不变）。 */
+    function builtinToolNames(): string[] {
+        const probe = new ToolRegistry();
+        BuiltinTools.register(probe);
+        return probe.list();
+    }
+
+    const registryHandle: AgentRegistryHandle = {
+        listAgentIds: projectId => registry.listAgentIds(projectId),
+        get: (projectId, agentId) => registry.get(projectId, agentId),
+        getRawWire: agentId => registry.getRawWire(agentId),
+        upsert: (agentId, def, options) => registry.upsert(agentId, def, options),
+        delete: (agentId, projectId) => registry.delete(agentId, projectId),
+    };
+    const stateHandle: AgentStateHandle = {getCurrentModelId: () => state.getCurrentModelId()};
+    const providersHandle: AgentProvidersHandle = {list: () => providers.list()};
+    const providerModelsHandle: AgentProviderModelsHandle = {selectableList: providerId => providerModels.selectableList(providerId)};
+
     return {
-        registry,
-        state,
-        sessions,
-        providers,
-        providerModels,
+        registry: registryHandle,
+        state: stateHandle,
+        providers: providersHandle,
+        providerModels: providerModelsHandle,
+        builtinToolNames,
         createBlank,
         picker: {loadRows, loadSessionRows, selectWorkspace, selectSession, isRowSelected},
         currentDisplayLabel,

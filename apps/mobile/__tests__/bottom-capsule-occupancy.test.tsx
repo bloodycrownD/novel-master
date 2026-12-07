@@ -7,7 +7,7 @@
 import {afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {bottomCapsuleOccupancy} from '@/lib/manager/bottom-capsule-occupancy';
+import {bottomCapsuleOccupancy} from '@/lib/hooks/common/bottom-capsule-occupancy';
 import {useBottomCapsuleOccupied, useClaimBottomCapsule} from '@/lib/hooks/common/use-bottom-capsule-occupancy';
 
 describe('bottomCapsuleOccupancy store', () => {

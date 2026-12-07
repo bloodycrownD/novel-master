@@ -2,6 +2,7 @@
  * 服务工厂：唯一 import 各域 `createXxxService` 的地方。使用方经这里拿服务，不认识具体域文件。
  * 全部同步、无 IO——装配方在 `setStatus('ready')` 之前调用，这里不能有 await。
  */
+import {agentActivity} from '@/lib/manager/agent-activity';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';
@@ -12,6 +13,7 @@ import {createCloudSyncService} from './cloud-sync/cloud-sync.service';
 import {createMcpService} from './mcp/mcp.service';
 import {createProvidersService} from './providers/providers.service';
 import type {ServiceSet} from './service-set.port';
+import {createSearchService} from './search/search.service';
 import {createSkillsService} from './skills/skills.service';
 import {createSmartSortRuleService} from './smart-sort-rule/smart-sort-rule.service';
 import {createStorageService} from './storage/storage.service';
@@ -31,10 +33,11 @@ export namespace ServiceFactory {
             usageStats: createUsageStatsService({usageStats: runtime.usageStats}),
             smartSortRule: createSmartSortRuleService({rule: runtime.smartSortRule}),
             providers: createProvidersService({providers: runtime.providers, providerModels: runtime.providerModels, state: runtime.state, savedModelRepo: runtime.savedModelRepo, sessions: runtime.sessions}),
-            search: runtime.searchConfig,
+            search: createSearchService({store: runtime.searchConfig}),
             mcp: createMcpService({mcp: runtime.mcp, secretStore: runtime.secretStore}),
             skills: createSkillsService({skills: runtime.skills, vfs: runtime.vfs.bind(runtime), vfsIo: runtime.vfsIo(), projects: runtime.projects}),
             notifications: AgentFinishedNotification,
+            agentActivity,
         };
     }
 }

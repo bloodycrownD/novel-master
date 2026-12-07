@@ -59,17 +59,24 @@ describe('中断现场解锁输入（静态守卫）', () => {
 });
 
 // T-M8（spec Step 12）：会话管理迁出页面 hook 后的分层守卫——useChatTabScope
-// 不得再直调 runtime.sessions（会话访问只走 sessionsService → repository →
-// core，core 会话口由 Provider 以参数显式注入）；列表组件不得再取 runtime
-// （运行态来自 useSessionList 经 activity 订阅）。读源码字符串匹配，含注释。
+// 不得直调核心会话方法（会话访问只走 sessionsService → repository → core）；
+// 列表组件不得再取 runtime（运行态来自 useSessionList 经 activity 订阅）。
+// 片5 起注入机制更新（mobile-boundary plan §10-5）：core 会话口不再由 Provider
+// 以参数注入，hook 经 RuntimeHolder 自构造 service——`runtime.sessions` 只允许
+// 作为 createSessionsService / createProjectsService 的装配实参出现（不带后继
+// 属性访问的直调）。读源码字符串匹配，含注释。
 describe('T-M8: 会话管理分层静态守卫', () => {
     const SCOPE_PATH = join(__dirname, '../src/lib/hooks/chat/useChatTabScope.ts');
     const PANEL_PATH = join(__dirname, '../src/components/chat/SessionListPanel.tsx');
 
-    it('useChatTabScope.ts 源码不含 runtime.sessions（会话口经参数注入 service）', () => {
+    it('useChatTabScope.ts 会话口只进 service 装配（runtime.sessions 仅装配实参，无直调）', () => {
         const source = readFileSync(SCOPE_PATH, 'utf8');
         expect(source.length).toBeGreaterThan(0);
-        expect(source).not.toMatch(/\bruntime\.sessions\b/);
+        // 不带后继属性访问 = 只出现在装配实参位；直调核心会话方法立即红灯。
+        expect(source).not.toMatch(/\bruntime\.sessions\.\w/);
+        // 装配实参恰三处（sessionsService 装配 + 其 evict 闭包 + projectsService
+        // 装配）——超出即说明有消费点绕过 service 直取了核心会话口。
+        expect(source.match(/\bruntime\.sessions\b/g) ?? []).toHaveLength(3);
     });
 
     it('SessionListPanel.tsx 源码不含 useRuntime（运行态经 props 进面板）', () => {

@@ -20,7 +20,6 @@ import {FormatError} from '@/lib/errors/format-error';
 import {coreT} from '@/i18n/core';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {fileHistoryStyles as styles} from '@/styles/screens/files/FileHistoryScreen.styles';
@@ -41,7 +40,6 @@ const SOURCE_LABEL_KEYS = {
 export function FileHistoryScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const {path} = useRoute<HistoryRoute>().params;
     // 展示路径不露内部段：按归属根换相对路径（核心层单源），不属于任何业务根
     // （含根自身）时回退显示文件名。跳转与还原仍用绝对路径。
@@ -55,7 +53,7 @@ export function FileHistoryScreen() {
         setLoading(true);
         setLoadError(null);
         try {
-            const listed = await FileHistoryService.list({runtime, path});
+            const listed = await FileHistoryService.list({path});
             if (!listed.ok) {
                 setLoadError(FormatError.format(listed.error));
                 setEntries(null);
@@ -65,7 +63,7 @@ export function FileHistoryScreen() {
         } finally {
             setLoading(false);
         }
-    }, [runtime, path]);
+    }, [path]);
 
     // 首次进屏加载一次；还原成功后由 confirmRestore 再 reload 刷新。
     useEffect(() => {
@@ -81,7 +79,7 @@ export function FileHistoryScreen() {
                 (async () => {
                     setRestoring(true);
                     try {
-                        const restored = await FileHistoryService.restoreToVersion({runtime, path, version: entry.version});
+                        const restored = await FileHistoryService.restoreToVersion({path, version: entry.version});
                         if (!restored.ok) {
                             showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), restored.error));
                             return;
@@ -94,7 +92,7 @@ export function FileHistoryScreen() {
                 })().catch(err => showToast(ToastMessage.toast(coreT({key: "ui.common.op_failed"}), err)));
             });
         },
-        [runtime, path, displayPath, showToast, reload],
+        [path, displayPath, showToast, reload],
     );
 
     const renderItem = ({item}: {item: FileHistoryEntry}) => {

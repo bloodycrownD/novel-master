@@ -15,23 +15,23 @@
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {DeviceEventEmitter, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
-import {ABORT_KEY} from '@novel-master/core/abort';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {ManualCompactionService, type ManualCompactionHooks} from '@/lib/service/chat/manual-compaction.service';
+import {type ManualCompactionHooks} from '@/lib/service/chat/manual-compaction.service';
+import {MessagesService} from '@/lib/service/chat/messages.service';
+import {SessionsApi} from '@/lib/service/chat/sessions.service';
 import {AgentPickerModal} from '@/components/agents/AgentPickerModal';
 import {ModelPickerModal} from '@/components/provider/ModelPickerModal';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {AGENT_LOCK_TOAST_STATEMENT, AGENT_RESELECT_HINT, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/service/chat/chat-agent-meta';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {agentActivity} from '@/lib/manager/agent-activity';
+import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
@@ -43,7 +43,6 @@ type ScreenNavigation = NativeStackNavigationProp<RootStackParamList, 'SessionDe
 export function SessionDetailScreen() {
     const {tokens} = useTheme();
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const route = useRoute<ScreenRoute>();
     const navigation = useNavigation<ScreenNavigation>();
     const {projectId, sessionId} = route.params;
@@ -62,13 +61,13 @@ export function SessionDetailScreen() {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const session = await runtime.sessions.get(sessionId);
+            const session = await SessionsApi.get(sessionId);
             if (!session.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), session.error), {kind: 'error'});
                 return;
             }
             setSessionTitle(session.value.title ?? '');
-            const agentMeta = await ChatAgentMeta.load(runtime, projectId, sessionId);
+            const agentMeta = await SessionsApi.loadAgentMeta(projectId, sessionId);
             // 非 agent 解析类失败（Result.err，错误通道迁移四期）与未知异常同终端。
             if (!agentMeta.ok) {
                 showToast(ToastMessage.toast(coreT({key: "ui.session.detail_load_failed"}), agentMeta.error), {kind: 'error'});
@@ -80,7 +79,7 @@ export function SessionDetailScreen() {
         } finally {
             setLoading(false);
         }
-    }, [runtime, projectId, sessionId, showToast]);
+    }, [projectId, sessionId, showToast]);
 
     useEffect(() => {
         load().catch(() => undefined);
@@ -101,7 +100,7 @@ export function SessionDetailScreen() {
                 return;
             }
             try {
-                await runtime.sessions.rename(sessionId, next);
+                await SessionsApi.rename(sessionId, next);
                 setSessionTitle(next);
                 // 改名成功后广播，聊天页订阅 session-renamed 后刷新顶栏标题与列表。
                 DeviceEventEmitter.emit('session-renamed', {sessionId, title: next});
@@ -110,7 +109,7 @@ export function SessionDetailScreen() {
                 showToast(ToastMessage.toast(coreT({key: "ui.common.rename_failed"}), error), {kind: 'error'});
             }
         },
-        [runtime, sessionId, sessionTitle, showToast],
+        [sessionId, sessionTitle, showToast],
     );
 
     const startEditTitle = useCallback(() => {
@@ -147,7 +146,7 @@ export function SessionDetailScreen() {
             // 在途时压缩卡片已就地变成取消入口（handleCancelCompaction），走不到这里。
             return;
         }
-        if (agentActivity.isActive()) {
+        if (Services.get().agentActivity.isActive()) {
             showToast(ToastMessage.toast(coreT({key: "ui.common.please_wait"}), coreT({key: "ui.chat.agent_running_compact_blocked"})));
             return;
         }
@@ -184,7 +183,7 @@ export function SessionDetailScreen() {
             // （不是错误 toast）。编排内部已自吞业务失败与尾巴抛错，这里的 catch
             // 只防御未来改动引入的意外异常，绝不重新抛出——调用方是 void，重抛
             // 就是 unhandled rejection。
-            void ManualCompactionService.run(runtime, {projectId, sessionId}, compactionHooks)
+            void MessagesService.runManualCompaction({projectId, sessionId}, compactionHooks)
                 .then(outcome => {
                     if (outcome.kind === 'cancelled' || outcome.kind === 'replaced') showToast(coreT({key: "ui.chat.compact_cancelled"}));
                 })
@@ -195,13 +194,13 @@ export function SessionDetailScreen() {
                     setCompacting(false);
                 });
         });
-    }, [compacting, runtime, sessionId, projectId, showToast, load]);
+    }, [compacting, sessionId, projectId, showToast, load]);
 
     // 压缩在途的取消入口（signal-abort-scope Step 14）：key 由 runManualCompaction
     // 注册；可中断窗口是「入口 + hide 开始前」，hide 之后取消无效、压缩照常跑完。
     const handleCancelCompaction = useCallback(() => {
-        runtime.abortRegistry.abort(ABORT_KEY.compaction(sessionId));
-    }, [runtime, sessionId]);
+        MessagesService.abortCompaction(sessionId);
+    }, [sessionId]);
 
     // Android 裁切窗口：与 ScreenFormLayout 同款——用 marginBottom 收缩键盘高度，
     // 内容区跟铉缩到键盘以上。不能只 translateY：ScrollView 高度不变的话顶部会被裁掉。

@@ -34,8 +34,8 @@ const mockShowToast = jest.fn();
 const mockAppConfirm = jest.fn();
 jest.mock('@/lib/app-confirm', () => ({AppConfirm: {confirm: (...args: unknown[]) => mockAppConfirm(...args)}}));
 
-jest.mock('@novel-master/core', () => ({BuiltinTools: {register: jest.fn()}, ToolRegistry: class { list() { return ['read']; } }}));
-// core 主入口被替身盖住后，真实的 toast 文案格式化拿不到错误类；换成「标题：原因」的简版。
+// core 主入口不再有探针直引（收进 agents 服务的 builtinToolNames），无需替身；
+// 真实的 toast 文案格式化替换身保留（断言只比标题里的文案键）。
 jest.mock('@/lib/errors/toast-message', () => ({ToastMessage: {toast: (title: string, error: unknown) => `${title}：${String(error)}`}}));
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
 jest.mock('react-native-safe-area-context', () => ({...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));

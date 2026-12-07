@@ -12,6 +12,7 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
 
 // useSessionList 的聚焦重拉走 @react-navigation 的 useFocusEffect：容器外的
@@ -69,6 +70,8 @@ const mockRuntime: any = {
 describe('openFileEditor 保存回调接线（N-P1-03）', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
+        RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
         fileEditorOnSessionVfsSavedSlot.take();
     });
 
@@ -83,8 +86,6 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
         let api: ReturnType<typeof useChatTabScope> | undefined;
         function Harness() {
             api = useChatTabScope({
-                runtime: mockRuntime,
-                sessions: mockRuntime.sessions,
                 appUi: undefined,
                 projectId: 'p1',
                 sessionId: 's1',
@@ -116,8 +117,6 @@ describe('openFileEditor 保存回调接线（N-P1-03）', () => {
         let api: ReturnType<typeof useChatTabScope> | undefined;
         function Harness() {
             api = useChatTabScope({
-                runtime: mockRuntime,
-                sessions: mockRuntime.sessions,
                 appUi: undefined,
                 projectId: 'p1',
                 sessionId: 's1',

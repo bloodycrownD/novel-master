@@ -20,16 +20,25 @@ jest.mock('@react-navigation/native', () => ({
     createNavigationContainerRef: () => ({current: null}),
 }));
 
-// runtime 引用必须模块级稳定：hook 的 reload 依赖含 runtime，内联对象每轮渲染
-// 换引用会让 reload effect 死循环。
+// 推送入口已收进 files 服务（hooks 经 holder 取 core 值）：推送断言落在
+// mockPushTemplate 上（断言意图与原 sessions.pushSessionTemplate 一致）。
+jest.mock('@/lib/service/files/files.service', () => ({
+    FilesService: {
+        sessionTemplatePull: jest.fn(async () => ({ok: true as const, value: undefined})),
+        sessionTemplatePush: (...args: unknown[]) => mockPushTemplate(...args),
+        unifiedToolTurnEnabled: jest.fn(() => false),
+    },
+}));
+
+// hook 的 core 服务对象经 RuntimeHolder 现取：vfs 返回与宿主同一形状的 fake。
 const mockRuntime = {
-    sessions: {pushSessionTemplate: mockPushTemplate},
+    vfs: () => ({list, relativePath: (path: string, base: string) => Path.relative(base, path)}),
     workplace: jest.fn(),
     sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
 };
 
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
+jest.mock('@/lib/service/runtime-holder', () => ({
+    RuntimeHolder: {get: () => mockRuntime},
 }));
 
 jest.mock('@/ui/theme/ThemeContext', () => ({

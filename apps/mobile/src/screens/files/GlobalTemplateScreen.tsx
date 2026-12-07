@@ -16,7 +16,7 @@ import {VfsBatchBridge, VfsFileManager} from '@/components/vfs/VfsFileManager';
 import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
 import {useVfsFileManager, type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
+import {FilesService} from '@/lib/service/files/files.service';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {coreT} from '@/i18n/core';
 import {globalTemplateStyles as styles} from '@/styles/screens/files/GlobalTemplateScreen.styles';
@@ -25,11 +25,10 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function GlobalTemplateScreen() {
     const navigation = useNavigation<Nav>();
-    const runtime = useRuntime();
     const fileRef = useRef<VfsFileManagerHandle>(null);
     const fm = useVfsFileManager({
         // 通用浏览器：单树服务从根浏览全库，无会话身份（userVfsTurn 写通道不接）。
-        vfs: runtime.vfs(),
+        vfs: FilesService.sessionVfs(),
         rootPath: '/',
         // 批量「移动」进目标目录选择页：面包屑根一级 = 全部文件。
         moveTargetLabel: coreT({key: 'ui.vfs.all_files'}),

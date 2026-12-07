@@ -52,15 +52,14 @@ jest.mock('@/components/context/HeaderContext', () => ({
     useStackOverrideSetter: () => (override: Record<string, unknown> | undefined) => headerOverrides.push(override),
 }));
 
+// 浏览器 hook 的 core 服务对象经 RuntimeHolder 现取：vfs 返回与 Services 出口同一个 fake
+// （面包屑与行渲染断言不变），workplace 保留删除清理口形状。
 const mockRuntime = {
+    vfs: () => mockFakeVfs,
     workplace: jest.fn(() => ({deleteRules: async () => ({ok: true as const, value: undefined})})),
-    sessions: {
-        pullSessionTemplate: jest.fn(async () => ({ok: true as const, value: undefined})),
-        pushSessionTemplate: jest.fn(async () => ({ok: true as const, value: undefined})),
-    },
     sessionKkv: {clearSession: jest.fn(async () => undefined), listKeys: jest.fn(async () => [])},
 };
-jest.mock('@/lib/hooks/app/useRuntime', () => ({useRuntime: () => mockRuntime}));
+jest.mock('@/lib/service/runtime-holder', () => ({RuntimeHolder: {get: () => mockRuntime}}));
 
 /** fake Vfs：技能子树两目录一文件；read 按「真实存在性」返回（runBatchMove 不在本页跑，仅浏览）。 */
 const ROOT = '/meta/skills/outline';

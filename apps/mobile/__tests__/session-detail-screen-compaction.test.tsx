@@ -64,9 +64,11 @@ const mockRuntime = {
     skills: () => ({effectiveSkills: mockEffectiveSkills}),
 };
 
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
-}));
+// 片5：屏幕不再走 useRuntime（已退役），runtime 改经 RuntimeHolder 注入——
+// MessagesService 的取消/压缩薄委托从 holder 取到同一 mockRuntime（真实
+// abortRegistry），spy 与注册断言面不变。
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
+RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({
@@ -124,8 +126,10 @@ jest.mock('@/lib/service/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta, isLocked: legacy.isAgentLocked, isModelLocked: legacy.isModelLocked, isDeleted: legacy.isAgentDeleted}};
 });
 
-jest.mock('@/lib/manager/agent-activity', () => ({
-    agentActivity: {isActive: () => false},
+// 片6：屏幕的 agentActivity 改经 ServiceSet 窄成员 Services.get().agentActivity 消费
+// ——替身从 manager 模块改替身服务注册表，isActive 同语义返回 false。
+jest.mock('@/lib/service/services', () => ({
+    Services: {get: () => ({agentActivity: {isActive: () => false}})},
 }));
 
 jest.mock('@/lib/service/projects/project-composer-status.service', () => {
@@ -171,6 +175,9 @@ jest.mock('react-native', () => {
         Text: ({children, testID}: {children?: React.ReactNode; testID?: string}) => RnReact.createElement('Text', {testID}, children),
         View: ({children, testID}: {children?: React.ReactNode; testID?: string}) => RnReact.createElement('View', {testID}, children),
         DeviceEventEmitter: {emit: jest.fn()},
+        // 片5：屏幕引 SessionsApi → sessions.service → SessionLifecycleManager →
+        // agent-finished-notification（模块顶层注册 AppState 监听），桩同签名空实现。
+        AppState: {addEventListener: jest.fn(() => ({remove: jest.fn()}))},
     };
 });
 

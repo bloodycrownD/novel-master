@@ -13,6 +13,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/errors';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 /** 本文件挂过的 renderer；统一在 afterEach 里于 act 内卸载。 */
 const mounted: TestRenderer.ReactTestRenderer[] = [];
@@ -92,11 +93,11 @@ const mockShowToast = jest.fn();
 const mockRefreshScope = jest.fn(async () => undefined);
 
 async function mountScope(): Promise<() => ReturnType<typeof useChatTabScope>> {
+    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
+    RuntimeHolder.set(mockRuntime);
     let api: ReturnType<typeof useChatTabScope> | undefined;
     function Harness() {
         api = useChatTabScope({
-            runtime: mockRuntime,
-            sessions: mockRuntime.sessions,
             appUi: undefined,
             projectId: 'p1',
             sessionId: 's1',
@@ -146,6 +147,7 @@ afterEach(async () => {
             renderer.unmount();
         }
     });
+    RuntimeHolder.clear();
 });
 
 describe('useChatTabScope 批量删除（T-M10）', () => {

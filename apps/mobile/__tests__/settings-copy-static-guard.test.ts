@@ -42,7 +42,7 @@ const EXEMPTIONS = new Map<string, string[]>([
     ['src/components/context/ChatTabNavContext.tsx', ['useChatTabNavigation 须在 ChatTabNavigationProvider 内使用']],
     // 平台边界 throw（react-native-blob-util / 仅 android·ios 有 WebView 资产布局）：
     // 装配期编程诊断，经错误边界展示，不进常规文案。
-    ['src/lib/common/webview-asset-uri.ts', ['react-native-blob-util.fs.dirs 不可用', '无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）', 'WebView 资产 URI 不支持平台: ${', 'WebView 资产目录 URI 不支持平台: ${']],
+    ['src/lib/platform/webview-asset-uri.ts', ['react-native-blob-util.fs.dirs 不可用', '无法解析 iOS MainBundleDir，WebView 资产 URI 不可用（请确认 react-native-blob-util 已链接）', 'WebView 资产 URI 不支持平台: ${', 'WebView 资产目录 URI 不支持平台: ${']],
     // 降级告警走 log.warn（logcat 诊断），不进 toast。
     ['src/bootstrap/mcp-slice.ts', ['MCP 配置读取失败，按空镜像降级: ${']],
     // 平台不支持加密存储驱动的编程期诊断。
@@ -51,7 +51,12 @@ const EXEMPTIONS = new Map<string, string[]>([
     ['src/bootstrap/setup-llm-fetch.ts', ['native SSE transport 注册结果: 成功(registered)', 'native SSE transport 注册结果: 失败(isAvailable=false, methodFace=${', 'LlmSseNative request 底座不可用，非流式请求回落 globalThis.fetch']],
     // runtime 重建的 reject 文案：经错误屏 / 失败 toast 展示的存量文案（目录归位前的
     // src/runtime 不在扫描面，纯搬迁不改文案，i18n 化随装配收口另做）。
-    ['src/components/app/novel-master-context.tsx', ['重建 runtime 超时，请重试', '重建 runtime 已取消，请重试']],
+    // mobile-boundary 片1：取消 reject 文案随装配整段迁入 bootstrap/app-entry，登记随迁。
+    ['src/components/app/novel-master-context.tsx', ['重建 runtime 超时，请重试']],
+    ['src/bootstrap/app-entry.ts', ['重建 runtime 已取消，请重试']],
+    // assert 不变量文案（RuntimeHolder 的装配诊断，与 services / repositories 同口径；
+    // mobile-boundary 片6：holder 随 lib 取 runtime 的基础设施定性搬 lib/service，登记随迁）。
+    ['src/lib/service/runtime-holder.ts', ['RuntimeHolder 未注入：']],
     // 会话默认名「新会话N」的取值本体（命名前缀常量与解析正则），非界面文案。
     ['src/lib/service/chat/session-default-title.ts', ['新会话']],
     // runtime 未就绪的 toast 存量文案（组件分拣把文件搬进 lib 后进入扫描面；

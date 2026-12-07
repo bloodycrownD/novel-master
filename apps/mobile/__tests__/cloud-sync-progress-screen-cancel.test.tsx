@@ -72,9 +72,8 @@ jest.mock('@/ui/toast/toast-context', () => ({
     useToast: () => ({showToast: mockShowToast}),
 }));
 
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
-}));
+// useRuntime 的 jest.mock 死替身已随 mobile-boundary 片1 收尾退役删除（hook 文件已删；
+// 本屏 runtime 相关用法片8 已收编，context mock 只需 retryAndWait）。
 
 jest.mock('@/components/app/novel-master-context', () => ({
     useNovelMaster: () => mockNovelMaster,

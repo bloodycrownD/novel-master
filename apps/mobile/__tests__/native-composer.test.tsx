@@ -21,7 +21,7 @@ import type { NativeChatComposerProps } from '../src/components/chat/NativeChatC
 import {ComposerHighlight} from '../src/lib/logic/chat/composer-highlight';
 import {TokenRanges} from '../src/lib/logic/chat/token-ranges'
 import { composerInputMetrics } from '../src/styles/components/chat/native-composer/dock.styles';
-import {AtomicRangeDelete} from '../src/lib/common/atomic-range-delete';
+import {AtomicRangeDelete} from '../src/lib/logic/webview-host/composer-input/atomic-range-delete';
 import {
     EnrichedMarkdownTextInput,
     mockCalls,

@@ -3,7 +3,13 @@ import {ModelDisplayLabel} from '@/lib/service/providers/model-display-label';
 import {Result} from '@novel-master/core/errors';
 
 const deps = () => ({
-    providers: {get: jest.fn(async (id: string) => (id === 'p1' ? Result.ok({id, displayName: 'OpenAI'}) : Result.err(new Error('missing'))))},
+    providers: {
+        list: jest.fn(async () => Result.ok([{id: 'p1', displayName: 'OpenAI', apiKeyStatus: 'set'}])),
+        get: jest.fn(async (id: string) => (id === 'p1' ? Result.ok({id, displayName: 'OpenAI'}) : Result.err(new Error('missing')))),
+        create: jest.fn(),
+        edit: jest.fn(),
+        delete: jest.fn(),
+    },
     providerModels: {getSavedById: jest.fn(async () => Result.ok({providerId: 'p1', modelName: 'gpt-4', enabled: true}))},
     state: {getCurrentModelId: jest.fn()},
     savedModelRepo: {listByProvider: jest.fn()},
@@ -11,14 +17,21 @@ const deps = () => ({
 });
 
 describe('providers service', () => {
-    it('直接露出 core 服务，不写转发', () => {
+    it('五成员换手机端窄口：UI 拿不到 core 裸对象，调用经闭包薄委托透传 deps', async () => {
         const d = deps();
         const service = createProvidersService(d);
-        expect(service.providers).toBe(d.providers);
-        expect(service.providerModels).toBe(d.providerModels);
-        expect(service.state).toBe(d.state);
-        expect(service.savedModelRepo).toBe(d.savedModelRepo);
-        expect(service.sessions).toBe(d.sessions);
+        // 成员不再是 deps 上的裸服务对象（窄接口只放行界面调用过的核心方法）。
+        expect(service.providers).not.toBe(d.providers);
+        expect(service.providerModels).not.toBe(d.providerModels);
+        expect(service.state).not.toBe(d.state);
+        expect(service.savedModelRepo).not.toBe(d.savedModelRepo);
+        expect(service.sessions).not.toBe(d.sessions);
+        // 接线不变：同参转发、返回值原样上行。
+        const got = await service.providers.get('p1');
+        expect(d.providers.get).toHaveBeenCalledWith('p1');
+        expect(got).toEqual(Result.ok({id: 'p1', displayName: 'OpenAI'}));
+        expect(await service.providers.list()).toEqual(Result.ok([{id: 'p1', displayName: 'OpenAI', apiKeyStatus: 'set'}]));
+        expect(d.providers.list).toHaveBeenCalledTimes(1);
     });
 
     it('modelLabelText 绑定依赖：等于 ModelDisplayLabel.resolve(deps, id) 的 label', async () => {

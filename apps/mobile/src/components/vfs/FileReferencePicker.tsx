@@ -13,8 +13,8 @@ import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/i18n/core';
 import {fileReferencePickerStyles} from '@/styles/components/vfs/file-reference-picker.styles';
 import {FormatError} from '@/lib/errors/format-error';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
-import {VfsRowMapper, parentLogicalPath} from '@/lib/common/vfs-row-mapper';
+import {FilesService} from '@/lib/service/files/files.service';
+import {VfsRowMapper, parentLogicalPath} from '@/lib/logic/vfs/vfs-row-mapper';
 import {composerAtPath} from '@/lib/logic/chat/composer-at-path';
 
 type Props = {
@@ -51,7 +51,6 @@ export function FileReferencePicker(props: Props) {
     const {visible, onClose} = props;
     // ActivityIndicator 的 color 是 prop 不是 style，unistyles 管不到；主题经 useUnistyles 取。
     const {theme: tokens} = useUnistyles();
-    const runtime = useRuntime();
     const [rows, setRows] = useState<WorkplaceListRow[]>([]);
     const [currentPath, setCurrentPath] = useState('/');
     const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
@@ -66,7 +65,7 @@ export function FileReferencePicker(props: Props) {
         setLoading(true);
         setError(undefined);
         try {
-            const wt = runtime.workplace(workplaceRoot);
+            const wt = FilesService.openWorkplace(workplaceRoot);
             const built = await wt.buildListRows();
             // 已知失败走 Result 收口（错误通道迁移四期）；未知异常仍走异常通道。
             if (built.ok) {
@@ -81,7 +80,7 @@ export function FileReferencePicker(props: Props) {
         } finally {
             setLoading(false);
         }
-    }, [runtime, workplaceRoot]);
+    }, [workplaceRoot]);
 
     useEffect(() => {
         if (!visible) {

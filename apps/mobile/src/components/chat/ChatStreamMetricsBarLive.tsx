@@ -19,9 +19,9 @@
  */
 import React, {useEffect, useState} from 'react';
 import {type AgentStreamMetricsView, AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
+import {MessagesService} from '@/lib/service/chat/messages.service';
 import {type SessionStreamUnitView, SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
-import {timingLog} from '@/lib/common/run-timing';
+import {timingLog} from '@/lib/platform/run-timing';
 import {MetricDetailSheet} from '@/components/usage-stats/MetricDetailSheet';
 import {ChatStreamMetricsBar} from './ChatStreamMetricsBar';
 
@@ -55,8 +55,7 @@ export namespace SettledMetrics {
 }
 
 export function ChatStreamMetricsBarLive({agentRunning, sessionId, contextTokenLabel}: Props) {
-    const runtime = useRuntime();
-    const manager = runtime.sessionStreamUnitManager;
+    const manager = MessagesService.streamUnits();
     const [, setTick] = useState(0);
     // metric-detail-sheet：详情 sheet 独立 state（不进 metrics 快照——
     // 250ms tick 只重渲本子树的计时读数，弹窗状态不随 tick 抖动；打开时

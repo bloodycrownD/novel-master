@@ -52,7 +52,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/i18n/settings';
-import {LogFactory} from '@novel-master/core/log';
+import {AppLog} from '@/lib/platform/app-log';
 import {mcpServerDetailStyles as styles, type McpStatusTone} from '@/styles/screens/mcp/McpServerDetailScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -91,7 +91,7 @@ const TIMEOUT_MAX_SECONDS = 3600;
 const TIMEOUT_STEP_SECONDS = 5;
 
 const EMPTY_DRAFT: McpServerDraft = {id: '', description: '', transport: 'http', url: '', timeoutSeconds: '120', authType: 'none'};
-const log = LogFactory.create('mcp.serverDetail');
+const log = AppLog.create('mcp.serverDetail');
 
 /** 在途写操作（互斥：同刻只允许一个；null = 空闲）。 */
 type WriteOp = 'clear_key';

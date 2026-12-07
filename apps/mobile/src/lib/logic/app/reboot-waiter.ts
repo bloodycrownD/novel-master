@@ -22,7 +22,11 @@
  * 在 provider 层要 fake timers + 渲染才验得了，纯函数层是「必须有牙」的
  * 那一层。
  *
- * @module bootstrap/reboot-waiter
+ * mobile-boundary：本模块住 lib/logic/app（纯函数业务工具区，功能域 app）——
+ * 给数据出数据、无 IO 无状态；消费方是 components/app/novel-master-context
+ * 的 boot 状态机（界面），界面层许引 lib/logic。
+ *
+ * @module lib/logic/app/reboot-waiter
  */
 
 /** 单个调用方的兑现口（对应 `new Promise` 的 resolve / reject）。 */
@@ -45,8 +49,8 @@ export interface RebootWaiter<T> {
 }
 
 /**
- * 挂起槽本身。形状刻意与 `useRef` 返回值一致（`{current}`），这样 provider
- * 里可以直接 `useRef(RebootWaiter.createSlot())`，测试里直接传字面量。
+ * 挂起槽本身。形状刻意与 `useRef` 返回值一致（`{current}`）：provider 里直接
+ * `useRef(null)` 拿到的 ref 就满足本契约，测试里直接传字面量。
  */
 export interface RebootWaiterSlot<T> {
     current: RebootWaiter<T> | null;
@@ -66,15 +70,16 @@ type ArmRebootWaiterOutcome = 'armed' | 'joined';
  * 重建 waiter 挂起槽的登记 / 改绑 / 兑现收口（代际归属规则的唯一真源）。
  */
 export const RebootWaiter = {
-    createSlot: <T>(): RebootWaiterSlot<T> => {
-        return {current: null};
-    },
-
     /**
    * 登记一个等待方。
    *
    * 槽已被占用时**一律复用**（追加到 `settlers`），永不覆盖、不改既有代号：
    * 覆盖会让先到那个调用方的 promise 失主。
+   *
+   * nm-style: keep-public — 生产唯一调用方是 novel-master-context 的
+   * retryAndWait，但「入口不覆盖 + 调用方必须推进代号」这条归属契约被
+   * reboot-waiter.test 直接钉住（11 处断言）；内联进 provider 后规则失去
+   * 纯函数层锚点，只能靠 fake timers + 渲染验证——削弱断言，不内联。
    */
     arm: <T>(slot: RebootWaiterSlot<T>, generation: number, settler: RebootSettler<T>): ArmRebootWaiterOutcome => {
         const existing = slot.current;
@@ -96,6 +101,10 @@ export const RebootWaiter = {
    * （代际校验照旧成立）。
    *
    * 槽为空时返回 false（无等待方需要改绑）。
+   *
+   * nm-style: keep-public — 生产唯一调用方是无参 retry；「改绑只换代号、
+   * 不换 settlers / 槽身份」由 reboot-waiter.test 直接钉住（3 处断言），
+   * 内联进 provider 会丢掉纯函数层的锚点，不内联。
    */
     rebindGeneration: <T>(slot: RebootWaiterSlot<T>, generation: number): boolean => {
         const waiter = slot.current;
@@ -111,6 +120,10 @@ export const RebootWaiter = {
    *
    * 代号不符（调用方是被取代的旧代）时返回 null 且**完全不动槽**，这是
    * 「旧代不得碰新代 waiter」这条规则的落点。
+   *
+   * nm-style: keep-public — settle 的内部分步，但「仅代号一致才取出并清槽」
+   * 由 reboot-waiter.test 单独断言（1 处）；内联进 settle 后该不变量失去
+   * 独立测试点，不内联。
    */
     claim: <T>(slot: RebootWaiterSlot<T>, generation: number): RebootWaiter<T> | null => {
         const waiter = slot.current;

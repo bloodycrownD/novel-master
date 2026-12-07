@@ -8,12 +8,12 @@ import {AppError, AppErrorOps, Result} from '@novel-master/core/errors';
 import {Path} from '@novel-master/core/common';
 import {UserVfsTurnOps, VfsMove, type VfsService} from '@novel-master/core/vfs';
 import {type InclusionMode, type SetDirRuleInput, type WorkplaceService} from '@novel-master/core/workplace';
-import type {MobileNovelMasterRuntime} from './runtime.port';
+import type {MobileNovelMasterRuntime} from '../../manager/runtime.port';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {VfsInclusionCycle} from '../logic/vfs/vfs-inclusion-cycle';
+import {VfsInclusionCycle} from '../../logic/vfs/vfs-inclusion-cycle';
 import {Repositories} from '@/lib/repository/repositories';
-import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vfs-turn.manager';
+import {UserVfsTurnManager, type ExecuteSessionUserVfsOpOptions} from './user-vfs-turn.service';
 
 /** {@link VfsEntryManager.deleteEntry} 的参数。 */
 type DeleteEntryParams = {

@@ -9,7 +9,7 @@ import {
     RebootWaiter,
     type RebootSettler,
     type RebootWaiterSlot,
-} from '@/bootstrap/reboot-waiter';
+} from '@/lib/logic/app/reboot-waiter';
 
 interface FakeRuntime {
     readonly id: string;
@@ -38,7 +38,7 @@ describe('reboot-waiter 代际归属规则', () => {
     let slot: RebootWaiterSlot<FakeRuntime>;
 
     beforeEach(() => {
-        slot = RebootWaiter.createSlot<FakeRuntime>();
+        slot = {current: null};
     });
 
     it('新代 resolve 正常兑现，并清空槽', () => {

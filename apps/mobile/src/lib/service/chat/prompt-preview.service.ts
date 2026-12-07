@@ -13,6 +13,7 @@ import {
 } from '@novel-master/core/prompt';
 import {Result, AppError} from '@novel-master/core/errors';
 import {AssertionError} from '@novel-master/core/common';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
 import {SessionPromptInputService} from './session-prompt-input.service';
 
@@ -59,9 +60,14 @@ export namespace PromptPreviewService {
    * 按「轮」聚合的真实提示词（R4）：模板段各占一轮、真用户输入开一轮、
    * 其余 assistant 文本/thinking/工具段归入同一 assistant 轮。轮摘要口径在
    * core 侧钉死，本地不再二次加工。
+   * runtime 经 RuntimeHolder 自取（装配就绪后 set），调用方不再持 runtime。
    * 失败沿 `Result.err` 接力（错误通道迁移四期），调用方屏幕收口 FormatError.format。
+   *
+   * nm-style: keep-public — RealPromptScreen（界面层）的唯一出口：界面不许触
+   * RuntimeHolder 与 core 服务（守卫规则三），内联进屏即破坏 mobile-boundary 分层。
    */
-    export async function buildRealTurns(runtime: MobileNovelMasterRuntime, scope: PromptPreviewScope): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
+    export async function buildRealTurns(scope: PromptPreviewScope): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
+        const runtime = RuntimeHolder.get();
         const resolved = await AgentProjectResolver.resolve(runtime, scope.projectId, scope.sessionId);
         if (!resolved.ok) return Result.err(resolved.error);
         const {definition} = resolved.value;

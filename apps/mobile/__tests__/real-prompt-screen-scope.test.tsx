@@ -51,15 +51,6 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
-// ⚠️ 必须返回**稳定引用**：屏内 load 的 useCallback 依赖 runtime，runtime 一变
-// effect 就重跑 → setTurns 触发重渲染 → 又是新 runtime，测试结束前一直循环
-// （表现为 "Cannot log after tests are done" 噪声刷屏）。
-const mockRuntime = {};
-
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
-}));
-
 jest.mock('@/lib/service/chat/prompt-preview.service', () => {
     const legacy = {
     buildRealPromptPreviewTurnsAdapter: (...args: unknown[]) =>
@@ -265,16 +256,15 @@ describe('RealPromptScreen scope 取值（AM-3）', () => {
     it('T-AM3-1 路由参数优先于全局 scope', async () => {
         setRouteParams({projectId: 'pA', sessionId: 'sA'});
         await renderScreen();
-        expect(mockBuildSegments).toHaveBeenCalledWith(
-            expect.anything(),
-            {projectId: 'pA', sessionId: 'sA'},
-        );
+        // buildRealTurns 已是单参（runtime 由服务内经 RuntimeHolder 自取），
+        // 断言钉的是 scope 透传。
+        expect(mockBuildSegments).toHaveBeenCalledWith({projectId: 'pA', sessionId: 'sA'});
     });
 
     it('T-AM3-2 无参进栈时回落全局 scope（防过修）', async () => {
         setRouteParams(undefined);
         await renderScreen();
-        expect(mockBuildSegments).toHaveBeenCalledWith(expect.anything(), {
+        expect(mockBuildSegments).toHaveBeenCalledWith({
             projectId: 'pB',
             sessionId: 'sB',
         });
@@ -283,7 +273,7 @@ describe('RealPromptScreen scope 取值（AM-3）', () => {
     it('T-AM3-2 路由只给一半时逐字段回落', async () => {
         setRouteParams({projectId: 'pA'});
         await renderScreen();
-        expect(mockBuildSegments).toHaveBeenCalledWith(expect.anything(), {
+        expect(mockBuildSegments).toHaveBeenCalledWith({
             projectId: 'pA',
             sessionId: 'sB',
         });

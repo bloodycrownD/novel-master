@@ -7,7 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React, {useState} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {AppError} from '@novel-master/core/errors';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
 import {SessionViewCache} from '../src/lib/service/chat/chat-session-view-cache';
 import {ChatTranscriptScrollCache} from '../src/lib/service/chat/chat-transcript-scroll-cache';
@@ -150,6 +150,7 @@ afterEach(async () => {
             renderer.unmount();
         }
     });
+    RuntimeHolder.clear();
 });
 
 /**
@@ -157,16 +158,14 @@ afterEach(async () => {
  * 当前项目不在列表里时，指针落到列表第一个。
  */
 async function mountScope(initialProjectId = 'p1') {
+    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
+    RuntimeHolder.set(mockRuntime as unknown as Parameters<typeof RuntimeHolder.set>[0]);
     let api: ReturnType<typeof useChatTabScope> | undefined;
     function Harness() {
         const [projectId, setProjectId] = useState<string | undefined>(
             initialProjectId,
         );
         api = useChatTabScope({
-            runtime: mockRuntime as unknown as MobileNovelMasterRuntime,
-            sessions: mockRuntime.sessions as unknown as Parameters<
-                typeof useChatTabScope
-            >[0]['sessions'],
             appUi: undefined,
             projectId,
             sessionId: 'p1s1',

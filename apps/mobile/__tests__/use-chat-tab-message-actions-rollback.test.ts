@@ -11,8 +11,9 @@ import {
     type ChatMessageData,
     type MessageAttachment,
 } from '@novel-master/core/chat';
-import {ChatComposerDraft} from '../src/lib/manager/chat-composer-draft';
+import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
 import {useChatTabMessageActions} from '@/lib/hooks/chat/useChatTabMessageActions';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 
 const mockRollbackToMessage = jest.fn();
 const mockReloadMessages = jest.fn();
@@ -73,10 +74,12 @@ function assistantMessage(): ChatMessageData {
 }
 
 function mountActions(chatMessages: ChatMessageData[]) {
+    // 片5：hook 的 runtime 形参退役，改经 RuntimeHolder 注入（holder 持同一
+    // mockRuntime 对象，测试内对 .sessions 的改挂照常被读到）。
+    RuntimeHolder.set(mockRuntime as Parameters<typeof RuntimeHolder.set>[0]);
     let api: ReturnType<typeof useChatTabMessageActions> | undefined;
     function Harness() {
         api = useChatTabMessageActions({
-            runtime: mockRuntime as any,
             projectId: 'p1',
             sessionId: 's1',
             chatMessages,
@@ -269,7 +272,6 @@ describe('useChatTabMessageActions rollback', () => {
         let api: ReturnType<typeof useChatTabMessageActions> | undefined;
         function Harness() {
             api = useChatTabMessageActions({
-                runtime: mockRuntime as any,
                 projectId: 'p1',
                 sessionId: 's1',
                 chatMessages: [target],

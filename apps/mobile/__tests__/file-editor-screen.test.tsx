@@ -16,10 +16,6 @@ const mockRead = jest.fn(async () => ({
 
 const mockWrite = jest.fn(async () => ({ok: true as const, value: {version: 1}}));
 
-const mockRuntime = {
-    vfs: () => ({read: mockRead, write: mockWrite}),
-};
-
 // 路由参数可变：默认根路径文件（无会话身份），会话工作区用例自行覆盖。
 const mockRouteParams: {
     path: string;
@@ -35,10 +31,6 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({
         addListener: jest.fn(() => jest.fn()),
     }),
-}));
-
-jest.mock('@/lib/hooks/app/useRuntime', () => ({
-    useRuntime: () => mockRuntime,
 }));
 
 jest.mock('@/lib/hooks/common/useUnsavedGuard', () => ({
@@ -87,18 +79,17 @@ jest.mock('@/lib/errors/toast-message', () => {
     return {...legacy, ToastMessage: {toast: legacy.toastMessage}};
 });
 
-// session 域保存那一支的两个开关。jest.mock 工厂被提升到 import 之前，
-// 不能引用后面声明的 const（TDZ）——所以只导出 jest.fn()，
+// 屏幕改经 files 服务出口（runtime 由 holder 持有，界面不可见）：
+// sessionVfs 镜像 mockRuntime.vfs()，读写与 vfs.write 分支共用同一组 mock；
+// unifiedToolTurnEnabled 是 session 域保存那一支的开关，jest.mock 工厂被提升到
+// import 之前，不能引用后面声明的 const（TDZ）——所以只导出 jest.fn()，
 // 由用例在运行时通过 requireMock 改实现。
-jest.mock('@novel-master/core/feature-flags', () => ({
-    userVfsUnifiedToolTurnFlag: {isEnabled: jest.fn(() => false)},
-}));
-
 jest.mock('@/lib/service/files/files.service', () => {
     const legacy = {
     sessionSaveVfsFile: jest.fn(),
+    unifiedToolTurnEnabled: jest.fn(() => false),
 };
-    return {...legacy, FilesService: {sessionSaveFile: legacy.sessionSaveVfsFile}};
+    return {...legacy, FilesService: {sessionSaveFile: legacy.sessionSaveVfsFile, sessionVfs: () => ({read: mockRead, write: mockWrite}), unifiedToolTurnEnabled: legacy.unifiedToolTurnEnabled}};
 });
 
 jest.mock('@/components/vfs/FileMarkdownPreview', () => {
@@ -506,13 +497,11 @@ describe('FileEditorScreen', () => {
     it('T-FEPar-2: 重渲染之后 session 域保存成功，回调仍被调用一次', async () => {
         // 会话工作区文件（路径前缀反解会话身份）+ 统一工具回合开关打开（否则走 vfs.write 另一支，不触发回调）。
         mockRouteParams.path = '/projects/p1/sessions/s1/workplace/notes/a.md';
-        const featureFlags = jest.requireMock(
-            '@novel-master/core/feature-flags',
-        ) as {userVfsUnifiedToolTurnFlag: {isEnabled: jest.Mock}};
         const vfsOps = jest.requireMock('@/lib/service/files/files.service') as {
             sessionSaveVfsFile: jest.Mock;
+            unifiedToolTurnEnabled: jest.Mock;
         };
-        featureFlags.userVfsUnifiedToolTurnFlag.isEnabled.mockReturnValue(true);
+        vfsOps.unifiedToolTurnEnabled.mockReturnValue(true);
         vfsOps.sessionSaveVfsFile.mockResolvedValue({ok: true, value: undefined});
 
         // 挂载前写入回调（模拟 openFileEditor 在 navigate 前 setter）
@@ -544,13 +533,11 @@ describe('FileEditorScreen', () => {
         // 改用核心层 VfsRoots.sessionContextOfPath 反解后「会话根之下」都算
         // （与桌面主进程的会话通道选择口径对齐）。
         mockRouteParams.path = '/projects/p1/sessions/s1/meta/agent.json';
-        const featureFlags = jest.requireMock(
-            '@novel-master/core/feature-flags',
-        ) as {userVfsUnifiedToolTurnFlag: {isEnabled: jest.Mock}};
         const vfsOps = jest.requireMock('@/lib/service/files/files.service') as {
             sessionSaveVfsFile: jest.Mock;
+            unifiedToolTurnEnabled: jest.Mock;
         };
-        featureFlags.userVfsUnifiedToolTurnFlag.isEnabled.mockReturnValue(true);
+        vfsOps.unifiedToolTurnEnabled.mockReturnValue(true);
         // 前一条用例（T-FEPar-2）在同一 mock 上留有调用计数，先清零。
         vfsOps.sessionSaveVfsFile.mockClear();
         vfsOps.sessionSaveVfsFile.mockResolvedValue({ok: true, value: undefined});

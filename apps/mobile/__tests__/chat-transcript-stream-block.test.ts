@@ -13,7 +13,7 @@
  */
 import {readFileSync} from 'node:fs';
 import {Stream} from '@web/chat-transcript/webview/runtime/stream/stream';
-import {Html} from '@/lib/common/html';
+import {Html} from '@/lib/logic/webview-host/composer-input/html';
 import {TranscriptCapabilities} from '@web/chat-transcript/transcript-capabilities';
 import {ChatConversationBridge} from '@/lib/hooks/chat/ChatConversationBridge';
 import {join} from 'node:path';

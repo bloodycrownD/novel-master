@@ -26,6 +26,7 @@ import {beforeEach, afterEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useChatTabScope} from '@/lib/hooks/chat/useChatTabScope';
+import {RuntimeHolder} from '@/lib/service/runtime-holder';
 import {ChatAgentMeta} from '../src/lib/service/chat/chat-agent-meta';
 import {
     ChatPromptTokenLabel,
@@ -137,14 +138,14 @@ async function mountScopeHarness(options?: {
         workplace: Object.assign(jest.fn(() => ({})), {forProject: () => ({}), forSession: () => ({})}),
     };
     const sessionHolder = {sessionId: 's1'};
+    // 片5：hook 的 runtime/sessions 形参退役，改经 RuntimeHolder 注入。
+    RuntimeHolder.set(runtime);
     // 稳定引用：消费方 context 每次渲染给新函数会连锁重建 hook 的 dep（hook 内
     // 已用 ref 取最新引用），这里稳定下来，测试侧才好断言「闸拦下的失败不弹提示」。
     const showToastMock = jest.fn();
     let api: ReturnType<typeof useChatTabScope> | undefined;
     const Harness = () => {
         api = useChatTabScope({
-            runtime,
-            sessions: runtime.sessions,
             appUi: undefined,
             projectId: 'p1',
             sessionId: sessionHolder.sessionId,
@@ -194,6 +195,7 @@ describe('useChatTabScope refreshChatTokenLabel 防抖（T-TC6）', () => {
         harness?.unmount();
         harness = undefined;
         jest.useRealTimers();
+        RuntimeHolder.clear();
     });
 
     it('rapid 双触发（间隔 100ms）合并为一次 service 调用；窗口内不执行', async () => {
@@ -428,6 +430,7 @@ describe('useChatTabScope 精确升级的会话身份弃权与延迟收口（cr2
         harness?.unmount();
         harness = undefined;
         jest.useRealTimers();
+        RuntimeHolder.clear();
     });
 
     it('s1 首帧挂起 → 切 s2：按发起轮身份收口升级延迟，越窗后 s1 的升级不发生', async () => {
@@ -512,6 +515,7 @@ describe('useChatTabScope refreshChatMeta 会话身份闸（r4-app-1）', () => 
         harness?.unmount();
         harness = undefined;
         jest.useRealTimers();
+        RuntimeHolder.clear();
     });
 
     /**
@@ -628,6 +632,7 @@ describe('useChatTabScope refreshChatTokenLabel run 在途冻结（2026-09-30）
         harness?.unmount();
         harness = undefined;
         jest.useRealTimers();
+        RuntimeHolder.clear();
     });
 
     it('run 在途时，已显示过标签的刷新触发被冻结；run 结束后的触发照常计算', async () => {

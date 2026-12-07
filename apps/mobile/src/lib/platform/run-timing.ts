@@ -9,7 +9,7 @@
  * 只在标签、reset 文案、窗口上限与 t0 起点：回滚轴带窗口自愈，冷启动轴的
  * t0 固定在模块求值时刻，发送轴两者都不要。
  *
- * @module lib/common/run-timing
+ * @module lib/platform/run-timing
  */
 
 /** 一条打点轴：`reset()` 定 t0，`log(label)` 打相对 t0 的耗时。 */

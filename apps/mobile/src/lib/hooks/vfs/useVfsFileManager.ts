@@ -10,20 +10,18 @@
  */
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Path} from '@novel-master/core/common';
-import {type VfsService} from '@novel-master/core/vfs';
-import {userVfsUnifiedToolTurnFlag} from '@novel-master/core/feature-flags';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
-import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {useDismissOverlaysOnBlur} from '@/lib/hooks/common/useDismissOverlaysOnBlur';
 import {useToast} from '@/ui/toast/toast-context';
+import {FilesService} from '@/lib/service/files/files.service';
 import {useVfsBatch} from '@/lib/hooks/vfs/use-vfs-batch';
 import {useVfsDirNavigation} from '@/lib/hooks/vfs/useVfsDirNavigation';
 import {useVfsEntryActions} from '@/lib/hooks/vfs/useVfsEntryActions';
 import {useVfsTransfer} from '@/lib/hooks/vfs/useVfsTransfer';
 import {useVfsTemplateSync} from '@/lib/hooks/vfs/useVfsTemplateSync';
 import {vfsMoveTargetSlot} from '@/lib/hooks/vfs/vfs-move-target-callback';
-import {navigationContainerRef} from '@/lib/manager/navigation-container-ref';
+import {navigationContainerRef} from '@/lib/platform/navigation-container-ref';
 import {type MenuModel, type VfsBatchModel, type VfsConfirmRequest, type VfsCrumb, type VfsFileManagerController, type VfsFileManagerHandle, type VfsFileManagerParams, type VfsToolbarModel} from '@/lib/hooks/vfs/types';
 
 export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParams} from '@/lib/hooks/vfs/types';
@@ -31,9 +29,8 @@ export type {VfsFileManagerController, VfsFileManagerHandle, VfsFileManagerParam
 export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerController {
     const {rootPath, vfs, workplace, sessionId, onOpenFile, pullFromParent, pushToParent, onOpenFileHistory, readOnly, onDirectoryChange, isProtectedPath, pathLabel, moveTargetLabel} = params;
     const {showToast} = useToast();
-    const runtime = useRuntime();
     const root = rootPath;
-    const useUserVfsTurn = sessionId != null && userVfsUnifiedToolTurnFlag.isEnabled();
+    const useUserVfsTurn = sessionId != null && FilesService.unifiedToolTurnEnabled();
     // 确认请求（五处删除/覆盖类确认共用一张 ConfirmDialog）：子 hook 经 askConfirm 入队，
     // 接受/取消都先把请求清空再执行回调（回调里读到的互斥/刷新闭包与弹窗打开时一致）。
     const [confirm, setConfirm] = useState<VfsConfirmRequest | null>(null);
@@ -47,16 +44,15 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         setConfirm(null);
         current?.onCancel?.();
     }, [confirm]);
-    const nav = useVfsDirNavigation({vfs, workplace, runtime, root, sessionId, showToast, onDirectoryChange});
+    const nav = useVfsDirNavigation({vfs, workplace, root, sessionId, showToast, onDirectoryChange});
     // 全选范围与 canSelect 都来自当前目录状态：rows 是全选的行集合，只读不进批量。
     // rowPaths 必须用 useMemo 系在 nav.rows 上：渲染体内直接 map 每轮生成新数组，
     // 经 selectAll → batch → batchModel → handle 一路失效到快照推送，宿主以
     // setState 反馈快照时（WorkspaceVfsBrowser 的 onModelState）就是挂载即死循环。
     const rowPaths = useMemo(() => nav.rows.map(row => row.path), [nav.rows]);
     const batch = useVfsBatch({rowPaths, canSelect: !(readOnly ?? false)});
-    const transfer = useVfsTransfer({runtime, reloadVfsListOnly: nav.reloadVfsListOnly, showToast, askConfirm: setConfirm});
+    const transfer = useVfsTransfer({reloadVfsListOnly: nav.reloadVfsListOnly, showToast, askConfirm: setConfirm});
     const entry = useVfsEntryActions({
-        runtime,
         vfs,
         workplace,
         sessionId,
@@ -79,7 +75,7 @@ export function useVfsFileManager(params: VfsFileManagerParams): VfsFileManagerC
         runExport: transfer.runExport,
         askConfirm: setConfirm,
     });
-    const sync = useVfsTemplateSync({runtime, pullFromParent, pushToParent, readOnly: readOnly ?? false, showToast, begin: transfer.begin, end: transfer.end, askConfirm: setConfirm});
+    const sync = useVfsTemplateSync({pullFromParent, pushToParent, readOnly: readOnly ?? false, showToast, begin: transfer.begin, end: transfer.end, askConfirm: setConfirm});
 
     // 子 hook 的返回对象每轮换身份，方法先解出再进依赖：exhaustive-deps 对
     // `obj.method()` 调用形态只认根对象，而根对象进 effect 依赖会随勾选等状态

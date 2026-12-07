@@ -16,7 +16,7 @@ import {useToast} from '@/ui/toast/toast-context';
 import {modelPickerModalStyles} from '@/styles/components/provider/model-picker-modal.styles';
 import {PickerListModal, type PickerListLoadResult} from '@/ui/dialog/PickerListModal';
 import {IconTile} from '@/ui/icon-tile/IconTile';
-import {ModelKey} from '@/lib/common/model-key';
+import {ModelKey} from '@/lib/logic/providers/model-key';
 import {coreT} from '@/i18n/core';
 
 interface SavedModelRow {

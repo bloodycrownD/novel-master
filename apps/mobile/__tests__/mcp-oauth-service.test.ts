@@ -38,10 +38,14 @@ const REDIRECT_URL = 'nm://oauth/callback';
 interface OauthHarness {
     deps: McpServiceDeps;
     secretGet: jest.Mock;
+    secretHas: jest.Mock;
+    secretSet: jest.Mock;
+    secretDelete: jest.Mock;
     oauthStart: jest.Mock;
     handleCallback: jest.Mock;
     invalidate: jest.Mock;
     connect: jest.Mock;
+    disabledTools: jest.Mock;
     toasts: string[];
 }
 
@@ -50,14 +54,18 @@ function makeHarness(): OauthHarness {
     const handleCallback = jest.fn(async () => Result.ok(undefined));
     const invalidate = jest.fn();
     const connect = jest.fn(async (serverId: string) => ({serverId, state: 'ready' as const}));
+    const disabledTools = jest.fn(() => ['t1'] as readonly string[]);
     const secretGet = jest.fn(async () => null);
+    const secretHas = jest.fn(async () => false);
+    const secretSet = jest.fn(async () => undefined);
+    const secretDelete = jest.fn(async () => true);
     const toasts: string[] = [];
     jest.spyOn(AppToast, 'show').mockImplementation(message => {
         toasts.push(message);
     });
-    const mcp = {oauth: {start: oauthStart, handleCallback}, connectionManager: {invalidate, connect}};
-    const secretStore = {get: secretGet};
-    return {deps: {mcp, secretStore}, oauthStart, handleCallback, invalidate, connect, secretGet, toasts};
+    const mcp = {oauth: {start: oauthStart, handleCallback}, connectionManager: {invalidate, connect}, disabledTools};
+    const secretStore = {get: secretGet, has: secretHas, set: secretSet, delete: secretDelete};
+    return {deps: {mcp, secretStore}, oauthStart, handleCallback, invalidate, connect, disabledTools, secretGet, secretHas, secretSet, secretDelete, toasts};
 }
 
 /** 发起授权（工厂每次构造无状态闭包，pending 登记在模块级共享）。 */
@@ -264,11 +272,16 @@ describe('mcp-oauth-service（CR-10）', () => {
         expect(failureToast).toContain('state 不匹配');
     });
 
-    it('createMcpService：切片与 SKSP 原样露出，授权状态经注入的 secretStore 读取', async () => {
+    it('createMcpService：mcp / secretStore 换手机端窄口（不再是裸 deps 对象、闭包薄委托），授权状态经注入的 secretStore 读取', async () => {
         const h = makeHarness();
         const service = createMcpService(h.deps);
-        expect(service.mcp).toBe(h.deps.mcp);
-        expect(service.secretStore).toBe(h.deps.secretStore);
+        expect(service.mcp).not.toBe(h.deps.mcp);
+        expect(service.secretStore).not.toBe(h.deps.secretStore);
+        // 窄口委托透传：切片成员与 bearer 密钥口都转发到注入对象。
+        expect(service.mcp.disabledTools('a')).toEqual(['t1']);
+        expect(h.disabledTools).toHaveBeenCalledWith('a');
+        await service.secretStore.has('mcp/a/bearer');
+        expect(h.secretHas).toHaveBeenCalledWith('mcp/a/bearer');
         expect(await service.oauth.authorized('a')).toBe(false);
         h.secretGet.mockImplementation(async () => '{"tokens":{"access":"t"}}');
         expect(await service.oauth.authorized('a')).toBe(true);
