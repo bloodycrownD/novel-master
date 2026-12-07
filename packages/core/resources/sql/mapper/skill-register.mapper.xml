@@ -14,13 +14,6 @@
 -->
 <mapper namespace="skill_register">
 
-  <select id="listScopeRows">
-    SELECT skill_name, enabled
-    FROM skill_register
-    WHERE scope_key = #{scopeKey}
-    ORDER BY skill_name
-  </select>
-
   <select id="listDisabledNames">
     SELECT skill_name
     FROM skill_register
@@ -28,11 +21,12 @@
     ORDER BY skill_name
   </select>
 
-  <!-- 扫描写回：行已存在时无操作，保住既有 enabled。 -->
-  <insert id="insertScanRow">
-    INSERT OR IGNORE INTO skill_register (scope_key, skill_name, enabled)
-    VALUES (#{scopeKey}, #{skillName}, 1)
-  </insert>
+  <!-- 全表枚举（孤儿行清理用）。 -->
+  <select id="listAllRows">
+    SELECT scope_key, skill_name, enabled
+    FROM skill_register
+    ORDER BY scope_key, skill_name
+  </select>
 
   <!-- 开关两段：先 UPDATE（行存在时改 enabled），再 INSERT OR REPLACE（行不存在时
     兜底插行；行存在时整行替换为 enabled=目标值——表只有三列，无被替换掉的旁列）。 -->

@@ -10,6 +10,7 @@
  */
 
 import { FileCacheGcTask } from "@/domain/manager/maintenance/file-cache-gc.manager.js";
+import { SkillRegisterGc } from "@/domain/manager/maintenance/skill-register-gc.manager.js";
 import { Concurrency } from "@/common/concurrency.js";
 import type { TdbcConnection } from "@/infra/tdbc/ports/connection.port.js";
 import type { DatabaseMaintenanceResult, DbMaintenanceService, StorageStats } from "@/infra/db-maintenance/db-maintenance.port.js";
@@ -44,8 +45,8 @@ export const DbMaintenance = {
    *
    * 两个入口共享同一条连接：
    * - `getStorageStats` 只读 PRAGMA，随时可调；
-   * - `runDatabaseMaintenance` 顺序执行「缓存 GC → 防御性 checkpoint →
-   *   VACUUM」。VACUUM **必须事务外直调 conn**（SQLite 原生拒绝事务内
+   * - `runDatabaseMaintenance` 顺序执行「技能注册表孤儿行清理 → 缓存 GC →
+   *   防御性 checkpoint → VACUUM」。VACUUM **必须事务外直调 conn**（SQLite 原生拒绝事务内
    *   VACUUM，包 transaction 反而制造误用面），也不得与其它语句组合进
    *   批量执行——每步单独 await，出错即中止并透传错误。
    */
@@ -56,7 +57,11 @@ export const DbMaintenance = {
             },
 
             async runDatabaseMaintenance(): Promise<DatabaseMaintenanceResult> {
-                // 1. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob
+                // 1. 技能注册表孤儿行清理：目录里已消失技能 / 已不存在范围的开关行
+                //    （SkillRegisterGc，只删行不动 enabled；无孤儿零写入）。
+                await SkillRegisterGc.purgeOrphanRows(conn);
+
+                // 2. 缓存 GC：回收无 entry 引用行的 session_file_cache_blob
                 //    （语句单点在 maintenance 的 file-cache-gc 任务，手动链直调同一条）。
                 //    删除释放的页挂 freelist，因此 before 采样放在 GC 之后，
                 //    让 reclaimedBytes 把 GC 的产出也计入（口径见 port 注释）。
@@ -64,12 +69,12 @@ export const DbMaintenance = {
 
                 const before = await DbMaintenance.readStorageStats(conn);
 
-                // 2. 防御性 WAL checkpoint：WAL 模式下先把 -wal 日志并回主文件再
+                // 3. 防御性 WAL checkpoint：WAL 模式下先把 -wal 日志并回主文件再
                 //    VACUUM；双端默认 DELETE journal 下为 no-op（照双端
                 //    checkpoint*Database 备份先例）。
                 await conn.execute("PRAGMA wal_checkpoint(FULL)");
 
-                // 3. VACUUM：重建库文件，把 freelist 页归还文件系统。事务外
+                // 4. VACUUM：重建库文件，把 freelist 页归还文件系统。事务外
                 //    直调 conn，不得包 transaction（见方法头注释）。
                 await conn.execute("VACUUM");
 
