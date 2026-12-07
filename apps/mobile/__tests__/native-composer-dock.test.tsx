@@ -24,7 +24,8 @@ import {
     type NativeChatComposerInstance,
     type NativeChatComposerProps,
 } from '../src/components/chat/NativeChatComposer';
-import {attachmentDraftChipsStyles, composerDockStyles, composerTokenCapsule, composerToolBtnStyle, DOCK_PADDING_BASE, DockStyle} from '../src/components/chat/native-composer/dock-style'
+import {attachmentDraftChipsStyles, composerDockStyles, composerTokenCapsule, composerToolBtnStyle, DOCK_PADDING_BASE, DockStyle} from '../src/styles/components/chat/native-composer/dock.styles'
+import {lightTheme} from '../src/ui/theme/tokens'
 import {SendButton} from '../src/lib/logic/chat/send-button'
 import {
     EnrichedMarkdownTextInput,
@@ -143,7 +144,8 @@ describe('NativeChatComposer dock（T-NC7 发送钮与 dock 显隐）', () => {
         const normal = renderDock();
         const sendBtn = () => byTestId(normal.tree, 'composer-send');
         expect(sendBtn().props.accessibilityLabel).toBe('发送');
-        expect(sendBtn().props.style[1].backgroundColor).toBe(THEME.primary);
+        // 发送钮底色走 unistyles 主题（registry 注册的浅色 token），不再吃 THEME prop。
+        expect(sendBtn().props.style[1].backgroundColor).toBe(lightTheme.primary);
         expect(sendBtn().props.disabled).toBe(false);
         expect(countHostByTestId(normal.tree, 'composer-send-icon-send')).toBe(1);
         expect(countHostByTestId(normal.tree, 'composer-send-icon-terminate')).toBe(
@@ -159,7 +161,7 @@ describe('NativeChatComposer dock（T-NC7 发送钮与 dock 显隐）', () => {
         const running = renderDock({running: true});
         const terminateBtn = () => byTestId(running.tree, 'composer-send');
         expect(terminateBtn().props.accessibilityLabel).toBe('终止');
-        expect(terminateBtn().props.style[1].backgroundColor).toBe(THEME.danger);
+        expect(terminateBtn().props.style[1].backgroundColor).toBe(lightTheme.danger);
         expect(
             countHostByTestId(running.tree, 'composer-send-icon-terminate'),
         ).toBe(1);
@@ -173,7 +175,7 @@ describe('NativeChatComposer dock（T-NC7 发送钮与 dock 显隐）', () => {
         const disabled = renderDock({canSend: false});
         const disabledBtn = () => byTestId(disabled.tree, 'composer-send');
         expect(disabledBtn().props.style[1].backgroundColor).toBe(
-            THEME.borderLight,
+            lightTheme.borderLight,
         );
         expect(disabledBtn().props.disabled).toBe(true);
         expect(disabledBtn().props.accessibilityLabel).toBe('发送');
@@ -182,7 +184,7 @@ describe('NativeChatComposer dock（T-NC7 发送钮与 dock 显隐）', () => {
         // （web resolveSendButtonState 的 disabled 优先），图标随 running 显示终止
         const mixed = renderDock({canSend: false, running: true});
         const mixedBtn = () => byTestId(mixed.tree, 'composer-send');
-        expect(mixedBtn().props.style[1].backgroundColor).toBe(THEME.borderLight);
+        expect(mixedBtn().props.style[1].backgroundColor).toBe(lightTheme.borderLight);
         expect(mixedBtn().props.disabled).toBe(true);
         expect(mixedBtn().props.accessibilityLabel).toBe('终止');
 
@@ -237,7 +239,8 @@ describe('NativeChatComposer dock（T-NC7 发送钮与 dock 显隐）', () => {
         const withError = renderDock({error: '运行时尚未就绪'});
         const errorRow = byTestId(withError.tree, 'composer-error');
         expect(errorRow.props.children).toBe('运行时尚未就绪');
-        expect(errorRow.props.style[1].color).toBe(THEME.danger);
+        // danger 色已收进 composerDockStyles.error（unistyles 主题）。
+        expect(errorRow.props.style.color).toBe(lightTheme.danger);
 
         const noError = renderDock();
         expect(allByTestId(noError.tree, 'composer-error')).toHaveLength(0);
@@ -476,7 +479,8 @@ describe('NativeChatComposer dock（T-NC10 样式 ⇄ dock-style.ts 单源）', 
         );
         expect(dockStyle[0].paddingHorizontal).toBe(12);
         expect(dockStyle[0].paddingTop).toBe(4);
-        expect(dockStyle[1].backgroundColor).toBe(THEME.background);
+        // dock 实底收进 composerDockStyles.dock（unistyles 主题）。
+        expect(dockStyle[0].backgroundColor).toBe(lightTheme.background);
         expect(dockStyle[1].paddingBottom).toBe(
             DockStyle.resolveDockBottomPadding(false, 34),
         );
@@ -492,24 +496,25 @@ describe('NativeChatComposer dock（T-NC10 样式 ⇄ dock-style.ts 单源）', 
     it('T-NC10 box / hint / error 数值逐项对齐 composerDockStyles', () => {
         const rendered = renderDock({hasModel: false, error: '出错了'});
         const boxStyle = byTestId(rendered.tree, 'composer-box').props
-            .style as Array<Record<string, unknown>>;
-        expect(boxStyle[0]).toEqual(composerDockStyles.box);
-        expect(boxStyle[1].backgroundColor).toBe(THEME.surface);
-        expect(boxStyle[1].borderColor).toBe(THEME.borderLight);
+            .style as Record<string, unknown>;
+        expect(boxStyle).toEqual(composerDockStyles.box);
+        // box 的底/描边收进样式表（unistyles 主题），不再有内联叠加层。
+        expect(boxStyle.backgroundColor).toBe(lightTheme.surface);
+        expect(boxStyle.borderColor).toBe(lightTheme.borderLight);
         expect(composerDockStyles.box.borderRadius).toBe(12);
 
         // hintRow：可点行 + 文字样式（primary 色、14 号）
         const hintRow = byTestId(rendered.tree, 'composer-hint-row');
         expect(hintRow.props.style).toEqual(composerDockStyles.hintRow);
         const hintText = hintRow.props.children.props;
-        expect(hintText.style[0]).toEqual(composerDockStyles.hintText);
-        expect(hintText.style[1].color).toBe(THEME.primary);
+        expect(hintText.style).toEqual(composerDockStyles.hintText);
+        expect(hintText.style.color).toBe(lightTheme.primary);
         expect(composerDockStyles.hintText.fontSize).toBe(14);
 
         // error：danger 色、13 号
         const errorRow = byTestId(rendered.tree, 'composer-error');
-        expect(errorRow.props.style[0]).toEqual(composerDockStyles.error);
-        expect(errorRow.props.style[1].color).toBe(THEME.danger);
+        expect(errorRow.props.style).toEqual(composerDockStyles.error);
+        expect(errorRow.props.style.color).toBe(lightTheme.danger);
         expect(composerDockStyles.error.fontSize).toBe(13);
     });
 
@@ -525,8 +530,9 @@ describe('NativeChatComposer dock（T-NC10 样式 ⇄ dock-style.ts 单源）', 
 
         const chip = chipsRow.props.children[0] as ReactTestInstance;
         expect(chip.props.style[0]).toBe(attachmentDraftChipsStyles.chip);
-        expect(chip.props.style[1].backgroundColor).toBe(THEME.surface);
-        expect(chip.props.style[1].borderColor).toBe(THEME.borderLight);
+        // composer 侧底/描边补层（nativeChatComposerStyles.chip）走 unistyles 主题。
+        expect(chip.props.style[1].backgroundColor).toBe(lightTheme.surface);
+        expect(chip.props.style[1].borderColor).toBe(lightTheme.borderLight);
         expect(attachmentDraftChipsStyles.chip.borderRadius).toBe(14);
         expect(attachmentDraftChipsStyles.chip.paddingVertical).toBe(6);
         expect(attachmentDraftChipsStyles.chip.paddingLeft).toBe(10);
@@ -536,14 +542,15 @@ describe('NativeChatComposer dock（T-NC10 样式 ⇄ dock-style.ts 单源）', 
         );
 
         const labelText = chip.props.children.props;
-        expect(labelText.style[0]).toBe(attachmentDraftChipsStyles.label);
-        expect(labelText.style[1].color).toBe(THEME.text);
+        expect(labelText.style).toBe(attachmentDraftChipsStyles.label);
+        expect(labelText.style.color).toBe(lightTheme.text);
         expect(attachmentDraftChipsStyles.label.fontSize).toBe(12);
     });
 
     it('T-NC10 toolbar 36 圆钮 ⇄ composerToolBtnStyle、发送钮 40 ⇄ sendBtn 常量', () => {
         const rendered = renderDock();
-        // 三引用钮：36 见方 + radius18 + hairline，参照常量按引用复用
+        // 三引用钮：36 见方 + hairline，参照常量按引用复用；圆角 18 = 36 的一半
+        // （正圆，保持迁移前数字），描边色收进 nativeChatComposerStyles.toolBtnTint。
         for (const testID of [
             'composer-fullscreen',
             'composer-at-picker',
@@ -551,16 +558,16 @@ describe('NativeChatComposer dock（T-NC10 样式 ⇄ dock-style.ts 单源）', 
         ]) {
             const btn = byTestId(rendered.tree, testID);
             expect(btn.props.style[0]).toBe(composerToolBtnStyle);
-            expect(btn.props.style[1].borderColor).toBe(THEME.borderLight);
+            expect(btn.props.style[1].borderColor).toBe(lightTheme.borderLight);
         }
         expect(composerToolBtnStyle.width).toBe(36);
         expect(composerToolBtnStyle.height).toBe(36);
         expect(composerToolBtnStyle.borderRadius).toBe(18);
 
-        // 发送钮：40 见方 + radius20
+        // 发送钮：40 见方 + 正圆
         const sendBtn = byTestId(rendered.tree, 'composer-send');
         expect(sendBtn.props.style[0]).toEqual(composerDockStyles.sendBtn);
-        expect(sendBtn.props.style[1].backgroundColor).toBe(THEME.primary);
+        expect(sendBtn.props.style[1].backgroundColor).toBe(lightTheme.primary);
         expect(composerDockStyles.sendBtn.width).toBe(40);
         expect(composerDockStyles.sendBtn.height).toBe(40);
         expect(composerDockStyles.sendBtn.borderRadius).toBe(20);
@@ -622,11 +629,11 @@ describe('dock-style 参照真源消费方守卫（T-CC-CSS-15）', () => {
         return acc;
     }
 
-    it('dock-style.ts 参照真源每个导出都有消费方（RN 真源死了就不许再抄一份快照）', () => {
+    it('dock.styles.ts 参照真源每个导出都有消费方（RN 真源死了就不许再抄一份快照）', () => {
         const source = readFileSync(
             join(
                 __dirname,
-                '../src/components/chat/native-composer/dock-style.ts',
+                '../src/styles/components/chat/native-composer/dock.styles.ts',
             ),
             'utf8',
         );
@@ -655,11 +662,11 @@ describe('dock-style 参照真源消费方守卫（T-CC-CSS-15）', () => {
         ];
         for (const file of files) {
             const text = readFileSync(file, 'utf8');
-            if (!text.includes('dock-style')) {
+            if (!text.includes('dock.styles')) {
                 continue;
             }
             for (const m of text.matchAll(
-                /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*'[^']*dock-style'/g,
+                /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*'[^']*dock\.styles'/g,
       )) {
         for (const part of m[1].split(',')) {
           const name = originalName(part);

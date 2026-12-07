@@ -3,10 +3,10 @@
  * 图标块、标题 + 副标题、徽标组、行尾槽（勾选框 / 行菜单）；选中态只换描边色。
  */
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import type {LineIconName} from '@/ui/icons/line-icons';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {listCardStyles as styles} from '@/styles/ui/list-card/ListCard.styles';
 
 type Props = {
     testID: string;
@@ -45,7 +45,7 @@ type Props = {
 };
 
 export function ListCard({testID, accessibilityLabel, onPress, onLongPress, disabled = false, selected = false, line, icon, tintByName, title, subtitle, badges, badgesOnSubtitle = false, trailing, body}: Props) {
-    const {tokens} = useTheme();
+    const variantStyles = styles.useVariants({state: selected ? 'selected' : 'normal'});
 
     return (
         <Pressable
@@ -56,26 +56,26 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, disa
             disabled={disabled}
             onPress={onPress}
             onLongPress={onLongPress}
-            style={[styles.card, disabled ? styles.cardDisabled : null, selected ? styles.cardSelected : null, {borderColor: selected ? tokens.primary : tokens.borderLight, backgroundColor: tokens.surface}]}
+            style={[variantStyles.card, disabled ? styles.cardDisabled : null, selected ? styles.cardSelected : null]}
         >
             {body != null ? body : (
                 <>
                     <IconTile line={line} icon={icon} tintByName={tintByName} />
                     <View style={styles.main}>
-                        <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1}>
+                        <Text style={styles.title} numberOfLines={1}>
                             {title}
                         </Text>
                         {badgesOnSubtitle && badges ? (
                             // 徽标自己撑起这一行：没有副标题时文字为空，行高留给徽标。
                             <View style={styles.subRow}>
                                 {badges}
-                                <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
+                                <Text style={styles.sub} numberOfLines={1}>
                                     {subtitle}
                                 </Text>
                             </View>
                         ) : null}
                         {!(badgesOnSubtitle && badges) && subtitle ? (
-                            <Text style={[styles.sub, {color: tokens.textTertiary}]} numberOfLines={1}>
+                            <Text style={styles.sub} numberOfLines={1}>
                                 {subtitle}
                             </Text>
                         ) : null}
@@ -87,26 +87,3 @@ export function ListCard({testID, accessibilityLabel, onPress, onLongPress, disa
         </Pressable>
     );
 }
-
-const styles = StyleSheet.create({
-    card: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        borderRadius: 16,
-        borderWidth: 1,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
-        minHeight: 70,
-        marginBottom: 8,
-    },
-    // 选中态描边加粗到 2：内边距各减 1，行高不变。
-    cardSelected: {borderWidth: 2, paddingHorizontal: 13, paddingVertical: 9},
-    cardDisabled: {opacity: 0.45},
-    // paper 的 Menu 会给锚点按钮上下各垫 6；限高 40，行高才和多选态的勾选框一致。
-    slot: {height: 40, justifyContent: 'center', gap: 12},
-    main: {flex: 1, minWidth: 0},
-    title: {fontSize: 15, fontWeight: '400'},
-    subRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2},
-    sub: {fontSize: 13, flexShrink: 1},
-});

@@ -12,11 +12,6 @@ import {afterEach, beforeEach, describe, expect, it} from '@jest/globals';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 
 import {ScreenFormLayout} from '@/ui/form/ScreenFormLayout';
-import type {ThemeTokens} from '@/ui/theme/tokens';
-
-const tokens: ThemeTokens = {
-    background: '#fff',
-} as unknown as ThemeTokens;
 
 /** 覆盖 Platform.OS 为指定平台；用 getter 描述符以兼容 RN jest-preset 的 Platform 实现。 */
 function setPlatform(os: 'android' | 'ios') {
@@ -57,7 +52,7 @@ describe('ScreenFormLayout (T-KB1)', () => {
         let tree!: TestRenderer.ReactTestRenderer;
         act(() => {
             tree = TestRenderer.create(
-                <ScreenFormLayout tokens={tokens} footer={<Text>FOOTER</Text>}>
+                <ScreenFormLayout footer={<Text>FOOTER</Text>}>
                     <Text>BODY</Text>
                 </ScreenFormLayout>,
             );
@@ -102,7 +97,7 @@ describe('ScreenFormLayout (T-KB1)', () => {
         let tree!: TestRenderer.ReactTestRenderer;
         act(() => {
             tree = TestRenderer.create(
-                <ScreenFormLayout tokens={tokens} footer={<Text>FOOTER</Text>}>
+                <ScreenFormLayout footer={<Text>FOOTER</Text>}>
                     <Text>BODY</Text>
                 </ScreenFormLayout>,
             );

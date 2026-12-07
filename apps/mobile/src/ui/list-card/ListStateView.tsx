@@ -1,10 +1,12 @@
 /**
  * 列表页的状态视图：加载中 / 失败（可重试）/ 空（可带动作），三种都居中显示。
+ * ActivityIndicator 的 color 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Text, View} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {Button} from '@/ui/button/Button';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {listStateViewStyles as styles} from '@/styles/ui/list-card/ListStateView.styles';
 
 type Props = {
     kind: 'loading' | 'error' | 'empty';
@@ -15,13 +17,13 @@ type Props = {
 };
 
 export function ListStateView({kind, message, actionLabel, onAction, testID}: Props) {
-    const {tokens} = useTheme();
-    const color = kind === 'error' ? tokens.danger : tokens.textSecondary;
+    const {theme} = useUnistyles();
+    const variantStyles = styles.useVariants({kind});
 
     return (
         <View style={styles.root} testID={testID} accessibilityLiveRegion={kind === 'error' ? 'polite' : undefined}>
-            {kind === 'loading' ? <ActivityIndicator color={tokens.textSecondary} /> : null}
-            {message ? <Text style={[styles.message, {color}]}>{message}</Text> : null}
+            {kind === 'loading' ? <ActivityIndicator color={theme.textSecondary} /> : null}
+            {message ? <Text style={variantStyles.message}>{message}</Text> : null}
             {actionLabel && onAction ? (
                 <Button mode="text" tone={kind === 'error' ? 'danger' : 'primary'} onPress={onAction} testID={testID ? `${testID}-action` : undefined}>
                     {actionLabel}
@@ -30,8 +32,3 @@ export function ListStateView({kind, message, actionLabel, onAction, testID}: Pr
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {alignItems: 'center', gap: 8, marginTop: 32, paddingHorizontal: 24},
-    message: {fontSize: 14, lineHeight: 20, textAlign: 'center'},
-});

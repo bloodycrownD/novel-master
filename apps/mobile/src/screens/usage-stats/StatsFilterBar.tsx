@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Pressable, ScrollView, Text, View} from 'react-native';
 import {AppModal} from '@/ui/dialog/AppModal';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
 import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
@@ -17,7 +17,8 @@ import {
 } from '@/lib/logic/usage-stats/format';
 import {ModelKey} from '@/lib/common/model-key';
 import {coreT} from '@/i18n/core';
-import {styles} from '@/components/usage-stats/styles';
+import {styles} from '@/styles/components/usage-stats/usage-stats.styles';
+import {statsFilterBarStyles} from '@/styles/screens/usage-stats/StatsFilterBar.styles';
 
 /** 弹层选项：id 为稳定键（testID/选中比对），value 为选中后回传的筛选值。 */
 type ModelPickerOption = {
@@ -104,11 +105,11 @@ export function StatsFilterBar({
                 </View>
                 <PreferenceLinkRow testID="model-filter-entry" accessibilityLabel={coreT({key: "ui.stats.model_filter_aria"})} icon="search" title={coreT({key: "ui.stats.model_filter_aria"})} value={modelFilterLabel} onPress={onOpenModelPicker} />
             </PreferenceGroup>
-            <MonthRangePickerSheet visible={rangeSheetVisible} onClose={onCloseRangeSheet} onConfirm={onConfirmRange} tokens={tokens} />
+            <MonthRangePickerSheet visible={rangeSheetVisible} onClose={onCloseRangeSheet} onConfirm={onConfirmRange} />
             <AppModal visible={modelPickerVisible} animationType="slide" transparent onRequestClose={onCloseModelPicker}>
                 <Pressable style={styles.backdrop} onPress={onCloseModelPicker}>
-                    <Pressable style={[styles.pickerSheet, {backgroundColor: tokens.surface}]} onPress={e => e.stopPropagation()}>
-                        <Text style={[styles.pickerTitle, {color: tokens.text}]}>{coreT({key: "ui.chat_config.select_model"})}</Text>
+                    <Pressable style={[styles.pickerSheet, statsFilterBarStyles.pickerSheet]} onPress={e => e.stopPropagation()}>
+                        <Text style={[styles.pickerTitle, statsFilterBarStyles.pickerTitle]}>{coreT({key: "ui.chat_config.select_model"})}</Text>
                         {/* 模型列表可很长：必须包滚动容器，否则被 pickerSheet 的 maxHeight 裁剪、
                 后面的模型滚不到也点不到。 */}
                         <ScrollView style={styles.pickerList} contentContainerStyle={styles.pickerListContent} keyboardShouldPersistTaps="handled">
@@ -122,12 +123,12 @@ export function StatsFilterBar({
                                             onSelectComboFilter(option.value);
                                             onCloseModelPicker();
                                         }}
-                                        style={[styles.pickerRow, {borderBottomColor: tokens.border}, selected && {backgroundColor: tokens.bgSecondary}]}
+                                        style={[styles.pickerRow, statsFilterBarStyles.pickerRow(selected)]}
                                     >
-                                        <Text style={{color: tokens.text}} numberOfLines={1}>
+                                        <Text style={statsFilterBarStyles.pickerRowLabel} numberOfLines={1}>
                                             {option.label}
                                         </Text>
-                                        {selected ? <Text style={{color: tokens.primary}}>{coreT({key: "ui.common.current"})}</Text> : null}
+                                        {selected ? <Text style={statsFilterBarStyles.pickerRowSelected}>{coreT({key: "ui.common.current"})}</Text> : null}
                                     </Pressable>
                                 );
                             })}

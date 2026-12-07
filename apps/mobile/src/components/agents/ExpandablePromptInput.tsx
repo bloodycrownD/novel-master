@@ -14,10 +14,9 @@
  * 被干预。真机行为待验收确认。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Pressable, StyleSheet, Text, View, type NativeSyntheticEvent, type StyleProp, type TextInputSelectionChangeEventData, type TextStyle} from 'react-native';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {Pressable, Text, View, type NativeSyntheticEvent, type StyleProp, type TextInputSelectionChangeEventData, type TextStyle} from 'react-native';
 import {coreT} from '@/i18n/core';
-import {PROMPT_INLINE_MAX_HEIGHT} from '../../lib/logic/agents/prompt-collapse';
+import {expandablePromptInputStyles} from '@/styles/components/agents/expandable-prompt-input.styles';
 
 type PromptSelection = {start: number; end: number};
 
@@ -43,7 +42,6 @@ type Props = {
 };
 
 export function ExpandablePromptInput({label, renderInline, openEditor, disabled = false, testID}: Props) {
-    const {tokens} = useTheme();
     const [initialSelection, setInitialSelection] = useState<PromptSelection | null>(null);
 
     // 挂载后一拍才置 0：避开原生初始把光标放文末的定位过程，
@@ -62,9 +60,9 @@ export function ExpandablePromptInput({label, renderInline, openEditor, disabled
     }, []);
 
     return (
-        <View testID={testID} style={styles.root}>
-            <View style={styles.labelRow}>
-                <Text style={[styles.labelText, {color: tokens.textSecondary}]} numberOfLines={1}>
+        <View testID={testID} style={expandablePromptInputStyles.root}>
+            <View style={expandablePromptInputStyles.labelRow}>
+                <Text style={expandablePromptInputStyles.labelText} numberOfLines={1}>
                     {label}
                 </Text>
                 <Pressable
@@ -72,44 +70,17 @@ export function ExpandablePromptInput({label, renderInline, openEditor, disabled
                     onPress={handleOpenPress}
                     disabled={disabled}
                     accessibilityLabel={coreT({key: "ui.common.open_fullscreen"})}
-                    style={[styles.openBtn, disabled ? styles.openBtnDisabled : null]}
+                    style={[expandablePromptInputStyles.openBtn, disabled ? expandablePromptInputStyles.openBtnDisabled : null]}
                     hitSlop={8}
                 >
-                    <Text style={[styles.openGlyph, {color: tokens.textSecondary}]}>⛶</Text>
+                    <Text style={expandablePromptInputStyles.openGlyph}>⛶</Text>
                 </Pressable>
             </View>
             {renderInline({
-                style: styles.inlineInput,
+                style: expandablePromptInputStyles.inlineInput,
                 selection: initialSelection ?? undefined,
                 onSelectionChange: handleInlineSelectionChange,
             })}
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {gap: 6},
-    // label 行：label 居左、全屏按钮居右（标准表单动作位，按钮不再浮在输入区上）。
-    labelRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-    },
-    labelText: {fontSize: 13, fontWeight: '500', flexShrink: 1},
-    // icon 按钮：28×28 触达区（hitSlop 再外扩 8），字形与 desktop 同款 ⛶。
-    openBtn: {
-        flexShrink: 0,
-        minWidth: 28,
-        minHeight: 28,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    openGlyph: {fontSize: 20, lineHeight: 24, fontWeight: '600'},
-    // 禁用灰显（只读详情），与表单组件禁用态同档。
-    openBtnDisabled: {opacity: 0.55},
-    // 集中管理内联限高（8 行），调用点统一吃这份补充样式。
-    inlineInput: {
-        maxHeight: PROMPT_INLINE_MAX_HEIGHT,
-    },
-});

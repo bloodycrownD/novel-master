@@ -1,14 +1,16 @@
 /**
  * 锚定浮窗菜单（全应用唯一的「贴着触发按钮弹出的小卡片」）：点某个按钮后，在按钮下方升起一张小卡片
  * （右缘与按钮对齐；下方放不下或指定 placement='top' 时弹在按钮上方），点遮罩或按返回键收起。
- * 背后有浅色遮罩（tokens.scrimMenu，可按调用方覆盖）。与 BottomSheetMenu（整张底部菜单）、
+ * 背后有浅色遮罩（主题 scrimMenu，可按调用方覆盖）。与 BottomSheetMenu（整张底部菜单）、
  * ChoiceDialog（居中的「从中选一个」）的区别：贴着触发它的按钮、只有几项、不挡下半屏。
  * 锚点由调用方传入（children），显隐由调用方持有（visible）；本组件不持有开关状态。
+ * LineIcon 的 color 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React, {useEffect, useRef, useState} from 'react';
-import {Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle} from 'react-native';
+import {Modal, Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {popoverMenuStyles as styles} from '@/styles/ui/popover-menu/PopoverMenu.styles';
 
 export type PopoverMenuItem = {
     label: string;
@@ -40,14 +42,13 @@ type Props = {
     children: React.ReactElement;
 };
 
-const CARD_WIDTH = 180;
 /** 卡片与屏幕左右、上下边缘的最小间距。 */
 const EDGE_GAP = 8;
 /** 卡片与按钮的间距。 */
 const ANCHOR_GAP = 6;
 
 export function PopoverMenu({visible, onClose, items, testID, placement = 'bottom', scrim, anchorStyle, children}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const {width: windowWidth, height: windowHeight} = useWindowDimensions();
     const anchorRef = useRef<View>(null);
     const [rect, setRect] = useState<AnchorRect | null>(null);
@@ -77,7 +78,7 @@ export function PopoverMenu({visible, onClose, items, testID, placement = 'botto
         const openUp = placement === 'top' ? (fitsAbove || !fitsBelow) : (!fitsBelow && fitsAbove);
         position = {
             top: openUp ? Math.max(EDGE_GAP, above) : Math.min(below, windowHeight - EDGE_GAP - cardHeight),
-            left: Math.min(Math.max(EDGE_GAP, rect.x + rect.width - CARD_WIDTH), windowWidth - CARD_WIDTH - EDGE_GAP),
+            left: Math.min(Math.max(EDGE_GAP, rect.x + rect.width - 180), windowWidth - 180 - EDGE_GAP),
         };
     }
 
@@ -85,20 +86,20 @@ export function PopoverMenu({visible, onClose, items, testID, placement = 'botto
         <View ref={anchorRef} collapsable={false} style={anchorStyle}>
             {children}
             <Modal transparent visible={visible && rect != null} animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-                <Pressable style={[styles.scrim, {backgroundColor: scrim ?? tokens.scrimMenu}]} onPress={onClose} accessibilityRole="button">
+                <Pressable style={scrim != null ? [styles.scrim, {backgroundColor: scrim}] : styles.scrim} onPress={onClose} accessibilityRole="button">
                     {position == null ? null : (
                         <View
                             testID={testID}
                             onLayout={event => setCardHeight(event.nativeEvent.layout.height)}
-                            style={[styles.card, {backgroundColor: tokens.surfaceElevated, borderRadius: tokens.menuCornerRadius, top: position.top, left: position.left}]}
+                            style={[styles.card, {top: position.top, left: position.left}]}
                         >
                             {items.map(item => {
                                 const disabled = item.disabled ?? false;
-                                let color = tokens.text;
+                                let color = theme.text;
                                 if (disabled) {
-                                    color = tokens.textTertiary;
+                                    color = theme.textTertiary;
                                 } else if (item.danger) {
-                                    color = tokens.danger;
+                                    color = theme.danger;
                                 }
                                 return (
                                     <Pressable
@@ -117,8 +118,8 @@ export function PopoverMenu({visible, onClose, items, testID, placement = 'botto
                                         }}
                                         style={styles.item}
                                     >
-                                        {item.line == null ? null : <LineIcon name={item.line} color={disabled ? tokens.textTertiary : tokens.primary} size={20} />}
-                                        <Text style={[styles.label, {color}]}>{item.label}</Text>
+                                        {item.line == null ? null : <LineIcon name={item.line} color={disabled ? theme.textTertiary : theme.primary} size={20} />}
+                                        <Text style={styles.label(color)}>{item.label}</Text>
                                     </Pressable>
                                 );
                             })}
@@ -129,18 +130,3 @@ export function PopoverMenu({visible, onClose, items, testID, placement = 'botto
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    scrim: {flex: 1},
-    card: {
-        position: 'absolute',
-        width: CARD_WIDTH,
-        paddingVertical: 6,
-        ...Platform.select({
-            android: {elevation: 8},
-            ios: {shadowColor: 'black', shadowOffset: {width: 0, height: 10}, shadowOpacity: 0.16, shadowRadius: 30},
-        }),
-    },
-    item: {height: 44, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14},
-    label: {fontSize: 15},
-});

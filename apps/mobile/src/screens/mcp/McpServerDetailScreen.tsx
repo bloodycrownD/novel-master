@@ -23,7 +23,7 @@
  * 3600 秒；连点经 usePreferenceCommit 排队，最后一次为准）。
  */
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {MCP_DEFAULT_TIMEOUT_MS, MCP_MIN_TIMEOUT_MS, McpSecretRefs, McpServerConfigOps, type McpAuthConfig, type McpServerConfig, type McpServerStatus, type McpToolSnapshot} from '@novel-master/core/mcp';
@@ -53,6 +53,7 @@ import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/i18n/settings';
 import {LogFactory} from '@novel-master/core/log';
+import {mcpServerDetailStyles as styles, type McpStatusTone} from '@/styles/screens/mcp/McpServerDetailScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'McpServerDetail'>;
@@ -356,7 +357,7 @@ export function McpServerDetailScreen() {
 
     if (loading) {
         return (
-            <View style={[styles.centered, {backgroundColor: tokens.background}]}>
+            <View style={styles.centered}>
                 <ActivityIndicator color={tokens.primary} />
             </View>
         );
@@ -364,7 +365,7 @@ export function McpServerDetailScreen() {
 
     // 已删除/脏参数退场中：不渲染表单（load 内已提示并 goBack）。
     if (serverId != null && savedConfig.current == null) {
-        return <View style={[styles.centered, {backgroundColor: tokens.background}]} />;
+        return <View style={styles.centered} />;
     }
 
     const patchDraft = (patch: Partial<McpServerDraft>) => setDraft(current => ({...current, ...patch}));
@@ -376,23 +377,23 @@ export function McpServerDetailScreen() {
             return null;
         }
         if (status.state === 'ready') {
-            return {text: `${settingsTranslator({key: 'settings.mcp.detail.status_ready'})} · ${settingsTranslator({key: 'settings.mcp.list.tool_count', params: {count: status.toolCount ?? tools.length}})}`, color: tokens.success};
+            return {text: `${settingsTranslator({key: 'settings.mcp.detail.status_ready'})} · ${settingsTranslator({key: 'settings.mcp.list.tool_count', params: {count: status.toolCount ?? tools.length}})}`, tone: 'success' as McpStatusTone};
         }
         if (status.state === 'connecting') {
-            return {text: settingsTranslator({key: 'settings.mcp.detail.status_connecting'}), color: tokens.textSecondary};
+            return {text: settingsTranslator({key: 'settings.mcp.detail.status_connecting'}), tone: 'secondary' as McpStatusTone};
         }
         if (status.state === 'pending') {
-            return {text: settingsTranslator({key: 'settings.mcp.detail.status_pending'}), color: tokens.textSecondary};
+            return {text: settingsTranslator({key: 'settings.mcp.detail.status_pending'}), tone: 'secondary' as McpStatusTone};
         }
         if (status.state === 'disabled') {
-            return {text: settingsTranslator({key: 'settings.mcp.detail.status_disabled'}), color: tokens.textSecondary};
+            return {text: settingsTranslator({key: 'settings.mcp.detail.status_disabled'}), tone: 'secondary' as McpStatusTone};
         }
         // 状态不可用：状态位置直显 core 事实提示（failure.detail），不自写文案。
         // 已断开有原因显示原因，否则显示「已断开」。
         if (status.state === 'disconnected') {
-            return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_disconnected'}), color: tokens.danger};
+            return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_disconnected'}), tone: 'danger' as McpStatusTone};
         }
-        return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_pending'}), color: tokens.danger};
+        return {text: status.failure?.detail ?? settingsTranslator({key: 'settings.mcp.detail.status_pending'}), tone: 'danger' as McpStatusTone};
     })();
 
 
@@ -501,7 +502,7 @@ export function McpServerDetailScreen() {
                             }).finally(() => setTesting(false));
                         }}
                     />
-                    {statusLine != null ? <Text selectable testID="mcp-server-status" style={[styles.statusLine, {color: statusLine.color}]}>{statusLine.text}</Text> : null}
+                    {statusLine != null ? <Text selectable testID="mcp-server-status" style={styles.statusLine(statusLine.tone)}>{statusLine.text}</Text> : null}
                     {tools.map(tool => (
                         <PreferenceSwitchRow
                             key={`${tool.serverId}:${tool.toolName}`}
@@ -551,8 +552,3 @@ export function McpServerDetailScreen() {
         </SettingsPage>
     );
 }
-
-const styles = StyleSheet.create({
-    centered: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-    statusLine: {fontSize: 14, lineHeight: 20, paddingHorizontal: 16, paddingVertical: 8},
-});

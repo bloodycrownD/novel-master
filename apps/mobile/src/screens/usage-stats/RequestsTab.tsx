@@ -1,10 +1,10 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
-import {StyleSheet} from 'react-native-unistyles';
 import type {UsageStatsRequestRow} from '@novel-master/core/chat';
 import {TokenFormat} from '@novel-master/core/common';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
-import {styles as sharedStyles} from '@/components/usage-stats/styles';
+import {styles as sharedStyles} from '@/styles/components/usage-stats/usage-stats.styles';
+import {requestsTabStyles as styles} from '@/styles/screens/usage-stats/RequestsTab.styles';
 import {coreT} from '@/i18n/core';
 import {REQUESTS_PAGE_SIZE} from '@/lib/logic/usage-stats/format';
 
@@ -96,19 +96,3 @@ export function RequestsTab({
         </SettingsCard>
     );
 }
-
-const styles = StyleSheet.create(theme => ({
-    rowLine: {borderBottomColor: theme.borderLight},
-    rowTime: {color: theme.text},
-    rowMeta: {color: theme.textSecondary, flexShrink: 1},
-    rowDetail: {color: theme.textSecondary},
-    pagerButton: {borderColor: theme.borderLight},
-    pagerLabel: {color: theme.primary},
-    pageGap: {color: theme.textTertiary},
-    // 当前页码选中态：动态函数实参（行内逐条判断，不适合组件级 variants）。
-    // nm-style: keep-local — unistyles 动态函数必须注册在 StyleSheet.create 里（主题依赖
-    // 追踪靠它），内联进渲染会失去主题响应。
-    pageNum: (current: boolean) => ({backgroundColor: current ? theme.selection : undefined, borderColor: current ? theme.primary : theme.borderLight}),
-    // nm-style: keep-local — 同上：unistyles 动态函数不能内联出样式表。
-    pageNumLabel: (current: boolean) => ({color: current ? theme.primary : theme.textSecondary, fontWeight: current ? '600' : '400'}),
-}));

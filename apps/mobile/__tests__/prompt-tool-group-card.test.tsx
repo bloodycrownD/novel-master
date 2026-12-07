@@ -15,6 +15,7 @@ import type {
 } from '@novel-master/core/prompt';
 import {PromptToolGroupCard} from '@/components/prompt/PromptToolGroupCard';
 import {PromptTurnLeafCard} from '@/components/prompt/PromptTurnLeafCard';
+import {lightTheme} from '@/ui/theme/tokens';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
@@ -28,39 +29,8 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({navigate: mockNavigate}),
 }));
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            surface: '#fff',
-            bgSecondary: '#f4f4f5',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#ddd',
-            primary: '#06c',
-            success: '#34c759',
-            danger: '#ff3b30',
-        },
-    }),
-}))
-
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            surface: '#fff',
-            bgSecondary: '#f4f4f5',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#ddd',
-            primary: '#06c',
-            success: '#34c759',
-            danger: '#ff3b30',
-        },
-    }),
-}));
+// exp/unistyles：两个组件的色面读 unistyles 注册主题（全局 setupFiles 注册的
+// lightTheme），不再消费 ThemeContext——断言一律对 lightTheme token 值。
 
 jest.mock('react-native', () => {
     const mockReact = require('react');
@@ -284,9 +254,9 @@ describe('PromptToolGroupCard（T-MP2）', () => {
                 testID: 'prompt-tool-group-parallel',
             }).props.style,
         );
-        // mock token：textTertiary=#999、borderLight=#ddd。
-        expect(parallel.color).toBe('#999');
-        expect(parallel.borderColor).toBe('#ddd');
+        // 注册主题（lightTheme）：textTertiary 中性、borderLight 浅描边。
+        expect(parallel.color).toBe(lightTheme.textTertiary);
+        expect(parallel.borderColor).toBe(lightTheme.borderLight);
         expect(parallel.borderStyle).toBe('dashed');
 
         const statusLabel = flattenStyle(
@@ -294,16 +264,16 @@ describe('PromptToolGroupCard（T-MP2）', () => {
                 testID: 'prompt-tool-group-status-label',
             }).props.style,
         );
-        // 状态文案走主题正文色（mock token text=#111），语义色不再染到承载语义的词上。
-        expect(statusLabel.color).toBe('#111');
-        // 状态点走主题 token（mock token success=#34c759，深浅主题自动跟随）。
+        // 状态文案走主题正文色（lightTheme.text），语义色不再染到承载语义的词上。
+        expect(statusLabel.color).toBe(lightTheme.text);
+        // 状态点走主题 token（动态函数三态：ok/danger/lost，深浅主题自动跟随）。
         expect(
             flattenStyle(
                 renderGroup(OK_CARD, true).root.findByProps({
                     testID: 'prompt-tool-group-dot-ok',
                 }).props.style,
             ).backgroundColor,
-        ).toBe('#34c759');
+        ).toBe(lightTheme.success);
     });
 
     it('T-MP4-5 格子不再出显式 ⤢（用户拍板：点击就好进入全屏）', () => {
@@ -343,28 +313,28 @@ describe('PromptToolGroupCard（T-MP2）', () => {
 
     it('T-J2-2 智能体配置卡片体系：子卡灰底+左 3px primary 粗条、格子白底浮起', () => {
         const tree = renderGroup(OK_CARD, true);
-        // 组卡 blockCard：1px 边 + 左 3px 主色粗条（mock primary=#06c、border=#ccc）；
-        // 底色沉一档（「灰→白→灰→白」明度交替的中层，mock bgSecondary=#f4f4f5）。
+        // 组卡 blockCard：1px 边 + 左 3px 主色粗条（lightTheme primary / border）；
+        // 底色沉一档（「灰→白→灰→白」明度交替的中层，lightTheme.bgSecondary）。
         const group = flattenStyle(
             tree.root.findByProps({testID: 'prompt-tool-group-card'}).props.style,
         );
         expect(group.borderLeftWidth).toBe(3);
-        expect(group.borderLeftColor).toBe('#06c');
-        expect(group.backgroundColor).toBe('#f4f4f5');
+        expect(group.borderLeftColor).toBe(lightTheme.primary);
+        expect(group.backgroundColor).toBe(lightTheme.bgSecondary);
         expect(group.borderRadius).toBe(10);
-        // 格子第三层：白底浮起（mock surface=#fff）+ 细一号左条。
+        // 格子第三层：白底浮起（lightTheme.surface）+ 细一号左条。
         const cell = flattenStyle(
             tree.root.findByProps({testID: 'prompt-tool-group-use'}).props.style,
         );
-        expect(cell.backgroundColor).toBe('#fff');
+        expect(cell.backgroundColor).toBe(lightTheme.surface);
         expect(cell.borderLeftWidth).toBe(3);
-        expect(cell.borderLeftColor).toBe('#06c');
-        // 格头小标签 pill：textSecondary（mock=#666）+ 600 字重 + 描边。
+        expect(cell.borderLeftColor).toBe(lightTheme.primary);
+        // 格头小标签 pill：textSecondary + 600 字重 + 描边。
         const label = flattenStyle(
             tree.root.findByProps({testID: 'prompt-tool-group-use-label'}).props
                 .style,
         );
-        expect(label.color).toBe('#666');
+        expect(label.color).toBe(lightTheme.textSecondary);
         expect(label.fontWeight).toBe('600');
         expect(label.borderWidth).toBe(1);
     });
@@ -402,10 +372,10 @@ describe('PromptTurnLeafCard（T-MP2/T-MP4）', () => {
                 .accessibilityLabel,
         ).toBe(`assistant，${LEAF_CARD.body.slice(0, 20)}`);
         expect(preview.props.numberOfLines).toBe(6);
-        // R3：叶子卡预览正文用正常正文色（mock token text=#111），非禁用灰 #666。
+        // R3：叶子卡预览正文用正常正文色（lightTheme.text），非禁用灰。
         expect(
             flattenStyle(preview.props.style).color,
-        ).toBe('#111');
+        ).toBe(lightTheme.text);
     });
 
     it('T-MP4-5 整卡点按进全屏：载荷带 leafId', () => {

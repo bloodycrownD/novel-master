@@ -8,12 +8,13 @@
  * 纵坐标三档刻度（对齐 desktop 语义）：max 顶 / max÷2 中 / 0 基线，每档
  * 「网格线 + 刻度值」。网格线在滚动内容层铺满内容宽（随内容滚动）；
  * 刻度值列在外层行布局右侧固定（宽约 36px），不随内容滚出视口。
+ * 颜色全部来自 unistyles 主题（样式表 styles/ui/charts/StackedBars.styles）。
  */
 import React, {useCallback, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Pressable, ScrollView, Text, View} from 'react-native';
 import {TokenFormat} from '@novel-master/core/common';
-import type {ThemeTokens} from '@/ui/theme/tokens';
 import {coreT} from '@/i18n/core';
+import {stackedBarsStyles as styles, CHART_HEIGHT} from '@/styles/ui/charts/StackedBars.styles';
 
 interface StackedBarsDatum {
     key: string;
@@ -31,21 +32,16 @@ type Props = {
     onSelect?: (key: string) => void;
     /** 长按柱子回调（静置 500ms 触发、滚动即取消，与横向 ScrollView 不互抢）。 */
     onLongPress?: (key: string) => void;
-    tokens: ThemeTokens;
     /** x 轴标签（缺省用 key 原文）。 */
     formatLabel?: (key: string, index: number) => string;
     testID?: string;
 };
 
-/** 图表绘图区高度（px），柱高在此范围内归一化，网格线/刻度值也按它对齐。 */
-const CHART_HEIGHT = 140;
 /** 柱子最小宽度：30 天数据超宽时靠它撑出横向滚动。 */
 const MIN_BAR_WIDTH = 18;
 const BAR_GAP = 6;
-/** 外置刻度值列宽度（px）：三档刻度值右对齐恒在视口内。 */
-const GRID_LABEL_COLUMN_WIDTH = 36;
 
-export function StackedBars({data, selectedKey, onSelect, onLongPress, tokens, formatLabel, testID}: Props) {
+export function StackedBars({data, selectedKey, onSelect, onLongPress, formatLabel, testID}: Props) {
     const [containerWidth, setContainerWidth] = useState(0);
 
     const onLayout = useCallback((e: {nativeEvent: {layout: {width: number}}}) => {
@@ -96,12 +92,12 @@ export function StackedBars({data, selectedKey, onSelect, onLongPress, tokens, f
         <View testID={testID}>
             <View style={styles.legendRow}>
                 {[
-                    {label: coreT({key: "ui.stats.input_label"}), color: tokens.primary},
-                    {label: coreT({key: "ui.stats.output_label"}), color: tokens.textSecondary},
+                    {label: coreT({key: "ui.stats.input_label"}), dot: styles.legendDotPrimary},
+                    {label: coreT({key: "ui.stats.output_label"}), dot: styles.legendDotSecondary},
                 ].map(item => (
                     <View key={item.label} style={styles.legendItem}>
-                        <View style={[styles.legendDot, {backgroundColor: item.color}]} />
-                        <Text style={[styles.legendLabel, {color: tokens.textSecondary}]}>{item.label}</Text>
+                        <View style={item.dot} />
+                        <Text style={styles.legendLabel}>{item.label}</Text>
                     </View>
                 ))}
             </View>
@@ -116,13 +112,7 @@ export function StackedBars({data, selectedKey, onSelect, onLongPress, tokens, f
                                 <View
                                     key={tier}
                                     testID={`grid-line-${tier}`}
-                                    style={[
-                                        styles.gridLine,
-                                        {
-                                            top,
-                                            borderTopColor: tokens.borderLight,
-                                        },
-                                    ]}
+                                    style={[styles.gridLine, {top}]}
                                 />
                             ))}
                         </View>
@@ -148,25 +138,20 @@ export function StackedBars({data, selectedKey, onSelect, onLongPress, tokens, f
                                     accessibilityLabel={barA11yLabel}
                                     style={styles.barCol}
                                 >
-                                    <View style={{height: CHART_HEIGHT, justifyContent: 'flex-end'}}>
+                                    <View style={styles.chartBody}>
                                         {/* 无数据日期也保留等宽占位，列宽与有数据日期一致 */}
                                         {height === 0 ? (
                                             <View style={{width: barWidth, height: 0}} />
                                         ) : (
                                             <View testID={`bar-${datum.key}`} style={[styles.bar, {height, width: barWidth, overflow: 'hidden'}]}>
-                                                <View style={{flex: 1, backgroundColor: tokens.primary}} />
+                                                <View style={styles.barPrimary} />
                                                 {secondaryHeight > 0 ? (
-                                                    <View
-                                                        style={{
-                                                            height: secondaryHeight,
-                                                            backgroundColor: tokens.textSecondary,
-                                                        }}
-                                                    />
+                                                    <View style={[styles.barSecondary, {height: secondaryHeight}]} />
                                                 ) : null}
                                             </View>
                                         )}
                                     </View>
-                                    <Text testID={`bar-label-${datum.key}`} style={[styles.barLabel, {color: selected ? tokens.primary : tokens.textSecondary}]} numberOfLines={1}>
+                                    <Text testID={`bar-label-${datum.key}`} style={styles.barLabel(selected)} numberOfLines={1}>
                                         {label}
                                     </Text>
                                 </Pressable>
@@ -178,7 +163,7 @@ export function StackedBars({data, selectedKey, onSelect, onLongPress, tokens, f
           刻度值恒在视口内。 */}
                 <View pointerEvents="none" style={styles.gridLabelColumn}>
                     {gridTiers.map(({tier, top, translateY, text}) => (
-                        <Text key={tier} testID={`grid-label-${tier}`} style={[styles.gridLabel, {top, transform: [{translateY}], color: tokens.textTertiary}]}>
+                        <Text key={tier} testID={`grid-label-${tier}`} style={styles.gridLabel(top, translateY)}>
                             {text}
                         </Text>
                     ))}
@@ -187,75 +172,3 @@ export function StackedBars({data, selectedKey, onSelect, onLongPress, tokens, f
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    legendRow: {
-        flexDirection: 'row',
-        gap: 14,
-        marginBottom: 8,
-    },
-    legendItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 5,
-    },
-    legendDot: {
-        width: 8,
-        height: 8,
-        borderRadius: 2,
-    },
-    legendLabel: {
-        fontSize: 12,
-    },
-    barsRow: {
-        flexDirection: 'row',
-        gap: BAR_GAP,
-        alignItems: 'flex-end',
-        // 柱总宽小于容器（minWidth: containerWidth）时水平居中，修贴左根因；
-        // 超宽时内容宽大于 minWidth，justifyContent 不生效，横向滚动原样保留。
-        justifyContent: 'center',
-    },
-    chartRow: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-    },
-    chartScroll: {
-        flex: 1,
-    },
-    gridLayer: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        height: CHART_HEIGHT,
-    },
-    gridLine: {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        borderTopWidth: 1,
-    },
-    gridLabelColumn: {
-        width: GRID_LABEL_COLUMN_WIDTH,
-        height: CHART_HEIGHT,
-        marginLeft: 4,
-    },
-    gridLabel: {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        fontSize: 10,
-        textAlign: 'right',
-    },
-    barCol: {
-        alignItems: 'center',
-        gap: 4,
-    },
-    bar: {
-        borderTopLeftRadius: 3,
-        borderTopRightRadius: 3,
-    },
-    barLabel: {
-        fontSize: 11,
-    },
-});

@@ -1,18 +1,18 @@
 /**
  * Scrollable form screen with optional sticky footer.
+ * 屏根主题底走 unistyles 主题（styles/ui/form/ScreenFormLayout.styles）。
  */
 import React, {type ReactNode} from 'react';
-import {Platform, ScrollView, StyleSheet, View} from 'react-native';
+import {Platform, ScrollView, View} from 'react-native';
 import {
     KeyboardAvoidingView,
     useReanimatedKeyboardAnimation,
 } from 'react-native-keyboard-controller';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
-import type {ThemeTokens} from '@/ui/theme/tokens';
+import {screenFormLayoutStyles as styles} from '@/styles/ui/form/ScreenFormLayout.styles';
 import {FormOverlayProvider} from './FormOverlayHost';
 
 type Props = {
-    tokens: ThemeTokens;
     children: ReactNode;
     footer?: ReactNode;
     /** Disable scroll while a modal/sheet is open to avoid background bleed. */
@@ -59,12 +59,11 @@ function AndroidKeyboardFormBody({
 }
 
 export function ScreenFormLayout({
-    tokens,
     children,
     footer,
     scrollEnabled = true,
 }: Props) {
-    const rootStyle = [styles.root, {backgroundColor: tokens.background}];
+    const rootStyle = styles.root;
 
     if (Platform.OS === 'android') {
         return (
@@ -100,10 +99,3 @@ export function ScreenFormLayout({
         </FormOverlayProvider>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    scroll: {paddingTop: 16, paddingBottom: 24},
-    keyboardClip: {flex: 1, minHeight: 0, overflow: 'hidden'},
-    keyboardLiftBody: {flex: 1, minHeight: 0},
-});

@@ -13,6 +13,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 import type {SmartSortRule} from '@novel-master/core/smart-sort-rule';
 import {coreT} from '@/i18n/core';
+import {lightTheme} from '../src/ui/theme/tokens';
 import {openPopoverMenu, popoverItemLabels, pressPopoverItem} from './helpers/ui-test-utils';
 
 const mockListRules = jest.fn();
@@ -154,9 +155,9 @@ describe('SmartSortRulesScreen 列表与行菜单', () => {
 
         const mineCard = await openPopoverMenu(renderer.root, 'smart-sort-rule-menu-rule-mine', 'smart-sort-rule-menu-content-rule-mine');
         const deleteItem = mineCard.findAll(node => node.props.accessibilityLabel === coreT({key: 'ui.common.delete'}) && typeof node.props.onPress === 'function').at(-1)!;
-        // 危险项：文字取 danger 色、图标是 trash。
+        // 危险项：文字取 danger 色（unistyles 样式表解析后的单对象样式）、图标是 trash。
         const deleteLabel = deleteItem.findAll(node => node.type === Text)[0]!;
-        expect(deleteLabel.props.style.some((part: {color?: string}) => part?.color === TOKENS.danger)).toBe(true);
+        expect(deleteLabel.props.style.color).toBe(lightTheme.danger);
         expect(deleteItem.findAll(node => node.props.name === 'trash').length).toBeGreaterThan(0);
 
         await act(async () => {

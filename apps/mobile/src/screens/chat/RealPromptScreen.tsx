@@ -10,7 +10,7 @@
  * 只有这两个）。
  */
 import React, {useCallback, useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, FlatList, Text, View} from 'react-native';
 import type {PromptPreviewTurn} from '@novel-master/core/prompt';
 import {useFocusEffect, useRoute, type RouteProp} from '@react-navigation/native';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
@@ -20,12 +20,11 @@ import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
 import {useMobileScope} from '@/lib/hooks/common/useMobileScope';
 import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {PromptPreviewService} from '@/lib/service/chat/prompt-preview.service';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
+import {realPromptStyles as styles} from '@/styles/screens/chat/RealPromptScreen.styles';
 
 export function RealPromptScreen() {
-    const {tokens} = useTheme();
     const runtime = useRuntime();
     // scope 优先取路由参数、缺省回落到全局 scope（AM-3）：
     // 只读 useMobileScope() 会在「后台通知栈外改 scope、栈顶却还停在别的会话详情页」
@@ -152,7 +151,7 @@ export function RealPromptScreen() {
     if (loading) {
         bodyNode = <ActivityIndicator style={styles.loader} />;
     } else if (error) {
-        bodyNode = <Text style={[styles.error, {color: tokens.danger}]}>{error}</Text>;
+        bodyNode = <Text style={styles.error}>{error}</Text>;
     } else {
         bodyNode = (
             <FlatList
@@ -164,14 +163,14 @@ export function RealPromptScreen() {
                     maxToRenderPerBatch={8}
                     windowSize={7}
                     removeClippedSubviews
-                    ListEmptyComponent={<Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.prompt.empty_prompt"})}</Text>}
+                    ListEmptyComponent={<Text style={styles.emptyText}>{coreT({key: "ui.prompt.empty_prompt"})}</Text>}
                     renderItem={({item}) => <PromptTurnRow turn={item} openTurnIds={openTurnIds} openGroupIds={openGroupIds} onToggleTurn={toggleTurn} onToggleGroup={toggleGroup} />}
                 />
         );
     }
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={styles.root}>
             {bodyNode}
         </View>
     );
@@ -216,11 +215,3 @@ function PromptTurnRow({
         </PromptTurnCard>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    loader: {marginTop: 32},
-    error: {padding: 16, fontSize: 14},
-    list: {flex: 1},
-    content: {padding: 16, paddingBottom: 32},
-});

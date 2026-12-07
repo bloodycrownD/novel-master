@@ -19,7 +19,7 @@
  */
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
-import {ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {ScrollView, Text, TextInput, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -53,6 +53,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import type {Preference} from '@/lib/logic/preference/preference-value';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
+import {smartSortRuleEditorStyles as styles} from '@/styles/screens/smart-sort/SmartSortRuleEditorScreen.styles';
 
 type EditorRoute = RouteProp<RootStackParamList, 'SmartSortRuleEditor'>;
 type StackNav = NativeStackNavigationProp<RootStackParamList>;
@@ -282,9 +283,9 @@ export function SmartSortRuleEditorScreen() {
     // 匹配结果区：待测提示 / 报错红字 / 命中（高亮 + 元组小字 + 计数）/ 正则非法
     let resultNode: ReactNode;
     if (testOutcome.kind === 'idle') {
-        resultNode = <Text style={[styles.resultText, {color: tokens.textSecondary}]}>{coreT({key: "ui.smart_sort.result_pending"})}</Text>;
+        resultNode = <Text style={[styles.resultText, styles.resultTextMuted]}>{coreT({key: "ui.smart_sort.result_pending"})}</Text>;
     } else if (testOutcome.kind === 'error') {
-        resultNode = <Text style={[styles.resultText, {color: tokens.danger}]}>{testOutcome.message}</Text>;
+        resultNode = <Text style={[styles.resultText, styles.resultTextError]}>{testOutcome.message}</Text>;
     } else if (testOutcome.result.ok) {
         resultNode = (
             <>
@@ -292,10 +293,10 @@ export function SmartSortRuleEditorScreen() {
                     （SmartSortHighlight.splitSegments）按匹配偏移把原文切
                     成普通段/匹配段，嵌套 Text 继承 monospace 样式；多行
                     文本在 Text 内自然换行。 */}
-                <Text style={[styles.resultText, {color: tokens.text}]}>
+                <Text style={styles.resultText}>
                     {SmartSortHighlight.splitSegments(testText, testOutcome.result.matches).map((seg, i) =>
                         seg.matched ? (
-                            <Text key={i} style={{color: tokens.primary}}>
+                            <Text key={i} style={styles.matchedSegment}>
                                 {seg.text}
                             </Text>
                         ) : (
@@ -308,17 +309,17 @@ export function SmartSortRuleEditorScreen() {
                 {testOutcome.result.matches.length > 0 ? (
                     <View style={styles.tupleList}>
                         {testOutcome.result.matches.map((m, i) => (
-                            <Text key={`${m.index}-${i}`} style={[styles.tupleRow, {color: tokens.textSecondary}]}>
+                            <Text key={`${m.index}-${i}`} style={styles.tupleRow}>
                                 {`${m.text || coreT({key: "ui.smart_sort.no_match_text"})} → ${m.tuple ?? coreT({key: "ui.smart_sort.no_tuple"})}`}
                             </Text>
                         ))}
                     </View>
                 ) : null}
-                <Text style={[styles.resultCount, {color: tokens.textSecondary}]}>{testOutcome.result.matches.length > 0 ? coreT({key: "ui.smart_sort.match_count", params: {count: testOutcome.result.matches.length}}) : coreT({key: "ui.smart_sort.no_matches"})}</Text>
+                <Text style={styles.resultCount}>{testOutcome.result.matches.length > 0 ? coreT({key: "ui.smart_sort.match_count", params: {count: testOutcome.result.matches.length}}) : coreT({key: "ui.smart_sort.no_matches"})}</Text>
             </>
         );
     } else {
-        resultNode = <Text style={[styles.resultText, {color: tokens.danger}]}>{coreT({key: "ui.smart_sort.regex_invalid", params: {detail: testOutcome.result.error}})}</Text>;
+        resultNode = <Text style={[styles.resultText, styles.resultTextError]}>{coreT({key: "ui.smart_sort.regex_invalid", params: {detail: testOutcome.result.error}})}</Text>;
     }
 
     // 编辑态每行 commit 模式（弹窗确认即落盘）；新建态保持草稿行 + 底部「创建」。
@@ -364,22 +365,22 @@ export function SmartSortRuleEditorScreen() {
                     <PreferenceLongTextBoxRow testID="smart-sort-rule-description" accessibilityLabel={coreT({key: "ui.common.description"})} title={coreT({key: "ui.common.description"})} placeholder={coreT({key: "ui.smart_sort.desc_hint"})} preference={ruleField('description')} />
                 </PreferenceGroup>
                 <SettingsCard title={coreT({key: "ui.common.test"})}>
-                    <Text style={[styles.fieldLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.smart_sort.test_text_label"})}</Text>
-                    <TextInput testID="smart-sort-rule-test-text" style={[styles.testInput, {color: tokens.text, borderColor: tokens.border, backgroundColor: tokens.background}]} multiline value={testText} onChangeText={changeTestText} placeholder={coreT({key: "ui.smart_sort.test_text_placeholder"})} placeholderTextColor={tokens.textTertiary} textAlignVertical="top" />
+                    <Text style={styles.fieldLabel}>{coreT({key: "ui.smart_sort.test_text_label"})}</Text>
+                    <TextInput testID="smart-sort-rule-test-text" style={styles.testInput} multiline value={testText} onChangeText={changeTestText} placeholder={coreT({key: "ui.smart_sort.test_text_placeholder"})} placeholderTextColor={tokens.textTertiary} textAlignVertical="top" />
                     <Button mode="outlined" tone="primary" onPress={runMatchTest} testID="smart-sort-rule-test-run">
                         {coreT({key: "ui.common.test"})}
                     </Button>
-                    <Text style={[styles.fieldLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.result"})}</Text>
-                    <View style={[styles.resultBox, {backgroundColor: tokens.bgSecondary, borderColor: tokens.borderLight}]}>{resultNode}</View>
+                    <Text style={styles.fieldLabel}>{coreT({key: "ui.common.result"})}</Text>
+                    <View style={styles.resultBox}>{resultNode}</View>
                 </SettingsCard>
             </SettingsPage>
             {/* 使用说明弹窗：规则优先级 / 智能数字 / 固定档 / 正则格式四段，各一张卡片，照搜索配置同款。 */}
             <ModalShell visible={helpVisible} onClose={() => setHelpVisible(false)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
-                <Text style={[styles.helpTitle, {color: tokens.text}]}>{coreT({key: "ui.smart_sort.help_title"})}</Text>
+                <Text style={styles.helpTitle}>{coreT({key: "ui.smart_sort.help_title"})}</Text>
                 <ScrollView style={styles.helpScroll}>
                     {HELP_SECTIONS.map(section => (
                         <SettingsCard key={section.title} title={section.title}>
-                            <Text style={[styles.helpBody, {color: tokens.textSecondary}]}>{section.body}</Text>
+                            <Text style={styles.helpBody}>{section.body}</Text>
                         </SettingsCard>
                     ))}
                 </ScrollView>
@@ -404,55 +405,3 @@ function toDraft(rule: SmartSortRule): DraftFields {
         enabled: rule.enabled,
     };
 }
-
-const styles = StyleSheet.create({
-    helpPanel: {
-        borderRadius: 16,
-        width: '100%',
-        paddingHorizontal: 20,
-        paddingTop: 20,
-        paddingBottom: 8,
-    },
-    helpTitle: {fontSize: 17, fontWeight: '600', marginBottom: 14},
-    helpScroll: {maxHeight: 420},
-    helpBody: {fontSize: 13, lineHeight: 19},
-    fieldLabel: {
-        fontSize: 13,
-        marginBottom: 4,
-    },
-    testInput: {
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 10,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        minHeight: 72,
-        maxHeight: 140,
-        fontSize: 15,
-        marginBottom: 10,
-    },
-    tupleList: {
-        marginTop: 8,
-        gap: 2,
-    },
-    tupleRow: {
-        fontFamily: 'monospace',
-        fontSize: 12,
-        lineHeight: 16,
-    },
-    resultBox: {
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 12,
-        padding: 14,
-        minHeight: 56,
-    },
-    resultText: {
-        fontFamily: 'monospace',
-        fontSize: 14,
-        lineHeight: 20,
-    },
-    resultCount: {
-        fontSize: 12,
-        lineHeight: 16,
-        marginTop: 8,
-    },
-});

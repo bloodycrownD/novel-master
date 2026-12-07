@@ -12,7 +12,7 @@
  * 进入处理会再发起一轮。长说明收进标题栏「?」帮助弹窗（照 SearchEnginesScreen 先例）。
  */
 import React, {useCallback, useRef, useState} from 'react';
-import {RefreshControl, StyleSheet, Text, View} from 'react-native';
+import {RefreshControl, Text, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {McpServerConfig, McpServerStatus} from '@novel-master/core/mcp';
@@ -41,6 +41,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
 import {LogFactory} from '@novel-master/core/log';
+import {mcpServersStyles as styles} from '@/styles/screens/mcp/McpServersScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -258,9 +259,9 @@ export function McpServersScreen() {
             />
             {/* 使用说明弹窗：开关 / 认证（只讲事实的两段；失败原文已由状态位置直显，不再收录入口说明），无输入不避键盘。 */}
             <ModalShell visible={helpVisible} onClose={() => setHelpVisible(false)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
-                <Text style={[styles.helpTitle, {color: tokens.text}]}>{coreT({key: 'ui.nav.mcp_servers'})}</Text>
-                <HelpSection tokens={tokens} title={settingsTranslator({key: 'settings.mcp.help.toggle.title'})} body={settingsTranslator({key: 'settings.mcp.help.toggle.body'})} />
-                <HelpSection tokens={tokens} title={settingsTranslator({key: 'settings.mcp.help.auth.title'})} body={settingsTranslator({key: 'settings.mcp.help.auth.body'})} />
+                <Text style={styles.helpTitle}>{coreT({key: 'ui.nav.mcp_servers'})}</Text>
+                <HelpSection title={settingsTranslator({key: 'settings.mcp.help.toggle.title'})} body={settingsTranslator({key: 'settings.mcp.help.toggle.body'})} />
+                <HelpSection title={settingsTranslator({key: 'settings.mcp.help.auth.title'})} body={settingsTranslator({key: 'settings.mcp.help.auth.body'})} />
                 <Button mode="text" onPress={() => setHelpVisible(false)} testID="mcp-servers-help-dismiss">
                 {settingsTranslator({key: 'settings.mcp.help.dismiss'})}
             </Button>
@@ -270,16 +271,3 @@ export function McpServersScreen() {
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
-    list: {paddingTop: 8},
-    helpPanel: {
-        borderRadius: 16,
-        width: '100%',
-        paddingHorizontal: 20,
-        paddingTop: 20,
-        paddingBottom: 8,
-    },
-    helpTitle: {fontSize: 17, fontWeight: '600', marginBottom: 14},
-});

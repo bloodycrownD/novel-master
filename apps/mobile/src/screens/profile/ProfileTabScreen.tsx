@@ -3,7 +3,7 @@
  * 明暗模式、主题色、富文本消息、消息通知、通知权限在这里直接可改（点了就生效）。
  */
 import React, {useCallback, useState} from 'react';
-import {Platform, StyleSheet, View} from 'react-native';
+import {Platform, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -29,6 +29,7 @@ import {usePreferenceSource} from '@/lib/hooks/preference/usePreferenceSource';
 import type {CommitPreference, PreferenceOption} from '@/lib/logic/preference/preference-value';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
+import {profileTabStyles as styles} from '@/styles/screens/profile/ProfileTabScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -276,7 +277,3 @@ export function ProfileTabScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-});

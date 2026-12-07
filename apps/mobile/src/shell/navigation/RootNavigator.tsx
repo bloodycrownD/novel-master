@@ -5,7 +5,7 @@ import React, {useMemo} from 'react';
 import {NavigationContainer} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {MainTabBar} from '@/shell/navigation/MainTabBar';
 import {navigationContainerRef} from '@/lib/manager/navigation-container-ref';
 import {HeaderProvider} from '@/components/context/HeaderContext';
@@ -13,6 +13,7 @@ import {StackScreenLayout} from './StackScreenLayout';
 import type {MainTabParamList, RootStackParamList} from '@/lib/hooks/common/types';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {PaperTheme} from '@/ui/theme/paper-theme';
+import {rootNavigatorStyles as styles} from '@/styles/shell/navigation/RootNavigator.styles';
 import {coreT} from '@/i18n/core';
 import {ChatTabScreen} from '@/screens/chat/ChatTabScreen';
 import {ProfileTabScreen} from '@/screens/profile/ProfileTabScreen';
@@ -156,7 +157,7 @@ export function RootNavigator() {
        @react-navigation 未透传该 style，故在 NavigationContainer 外衬一层
        主题色 View 作稳定混合底。只包 NavigationContainer（HeaderProvider 在其
        内、不动）；导航外的透明层不受影响。 */
-        <View style={[styles.navHost, {backgroundColor: tokens.background}]}>
+        <View style={styles.navHost}>
             {/* 通知点按等 React 外路径经 navigationContainerRef 编程式导航 */}
             <NavigationContainer ref={navigationContainerRef} theme={navigationTheme}>
                 <HeaderProvider>
@@ -210,7 +211,3 @@ export function RootNavigator() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    navHost: {flex: 1},
-});

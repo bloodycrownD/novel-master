@@ -25,6 +25,7 @@ import {coreT} from '@/i18n/core';
 import type {ComposerInputMetrics, ComposerInputSelection, ComposerInputTheme} from '@/lib/hooks/chat/ComposerInputBridge';
 import {ComposerInputTheme as ComposerInputThemeNs, ComposerInputWebView, type ComposerInputWebViewHandle} from '@/components/chat/ComposerInputWebView';
 import {PROMPT_INSERTABLE_MACROS, PromptMacroInput} from '../../lib/logic/agents/prompt-macro-input';
+import {promptMacroTextInputStyles} from '@/styles/components/agents/prompt-macro-text-input.styles';
 
 type Props = {
     tokens: ThemeTokens;
@@ -104,16 +105,8 @@ export function PromptMacroTextInput({tokens, value, onChangeText, placeholder, 
     );
 
     return (
-        <View style={styles.root}>
-            <View
-                style={[
-                    styles.shell,
-                    {
-                        backgroundColor: tokens.bgSecondary,
-                        borderColor: tokens.borderLight,
-                    },
-                ]}
-            >
+        <View style={promptMacroTextInputStyles.root}>
+            <View style={promptMacroTextInputStyles.shell}>
                 <ComposerInputWebView
                     ref={webRef}
                     mode="prompt-macro"
@@ -135,51 +128,19 @@ export function PromptMacroTextInput({tokens, value, onChangeText, placeholder, 
                     theme={theme}
                 />
             </View>
-            <View style={styles.chipRow}>
-                <Text style={[styles.chipLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.agent.macro_chip"})}</Text>
+            <View style={promptMacroTextInputStyles.chipRow}>
+                <Text style={promptMacroTextInputStyles.chipLabel}>{coreT({key: "ui.agent.macro_chip"})}</Text>
                 {PROMPT_INSERTABLE_MACROS.map(macro => (
                     <Pressable
                         key={macro.token}
                         disabled={disabled}
-                        style={[
-                            styles.chip,
-                            {
-                                backgroundColor: `${tokens.primary}14`,
-                                borderColor: `${tokens.primary}33`,
-                            },
-                            disabled ? styles.chipDisabled : null,
-                        ]}
+                        style={[promptMacroTextInputStyles.chip, disabled ? promptMacroTextInputStyles.chipDisabled : null]}
                         onPress={() => insertMacro(macro.token)}
                     >
-                        <Text style={[styles.chipText, {color: tokens.primary}]}>{macro.label}</Text>
+                        <Text style={promptMacroTextInputStyles.chipText}>{macro.label}</Text>
                     </Pressable>
                 ))}
             </View>
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {gap: 8},
-    // 复刻 main 版 FormTextInput 外观（内边距由 web 按 metrics 施加）。
-    shell: {
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 12,
-        overflow: 'hidden',
-    },
-    chipRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: 8,
-    },
-    chipLabel: {fontSize: 12, fontWeight: '600'},
-    chip: {
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 999,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-    },
-    chipDisabled: {opacity: 0.55},
-    chipText: {fontSize: 13, fontWeight: '600'},
-});

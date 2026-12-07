@@ -16,6 +16,7 @@ import {Badge} from '@/ui/badge/Badge';
 import {DEFAULT_SUBAGENT_DEFINITION} from '@novel-master/core/agent';
 import {AGENT_LIST_LABELS} from '@novel-master/core/stored-config-validity';
 import {coreT} from '@/i18n/core';
+import {lightTheme} from '../src/ui/theme/tokens';
 import {UiHost, openPopoverMenu, popoverItemLabels} from './helpers/ui-test-utils';
 
 const TOKENS = {background: '#fff', surface: '#f8f8f8', surfaceVariant: '#eee', surfaceElevated: '#fff', text: '#111', textSecondary: '#666', textTertiary: '#999', border: '#ccc', borderLight: '#ddd', primary: '#007aff', primaryContainer: '#d6e6ff', onPrimaryContainer: '#003a70', onSurfaceVariant: '#444', danger: '#f00', alwaysWhite: '#fff', radiusFull: 999, menuCornerRadius: 12};
@@ -235,10 +236,10 @@ describe('AgentsSettingsScreen', () => {
 
         const card = await openPopoverMenu(root, 'agent-menu-agent-bad', 'agent-menu-content-agent-bad');
         expect(popoverItemLabels(card)).toEqual(['删除']);
-        // 危险项：文字取 danger 色。
+        // 危险项：文字取 danger 色（unistyles 样式表解析后的单对象样式）。
         const item = card.findAll(node => node.props.accessibilityLabel === '删除' && typeof node.props.onPress === 'function').at(-1)!;
         const label = item.findAll(node => node.type === Text)[0]!;
-        expect(label.props.style).toContainEqual({color: TOKENS.danger});
+        expect(label.props.style.color).toBe(lightTheme.danger);
     });
 
     it('⑤ AgentEditorForm 只读形态：没有保存栏，表单里的行与控件全部禁用（通用能力，生产链不再对 general 使用）', async () => {

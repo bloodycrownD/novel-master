@@ -11,7 +11,7 @@
  * Record<string, unknown>，每次保存整表替换（EditProviderPatch 同语义），core 类型不动。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import type {EditProviderPatch, LlmProvider} from '@novel-master/core/provider';
 import {Result} from '@novel-master/core/errors';
 import {Services} from '@/lib/service/services';
@@ -27,8 +27,8 @@ import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {LineIcon} from '@/ui/icons/line-icons';
-import {Scheme} from '@/ui/theme/scheme';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {keyValueListScreenStyles} from '@/styles/components/provider/key-value-list-screen.styles';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 
 /** 「值」的判断规则（由页面入参给）：弹窗原文 ↔ 记录值的双向规则与标红判定。 */
@@ -355,7 +355,7 @@ function EntryCard({testID, accessibilityLabel, codec, name, value, batchActive,
             onPress={onCardPress}
             onLongPress={onLongPress}
             body={
-                <View style={styles.rows}>
+                <View style={keyValueListScreenStyles.rows}>
                     <EntryRow
                         testID={`${testID}-name`}
                         label={coreT({key: 'ui.common.name'})}
@@ -398,19 +398,21 @@ type EntryRowProps = {
 
 /** 卡里的一行「标签 · 当前值 · 箭头」；多选态降级成只读展示（不可点、箭头收起、未选中变灰）。 */
 function EntryRow({testID, label, valueText, unset = false, danger = false, batchActive, selected, onLongPress, onPress}: EntryRowProps) {
+    // LineIcon 的 color 是 prop 不是 style，unistyles 管不到；主题经 useTheme 进来。
     const {tokens} = useTheme();
-    let valueColor = tokens.text;
+    const dimmed = batchActive && !selected;
+    let tone: 'normal' | 'danger' | 'muted' = 'normal';
     if (danger) {
-        valueColor = tokens.danger;
-    } else if ((batchActive && !selected) || unset) {
-        valueColor = tokens.textTertiary;
+        tone = 'danger';
+    } else if (dimmed || unset) {
+        tone = 'muted';
     }
     const content = (
         <>
-            <Text style={[styles.rowLabel, {color: batchActive && !selected ? tokens.textTertiary : tokens.text}]} accessible={false}>
+            <Text style={keyValueListScreenStyles.rowLabel(dimmed)} accessible={false}>
                 {label}
             </Text>
-            <Text numberOfLines={1} style={[styles.rowValue, {color: valueColor}]} accessible={false}>
+            <Text numberOfLines={1} style={keyValueListScreenStyles.rowValue(tone)} accessible={false}>
                 {valueText}
             </Text>
             {batchActive ? null : <LineIcon name="chevron" size={18} color={tokens.textTertiary} />}
@@ -418,7 +420,7 @@ function EntryRow({testID, label, valueText, unset = false, danger = false, batc
     );
     if (batchActive) {
         return (
-            <View testID={testID} style={styles.row}>
+            <View testID={testID} style={keyValueListScreenStyles.row}>
                 {content}
             </View>
         );
@@ -430,16 +432,9 @@ function EntryRow({testID, label, valueText, unset = false, danger = false, batc
             accessibilityLabel={`${label} ${valueText}`}
             onPress={onPress}
             onLongPress={onLongPress}
-            style={({pressed}) => [styles.row, pressed ? {backgroundColor: Scheme.withAlpha(tokens.text, 0.03)} : null]}
+            style={({pressed}) => [keyValueListScreenStyles.row, pressed ? keyValueListScreenStyles.rowPressed : null]}
         >
             {content}
         </Pressable>
     );
 }
-
-const styles = StyleSheet.create({
-    rows: {flex: 1},
-    row: {flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingVertical: 6},
-    rowLabel: {width: 52, fontSize: 14},
-    rowValue: {flex: 1, fontFamily: 'monospace', fontSize: 13},
-});

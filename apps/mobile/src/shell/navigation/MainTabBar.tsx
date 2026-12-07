@@ -6,6 +6,7 @@
  */
 import React from 'react';
 import {StyleSheet, View, type ViewStyle} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 import {coreT} from '@/i18n/core';
 import {useBottomCapsuleOccupied} from '@/lib/hooks/common/use-bottom-capsule-occupancy';
@@ -13,10 +14,10 @@ import {ChatTabIcon, ProfileTabIcon} from '@/ui/icons/TabIcons';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
 import type {MainTabParamList} from '@/lib/hooks/common/types';
 import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {mainTabBarStyles as styles} from '@/styles/shell/navigation/MainTabBar.styles';
 
 export function MainTabBar({state, descriptors, navigation, insets}: BottomTabBarProps) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const current = state.routes[state.index];
     // 文案在渲染期取：模块加载期 i18n 还没就绪。
     const options: ReadonlyArray<TabOption<keyof MainTabParamList>> = [
@@ -41,21 +42,10 @@ export function MainTabBar({state, descriptors, navigation, insets}: BottomTabBa
                     }
                 }}
                 renderIcon={(name, selected) => {
-                    const color = selected ? tokens.alwaysWhite : tokens.textSecondary;
+                    const color = selected ? theme.alwaysWhite : theme.textSecondary;
                     return name === 'Chat' ? <ChatTabIcon color={color} size={20} /> : <ProfileTabIcon color={color} size={20} />;
                 }}
             />
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    wrap: {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: 0,
-        paddingTop: MainTabBarMetrics.TOP_PADDING,
-    },
-    hidden: {display: 'none'},
-});

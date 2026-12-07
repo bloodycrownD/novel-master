@@ -5,12 +5,13 @@
  * + 底部 取消（灰字不占满）/ 保存（主题色实底胶囊）。
  */
 import React, {useEffect, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Pressable, ScrollView, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Icon} from 'react-native-paper';
 import {Path} from '@novel-master/core/common';
 import {DEFAULT_WORKPLACE_DIR_RULE, type FillPolicy, type SetDirRuleInput, type SortField, type SortOrder} from '@novel-master/core/workplace';
 import {ModalShell} from '@/ui/dialog/ModalShell';
+import {directoryRuleSheetStyles} from '@/styles/components/vfs/directory-rule-sheet.styles';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {Stepper} from '@/ui/stepper/Stepper';
 import {DirRuleForm} from '@/lib/logic/vfs/dir-rule-form';
@@ -107,53 +108,53 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
 
     const sheetContent = (
         <>
-            <View style={[styles.grab, {backgroundColor: tokens.border}]} />
-            <View style={styles.header}>
-                <View style={styles.headerText}>
-                    <Text style={[styles.title, {color: tokens.text}]}>{coreT({key: "ui.vfs.menu_directory_rule"})}</Text>
-                    <View style={styles.subtitle}>
+            <View style={directoryRuleSheetStyles.grab} />
+            <View style={directoryRuleSheetStyles.header}>
+                <View style={directoryRuleSheetStyles.headerText}>
+                    <Text style={directoryRuleSheetStyles.title}>{coreT({key: "ui.vfs.menu_directory_rule"})}</Text>
+                    <View style={directoryRuleSheetStyles.subtitle}>
                         <Icon source="folder" size={14} color={tokens.textSecondary} />
-                        <Text style={[styles.subtitleText, {color: tokens.textSecondary}]} numberOfLines={1}>{dirName}</Text>
+                        <Text style={directoryRuleSheetStyles.subtitleText} numberOfLines={1}>{dirName}</Text>
                     </View>
                 </View>
-                <Pressable testID="dir-rule-help" accessibilityRole="button" accessibilityLabel={coreT({key: "ui.vfs.rule_help_aria"})} onPress={() => setHelpVisible(true)} style={styles.helpBtn}>
-                    <View style={[styles.helpCircle, {backgroundColor: tokens.surfaceVariant}]}>
-                        <Text style={[styles.helpMark, {color: tokens.textSecondary}]}>?</Text>
+                <Pressable testID="dir-rule-help" accessibilityRole="button" accessibilityLabel={coreT({key: "ui.vfs.rule_help_aria"})} onPress={() => setHelpVisible(true)} style={directoryRuleSheetStyles.helpBtn}>
+                    <View style={directoryRuleSheetStyles.helpCircle}>
+                        <Text style={directoryRuleSheetStyles.helpMark}>?</Text>
                     </View>
                 </Pressable>
             </View>
             {/* 保存中锁表单：避免在途时改出与落库值不一致的编辑。 */}
-            <ScrollView style={styles.form} showsVerticalScrollIndicator={false} pointerEvents={saving ? 'none' : 'auto'}>
-                <View style={styles.cards}>
-                    <View style={[styles.card, {backgroundColor: tokens.surface, borderColor: tokens.border}]}>
-                        <RuleRow label={coreT({key: "ui.vfs.sort_mode_label"})} first tokens={tokens}>
+            <ScrollView style={directoryRuleSheetStyles.form} showsVerticalScrollIndicator={false} pointerEvents={saving ? 'none' : 'auto'}>
+                <View style={directoryRuleSheetStyles.cards}>
+                    <View style={directoryRuleSheetStyles.card}>
+                        <RuleRow label={coreT({key: "ui.vfs.sort_mode_label"})} first>
                             <Tabs options={SORT_FIELDS} value={sortField} onChange={setSortField} testIDPrefix="dir-rule-sortField" compact />
                         </RuleRow>
-                        <RuleRow label={coreT({key: "ui.vfs.sort_dir_label"})} tokens={tokens}>
+                        <RuleRow label={coreT({key: "ui.vfs.sort_dir_label"})}>
                             <Tabs options={SORT_ORDERS} value={sortOrder} onChange={setSortOrder} testIDPrefix="dir-rule-sortOrder" />
                         </RuleRow>
                     </View>
-                    <View style={[styles.card, {backgroundColor: tokens.surface, borderColor: tokens.border}]}>
-                        <RuleRow label={coreT({key: "ui.vfs.head_count_short"})} first tokens={tokens}>
+                    <View style={directoryRuleSheetStyles.card}>
+                        <RuleRow label={coreT({key: "ui.vfs.head_count_short"})} first>
                             <Stepper value={headCount} onChange={setHeadCount} min={0} max={1000} testID="dir-rule-headCount" accessibilityLabel={coreT({key: "ui.vfs.head_count_short"})} />
                         </RuleRow>
-                        <RuleRow label={coreT({key: "ui.vfs.tail_count_short"})} tokens={tokens}>
+                        <RuleRow label={coreT({key: "ui.vfs.tail_count_short"})}>
                             <Stepper value={tailCount} onChange={setTailCount} min={0} max={1000} testID="dir-rule-tailCount" accessibilityLabel={coreT({key: "ui.vfs.tail_count_short"})} />
                         </RuleRow>
                     </View>
-                    <View style={[styles.card, {backgroundColor: tokens.surface, borderColor: tokens.border}]}>
-                        <RuleRow label={coreT({key: "ui.vfs.rest_fill_short"})} first tokens={tokens}>
+                    <View style={directoryRuleSheetStyles.card}>
+                        <RuleRow label={coreT({key: "ui.vfs.rest_fill_short"})} first>
                             <Tabs options={FILL_POLICIES} value={fillPolicy} onChange={setFillPolicy} testIDPrefix="dir-rule-fillPolicy" />
                         </RuleRow>
                     </View>
                 </View>
             </ScrollView>
-            <View style={styles.actions}>
-                <Pressable testID="dir-rule-cancel" onPress={onClose} style={styles.cancelBtn}>
-                    <Text style={[styles.actionText, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.cancel"})}</Text>
+            <View style={directoryRuleSheetStyles.actions}>
+                <Pressable testID="dir-rule-cancel" onPress={onClose} style={directoryRuleSheetStyles.cancelBtn}>
+                    <Text style={directoryRuleSheetStyles.actionTextMuted}>{coreT({key: "ui.common.cancel"})}</Text>
                 </Pressable>
-                <Pressable testID="dir-rule-save" onPress={() => handleSave().catch(() => undefined)} disabled={saving} style={[styles.saveBtn, {backgroundColor: tokens.primary}]}>
-                    <Text style={[styles.actionText, {color: tokens.alwaysWhite}]}>{saving ? coreT({key: "ui.common.saving"}) : coreT({key: "ui.common.save"})}</Text>
+                <Pressable testID="dir-rule-save" onPress={() => handleSave().catch(() => undefined)} disabled={saving} style={directoryRuleSheetStyles.saveBtn}>
+                    <Text style={directoryRuleSheetStyles.actionTextOnPrimary}>{saving ? coreT({key: "ui.common.saving"}) : coreT({key: "ui.common.save"})}</Text>
                 </Pressable>
             </View>
         </>
@@ -167,7 +168,7 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
                 variant="bottom"
                 animationType="slide"
                 keyboardAvoid={{kind: 'none'}}
-                panelStyle={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16)}]}
+                panelStyle={[directoryRuleSheetStyles.sheet, {paddingBottom: Math.max(insets.bottom, 16)}]}
             >
                 {sheetContent}
             </ModalShell>
@@ -178,26 +179,26 @@ export function DirectoryRuleSheet({visible, logicalPath, initial, rootRuleLocke
                 variant="bottom"
                 animationType="slide"
                 keyboardAvoid={{kind: 'none'}}
-                panelStyle={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16)}]}
+                panelStyle={[directoryRuleSheetStyles.sheet, {paddingBottom: Math.max(insets.bottom, 16)}]}
             >
-                <View style={[styles.grab, {backgroundColor: tokens.border}]} />
-                <Text style={[styles.helpTitle, {color: tokens.text}]}>{coreT({key: "ui.vfs.rule_help_title"})}</Text>
+                <View style={directoryRuleSheetStyles.grab} />
+                <Text style={directoryRuleSheetStyles.helpTitle}>{coreT({key: "ui.vfs.rule_help_title"})}</Text>
                 {/* 解释页不吃 360 的表单高度上限：面板整体最多占屏 92%，滚动区随内容撑开、超出才收，
                     并保留滚动条提示下面还有内容。 */}
-                <ScrollView style={styles.helpScroll} contentContainerStyle={styles.cards}>
+                <ScrollView style={directoryRuleSheetStyles.helpScroll} contentContainerStyle={directoryRuleSheetStyles.cards}>
                     {HELP_CARDS.map(card => (
-                                <View key={card.title} style={[styles.card, styles.helpCard, {backgroundColor: tokens.surface, borderColor: tokens.border}]}>
-                                    <View style={styles.helpCardTop}>
+                                <View key={card.title} style={[directoryRuleSheetStyles.card, directoryRuleSheetStyles.helpCard]}>
+                                    <View style={directoryRuleSheetStyles.helpCardTop}>
                                         <Icon source={card.icon} size={22} color={tokens.primary} />
-                                        <Text style={[styles.helpCardTitle, {color: tokens.text}]}>{card.title}</Text>
+                                        <Text style={directoryRuleSheetStyles.helpCardTitle}>{card.title}</Text>
                                     </View>
-                                    <Text style={[styles.helpCardBody, {color: tokens.textSecondary}]}>{card.body}</Text>
+                                    <Text style={directoryRuleSheetStyles.helpCardBody}>{card.body}</Text>
                                 </View>
                     ))}
                 </ScrollView>
-                <View style={styles.actions}>
-                    <Pressable testID="dir-rule-help-ok" onPress={() => setHelpVisible(false)} style={[styles.saveBtn, {backgroundColor: tokens.primary}]}>
-                        <Text style={[styles.actionText, {color: tokens.alwaysWhite}]}>{coreT({key: "ui.common.understood"})}</Text>
+                <View style={directoryRuleSheetStyles.actions}>
+                    <Pressable testID="dir-rule-help-ok" onPress={() => setHelpVisible(false)} style={directoryRuleSheetStyles.saveBtn}>
+                        <Text style={directoryRuleSheetStyles.actionTextOnPrimary}>{coreT({key: "ui.common.understood"})}</Text>
                     </Pressable>
                 </View>
             </ModalShell>
@@ -212,65 +213,15 @@ function clampCount(raw: number): number {
 }
 
 /** 分组卡里的一行：左标签（占满余量）、右控件；非首行顶部一条从标签左缘起的细线。 */
-function RuleRow({label, first = false, tokens, children}: {label: string; first?: boolean; tokens: {text: string; border: string}; children: React.ReactNode}) {
+function RuleRow({label, first = false, children}: {label: string; first?: boolean; children: React.ReactNode}) {
     return (
-        <View style={styles.row}>
-            {first ? null : <View style={[styles.rowLine, {backgroundColor: tokens.border}]} />}
-            <Text style={[styles.rowLabel, {color: tokens.text}]}>{label}</Text>
+        <View style={directoryRuleSheetStyles.row}>
+            {first ? null : <View style={directoryRuleSheetStyles.rowLine} />}
+            <Text style={directoryRuleSheetStyles.rowLabel}>{label}</Text>
             {/* 控件包一层横向容器：Tabs 根节点 alignSelf flex-start，直接放进行里会按「交叉轴起点」钉到行顶，
                 与垂直居中的标签错位；包一层后它只在容器里横向靠起始边，容器自己随行居中。 */}
-            <View style={styles.rowControl}>{children}</View>
+            <View style={directoryRuleSheetStyles.rowControl}>{children}</View>
         </View>
     );
 }
 
-const styles = StyleSheet.create({
-    sheet: {
-        // maxHeight（设计稿 92%）由本样式给；无键盘输入，不再走 adaptive 收缩
-        borderTopLeftRadius: 26,
-        borderTopRightRadius: 26,
-        maxHeight: '92%',
-        overflow: 'hidden',
-    },
-    grab: {width: 36, height: 4, borderRadius: 2, marginTop: 10, alignSelf: 'center'},
-    header: {flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 6, paddingTop: 6, paddingBottom: 8},
-    headerText: {flex: 1, minWidth: 0},
-    title: {fontSize: 18, fontWeight: '600'},
-    subtitle: {flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2},
-    subtitleText: {fontSize: 12, flexShrink: 1},
-    helpBtn: {width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center'},
-    helpCircle: {width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center'},
-    helpMark: {fontSize: 14, fontWeight: '700'},
-    // maxHeight 收缩契约保留：小屏/大字号下内容向内收缩，底部按钮行不被裁（C-2）
-    form: {maxHeight: 360, flexShrink: 1},
-    cards: {gap: 10, paddingHorizontal: 16, paddingTop: 4},
-    card: {borderWidth: 1, borderRadius: 18},
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        minHeight: 60,
-        paddingLeft: 18,
-        paddingRight: 14,
-        gap: 12,
-    },
-    rowLine: {position: 'absolute', top: 0, left: 18, right: 0, height: StyleSheet.hairlineWidth},
-    rowLabel: {flex: 1, fontSize: 15, fontWeight: '500'},
-    rowControl: {flexDirection: 'row', alignItems: 'center'},
-    helpCard: {padding: 14},
-    helpScroll: {flexShrink: 1, paddingBottom: 4},
-    helpTitle: {fontSize: 18, fontWeight: '600', paddingHorizontal: 16, marginTop: 8, marginBottom: 8},
-    helpCardTop: {flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6},
-    helpCardTitle: {fontSize: 15, fontWeight: '600', flex: 1},
-    helpCardBody: {fontSize: 12, lineHeight: 18},
-    actions: {
-        flexDirection: 'row',
-        gap: 10,
-        paddingHorizontal: 16,
-        paddingTop: 10,
-        paddingBottom: 14,
-        marginTop: 8,
-    },
-    cancelBtn: {flexBasis: 96, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center'},
-    saveBtn: {flex: 1, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center'},
-    actionText: {fontSize: 15, fontWeight: '600'},
-});

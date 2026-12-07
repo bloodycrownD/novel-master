@@ -6,13 +6,14 @@
  * 操作胶囊承接，自己的导航条只剩返回与路径，「更多」仍由本组件的底部 sheet 承接。
  */
 import React, {useCallback, useEffect, useRef} from 'react';
-import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {FlatList, Pressable, Text, View} from 'react-native';
 import {Path} from '@novel-master/core/common';
 import {BottomSheetMenu, type SheetMenuItem} from '@/ui/sheet/BottomSheetMenu';
 import {ChoiceDialog} from '@/ui/dialog/ChoiceDialog';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {DirectoryRuleSheet} from '@/components/vfs/DirectoryRuleSheet';
+import {vfsFileManagerStyles} from '@/styles/components/vfs/vfs-file-manager.styles';
 import {BatchBar} from '@/ui/batch/BatchBar';
 import {type BatchSelectionView} from '@/components/batch/BatchMode';
 import {type BatchCapsuleAction} from '@/ui/batch/BatchActionCapsule';
@@ -194,24 +195,24 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
     const moreSheetItems = moreMenu != null ? toSheetItems(moreMenu.items) : [];
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={vfsFileManagerStyles.root}>
             {/* 路径与「更多」由宿主标题行承载（actionsInHost）时不画自己的导航栏。 */}
             {actionsInHost ? null : (
-            <View style={[styles.header, {borderBottomColor: tokens.border}]}>
-                <View style={styles.navGroup}>
-                    <Pressable disabled={!fm.canGoUp} accessibilityLabel={coreT({key: "ui.vfs.parent_dir_aria"})} onPress={fm.actions.onGoUp} style={[styles.iconBtn, !fm.canGoUp && styles.iconBtnDisabled]}>
+            <View style={vfsFileManagerStyles.header}>
+                <View style={vfsFileManagerStyles.navGroup}>
+                    <Pressable disabled={!fm.canGoUp} accessibilityLabel={coreT({key: "ui.vfs.parent_dir_aria"})} onPress={fm.actions.onGoUp} style={[vfsFileManagerStyles.iconBtn, !fm.canGoUp && vfsFileManagerStyles.iconBtnDisabled]}>
                         <ParentDirIcon color={fm.canGoUp ? tokens.primary : tokens.textSecondary} />
                     </Pressable>
-                    <Text testID="vfs-current-path" style={[styles.path, {color: tokens.text}]} numberOfLines={1} ellipsizeMode="middle">
+                    <Text testID="vfs-current-path" style={vfsFileManagerStyles.path} numberOfLines={1} ellipsizeMode="middle">
                         {fm.pathText}
                     </Text>
                 </View>
-                <View style={styles.toolbarActions}>
+                <View style={vfsFileManagerStyles.toolbarActions}>
                     {fm.pull ? <TemplateSyncButton icon={<SyncPullIcon color={tokens.primary} />} label={coreT({key: "ui.vfs.sync_menu_title"})} busy={fm.pull.busy} onPress={fm.pull.onPress} /> : null}
                     {fm.push ? <TemplateSyncButton icon={<SyncPushIcon color={tokens.primary} />} label={coreT({key: "ui.vfs.push_project_title"})} busy={fm.push.busy} onPress={fm.push.onPress} /> : null}
                     {moreMenu != null && !actionsInHost && !hideMoreButton ? (
-                        <Pressable testID="vfs-more-action" accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} onPress={moreMenu.open} style={styles.iconBtn}>
-                            <Text style={[styles.moreGlyph, {color: tokens.text}]}>⋯</Text>
+                        <Pressable testID="vfs-more-action" accessibilityLabel={coreT({key: "ui.vfs.more_actions_aria"})} onPress={moreMenu.open} style={vfsFileManagerStyles.iconBtn}>
+                            <Text style={vfsFileManagerStyles.moreGlyph}>⋯</Text>
                         </Pressable>
                     ) : null}
                 </View>
@@ -237,9 +238,9 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
                 ref={listRef}
                 data={rows}
                 keyExtractor={item => item.path}
-                contentContainerStyle={[styles.listContent, bottomInset != null && bottomInset > 0 ? {paddingBottom: styles.listContent.paddingBottom + bottomInset} : null]}
+                contentContainerStyle={[vfsFileManagerStyles.listContent, bottomInset != null && bottomInset > 0 ? {paddingBottom: vfsFileManagerStyles.listContent.paddingBottom + bottomInset} : null]}
                 ListEmptyComponent={
-                    <Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: fm.loading ? "ui.common.loading" : "ui.vfs.empty_dir"})}</Text>
+                    <Text style={vfsFileManagerStyles.empty}>{coreT({key: fm.loading ? "ui.common.loading" : "ui.vfs.empty_dir"})}</Text>
                 }
                 renderItem={renderItem}
             />
@@ -298,32 +299,4 @@ export function VfsFileManager({fm, actionsInHost = false, hideMoreButton = fals
     );
 }
 
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 8,
-        paddingVertical: 8,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    navGroup: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8},
-    iconBtn: {
-        width: 40,
-        height: 40,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 10,
-    },
-    iconBtnDisabled: {opacity: 0.4},
-    path: {flex: 1, fontFamily: 'monospace', fontSize: 13},
-    toolbarActions: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 2,
-    },
-    moreGlyph: {fontSize: 20, lineHeight: 22},
-    // 与会话列表同款卡片的左右留白与上下留白。
-    listContent: {paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16},
-    empty: {textAlign: 'center', marginTop: 32},
-});
+

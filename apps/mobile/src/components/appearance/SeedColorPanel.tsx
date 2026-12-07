@@ -3,8 +3,8 @@
  * reanimated-color-picker 的 onChange / onComplete 只收 worklet，所以这里只用 JS 回调。
  */
 import React, {useCallback, useEffect, useRef} from 'react';
-import {StyleSheet} from 'react-native';
 import ColorPicker, {HueSlider, Panel5} from 'reanimated-color-picker';
+import {seedColorPanelStyles} from '@/styles/components/appearance/seed-color-panel.styles';
 
 const PREVIEW_THROTTLE_MS = 80;
 
@@ -58,15 +58,9 @@ export function SeedColorPanel({initialColor, onPreview, onComplete}: Props) {
     }, []);
 
     return (
-        <ColorPicker value={initialColor} onChangeJS={colors => preview(colors.hex)} onCompleteJS={colors => complete(colors.hex)} style={styles.picker}>
-            <Panel5 style={styles.panel} />
-            <HueSlider style={styles.hue} />
+        <ColorPicker value={initialColor} onChangeJS={colors => preview(colors.hex)} onCompleteJS={colors => complete(colors.hex)} style={seedColorPanelStyles.picker}>
+            <Panel5 style={seedColorPanelStyles.panel} />
+            <HueSlider style={seedColorPanelStyles.hue} />
         </ColorPicker>
     );
 }
-
-const styles = StyleSheet.create({
-    picker: {width: '100%', gap: 16},
-    panel: {height: 220, borderRadius: 12},
-    hue: {height: 40, borderRadius: 20},
-});

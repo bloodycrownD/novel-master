@@ -15,9 +15,10 @@
  * 主导航会让位；非空才占用，失焦 / 关闭时宿主把它算成 null。
  */
 import React, {useEffect, useRef} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {coreT} from '@/i18n/core';
+import {batchModeStyles} from '@/styles/components/batch/batch-mode.styles';
 import {useBatchBackExit} from '@/lib/hooks/common/useBatchBackExit';
 import {useClaimBottomCapsule} from '@/lib/hooks/common/use-bottom-capsule-occupancy';
 import type {useBatchSelection} from '@/lib/hooks/vfs/use-batch-selection';
@@ -91,10 +92,10 @@ export function BatchMode({selection, allIds, actions, testIDPrefix, top, header
     }
     if (top === 'self') {
         return (
-            <View style={styles.fill}>
+            <View style={batchModeStyles.fill}>
                 {active ? (
                     // BatchHeader 在行内容器里靠 flex:1 撑宽，这里用一行包住它，不让它在纵列里抢高度。
-                    <View style={styles.row}>{batchTopRow(shared)}</View>
+                    <View style={batchModeStyles.row}>{batchTopRow(shared)}</View>
                 ) : null}
                 {children}
                 {active ? capsule : null}
@@ -157,8 +158,3 @@ function batchTopRow({selection, allSelected, selectAll, testIDPrefix}: BatchTop
         />
     );
 }
-
-const styles = StyleSheet.create({
-    fill: {flex: 1},
-    row: {flexDirection: 'row'},
-});

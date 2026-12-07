@@ -1,12 +1,21 @@
+/**
+ * 长文本盒行（风格稿 skill-forms 的 .lrow）：第一行左侧字段名、右侧铅笔，下方一块只读文本区
+ * 完整显示值（自动换行、有几行高就几行高，不截断），没填显示占位。点铅笔或点文本区弹
+ * TextInputDialog（多行、允许换行），确认经 preference 回传，取消不改；提交与「已保存」
+ * toast 逻辑同 PreferenceTextRow。文本区是纯展示（Text，不是 TextInput）。
+ * 值文字一律淡灰：有值 textSecondary、无值 textTertiary（负责人 2026-12-07 拍板）。
+ * LineIcon 的 color 是 props（非样式），经 useUnistyles 取主题值。
+ */
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {coreT} from '@/i18n/core';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {LineIcon} from '@/ui/icons/line-icons';
 import type {PreferenceRowProps} from '@/ui/preference-row/PreferenceRow';
 import type {Preference} from '@/lib/logic/preference/preference-value';
 import {usePreferenceCommit} from '@/ui/preference-row/usePreferenceCommit';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {preferenceLongTextBoxRowStyles as styles} from '@/styles/ui/preference-row/PreferenceLongTextBoxRow.styles';
 import {useToast} from '@/ui/toast/toast-context';
 
 type Props = Omit<PreferenceRowProps, 'value' | 'valueEmpty' | 'control' | 'trailingIcon' | 'badge' | 'badgeTone' | 'wrapValue' | 'danger' | 'onPress' | 'icon' | 'tintByName'> & {
@@ -25,14 +34,8 @@ type Props = Omit<PreferenceRowProps, 'value' | 'valueEmpty' | 'control' | 'trai
     disabled?: boolean;
 };
 
-/**
- * 长文本盒行（风格稿 skill-forms 的 .lrow）：第一行左侧字段名、右侧铅笔，下方一块只读文本区
- * 完整显示值（自动换行、有几行高就几行高，不截断），没填显示占位。点铅笔或点文本区弹
- * TextInputDialog（多行、允许换行），确认经 preference 回传，取消不改；提交与「已保存」
- * toast 逻辑同 PreferenceTextRow。文本区是纯展示（Text，不是 TextInput）。
- */
 export function PreferenceLongTextBoxRow({testID, accessibilityLabel, title, help, preference, dialogTitle, placeholder, autoCapitalize, autoCorrect, validate, disabled = false}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const commit = usePreferenceCommit(preference);
     const value = commit.value;
     const {showToast} = useToast();
@@ -52,29 +55,28 @@ export function PreferenceLongTextBoxRow({testID, accessibilityLabel, title, hel
     const head = (
         <View style={styles.head}>
             <View style={styles.main}>
-                <Text style={[styles.title, {color: tokens.text}]}>{title}</Text>
+                <Text style={styles.title}>{title}</Text>
                 {help ? (
-                    <Text numberOfLines={2} style={[styles.help, {color: tokens.textTertiary}]}>
+                    <Text numberOfLines={2} style={styles.help}>
                         {help}
                     </Text>
                 ) : null}
             </View>
             {editable ? (
                 <Pressable testID={`${testID}-edit`} role="button" accessibilityLabel={coreT({key: 'ui.common.edit'})} onPress={openDialog} hitSlop={6} style={styles.editBox}>
-                    <LineIcon name="edit" size={18} color={tokens.textSecondary} />
+                    <LineIcon name="edit" size={18} color={theme.textSecondary} />
                 </Pressable>
             ) : (
                 <View style={styles.editBox}>
-                    <LineIcon name="edit" size={18} color={tokens.textTertiary} />
+                    <LineIcon name="edit" size={18} color={theme.textTertiary} />
                 </View>
             )}
         </View>
     );
-    // 文本区永远是只读展示（不能直接输入），所以值文字一律用淡灰（次级灰 token），
-    // 与「禁用的输入框」观感一致；行级 disabled 只再压暗整行，不改文字色。
-    const boxColor = hasValue ? tokens.textSecondary : tokens.textTertiary;
+    // 文本区是只读展示：值文字一律淡灰（有值 textSecondary、无值占位 textTertiary），
+    // 不分禁用与否，也不靠行级透明度把全色文字压淡。
     const box = (
-        <Text style={[styles.boxText, {color: boxColor}]}>{shown}</Text>
+        <Text style={styles.boxText(hasValue)}>{shown}</Text>
     );
 
     return (
@@ -82,11 +84,11 @@ export function PreferenceLongTextBoxRow({testID, accessibilityLabel, title, hel
             <View testID={testID} accessibilityLabel={accessibilityLabel} style={[styles.row, (disabled || value === undefined) && styles.rowDisabled]}>
                 {head}
                 {editable ? (
-                    <Pressable testID={`${testID}-box`} role="button" accessibilityLabel={accessibilityLabel} onPress={openDialog} style={[styles.box, {backgroundColor: tokens.surfaceVariant, borderRadius: tokens.fieldCornerRadius}]}>
+                    <Pressable testID={`${testID}-box`} role="button" accessibilityLabel={accessibilityLabel} onPress={openDialog} style={styles.box}>
                         {box}
                     </Pressable>
                 ) : (
-                    <View testID={`${testID}-box`} style={[styles.box, {backgroundColor: tokens.surfaceVariant, borderRadius: tokens.fieldCornerRadius}]}>
+                    <View testID={`${testID}-box`} style={styles.box}>
                         {box}
                     </View>
                 )}
@@ -95,18 +97,3 @@ export function PreferenceLongTextBoxRow({testID, accessibilityLabel, title, hel
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    // 左右内边距与 PreferenceRow 对齐（同一张卡里边缘才齐）；标题行到文本区的间距照风格稿 .lbox 的 margin-top 6。
-    row: {paddingLeft: 16, paddingRight: 18, paddingVertical: 10, gap: 6},
-    rowDisabled: {opacity: 0.45},
-    head: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 30},
-    main: {flex: 1, minWidth: 0},
-    title: {fontSize: 15, fontWeight: '600'},
-    help: {fontSize: 12, lineHeight: 18, marginTop: 2},
-    // 铅笔的槽与 DialogField 的行尾按钮同规格（28 高 + hitSlop 6），触控热区不小于行内其它元素。
-    editBox: {width: 28, height: 28, alignItems: 'center', justifyContent: 'center'},
-    // 文本区照风格稿 .lbox：输入框同款填充底色与圆角，10/12 内边距，42 最小高，文字完整换行不截断。
-    box: {minHeight: 42, paddingVertical: 10, paddingHorizontal: 12},
-    boxText: {fontSize: 14, lineHeight: 21},
-});

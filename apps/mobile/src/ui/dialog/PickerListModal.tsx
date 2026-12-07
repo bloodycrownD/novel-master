@@ -4,6 +4,8 @@
  *
  * 错误态保留 b2/B-1 拍板的语义：load 失败渲染错误文案与「重试」，不吞错
  * 伪装成空列表。AgentPickerModal / ModelPickerModal / SkillPicker 只做数据适配。
+ * 行选中态色面对 styles.row / styles.rowSelected 两键；TextInput 的
+ * placeholderTextColor 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React, {useCallback, useEffect, useState, type ReactNode} from 'react';
 import {coreT} from '@/i18n/core';
@@ -11,18 +13,18 @@ import {
     ActivityIndicator,
     FlatList,
     Pressable,
-    StyleSheet,
     Text,
     TextInput,
     View,
     type StyleProp,
     type ViewStyle,
 } from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import type {Result} from '@novel-master/core/errors';
 import {AppError} from '@novel-master/core/errors';
 import {FormatError} from '@/lib/errors/format-error';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {IconTile} from '@/ui/icon-tile/IconTile';
+import {pickerListModalStyles as styles} from '@/styles/ui/dialog/PickerListModal.styles';
 import {ModalShell} from './ModalShell';
 
 export type PickerListLoadResult<T> = {
@@ -90,7 +92,7 @@ export function PickerListModal<T>({
     searchPlaceholder,
     filterRow,
 }: Props<T>) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const [rows, setRows] = useState<T[]>([]);
     const [query, setQuery] = useState('');
     const [loading, setLoading] = useState(false);
@@ -146,9 +148,9 @@ export function PickerListModal<T>({
     } else if (error) {
         bodyNode = (
             <View style={styles.center}>
-                <Text style={[styles.error, {color: tokens.danger}]}>{error}</Text>
+                <Text style={styles.error}>{error}</Text>
                 <Pressable onPress={() => reload().catch(() => undefined)}>
-                    <Text style={[styles.retryText, {color: tokens.primary}]}>{coreT({key: "ui.common.retry"})}</Text>
+                    <Text style={styles.retryText}>{coreT({key: "ui.common.retry"})}</Text>
                 </Pressable>
             </View>
         );
@@ -161,7 +163,7 @@ export function PickerListModal<T>({
                 keyExtractor={keyExtractor}
                 style={styles.list}
                 ListEmptyComponent={
-                    <Text style={[styles.empty, {color: tokens.textSecondary}]}>
+                    <Text style={styles.empty}>
                         {emptyText}
                     </Text>
                 }
@@ -170,12 +172,7 @@ export function PickerListModal<T>({
                     const rowProps = getRowProps?.(item);
                     return (
                         <Pressable
-                            style={({pressed}) => [
-                                styles.row,
-                                {borderBottomColor: tokens.border},
-                                selected && {backgroundColor: tokens.background},
-                                {opacity: pressed ? 0.85 : rowProps?.opacity ?? 1},
-                            ]}
+                            style={({pressed}) => [styles.row, selected && styles.rowSelected, {opacity: pressed ? 0.85 : rowProps?.opacity ?? 1}]}
                             onPress={() => onPick(item)}
                             testID={rowProps?.testID}
                             accessibilityLabel={rowProps?.accessibilityLabel}
@@ -197,21 +194,21 @@ export function PickerListModal<T>({
             panelStyle={[styles.sheet, sheetStyle]}
             keyboardAvoid={searchable ? {kind: 'translate', fraction: 1} : {kind: 'none'}}
         >
-            <Text style={[styles.title, {color: tokens.text}]}>{title}</Text>
+            <Text style={styles.title}>{title}</Text>
             {subtitle != null ? (
-                <Text style={[styles.subtitle, {color: tokens.textSecondary}]}>
+                <Text style={styles.subtitle}>
                     {subtitle}
                 </Text>
             ) : null}
             {searchable ? (
-                <View style={[styles.search, {backgroundColor: tokens.surfaceVariant}]}>
+                <View style={styles.search}>
                     <IconTile bare line="search" />
                     <TextInput
                         value={query}
                         onChangeText={setQuery}
                         placeholder={searchPlaceholder}
-                        placeholderTextColor={tokens.textTertiary}
-                        style={[styles.searchInput, {color: tokens.text}]}
+                        placeholderTextColor={theme.textTertiary}
+                        style={styles.searchInput}
                         returnKeyType="search"
                         accessibilityLabel={searchPlaceholder}
                         testID="picker-search"
@@ -221,56 +218,9 @@ export function PickerListModal<T>({
             {bodyNode}
             {showCancel ? (
                 <Pressable onPress={onClose} style={styles.cancelBtn}>
-                    <Text style={{color: cancelColor ?? tokens.textSecondary}}>{coreT({key: "ui.common.cancel"})}</Text>
+                    <Text style={cancelColor != null ? [styles.cancelText, {color: cancelColor}] : styles.cancelText}>{coreT({key: "ui.common.cancel"})}</Text>
                 </Pressable>
             ) : null}
         </ModalShell>
     );
 }
-
-const styles = StyleSheet.create({
-    sheet: {
-        maxHeight: '70%',
-        borderTopLeftRadius: 12,
-        borderTopRightRadius: 12,
-        paddingTop: 16,
-        paddingBottom: 24,
-    },
-    title: {
-        fontSize: 18,
-        fontWeight: '600',
-        textAlign: 'center',
-        marginBottom: 8,
-    },
-    subtitle: {
-        fontSize: 13,
-        textAlign: 'center',
-        marginBottom: 8,
-        paddingHorizontal: 16,
-    },
-    loader: {marginVertical: 24},
-    center: {alignItems: 'center', gap: 12, padding: 24},
-    error: {textAlign: 'center', lineHeight: 20},
-    retryText: {fontWeight: '600'},
-    empty: {textAlign: 'center', padding: 24},
-    search: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        height: 40,
-        marginVertical: 2,
-        borderRadius: 20,
-        paddingHorizontal: 14,
-    },
-    searchInput: {flex: 1, fontSize: 14, padding: 0, height: 40},
-    list: {flexShrink: 1},
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        gap: 8,
-    },
-    cancelBtn: {alignItems: 'center', paddingTop: 12},
-});

@@ -7,6 +7,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {UI_TOKENS} from './helpers/ui-test-utils';
 
 const mockWebViewProps: Array<Record<string, unknown>> = [];
 
@@ -133,9 +134,9 @@ describe('RichDocumentWebView 暗色白闪 A+B（T-PF1/T-PF2）', () => {
     mockWebViewProps.length = 0;
   });
 
-  // T-PF1：mock 主题 background='#fff'、surface='#f2f2f7' 取值不同——
-  // 断言等于 background 即同时排除误用 surface（RULE #17 颜色映射陷阱）。
-  it('T-PF1：WebView 本体 style 含 tokens.background 底色', () => {
+  // T-PF1：底色改走 unistyles 样式表（注册的浅色主题）——断言等于主题 background，
+  // 并排除误用 surface（RULE #17 颜色映射陷阱；浅色下 surface=#FFFFFF ≠ background）。
+  it('T-PF1：WebView 本体 style 含主题 background 底色（样式表）', () => {
     act(() => {
       TestRenderer.create(<RichDocumentWebView plain="hello" />);
     });
@@ -144,8 +145,8 @@ describe('RichDocumentWebView 暗色白闪 A+B（T-PF1/T-PF2）', () => {
       string,
       unknown
     >;
-    expect(flat).toEqual(expect.objectContaining({backgroundColor: '#fff'}));
-    expect(flat?.backgroundColor).not.toBe('#f2f2f7');
+    expect(flat).toEqual(expect.objectContaining({backgroundColor: UI_TOKENS.background}));
+    expect(flat?.backgroundColor).not.toBe(UI_TOKENS.surface);
   });
 
   // T-PF2：锁注入串形态——IIFE + documentElement null 防护 + 只写 --bg，
@@ -214,7 +215,8 @@ describe('RichDocumentWebView 暗色白闪 C′+E（T-PF5/T-PF6）', () => {
     expect(flat).toEqual(
       expect.objectContaining({
         position: 'absolute',
-        backgroundColor: '#fff',
+        // E 遮罩底色改走样式表（注册的浅色主题 background）。
+        backgroundColor: UI_TOKENS.background,
       }),
     );
     const last = mockWebViewProps[mockWebViewProps.length - 1];

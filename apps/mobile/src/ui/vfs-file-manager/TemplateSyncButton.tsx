@@ -1,10 +1,12 @@
 /**
  * 模板同步工具栏按钮（纯组件）：pull / push 共用，图标与朗读文案由调用点给
  * （确认弹窗与动作归控制器 hook useVfsFileManager），这里只收 busy 与 onPress。
+ * ActivityIndicator 的 color 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React from 'react';
-import {ActivityIndicator, Pressable, StyleSheet} from 'react-native';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {ActivityIndicator, Pressable} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
+import {templateSyncButtonStyles as styles} from '@/styles/ui/vfs-file-manager/TemplateSyncButton.styles';
 
 type Props = {
     /** 按钮图标（SyncPullIcon / SyncPushIcon）。 */
@@ -18,20 +20,10 @@ type Props = {
 };
 
 export function TemplateSyncButton({icon, label, busy, onPress}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     return (
         <Pressable accessibilityLabel={label} style={styles.iconBtn} disabled={busy} onPress={onPress}>
-            {busy ? <ActivityIndicator size="small" color={tokens.primary} /> : icon}
+            {busy ? <ActivityIndicator size="small" color={theme.primary} /> : icon}
         </Pressable>
     );
 }
-
-const styles = StyleSheet.create({
-    iconBtn: {
-        width: 40,
-        height: 40,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 10,
-    },
-});

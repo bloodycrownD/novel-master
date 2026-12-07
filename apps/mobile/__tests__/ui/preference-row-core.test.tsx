@@ -8,6 +8,7 @@ import {join} from 'path';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {StyleSheet} from 'react-native';
+import {StyleSheet as UnistylesStyleSheet} from 'react-native-unistyles';
 import {Icon as PaperIcon, IconButton as PaperIconButton} from 'react-native-paper';
 import {AppDialog} from '@/ui/dialog/AppDialog';
 import {PreferenceDangerRow} from '@/ui/preference-row/PreferenceDangerRow';
@@ -159,7 +160,8 @@ describe('PreferenceRow', () => {
 describe('PreferenceGroup', () => {
     const rows = (count: number, icon?: string) => Array.from({length: count}, (_, index) => <PreferenceLinkRow key={index} testID={`r${index}`} accessibilityLabel={`行${index}`} title={`行${index}`} icon={icon} onPress={jest.fn()} />);
 
-    const dividersOf = (renderer: TestRenderer.ReactTestRenderer) => hosts(renderer, node => styleOf(node).height === StyleSheet.hairlineWidth && styleOf(node).marginLeft === 16);
+    // exp/unistyles：分隔线的 hairlineWidth 来自样式表（替身常量 1；与 RN 的 0.5 同义细线）。
+    const dividersOf = (renderer: TestRenderer.ReactTestRenderer) => hosts(renderer, node => styleOf(node).height === UnistylesStyleSheet.hairlineWidth && styleOf(node).marginLeft === 16);
 
     it('卡片：组间距、标题样式、圆角与投影', () => {
         let renderer!: TestRenderer.ReactTestRenderer;

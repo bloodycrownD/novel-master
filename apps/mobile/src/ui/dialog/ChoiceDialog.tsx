@@ -2,11 +2,13 @@
  * 选项弹窗（AppDialog）：「从几项里选一个」的居中小卡片，每项一行（左侧单线图标 + 文字），没有按钮行。
  * 当选择器用时给当前项标 `selected`：文字主题色、行尾对号。点某项先关闭（onDismiss，让调用方先收起
  * 行菜单等状态）再执行该项的回调；点遮罩 / 按返回键就是整体取消，没有「返回上一级」。visible 为 false 时整个卸载。
+ * LineIcon 的 color 是 props（非样式），经 useUnistyles 取主题值；标签色随选中态经样式表动态函数。
  */
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {choiceDialogStyles as styles} from '@/styles/ui/dialog/ChoiceDialog.styles';
 import {AppDialog} from './AppDialog';
 
 export type ChoiceDialogItem = {
@@ -28,7 +30,7 @@ type Props = {
 };
 
 export function ChoiceDialog({visible, title, items, onDismiss, testID}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
 
     // 关闭时整棵不挂（AppDialog 的 safe-area / 键盘监听只该在窗口打开时跑）。
     if (!visible) {
@@ -52,18 +54,12 @@ export function ChoiceDialog({visible, title, items, onDismiss, testID}: Props) 
                         }}
                         style={styles.item}
                     >
-                        <View style={styles.iconSlot}>{item.line == null ? null : <LineIcon name={item.line} color={tokens.primary} size={20} />}</View>
-                        <Text style={[styles.label, {color: selected ? tokens.primary : tokens.text}]}>{item.label}</Text>
-                        {selected ? <LineIcon name="check" color={tokens.primary} size={18} /> : null}
+                        <View style={styles.iconSlot}>{item.line == null ? null : <LineIcon name={item.line} color={theme.primary} size={20} />}</View>
+                        <Text style={styles.label(selected)}>{item.label}</Text>
+                        {selected ? <LineIcon name="check" color={theme.primary} size={18} /> : null}
                     </Pressable>
                 );
             })}
         </AppDialog>
     );
 }
-
-const styles = StyleSheet.create({
-    item: {height: 50, flexDirection: 'row', alignItems: 'center', gap: 12},
-    iconSlot: {width: 20, alignItems: 'center'},
-    label: {flex: 1, fontSize: 15},
-});

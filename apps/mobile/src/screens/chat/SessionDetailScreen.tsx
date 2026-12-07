@@ -14,7 +14,7 @@
  * - meta 还没加载出来时不渲染卡片（停在加载态），天然不会被误点。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {DeviceEventEmitter, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {DeviceEventEmitter, Platform, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
 import {ABORT_KEY} from '@novel-master/core/abort';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
@@ -35,6 +35,7 @@ import {agentActivity} from '@/lib/manager/agent-activity';
 import {AppConfirm} from '@/lib/app-confirm';
 import {ProjectComposerStatusService} from '@/lib/service/projects/project-composer-status.service';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
+import {sessionDetailStyles as styles} from '@/styles/screens/chat/SessionDetailScreen.styles';
 
 type ScreenRoute = RouteProp<RootStackParamList, 'SessionDetail'>;
 type ScreenNavigation = NativeStackNavigationProp<RootStackParamList, 'SessionDetail'>;
@@ -212,22 +213,13 @@ export function SessionDetailScreen() {
 
     if (loading || meta == null) {
         return (
-            <View style={[styles.root, {backgroundColor: tokens.background}]}>
+            <View style={styles.root}>
                 <View style={styles.center}>
-                    <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.loading"})}</Text>
+                    <Text style={styles.loadingText}>{coreT({key: "ui.common.loading"})}</Text>
                 </View>
             </View>
         );
     }
-
-    // 卡片阴影样式：iOS 用 shadow*，Android 用 elevation，统一浮起感。
-    const cardShadow = {
-        shadowColor: '#000',
-        shadowOffset: {width: 0, height: 1},
-        shadowOpacity: 0.06,
-        shadowRadius: 3,
-        elevation: 2,
-    };
 
     // 聊天名 inline 编辑时软键盘弹起要抬升内容，TextInput 不被键盘盖住。
     // iOS 走 KeyboardAvoidingView 的 padding；Android 上 react-native-keyboard-controller
@@ -250,7 +242,7 @@ export function SessionDetailScreen() {
                 {editingTitle ? (
                     <TextInput
                         testID="session-title-input"
-                        style={[styles.titleInput, {color: tokens.text, borderColor: tokens.border}]}
+                        style={styles.titleInput}
                         value={titleDraft}
                         autoFocus
                         onChangeText={setTitleDraft}
@@ -262,10 +254,10 @@ export function SessionDetailScreen() {
                     />
                 ) : (
                     <Pressable testID="session-title" onPress={startEditTitle} accessibilityLabel={coreT({key: "ui.session.rename_title"})} style={styles.titleRow}>
-                        <Text style={[styles.titleValue, {color: tokens.text}]} numberOfLines={2}>
+                        <Text style={styles.titleValue} numberOfLines={2}>
                             {sessionTitle || coreT({key: "ui.session.untitled"})}
                         </Text>
-                        <Text style={[styles.titleEditGlyph, {color: tokens.textTertiary}]}>✎</Text>
+                        <Text style={styles.titleEditGlyph}>✎</Text>
                     </Pressable>
                 )}
             </View>
@@ -275,27 +267,19 @@ export function SessionDetailScreen() {
                 testID="agent-row"
                 onPress={openAgentPicker}
                 accessibilityLabel={coreT({key: "ui.session.switch_agent"})}
-                style={[
-                    styles.card,
-                    cardShadow,
-                    {
-                        backgroundColor: tokens.surface,
-                        borderColor: tokens.borderLight,
-                        opacity: agentLocked ? 0.6 : 1,
-                    },
-                ]}
+                style={styles.card(agentLocked)}
             >
-                <View style={[styles.iconBox, {backgroundColor: tokens.primary + '1A'}]}>
+                <View style={styles.iconBox}>
                     <Text style={styles.iconGlyph}>🤖</Text>
                 </View>
                 <View style={styles.cardBody}>
-                    <Text style={[styles.cardLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.session.current_agent"})}</Text>
-                    <Text style={[styles.cardValue, {color: tokens.text}]} numberOfLines={1}>
+                    <Text style={styles.cardLabel}>{coreT({key: "ui.session.current_agent"})}</Text>
+                    <Text style={styles.cardValue} numberOfLines={1}>
                         {meta.agentName}
                     </Text>
-                    {ChatAgentMeta.isDeleted(meta) ? <Text style={[styles.lockHint, {color: tokens.textTertiary}]}>{AGENT_RESELECT_HINT}</Text> : null}
+                    {ChatAgentMeta.isDeleted(meta) ? <Text style={styles.lockHint}>{AGENT_RESELECT_HINT}</Text> : null}
                 </View>
-                <Text style={[styles.chevron, {color: tokens.textTertiary}]}>{agentLocked ? '🔒' : '›'}</Text>
+                <Text style={styles.chevron}>{agentLocked ? '🔒' : '›'}</Text>
             </Pressable>
 
             {/* 当前大模型：点击直接弹 ModelPickerModal，locked 时仅提示。 */}
@@ -303,26 +287,18 @@ export function SessionDetailScreen() {
                 testID="model-row"
                 onPress={openModelPicker}
                 accessibilityLabel={coreT({key: "ui.session.switch_model"})}
-                style={[
-                    styles.card,
-                    cardShadow,
-                    {
-                        backgroundColor: tokens.surface,
-                        borderColor: tokens.borderLight,
-                        opacity: modelLocked ? 0.6 : 1,
-                    },
-                ]}
+                style={styles.card(modelLocked)}
             >
-                <View style={[styles.iconBox, {backgroundColor: tokens.primary + '1A'}]}>
+                <View style={styles.iconBox}>
                     <Text style={styles.iconGlyph}>⚡</Text>
                 </View>
                 <View style={styles.cardBody}>
-                    <Text style={[styles.cardLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.session.current_model"})}</Text>
-                    <Text style={[styles.cardValue, {color: tokens.text}]} numberOfLines={1}>
+                    <Text style={styles.cardLabel}>{coreT({key: "ui.session.current_model"})}</Text>
+                    <Text style={styles.cardValue} numberOfLines={1}>
                         {meta.modelLabel}
                     </Text>
                 </View>
-                <Text style={[styles.chevron, {color: tokens.textTertiary}]}>{modelLocked ? '🔒' : '›'}</Text>
+                <Text style={styles.chevron}>{modelLocked ? '🔒' : '›'}</Text>
             </Pressable>
 
             {/* 查看提示词：跳转到 RealPromptScreen，预览当前会话实际发送的提示词。 */}
@@ -334,23 +310,16 @@ export function SessionDetailScreen() {
                     navigation.navigate('RealPrompt', {projectId, sessionId})
                 }
                 accessibilityLabel={coreT({key: "ui.nav.view_prompt"})}
-                style={[
-                    styles.card,
-                    cardShadow,
-                    {
-                        backgroundColor: tokens.surface,
-                        borderColor: tokens.borderLight,
-                    },
-                ]}
+                style={styles.card(false)}
             >
-                <View style={[styles.iconBox, {backgroundColor: tokens.primary + '1A'}]}>
+                <View style={styles.iconBox}>
                     <Text style={styles.iconGlyph}>📄</Text>
                 </View>
                 <View style={styles.cardBody}>
-                    <Text style={[styles.cardLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.nav.view_prompt"})}</Text>
-                    <Text style={[styles.cardValue, {color: tokens.text}]}>{coreT({key: "ui.session.view_prompt_value"})}</Text>
+                    <Text style={styles.cardLabel}>{coreT({key: "ui.nav.view_prompt"})}</Text>
+                    <Text style={styles.cardValue}>{coreT({key: "ui.session.view_prompt_value"})}</Text>
                 </View>
-                <Text style={[styles.chevron, {color: tokens.textTertiary}]}>›</Text>
+                <Text style={styles.chevron}>›</Text>
             </Pressable>
 
             {/* 压缩上下文：发 SESSION_COMPACTION_REQUESTED 事件，与聊天页抽屉入口一致。
@@ -360,46 +329,32 @@ export function SessionDetailScreen() {
                     testID="compact-cancel-row"
                     onPress={handleCancelCompaction}
                     accessibilityLabel={coreT({key: "ui.session.cancel_compact"})}
-                    style={[
-                        styles.card,
-                        cardShadow,
-                        {
-                            backgroundColor: tokens.surface,
-                            borderColor: tokens.borderLight,
-                        },
-                    ]}
+                    style={styles.card(false)}
                 >
-                    <View style={[styles.iconBox, {backgroundColor: tokens.primary + '1A'}]}>
+                    <View style={styles.iconBox}>
                         <Text style={styles.iconGlyph}>🗜️</Text>
                     </View>
                     <View style={styles.cardBody}>
-                        <Text style={[styles.cardLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.session.compact_context"})}</Text>
-                        <Text style={[styles.cardValue, {color: tokens.text}]}>{coreT({key: "ui.session.compacting"})}</Text>
+                        <Text style={styles.cardLabel}>{coreT({key: "ui.session.compact_context"})}</Text>
+                        <Text style={styles.cardValue}>{coreT({key: "ui.session.compacting"})}</Text>
                     </View>
-                    <Text style={[styles.cancelAction, {color: tokens.danger}]}>{coreT({key: "ui.common.cancel"})}</Text>
+                    <Text style={styles.cancelAction}>{coreT({key: "ui.common.cancel"})}</Text>
                 </Pressable>
             ) : (
                 <Pressable
                     testID="compact-row"
                     onPress={handleCompact}
                     accessibilityLabel={coreT({key: "ui.session.compact_context"})}
-                    style={[
-                        styles.card,
-                        cardShadow,
-                        {
-                            backgroundColor: tokens.surface,
-                            borderColor: tokens.borderLight,
-                        },
-                    ]}
+                    style={styles.card(false)}
                 >
-                    <View style={[styles.iconBox, {backgroundColor: tokens.primary + '1A'}]}>
+                    <View style={styles.iconBox}>
                         <Text style={styles.iconGlyph}>🗜️</Text>
                     </View>
                     <View style={styles.cardBody}>
-                        <Text style={[styles.cardLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.session.compact_context"})}</Text>
-                        <Text style={[styles.cardValue, {color: tokens.text}]}>{coreT({key: "ui.session.compact_value"})}</Text>
+                        <Text style={styles.cardLabel}>{coreT({key: "ui.session.compact_context"})}</Text>
+                        <Text style={styles.cardValue}>{coreT({key: "ui.session.compact_value"})}</Text>
                     </View>
-                    <Text style={[styles.chevron, {color: tokens.textTertiary}]}>›</Text>
+                    <Text style={styles.chevron}>›</Text>
                 </Pressable>
             )}
 
@@ -408,29 +363,22 @@ export function SessionDetailScreen() {
                 testID="skills-row"
                 onPress={() => navigation.navigate('SkillPanel', {projectId})}
                 accessibilityLabel={coreT({key: "ui.nav.skills"})}
-                style={[
-                    styles.card,
-                    cardShadow,
-                    {
-                        backgroundColor: tokens.surface,
-                        borderColor: tokens.borderLight,
-                    },
-                ]}
+                style={styles.card(false)}
             >
-                <View style={[styles.iconBox, {backgroundColor: tokens.primary + '1A'}]}>
+                <View style={styles.iconBox}>
                     <Text style={styles.iconGlyph}>🧩</Text>
                 </View>
                 <View style={styles.cardBody}>
-                    <Text style={[styles.cardLabel, {color: tokens.textSecondary}]}>{coreT({key: "ui.nav.skills"})}</Text>
-                    <Text style={[styles.cardValue, {color: tokens.text}]}>{coreT({key: "ui.session.skills_value"})}</Text>
+                    <Text style={styles.cardLabel}>{coreT({key: "ui.nav.skills"})}</Text>
+                    <Text style={styles.cardValue}>{coreT({key: "ui.session.skills_value"})}</Text>
                 </View>
-                <Text style={[styles.chevron, {color: tokens.textTertiary}]}>›</Text>
+                <Text style={styles.chevron}>›</Text>
             </Pressable>
         </ScrollView>
     );
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={styles.root}>
             {Platform.OS === 'ios' ? (
                 <KeyboardAvoidingView style={styles.scroll} behavior="padding">
                     {scrollBody}
@@ -444,58 +392,3 @@ export function SessionDetailScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    scroll: {flex: 1},
-    scrollContent: {paddingHorizontal: 16, paddingTop: 32, paddingBottom: 40},
-    center: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-    },
-    titleBlock: {marginBottom: 24, paddingHorizontal: 4},
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
-    titleValue: {flex: 1, fontSize: 24, fontWeight: '700'},
-    // 右侧弱化铅笔，提示用户标题可点编辑；不喧宾夺主。
-    titleEditGlyph: {fontSize: 16, fontWeight: '400'},
-    titleInput: {
-        fontSize: 22,
-        fontWeight: '600',
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 10,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-    },
-    card: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        borderRadius: 14,
-        padding: 14,
-        marginBottom: 14,
-        borderWidth: StyleSheet.hairlineWidth,
-        gap: 12,
-    },
-    // 左侧头像容器：圆形 + 浅色 tint，给卡片"头像感"。
-    iconBox: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    iconGlyph: {fontSize: 20},
-    cardBody: {flex: 1, gap: 2},
-    cardLabel: {fontSize: 13, fontWeight: '500'},
-    cardValue: {fontSize: 16, fontWeight: '600'},
-    // 右侧 chevron / 锁图标，暗示是否可点。
-    chevron: {fontSize: 18, fontWeight: '500'},
-    // 压缩在途的右侧文字按钮。
-    cancelAction: {fontSize: 15, fontWeight: '600'},
-    lockHint: {fontSize: 12, marginTop: 4, lineHeight: 16},
-});

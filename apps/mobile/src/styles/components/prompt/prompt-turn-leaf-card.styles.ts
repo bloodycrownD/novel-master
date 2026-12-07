@@ -1,0 +1,19 @@
+/**
+ * 提示词叶子卡样式（exp/unistyles 迁入 src/styles）。
+ * blockCard 形态（智能体配置同款）：1px 边 + 左 3px primary 粗条 + 10 圆角；
+ * 底色沉一档（bgSecondary）。
+ */
+import {StyleSheet} from 'react-native-unistyles';
+
+export const promptTurnLeafCardStyles = StyleSheet.create(theme => ({
+    card: {
+        borderWidth: 1,
+        borderLeftWidth: 3,
+        borderRadius: 10,
+        padding: 12,
+        backgroundColor: theme.bgSecondary,
+        borderColor: theme.border,
+        borderLeftColor: theme.primary,
+    },
+    preview: {fontSize: 12, lineHeight: 17, color: theme.text},
+}));

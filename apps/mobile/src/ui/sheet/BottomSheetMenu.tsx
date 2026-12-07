@@ -4,15 +4,17 @@
  * 传 disabled 置灰不可点，不再需要平行的 drawer 实现。
  * 项可带一层 subMenu：显隐由外部持有（visible），点父项调 open 进子列表，
  * 子列表的取消 / 选择走子级 onClose / onSelect；本组件不持有任何开关状态。
+ * 遮罩色取主题 scrimMenu 经 backdropColor 传给 ModalShell。
  */
 import React from 'react';
 import {coreT} from '@/i18n/core';
-import {Pressable, StyleSheet, Text} from 'react-native';
+import {Pressable, Text} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import type {LineIconName} from '@/ui/icons/line-icons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {bottomSheetMenuStyles as styles} from '@/styles/ui/sheet/BottomSheetMenu.styles';
 
 /** 子菜单的形状：与 MenuModel 的 subMenu 结构兼容（结构类型对接，不反向依赖 lib）。 */
 export interface SheetSubMenu {
@@ -51,7 +53,7 @@ export function BottomSheetMenu({
     onSelect,
     onClose,
 }: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const insets = useSafeAreaInsets();
     // 某项的子菜单开着就整张切到子列表（父项隐藏）；子菜单收起即回到父列表。
     const opened = items.find(item => item.subMenu?.visible)?.subMenu;
@@ -67,27 +69,25 @@ export function BottomSheetMenu({
             variant="bottom"
             animationType="slide"
             statusBarTranslucent
-            backdropColor={tokens.scrimMenu}
+            backdropColor={theme.scrimMenu}
             panelStyle={[styles.sheet, {paddingBottom: Math.max(insets.bottom, 16)}]}
         >
             {activeTitle ? (
-                <Text style={[styles.title, {color: tokens.textSecondary}]}>
+                <Text style={styles.title}>
                     {activeTitle}
                 </Text>
             ) : null}
             {activeItems.map(item => {
-                let labelColor: string;
+                let labelState: 'text' | 'disabled' | 'danger' = 'text';
                 if (item.disabled) {
-                    labelColor = tokens.textTertiary;
+                    labelState = 'disabled';
                 } else if (item.danger) {
-                    labelColor = tokens.danger;
-                } else {
-                    labelColor = tokens.text;
+                    labelState = 'danger';
                 }
                 return (
                     <Pressable
                         key={item.action}
-                        style={[styles.item, {borderTopColor: tokens.border}]}
+                        style={styles.item}
                         disabled={item.disabled}
                         onPress={() => {
                             if (item.subMenu != null) {
@@ -103,40 +103,16 @@ export function BottomSheetMenu({
                         }}
                     >
                         {item.line != null ? <IconTile bare line={item.line} danger={item.danger} /> : null}
-                        <Text style={[styles.itemText, {color: labelColor}]}>{item.label}</Text>
+                        <Text style={styles.itemText(labelState)}>{item.label}</Text>
                     </Pressable>
                 );
             })}
             <Pressable
-                style={[styles.item, {borderTopColor: tokens.border}]}
+                style={styles.item}
                 onPress={activeOnClose}
             >
-                <Text style={[styles.itemText, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.cancel"})}</Text>
+                <Text style={styles.cancelText}>{coreT({key: "ui.common.cancel"})}</Text>
             </Pressable>
         </ModalShell>
     );
 }
-
-const styles = StyleSheet.create({
-    sheet: {
-        borderTopLeftRadius: 12,
-        borderTopRightRadius: 12,
-        overflow: 'hidden',
-    },
-    title: {
-        textAlign: 'center',
-        paddingVertical: 12,
-        fontSize: 13,
-    },
-    item: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        paddingVertical: 16,
-        paddingHorizontal: 20,
-        borderTopWidth: StyleSheet.hairlineWidth,
-    },
-    itemText: {
-        fontSize: 16,
-    },
-});

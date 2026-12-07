@@ -3,10 +3,10 @@
  * 确认后配置与 SKSP 密钥（bearer / headers / oauth）一并清除，不可撤销。
  */
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import {Button} from '@/ui/button/Button';
 import {ModalShell} from '@/ui/dialog/ModalShell';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {mcpDeleteConfirmDialogStyles} from '@/styles/components/mcp/mcp-delete-confirm-dialog.styles';
 import {settingsTranslator} from '@/i18n/settings';
 
 interface Props {
@@ -20,16 +20,15 @@ interface Props {
 }
 
 export function McpDeleteConfirmDialog({ids, deleting, onCancel, onConfirm, testIDPrefix}: Props) {
-    const {tokens} = useTheme();
     return (
-        <ModalShell visible={ids.length > 0} onClose={onCancel} variant="center" animationType="fade" panelStyle={styles.panel}>
-            <Text style={[styles.title, {color: tokens.text}]}>{settingsTranslator({key: 'settings.mcp.delete_title'})}</Text>
+        <ModalShell visible={ids.length > 0} onClose={onCancel} variant="center" animationType="fade" panelStyle={mcpDeleteConfirmDialogStyles.panel}>
+            <Text style={mcpDeleteConfirmDialogStyles.title}>{settingsTranslator({key: 'settings.mcp.delete_title'})}</Text>
             {ids.map(id => (
-                <Text key={id} style={[styles.body, {color: tokens.textSecondary}]}>
+                <Text key={id} style={mcpDeleteConfirmDialogStyles.body}>
                     {settingsTranslator({key: 'settings.mcp.delete_notice', params: {id}})}
                 </Text>
             ))}
-            <View style={styles.actions}>
+            <View style={mcpDeleteConfirmDialogStyles.actions}>
                 <Button mode="text" tone="neutral" onPress={onCancel} disabled={deleting} testID={`${testIDPrefix}-cancel`}>
                     {settingsTranslator({key: 'settings.mcp.list.cancel'})}
                 </Button>
@@ -41,15 +40,3 @@ export function McpDeleteConfirmDialog({ids, deleting, onCancel, onConfirm, test
     );
 }
 
-const styles = StyleSheet.create({
-    panel: {
-        borderRadius: 16,
-        width: '100%',
-        paddingHorizontal: 20,
-        paddingTop: 20,
-        paddingBottom: 8,
-    },
-    title: {fontSize: 17, fontWeight: '600', marginBottom: 14},
-    body: {fontSize: 14, lineHeight: 21, marginBottom: 8},
-    actions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 4},
-});

@@ -9,6 +9,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {StyleSheet, View} from 'react-native';
+import {StyleSheet as UnistylesStyleSheet} from 'react-native-unistyles';
 import {Button as PaperButton, IconButton as PaperIconButton} from 'react-native-paper';
 import {SettingsFooter} from '@/ui/preference-row/SettingsFooter';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
@@ -95,7 +96,7 @@ describe('SettingsPage', () => {
         const withFooter = renderPage(page(<SettingsFooter label="完成" onPress={jest.fn()} />));
         const wrap = withFooter.renderer.root.find(n => styleOf(n).position === 'absolute' && styleOf(n).bottom === 0);
         expect(styleOf(wrap).paddingBottom).toBe(34);
-        expect(styleOf(wrap).borderTopWidth).toBe(StyleSheet.hairlineWidth);
+        expect(styleOf(wrap).borderTopWidth).toBe(UnistylesStyleSheet.hairlineWidth);
         expect(styleOf(wrap).borderTopColor).toBe(UI_TOKENS.borderLight);
         mockInsets = {...mockInsets, bottom: 0};
     });

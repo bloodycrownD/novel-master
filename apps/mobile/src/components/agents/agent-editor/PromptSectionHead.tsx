@@ -3,10 +3,10 @@
  * 左侧区名 + 右侧「添加」，persist 与 dynamic 两个区块共用。区域开关在布局分组的开关行上。
  */
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {promptSectionHeadStyles} from '@/styles/components/agents/agent-editor/prompt-section-head.styles';
 
 type Props = {
     label: string;
@@ -16,13 +16,10 @@ type Props = {
 };
 
 export function PromptSectionHead({label, onAdd, disabled = false}: Props) {
-    const {tokens} = useTheme();
     return (
-        <View style={styles.head}>
-            <Text style={[styles.label, {color: tokens.text}]}>{label}</Text>
+        <View style={promptSectionHeadStyles.head}>
+            <Text style={promptSectionHeadStyles.label}>{label}</Text>
             <IconButton line="plus" accessibilityLabel={coreT({key: "ui.common.add"})} onPress={onAdd} disabled={disabled} />
         </View>
     );
 }
-
-const styles = StyleSheet.create({head: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40}, label: {fontSize: 12, fontWeight: '700'}});

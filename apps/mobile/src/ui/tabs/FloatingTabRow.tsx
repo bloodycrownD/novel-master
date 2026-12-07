@@ -5,8 +5,9 @@
  * 置灰页签（动作位不受影响，由动作自己管）。
  */
 import React, {type ReactNode} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {Tabs, type TabOption} from '@/ui/tabs/Tabs';
+import {floatingTabRowStyles as styles} from '@/styles/ui/tabs/FloatingTabRow.styles';
 
 type Props<T extends string> = {
     readonly options: ReadonlyArray<TabOption<T>>;
@@ -30,9 +31,3 @@ export function FloatingTabRow<T extends string>({options, value, onChange, acti
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    // 页签在左、动作位贴右；没有动作位时页签保持左对齐（宽度随内容，不拉伸）。
-    row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-    action: {flexShrink: 0},
-});

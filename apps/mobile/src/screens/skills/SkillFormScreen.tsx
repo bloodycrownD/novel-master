@@ -20,7 +20,7 @@
  *   作 create/import 的底部胶囊。
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -55,6 +55,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
+import {skillFormStyles as styles} from '@/styles/screens/skills/SkillFormScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type FormRoute = RouteProp<RootStackParamList, 'SkillForm'>;
@@ -66,7 +67,6 @@ const SCOPE_OPTIONS: ReadonlyArray<{value: 'global' | 'project'; label: string}>
 ];
 
 export function SkillFormScreen() {
-    const {tokens} = useTheme();
     const {showToast} = useToast();
     const navigation = useNavigation<Nav>();
     const route = useRoute<FormRoute>();
@@ -405,7 +405,7 @@ export function SkillFormScreen() {
 
     if (mode === 'edit' && loading && item == null) {
         return (
-            <View style={[styles.fill, {backgroundColor: tokens.background}]}>
+            <View style={styles.fill}>
                 <ListStateView kind="loading" testID="skill-form-state" />
             </View>
         );
@@ -516,9 +516,3 @@ export function SkillFormScreen() {
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    fill: {flex: 1},
-    // 顶栏动作位容器：AppHeader 的 actionSlot 无 flexDirection，两颗按钮自己排 row。
-    headerActions: {flexDirection: 'row', alignItems: 'center'},
-});

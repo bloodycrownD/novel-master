@@ -8,9 +8,10 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import type {WorkplaceListRow} from '@novel-master/core/workplace';
 import {VfsRoots} from '@novel-master/core/vfs';
+import {useUnistyles} from 'react-native-unistyles';
 import {AppModal} from '@/ui/dialog/AppModal';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {fileReferencePickerStyles} from '@/styles/components/vfs/file-reference-picker.styles';
 import {FormatError} from '@/lib/errors/format-error';
 import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {VfsRowMapper, parentLogicalPath} from '@/lib/common/vfs-row-mapper';
@@ -48,7 +49,8 @@ export namespace PickerRows {
 
 export function FileReferencePicker(props: Props) {
     const {visible, onClose} = props;
-    const {tokens} = useTheme();
+    // ActivityIndicator 的 color 是 prop 不是 style，unistyles 管不到；主题经 useUnistyles 取。
+    const {theme: tokens} = useUnistyles();
     const runtime = useRuntime();
     const [rows, setRows] = useState<WorkplaceListRow[]>([]);
     const [currentPath, setCurrentPath] = useState('/');
@@ -124,13 +126,13 @@ export function FileReferencePicker(props: Props) {
 
     return (
         <AppModal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-            <View style={styles.overlay}>
+            <View style={fileReferencePickerStyles.overlay}>
                 <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-                <View style={[styles.panel, {backgroundColor: tokens.surface}]}>
-                    <Text style={[styles.title, {color: tokens.text}]}>{coreT({key: 'ui.chat.reference_files'})}</Text>
-                    <Text style={{color: tokens.textSecondary, marginBottom: 8}}>{coreT({key: 'ui.chat.file_ref_hint'})}</Text>
-                    <View style={styles.navBar}>
-                        <Text style={[styles.cwd, {color: tokens.text}]} numberOfLines={1} testID="file-ref-cwd">
+                <View style={fileReferencePickerStyles.panel}>
+                    <Text style={fileReferencePickerStyles.title}>{coreT({key: 'ui.chat.reference_files'})}</Text>
+                    <Text style={fileReferencePickerStyles.hint}>{coreT({key: 'ui.chat.file_ref_hint'})}</Text>
+                    <View style={fileReferencePickerStyles.navBar}>
+                        <Text style={fileReferencePickerStyles.cwd} numberOfLines={1} testID="file-ref-cwd">
                             {currentPath}
                         </Text>
                         <Pressable
@@ -140,95 +142,77 @@ export function FileReferencePicker(props: Props) {
                                     setCurrentPath(parentPath);
                                 }
                             }}
-                            style={styles.navBtn}
+                            style={fileReferencePickerStyles.navBtn}
                             testID="file-ref-go-up"
                         >
-                            <Text
-                                style={{
-                                    color: canGoUp ? tokens.primary : tokens.textSecondary,
-                                }}
-                            >
+                            <Text style={fileReferencePickerStyles.navUp(canGoUp)}>
                                 {coreT({key: 'ui.chat.parent_dir'})}
                             </Text>
                         </Pressable>
-                        <Pressable onPress={selectCurrentDir} style={styles.navBtn} testID="file-ref-select-cwd">
-                            <Text
-                                style={{
-                                    color: tokens.primary,
-                                }}
-                            >
+                        <Pressable onPress={selectCurrentDir} style={fileReferencePickerStyles.navBtn} testID="file-ref-select-cwd">
+                            <Text style={fileReferencePickerStyles.navAction}>
                                 {selectDirLabel}
                             </Text>
                         </Pressable>
                     </View>
-                    {error ? <Text style={{color: tokens.danger, marginBottom: 8}}>{error}</Text> : null}
+                    {error ? <Text style={fileReferencePickerStyles.errorText}>{error}</Text> : null}
                     {loading ? (
                         <ActivityIndicator color={tokens.primary} />
                     ) : (
                         <FlatList
                             data={visibleRows}
                             keyExtractor={item => `${item.kind}:${item.path}`}
-                            style={styles.list}
+                            style={fileReferencePickerStyles.list}
                             renderItem={({item}) => {
                                 const pathParts = item.path.split('/').filter(Boolean);
                                 const label = pathParts[pathParts.length - 1] ?? item.path;
                                 if (item.kind === 'dir') {
                                     const checked = selectedDirs.has(item.path);
                                     return (
-                                        <View style={styles.row} testID={`file-ref-dir-${item.path}`}>
+                                        <View style={fileReferencePickerStyles.row} testID={`file-ref-dir-${item.path}`}>
                                             <Pressable
                                                 onPress={() => setSelectedDirs(prev => PickerRows.toggleInSet(prev, item.path))}
-                                                style={styles.checkHit}
+                                                style={fileReferencePickerStyles.checkHit}
                                                 testID={`file-ref-dir-check-${item.path}`}
                                                 accessibilityLabel={coreT({key: 'ui.chat.pick_dir_aria', params: {label}})}
                                             >
-                                                <Text style={{color: tokens.text}}>{checked ? '☑' : '☐'}</Text>
+                                                <Text style={fileReferencePickerStyles.checkMark}>{checked ? '☑' : '☐'}</Text>
                                             </Pressable>
-                                            <Pressable style={styles.rowBody} onPress={() => setCurrentPath(item.path)} testID={`file-ref-dir-enter-${item.path}`} accessibilityLabel={coreT({key: 'ui.chat.enter_dir_aria', params: {label}})}>
-                                                <Text
-                                                    style={{
-                                                        color: tokens.text,
-                                                        flex: 1,
-                                                    }}
-                                                >
+                                            <Pressable style={fileReferencePickerStyles.rowBody} onPress={() => setCurrentPath(item.path)} testID={`file-ref-dir-enter-${item.path}`} accessibilityLabel={coreT({key: 'ui.chat.enter_dir_aria', params: {label}})}>
+                                                <Text style={fileReferencePickerStyles.rowLabel}>
                                                     📁 {label}
                                                 </Text>
-                                                <Text style={{color: tokens.textSecondary}}>›</Text>
+                                                <Text style={fileReferencePickerStyles.rowChevron}>›</Text>
                                             </Pressable>
                                         </View>
                                     );
                                 }
                                 const checked = selectedFiles.has(item.path);
                                 return (
-                                    <View style={styles.row} testID={`file-ref-file-row-${item.path}`}>
-                                        <Pressable onPress={() => toggleFile(item.path)} style={styles.checkHit} testID={`file-ref-file-${item.path}`} accessibilityLabel={coreT({key: 'ui.chat.pick_file_aria', params: {label}})}>
-                                            <Text style={{color: tokens.text}}>{checked ? '☑' : '☐'}</Text>
+                                    <View style={fileReferencePickerStyles.row} testID={`file-ref-file-row-${item.path}`}>
+                                        <Pressable onPress={() => toggleFile(item.path)} style={fileReferencePickerStyles.checkHit} testID={`file-ref-file-${item.path}`} accessibilityLabel={coreT({key: 'ui.chat.pick_file_aria', params: {label}})}>
+                                            <Text style={fileReferencePickerStyles.checkMark}>{checked ? '☑' : '☐'}</Text>
                                         </Pressable>
-                                        <Pressable style={styles.rowBody} onPress={() => toggleFile(item.path)} testID={`file-ref-file-label-${item.path}`} accessibilityLabel={coreT({key: 'ui.chat.pick_file_aria', params: {label}})}>
-                                            <Text style={{color: tokens.text, flex: 1}}>📄 {label}</Text>
+                                        <Pressable style={fileReferencePickerStyles.rowBody} onPress={() => toggleFile(item.path)} testID={`file-ref-file-label-${item.path}`} accessibilityLabel={coreT({key: 'ui.chat.pick_file_aria', params: {label}})}>
+                                            <Text style={fileReferencePickerStyles.rowLabel}>📄 {label}</Text>
                                         </Pressable>
                                     </View>
                                 );
                             }}
-                            ListEmptyComponent={<Text style={{color: tokens.textSecondary}}>{coreT({key: 'ui.chat.pick_file_empty'})}</Text>}
+                            ListEmptyComponent={<Text style={fileReferencePickerStyles.emptyText}>{coreT({key: 'ui.chat.pick_file_empty'})}</Text>}
                         />
                     )}
-                    <View style={styles.foot}>
-                        <Pressable onPress={onClose} style={styles.footBtn}>
-                            <Text style={{color: tokens.text}}>{coreT({key: 'ui.common.cancel'})}</Text>
+                    <View style={fileReferencePickerStyles.foot}>
+                        <Pressable onPress={onClose} style={fileReferencePickerStyles.footBtn}>
+                            <Text style={fileReferencePickerStyles.footBtnText}>{coreT({key: 'ui.common.cancel'})}</Text>
                         </Pressable>
                         <Pressable
                             disabled={!canConfirm}
-                            style={[
-                                styles.footBtn,
-                                {
-                                    backgroundColor: canConfirm ? tokens.primary : tokens.border,
-                                },
-                            ]}
+                            style={[fileReferencePickerStyles.footBtn, fileReferencePickerStyles.footBtnPrimary(canConfirm)]}
                             testID="file-ref-confirm"
                             onPress={handleConfirm}
                         >
-                            <Text style={{color: '#fff'}}>{coreT({key: 'ui.common.confirm_alt'})}</Text>
+                            <Text style={fileReferencePickerStyles.footBtnTextOnPrimary}>{coreT({key: 'ui.common.confirm_alt'})}</Text>
                         </Pressable>
                     </View>
                 </View>
@@ -237,53 +221,3 @@ export function FileReferencePicker(props: Props) {
     );
 }
 
-const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.4)',
-        justifyContent: 'flex-end',
-    },
-    panel: {
-        maxHeight: '80%',
-        padding: 16,
-        borderTopLeftRadius: 16,
-        borderTopRightRadius: 16,
-    },
-    title: {fontSize: 18, fontWeight: '600', marginBottom: 4},
-    navBar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: 8,
-        marginBottom: 8,
-    },
-    cwd: {flexGrow: 1, flexShrink: 1, fontSize: 13},
-    navBtn: {paddingVertical: 4, paddingHorizontal: 4},
-    list: {maxHeight: 360},
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 8,
-        paddingHorizontal: 4,
-        borderRadius: 8,
-    },
-    checkHit: {paddingVertical: 8, paddingHorizontal: 8},
-    rowBody: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 8,
-        paddingRight: 8,
-    },
-    foot: {
-        flexDirection: 'row',
-        justifyContent: 'flex-end',
-        gap: 12,
-        marginTop: 12,
-    },
-    footBtn: {
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderRadius: 8,
-    },
-});

@@ -2,7 +2,7 @@
  * 服务商列表：每家一行，行尾是 API Key 状态与「更多」；长按行进入多选（顶栏换成「已选 N 项」+ 删除）。
  */
 import React, {useCallback, useState} from 'react';
-import {RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {type ProviderListItem} from '@novel-master/core/provider';
@@ -27,6 +27,7 @@ import {ListCard} from '@/ui/list-card/ListCard';
 import {ListStateView} from '@/ui/list-card/ListStateView';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {PopoverMenu} from '@/ui/popover-menu/PopoverMenu';
+import {providersStyles as styles} from '@/styles/screens/providers/ProvidersScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -230,8 +231,3 @@ export function ProvidersScreen() {
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
-    list: {paddingTop: 8},
-});

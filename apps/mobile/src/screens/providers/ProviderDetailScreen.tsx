@@ -3,7 +3,7 @@
  * 单个模型的改名与删除在它的采样配置页）。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
@@ -353,6 +353,3 @@ function ProviderConfigTab({providerId, onEdited}: {providerId: string; onEdited
         />
     );
 }
-
-const styles = StyleSheet.create({
-});

@@ -7,7 +7,7 @@
  * 确认回调经 vfsMoveTargetSlot 传（push 前由入口写入、挂载读走；函数不进路由参数）。
  */
 import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -22,13 +22,12 @@ import {VfsPathCard} from '@/ui/vfs-file-manager/VfsPathCard';
 import {BatchActionCapsule} from '@/ui/batch/BatchActionCapsule';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {vfsMoveTargetStyles as styles} from '@/styles/screens/files/VfsMoveTargetScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type MoveRoute = RouteProp<RootStackParamList, 'VfsMoveTarget'>;
 
 export function VfsMoveTargetScreen() {
-    const {tokens} = useTheme();
     const navigation = useNavigation<Nav>();
     const route = useRoute<MoveRoute>();
     const {rootPath, originDir, blockedPaths, rootLabel} = route.params;
@@ -76,7 +75,7 @@ export function VfsMoveTargetScreen() {
     };
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={styles.root}>
             <View style={styles.pathWrap}>
                 <VfsPathCard rootLabel={rootLabel} crumbs={fm.crumbs} onGoTo={fm.goTo} />
             </View>
@@ -89,9 +88,3 @@ export function VfsMoveTargetScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    // 与技能文件页 / 全部文件页同款：路径卡片的左右留白与上下留白。
-    pathWrap: {paddingHorizontal: 5, paddingTop: 6},
-});

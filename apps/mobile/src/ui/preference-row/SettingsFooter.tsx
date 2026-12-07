@@ -1,10 +1,8 @@
-/**
- * 设置页底部动作栏内容：左侧可选的次要文字按钮 + 占满余宽的主按钮（「完成」「新建」）。
- * 底色、安全区与顶线由 SettingsPage 的 footerWrap 承担，本组件只排按钮。
- */
+/** 设置页底部动作栏组件（排版；底色/安全区/顶线由 SettingsPage 的 footerWrap 承担）。 */
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {Button} from '@/ui/button/Button';
+import {settingsFooterStyles as styles} from '@/styles/ui/preference-row/SettingsFooter.styles';
 
 type Props = {
     /** 主按钮文字（调用方给 i18n 后的文案）。 */
@@ -39,9 +37,3 @@ export function SettingsFooter({label, onPress, secondaryLabel, onSecondary, loa
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    bar: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 20},
-    secondary: {flexGrow: 0, flexShrink: 0, flexBasis: 96},
-    primary: {flex: 1},
-});

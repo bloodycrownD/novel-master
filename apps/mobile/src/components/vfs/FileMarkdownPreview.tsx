@@ -4,11 +4,12 @@
  * plain/文本 Tab：禁用批注入口与投影。
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ScrollView, Text, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {FrontMatter, Text as CommonText} from '@novel-master/core/common';
 import type {AnnotateDraft} from '@novel-master/core/chat';
 import type {ThemeTokens} from '@/ui/theme/tokens';
+import {fileMarkdownPreviewStyles} from '@/styles/components/vfs/file-markdown-preview.styles';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {VfsMarkdownPreviewEngine} from '@/lib/service/files/vfs-markdown-preview-engine';
 import {chatAnnotateDraftStore} from '@novel-master/core/chat';
@@ -72,7 +73,7 @@ function PreviewScrollWrap({previewFill, children}: {previewFill: boolean; child
         return <>{children}</>;
     }
     return (
-        <ScrollView style={styles.rnBodyScroll} contentContainerStyle={styles.rnBodyContent} keyboardShouldPersistTaps="handled">
+        <ScrollView style={fileMarkdownPreviewStyles.rnBodyScroll} contentContainerStyle={fileMarkdownPreviewStyles.rnBodyContent} keyboardShouldPersistTaps="handled">
             {children}
         </ScrollView>
     );
@@ -347,7 +348,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
     );
 
     if (!content.trim()) {
-        return <Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.empty_file"})}</Text>;
+        return <Text style={fileMarkdownPreviewStyles.empty}>{coreT({key: "ui.common.empty_file"})}</Text>;
     }
 
     // rich 档：跳过 front-matter 拆分与扩展名判定，整段进 WebView 富文本管线。
@@ -366,14 +367,14 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                 }
             }
             return (
-                <View style={[styles.root, previewFill && styles.fillRoot]}>
-                    <RichDocumentWebView key={path} html={richHtml} plain={content} overLimit={richOverLimit} style={previewFill ? styles.webBody : undefined} />
+                <View style={[fileMarkdownPreviewStyles.root, previewFill && fileMarkdownPreviewStyles.fillRoot]}>
+                    <RichDocumentWebView key={path} html={richHtml} plain={content} overLimit={richOverLimit} style={previewFill ? fileMarkdownPreviewStyles.webBody : undefined} />
                 </View>
             );
         }
         return (
             <PreviewScrollWrap previewFill={previewFill}>
-                <RichContentBody content={content} tokens={tokens} />
+                <RichContentBody content={content} />
             </PreviewScrollWrap>
         );
     }
@@ -383,7 +384,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
     // 与文本 Tab 同款纯文本）。plain 不挂批注（无 WebView annotate / 无 Recogito）。
     if (renderKind === 'txt' || !isMdPath) {
         const plain = (
-            <Text selectable style={[styles.plain, {color: tokens.text}]}>
+            <Text selectable style={fileMarkdownPreviewStyles.plain}>
                 {content}
             </Text>
         );
@@ -400,30 +401,30 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                 plain={mdBody}
                 overLimit={mdOverLimit}
                 frontMatterHtml={frontMatterHtml}
-                style={previewFill ? styles.webBody : undefined}
+                style={previewFill ? fileMarkdownPreviewStyles.webBody : undefined}
                 {...annotateWebProps}
             />
         );
     } else if (mdBody) {
         mdNode = (
             <>
-                {showFrontMatter ? <FrontMatterCard tokens={tokens} fields={fmFields} empty={fmLines.length === 0} /> : null}
+                {showFrontMatter ? <FrontMatterCard fields={fmFields} empty={fmLines.length === 0} /> : null}
                 <PreviewScrollWrap previewFill={previewFill}>
-                    <RichContentBody content={mdBody} tokens={tokens} />
+                    <RichContentBody content={mdBody} />
                 </PreviewScrollWrap>
             </>
         );
     } else if (showFrontMatter) {
         mdNode = (
             <>
-                <FrontMatterCard tokens={tokens} fields={fmFields} empty={fmLines.length === 0} />
-                <Text style={{color: tokens.textSecondary, fontSize: 14}}>{coreT({key: "ui.vfs.markdown_empty_body"})}</Text>
+                <FrontMatterCard fields={fmFields} empty={fmLines.length === 0} />
+                <Text style={fileMarkdownPreviewStyles.mdEmptyBody}>{coreT({key: "ui.vfs.markdown_empty_body"})}</Text>
             </>
         );
     }
 
     return (
-        <View style={[styles.root, previewFill && mdUseWebViewPreview && styles.fillRoot, previewFill && mdAnnotateActive && styles.fillRoot]}>
+        <View style={[fileMarkdownPreviewStyles.root, previewFill && mdUseWebViewPreview && fileMarkdownPreviewStyles.fillRoot, previewFill && mdAnnotateActive && fileMarkdownPreviewStyles.fillRoot]}>
             {mdNode}
             {mdAnnotateActive ? annotateModals : null}
         </View>
@@ -431,33 +432,24 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
 }
 
 interface FrontMatterCardProps {
-    tokens: ThemeTokens;
     fields: {key: string; value: string}[];
     empty: boolean;
 }
 
-function FrontMatterCard({tokens, fields, empty}: FrontMatterCardProps) {
+function FrontMatterCard({fields, empty}: FrontMatterCardProps) {
     return (
-        <View
-            style={[
-                styles.fmCard,
-                {
-                    backgroundColor: tokens.bgSecondary,
-                    borderColor: tokens.border,
-                },
-            ]}
-        >
-            <Text style={[styles.fmTitle, {color: tokens.textSecondary}]}>Front Matter</Text>
-            {empty ? <Text style={{color: tokens.textSecondary, fontSize: 13}}>{coreT({key: "ui.vfs.fm_empty"})}</Text> : null}
+        <View style={fileMarkdownPreviewStyles.fmCard}>
+            <Text style={fileMarkdownPreviewStyles.fmTitle}>Front Matter</Text>
+            {empty ? <Text style={fileMarkdownPreviewStyles.fmEmpty}>{coreT({key: "ui.vfs.fm_empty"})}</Text> : null}
             {!empty
                 ? fields.map((field, index) => (
-                        <View key={`${field.key}-${index}`} style={styles.fmRow}>
+                        <View key={`${field.key}-${index}`} style={fileMarkdownPreviewStyles.fmRow}>
                             {field.key ? (
-                                <Text style={[styles.fmKey, {color: tokens.textSecondary}]} numberOfLines={1}>
+                                <Text style={fileMarkdownPreviewStyles.fmKey} numberOfLines={1}>
                                     {field.key}
                                 </Text>
                             ) : null}
-                            <Text style={[styles.fmValue, {color: tokens.text}]}>{field.value}</Text>
+                            <Text style={fileMarkdownPreviewStyles.fmValue}>{field.value}</Text>
                         </View>
                     ))
                 : null}
@@ -465,27 +457,3 @@ function FrontMatterCard({tokens, fields, empty}: FrontMatterCardProps) {
     );
 }
 
-const styles = StyleSheet.create({
-    root: {gap: 16},
-    fillRoot: {flex: 1, minHeight: 0},
-    webBody: {flex: 1, minHeight: 0},
-    rnBodyScroll: {flex: 1, minHeight: 0},
-    rnBodyContent: {flexGrow: 1},
-    empty: {fontSize: 14},
-    plain: {fontFamily: 'monospace', fontSize: 14, lineHeight: 20},
-    fmCard: {
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 10,
-        padding: 12,
-        gap: 8,
-    },
-    fmTitle: {
-        fontSize: 12,
-        fontWeight: '600',
-        textTransform: 'uppercase',
-        letterSpacing: 0.5,
-    },
-    fmRow: {gap: 2},
-    fmKey: {fontSize: 12, fontWeight: '500'},
-    fmValue: {fontSize: 15, lineHeight: 21},
-});

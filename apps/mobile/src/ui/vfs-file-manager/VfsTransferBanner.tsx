@@ -1,37 +1,24 @@
 /**
  * 「正在导入… / 正在导出…」横幅（纯组件）：进行中的传输任务由控制器 hook 给，
  * 只收 task 一个 prop。列表上方常驻一条，不挡导航与滚动（进行中允许返回上级、
- * 切标签，任务继续）。
+ * 切标签，任务继续）。ActivityIndicator 的 color 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React from 'react';
-import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Text, View} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {vfsTransferBannerStyles as styles} from '@/styles/ui/vfs-file-manager/VfsTransferBanner.styles';
 import {type VfsTransferTask} from '@/lib/hooks/vfs/types';
 
 export function VfsTransferBanner({task}: {task: VfsTransferTask}) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const label = task.kind === 'import' ? coreT({key: "ui.vfs.transfer_importing"}) : coreT({key: "ui.vfs.transfer_exporting"});
     return (
-        <View style={[styles.banner, {backgroundColor: tokens.surfaceElevated}]} accessibilityLabel={label} testID="vfs-transfer-banner">
-            <ActivityIndicator size="small" color={tokens.primary} />
-            <Text style={[styles.label, {color: tokens.primary}]} maxFontSizeMultiplier={1.3}>
+        <View style={styles.banner} accessibilityLabel={label} testID="vfs-transfer-banner">
+            <ActivityIndicator size="small" color={theme.primary} />
+            <Text style={styles.label} maxFontSizeMultiplier={1.3}>
                 {label}
             </Text>
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    banner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        marginHorizontal: 16,
-        marginTop: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: 10,
-    },
-    label: {fontSize: 13},
-});

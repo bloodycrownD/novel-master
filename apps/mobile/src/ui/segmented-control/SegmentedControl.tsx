@@ -1,9 +1,10 @@
 /**
  * Pill segmented control.
+ * 颜色走 unistyles 主题（styles/ui/segmented-control/SegmentedControl.styles）。
  */
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
-import type {ThemeTokens} from '@/ui/theme/tokens';
+import {Pressable, Text, View} from 'react-native';
+import {segmentedControlStyles as styles} from '@/styles/ui/segmented-control/SegmentedControl.styles';
 
 export type SegmentOption<T extends string> = {
     value: T;
@@ -15,25 +16,15 @@ type Props<T extends string> = {
     options: readonly SegmentOption<T>[];
     value: T;
     onChange: (value: T) => void;
-    tokens: ThemeTokens;
 };
 
 export function SegmentedControl<T extends string>({
     options,
     value,
     onChange,
-    tokens,
 }: Props<T>) {
     return (
-        <View
-            style={[
-                styles.row,
-                {
-                    backgroundColor: tokens.surfaceElevated,
-                    borderBottomColor: tokens.borderLight,
-                },
-            ]}
-        >
+        <View style={styles.row}>
             {options.map(option => {
                 const active = option.value === value;
                 return (
@@ -41,24 +32,9 @@ export function SegmentedControl<T extends string>({
                         key={option.value}
                         testID={option.testID}
                         onPress={() => onChange(option.value)}
-                        style={[
-                            styles.segment,
-                            active && {
-                                backgroundColor: tokens.primary,
-                                shadowColor: '#000',
-                                shadowOffset: {width: 0, height: 1},
-                                shadowOpacity: 0.08,
-                                shadowRadius: 3,
-                                elevation: 2,
-                            },
-                        ]}
+                        style={active ? [styles.segment, styles.segmentActive()] : styles.segment}
                     >
-                        <Text
-                            style={[
-                                styles.label,
-                                {color: active ? tokens.onPrimary : tokens.textSecondary},
-                            ]}
-                        >
+                        <Text style={styles.label(active)}>
                             {option.label}
                         </Text>
                     </Pressable>
@@ -67,25 +43,3 @@ export function SegmentedControl<T extends string>({
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    row: {
-        flexDirection: 'row',
-        gap: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    segment: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 8,
-        paddingHorizontal: 6,
-        borderRadius: 10,
-    },
-    label: {
-        fontSize: 13,
-        fontWeight: '600',
-    },
-});

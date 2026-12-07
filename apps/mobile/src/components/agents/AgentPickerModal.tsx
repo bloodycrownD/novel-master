@@ -12,7 +12,7 @@ import {AppError} from '@novel-master/core/errors';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {useToast} from '@/ui/toast/toast-context';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {agentPickerModalStyles} from '@/styles/components/agents/agent-picker-modal.styles';
 import {
     PickerListModal,
     type PickerListLoadResult,
@@ -38,7 +38,6 @@ export function AgentPickerModal({
     onSelected,
     sessionId,
 }: Props) {
-    const {tokens} = useTheme();
     const {showToast} = useToast();
 
     const load = useCallback(async (): Promise<
@@ -84,8 +83,8 @@ export function AgentPickerModal({
             renderRow={(item, selected) => (
                 <>
                     <IconTile line="user" tintByName={item.label} />
-                    <Text style={{color: tokens.text, flex: 1}}>{item.label}</Text>
-                    {selected ? <Text style={{color: tokens.primary}}>{coreT({key: "ui.common.current"})}</Text> : null}
+                    <Text style={agentPickerModalStyles.rowLabel}>{item.label}</Text>
+                    {selected ? <Text style={agentPickerModalStyles.rowSelected}>{coreT({key: "ui.common.current"})}</Text> : null}
                 </>
             )}
             onPick={item => select(item.agentId)}

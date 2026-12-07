@@ -20,7 +20,7 @@ import Svg, {Circle, G, Path, Text as SvgText} from 'react-native-svg';
 import {TokenFormat} from '@novel-master/core/common';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {coreT} from '@/i18n/core';
-import {styles} from './styles';
+import {pieChartStyles} from '@/styles/components/usage-stats/pie-chart.styles';
 
 /** 饼图数据行：调用方（SummaryTab）排好序原样传入，组件不折叠不改序。 */
 interface PieChartDatum {
@@ -110,11 +110,11 @@ export function PieChart({
 
     return (
         <View testID={testID}>
-            <View style={[styles.pieWrap, {backgroundColor: tokens.surface}]}>
+            <View style={pieChartStyles.pieWrap}>
                 {/* 饼图主体 + 右侧竖排详情栏（用户拍板 2026-09-08：点选后详情
             不再横排在图下方，而是纵向逐行与饼图并放，常见图表排版）。
             未选中时详情栏不占位，饼图居中。 */}
-                <View style={[styles.pieMainRow, selected == null ? {justifyContent: 'center'} : null]}>
+                <View style={[pieChartStyles.pieMainRow, selected == null ? {justifyContent: 'center'} : null]}>
                     <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`}>
                         {sectors.map(({datum, start, end, sweep}, index) => {
                             const color = palette[index % palette.length];
@@ -187,17 +187,17 @@ export function PieChart({
                         })}
                     </Svg>
                     {selected != null ? (
-                        <View testID="pie-detail" style={styles.pieSideDetail}>
-                            <Text style={[styles.pieSideDetailLabel, {color: tokens.primary}]} numberOfLines={2}>
+                        <View testID="pie-detail" style={pieChartStyles.pieSideDetail}>
+                            <Text style={pieChartStyles.pieSideDetailLabel} numberOfLines={2}>
                                 {selected.label}
                             </Text>
-                            <Text style={[styles.pieSideDetailLine, {color: tokens.textSecondary}]}>{coreT({key: "ui.stats.usage_label"})} {TokenFormat.count(selected.totalTokens)}</Text>
-                            <Text style={[styles.pieSideDetailLine, {color: tokens.textSecondary}]}>{coreT({key: "ui.stats.chart_calls_aria", params: {count: selected.calls}})}</Text>
-                            <Text style={[styles.pieSideDetailLine, {color: tokens.textSecondary}]}>{coreT({key: "ui.stats.ratio_label"})} {selectedShare == null ? '—' : `${Math.round(selectedShare * 100)}%`}</Text>
+                            <Text style={pieChartStyles.pieSideDetailLine}>{coreT({key: "ui.stats.usage_label"})} {TokenFormat.count(selected.totalTokens)}</Text>
+                            <Text style={pieChartStyles.pieSideDetailLine}>{coreT({key: "ui.stats.chart_calls_aria", params: {count: selected.calls}})}</Text>
+                            <Text style={pieChartStyles.pieSideDetailLine}>{coreT({key: "ui.stats.ratio_label"})} {selectedShare == null ? '—' : `${Math.round(selectedShare * 100)}%`}</Text>
                         </View>
                     ) : null}
                 </View>
-                <View style={styles.pieLegend}>
+                <View style={pieChartStyles.pieLegend}>
                     {data.map((datum, index) => {
                         const color = palette[index % palette.length];
                         const selectedLegend = datum.key === selectedKey;
@@ -211,21 +211,16 @@ export function PieChart({
                                 onPress={() => setSelectedKey(selectedLegend ? null : datum.key)}
                                 accessibilityRole="button"
                                 accessibilityLabel={datum.label}
-                                style={styles.pieLegendItem}
+                                style={pieChartStyles.pieLegendItem}
                             >
-                                <View style={[styles.pieLegendDot, {backgroundColor: color}]} />
+                                <View style={pieChartStyles.pieLegendDot(color)} />
                                 <Text
-                                    style={[
-                                        styles.pieLegendLabel,
-                                        {
-                                            color: selectedLegend ? tokens.primary : tokens.text,
-                                        },
-                                    ]}
+                                    style={pieChartStyles.pieLegendLabel(selectedLegend)}
                                     numberOfLines={1}
                                 >
                                     {datum.label}
                                 </Text>
-                                <Text style={[styles.pieLegendPercent, {color: tokens.textTertiary}]}>{percent}%</Text>
+                                <Text style={pieChartStyles.pieLegendPercent}>{percent}%</Text>
                             </Pressable>
                         );
                     })}

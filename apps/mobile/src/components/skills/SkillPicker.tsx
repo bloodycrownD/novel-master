@@ -8,15 +8,16 @@
  */
 import {AppError, Result} from '@novel-master/core/errors';
 import React, {useCallback} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import type {EffectiveSkill} from '@novel-master/core/skills';
+import {useUnistyles} from 'react-native-unistyles';
 import {SkillUi} from '../../lib/logic/skills/skill-ui';
+import {skillPickerStyles} from '@/styles/components/skills/skill-picker.styles';
 import {
     PickerListModal,
     type PickerListLoadResult,
 } from '@/ui/dialog/PickerListModal';
 import {Services} from '@/lib/service/services';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
 
 type SkillPickerProps = {
@@ -33,7 +34,8 @@ export function SkillPicker({
     onClose,
     onConfirm,
 }: SkillPickerProps) {
-    const {tokens} = useTheme();
+    // 徽标色参数与 cancelColor 是 prop 通道（非 style），走 useUnistyles 取主题。
+    const {theme: tokens} = useUnistyles();
 
     const load = useCallback(async (): Promise<
         Result<PickerListLoadResult<EffectiveSkill>, AppError>
@@ -51,46 +53,35 @@ export function SkillPicker({
             load={load}
             keyExtractor={item => item.name}
             renderRow={item => (
-                <View style={styles.rowBody}>
-                    <View style={styles.titleRow}>
+                <View style={skillPickerStyles.rowBody}>
+                    <View style={skillPickerStyles.titleRow}>
                         <Text
-                            style={{color: tokens.text, fontSize: 15, fontWeight: '600'}}
+                            style={skillPickerStyles.rowTitle}
                             numberOfLines={1}
                         >
                             {/* 展示名贯通（M1-38）：displayName 缺省回落 name。 */}
                             {item.displayName ?? item.name}
                         </Text>
                         <Text
-                            style={[
-                                styles.badge,
-                                {
-                                    color: SkillUi.domainBadgeColor(item.domain, tokens),
-                                    borderColor: tokens.border,
-                                },
-                            ]}
+                            style={skillPickerStyles.domainBadge(SkillUi.domainBadgeColor(item.domain, tokens))}
                         >
                             {SkillUi.domainBadgeLabel(item.domain, item.overridden)}
                         </Text>
                         {/* 展示名 ≠ name 时副位带身份 name（`$` 引用与负清单按它对账）。 */}
                         {item.displayName != null && item.displayName !== item.name ? (
-                            <Text style={{color: tokens.textSecondary, fontSize: 12}} numberOfLines={1}>
+                            <Text style={skillPickerStyles.rowMeta} numberOfLines={1}>
                                 {item.name}
                             </Text>
                         ) : null}
                         {item.disabled ? (
-                            <Text
-                                style={[
-                                    styles.badge,
-                                    {color: tokens.textSecondary, borderColor: tokens.border},
-                                ]}
-                            >
+                            <Text style={skillPickerStyles.disabledBadge}>
                                 {coreT({key: "ui.skills.disabled_tag"})}
                             </Text>
                         ) : null}
                     </View>
                     {item.description ? (
                         <Text
-                            style={{color: tokens.textSecondary, fontSize: 13}}
+                            style={skillPickerStyles.rowDescription}
                             numberOfLines={2}
                         >
                             {item.description}
@@ -110,32 +101,8 @@ export function SkillPicker({
             emptyText={coreT({key: "ui.skills.pick_empty_project"})}
             onClose={onClose}
             // 还原旧面板观感（cr-fix-spec ui-parity P2-4）：maxHeight 80%、圆角 16、取消色主文字色。
-            sheetStyle={styles.sheetOverride}
+            sheetStyle={skillPickerStyles.sheetOverride}
             cancelColor={tokens.text}
         />
     );
 }
-
-const styles = StyleSheet.create({
-    // 覆盖 PickerListModal 默认 sheet（70%/圆角 12），还原旧 SkillPicker 观感。
-    sheetOverride: {
-        maxHeight: '80%',
-        borderTopLeftRadius: 16,
-        borderTopRightRadius: 16,
-    },
-    rowBody: {flex: 1, gap: 4},
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        flexWrap: 'wrap',
-    },
-    badge: {
-        fontSize: 11,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 4,
-        paddingHorizontal: 5,
-        paddingVertical: 1,
-        overflow: 'hidden',
-    },
-});

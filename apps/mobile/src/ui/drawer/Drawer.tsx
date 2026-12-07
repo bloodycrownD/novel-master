@@ -4,11 +4,11 @@
  * 的话动画会在窗口显示之前播完，看到的是面板直接出现）；open 变 false 后先播退场动画，播完才卸载 Modal。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
-import {Modal, Pressable, StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle} from 'react-native';
+import {Modal, Pressable, useWindowDimensions, type StyleProp, type ViewStyle} from 'react-native';
 import Animated, {runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {Gesture, GestureDetector, GestureHandlerRootView} from 'react-native-gesture-handler';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {drawerStyles as styles} from '@/styles/ui/drawer/Drawer.styles';
 
 const TIMING = {duration: 250};
 const PANEL_WIDTH_RATIO = 0.88;
@@ -28,7 +28,6 @@ type Props = {
 };
 
 export function Drawer({open, onClose, side = 'left', panelStyle, testID, children}: Props) {
-    const {tokens} = useTheme();
     const window = useWindowDimensions();
     const [mounted, setMounted] = useState(open);
     const progress = useSharedValue(0);
@@ -106,7 +105,7 @@ export function Drawer({open, onClose, side = 'left', panelStyle, testID, childr
                 </Animated.View>
                 <GestureDetector gesture={pan}>
                     <Animated.View
-                        style={[styles.panel, {width: panelWidth, backgroundColor: tokens.surfaceElevated}, panelMotion, panelStyle]}
+                        style={[styles.panel, {width: panelWidth}, panelMotion, panelStyle]}
                         onLayout={() => {
                             laidOut.current = true;
                             if (awaitEntry.current) {
@@ -121,23 +120,3 @@ export function Drawer({open, onClose, side = 'left', panelStyle, testID, childr
     );
 }
 
-const styles = StyleSheet.create({
-    root: {
-        flex: 1,
-        flexDirection: 'row',
-    },
-    end: {
-        justifyContent: 'flex-end',
-    },
-    // 遮罩底色只有写死黑色一种取法：token 里没有 scrim 角色，text 在深色下是浅色不能代替。
-    scrim: {
-        ...StyleSheet.absoluteFill,
-        backgroundColor: '#000000',
-    },
-    fill: {
-        flex: 1,
-    },
-    panel: {
-        height: '100%',
-    },
-});

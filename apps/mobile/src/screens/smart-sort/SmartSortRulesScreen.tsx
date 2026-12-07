@@ -4,7 +4,7 @@
  * 置底，拖拽方案已按设计定案 D8 移除).
  */
 import React, {useCallback, useState, type ReactNode} from 'react';
-import {RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SmartSortRule} from '@novel-master/core/smart-sort-rule';
@@ -27,6 +27,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
+import {smartSortRulesStyles as styles} from '@/styles/screens/smart-sort/SmartSortRulesScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -340,10 +341,3 @@ export function SmartSortRulesScreen() {
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
-    list: {paddingTop: 8},
-    // 普通态行尾：启停开关 + 行菜单按钮并排。
-    rowMeta: {flexDirection: 'row', alignItems: 'center', gap: 8},
-});

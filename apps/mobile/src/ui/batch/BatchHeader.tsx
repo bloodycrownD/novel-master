@@ -4,10 +4,10 @@
  * 全选开关与被删掉的「多选入口」同一个位置：没全选时按下全选，已全选时按下取消全选。
  */
 import React, {type ReactNode} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {batchHeaderStyles as styles} from '@/styles/ui/batch/BatchHeader.styles';
 
 export type BatchHeaderProps = {
     batching: boolean;
@@ -23,14 +23,13 @@ export type BatchHeaderProps = {
 };
 
 export function BatchHeader({batching, selectedCount, allSelected, onExit, onSelectAll, exitTestID = 'batch-exit', countTestID, selectAllTestID = 'batch-select-all', children}: BatchHeaderProps) {
-    const {tokens} = useTheme();
     if (!batching) {
         return <>{children}</>;
     }
     return (
         <View style={styles.row}>
             <IconButton line="x" tone="primary" onPress={onExit} accessibilityLabel={coreT({key: 'ui.common.cancel'})} testID={exitTestID} />
-            <Text style={[styles.count, {color: tokens.text}]} testID={countTestID}>
+            <Text style={styles.count} testID={countTestID}>
                 {coreT({key: 'ui.common.selected_count', params: {count: String(selectedCount)}})}
             </Text>
             <IconButton
@@ -43,9 +42,3 @@ export function BatchHeader({batching, selectedCount, allSelected, onExit, onSel
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    // 计数吃掉剩余宽度，把全选开关推到行尾（原新建按钮的位置）。
-    row: {flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0},
-    count: {flex: 1, marginLeft: 12, fontSize: 15, fontWeight: '600'},
-});

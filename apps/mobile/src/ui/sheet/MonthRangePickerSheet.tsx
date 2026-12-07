@@ -4,20 +4,19 @@
  * （均为所选日本地 0 点；含边界的 366 天上限校验由调用方负责）。
  *
  * 无输入框，不需要键盘避让。容器风格参照 ModelPickerModal（AppModal +
- * 底部 sheet）。
+ * 底部 sheet）。颜色全部来自 unistyles 主题（styles/ui/sheet/MonthRangePickerSheet.styles）。
  */
 import React, {useEffect, useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {DateTime} from '@novel-master/core/common';
 import {ModalShell} from '../dialog/ModalShell';
 import {coreT} from '@/i18n/core';
-import type {ThemeTokens} from '@/ui/theme/tokens';
+import {monthRangePickerSheetStyles as styles} from '@/styles/ui/sheet/MonthRangePickerSheet.styles';
 
 type Props = {
     visible: boolean;
     onClose: () => void;
     onConfirm: (from: Date, to: Date) => void;
-    tokens: ThemeTokens;
 };
 
 /** 周一开头（中文月历惯例）。 */
@@ -39,7 +38,6 @@ export function MonthRangePickerSheet({
     visible,
     onClose,
     onConfirm,
-    tokens,
 }: Props) {
     const now = new Date();
     const [viewYear, setViewYear] = useState(now.getFullYear());
@@ -144,18 +142,18 @@ export function MonthRangePickerSheet({
             animationType="slide"
             panelStyle={styles.sheet}
         >
-            <Text style={[styles.title, {color: tokens.text}]}>{coreT({key: "ui.stats.range_picker_title"})}</Text>
+            <Text style={styles.title}>{coreT({key: "ui.stats.range_picker_title"})}</Text>
             <View style={styles.monthNav}>
                 <Pressable
                     testID="month-range-prev"
                     onPress={goToPrevMonth}
                     style={styles.monthBtn}
                 >
-                    <Text style={{color: tokens.primary}}>‹</Text>
+                    <Text style={styles.monthNavArrow}>‹</Text>
                 </Pressable>
                 <Text
                     testID="month-range-label"
-                    style={[styles.monthTitle, {color: tokens.text}]}
+                    style={styles.monthTitle}
                 >
                     {monthLabel(viewYear, viewMonth)}
                 </Text>
@@ -164,14 +162,14 @@ export function MonthRangePickerSheet({
                     onPress={goToNextMonth}
                     style={styles.monthBtn}
                 >
-                    <Text style={{color: tokens.primary}}>›</Text>
+                    <Text style={styles.monthNavArrow}>›</Text>
                 </Pressable>
             </View>
             <View style={styles.weekRow}>
                 {WEEKDAY_LABELS.map(label => (
                     <Text
                         key={label}
-                        style={[styles.weekLabel, {color: tokens.textSecondary}]}
+                        style={styles.weekLabel}
                     >
                         {label}
                     </Text>
@@ -180,7 +178,7 @@ export function MonthRangePickerSheet({
             <View style={styles.grid}>
                 {cells.map((day, index) => {
                     if (day == null) {
-                        return <View key={`blank-${index}`} style={styles.dayCell} />;
+                        return <View key={`blank-${index}`} style={styles.dayCell('idle')} />;
                     }
                     const state = dayCellState(day);
                     return (
@@ -188,29 +186,16 @@ export function MonthRangePickerSheet({
                             key={`day-${day}`}
                             testID={`month-range-day-${day}`}
                             onPress={() => pickDay(day)}
-                            style={[
-                                styles.dayCell,
-                                state === 'edge' && {backgroundColor: tokens.primary},
-                                state === 'inRange' && {
-                                    backgroundColor: tokens.selection,
-                                },
-                            ]}
+                            style={styles.dayCell(state)}
                         >
-                            <Text
-                                style={[
-                                    styles.dayText,
-                                    {
-                                        color: state === 'edge' ? tokens.onPrimary : tokens.text,
-                                    },
-                                ]}
-                            >
+                            <Text style={styles.dayText(state === 'edge')}>
                                 {day}
                             </Text>
                         </Pressable>
                     );
                 })}
             </View>
-            <Text style={[styles.hint, {color: tokens.textSecondary}]}>{hintText}</Text>
+            <Text style={styles.hint}>{hintText}</Text>
             <View style={styles.actionRow}>
                 <Pressable
                     testID="month-range-clear"
@@ -218,94 +203,19 @@ export function MonthRangePickerSheet({
                         setStart(undefined);
                         setEnd(undefined);
                     }}
-                    style={[styles.actionBtn, {backgroundColor: tokens.bgSecondary}]}
+                    style={styles.actionBtn}
                 >
-                    <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.clear"})}</Text>
+                    <Text style={styles.actionText}>{coreT({key: "ui.common.clear"})}</Text>
                 </Pressable>
                 <Pressable
                     testID="month-range-confirm"
                     onPress={confirm}
                     disabled={start == null || end == null}
-                    style={[
-                        styles.actionBtn,
-                        styles.confirmBtn,
-                        {backgroundColor: tokens.primary},
-                        (start == null || end == null) && {opacity: 0.4},
-                    ]}
+                    style={[styles.actionBtn, styles.confirmBtn, (start == null || end == null) && {opacity: 0.4}]}
                 >
-                    <Text style={[styles.confirmText, {color: tokens.onPrimary}]}>{coreT({key: "ui.common.confirm"})}</Text>
+                    <Text style={styles.confirmText}>{coreT({key: "ui.common.confirm"})}</Text>
                 </Pressable>
             </View>
         </ModalShell>
     );
 }
-
-const styles = StyleSheet.create({
-    sheet: {
-        borderTopLeftRadius: 12,
-        borderTopRightRadius: 12,
-        paddingTop: 16,
-        paddingHorizontal: 16,
-        paddingBottom: 24,
-        gap: 10,
-    },
-    title: {
-        fontSize: 18,
-        fontWeight: '600',
-        textAlign: 'center',
-    },
-    monthNav: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-    },
-    monthBtn: {
-        paddingVertical: 6,
-        paddingHorizontal: 14,
-    },
-    monthTitle: {
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    weekRow: {
-        flexDirection: 'row',
-    },
-    weekLabel: {
-        flex: 1,
-        textAlign: 'center',
-        fontSize: 12,
-    },
-    grid: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-    },
-    dayCell: {
-        width: '14.2857%',
-        aspectRatio: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 8,
-    },
-    dayText: {
-        fontSize: 14,
-    },
-    hint: {
-        fontSize: 13,
-        textAlign: 'center',
-    },
-    actionRow: {
-        flexDirection: 'row',
-        gap: 10,
-        marginTop: 4,
-    },
-    actionBtn: {
-        flex: 1,
-        alignItems: 'center',
-        paddingVertical: 12,
-        borderRadius: 10,
-    },
-    confirmBtn: {},
-    confirmText: {
-        fontWeight: '600',
-    },
-});

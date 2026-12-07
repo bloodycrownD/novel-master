@@ -20,7 +20,7 @@
  * `ABORT_KEY.agent(sessionId)` 走 abortRegistry 的 abort 语义）。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Linking, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Linking, Pressable, Text, View} from 'react-native';
 import {
     useNavigation,
     useRoute,
@@ -44,12 +44,12 @@ import {APP_UI_KEY_CHAT_RICH_TEXT} from '@/lib/repository/app-ui-keys';
 import {Repositories} from '@/lib/repository/repositories';
 import {ChatLinkNav} from '@/lib/service/chat/chat-link-nav';
 import {fileEditorOnSessionVfsSavedSlot} from '@/lib/hooks/files/file-editor-saved-callback';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
 import {SessionStreamWebviewAdapter} from '@/lib/service/chat/session-stream-webview-adapter';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection';
 import {coreT} from '@/i18n/core';
+import {subagentSessionStyles as styles} from '@/styles/screens/chat/SubagentSessionScreen.styles';
 
 type ScreenRoute = RouteProp<RootStackParamList, 'SubagentSessionView'>;
 
@@ -57,7 +57,6 @@ type ScreenRoute = RouteProp<RootStackParamList, 'SubagentSessionView'>;
 const SUBAGENT_HANDLE_ID = 'subagent-transcript';
 
 export function SubagentSessionScreen() {
-    const {tokens} = useTheme();
     const {showToast} = useToast();
     const runtime = useRuntime();
     const {appUi} = useNovelMaster();
@@ -287,9 +286,9 @@ export function SubagentSessionScreen() {
 
     if (initialLoading) {
         return (
-            <View style={[styles.root, {backgroundColor: tokens.background}]}>
+            <View style={styles.root}>
                 <View style={styles.center}>
-                    <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.loading"})}</Text>
+                    <Text style={styles.emptyText}>{coreT({key: "ui.common.loading"})}</Text>
                 </View>
             </View>
         );
@@ -321,12 +320,12 @@ export function SubagentSessionScreen() {
     const showInterrupted = interrupted && sessionId != null && !hasMetrics;
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={styles.root}>
             {showInterrupted ? (
                 // 中断现场的正面标识（Step 7，与主屏指标条同语义）：轻量文本行，
                 // 复用既有视觉 token，不动 webview 协议。
-                <View style={[styles.interruptedBanner, {borderColor: tokens.danger}]}>
-                    <Text style={[styles.interruptedText, {color: tokens.danger}]}>
+                <View style={styles.interruptedBanner}>
+                    <Text style={styles.interruptedText}>
                         {coreT({key: "ui.transcript.tool_status.interrupted"})}
                     </Text>
                 </View>
@@ -342,7 +341,7 @@ export function SubagentSessionScreen() {
             />
             {displayMessages.length === 0 && !agentRunning ? (
                 <View style={styles.center}>
-                    <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.chat.subagent_empty"})}</Text>
+                    <Text style={styles.emptyText}>{coreT({key: "ui.chat.subagent_empty"})}</Text>
                 </View>
             ) : (
                 <ChatConversationWebView
@@ -370,10 +369,7 @@ export function SubagentSessionScreen() {
                 <Pressable
                     onPress={onStop}
                     accessibilityLabel={coreT({key: "ui.chat.stop_subagent"})}
-                    style={[
-                        styles.stopBtn,
-                        {backgroundColor: tokens.danger, borderColor: tokens.border},
-                    ]}
+                    style={styles.stopBtn}
                 >
                     <Text style={styles.stopBtnText}>{coreT({key: "ui.common.stop"})}</Text>
                 </Pressable>
@@ -381,40 +377,3 @@ export function SubagentSessionScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    center: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-    },
-    interruptedBanner: {
-        alignSelf: 'center',
-        marginTop: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 4,
-        borderRadius: 8,
-        borderWidth: 1,
-    },
-    interruptedText: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    stopBtn: {
-        position: 'absolute',
-        right: 16,
-        bottom: 24,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderRadius: 999,
-        borderWidth: 1,
-        elevation: 4,
-    },
-    stopBtnText: {
-        color: '#fff',
-        fontSize: 14,
-        fontWeight: '600',
-    },
-});

@@ -18,11 +18,11 @@
  * `inputJson` 原文。
  */
 import React, {useCallback, useMemo} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import type {PromptToolGroupCardData} from '@novel-master/core/prompt';
 import {PromptPreviewTurns} from '@novel-master/core/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {promptToolGroupCardStyles} from '@/styles/components/prompt/prompt-tool-group-card.styles';
 import {coreT} from '@/i18n/core';
 
 /** 悬挂 use 的占位文案（result 为 null，槽位保留不隐藏）。 */
@@ -47,7 +47,6 @@ type Props = {
 };
 
 export function PromptToolGroupCard({card, turnId, expanded, onToggle}: Props) {
-    const {tokens} = useTheme();
     const openDetail = useOpenPromptDetail();
     // 解析+收缩是纯函数重活（大 JSON 实测 ~90ms 量级），memo 住防展开态重渲染重跑。
     const usePreviewJson = useMemo(() => PromptPreviewTurns.formatToolUsePreviewJson(card.inputJson), [card.inputJson]);
@@ -74,33 +73,11 @@ export function PromptToolGroupCard({card, turnId, expanded, onToggle}: Props) {
         });
     }, [openDetail, card.id, card.toolName, card.result, turnId]);
 
-    /** 状态点三色：ok 绿 / error 红 / 其余（lost 等）中性。 */
-    let dotColor: string;
-    switch (card.status) {
-        case 'ok': {
-            dotColor = tokens.success;
-            break;
-        }
-        case 'error': {
-            dotColor = tokens.danger;
-            break;
-        }
-        default: {
-            dotColor = tokens.textTertiary;
-        }
-    }
-
+    /** 状态点三色：ok 绿 / error 红 / 其余（lost 等）中性——映射在样式表 dot(status)。 */
     return (
         <View
             testID="prompt-tool-group-card"
-            style={[
-                styles.card,
-                {
-                    backgroundColor: tokens.bgSecondary,
-                    borderColor: tokens.border,
-                    borderLeftColor: tokens.primary,
-                },
-            ]}
+            style={promptToolGroupCardStyles.card}
         >
             <Pressable
                 testID="prompt-tool-group-head"
@@ -108,55 +85,48 @@ export function PromptToolGroupCard({card, turnId, expanded, onToggle}: Props) {
                 accessibilityLabel={coreT({key: "ui.prompt.tool_group_aria", params: {action: expanded ? coreT({key: "ui.common.collapse"}) : coreT({key: "ui.common.expand"}), name: card.toolName}})}
                 accessibilityState={{expanded}}
                 onPress={handleToggle}
-                style={styles.head}
+                style={promptToolGroupCardStyles.head}
             >
-                <View testID="prompt-tool-group-status" style={styles.headLeft}>
+                <View testID="prompt-tool-group-status" style={promptToolGroupCardStyles.headLeft}>
                     <View
                         testID={`prompt-tool-group-dot-${card.status}`}
-                        style={[styles.dot, {backgroundColor: dotColor}]}
+                        style={promptToolGroupCardStyles.dot(card.status)}
                     />
-                    <Text testID="prompt-tool-group-name" style={[styles.name, {color: tokens.text}]} numberOfLines={1}>
+                    <Text testID="prompt-tool-group-name" style={promptToolGroupCardStyles.name} numberOfLines={1}>
                         {card.toolName}
                     </Text>
                     {card.parallel ? (
                         <Text
                             testID="prompt-tool-group-parallel"
                             // 对齐 desktop 的中性色虚线徽标（role 徽标与状态三色是唯一的语义色留白）。
-                            style={[styles.parallel, {color: tokens.textTertiary, borderColor: tokens.borderLight}]}
+                            style={promptToolGroupCardStyles.parallel}
                         >
                             {coreT({key: "ui.prompt.parallel_tag"})}
                         </Text>
                     ) : null}
                     {/* 状态文案用主题正文色：语义色浅底对比 1.86~2.54:1 低于 3:1 门槛，
               仅用于装饰性状态点（上面的 dot）；tokens 化另开迭代。 */}
-                    <Text testID="prompt-tool-group-status-label" style={[styles.statusLabel, {color: tokens.text}]} numberOfLines={1}>
+                    <Text testID="prompt-tool-group-status-label" style={promptToolGroupCardStyles.statusLabel} numberOfLines={1}>
                         {STATUS_LABEL[card.status]}
                     </Text>
                 </View>
-                <Text testID="prompt-tool-group-chevron" style={[styles.chevron, {color: tokens.textTertiary}]}>
+                <Text testID="prompt-tool-group-chevron" style={promptToolGroupCardStyles.chevron}>
                     {expanded ? '⌄' : '›'}
                 </Text>
             </Pressable>
             {expanded ? (
-                <View testID="prompt-tool-group-body" style={styles.cells}>
+                <View testID="prompt-tool-group-body" style={promptToolGroupCardStyles.cells}>
                     <Pressable
                         testID="prompt-tool-group-use"
                         accessibilityRole="button"
                         accessibilityLabel={coreT({key: "ui.prompt.tool_input_aria", params: {name: card.toolName}})}
                         onPress={openUse}
-                        style={[
-                            styles.cell,
-                            {
-                                backgroundColor: tokens.surface,
-                                borderColor: tokens.borderLight,
-                                borderLeftColor: tokens.primary,
-                            },
-                        ]}
+                        style={promptToolGroupCardStyles.cell}
                     >
-                        <Text testID="prompt-tool-group-use-label" style={[styles.cellLabel, {color: tokens.textSecondary, borderColor: tokens.borderLight}]} numberOfLines={1}>
+                        <Text testID="prompt-tool-group-use-label" style={promptToolGroupCardStyles.cellLabel} numberOfLines={1}>
                             tool use
                         </Text>
-                        <Text testID="prompt-tool-group-use-preview" style={[styles.code, {color: tokens.text}]} numberOfLines={24}>
+                        <Text testID="prompt-tool-group-use-preview" style={promptToolGroupCardStyles.code(false)} numberOfLines={24}>
                             {usePreviewJson}
                         </Text>
                     </Pressable>
@@ -166,19 +136,12 @@ export function PromptToolGroupCard({card, turnId, expanded, onToggle}: Props) {
                         accessibilityLabel={coreT({key: "ui.prompt.tool_result_aria", params: {name: card.toolName}})}
                         // 悬挂 use 的占位格不挂 onPress：否则点进去是一份空正文（假入口）。
                         onPress={card.result == null ? undefined : openResult}
-                        style={[
-                            styles.cell,
-                            {
-                                backgroundColor: tokens.surface,
-                                borderColor: tokens.borderLight,
-                                borderLeftColor: tokens.primary,
-                            },
-                        ]}
+                        style={promptToolGroupCardStyles.cell}
                     >
-                        <Text testID="prompt-tool-group-result-label" style={[styles.cellLabel, {color: tokens.textSecondary, borderColor: tokens.borderLight}]} numberOfLines={1}>
+                        <Text testID="prompt-tool-group-result-label" style={promptToolGroupCardStyles.cellLabel} numberOfLines={1}>
                             tool result
                         </Text>
-                        <Text testID="prompt-tool-group-result-preview" style={[styles.code, card.result == null && {color: tokens.textTertiary}]} numberOfLines={24}>
+                        <Text testID="prompt-tool-group-result-preview" style={promptToolGroupCardStyles.code(card.result == null)} numberOfLines={24}>
                             {card.result == null ? LOST_RESULT_TEXT : card.result.body}
                         </Text>
                     </Pressable>
@@ -187,50 +150,3 @@ export function PromptToolGroupCard({card, turnId, expanded, onToggle}: Props) {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    // blockCard 形态（智能体配置 PersistBlocksCard 同款）：1px 边 + 左 3px 粗条；
-    // 组头收窄（minHeight 28：只是一个函数名，不需要 40 高的块头）。
-    card: {
-        borderWidth: 1,
-        borderLeftWidth: 3,
-        borderRadius: 10,
-        padding: 10,
-        gap: 8,
-    },
-    head: {flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28},
-    headLeft: {flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1},
-    dot: {width: 8, height: 8, borderRadius: 4},
-    name: {fontSize: 14, fontWeight: '600', flexShrink: 1},
-    parallel: {
-        fontSize: 10,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderStyle: 'dashed',
-        borderRadius: 4,
-        paddingHorizontal: 4,
-    },
-    statusLabel: {fontSize: 11},
-    chevron: {fontSize: 14, marginLeft: 'auto'},
-    cells: {gap: 10},
-    // 格子：第三层，白底浮起（「灰→白→灰→白」明度交替的最末一档）+ 细一号左条与圆角。
-    cell: {
-        borderWidth: StyleSheet.hairlineWidth,
-        borderLeftWidth: 3,
-        borderRadius: 8,
-        paddingHorizontal: 10,
-        paddingVertical: 8,
-        gap: 6,
-    },
-    // 格头标签 pill（badge 形态）：描边款，色随 textSecondary。
-    cellLabel: {
-        fontSize: 10,
-        fontWeight: '600',
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 6,
-        paddingVertical: 1,
-        paddingHorizontal: 6,
-        alignSelf: 'flex-start',
-        overflow: 'hidden',
-    },
-    code: {fontFamily: 'monospace', fontSize: 11, lineHeight: 16},
-});

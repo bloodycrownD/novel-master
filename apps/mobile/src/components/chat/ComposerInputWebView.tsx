@@ -14,11 +14,12 @@
  * metrics 为挂载期静态参数（协议无 setMetrics）。
  */
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
-import {Linking, StyleSheet, type NativeSyntheticEvent, type StyleProp, type TextInputSelectionChangeEventData, type ViewStyle} from 'react-native';
+import {Linking, type NativeSyntheticEvent, type StyleProp, type TextInputSelectionChangeEventData, type ViewStyle} from 'react-native';
 import WebView, {type WebViewMessageEvent} from 'react-native-webview';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {composerInputWebViewStyles} from '@/styles/components/chat/composer-input-web-view.styles';
 import {COMPOSER_INPUT_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/composer-input/uri';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
 import {WebviewAssetUri} from '@/lib/common/webview-asset-uri';
@@ -373,11 +374,11 @@ export const ComposerInputWebView = forwardRef<ComposerInputWebViewHandle, Compo
     const unbounded = metrics.maxHeight == null;
 
     return (
-        <Animated.View style={[unbounded ? styles.fill : animatedHeightStyle, style]} testID={testID}>
+        <Animated.View style={[unbounded ? composerInputWebViewStyles.fill : animatedHeightStyle, style]} testID={testID}>
             <WebView
                 ref={webRef}
                 /* 背景透明：底色由 RN 容器给（web 侧 html/body 亦不上色）。 */
-                style={styles.webview}
+                style={composerInputWebViewStyles.webview}
                 originWhitelist={['file://']}
                 source={{uri: WebviewAssetUri.getWebViewPackageIndexUri(COMPOSER_INPUT_WEBVIEW_PACKAGE_ID)}}
                 allowFileAccess
@@ -396,14 +397,3 @@ export const ComposerInputWebView = forwardRef<ComposerInputWebViewHandle, Compo
     );
 });
 
-const styles = StyleSheet.create({
-    fill: {flex: 1, minHeight: 0},
-    webview: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'transparent',
-    },
-});

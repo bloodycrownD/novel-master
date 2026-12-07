@@ -3,16 +3,18 @@
  *
  * 输入框一律随内容增高（内容一行时看着就是单行框）；传 multiline 表示允许换行（回车不提交），
  * paste 在标题旁给「粘贴」，secureToggle 给眼睛图标切换遮挡。
+ * LineIcon / TextInput 的 placeholderTextColor、selectionColor 与 paper 按钮字色是 props
+ * （非样式），经 useUnistyles 取主题值；输入框状态色面住样式表的 state variants。
  */
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions, type StyleProp, type ViewStyle} from 'react-native';
+import {Pressable, Text, TextInput, View, type KeyboardTypeOptions, type StyleProp, type ViewStyle} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
-import {Scheme} from '@/ui/theme/scheme';
+import {useUnistyles} from 'react-native-unistyles';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {LineIcon} from '@/ui/icons/line-icons';
 import {Button as AppButton} from '@/ui/button/Button';
 import {AppDialog} from './AppDialog';
+import {textInputDialogStyles as styles, type DialogFieldState} from '@/styles/ui/dialog/TextInputDialog.styles';
 
 type Props = {
     visible: boolean;
@@ -65,7 +67,7 @@ type BodyProps = Omit<Props, 'visible'>;
 // nm-style: keep-local — React rules of hooks：useState 不能挂在早退 return 之后；visible=false
 // 时整个卸载 Body 以重置草稿 state，内联会把 useState 变成条件调用。
 function TextInputDialogBody({title, subtitle, label, placeholder, keyboardType, autoCapitalize, autoCorrect, initialValue = '', confirmLabel = coreT({key: 'ui.common.confirm'}), loading = false, secureTextEntry = false, secureToggle = false, multiline = false, monospace = false, paste = false, autoFocus = false, validate, onSubmit, onCancel, testID}: BodyProps) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const [value, setValue] = useState(initialValue);
     // 用户动过输入才算「填错了」：刚打开时空着只是不能提交，不描红、不出红字。
     const [touched, setTouched] = useState(false);
@@ -94,14 +96,14 @@ function TextInputDialogBody({title, subtitle, label, placeholder, keyboardType,
                             }
                         });
                     }} hitSlop={8}>
-                        <Text style={[styles.paste, {color: tokens.primary}]}>{coreT({key: 'ui.common.paste'})}</Text>
+                        <Text style={styles.paste}>{coreT({key: 'ui.common.paste'})}</Text>
                     </Pressable>
                 ) : null
             }
             onDismiss={onCancel}
         >
             {subtitle ? (
-                <Text style={[styles.subtitle, {color: tokens.textTertiary}]} testID={testID == null ? undefined : `${testID}-subtitle`}>
+                <Text style={styles.subtitle} testID={testID == null ? undefined : `${testID}-subtitle`}>
                     {subtitle}
                 </Text>
             ) : null}
@@ -129,7 +131,7 @@ function TextInputDialogBody({title, subtitle, label, placeholder, keyboardType,
                 <AppButton mode="text" tone="neutral" testID={testID == null ? undefined : `${testID}-cancel`} onPress={onCancel}>
                     {coreT({key: 'ui.common.cancel'})}
                 </AppButton>
-                <AppButton mode="contained" tone="primary" foreground={tokens.alwaysWhite} testID={testID == null ? undefined : `${testID}-submit`} loading={loading} disabled={problem != null} onPress={submit}>
+                <AppButton mode="contained" tone="primary" foreground={theme.alwaysWhite} testID={testID == null ? undefined : `${testID}-submit`} loading={loading} disabled={problem != null} onPress={submit}>
                     {confirmLabel}
                 </AppButton>
             </View>
@@ -178,30 +180,29 @@ export type DialogFieldProps = {
  * Android 的遮挡输入不支持多行，只能固定单行。
  */
 export function DialogField({value, onChangeText, error, placeholder, label, keyboardType = 'default', autoCapitalize, autoCorrect, secureTextEntry = false, secureToggle = false, autoFocus = false, multiline = false, monospace = false, onSubmitEditing, clearable = false, testID, style}: DialogFieldProps) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const [focused, setFocused] = useState(false);
     const [revealed, setRevealed] = useState(false);
     const secure = secureToggle ? !revealed : secureTextEntry;
     const grow = !secure;
     const allowsNewline = grow && multiline;
-
-    let borderColor = 'transparent';
-    let fieldBackground = tokens.surfaceVariant;
+    // 状态色面走样式表 state variants；error 优先于 focused（与原 if/else 同序）。
+    let fieldState: DialogFieldState = 'normal';
     if (error != null) {
-        borderColor = tokens.danger;
+        fieldState = 'error';
     } else if (focused) {
-        borderColor = tokens.primary;
-        fieldBackground = Scheme.withAlpha(tokens.primary, 0.06);
+        fieldState = 'focused';
     }
+    const variantStyles = styles.useVariants({state: fieldState});
 
     return (
         <>
-            <View testID={testID == null ? undefined : `${testID}-field`} style={[styles.field, {borderColor, backgroundColor: fieldBackground, borderRadius: tokens.fieldCornerRadius}, style]}>
+            <View testID={testID == null ? undefined : `${testID}-field`} style={[variantStyles.field, style]}>
                 <TextInput
                     value={value}
                     onChangeText={onChangeText}
                     placeholder={placeholder}
-                    placeholderTextColor={tokens.textTertiary}
+                    placeholderTextColor={theme.textTertiary}
                     accessibilityLabel={label}
                     keyboardType={keyboardType}
                     autoCapitalize={autoCapitalize}
@@ -217,36 +218,23 @@ export function DialogField({value, onChangeText, error, placeholder, label, key
                     onBlur={() => setFocused(false)}
                     onSubmitEditing={onSubmitEditing}
                     returnKeyType={allowsNewline ? 'default' : 'done'}
-                    selectionColor={tokens.primary}
-                    style={[styles.input, monospace && styles.mono, {color: error != null ? tokens.danger : tokens.text}]}
+                    selectionColor={theme.primary}
+                    style={[variantStyles.input, monospace && styles.mono]}
                 />
                 {clearable && value !== '' ? (
                     <Pressable testID={testID == null ? undefined : `${testID}-clear`} role="button" accessibilityLabel={coreT({key: 'ui.common.clear'})} onPress={() => onChangeText('')} style={styles.tail}>
-                        <LineIcon name="x" size={18} color={tokens.textSecondary} />
+                        <LineIcon name="x" size={18} color={theme.textSecondary} />
                     </Pressable>
                 ) : null}
                 {secureToggle ? (
                     <Pressable testID={testID == null ? undefined : `${testID}-reveal`} role="button" accessibilityLabel={coreT({key: revealed ? 'ui.common.hide' : 'ui.common.show'})} onPress={() => setRevealed(prev => !prev)} style={styles.tail} hitSlop={6}>
-                        <LineIcon name={revealed ? 'eye-off' : 'eye'} size={18} color={tokens.primary} />
+                        <LineIcon name={revealed ? 'eye-off' : 'eye'} size={18} color={theme.primary} />
                     </Pressable>
                 ) : null}
             </View>
             {error ? (
-                <Text style={[styles.hint, {color: tokens.danger}]}>{error}</Text>
+                <Text style={styles.hint}>{error}</Text>
             ) : null}
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    // 输入框与行尾按钮（显示明文）横向排：行尾按钮贴输入框右侧，不落到输入框下方。
-    field: {minHeight: 46, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center'},
-    // 上下各留 8，内容一行时由容器的最小高度撑到 46、文字居中；内容多了随内容增高。
-    input: {fontSize: 15, paddingVertical: 8, paddingHorizontal: 14, flex: 1},
-    mono: {fontFamily: 'monospace', fontSize: 13},
-    paste: {fontSize: 13, paddingHorizontal: 4},
-    subtitle: {fontSize: 12, lineHeight: 18, marginTop: -8, marginBottom: 12},
-    tail: {height: 28, minWidth: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4},
-    hint: {fontSize: 12, marginTop: 6, marginLeft: 4},
-    actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 14},
-});

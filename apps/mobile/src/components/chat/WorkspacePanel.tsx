@@ -4,11 +4,12 @@
  * 的 project-template-*）。
  */
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import type {VfsService} from '@novel-master/core/vfs';
 import type {WorkplaceService} from '@novel-master/core/workplace';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import type {VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
+import {workspacePanelStyles} from '@/styles/components/chat/workspace-panel.styles';
 import {WorkspaceVfsBrowser} from '@/components/chat/WorkspaceVfsBrowser';
 
 type Props = {
@@ -33,7 +34,7 @@ type Props = {
 
 export const WorkspacePanel = React.memo(function Panel({projectId, vfs, workplace, vfsRefreshKey, onOpenFile, onOpenFileHistory, handleRef, onDirectoryChange, onModelState}: Props) {
     return (
-        <View style={styles.fill}>
+        <View style={workspacePanelStyles.fill}>
             <WorkspaceVfsBrowser
                 key={`project-template-${vfsRefreshKey}`}
                 projectId={projectId}
@@ -48,7 +49,3 @@ export const WorkspacePanel = React.memo(function Panel({projectId, vfs, workpla
         </View>
     );
 }, (prev, next) => !prev.visible && !next.visible);
-
-const styles = StyleSheet.create({
-    fill: {flex: 1, minHeight: 0},
-});

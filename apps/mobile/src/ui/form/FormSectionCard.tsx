@@ -1,14 +1,14 @@
 /**
  * Elevated card wrapping a form section (aligned with list cards / prototype).
+ * 卡片外壳样式来自 styles/ui/card/card.styles（cardStyles），标题/提示色取 unistyles 主题。
  */
 import React, {type ReactNode} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
-import type {ThemeTokens} from '@/ui/theme/tokens';
-import {card, cardSurface} from '@/ui/card/card-styles';
+import {Text, View} from 'react-native';
+import {cardStyles} from '@/styles/ui/card/card.styles';
+import {formSectionCardStyles as styles} from '@/styles/ui/form/FormSectionCard.styles';
 
 type Props = {
     title?: string;
-    tokens: ThemeTokens;
     rightAction?: ReactNode;
     hint?: string;
     children?: ReactNode;
@@ -16,17 +16,16 @@ type Props = {
 
 export function FormSectionCard({
     title,
-    tokens,
     rightAction,
     hint,
     children,
 }: Props) {
     return (
-        <View style={[card, cardSurface(tokens)]}>
+        <View style={[cardStyles.card, cardStyles.cardSurface]}>
             {title != null || rightAction != null ? (
                 <View style={styles.header}>
                     {title != null ? (
-                        <Text style={[styles.title, {color: tokens.text}]}>{title}</Text>
+                        <Text style={styles.title}>{title}</Text>
                     ) : (
                         <View style={styles.flex} />
                     )}
@@ -34,23 +33,9 @@ export function FormSectionCard({
                 </View>
             ) : null}
             {hint != null ? (
-                <Text style={[styles.hint, {color: tokens.textSecondary}]}>{hint}</Text>
+                <Text style={styles.hint}>{hint}</Text>
             ) : null}
             {children != null ? <View style={styles.body}>{children}</View> : null}
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: 12,
-        gap: 8,
-    },
-    flex: {flex: 1},
-    title: {fontSize: 17, fontWeight: '600'},
-    hint: {fontSize: 13, lineHeight: 18, marginBottom: 12},
-    body: {gap: 10},
-});

@@ -617,7 +617,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
         for (const file of ['chat-agent-meta.ts', 'chat-prompt-tokens.service.ts', 'manual-compaction.service.ts', 'message-rollback.service.ts', 'prompt-preview.service.ts', 'scope-key-cache.ts', 'session-stream-unit-manager.service.ts', 'session-stream-unit.ts', 'session-stream-webview-adapter.ts', 'snapshot-complete-signal.ts', 'stream-wire-queue.ts', 'ChatTranscriptBridge.ts', 'ChatTranscriptWebViewHandle.ts']) {
             expect(serviceChat).toContain(file);
         }
-        expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx', 'styles.ts']);
+        expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx']);
         expect(readdirSync(join(SRC, 'lib/common')).sort()).toContain('yield-quantum.ts');
     });
 
@@ -627,7 +627,7 @@ describe('T-U0: 目录迁移静态守卫', () => {
     it('components 分拣落位：新功能目录清单与预期完全相等', () => {
         expect(readdirSync(join(SRC, 'components/agents')).sort()).toEqual(['AgentEditorForm.tsx', 'AgentList.tsx', 'AgentPickerModal.tsx', 'ExpandablePromptInput.tsx', 'PromptMacroTextInput.tsx', 'ToolPolicyPicker.tsx', 'agent-editor']);
         // 2026-12 components 收口：useAgentEditorFormState 迁 lib/hooks/agents。
-        expect(readdirSync(join(SRC, 'components/agents/agent-editor')).sort()).toEqual(['AgentEditorBasicSection.tsx', 'AgentEditorInvalidCard.tsx', 'AgentEditorModelSection.tsx', 'AgentEditorToolsSection.tsx', 'DynamicBlocksCard.tsx', 'PersistBlocksCard.tsx', 'PromptBlockActions.tsx', 'PromptLayoutSection.tsx', 'PromptSectionHead.tsx', 'agent-editor-form.styles.ts']);
+        expect(readdirSync(join(SRC, 'components/agents/agent-editor')).sort()).toEqual(['AgentEditorBasicSection.tsx', 'AgentEditorInvalidCard.tsx', 'AgentEditorModelSection.tsx', 'AgentEditorToolsSection.tsx', 'DynamicBlocksCard.tsx', 'PersistBlocksCard.tsx', 'PromptBlockActions.tsx', 'PromptLayoutSection.tsx', 'PromptSectionHead.tsx']);
         // 2026-12 components 收口：prompt-turn-callback 迁 lib/hooks/prompt。
         expect(readdirSync(join(SRC, 'components/prompt')).sort()).toEqual(['PromptToolGroupCard.tsx', 'PromptTurnCard.tsx', 'PromptTurnLeafCard.tsx', 'PromptWorkplaceCard.tsx']);
         // 2026-12 components 收口：vfs-batch-bridge 并进 VfsFileManager，batch 只剩框架组件。
@@ -635,13 +635,13 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'components/skills')).sort()).toEqual(['SkillPicker.tsx']);
         expect(readdirSync(join(SRC, 'components/updates')).sort()).toEqual(['UpdateCheckHost.tsx', 'UpdateCheckResultModal.tsx']);
         expect(readdirSync(join(SRC, 'components/cloud-sync')).sort()).toEqual(['CloudSyncProgressPanel.tsx']);
-        expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx', 'styles.ts']);
+        expect(readdirSync(join(SRC, 'components/usage-stats')).sort()).toEqual(['MetricDetailSheet.tsx', 'PieChart.tsx']);
         // VfsMoveDirPicker 已退役：批量移动的目标目录选择改走独立页 VfsMoveTarget（VfsFileManager 选择模式）。
         expect(readdirSync(join(SRC, 'components/vfs')).sort()).toEqual(['DirectoryRuleSheet.tsx', 'FileMarkdownPreview.tsx', 'FileReferencePicker.tsx', 'VfsFileManager.tsx']);
         expect(readdirSync(join(SRC, 'ui/vfs-file-manager')).sort()).toEqual(['AnnotatePickModal.tsx', 'TemplateSyncButton.tsx', 'VfsCrumbs.tsx', 'VfsIcons.tsx', 'VfsPathCard.tsx', 'VfsRow.tsx', 'VfsTransferBanner.tsx']);
         expect(readdirSync(join(SRC, 'ui/editor-shell')).sort()).toEqual(['AndroidKeyboardClipBody.tsx', 'EditorScreenShell.tsx']);
         expect(readdirSync(join(SRC, 'ui/rich-content')).sort()).toEqual(['RichContentBody.tsx']);
-        expect(readdirSync(join(SRC, 'ui/card')).sort()).toEqual(['CollapsibleCard.tsx', 'card-styles.ts']);
+        expect(readdirSync(join(SRC, 'ui/card')).sort()).toEqual(['CollapsibleCard.tsx']);
         expect(readdirSync(join(SRC, 'ui/charts')).sort()).toEqual(['StackedBars.tsx']);
         expect(readdirSync(join(SRC, 'ui/help-section')).sort()).toEqual(['HelpSection.tsx']);
         expect(readdirSync(join(SRC, 'ui/segmented-control')).sort()).toEqual(['SegmentedControl.tsx']);
@@ -718,16 +718,34 @@ describe('T-U0: 目录迁移静态守卫', () => {
         expect(readdirSync(join(SRC, 'ui/sheet')).sort()).toEqual(expect.arrayContaining(['MonthRangePickerSheet.tsx']));
     });
 
-    // 2026-12 components 收口（负责人口径）：components/ 只放组件（tsx）与临时留旁的
-    // 样式文件——除下方白名单四个样式文件外不允许出现任何 .ts。样式豁免是临时的，
-    // 随样式框架迁移一起去 src/styles/（全仓 131 处样式的集中管理跟样式框架一起做）。
-    it('components/ 下除样式文件外不允许有 .ts', () => {
-        // 豁免名单：白名单文件必须真实存在（守卫有牙），样式框架迁移后整单清空。
-        const STYLE_FILES = ['src/components/agents/agent-editor/agent-editor-form.styles.ts', 'src/components/chat/composer-toolbar-style.ts', 'src/components/chat/native-composer/dock-style.ts', 'src/components/usage-stats/styles.ts'];
-        for (const rel of STYLE_FILES) {
-            expect(existsSync(join(REPO_ROOT, rel))).toBe(true);
+    // 2026-12 样式集中迁移（exp/unistyles）收口：界面层四片区（components / ui /
+    // screens / shell）的组件文件零 StyleSheet.create，样式统一住 src/styles/ 专区；
+    // components / screens / shell 只放组件与页面（tsx），零 .ts。ui/theme/**
+    // （ThemeContext / tokens / scheme / paper-theme / unistyles）是主题真源，
+    // 原样留驻原位、豁免样式断言；ui/ 的键盘避让与 usePreferenceCommit 等 hook、
+    // webview-host 的 CodeEditorBridge / RichDocumentBridge 桥契约是 hook / 数据
+    // 契约不是样式，留原位合法——ui/ 因此不做零 .ts 断言，样式口径只拦
+    // StyleSheet.create。
+    it('components / screens / shell 下零 .ts、零 StyleSheet.create（样式已全部迁 src/styles/）', () => {
+        for (const area of ['components', 'screens', 'shell']) {
+            const files = collectFiles(join(SRC, area));
+            expect(files.map(toRepoRel).filter(rel => /\.ts$/.test(rel))).toEqual([]);
+            expect(files.filter(full => readFileSync(full, 'utf8').includes('StyleSheet.create')).map(toRepoRel)).toEqual([]);
         }
-        const offenders = collectFiles(join(SRC, 'components')).map(toRepoRel).filter(rel => /\.ts$/.test(rel) && !STYLE_FILES.includes(rel));
+    });
+
+    it('ui/ 下零 StyleSheet.create（theme/** 主题真源豁免）', () => {
+        const offenders = collectFiles(join(SRC, 'ui'))
+            .filter(full => toRepoRel(full).startsWith('src/ui/theme/') === false)
+            .filter(full => readFileSync(full, 'utf8').includes('StyleSheet.create'))
+            .map(toRepoRel);
+        expect(offenders).toEqual([]);
+    });
+
+    // 2026-12 样式集中迁移收口：src/styles/ 是样式专区——只允许 .styles.ts
+    // （全目录扫描，天然覆盖 components / ui / screens / shell 全部片区）。
+    it('src/styles/ 下只允许 .styles.ts 文件', () => {
+        const offenders = collectFiles(join(SRC, 'styles')).map(toRepoRel).filter(rel => !/\.styles\.ts$/.test(rel));
         expect(offenders).toEqual([]);
     });
 });

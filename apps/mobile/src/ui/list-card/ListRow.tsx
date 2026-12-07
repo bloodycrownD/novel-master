@@ -1,14 +1,15 @@
 /**
  * 列表行：图标块 + 标题 / 小字 + 右侧徽标或值文字 + 尾部插槽 + 箭头，一行 60 高（风格稿的 .row）。
  * batchMode 为真时图标块换成勾选框：点它只切换选中，不冒泡到行。
+ * LineIcon 的 color 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {Badge, type BadgeTone} from '@/ui/badge/Badge';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
-import {Scheme} from '@/ui/theme/scheme';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {listRowStyles as styles} from '@/styles/ui/list-card/ListRow.styles';
 
 type Props = {
     testID: string;
@@ -36,13 +37,13 @@ type Props = {
 };
 
 export function ListRow({testID, accessibilityLabel, onPress, onLongPress, line, tintByName, title, help, badge, badgeTone = 'neutral', value, trailing, batchMode = false, selected = false, onToggleSelect, disabled = false}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
 
     let leading: React.ReactNode = null;
     if (batchMode) {
         leading = (
-            <Pressable testID={`${testID}-check`} role="checkbox" accessibilityLabel={accessibilityLabel} accessibilityState={{checked: selected, disabled}} onPress={disabled || onToggleSelect == null ? undefined : onToggleSelect} hitSlop={12} style={[styles.check, {backgroundColor: selected ? tokens.primary : tokens.surface, borderColor: selected ? tokens.primary : tokens.border}]}>
-                {selected ? <LineIcon name="check" color={tokens.alwaysWhite} size={14} /> : null}
+            <Pressable testID={`${testID}-check`} role="checkbox" accessibilityLabel={accessibilityLabel} accessibilityState={{checked: selected, disabled}} onPress={disabled || onToggleSelect == null ? undefined : onToggleSelect} hitSlop={12} style={styles.check(selected)}>
+                {selected ? <LineIcon name="check" color={theme.alwaysWhite} size={14} /> : null}
             </Pressable>
         );
     } else if (line != null) {
@@ -53,11 +54,11 @@ export function ListRow({testID, accessibilityLabel, onPress, onLongPress, line,
         <>
             {leading}
             <View style={styles.main}>
-                <Text numberOfLines={1} style={[styles.title, {color: tokens.text}]}>
+                <Text numberOfLines={1} style={styles.title}>
                     {title}
                 </Text>
                 {help ? (
-                    <Text numberOfLines={2} style={[styles.help, {color: tokens.textTertiary}]}>
+                    <Text numberOfLines={2} style={styles.help}>
                         {help}
                     </Text>
                 ) : null}
@@ -67,30 +68,19 @@ export function ListRow({testID, accessibilityLabel, onPress, onLongPress, line,
                     {badge}
                 </Badge>
             ) : null}
-            {value ? <Text numberOfLines={1} style={[styles.valueText, {color: tokens.textSecondary}]}>{value}</Text> : null}
+            {value ? <Text numberOfLines={1} style={styles.valueText}>{value}</Text> : null}
             {trailing}
             {trailing == null ? (
                 <View style={styles.chevronBox}>
-                    <LineIcon name="chevron" size={18} color={tokens.textTertiary} />
+                    <LineIcon name="chevron" size={18} color={theme.textTertiary} />
                 </View>
             ) : null}
         </>
     );
 
     return (
-        <Pressable testID={testID} role="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled}} onPress={disabled ? undefined : onPress} onLongPress={disabled ? undefined : onLongPress} style={({pressed}) => [styles.row, disabled && styles.rowDisabled, pressed && !disabled ? {backgroundColor: Scheme.withAlpha(tokens.text, 0.03)} : null]}>
+        <Pressable testID={testID} role="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled}} onPress={disabled ? undefined : onPress} onLongPress={disabled ? undefined : onLongPress} style={({pressed}) => [styles.row, disabled && styles.rowDisabled, pressed && !disabled ? styles.rowPressed() : null]}>
             {content}
         </Pressable>
     );
 }
-
-const styles = StyleSheet.create({
-    row: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingLeft: 16, paddingRight: 8, paddingVertical: 10},
-    rowDisabled: {opacity: 0.45},
-    main: {flex: 1, minWidth: 0},
-    title: {fontSize: 15, fontWeight: '600'},
-    help: {fontSize: 12, lineHeight: 18, marginTop: 2},
-    valueText: {fontSize: 14},
-    chevronBox: {flexShrink: 0, width: 24, height: 24, alignItems: 'center', justifyContent: 'center'},
-    check: {flexShrink: 0, width: 18, height: 18, borderWidth: 1.5, borderRadius: 4, alignItems: 'center', justifyContent: 'center'},
-});

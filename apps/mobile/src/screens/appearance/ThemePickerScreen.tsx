@@ -2,7 +2,7 @@
  * 主题色取色页：拖动即时预览，手势结束即落盘；「恢复默认」清键。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {StyleSheet, Text} from 'react-native';
+import {Text} from 'react-native';
 import {SeedColorPanel} from '@/components/appearance/SeedColorPanel';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
@@ -13,9 +13,10 @@ import {PreferenceGroup} from '@/ui/preference-row/PreferenceGroup';
 import {PreferenceRow} from '@/ui/preference-row/PreferenceRow';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
+import {themePickerStyles as styles} from '@/styles/screens/appearance/ThemePickerScreen.styles';
 
 export function ThemePickerScreen() {
-    const {tokens, seedColor, previewSeedColor, persistSeedColor, clearSeedColor} = useTheme();
+    const {seedColor, previewSeedColor, persistSeedColor, clearSeedColor} = useTheme();
     const {showToast} = useToast();
     const [panelColor, setPanelColor] = useState(seedColor);
     // 手势未落定就离开页面时，把最后一次预览值落盘，不让预览色只活在内存里。
@@ -58,7 +59,7 @@ export function ThemePickerScreen() {
     return (
         <SettingsPage testID="theme-picker">
             <SettingsCard testID="theme-picker-color">
-                <Text style={[styles.value, {color: tokens.textSecondary}]}>{seedColor}</Text>
+                <Text style={styles.value}>{seedColor}</Text>
                 <SeedColorPanel key={panelColor} initialColor={panelColor} onPreview={handlePreview} onComplete={handleComplete} />
             </SettingsCard>
             <PreferenceGroup>
@@ -67,7 +68,3 @@ export function ThemePickerScreen() {
         </SettingsPage>
     );
 }
-
-const styles = StyleSheet.create({
-    value: {fontSize: 15, textAlign: 'center', marginBottom: 16, fontVariant: ['tabular-nums']},
-});

@@ -2,14 +2,15 @@
  * 多字段输入弹窗（AppDialog 居中小卡片，风格稿 fetch-models 屏 4/5）：标题 + 若干
  * 「上方 12 号小字标签（可带「可选」灰字）+ 下方填充式输入框」上下排，右下「取消 / 确认」。
  * 输入框与 TextInputDialog 同一款（共用 DialogField）。visible 为 false 时整个卸载，
- * 草稿与校验状态随之清空。
+ * 草稿与校验状态随之清空。确认钮白字是 paper 的 textColor props，经 useUnistyles 取值。
  */
 import React, {useState} from 'react';
-import {StyleSheet, Text, View, type KeyboardTypeOptions} from 'react-native';
+import {Text, View, type KeyboardTypeOptions} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {Button as AppButton} from '@/ui/button/Button';
 import {AppDialog} from './AppDialog';
+import {formInputDialogStyles as styles} from '@/styles/ui/dialog/FormInputDialog.styles';
 import {DialogField} from './TextInputDialog';
 
 /** 单个字段：标签与输入能力（输入框本体是 TextInputDialog 同款）。 */
@@ -65,7 +66,7 @@ type BodyProps = Omit<Props, 'visible'>;
 // nm-style: keep-local — React rules of hooks：useState 不能挂在早退 return 之后；visible=false
 // 时整个卸载 Body 以重置草稿 state，内联会把 useState 变成条件调用。
 function FormInputDialogBody({title, fields, initialValues, validate, onSubmit, onCancel, confirmLabel = coreT({key: 'ui.common.confirm'}), testID}: BodyProps) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const [values, setValues] = useState<string[]>(() => fields.map((_, index) => initialValues?.[index] ?? ''));
     // 用户动过某字段才算它「填错了」：刚打开时空着的必填项只是不能提交，不描红、不出红字。
     const [touched, setTouched] = useState<boolean[]>(() => fields.map(() => false));
@@ -88,8 +89,8 @@ function FormInputDialogBody({title, fields, initialValues, validate, onSubmit, 
             {fields.map((field, index) => (
                 <View key={index} style={styles.fieldRow}>
                     <View style={styles.labelRow}>
-                        <Text style={[styles.label, {color: tokens.textSecondary}]}>{field.label}</Text>
-                        {field.optional ? <Text style={[styles.optional, {color: tokens.textTertiary}]}>{coreT({key: 'ui.common.optional'})}</Text> : null}
+                        <Text style={styles.label}>{field.label}</Text>
+                        {field.optional ? <Text style={styles.optional}>{coreT({key: 'ui.common.optional'})}</Text> : null}
                     </View>
                     <DialogField
                         testID={testID == null ? undefined : `${testID}-field-${index}`}
@@ -114,18 +115,10 @@ function FormInputDialogBody({title, fields, initialValues, validate, onSubmit, 
                 <AppButton mode="text" tone="neutral" testID={testID == null ? undefined : `${testID}-cancel`} onPress={onCancel}>
                     {coreT({key: 'ui.common.cancel'})}
                 </AppButton>
-                <AppButton mode="contained" tone="primary" foreground={tokens.alwaysWhite} testID={testID == null ? undefined : `${testID}-submit`} disabled={!canSubmit} onPress={submit}>
+                <AppButton mode="contained" tone="primary" foreground={theme.alwaysWhite} testID={testID == null ? undefined : `${testID}-submit`} disabled={!canSubmit} onPress={submit}>
                     {confirmLabel}
                 </AppButton>
             </View>
         </AppDialog>
     );
 }
-
-const styles = StyleSheet.create({
-    fieldRow: {marginTop: 14},
-    labelRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6, paddingHorizontal: 2},
-    label: {fontSize: 12},
-    optional: {fontSize: 12},
-    actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 14},
-});

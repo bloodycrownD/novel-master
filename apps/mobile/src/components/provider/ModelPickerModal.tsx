@@ -7,13 +7,13 @@
  * 不传时维持原 workspace 行为。骨架（加载/错误重试/空态/列表）由 PickerListModal 承担。
  */
 import React, {useCallback} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import {SavedModelDisplayName} from '@novel-master/core/provider';
 import {Result, AppError} from '@novel-master/core/errors';
 import {Services} from '@/lib/service/services';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {useToast} from '@/ui/toast/toast-context';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {modelPickerModalStyles} from '@/styles/components/provider/model-picker-modal.styles';
 import {PickerListModal, type PickerListLoadResult} from '@/ui/dialog/PickerListModal';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import {ModelKey} from '@/lib/common/model-key';
@@ -37,7 +37,6 @@ type Props = {
 };
 
 export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Props) {
-    const {tokens} = useTheme();
     const {showToast} = useToast();
 
     const load = useCallback(async (): Promise<Result<PickerListLoadResult<SavedModelRow>, AppError>> => {
@@ -151,11 +150,11 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
             renderRow={(item, selected) => (
                 <>
                     <IconTile line="cpu" tintByName={item.label} />
-                    <View style={styles.rowText}>
-                        <Text style={{color: tokens.text}}>{item.label}</Text>
-                        {item.subtitle ? <Text style={[styles.subtitle, {color: tokens.textSecondary}]}>{item.subtitle}</Text> : null}
+                    <View style={modelPickerModalStyles.rowText}>
+                        <Text style={modelPickerModalStyles.rowLabel}>{item.label}</Text>
+                        {item.subtitle ? <Text style={modelPickerModalStyles.rowSubtitle}>{item.subtitle}</Text> : null}
                     </View>
-                    {selected ? <Text style={{color: tokens.primary}}>{coreT({key: "ui.common.current"})}</Text> : null}
+                    {selected ? <Text style={modelPickerModalStyles.rowSelected}>{coreT({key: "ui.common.current"})}</Text> : null}
                 </>
             )}
             onPick={item => select(item.savedModelId)}
@@ -164,8 +163,3 @@ export function ModelPickerModal({visible, onClose, onSelected, sessionId}: Prop
         />
     );
 }
-
-const styles = StyleSheet.create({
-    rowText: {flex: 1, gap: 2},
-    subtitle: {fontSize: 12},
-});

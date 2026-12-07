@@ -20,7 +20,7 @@ import {Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle} f
 import Animated from 'react-native-reanimated';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import {AppModal} from './AppModal';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {modalShellStyles as styles} from '@/styles/ui/dialog/ModalShell.styles';
 import {useAndroidModalKeyboardAvoid} from './useAndroidModalKeyboardAvoid';
 import {useAdaptiveKeyboardSheetStyle} from './useAdaptiveKeyboardSheetStyle';
 
@@ -76,7 +76,6 @@ export function ModalShell({
     standalone = false,
     children,
 }: Props) {
-    const {tokens} = useTheme();
     // 两个避让 hook 都无条件调用（hooks 规则），按策略选用其一；
     // 未选用的那份样式不挂到 panel 上，无副作用。
     const translateAvoid = useAndroidModalKeyboardAvoid(keyboardAvoid.kind === 'translate' ? keyboardAvoid.fraction : 0.5);
@@ -103,7 +102,7 @@ export function ModalShell({
     // 抢走（JS 认领是异步的，快速一甩时原生拦截先到，慢拖则滚不动）。
     const panel = (
         <Animated.View
-            style={[styles.panel, {backgroundColor: tokens.surfaceElevated}, avoidStyle, panelStyle]}
+            style={[styles.panel, avoidStyle, panelStyle]}
             onStartShouldSetResponder={event => event.target === event.currentTarget}
         >
             {children}
@@ -157,31 +156,3 @@ export function ModalShell({
         </AppModal>
     );
 }
-
-const styles = StyleSheet.create({
-    // 遮罩色放 root（而非定位容器）：KAV 加的 paddingBottom 区域也属于 root 的
-    // padding box，会被 backgroundColor 覆盖，键盘弹起后底部不透白条。
-    root: {
-        flex: 1,
-    },
-    center: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-    },
-    bottom: {
-        flex: 1,
-        justifyContent: 'flex-end',
-    },
-    // left 抽屉专用：横向布局，面板在左、遮罩占右侧剩余空间（见上方 leftBackdrop 注释）。
-    // 不能复用 bottom（纵向 flex-end 会把面板堆到屏幕底部且高度塌陷）。
-    left: {
-        flex: 1,
-        flexDirection: 'row',
-    },
-    panel: {},
-    leftBackdrop: {
-        flex: 1,
-    },
-});
