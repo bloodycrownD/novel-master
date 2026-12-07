@@ -101,13 +101,13 @@ beforeEach(() => {
 });
 
 describe('PreferenceLongTextBoxRow · 渲染', () => {
-    it('已填值全文展示在文本区（含换行原样保留），Text 不带 numberOfLines（不截断），用 text 色', () => {
+    it('已填值全文展示在文本区（含换行原样保留），Text 不带 numberOfLines（不截断），值文字一律次级淡灰（只读展示，同禁用输入框观感）', () => {
         const value = '博查（POST）：搜索词字段 query（必传，字符串）；\n可选 count（1..50）、freshness。';
         const renderer = mount(<PreferenceLongTextBoxRow testID="row" accessibilityLabel="说明" title="说明" preference={draft(value, jest.fn())} />);
         const node = textNode(renderer, value);
         expect(node).toBeDefined();
         expect(node?.props.numberOfLines).toBeUndefined();
-        expect(textColor(renderer, value)).toBe(UI_TOKENS.text);
+        expect(textColor(renderer, value)).toBe(UI_TOKENS.textSecondary);
     });
 
     it('文本区是输入框同款填充：底色 surfaceVariant、圆角 fieldCornerRadius', () => {
