@@ -4,10 +4,12 @@
  */
 import React, {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
 import {useColorScheme} from 'react-native';
+import {UnistylesRuntime} from 'react-native-unistyles';
 import {Result} from '@novel-master/core/errors';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {Services} from '@/lib/service/services';
 import {Scheme} from '@/ui/theme/scheme';
+import '@/ui/theme/unistyles';
 import {ThemeContext, type PersistResult, type ThemeContextValue} from '@/ui/theme/ThemeContext';
 import type {ThemeMode} from '@/ui/theme/tokens';
 
@@ -90,6 +92,14 @@ export function ThemeProvider({children}: {children: ReactNode}) {
     const seedColor = previewSeed ?? savedSeed ?? Scheme.DEFAULT_SEED_COLOR;
     const scheme = useMemo(() => Scheme.material(seedColor), [seedColor]);
     const tokens = useMemo(() => Scheme.tokens(scheme[mode]), [scheme, mode]);
+
+    // Unistyles 侧同步（实验）：切主题名 + 原地喂整套 token，迁移到 unistyles 样式表的
+    // 组件由库在原生侧重算样式、不经 React 重渲染；useTheme 消费方的行为不变。
+    useEffect(() => {
+        UnistylesRuntime.setTheme(mode);
+        UnistylesRuntime.updateTheme('light', () => Scheme.tokens(scheme.light));
+        UnistylesRuntime.updateTheme('dark', () => Scheme.tokens(scheme.dark));
+    }, [mode, scheme]);
 
     const value = useMemo<ThemeContextValue>(
         () => ({mode, manualMode, tokens, loaded, seedColor, scheme, followSystem, previewSeedColor, persistSeedColor, clearSeedColor, setFollowSystem, setMode}),

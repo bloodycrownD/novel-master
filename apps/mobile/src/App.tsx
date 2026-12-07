@@ -4,6 +4,9 @@
  * NovelMasterProvider 在 ThemeProvider 外层，自己渲染时拿不到主题 context。
  */
 import React from 'react';
+// unistyles 配置必须在任何 unistyles 的 StyleSheet.create 之前求值（经 ThemeProvider
+// 的 import 链也满足，这里显式副作用 import 把顺序钉死）。
+import '@/ui/theme/unistyles';
 import {ActivityIndicator, Button, StatusBar, StyleSheet, Text, View} from 'react-native';
 import {KeyboardProvider} from 'react-native-keyboard-controller';
 import {SafeAreaProvider} from 'react-native-safe-area-context';

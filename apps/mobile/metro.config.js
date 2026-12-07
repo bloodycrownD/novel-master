@@ -4,6 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 const {getDefaultConfig, mergeConfig} = require('@react-native/metro-config');
+// react-native-unistyles v3 的 Metro 集成（3.9 起 babel 插件已废弃，官方要求二者不可并用）。
+const {withUnistylesConfig} = require('react-native-unistyles/metro');
 
 const monorepoRoot = path.resolve(__dirname, '../..');
 const coreDistRoot = path.resolve(monorepoRoot, 'packages/core/dist');
@@ -22,7 +24,9 @@ const coreDistSmokeFiles = [
   'domain/repo/tokenizer/token-chunk-cache.js',
   'infra/tokenizer/encoding-registry.js',
   'infra/log/index.js',
-  'domain/manager/tokenizer/registry.manager.js',
+  // exp/unistyles：基线的清单条目 registry.manager.js 已随 ui-tuning 重命名（registry →
+  // family-registry），冒烟基线里没有这个文件、bundle 冒烟起不来；按现名对齐。
+  'domain/manager/tokenizer/family-registry.manager.js',
   'bootstrap/compaction-conditions/compaction-factory.js',
 ];
 for (const rel of coreDistSmokeFiles) {
@@ -375,4 +379,7 @@ const config = {
   },
 };
 
-module.exports = mergeConfig(defaultConfig, config);
+// unistyles 的集成层把这里的 resolveRequest 当 upstream 先跑，再在结果上做两件事：
+// 把 RN 核心组件换成可挂 ref 的 unistyles 替身（主题变化时原生侧重算样式）、追踪
+// StyleSheet 依赖。本仓库的 zod CJS / @ 别名 / AWS native 等自定义解析不受影响。
+module.exports = withUnistylesConfig(mergeConfig(defaultConfig, config));
