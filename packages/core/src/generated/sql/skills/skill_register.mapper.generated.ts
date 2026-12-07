@@ -42,6 +42,14 @@ export const SkillRegisterSql = {
     FROM skill_register
     WHERE scope_key = #{fromScopeKey}
 `,
+    moveRowInsert: `INSERT OR IGNORE INTO skill_register (scope_key, skill_name, enabled) SELECT #{toScopeKey}, skill_name, enabled
+    FROM skill_register
+    WHERE scope_key = #{fromScopeKey} AND skill_name = #{skillName}
+`,
+    moveRowDelete: `DELETE
+    FROM skill_register
+    WHERE scope_key = #{fromScopeKey} AND skill_name = #{skillName}
+`,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
@@ -56,4 +64,6 @@ export const SkillRegisterSqlParams = {
     renameByNameUpdate: ["to", "from", "scopeKey"],
     renameByNameDelete: ["from", "scopeKey"],
     copyScopeRules: ["toScopeKey", "fromScopeKey"],
+    moveRowInsert: ["toScopeKey", "fromScopeKey", "skillName"],
+    moveRowDelete: ["fromScopeKey", "skillName"],
 } as const;

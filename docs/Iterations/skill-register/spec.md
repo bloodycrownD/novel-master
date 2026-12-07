@@ -484,3 +484,19 @@ tag 升过基线后，`skill-register-v1` 按第五轮退役同款退役：源�
 4. **桌面 `SkillsToggleRequest` DTO 形态（前轮已定）**：扩 `domain` + 可空 `projectId`（镜像 `SkillsListRequest`，§7.2 #18/#19）——一个通道一个语义，桌面管理页全局页签将来接开关时零新增通道；桌面会话面板固定传 `domain: 'project'`（§7.2 #21），桌面全局开关 UI 入口何时接、是否接，归下游界面方案定。
 5. **mobile 设置页 N+1 列表的收口（前轮已定）**：本方案只在每域补一 SELECT；「global 一次 + 每项目一次」合并成单请求属查询面优化，归下游界面方案，不在本表方案扩 API。
 6. **扫描后对账机制整体去除（2026-12-07 负责人拍板，本文档 §5/§8/§9/§12/§14 已按此修订）**：技能列表本来就是每次实时扫描 VFS 得到的，注册表只该回答「哪些技能被用户关了」，对账（扫描插删行 + 存在性复核 + 双失败降级）是多余的同步逻辑。注册表降格为纯开关表：写入点只剩用户拨开关、应用内改名的单条 UPDATE 迁行（一句 SQL 不是同步机制）、删除/复制连带；agent 直接改目录名的旧行为孤儿行——新名无行 = 开启是合理行为，孤儿行由手动「数据清理」链的 skill-register-gc 兜底清走（§8.7），不进后台调度。
+
+---
+
+## 16. 跨范围移动（moveSkill，2026-12-07 增补）
+
+手机端技能编辑页「范围」可编辑所需的底层能力：把一个技能在范围之间移动（全局 ↔ 项目、项目 A → 项目 B），名字不变。
+
+**接口**：`SkillService.moveSkill(from: SkillLocation, to: SkillMoveTarget)`（`SkillMoveTarget = {domain, projectId?}`，住 `skill-service-types.ts`）。已知失败走 `Result.err`：源目录不存在（`SKILL_NOT_FOUND`）、目标已有同名目录（`SKILL_ALREADY_EXISTS`，descriptor 为新文案键 `error.skill.move_target_exists`「目标范围已存在同名技能：{skill_name}」，不占新错误码号）、project 域缺 projectId（`SKILL_MISSING_PROJECT_ID`）、非法名（`SKILL_INVALID_NAME`）；源与目标同范围（同域同项目）为 no-op 成功。
+
+**实现（`service/skills/impl/skills.service.ts`）**：单事务（updateSkillInfo 同层先例）。VFS 是单树（统一路径模型，域归属由路径前缀编码），两域技能根只是同一棵树上的不同前缀——整目录搬移（含 SKILL.md 与附属文件）直接复用 `renamePrefix` 跨根改写 entry 的 path/parent_path（updateSkillInfo 改名的同一原语），entry_id 连续，无需求给 VFS 层加新的移动子树函数。目标技能根尚无目录行时（该项目还没建过技能）先 `ParentDirs.ensure` 补目标父链的目录行（只补父链、不含技能目录自身——技能目录行由 renamePrefix 改写源目录行而来，先建会撞 `vfs_entry.path` UNIQUE）。事务内一律 tx 现造 scoped vfs 与注册表仓储（死锁红线同 §9.2）；事务回调内业务错误 throw 驱动回滚，事务边界解包还原错误码——任何一步失败整体回滚，不会留下半个技能。
+
+**注册表口径**：仓储新增 `SkillRegisterRepository.moveRow(fromScopeKey, toScopeKey, skillName)`（mapper 语句 `moveRowInsert` / `moveRowDelete`，namespace 仍 `skill_register`）：`INSERT OR IGNORE … SELECT` 单行跨范围迁移（enabled 随行带）+ 无条件清源行——目标行已存在时保留目标行及其 enabled、丢弃源行，与 `renameByName` 的撞行口径一致（目标残留行只可能来自 agent 直改留下的孤儿行，§8.1 同款边界）。迁移只动源范围的单行；另一范围的同名行不受影响（区别于 global 改名走 `renameByName(null, …)` 的全 scope 迁移口径）。
+
+**历史记录（文件历史）**：沿用 renamePrefix 的既有契约（§3.2 改名语义）——受影响文件按改名契约发同内容 active 版本行（source='rename'），**旧路径的历史版本行留在原地不迁移**（「改名视为新文件的开始」）。即：新路径从搬移时刻起新历史，旧路径的历史仍可经旧路径版本行追溯；entry_id 与全局版本号连续。这是 rename 语义的自然结果，不做历史重写。
+
+**透出**：桌面端 IPC 增 `nm:skills/move`（`SkillsMoveRequest = SkillRefDto & {to: {domain, projectId?}}`，`shared/ipc-types.ts`），handler `Skills.move` 直调 `moveSkill`（错误码与中文文案透传，与 updateInfo 同形态），`handler-registry.ts` 绑一行；renderer invoke-registry 与两端界面归下游界面任务。手机端转发层 `lib/service/skills/` 是 core 端口纯透传（`service()` 直返 SkillService），零改动即受益，界面侧调用形态 `Services.get().skills.service().moveSkill({domain, projectId?, name}, {domain, projectId?})`。

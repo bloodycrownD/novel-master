@@ -76,4 +76,19 @@
     WHERE scope_key = #{fromScopeKey}
   </insert>
 
+  <!-- 跨范围迁一行（moveSkill 的注册表迁移）：enabled 随行带。INSERT OR IGNORE 撞
+    (scope_key, skill_name) 主键的目标行已存在时跳过（保留目标行及其 enabled、丢弃
+    源行 enabled），随后无条件清源行——与 renameByNameUpdate/Delete 撞行口径一致。 -->
+  <insert id="moveRowInsert">
+    INSERT OR IGNORE INTO skill_register (scope_key, skill_name, enabled) SELECT #{toScopeKey}, skill_name, enabled
+    FROM skill_register
+    WHERE scope_key = #{fromScopeKey} AND skill_name = #{skillName}
+  </insert>
+
+  <delete id="moveRowDelete">
+    DELETE
+    FROM skill_register
+    WHERE scope_key = #{fromScopeKey} AND skill_name = #{skillName}
+  </delete>
+
 </mapper>

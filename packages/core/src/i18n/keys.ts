@@ -275,6 +275,7 @@ const ERROR_MESSAGE_KEYS = [
     "error.skill.builtin_name_reserved",
     "error.skill.builtin_rename_forbidden",
     "error.skill.already_exists",
+    "error.skill.move_target_exists",
     "error.skill.not_found",
     "error.skill.invalid_name.empty",
     "error.skill.invalid_name.pattern",

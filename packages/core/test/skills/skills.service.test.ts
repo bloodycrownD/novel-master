@@ -820,10 +820,6 @@ describe("SkillService（T-SK5）", () => {
  * isolation suffix；读失败用例直接构造 SkillsService（register 是测试注入缝）。
  */
 describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () => {
-    async function registerRows(ctx: ReturnType<typeof getNovelMasterTestContext>, scopeKey: string, name: string): Promise<Array<{ enabled: number }>> {
-        return await ctx.conn.query<{ enabled: number }>("SELECT enabled FROM skill_register WHERE scope_key = ? AND skill_name = ?", [scopeKey, name]);
-    }
-
     it("T-REG-3：目录消失后注册表行仍在（孤儿行不清理），同名技能再次出现仍是关闭状态", async () => {
         const ctx = getNovelMasterTestContext();
         const skills = SkillsServiceFactory.create(ctx.conn);
@@ -867,6 +863,7 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
             removeAllScopesByName: (skillName) => real.removeAllScopesByName(skillName),
             renameByName: (scopeKey, from, to) => real.renameByName(scopeKey, from, to),
             copyScopeRules: (fromScopeKey, toScopeKey) => real.copyScopeRules(fromScopeKey, toScopeKey),
+            moveRow: (fromScopeKey, toScopeKey, skillName) => real.moveRow(fromScopeKey, toScopeKey, skillName),
         };
         const service = new SkillsService({ conn: ctx.conn, vfs: ctx.globalMetaVfs(), register: failingRead });
 
@@ -1006,6 +1003,203 @@ describe("注册表行为（孤儿行 / 读失败降级 / R5 / T-R2-2）", () =>
         assert.equal(unwrap(await skills.effectiveSkills(p1.id)).find((s) => s.name === name)?.disabled, false, "恢复");
     });
 });
+
+/**
+ * moveSkill（跨范围移动）：全局 ↔ 项目、项目 A → 项目 B 的目录完整性与
+ * 注册表行迁移动作锁。共用文件级内存库（novelMasterTestFixture），技能名
+ * 一律带 isolation suffix。
+ */
+describe("moveSkill（跨范围移动）", () => {
+    it("全局 → 项目：目录与文件完整迁移，清单两域各就各位", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-MV1-${suffix}`));
+        const name = `mv-global-${suffix}`;
+
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "全局原件") }));
+        unwrap(await skills.writeSkillFile({ domain: "global", name, path: "references/x.md", content: "辅助文件内容" }));
+        const before = unwrap(await skills.readSkillFile("global", name));
+
+        unwrap(await skills.moveSkill({ domain: "global", name }, { domain: "project", projectId: project.id }));
+
+        // 全局清单消失，项目清单出现且文件齐全（SKILL.md + 附属文件）
+        const globalList = outcomeValue(await skills.listSkills("global"));
+        assert.equal(globalList.find((s) => s.name === name), undefined, "全局清单不应再有该技能");
+        const projectList = outcomeValue(await skills.listSkills({ projectId: project.id }));
+        const item = projectList.find((s) => s.name === name);
+        assert.ok(item != null, "项目清单应出现搬移后的技能");
+        assert.equal(item.valid, true);
+        assert.deepEqual(item.files, ["SKILL.md", "references/x.md"]);
+        assert.equal(item.enabled, true, "源无关闭行时目标清单 enabled=true");
+
+        // 内容逐字保留（目录名未变，front matter 无需重写）
+        const moved = unwrap(await skills.readSkillFile("project", name, undefined, project.id));
+        assert.equal(moved.content, before.content);
+        assert.ok(moved.version > before.version, "搬移后 version 应高于搬移前（rename 契约发新版本行）");
+        const aux = unwrap(await skills.readSkillFile("project", name, "references/x.md", project.id));
+        assert.equal(aux.content, "辅助文件内容");
+
+        // 全局原路径不可读
+        await rejectsErr(
+            () => skills.readSkillFile("global", name),
+            (error: unknown) => AppErrorOps.is(error, "SKILL_NOT_FOUND"),
+        );
+    });
+
+    it("项目 → 全局：注册表关闭行随迁（源行删除、目标行写入同样 enabled）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-MV2-${suffix}`));
+        const name = `mv-p2g-${suffix}`;
+
+        unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "项目原件"), projectId: project.id }));
+        unwrap(await skills.setDisabled({ projectId: project.id }, name, true));
+
+        unwrap(await skills.moveSkill({ domain: "project", projectId: project.id, name }, { domain: "global" }));
+
+        // 直查注册表：源范围行删除，目标范围行 enabled=0（关闭状态跟过去）
+        assert.equal((await registerRows(ctx, `project:${project.id}`, name)).length, 0, "源范围注册表行应删除");
+        const dstRows = await registerRows(ctx, "global", name);
+        assert.equal(dstRows.length, 1, "目标范围应有迁移来的行");
+        assert.equal(Number(dstRows[0]!.enabled), 0, "关闭状态应随迁到目标范围");
+
+        // 清单佐证：项目清单消失、全局清单 enabled=false
+        const projectList = outcomeValue(await skills.listSkills({ projectId: project.id }));
+        assert.equal(projectList.find((s) => s.name === name), undefined);
+        const globalItem = (outcomeValue(await skills.listSkills("global"))).find((s) => s.name === name);
+        assert.ok(globalItem != null, "全局清单应出现搬移后的技能");
+        assert.equal(globalItem.enabled, false, "搬移后的技能在全局清单处于关闭态");
+    });
+
+    it("项目 A → 项目 B：内容完整，A 清单消失 B 清单出现", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const pa = unwrap(await ctx.projects.create(`P-MV3A-${suffix}`));
+        const pb = unwrap(await ctx.projects.create(`P-MV3B-${suffix}`));
+        const name = `mv-ab-${suffix}`;
+
+        unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "A 项目原件"), projectId: pa.id }));
+        unwrap(await skills.writeSkillFile({ domain: "project", name, path: "notes.md", content: "A 的辅助文件", projectId: pa.id }));
+
+        unwrap(await skills.moveSkill({ domain: "project", projectId: pa.id, name }, { domain: "project", projectId: pb.id }));
+
+        const aList = outcomeValue(await skills.listSkills({ projectId: pa.id }));
+        assert.equal(aList.find((s) => s.name === name), undefined, "A 清单不应再有该技能");
+        const bList = outcomeValue(await skills.listSkills({ projectId: pb.id }));
+        const item = bList.find((s) => s.name === name);
+        assert.ok(item != null, "B 清单应出现搬移后的技能");
+        assert.deepEqual(item.files, ["SKILL.md", "notes.md"]);
+        const moved = unwrap(await skills.readSkillFile("project", name, undefined, pb.id));
+        assert.match(moved.content, /A 项目原件/);
+        // B 的 skills 根此前不存在：搬移后目标前缀应有真实目录行（清单可读即佐证）
+        await rejectsErr(
+            () => skills.readSkillFile("project", name, undefined, pa.id),
+            (error: unknown) => AppErrorOps.is(error, "SKILL_NOT_FOUND"),
+        );
+    });
+
+    it("目标同名目录已存在：拒绝（move_target_exists 文案）且源完整", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-MV4-${suffix}`));
+        const name = `mv-clash-${suffix}`;
+
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "全局搬移源") }));
+        unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "项目占位"), projectId: project.id }));
+
+        // 目标查重在事务内 throw 回滚，事务边界解包还原错误码沿 Err 返回
+        const failed = await skills.moveSkill({ domain: "global", name }, { domain: "project", projectId: project.id });
+        assert.ok(!failed.ok, "目标同名应返回 Err");
+        assert.ok(
+            AppErrorOps.is(failed.error, "SKILL_ALREADY_EXISTS") &&
+            renderError(failed.error).includes("目标范围已存在同名技能"),
+            `应报 move_target_exists 文案，实际：${failed.ok ? "" : renderError(failed.error)}`,
+        );
+
+        // 源原样：全局清单仍在、内容未被搬走；目标占位技能内容未动
+        const source = unwrap(await skills.readSkillFile("global", name));
+        assert.match(source.content, /全局搬移源/);
+        const victim = unwrap(await skills.readSkillFile("project", name, undefined, project.id));
+        assert.match(victim.content, /项目占位/);
+        assert.ok((outcomeValue(await skills.listSkills("global"))).find((s) => s.name === name) != null);
+    });
+
+    it("源不存在：SKILL_NOT_FOUND", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-MV5-${suffix}`));
+
+        await rejectsErr(
+            () => skills.moveSkill({ domain: "global", name: `mv-missing-${suffix}` }, { domain: "project", projectId: project.id }),
+            (error: unknown) => AppErrorOps.is(error, "SKILL_NOT_FOUND"),
+        );
+        await rejectsErr(
+            () => skills.moveSkill({ domain: "project", projectId: project.id, name: `mv-missing-${suffix}` }, { domain: "global" }),
+            (error: unknown) => AppErrorOps.is(error, "SKILL_NOT_FOUND"),
+        );
+    });
+
+    it("目标 project 域缺 projectId：SKILL_MISSING_PROJECT_ID", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const name = `mv-nopid-${testIsolationSuffix()}`;
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "待搬") }));
+
+        await rejectsErr(
+            () => skills.moveSkill({ domain: "global", name }, { domain: "project" }),
+            (error: unknown) => AppErrorOps.is(error, "SKILL_MISSING_PROJECT_ID"),
+        );
+        // 源不受影响
+        assert.ok((outcomeValue(await skills.listSkills("global"))).find((s) => s.name === name) != null);
+    });
+
+    it("目标范围已有注册表行：保留目标行及其 enabled，源行删除（renameByName 同名迁行口径）", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-MV6-${suffix}`));
+        const name = `mv-keep-row-${suffix}`;
+
+        // 源（global）处于启用态（无行）；目标范围有显式关闭行（残留行，技能目录不存在）
+        unwrap(await skills.writeSkillFile({ domain: "global", name, content: entry(name, "启用态源") }));
+        unwrap(await skills.setDisabled({ projectId: project.id }, name, true));
+        assert.equal(Number((await registerRows(ctx, `project:${project.id}`, name))[0]!.enabled), 0);
+
+        unwrap(await skills.moveSkill({ domain: "global", name }, { domain: "project", projectId: project.id }));
+
+        // 目标行保留（enabled=0 未被源状态覆盖）；global 域无行残留
+        const dstRows = await registerRows(ctx, `project:${project.id}`, name);
+        assert.equal(dstRows.length, 1);
+        assert.equal(Number(dstRows[0]!.enabled), 0, "目标已有行时保留目标行（搬入的技能沿用残留关闭行）");
+        assert.equal((await registerRows(ctx, "global", name)).length, 0, "源范围不应残留行");
+        assert.equal((outcomeValue(await skills.listSkills({ projectId: project.id }))).find((s) => s.name === name)?.enabled, false);
+    });
+
+    it("同范围（同域同项目）移动：no-op 成功且数据原样", async () => {
+        const ctx = getNovelMasterTestContext();
+        const skills = SkillsServiceFactory.create(ctx.conn);
+        const suffix = testIsolationSuffix();
+        const project = unwrap(await ctx.projects.create(`P-MV7-${suffix}`));
+        const name = `mv-self-${suffix}`;
+
+        unwrap(await skills.writeSkillFile({ domain: "project", name, content: entry(name, "原地技能"), projectId: project.id }));
+
+        unwrap(await skills.moveSkill({ domain: "project", projectId: project.id, name }, { domain: "project", projectId: project.id }));
+        const read = unwrap(await skills.readSkillFile("project", name, undefined, project.id));
+        assert.match(read.content, /原地技能/);
+        assert.ok((outcomeValue(await skills.listSkills({ projectId: project.id }))).find((s) => s.name === name) != null);
+    });
+});
+
+/** 直查注册表行（enabled 原始值；无行返回空数组）——注册表行为与 moveSkill 两共用。 */
+async function registerRows(ctx: ReturnType<typeof getNovelMasterTestContext>, scopeKey: string, name: string): Promise<Array<{ enabled: number }>> {
+    return await ctx.conn.query<{ enabled: number }>("SELECT enabled FROM skill_register WHERE scope_key = ? AND skill_name = ?", [scopeKey, name]);
+}
 
 /** 错误用户可见文案：带 messageKey 时经 tCore 渲染（G1-G3 descriptor 契约），否则回退 message。 */
 function renderError(error: unknown): string {

@@ -360,4 +360,70 @@ describe("skills IPC handlers", () => {
             assert.equal(builtinRes.error.message, "内置技能不支持重命名：agent-config");
         }
     });
+
+    it("move（跨范围移动）：项目 → 全局目录与关闭状态随迁，撞名与源缺失错误码透传", async () => {
+        // 造一个项目技能并关闭，搬去 global：项目清单消失、全局清单出现且 enabled=false
+        const write = await Skills.write({
+            domain: "project",
+            projectId,
+            name: "movable",
+            content: skillDoc("movable", "待搬技能"),
+        });
+        assert.equal(write.ok, true);
+        const off = await Skills.toggle({ domain: "project", projectId, name: "movable", disabled: true });
+        assert.equal(off.ok, true);
+
+        const moved = await Skills.move({
+            domain: "project",
+            projectId,
+            name: "movable",
+            to: { domain: "global" },
+        });
+        assert.equal(moved.ok, true);
+
+        const projectList = await Skills.list({ domain: "project", projectId });
+        assert.equal(projectList.ok, true);
+        if (projectList.ok) {
+            assert.equal(projectList.data.find((s) => s.name === "movable"), undefined, "源范围清单不应再有该技能");
+        }
+        const globalList = await Skills.list({ domain: "global" });
+        assert.equal(globalList.ok, true);
+        if (globalList.ok) {
+            const item = globalList.data.find((s) => s.name === "movable");
+            assert.ok(item != null, "搬移后应出现在全局清单");
+            assert.equal(item!.enabled, false, "关闭状态应随迁到目标范围");
+        }
+
+        // 目标撞名：SKILL_ALREADY_EXISTS，中文文案透传；源技能原样
+        await Skills.write({ domain: "project", projectId, name: "clash-mv", content: skillDoc("clash-mv", "撞名源") });
+        await Skills.write({ domain: "global", name: "clash-mv", content: skillDoc("clash-mv", "全局占位") });
+        const clash = await Skills.move({
+            domain: "project",
+            projectId,
+            name: "clash-mv",
+            to: { domain: "global" },
+        });
+        assert.equal(clash.ok, false);
+        if (!clash.ok) {
+            assert.equal(clash.error.code, "SKILL_ALREADY_EXISTS");
+            assert.equal(clash.error.message, "目标范围已存在同名技能：clash-mv");
+        }
+        const sourceIntact = await Skills.read({ domain: "project", projectId, name: "clash-mv" });
+        assert.equal(sourceIntact.ok, true);
+        if (sourceIntact.ok) {
+            assert.match(sourceIntact.data.content, /撞名源/);
+        }
+
+        // 源不存在：SKILL_NOT_FOUND
+        const missing = await Skills.move({
+            domain: "project",
+            projectId,
+            name: "no-such-skill",
+            to: { domain: "global" },
+        });
+        assert.equal(missing.ok, false);
+        if (!missing.ok) {
+            assert.equal(missing.error.code, "SKILL_NOT_FOUND");
+        }
+    });
 });

@@ -189,6 +189,7 @@ export const IPC_CHANNELS = {
     SKILLS_DELETE: "nm:skills/delete",
     SKILLS_ASSERT_CREATE_NAME: "nm:skills/assert-create-name",
     SKILLS_UPDATE_INFO: "nm:skills/update-info",
+    SKILLS_MOVE: "nm:skills/move",
 
     COMPACTION_CONDITIONS_GET: "nm:compactionConditions/get",
     COMPACTION_CONDITIONS_SET: "nm:compactionConditions/set",
@@ -1801,6 +1802,20 @@ export type SkillsAssertCreateNameRequest = {
 };
 
 export type SkillsDeleteRequest = SkillRefDto;
+
+/**
+ * 跨范围移动技能（全局 ↔ 项目、项目 A → 项目 B）：技能目录整体（含 SKILL.md
+ * 与附属文件）搬到目标技能根下，名字不变；注册表行随迁（enabled 带过去，
+ * 目标已有行时保留目标行）。单事务；目标已有同名目录拒
+ * （SKILL_ALREADY_EXISTS，文案「目标范围已存在同名技能」）。
+ */
+export type SkillsMoveRequest = SkillRefDto & {
+    /** 目标范围；project 域必带 projectId（缺省/空串由 core 拒绝）。 */
+    readonly to: {
+        readonly domain: SkillDomainDto;
+        readonly projectId?: string;
+    };
+};
 
 /**
  * 编辑技能信息（改名 + 展示名 + 描述同一提交）：单事务完成目录迁移 / front matter

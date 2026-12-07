@@ -38,6 +38,13 @@ export interface SkillLocation {
     readonly name: string;
 }
 
+/** moveSkill 的目标范围：域 + 定位（名字不变，不随移动携带）。 */
+export interface SkillMoveTarget {
+    readonly domain: SkillDomain;
+    /** project 域必带；global 域缺省。 */
+    readonly projectId?: string;
+}
+
 /**
  * writeSkillFile 参数：显式域 + 定位（技能名/相对路径，path 缺省写 SKILL.md）
  * + 整文件内容；projectId 仅 project 域需要；builtinSeed 仅供 core 内置技能

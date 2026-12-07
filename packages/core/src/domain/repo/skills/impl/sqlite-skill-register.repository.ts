@@ -65,4 +65,14 @@ export class SqliteSkillRegisterRepository implements SkillRegisterRepository {
     async copyScopeRules(fromScopeKey: string, toScopeKey: string): Promise<void> {
         await TdbcTemplate.execute(this.conn, this.parser, SkillRegisterSql.copyScopeRules, { fromScopeKey, toScopeKey });
     }
+
+    /** nm-style: keep-public — 实现 SkillRegisterRepository.moveRow 端口方法；内联会把跨范围迁行 SQL 搬进调用层。 */
+    async moveRow(fromScopeKey: string, toScopeKey: string, skillName: string): Promise<void> {
+        // INSERT OR IGNORE：撞 (scope_key, skill_name) 主键的目标行已存在时跳过不插入
+        //（保留目标行及其 enabled、丢弃源行 enabled）；随后无条件清除源行。
+        // 撞行口径与 renameByName 一致（跨范围迁一行，enabled 随行带）。
+        const params = { fromScopeKey, toScopeKey, skillName };
+        await TdbcTemplate.execute(this.conn, this.parser, SkillRegisterSql.moveRowInsert, params);
+        await TdbcTemplate.execute(this.conn, this.parser, SkillRegisterSql.moveRowDelete, params);
+    }
 }

@@ -9,13 +9,13 @@
 import type { LongTaskHooks } from "@/domain/component/abort/abort-scope.js";
 import type { EffectiveSkill } from "@/domain/component/effective-skills/effective-skills.js";
 import type { SkillDomain } from "@/domain/model/skills/skill.schema.js";
-import type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem, SkillLocation, SkillWriteParams } from "@/domain/model/skills/skill-service-types.js";
+import type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/domain/model/skills/skill-service-types.js";
 import type { AppError } from "@/errors/app-error.js";
 import type { Result } from "@/errors/either.js";
 import type { Outcome } from "@/errors/outcome.js";
 
 /** 数据类型统一自 model 转出（既有导入路径不变）。 */
-export type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem, SkillLocation, SkillWriteParams } from "@/domain/model/skills/skill-service-types.js";
+export type { SkillFileContent, SkillInfoChanges, SkillListScope, SkillListItem, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/domain/model/skills/skill-service-types.js";
 
 /**
  * 技能应用服务。
@@ -120,4 +120,18 @@ export interface SkillService {
         location: SkillLocation,
         changes: SkillInfoChanges
     ): Promise<Result<void, AppError>>;
+
+    /**
+   * 跨范围移动技能（全局 ↔ 项目、项目 A → 项目 B）：技能目录整体
+   * （含 SKILL.md 与附属文件）搬到目标技能根下，名字不变。
+   *
+   * 单事务完成目录迁移（renamePrefix，entry_id 连续）与注册表行迁移
+   * （源范围行删除、目标范围行写入同样的 enabled；目标已有行时保留
+   * 目标行——renameByName 同名迁行的既有口径）。已知失败走
+   * `Result.err`：源目录不存在（`SKILL_NOT_FOUND`）、目标已有同名目录
+   * （`SKILL_ALREADY_EXISTS`，文案为 move_target_exists）、project 域
+   * 缺 projectId（`SKILL_MISSING_PROJECT_ID`）、非法技能名
+   * （`SKILL_INVALID_NAME`）。源与目标同范围时为 no-op 成功。
+   */
+    moveSkill(from: SkillLocation, to: SkillMoveTarget): Promise<Result<void, AppError>>;
 }

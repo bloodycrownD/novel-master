@@ -13,6 +13,7 @@ import type {
     SkillsDeleteRequest,
     SkillsEffectiveRequest,
     SkillsListRequest,
+    SkillsMoveRequest,
     SkillsReadRequest,
     SkillsReadResponse,
     SkillsToggleRequest,
@@ -165,6 +166,20 @@ export namespace Skills {
                 ...(req.newName != null ? { newName: req.newName } : {}),
                 ...(req.displayName != null ? { displayName: req.displayName } : {}),
                 ...(req.description != null ? { description: req.description } : {}),
+            });
+        });
+    }
+
+    /** 跨范围移动技能（全局 ↔ 项目、项目 A → 项目 B）：错误码与中文文案透传。 */
+    export async function move(req: SkillsMoveRequest): Promise<IpcResult<void>> {
+        return IpcResults.from(async () => {
+            const built = await DesktopRuntimeSingleton.get();
+            // runtime 装配的已知失败沿 Result 上行（错误通道迁移七期），就地短路。
+            if (!built.ok) return Result.err(built.error);
+            const rt = built.value;
+            return rt.skills().moveSkill(toSkillLocation(req), {
+                domain: req.to.domain,
+                ...(req.to.projectId != null ? { projectId: req.to.projectId } : {}),
             });
         });
     }

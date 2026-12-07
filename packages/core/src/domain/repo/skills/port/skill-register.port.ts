@@ -49,4 +49,11 @@ export interface SkillRegisterRepository {
 
     /** 整域复制（项目复制 D1；enabled 随行带）。 */
     copyScopeRules(fromScopeKey: string, toScopeKey: string): Promise<void>;
+
+    /**
+   * 跨范围迁一行（moveSkill 的注册表迁移专用）：enabled 随行带。目标行已存在
+   * 时保留目标行及其 `enabled`、丢弃源行（INSERT OR IGNORE + 清源行，与
+   * renameByName 的撞行口径一致）。
+   */
+    moveRow(fromScopeKey: string, toScopeKey: string, skillName: string): Promise<void>;
 }

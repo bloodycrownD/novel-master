@@ -18,6 +18,7 @@ import type { VfsListEntry } from "@/domain/model/vfs/vfs-list-entry.js";
 import type { LongTaskHooks } from "@/domain/component/abort/abort-scope.js";
 import { assert } from "@/common/assert.js";
 import { VfsTreeCopy } from "@/domain/manager/vfs/vfs-tree-copy.manager.js";
+import { ParentDirs } from "@/domain/manager/vfs/ensure-parent-dirs.manager.js";
 import { Maintenance } from "@/infra/task-scheduler/maintenance-registry.js";
 import { SqliteVfsEntryRepository } from "@/domain/repo/vfs/impl/sqlite-vfs-entry.repository.js";
 import { LogFactory } from "@/infra/log/logger.js";
@@ -42,7 +43,7 @@ import type { SkillRegisterRepository } from "@/domain/repo/skills/port/skill-re
 import { DefaultVfsService } from "@/service/vfs/impl/vfs.service.js";
 import { RevisionAwareVfsService } from "@/service/vfs/impl/revision-aware-vfs.service.js";
 import { TdbcTransaction } from "@/infra/tdbc/logic/transaction-helper.js";
-import type { SkillFileContent, SkillInfoChanges, SkillListItem, SkillListScope, SkillLocation, SkillWriteParams } from "@/domain/model/skills/skill-service-types.js";
+import type { SkillFileContent, SkillInfoChanges, SkillListItem, SkillListScope, SkillLocation, SkillMoveTarget, SkillWriteParams } from "@/domain/model/skills/skill-service-types.js";
 import type { SkillService } from "../port/skills.port.js";
 
 const log = LogFactory.create("skills");
@@ -556,6 +557,84 @@ export class SkillsService implements SkillService {
                         await register.renameByName(null, location.name, newName!);
                     }
                 }
+            });
+        } catch (error) {
+            // 两 driver 的事务实现都会把非 TdbcError（含 AppError）包装成
+            // SQLITE_ERROR（cause 保留原错）：解包还原业务错误码（解不出包 INFRA）。
+            const domain = ErrorGuards.unwrapTxDomainError(error);
+            if (domain != null) return Result.err(domain);
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", { detail: error instanceof Error ? error.message : String(error) }, { cause: error }));
+        }
+        return Result.ok(undefined);
+    }
+
+    /**
+   * 跨范围移动技能（全局 ↔ 项目、项目 A → 项目 B）：单事务（updateSkillInfo
+   * 同层先例）完成源存在性门 → 目标查重门 → 目录迁移 → 注册表行迁移。
+   *
+   * VFS 是单树（统一路径模型，域归属由路径前缀编码），两域技能根只是同一棵
+   * 树上的不同前缀——整目录搬移复用 renamePrefix 跨根改写 entry 的
+   * path/parent_path（updateSkillInfo 改名的同一原语），entry_id 连续；受影响
+   * 文件按改名契约发同内容 active 版本行（source='rename'），旧路径的历史
+   * 版本行留在原地（「改名视为新文件的开始」），文件历史不随迁移重写。
+   *
+   * 注册表行迁移走 moveRow（跨范围迁一行，enabled 随行带）：源范围行删除、
+   * 目标范围行写入同样的 enabled；目标范围已有同名行时保留目标行及其
+   * enabled、丢弃源行（与 renameByName 改名迁移同一撞行口径，目标残留行
+   * 只可能来自 agent 直改留下的孤儿行）。
+   *
+   * 事务与错误通道形态同 updateSkillInfo：事务内用 tx 现造 scoped vfs 与
+   * 注册表仓储（复用捕获根 conn 的仓储会与外层事务互等死锁）；回调内业务
+   * 错误 throw 驱动回滚，事务边界解包还原错误码收进 Result.err——任何一步
+   * 失败整体回滚，不会留下半个技能。
+   *
+   * nm-style: keep-public — 实现 SkillService.moveSkill 端口方法：唯一生产
+   * 调用方是桌面 IPC 边界（Skills.move），搬移编排（事务 + renamePrefix +
+   * moveRow）按分层归 service，内联会把事务边界搬进 handler。
+   */
+    async moveSkill(from: SkillLocation, to: SkillMoveTarget): Promise<Result<void, AppError>> {
+        const nameOk = assertValidSkillName(from.name);
+        if (!nameOk.ok) return Result.err(nameOk.error);
+        // 两端根的 projectId 校验同源（project 域缺 projectId 返回 SKILL_MISSING_PROJECT_ID）
+        const fromRoot = skillRootOfDomain(from.domain, from.projectId);
+        if (!fromRoot.ok) return Result.err(fromRoot.error);
+        const toRoot = skillRootOfDomain(to.domain, to.projectId);
+        if (!toRoot.ok) return Result.err(toRoot.error);
+        // 同范围（同域同项目）无路可搬：no-op 成功（目标查重会撞源自身，先行短路）
+        if (from.domain === to.domain && (to.domain === "global" || from.projectId === to.projectId)) {
+            return Result.ok(undefined);
+        }
+        const fromPrefix = `${fromRoot.value}/${from.name}`;
+        const toPrefix = `${toRoot.value}/${from.name}`;
+
+        // 存在性检查放事务外（deleteSkill 先例：避免错误被事务包装器包裹）
+        const dirOk = await this.assertSkillDirExists(new SqliteVfsEntryRepository(this.deps.conn), fromPrefix, fromRoot.value);
+        if (!dirOk.ok) return Result.err(dirOk.error);
+
+        try {
+            await this.deps.conn.transaction(async (tx) => {
+                // 目标同名目录查重（事务内重查，收口 TOCTOU；updateSkillInfo 校验链 4 同形态）
+                const conflict = await this.skillDirExists(new SqliteVfsEntryRepository(tx), toPrefix);
+                if (conflict) {
+                    throw new AppError("SKILL_ALREADY_EXISTS", { descriptor: { key: "error.skill.move_target_exists", params: { skill_name: from.name } }, skillName: from.name });
+                }
+                const entryRepo = new SqliteVfsEntryRepository(tx);
+                // 目标技能根可能尚无目录行（该项目还没建过技能）：统一路径模型下
+                // 每层都是真实目录行，搬移前把目标父链落成目录行（ensure 只补父链、
+                // 不含技能目录自身——目录行由 renamePrefix 改写源目录行而来，先建
+                // 会在下一步撞 vfs_entry.path UNIQUE）
+                TdbcTransaction.unwrapOrRollback(await ParentDirs.ensure(entryRepo, toPrefix));
+                // 事务内用 tx 建单树 vfs（嵌套先例见 updateSkillInfo 注释：
+                // runInTransactionOrConn 对 TransactionalConnection 复用 tx 直通，
+                // 不经 mutex 排队）；renamePrefix 无目标存在检查，由上一步查重保证
+                const vfs = new RevisionAwareVfsService(tx, new DefaultVfsService(entryRepo));
+                const moved = await vfs.renamePrefix(fromPrefix, toPrefix);
+                // 事务回调内失败必须 throw 才能回滚（unwrapOrRollback 集中解包）。
+                TdbcTransaction.unwrapOrRollback(moved);
+                // 注册表行迁移：跨范围迁一行（enabled 随行带；目标范围已有行时
+                // 保留目标行——moveRow 的撞行口径与 renameByName 一致）
+                const register = new SqliteSkillRegisterRepository(tx);
+                await register.moveRow(skillScopeKey(from.domain === "global" ? "global" : { projectId: from.projectId! }), skillScopeKey(to.domain === "global" ? "global" : { projectId: to.projectId! }), from.name);
             });
         } catch (error) {
             // 两 driver 的事务实现都会把非 TdbcError（含 AppError）包装成

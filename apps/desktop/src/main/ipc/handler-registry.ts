@@ -240,6 +240,7 @@ export const HandlerRegistry = {
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_DELETE, Skills.remove);
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_ASSERT_CREATE_NAME, Skills.assertCreateName);
         HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_UPDATE_INFO, Skills.updateInfo);
+        HandlerRegistry.bindReq(IPC_CHANNELS.SKILLS_MOVE, Skills.move);
 
         HandlerRegistry.bindNoArg(IPC_CHANNELS.COMPACTION_CONDITIONS_GET, CompactionConditions.get);
         HandlerRegistry.bindReq(IPC_CHANNELS.COMPACTION_CONDITIONS_SET, CompactionConditions.set);
