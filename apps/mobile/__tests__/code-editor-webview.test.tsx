@@ -36,13 +36,10 @@ jest.mock('react-native-webview', () => {
 
 jest.mock('@/ui/theme/ThemeContext', () => ({
     useTheme: () => ({tokens: {background: '#fff'}}),
-}))
-
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({tokens: {background: '#fff'}}),
 }));
 
 import {CodeEditorWebView} from '@/ui/webview-host/code-editor/CodeEditorWebView';
+import {UI_TOKENS} from './helpers/ui-test-utils';
 
 function renderTree(
     value: string,
@@ -187,7 +184,7 @@ describe('CodeEditorWebView · 暗色白闪 A+B（T-PF3）', () => {
         mockWebViewPostMessages.length = 0;
     });
 
-    it('WebView 本体 style 含 tokens.background 底色，且预注入 --bg 脚本', () => {
+    it('WebView 本体 style 含主题 background 底色（样式表，迁移 B），且预注入 --bg 脚本仍取 useTheme 值', () => {
         const tree = renderTree('hello', jest.fn());
         const props = webViewNode(tree).props as Record<string, unknown>;
 
@@ -195,7 +192,8 @@ describe('CodeEditorWebView · 暗色白闪 A+B（T-PF3）', () => {
             string,
             unknown
         >;
-        expect(flat).toEqual(expect.objectContaining({backgroundColor: '#fff'}));
+        // 底色改走 unistyles 样式表（注册的浅色主题）；inject/uri 的运行时值仍来自 useTheme（mock 的 '#fff'）。
+        expect(flat).toEqual(expect.objectContaining({backgroundColor: UI_TOKENS.background}));
 
         const script = String(props.injectedJavaScriptBeforeContentLoaded ?? '');
         expect(script.startsWith('(function(){')).toBe(true);

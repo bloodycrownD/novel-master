@@ -14,13 +14,14 @@
  */
 import React, {type ReactNode} from 'react';
 
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {VfsCrumbs} from '@/ui/vfs-file-manager/VfsCrumbs';
 import {type VfsCrumb} from '@/lib/hooks/vfs/types';
 import {IconButton} from '@/ui/button/IconButton';
 import {PopoverMenu, type PopoverMenuItem} from '@/ui/popover-menu/PopoverMenu';
 import {coreT} from '@/i18n/core';
 import {Tabs} from '@/ui/tabs/Tabs';
+import {chatSubrowStyles} from '@/styles/components/chat/chat-subrow.styles';
 
 /** 文件域标签行按钮组：浏览器未挂载（hasBrowser=false）新建整体不渲染（无项目时 ref 为 null，点了只会静默无反应）。 */
 type FileToolbarProps = {
@@ -57,7 +58,7 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     const tab: SubrowTab = value === 'projects' ? 'workspace' : 'sessions';
     // 标签开关常驻左侧：批量态不消失，只变淡禁用（否则那一行空落落的）。
     const tabs = (
-        <View style={styles.tabs}>
+        <View style={chatSubrowStyles.tabs}>
             <Tabs<SubrowTab>
                 options={[
                     {value: 'sessions', label: coreT({key: 'ui.nav.chat'})},
@@ -73,12 +74,12 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     );
 
     if (slot === 'tabs') {
-        return <View style={styles.tabsRow}>{tabs}</View>;
+        return <View style={chatSubrowStyles.tabsRow}>{tabs}</View>;
     }
 
     if (batchActive) {
         return (
-            <View style={slot === 'actions' ? styles.titleRow : styles.row}>
+            <View style={slot === 'actions' ? chatSubrowStyles.titleRow : chatSubrowStyles.row}>
                 {slot === 'whole' ? tabs : null}
                 {batchTop}
             </View>
@@ -109,9 +110,9 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     }
 
     return (
-        <View style={slot === 'actions' ? styles.titleRow : styles.row}>
+        <View style={slot === 'actions' ? chatSubrowStyles.titleRow : chatSubrowStyles.row}>
             {slot === 'whole' ? tabs : null}
-            <View style={styles.heading}>
+            <View style={chatSubrowStyles.heading}>
                 <VfsCrumbs title={title} crumbs={crumbs ?? []} onGoTo={onGoTo} />
             </View>
             {right}
@@ -119,29 +120,3 @@ export function ChatSubrow({slot = 'whole', title = '', crumbs, onGoTo, value, o
     );
 }
 
-const styles = StyleSheet.create({
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 16,
-        paddingTop: 2,
-        paddingBottom: 8,
-    },
-    tabsRow: {paddingHorizontal: 16},
-    // 内容区仍占 58（48 + 原 10 的底留白），但不再整体上抬：标题与按钮在两行之间垂直居中。
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: 8,
-        // 顶部补 14：文字在行框里天然偏上，补完才落在「标签行底 → 首张卡片顶」这段的正中。
-        paddingTop: 14,
-        minHeight: 64,
-    },
-    // 标题位吃掉按钮组以外的全部宽度：按钮组才贴右；路径在位内超长时中间省略。
-    heading: {flex: 1, minWidth: 0},
-    // 不写 flex: 1：它的 flexBasis 是 0，放进纵向容器（标签槽）时高度会塌成 0，胶囊就被钉到零高盒子的顶边、比右侧图标低半格；
-    // 只给 grow / shrink、basis 保持 auto，横向（整行）纵向（标签槽）两种父容器里都按内容定尺寸。
-    tabs: {flexGrow: 1, flexShrink: 1},
-});

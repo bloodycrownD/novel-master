@@ -3,12 +3,12 @@
  * useSessionList 经 activity 订阅维护后以 props 传入，本组件不取 runtime。
  */
 import React, {useCallback} from 'react';
-import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {FlatList, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
 import type {ChatSession} from '@novel-master/core/chat';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {sessionListPanelStyles} from '@/styles/components/chat/session-list-panel.styles';
 import type {SessionBadge} from '@/lib/service/chat/types';
 import {SessionRow} from '@/components/chat/SessionRow';
 
@@ -55,7 +55,6 @@ export const SessionListPanel = React.memo(function Panel({
     onDeleteRequest,
     onStopSession,
 }: Props) {
-    const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
 
     const renderItem = useCallback(
@@ -129,16 +128,16 @@ export const SessionListPanel = React.memo(function Panel({
     );
 
     return (
-        <View style={[styles.fill, !visible && styles.hidden]} pointerEvents={visible ? 'auto' : 'none'}>
+        <View style={[sessionListPanelStyles.fill, !visible && sessionListPanelStyles.hidden]} pointerEvents={visible ? 'auto' : 'none'}>
             <FlatList
-                style={styles.list}
+                style={sessionListPanelStyles.list}
                 // 底部主导航是悬浮胶囊，列表末尾要留出它的高度。
-                contentContainerStyle={[styles.listContent, {paddingBottom: LIST_BOTTOM_PADDING + MainTabBarMetrics.bottomClearance(insets.bottom)}]}
+                contentContainerStyle={[sessionListPanelStyles.listContent, {paddingBottom: LIST_BOTTOM_PADDING + MainTabBarMetrics.bottomClearance(insets.bottom)}]}
                 data={sessions}
                 keyExtractor={item => item.id}
                 renderItem={renderItem}
                 ListEmptyComponent={
-                    <Text style={[styles.empty, {color: tokens.textSecondary}]}>{coreT({key: 'ui.project.empty_sessions'})}</Text>
+                    <Text style={sessionListPanelStyles.empty}>{coreT({key: 'ui.project.empty_sessions'})}</Text>
                 }
             />
         </View>
@@ -147,10 +146,3 @@ export const SessionListPanel = React.memo(function Panel({
 
 const LIST_BOTTOM_PADDING = 16;
 
-const styles = StyleSheet.create({
-    fill: {flex: 1, minHeight: 0},
-    hidden: {display: 'none'},
-    list: {flex: 1},
-    listContent: {paddingHorizontal: 16, paddingTop: 8},
-    empty: {textAlign: 'center', marginTop: 32},
-});

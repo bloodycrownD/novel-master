@@ -16,7 +16,7 @@
  *   「?」说明按钮（AppConfirm 单按钮告知弹窗）承接原页签下的两行常驻解释文案。
  */
 import React, {useCallback, useMemo, useRef, useState} from 'react';
-import {RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {ChatProject} from '@novel-master/core/chat';
@@ -423,7 +423,7 @@ export function SkillsSettingsScreen() {
             );
         });
     } else {
-        content = <View style={styles.list}>{globalRows.map(row => {
+        content = <View>{globalRows.map(row => {
             const key = rowKey(row);
             const rowTestID = `skills-settings-row-${row.name}`;
             const aria = coreT({key: "ui.skills.skill_aria", params: {name: row.name}});
@@ -478,8 +478,3 @@ export function SkillsSettingsScreen() {
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    // 页签到首项的间距由 SettingsPage 统一给（与模型管理页同值），这里不再加；卡片之间由 ListCard 自带（底部 8）。
-    list: {},
-});

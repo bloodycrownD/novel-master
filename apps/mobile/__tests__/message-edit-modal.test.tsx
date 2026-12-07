@@ -2,36 +2,10 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {MessageEditModal} from '@/components/chat/MessageEditModal';
+import {lightTheme} from '@/ui/theme/tokens';
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            surface: '#fff',
-            background: '#f5f5f5',
-            border: '#ccc',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            primary: '#06c',
-            danger: '#FF3B30',
-        },
-    }),
-}))
-
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            surface: '#fff',
-            background: '#f5f5f5',
-            border: '#ccc',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            primary: '#06c',
-            danger: '#FF3B30',
-        },
-    }),
-}));
+// exp/unistyles：组件色面读 unistyles 注册主题（全局 setupFiles 注册的 lightTheme），
+// 不再消费 ThemeContext——断言一律对 lightTheme token 值。
 
 jest.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
@@ -186,14 +160,14 @@ describe('MessageEditModal', () => {
             );
         });
         let saveText = findSaveLabelText(tree.root);
-        expect(saveText.props.style.color).toBe('#999');
+        expect(saveText.props.style.color).toBe(lightTheme.textTertiary);
 
         const input = findTextInput(tree.root);
         act(() => {
             input.props.onChangeText('  hello  ');
         });
         saveText = findSaveLabelText(tree.root);
-        expect(saveText.props.style.color).toBe('#06c');
+        expect(saveText.props.style.color).toBe(lightTheme.primary);
     });
 
     it('T4: onConfirm receives trimmed value preserving internal newlines', async () => {

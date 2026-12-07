@@ -15,10 +15,9 @@ import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBo
 import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {styles} from '@/styles/components/agents/agent-editor/agent-editor-form.styles';
 import {PromptBlockActions} from './PromptBlockActions';
 import {PromptSectionHead} from './PromptSectionHead';
-import {styles} from './agent-editor-form.styles';
 
 type Props = {
     label: string;
@@ -33,18 +32,17 @@ type Props = {
 };
 
 export function PersistBlocksCard({label, persist, commitRow, onAdd, onMove, onDelete, readOnly = false}: Props) {
-    const {tokens} = useTheme();
     const textBlocks = persist.filter((b): b is PersistTextPromptBlock => b.type === 'text');
 
     return (
         <SettingsCard>
             <PromptSectionHead label={label} onAdd={onAdd} disabled={readOnly} />
-            {textBlocks.length === 0 ? <Text style={[styles.emptyHint, {color: tokens.textSecondary, borderColor: tokens.borderLight}]}>{PROMPT_REGION_LABELS.emptyPersistHint}</Text> : null}
+            {textBlocks.length === 0 ? <Text style={styles.emptyHint}>{PROMPT_REGION_LABELS.emptyPersistHint}</Text> : null}
             <View style={styles.blockList}>
                 {textBlocks.map((block, index) => (
-                    <View key={`persist-block-${index}`} style={[styles.blockCard, {backgroundColor: tokens.surface, borderColor: tokens.border, borderLeftColor: tokens.primary}]}>
+                    <View key={`persist-block-${index}`} style={styles.blockCard}>
                         <View style={styles.blockHeader}>
-                            <Text style={[styles.blockName, {color: tokens.text}]} numberOfLines={1}>{block.name}</Text>
+                            <Text style={styles.blockName} numberOfLines={1}>{block.name}</Text>
                             <PromptBlockActions index={index} total={textBlocks.length} onMove={onMove} onDelete={onDelete} disabled={readOnly} />
                         </View>
                         <PreferenceGroup>

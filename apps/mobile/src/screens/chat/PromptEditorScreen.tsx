@@ -23,7 +23,7 @@
  * 提供（与工作区 FileEditorScreen 共用）。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Keyboard, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Keyboard, Pressable, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useStackOverrideSetter} from '@/components/context/HeaderContext';
@@ -37,10 +37,11 @@ import {TokenRanges} from '@/lib/logic/chat/token-ranges';
 import type {ComposerDraftTokenRange} from '@novel-master/core/chat';
 import {FileReferencePicker} from '@/components/vfs/FileReferencePicker';
 import {SkillPicker} from '@/components/skills/SkillPicker';
-import {composerToolBtnStyle} from '@/components/chat/composer-toolbar-style';
+import {composerToolBtnStyle} from '@/styles/components/chat/composer-toolbar.styles';
 import {useNovelMaster} from '@/components/app/novel-master-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {coreT} from '@/i18n/core';
+import {promptEditorStyles as styles} from '@/styles/screens/chat/PromptEditorScreen.styles';
 
 /** 伪路径以 .md 结尾：编辑器按 markdown 高亮，预览走 markdown 渲染管线。 */
 const PROMPT_EDITOR_PATH = 'prompt.md';
@@ -273,24 +274,24 @@ export function PromptEditorScreen() {
                         <View style={styles.composerWrap}>
                             <CodeEditorWebView ref={codeEditorRef} value={draft} path={COMPOSER_EDITOR_PATH} onChange={handleDraftChange} onSelectionChange={handleSelectionChange} />
                             {/* 底排动作行：@ / $ 同款 36 圆钮（与 ChatComposer 工具栏同源单一样式） */}
-                            <View style={[styles.actionRow, {borderTopColor: tokens.border}]}>
+                            <View style={styles.actionRow}>
                                 <Pressable
                                     testID="composer-editor-at-btn"
                                     onPress={() => setPathPickerOpen(true)}
                                     disabled={!canOpenPicker}
-                                    style={[composerToolBtnStyle, {borderColor: tokens.border}]}
+                                    style={[composerToolBtnStyle, styles.composerToolBtn]}
                                     accessibilityLabel={coreT({key: "ui.chat.reference_files"})}
                                 >
-                                    <Text style={{color: tokens.textSecondary, fontSize: 16}}>@</Text>
+                                    <Text style={styles.composerToolBtnText}>@</Text>
                                 </Pressable>
                                 <Pressable
                                     testID="composer-editor-skill-btn"
                                     onPress={() => setSkillPickerOpen(true)}
                                     disabled={!canOpenPicker}
-                                    style={[composerToolBtnStyle, {borderColor: tokens.border}]}
+                                    style={[composerToolBtnStyle, styles.composerToolBtn]}
                                     accessibilityLabel={coreT({key: "ui.chat.reference_skills"})}
                                 >
-                                    <Text style={{color: tokens.textSecondary, fontSize: 16}}>$</Text>
+                                    <Text style={styles.composerToolBtnText}>$</Text>
                                 </Pressable>
                             </View>
                         </View>
@@ -310,16 +311,3 @@ export function PromptEditorScreen() {
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    composerWrap: {flex: 1, minHeight: 0},
-    actionRow: {
-        flexDirection: 'row',
-        justifyContent: 'flex-end',
-        alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderTopWidth: StyleSheet.hairlineWidth,
-    },
-});

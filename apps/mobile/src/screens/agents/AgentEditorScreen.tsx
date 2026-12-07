@@ -6,19 +6,18 @@
  * core registry 的不可删门拒绝（仅拒 valid general），列表入口不设 UI 门。
  */
 import React, {useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import {useRoute} from '@react-navigation/native';
 import {coreT} from '@/i18n/core';
 import type {RouteProp} from '@react-navigation/native';
 import {AgentEditorForm} from '@/components/agents/AgentEditorForm';
 import {useUnsavedGuard} from '@/lib/hooks/common/useUnsavedGuard';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {agentEditorStyles as styles} from '@/styles/screens/agents/AgentEditorScreen.styles';
 
 type EditorRoute = RouteProp<RootStackParamList, 'AgentEditor'>;
 
 export function AgentEditorScreen() {
-    const {tokens} = useTheme();
     const route = useRoute<EditorRoute>();
     const agentId = route.params?.agentId;
     // 「有未保存的更改」标记由 AgentEditorForm 随 snapshot 同帧渲染（下放展示层）；
@@ -29,8 +28,8 @@ export function AgentEditorScreen() {
 
     if (!agentId) {
         return (
-            <View style={[styles.root, {backgroundColor: tokens.background}]}>
-                <Text style={{color: tokens.textSecondary, padding: 16}}>
+            <View style={styles.root}>
+                <Text style={styles.missingText}>
                     {coreT({key: 'ui.agent.agent_id_missing'})}
                 </Text>
             </View>
@@ -38,7 +37,7 @@ export function AgentEditorScreen() {
     }
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={styles.root}>
             <AgentEditorForm
                 agentId={agentId}
                 onDirtyChange={setDirty}
@@ -47,7 +46,3 @@ export function AgentEditorScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-});

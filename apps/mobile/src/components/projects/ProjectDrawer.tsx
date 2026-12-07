@@ -1,16 +1,16 @@
 import React, {useCallback} from 'react';
-import {FlatList, StyleSheet, View} from 'react-native';
+import {FlatList, View} from 'react-native';
 import {Portal, Text} from 'react-native-paper';
 import type {ChatProject} from '@novel-master/core/chat';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {coreT} from '@/i18n/core';
+import {projectDrawerStyles} from '@/styles/components/projects/project-drawer.styles';
 import {BatchMode} from '@/components/batch/BatchMode';
 import {Drawer} from '@/ui/drawer/Drawer';
 import {ConfirmDialog} from '@/ui/dialog/ConfirmDialog';
 import {TextInputDialog} from '@/ui/dialog/TextInputDialog';
 import {IconButton} from '@/ui/button/IconButton';
 import {MainTabBarMetrics} from '@/lib/logic/main-tab-bar/main-tab-bar-metrics';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {type ProjectDrawerParams, type ProjectMenuAction, useProjectDrawer} from '@/lib/hooks/projects/use-project-drawer';
 import {ProjectRow} from '@/components/projects/ProjectRow';
 
@@ -22,7 +22,6 @@ import {ProjectRow} from '@/components/projects/ProjectRow';
  * 胶囊画在面板内部底边：弹层盖住了主导航，不占全局胶囊位（不传 claimBottom）。
  */
 export function ProjectDrawer(params: ProjectDrawerParams) {
-    const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     const {visible, projects, currentProjectId, onClose, onSelect} = params;
     const drawer = useProjectDrawer(params);
@@ -66,9 +65,9 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
     const drawerInset = Math.max(insets.bottom, 8);
 
     return (
-        <Drawer open={visible} onClose={onClose} testID="project-drawer" panelStyle={{backgroundColor: tokens.background}}>
+        <Drawer open={visible} onClose={onClose} testID="project-drawer" panelStyle={projectDrawerStyles.drawerPanel}>
             <Portal.Host>
-                <View style={[styles.body, {paddingTop: insets.top}]}>
+                <View style={[projectDrawerStyles.body, {paddingTop: insets.top}]}>
                     <BatchMode
                         selection={batch}
                         allIds={projects.map(project => project.id)}
@@ -81,13 +80,13 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                         insetsBottom={drawerInset}
                     >
                         {batch.active ? null : (
-                            <View style={styles.header}>
-                                <View style={[styles.titleTag, {backgroundColor: tokens.primaryContainer}]}>
-                                    <Text variant="titleMedium" style={{color: tokens.onPrimaryContainer, fontWeight: '600'}}>
+                            <View style={projectDrawerStyles.header}>
+                                <View style={projectDrawerStyles.titleTag}>
+                                    <Text variant="titleMedium" style={projectDrawerStyles.titleTagText}>
                                         {coreT({key: 'ui.project.title'})}
                                     </Text>
                                 </View>
-                                <View style={styles.grow} />
+                                <View style={projectDrawerStyles.grow} />
                                 <IconButton
                                     line="plus-square"
                                     tone="primary"
@@ -104,13 +103,13 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
                             ListEmptyComponent={
                                 <Text
                                     variant="bodyMedium"
-                                    style={[styles.empty, {color: tokens.textSecondary}]}
+                                    style={projectDrawerStyles.empty}
                                     testID="project-drawer-empty"
                                 >
                                     {coreT({key: 'ui.project.empty_mobile'})}
                                 </Text>
                             }
-                            contentContainerStyle={[styles.listContent, {paddingBottom: batch.active ? MainTabBarMetrics.bottomClearance(drawerInset) : drawerInset}]}
+                            contentContainerStyle={[projectDrawerStyles.listContent, {paddingBottom: batch.active ? MainTabBarMetrics.bottomClearance(drawerInset) : drawerInset}]}
                             keyboardShouldPersistTaps="handled"
                         />
                     </BatchMode>
@@ -158,32 +157,3 @@ export function ProjectDrawer(params: ProjectDrawerParams) {
     );
 }
 
-const styles = StyleSheet.create({
-    body: {
-        flex: 1,
-    },
-    // 普通态的标题行：标题标签在左、「新建」贴右；多选态整段让给 BatchMode 的顶栏行。
-    header: {
-        minHeight: 56,
-        paddingLeft: 16,
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    // 标题是主色浅底的标签胶囊，宽度随文字。
-    titleTag: {
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderRadius: 20,
-    },
-    grow: {
-        flex: 1,
-    },
-    listContent: {
-        paddingHorizontal: 12,
-        paddingTop: 4,
-    },
-    empty: {
-        textAlign: 'center',
-        marginTop: 32,
-    },
-});

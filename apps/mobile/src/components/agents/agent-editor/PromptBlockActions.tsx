@@ -3,9 +3,10 @@
  * persist 与 dynamic 两个区块共用。
  */
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {coreT} from '@/i18n/core';
 import {IconButton} from '@/ui/button/IconButton';
+import {promptBlockActionsStyles} from '@/styles/components/agents/agent-editor/prompt-block-actions.styles';
 
 type Props = {
     index: number;
@@ -18,7 +19,7 @@ type Props = {
 
 export function PromptBlockActions({index, total, onMove, onDelete, disabled = false}: Props) {
     return (
-        <View style={styles.actions}>
+        <View style={promptBlockActionsStyles.actions}>
             {index > 0 ? <IconButton line="arrow-up" accessibilityLabel={coreT({key: "ui.common.move_up"})} onPress={() => onMove(index, -1)} disabled={disabled} /> : null}
             {index < total - 1 ? <IconButton line="arrow-down" accessibilityLabel={coreT({key: "ui.common.move_down"})} onPress={() => onMove(index, 1)} disabled={disabled} /> : null}
             <IconButton line="trash" tone="danger" accessibilityLabel={coreT({key: "ui.common.delete"})} onPress={() => onDelete(index)} disabled={disabled} />
@@ -26,4 +27,3 @@ export function PromptBlockActions({index, total, onMove, onDelete, disabled = f
     );
 }
 
-const styles = StyleSheet.create({actions: {flexDirection: 'row', gap: 4}});

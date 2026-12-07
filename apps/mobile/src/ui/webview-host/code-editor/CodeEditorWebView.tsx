@@ -2,12 +2,13 @@
  * RN WebView wrapper for VFS file edit — postMessage via CodeEditorBridge.
  */
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
-import {Linking, StyleSheet, View, type StyleProp, type ViewStyle} from 'react-native';
+import {Linking, View, type StyleProp, type ViewStyle} from 'react-native';
 import WebView, {type WebViewMessageEvent} from 'react-native-webview';
 // 根入口 index.d.ts 未 re-export 此类型，只能从 lib/WebViewTypes 深导入；
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
 import type {ThemeTokens} from '@/ui/theme/tokens';
+import {codeEditorWebViewStyles as styles} from '@/styles/ui/webview-host/code-editor/CodeEditorWebView.styles';
 import {codeEditorBridge, type CodeEditorSelection, type CodeEditorTheme, type HostToCodeEditorMessage} from './CodeEditorBridge';
 import {CODE_EDITOR_WEBVIEW_PACKAGE_ID} from '@/lib/logic/webview-host/code-editor/uri';
 import {HostThemeMapping} from '@/lib/logic/webview-host/host-theme-from-tokens';
@@ -207,11 +208,12 @@ export const CodeEditorWebView = forwardRef<CodeEditorWebViewHandle, CodeEditorW
             <WebView
                 ref={webRef}
                 /* 白屏防线（暗色白闪 A，仿 ChatConversationWebView 先例）：Android
-           WebView 的画面层露的是控件自己的原生底色（默认白）。背景色设成
-           主题背景后，即使有重建空窗，露的也是主题色、与周围融合。走 style：
-           native 控件底色不在 WebView props 白名单里。底色只挂 WebView
-           本体，不挂外层 wrapper View。 */
-                style={[styles.fill, {backgroundColor: tokens.background}]}
+           WebView 的画面层露的是控件自己的原生底色（默认白）。背景色走样式表的
+           webview 键（主题底色）后，即使有重建空窗，露的也是主题色、与周围融合。
+           native 控件底色不在 WebView props 白名单里。底色只挂 WebView 本体，
+           不挂外层 wrapper View。首帧主题预注入与 #bg= 仍是 useTheme 的运行时值
+           （native→web 桥通道，不是样式）。 */
+                style={styles.webview}
                 /* 首帧主题预注入（白闪 B）——见 buildThemeInjectScript 注释。 */
                 injectedJavaScriptBeforeContentLoaded={WebviewThemeInject.buildThemeInjectScript(tokens.background)}
                 /* sec/D-1：收紧为包内 file://（库会自动附带 about:blank）；初始加载与同包相对资源
@@ -242,6 +244,3 @@ export const CodeEditorWebView = forwardRef<CodeEditorWebViewHandle, CodeEditorW
     );
 });
 
-const styles = StyleSheet.create({
-    fill: {flex: 1, minHeight: 0},
-});

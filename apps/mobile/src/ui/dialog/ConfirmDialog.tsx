@@ -1,11 +1,13 @@
 /**
  * 确认框（AppDialog）。visible 为 false 时整个卸载，回调只在用户操作时触发。
+ * 确认钮的白字是 paper 的 textColor props（非样式），经 useUnistyles 取主题值。
  */
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {Button as AppButton} from '@/ui/button/Button';
+import {confirmDialogStyles as styles} from '@/styles/ui/dialog/ConfirmDialog.styles';
 import {AppDialog} from './AppDialog';
 
 type Props = {
@@ -27,7 +29,7 @@ type Props = {
 };
 
 export function ConfirmDialog({visible, title, message, confirmLabel = coreT({key: 'ui.common.confirm'}), cancelLabel = coreT({key: 'ui.common.cancel'}), danger = false, loading = false, onConfirm, onCancel, middleLabel, onMiddle, hideCancel = false, testID}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
 
     if (!visible) {
         return null;
@@ -35,7 +37,7 @@ export function ConfirmDialog({visible, title, message, confirmLabel = coreT({ke
 
     return (
         <AppDialog visible title={title} onDismiss={onCancel} testID={testID}>
-            {message ? <Text style={[styles.message, {color: tokens.textSecondary}]}>{message}</Text> : null}
+            {message ? <Text style={styles.message}>{message}</Text> : null}
             <View style={[styles.actions, message == null && styles.actionsTight]}>
                 {hideCancel ? null : (
                     <AppButton mode="text" tone="neutral" onPress={onCancel}>
@@ -47,16 +49,10 @@ export function ConfirmDialog({visible, title, message, confirmLabel = coreT({ke
                         {middleLabel}
                     </AppButton>
                 ) : null}
-                <AppButton mode="contained" tone={danger ? 'danger' : 'primary'} foreground={tokens.alwaysWhite} loading={loading} onPress={onConfirm}>
+                <AppButton mode="contained" tone={danger ? 'danger' : 'primary'} foreground={theme.alwaysWhite} loading={loading} onPress={onConfirm}>
                     {confirmLabel}
                 </AppButton>
             </View>
         </AppDialog>
     );
 }
-
-const styles = StyleSheet.create({
-    message: {fontSize: 14, lineHeight: 21},
-    actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 18},
-    actionsTight: {marginTop: 4},
-});

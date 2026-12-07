@@ -3,7 +3,7 @@
  * MD 批注：干净 HTML + Recogito 仅投影；新建走原生选区菜单「复制/批注」+ inject 采集。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {BackHandler, Linking, Platform, StyleSheet, View, type StyleProp, type ViewStyle} from 'react-native';
+import {BackHandler, Linking, Platform, View, type StyleProp, type ViewStyle} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import WebView, {type WebViewMessageEvent} from 'react-native-webview';
 // 根入口 index.d.ts 未 re-export 此类型，只能从 lib/WebViewTypes 深导入；
@@ -11,6 +11,7 @@ import WebView, {type WebViewMessageEvent} from 'react-native-webview';
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
 import Clipboard from '@react-native-clipboard/clipboard';
 import type {ThemeTokens} from '@/ui/theme/tokens';
+import {richDocumentWebViewStyles as styles} from '@/styles/ui/webview-host/rich-document/RichDocumentWebView.styles';
 import {richDocumentBridge, type HostToRichDocumentMessage, type RichDocumentAnnotationMark, type RichDocumentRecogitoCreatePayload, type RichDocumentTheme} from './RichDocumentBridge';
 import {RichDocumentLabelsFactory} from '@/lib/logic/webview-host/rich-document/rich-document-labels';
 import {coreT} from '@/i18n/core';
@@ -332,11 +333,12 @@ export function RichDocumentWebView({
             <WebView
                 ref={webRef}
                 /* 白屏防线（暗色白闪 A，仿 ChatConversationWebView 先例）：Android
-           WebView 的画面层露的是控件自己的原生底色（默认白）。背景色设成
-           主题背景后，即使有重建空窗，露的也是主题色、与周围融合。走 style：
-           native 控件底色不在 WebView props 白名单里。底色只挂 WebView
-           本体，不挂外层 wrapper View。 */
-                style={[styles.fill, {backgroundColor: tokens.background}]}
+           WebView 的画面层露的是控件自己的原生底色（默认白）。背景色走样式表的
+           webview 键（主题底色）后，即使有重建空窗，露的也是主题色、与周围融合。
+           native 控件底色不在 WebView props 白名单里。底色只挂 WebView 本体，
+           不挂外层 wrapper View。首帧主题预注入与 #bg= 仍是 useTheme 的运行时值
+           （native→web 桥通道，不是样式）。 */
+                style={styles.webview}
                 /* 首帧主题预注入（白闪 B）——见 buildThemeInjectScript 注释。 */
                 injectedJavaScriptBeforeContentLoaded={WebviewThemeInject.buildThemeInjectScript(tokens.background)}
                 /* sec/D-1：收紧为包内 file://（库会自动附带 about:blank）；初始加载与同包相对资源
@@ -377,11 +379,8 @@ export function RichDocumentWebView({
           （handleMessage 已 setWebReady(true)）后不再渲染。无动画、无 spinner。
           上层 `key={path}` 重挂时 WebView 重建、webReady 复位，遮罩随之重新
           盖起——每次重挂生效属预期语义。 */}
-            {!webReady ? <View testID="rich-document-flash-cover" pointerEvents="none" style={[StyleSheet.absoluteFill, {backgroundColor: tokens.background}]} /> : null}
+            {!webReady ? <View testID="rich-document-flash-cover" pointerEvents="none" style={styles.flashCover} /> : null}
         </View>
     );
 }
 
-const styles = StyleSheet.create({
-    fill: {flex: 1, minHeight: 0},
-});

@@ -20,7 +20,7 @@
  * 不回显 key 明文。
  */
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, View} from 'react-native';
 import type {ReactNode} from 'react';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -49,6 +49,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
 import {settingsTranslator} from '@/i18n/settings';
 import {Services} from '@/lib/service/services';
+import {searchEngineDetailStyles as styles} from '@/styles/screens/search/SearchEngineDetailScreen.styles';
 import {PRESET_TEMPLATES, SearchEngineMeta} from '@/lib/logic/search/search-engine-meta';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -424,7 +425,7 @@ export function SearchEngineDetailScreen() {
 
     if (loading) {
         return (
-            <View style={[styles.centered, {backgroundColor: tokens.background}]}>
+            <View style={styles.centered}>
                 <ActivityIndicator color={tokens.primary} />
             </View>
         );
@@ -432,7 +433,7 @@ export function SearchEngineDetailScreen() {
 
     // 已删除/脏参数退场中：不渲染表单（load 内已提示并 goBack）。
     if (engineId != null && entry == null) {
-        return <View style={[styles.centered, {backgroundColor: tokens.background}]} />;
+        return <View style={styles.centered} />;
     }
 
     // DDG 无详情页（列表页点击已拦，ui-copy/C-1 删不可达只读分支），直达表单。
@@ -517,7 +518,3 @@ export function SearchEngineDetailScreen() {
         </SettingsPage>
     );
 }
-
-const styles = StyleSheet.create({
-    centered: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-});

@@ -7,9 +7,9 @@
  * 无 chevron 与切换）。`pressArea="card"` 时整个卡片可按（结果卡片形态）。
  */
 import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import type {StyleProp, ViewStyle} from 'react-native';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {collapsibleCardStyles as styles} from '@/styles/ui/card/CollapsibleCard.styles';
 
 type CollapsibleCardProps = {
     /** 头部主内容（始终可见；调用方自带样式）。 */
@@ -56,7 +56,6 @@ export function CollapsibleCard({
     contentStyle,
     chevronStyle,
 }: CollapsibleCardProps) {
-    const {tokens} = useTheme();
     const [expandedInternal, setExpandedInternal] = useState(defaultExpanded);
     const isExpanded = expandedProp ?? expandedInternal;
 
@@ -76,20 +75,10 @@ export function CollapsibleCard({
         </View>
     );
 
-    const chevronNode = showChevron ? <Text style={[styles.chevron, {color: tokens.textTertiary}, chevronStyle]}>{isExpanded ? '▼' : '▶'}</Text> : null;
+    const chevronNode = showChevron ? <Text style={[styles.chevron, chevronStyle]}>{isExpanded ? '▼' : '▶'}</Text> : null;
 
     const expandedContent = (
-        <View
-            style={[
-                showDividerBelow && {
-                    borderBottomColor: tokens.borderLight,
-                    borderBottomWidth: StyleSheet.hairlineWidth,
-                    marginBottom: 8,
-                    paddingBottom: 8,
-                },
-                contentStyle,
-            ]}
-        >
+        <View style={[showDividerBelow && styles.divider, contentStyle]}>
             {children}
         </View>
     );
@@ -128,13 +117,3 @@ export function CollapsibleCard({
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
-    headerText: {flex: 1, minWidth: 0},
-    chevron: {fontSize: 10},
-});

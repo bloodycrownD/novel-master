@@ -7,7 +7,7 @@
  * 长按行进入多选；「新建」在顶栏动作位（多选态让位）。
  */
 import React, {useCallback, useMemo, useState} from 'react';
-import {RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {AgentDefinition} from '@novel-master/core/agent';
@@ -33,6 +33,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {AgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormState';
 import {coreT} from '@/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
+import {agentListStyles} from '@/styles/components/agents/agent-list.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -259,7 +260,7 @@ export function AgentList({onCreate}: Props) {
         >
             {listState}
             {listState == null ? (
-                <View style={styles.list}>
+                <View style={agentListStyles.list}>
                     {visibleRows.map(item => {
                         // 失效徽标优先（只有一个徽标位）；general 挂「内置」；mode 归一后为 all（显式/缺省）挂「全部」。
                         let badge: string | undefined;
@@ -350,8 +351,3 @@ export function AgentList({onCreate}: Props) {
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与页签、两侧的留白。
-    list: {paddingTop: 8},
-});

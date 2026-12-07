@@ -1,8 +1,8 @@
 import React, {type ReactNode} from 'react';
-import {StyleSheet} from 'react-native';
 import {Button as PaperButton} from 'react-native-paper';
 import type {IconSource} from 'react-native-paper/lib/typescript/components/Icon';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {useUnistyles} from 'react-native-unistyles';
+import {buttonStyles as styles} from '@/styles/ui/button/Button.styles';
 
 export type ButtonTone = 'primary' | 'danger' | 'neutral';
 
@@ -23,20 +23,20 @@ type Props = {
 };
 
 export function Button({children, onPress, mode = 'contained', tone = 'primary', icon, loading, disabled, testID, accessibilityLabel, compact = false, foreground: foregroundOverride}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
 
     // 实心：底色是色调色、字用「色调色上的文字」；描边/纯文字：没有底色，字直接用色调色。
     let foreground: string;
     let background: string | undefined;
     if (tone === 'primary') {
-        foreground = mode === 'contained' ? tokens.onPrimary : tokens.primary;
-        background = tokens.primary;
+        foreground = mode === 'contained' ? theme.onPrimary : theme.primary;
+        background = theme.primary;
     } else if (tone === 'danger') {
-        foreground = mode === 'contained' ? tokens.alwaysWhite : tokens.danger;
-        background = tokens.danger;
+        foreground = mode === 'contained' ? theme.alwaysWhite : theme.danger;
+        background = theme.danger;
     } else {
-        foreground = mode === 'contained' ? tokens.onSurfaceVariant : tokens.text;
-        background = tokens.surfaceVariant;
+        foreground = mode === 'contained' ? theme.onSurfaceVariant : theme.text;
+        background = theme.surfaceVariant;
     }
     if (foregroundOverride != null) {
         foreground = foregroundOverride;
@@ -60,7 +60,3 @@ export function Button({children, onPress, mode = 'contained', tone = 'primary',
         </PaperButton>
     );
 }
-
-const styles = StyleSheet.create({
-    compact: {height: 36},
-});

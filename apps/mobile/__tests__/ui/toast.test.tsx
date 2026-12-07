@@ -8,10 +8,6 @@ import {useToast} from '@/ui/toast/toast-context';
 import {UI_TOKENS, UiHost, treeText} from '../helpers/ui-test-utils';
 
 jest.mock('@/components/chrome/AppHeader', () => ({APP_HEADER_CONTENT_HEIGHT: 48}));
-jest.mock('@/ui/theme/ThemeContext', () => {
-    const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
-    return {useTheme: () => ({tokens: Tokens.forMode('light')})};
-});
 
 type Probe = {last: string | undefined; showToast: ReturnType<typeof useToast>['showToast']};
 let probe: Probe;
@@ -92,7 +88,8 @@ describe('ToastHost（顶部提示卡片）', () => {
             probe.showToast('删除失败', {kind: 'error', actionLabel: '重试', onAction});
         });
         const button = renderer.root.findAll(n => treeText(n) === '重试' && n.type !== Text)[0];
-        expect(StyleSheet.flatten(button.props.style({pressed: false})[1]).backgroundColor).toBe('#FF3B3024');
+        // exp/unistyles：按下态整体是一张动态函数样式表（pressed × kind 作实参）。
+        expect(StyleSheet.flatten(button.props.style({pressed: false})).backgroundColor).toBe('#FF3B3024');
         act(() => {
             button.props.onPress();
         });

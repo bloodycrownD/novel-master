@@ -30,9 +30,9 @@ mobile 的 `lib/`（logic、service、manager、repository、hooks、infra）、
 
 ## 3. 样式
 
-- `StyleSheet.create` 写在组件文件末尾的模块顶层常量里，不放渲染函数内，不放 `useMemo` 里 [官方][社区]。
+- 样式表统一住 `src/styles/<片区>/<功能>/<Name>.styles.ts`，写法统一为 `import {StyleSheet} from 'react-native-unistyles';` + `export const xxxStyles = StyleSheet.create(theme => ({...}))`；组件文件经 `@/styles/...` 别名引用，组件文件内不再出现 `StyleSheet.create`（2026-12 样式集中迁移起；纯布局不用主题的也用同一写法）[约定]。
 - 渲染里不写带字面量值的内联样式对象 [工具]（`react-native/no-inline-styles`，warn 级）。只装变量（来自 props / 动画值）的内联对象允许。
-- 颜色、字号、圆角、间距走主题 token（位置 `src/ui/theme`），不写字面量 [约定]。当前 token 只有颜色，字号/间距/圆角补齐前，新增代码至少不要引入新的字号取值。
+- 颜色、圆角一律取 unistyles 主题的 `theme.*` token（`src/ui/theme`），不写字面量；需要按属性分叉的用 variants，运行时参数用动态函数（见 Avatar / Badge / RequestsTab 样本）[约定]。字号/间距暂无 token，新增代码至少不要引入新的字号取值。
 - `style={[a]}` 这种单元素数组不写，直接 `style={a}` [工具]（`no-single-element-style-arrays`）。
 - 不用的样式键删掉 [工具]（`no-unused-styles`）。
 - 用户可见文字一律走 i18n catalog，不在 JSX 里写死中文 [约定]。
@@ -69,13 +69,14 @@ apps/mobile/src/
 │   ├── navigation/             根导航组装三件：RootNavigator、MainTabBar、StackScreenLayout
 │   └── providers/              根级包装：ThemeProvider、PaperThemeBridge、ToastHost
 ├── screens/<feature>/          页面（业务组合顶，不被任何层引用）
-├── components/<feature>/       业务组件（只放组件 tsx 与临时留旁的样式文件）；
-│   │                           app/（novel-master-context）、context/（ChatTabNavContext、
-│   │                           HeaderContext 两个带界面的 context）、chrome/（AppHeader）
+├── components/<feature>/       业务组件（只放组件 tsx；样式住 src/styles/components/）；
+│                               app/（novel-master-context）、context/（ChatTabNavContext、
+│                               HeaderContext 两个带界面的 context）、chrome/（AppHeader）
 │   └── hook 一律 lib/hooks/<功能>/，没有「组件专用」例外；原生与内嵌网页之间的
 │       数据格式、回调登记处这类界面层契约也住 lib/hooks/<功能>/（消费方在 service
 │       层的桥契约随消费方住 lib/service/chat）；纯数据加工住 lib/logic/<功能>/；
-│       样式文件（*.styles.ts、*-style.ts 等）临时留旁，随样式框架迁移一起去 src/styles/
+│       样式文件统一住 src/styles/components/<同相对路径>/（2026-12 样式集中迁移，
+│       components/ 下零 .ts，守卫见 chat-sessions-static-guard）
 ├── ui/                         非业务组件层：只收 props / children，不 import 业务层的
 │   │                           运行时值与 shell
 │   ├── button/  dialog/  sheet/  …   通用控件封装（含 paper 封装），按控件类别分目录
@@ -112,7 +113,7 @@ apps/mobile/shims/              Metro 打包替身（src 外）：node-fs.js、a
 
 **非组件 .ts 的归位**（负责人 2026-12-04 口径，取代旧「纯函数分拣标准」）：
 
-- `components/` 只放组件（tsx）与临时留在旁的样式文件；hook 一律 `lib/hooks/<功能>/`，**没有**「只给某个组件用的 hook 就留在组件旁」这种例外。
+- `components/` 只放组件（tsx），零 `.ts`；hook 一律 `lib/hooks/<功能>/`，**没有**「只给某个组件用的 hook 就留在组件旁」这种例外。样式文件统一住 `src/styles/components/<同相对路径>/<Name>.styles.ts`（2026-12 样式集中迁移收口，旧的「临时留旁」豁免已清空）。
 - 原生与内嵌网页之间的数据格式、回调登记处这类界面层契约也住 `lib/hooks/<功能>/`（`ChatConversationBridge`、`ComposerInputBridge`、`prompt-turn-callback`、`enrich-transcript-rows`）；唯一例外是 lib 消费方在 service 层的桥契约随消费方住 `lib/service/chat/`（`ChatTranscriptBridge`、`ChatTranscriptWebViewHandle`——T-U1 硬禁 service→hooks，以现有守卫为准，不为落位放宽守卫）。
 - 纯数据加工（给数据出数据，不做 IO、不调服务）住 `lib/logic/<功能>/`。
 - ui/ 下的非组件 .ts 同口径归位（2026-12-06 ui/ 收口）：hook 与纯函数能搬的 21 件已
@@ -139,7 +140,7 @@ apps/mobile/shims/              Metro 打包替身（src 外）：node-fs.js、a
 - **React 相关的东西不进 `lib/`（hooks 层除外）**：组件、hook、context 只在 `screens`、`components`、`lib/hooks`、`ui`、`shell`。`lib/logic`、`lib/manager`、`lib/repository`、`lib/common`、`lib/errors`、`lib/icons`、`lib/infra` 连 react-native 平台 API 也不许新增（存量 Platform / AppState / Linking 引用登记在 placement-rules 的 ALLOWED_RN_API_FILES，只减不增）。
 - **仓储分 port / impl，使用方只经工厂取**：`port/` 只放类型（契约 + `RepositorySet`）；`impl/` 的实现只有 `RepositoryFactory` 与运行时注册表 `Repositories` 可以 import 值（其余各层与 shell 只许 type-only）。应用启动时 `Repositories.provide(RepositoryFactory.create(runtime))`，各层写 `Repositories.get().vfs.…`，依赖类型从 `port/` 取。repository 以参数只收它封装的那几个 core 服务对象，不持整个 runtime。
 - 界面一律用 `ui/` 里的封装组件拼，不再手写 `View` + `Text` 拼通用控件；paper 没有的控件（如底部菜单）在 `ui/` 里自己封装，不各页面各写一份。
-- 只被一个组件用到的子组件、辅助函数和它放同一目录 [社区]；样式跟组件文件走，不单独建样式文件 [社区]。
+- 只被一个组件用到的子组件、辅助函数和它放同一目录 [社区]；样式统一进 `src/styles/` 专区（§3），不再跟组件文件放（2026-12 样式集中迁移起）[约定]。
 - 只服务单个功能的后台逻辑归那个功能的 `lib/service/<feature>/`；跨功能的复用流程下沉到 `lib/manager/`（经 service 暴露给页面）。
 
 ## 7. Lint 现状与门禁顺序

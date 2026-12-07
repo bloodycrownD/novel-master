@@ -39,7 +39,8 @@ import {Services} from '@/lib/service/services';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import type {PageTab, ProviderModelFilterValue, ProviderModelOption, RangeKind} from '@/lib/logic/usage-stats/format';
 import {REQUESTS_PAGE_SIZE, UsageStats} from '@/lib/logic/usage-stats/format';
-import {styles} from '@/components/usage-stats/styles';
+import {styles} from '@/styles/components/usage-stats/usage-stats.styles';
+import {tokenUsageStatsStyles} from '@/styles/screens/usage-stats/TokenUsageStatsScreen.styles';
 import {StatsFilterBar} from './StatsFilterBar';
 import {SummaryTab} from './SummaryTab';
 import {DetailTab} from './DetailTab';
@@ -367,7 +368,7 @@ export function TokenUsageStatsScreen() {
     } else if (libraryEmpty) {
         contentNode = (
             <View style={styles.empty} testID="empty-cold-start">
-                <Text style={[styles.emptyText, {color: tokens.textSecondary}]}>{coreT({key: "ui.stats.empty_db"})}</Text>
+                <Text style={[styles.emptyText, tokenUsageStatsStyles.emptyText]}>{coreT({key: "ui.stats.empty_db"})}</Text>
             </View>
         );
     } else if (rangeEmpty) {
@@ -375,7 +376,7 @@ export function TokenUsageStatsScreen() {
         // 窗口空（库非空）时与其他页签统一显示区间空态。
         contentNode = (
             <View style={styles.empty} testID="empty-range">
-                <Text style={[styles.emptyText, {color: tokens.textSecondary}]}>{coreT({key: "ui.stats.empty_range"})}</Text>
+                <Text style={[styles.emptyText, tokenUsageStatsStyles.emptyText]}>{coreT({key: "ui.stats.empty_range"})}</Text>
             </View>
         );
     } else if (pageTab === 'summary') {
@@ -426,8 +427,8 @@ export function TokenUsageStatsScreen() {
             {/* 常驻错误条（mobile/C-orch-2）：失败保留旧数据；首查失败无旧数据时
           内容区整体让位，不再渲染一排 0 值卡片。 */}
             {loadError != null ? (
-                <View testID="load-error" style={[styles.errorBar, {borderColor: tokens.danger}]}>
-                    <Text style={{color: tokens.danger}}>{loadError}</Text>
+                <View testID="load-error" style={[styles.errorBar, tokenUsageStatsStyles.errorBar]}>
+                    <Text style={tokenUsageStatsStyles.errorBarText}>{loadError}</Text>
                 </View>
             ) : null}
             {contentNode}

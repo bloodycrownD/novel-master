@@ -8,10 +8,10 @@
  * 底部动作栏用纯色底 + hairline 顶线，不引渐变库。
  */
 import React, {useState, type ReactElement, type ReactNode} from 'react';
-import {Platform, ScrollView, StyleSheet, View, type RefreshControlProps} from 'react-native';
+import {Platform, ScrollView, View, type RefreshControlProps} from 'react-native';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {settingsPageStyles as styles} from '@/styles/ui/preference-row/SettingsPage.styles';
 
 type Props = {
     /** 分组卡片（PreferenceGroup），组间距由本容器给。 */
@@ -37,7 +37,6 @@ type Props = {
 };
 
 export function SettingsPage({children, testID, headerAction, footer, refreshControl, bottomInset = 0, topOverlay}: Props) {
-    const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     // 动作栏是绝对定位的，不在滚动区的文档流里：量出它的实际高度，滚动区底部留出「高度 + 24」，
     // 最后一组才不会被盖住下半截。
@@ -74,7 +73,7 @@ export function SettingsPage({children, testID, headerAction, footer, refreshCon
     );
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]} testID={testID}>
+        <View style={styles.root} testID={testID}>
             {Platform.OS === 'ios' ? (
                 <KeyboardAvoidingView behavior="padding" style={styles.fill}>
                     {scroll}
@@ -88,21 +87,10 @@ export function SettingsPage({children, testID, headerAction, footer, refreshCon
                 </View>
             ) : null}
             {footer ? (
-                <View style={[styles.footerWrap, {paddingBottom: insets.bottom, borderTopColor: tokens.borderLight}]} pointerEvents="box-none" onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}>
+                <View style={[styles.footerWrap, {paddingBottom: insets.bottom}]} pointerEvents="box-none" onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}>
                     {footer}
                 </View>
             ) : null}
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    fill: {flex: 1},
-    content: {paddingHorizontal: 12},
-    groups: {gap: 22},
-    headerActionRow: {flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 4, paddingBottom: 2},
-    footerWrap: {position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: StyleSheet.hairlineWidth},
-    // 顶部悬浮层：贴在滚动区上沿，左右各留 12 与内容同宽；背景透明，内容从它底下穿过。
-    topOverlayWrap: {position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 12, paddingTop: 8},
-});

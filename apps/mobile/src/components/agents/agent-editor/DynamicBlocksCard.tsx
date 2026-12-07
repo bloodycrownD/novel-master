@@ -18,9 +18,9 @@ import {PreferencePickerRow} from '@/ui/preference-row/PreferencePickerRow';
 import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {styles} from '@/styles/components/agents/agent-editor/agent-editor-form.styles';
 import {PromptBlockActions} from './PromptBlockActions';
 import {PromptSectionHead} from './PromptSectionHead';
-import {styles} from './agent-editor-form.styles';
 
 type Props = {
     label: string;
@@ -47,12 +47,12 @@ export function DynamicBlocksCard({label, dynamic, setDynamic, scheduleContentCo
     return (
         <SettingsCard>
             <PromptSectionHead label={label} onAdd={onAdd} disabled={readOnly} />
-            {dynamic.length === 0 ? <Text style={[styles.emptyHint, {color: tokens.textSecondary, borderColor: tokens.borderLight}]}>{PROMPT_REGION_LABELS.emptyDynamicHint}</Text> : null}
+            {dynamic.length === 0 ? <Text style={styles.emptyHint}>{PROMPT_REGION_LABELS.emptyDynamicHint}</Text> : null}
             <View style={styles.blockList}>
                 {dynamic.map((block, index) => (
-                    <View key={`dynamic-block-${index}`} style={[styles.blockCard, {backgroundColor: tokens.surface, borderColor: tokens.border, borderLeftColor: tokens.primary}]}>
+                    <View key={`dynamic-block-${index}`} style={styles.blockCard}>
                         <View style={styles.blockHeader}>
-                            <Text style={[styles.blockName, {color: tokens.text}]} numberOfLines={1}>{block.name}</Text>
+                            <Text style={styles.blockName} numberOfLines={1}>{block.name}</Text>
                             <PromptBlockActions index={index} total={dynamic.length} onMove={onMove} onDelete={onDelete} disabled={readOnly} />
                         </View>
                         <PreferenceGroup>

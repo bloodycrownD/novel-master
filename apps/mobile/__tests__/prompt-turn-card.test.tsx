@@ -10,6 +10,7 @@ import type {MessageLike} from '@novel-master/core/i18n';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {PromptTurnCard} from '@/components/prompt/PromptTurnCard';
+import {lightTheme} from '@/ui/theme/tokens';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
@@ -18,37 +19,8 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({navigate: mockNavigate}),
 }));
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            surface: '#fff',
-            surfaceElevated: '#fff',
-            bgSecondary: '#f4f4f5',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#ddd',
-            primary: '#06c',
-        },
-    }),
-}))
-
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            surface: '#fff',
-            surfaceElevated: '#fff',
-            bgSecondary: '#f4f4f5',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#ddd',
-            primary: '#06c',
-        },
-    }),
-}));
+// exp/unistyles：组件色面读 unistyles 注册主题（全局 setupFiles 注册的 lightTheme），
+// 不再消费 ThemeContext——断言一律对 lightTheme token 值。
 
 jest.mock('react-native', () => {
     const mockReact = require('react');
@@ -194,7 +166,7 @@ describe('PromptTurnCard（T-MP1/T-MP4 mobile）', () => {
         const card = flattenStyle(
             tree.root.findByProps({testID: 'prompt-turn-card'}).props.style,
         );
-        expect(card.backgroundColor).toBe('#fff');
+        expect(card.backgroundColor).toBe(lightTheme.surfaceElevated);
         expect(card.borderRadius).toBe(16);
     });
 
@@ -204,14 +176,14 @@ describe('PromptTurnCard（T-MP1/T-MP4 mobile）', () => {
                 renderCard({kind}).root.findByProps({testID: 'prompt-turn-role'})
                     .props.style,
             );
-        // mock token：primary=#06c、bgSecondary=#f4f4f5、text=#111。
-        expect(roleStyle('user').backgroundColor).toBe('#06c');
-        expect(roleStyle('user').color).toBe('#fff');
+        // unistyles 注册主题（lightTheme）：primary 底配 alwaysWhite 字、其余灰底正文色。
+        expect(roleStyle('user').backgroundColor).toBe(lightTheme.primary);
+        expect(roleStyle('user').color).toBe(lightTheme.alwaysWhite);
         // assistant 与 system 共用中性灰底正文色（轮 kind = 消息 role，无特殊分类）。
-        expect(roleStyle('assistant').backgroundColor).toBe('#f4f4f5');
-        expect(roleStyle('assistant').color).toBe('#111');
-        expect(roleStyle('system').backgroundColor).toBe('#f4f4f5');
-        expect(roleStyle('system').color).toBe('#111');
+        expect(roleStyle('assistant').backgroundColor).toBe(lightTheme.bgSecondary);
+        expect(roleStyle('assistant').color).toBe(lightTheme.text);
+        expect(roleStyle('system').backgroundColor).toBe(lightTheme.bgSecondary);
+        expect(roleStyle('system').color).toBe(lightTheme.text);
         expect(roleStyle('system').borderWidth).toBeUndefined();
     });
 

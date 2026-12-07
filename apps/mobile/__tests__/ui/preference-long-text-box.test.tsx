@@ -17,10 +17,6 @@ import {AppDialog} from '@/ui/dialog/AppDialog';
 import {PreferenceLongTextBoxRow} from '@/ui/preference-row/PreferenceLongTextBoxRow';
 import {UiHost, UI_TOKENS, treeText} from '../helpers/ui-test-utils';
 
-jest.mock('@/ui/theme/ThemeContext', () => {
-    const {Tokens} = jest.requireActual('@/ui/theme/tokens') as typeof import('@/ui/theme/tokens');
-    return {useTheme: () => ({tokens: Tokens.forMode('light')})};
-});
 jest.mock('@/i18n/core', () => ({coreT: ({key, params}: {key: string; params?: Record<string, string>}) => (params ? `${key}|${params.name ?? ''}` : key)}));
 const mockShowToast = jest.fn();
 jest.mock('@/ui/toast/toast-context', () => ({useToast: () => ({showToast: mockShowToast})}));
@@ -101,13 +97,13 @@ beforeEach(() => {
 });
 
 describe('PreferenceLongTextBoxRow · 渲染', () => {
-    it('已填值全文展示在文本区（含换行原样保留），Text 不带 numberOfLines（不截断），用 text 色', () => {
+    it('已填值全文展示在文本区（含换行原样保留），Text 不带 numberOfLines（不截断），用 textSecondary 淡灰（2026-12-07 负责人裁定：文本区只读展示一律淡灰）', () => {
         const value = '博查（POST）：搜索词字段 query（必传，字符串）；\n可选 count（1..50）、freshness。';
         const renderer = mount(<PreferenceLongTextBoxRow testID="row" accessibilityLabel="说明" title="说明" preference={draft(value, jest.fn())} />);
         const node = textNode(renderer, value);
         expect(node).toBeDefined();
         expect(node?.props.numberOfLines).toBeUndefined();
-        expect(textColor(renderer, value)).toBe(UI_TOKENS.text);
+        expect(textColor(renderer, value)).toBe(UI_TOKENS.textSecondary);
     });
 
     it('文本区是输入框同款填充：底色 surfaceVariant、圆角 fieldCornerRadius', () => {

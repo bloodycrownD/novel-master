@@ -3,9 +3,10 @@
  * 卡片外壳由 SettingsCard 提供，本组件只管内容。
  */
 import React, {useEffect, useRef} from 'react';
-import {ActivityIndicator, Animated, Easing, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Animated, Easing, Text, View} from 'react-native';
 import type {CloudSyncProgressUiState} from '@/lib/service/service-set.port';
 import {coreT} from '@/i18n/core';
+import {cloudSyncProgressPanelStyles} from '@/styles/components/cloud-sync/cloud-sync-progress-panel.styles';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {useTheme} from '@/ui/theme/ThemeContext';
 
@@ -48,12 +49,12 @@ export function CloudSyncProgressPanel({title, state}: Props) {
 
     return (
         <SettingsCard testID="cloud-sync-progress-card">
-            <View style={styles.body}>
+            <View style={cloudSyncProgressPanelStyles.body}>
                 <ActivityIndicator color={tokens.primary} size="large" />
-                <Text style={[styles.title, {color: tokens.text}]}>{title}</Text>
-                <Text style={[styles.phase, {color: tokens.textSecondary}]}>{phaseLabel}</Text>
+                <Text style={cloudSyncProgressPanelStyles.title}>{title}</Text>
+                <Text style={cloudSyncProgressPanelStyles.phase}>{phaseLabel}</Text>
                 <View
-                    style={[styles.track, {backgroundColor: tokens.bgSecondary}]}
+                    style={cloudSyncProgressPanelStyles.track}
                     accessibilityRole="progressbar"
                     accessibilityValue={{
                         min: 0,
@@ -64,72 +65,25 @@ export function CloudSyncProgressPanel({title, state}: Props) {
                     {state?.indeterminate === true ? (
                         <Animated.View
                             style={[
-                                styles.indeterminateFill,
-                                {
-                                    backgroundColor: tokens.primary,
-                                    opacity: pulse,
-                                },
+                                cloudSyncProgressPanelStyles.indeterminateFill,
+                                // 不确定态脉冲：动画值是运行时变量，留在内联。
+                                {opacity: pulse},
                             ]}
                         />
                     ) : (
                         <View
                             style={[
-                                styles.fill,
-                                {
-                                    backgroundColor: tokens.primary,
-                                    width: `${percent}%`,
-                                },
+                                cloudSyncProgressPanelStyles.fill,
+                                // 进度宽度是运行时变量，留在内联。
+                                {width: `${percent}%`},
                             ]}
                         />
                     )}
                 </View>
-                <Text style={[styles.percent, {color: tokens.textSecondary}]}>{state?.indeterminate === true ? coreT({key: "ui.cloud_sync.progress_transferring"}) : `${percent}%`}</Text>
-                <Text style={[styles.hint, {color: tokens.textSecondary}]}>{coreT({key: "ui.cloud_sync.progress_keep_open"})}</Text>
+                <Text style={cloudSyncProgressPanelStyles.percent}>{state?.indeterminate === true ? coreT({key: "ui.cloud_sync.progress_transferring"}) : `${percent}%`}</Text>
+                <Text style={cloudSyncProgressPanelStyles.hint}>{coreT({key: "ui.cloud_sync.progress_keep_open"})}</Text>
             </View>
         </SettingsCard>
     );
 }
 
-const styles = StyleSheet.create({
-    body: {
-        alignItems: 'center',
-        gap: 12,
-        paddingVertical: 12,
-    },
-    title: {
-        fontSize: 20,
-        fontWeight: '600',
-        marginTop: 4,
-    },
-    phase: {
-        fontSize: 15,
-        textAlign: 'center',
-        lineHeight: 22,
-    },
-    track: {
-        alignSelf: 'stretch',
-        height: 10,
-        borderRadius: 5,
-        overflow: 'hidden',
-        marginTop: 8,
-    },
-    fill: {
-        height: '100%',
-        borderRadius: 5,
-    },
-    indeterminateFill: {
-        height: '100%',
-        width: '45%',
-        borderRadius: 5,
-    },
-    percent: {
-        fontSize: 14,
-        fontWeight: '600',
-    },
-    hint: {
-        fontSize: 13,
-        textAlign: 'center',
-        lineHeight: 18,
-        marginTop: 4,
-    },
-});

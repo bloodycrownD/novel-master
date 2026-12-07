@@ -4,9 +4,9 @@
  * children 直接放行，不要用 Fragment 包多个行——那会被当成一个子节点，分隔线数量会错。
  */
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
-import {useTheme} from '@/ui/theme/ThemeContext';
-import {GROUP_CARD_STYLE} from './group-card-style';
+import {Text, View} from 'react-native';
+import {groupCardStyles} from '@/styles/ui/preference-row/group-card.styles';
+import {preferenceGroupStyles as styles} from '@/styles/ui/preference-row/PreferenceGroup.styles';
 
 type Props = {
     title?: string;
@@ -17,25 +17,24 @@ type Props = {
 };
 
 export function PreferenceGroup({title, hint, children, testID}: Props) {
-    const {tokens} = useTheme();
     const items = React.Children.toArray(children);
 
     return (
         <View style={styles.group} testID={testID}>
             {title ? (
-                <Text style={[styles.title, {color: tokens.textSecondary}]}>
+                <Text style={styles.title}>
                     {title}
                 </Text>
             ) : null}
             {hint ? (
-                <Text style={[styles.hint, {color: tokens.textTertiary}]}>
+                <Text style={styles.hint}>
                     {hint}
                 </Text>
             ) : null}
-            <View style={[GROUP_CARD_STYLE, {backgroundColor: tokens.surface, shadowColor: tokens.text}]} testID={testID ? `${testID}-card` : undefined}>
+            <View style={groupCardStyles.card} testID={testID ? `${testID}-card` : undefined}>
                 {items.map((child, index) => (
                     <React.Fragment key={React.isValidElement(child) ? child.key : index}>
-                        {index > 0 ? <View style={[styles.divider, {backgroundColor: tokens.borderLight}]} /> : null}
+                        {index > 0 ? <View style={styles.divider} /> : null}
                         {child}
                     </React.Fragment>
                 ))}
@@ -43,10 +42,3 @@ export function PreferenceGroup({title, hint, children, testID}: Props) {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    group: {gap: 10},
-    title: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6},
-    hint: {fontSize: 12, lineHeight: 18, paddingHorizontal: 6},
-    divider: {height: StyleSheet.hairlineWidth, marginLeft: 16},
-});

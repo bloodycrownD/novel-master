@@ -3,9 +3,9 @@
  * 圆角滑块（白字），切换时滑块平移并伸缩到目标标签的位置（约 180ms）；未选中项文字淡灰。
  */
 import React, {useEffect, useRef, useState, type ReactNode} from 'react';
-import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Platform, Pressable, Text, View} from 'react-native';
 import Reanimated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {tabsStyles as styles} from '@/styles/ui/tabs/Tabs.styles';
 
 export type TabOption<T extends string> = {
     value: T;
@@ -49,7 +49,6 @@ function sameLayout(a: ThumbLayout | undefined, b: ThumbLayout | undefined): boo
 }
 
 export function Tabs<T extends string>({options, value, onChange, testIDPrefix, disabled = false, compact = false, variant = 'inline', renderIcon}: Props<T>) {
-    const {tokens} = useTheme();
     const dock = variant === 'dock';
     const floating = variant !== 'inline';
     const cacheKey = `${variant}|${compact ? 'c' : 'n'}|${options.map(option => option.label).join('|')}`;
@@ -116,16 +115,12 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
     const thumbStyle = useAnimatedStyle(() => ({transform: [{translateX: thumbX.value}], width: thumbWidth.value}));
 
     return (
-        <View pointerEvents={disabled ? 'none' : 'auto'} style={[styles.row, floating && styles.rowFloating, dock && styles.rowDock, disabled ? styles.rowDisabled : null, {backgroundColor: floating ? tokens.tabBarBackground : tokens.surfaceVariant, borderRadius: tokens.radiusFull, borderColor: floating ? tokens.borderLight : undefined}]}>
+        <View pointerEvents={disabled ? 'none' : 'auto'} style={[styles.row(floating), floating && styles.rowFloating, dock && styles.rowDock, disabled ? styles.rowDisabled : null]}>
             {target ? (
                 <Reanimated.View
                     pointerEvents="none"
                     style={[
                         styles.thumb,
-                        {
-                            backgroundColor: tokens.primary,
-                            borderRadius: tokens.radiusFull,
-                        },
                         thumbStyle,
                     ]}
                 />
@@ -152,7 +147,7 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
                         testID={testIDPrefix != null ? `${testIDPrefix}-${option.value}` : undefined}
                     >
                         {renderIcon?.(option.value, selected)}
-                        <Text style={[styles.label, compact && styles.labelCompact, {color: selected ? tokens.alwaysWhite : tokens.textSecondary}]}>
+                        <Text style={[styles.label(selected), compact && styles.labelCompact]}>
                             {option.label}
                         </Text>
                     </Pressable>
@@ -162,44 +157,3 @@ export function Tabs<T extends string>({options, value, onChange, testIDPrefix, 
     );
 }
 
-const styles = StyleSheet.create({
-    rowDisabled: {opacity: 0.5},
-    rowFloating: {
-        borderWidth: StyleSheet.hairlineWidth,
-        ...Platform.select({
-            android: {elevation: 2},
-            ios: {shadowColor: 'black', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.06, shadowRadius: 12},
-        }),
-    },
-    rowDock: {
-        alignSelf: 'stretch',
-        height: 48,
-        marginHorizontal: 16,
-    },
-    row: {
-        alignSelf: 'flex-start',
-        flexDirection: 'row',
-        alignItems: 'center',
-        height: 40,
-        padding: 4,
-    },
-    thumb: {
-        position: 'absolute',
-        top: 4,
-        bottom: 4,
-    },
-    tab: {
-        height: 32,
-        justifyContent: 'center',
-        paddingHorizontal: 14,
-    },
-    tabDock: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
-    tabCompact: {paddingHorizontal: 10},
-    label: {fontSize: 14},
-    labelCompact: {fontSize: 13},
-});

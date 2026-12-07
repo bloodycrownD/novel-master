@@ -7,7 +7,8 @@ import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {coreT} from '@/i18n/core';
 import {SUMMARY_EMPTY_TEXT, UsageStats} from '@/lib/logic/usage-stats/format';
-import {styles} from '@/components/usage-stats/styles';
+import {styles} from '@/styles/components/usage-stats/usage-stats.styles';
+import {summaryTabStyles} from '@/styles/screens/usage-stats/SummaryTab.styles';
 
 /** 汇总页签指标小卡：half 两列一行（默认），third 三列一行（输入/输出/命中率）。 */
 function SummaryTile({
@@ -26,9 +27,9 @@ function SummaryTile({
     testID?: string;
 }) {
     return (
-        <View testID={testID} style={[styles.tile, layout === 'third' && styles.tileThird, {backgroundColor: tokens.bgSecondary}]}>
-            <Text style={[styles.tileLabel, {color: tokens.textSecondary}]}>{label}</Text>
-            <Text style={[styles.tileValue, {color: tone === 'success' ? tokens.success : tokens.text}]} numberOfLines={1}>
+        <View testID={testID} style={[styles.tile, layout === 'third' && styles.tileThird, summaryTabStyles.tile]}>
+            <Text style={[styles.tileLabel, summaryTabStyles.tileLabel]}>{label}</Text>
+            <Text style={[styles.tileValue, summaryTabStyles.tileValue(tone)]} numberOfLines={1}>
                 {value}
             </Text>
         </View>

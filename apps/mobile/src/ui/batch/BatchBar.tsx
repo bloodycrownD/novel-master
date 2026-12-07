@@ -3,12 +3,12 @@
  * 删除按钮后可接若干文字按钮；栏下可带一行提示小字。
  */
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {Text} from 'react-native-paper';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {Button} from '@/ui/button/Button';
 import {IconButton} from '@/ui/button/IconButton';
+import {batchBarStyles as styles} from '@/styles/ui/batch/BatchBar.styles';
 
 export type BatchAction = {label: string; onPress: () => void; tone?: 'primary' | 'danger'; disabled?: boolean};
 
@@ -28,13 +28,12 @@ type Props = {
 };
 
 export function BatchBar({selectedCount, onCancel, onMove, onSelectAll, allSelected = false, onDelete, actions, testID}: Props) {
-    const {tokens} = useTheme();
     const none = selectedCount === 0;
 
     return (
         <View style={styles.bar} testID={testID}>
                 <IconButton line="x" onPress={onCancel} accessibilityLabel={coreT({key: 'ui.common.cancel'})} />
-                <Text variant="titleMedium" style={[styles.count, {color: tokens.text}]} numberOfLines={1}>
+                <Text variant="titleMedium" style={styles.count} numberOfLines={1}>
                     {coreT({key: 'ui.common.selected_count', params: {count: String(selectedCount)}})}
                 </Text>
                 {onMove ? (
@@ -59,16 +58,3 @@ export function BatchBar({selectedCount, onCancel, onMove, onSelectAll, allSelec
             </View>
     );
 }
-
-const styles = StyleSheet.create({
-    bar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        minHeight: 56,
-        paddingHorizontal: 4,
-    },
-    count: {
-        flex: 1,
-        marginLeft: 12,
-    },
-});

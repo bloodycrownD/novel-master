@@ -16,6 +16,7 @@ import {COMPOSER_INPUT_BRIDGE_VERSION, composerInputBridge, type ComposerInputIn
 import {PromptMacroTextInput} from '@/components/agents/PromptMacroTextInput';
 import {PROMPT_INSERTABLE_MACROS} from '@/lib/logic/agents/prompt-macro-input';
 import {lightTheme} from '@/ui/theme/tokens';
+import {StyleSheet as UnistylesStyleSheet} from 'react-native-unistyles';
 import {
     clearMockWebViewPostMessages,
     mockWebViewPostMessages,
@@ -369,7 +370,9 @@ describe('PromptMacroTextInput 宏壳（T-MAC-W1..6）', () => {
         expect(shell).toBeDefined();
 
         const flat = StyleSheet.flatten(shell!.props.style);
-        expect(flat.borderWidth).toBe(StyleSheet.hairlineWidth);
+        // 壳样式表来自 unistyles（jest 替身 hairlineWidth=1，与 RN 的 0.5 不同源），
+        // 与注册主题的描边/底色一并断言。
+        expect(flat.borderWidth).toBe(UnistylesStyleSheet.hairlineWidth);
         expect(flat.borderRadius).toBe(12);
         expect(flat.borderColor).toBe(lightTheme.borderLight);
         expect(flat.backgroundColor).toBe(lightTheme.bgSecondary);

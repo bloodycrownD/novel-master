@@ -8,6 +8,9 @@
  * 注：源码契约手法（readFileSync + regex），与 modal-shell-variant 同款。
  * 旧「VfsPromptModal 无 KAV offset」一条随该组件退役删除（命名弹窗换
  * TextInputDialog，键盘避让由 AppDialog 的键盘留白动画自带，无 offset 概念）。
+ * 样式迁移 B（2026-12-07）：TextPromptModal 的样式键搬去
+ * styles/ui/dialog/TextPromptModal.styles.ts，样式语义断言跟随新家；
+ * PickerListModal 的取消色默认改走样式表 cancelText 键。
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -15,12 +18,13 @@ import {join} from 'node:path';
 const read = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
 
 describe('TextPromptModal 双变体间距（regression: center 标题贴死 / bottom actions 24）', () => {
-    const src = read('src/ui/dialog/TextPromptModal.tsx');
+    const src = read('src/styles/ui/dialog/TextPromptModal.styles.ts');
+    const component = read('src/ui/dialog/TextPromptModal.tsx');
 
     it('titleCenter 含 marginBottom:12（旧居中版值），bottom 的 title 无 marginBottom', () => {
-        expect(src).toMatch(/titleCenter:\s*\{[^}]*marginBottom:\s*12,?\s*\}/);
+        expect(src).toMatch(/titleCenter:\s*\{[^}]*marginBottom:\s*12/);
         expect(src).toMatch(
-            /title:\s*\{\s*fontSize:\s*18,\s*fontWeight:\s*'600',\s*textAlign:\s*'center',?\s*\}/,
+            /title:\s*\{[^}]*fontSize:\s*18,\s*fontWeight:\s*'600',\s*textAlign:\s*'center'/,
         );
     });
 
@@ -32,7 +36,7 @@ describe('TextPromptModal 双变体间距（regression: center 标题贴死 / bo
     it('actions 拆变体：bottom marginTop 0（gap8+input mb8=16），center marginTop 8', () => {
         expect(src).toMatch(/actionsBottom:\s*\{[^}]*marginTop:\s*0,?\s*\}/);
         expect(src).toMatch(/actionsCenter:\s*\{[^}]*marginTop:\s*8,?\s*\}/);
-        expect(src).toMatch(
+        expect(component).toMatch(
             /isBottom \? styles\.actionsBottom : styles\.actionsCenter/,
         );
     });
@@ -47,17 +51,19 @@ describe('弹窗遮罩还原（4ba1c73 等价）', () => {
 });
 
 describe('SkillPicker 面板观感还原', () => {
-    it('sheetOverride：maxHeight 80% + 圆角 16', () => {
-        const src = read('src/components/skills/SkillPicker.tsx');
+    it('sheetOverride：maxHeight 80% + 圆角 16（样式迁移 A 后样式住 src/styles）', () => {
+        const src = read('src/styles/components/skills/skill-picker.styles.ts');
         expect(src).toMatch(/maxHeight:\s*'80%'/);
         expect(src).toMatch(/borderTopLeftRadius:\s*16/);
-        expect(src).toMatch(/cancelColor=\{tokens\.text\}/);
+        expect(read('src/components/skills/SkillPicker.tsx')).toMatch(
+            /cancelColor=\{tokens\.text\}/,
+        );
     });
 
-    it('PickerListModal 透传 sheetStyle 叠加与 cancelColor 默认', () => {
+    it('PickerListModal 透传 sheetStyle 叠加与 cancelColor 默认（样式表 cancelText 键）', () => {
         const src = read('src/ui/dialog/PickerListModal.tsx');
         expect(src).toMatch(/panelStyle=\{\[styles\.sheet, sheetStyle\]\}/);
-        expect(src).toMatch(/cancelColor \?\? tokens\.textSecondary/);
+        expect(src).toMatch(/cancelColor != null \? \[styles\.cancelText, \{color: cancelColor\}\] : styles\.cancelText/);
     });
 });
 

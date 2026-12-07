@@ -6,10 +6,10 @@
  * 逻辑不变，弹窗数据由 MetricDetailSheet 打开时自取（不进本组件 props）。
  */
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text} from 'react-native';
 import {type AgentStreamMetricsView, AgentStreamMetrics} from '@/lib/hooks/chat/useAgentStreamMetrics';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {chatStreamMetricsBarStyles} from '@/styles/components/chat/chat-stream-metrics-bar.styles';
 
 type Props = {
     metrics: AgentStreamMetricsView;
@@ -27,7 +27,6 @@ export function ChatStreamMetricsBar({
     interrupted,
     onPress,
 }: Props) {
-    const {tokens} = useTheme();
     const line = AgentStreamMetrics.buildChatLine(metrics);
 
     return (
@@ -37,16 +36,15 @@ export function ChatStreamMetricsBar({
             accessibilityRole="button"
             accessibilityLabel={coreT({key: "ui.stats.metrics_bar_aria", params: {line}})}
             style={({pressed}) => [
-                styles.bar,
-                {backgroundColor: tokens.bgSecondary},
-                pressed && styles.pressed,
+                chatStreamMetricsBarStyles.bar,
+                pressed && chatStreamMetricsBarStyles.pressed,
             ]}
         >
             {interrupted ? (
-                <Text style={[styles.badge, {color: tokens.danger}]}>{coreT({key: "ui.transcript.tool_status.interrupted"})}</Text>
+                <Text style={chatStreamMetricsBarStyles.badge}>{coreT({key: "ui.transcript.tool_status.interrupted"})}</Text>
             ) : null}
             <Text
-                style={[styles.line, {color: tokens.textSecondary}]}
+                style={chatStreamMetricsBarStyles.line}
                 numberOfLines={2}
             >
                 {line}
@@ -54,24 +52,3 @@ export function ChatStreamMetricsBar({
         </Pressable>
     );
 }
-
-const styles = StyleSheet.create({
-    bar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 16,
-        paddingVertical: 6,
-    },
-    pressed: {opacity: 0.5},
-    badge: {
-        fontSize: 12,
-        lineHeight: 17,
-        fontWeight: '600',
-    },
-    line: {
-        flex: 1,
-        fontSize: 12,
-        lineHeight: 17,
-    },
-});

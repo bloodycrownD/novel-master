@@ -32,14 +32,13 @@ import {PreferenceTextRow} from '@/ui/preference-row/PreferenceTextRow';
 import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import type {Preference} from '@/lib/logic/preference/preference-value';
-import {useTheme} from '@/ui/theme/ThemeContext';
 
 import {AgentEditorBasicSection} from './agent-editor/AgentEditorBasicSection';
 import {AgentEditorInvalidCard} from './agent-editor/AgentEditorInvalidCard';
 import {AgentEditorModelSection} from './agent-editor/AgentEditorModelSection';
 import {AgentEditorToolsSection} from './agent-editor/AgentEditorToolsSection';
 import {PromptLayoutSection} from './agent-editor/PromptLayoutSection';
-import {styles} from './agent-editor/agent-editor-form.styles';
+import {styles} from '@/styles/components/agents/agent-editor/agent-editor-form.styles';
 import {AgentEditorFormState, useAgentEditorFormState} from '@/lib/hooks/agents/useAgentEditorFormState';
 import {coreT} from '@/i18n/core';
 import {AppConfirm} from '@/lib/app-confirm';
@@ -64,7 +63,6 @@ export function AgentEditorForm(props: Props) {
     // nm-style: keep-local — 五键解构单行化超 80 列；拆两行会牺牲可读性
     const {onDirtyChange, onSaved, agentId, readOnly = false, initialDefinition} = props;
     const {showToast} = useToast();
-    const {tokens} = useTheme();
     const navigation = useNavigation<StackNav>();
 
     const {
@@ -289,7 +287,7 @@ export function AgentEditorForm(props: Props) {
             {/* 只读横幅（内置 general）与未保存标记同一位置，样式同构。 */}
             {readOnly ? (
                 <SettingsCard testID="agent-editor-readonly">
-                    <Text style={[styles.banner, {color: tokens.textSecondary}]}>{coreT({key: "ui.agent.builtin_note_mobile"})}</Text>
+                    <Text style={styles.banner}>{coreT({key: "ui.agent.builtin_note_mobile"})}</Text>
                 </SettingsCard>
             ) : null}
             <AgentEditorBasicSection namePref={fieldPref('name')} modePref={fieldPref('mode')} descriptionPref={fieldPref('description')} onImportYaml={() => handleImportYaml()} onExportYaml={() => { handleExportYaml().catch(() => undefined); }} readOnly={readOnly} />

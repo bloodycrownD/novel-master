@@ -1,6 +1,6 @@
 import React, {useState, type ReactNode} from 'react';
 import {Image, View, type ImageSourcePropType} from 'react-native';
-import {StyleSheet} from 'react-native-unistyles';
+import {avatarStyles as styles} from '@/styles/ui/avatar/Avatar.styles';
 
 type Props = {
     /** 不传、或图片加载失败时显示 fallback。 */
@@ -35,9 +35,3 @@ export function Avatar({source, size = 40, fallback, testID}: Props) {
         </View>
     );
 }
-
-const styles = StyleSheet.create(theme => ({
-    // exp/unistyles：尺寸/圆角是 props（动态函数实参），底色取 unistyles 主题（ThemeProvider 喂值）。
-    box: (size: number) => ({alignItems: 'center', justifyContent: 'center', overflow: 'hidden', width: size, height: size, borderRadius: size / 4, backgroundColor: theme.surfaceVariant}),
-    fill: {width: '100%', height: '100%'},
-}));

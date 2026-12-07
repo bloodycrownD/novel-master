@@ -1,11 +1,13 @@
 /**
  * T-U1：Tabs / Badge 的色面全部来自主题 token。
  *
- * 行为断言用 sentinel token（mock useTheme 返回各不相同的值）：
- * 组件内写死颜色字面量或接错 token 都会变红；静态断言再兜一层源码无颜色字面量。
- * exp/unistyles：Badge 改吃 unistyles variants——官方 mocks 会把 variants 整体剥掉，
- * 本文件把 react-native-unistyles 换成会解析 variants 的替身（test-utils/unistyles-variant-resolver），
- * 并注册 sentinel 主题，映射表断言保持原样。
+ * Badge 行为断言用 sentinel token（注册表覆盖成 sentinel 主题）：Badge 经 useVariants
+ * 在渲染期解析（替身懒解析取当前注册表），组件内写死颜色字面量或接错 token 都会变红；
+ * 静态断言再兜一层源码无颜色字面量。
+ * exp/unistyles（样式迁移 B）：Tabs 的样式表改为模块顶层解析（动态函数与普通键都在
+ * StyleSheet.create 里求值一次，不订阅后续注册表覆盖），所以 Tabs 的断言用真实浅色
+ * token 值（与解析时注册的 light 同源）；「源码无颜色字面量」仍兜住字面量写死。
+ * 本文件把 react-native-unistyles 换成会解析 variants 的替身（test-utils/unistyles-jest-mock）。
  */
 import React from 'react';
 import {StyleSheet, Text} from 'react-native';
@@ -17,6 +19,7 @@ import {StyleSheet as VariantStyleSheet} from 'react-native-unistyles';
 import {Badge} from '@/ui/badge/Badge';
 import {Tabs} from '@/ui/tabs/Tabs';
 import {Scheme} from '@/ui/theme/scheme';
+import {UI_TOKENS} from './helpers/ui-test-utils';
 
 /** 各 token 一个独立 sentinel 值：断言「来自哪个 token」而不是「来自某个 token」。 */
 const SENTINEL = {
@@ -135,7 +138,7 @@ describe('T-U1 Tabs 选中/未选中样式来自 token', () => {
         const tree = renderTabs('sessions');
         const tab = findTab(tree, true);
         expect(flattenStyle(tab).backgroundColor).toBeFalsy();
-        expect(flattenStyle(tab.findByType(Text)).color).toBe(SENTINEL.alwaysWhite);
+        expect(flattenStyle(tab.findByType(Text)).color).toBe(UI_TOKENS.alwaysWhite);
     });
 
     it('未选中项：文字 textSecondary（淡灰）且不加重', () => {
@@ -143,7 +146,7 @@ describe('T-U1 Tabs 选中/未选中样式来自 token', () => {
         const tab = findTab(tree, false);
         const label = tab.findByType(Text);
         const style = flattenStyle(label);
-        expect(style.color).toBe(SENTINEL.textSecondary);
+        expect(style.color).toBe(UI_TOKENS.textSecondary);
         expect(style.fontWeight).toBeUndefined();
     });
 
@@ -151,9 +154,9 @@ describe('T-U1 Tabs 选中/未选中样式来自 token', () => {
         const tree = renderTabs('workspace');
         expect(findTab(tree, true).props.testID).toBe('chat-tabs-workspace');
         // 胶囊槽是 tab 的父级：host 层（type 'View'）恰有一条 backgroundColor 来自 surfaceVariant 的容器。
-        const rowViews = tree.root.findAll(node => flattenStyle(node).backgroundColor === SENTINEL.surfaceVariant && node.type === 'View');
+        const rowViews = tree.root.findAll(node => flattenStyle(node).backgroundColor === UI_TOKENS.surfaceVariant && node.type === 'View');
         expect(rowViews).toHaveLength(1);
-        expect(flattenStyle(rowViews[0]).borderRadius).toBe(SENTINEL.radiusFull);
+        expect(flattenStyle(rowViews[0]).borderRadius).toBe(UI_TOKENS.radiusFull);
         expect(flattenStyle(rowViews[0]).borderBottomWidth).toBeUndefined();
     });
 

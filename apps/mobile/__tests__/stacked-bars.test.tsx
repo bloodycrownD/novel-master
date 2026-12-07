@@ -16,12 +16,6 @@ import React from 'react';
 import {describe, expect, it, jest} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import {StackedBars} from '@/ui/charts/StackedBars';
-import type {ThemeTokens} from '@/ui/theme/tokens';
-
-const tokens = {
-    primary: '#007aff',
-    textSecondary: '#666',
-} as unknown as ThemeTokens;
 
 function findBarCol(root: ReactTestRenderer.ReactTestInstance, key: string) {
     return root.findAll(node => node.props.testID === `bar-col-${key}`)[0];
@@ -59,7 +53,6 @@ describe('StackedBars 无障碍属性', () => {
                 <StackedBars
                     data={[{key: '2026-08-24', primary: 1200, secondary: 300, calls: 6}]}
                     onSelect={jest.fn()}
-                    tokens={tokens}
                     formatLabel={key => key.slice(8)}
                 />,
             );
@@ -77,7 +70,6 @@ describe('StackedBars 无障碍属性', () => {
             tree = TestRenderer.create(
                 <StackedBars
                     data={[{key: '13', primary: 40}]}
-                    tokens={tokens}
                     formatLabel={key => `${Number(key)}时`}
                 />,
             );
@@ -132,7 +124,6 @@ describe('StackedBars 居中与滚动（T-MB1/2/3）', () => {
                         {key: 'b', primary: 20},
                         {key: 'c', primary: 30},
                     ]}
-                    tokens={tokens}
                 />,
             );
         });
@@ -158,7 +149,7 @@ describe('StackedBars 居中与滚动（T-MB1/2/3）', () => {
         }));
         let tree!: ReactTestRenderer.ReactTestRenderer;
         act(() => {
-            tree = TestRenderer.create(<StackedBars data={data} tokens={tokens} />);
+            tree = TestRenderer.create(<StackedBars data={data} />);
         });
         layoutContainer(tree, 300);
         // 30 柱 × min 18 + 29 间隔 × 6 = 714 > 300：内容超宽
@@ -182,7 +173,6 @@ describe('StackedBars 居中与滚动（T-MB1/2/3）', () => {
                 <StackedBars
                     data={[{key: '2026-08-24', primary: 1200, secondary: 300, calls: 6}]}
                     onLongPress={onLongPress}
-                    tokens={tokens}
                 />,
             );
         });
@@ -202,7 +192,7 @@ describe('StackedBars 纵坐标三档刻度（T-MC1/2/3）', () => {
     ) {
         let tree!: ReactTestRenderer.ReactTestRenderer;
         act(() => {
-            tree = TestRenderer.create(<StackedBars data={data} tokens={tokens} />);
+            tree = TestRenderer.create(<StackedBars data={data} />);
         });
         return tree;
     }

@@ -8,14 +8,14 @@
  * 命中率复用数据统计页 format.ts 的 hitRate/formatHitRate（公式单源）。
  */
 import React, {useEffect, useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ScrollView, Text, View} from 'react-native';
 import type {SessionUsageDetail} from '@novel-master/core/chat';
 import {TokenFormat} from '@novel-master/core/common';
 import {ModalShell} from '@/ui/dialog/ModalShell';
 import {coreT} from '@/i18n/core';
+import {metricDetailSheetStyles} from '@/styles/components/usage-stats/metric-detail-sheet.styles';
 import {UsageStats} from '../../lib/logic/usage-stats/format';
 import {Services} from '@/lib/service/services';
-import {useTheme} from '@/ui/theme/ThemeContext';
 
 type Props = {
     visible: boolean;
@@ -27,7 +27,6 @@ type Props = {
 };
 
 export function MetricDetailSheet({visible, sessionId, contextTokenLabel, onClose}: Props) {
-    const {tokens} = useTheme();
     const [detail, setDetail] = useState<SessionUsageDetail | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -84,100 +83,62 @@ export function MetricDetailSheet({visible, sessionId, contextTokenLabel, onClos
     let bodyNode: React.ReactNode;
     if (loading) {
         bodyNode = (
-            <Text testID="metric-detail-sheet-loading" style={[styles.hint, {color: tokens.textSecondary}]}>
+            <Text testID="metric-detail-sheet-loading" style={metricDetailSheetStyles.hint('muted')}>
                 {coreT({key: "ui.common.loading"})}
             </Text>
         );
     } else if (error != null) {
         bodyNode = (
-            <Text testID="metric-detail-sheet-error" style={[styles.hint, {color: tokens.danger}]}>
+            <Text testID="metric-detail-sheet-error" style={metricDetailSheetStyles.hint('danger')}>
                 {error}
             </Text>
         );
     } else {
         bodyNode = (
-            <ScrollView testID="metric-detail-sheet-content" style={styles.body} showsVerticalScrollIndicator={false}>
-                    <SectionLabel text={coreT({key: "ui.stats.recent_requests"})} tokens={tokens} />
+            <ScrollView testID="metric-detail-sheet-content" style={metricDetailSheetStyles.body} showsVerticalScrollIndicator={false}>
+                    <SectionLabel text={coreT({key: "ui.stats.recent_requests"})} />
                     {last == null ? (
-                        <EmptyRow text={coreT({key: "ui.stats.recent_empty"})} tokens={tokens} />
+                        <Text style={metricDetailSheetStyles.emptyRow}>{coreT({key: "ui.stats.recent_empty"})}</Text>
                     ) : (
                         <>
-                            <Row label={coreT({key: "ui.common.model"})} value={last.modelName ?? '—'} tokens={tokens} />
-                            <Row label={coreT({key: "ui.stats.input_label"})} value={TokenFormat.count(last.promptTokens)} tokens={tokens} />
-                            <Row label={coreT({key: "ui.stats.output_label"})} value={TokenFormat.count(last.completionTokens)} tokens={tokens} />
-                            <Row label={coreT({key: "ui.stats.cache_read"})} value={last.cacheReadTokens == null ? '—' : TokenFormat.count(last.cacheReadTokens)} tokens={tokens} />
-                            <Row label={coreT({key: "ui.stats.cache_write"})} value={last.cacheCreationTokens == null ? '—' : TokenFormat.count(last.cacheCreationTokens)} tokens={tokens} />
-                            <Row label={coreT({key: "ui.stats.cache_hit_rate"})} value={last.cacheReadTokens == null ? '—' : UsageStats.formatHitRate(UsageStats.hitRate(last.cacheReadTokens, lastBilledInput))} tokens={tokens} />
+                            <Row label={coreT({key: "ui.common.model"})} value={last.modelName ?? '—'} />
+                            <Row label={coreT({key: "ui.stats.input_label"})} value={TokenFormat.count(last.promptTokens)} />
+                            <Row label={coreT({key: "ui.stats.output_label"})} value={TokenFormat.count(last.completionTokens)} />
+                            <Row label={coreT({key: "ui.stats.cache_read"})} value={last.cacheReadTokens == null ? '—' : TokenFormat.count(last.cacheReadTokens)} />
+                            <Row label={coreT({key: "ui.stats.cache_write"})} value={last.cacheCreationTokens == null ? '—' : TokenFormat.count(last.cacheCreationTokens)} />
+                            <Row label={coreT({key: "ui.stats.cache_hit_rate"})} value={last.cacheReadTokens == null ? '—' : UsageStats.formatHitRate(UsageStats.hitRate(last.cacheReadTokens, lastBilledInput))} />
                         </>
                     )}
-                    <SectionLabel text={coreT({key: "ui.stats.session_total"})} tokens={tokens} />
-                    <Row label={coreT({key: "ui.stats.visible_messages"})} value={String(detail?.visibleMessageCount ?? 0)} tokens={tokens} />
-                    <Row label={coreT({key: "ui.stats.tool_calls"})} value={String(detail?.toolUseCount ?? 0)} tokens={tokens} />
-                    <Row label={coreT({key: "ui.session.context_usage"})} value={contextTokenLabel ?? '—'} tokens={tokens} />
+                    <SectionLabel text={coreT({key: "ui.stats.session_total"})} />
+                    <Row label={coreT({key: "ui.stats.visible_messages"})} value={String(detail?.visibleMessageCount ?? 0)} />
+                    <Row label={coreT({key: "ui.stats.tool_calls"})} value={String(detail?.toolUseCount ?? 0)} />
+                    <Row label={coreT({key: "ui.session.context_usage"})} value={contextTokenLabel ?? '—'} />
                 </ScrollView>
         );
     }
 
     return (
-        <ModalShell visible={visible} onClose={onClose} variant="bottom" backdropOpacity={0.55} keyboardAvoid={{kind: 'none'}} panelStyle={styles.sheet}>
-            <Text style={[styles.heading, {color: tokens.text}]}>{coreT({key: "ui.stats.detail_title"})}</Text>
+        <ModalShell visible={visible} onClose={onClose} variant="bottom" backdropOpacity={0.55} keyboardAvoid={{kind: 'none'}} panelStyle={metricDetailSheetStyles.sheet}>
+            <Text style={metricDetailSheetStyles.heading}>{coreT({key: "ui.stats.detail_title"})}</Text>
             {bodyNode}
         </ModalShell>
     );
 }
 
-type ThemeTokensShape = {
-    text: string;
-    textSecondary: string;
-};
-
-function SectionLabel({text, tokens}: {text: string; tokens: ThemeTokensShape}) {
+function SectionLabel({text}: {text: string}) {
     return (
-        <Text
-            style={{
-                color: tokens.textSecondary,
-                fontSize: 12,
-                fontWeight: '600',
-                marginTop: 12,
-                marginBottom: 4,
-            }}
-        >
+        <Text style={metricDetailSheetStyles.sectionLabel}>
             {text}
         </Text>
     );
 }
 
-function Row({label, value, tokens}: {label: string; value: string; tokens: ThemeTokensShape}) {
+function Row({label, value}: {label: string; value: string}) {
     return (
-        <View style={styles.row}>
-            <Text style={{color: tokens.textSecondary, fontSize: 13}}>{label}</Text>
-            <Text style={{color: tokens.text, fontSize: 13, fontWeight: '500'}}>{value}</Text>
+        <View style={metricDetailSheetStyles.row}>
+            <Text style={metricDetailSheetStyles.rowLabel}>{label}</Text>
+            <Text style={metricDetailSheetStyles.rowValue}>{value}</Text>
         </View>
     );
 }
 
-// nm-style: keep-local — React 组件不可内联进组件函数体（no-unstable-nested-components），单引用模块级组件是唯一合法形态。
-function EmptyRow({text, tokens}: {text: string; tokens: ThemeTokensShape}) {
-    return <Text style={{color: tokens.textSecondary, fontSize: 13, paddingVertical: 6}}>{text}</Text>;
-}
-
-const styles = StyleSheet.create({
-    sheet: {
-        borderTopLeftRadius: 12,
-        borderTopRightRadius: 12,
-        paddingHorizontal: 16,
-        paddingTop: 16,
-        paddingBottom: 20,
-        maxHeight: '70%',
-    },
-    heading: {fontSize: 18, fontWeight: '600'},
-    hint: {fontSize: 13, paddingVertical: 12},
-    body: {marginTop: 4},
-    row: {
-        flexDirection: 'row',
-        alignItems: 'baseline',
-        justifyContent: 'space-between',
-        gap: 12,
-        paddingVertical: 5,
-    },
-});

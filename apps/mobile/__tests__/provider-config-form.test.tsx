@@ -182,10 +182,9 @@ describe('ProviderConfigForm 组名行状态色', () => {
         await act(async () => {
             renderer = TestRenderer.create(<UiHost><ProviderConfigForm {...formProps()} /></UiHost>);
         });
-        const statusTexts = renderer.root.findAll(node => typeof node.type === 'string' && typeof node.props.style === 'object' && node.props.style != null && Array.isArray(node.props.style) && treeText(node) === '已连接');
+        const statusTexts = renderer.root.findAll(node => typeof node.type === 'string' && typeof node.props.style === 'object' && node.props.style != null && !Array.isArray(node.props.style) && node.props.style.color != null && treeText(node) === '已连接');
         expect(statusTexts.length).toBeGreaterThan(0);
-        const style = statusTexts[0].props.style.find((s: {color?: string} | null) => s?.color != null);
-        expect(style.color).toBe(UI_TOKENS.success);
+        expect(statusTexts[0].props.style.color).toBe(UI_TOKENS.success);
     });
 });
 

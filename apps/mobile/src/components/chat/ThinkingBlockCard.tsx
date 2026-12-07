@@ -2,12 +2,13 @@
  * Collapsible model reasoning (thinking block), embedded in assistant bubbles by default.
  */
 import React, {useState} from 'react';
-import {StyleSheet, Text} from 'react-native';
+import {Text} from 'react-native';
 import {CollapsibleCard} from '@/ui/card/CollapsibleCard';
 import {coreT} from '@/i18n/core';
 import {RichContentBody} from '@/ui/rich-content/RichContentBody';
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {thinkingBlockCardStyles} from '@/styles/components/chat/thinking-block-card.styles';
 
 type Props = {
     text: string;
@@ -48,34 +49,15 @@ export function ThinkingBlockCard({
         <CollapsibleCard
             expanded={expanded}
             onToggle={setExpanded}
-            title={<Text style={[styles.title, {color: tokens.textSecondary}]}>{coreT({key: "label.transcript.thinking_header"})}</Text>}
+            title={<Text style={thinkingBlockCardStyles.title}>{coreT({key: "label.transcript.thinking_header"})}</Text>}
             style={[
-                embedded ? styles.embedded : styles.card,
-                !embedded && {
-                    backgroundColor: tokens.bgSecondary,
-                    borderColor: tokens.borderLight,
-                },
+                embedded ? thinkingBlockCardStyles.embedded : thinkingBlockCardStyles.card,
                 {opacity: dimmed ? 0.55 : 1},
             ]}
             showDividerBelow={showDividerBelow}
         >
-            {useRich ? <RichContentBody content={trimmed} tokens={tokens} fallbackTextColor={tokens.textSecondary} /> : <Text style={[styles.body, {color: tokens.textSecondary}]}>{trimmed}</Text>}
+            {useRich ? <RichContentBody content={trimmed} fallbackTextColor={tokens.textSecondary} /> : <Text style={thinkingBlockCardStyles.body}>{trimmed}</Text>}
         </CollapsibleCard>
     );
 }
 
-const styles = StyleSheet.create({
-    card: {
-        maxWidth: '85%',
-        marginVertical: 4,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        borderRadius: 10,
-        borderWidth: StyleSheet.hairlineWidth,
-    },
-    embedded: {
-        alignSelf: 'stretch',
-    },
-    title: {fontSize: 12, fontWeight: '600'},
-    body: {fontSize: 13, lineHeight: 19, marginTop: 6},
-});

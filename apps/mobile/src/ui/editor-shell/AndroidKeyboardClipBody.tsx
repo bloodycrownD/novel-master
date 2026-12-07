@@ -10,9 +10,10 @@
  * KeyboardAvoidingView behavior="padding" 路径，不要套本组件。
  */
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
+import {androidKeyboardClipBodyStyles as styles} from '@/styles/ui/editor-shell/AndroidKeyboardClipBody.styles';
 
 export function AndroidKeyboardClipBody({
     children,
@@ -31,8 +32,3 @@ export function AndroidKeyboardClipBody({
         </Animated.View>
     );
 }
-
-const styles = StyleSheet.create({
-    keyboardClip: {flex: 1, minHeight: 0, overflow: 'hidden'},
-    keyboardLiftBody: {flex: 1, minHeight: 0},
-});

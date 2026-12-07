@@ -3,12 +3,12 @@
  * 卡片顶部是标题。确认框、输入框这类「问用户一句话」的弹窗都用它，不用组件库自带的 Dialog。
  * 进场：遮罩淡入（窗口的 fade），卡片从略低、略小、透明淡入到原位（200ms）。
  * 键盘：弹出 / 收起时底部留白跟着动画过渡，卡片平滑上移，不跳。
- * visible 为 false 时整个卸载。
+ * visible 为 false 时整个卸载。动画值是 Reanimated 前的 RN Animated 内联值，留在组件。
  */
 import React, {type ReactNode, useEffect, useRef} from 'react';
-import {Animated, Easing, Keyboard, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Animated, Easing, Keyboard, Platform, Pressable, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {appDialogStyles as styles} from '@/styles/ui/dialog/AppDialog.styles';
 import {DialogWindow} from './DialogWindow';
 
 /** 卡片进场时长（与系统弹窗 fade 同量级，避免遮罩已经实了卡片才出现）。 */
@@ -29,7 +29,6 @@ type Props = {
 };
 
 export function AppDialog({visible, title, titleExtra, onDismiss, testID, children}: Props) {
-    const {tokens} = useTheme();
     const insets = useSafeAreaInsets();
     const progress = useRef(new Animated.Value(0)).current;
     // 底部留白 = 键盘高度，跟着键盘动画过渡。
@@ -56,21 +55,19 @@ export function AppDialog({visible, title, titleExtra, onDismiss, testID, childr
     return (
         <DialogWindow visible onRequestClose={onDismiss}>
             <Animated.View style={[styles.fill, {paddingBottom: keyboardPadding}]}>
-                <Pressable style={[styles.fill, styles.scrim, {backgroundColor: tokens.scrimDialog}]} onPress={onDismiss} accessibilityRole="button" accessibilityLabel={title}>
+                <Pressable style={[styles.fill, styles.scrim]} onPress={onDismiss} accessibilityRole="button" accessibilityLabel={title}>
                     <Animated.View
                         testID={testID}
                         style={[
                             styles.card,
                             {
-                                backgroundColor: tokens.surfaceElevated,
-                                borderRadius: tokens.dialogCornerRadius,
                                 opacity: progress,
                                 transform: [{translateY: progress.interpolate({inputRange: [0, 1], outputRange: [14, 0]})}, {scaleX: progress.interpolate({inputRange: [0, 1], outputRange: [0.94, 1]})}, {scaleY: progress.interpolate({inputRange: [0, 1], outputRange: [0.94, 1]})}],
                             },
                         ]}
                     >
                         <View style={styles.titleRow}>
-                            <Text style={[styles.title, titleExtra ? styles.titleWithExtra : null, {color: tokens.text}]} accessibilityRole="header">
+                            <Text style={[styles.title, titleExtra ? styles.titleWithExtra : null]} accessibilityRole="header">
                                 {title}
                             </Text>
                             {titleExtra}
@@ -82,23 +79,3 @@ export function AppDialog({visible, title, titleExtra, onDismiss, testID, childr
         </DialogWindow>
     );
 }
-
-const styles = StyleSheet.create({
-    fill: {flex: 1},
-    scrim: {alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28},
-    card: {
-        alignSelf: 'stretch',
-        paddingVertical: 22,
-        paddingHorizontal: 18,
-        // 卡片宽度不超过 420，平板 / 横屏上不会拉成一长条。
-        maxWidth: 420,
-        width: '100%',
-        ...Platform.select({
-            android: {elevation: 12},
-            ios: {shadowColor: 'black', shadowOffset: {width: 0, height: 12}, shadowOpacity: 0.2, shadowRadius: 32},
-        }),
-    },
-    titleRow: {flexDirection: 'row', alignItems: 'center', marginBottom: 14},
-    title: {fontSize: 17, fontWeight: '600'},
-    titleWithExtra: {flex: 1},
-});

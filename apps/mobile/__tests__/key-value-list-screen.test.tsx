@@ -68,12 +68,17 @@ async function typeAndConfirm(renderer: TestRenderer.ReactTestRenderer, text: st
     });
 }
 
+/** 样式数组/单对象统一拍平（exp/unistyles 后行值样式是解析后的单对象）。 */
+function flattenStyles(style: unknown): Record<string, unknown> {
+    if (Array.isArray(style)) return Object.assign({}, ...style.map(flattenStyles));
+    return (style ?? {}) as Record<string, unknown>;
+}
+
 /** 值行上的文本颜色（标红断言用）。 */
 function rowValueColor(renderer: TestRenderer.ReactTestRenderer, rowTestID: string): string | undefined {
     const row = host(renderer, rowTestID);
-    const value = row.findAll(node => typeof node.type === 'string' && node.props.style != null && treeText(node) !== '').find(node => Array.isArray(node.props.style) && node.props.style.some((s: {flex?: number}) => s?.flex === 1));
-    const style = value?.props.style.find((s: {color?: string} | null) => s?.color != null) as {color?: string} | undefined;
-    return style?.color;
+    const value = row.findAll(node => typeof node.type === 'string' && node.props.style != null && treeText(node) !== '').find(node => flattenStyles(node.props.style).flex === 1);
+    return flattenStyles(value?.props.style).color as string | undefined;
 }
 
 async function render(props: KeyValueListScreenProps) {
@@ -275,10 +280,11 @@ describe('KeyValueListScreen 多选态（无勾选框，选中 = 描边）', () 
         await longPressCard(renderer, 'provider-headers-row-Referer');
         const selected = renderer.root.findAll(node => node.props.testID === 'provider-headers-row-Referer' && typeof node.type === 'string')[0];
         expect(selected.props.style.some((s: {borderWidth?: number}) => s?.borderWidth === 2)).toBe(true);
-        expect(selected.props.style.at(-1).borderColor).toBe(UI_TOKENS.primary);
+        // 描边色走 ListCard 的 unistyles 样式表（拍平后读 borderColor）。
+        expect(flattenStyles(selected.props.style).borderColor).toBe(UI_TOKENS.primary);
         const unselected = renderer.root.findAll(node => node.props.testID === 'provider-headers-row-X-Title' && typeof node.type === 'string')[0];
         expect(unselected.props.style.some((s: {borderWidth?: number}) => s?.borderWidth === 2)).toBe(false);
-        expect(unselected.props.style.at(-1).borderColor).toBe(UI_TOKENS.borderLight);
+        expect(flattenStyles(unselected.props.style).borderColor).toBe(UI_TOKENS.borderLight);
         // 点卡片即勾选：第二张卡按下后也描上主题色边框。
         await press(renderer, 'provider-headers-row-X-Title');
         expect(renderer.root.findAll(node => node.props.testID === 'provider-headers-row-X-Title' && typeof node.type === 'string')[0].props.style.some((s: {borderWidth?: number}) => s?.borderWidth === 2)).toBe(true);

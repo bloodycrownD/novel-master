@@ -11,7 +11,7 @@
  * v3 起「测试消耗配额」段随测试搜索按钮退役删除）。
  */
 import React, {useCallback, useRef, useState} from 'react';
-import {RefreshControl, StyleSheet, Text, View} from 'react-native';
+import {RefreshControl, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {SearchConfigPublic} from '@novel-master/core';
@@ -39,6 +39,7 @@ import {ToastMessage} from '@/lib/errors/toast-message';
 import {settingsTranslator} from '@/i18n/settings';
 import {Services} from '@/lib/service/services';
 import {SearchEngineMeta} from '@/lib/logic/search/search-engine-meta';
+import {searchEnginesStyles as styles} from '@/styles/screens/search/SearchEnginesScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type SearchEngineEntry = SearchConfigPublic['engines'][number];
@@ -147,7 +148,7 @@ export function SearchEnginesScreen() {
                     // DDG 内置兜底出专属徽标；其余按缺什么凭据给状态标
                     let badges: React.ReactNode = null;
                     if (item.id === 'duckduckgo') {
-                        badges = <BuiltinTag tokens={tokens} />;
+                        badges = <BuiltinTag />;
                     } else if (item.needsKey) {
                         badges = <ApiKeyStatusTag status={item.hasKey ? 'set' : 'not set'} />;
                     } else if (item.needsBaseUrl) {
@@ -215,11 +216,11 @@ export function SearchEnginesScreen() {
                 {bodyNode}
                 {/* 使用说明弹窗：开关 / 优先级 / 模板 / 密钥安全，无输入不避键盘。 */}
                 <ModalShell visible={helpVisible} onClose={() => setHelpVisible(false)} variant="center" animationType="fade" panelStyle={styles.helpPanel}>
-                    <Text style={[styles.helpTitle, {color: tokens.text}]}>{settingsTranslator({key: 'settings.search.help.title'})}</Text>
-                    <HelpSection tokens={tokens} title={settingsTranslator({key: 'settings.search.help.toggle.title'})} body={settingsTranslator({key: 'settings.search.help.toggle.body'})} />
-                    <HelpSection tokens={tokens} title={settingsTranslator({key: 'settings.search.help.priority.title'})} body={settingsTranslator({key: 'settings.search.help.priority.body'})} />
-                    <HelpSection tokens={tokens} title={settingsTranslator({key: 'settings.search.help.custom_engine.title'})} body={settingsTranslator({key: 'settings.search.help.custom_engine.body.mobile'})} />
-                    <HelpSection tokens={tokens} title={settingsTranslator({key: 'settings.search.help.key_security.title'})} body={settingsTranslator({key: 'settings.search.help.key_security.body'})} />
+                    <Text style={styles.helpTitle}>{settingsTranslator({key: 'settings.search.help.title'})}</Text>
+                    <HelpSection title={settingsTranslator({key: 'settings.search.help.toggle.title'})} body={settingsTranslator({key: 'settings.search.help.toggle.body'})} />
+                    <HelpSection title={settingsTranslator({key: 'settings.search.help.priority.title'})} body={settingsTranslator({key: 'settings.search.help.priority.body'})} />
+                    <HelpSection title={settingsTranslator({key: 'settings.search.help.custom_engine.title'})} body={settingsTranslator({key: 'settings.search.help.custom_engine.body.mobile'})} />
+                    <HelpSection title={settingsTranslator({key: 'settings.search.help.key_security.title'})} body={settingsTranslator({key: 'settings.search.help.key_security.body'})} />
                     <Button mode="text" onPress={() => setHelpVisible(false)} testID="search-engines-help-dismiss">
                         {settingsTranslator({key: 'settings.search.help.dismiss'})}
                     </Button>
@@ -229,16 +230,3 @@ export function SearchEnginesScreen() {
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
-    list: {paddingTop: 8},
-    helpPanel: {
-        borderRadius: 16,
-        width: '100%',
-        paddingHorizontal: 20,
-        paddingTop: 20,
-        paddingBottom: 8,
-    },
-    helpTitle: {fontSize: 17, fontWeight: '600', marginBottom: 14},
-});

@@ -10,7 +10,7 @@
  *   「新建」在顶栏动作位。
  */
 import React, {useCallback, useEffect, useRef, type ReactNode} from 'react';
-import {RefreshControl, StyleSheet, View} from 'react-native';
+import {RefreshControl, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
@@ -30,6 +30,7 @@ import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
+import {skillPanelStyles as styles} from '@/styles/screens/skills/SkillPanelScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type PanelRoute = RouteProp<RootStackParamList, 'SkillPanel'>;
@@ -173,8 +174,3 @@ export function SkillPanelScreen() {
         </SettingsPage>
     );
 }
-
-const styles = StyleSheet.create({
-    // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
-    list: {paddingTop: 8},
-});

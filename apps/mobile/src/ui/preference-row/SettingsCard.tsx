@@ -3,9 +3,9 @@
  * 偏好行组成的分组用 PreferenceGroup，这一种放表格、图表、输入区等整块内容。
  */
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
-import {useTheme} from '@/ui/theme/ThemeContext';
-import {GROUP_CARD_STYLE} from './group-card-style';
+import {Text, View} from 'react-native';
+import {groupCardStyles} from '@/styles/ui/preference-row/group-card.styles';
+import {settingsCardStyles as styles} from '@/styles/ui/preference-row/SettingsCard.styles';
 
 type Props = {
     title?: string;
@@ -16,30 +16,21 @@ type Props = {
 };
 
 export function SettingsCard({title, hint, children, testID}: Props) {
-    const {tokens} = useTheme();
-
     return (
         <View style={styles.group} testID={testID}>
             {title ? (
-                <Text style={[styles.title, {color: tokens.textSecondary}]}>
+                <Text style={styles.title}>
                     {title}
                 </Text>
             ) : null}
             {hint ? (
-                <Text style={[styles.hint, {color: tokens.textTertiary}]}>
+                <Text style={styles.hint}>
                     {hint}
                 </Text>
             ) : null}
-            <View style={[GROUP_CARD_STYLE, styles.card, {backgroundColor: tokens.surface, shadowColor: tokens.text}]} testID={testID ? `${testID}-card` : undefined}>
+            <View style={[groupCardStyles.card, styles.card]} testID={testID ? `${testID}-card` : undefined}>
                 {children}
             </View>
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    group: {gap: 10},
-    title: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6},
-    hint: {fontSize: 12, lineHeight: 18, paddingHorizontal: 6},
-    card: {padding: 14},
-});

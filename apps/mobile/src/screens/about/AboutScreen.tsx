@@ -3,7 +3,7 @@
  * 页面用 ui/preference-row 的行拼成；「自动检查更新」是读一次、改了即存的偏好，经 usePreferenceSource 供值。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {Linking, StyleSheet, Text, View} from 'react-native';
+import {Linking, Text, View} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 import {useToast} from '@/ui/toast/toast-context';
 import {LineIcon} from '@/ui/icons/line-icons';
@@ -19,6 +19,7 @@ import {Services} from '@/lib/service/services';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {UpdateCheckData} from '@novel-master/core/common';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {aboutStyles as styles} from '@/styles/screens/about/AboutScreen.styles';
 
 function showUpdateAlert(data: UpdateCheckData, onLater: () => void): void {
     const openSuffix = coreT({key: "ui.update.open_releases_suffix"});
@@ -113,11 +114,11 @@ export function AboutScreen() {
     return (
         <SettingsPage testID="about">
             <View style={styles.header}>
-                <View style={[styles.logoBox, {backgroundColor: tokens.surfaceElevated, borderColor: tokens.borderLight}]}>
+                <View style={styles.logoBox}>
                     <LineIcon name="book" size={32} color={tokens.primary} />
                 </View>
-                <Text style={[styles.title, {color: tokens.text}]}>Novel Master</Text>
-                <Text style={[styles.version, {color: tokens.textSecondary}]}>{coreT({key: "ui.about.version", params: {version: app.version}})}</Text>
+                <Text style={styles.title}>Novel Master</Text>
+                <Text style={styles.version}>{coreT({key: "ui.about.version", params: {version: app.version}})}</Text>
             </View>
 
             <PreferenceGroup testID="about-update" title={coreT({key: "ui.update.section"})}>
@@ -133,30 +134,3 @@ export function AboutScreen() {
         </SettingsPage>
     );
 }
-
-/** 圆角 token 待补：主题里没有 16 这一档。 */
-const LOGO_BOX_RADIUS = 16;
-
-const styles = StyleSheet.create({
-    header: {
-        alignItems: 'center',
-        paddingTop: 24,
-        paddingBottom: 8,
-        gap: 8,
-    },
-    logoBox: {
-        width: 64,
-        height: 64,
-        borderRadius: LOGO_BOX_RADIUS,
-        borderWidth: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    title: {
-        fontSize: 20,
-        fontWeight: '600',
-    },
-    version: {
-        fontSize: 14,
-    },
-});

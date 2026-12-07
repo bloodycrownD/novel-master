@@ -6,11 +6,13 @@
  * 每点一次落盘一次，连点由 usePreferenceCommit 排队（最后一次为准，不会跳值）；
  * 草稿表单保留连发。
  * disabled：整槽变淡、不收触摸（pointerEvents）且 startHold 直接返回。
+ * paper Icon 的 color 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React, {useCallback, useEffect, useRef} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {Icon} from 'react-native-paper';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {useUnistyles} from 'react-native-unistyles';
+import {stepperStyles as styles} from '@/styles/ui/stepper/Stepper.styles';
 
 type Props = {
     value: number;
@@ -39,7 +41,7 @@ const HOLD_DELAY_MS = 500;
 const REPEAT_INTERVAL_MS = 80;
 
 export function Stepper({value, onChange, min = 0, max = 1000, testID, accessibilityLabel, step = 1, decimals = 0, unit, repeat = true, disabled = false}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     // 连发期间上一轮 setState 可能还没 re-render，累加走 ref 才不丢步；外部改值（表单重置）同步回来。
     const currentRef = useRef(value);
     const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,7 +91,7 @@ export function Stepper({value, onChange, min = 0, max = 1000, testID, accessibi
     );
 
     return (
-        <View pointerEvents={disabled ? 'none' : undefined} style={[styles.slot, {backgroundColor: tokens.surfaceVariant, borderRadius: tokens.radiusFull}, disabled && styles.slotDisabled]} testID={testID}>
+        <View pointerEvents={disabled ? 'none' : undefined} style={[styles.slot, disabled && styles.slotDisabled]} testID={testID}>
             <Pressable
                 testID={testID != null ? `${testID}-dec` : undefined}
                 accessibilityRole="button"
@@ -100,9 +102,9 @@ export function Stepper({value, onChange, min = 0, max = 1000, testID, accessibi
                 style={styles.button}
                 hitSlop={6}
             >
-                <Icon source="minus" size={20} color={tokens.primary} />
+                <Icon source="minus" size={20} color={theme.primary} />
             </Pressable>
-            <Text style={[styles.count, {color: tokens.text}]}>{value.toFixed(decimals)}{unit}</Text>
+            <Text style={styles.count}>{value.toFixed(decimals)}{unit}</Text>
             <Pressable
                 testID={testID != null ? `${testID}-inc` : undefined}
                 accessibilityRole="button"
@@ -113,33 +115,8 @@ export function Stepper({value, onChange, min = 0, max = 1000, testID, accessibi
                 style={styles.button}
                 hitSlop={6}
             >
-                <Icon source="plus" size={20} color={tokens.primary} />
+                <Icon source="plus" size={20} color={theme.primary} />
             </Pressable>
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    slot: {
-        alignSelf: 'flex-start',
-        flexDirection: 'row',
-        alignItems: 'center',
-        height: 38,
-        paddingVertical: 1,
-    },
-    slotDisabled: {opacity: 0.45},
-    button: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    count: {
-        minWidth: 44,
-        textAlign: 'center',
-        fontSize: 15,
-        fontWeight: '600',
-        fontVariant: ['tabular-nums'],
-    },
-});

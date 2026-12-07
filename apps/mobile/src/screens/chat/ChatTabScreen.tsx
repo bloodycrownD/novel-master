@@ -2,7 +2,7 @@
  * Chat tab: session list / project workspace tabs (subrow), conversation workspace.
  */
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import {useFocusEffect, useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -34,6 +34,7 @@ import {coreT} from '@/i18n/core';
 import {type LineIconName} from '@/ui/icons/line-icons';
 import {type VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
 import {type VfsModelStateSnapshot} from '@/lib/hooks/vfs/types';
+import {chatTabStyles as styles} from '@/styles/screens/chat/ChatTabScreen.styles';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Chat'>, NativeStackNavigationProp<RootStackParamList>>;
 
@@ -334,7 +335,7 @@ function ChatTabScreenContent() {
     );
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={styles.root}>
             <AppHeader
                 pageKey="chat"
                 menuDisabled={batch.active || (projectVfsState?.batch.active ?? false)}
@@ -409,7 +410,7 @@ function ChatTabScreenContent() {
                     />
                 ) : (
                     <View style={styles.placeholder}>
-                        <Text style={{color: tokens.textSecondary}}>{coreT({key: 'ui.chat.select_project_first'})}</Text>
+                        <Text style={styles.placeholderText}>{coreT({key: 'ui.chat.select_project_first'})}</Text>
                     </View>
                 )}
             </View>
@@ -475,10 +476,3 @@ export function ChatTabScreen() {
         </ChatTabProvider>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    fill: {flex: 1, minHeight: 0},
-    hidden: {display: 'none'},
-    placeholder: {flex: 1, justifyContent: 'center', alignItems: 'center'},
-});

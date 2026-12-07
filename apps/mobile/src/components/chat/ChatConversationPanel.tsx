@@ -29,7 +29,7 @@
  *    BottomSheetMenu/Alert 不进 web）。
  */
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
-import {Platform, StyleSheet, Text, View} from 'react-native';
+import {Platform, Text, View} from 'react-native';
 import {type VfsService, VfsRoots} from '@novel-master/core/vfs';
 import {type WorkplaceService} from '@novel-master/core/workplace';
 import {AttachmentChip} from '@novel-master/core/chat';
@@ -60,6 +60,7 @@ import {useToast} from '@/ui/toast/toast-context';
 import {useTheme} from '@/ui/theme/ThemeContext';
 import {AGENT_LOCK_TOAST_GUIDE, ChatAgentMeta, MODEL_LOCK_TOAST} from '@/lib/service/chat/chat-agent-meta';
 import {coreT} from '@/i18n/core';
+import {chatConversationPanelStyles} from '@/styles/components/chat/chat-conversation-panel.styles';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {useChatTabContext} from '@/components/chat/ChatTabProvider';
 import {useChatTabWorkspaceBackState} from '@/components/chat/ChatTabNavigationProvider';
@@ -420,8 +421,8 @@ export function ChatConversationPanel({
     const workspaceActive = conversationPanel === 'workspace';
     const chatPanelHidden = conversationPanel !== 'chat';
     const chatPanelStyle = [
-        styles.chatPanel,
-        chatPanelHidden && styles.panelHidden,
+        chatConversationPanelStyles.chatPanel,
+        chatPanelHidden && chatConversationPanelStyles.panelHidden,
     ];
     const chatPointerEvents: 'none' | 'auto' = chatPanelHidden ? 'none' : 'auto';
 
@@ -464,8 +465,8 @@ export function ChatConversationPanel({
         workspaceNode = (
             <View
                 style={[
-                    styles.flexFill,
-                    !workspaceActive && styles.panelHidden,
+                    chatConversationPanelStyles.flexFill,
+                    !workspaceActive && chatConversationPanelStyles.panelHidden,
                 ]}
                 pointerEvents={workspaceActive ? 'auto' : 'none'}
             >
@@ -486,8 +487,8 @@ export function ChatConversationPanel({
         );
     } else if (workspaceActive) {
         workspaceNode = (
-            <View style={styles.placeholder}>
-                <Text style={{color: tokens.textSecondary}}>
+            <View style={chatConversationPanelStyles.placeholder}>
+                <Text style={chatConversationPanelStyles.placeholderText}>
                     {coreT({key: "ui.chat.workspace_unavailable"})}
                 </Text>
             </View>
@@ -495,9 +496,8 @@ export function ChatConversationPanel({
     }
 
     return (
-        <View style={styles.subviewFill}>
+        <View style={chatConversationPanelStyles.subviewFill}>
             <SegmentedControl
-                tokens={tokens}
                 value={conversationPanel}
                 onChange={setConversationPanel}
                 options={[
@@ -511,20 +511,20 @@ export function ChatConversationPanel({
                         <View style={chatPanelStyle} pointerEvents={chatPointerEvents}>
                             {chatHeader}
                             <AndroidKeyboardClipBody>
-                                <View style={styles.transcriptHost}>{chatBody}</View>
+                                <View style={chatConversationPanelStyles.transcriptHost}>{chatBody}</View>
                             </AndroidKeyboardClipBody>
                         </View>
                     ) : (
                         <View style={chatPanelStyle} pointerEvents={chatPointerEvents}>
                             {chatHeader}
-                            <View style={styles.transcriptHost}>{chatBody}</View>
+                            <View style={chatConversationPanelStyles.transcriptHost}>{chatBody}</View>
                         </View>
                     )}
                     {workspaceNode}
                 </>
             ) : (
-                <View style={styles.placeholder}>
-                    <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.chat.select_session_first"})}</Text>
+                <View style={chatConversationPanelStyles.placeholder}>
+                    <Text style={chatConversationPanelStyles.placeholderText}>{coreT({key: "ui.chat.select_session_first"})}</Text>
                 </View>
             )}
             <BottomSheetMenu
@@ -585,16 +585,3 @@ export function ChatConversationPanel({
     );
 }
 
-const styles = StyleSheet.create({
-    subviewFill: {flex: 1, minHeight: 0},
-    panelHidden: {display: 'none'},
-    chatPanel: {flex: 1, backgroundColor: 'transparent'},
-    /**
-   * 对话面容器：`flex: 1, minHeight: 0` 给对话面一个确定高度；其内转录 webview
-   * 自身的 `styles.fill` 吃满余高，原生 dock 以自然高度贴底（composer-native
-   * Step 5 起两层都是 RN 兄弟节点，布局当帧生效）。
-   */
-    transcriptHost: {flex: 1, minHeight: 0},
-    flexFill: {flex: 1},
-    placeholder: {flex: 1, justifyContent: 'center', alignItems: 'center'},
-});

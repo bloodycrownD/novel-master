@@ -341,12 +341,11 @@ describe('code block render (mobile)', () => {
     });
 
     it('T-CB12: RN 回退路径维持纯文本——超长/rn 引擎只渲染 Text，无 pre/code/HTML', () => {
-        const tokens = {text: '#111', textSecondary: '#666'};
         const long = 'a'.repeat(RICH_CONTENT_MAX_CHARS + 1);
         let renderer: React.ReactTestRenderer;
         act(() => {
             renderer = create(
-                <RichContentBody content={long} tokens={tokens as never} />,
+                <RichContentBody content={long} />,
             );
         });
         const json = renderer!.toJSON()!;
@@ -381,7 +380,6 @@ describe('code block render (mobile)', () => {
             plain = create(
                 <RichContentBody
                     content={'```ts\nconst a = 1;\n```'}
-                    tokens={tokens as never}
                 />,
             );
         });

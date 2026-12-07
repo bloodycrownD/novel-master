@@ -2,7 +2,7 @@
  * Full-screen file editor: read/write via the unified-path VfsService（无 checkpoint）。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Keyboard, Pressable, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {Path, Number} from '@novel-master/core/common';
@@ -20,6 +20,7 @@ import {FileMarkdownPreview, MarkdownPreview} from '@/components/vfs/FileMarkdow
 import {FileAnnotateGate} from '@/lib/logic/vfs/file-annotate-gate';
 import {CodeEditorWebView, type CodeEditorWebViewHandle} from '@/ui/webview-host/code-editor/CodeEditorWebView';
 import {EditorScreenShell} from '@/ui/editor-shell/EditorScreenShell';
+import {fileEditorStyles as styles} from '@/styles/screens/files/FileEditorScreen.styles';
 
 type FileEditorRoute = RouteProp<RootStackParamList, 'FileEditor'>;
 
@@ -191,7 +192,7 @@ export function FileEditorScreen() {
 
     if (loading) {
         return (
-            <View style={[styles.center, {backgroundColor: tokens.background}]}>
+            <View style={styles.center}>
                 <ActivityIndicator color={tokens.primary} />
             </View>
         );
@@ -201,16 +202,16 @@ export function FileEditorScreen() {
     if (mtimeMs != null) {
         if (editorFocused && !previewMode) {
             statsRow = (
-                <Pressable testID="file-editor-dismiss-stats" style={[styles.statsRow, {borderBottomColor: tokens.border}]} onPress={dismissEditor} accessibilityRole="button" accessibilityLabel={coreT({key: "ui.common.dismiss_keyboard"})}>
-                    <Text style={[styles.statsText, {color: tokens.textSecondary}]} numberOfLines={1}>
+                <Pressable testID="file-editor-dismiss-stats" style={styles.statsRow} onPress={dismissEditor} accessibilityRole="button" accessibilityLabel={coreT({key: "ui.common.dismiss_keyboard"})}>
+                    <Text style={styles.statsText} numberOfLines={1}>
                         {coreT({key: "ui.common.updated_at", params: {time: formatFileMtime(mtimeMs)}})} · {coreT({key: "ui.vfs.char_count", params: {count: Number.charCount(content.length)}})}{isDirty ? coreT({key: "ui.vfs.dirty_suffix"}) : ''}
                     </Text>
                 </Pressable>
             );
         } else {
             statsRow = (
-                <View style={[styles.statsRow, {borderBottomColor: tokens.border}]}>
-                    <Text style={[styles.statsText, {color: tokens.textSecondary}]} numberOfLines={1}>
+                <View style={styles.statsRow}>
+                    <Text style={styles.statsText} numberOfLines={1}>
                         {coreT({key: "ui.common.updated_at", params: {time: formatFileMtime(mtimeMs)}})} · {coreT({key: "ui.vfs.char_count", params: {count: Number.charCount(content.length)}})}{isDirty ? coreT({key: "ui.vfs.dirty_suffix"}) : ''}
                     </Text>
                 </View>
@@ -265,15 +266,3 @@ export function FileEditorScreen() {
         />
     );
 }
-
-const styles = StyleSheet.create({
-    center: {flex: 1, justifyContent: 'center', alignItems: 'center'},
-    statsRow: {
-        paddingHorizontal: 16,
-        paddingVertical: 6,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    statsText: {fontSize: 12},
-    previewLoading: {flex: 1, justifyContent: 'center', alignItems: 'center'},
-    editor: {flex: 1, minHeight: 0},
-});

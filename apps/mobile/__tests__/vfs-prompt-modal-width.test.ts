@@ -4,6 +4,8 @@
  * 同宽。该组件已退役，统一换成 ui/dialog/TextInputDialog（AppDialog 承载）：
  * 宽度由 AppDialog 卡片的显式 `width: '100%' + maxWidth: 420` 保障，不再依赖调用方面板。
  * 注：与 modal-shell-variant 同款源码契约手法（渲染链含懒加载模块，TestRenderer 不稳）。
+ * 样式迁移 B（2026-12-07）：AppDialog 的卡片宽度键搬去
+ * styles/ui/dialog/AppDialog.styles.ts，宽度契约断言跟随新家。
  */
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -26,8 +28,8 @@ describe('命名弹窗换 TextInputDialog（旧 VfsPromptModal 已退役）', ()
     });
 
     it('旧宽度回归由 AppDialog 卡片接管：显式 width 100% + maxWidth，center 收缩包裹不再塌宽', () => {
-        const appDialogSrc = readFileSync(join(__dirname, '../src/ui/dialog/AppDialog.tsx'), 'utf8');
-        expect(appDialogSrc).toMatch(/maxWidth:\s*420/);
-        expect(appDialogSrc).toMatch(/width:\s*'100%'/);
+        const appDialogStylesSrc = readFileSync(join(__dirname, '../src/styles/ui/dialog/AppDialog.styles.ts'), 'utf8');
+        expect(appDialogStylesSrc).toMatch(/maxWidth:\s*420/);
+        expect(appDialogStylesSrc).toMatch(/width:\s*'100%'/);
     });
 });

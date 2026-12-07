@@ -2,10 +2,10 @@
  * Collapsible read-only tool group embedded in assistant bubbles (no menu).
  */
 import React from 'react';
-import {StyleSheet, Text} from 'react-native';
+import {Text} from 'react-native';
 import {CollapsibleCard} from '@/ui/card/CollapsibleCard';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {toolCallGroupCardStyles} from '@/styles/components/chat/tool-call-group-card.styles';
 import type {SkillToolRef} from '@novel-master/core/chat';
 import type {ToolCallView} from '../../lib/logic/chat/message-blocks';
 import {ToolCallCard} from './ToolCallCard';
@@ -33,8 +33,6 @@ export function ToolCallGroupCard({
     onOpenSkillDetail,
     showDividerBelow = false,
 }: Props) {
-    const {tokens} = useTheme();
-
     if (tools.length === 0) {
         return null;
     }
@@ -43,19 +41,15 @@ export function ToolCallGroupCard({
         <CollapsibleCard
             defaultExpanded={defaultExpanded}
             title={
-                <Text style={[styles.title, {color: tokens.textSecondary}]}>
+                <Text style={toolCallGroupCardStyles.title}>
                     {coreT({key: "ui.transcript.tool_group_title", params: {count: String(tools.length)}})}
                 </Text>
             }
             style={[
-                embedded ? styles.embedded : styles.card,
-                !embedded && {
-                    backgroundColor: tokens.bgSecondary,
-                    borderColor: tokens.borderLight,
-                },
+                embedded ? toolCallGroupCardStyles.embedded : toolCallGroupCardStyles.card,
                 {opacity: dimmed ? 0.55 : 1},
             ]}
-            contentStyle={styles.items}
+            contentStyle={toolCallGroupCardStyles.items}
             showDividerBelow={showDividerBelow}
         >
             {tools.map(tool => (
@@ -72,18 +66,3 @@ export function ToolCallGroupCard({
     );
 }
 
-const styles = StyleSheet.create({
-    card: {
-        maxWidth: '85%',
-        marginVertical: 4,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        borderRadius: 10,
-        borderWidth: StyleSheet.hairlineWidth,
-    },
-    embedded: {
-        alignSelf: 'stretch',
-    },
-    title: {fontSize: 12, fontWeight: '600'},
-    items: {marginTop: 6, gap: 6},
-});

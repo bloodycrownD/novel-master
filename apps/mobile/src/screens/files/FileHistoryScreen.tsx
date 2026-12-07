@@ -8,7 +8,7 @@
  * - 手动验收口径（prd.md:232-233）：打开历史 → 按时间列出 → 还原一次。
  */
 import React, {useCallback, useEffect, useState} from 'react';
-import {ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, FlatList, Pressable, Text, View} from 'react-native';
 import {useRoute, type RouteProp} from '@react-navigation/native';
 import type {FileHistoryEntry} from '@novel-master/core/vfs';
 import {VfsRoots} from '@novel-master/core/vfs';
@@ -23,6 +23,7 @@ import {useToast} from '@/ui/toast/toast-context';
 import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import {AppConfirm} from '@/lib/app-confirm';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
+import {fileHistoryStyles as styles} from '@/styles/screens/files/FileHistoryScreen.styles';
 
 type HistoryRoute = RouteProp<RootStackParamList, 'FileHistory'>;
 
@@ -99,20 +100,20 @@ export function FileHistoryScreen() {
     const renderItem = ({item}: {item: FileHistoryEntry}) => {
         const sourceLabel = coreT({key: SOURCE_LABEL_KEYS[item.source]});
         return (
-            <View style={[styles.row, {borderBottomColor: tokens.border}]} testID={`file-history-row-${item.version}`}>
+            <View style={styles.row} testID={`file-history-row-${item.version}`}>
                 <View style={styles.rowMain}>
-                    <Text style={[styles.rowVersion, {color: tokens.text}]}>
+                    <Text style={styles.rowVersion}>
                         #{item.version}
                     </Text>
-                    <Text style={[styles.rowMeta, {color: tokens.textSecondary}]} numberOfLines={1}>
+                    <Text style={styles.rowMeta} numberOfLines={1}>
                         {new Date(item.mtimeMs).toLocaleString('zh-CN', {year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'})} · {sourceLabel}
                     </Text>
                 </View>
                 <View style={styles.rowTail}>
                     {item.status === 'deleted' ? (
-                        <Text style={[styles.tag, {color: tokens.danger, borderColor: tokens.danger}]}>{coreT({key: "ui.vfs.file_history_deleted"})}</Text>
+                        <Text style={styles.tag('deleted')}>{coreT({key: "ui.vfs.file_history_deleted"})}</Text>
                     ) : null}
-                    {item.isCurrent ? <Text style={[styles.tag, {color: tokens.primary, borderColor: tokens.primary}]}>{coreT({key: "ui.vfs.file_history_current"})}</Text> : null}
+                    {item.isCurrent ? <Text style={styles.tag('current')}>{coreT({key: "ui.vfs.file_history_current"})}</Text> : null}
                     {restoring ? (
                         <ActivityIndicator size="small" color={tokens.primary} />
                     ) : (
@@ -122,9 +123,9 @@ export function FileHistoryScreen() {
                             accessibilityLabel={coreT({key: "ui.vfs.file_history_restore"})}
                             hitSlop={8}
                             onPress={() => confirmRestore(item)}
-                            style={[styles.restoreBtn, {borderColor: tokens.border}]}
+                            style={styles.restoreBtn}
                         >
-                            <Text style={[styles.restoreText, {color: tokens.primary}]}>{coreT({key: "ui.vfs.file_history_restore"})}</Text>
+                            <Text style={styles.restoreText}>{coreT({key: "ui.vfs.file_history_restore"})}</Text>
                         </Pressable>
                     )}
                 </View>
@@ -155,44 +156,11 @@ export function FileHistoryScreen() {
     }
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
-            <Text style={[styles.pathHeader, {color: tokens.textSecondary}]} numberOfLines={1} ellipsizeMode="middle">
+        <View style={styles.root}>
+            <Text style={styles.pathHeader} numberOfLines={1} ellipsizeMode="middle">
                 {coreT({key: "ui.vfs.file_history_title", params: {path: displayPath}})}
             </Text>
             {body}
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    pathHeader: {fontSize: 12, paddingHorizontal: 16, paddingVertical: 8},
-    center: {flex: 1, justifyContent: 'center', alignItems: 'center'},
-    listContent: {paddingHorizontal: 16, paddingBottom: 24},
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        paddingVertical: 12,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    rowMain: {flex: 1, gap: 2},
-    rowVersion: {fontSize: 14, fontWeight: '600'},
-    rowMeta: {fontSize: 12},
-    restoreText: {fontSize: 13},
-    rowTail: {flexDirection: 'row', alignItems: 'center', gap: 6},
-    tag: {
-        fontSize: 11,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 4,
-        paddingHorizontal: 5,
-        paddingVertical: 1,
-        overflow: 'hidden',
-    },
-    restoreBtn: {
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 8,
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-    },
-});

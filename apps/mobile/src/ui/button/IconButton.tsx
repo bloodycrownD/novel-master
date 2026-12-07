@@ -1,9 +1,9 @@
 import React from 'react';
 import {IconButton as PaperIconButton} from 'react-native-paper';
 import type {IconSource} from 'react-native-paper/lib/typescript/components/Icon';
+import {useUnistyles} from 'react-native-unistyles';
 import {MaterialIcons} from '@/lib/icons/material-icons';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
-import {useTheme} from '@/ui/theme/ThemeContext';
 
 type Props = {
     /** paper 图标名或自定义图标源；与 line 至少给一个，都没给时渲染兜底图标。 */
@@ -24,22 +24,22 @@ type Props = {
 const FALLBACK_ICON = 'help-circle-outline';
 
 export function IconButton({icon, line, onPress, accessibilityLabel, selected = false, tone = 'neutral', disabled = false, testID}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const iconName = typeof icon === 'string' && !MaterialIcons.exists(icon) ? FALLBACK_ICON : icon ?? FALLBACK_ICON;
 
     let iconColor: string;
     let containerColor: string | undefined;
     if (disabled) {
-        iconColor = tokens.textTertiary;
+        iconColor = theme.textTertiary;
     } else if (selected) {
-        iconColor = tokens.onPrimaryContainer;
-        containerColor = tokens.primaryContainer;
+        iconColor = theme.onPrimaryContainer;
+        containerColor = theme.primaryContainer;
     } else if (tone === 'primary') {
-        iconColor = tokens.primary;
+        iconColor = theme.primary;
     } else if (tone === 'danger') {
-        iconColor = tokens.danger;
+        iconColor = theme.danger;
     } else {
-        iconColor = tokens.textSecondary;
+        iconColor = theme.textSecondary;
     }
 
     return (

@@ -3,7 +3,7 @@
  */
 import React, {useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View, type StyleProp, type ViewStyle} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BackIcon} from '@/ui/icons/TabIcons';
 import {LineIcon} from '@/ui/icons/line-icons';
@@ -11,6 +11,7 @@ import {PAGE_HEADER_CONFIG} from '@/lib/hooks/common/header-config';
 import {useHeaderContext} from '@/components/context/HeaderContext';
 import {useChatTabNavigationOptional} from '@/components/context/ChatTabNavContext';
 import {useTheme} from '@/ui/theme/ThemeContext';
+import {appHeaderStyles} from '@/styles/components/chrome/app-header.styles';
 import {coreT} from '@/i18n/core';
 
 /** 顶栏内容区高度：48 minHeight + 10 paddingBottom */
@@ -106,7 +107,7 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
     const menuBtn = resolved.showMenu ? (
         <Pressable
             onPress={resolved.onMenu}
-            style={styles.iconBtn}
+            style={appHeaderStyles.iconBtn}
             accessibilityLabel={menuLabel}
             accessibilityState={{disabled: menuDisabled}}
             disabled={menuDisabled}
@@ -115,57 +116,54 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
             {resolved.menuIcon ?? <LineIcon name="panel-left" color={menuIconColor} size={22} />}
         </Pressable>
     ) : (
-        <View style={styles.iconPlaceholder} />
+        <View style={appHeaderStyles.iconPlaceholder} />
     );
     // 顶栏有动作位（「新建」）且同时有菜单按钮（MCP / 搜索引擎的「?」）时，两者并排成一组；
     // 没有动作位时这一槽就是菜单按钮本身。
     // 动作位里的图标按钮自带 6 的外边距：抵消掉，顶栏这一行有没有动作位高度、宽度都不变
     // （否则切页签时动作位出现 / 消失，标题会上下左右各跳 6）。
-    const actionSlot = resolved.action != null ? <View style={styles.actionSlot}>{resolved.action}</View> : null;
+    const actionSlot = resolved.action != null ? <View style={appHeaderStyles.actionSlot}>{resolved.action}</View> : null;
     // 右侧是「动作 + 菜单」两个按钮时比左侧的返回键宽，标题会被挤偏；量出这组的宽度，
     // 左侧补上同样的差值，标题回到屏幕正中。
     const [sideGroupWidth, setSideGroupWidth] = useState(0);
     const centeringSpacer = actionSlot != null ? <View testID="app-header-centering-spacer" style={{width: Math.max(0, sideGroupWidth - 40)}} /> : null;
 
+    // 底色：列表态 / 与页面同底 → 页面底色，否则 chrome 头底色；基线：带附属行或同底时不画。
+    const blended = split || resolved.blendWithPage;
+    const barStyle: StyleProp<ViewStyle> = [
+        appHeaderStyles.bar,
+        appHeaderStyles.barSurface(blended),
+        appHeaderStyles.barBaseline(!(subrow != null || resolved.blendWithPage)),
+        {paddingTop: insets.top},
+    ];
+
     return (
-        <View
-            style={[
-                styles.bar,
-                {
-                    paddingTop: insets.top,
-                    // 列表态头部与页面同底色：只有列表里的卡片是白的。
-                    backgroundColor: split || resolved.blendWithPage ? tokens.background : tokens.headerBackground,
-                    borderBottomColor: tokens.border,
-                    // 带附属行（对话页的标签行）或与页面同底色时顶栏不画基线，卡片列表直接接在下方。
-                    borderBottomWidth: subrow || resolved.blendWithPage ? 0 : StyleSheet.hairlineWidth,
-                },
-            ]}
-        >
+        <View style={barStyle}>
             {split ? (
                 <>
-                    <View style={[styles.row, styles.rowSplit]}>
-                        <View style={styles.title}>{React.cloneElement(sub, {slot: 'tabs', title: resolved.title})}</View>
+                    <View style={[appHeaderStyles.row, appHeaderStyles.rowSplit]}>
+                        <View style={appHeaderStyles.title}>{React.cloneElement(sub, {slot: 'tabs', title: resolved.title})}</View>
                         {menuBtn}
                     </View>
                     {React.cloneElement(sub, {slot: 'actions', title: resolved.title})}
                 </>
             ) : (
-                <View style={styles.row}>
+                <View style={appHeaderStyles.row}>
                     {resolved.showBack ? (
-                        <Pressable onPress={resolved.onBack} style={styles.iconBtn} accessibilityLabel={coreT({key: "ui.common.back"})}>
+                        <Pressable onPress={resolved.onBack} style={appHeaderStyles.iconBtn} accessibilityLabel={coreT({key: "ui.common.back"})}>
                             <BackIcon color={tokens.primary} />
                         </Pressable>
                     ) : (
-                        <View style={styles.iconPlaceholder} />
+                        <View style={appHeaderStyles.iconPlaceholder} />
                     )}
                     {centeringSpacer}
-                    <Text style={[styles.title, {color: tokens.text}]} numberOfLines={1} accessibilityRole="header">
+                    <Text style={appHeaderStyles.title} numberOfLines={1} accessibilityRole="header">
                         {resolved.title}
                     </Text>
                     {/* 没有菜单按钮时右侧是 40 宽的空占位，有动作位就用它顶替占位，标题仍居中；
                         有菜单按钮时动作位与菜单按钮并排（横向组）。 */}
                     {actionSlot != null && resolved.showMenu ? (
-                        <View style={styles.actionGroup} onLayout={event => setSideGroupWidth(event.nativeEvent.layout.width)}>
+                        <View style={appHeaderStyles.actionGroup} onLayout={event => setSideGroupWidth(event.nativeEvent.layout.width)}>
                             {actionSlot}
                             {menuBtn}
                         </View>
@@ -177,28 +175,3 @@ export function AppHeader({pageKey, ownerRouteKey, onBack, onMenu, subrow, menuD
     );
 }
 
-const styles = StyleSheet.create({
-    bar: {},
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 8,
-        paddingBottom: 10,
-        minHeight: 48,
-    },
-    // 列表态（标签行 + 标题行）：顶部留 20，标签行落在状态栏与标题行之间的正中，右侧图标跟着标签居中。
-    rowSplit: {paddingTop: 20},
-    title: {flex: 1, fontSize: 18, fontWeight: '600', textAlign: 'center'},
-    iconBtn: {
-        width: 40,
-        height: 40,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 10,
-    },
-    iconPlaceholder: {width: 40},
-    // 动作位（「新建」）与菜单按钮（「?」）并排时的间距。
-    actionGroup: {flexDirection: 'row', alignItems: 'center', gap: 2},
-    // 左侧返回键（或占位）本身占 40，只补超出 40 的部分。
-    actionSlot: {margin: -6},
-});

@@ -54,8 +54,9 @@ import React, {
     useRef,
     useState,
 } from 'react';
-import {AppState, Linking, StyleSheet, Text, View} from 'react-native';
+import {AppState, Linking, Text, View} from 'react-native';
 import WebView, {type WebViewMessageEvent} from 'react-native-webview';
+import {chatConversationWebViewStyles} from '@/styles/components/chat/chat-conversation-web-view.styles';
 // 根入口 index.d.ts 未 re-export 此类型，只能从 lib/WebViewTypes 深导入；
 // import type 会被擦除，不影响运行时打包。
 import type {WebViewOpenWindowEvent} from 'react-native-webview/lib/WebViewTypes';
@@ -1922,13 +1923,13 @@ const ConversationHost = forwardRef<Handle, Props>(
 
         if (readyFailed) {
             return (
-                <View style={styles.fill} testID="chat-conversation-ready-error">
-                    <Text style={{color: tokens.text}}>{coreT({key: "ui.runtime.load_failed"})}</Text>
-                    <Text style={[styles.hint, {color: tokens.textSecondary}]}>
+                <View style={chatConversationWebViewStyles.fill} testID="chat-conversation-ready-error">
+                    <Text style={chatConversationWebViewStyles.errorText}>{coreT({key: "ui.runtime.load_failed"})}</Text>
+                    <Text style={chatConversationWebViewStyles.hint}>
                         {coreT({key: "ui.runtime.timeout_hint"})}
                     </Text>
                     <Text
-                        style={[styles.retry, {color: tokens.primary}]}
+                        style={chatConversationWebViewStyles.retry}
                         onPress={handleReload}
                         testID="chat-conversation-ready-retry"
                     >
@@ -1942,7 +1943,7 @@ const ConversationHost = forwardRef<Handle, Props>(
         const themeInjectScript = WebviewThemeInject.buildThemeInjectScript(tokens.background);
 
         return (
-            <View style={styles.fill}>
+            <View style={chatConversationWebViewStyles.fill}>
                 <WebView
                     key={`conversation-repaint-${repaintEpoch}`}
                     ref={webRef}
@@ -1950,7 +1951,7 @@ const ConversationHost = forwardRef<Handle, Props>(
              在隐藏/重新可见的窗口里露的是控件自己的原生底色（默认白）。
              背景色设成主题背景后，即使有重建空窗，露的也是主题色、与周围
              融合。走 style：native 控件底色不在 WebView props 白名单里。 */
-                    style={[styles.fill, {backgroundColor: tokens.background}]}
+                    style={chatConversationWebViewStyles.webview}
                     /* 首帧主题预注入（白闪 B，fix-D）：文档开始加载前先写 `--bg`。
              Android 侧本注入落在 onPageStarted 上异步执行、输给首绘
              （2026-10-18 录屏取证实锤），确定性通道是 C′（source `#bg=` +
@@ -2000,8 +2001,3 @@ const ConversationHost = forwardRef<Handle, Props>(
 
 export const ChatConversationWebView = memo(ConversationHost, propsEqual);
 
-const styles = StyleSheet.create({
-    fill: {flex: 1, minHeight: 0, overflow: 'hidden'},
-    hint: {marginTop: 8, fontSize: 13},
-    retry: {marginTop: 16, fontSize: 15},
-});

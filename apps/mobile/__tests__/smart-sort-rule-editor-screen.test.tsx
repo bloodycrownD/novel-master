@@ -14,6 +14,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {SmartSortRule} from '@novel-master/core/smart-sort-rule';
+import {lightTheme} from '@/ui/theme/tokens';
 
 const mockListRules = jest.fn();
 const mockCreateRule = jest.fn();
@@ -217,6 +218,8 @@ describe('SmartSortRuleEditorScreen 测试结果区（dtcli/B-1 mobile 侧）', 
         const tree = await renderWithMatchResult();
 
         // 匹配段「第1章」「第2章」以 primary 色渲染，普通段「 起点 」保持默认色。
+        // exp/unistyles：色面已进 unistyles 样式表（jest 替身按注册主题解析），
+        // 断言对齐主题 token 单源，不再盯旧种子色的字面量。
         for (const matched of ['第1章', '第2章']) {
             const seg = tree.root
                 .findAll(
@@ -224,7 +227,7 @@ describe('SmartSortRuleEditorScreen 测试结果区（dtcli/B-1 mobile 侧）', 
                         node.type === 'Text' &&
                         (node.children ?? []).includes(matched),
                 )
-                .find(node => node.props.style?.color === '#007aff');
+                .find(node => node.props.style?.color === lightTheme.primary);
             expect(seg).toBeDefined();
         }
         expect(hasText(tree.root, '起点')).toBe(true);

@@ -61,7 +61,8 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import {EnrichedMarkdownTextInput} from 'react-native-enriched-markdown';
 import type {ContextMenuItem, EnrichedMarkdownTextInputInstance, InputSelectionMenuConfig, MarkdownTextInputStyle} from 'react-native-enriched-markdown';
 import type {ConversationDockAction, ConversationTheme} from '@/lib/hooks/chat/ChatConversationBridge';
-import {attachmentDraftChipsStyles, composerDockStyles, composerInputMetrics, composerTokenCapsule, composerToolBtnStyle, DockStyle} from './native-composer/dock-style';
+import {attachmentDraftChipsStyles, composerDockStyles, composerInputMetrics, composerTokenCapsule, composerToolBtnStyle, DockStyle} from '@/styles/components/chat/native-composer/dock.styles';
+import {nativeChatComposerStyles} from '@/styles/components/chat/native-chat-composer.styles';
 import {SendButton} from '../../lib/logic/chat/send-button';
 import {TokenRanges, type TokenRange} from '../../lib/logic/chat/token-ranges';
 
@@ -521,29 +522,12 @@ export const NativeChatComposer = forwardRef<NativeChatComposerInstance, NativeC
         [theme.text],
     );
 
-    /** 发送钮底色（J 组三分支的主题映射；disabled 走 --border 即 borderLight）。 */
-    let sendButtonBackground: string;
-    switch (sendState.variant) {
-        case 'disabled': {
-            sendButtonBackground = theme.borderLight;
-            break;
-        }
-        case 'danger': {
-            sendButtonBackground = theme.danger;
-            break;
-        }
-        default: {
-            sendButtonBackground = theme.primary;
-        }
-    }
-
     return (
         <View
             testID="native-composer-dock"
             style={[
                 composerDockStyles.dock,
                 {
-                    backgroundColor: theme.background,
                     // 键盘顶起归零 / 否则 max(8, safeAreaBottom)（DOCK_PADDING_BASE 语义）
                     paddingBottom: DockStyle.resolveDockBottomPadding(keyboardUp, safeAreaBottom),
                 },
@@ -551,17 +535,17 @@ export const NativeChatComposer = forwardRef<NativeChatComposerInstance, NativeC
         >
             {!hasModel ? (
                 <Pressable testID="composer-hint-row" style={composerDockStyles.hintRow} onPress={() => emitDockAction('needModel')} accessibilityRole="button" accessibilityLabel={COMPOSER_HINT_ROW_TEXT}>
-                    <Text style={[composerDockStyles.hintText, {color: theme.primary}]}>{COMPOSER_HINT_ROW_TEXT}</Text>
+                    <Text style={composerDockStyles.hintText}>{COMPOSER_HINT_ROW_TEXT}</Text>
                 </Pressable>
             ) : null}
 
             {error != null && error !== '' ? (
-                <Text testID="composer-error" style={[composerDockStyles.error, {color: theme.danger}]}>
+                <Text testID="composer-error" style={composerDockStyles.error}>
                     {error}
                 </Text>
             ) : null}
 
-            <View testID="composer-box" style={[composerDockStyles.box, {backgroundColor: theme.surface, borderColor: theme.borderLight}]}>
+            <View testID="composer-box" style={composerDockStyles.box}>
                 {chipLabels.length > 0 ? (
                     <ScrollView
                         testID="composer-chips"
@@ -574,15 +558,9 @@ export const NativeChatComposer = forwardRef<NativeChatComposerInstance, NativeC
                         {chipLabels.map((label, index) => (
                             <View
                                 key={`${index}:${label}`}
-                                style={[
-                                    attachmentDraftChipsStyles.chip,
-                                    {
-                                        backgroundColor: theme.surface,
-                                        borderColor: theme.borderLight,
-                                    },
-                                ]}
+                                style={[attachmentDraftChipsStyles.chip, nativeChatComposerStyles.chip]}
                             >
-                                <Text style={[attachmentDraftChipsStyles.label, {color: theme.text}]} numberOfLines={1}>
+                                <Text style={attachmentDraftChipsStyles.label} numberOfLines={1}>
                                     {label}
                                 </Text>
                             </View>
@@ -626,43 +604,34 @@ export const NativeChatComposer = forwardRef<NativeChatComposerInstance, NativeC
                  行盒而非字形——⛶ 走 fallback 字体 metrics 更偏。钉死
                  lineHeight=字号 + 关 fontPadding，行盒紧贴字形，容器
                  center 即字形视觉居中（真机 2026-10-12 实报偏移修正）。 */
-                        style={[composerToolBtnStyle, {borderColor: theme.borderLight}]}
+                        style={[composerToolBtnStyle, nativeChatComposerStyles.toolBtnTint]}
                         accessibilityLabel={coreT({key: "ui.common.open_fullscreen"})}
                     >
-                        <Text
-                            style={{
-                                color: theme.textSecondary,
-                                fontSize: 20,
-                                lineHeight: 20,
-                                includeFontPadding: false,
-                            }}
-                        >
-                            ⛶
-                        </Text>
+                        <Text style={nativeChatComposerStyles.fullscreenGlyph}>⛶</Text>
                     </Pressable>
                     <Pressable
                         testID="composer-at-picker"
                         onPress={() => emitDockAction('atPicker')}
                         disabled={inputDisabledResolved}
-                        style={[composerToolBtnStyle, {borderColor: theme.borderLight}]}
+                        style={[composerToolBtnStyle, nativeChatComposerStyles.toolBtnTint]}
                         accessibilityLabel={coreT({key: "ui.chat.reference_files"})}
                     >
-                        <Text style={{color: theme.textSecondary, fontSize: 16}}>@</Text>
+                        <Text style={nativeChatComposerStyles.toolGlyph}>@</Text>
                     </Pressable>
                     <Pressable
                         testID="composer-skill-picker"
                         onPress={() => emitDockAction('skillPicker')}
                         disabled={inputDisabledResolved}
-                        style={[composerToolBtnStyle, {borderColor: theme.borderLight}]}
+                        style={[composerToolBtnStyle, nativeChatComposerStyles.toolBtnTint]}
                         accessibilityLabel={coreT({key: "ui.chat.reference_skills"})}
                     >
-                        <Text style={{color: theme.textSecondary, fontSize: 16}}>$</Text>
+                        <Text style={nativeChatComposerStyles.toolGlyph}>$</Text>
                     </Pressable>
                     <Pressable
                         testID="composer-send"
                         onPress={() => emitDockAction(sendState.action)}
                         disabled={sendState.disabled}
-                        style={[composerDockStyles.sendBtn, {backgroundColor: sendButtonBackground}]}
+                        style={[composerDockStyles.sendBtn, nativeChatComposerStyles.sendBtn(sendState.variant)]}
                         accessibilityLabel={running ? coreT({key: "ui.chat.stop_gen"}) : coreT({key: "ui.common.send"})}
                     >
                         {running ? <TerminateIcon /> : <SendIcon />}

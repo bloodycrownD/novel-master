@@ -24,13 +24,13 @@
  * 交给 PromptTurnDetailScreen（路由 params 只带可序列化的短标题与轮 id）。
  */
 import React, {useCallback} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {PromptPreviewTurn} from '@novel-master/core/prompt';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {promptTurnCardStyles} from '@/styles/components/prompt/prompt-turn-card.styles';
 import {coreT} from '@/i18n/core';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -87,13 +87,6 @@ type Props = {
 };
 
 export function PromptTurnCard({turn, expanded, onToggle, children}: Props) {
-    const {tokens} = useTheme();
-
-    const roleBadge = {backgroundColor: tokens.bgSecondary, color: tokens.text};
-    if (turn.kind === 'user') {
-        roleBadge.backgroundColor = tokens.primary;
-        roleBadge.color = '#fff';
-    }
     const roleLabel = TURN_ROLE_LABEL[turn.kind];
     // 无障碍标签不能只有动作名：多轮多卡时读屏全念同一个词，靠摘要尾巴才区分得开。
     const summaryTail = coreT(turn.summaryText).slice(0, 20);
@@ -106,13 +99,7 @@ export function PromptTurnCard({turn, expanded, onToggle, children}: Props) {
     return (
         <View
             testID="prompt-turn-card"
-            style={[
-                styles.card,
-                {
-                    backgroundColor: tokens.surfaceElevated,
-                    borderColor: tokens.borderLight,
-                },
-            ]}
+            style={promptTurnCardStyles.card}
         >
             <Pressable
                 testID="prompt-turn-head"
@@ -120,34 +107,34 @@ export function PromptTurnCard({turn, expanded, onToggle, children}: Props) {
                 accessibilityLabel={headLabel}
                 accessibilityState={{expanded}}
                 onPress={handleToggle}
-                style={styles.header}
+                style={promptTurnCardStyles.header}
             >
                 <Text
                     testID="prompt-turn-role"
-                    style={[styles.role, roleBadge]}
+                    style={promptTurnCardStyles.role(turn.kind === 'user')}
                     numberOfLines={1}>
                     {roleLabel}
                 </Text>
                 <Text
                     testID="prompt-turn-summary"
-                    style={[styles.summary, {color: tokens.text}]}
+                    style={promptTurnCardStyles.summary}
                     numberOfLines={1}>
                     {coreT(turn.summaryText)}
                 </Text>
                 <Text
                     testID="prompt-turn-meta"
-                    style={[styles.meta, {color: tokens.textTertiary}]}
+                    style={promptTurnCardStyles.meta}
                     numberOfLines={1}>
                     {turn.metaText.map(text => coreT(text)).join(' · ')}
                 </Text>
                 <Text
                     testID="prompt-turn-chevron"
-                    style={[styles.chevron, {color: tokens.textTertiary}]}>
+                    style={promptTurnCardStyles.chevron}>
                     {expanded ? '⌄' : '›'}
                 </Text>
             </Pressable>
             {expanded ? (
-                <View testID="prompt-turn-body" style={styles.body}>
+                <View testID="prompt-turn-body" style={promptTurnCardStyles.body}>
                     {children}
                 </View>
             ) : null}
@@ -155,36 +142,3 @@ export function PromptTurnCard({turn, expanded, onToggle, children}: Props) {
     );
 }
 
-const styles = StyleSheet.create({
-    // 外层轮卡 = FormSectionCard 形态（智能体配置卡片体系）：surfaceElevated 底、
-    // 16 圆角、浅阴影 + elevation 浮起；子卡的 3px 左条负责表达嵌套从属。
-    card: {
-        marginBottom: 12,
-        padding: 16,
-        borderRadius: 16,
-        borderWidth: StyleSheet.hairlineWidth,
-        shadowColor: '#000',
-        shadowOffset: {width: 0, height: 1},
-        shadowOpacity: 0.08,
-        shadowRadius: 3,
-        elevation: 2,
-    },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
-    // role 徽标 pill（对齐 .config-block-card__badge：2×8 内衬 / 6 圆角 / 11·600）。
-    role: {
-        fontSize: 11,
-        fontWeight: '600',
-        paddingVertical: 2,
-        paddingHorizontal: 8,
-        borderRadius: 6,
-        overflow: 'hidden',
-    },
-    summary: {fontSize: 13, lineHeight: 18, flexShrink: 1, flexGrow: 1},
-    meta: {fontSize: 11, lineHeight: 16, flexShrink: 1, flexGrow: 1},
-    chevron: {fontSize: 16},
-    body: {marginTop: 12, gap: 12},
-});

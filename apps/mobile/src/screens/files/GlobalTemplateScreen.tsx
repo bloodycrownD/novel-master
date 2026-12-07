@@ -8,7 +8,7 @@
  * 长按进入 → 顶栏「已选 N 项」+ 全选、返回键退出，底部操作胶囊 移动/删除。
  */
 import React, {useCallback, useImperativeHandle, useMemo, useRef} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {BatchMode, useBatchModeBottomInset} from '@/components/batch/BatchMode';
@@ -19,12 +19,11 @@ import {useVfsBackNavigation} from '@/lib/hooks/vfs/useVfsBackNavigation';
 import {useRuntime} from '@/lib/hooks/app/useRuntime';
 import type {RootStackParamList} from '@/lib/hooks/common/types';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {globalTemplateStyles as styles} from '@/styles/screens/files/GlobalTemplateScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function GlobalTemplateScreen() {
-    const {tokens} = useTheme();
     const navigation = useNavigation<Nav>();
     const runtime = useRuntime();
     const fileRef = useRef<VfsFileManagerHandle>(null);
@@ -61,7 +60,7 @@ export function GlobalTemplateScreen() {
     const batchInset = useBatchModeBottomInset(fm.batch.active);
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={styles.root}>
             {/* 路径卡片常驻：根目录时只有根一级。 */}
             <View style={styles.pathWrap}>
                 <VfsPathCard rootLabel={coreT({key: "ui.vfs.all_files"})} crumbs={crumbs} onGoTo={goTo} />
@@ -79,8 +78,3 @@ export function GlobalTemplateScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    pathWrap: {paddingHorizontal: 5, paddingTop: 6},
-});

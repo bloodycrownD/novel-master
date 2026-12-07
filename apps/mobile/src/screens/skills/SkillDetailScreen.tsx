@@ -14,7 +14,7 @@
  *   打开文件跳 FileEditor（统一路径模型：路径即身份）。
  */
 import React, {forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState, type ReactNode} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {useFocusEffect, useNavigation, useRoute, type RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SKILL_ENTRY_FILE, type SkillListItem} from '@novel-master/core/skills';
@@ -35,6 +35,7 @@ import {useTheme} from '@/ui/theme/ThemeContext';
 import {useToast} from '@/ui/toast/toast-context';
 import {ToastMessage} from '@/lib/errors/toast-message';
 import {coreT} from '@/i18n/core';
+import {skillDetailStyles as styles} from '@/styles/screens/skills/SkillDetailScreen.styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type DetailRoute = RouteProp<RootStackParamList, 'SkillDetail'>;
@@ -186,7 +187,7 @@ export function SkillDetailScreen() {
 
     if (loading && item == null) {
         return (
-            <View style={[styles.root, styles.center, {backgroundColor: tokens.background}]}>
+            <View style={[styles.root, styles.center]}>
                 <ListStateView kind="loading" testID="skill-detail-state" />
             </View>
         );
@@ -194,14 +195,14 @@ export function SkillDetailScreen() {
 
     if (item == null || skillRoot == null) {
         return (
-            <View style={[styles.root, styles.center, {backgroundColor: tokens.background}]}>
+            <View style={[styles.root, styles.center]}>
                 <ListStateView kind="empty" testID="skill-detail-state" message={coreT({key: "ui.skills.missing_toast"})} />
             </View>
         );
     }
 
     return (
-        <View style={[styles.root, {backgroundColor: tokens.background}]}>
+        <View style={styles.root}>
             <SkillVfsBrowser
                 ref={fileRef}
                 title={skillTitle}
@@ -228,11 +229,3 @@ export function SkillDetailScreen() {
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    fill: {flex: 1},
-    center: {justifyContent: 'center'},
-    // 与「全部文件」页（GlobalTemplateScreen）同款：路径卡片的左右留白与上下留白。
-    pathWrap: {paddingHorizontal: 5, paddingTop: 6},
-});

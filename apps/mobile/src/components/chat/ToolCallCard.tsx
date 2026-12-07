@@ -2,11 +2,11 @@
  * Tool invocation card with status from paired tool_result.
  */
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
 import {MessageBlocks, ToolSummary, type ToolCallView} from '../../lib/logic/chat/message-blocks';
 import type {SkillToolRef} from '@novel-master/core/chat';
+import {toolCallCardStyles} from '@/styles/components/chat/tool-call-card.styles';
 
 type Props = {
     tool: ToolCallView;
@@ -30,7 +30,6 @@ const STATUS_META: Record<ToolCallView['status'], {label: string; tone: 'primary
 };
 
 export function ToolCallCard({tool, showFullParams, groupItem = false, onOpenFile, onOpenSubagentSession, onOpenSkillDetail}: Props) {
-    const {tokens} = useTheme();
     const filePath = MessageBlocks.vfsToolFilePath(tool);
     const subagentSessionId = tool.subagentSessionId;
     // skill 跳转三元组：meta 透传优先，否则从 input 解析（write/edit）。
@@ -67,18 +66,18 @@ export function ToolCallCard({tool, showFullParams, groupItem = false, onOpenFil
 
     const card = (
         <>
-            <View style={styles.header}>
-                <Text style={[styles.name, {color: tokens.text}]} numberOfLines={1}>
+            <View style={toolCallCardStyles.header}>
+                <Text style={toolCallCardStyles.name} numberOfLines={1}>
                     {tool.name}
                 </Text>
-                <Text style={[styles.status, {color: tokens[statusMeta.tone]}]}>{statusMeta.label}</Text>
+                <Text style={toolCallCardStyles.status(statusMeta.tone)}>{statusMeta.label}</Text>
             </View>
             {detail ? (
-                <Text style={[styles.summary, {color: tokens.textSecondary}]} numberOfLines={3}>
+                <Text style={toolCallCardStyles.summary} numberOfLines={3}>
                     {detail}
                 </Text>
             ) : null}
-            {canOpen ? <Text style={[styles.openHint, {color: tokens.primary}]}>{openHint}</Text> : null}
+            {canOpen ? <Text style={toolCallCardStyles.openHint}>{openHint}</Text> : null}
         </>
     );
 
@@ -98,12 +97,8 @@ export function ToolCallCard({tool, showFullParams, groupItem = false, onOpenFil
                     }
                 }}
                 style={({pressed}) => [
-                    groupItem ? styles.groupItem : styles.card,
-                    {
-                        backgroundColor: tokens.surface,
-                        borderColor: tokens.primary,
-                        opacity: pressed ? 0.85 : 1,
-                    },
+                    groupItem ? toolCallCardStyles.groupItem : toolCallCardStyles.card,
+                    toolCallCardStyles.openCard(pressed),
                 ]}
             >
                 {card}
@@ -111,32 +106,6 @@ export function ToolCallCard({tool, showFullParams, groupItem = false, onOpenFil
         );
     }
 
-    return <View style={[groupItem ? styles.groupItem : styles.card, {backgroundColor: tokens.surface, borderColor: tokens.border}]}>{card}</View>;
+    return <View style={[groupItem ? toolCallCardStyles.groupItem : toolCallCardStyles.card, toolCallCardStyles.plainCard]}>{card}</View>;
 }
 
-const styles = StyleSheet.create({
-    card: {
-        marginHorizontal: 12,
-        marginVertical: 6,
-        padding: 12,
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-    },
-    groupItem: {
-        alignSelf: 'stretch',
-        width: '100%',
-        padding: 10,
-        borderRadius: 8,
-        borderWidth: StyleSheet.hairlineWidth,
-    },
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: 8,
-    },
-    name: {flex: 1, fontWeight: '600', fontSize: 14},
-    status: {fontSize: 12, fontWeight: '500'},
-    summary: {marginTop: 6, fontSize: 13},
-    openHint: {marginTop: 8, fontSize: 12, fontWeight: '500'},
-});

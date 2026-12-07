@@ -7,7 +7,8 @@ import {SettingsCard} from '@/ui/preference-row/SettingsCard';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {coreT} from '@/i18n/core';
 import {UsageStats} from '@/lib/logic/usage-stats/format';
-import {styles} from '@/components/usage-stats/styles';
+import {styles} from '@/styles/components/usage-stats/usage-stats.styles';
+import {detailTabStyles} from '@/styles/screens/usage-stats/DetailTab.styles';
 
 /**
  * 图表页签（screens/C-4 拆分自主文件）：按天用量 StackedBars（纯用量
@@ -79,12 +80,11 @@ export function DetailTab({
                         selectedKey={selectedDay ?? undefined}
                         onSelect={onSelectDay}
                         onLongPress={onSetInspectedKey}
-                        tokens={tokens}
                         formatLabel={key => key.slice(8)}
                     />
                     {dailyInspected != null ? (
                         <View testID="bar-inspect" style={styles.inspectRow}>
-                            <Text style={[styles.inspectText, {color: tokens.textSecondary}]}>
+                            <Text style={[styles.inspectText, detailTabStyles.inspectText]}>
                                 {coreT({key: "ui.stats.bucket_line", params: {key: dailyInspected.key.slice(8), input: TokenFormat.count(dailyInspected.primary), output: TokenFormat.count(dailyInspected.secondary ?? 0), calls: String(dailyInspected.calls ?? 0)}})}
                             </Text>
                         </View>
@@ -93,15 +93,15 @@ export function DetailTab({
             )}
             {selectedDay != null && selectedDayBucket != null ? (
                 <SettingsCard title={coreT({key: "ui.stats.day_hourly_template", params: {day: selectedDay}})}>
-                    <Text style={[styles.dayDetailSummary, {color: tokens.textSecondary}]}>
+                    <Text style={[styles.dayDetailSummary, detailTabStyles.dayDetailSummary]}>
                         {coreT({key: "ui.stats.input_label"})} {TokenFormat.count(selectedDayBucket.promptTokens)} · {coreT({key: "ui.stats.output_label"})} {TokenFormat.count(selectedDayBucket.completionTokens)} · {coreT({key: "ui.stats.hit_rate"})}{' '}
                         {UsageStats.formatHitRate(UsageStats.hitRate(selectedDayBucket.cacheReadTokens, selectedDayBucket.billedInputTokens))} · {coreT({key: "ui.stats.chart_calls_aria", params: {count: String(selectedDayBucket.calls)}})} · {coreT({key: "ui.stats.avg_rate"})}{' '}
                         {UsageStats.formatTokensPerSecond(selectedDayBucket.avgTokensPerSecond, '—')} · {coreT({key: "ui.stats.avg_first_token"})} {UsageStats.formatFirstTokenMs(selectedDayBucket.avgFirstTokenMs, '—')}
                     </Text>
-                    <StackedBars testID="hourly-chart" data={hourlyData} onLongPress={onSetInspectedKey} tokens={tokens} formatLabel={key => coreT({key: "ui.stats.hour_label", params: {hour: String(Number(key))}})} />
+                    <StackedBars testID="hourly-chart" data={hourlyData} onLongPress={onSetInspectedKey} formatLabel={key => coreT({key: "ui.stats.hour_label", params: {hour: String(Number(key))}})} />
                     {hourlyInspected != null ? (
                         <View testID="bar-inspect" style={styles.inspectRow}>
-                            <Text style={[styles.inspectText, {color: tokens.textSecondary}]}>
+                            <Text style={[styles.inspectText, detailTabStyles.inspectText]}>
                                 {coreT({key: "ui.stats.bucket_line", params: {key: String(Number(hourlyInspected.key)), input: TokenFormat.count(hourlyInspected.primary), output: TokenFormat.count(hourlyInspected.secondary ?? 0), calls: String(hourlyInspected.calls ?? 0)}})}
                             </Text>
                         </View>

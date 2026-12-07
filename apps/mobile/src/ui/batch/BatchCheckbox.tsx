@@ -1,7 +1,8 @@
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {Checkbox as PaperCheckbox} from 'react-native-paper';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {useUnistyles} from 'react-native-unistyles';
+import {batchCheckboxStyles as styles} from '@/styles/ui/batch/BatchCheckbox.styles';
 
 type Props = {
     checked: boolean;
@@ -13,7 +14,7 @@ type Props = {
 };
 
 export function BatchCheckbox({checked, onToggle, accessibilityLabel, disabled = false, testID}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
 
     return (
         <View style={styles.box} accessible accessibilityRole="checkbox" accessibilityLabel={accessibilityLabel} accessibilityState={{checked, disabled}}>
@@ -22,14 +23,9 @@ export function BatchCheckbox({checked, onToggle, accessibilityLabel, disabled =
                 onPress={onToggle}
                 disabled={disabled}
                 testID={testID}
-                color={tokens.primary}
-                uncheckedColor={tokens.primary}
+                color={theme.primary}
+                uncheckedColor={theme.primary}
             />
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    // 与 IconButton 同为 40 的方块：放进列表行尾替换菜单按钮时行高不变。
-    box: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
-});

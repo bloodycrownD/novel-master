@@ -7,7 +7,7 @@
  * 保存成功不退出、不清搜索，可以接着挑下一批；详情页的模型列表靠它的聚焦重载刷新。
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RouteProp} from '@react-navigation/native';
@@ -21,7 +21,7 @@ import {SettingsPage} from '@/ui/preference-row/SettingsPage';
 import {DialogField} from '@/ui/dialog/TextInputDialog';
 import {BatchCheckbox} from '@/ui/batch/BatchCheckbox';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {providerFetchModelsStyles as styles} from '@/styles/screens/providers/ProviderFetchModelsScreen.styles';
 
 type SuggestionRow = {
     vendorModelId: string;
@@ -34,7 +34,6 @@ type FetchRoute = RouteProp<RootStackParamList, 'ProviderFetchModels'>;
 const EMPTY_ROWS: SuggestionRow[] = [];
 
 export function ProviderFetchModelsScreen() {
-    const {tokens} = useTheme();
     const navigation = useNavigation<Nav>();
     const route = useRoute<FetchRoute>();
     const providerId = route.params.providerId;
@@ -115,7 +114,7 @@ export function ProviderFetchModelsScreen() {
             <View testID="provider-fetch-models-content">
                     <View style={styles.searchWrap}>
                         {/* 搜索框在灰底页面上：用与卡片相同的白底，否则和页面底色融成一片。 */}
-                        <DialogField testID="provider-fetch-models-search" value={query} onChangeText={setQuery} placeholder={coreT({key: "ui.provider.search_models_placeholder"})} label={coreT({key: "ui.provider.search_models_placeholder"})} clearable style={{backgroundColor: tokens.surface}} />
+                        <DialogField testID="provider-fetch-models-search" value={query} onChangeText={setQuery} placeholder={coreT({key: "ui.provider.search_models_placeholder"})} label={coreT({key: "ui.provider.search_models_placeholder"})} clearable style={styles.searchField} />
                     </View>
                     {filteredRows.length === 0 ? (
                     <ListStateView kind="empty" message={rows.length === 0 ? coreT({key: "ui.provider.no_models_fetched"}) : coreT({key: "ui.provider.no_matching_models"})} testID="provider-fetch-models-state" />
@@ -139,13 +138,13 @@ export function ProviderFetchModelsScreen() {
                                     line="cpu"
                                     tintByName={label}
                                     title={label}
-                                    trailing={added ? <Text style={[styles.addedTag, {color: tokens.textSecondary}]}>{coreT({key: "ui.common.added"})}</Text> : <BatchCheckbox checked={isSelected(item.vendorModelId)} onToggle={() => toggle(item.vendorModelId)} accessibilityLabel={label} disabled={saving} testID={`fetch-model-row-${item.vendorModelId}-check`} />}
+                                    trailing={added ? <Text style={styles.addedTag}>{coreT({key: "ui.common.added"})}</Text> : <BatchCheckbox checked={isSelected(item.vendorModelId)} onToggle={() => toggle(item.vendorModelId)} accessibilityLabel={label} disabled={saving} testID={`fetch-model-row-${item.vendorModelId}-check`} />}
                                 />
                             );
                         })}
                     </View>
                 )}
-                {saveError ? <Text style={[styles.saveError, {color: tokens.danger}]}>{saveError}</Text> : null}
+                {saveError ? <Text style={styles.saveError}>{saveError}</Text> : null}
             </View>
         );
     }
@@ -206,9 +205,3 @@ export function ProviderFetchModelsScreen() {
         </>
     );
 }
-
-const styles = StyleSheet.create({
-    searchWrap: {paddingBottom: 10},
-    addedTag: {fontSize: 12, flexShrink: 0},
-    saveError: {fontSize: 12, lineHeight: 16, textAlign: 'center', marginTop: 8},
-});

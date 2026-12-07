@@ -12,10 +12,10 @@
  * （原文纯文本铺开，可长按复制）。
  */
 import React, {useCallback} from 'react';
-import {Pressable, StyleSheet, Text} from 'react-native';
+import {Pressable, Text} from 'react-native';
 import type {PromptTextCardData} from '@novel-master/core/prompt';
 import {useOpenPromptDetail} from './PromptTurnCard';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {promptTurnLeafCardStyles} from '@/styles/components/prompt/prompt-turn-leaf-card.styles';
 import {coreT} from '@/i18n/core';
 
 /** 详情页标题：thinking 卡单独叫「thinking」，其余读 core 给的 role 展示标签。 */
@@ -32,7 +32,6 @@ type Props = {
 };
 
 export function PromptTurnLeafCard({card, turnId}: Props) {
-    const {tokens} = useTheme();
     const openDetail = useOpenPromptDetail();
 
     const handlePress = useCallback(() => {
@@ -50,31 +49,13 @@ export function PromptTurnLeafCard({card, turnId}: Props) {
             accessibilityRole="button"
             accessibilityLabel={`${promptLeafTitle(card)}，${card.body.slice(0, 20)}`}
             onPress={handlePress}
-            style={[
-                styles.card,
-                {
-                    backgroundColor: tokens.bgSecondary,
-                    borderColor: tokens.border,
-                    borderLeftColor: tokens.primary,
-                },
-            ]}>
+            style={promptTurnLeafCardStyles.card}>
             <Text
                 testID="prompt-turn-leaf-preview"
-                style={[styles.preview, {color: tokens.text}]}
+                style={promptTurnLeafCardStyles.preview}
                 numberOfLines={6}>
                 {card.body}
             </Text>
         </Pressable>
     );
 }
-
-const styles = StyleSheet.create({
-    // blockCard 形态（智能体配置同款）：1px 边 + 左 3px primary 粗条 + 10 圆角。
-    card: {
-        borderWidth: 1,
-        borderLeftWidth: 3,
-        borderRadius: 10,
-        padding: 12,
-    },
-    preview: {fontSize: 12, lineHeight: 17},
-});

@@ -10,7 +10,8 @@ import React, {
     useMemo,
     useState,
 } from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
+import {formOverlayHostStyles as styles} from '@/styles/ui/form/FormOverlayHost.styles';
 
 type OverlayApi = {
     show: (key: string, node: ReactNode) => void;
@@ -61,15 +62,3 @@ export function FormOverlayProvider({children}: {children: ReactNode}) {
 export function useFormOverlay(): OverlayApi | null {
     return useContext(FormOverlayContext);
 }
-
-const styles = StyleSheet.create({
-    wrapper: {flex: 1},
-    host: {
-        ...StyleSheet.absoluteFill,
-        zIndex: 100,
-        elevation: 100,
-    },
-    layer: {
-        ...StyleSheet.absoluteFill,
-    },
-});

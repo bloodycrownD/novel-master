@@ -7,13 +7,13 @@
  * items 请用模块常量或 useMemo 稳住引用：PickerListModal 在 load 引用变化时会重新拉取。
  */
 import React, {useCallback} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Text, View} from 'react-native';
 import {Result} from '@novel-master/core/errors';
 import {Badge} from '@/ui/badge/Badge';
 import {coreT} from '@/i18n/core';
 import {IconTile} from '@/ui/icon-tile/IconTile';
 import type {LineIconName} from '@/ui/icons/line-icons';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {optionPickerDialogStyles as styles} from '@/styles/ui/dialog/OptionPickerDialog.styles';
 import {ChoiceDialog} from './ChoiceDialog';
 import {PickerListModal} from './PickerListModal';
 
@@ -21,8 +21,6 @@ export type OptionPickerItem<T extends string> = {value: T; label: string; icon?
 
 /** 选项不超过这个数、且不带说明文字时用居中选项弹窗，超过（或要搜索）仍用底部列表。 */
 const CHOICE_MAX_ITEMS = 6;
-/** 选择器圆角：主题里没有对应档位，圆角 token 待补。 */
-const SHEET_TOP_RADIUS = 24;
 
 type Props<T extends string> = {
     visible: boolean;
@@ -44,7 +42,6 @@ type Props<T extends string> = {
 };
 
 export function OptionPickerDialog<T extends string>({visible, title, testID, items, selected, onPick, onDismiss, emptyText, searchable, searchPlaceholder}: Props<T>) {
-    const {tokens} = useTheme();
     // 复制成可变数组：PickerListLoadResult.rows 的类型是 T[]；items 稳定则本函数稳定。
     const load = useCallback(async () => Result.ok({rows: [...items]}), [items]);
     const renderItem = useCallback(
@@ -52,11 +49,11 @@ export function OptionPickerDialog<T extends string>({visible, title, testID, it
             <>
                 {item.icon != null ? <IconTile bare line={item.icon} /> : null}
                 <View style={styles.itemMain}>
-                    <Text numberOfLines={1} style={[styles.itemTitle, {color: isSelected ? tokens.primary : tokens.text}]}>
+                    <Text numberOfLines={1} style={styles.itemTitle(isSelected)}>
                         {item.label}
                     </Text>
                     {item.help != null ? (
-                        <Text numberOfLines={2} style={[styles.itemHelp, {color: tokens.textTertiary}]}>
+                        <Text numberOfLines={2} style={styles.itemHelp}>
                             {item.help}
                         </Text>
                     ) : null}
@@ -68,7 +65,7 @@ export function OptionPickerDialog<T extends string>({visible, title, testID, it
                 ) : null}
             </>
         ),
-        [tokens],
+        [],
     );
 
     // 选项少且不带说明、不用搜索的，弹居中的选项弹窗（ChoiceDialog，当前项打勾）；
@@ -105,10 +102,3 @@ export function OptionPickerDialog<T extends string>({visible, title, testID, it
         />
     );
 }
-
-const styles = StyleSheet.create({
-    sheet: {borderTopLeftRadius: SHEET_TOP_RADIUS, borderTopRightRadius: SHEET_TOP_RADIUS, maxHeight: '75%'},
-    itemMain: {flex: 1},
-    itemTitle: {fontSize: 15},
-    itemHelp: {fontSize: 12},
-});

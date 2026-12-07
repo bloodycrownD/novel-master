@@ -1,33 +1,31 @@
 /**
  * Rollback plain-text body (legacy RN chat + VFS `rn` preview engine).
  * Primary paths use WebView + prepareTranscriptRichHtml; this component shows source as-is.
+ * 正文色默认走 unistyles 主题；fallbackTextColor 传入时仍以调用方色值覆盖。
  */
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
-import type {ThemeTokens} from '@/ui/theme/tokens';
+import {Text, View} from 'react-native';
+import {richContentBodyStyles as styles} from '@/styles/ui/rich-content/RichContentBody.styles';
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
 import {coreT} from '@/i18n/core';
 
 interface RichContentBodyProps {
     content: string;
-    tokens: ThemeTokens;
-    /** Plain-text color (default tokens.text). */
+    /** Plain-text color（传入时覆盖默认的主题 text）。 */
     fallbackTextColor?: string;
 }
 
 function RichContentBodyInner({
     content,
-    tokens,
     fallbackTextColor,
 }: RichContentBodyProps) {
     const overLimit = RichContentLimits.isOverLimit(content);
-    const plainColor = fallbackTextColor ?? tokens.text;
 
     return (
         <View>
-            <Text style={[styles.plainText, {color: plainColor}]}>{content}</Text>
+            <Text style={fallbackTextColor != null ? [styles.plainText, {color: fallbackTextColor}] : styles.plainText}>{content}</Text>
             {overLimit ? (
-                <Text style={[styles.hint, {color: tokens.textSecondary}]}>
+                <Text style={styles.hint}>
                     {coreT({key: "ui.rich_document.over_limit_hint"})}
                 </Text>
             ) : null}
@@ -36,8 +34,3 @@ function RichContentBodyInner({
 }
 
 export const RichContentBody = React.memo(RichContentBodyInner);
-
-const styles = StyleSheet.create({
-    plainText: {fontSize: 15, lineHeight: 22},
-    hint: {fontSize: 12, marginTop: 6},
-});

@@ -6,12 +6,13 @@
  *
  * 滚动距离不取滚动容器的「内容尺寸变化」通知：安卓上进入更深目录时，容器报出的宽度可能还是
  * 上一级的，正确宽度要到下一次路径变化才补报。这里让每一级自己量宽度，加总后直接写成容器的宽度，
- * 并按「总宽 - 滚动区宽度」滚到最右。
+ * 并按「总宽 - 滚动区宽度」滚到最右。LineIcon 的 color 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ScrollView, Text, View} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
 import {LineIcon} from '@/ui/icons/line-icons';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {vfsPathCardStyles as styles} from '@/styles/ui/vfs-file-manager/VfsPathCard.styles';
 import {type VfsCrumb} from '@/lib/hooks/vfs/types';
 
 type Props = {
@@ -26,7 +27,7 @@ type Props = {
 const TRAIL_PADDING_RIGHT = 12;
 
 export function VfsPathCard({rootLabel, crumbs, onGoTo, testID = 'vfs-path-card'}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const scrollRef = useRef<ScrollView>(null);
     const [viewWidth, setViewWidth] = useState(0);
     const [stepsWidth, setStepsWidth] = useState(0);
@@ -60,17 +61,17 @@ export function VfsPathCard({rootLabel, crumbs, onGoTo, testID = 'vfs-path-card'
     }, [inRoot, stepsWidth, viewWidth, lastPath]);
 
     return (
-        <View style={[styles.card, {backgroundColor: tokens.surface, borderColor: tokens.borderLight}]} testID={testID}>
+        <View style={styles.card} testID={testID}>
             <View style={styles.pinned}>
                 <Text
                     testID={`${testID}-root`}
                     suppressHighlighting
                     onPress={inRoot ? undefined : () => onGoTo('/')}
-                    style={[styles.chip, {color: inRoot ? tokens.text : tokens.textSecondary}, inRoot && styles.current]}
+                    style={[styles.chip(inRoot), inRoot && styles.current]}
                 >
                     {rootLabel}
                 </Text>
-                {inRoot ? null : <LineIcon name="chevron" color={tokens.textTertiary} size={14} />}
+                {inRoot ? null : <LineIcon name="chevron" color={theme.textTertiary} size={14} />}
             </View>
             {inRoot ? null : (
                 <ScrollView
@@ -97,11 +98,11 @@ export function VfsPathCard({rootLabel, crumbs, onGoTo, testID = 'vfs-path-card'
                                 <Text
                                     suppressHighlighting
                                     onPress={last ? undefined : () => onGoTo(crumb.path)}
-                                    style={[styles.chip, last ? styles.current : null, {color: last ? tokens.text : tokens.textSecondary}]}
+                                    style={[styles.chip(last), last ? styles.current : null]}
                                 >
                                     {crumb.label}
                                 </Text>
-                                {last ? null : <LineIcon name="chevron" color={tokens.textTertiary} size={14} />}
+                                {last ? null : <LineIcon name="chevron" color={theme.textTertiary} size={14} />}
                             </View>
                         );
                     })}
@@ -110,15 +111,3 @@ export function VfsPathCard({rootLabel, crumbs, onGoTo, testID = 'vfs-path-card'
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    card: {height: 48, borderRadius: 16, borderWidth: 1, marginBottom: 8, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, overflow: 'hidden'},
-    // 钉住的根一级：不伸缩，后面的路径再长也不挤它。
-    pinned: {flexGrow: 0, flexShrink: 0, flexDirection: 'row', alignItems: 'center'},
-    trail: {flex: 1, minWidth: 0},
-    // 右侧留 12：滚到最右时当前级不贴着卡片边框。
-    trailInner: {alignItems: 'center', paddingRight: TRAIL_PADDING_RIGHT},
-    step: {flexDirection: 'row', alignItems: 'center'},
-    chip: {fontSize: 14, lineHeight: 20, flexShrink: 0},
-    current: {fontWeight: '600'},
-});

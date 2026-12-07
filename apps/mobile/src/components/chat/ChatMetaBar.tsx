@@ -7,10 +7,10 @@
  * model 卡在 none 态仍锁定（智能体没了，pin 的模型无从解析）。
  */
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {ChatAgentMeta} from '@/lib/service/chat/chat-agent-meta';
 import {coreT} from '@/i18n/core';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {chatMetaBarStyles} from '@/styles/components/chat/chat-meta-bar.styles';
 
 type Props = {
     /** 未加载（undefined）按锁定/占位渲染，不出「已删待重选」语义。 */
@@ -20,7 +20,6 @@ type Props = {
 };
 
 export function ChatMetaBar({meta, onPressAgent, onPressModel}: Props) {
-    const {tokens} = useTheme();
     // 未加载窗口的字段占位：'—' / 空标签；锁定判据仍走 helper（undefined → 锁）。
     const agentName = meta?.agentName ?? '—';
     const modelLabel = meta?.modelLabel ?? '—';
@@ -31,24 +30,20 @@ export function ChatMetaBar({meta, onPressAgent, onPressModel}: Props) {
     const agentLocked = ChatAgentMeta.isLocked(meta);
     const modelLocked = ChatAgentMeta.isModelLocked(meta);
     return (
-        <View style={[styles.bar, {borderBottomColor: tokens.border}]}>
+        <View style={chatMetaBarStyles.bar}>
             <Pressable
                 disabled={!onPressAgent}
                 onPress={onPressAgent}
                 accessibilityRole="button"
                 accessibilityLabel={coreT({key: "ui.session.switch_agent_aria", params: {name: agentName}})}
                 accessibilityState={{disabled: agentLocked}}
-                style={({pressed}) => [styles.agentCol, pressed && styles.pressed]}
+                style={({pressed}) => [chatMetaBarStyles.agentCol, pressed && chatMetaBarStyles.pressed]}
             >
-                <Text style={[styles.fieldLabel, {color: tokens.textSecondary}]}>
+                <Text style={chatMetaBarStyles.fieldLabel}>
                     Agent
                 </Text>
                 <Text
-                    style={[
-                        styles.agent,
-                        {color: tokens.text},
-                        agentLocked && styles.agentLocked,
-                    ]}
+                    style={[chatMetaBarStyles.agent, agentLocked && chatMetaBarStyles.agentLocked]}
                     numberOfLines={1}
                 >
                     {agentName}
@@ -60,21 +55,17 @@ export function ChatMetaBar({meta, onPressAgent, onPressModel}: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={coreT({key: "ui.session.switch_model_aria", params: {name: modelLabel}})}
                 accessibilityState={{disabled: modelLocked}}
-                style={({pressed}) => [styles.metaRight, pressed && styles.pressed]}
+                style={({pressed}) => [chatMetaBarStyles.metaRight, pressed && chatMetaBarStyles.pressed]}
             >
                 <Text
-                    style={[
-                        styles.model,
-                        {color: tokens.textSecondary},
-                        modelLocked && styles.agentLocked,
-                    ]}
+                    style={[chatMetaBarStyles.model, modelLocked && chatMetaBarStyles.agentLocked]}
                     numberOfLines={1}
                 >
                     {modelLabel}
                 </Text>
                 {showTokens ? (
                     <Text
-                        style={[styles.tokens, {color: tokens.textTertiary}]}
+                        style={chatMetaBarStyles.tokens}
                         numberOfLines={1}
                     >
                         {tokenLabel}
@@ -85,27 +76,3 @@ export function ChatMetaBar({meta, onPressAgent, onPressModel}: Props) {
     );
 }
 
-const styles = StyleSheet.create({
-    bar: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        gap: 12,
-    },
-    agentCol: {flex: 1, minWidth: 0, gap: 2},
-    fieldLabel: {fontSize: 11, fontWeight: '600', letterSpacing: 0.02},
-    agent: {fontSize: 14, fontWeight: '600'},
-    agentLocked: {opacity: 0.92},
-    pressed: {opacity: 0.5},
-    metaRight: {
-        alignItems: 'flex-end',
-        flexShrink: 1,
-        maxWidth: '58%',
-        gap: 2,
-    },
-    model: {fontSize: 14, fontWeight: '600'},
-    tokens: {fontSize: 12},
-});

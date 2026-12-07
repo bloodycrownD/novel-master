@@ -1,13 +1,16 @@
 /**
  * 图标块：40×40、圆角 menuCornerRadius、强调色 18% 不透明度的浅底，单线图标（line）居中并染同一强调色。
  * bare 是无底色的小图标盒子（24×24），给底部弹层菜单项等不套图标块的场合用；设置页一律传 line。
+ * LineIcon / paper IconButton 的颜色是 props（非样式），底色强调色随运行时参数变化，
+ * 经 useUnistyles 取主题值后作样式表动态函数的实参。
  */
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {IconButton} from 'react-native-paper';
+import {useUnistyles} from 'react-native-unistyles';
 import {LineIcon, type LineIconName} from '@/ui/icons/line-icons';
 import {Scheme} from '@/ui/theme/scheme';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {iconTileStyles as styles} from '@/styles/ui/icon-tile/IconTile.styles';
 import {NameTint} from '@/lib/logic/icon-tile/name-tint';
 
 type Props = {
@@ -24,14 +27,15 @@ type Props = {
 };
 
 export function IconTile({icon, line, tintByName, danger = false, bare = false}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     // 浅底用 withAlpha 约 18% 不透明度，不用 primaryContainer：种子色饱和时容器色过重。
-    let accent = tokens.primary;
+    let accent = theme.primary;
     if (danger) {
-        accent = tokens.danger;
+        accent = theme.danger;
     } else if (tintByName != null) {
-        accent = NameTint.accent(tokens.primary, tintByName);
+        accent = NameTint.accent(theme.primary, tintByName);
     }
+    const tileBackground = Scheme.withAlpha(accent, 0.18);
 
     let content: React.ReactNode = icon;
     if (line != null) {
@@ -41,14 +45,8 @@ export function IconTile({icon, line, tintByName, danger = false, bare = false}:
     }
 
     return (
-        <View style={[bare ? styles.bare : styles.tile, bare ? null : {backgroundColor: Scheme.withAlpha(accent, 0.18), borderRadius: tokens.menuCornerRadius}]}>
+        <View style={bare ? styles.bare : styles.tile(tileBackground)}>
             {content}
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    tile: {flexShrink: 0, width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
-    bare: {flexShrink: 0, width: 24, height: 24, alignItems: 'center', justifyContent: 'center'},
-    icon: {margin: 0},
-});

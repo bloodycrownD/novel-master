@@ -6,27 +6,15 @@
  * 动态化抽成独立组件：列表行与详情页只读卡共用。
  */
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
-import type {ThemeTokens} from '@/ui/theme/tokens';
+import {Text, View} from 'react-native';
+import {builtinTagStyles} from '@/styles/components/provider/builtin-tag.styles';
 import {coreT} from '@/i18n/core';
 
-export function BuiltinTag({tokens}: {tokens: ThemeTokens}) {
+export function BuiltinTag() {
+    // 主题经 unistyles 样式表直取（theme 变化由样式表原生跟随，组件不再接 tokens prop）。
     return (
-        <View style={[styles.tag, {backgroundColor: `${tokens.primary}1A`}]}>
-            <Text style={[styles.tagText, {color: tokens.primary}]}>{coreT({key: "ui.common.builtin"})}</Text>
+        <View style={builtinTagStyles.tag}>
+            <Text style={builtinTagStyles.tagText}>{coreT({key: "ui.common.builtin"})}</Text>
         </View>
     );
 }
-
-const styles = StyleSheet.create({
-    tag: {
-        alignSelf: 'center',
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 999,
-    },
-    tagText: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
-});

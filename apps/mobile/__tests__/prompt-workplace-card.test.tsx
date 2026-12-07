@@ -11,6 +11,7 @@ import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {PromptWorkplaceCardData} from '@novel-master/core/prompt';
 import {PromptWorkplaceCard} from '@/components/prompt/PromptWorkplaceCard';
+import {lightTheme} from '@/ui/theme/tokens';
 import {promptTurnDetailSlot} from '@/lib/hooks/prompt/prompt-turn-callback';
 
 const mockNavigate = jest.fn();
@@ -20,39 +21,8 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: () => ({navigate: mockNavigate}),
 }));
 
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#F2F2F7',
-            bgSecondary: '#f4f4f5',
-            surface: '#fff',
-            surfaceElevated: '#fff',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#ddd',
-            primary: '#06c',
-        },
-    }),
-}))
-
-jest.mock('@/ui/theme/ThemeContext', () => ({
-    useTheme: () => ({
-        tokens: {
-            background: '#F2F2F7',
-            bgSecondary: '#f4f4f5',
-            surface: '#fff',
-            surfaceElevated: '#fff',
-            text: '#111',
-            textSecondary: '#666',
-            textTertiary: '#999',
-            border: '#ccc',
-            borderLight: '#ddd',
-            primary: '#06c',
-        },
-    }),
-}));
+// exp/unistyles：组件色面读 unistyles 注册主题（全局 setupFiles 注册的 lightTheme），
+// 不再消费 ThemeContext——断言一律对 lightTheme token 值。
 
 /** 样式数组拍平成单对象（与 prompt-turn-card.test 同款）。 */
 function flattenStyle(style: unknown): Record<string, unknown> {
@@ -158,13 +128,13 @@ describe('PromptWorkplaceCard（T-WP1）', () => {
             expandedTree.root.findByProps({testID: 'prompt-workplace-file-preview-text'})
                 .props.numberOfLines,
         ).toBe(6);
-        // R3：预览正文用正常正文色（mock token text=#111），非禁用灰 #666。
+        // R3：预览正文用正常正文色（lightTheme.text），非禁用灰。
         expect(
             flattenStyle(
                 expandedTree.root.findByProps({testID: 'prompt-workplace-file-preview-text'})
                     .props.style,
             ).color,
-        ).toBe('#111');
+        ).toBe(lightTheme.text);
         // 未展开的文件不出预览卡（滤宿主层防复合/宿主双计）。
         expect(
             expandedTree.root
@@ -199,13 +169,13 @@ describe('PromptWorkplaceCard（T-WP1）', () => {
             tree.root.findByProps({testID: 'prompt-workplace-card'}).props.style,
         );
         expect(group.borderLeftWidth).toBe(3);
-        expect(group.borderLeftColor).toBe('#06c');
-        expect(group.backgroundColor).toBe('#f4f4f5');
+        expect(group.borderLeftColor).toBe(lightTheme.primary);
+        expect(group.backgroundColor).toBe(lightTheme.bgSecondary);
         const preview = flatten(
             tree.root.findByProps({testID: 'prompt-workplace-file-preview'}).props
                 .style,
         );
-        expect(preview.backgroundColor).toBe('#fff');
+        expect(preview.backgroundColor).toBe(lightTheme.surface);
         expect(preview.borderLeftWidth).toBe(3);
     });
 });

@@ -204,13 +204,13 @@ describe('ProfileTabScreen 分卡与行', () => {
     it('按顺序渲染 10 张卡（文件浏览器、模型、智能体、MCP、搜索、技能、数据、对话偏好、界面、关于），每行 testID 存在，图标块下没有任何 emoji', async () => {
         const renderer = await renderScreen();
         const groups = renderer.root.findAllByProps({testID: 'profile-groups'})[0];
-        // 分组卡片：PreferenceGroup 的卡片宿主 View（样式数组的第二项带 shadowColor）。
-        const cards = groups.findAll(node => node.type === 'View' && Array.isArray(node.props.style) && node.props.style[1]?.shadowColor != null);
+        // 分组卡片：PreferenceGroup 的卡片宿主 View（unistyles 解析后的单对象样式带 shadowColor）。
+        const cards = groups.findAll(node => node.type === 'View' && !Array.isArray(node.props.style) && node.props.style?.shadowColor != null);
         expect(cards.length).toBe(10);
         const orderedIds = cards.flatMap(card => card.findAll(node => (ROW_IDS as string[]).includes(node.props.testID)).map(node => node.props.testID).filter((id, index, all) => all.indexOf(id) === index));
         expect(orderedIds).toEqual(ROW_IDS);
-        // 图标块：IconTile 的 40×40 View。
-        const tiles = renderer.root.findAll(node => node.type === 'View' && Array.isArray(node.props.style) && node.props.style[0]?.width === 40 && node.props.style[0]?.height === 40);
+        // 图标块：IconTile 的 40×40 View（unistyles 解析后的单对象样式）。
+        const tiles = renderer.root.findAll(node => node.type === 'View' && !Array.isArray(node.props.style) && node.props.style?.width === 40 && node.props.style?.height === 40);
         expect(tiles.length).toBe(20);
         expect(tiles.some(tile => EMOJI.test(treeText(tile)))).toBe(false);
         expect(treeText(renderer.root)).not.toMatch(EMOJI);
@@ -257,7 +257,7 @@ describe('ProfileTabScreen 分卡与行', () => {
     it('三条新键的分组标题卡：按行 testID 断言分组（模型卡 2 行、智能体卡 2 行、数据卡 4 行、对话偏好卡 2 行、界面卡 5 行（iOS））', async () => {
         const renderer = await renderScreen();
         // 分组卡片：PreferenceGroup 的卡片宿主 View；往上两层（Fragment → 分组 View）是分组，有小标题时第一个子节点是标题 Text。
-        const cards = renderer.root.findAll(node => node.type === 'View' && Array.isArray(node.props.style) && node.props.style[1]?.shadowColor != null);
+        const cards = renderer.root.findAll(node => node.type === 'View' && !Array.isArray(node.props.style) && node.props.style?.shadowColor != null);
         const titled = cards.map(card => ({group: card.parent.parent, card})).filter(({group}) => group.children.length === 2).map(({group, card}) => ({title: treeText(group.children[0]), rows: card.findAll(node => (ROW_IDS as string[]).includes(node.props.testID)).map(node => node.props.testID).filter((id, index, all) => all.indexOf(id) === index)}));
         // 三条新键的标题取 coreT 的返回值（core 重建前它回显键名），不写死文案。
         const title = (key: 'ui.nav.profile_agents' | 'ui.nav.profile_chat' | 'ui.nav.profile_appearance' | 'ui.common.model' | 'ui.nav.settings_data') => coreT({key});

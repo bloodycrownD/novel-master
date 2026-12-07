@@ -2,12 +2,14 @@
  * 单/双输入文本弹窗（新建/重命名/添加模型等，cr-fix-spec comp-rest/C-2）：
  * variant center 居中卡片，bottom 贴底 sheet（吸收原 EditModelNameModal 与
  * AddModelModal）。1–2 个输入，必填项 trim 非空才能提交，提交期间禁用按钮，
- * onConfirm 正常返回（不 throw）后自动关闭。
+ * onConfirm 正常返回（不 throw）后自动关闭。TextInput 的 placeholderTextColor
+ * 是 props（非样式），经 useUnistyles 取主题值。
  */
 import React, {useEffect, useState} from 'react';
 import {coreT} from '@/i18n/core';
-import {Pressable, StyleSheet, Text, TextInput, View, type TextInputProps} from 'react-native';
-import {useTheme} from '@/ui/theme/ThemeContext';
+import {Pressable, Text, TextInput, View, type TextInputProps} from 'react-native';
+import {useUnistyles} from 'react-native-unistyles';
+import {textPromptModalStyles as styles} from '@/styles/ui/dialog/TextPromptModal.styles';
 import {ModalShell} from './ModalShell';
 
 type PromptField = {
@@ -38,7 +40,7 @@ type Props = {
 };
 
 export function TextPromptModal({visible, title, variant = 'center', label, placeholder, initialValue = '', autoCapitalize, fields, confirmLabel = coreT({key: "ui.common.confirm"}), onClose, onConfirm}: Props) {
-    const {tokens} = useTheme();
+    const {theme} = useUnistyles();
     const effectiveFields: PromptField[] = fields ?? [{label, placeholder, initialValue, autoCapitalize}];
     const [values, setValues] = useState<string[]>(() => effectiveFields.map(field => field.initialValue ?? ''));
     const [saving, setSaving] = useState(false);
@@ -85,24 +87,17 @@ export function TextPromptModal({visible, title, variant = 'center', label, plac
             keyboardVerticalOffset={isBottom ? 0 : 24}
             panelStyle={isBottom ? styles.panelBottom : styles.panelCenter}
         >
-            <Text style={[isBottom ? styles.title : styles.titleCenter, {color: tokens.text}]}>{title}</Text>
+            <Text style={isBottom ? styles.title : styles.titleCenter}>{title}</Text>
             {effectiveFields.map((field, index) => (
                 <View key={index}>
-                    {field.label ? <Text style={[styles.label, {color: tokens.textSecondary}]}>{field.label}</Text> : null}
+                    {field.label ? <Text style={styles.label}>{field.label}</Text> : null}
                     <TextInput
                         testID={index === 0 ? 'text-prompt-input' : undefined}
-                        style={[
-                            styles.input,
-                            {
-                                color: tokens.text,
-                                borderColor: tokens.border,
-                                backgroundColor: tokens.background,
-                            },
-                        ]}
+                        style={styles.input}
                         value={values[index] ?? ''}
                         onChangeText={text => setValueAt(index, text)}
                         placeholder={field.placeholder}
-                        placeholderTextColor={tokens.textSecondary}
+                        placeholderTextColor={theme.textSecondary}
                         autoFocus={index === 0}
                         autoCorrect={false}
                         autoCapitalize={field.autoCapitalize}
@@ -116,15 +111,10 @@ export function TextPromptModal({visible, title, variant = 'center', label, plac
           （还原旧 AddModelModal 的 16，勿再叠加 marginTop）。 */}
             <View style={isBottom ? styles.actionsBottom : styles.actionsCenter}>
                 <Pressable onPress={onClose} style={styles.btn}>
-                    <Text style={{color: tokens.textSecondary}}>{coreT({key: "ui.common.cancel"})}</Text>
+                    <Text style={styles.cancelText}>{coreT({key: "ui.common.cancel"})}</Text>
                 </Pressable>
                 <Pressable testID="text-prompt-submit" onPress={() => handleConfirm().catch(() => undefined)} style={styles.btn} disabled={!canSubmit}>
-                    <Text
-                        style={{
-                            color: canSubmit ? tokens.primary : tokens.textTertiary,
-                            fontWeight: '600',
-                        }}
-                    >
+                    <Text style={styles.confirmText(canSubmit)}>
                         {saving ? coreT({key: "ui.common.saving"}) : confirmLabel}
                     </Text>
                 </Pressable>
@@ -132,60 +122,3 @@ export function TextPromptModal({visible, title, variant = 'center', label, plac
         </ModalShell>
     );
 }
-
-const styles = StyleSheet.create({
-    panelCenter: {
-        width: '100%',
-        maxWidth: 360,
-        borderRadius: 16,
-        padding: 20,
-    },
-    panelBottom: {
-        borderTopLeftRadius: 12,
-        borderTopRightRadius: 12,
-        padding: 20,
-        paddingBottom: 32,
-        gap: 8,
-    },
-    // center 面板无 gap，标题下间距由 titleCenter 自带 marginBottom 12（旧居中版值）；
-    // bottom 靠 panel gap 8 还原旧 marginBottom 8，title 不能再加。
-    title: {
-        fontSize: 18,
-        fontWeight: '600',
-        textAlign: 'center',
-    },
-    titleCenter: {
-        fontSize: 18,
-        fontWeight: '600',
-        textAlign: 'center',
-        marginBottom: 12,
-    },
-    label: {
-        fontSize: 13,
-        marginBottom: 6,
-    },
-    input: {
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 10,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        fontSize: 16,
-        marginBottom: 8,
-    },
-    actionsCenter: {
-        flexDirection: 'row',
-        justifyContent: 'flex-end',
-        gap: 16,
-        marginTop: 8,
-    },
-    actionsBottom: {
-        flexDirection: 'row',
-        justifyContent: 'flex-end',
-        gap: 16,
-        marginTop: 0,
-    },
-    btn: {
-        paddingVertical: 8,
-        paddingHorizontal: 4,
-    },
-});

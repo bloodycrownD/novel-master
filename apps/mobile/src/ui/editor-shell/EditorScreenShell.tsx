@@ -14,18 +14,23 @@
  *
  * 预览三件套（`toggle` / `segmented` / `previewMode`+`preview`）全部可选：
  * 都不传 = **纯编辑态**（chat 输入框全屏就只要编辑），不渲染右侧切换与档位条。
+ * 颜色走 unistyles 主题（styles/ui/editor-shell/EditorScreenShell.styles）；
+ * toolbarBorderColor 仍由调用方传色值（两屏分别取 border / borderLight），
+ * titleFontSize 等尺寸实参按 props 内联。
  */
 import React from 'react';
-import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Platform, Pressable, Text, View} from 'react-native';
 import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import type {ThemeTokens} from '@/ui/theme/tokens';
 import {SegmentedControl, type SegmentOption} from '@/ui/segmented-control/SegmentedControl';
+import {editorScreenShellStyles as styles} from '@/styles/ui/editor-shell/EditorScreenShell.styles';
 import {AndroidKeyboardClipBody} from './AndroidKeyboardClipBody';
 import {coreT} from '@/i18n/core';
 
 type EditorScreenShellProps<T extends string> = {
-    tokens: ThemeTokens;
-    /** toolbar 底部分隔线颜色（各屏分别取 tokens.border / borderLight）。 */
+    /** @deprecated 样式迁移后颜色走 unistyles 主题，此参数不再消费；调用方清理完前保留。 */
+    tokens?: ThemeTokens;
+    /** toolbar 底部分隔线颜色（各屏分别取 border / borderLight）。 */
     toolbarBorderColor: string;
     /** 标题（含 danger 着色）；**不传且无 save/toggle/titlePress 时整个 toolbar 不渲染**
    * ——导航栏已有标题、页面内又只有一个重复标题的场景（chat 输入框全屏纯编辑态）。 */
@@ -71,11 +76,10 @@ type EditorScreenShellProps<T extends string> = {
 };
 
 export function EditorScreenShell<T extends string>({
-    tokens,
     toolbarBorderColor,
     save,
     title,
-    titleDanger,
+    titleDanger = false,
     titleFontSize = 13,
     titlePress,
     toggle,
@@ -85,7 +89,6 @@ export function EditorScreenShell<T extends string>({
     preview,
     editor,
 }: EditorScreenShellProps<T>) {
-    const titleColor = titleDanger ? tokens.danger : tokens.textSecondary;
     /** 无标题、无动作位 → 整行不渲染：导航栏已有标题时别在页内再叠一个重复标题。 */
     const hasToolbar = save != null || title != null || titlePress != null || toggle != null;
 
@@ -95,14 +98,14 @@ export function EditorScreenShell<T extends string>({
         if (titlePress) {
             titleNode = (
                 <Pressable testID={titlePress.testID} style={styles.toolbarTitle} onPress={titlePress.onPress} accessibilityRole="button" accessibilityLabel={coreT({key: "ui.common.dismiss_keyboard"})}>
-                    <Text style={[styles.toolbarTitleText, {color: titleColor, fontSize: titleFontSize}]} numberOfLines={1} ellipsizeMode="tail">
+                    <Text style={[styles.toolbarTitleText, styles.titleText(titleDanger), {fontSize: titleFontSize}]} numberOfLines={1} ellipsizeMode="tail">
                         {title}
                     </Text>
                 </Pressable>
             );
         } else {
             titleNode = (
-                <Text style={[styles.toolbarTitle, styles.toolbarTitleText, {color: titleColor, fontSize: titleFontSize}]} numberOfLines={1} ellipsizeMode="tail">
+                <Text style={[styles.toolbarTitle, styles.toolbarTitleText, styles.titleText(titleDanger), {fontSize: titleFontSize}]} numberOfLines={1} ellipsizeMode="tail">
                     {title}
                 </Text>
             );
@@ -115,14 +118,7 @@ export function EditorScreenShell<T extends string>({
                 <View testID="editor-screen-toolbar" style={[styles.toolbar, {borderBottomColor: toolbarBorderColor}]}>
                     {save ? (
                         <Pressable testID={save.testID} accessibilityLabel={save.accessibilityLabel} style={styles.toolbarBtn} onPress={save.onPress} disabled={save.disabled}>
-                            <Text
-                                style={[
-                                    styles.toolbarText,
-                                    {
-                                        color: save.disabled ? tokens.textSecondary : tokens.primary,
-                                    },
-                                ]}
-                            >
+                            <Text style={styles.saveText(save.disabled)}>
                                 {save.label}
                             </Text>
                         </Pressable>
@@ -130,14 +126,7 @@ export function EditorScreenShell<T extends string>({
                     {titleNode}
                     {toggle ? (
                         <Pressable testID={toggle.testID} accessibilityLabel={toggle.accessibilityLabel} style={styles.toolbarBtn} onPress={toggle.onPress}>
-                            <Text
-                                style={[
-                                    styles.toolbarText,
-                                    {
-                                        color: toggle.previewMode ? tokens.primary : tokens.textSecondary,
-                                    },
-                                ]}
-                            >
+                            <Text style={styles.toggleText(toggle.previewMode)}>
                                 {toggle.previewMode ? coreT({key: "ui.common.edit"}) : coreT({key: "ui.common.preview"})}
                             </Text>
                         </Pressable>
@@ -145,17 +134,17 @@ export function EditorScreenShell<T extends string>({
                 </View>
             ) : null}
             {toolbarExtra}
-            {previewMode && segmented ? <SegmentedControl options={segmented.options} value={segmented.value} onChange={segmented.onChange} tokens={tokens} /> : null}
+            {previewMode && segmented ? <SegmentedControl options={segmented.options} value={segmented.value} onChange={segmented.onChange} /> : null}
             {previewMode ? (
                 /* WebView owns scroll — no outer ScrollView (avoids nested scroll + height bugs). */
-                <View style={[styles.preview, {backgroundColor: tokens.surface}]}>{preview}</View>
+                <View style={styles.preview}>{preview}</View>
             ) : (
                 editor
             )}
         </>
     );
 
-    const rootStyle = [styles.root, {backgroundColor: tokens.background}];
+    const rootStyle = styles.root;
 
     // 预览无软键盘；编辑态 Android 抬升裁切，iOS 仍用 KAV padding。
     if (previewMode) {
@@ -176,24 +165,3 @@ export function EditorScreenShell<T extends string>({
         </KeyboardAvoidingView>
     );
 }
-
-const styles = StyleSheet.create({
-    root: {flex: 1},
-    toolbar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    toolbarBtn: {flexShrink: 0},
-    toolbarTitle: {
-        flex: 1,
-        flexShrink: 1,
-        minWidth: 0,
-    },
-    toolbarTitleText: {fontSize: 13, textAlign: 'center'},
-    toolbarText: {fontSize: 14, fontWeight: '600'},
-    preview: {flex: 1, minHeight: 0, padding: 12},
-});
