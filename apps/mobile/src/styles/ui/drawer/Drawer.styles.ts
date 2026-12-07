@@ -3,6 +3,7 @@
  * text 在深色下是浅色不能代替（历史拍板，保留字面量）。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {fill} from '@/styles/shared/layout.styles';
 
 export const drawerStyles = StyleSheet.create(theme => ({
     root: {
@@ -16,9 +17,7 @@ export const drawerStyles = StyleSheet.create(theme => ({
         ...StyleSheet.absoluteFill,
         backgroundColor: '#000000',
     },
-    fill: {
-        flex: 1,
-    },
+    fill: {...fill(theme)},
     panel: {
         height: '100%',
         backgroundColor: theme.surfaceElevated,

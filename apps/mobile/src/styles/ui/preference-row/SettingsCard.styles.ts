@@ -3,7 +3,7 @@ import {StyleSheet} from 'react-native-unistyles';
 
 export const settingsCardStyles = StyleSheet.create(theme => ({
     group: {gap: 10},
-    title: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6, color: theme.textSecondary},
-    hint: {fontSize: 12, lineHeight: 18, paddingHorizontal: 6, color: theme.textTertiary},
+    title: {fontSize: theme.fontSm, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6, color: theme.textSecondary},
+    hint: {fontSize: theme.fontSm, lineHeight: theme.lineHeightSm, paddingHorizontal: 6, color: theme.textTertiary},
     card: {padding: 14},
 }));

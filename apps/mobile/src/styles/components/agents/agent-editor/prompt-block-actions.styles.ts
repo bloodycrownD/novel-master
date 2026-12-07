@@ -4,5 +4,5 @@
 import {StyleSheet} from 'react-native-unistyles';
 
 export const promptBlockActionsStyles = StyleSheet.create(theme => ({
-    actions: {flexDirection: 'row', gap: 4},
+    actions: {flexDirection: 'row', gap: theme.spaceXs},
 }));

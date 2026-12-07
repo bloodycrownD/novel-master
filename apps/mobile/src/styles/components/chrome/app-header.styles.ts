@@ -4,6 +4,7 @@
  * paddingTop 用运行时 insets，留在组件内联（只装变量）。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {squareIconButton} from '@/styles/shared/control.styles';
 
 export const appHeaderStyles = StyleSheet.create(theme => ({
     bar: {borderBottomColor: theme.border},
@@ -16,20 +17,14 @@ export const appHeaderStyles = StyleSheet.create(theme => ({
     row: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 8,
+        paddingHorizontal: theme.spaceSm,
         paddingBottom: 10,
         minHeight: 48,
     },
     // 列表态（标签行 + 标题行）：顶部留 20，标签行落在状态栏与标题行之间的正中，右侧图标跟着标签居中。
-    rowSplit: {paddingTop: 20},
-    title: {flex: 1, fontSize: 18, fontWeight: '600', textAlign: 'center', color: theme.text},
-    iconBtn: {
-        width: 40,
-        height: 40,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 10,
-    },
+    rowSplit: {paddingTop: theme.spaceXl},
+    title: {flex: 1, fontSize: theme.fontTitle, fontWeight: '600', textAlign: 'center', color: theme.text},
+    iconBtn: {...squareIconButton(theme)},
     iconPlaceholder: {width: 40},
     // 动作位（「新建」）与菜单按钮（「?」）并排时的间距。
     actionGroup: {flexDirection: 'row', alignItems: 'center', gap: 2},

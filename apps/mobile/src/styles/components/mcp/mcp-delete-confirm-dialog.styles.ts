@@ -5,13 +5,13 @@ import {StyleSheet} from 'react-native-unistyles';
 
 export const mcpDeleteConfirmDialogStyles = StyleSheet.create(theme => ({
     panel: {
-        borderRadius: 16,
+        borderRadius: theme.radiusLg,
         width: '100%',
-        paddingHorizontal: 20,
-        paddingTop: 20,
-        paddingBottom: 8,
+        paddingHorizontal: theme.spaceXl,
+        paddingTop: theme.spaceXl,
+        paddingBottom: theme.spaceSm,
     },
     title: {fontSize: 17, fontWeight: '600', marginBottom: 14, color: theme.text},
-    body: {fontSize: 14, lineHeight: 21, marginBottom: 8, color: theme.textSecondary},
-    actions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 4},
+    body: {fontSize: theme.fontLg, lineHeight: 21, marginBottom: theme.spaceSm, color: theme.textSecondary},
+    actions: {flexDirection: 'row', justifyContent: 'flex-end', gap: theme.spaceXs},
 }));

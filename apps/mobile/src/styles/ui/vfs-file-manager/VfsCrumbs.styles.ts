@@ -5,8 +5,8 @@ import {StyleSheet} from 'react-native-unistyles';
 export const vfsCrumbsStyles = StyleSheet.create(theme => ({
     // 面包屑最多占屏宽的 2/3：再长在中间省略；右侧按钮组不被挤压。
     // flexShrink：所在行比 2/3 屏还窄时跟着收。
-    crumbs: {flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8, flexShrink: 1, maxWidth: Math.round(Dimensions.get('window').width * (2 / 3))},
-    crumb: {flexShrink: 1, fontSize: 15, fontWeight: '600', includeFontPadding: false, color: theme.text},
+    crumbs: {flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: theme.spaceSm, flexShrink: 1, maxWidth: Math.round(Dimensions.get('window').width * (2 / 3))},
+    crumb: {flexShrink: 1, fontSize: theme.fontXl, fontWeight: '600', includeFontPadding: false, color: theme.text},
     crumbPart: {color: theme.textSecondary},
     crumbSep: {color: theme.textTertiary},
     folderIcon: {margin: 0, width: 24},

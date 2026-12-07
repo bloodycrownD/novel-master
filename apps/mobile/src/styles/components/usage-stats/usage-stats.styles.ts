@@ -15,22 +15,22 @@ export const styles = StyleSheet.create(theme => ({
         paddingHorizontal: 10,
     },
     loader: {
-        marginVertical: 8,
+        marginVertical: theme.spaceSm,
     },
     errorBar: {
         borderWidth: 1,
-        borderRadius: 8,
-        paddingHorizontal: 12,
+        borderRadius: theme.radiusSm,
+        paddingHorizontal: theme.spaceMd,
         paddingVertical: 10,
     },
     empty: {
-        padding: 20,
-        gap: 8,
+        padding: theme.spaceXl,
+        gap: theme.spaceSm,
         alignItems: 'center',
     },
     emptyText: {
-        fontSize: 13,
-        lineHeight: 20,
+        fontSize: theme.fontMd,
+        lineHeight: theme.lineHeightMd,
         textAlign: 'center',
     },
     summaryGrid: {
@@ -41,10 +41,10 @@ export const styles = StyleSheet.create(theme => ({
     tile: {
         flexGrow: 1,
         flexBasis: '47%',
-        borderRadius: 12,
+        borderRadius: theme.radiusMd,
         paddingHorizontal: 14,
-        paddingVertical: 12,
-        gap: 4,
+        paddingVertical: theme.spaceMd,
+        gap: theme.spaceXs,
     },
     tileThird: {
         flexBasis: '31%',
@@ -55,15 +55,15 @@ export const styles = StyleSheet.create(theme => ({
     reqRow: {
         paddingVertical: 10,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        gap: 4,
+        gap: theme.spaceXs,
     },
     reqRowHead: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        gap: 12,
+        gap: theme.spaceMd,
     },
     reqRowDetail: {
-        fontSize: 12,
+        fontSize: theme.fontSm,
         lineHeight: 17,
     },
     reqPager: {
@@ -71,12 +71,12 @@ export const styles = StyleSheet.create(theme => ({
         alignItems: 'center',
         justifyContent: 'center',
         flexWrap: 'wrap',
-        gap: 8,
-        marginTop: 8,
+        gap: theme.spaceSm,
+        marginTop: theme.spaceSm,
     },
     reqPagerBtn: {
         borderWidth: 1,
-        borderRadius: 8,
+        borderRadius: theme.radiusSm,
         paddingHorizontal: 10,
         paddingVertical: 5,
     },
@@ -84,18 +84,18 @@ export const styles = StyleSheet.create(theme => ({
         minWidth: 30,
         minHeight: 28,
         borderWidth: 1,
-        borderRadius: 8,
+        borderRadius: theme.radiusSm,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: 4,
+        paddingHorizontal: theme.spaceXs,
     },
     reqPageGap: {
-        fontSize: 12,
-        lineHeight: 18,
+        fontSize: theme.fontSm,
+        lineHeight: theme.lineHeightSm,
     },
     tileLabel: {
-        fontSize: 12,
-        lineHeight: 16,
+        fontSize: theme.fontSm,
+        lineHeight: theme.lineHeightXs,
     },
     tileValue: {
         fontSize: 22,
@@ -111,7 +111,7 @@ export const styles = StyleSheet.create(theme => ({
     pieMainRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 16,
+        gap: theme.spaceLg,
         alignSelf: 'stretch',
     },
     pieSideDetail: {
@@ -119,25 +119,25 @@ export const styles = StyleSheet.create(theme => ({
         gap: 2,
     },
     pieSideDetailLabel: {
-        fontSize: 13,
+        fontSize: theme.fontMd,
         lineHeight: 19,
         fontWeight: '600',
-        marginBottom: 4,
+        marginBottom: theme.spaceXs,
     },
     pieSideDetailLine: {
-        fontSize: 12,
-        lineHeight: 18,
+        fontSize: theme.fontSm,
+        lineHeight: theme.lineHeightSm,
     },
     pieLegend: {
-        marginTop: 8,
-        gap: 4,
+        marginTop: theme.spaceSm,
+        gap: theme.spaceXs,
         alignSelf: 'stretch',
     },
     pieLegendItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
-        paddingVertical: 4,
+        gap: theme.spaceSm,
+        paddingVertical: theme.spaceXs,
     },
     pieLegendDot: {
         width: 10,
@@ -146,25 +146,25 @@ export const styles = StyleSheet.create(theme => ({
     },
     pieLegendLabel: {
         flexShrink: 1,
-        fontSize: 13,
+        fontSize: theme.fontMd,
     },
     /* 图例常驻百分比列：固定最小宽右对齐，长 label 截断也顶不掉它 */
     pieLegendPercent: {
         minWidth: 40,
         textAlign: 'right',
-        fontSize: 13,
+        fontSize: theme.fontMd,
     },
     dayDetailSummary: {
-        fontSize: 12,
-        marginBottom: 8,
+        fontSize: theme.fontSm,
+        marginBottom: theme.spaceSm,
     },
     /* 长按详情固定行：图下方常驻展示，不用浮层（规避手势冲突） */
     inspectRow: {
         marginTop: 6,
     },
     inspectText: {
-        fontSize: 12,
-        lineHeight: 18,
+        fontSize: theme.fontSm,
+        lineHeight: theme.lineHeightSm,
     },
     backdrop: {
         flex: 1,
@@ -174,10 +174,10 @@ export const styles = StyleSheet.create(theme => ({
     },
     pickerSheet: {
         maxHeight: 420,
-        borderTopLeftRadius: 16,
-        borderTopRightRadius: 16,
-        paddingTop: 16,
-        paddingBottom: 8,
+        borderTopLeftRadius: theme.radiusLg,
+        borderTopRightRadius: theme.radiusLg,
+        paddingTop: theme.spaceLg,
+        paddingBottom: theme.spaceSm,
     },
     // 选项列表区：在 maxHeight 内占据剩余空间并可滚动；paddingBottom 移到
     // 列表内容上，避免列表滚到底时被面板底部 padding 挡住最后一项。
@@ -185,21 +185,21 @@ export const styles = StyleSheet.create(theme => ({
         flexGrow: 1,
     },
     pickerListContent: {
-        paddingBottom: 24,
+        paddingBottom: theme.spaceXxl,
     },
     pickerTitle: {
-        fontSize: 16,
+        fontSize: theme.fontXxl,
         fontWeight: '600',
         textAlign: 'center',
-        marginBottom: 8,
+        marginBottom: theme.spaceSm,
     },
     pickerRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: 20,
+        paddingHorizontal: theme.spaceXl,
         paddingVertical: 14,
         borderBottomWidth: StyleSheet.hairlineWidth,
-        gap: 8,
+        gap: theme.spaceSm,
     },
 }));

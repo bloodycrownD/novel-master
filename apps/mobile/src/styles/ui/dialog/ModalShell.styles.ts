@@ -1,18 +1,17 @@
 /** 弹窗/底部 sheet 统一骨架样式：panel 底色取主题；定位容器按 variant 三档。 */
 import {StyleSheet} from 'react-native-unistyles';
+import {fill} from '@/styles/shared/layout.styles';
 
 export const modalShellStyles = StyleSheet.create(theme => ({
     // 遮罩色放 root（而非定位容器）：KAV 加的 paddingBottom 区域也属于 root 的
     // padding box，会被 backgroundColor 覆盖，键盘弹起后底部不透白条。
     // （默认遮罩色由组件按 backdropOpacity 现算，见 ModalShell。）
-    root: {
-        flex: 1,
-    },
+    root: {...fill(theme)},
     center: {
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 24,
+        padding: theme.spaceXxl,
     },
     bottom: {
         flex: 1,
@@ -25,7 +24,5 @@ export const modalShellStyles = StyleSheet.create(theme => ({
         flexDirection: 'row',
     },
     panel: {backgroundColor: theme.surfaceElevated},
-    leftBackdrop: {
-        flex: 1,
-    },
+    leftBackdrop: {...fill(theme)},
 }));

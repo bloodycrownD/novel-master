@@ -3,29 +3,31 @@
  * 行尾徽标按 deleted / current 两态分叉用动态函数实参。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {screenFill, centerFill} from '@/styles/shared/layout.styles';
+import {caption} from '@/styles/shared/text.styles';
 
 export const fileHistoryStyles = StyleSheet.create(theme => ({
-    root: {flex: 1, backgroundColor: theme.background},
-    pathHeader: {fontSize: 12, paddingHorizontal: 16, paddingVertical: 8, color: theme.textSecondary},
-    center: {flex: 1, justifyContent: 'center', alignItems: 'center'},
-    listContent: {paddingHorizontal: 16, paddingBottom: 24},
+    root: {...screenFill(theme)},
+    pathHeader: {fontSize: theme.fontSm, paddingHorizontal: theme.spaceLg, paddingVertical: theme.spaceSm, color: theme.textSecondary},
+    center: {...centerFill(theme)},
+    listContent: {paddingHorizontal: theme.spaceLg, paddingBottom: theme.spaceXxl},
     row: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
-        paddingVertical: 12,
+        gap: theme.spaceSm,
+        paddingVertical: theme.spaceMd,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: theme.border,
     },
     rowMain: {flex: 1, gap: 2},
-    rowVersion: {fontSize: 14, fontWeight: '600', color: theme.text},
-    rowMeta: {fontSize: 12, color: theme.textSecondary},
-    restoreText: {fontSize: 13, color: theme.primary},
+    rowVersion: {fontSize: theme.fontLg, fontWeight: '600', color: theme.text},
+    rowMeta: {...caption(theme)},
+    restoreText: {fontSize: theme.fontMd, color: theme.primary},
     rowTail: {flexDirection: 'row', alignItems: 'center', gap: 6},
     // nm-style: keep-local — unistyles 动态函数必须注册在 StyleSheet.create 里（主题依赖
     // 追踪靠它），内联进渲染会失去主题响应。
     tag: (kind: 'deleted' | 'current') => ({
-        fontSize: 11,
+        fontSize: theme.fontXs,
         borderWidth: StyleSheet.hairlineWidth,
         borderRadius: 4,
         paddingHorizontal: 5,
@@ -36,9 +38,9 @@ export const fileHistoryStyles = StyleSheet.create(theme => ({
     }),
     restoreBtn: {
         borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: 8,
+        borderRadius: theme.radiusSm,
         paddingHorizontal: 10,
-        paddingVertical: 4,
+        paddingVertical: theme.spaceXs,
         borderColor: theme.border,
     },
 }));

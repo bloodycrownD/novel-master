@@ -112,6 +112,28 @@ function tokens(s: DynamicScheme): ThemeTokens {
         menuCornerRadius: 12,
         dialogCornerRadius: 20,
         fieldCornerRadius: 12,
+        // 数值档位（间距/字号/行高/通用圆角/阴影色）同上，是排版形状不是颜色，不随种子色与明暗模式变，
+        // 深浅两套主题取同一组值；档位从 src/styles 全量用量按频率拟定，依据见 docs/Iterations/style-scale/scale.md。
+        radiusSm: 8,
+        radiusMd: 12,
+        radiusLg: 16,
+        shadowColor: '#000000',
+        spaceXs: 4,
+        spaceSm: 8,
+        spaceMd: 12,
+        spaceLg: 16,
+        spaceXl: 20,
+        spaceXxl: 24,
+        fontXs: 11,
+        fontSm: 12,
+        fontMd: 13,
+        fontLg: 14,
+        fontXl: 15,
+        fontXxl: 16,
+        fontTitle: 18,
+        lineHeightXs: 16,
+        lineHeightSm: 18,
+        lineHeightMd: 20,
     };
 }
 

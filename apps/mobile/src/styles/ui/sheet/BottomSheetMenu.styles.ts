@@ -3,22 +3,23 @@ import {StyleSheet} from 'react-native-unistyles';
 
 export const bottomSheetMenuStyles = StyleSheet.create(theme => ({
     sheet: {
-        borderTopLeftRadius: 12,
-        borderTopRightRadius: 12,
+        // 底部 sheet 顶部圆角走通用中档 12（radiusMd；菜单语义档 menuCornerRadius 只归锚定菜单，不借）。
+        borderTopLeftRadius: theme.radiusMd,
+        borderTopRightRadius: theme.radiusMd,
         overflow: 'hidden',
     },
     title: {
         textAlign: 'center',
-        paddingVertical: 12,
-        fontSize: 13,
+        paddingVertical: theme.spaceMd,
+        fontSize: theme.fontMd,
         color: theme.textSecondary,
     },
     item: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
-        paddingVertical: 16,
-        paddingHorizontal: 20,
+        gap: theme.spaceMd,
+        paddingVertical: theme.spaceLg,
+        paddingHorizontal: theme.spaceXl,
         borderTopWidth: StyleSheet.hairlineWidth,
         borderTopColor: theme.border,
     },
@@ -26,7 +27,7 @@ export const bottomSheetMenuStyles = StyleSheet.create(theme => ({
     // nm-style: keep-local — unistyles 动态函数必须注册在 StyleSheet.create 里（主题依赖追踪靠它）。
     itemText: (state: 'text' | 'disabled' | 'danger') => {
         const color = {text: theme.text, disabled: theme.textTertiary, danger: theme.danger}[state];
-        return {fontSize: 16, color};
+        return {fontSize: theme.fontXxl, color};
     },
-    cancelText: {fontSize: 16, color: theme.textSecondary},
+    cancelText: {fontSize: theme.fontXxl, color: theme.textSecondary},
 }));

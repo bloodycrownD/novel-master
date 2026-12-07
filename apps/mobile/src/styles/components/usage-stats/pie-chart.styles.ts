@@ -12,7 +12,7 @@ export const pieChartStyles = StyleSheet.create(theme => ({
     pieMainRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 16,
+        gap: theme.spaceLg,
         alignSelf: 'stretch',
     },
     pieSideDetail: {
@@ -20,27 +20,27 @@ export const pieChartStyles = StyleSheet.create(theme => ({
         gap: 2,
     },
     pieSideDetailLabel: {
-        fontSize: 13,
+        fontSize: theme.fontMd,
         lineHeight: 19,
         fontWeight: '600',
-        marginBottom: 4,
+        marginBottom: theme.spaceXs,
         color: theme.primary,
     },
     pieSideDetailLine: {
-        fontSize: 12,
-        lineHeight: 18,
+        fontSize: theme.fontSm,
+        lineHeight: theme.lineHeightSm,
         color: theme.textSecondary,
     },
     pieLegend: {
-        marginTop: 8,
-        gap: 4,
+        marginTop: theme.spaceSm,
+        gap: theme.spaceXs,
         alignSelf: 'stretch',
     },
     pieLegendItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
-        paddingVertical: 4,
+        gap: theme.spaceSm,
+        paddingVertical: theme.spaceXs,
     },
     /** 图例点色（扇区色板运行时计算）与图例行选中态。
      * nm-style: keep-local — unistyles 动态函数必须注册在 StyleSheet.create 里（主题依赖追踪靠它），内联进渲染会失去主题响应。 */
@@ -54,14 +54,14 @@ export const pieChartStyles = StyleSheet.create(theme => ({
      * nm-style: keep-local — 同上：unistyles 动态函数不能内联出样式表。 */
     pieLegendLabel: (selected: boolean) => ({
         flexShrink: 1,
-        fontSize: 13,
+        fontSize: theme.fontMd,
         color: selected ? theme.primary : theme.text,
     }),
     /* 图例常驻百分比列：固定最小宽右对齐，长 label 截断也顶不掉它 */
     pieLegendPercent: {
         minWidth: 40,
         textAlign: 'right',
-        fontSize: 13,
+        fontSize: theme.fontMd,
         color: theme.textTertiary,
     },
 }));

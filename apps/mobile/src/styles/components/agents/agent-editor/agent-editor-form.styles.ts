@@ -6,16 +6,16 @@
 import {StyleSheet} from 'react-native-unistyles';
 
 export const styles = StyleSheet.create(theme => ({
-    banner: {fontSize: 14, fontWeight: '600', color: theme.textSecondary},
-    invalidTitle: {fontSize: 15, fontWeight: '600', lineHeight: 21, color: theme.text},
-    invalidReason: {fontSize: 13, lineHeight: 19, color: theme.textSecondary},
-    invalidDetail: {fontSize: 11, lineHeight: 16, color: theme.textTertiary},
+    banner: {fontSize: theme.fontLg, fontWeight: '600', color: theme.textSecondary},
+    invalidTitle: {fontSize: theme.fontXl, fontWeight: '600', lineHeight: 21, color: theme.text},
+    invalidReason: {fontSize: theme.fontMd, lineHeight: 19, color: theme.textSecondary},
+    invalidDetail: {fontSize: theme.fontXs, lineHeight: theme.lineHeightXs, color: theme.textTertiary},
     invalidText: {gap: 10},
-    invalidActions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 4},
-    blockList: {gap: 12},
+    invalidActions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spaceXs, marginTop: theme.spaceXs},
+    blockList: {gap: theme.spaceMd},
     blockCard: {borderWidth: 1, borderLeftWidth: 3, borderRadius: 10, overflow: 'hidden', gap: 10, backgroundColor: theme.surface, borderColor: theme.border, borderLeftColor: theme.primary},
-    blockHeader: {flexDirection: 'row', alignItems: 'center', minHeight: 40, gap: 8, paddingHorizontal: 12},
-    blockName: {flex: 1, fontSize: 15, fontWeight: '600', color: theme.text},
-    blockContent: {paddingHorizontal: 12, paddingBottom: 12},
-    emptyHint: {fontSize: 12, lineHeight: 18, textAlign: 'center', paddingVertical: 10, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, color: theme.textSecondary, borderColor: theme.borderLight},
+    blockHeader: {flexDirection: 'row', alignItems: 'center', minHeight: 40, gap: theme.spaceSm, paddingHorizontal: theme.spaceMd},
+    blockName: {flex: 1, fontSize: theme.fontXl, fontWeight: '600', color: theme.text},
+    blockContent: {paddingHorizontal: theme.spaceMd, paddingBottom: theme.spaceMd},
+    emptyHint: {fontSize: theme.fontSm, lineHeight: theme.lineHeightSm, textAlign: 'center', paddingVertical: 10, paddingHorizontal: theme.spaceMd, borderWidth: StyleSheet.hairlineWidth, borderRadius: theme.radiusSm, color: theme.textSecondary, borderColor: theme.borderLight},
 }));

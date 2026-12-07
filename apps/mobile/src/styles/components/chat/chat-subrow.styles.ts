@@ -7,18 +7,18 @@ export const chatSubrowStyles = StyleSheet.create(theme => ({
     row: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 16,
+        gap: theme.spaceSm,
+        paddingHorizontal: theme.spaceLg,
         paddingTop: 2,
-        paddingBottom: 8,
+        paddingBottom: theme.spaceSm,
     },
-    tabsRow: {paddingHorizontal: 16},
+    tabsRow: {paddingHorizontal: theme.spaceLg},
     // 内容区仍占 58（48 + 原 10 的底留白），但不再整体上抬：标题与按钮在两行之间垂直居中。
     titleRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: 8,
+        gap: theme.spaceXs,
+        paddingHorizontal: theme.spaceSm,
         // 顶部补 14：文字在行框里天然偏上，补完才落在「标签行底 → 首张卡片顶」这段的正中。
         paddingTop: 14,
         minHeight: 64,

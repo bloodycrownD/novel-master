@@ -26,8 +26,8 @@ export const textInputDialogStyles = StyleSheet.create(theme => ({
     },
     // 上下各留 8，内容一行时由容器的最小高度撑到 46、文字居中；内容多了随内容增高。
     input: {
-        fontSize: 15,
-        paddingVertical: 8,
+        fontSize: theme.fontXl,
+        paddingVertical: theme.spaceSm,
         paddingHorizontal: 14,
         flex: 1,
         variants: {
@@ -38,10 +38,10 @@ export const textInputDialogStyles = StyleSheet.create(theme => ({
             },
         },
     },
-    mono: {fontFamily: 'monospace', fontSize: 13},
-    paste: {fontSize: 13, paddingHorizontal: 4, color: theme.primary},
-    subtitle: {fontSize: 12, lineHeight: 18, marginTop: -8, marginBottom: 12, color: theme.textTertiary},
-    tail: {height: 28, minWidth: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4},
-    hint: {fontSize: 12, marginTop: 6, marginLeft: 4, color: theme.danger},
-    actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 14},
+    mono: {fontFamily: 'monospace', fontSize: theme.fontMd},
+    paste: {fontSize: theme.fontMd, paddingHorizontal: theme.spaceXs, color: theme.primary},
+    subtitle: {fontSize: theme.fontSm, lineHeight: theme.lineHeightSm, marginTop: -8, marginBottom: theme.spaceMd, color: theme.textTertiary},
+    tail: {height: 28, minWidth: 28, alignItems: 'center', justifyContent: 'center', paddingHorizontal: theme.spaceXs},
+    hint: {fontSize: theme.fontSm, marginTop: 6, marginLeft: theme.spaceXs, color: theme.danger},
+    actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: theme.spaceXs, marginTop: 14},
 }));

@@ -6,11 +6,11 @@ export const batchBarStyles = StyleSheet.create(theme => ({
         flexDirection: 'row',
         alignItems: 'center',
         minHeight: 56,
-        paddingHorizontal: 4,
+        paddingHorizontal: theme.spaceXs,
     },
     count: {
         flex: 1,
-        marginLeft: 12,
+        marginLeft: theme.spaceMd,
         color: theme.text,
     },
 }));

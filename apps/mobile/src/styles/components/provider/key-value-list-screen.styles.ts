@@ -9,7 +9,7 @@ import {Scheme} from '@/ui/theme/scheme';
 export const keyValueListScreenStyles = StyleSheet.create(theme => ({
     rows: {flex: 1},
     row: {flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingVertical: 6},
-    rowLabel: (dimmed: boolean) => ({width: 52, fontSize: 14, color: dimmed ? theme.textTertiary : theme.text}),
-    rowValue: (tone: 'normal' | 'danger' | 'muted') => ({flex: 1, fontFamily: 'monospace', fontSize: 13, color: {normal: theme.text, danger: theme.danger, muted: theme.textTertiary}[tone]}),
+    rowLabel: (dimmed: boolean) => ({width: 52, fontSize: theme.fontLg, color: dimmed ? theme.textTertiary : theme.text}),
+    rowValue: (tone: 'normal' | 'danger' | 'muted') => ({flex: 1, fontFamily: 'monospace', fontSize: theme.fontMd, color: {normal: theme.text, danger: theme.danger, muted: theme.textTertiary}[tone]}),
     rowPressed: {backgroundColor: Scheme.withAlpha(theme.text, 0.03)},
 }));

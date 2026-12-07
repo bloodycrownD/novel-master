@@ -22,9 +22,10 @@ describe('TextPromptModal 双变体间距（regression: center 标题贴死 / bo
     const component = read('src/ui/dialog/TextPromptModal.tsx');
 
     it('titleCenter 含 marginBottom:12（旧居中版值），bottom 的 title 无 marginBottom', () => {
-        expect(src).toMatch(/titleCenter:\s*\{[^}]*marginBottom:\s*12/);
+        // 档位收口后 marginBottom 12 由 dialogTitle 预设函数展开承载（spaceMd），title 字号 18 即 fontTitle。
+        expect(src).toMatch(/titleCenter:\s*\{\s*\.\.\.dialogTitle\(theme\)\s*\}/);
         expect(src).toMatch(
-            /title:\s*\{[^}]*fontSize:\s*18,\s*fontWeight:\s*'600',\s*textAlign:\s*'center'/,
+            /title:\s*\{[^}]*fontSize:\s*theme\.fontTitle,\s*fontWeight:\s*'600',\s*textAlign:\s*'center'/,
         );
     });
 
@@ -35,7 +36,7 @@ describe('TextPromptModal 双变体间距（regression: center 标题贴死 / bo
 
     it('actions 拆变体：bottom marginTop 0（gap8+input mb8=16），center marginTop 8', () => {
         expect(src).toMatch(/actionsBottom:\s*\{[^}]*marginTop:\s*0,?\s*\}/);
-        expect(src).toMatch(/actionsCenter:\s*\{[^}]*marginTop:\s*8,?\s*\}/);
+        expect(src).toMatch(/actionsCenter:\s*\{[^}]*marginTop:\s*theme\.spaceSm,?\s*\}/);
         expect(component).toMatch(
             /isBottom \? styles\.actionsBottom : styles\.actionsCenter/,
         );
@@ -54,7 +55,7 @@ describe('SkillPicker 面板观感还原', () => {
     it('sheetOverride：maxHeight 80% + 圆角 16（样式迁移 A 后样式住 src/styles）', () => {
         const src = read('src/styles/components/skills/skill-picker.styles.ts');
         expect(src).toMatch(/maxHeight:\s*'80%'/);
-        expect(src).toMatch(/borderTopLeftRadius:\s*16/);
+        expect(src).toMatch(/borderTopLeftRadius:\s*theme\.radiusLg/);
         expect(read('src/components/skills/SkillPicker.tsx')).toMatch(
             /cancelColor=\{tokens\.text\}/,
         );

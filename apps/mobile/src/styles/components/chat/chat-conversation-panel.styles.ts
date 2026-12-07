@@ -5,13 +5,14 @@
  * 两层都是 RN 兄弟节点，布局当帧生效）。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {fill, fillMinHeight, centerFill} from '@/styles/shared/layout.styles';
 
 export const chatConversationPanelStyles = StyleSheet.create(theme => ({
-    subviewFill: {flex: 1, minHeight: 0},
+    subviewFill: {...fillMinHeight(theme)},
     panelHidden: {display: 'none'},
     chatPanel: {flex: 1, backgroundColor: 'transparent'},
-    transcriptHost: {flex: 1, minHeight: 0},
-    flexFill: {flex: 1},
-    placeholder: {flex: 1, justifyContent: 'center', alignItems: 'center'},
+    transcriptHost: {...fillMinHeight(theme)},
+    flexFill: {...fill(theme)},
+    placeholder: {...centerFill(theme)},
     placeholderText: {color: theme.textSecondary},
 }));

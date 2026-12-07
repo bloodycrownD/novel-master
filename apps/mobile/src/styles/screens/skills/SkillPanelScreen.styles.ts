@@ -3,7 +3,7 @@
  */
 import {StyleSheet} from 'react-native-unistyles';
 
-export const skillPanelStyles = StyleSheet.create(() => ({
+export const skillPanelStyles = StyleSheet.create(theme => ({
     // 卡片之间的间距由 ListCard 自带（底部 8）；这里只给列表与顶栏、两侧的留白。
-    list: {paddingTop: 8},
+    list: {paddingTop: theme.spaceSm},
 }));

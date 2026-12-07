@@ -16,7 +16,7 @@ export const nativeChatComposerStyles = StyleSheet.create(theme => ({
     /** ⛶ 字形：钉死 lineHeight=字号 + 关 fontPadding（真机居中修正，2026-10-12）。 */
     fullscreenGlyph: {color: theme.textSecondary, fontSize: 20, lineHeight: 20, includeFontPadding: false},
     /** @ / $ 字形。 */
-    toolGlyph: {color: theme.textSecondary, fontSize: 16},
+    toolGlyph: {color: theme.textSecondary, fontSize: theme.fontXxl},
     /** 发送/终止钮底色：查表而非三元链。 */
     sendBtn: (variant: ComposerSendVariant) => ({backgroundColor: {primary: theme.primary, danger: theme.danger, disabled: theme.borderLight}[variant]}),
 }));

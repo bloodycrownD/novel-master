@@ -4,5 +4,5 @@
 import {StyleSheet} from 'react-native-unistyles';
 
 export const themePickerStyles = StyleSheet.create(theme => ({
-    value: {fontSize: 15, textAlign: 'center', marginBottom: 16, fontVariant: ['tabular-nums'], color: theme.textSecondary},
+    value: {fontSize: theme.fontXl, textAlign: 'center', marginBottom: theme.spaceLg, fontVariant: ['tabular-nums'], color: theme.textSecondary},
 }));

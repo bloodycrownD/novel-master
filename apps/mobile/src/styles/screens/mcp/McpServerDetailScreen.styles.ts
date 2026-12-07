@@ -13,6 +13,6 @@ export const mcpServerDetailStyles = StyleSheet.create(theme => ({
     // 追踪靠它），内联进渲染会失去主题响应。
     statusLine: (tone: McpStatusTone) => {
         const colors = {success: theme.success, secondary: theme.textSecondary, danger: theme.danger} as const;
-        return {fontSize: 14, lineHeight: 20, paddingHorizontal: 16, paddingVertical: 8, color: colors[tone]};
+        return {fontSize: theme.fontLg, lineHeight: theme.lineHeightMd, paddingHorizontal: theme.spaceLg, paddingVertical: theme.spaceSm, color: colors[tone]};
     },
 }));

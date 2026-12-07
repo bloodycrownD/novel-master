@@ -2,35 +2,36 @@
  * 子代理会话只读浏览页样式：布局 + 颜色统一走 unistyles 主题（ThemeProvider 喂值）。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {screenFill} from '@/styles/shared/layout.styles';
 
 export const subagentSessionStyles = StyleSheet.create(theme => ({
-    root: {flex: 1, backgroundColor: theme.background},
+    root: {...screenFill(theme)},
     center: {
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 24,
+        padding: theme.spaceXxl,
     },
     emptyText: {color: theme.textSecondary},
     interruptedBanner: {
         alignSelf: 'center',
-        marginTop: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 4,
-        borderRadius: 8,
+        marginTop: theme.spaceSm,
+        paddingHorizontal: theme.spaceMd,
+        paddingVertical: theme.spaceXs,
+        borderRadius: theme.radiusSm,
         borderWidth: 1,
         borderColor: theme.danger,
     },
     interruptedText: {
-        fontSize: 12,
+        fontSize: theme.fontSm,
         fontWeight: '600',
         color: theme.danger,
     },
     stopBtn: {
         position: 'absolute',
-        right: 16,
-        bottom: 24,
-        paddingHorizontal: 16,
+        right: theme.spaceLg,
+        bottom: theme.spaceXxl,
+        paddingHorizontal: theme.spaceLg,
         paddingVertical: 10,
         borderRadius: theme.radiusFull,
         borderWidth: 1,
@@ -40,7 +41,7 @@ export const subagentSessionStyles = StyleSheet.create(theme => ({
     },
     stopBtnText: {
         color: theme.alwaysWhite,
-        fontSize: 14,
+        fontSize: theme.fontLg,
         fontWeight: '600',
     },
 }));

@@ -7,29 +7,29 @@ import {StyleSheet} from 'react-native-unistyles';
 
 export const toolCallCardStyles = StyleSheet.create(theme => ({
     card: {
-        marginHorizontal: 12,
+        marginHorizontal: theme.spaceMd,
         marginVertical: 6,
-        padding: 12,
-        borderRadius: 8,
+        padding: theme.spaceMd,
+        borderRadius: theme.radiusSm,
         borderWidth: StyleSheet.hairlineWidth,
     },
     groupItem: {
         alignSelf: 'stretch',
         width: '100%',
         padding: 10,
-        borderRadius: 8,
+        borderRadius: theme.radiusSm,
         borderWidth: StyleSheet.hairlineWidth,
     },
     header: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        gap: 8,
+        gap: theme.spaceSm,
     },
-    name: {flex: 1, fontWeight: '600', fontSize: 14, color: theme.text},
-    status: (tone: 'primary' | 'danger' | 'textSecondary') => ({fontSize: 12, fontWeight: '500', color: {primary: theme.primary, danger: theme.danger, textSecondary: theme.textSecondary}[tone]}),
-    summary: {marginTop: 6, fontSize: 13, color: theme.textSecondary},
-    openHint: {marginTop: 8, fontSize: 12, fontWeight: '500', color: theme.primary},
+    name: {flex: 1, fontWeight: '600', fontSize: theme.fontLg, color: theme.text},
+    status: (tone: 'primary' | 'danger' | 'textSecondary') => ({fontSize: theme.fontSm, fontWeight: '500', color: {primary: theme.primary, danger: theme.danger, textSecondary: theme.textSecondary}[tone]}),
+    summary: {marginTop: 6, fontSize: theme.fontMd, color: theme.textSecondary},
+    openHint: {marginTop: theme.spaceSm, fontSize: theme.fontSm, fontWeight: '500', color: theme.primary},
     /** 可点卡：primary 描边 + 按压降透明。
      * nm-style: keep-local — unistyles 动态函数必须注册在 StyleSheet.create 里（主题依赖追踪靠它），内联进渲染会失去主题响应。 */
     openCard: (pressed: boolean) => ({backgroundColor: theme.surface, borderColor: theme.primary, opacity: pressed ? 0.85 : 1}),

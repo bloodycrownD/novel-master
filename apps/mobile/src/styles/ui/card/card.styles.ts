@@ -9,11 +9,11 @@ export const cardStyles = StyleSheet.create(theme => ({
     /** 卡片基础样式（无方向语义，纵向卡片如 FormSectionCard 用）。 */
     card: {
         marginHorizontal: 5,
-        marginBottom: 12,
-        padding: 16,
-        borderRadius: 16,
+        marginBottom: theme.spaceMd,
+        padding: theme.spaceLg,
+        borderRadius: theme.radiusLg,
         borderWidth: StyleSheet.hairlineWidth,
-        shadowColor: '#000',
+        shadowColor: theme.shadowColor,
         shadowOffset: {width: 0, height: 1},
         shadowOpacity: 0.08,
         shadowRadius: 3,

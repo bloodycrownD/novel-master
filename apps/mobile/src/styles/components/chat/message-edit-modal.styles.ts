@@ -3,6 +3,7 @@
  * 遮罩原硬编码 rgba(0,0,0,0.4)，改走居中对话框遮罩 token（亮色 0.32 / 暗色 0.55）。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {dialogTitle} from '@/styles/shared/text.styles';
 
 export const messageEditModalStyles = StyleSheet.create(theme => ({
     backdrop: {
@@ -11,26 +12,20 @@ export const messageEditModalStyles = StyleSheet.create(theme => ({
         alignItems: 'center',
         // 遮罩沿用原固定值（主题没有同值的 scrim token，换 token 会改变观感）。
         backgroundColor: 'rgba(0,0,0,0.4)',
-        paddingHorizontal: 24,
+        paddingHorizontal: theme.spaceXxl,
     },
     panel: {
         width: '100%',
         maxWidth: 360,
-        borderRadius: 16,
-        padding: 20,
+        borderRadius: theme.radiusLg,
+        padding: theme.spaceXl,
         maxHeight: '85%',
         overflow: 'hidden',
         backgroundColor: theme.surface,
     },
-    title: {
-        fontSize: 18,
-        fontWeight: '600',
-        marginBottom: 12,
-        textAlign: 'center',
-        color: theme.text,
-    },
+    title: {...dialogTitle(theme)},
     label: {
-        fontSize: 13,
+        fontSize: theme.fontMd,
         marginBottom: 6,
         color: theme.textSecondary,
     },
@@ -38,31 +33,31 @@ export const messageEditModalStyles = StyleSheet.create(theme => ({
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.border,
         borderRadius: 10,
-        paddingHorizontal: 12,
+        paddingHorizontal: theme.spaceMd,
         paddingVertical: 10,
-        fontSize: 16,
+        fontSize: theme.fontXxl,
         color: theme.text,
         backgroundColor: theme.background,
     },
     actions: {
         flexDirection: 'row',
         justifyContent: 'flex-end',
-        gap: 16,
-        marginTop: 16,
+        gap: theme.spaceLg,
+        marginTop: theme.spaceLg,
     },
     actionsRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginTop: 16,
+        marginTop: theme.spaceLg,
     },
     actionsEnd: {
         flexDirection: 'row',
-        gap: 16,
+        gap: theme.spaceLg,
     },
     btn: {
-        paddingVertical: 8,
-        paddingHorizontal: 4,
+        paddingVertical: theme.spaceSm,
+        paddingHorizontal: theme.spaceXs,
     },
     btnDelete: {color: theme.danger},
     btnMuted: {color: theme.textSecondary},

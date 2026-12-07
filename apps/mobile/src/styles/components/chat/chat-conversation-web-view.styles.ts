@@ -7,8 +7,8 @@ import {StyleSheet} from 'react-native-unistyles';
 
 export const chatConversationWebViewStyles = StyleSheet.create(theme => ({
     fill: {flex: 1, minHeight: 0, overflow: 'hidden'},
-    hint: {marginTop: 8, fontSize: 13, color: theme.textSecondary},
-    retry: {marginTop: 16, fontSize: 15, color: theme.primary},
+    hint: {marginTop: theme.spaceSm, fontSize: theme.fontMd, color: theme.textSecondary},
+    retry: {marginTop: theme.spaceLg, fontSize: theme.fontXl, color: theme.primary},
     errorText: {color: theme.text},
     webview: {flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: theme.background},
 }));
