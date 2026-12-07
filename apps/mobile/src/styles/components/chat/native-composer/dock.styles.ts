@@ -57,6 +57,8 @@ export const composerTokenCapsule = {
 } as const;
 
 import {StyleSheet} from 'react-native-unistyles';
+import {roundIconButton} from '@/styles/shared/control.styles';
+import {fill} from '@/styles/shared/layout.styles';
 import {composerToolBtnStyle} from '@/styles/components/chat/composer-toolbar.styles';
 import {attachmentDraftChipsStyles} from '@/styles/components/chat/attachment-draft-chips.styles';
 
@@ -114,17 +116,17 @@ export const composerDockStyles = StyleSheet.create(theme => ({
         flexShrink: 0,
         // 实底用主题 background：盖住转录区溢出，键盘顶起时不透出
         backgroundColor: theme.background,
-        paddingHorizontal: 12,
-        paddingTop: 4,
-        paddingBottom: 8,
+        paddingHorizontal: theme.spaceMd,
+        paddingTop: theme.spaceXs,
+        paddingBottom: theme.spaceSm,
     },
     box: {
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.borderLight,
         backgroundColor: theme.surface,
         borderRadius: theme.fieldCornerRadius,
-        paddingHorizontal: 8,
-        paddingTop: 4,
+        paddingHorizontal: theme.spaceSm,
+        paddingTop: theme.spaceXs,
         paddingBottom: 6,
     },
     /** 输入区壳（现网 .dock__box 内 .dock__input-area 的等价物）。 */
@@ -135,29 +137,22 @@ export const composerDockStyles = StyleSheet.create(theme => ({
         marginBottom: 6,
     },
     hintText: {
-        fontSize: 14,
+        fontSize: theme.fontLg,
         color: theme.primary,
     },
     error: {
         marginBottom: 6,
-        fontSize: 13,
+        fontSize: theme.fontMd,
         color: theme.danger,
     },
     toolbar: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginTop: 4,
-        gap: 8,
+        marginTop: theme.spaceXs,
+        gap: theme.spaceSm,
     },
-    toolbarSpacer: {
-        flex: 1,
-    },
-    sendBtn: {
-        width: 40,
-        height: 40,
-        // 圆角 20 = 40 的一半（正圆），保持迁移前数字（radiusFull=999 数值不同）。
-        borderRadius: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
+    toolbarSpacer: {...fill(theme)},
+    // 40 见方正圆钮 ⇄ control.roundIconButton 预设（width/height/radius/居中逐项一致）。
+    // 圆角是 40 的一半（正圆），不能用 radiusFull（999 数值不同）。
+    sendBtn: {...roundIconButton(theme)},
 }));

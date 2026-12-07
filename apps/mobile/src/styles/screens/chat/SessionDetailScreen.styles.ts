@@ -1,37 +1,34 @@
 /**
  * 会话详情页样式：布局 + 颜色统一走 unistyles 主题（ThemeProvider 喂值）。
  * 卡片的阴影（iOS shadow* / Android elevation）随卡片一起定义；shadowColor
- * 用固定黑——主题没有阴影 token，明暗两态阴影同为黑色低透明度（报告已登记）。
+ * 走主题阴影 token（深浅两套同为黑色，阴影观感不变）。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {fill, screenFill, rowHeader} from '@/styles/shared/layout.styles';
 
 export const sessionDetailStyles = StyleSheet.create(theme => ({
-    root: {flex: 1, backgroundColor: theme.background},
-    scroll: {flex: 1},
-    scrollContent: {paddingHorizontal: 16, paddingTop: 32, paddingBottom: 40},
+    root: {...screenFill(theme)},
+    scroll: {...fill(theme)},
+    scrollContent: {paddingHorizontal: theme.spaceLg, paddingTop: 32, paddingBottom: 40},
     center: {
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 24,
+        padding: theme.spaceXxl,
     },
     loadingText: {color: theme.textSecondary},
-    titleBlock: {marginBottom: 24, paddingHorizontal: 4},
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
+    titleBlock: {marginBottom: theme.spaceXxl, paddingHorizontal: theme.spaceXs},
+    titleRow: {...rowHeader(theme)},
     titleValue: {flex: 1, fontSize: 24, fontWeight: '700', color: theme.text},
     // 右侧弱化铅笔，提示用户标题可点编辑；不喧宾夺主。
-    titleEditGlyph: {fontSize: 16, fontWeight: '400', color: theme.textTertiary},
+    titleEditGlyph: {fontSize: theme.fontXxl, fontWeight: '400', color: theme.textTertiary},
     titleInput: {
         fontSize: 22,
         fontWeight: '600',
         borderWidth: StyleSheet.hairlineWidth,
         borderRadius: 10,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
+        paddingHorizontal: theme.spaceMd,
+        paddingVertical: theme.spaceSm,
         color: theme.text,
         borderColor: theme.border,
     },
@@ -45,8 +42,8 @@ export const sessionDetailStyles = StyleSheet.create(theme => ({
         padding: 14,
         marginBottom: 14,
         borderWidth: StyleSheet.hairlineWidth,
-        gap: 12,
-        shadowColor: '#000',
+        gap: theme.spaceMd,
+        shadowColor: theme.shadowColor,
         shadowOffset: {width: 0, height: 1},
         shadowOpacity: 0.06,
         shadowRadius: 3,
@@ -66,11 +63,11 @@ export const sessionDetailStyles = StyleSheet.create(theme => ({
     },
     iconGlyph: {fontSize: 20},
     cardBody: {flex: 1, gap: 2},
-    cardLabel: {fontSize: 13, fontWeight: '500', color: theme.textSecondary},
-    cardValue: {fontSize: 16, fontWeight: '600', color: theme.text},
+    cardLabel: {fontSize: theme.fontMd, fontWeight: '500', color: theme.textSecondary},
+    cardValue: {fontSize: theme.fontXxl, fontWeight: '600', color: theme.text},
     // 右侧 chevron / 锁图标，暗示是否可点。
-    chevron: {fontSize: 18, fontWeight: '500', color: theme.textTertiary},
+    chevron: {fontSize: theme.fontTitle, fontWeight: '500', color: theme.textTertiary},
     // 压缩在途的右侧文字按钮。
-    cancelAction: {fontSize: 15, fontWeight: '600', color: theme.danger},
-    lockHint: {fontSize: 12, marginTop: 4, lineHeight: 16, color: theme.textTertiary},
+    cancelAction: {fontSize: theme.fontXl, fontWeight: '600', color: theme.danger},
+    lockHint: {fontSize: theme.fontSm, marginTop: theme.spaceXs, lineHeight: theme.lineHeightXs, color: theme.textTertiary},
 }));

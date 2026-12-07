@@ -64,7 +64,16 @@ describe('导航转场白闪 fix-E 防线（flash/G-1）', () => {
             join(__dirname, '../src/styles/shell/navigation/RootNavigator.styles.ts'),
             'utf8',
         );
-        expect(stylesSrc).toMatch(/navHost:\s*\{\s*flex:\s*1,\s*backgroundColor:\s*theme\.background\s*\}/);
+        // navHost 的「占满 + 主题底」组合收进共享布局预设 screenFill
+        // （styles/shared/layout.styles，2026-12 档位收口；原 S8 片内同名函数已并入）：
+        // 消费点锁展开引用，值源锁预设函数体，两段合起来与原
+        // 「navHost: {flex: 1, backgroundColor: theme.background}」断言等值。
+        expect(stylesSrc).toMatch(/navHost:\s*\{\s*\.\.\.screenFill\(theme\)\s*\}/);
+        const presetSrc = readFileSync(
+            join(__dirname, '../src/styles/shared/layout.styles.ts'),
+            'utf8',
+        );
+        expect(presetSrc).toMatch(/screenFill\s*=\s*\(theme:\s*ThemeTokens\)\s*=>\s*\(\{\s*flex:\s*1,\s*backgroundColor:\s*theme\.background\s*\}\)/);
         // #23：NavigationContainer 挂 theme={navigationTheme}；导航主题由种子色经
         // PaperTheme.buildNavigation 生成（与 paper 主题同源），深色必须取深色那一套——
         // 缺省的 react-navigation DefaultTheme 是浅色，转场剥开的底不得是浅色。

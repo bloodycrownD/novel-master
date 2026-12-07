@@ -4,19 +4,20 @@
  * 的共享样式（别片导出），本文件只补随主题变的颜色。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {fill, fillMinHeight} from '@/styles/shared/layout.styles';
 
 export const promptEditorStyles = StyleSheet.create(theme => ({
-    composerWrap: {flex: 1, minHeight: 0},
+    composerWrap: {...fillMinHeight(theme)},
     actionRow: {
         flexDirection: 'row',
         justifyContent: 'flex-end',
         alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 12,
+        gap: theme.spaceSm,
+        paddingHorizontal: theme.spaceMd,
         paddingVertical: 6,
         borderTopWidth: StyleSheet.hairlineWidth,
         borderTopColor: theme.border,
     },
     composerToolBtn: {borderColor: theme.border},
-    composerToolBtnText: {color: theme.textSecondary, fontSize: 16},
+    composerToolBtnText: {color: theme.textSecondary, fontSize: theme.fontXxl},
 }));

@@ -4,6 +4,8 @@
  * 网格线的数学都按它算）。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {fill} from '@/styles/shared/layout.styles';
+import {caption} from '@/styles/shared/text.styles';
 
 /** 图表绘图区高度（px），柱高在此范围内归一化，网格线/刻度值也按它对齐。 */
 export const CHART_HEIGHT = 140;
@@ -12,7 +14,7 @@ export const stackedBarsStyles = StyleSheet.create(theme => ({
     legendRow: {
         flexDirection: 'row',
         gap: 14,
-        marginBottom: 8,
+        marginBottom: theme.spaceSm,
     },
     legendItem: {
         flexDirection: 'row',
@@ -31,10 +33,7 @@ export const stackedBarsStyles = StyleSheet.create(theme => ({
         borderRadius: 2,
         backgroundColor: theme.textSecondary,
     },
-    legendLabel: {
-        fontSize: 12,
-        color: theme.textSecondary,
-    },
+    legendLabel: {...caption(theme)},
     barsRow: {
         flexDirection: 'row',
         gap: 6,
@@ -47,9 +46,7 @@ export const stackedBarsStyles = StyleSheet.create(theme => ({
         flexDirection: 'row',
         alignItems: 'flex-start',
     },
-    chartScroll: {
-        flex: 1,
-    },
+    chartScroll: {...fill(theme)},
     chartBody: {
         height: CHART_HEIGHT,
         justifyContent: 'flex-end',
@@ -71,14 +68,14 @@ export const stackedBarsStyles = StyleSheet.create(theme => ({
     gridLabelColumn: {
         width: 36,
         height: CHART_HEIGHT,
-        marginLeft: 4,
+        marginLeft: theme.spaceXs,
     },
     // top / translateY 是三档刻度的定位实参（max 顶 / max÷2 中 / 0 基线）；top 收百分比模板字面量。
     // nm-style: keep-local — unistyles 动态函数必须注册在 StyleSheet.create 里（主题依赖追踪靠它）。
     gridLabel: (top: `${number}%`, translateY: number) => ({position: 'absolute', left: 0, right: 0, fontSize: 10, textAlign: 'right', top, transform: [{translateY}], color: theme.textTertiary}),
     barCol: {
         alignItems: 'center',
-        gap: 4,
+        gap: theme.spaceXs,
     },
     bar: {
         borderTopLeftRadius: 3,
@@ -93,5 +90,5 @@ export const stackedBarsStyles = StyleSheet.create(theme => ({
     },
     // 选中柱的标签取主题 primary，其余淡灰。
     // nm-style: keep-local — 同上：unistyles 动态函数不能内联出样式表。
-    barLabel: (selected: boolean) => ({fontSize: 11, color: selected ? theme.primary : theme.textSecondary}),
+    barLabel: (selected: boolean) => ({fontSize: theme.fontXs, color: selected ? theme.primary : theme.textSecondary}),
 }));

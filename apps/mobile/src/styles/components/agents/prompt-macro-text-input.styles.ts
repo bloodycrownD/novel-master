@@ -6,7 +6,7 @@
 import {StyleSheet} from 'react-native-unistyles';
 
 export const promptMacroTextInputStyles = StyleSheet.create(theme => ({
-    root: {gap: 8},
+    root: {gap: theme.spaceSm},
     shell: {
         borderWidth: StyleSheet.hairlineWidth,
         borderRadius: theme.fieldCornerRadius,
@@ -18,9 +18,9 @@ export const promptMacroTextInputStyles = StyleSheet.create(theme => ({
         flexDirection: 'row',
         flexWrap: 'wrap',
         alignItems: 'center',
-        gap: 8,
+        gap: theme.spaceSm,
     },
-    chipLabel: {fontSize: 12, fontWeight: '600', color: theme.textSecondary},
+    chipLabel: {fontSize: theme.fontSm, fontWeight: '600', color: theme.textSecondary},
     chip: {
         borderWidth: StyleSheet.hairlineWidth,
         borderRadius: theme.radiusFull,
@@ -30,5 +30,5 @@ export const promptMacroTextInputStyles = StyleSheet.create(theme => ({
         borderColor: `${theme.primary}33`,
     },
     chipDisabled: {opacity: 0.55},
-    chipText: {fontSize: 13, fontWeight: '600', color: theme.primary},
+    chipText: {fontSize: theme.fontMd, fontWeight: '600', color: theme.primary},
 }));

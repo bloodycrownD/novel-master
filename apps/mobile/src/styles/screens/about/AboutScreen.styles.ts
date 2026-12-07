@@ -3,20 +3,17 @@
  */
 import {StyleSheet} from 'react-native-unistyles';
 
-/** 圆角 token 待补：主题里没有 16 这一档。 */
-const LOGO_BOX_RADIUS = 16;
-
 export const aboutStyles = StyleSheet.create(theme => ({
     header: {
         alignItems: 'center',
-        paddingTop: 24,
-        paddingBottom: 8,
-        gap: 8,
+        paddingTop: theme.spaceXxl,
+        paddingBottom: theme.spaceSm,
+        gap: theme.spaceSm,
     },
     logoBox: {
         width: 64,
         height: 64,
-        borderRadius: LOGO_BOX_RADIUS,
+        borderRadius: theme.radiusLg,
         borderWidth: 1,
         alignItems: 'center',
         justifyContent: 'center',
@@ -29,7 +26,7 @@ export const aboutStyles = StyleSheet.create(theme => ({
         color: theme.text,
     },
     version: {
-        fontSize: 14,
+        fontSize: theme.fontLg,
         color: theme.textSecondary,
     },
 }));

@@ -12,9 +12,9 @@ export const expandablePromptInputStyles = StyleSheet.create(theme => ({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 8,
+        gap: theme.spaceSm,
     },
-    labelText: {fontSize: 13, fontWeight: '500', flexShrink: 1, color: theme.textSecondary},
+    labelText: {fontSize: theme.fontMd, fontWeight: '500', flexShrink: 1, color: theme.textSecondary},
     // icon 按钮：28×28 触达区（hitSlop 再外扩 8），字形与 desktop 同款 ⛶。
     openBtn: {
         flexShrink: 0,

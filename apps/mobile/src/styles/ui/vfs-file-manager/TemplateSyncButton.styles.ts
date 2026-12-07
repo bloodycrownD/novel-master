@@ -1,12 +1,7 @@
 /** 模板同步工具栏按钮样式（纯布局）。 */
 import {StyleSheet} from 'react-native-unistyles';
+import {squareIconButton} from '@/styles/shared/control.styles';
 
 export const templateSyncButtonStyles = StyleSheet.create(theme => ({
-    iconBtn: {
-        width: 40,
-        height: 40,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 10,
-    },
+    iconBtn: {...squareIconButton(theme)},
 }));

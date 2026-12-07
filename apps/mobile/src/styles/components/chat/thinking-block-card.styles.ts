@@ -2,21 +2,13 @@
  * 思考块卡样式（exp/unistyles 迁入 src/styles）。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {chatBubble} from '@/styles/shared/panel.styles';
 
 export const thinkingBlockCardStyles = StyleSheet.create(theme => ({
-    card: {
-        maxWidth: '85%',
-        marginVertical: 4,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        borderRadius: 10,
-        borderWidth: StyleSheet.hairlineWidth,
-        backgroundColor: theme.bgSecondary,
-        borderColor: theme.borderLight,
-    },
+    card: {...chatBubble(theme)},
     embedded: {
         alignSelf: 'stretch',
     },
-    title: {fontSize: 12, fontWeight: '600', color: theme.textSecondary},
-    body: {fontSize: 13, lineHeight: 19, marginTop: 6, color: theme.textSecondary},
+    title: {fontSize: theme.fontSm, fontWeight: '600', color: theme.textSecondary},
+    body: {fontSize: theme.fontMd, lineHeight: 19, marginTop: 6, color: theme.textSecondary},
 }));

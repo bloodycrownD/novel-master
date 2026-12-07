@@ -7,17 +7,17 @@ import {StyleSheet} from 'react-native-unistyles';
 export const cloudSyncProgressPanelStyles = StyleSheet.create(theme => ({
     body: {
         alignItems: 'center',
-        gap: 12,
-        paddingVertical: 12,
+        gap: theme.spaceMd,
+        paddingVertical: theme.spaceMd,
     },
     title: {
         fontSize: 20,
         fontWeight: '600',
-        marginTop: 4,
+        marginTop: theme.spaceXs,
         color: theme.text,
     },
     phase: {
-        fontSize: 15,
+        fontSize: theme.fontXl,
         textAlign: 'center',
         lineHeight: 22,
         color: theme.textSecondary,
@@ -27,7 +27,7 @@ export const cloudSyncProgressPanelStyles = StyleSheet.create(theme => ({
         height: 10,
         borderRadius: 5,
         overflow: 'hidden',
-        marginTop: 8,
+        marginTop: theme.spaceSm,
         backgroundColor: theme.bgSecondary,
     },
     fill: {
@@ -42,15 +42,15 @@ export const cloudSyncProgressPanelStyles = StyleSheet.create(theme => ({
         backgroundColor: theme.primary,
     },
     percent: {
-        fontSize: 14,
+        fontSize: theme.fontLg,
         fontWeight: '600',
         color: theme.textSecondary,
     },
     hint: {
-        fontSize: 13,
+        fontSize: theme.fontMd,
         textAlign: 'center',
-        lineHeight: 18,
-        marginTop: 4,
+        lineHeight: theme.lineHeightSm,
+        marginTop: theme.spaceXs,
         color: theme.textSecondary,
     },
 }));

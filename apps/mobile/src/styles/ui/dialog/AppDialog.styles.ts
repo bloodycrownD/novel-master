@@ -1,9 +1,10 @@
 /** 居中弹窗卡片样式（遮罩 / 卡片底与圆角 / 标题行）；进出场动画值留在组件内联。 */
 import {Platform} from 'react-native';
 import {StyleSheet} from 'react-native-unistyles';
+import {fill} from '@/styles/shared/layout.styles';
 
 export const appDialogStyles = StyleSheet.create(theme => ({
-    fill: {flex: 1},
+    fill: {...fill(theme)},
     scrim: {alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, backgroundColor: theme.scrimDialog},
     card: {
         alignSelf: 'stretch',
@@ -16,10 +17,10 @@ export const appDialogStyles = StyleSheet.create(theme => ({
         borderRadius: theme.dialogCornerRadius,
         ...Platform.select({
             android: {elevation: 12},
-            ios: {shadowColor: 'black', shadowOffset: {width: 0, height: 12}, shadowOpacity: 0.2, shadowRadius: 32},
+            ios: {shadowColor: theme.shadowColor, shadowOffset: {width: 0, height: 12}, shadowOpacity: 0.2, shadowRadius: 32},
         }),
     },
     titleRow: {flexDirection: 'row', alignItems: 'center', marginBottom: 14},
     title: {fontSize: 17, fontWeight: '600', color: theme.text},
-    titleWithExtra: {flex: 1},
+    titleWithExtra: {...fill(theme)},
 }));

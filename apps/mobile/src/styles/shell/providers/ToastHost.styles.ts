@@ -14,19 +14,19 @@ export const toastStyles = StyleSheet.create(theme => {
     return {
         toast: {
             position: 'absolute',
-            left: 16,
-            right: 16,
+            left: theme.spaceLg,
+            right: theme.spaceLg,
             zIndex: 999,
-            // 圆角 16 是 toast 卡片自己的档位（比弹窗的 20 小一级），主题里没有对应 token。
-            borderRadius: 16,
+            // 圆角 16 走通用大档 radiusLg（比弹窗的 20 小一级）。
+            borderRadius: theme.radiusLg,
             borderWidth: 1,
             flexDirection: 'row',
-            paddingHorizontal: 16,
+            paddingHorizontal: theme.spaceLg,
             paddingVertical: 13,
             alignItems: 'center',
             gap: 10,
             elevation: 4,
-            shadowColor: '#000',
+            shadowColor: theme.shadowColor,
             shadowOpacity: 0.12,
             shadowRadius: 10,
             shadowOffset: {width: 0, height: 3},
@@ -40,8 +40,8 @@ export const toastStyles = StyleSheet.create(theme => {
         },
         text: {
             flex: 1,
-            fontSize: 14,
-            lineHeight: 20,
+            fontSize: theme.fontLg,
+            lineHeight: theme.lineHeightMd,
             variants: {
                 kind: {
                     info: {color: theme.text},
@@ -52,9 +52,9 @@ export const toastStyles = StyleSheet.create(theme => {
         },
         // pressed 是 Pressable 渲染函数的运行时状态、kind 随卡片种类，都作动态实参。
         // nm-style: keep-local — unistyles 动态函数必须注册在 StyleSheet.create 里（主题依赖追踪靠它）。
-        action: (pressed: boolean, kind: ToastKind) => ({paddingHorizontal: 10, paddingVertical: 4, borderRadius: theme.radiusFull, backgroundColor: pressed ? Scheme.withAlpha(actionColor[kind], 0.24) : actionBackground[kind]}),
+        action: (pressed: boolean, kind: ToastKind) => ({paddingHorizontal: 10, paddingVertical: theme.spaceXs, borderRadius: theme.radiusFull, backgroundColor: pressed ? Scheme.withAlpha(actionColor[kind], 0.24) : actionBackground[kind]}),
         actionText: {
-            fontSize: 14,
+            fontSize: theme.fontLg,
             fontWeight: '600',
             variants: {
                 kind: {

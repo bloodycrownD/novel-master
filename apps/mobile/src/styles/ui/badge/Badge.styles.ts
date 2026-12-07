@@ -8,10 +8,10 @@ import {StyleSheet} from 'react-native-unistyles';
 export const badgeStyles = StyleSheet.create(theme => ({
     chip: {
         alignSelf: 'center',
-        paddingHorizontal: 8,
+        paddingHorizontal: theme.spaceSm,
         paddingVertical: 3,
-        fontSize: 11,
-        lineHeight: 16,
+        fontSize: theme.fontXs,
+        lineHeight: theme.lineHeightXs,
         overflow: 'hidden',
         borderRadius: theme.radiusFull,
         variants: {

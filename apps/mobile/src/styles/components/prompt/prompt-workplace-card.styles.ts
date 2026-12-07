@@ -21,7 +21,7 @@ export const promptWorkplaceCardStyles = StyleSheet.create(theme => ({
     fileRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
+        gap: theme.spaceSm,
         minHeight: 34,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: theme.borderLight,
@@ -29,7 +29,7 @@ export const promptWorkplaceCardStyles = StyleSheet.create(theme => ({
     },
     path: {
         fontFamily: 'monospace',
-        fontSize: 12,
+        fontSize: theme.fontSm,
         flexShrink: 1,
         flexGrow: 1,
         color: theme.text,
@@ -46,17 +46,17 @@ export const promptWorkplaceCardStyles = StyleSheet.create(theme => ({
         color: theme.textSecondary,
         borderColor: theme.borderLight,
     },
-    fileChevron: {fontSize: 13, color: theme.textTertiary},
+    fileChevron: {fontSize: theme.fontMd, color: theme.textTertiary},
     // 预览卡：列表行下方展开（第三层白底浮起 + 细左条）。
     preview: {
         borderWidth: StyleSheet.hairlineWidth,
         borderLeftWidth: 3,
-        borderRadius: 8,
+        borderRadius: theme.radiusSm,
         paddingHorizontal: 10,
-        paddingVertical: 8,
+        paddingVertical: theme.spaceSm,
         backgroundColor: theme.surface,
         borderColor: theme.borderLight,
         borderLeftColor: theme.primary,
     },
-    code: {fontFamily: 'monospace', fontSize: 11, lineHeight: 16, color: theme.text},
+    code: {fontFamily: 'monospace', fontSize: theme.fontXs, lineHeight: theme.lineHeightXs, color: theme.text},
 }));

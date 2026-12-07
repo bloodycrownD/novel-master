@@ -35,6 +35,7 @@ describe('ModalShell variant 布局（regression: 项目抽屉不可见）', () 
     });
 
     it('leftBackdrop 为遮罩（flex:1，与 drawer 同层横向排布）', () => {
-        expect(stylesSrc).toMatch(/leftBackdrop:\s*\{\s*flex:\s*1,?\s*\}/);
+        // 档位收口后 flex:1 由共享布局预设 fill(theme) 工厂内展开承载（等值取法）。
+        expect(stylesSrc).toMatch(/leftBackdrop:\s*\{\s*\.\.\.fill\(theme\)\s*\}/);
     });
 });

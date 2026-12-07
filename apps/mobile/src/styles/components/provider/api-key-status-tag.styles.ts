@@ -9,10 +9,10 @@ export const apiKeyStatusTagStyles = StyleSheet.create(theme => ({
     tag: (connected: boolean) => ({
         flexShrink: 0,
         alignSelf: 'center',
-        paddingHorizontal: 8,
+        paddingHorizontal: theme.spaceSm,
         paddingVertical: 3,
         borderRadius: theme.radiusFull,
         backgroundColor: Scheme.withAlpha(connected ? theme.success : theme.textSecondary, 0.1),
     }),
-    tagText: (connected: boolean) => ({fontSize: 12, fontWeight: '600', color: connected ? theme.success : theme.text}),
+    tagText: (connected: boolean) => ({fontSize: theme.fontSm, fontWeight: '600', color: connected ? theme.success : theme.text}),
 }));

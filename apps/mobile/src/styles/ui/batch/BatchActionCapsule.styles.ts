@@ -14,7 +14,7 @@ export const batchActionCapsuleStyles = StyleSheet.create(theme => ({
         right: 0,
         bottom: 0,
         paddingTop: MainTabBarMetrics.TOP_PADDING,
-        paddingHorizontal: 16,
+        paddingHorizontal: theme.spaceLg,
     },
     // 与主导航胶囊同款卡片外观（Tabs dock 档）：白底细边投影、全圆角、内衬 4。操作项竖向撑满，图标加文字在项内居中。
     capsule: {
@@ -23,10 +23,10 @@ export const batchActionCapsuleStyles = StyleSheet.create(theme => ({
         alignItems: 'stretch',
         borderRadius: 24,
         borderWidth: StyleSheet.hairlineWidth,
-        padding: 4,
+        padding: theme.spaceXs,
         ...Platform.select({
             android: {elevation: 2},
-            ios: {shadowColor: 'black', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.06, shadowRadius: 12},
+            ios: {shadowColor: theme.shadowColor, shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.06, shadowRadius: 12},
         }),
     },
     action: {
@@ -42,5 +42,5 @@ export const batchActionCapsuleStyles = StyleSheet.create(theme => ({
     // 文字色随所在操作项的禁用/danger 态（与 LineIcon 的 color props 同一次计算），
     // 以实参传入——按项分叉若走 variants 需经 useVariants（hook），map 里逐项调用不合法。
     // nm-style: keep-local — unistyles 动态函数必须注册在 StyleSheet.create 里（主题依赖追踪靠它）。
-    label: (color: string) => ({fontSize: 12, color}),
+    label: (color: string) => ({fontSize: theme.fontSm, color}),
 }));

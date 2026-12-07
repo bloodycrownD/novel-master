@@ -2,10 +2,10 @@
 import {StyleSheet} from 'react-native-unistyles';
 
 export const listStateViewStyles = StyleSheet.create(theme => ({
-    root: {alignItems: 'center', gap: 8, marginTop: 32, paddingHorizontal: 24},
+    root: {alignItems: 'center', gap: theme.spaceSm, marginTop: 32, paddingHorizontal: theme.spaceXxl},
     message: {
-        fontSize: 14,
-        lineHeight: 20,
+        fontSize: theme.fontLg,
+        lineHeight: theme.lineHeightMd,
         textAlign: 'center',
         variants: {
             kind: {

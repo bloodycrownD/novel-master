@@ -6,5 +6,5 @@ import {StyleSheet} from 'react-native-unistyles';
 
 export const promptSectionHeadStyles = StyleSheet.create(theme => ({
     head: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40},
-    label: {fontSize: 12, fontWeight: '700', color: theme.text},
+    label: {fontSize: theme.fontSm, fontWeight: '700', color: theme.text},
 }));

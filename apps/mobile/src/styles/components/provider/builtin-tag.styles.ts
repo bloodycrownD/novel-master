@@ -7,13 +7,13 @@ import {StyleSheet} from 'react-native-unistyles';
 export const builtinTagStyles = StyleSheet.create(theme => ({
     tag: {
         alignSelf: 'center',
-        paddingHorizontal: 8,
+        paddingHorizontal: theme.spaceSm,
         paddingVertical: 3,
         borderRadius: theme.radiusFull,
         backgroundColor: `${theme.primary}1A`,
     },
     tagText: {
-        fontSize: 12,
+        fontSize: theme.fontSm,
         fontWeight: '600',
         color: theme.primary,
     },

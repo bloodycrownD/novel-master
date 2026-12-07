@@ -10,10 +10,10 @@ export const promptTurnLeafCardStyles = StyleSheet.create(theme => ({
         borderWidth: 1,
         borderLeftWidth: 3,
         borderRadius: 10,
-        padding: 12,
+        padding: theme.spaceMd,
         backgroundColor: theme.bgSecondary,
         borderColor: theme.border,
         borderLeftColor: theme.primary,
     },
-    preview: {fontSize: 12, lineHeight: 17, color: theme.text},
+    preview: {fontSize: theme.fontSm, lineHeight: 17, color: theme.text},
 }));

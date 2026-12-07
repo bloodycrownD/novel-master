@@ -2,6 +2,6 @@
 import {StyleSheet} from 'react-native-unistyles';
 
 export const richContentBodyStyles = StyleSheet.create(theme => ({
-    plainText: {fontSize: 15, lineHeight: 22, color: theme.text},
-    hint: {fontSize: 12, marginTop: 6, color: theme.textSecondary},
+    plainText: {fontSize: theme.fontXl, lineHeight: 22, color: theme.text},
+    hint: {fontSize: theme.fontSm, marginTop: 6, color: theme.textSecondary},
 }));

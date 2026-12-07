@@ -6,10 +6,10 @@ import {StyleSheet} from 'react-native-unistyles';
 
 export const preferenceGroupHeaderStyles = StyleSheet.create(theme => ({
     // 组名撑满剩余宽度，状态小字被推到右侧、紧贴行尾图标槽；间距与左右内边距都和 PreferenceRow.row 一致，状态小字才和各行的值右对齐。
-    header: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingLeft: 16, paddingRight: 18},
-    title: {flex: 1, fontSize: 15, fontWeight: '600', color: theme.text},
+    header: {flexDirection: 'row', alignItems: 'center', gap: theme.spaceMd, minHeight: 44, paddingLeft: theme.spaceLg, paddingRight: 18},
+    title: {flex: 1, fontSize: theme.fontXl, fontWeight: '600', color: theme.text},
     status: {
-        fontSize: 12,
+        fontSize: theme.fontSm,
         variants: {
             tone: {
                 tertiary: {color: theme.textTertiary},

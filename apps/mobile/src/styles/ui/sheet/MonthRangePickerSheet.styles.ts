@@ -3,15 +3,16 @@ import {StyleSheet} from 'react-native-unistyles';
 
 export const monthRangePickerSheetStyles = StyleSheet.create(theme => ({
     sheet: {
-        borderTopLeftRadius: 12,
-        borderTopRightRadius: 12,
-        paddingTop: 16,
-        paddingHorizontal: 16,
-        paddingBottom: 24,
+        // 底部 sheet 顶部圆角走通用中档 12（radiusMd；菜单语义档 menuCornerRadius 只归锚定菜单，不借）。
+        borderTopLeftRadius: theme.radiusMd,
+        borderTopRightRadius: theme.radiusMd,
+        paddingTop: theme.spaceLg,
+        paddingHorizontal: theme.spaceLg,
+        paddingBottom: theme.spaceXxl,
         gap: 10,
     },
     title: {
-        fontSize: 18,
+        fontSize: theme.fontTitle,
         fontWeight: '600',
         textAlign: 'center',
         color: theme.text,
@@ -27,7 +28,7 @@ export const monthRangePickerSheetStyles = StyleSheet.create(theme => ({
     },
     monthNavArrow: {color: theme.primary},
     monthTitle: {
-        fontSize: 16,
+        fontSize: theme.fontXxl,
         fontWeight: '600',
         color: theme.text,
     },
@@ -37,7 +38,7 @@ export const monthRangePickerSheetStyles = StyleSheet.create(theme => ({
     weekLabel: {
         flex: 1,
         textAlign: 'center',
-        fontSize: 12,
+        fontSize: theme.fontSm,
         color: theme.textSecondary,
     },
     grid: {
@@ -52,25 +53,25 @@ export const monthRangePickerSheetStyles = StyleSheet.create(theme => ({
         } else if (state === 'inRange') {
             backgroundColor = theme.selection;
         }
-        return {width: '14.2857%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor};
+        return {width: '14.2857%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: theme.radiusSm, backgroundColor};
     },
     // 区间端点反白、普通日正文色。
     // nm-style: keep-local — 同上。
-    dayText: (edge: boolean) => ({fontSize: 14, color: edge ? theme.onPrimary : theme.text}),
+    dayText: (edge: boolean) => ({fontSize: theme.fontLg, color: edge ? theme.onPrimary : theme.text}),
     hint: {
-        fontSize: 13,
+        fontSize: theme.fontMd,
         textAlign: 'center',
         color: theme.textSecondary,
     },
     actionRow: {
         flexDirection: 'row',
         gap: 10,
-        marginTop: 4,
+        marginTop: theme.spaceXs,
     },
     actionBtn: {
         flex: 1,
         alignItems: 'center',
-        paddingVertical: 12,
+        paddingVertical: theme.spaceMd,
         borderRadius: 10,
         backgroundColor: theme.bgSecondary,
     },

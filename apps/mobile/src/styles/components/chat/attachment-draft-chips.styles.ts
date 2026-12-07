@@ -12,9 +12,9 @@ export const attachmentDraftChipsStyles = StyleSheet.create(theme => ({
     row: {maxHeight: 36, marginBottom: 6},
     rowTransparent: {
         backgroundColor: 'transparent',
-        marginBottom: 4,
+        marginBottom: theme.spaceXs,
     },
-    content: {gap: 6, paddingRight: 8, alignItems: 'center'},
+    content: {gap: 6, paddingRight: theme.spaceSm, alignItems: 'center'},
     chip: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -27,5 +27,5 @@ export const attachmentDraftChipsStyles = StyleSheet.create(theme => ({
         backgroundColor: theme.surface,
         borderColor: theme.border,
     },
-    label: {fontSize: 12, flexShrink: 1, maxWidth: 160, color: theme.text},
+    label: {fontSize: theme.fontSm, flexShrink: 1, maxWidth: 160, color: theme.text},
 }));

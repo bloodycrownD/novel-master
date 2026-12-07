@@ -3,7 +3,7 @@ import {StyleSheet} from 'react-native-unistyles';
 
 export const preferenceGroupStyles = StyleSheet.create(theme => ({
     group: {gap: 10},
-    title: {fontSize: 12, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6, color: theme.textSecondary},
-    hint: {fontSize: 12, lineHeight: 18, paddingHorizontal: 6, color: theme.textTertiary},
-    divider: {height: StyleSheet.hairlineWidth, marginLeft: 16, backgroundColor: theme.borderLight},
+    title: {fontSize: theme.fontSm, fontWeight: '600', letterSpacing: 0.2, paddingHorizontal: 6, color: theme.textSecondary},
+    hint: {fontSize: theme.fontSm, lineHeight: theme.lineHeightSm, paddingHorizontal: 6, color: theme.textTertiary},
+    divider: {height: StyleSheet.hairlineWidth, marginLeft: theme.spaceLg, backgroundColor: theme.borderLight},
 }));

@@ -2,21 +2,13 @@
  * 工具组折叠卡样式（exp/unistyles 迁入 src/styles）。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {chatBubble} from '@/styles/shared/panel.styles';
 
 export const toolCallGroupCardStyles = StyleSheet.create(theme => ({
-    card: {
-        maxWidth: '85%',
-        marginVertical: 4,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        borderRadius: 10,
-        borderWidth: StyleSheet.hairlineWidth,
-        backgroundColor: theme.bgSecondary,
-        borderColor: theme.borderLight,
-    },
+    card: {...chatBubble(theme)},
     embedded: {
         alignSelf: 'stretch',
     },
-    title: {fontSize: 12, fontWeight: '600', color: theme.textSecondary},
+    title: {fontSize: theme.fontSm, fontWeight: '600', color: theme.textSecondary},
     items: {marginTop: 6, gap: 6},
 }));

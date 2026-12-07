@@ -3,15 +3,14 @@
  * text 在深色下是浅色不能代替（历史拍板，保留字面量）；sheet 顶部圆角 28 主题无对应档位。
  */
 import {StyleSheet} from 'react-native-unistyles';
+import {fill} from '@/styles/shared/layout.styles';
 
 export const actionSheetStyles = StyleSheet.create(theme => ({
     scrim: {
         ...StyleSheet.absoluteFill,
         backgroundColor: '#000000',
     },
-    fill: {
-        flex: 1,
-    },
+    fill: {...fill(theme)},
     // 整屏容器整体上移：面板高度不用量测也不会首帧闪现在终位。
     container: {
         flex: 1,
@@ -24,15 +23,15 @@ export const actionSheetStyles = StyleSheet.create(theme => ({
         backgroundColor: theme.surfaceElevated,
     },
     padX: {
-        paddingHorizontal: 24,
+        paddingHorizontal: theme.spaceXxl,
     },
     title: {
-        paddingTop: 20,
-        paddingBottom: 8,
+        paddingTop: theme.spaceXl,
+        paddingBottom: theme.spaceSm,
         color: theme.textSecondary,
     },
     item: {
-        paddingVertical: 16,
+        paddingVertical: theme.spaceLg,
         borderTopWidth: StyleSheet.hairlineWidth,
         borderTopColor: theme.borderLight,
     },
@@ -43,7 +42,7 @@ export const actionSheetStyles = StyleSheet.create(theme => ({
         return {color};
     },
     cancel: {
-        marginTop: 8,
+        marginTop: theme.spaceSm,
     },
     cancelText: {color: theme.primary},
 }));
