@@ -70,7 +70,7 @@ type ChatComposerController = ReturnType<typeof useChatComposerController>;
 type UseChatComposerControllerOptions = Parameters<
     typeof useChatComposerController
 >[0];
-import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {TokenRanges} from '../src/lib/logic/chat/token-ranges';
 import {annotateDraftService} from '@novel-master/core/service/chat';
 import {ABORT_KEY} from '@novel-master/core/model/abort';

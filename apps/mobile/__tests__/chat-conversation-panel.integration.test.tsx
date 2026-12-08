@@ -175,7 +175,7 @@ jest.mock('@/ui/toast/toast-context', () => ({
 
 import {ChatConversationPanel} from '@/components/chat/ChatConversationPanel';
 import type {VfsFileManagerHandle} from '@/lib/hooks/vfs/useVfsFileManager';
-import {ChatComposerDraft} from '../src/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '../src/lib/logic/chat/composer-draft';
 import {ComposerDraftSchema} from '@novel-master/core/model/chat';
 import {ChatPresentationService} from '@novel-master/core/service/chat';
 import {coreT} from '@/lib/infra/i18n/core';

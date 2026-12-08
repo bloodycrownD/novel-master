@@ -116,11 +116,11 @@ module.exports = {
       repoRoot,
       'packages/core/dist/api/driver/$1.js',
     ),
-    '^@novel-master/core/i18n/catalog/chat$': path.join(
+    '^@novel-master/core/common/i18n/catalog/chat$': path.join(
       repoRoot,
       'packages/core/dist/api/common/i18n/catalog/chat.js',
     ),
-    '^@novel-master/core/i18n/catalog/settings$': path.join(
+    '^@novel-master/core/common/i18n/catalog/settings$': path.join(
       repoRoot,
       'packages/core/dist/api/common/i18n/catalog/settings.js',
     ),

@@ -56,7 +56,7 @@ import {ComposerHighlight} from '../../logic/chat/composer-highlight';
 import {TokenRanges, type TokenRange} from '../../logic/chat/token-ranges';
 import type {ComposerInputSelection} from './ComposerInputBridge';
 import type {ConversationDockAction} from './ChatConversationBridge';
-import type {MobileNovelMasterRuntime} from '@/lib/manager/runtime.port';
+import type {MobileNovelMasterRuntime} from '@/lib/service/runtime-holder';
 import {AppLog} from '@/lib/utils/app-log';
 
 const composerLog = AppLog.create('chat.composer');

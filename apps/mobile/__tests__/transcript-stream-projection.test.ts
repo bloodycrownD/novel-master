@@ -5,7 +5,7 @@
  * 断输入输出表与引用稳定契约。
  */
 import {describe, expect, it} from '@jest/globals';
-import type {SessionStreamUnitView} from '@/lib/service/chat/session-stream-unit';
+import type {SessionStreamUnitView} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import type {TranscriptRow} from '@/lib/model/chat/ChatTranscriptBridge';
 import {EMPTY_STREAM_ROW_IDS, TranscriptStreamProjection} from '@/lib/logic/chat/transcript-stream-projection'
 

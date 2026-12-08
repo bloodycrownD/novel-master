@@ -35,7 +35,7 @@ import type {KkvService} from '@novel-master/core/service/kkv';
 import type {SessionKkvService} from '@novel-master/core/service/session-kkv';
 import type {SkillService} from '@novel-master/core/service/skills';
 import type {SearchConfigStore} from '@novel-master/core/model/search';
-import type {McpRuntimeSlice} from '@/lib/manager/mcp-runtime.port';
+import type {McpRuntimeSlice} from '@/lib/service/mcp/port/mcp-runtime.port';
 import type {SessionStreamUnitManager} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 
 /** Open connection with domain services (no CLI scope resolver or mock LLM). */
@@ -107,7 +107,7 @@ export interface MobileNovelMasterRuntime {
    * 消费）+ OAuth 回调接缝。字段名与 core port 切片同名（runtime 对象直接当 port 传）。
    */
     readonly mcp: McpRuntimeSlice;
-    readonly tokenCounters: TokenizerFamilyRegistry;
+    readonly tokenCounters: typeof TokenizerFamilyRegistry;
     readonly userVfsTurn: UserVfsTurnService;
     /**
    * 会话流式单元编排器（门禁、事件驱动 refcount、通知、前台保活、

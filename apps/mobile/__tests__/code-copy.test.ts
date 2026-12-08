@@ -83,7 +83,7 @@ describe('copyCode 双宿主 RN 源码契约 (T-CB22)', () => {
             expect(host).toContain("from '@react-native-clipboard/clipboard'");
         }
         // 桥消息类型定义：webview 侧 post 的 copyCode 在类型联合里有登记
-        expect(rnSrc('lib/logic/chat/ChatTranscriptBridge.ts')).toContain(
+        expect(rnSrc('lib/model/chat/ChatTranscriptBridge.ts')).toContain(
             "BridgeEnvelope<'copyCode'",
         );
         expect(rnSrc('ui/webview-host/rich-document/RichDocumentBridge.ts')).toContain(

@@ -1,0 +1,1437 @@
+[
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/coerce.ts",
+  "symbol": "Coerce.nonNegativeNumber",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/coerce.ts",
+  "symbol": "Coerce.pickText",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/concurrency.ts",
+  "symbol": "createBusyFlag.resetForTest",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/errors/app-error.ts",
+  "symbol": "AppErrorOps.firstDescriptorOf",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/errors/app-error.ts",
+  "symbol": "AppErrorOps.toSnakeCase",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/errors/either.ts",
+  "symbol": "Result.ok",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/errors/either.ts",
+  "symbol": "Result.err",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/errors/either.ts",
+  "symbol": "Result.revive",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/errors/either.ts",
+  "symbol": "Result.attempt",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/errors/either.ts",
+  "symbol": "Result.attemptAsync",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/errors/either.ts",
+  "symbol": "Result.toError",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/errors/outcome.ts",
+  "symbol": "Outcome.interruptOf",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/front-matter.ts",
+  "symbol": "FrontMatter.parseFields",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/i18n/catalog.ts",
+  "symbol": "Catalog",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/kkv.ts",
+  "symbol": "Kkv.parseBoolean",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/kkv.ts",
+  "symbol": "Kkv.formatBoolean",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/log/logger.ts",
+  "symbol": "create.child",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/number.ts",
+  "symbol": "Number.trimFraction",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/number.ts",
+  "symbol": "Number.clampIntOrDefault",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/number.ts",
+  "symbol": "Number.headTailIndices",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/random.ts",
+  "symbol": "Random.isUuidV4",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/release.ts",
+  "symbol": "Release.excerptNotes",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/release.ts",
+  "symbol": "Release.compareVersions",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/serialization/zod-to-json-schema.ts",
+  "symbol": "SerializationZodToJsonSchema.toJsonSchema",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/text.ts",
+  "symbol": "Text.countOccurrences",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/text.ts",
+  "symbol": "Text.escapeRegExp",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/text.ts",
+  "symbol": "Text.truncateToBytes",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/token-format.ts",
+  "symbol": "TokenFormat.requestTime",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/token-format.ts",
+  "symbol": "TokenFormat.pageWindow",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/update-check.ts",
+  "symbol": "UpdateCheck.parseTag",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/common/update-check.ts",
+  "symbol": "UpdateCheck.resolveLatest",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/agent/agent-service-factory.ts",
+  "symbol": "AgentServiceFactory.createFileAgentDefinitionRepository",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/agent/agent-service-factory.ts",
+  "symbol": "AgentServiceFactory.createAbortRegistry",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/agent/agent-service-factory.ts",
+  "symbol": "createAbortRegistry.has",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/agent/agent-service-factory.ts",
+  "symbol": "AgentServiceFactory.createStreamRegistry",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/chat/chat-service-factory.ts",
+  "symbol": "ChatServiceFactory.createMessage",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/chat/chat-service-factory.ts",
+  "symbol": "userVfsTurn.resolveToolCtx",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/compaction-conditions/compaction-factory.ts",
+  "symbol": "createEvaluator.shouldRequestCompaction",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/compaction-conditions/compaction-factory.ts",
+  "symbol": "options.resolveContextWindow",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/message-checkpoint/message-checkpoint-factory.ts",
+  "symbol": "MessageCheckpointFactory.createRollback",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/message-checkpoint/message-checkpoint-factory.ts",
+  "symbol": "createRollback.createVfs",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/message-checkpoint/message-checkpoint-factory.ts",
+  "symbol": "MessageCheckpointFactory.createTruncateTailDeps",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/search/search-config-factory.ts",
+  "symbol": "SearchConfigFactory.createStore",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/session-run-state/create-session-run-state-service.ts",
+  "symbol": "createSessionRunStateService",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/smart-sort-rule/create-smart-sort-rule.service.ts",
+  "symbol": "create.createRules",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/workplace/create-workplace-service.ts",
+  "symbol": "create.smartRules",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/factory/workplace/create-workplace-service.ts",
+  "symbol": "create.smartRuleRows",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/model/chat/stream-final-rate.ts",
+  "symbol": "StreamFinalRate.serializeSnapshot",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/model/chat/stream-final-rate.ts",
+  "symbol": "StreamFinalRate.parseSnapshot",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/model/provider/protocol-sampling-defaults.ts",
+  "symbol": "ProtocolSamplingDefaults.maxOutputTokensFromSampling",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/model/provider/saved-model-settings.ts",
+  "symbol": "SavedModelSettings.applyPatch",
+  "category": "api-frozen-surface",
+  "reason": "@novel-master/core 子入口（common / i18n / model 等）导出面冻结：符号在 public snapshot allowlist 上，本轮约束禁止撤导出；生产 0/单点引用是公开承诺的现存债，留待下一轮 API 面收口统一裁决（撤导出并同步 allowlist/快照）。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-parts.service.ts",
+  "symbol": "DefaultAgentRulesService.encodeYaml",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-parts.service.ts",
+  "symbol": "DefaultAgentRulesService.decodeYaml",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-parts.service.ts",
+  "symbol": "DefaultAgentRulesService.builtinToolNames",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-parts.service.ts",
+  "symbol": "DefaultAgentRulesService.resolveCurrentId",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-parts.service.ts",
+  "symbol": "DefaultAgentRulesService.resolveCurrentDefinition",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-parts.service.ts",
+  "symbol": "DefaultAgentRulesService.resolveApplicationModelIdForRun",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-parts.service.ts",
+  "symbol": "DefaultAgentRulesService.resolveForProject",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-run-lifecycle.service.ts",
+  "symbol": "DefaultAgentRunLifecycleService.shouldAccept",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-run-lifecycle.service.ts",
+  "symbol": "DefaultAgentRunLifecycleService.shouldIgnoreStale",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-run-lifecycle.service.ts",
+  "symbol": "DefaultAgentRunLifecycleService.shouldReload",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/agent-run-lifecycle.service.ts",
+  "symbol": "DefaultAgentRunLifecycleService.shouldApply",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts",
+  "symbol": "subagent.resolveChildModelId",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts",
+  "symbol": "subagent.createChildSession",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts",
+  "symbol": "subagent.isSessionRunActive",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts",
+  "symbol": "assembleSearchToolContext.resolveEngineChain",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts",
+  "symbol": "tailRead.checkpoint",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/stored-config.service.ts",
+  "symbol": "DefaultAgentStoredConfigService.storedConfigHealth",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/stored-config.service.ts",
+  "symbol": "DefaultAgentStoredConfigService.storedConfigHealthFromStorage",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/stored-config.service.ts",
+  "symbol": "DefaultAgentStoredConfigService.buildDefaultAgentDefinition",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/agent/impl/stored-config.service.ts",
+  "symbol": "DefaultAgentStoredConfigService.storedConfigInvalidReason",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/attachment-xml-codec.service.ts",
+  "symbol": "AttachmentXmlCodec.encodeAnnotateAttachment",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.detectAtPathQuery",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.formatAtPathToken",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.replaceAtPathToken",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.atPathTokensFromPickerSelection",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.partitionComposerChips",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.isHttpChatLink",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.resolveChatLink",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.chatLinkNotFoundMessage",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.parseSkillToolRef",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.readMessageMetadata",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.decodeAnnotateDrafts",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/chat-parts.service.ts",
+  "symbol": "ChatParts.resolveVfsToolFilePath",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/composer-scan.service.ts",
+  "symbol": "ChatAttachmentScanService.mergeAttachments",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/composer-send-intent.service.ts",
+  "symbol": "DefaultComposerSendIntentService.evaluateSendIntent",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/message.service.ts",
+  "symbol": "DefaultMessageService.listBySession",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/message.service.ts",
+  "symbol": "DefaultMessageService.listBySessionTail",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/message.service.ts",
+  "symbol": "DefaultMessageService.listBySessionPage",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/message.service.ts",
+  "symbol": "DefaultMessageService.append",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/message.service.ts",
+  "symbol": "DefaultMessageService.updateContent",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/message.service.ts",
+  "symbol": "DefaultMessageService.fork",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/message.service.ts",
+  "symbol": "DefaultMessageService.hideRange",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/message.service.ts",
+  "symbol": "DefaultMessageService.showRange",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/presentation.service.ts",
+  "symbol": "ChatPresentationService.toolSummary",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/presentation.service.ts",
+  "symbol": "ChatPresentationService.attachmentChip",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/presentation.service.ts",
+  "symbol": "ChatPresentationService.rollbackConfirm",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/presentation.service.ts",
+  "symbol": "ChatPresentationService.resolveOk",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/project.service.ts",
+  "symbol": "rename.getExisting",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/project.service.ts",
+  "symbol": "rename.update",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/session.service.ts",
+  "symbol": "DefaultSessionService.listByProject",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/session.service.ts",
+  "symbol": "DefaultSessionService.listByParentSession",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/session.service.ts",
+  "symbol": "DefaultSessionService.resumeCopies",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/session.service.ts",
+  "symbol": "DefaultSessionService.pullSessionTemplate",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/session.service.ts",
+  "symbol": "DefaultSessionService.pushSessionTemplate",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/session.service.ts",
+  "symbol": "DefaultSessionService.getComposerDraftJson",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/session.service.ts",
+  "symbol": "DefaultSessionService.setComposerDraftJson",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/session.service.ts",
+  "symbol": "DefaultSessionService.getSessionAgentConfig",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/session.service.ts",
+  "symbol": "DefaultSessionService.updateSessionAgentConfig",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/usage-stats.service.ts",
+  "symbol": "DefaultUsageStatsService.getSummary",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/usage-stats.service.ts",
+  "symbol": "DefaultUsageStatsService.getDailyBuckets",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/usage-stats.service.ts",
+  "symbol": "DefaultUsageStatsService.getHourlyBuckets",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/usage-stats.service.ts",
+  "symbol": "DefaultUsageStatsService.getModelBreakdown",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/usage-stats.service.ts",
+  "symbol": "DefaultUsageStatsService.listRequestUsage",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/usage-stats.service.ts",
+  "symbol": "DefaultUsageStatsService.listModels",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/chat/impl/usage-stats.service.ts",
+  "symbol": "DefaultUsageStatsService.getSessionUsageDetail",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/cloud-sync/impl/cloud-sync.service.ts",
+  "symbol": "DefaultCloudSyncService.status",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/compaction-conditions/impl/run-compaction.service.ts",
+  "symbol": "DefaultCompactionRunService.runCompaction",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/kkv/impl/kkv.service.ts",
+  "symbol": "DefaultKkvService.listKeys",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/maintenance/impl/maintenance.service.ts",
+  "symbol": "MaintenanceService.exportBackup",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/maintenance/impl/maintenance.service.ts",
+  "symbol": "MaintenanceService.readProviderSnapshot",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/maintenance/impl/maintenance.service.ts",
+  "symbol": "MaintenanceService.importBackup",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/mcp/impl/mcp-config.service.ts",
+  "symbol": "DefaultMcpConfigService.renameServer",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/persistent-preferences/impl/persistent-preferences.service.ts",
+  "symbol": "DefaultPersistentPreferences.getLlmStreamEnabled",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/persistent-preferences/impl/persistent-preferences.service.ts",
+  "symbol": "DefaultPersistentPreferences.getSubagentStreamEnabled",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/persistent-preferences/impl/persistent-preferences.service.ts",
+  "symbol": "DefaultPersistentPreferences.getThinkingContextEnabled",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/persistent-preferences/impl/persistent-preferences.service.ts",
+  "symbol": "DefaultPersistentPreferences.getUserVfsUnifiedToolTurn",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/persistent-preferences/impl/persistent-preferences.service.ts",
+  "symbol": "DefaultPersistentPreferences.getPreference",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/prompt/impl/prompt-assemble.service.ts",
+  "symbol": "PromptAssemble.assemble",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/prompt/impl/prompt.service.ts",
+  "symbol": "PromptService.llmInput",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/prompt/impl/prompt.service.ts",
+  "symbol": "PromptService.previewTurns",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/prompt/impl/prompt.service.ts",
+  "symbol": "PromptService.formatToolUsePreviewJson",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/prompt/impl/prompt.service.ts",
+  "symbol": "PromptService.applyThinkingContext",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/prompt/impl/prompt.service.ts",
+  "symbol": "PromptService.resolvePreviewThinkingContext",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/prompt/impl/prompt.service.ts",
+  "symbol": "PromptService.validateLayout",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/prompt/impl/prompt.service.ts",
+  "symbol": "PromptService.extractBodyText",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/provider/impl/provider-model.service.ts",
+  "symbol": "DefaultProviderModelService.assertSavedModelUuid",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/provider/impl/resolve-token-counter-mode-for-model.service.ts",
+  "symbol": "TokenCounterMode.resolveForModel",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/search/impl/search-parts.service.ts",
+  "symbol": "SearchParts.validateTemplate",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/search/impl/search-parts.service.ts",
+  "symbol": "SearchParts.parseCurl",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/session-fs/impl/session-fs.service.ts",
+  "symbol": "DefaultSessionFsService.rollbackFilesToMessage",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skill-doc.service.ts",
+  "symbol": "DefaultSkillDocService.readFrontMatterValues",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skill-doc.service.ts",
+  "symbol": "DefaultSkillDocService.buildNewDoc",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skill-doc.service.ts",
+  "symbol": "DefaultSkillDocService.previewZip",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skills.service.ts",
+  "symbol": "SkillsService.listSkills",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skills.service.ts",
+  "symbol": "SkillsService.effectiveSkills",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skills.service.ts",
+  "symbol": "SkillsService.readSkillFile",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skills.service.ts",
+  "symbol": "SkillsService.writeSkillFile",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skills.service.ts",
+  "symbol": "SkillsService.assertSkillNameNotReservedForCreate",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skills.service.ts",
+  "symbol": "SkillsService.setDisabled",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skills.service.ts",
+  "symbol": "SkillsService.deleteSkill",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skills.service.ts",
+  "symbol": "SkillsService.updateSkillInfo",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/skills/impl/skills.service.ts",
+  "symbol": "SkillsService.moveSkill",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/smart-sort-rule/impl/smart-sort-parts.service.ts",
+  "symbol": "SmartSortParts.compile",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/smart-sort-rule/impl/smart-sort-parts.service.ts",
+  "symbol": "SmartSortParts.validateDraft",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/smart-sort-rule/impl/smart-sort-parts.service.ts",
+  "symbol": "SmartSortParts.matchPattern",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/smart-sort-rule/impl/smart-sort-parts.service.ts",
+  "symbol": "SmartSortParts.highlightSegments",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/smart-sort-rule/impl/smart-sort-parts.service.ts",
+  "symbol": "SmartSortParts.parsePatternInput",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/smart-sort-rule/impl/smart-sort-parts.service.ts",
+  "symbol": "SmartSortParts.formatPatternInput",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/smart-sort-rule/impl/smart-sort-rule.service.ts",
+  "symbol": "DefaultSmartSortRuleService.listRules",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.countPromptLlmInput",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.countApproximate",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.countText",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.countChunksWithCache",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.countChunksApproximate",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.countOpenAiStyle",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.wrapSerializedPromptAsSystemMessage",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.serializeInput",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.createIncrementalTokenCounter",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/tokenizer/impl/default-prompt-usage.service.ts",
+  "symbol": "DefaultPromptUsageService.createRateSampler",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-io.service.ts",
+  "symbol": "DefaultVfsIoService.exportZipOfPaths",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-io.service.ts",
+  "symbol": "DefaultVfsIoService.planBatchIngest",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-io.service.ts",
+  "symbol": "DefaultVfsIoService.applyBatchIngest",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-io.service.ts",
+  "symbol": "DefaultVfsIoService.applyBatchIngestWithWriter",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-io.service.ts",
+  "symbol": "DefaultVfsIoService.planBatchExport",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.validateEntryName",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.errorForUser",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.readUserVfsSaveBaseline",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.moveEntry",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.createEntryFile",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.createEntryDirectory",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.deleteEntry",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.resolveZipDirectoryPath",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.zipBaseNameFromPath",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs-parts.service.ts",
+  "symbol": "VfsParts.assertZipArchive",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs.service.ts",
+  "symbol": "DefaultVfsService.read",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs.service.ts",
+  "symbol": "DefaultVfsService.renamePath",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/vfs/impl/vfs.service.ts",
+  "symbol": "DefaultVfsService.renamePrefix",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace-ops.service.ts",
+  "symbol": "WorkplaceOpsService.sortDirPaths",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace-ops.service.ts",
+  "symbol": "WorkplaceOpsService.sortFilesForDir",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace-ops.service.ts",
+  "symbol": "WorkplaceOpsService.ruleStateLabel",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace-ops.service.ts",
+  "symbol": "WorkplaceOpsService.inclusionModeLabel",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace-ops.service.ts",
+  "symbol": "WorkplaceOpsService.displayStateLabel",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace-ops.service.ts",
+  "symbol": "WorkplaceOpsService.assembleDisplay",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace-ops.service.ts",
+  "symbol": "WorkplaceOpsService.refreshRuleSnapshot",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.setDirRule",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.getDirRule",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.setFileRule",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.deleteRules",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.renameRules",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.materializeLiveView",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.materializePersistBlock",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.evaluateRuleView",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.buildListRows",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ },
+ {
+  "rule": "hygiene",
+  "file": "packages/core/src/api/service/workplace/impl/workplace.service.ts",
+  "symbol": "DefaultWorkplaceService.listDir",
+  "category": "facade-delegation",
+  "reason": "api 服务/工厂门面（2026-12 服务层收口后「只面向应用的门面」）：方法体一行转调 internal manager/component 零件本体，是 apps 进入内部件的跨层唯一入口（nm-code-style §4.1 第 5 条明文允许保留，不按 PASS_THROUGH/INLINE_CANDIDATE 删）；本轮约束「api 不许改对外导出符号集合」禁止内联或删包装。"
+ }
+]

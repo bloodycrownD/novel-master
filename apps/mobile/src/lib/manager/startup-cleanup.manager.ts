@@ -7,7 +7,7 @@
  */
 import {Result} from '@novel-master/core/common';
 import {LogFactory} from '@novel-master/core/common';
-import {AppImagePaths} from '@/lib/icons/app-image-paths';
+import {AppImagePaths} from '@/lib/infra/icons/app-image-paths';
 import type {FileIoPort} from '@/lib/repository/port/file-io.port';
 import type {SessionPort} from '@/lib/repository/port/session.port';
 import type {UiPrefStore} from '@/lib/repository/port/ui-pref.port';

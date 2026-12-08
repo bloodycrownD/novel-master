@@ -16,9 +16,9 @@ import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMM
 import {SimpleEventBus} from '@novel-master/core/common';
 import {agentActivity} from '@/lib/manager/agent-activity';
 import {LogFactory} from '@novel-master/core/common';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
-import {SessionStreamUnit} from '@/lib/service/chat/session-stream-unit';
-import type {SessionStreamWebviewHandle} from '@/lib/service/chat/session-stream-unit';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import {SessionStreamUnit} from '@/lib/service/chat/impl/session-stream-unit';
+import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 import type {ChatMessageData} from '@novel-master/core/model/chat';
 

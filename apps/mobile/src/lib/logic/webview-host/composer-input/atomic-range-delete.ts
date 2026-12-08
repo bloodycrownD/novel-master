@@ -4,7 +4,7 @@ export type AtomicDeleteRange = {
     readonly end: number;
 };
 
-export namespace AtomicRangeDelete {
+export const AtomicRangeDelete = {
     /**
    * 泛化原子删：单次连续删除若碰到候选区间，整段删掉。
    *
@@ -25,7 +25,7 @@ export namespace AtomicRangeDelete {
    *
    * @returns 整段删除后的新串；无需原子删拦截时返回 null
    */
-    export function tryAtomicRangeDelete(prev: string, next: string, ranges: readonly AtomicDeleteRange[]): string | null {
+    tryAtomicRangeDelete(prev: string, next: string, ranges: readonly AtomicDeleteRange[]): string | null {
         if (next.length >= prev.length) {
             return null;
         }
@@ -54,5 +54,5 @@ export namespace AtomicRangeDelete {
         }
 
         return prev.slice(0, hitRange.start) + prev.slice(hitRange.end);
-    }
-}
+    },
+} as const;

@@ -17,8 +17,8 @@ import {
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
 } from '@novel-master/core/model/events';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
-import type {SessionStreamWebviewHandle} from '@/lib/service/chat/session-stream-unit';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
+import type {SessionStreamWebviewHandle} from '@/lib/service/chat/port/session-stream-unit-manager.port';
 
 const mockRunAgentTurn = jest.fn(
     () => new Promise(() => undefined) as Promise<unknown>,

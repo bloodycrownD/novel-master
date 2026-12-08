@@ -10,7 +10,7 @@ const mockImportViaPicker = jest.fn();
 const mockExport = jest.fn();
 
 jest.mock('@/lib/service/storage/impl/db-backup.service', () => ({createDbBackupService: (deps: unknown) => ({exportViaPicker: () => mockExportViaPicker(deps), importViaPicker: (onRebootstrap: unknown) => mockImportViaPicker(deps, onRebootstrap)})}));
-jest.mock('@/lib/logic/storage/log-export', () => ({LogExport: {export: () => mockExport()}}));
+jest.mock('@/lib/service/storage/impl/log-export', () => ({LogExport: {export: () => mockExport()}}));
 describe('storage.service', () => {
     const abortRegistry = AbortRegistryFactory.create();
     const deps = {conn: {tag: 'conn'}, abortRegistry, kkv: {tag: 'kkv'}, secretStore: {tag: 'sksp'}};

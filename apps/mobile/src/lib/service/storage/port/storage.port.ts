@@ -8,7 +8,7 @@ import type {AppError, Result} from '@novel-master/core/common';
 import type {KkvService} from '@novel-master/core/service/kkv';
 import type {SecretStore} from '@novel-master/core/driver/sksp';
 import type {DbBackupService, DbBackupServiceDeps} from './db-backup.port';
-import type {LogExport} from '@/lib/logic/storage/log-export';
+import type {LogExport} from '@/lib/service/storage/impl/log-export';
 
 export interface StorageServiceDeps extends DbBackupServiceDeps {
     readonly kkv: KkvService;

@@ -9,7 +9,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {DeviceEventEmitter} from 'react-native';
 import type {ChatSession} from '@novel-master/core/model/chat';
 import {useSessionList, type SessionListState} from '@/lib/hooks/chat/useSessionList';
-import type {SessionsService} from '@/lib/service/chat/sessions.service';
+import type {SessionsService} from '@/lib/service/chat/impl/sessions.service';
 
 const mockFocusCallbacks: Array<() => void> = [];
 

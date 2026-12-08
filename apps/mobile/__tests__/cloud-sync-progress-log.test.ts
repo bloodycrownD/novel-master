@@ -33,10 +33,11 @@ describe('cloud-sync-progress-log', () => {
 
         await storage.put('sync/status.json', new Uint8Array([1, 2, 3]));
 
+        // AppLog 化后内置 console sink 输出 console.warn('[cloud-sync] storage_put_start', detail)。
         const putStart = warnSpy.mock.calls.find(
-            call => call[1] === 'storage_put_start',
+            call => String(call[0]).includes('storage_put_start'),
         );
-        expect(putStart?.[2]).toMatchObject({op: 'push', bytes: 3});
+        expect(putStart?.[1]).toMatchObject({op: 'push', bytes: 3});
     });
 
     it('createCloudSyncProgress 向 UI 回调推送阶段', () => {

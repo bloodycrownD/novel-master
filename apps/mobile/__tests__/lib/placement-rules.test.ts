@@ -73,11 +73,13 @@ const MIGRATION_DEBT_HOOKS_UI = new Set<string>([
  */
 const ALLOWED_RN_API_FILES: Record<string, readonly string[]> = {
     'lib/utils/webview-asset-uri.ts': ['Platform'],
+    'lib/utils/mobile-sksp.ts': ['Platform'],
+    'lib/utils/setup-llm-fetch.ts': ['NativeModules'],
     'lib/manager/agent-finished-notification.manager.ts': ['AppState', 'Platform'],
     'lib/infra/db/connection.ts': ['AppState'],
-    'lib/service/chat/session-stream-unit-manager.service.ts': ['AppState'],
+    'lib/service/chat/impl/session-stream-unit-manager.service.ts': ['AppState'],
     'lib/service/mcp/impl/mcp.service.ts': ['Linking'],
-    'lib/service/storage/db-backup.service.ts': ['Platform'],
+    'lib/service/storage/impl/db-backup.service.ts': ['Platform'],
 };
 
 describe('目录放置规则', () => {

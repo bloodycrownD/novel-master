@@ -350,7 +350,7 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     // cr2-E-2 新导出（手写 mock 需随导出面同步，缺它会炸 meta 加载链）。
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},

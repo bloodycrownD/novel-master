@@ -24,7 +24,7 @@ import {SimpleEventBus} from '@novel-master/core/common';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
 import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {RUN_STATE_WRITETHROUGH_INTERVAL_MS, RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS, RunStateWritethrough} from '@/lib/logic/chat/run-state-writethrough'
 import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notification.manager'
 

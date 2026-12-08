@@ -31,7 +31,7 @@ import {ChatAgentMeta} from '../src/lib/logic/chat/chat-agent-meta';
 import {
     ChatPromptTokenLabel,
     PreciseUpgrade,
-} from '../src/lib/service/chat/chat-prompt-tokens.service';
+} from '../src/lib/service/chat/impl/chat-prompt-tokens.service';
 
 const HOOK_PATH = join(
     __dirname,
@@ -52,7 +52,7 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
     // 错误通道迁移四期：读口走 Result（hook 按 `!ok` 清标签），桩按线上结构配置。
     ChatPromptTokenLabel: {
         loadResilient: jest.fn(async () => ({

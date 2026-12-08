@@ -29,7 +29,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
     default: {setString: jest.fn()},
 }));
 
-jest.mock('../src/lib/service/chat/message-rollback.service', () => {
+jest.mock('../src/lib/service/chat/impl/message-rollback.service', () => {
     const legacy = {
     rollbackToMessage: (...args: unknown[]) => mockRollbackToMessage(...args),
 };

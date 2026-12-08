@@ -27,9 +27,9 @@ import {
     EVENT_SUBAGENT_CHILD_SESSION_CREATED,
 } from '@novel-master/core/model/events';
 import {agentActivity} from '@/lib/manager/agent-activity';
-import {SessionStreamUnitManager} from '@/lib/service/chat/session-stream-unit-manager.service';
+import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import type {ChatMessageData} from '@novel-master/core/model/chat';
-import type {SessionStreamUnitView} from '../src/lib/service/chat/session-stream-unit';
+import type {SessionStreamUnitView} from '../src/lib/service/chat/port/session-stream-unit-manager.port';
 
 const CHILD_SESSION_ID = 'child-1';
 
@@ -50,7 +50,7 @@ const mockNavigation = {navigate: mockNavigate, setOptions: jest.fn()};
 
 // 片5：屏幕改经 MessagesService.streamUnits() 取 manager（useRuntime 已退役），
 // 替身随之换到包内服务文件，manager 仍按用例经 mockManager 注入。
-jest.mock('../src/lib/service/chat/messages.service', () => ({
+jest.mock('../src/lib/service/chat/impl/messages.service', () => ({
     MessagesService: {streamUnits: () => mockManager},
 }));
 

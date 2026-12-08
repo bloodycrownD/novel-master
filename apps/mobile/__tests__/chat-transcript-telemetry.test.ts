@@ -13,57 +13,35 @@ describe('chat-transcript-telemetry', () => {
         infoSpy.mockRestore();
     });
 
-    it('emits structured log when enabled', () => {
-        if (!CHAT_TRANSCRIPT_TELEMETRY_ENABLED) {
-            ChatTranscriptTelemetry.emit({
-                name: 'transcript_ready',
-                sessionKey: 'p:s',
-                rowCount: 3,
-                hasInitialScroll: false,
-                defaultScrollToBottom: true,
-            });
-            expect(infoSpy).not.toHaveBeenCalled();
-            return;
-        }
+    it('emit 零 console 输出（排查打点已退役，挂点不得复辟）', () => {
+        ChatTranscriptTelemetry.emit({
+            name: 'transcript_ready',
+            sessionKey: 'p:s',
+            rowCount: 3,
+            hasInitialScroll: false,
+            defaultScrollToBottom: true,
+        });
         ChatTranscriptTelemetry.emit({
             name: 'scroll_restore',
             mode: 'offset',
             offsetY: 120,
             nearBottom: false,
         });
-        expect(infoSpy).toHaveBeenCalledWith(
-            '[ChatTranscriptTelemetry]',
-            'scroll_restore',
-            expect.objectContaining({mode: 'offset', offsetY: 120}),
-        );
+        expect(infoSpy).not.toHaveBeenCalled();
     });
 
-    it('logs legacy_cache_discarded with wrong_version reason', () => {
-        if (!CHAT_TRANSCRIPT_TELEMETRY_ENABLED) {
-            return;
-        }
+    it('emit prepend_detected 零 console 输出（legacy_cache_discarded 事件已随 legacy 引擎退役删除）', () => {
         ChatTranscriptTelemetry.emit({
-            name: 'legacy_cache_discarded',
-            reason: 'wrong_version',
+            name: 'prepend_detected',
+            prependedCount: 2,
+            wasNearBottom: false,
+            offsetYBefore: 88,
         });
-        expect(infoSpy).toHaveBeenCalledWith(
-            '[ChatTranscriptTelemetry]',
-            'legacy_cache_discarded',
-            expect.objectContaining({reason: 'wrong_version'}),
-        );
+        expect(infoSpy).not.toHaveBeenCalled();
     });
 
-    it('logs menu_open event', () => {
-        if (!CHAT_TRANSCRIPT_TELEMETRY_ENABLED) {
-            ChatTranscriptTelemetry.emit({name: 'menu_open'});
-            expect(infoSpy).not.toHaveBeenCalled();
-            return;
-        }
+    it('emit menu_open 零 console 输出（排查打点已退役）', () => {
         ChatTranscriptTelemetry.emit({name: 'menu_open'});
-        expect(infoSpy).toHaveBeenCalledWith(
-            '[ChatTranscriptTelemetry]',
-            'menu_open',
-            expect.objectContaining({name: 'menu_open'}),
-        );
+        expect(infoSpy).not.toHaveBeenCalled();
     });
 });

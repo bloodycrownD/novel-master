@@ -5,7 +5,7 @@ import React from 'react';
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import TestRenderer, {act} from 'react-test-renderer';
 import { annotateDraftService } from '@novel-master/core/service/chat';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 
 const mockReadEngine = jest.fn(async () => 'webview' as const);
 

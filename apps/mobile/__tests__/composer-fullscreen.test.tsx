@@ -251,7 +251,7 @@ jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     };
 });
 
-jest.mock('@/lib/service/chat/chat-prompt-tokens.service', () => ({
+jest.mock('@/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     // cr2-E-2 新导出（手写 mock 需随导出面同步，缺它会炸 meta 加载链）。
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
@@ -264,7 +264,7 @@ jest.mock('@/lib/repository/impl/ui-pref.repository', () => ({
     },
 }));
 
-jest.mock('@/lib/service/chat/chat-transcript-engine', () => {
+jest.mock('@/lib/service/chat/impl/chat-transcript-engine', () => {
     const legacy = {
     defaultChatTranscriptEngine: () => 'webview',
     readChatTranscriptEngine: jest.fn(async () => 'webview'),
@@ -353,7 +353,7 @@ jest.mock('@/components/skills/SkillPicker', () => ({
 (global as any).__DEV__ = false;
 
 import {ChatTabScreen} from '@/screens/chat/ChatTabScreen';
-import {ChatComposerDraft} from '@/lib/service/chat/composer-draft.service';
+import {ChatComposerDraft} from '@/lib/logic/chat/composer-draft';
 import {promptEditorOnSavedSlot} from '@/lib/hooks/prompt/prompt-editor-callback';
 
 /**

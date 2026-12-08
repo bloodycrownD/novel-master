@@ -10,19 +10,19 @@ const NOT_PROVIDED = 'Services 未注入：域服务需要 runtime，请在应�
 
 const holder: {current: ServiceSet | null} = {current: null};
 
-export namespace Services {
+export const Services = {
     // nm-style: keep-public — 注册表的写入侧只该有一个调用方（应用启动的装配方），单点是设计目标
     /** 应用启动（runtime 就绪）时调用；传 null 注销（热重载 / 测试清理）。 */
-    export function provide(next: ServiceSet | null): void {
+    provide(next: ServiceSet | null): void {
         holder.current = next;
-    }
+    },
 
-    export function get(): ServiceSet {
+    get(): ServiceSet {
         const current = holder.current;
         if (current == null) {
             // nm-throw: keep — 不变量破坏（装配顺序错了才可达），按总纲走 AssertionError，不占产品码。
             throw new AssertionError(NOT_PROVIDED);
         }
         return current;
-    }
-}
+    },
+} as const;

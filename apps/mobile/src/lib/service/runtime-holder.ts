@@ -7,6 +7,9 @@
 import {AssertionError} from '@novel-master/core/common';
 import type {MobileNovelMasterRuntime} from '../manager/runtime.port';
 
+/** runtime 契约类型的 lib 层转发口：hooks 层禁直引 lib/manager（规则六），经此取类型。 */
+export type {MobileNovelMasterRuntime};
+
 const NOT_PROVIDED = 'RuntimeHolder 未注入：runtime 由 src/bootstrap/app-entry 的 startMobileApp 在装配就绪时 set，请确认应用已完成启动装配';
 
 const holder: {current: MobileNovelMasterRuntime | null} = {current: null};

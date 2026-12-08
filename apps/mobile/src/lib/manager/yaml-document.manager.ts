@@ -9,7 +9,7 @@
 import {types} from '@react-native-documents/picker';
 import {Result, AppError} from '@novel-master/core/common';
 import {Repositories} from '@/lib/repository/repositories';
-import {coreT} from '@/i18n/core';
+import {coreT} from '@/lib/infra/i18n/core';
 import type {PickLocalFileOptions} from '@/lib/repository/port/document-io.port';
 
 const YAML_NAME_RE = /\.ya?ml$/i;

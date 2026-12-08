@@ -37,7 +37,7 @@ jest.mock('@/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('@/lib/service/chat/chat-prompt-tokens.service', () => ({
+jest.mock('@/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     // 防御性补键（tokenizer-native-cancel）：hook 的换 key 分支 / 卸载 cleanup
     // 也会调 PreciseUpgrade.cancel，缺键即 undefined 抛。

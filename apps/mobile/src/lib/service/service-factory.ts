@@ -20,9 +20,9 @@ import {createStorageService} from './storage/impl/storage.service';
 import {createUpdatesService} from './updates/impl/updates.service';
 import {createUsageStatsService} from './usage-stats/impl/usage-stats.service';
 
-export namespace ServiceFactory {
+export const ServiceFactory = {
     /** 全量服务：拿到 runtime 与本地偏好 store 的装配方（应用启动）用这个。 */
-    export function create(runtime: MobileNovelMasterRuntime, store: UiPrefStore): ServiceSet {
+    create(runtime: MobileNovelMasterRuntime, store: UiPrefStore): ServiceSet {
         return {
             appearance: createAppearanceService({store}),
             chatConfig: createChatConfigService({preferences: runtime.preferences, compaction: runtime.compactionConditions, store}),
@@ -39,5 +39,5 @@ export namespace ServiceFactory {
             notifications: AgentFinishedNotification,
             agentActivity,
         };
-    }
-}
+    },
+} as const;

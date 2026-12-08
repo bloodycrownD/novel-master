@@ -1,0 +1,117 @@
+INLINE_CANDIDATE packages/core/src/internal/domain/component/abort/create-abort-scope.ts:168 | exported object-method AbortScopeFactory.deadlineOf 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/abort/create-abort-scope.ts:336 | exported object-method buildScope.addChild 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/abort/create-abort-scope.ts:345 | exported object-method buildScope.removeChild 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/abort/create-abort-scope.ts:405 | exported object-method AbortScopeFactory.reconcileExistingScope 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/abort/create-abort-scope.ts:449 | exported object-method AbortScopeFactory.signalView 生产单点调用，内联（prod 1c/0r · test 6c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/abort/create-abort-scope.ts:89 | exported object-method AbortScopeFactory.isDevEnvironment 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/abort/create-abort-scope.ts:97 | exported object-method AbortScopeFactory.warnInconsistentOptions 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/agent/stored-config-validity/assess-agent-definition-wire.ts:51 | exported object-method AgentDefinitionWire.resolveFromStorage 生产单点调用，内联（prod 1c/0r · test 6c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/chat/composer/composer-at-path.ts:33 | exported object-method composerAtPath.tokensFromPickerSelection 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/chat/composer/composer-at-path.ts:49 | exported object-method composerAtPath.detectQuery 生产单点调用，内联（prod 1c/0r · test 13c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/chat/composer/composer-at-path.ts:73 | exported object-method composerAtPath.replaceToken 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/chat/composer/composer-chips.ts:10 | exported object-method composerChips.partition 生产单点调用，内联（prod 1c/0r · test 4c/0r） 
+DEAD packages/core/src/internal/domain/component/chat/content/format-message-cli.ts:10 | exported namespace-object MessageCliFormat 生产 0 引用（prod 0c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/chat/resolve-chat-link-target.ts:109 | exported object-method ChatLinkResolver.notFoundMessage 生产单点调用，内联（prod 1c/0r · test 3c/0r） 
+PASS_THROUGH packages/core/src/internal/domain/component/chat/resolve-chat-link-target.ts:35 | exported object-method ChatLinkResolver.isHttp return f(x) 无策略薄包装（prod 1c/0r · test 10c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/chat/skill-tool-ref.ts:42 | exported object-method SkillToolRefResolver.fromInput 生产单点调用，内联（prod 1c/0r · test 9c/0r） 
+TEST_ONLY packages/core/src/internal/domain/component/chat/vfs-turn/user-vfs-turn-constants.ts:11 | exported namespace-object userVfsTurnStorage 生产 0 引用，仅测试消费（prod 0c/0r · test 0c/8r） 
+TEST_ONLY packages/core/src/internal/domain/component/command/fs-command.ts:154 | exported object-method FsCommand.isMutating 生产 0 引用，仅测试消费（prod 0c/0r · test 3c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/common/sliding-token-rate.ts:125 | exported object-method SlidingTokenRate.createSampler 生产单点调用，内联（prod 1c/0r · test 13c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/common/zlib-accelerator.ts:102 | exported object-method ZlibAccelerator.tryInflate 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/common/zlib-accelerator.ts:82 | exported object-method ZlibAccelerator.tryDeflate 生产单点调用，内联（prod 1c/0r · test 5c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/common/zlib-codec.ts:84 | exported object-method ZlibCodec.asUint8Array 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/depth/depth-slice.ts:57 | exported object-method DepthSlice.messageIds 生产单点调用，内联（prod 1c/0r · test 2c/0r） 
+PASS_THROUGH packages/core/src/internal/domain/component/rule-snapshot-codec/rule-snapshot-codec.ts:106 | exported object-method RuleSnapshotCodec.serializeFileCachePayload return f(x) 无策略薄包装（prod 5c/0r · test 51c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/session-kkv/file-cache-blob-codec.ts:38 | exported object-method FileCacheBlobCodec.hashPayload 生产单点调用，内联（prod 1c/0r · test 5c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/session-kkv/file-cache-blob-codec.ts:51 | exported object-method FileCacheBlobCodec.compressBodyForBlob 生产单点调用，内联（prod 1c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/sksp/ref-to-env.ts:15 | exported object-method SkspRefToEnv.toEnvVar 生产单点调用，内联（prod 1c/0r · test 3c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/smart-sort-rule/split-smart-sort-highlight-segments.ts:42 | exported object-method SmartSortHighlight.splitSegments 生产单点调用，内联（prod 1c/0r · test 7c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/tokenizer/chunk-count.ts:55 | exported object-method ChunkCount.approximate 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/tokenizer/resolve-tokenizer-family.ts:128 | exported object-method TokenizerFamilyResolver.isGpt0301TiktokenModel 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/tool/skill-read-truncation.ts:35 | exported object-method SkillTruncation.deriveLoad 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/tool/tool-path-policy.ts:102 | exported object-method ToolPathPolicy.isPathAllowed 生产单点调用，内联（prod 1c/0r · test 9c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/tool/tool-path-policy.ts:152 | exported object-method ToolPathPolicy.findDisallowedPath 生产单点调用，内联（prod 1c/0r · test 3c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/tool/tool-path-policy.ts:172 | exported object-method ToolPathPolicy.readAllowedPaths 生产单点调用，内联（prod 1c/0r · test 6c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/tool/tool-path-policy.ts:52 | exported object-method ToolPathPolicy.extractInputPaths 生产单点调用，内联（prod 1c/0r · test 15c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/tool/tool-use-mutates-workspace.ts:12 | exported object-method ToolUseMutation.mutates 生产单点调用，内联（prod 1c/0r · test 12c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/tool/tool-use-mutates-workspace.ts:28 | exported object-method ToolUseMutation.any 生产单点调用，内联（prod 1c/0r · test 26c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/usage/build-usage-record.ts:22 | exported object-method UsageRecord.buildFromMessage 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/action-xml-to-tool-uses.ts:19 | exported object-arrow ActionXmlToolUses.toToolUses 生产单点调用，内联（prod 1c/0r · test 9c/0r） 
+DEAD packages/core/src/internal/domain/component/vfs/revision-pair-key.ts:7 | exported namespace-object RevisionPairKey 生产 0 引用（prod 0c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/user-vfs-save-mapping.ts:102 | exported object-method UserVfsSaveMapping.mapToToolUses 生产单点调用，内联（prod 1c/0r · test 8c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/user-vfs-save-mapping.ts:186 | exported object-method UserVfsSaveMapping.buildEditActionXml 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/user-vfs-save-mapping.ts:57 | private bare-fn collectChangeRegions 只有一处引用，内联（1 call / 0 ref） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/version-retention.ts:17 | exported object-method VersionRetention.collectExcessVersions 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/vfs-grep.ts:115 | exported object-method VfsGrep.grepContents 生产单点调用，内联（prod 1c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/vfs-grep.ts:59 | exported object-method createLineMatcher.lineMatches 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/vfs-grep.ts:63 | exported object-method createLineMatcher.matchColumns 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/vfs-grep.ts:82 | exported object-method createLineMatcher.lineMatches 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/vfs-grep.ts:86 | exported object-method createLineMatcher.matchColumns 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/vfs/vfs-move.ts:27 | exported object-method VfsMove.mkdirIgnoreExistingDirectory 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/workplace/diff-workplace-paths.ts:24 | exported object-method WorkplacePaths.isLoadedInCache 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+TEST_ONLY packages/core/src/internal/domain/component/workplace/diff-workplace-paths.ts:36 | exported object-method WorkplacePaths.diff 生产 0 引用，仅测试消费（prod 0c/0r · test 5c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/workplace/front-matter.ts:15 | exported object-method FrontMatter.parseMarkdown 生产单点调用，内联（prod 1c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/workplace/smart-sort.ts:113 | exported object-method SmartSort.extractSortKey 生产单点调用，内联（prod 1c/0r · test 32c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/workplace/smart-sort.ts:68 | exported object-method SmartSort.extractSortKeyDetail 生产单点调用，内联（prod 1c/0r · test 6c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/workplace/workplace-eval.ts:83 | exported object-method WorkplaceEval.evaluateFileDisplay 生产单点调用，内联（prod 1c/0r · test 7c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/workplace/workplace-labels.ts:40 | exported object-method WorkplaceLabels.filetreeMacroLoadStateLabel 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/zip/vfs-zip-path.ts:29 | exported object-method VfsZipPath.baseNameFromPath 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/component/zip/vfs-zip-validate.ts:34 | exported object-method VfsZipValidate.decodeUtf8Entry 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/agent/agent-definition-preprocess.ts:27 | exported object-method AgentDefinitionPreprocess.stripLegacyPrompts 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/agent/agent-definition-preprocess.ts:49 | exported object-method AgentDefinitionPreprocess.stripLegacyAgentWire 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+TEST_ONLY packages/core/src/internal/domain/model/prompt/normalize-agent-prompt-layout.ts:37 | exported object-method AgentPromptLayoutNormalize.assertNormalizeCoversAllFields 生产 0 引用，仅测试消费（prod 0c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/prompt/validate-agent-prompt-layout.ts:41 | exported object-method AgentPromptLayoutValidate.resolveWorkplaceFromWire 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/prompt/validate-dynamic-macros.ts:59 | exported object-method DynamicMacros.rejectPersist 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/provider/resolve-thinking-wire.ts:33 | exported object-method ThinkingWire.resolveEffectiveMaxTokens 生产单点调用，内联（prod 1c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/provider/saved-model-settings-from-json.ts:48 | exported object-method SavedModelSettingsJson.assertPersistable 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/provider/thinking-level-presets.ts:47 | exported object-method ThinkingLevelPresets.toModelThinkingParams 生产单点调用，内联（prod 1c/0r · test 20c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/smart-sort-rule/smart-sort-rule-io.ts:40 | exported object-method SmartSortRuleIo.encodeBundle 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/smart-sort-rule/smart-sort-rule-io.ts:62 | exported object-method SmartSortRuleIo.decodeBundle 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/smart-sort-rule/smart-sort-rule-io.ts:94 | exported object-method SmartSortRuleIo.bundleRulesToEntities 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.ts:101 | exported object-method SmartSortRuleSchema.parseUpdateInput 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/model/smart-sort-rule/smart-sort-rule.schema.ts:80 | exported object-method SmartSortRuleSchema.parseCreateInput 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+PASS_THROUGH packages/core/src/internal/domain/model/tokenizer/read-token-counter-mode-pref.ts:27 | exported object-method TokenCounterModePref.isValid return f(x) 无策略薄包装（prod 1c/0r · test 4c/1r） 
+PASS_THROUGH packages/core/src/internal/domain/model/tool/file-tool-names.ts:38 | exported object-method FileToolNames.isMutatingName return f(x) 无策略薄包装（prod 1c/0r · test 4c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:70 | class-public class-method FileAgentDefinitionRepository.existsAt 只有一处生产引用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:74 | class-public class-method FileAgentDefinitionRepository.getRawWireAt 只有一处生产引用，内联（prod 1c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:81 | class-public class-method FileAgentDefinitionRepository.writeGlobal 只有一处生产引用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/agent/impl/file-based-agent-definition.repository.ts:86 | class-public class-method FileAgentDefinitionRepository.deleteAt 只有一处生产引用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:252 | class-public class-method SqliteMessageRepository.countBySession 只有一处生产引用，内联（prod 1c/0r · test 3c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:297 | class-public class-method SqliteMessageRepository.batchInsert 只有一处生产引用，内联（prod 1c/0r · test 7c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/impl/sqlite-message.repository.ts:356 | class-public class-method SqliteMessageRepository.deleteAfterSeq 只有一处生产引用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:48 | class-public class-method SqliteProjectRepository.getAgentConfig 只有一处生产引用，内联（prod 1c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/impl/sqlite-project.repository.ts:56 | class-public class-method SqliteProjectRepository.updateAgentConfig 只有一处生产引用，内联（prod 1c/0r · test 6c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:39 | class-public class-method SqliteUsageStatsRepository.dailyBuckets 只有一处生产引用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:43 | class-public class-method SqliteUsageStatsRepository.modelBreakdown 只有一处生产引用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:47 | class-public class-method SqliteUsageStatsRepository.countRequestUsage 只有一处生产引用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:61 | class-public class-method SqliteUsageStatsRepository.lastRequest 只有一处生产引用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/chat/usage-stats/impl/sqlite-usage-stats.repository.ts:71 | class-public class-method SqliteUsageStatsRepository.listAssistantMessageContents 只有一处生产引用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/anthropic-content-mapper.ts:68 | exported object-method AnthropicMapper.contentToBlocks 生产单点调用，内联（prod 1c/0r · test 7c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/gemini-content-mapper.ts:206 | exported object-method GeminiMapper.chatMessagesToContents 生产单点调用，内联（prod 1c/0r · test 3c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/gemini-content-mapper.ts:286 | exported object-method GeminiMapper.toolsToFunctionDeclarations 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/openai-content-mapper.ts:250 | exported object-method OpenAiMapper.streamDeltaToEvents 生产单点调用，内联（prod 1c/0r · test 7c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/openai-content-mapper.ts:317 | exported object-method OpenAiMapper.streamAccumulatorsToBlocks 生产单点调用，内联（prod 1c/0r · test 3c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/openai-content-mapper.ts:358 | exported object-method OpenAiMapper.streamAccumulatorsToPartialBlocks 生产单点调用，内联（prod 1c/0r · test 3c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/openai-content-mapper.ts:60 | exported object-method OpenAiMapper.blocksToMessageContent 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+TEST_ONLY packages/core/src/internal/domain/repo/llm/registry.ts:46 | exported object-method Registry.clearProtocolAdapters 生产 0 引用，仅测试消费（prod 0c/0r · test 16c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/sse-parse-errors.ts:32 | exported object-method SseParseErrors.isDebugEnabled 生产单点调用，内联（prod 1c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/sse-parse-errors.ts:43 | exported object-method SseParseErrors.recordMalformedLine 生产单点调用，内联（prod 1c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/text-only-content.ts:29 | exported object-method TextOnlyContent.isTextOnlyHistory 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/text-only-content.ts:41 | exported object-method TextOnlyContent.chatMessagesToTextOnly 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/llm/tool-definitions.ts:18 | exported object-method ToolDefinitions.fromRegistry 生产单点调用，内联（prod 1c/0r · test 12c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/message-checkpoint/impl/sqlite-message-checkpoint.repository.ts:46 | class-public class-method SqliteMessageCheckpointRepository.hasCheckpoint 只有一处生产引用，内联（prod 1c/0r · test 38c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/provider/provider-table-snapshot.ts:43 | exported object-method ProviderTableSnapshotIo.dump 生产单点调用，内联（prod 1c/0r · test 5c/0r） 
+TEST_ONLY packages/core/src/internal/domain/repo/provider/provider-table-snapshot.ts:58 | exported object-method ProviderTableSnapshotIo.scrub 生产 0 引用，仅测试消费（prod 0c/0r · test 7c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/provider/provider-table-snapshot.ts:69 | exported object-method ProviderTableSnapshotIo.scrubInDatabase 生产单点调用，内联（prod 1c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/session-run-state/impl/sqlite-session-run-state.repository.ts:82 | class-public class-method SqliteSessionRunStateRepository.countActiveBySessionIds 只有一处生产引用，内联（prod 1c/0r · test 0c/0r） 
+DEAD packages/core/src/internal/domain/repo/tokenizer/prompt-whole-cache.ts:242 | exported object-arrow items.onParseFailure 生产 0 引用（prod 0c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/tokenizer/prompt-whole-cache.ts:263 | exported object-method promptWholeCache.persistPendingWrites 生产单点调用，内联（prod 1c/0r · test 5c/0r） 
+PASS_THROUGH packages/core/src/internal/domain/repo/tokenizer/token-chunk-cache.ts:158 | exported object-method TokenChunkCache.chunkHash16 return f(x) 无策略薄包装（prod 4c/0r · test 49c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/tokenizer/token-chunk-cache.ts:293 | exported object-method tokenChunkCache.advanceGeneration 生产单点调用，内联（prod 1c/0r · test 28c/0r） 
+TEST_ONLY packages/core/src/internal/domain/repo/tokenizer/token-chunk-cache.ts:381 | exported object-method tokenChunkCache.setMaxTotalEntriesForTests 生产 0 引用，仅测试消费（prod 0c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:129 | class-public class-method SqliteVfsEntryRepository.findContentHashesByPaths 只有一处生产引用，内联（prod 1c/0r · test 2c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-entry.repository.ts:230 | class-public class-method SqliteVfsEntryRepository.reviveEntryAtVersion 只有一处生产引用，内联（prod 1c/0r · test 1c/0r） 
+DEAD packages/core/src/internal/domain/repo/vfs/impl/sqlite-vfs-revision.repository.ts:92 | class-public class-method SqliteVfsRevisionRepository.findByVersion 生产引用 0（prod 0c/0r · test 1c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/vfs/resolve-stored-content.ts:33 | exported object-method StoredContent.resolveEntry 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/vfs/resolve-stored-content.ts:43 | exported object-method StoredContent.resolveRevision 生产单点调用，内联（prod 1c/0r · test 0c/0r） 
+INLINE_CANDIDATE packages/core/src/internal/domain/repo/workplace/impl/sqlite-workplace.repository.ts:152 | class-public class-method SqliteWorkplaceRepository.renameRulesUnderPrefix 只有一处生产引用，内联（prod 1c/0r · test 1c/0r） 

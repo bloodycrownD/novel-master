@@ -34,7 +34,7 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
     // 返回真标签而非 ''：空串是「中途弃权（保留旧标签）」哨兵（2026-09-30
     // 回滚竞态修复），写不进 meta——本套件要观测的是防抖后写入落位。
     ChatPromptTokenLabel: {

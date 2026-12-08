@@ -44,7 +44,7 @@ jest.mock('../src/lib/logic/chat/chat-agent-meta', () => {
     return {...legacy, ChatAgentMeta: {load: legacy.loadChatAgentMeta}};
 });
 
-jest.mock('../src/lib/service/chat/chat-prompt-tokens.service', () => ({
+jest.mock('../src/lib/service/chat/impl/chat-prompt-tokens.service', () => ({
     ChatPromptTokenLabel: {loadResilient: jest.fn(async () => '')},
     PreciseUpgrade: {cancelDelay: jest.fn(), cancel: jest.fn()},
 }));

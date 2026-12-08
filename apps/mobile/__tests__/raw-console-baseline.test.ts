@@ -3,14 +3,13 @@
  *
  * 扫描 `apps/mobile/src/**`（排除 `src/web/**`）：`src/web` 的 `main.ts` /
  * `ToolGroup.tsx` / `snapshot.ts` 是 web bundle 装配/诊断的唯一出口（无 logger 依赖），
- * 按 §7.3 保留并在 spec 清单登记。`lib/utils/run-timing.ts`（`__DEV__` 门控）与
- * `services/log-sink.mobile.ts`（日志落盘 sink 本尊）两个白名单单独固定；
- * 其余业务文件按实测基线**只允许下降**。
+ * 按 §7.3 保留并在 spec 清单登记。`lib/utils/run-timing.ts`（`__DEV__` 门控打点）已在
+ * mobile 收口删除打点，按「已清零文件不再保留条目」惯例出表；`log-sink.mobile.ts`
+ * （日志落盘 sink 本尊，自身写失败兜底不能回流 logger）是唯一保留的白名单。
  *
- * 口径：spec §7.3 原始实测 20 文件 / 51 处（白名单 2 文件 / 6 处 + 业务 18 文件 / 45 处）；
- * Step 10 把 `session-stream-unit`（5 处）与 `session-stream-unit-manager`（10 处）
- * 收口到 `createLogger` 后，当前实际为 **18 文件 / 36 处**（白名单 2/6 + 业务 16/30）。
- * 两个已清零文件不再保留基线条目（= 0），业务总预算同步收到 30；新增文件或计数上升即红。
+ * 口径：spec §7.3 原始实测 20 文件 / 51 处；mobile 收口（namespace / IIFE / 打点 /
+ * 失败告警全面改走 AppLog）后当前实际为 **1 文件 / 1 处**（白名单 log-sink 1/1，
+ * 业务 0/0）。业务基线表清空、总预算收到 0；任何新增裸 console 即红。
  */
 import {readFileSync, readdirSync} from 'node:fs';
 import {join, relative} from 'node:path';
@@ -19,32 +18,15 @@ const SRC_ROOT = join(__dirname, '../src');
 
 /** 白名单：需保留的系统级 console（固定计数，不参与业务 30 处预算）。 */
 const WHITELIST_BASELINE: Readonly<Record<string, number>> = {
-    'src/lib/utils/run-timing.ts': 5,
-    'src/lib/service/storage/log-sink.mobile.ts': 1,
+    'src/lib/service/storage/impl/log-sink.mobile.ts': 1,
 };
 
-/** 业务文件既有基线（spec §7.3；计数只允许下降；已清零文件不保留条目 = 0）。 */
-const BUSINESS_BASELINE: Readonly<Record<string, number>> = {
-    'src/lib/hooks/chat/useChatComposerController.ts': 1,
-    'src/lib/infra/db/connection.ts': 2,
-    'src/bootstrap/setup-llm-fetch.ts': 1,
-    'src/components/app/novel-master-context.tsx': 1,
-    'src/screens/providers/ProviderCreateScreen.tsx': 1,
-    'src/lib/hooks/chat/useChatTabMessageActions.ts': 1,
-    'src/lib/service/agents/port/agent-run.port.ts': 1,
-    'src/lib/service/chat/chat-prompt-tokens.service.ts': 10,
-    'src/lib/logic/chat/chat-transcript-telemetry.ts': 1,
-    'src/lib/service/cloud-sync/cloud-sync-progress-log.ts': 1,
-    'src/lib/logic/chat/run-state-writethrough.ts': 1,
-    'src/lib/service/chat/session-prompt-input.service.ts': 5,
-    'src/lib/service/vfs/user-vfs-turn.service.ts': 1,
-    'src/lib/repository/impl/ui-pref.repository.ts': 1,
-    'src/lib/service/chat/composer-draft.service.ts': 1,
-    'src/lib/service/appearance/impl/appearance.service.ts': 1,
-};
+/** 业务文件既有基线（spec §7.3；计数只允许下降；已清零文件不保留条目 = 0）。
+ *  mobile 收口后业务侧全部清零，表体清空；新文件出现裸 console 由「新增文件即红」拦下。 */
+const BUSINESS_BASELINE: Readonly<Record<string, number>> = {};
 
-/** 业务文件（白名单之外）裸 console 总预算（当前实际 30 处）。 */
-const BUSINESS_BUDGET = 30;
+/** 业务文件（白名单之外）裸 console 总预算（当前实际 0 处）。 */
+const BUSINESS_BUDGET = 0;
 
 const RAW_CONSOLE = /console\.(log|info|warn|error|debug|trace)\(/g;
 
@@ -101,7 +83,7 @@ describe('全仓裸 console 基线不增长（spec C31）', () => {
         }
     });
 
-    it('业务文件裸 console 总数不超过 30 处（当前实际 30 处）', () => {
+    it('业务文件裸 console 总数不超过 0 处（当前实际 0 处）', () => {
         let total = 0;
         for (const [file, count] of actual) {
             if (!(file in WHITELIST_BASELINE)) {

@@ -109,13 +109,13 @@ markdown.renderer.rules.code_block = (tokens, idx) => {
 };
 
 // 文件名带动词 prepare，按内容主体（transcript 富文本 HTML 管线）起名 TranscriptRichHtml。
-export namespace TranscriptRichHtml {
+export const TranscriptRichHtml = {
     /**
    * Markdown → 消毒 HTML，供 WebView transcript 气泡（browser innerHTML）。
    * 顺序：入口完整 decode → markdown-it → sanitize(escape) → 出口 decode（保留 &lt;/&gt;）。
    * 安全规则由共享的 SanitizeRichHtml.sanitize 统一（各富文本管线同源）；不做 RN RenderHTML 的 class 物化。
    */
-    export function prepare(content: string): string {
+    prepare(content: string): string {
         const normalized = Text.decodeHtmlEntities(content);
         // 表格包一层横滚容器：单元格上限（72vw）+ 表宽 max-content 的组合需要「不超过气泡宽」的外壳来滚动，
         // 否则 table 自己的盒子与内容同宽，没有可滚动的溢出、只会撑破气泡（真机实测）。
@@ -125,5 +125,5 @@ export namespace TranscriptRichHtml {
         const sanitized = SanitizeRichHtml.sanitize(rendered);
         // sanitize-html 只能把 markdown-it 的 &quot; 变成 &amp;quot; —— 出口仍解 quot/amp
         return LiteralHtmlEntities.decodeAfterSanitize(sanitized);
-    }
-}
+    },
+} as const;

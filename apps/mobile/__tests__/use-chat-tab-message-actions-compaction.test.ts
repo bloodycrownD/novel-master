@@ -50,7 +50,7 @@ jest.mock('@/lib/service/projects/impl/project-composer-status.service', () => {
     return {...legacy, ProjectComposerStatusService: {refreshAfterFloorOrCompaction: legacy.refreshComposerStatusAfterFloorOrCompaction, refreshAfterSessionKkvCleared: legacy.refreshComposerStatusAfterSessionKkvCleared}};
 });
 
-jest.mock('@/lib/service/chat/message-rollback.service', () => {
+jest.mock('@/lib/service/chat/impl/message-rollback.service', () => {
     const legacy = {
     rollbackToMessage: jest.fn(),
 };

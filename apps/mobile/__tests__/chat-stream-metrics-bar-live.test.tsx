@@ -32,7 +32,7 @@ const mockGetSessionUsageDetail = jest.fn();
 
 // 片5：组件改经 MessagesService.streamUnits() 取 manager（useRuntime 已退役），
 // 替身随之换到包内服务文件，manager 仍按用例经 mockManager 注入。
-jest.mock('../src/lib/service/chat/messages.service', () => ({
+jest.mock('../src/lib/service/chat/impl/messages.service', () => ({
     MessagesService: {streamUnits: () => mockManager},
 }));
 
